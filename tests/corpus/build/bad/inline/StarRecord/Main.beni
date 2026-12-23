@@ -8,7 +8,7 @@
 -- Under v3 the write rests on what the function the message holds answers:
 -- `update` asks its caller for a function that answers its own record, and the
 -- runtime that calls `update` follows none, so the program is refused at its
--- entry (ownership-v3-kernel.md §6 rule 2, *A function held in a value a callee
+-- entry (ownership-kernel.md §6 rule 2, *A function held in a value a callee
 -- answers*).
 import Browser
 import Html exposing (Html)

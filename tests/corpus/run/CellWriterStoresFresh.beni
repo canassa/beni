@@ -4,7 +4,7 @@
 -- so the push writes the outer storage and not the elements, and a later
 -- run writes no list an earlier run stored. A loan of an element taken
 -- before a push onto the outer list is read after it. Each write is
--- accepted and runs in place (ownership-v3-kernel.md §13 item 2, amended
+-- accepted and runs in place (ownership-kernel.md §13 item 2, amended
 -- 2026-11-22).
 import Dict exposing (Dict)
 import Io

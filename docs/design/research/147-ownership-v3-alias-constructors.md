@@ -1,11 +1,11 @@
 # 147 — Ownership v3: a record alias's constructor, and a step a value does not have
 
 *Research report, 2026-11-16. A blind round found three soundness faults in the checker v3
-(`--ownership=v3`, `src/own3/`) with one shape: a record built by its alias's constructor, `a = P n [ 1 ]`,
+(`--ownership=v3`, `src/own/`) with one shape: a record built by its alias's constructor, `a = P n [ 1 ]`,
 was updated in place while the program still read `a.k`; a pattern by that constructor bound nothing;
 and a tuple read as a record through `Js.to` gave `p.a` no cell. This report finds the cause, fixes it at
 the root, lists every place the same mistake was found, and measures the change. The kernel is
-`ownership-v3-kernel.md`; this report revises its §3.4, §6 rules 4 to 6, §9 and §11.*
+`ownership-kernel.md`; this report revises its §3.4, §6 rules 4 to 6, §9 and §11.*
 
 ---
 
@@ -164,7 +164,7 @@ parameter), and `outside` at the slots of `Schema`'s and `Json`'s issue records 
 Conduit and the todo page (six each) and `browser-tea/RaceTwoServices`: those records come through a
 cast in core's engine, and no verdict reads them.
 
-**The new fixtures** are refused, each at the line its `.sanitize-lists-v3-refuses` names. The blind
+**The new fixtures** are refused, each at the line its `.sanitize-lists-refuses` names. The blind
 round's three fault folders and its 442 programs (`blindR/progs`, g1 to g10): every one of its 26 `TRAP`s
 (one of them a dead twin that trapped under the sanitiser alone) is `REFUSED`; 3 dead twins move from `REFUSED` to
 `SAME`, each a constructor pattern now bound as the record pattern it is (`ac.patparam`, `ac2.lambdapat`,
@@ -176,7 +176,7 @@ to `REFUSED` (a cast read at another type is no claim).
 list); v2 refuses it, as v3 does. v1 is frozen, so the difference is one line of
 `tests/blackbox/ownership-v2-known.txt`.
 
-**The real-writes ledger** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`, as report
+**The real-writes ledger** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`, as report
 146): of the 308 list writes v1 judges, v3 accepts **294** and refuses 11 (3 with no line) before and
 after, line for line, and every v3 demand of the 32 real roots has the same verdict. **No real program is
 newly refused.** Real programs build records with an alias's constructor (`examples/sternhalma`'s
@@ -263,7 +263,7 @@ probes: 87 067 programs.
 
 ## 7. Speed
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=1 --jobs=1 --roots=real` on ReleaseFast LLVM compilers of
+`bench/ownership-ledger.mjs --checkers=v3 --runs=1 --jobs=1 --roots=real` on ReleaseFast LLVM compilers of
 the base and of the fix, three rounds, alternated, the least of each root kept. The machine was shared
 (load average 13 to 28).
 
@@ -315,6 +315,6 @@ puns are refused than on the first version, a cost of reading a cast as no claim
 ```sh
 node bench/ownership-sweeps/alias-ctors.mjs <dir>/alias-ctors
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=24 --tmp=<disk> <dir>/alias-ctors
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox -Dcorpus=RecordAliasCtor       # and -Dcorpus=RecordPun
 ```

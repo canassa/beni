@@ -1,6 +1,6 @@
 -- The dead twin of `RenewPathsAnswerLive`: nothing reads `r1` after the
 -- push onto what `r2` holds, so the push is accepted and made in place
--- (ownership-v3-kernel.md §6 rule 8, *A question in work is one part of
+-- (ownership-kernel.md §6 rule 8, *A question in work is one part of
 -- the answer*; #2771).
 import List
 import Node exposing (Program)

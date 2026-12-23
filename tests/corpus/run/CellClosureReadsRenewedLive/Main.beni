@@ -3,7 +3,7 @@
 -- `Dict`, a record, a nested list or a cell of a cell, completes a `Deferred` or offers a `Queue`
 -- with them, hands them to another function, or answers them to the callee, which answers them or
 -- hands them on. The caller then writes the contents in place and reads the other holder: each write
--- is refused (`ownership-v3-kernel.md` §13 item 11, amended 2026-12-14; #3001). Copying, the other
+-- is refused (`ownership-kernel.md` §13 item 11, amended 2026-12-14; #3001). Copying, the other
 -- holder keeps the list as the callee stored it. Its dead twin is `CellClosureReadsRenewed`.
 import Deferred exposing (Deferred)
 import Dict exposing (Dict)

@@ -2,7 +2,7 @@
 -- module, directly and through a holder of a third, whose contract names the
 -- function it hands on (`Fn.hands`), pushes onto field `c` of the answer and
 -- reads field `a` of the model no more: accepted, and edited in place
--- (ownership-v3-kernel.md §7, *A contract crosses a module whole*; #2920).
+-- (ownership-kernel.md §7, *A contract crosses a module whole*; #2920).
 import Html exposing (Html)
 import Lib
 import List

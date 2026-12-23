@@ -17,7 +17,7 @@ outputs: stdout, the JSON diagnostics on stderr, and the exit code.
 | `bir/` | `dump --stage=bir` | `<name>.bir` | lowering golden: resolution, desugaring, interface skeleton |
 | `check/good/` | `check`, then `dump --stage=interface` | `<name>.iface` | resolves clean against the project and core; the golden is the module's public face |
 | `writes/` | `check` on the copying twin of `browser-inline`, then `dump --stage=writes --platform=browser-inline` | `<name>.writes` | the write-set pass (`write-sets.md` §8.1): per message key its write set and class, per view hole its class and reads; a project may name its sources elsewhere (`_expected.sources`), carry the hidden `--writes-work` cap (`.writes-work`), and be the gate of §8.2 (`.gate`: its `keys` lines must show two thirds bounded) |
-| `ownership/` | `check`, then `dump --stage=ownership` | `<name>.ownership` | the ownership checker's report ([`ownership-v3-kernel.md`](../../docs/design/ownership-v3-kernel.md)): each list, dictionary and record write it judges, with its verdict (`accepted` or `rejected`) and the reason, a summary of each top-level value and the totals of each module; a project takes `_expected.ownership`. Beside a `.platform` file, one platform per line, the fixture is a case per platform (`<name> [<platform>]`), checked and dumped under it, with one golden per platform (`<name>.<platform>.ownership`, the last part of a path); a token `<platform>+everywhere` is that platform with the hidden `--ownership-everywhere`. Where the chain edits lists in place (its first `"lists"`, read from the manifests) or the token says `+everywhere`, the `check` must fail, with the ownership codes alone, exactly when the report has a rejected or pending line or a `limit` line, and elsewhere it must pass (§28.10, §16.7). With a `.cached` file (its reason), each such `check` is run twice more with a cache directory of its own — writing every cache entry and summary block, then installing them — and both must agree with the `--no-cache` one (§28.4). |
+| `ownership/` | `check`, then `dump --stage=ownership` | `<name>.ownership` | the ownership checker's report ([`ownership-kernel.md`](../../docs/design/ownership-kernel.md)): each list, dictionary and record write it judges, with its verdict (`accepted` or `rejected`) and the reason, a summary of each top-level value and the totals of each module; a project takes `_expected.ownership`. Beside a `.platform` file, one platform per line, the fixture is a case per platform (`<name> [<platform>]`), checked and dumped under it, with one golden per platform (`<name>.<platform>.ownership`, the last part of a path); a token `<platform>+everywhere` is that platform with the hidden `--ownership-everywhere`. Where the chain edits lists in place (its first `"lists"`, read from the manifests) or the token says `+everywhere`, the `check` must fail, with the ownership codes alone, exactly when the report has a rejected or pending line or a `limit` line, and elsewhere it must pass (§28.10, §16.7). With a `.cached` file (its reason), each such `check` is run twice more with a cache directory of its own — writing every cache entry and summary block, then installing them — and both must agree with the `--no-cache` one (§28.4). |
 | `typekeys/` | `check`, then `dump --stage=typekeys` | `<name>.typekeys` | the checker's type-key artifact (`checker-v2.md` §36): every node, the keys the module adds to the wild set, each local's key and each allocating instruction's; a project takes `_expected.typekeys`; the fixture must check clean, and a `core/` fixture is checked with `--core` |
 | `repkeys/` | `build --release --rep-keys` (hidden) | `<name>.repkeys` | the representation keys a release build lowers with (`js/RepKeys.zig`, `backend.md` §9): the build's table of canonical closed types, each with what it is at run time and whether it is in the wild set, then per module every name and node lowering keyed; a project takes `_expected.repkeys` and may carry a `platform/` of its own; `repkeys/inline/` builds for `browser-inline`; the build must say nothing |
 | `check/bad/` | `check --diagnostics=json` | `<name>.diag` | must fail resolution; the **whole** diagnostic list is the golden |
@@ -297,13 +297,13 @@ project) is built three more times with its records written in place
 `.release-expected` when it has one. Each must print `.expected`, which was
 recorded under spreads (`ownership-checker.md` §31.12).
 
-A `run/` fixture with a `<name>.sanitize-lists-v3` file (its reason) is built
+A `run/` fixture with a `<name>.sanitize-lists` file (its reason) is built
 once more with the ownership check enforced (`--ownership-everywhere`) and
 under the list stale-read sanitiser (`--sanitize-lists`, `ownership-v2.md`
 §7.3): every list write the checker accepted (its lowering channel,
-`src/own3/Hoists.zig`) runs on a copy and poisons the list it wrote, so a
+`src/own/Hoists.zig`) runs on a copy and poisons the list it wrote, so a
 holder older than the write traps where it reads it. It must print
-`.expected`, or, with a `<name>.sanitize-lists-v3-crash` file, crash as
+`.expected`, or, with a `<name>.sanitize-lists-crash` file, crash as
 `.crash` says a program must, with that file's text: a crash only this pass
 makes. Then each module it wrote is checked against its `dump
 --stage=ownership` under the same flags: the sites the build wraps must be
@@ -313,7 +313,7 @@ its accepted writes edited in place (`--ownership-everywhere --lists-in-place
 --release`), in the release part, and must print the release golden: the
 specialiser and the optimiser over the in-place lowering (research report 152).
 
-A `browser/` page may carry a `.sanitize-lists-v3` file too, on any
+A `browser/` page may carry a `.sanitize-lists` file too, on any
 platform: the page is built once more under `--ownership-everywhere
 --sanitize-lists` and must show `.expected`, and the build must wrap at least
 one list write. These are the tests of `boundary.md` §9.4.8, one per platform
@@ -321,7 +321,7 @@ that renders markup (`run/SsrHolesInPlace`, `browser/dom/HolesInPlace`,
 `browser/tea/HolesInPlace`, `browser/inline/HolesInPlace`): a runtime that
 kept a list from a hole and reads it after `update` wrote it traps.
 
-A fixture or a page with a `<name>.sanitize-lists-v3-refuses` file is a fixed
+A fixture or a page with a `<name>.sanitize-lists-refuses` file is a fixed
 soundness defect: the checker must refuse it under `--ownership-everywhere`
 with exactly the refusals the file names (below). When the checker accepts it
 instead, a `run/` fixture's sanitised build is run anyway and the case fails,

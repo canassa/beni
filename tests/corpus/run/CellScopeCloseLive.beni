@@ -9,7 +9,7 @@
 -- forked such a fiber, is refused at the scope; and, the pessimistic side, a
 -- scope whose function runs such a function within, and a mask after a call
 -- of one that joined its writer. On Node no throw happens here
--- (ownership-v3-kernel.md §13 item 12, *A defect*, (d), *After such a call*,
+-- (ownership-kernel.md §13 item 12, *A defect*, (d), *After such a call*,
 -- *Descendants of a masked fiber*, `Contract.runs_on`; #2653).
 import Duration
 import Io

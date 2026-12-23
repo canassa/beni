@@ -111,8 +111,8 @@ pub const Module = struct {
 
 const Effects = @import("Effects.zig");
 const TypeKeys = @import("TypeKeys.zig");
-const Channel = @import("../own3/Hoists.zig");
-const Reads = @import("../own3/Reads.zig");
+const Channel = @import("../own/Hoists.zig");
+const Reads = @import("../own/Reads.zig");
 
 /// Owned. The session-wide type table.
 types: Types,
@@ -136,18 +136,18 @@ type_keys: []TypeKeys.Artifact,
 /// Resolved immutable schema plan per module.
 plans: []SchemaPlan,
 /// Owned: the ownership checker's lowering channel per module
-/// (`own3/Hoists.zig`); every slot empty unless the check walked ownership.
+/// (`own/Hoists.zig`); every slot empty unless the check walked ownership.
 channels: []Channel.Table = &.{},
-/// Owned: the v3 oracle's reads read first, per module (`own3/Reads.zig`);
+/// Owned: the v3 oracle's reads read first, per module (`own/Reads.zig`);
 /// every slot empty unless the ownership checker ran.
 hoist_reads: [][]const Reads.Read = &.{},
 /// Owned: per module, whether the checker v3 accepted every record update
-/// it holds (`own3/Enforce.zig`, kernel §11): v3's counterpart of what v1's
+/// it holds (`own/Enforce.zig`, kernel §11): v3's counterpart of what v1's
 /// clean table was (`ownership-checker.md` §31.10). Every slot false unless
 /// the ownership checker ran.
 records_in_place: []bool = &.{},
 /// Owned: per module, ascending, the calls at which the checker v3 accepted
-/// a write of a record argument in place (`own3/Enforce.zig`): what v1's
+/// a write of a record argument in place (`own/Enforce.zig`): what v1's
 /// table said of a call (`Hoists.Table.writesAt`). Every slot empty unless
 /// the ownership checker ran.
 record_calls: [][]const u32 = &.{},
@@ -189,9 +189,9 @@ pub const Options = struct {
     /// Keep each module's store and variable tables alive after the check,
     /// for `dump --stage=types`.
     keep_stores: bool = false,
-    /// The ownership checker's hook (`own3/Enforce.zig`): set when the run
+    /// The ownership checker's hook (`own/Enforce.zig`): set when the run
     /// enforces ownership or dumps it.
-    ownership3: ?*const @import("../own3/Enforce.zig").Context = null,
+    ownership_context: ?*const @import("../own/Enforce.zig").Context = null,
     /// Emit the informational `warning`s of static-dispatch-spike.md §10 —
     /// today only `ambiguous_method_receiver` (§10.9), and then only for a
     /// module of the ROOT package. Set by `check` and `build` (A.83); a
@@ -325,7 +325,7 @@ pub const Cutoff = struct {
     /// The run's keys are the transitive recipe (`fast-compiler.md` §8, *The
     /// persistent cache, and its key*): an import gives its key, not its
     /// interface hash and digest. A run that walks ownership sets it
-    /// (`ownership-v3-kernel.md` §7.1): a walk reads more of another module
+    /// (`ownership-kernel.md` §7.1): a walk reads more of another module
     /// than the cutoff's pair covers. `compare` then has a slot for each
     /// module, and the key in use is the one it holds.
     transitive: bool = false,
@@ -404,7 +404,7 @@ pub fn run(
         for (kept.items) |*m| m.release(gpa);
         kept.deinit(gpa);
     }
-    if (options.keep_stores or options.ownership3 != null) {
+    if (options.keep_stores or options.ownership_context != null) {
         try kept.ensureTotalCapacity(gpa, modules);
         for (0..modules) |_| kept.appendAssumeCapacity(.{
             .store = .init(std.heap.page_allocator),

@@ -1,9 +1,9 @@
 # 153 — Ownership v3: records precision, round 1
 
 *Research report, 2026-11-17. The first lane of the records precision round of the checker v3
-(`--ownership=v3`, `src/own3/`): win back safe programs v3 refuses since records are written in place
+(`--ownership=v3`, `src/own/`): win back safe programs v3 refuses since records are written in place
 (research report 142), without losing soundness. Issues #2529, #2517, #2518 and #2508. It adds kernel
-(`ownership-v3-kernel.md`) §6 rule 3's *A kept closure is observed only through its calls*, rule 10's
+(`ownership-kernel.md`) §6 rule 3's *A kept closure is observed only through its calls*, rule 10's
 *A platform's trusted row* and §11 item 10.*
 
 ---
@@ -18,7 +18,7 @@
 | #2508 items 2–3 | not built: a design choice (§6) | — | the message's sources |
 | #2518 | not built (§5) | — | already accepted: a `List.map` callback that updates its element; left: `Dict.get`, schema answers |
 
-- **Real-writes ledger** (`ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): **294 of 308 before and
+- **Real-writes ledger** (`ownership-ledger.mjs --checkers=v1,v3 --roots=real`): **294 of 308 before and
   after**, row for row. Five v3 refusals at positions v1 has no line for are gone (44 → 39): the
   four `bench/todomvc` apps' and `examples/chat/page`'s `update model` (§3).
 - **Verdicts on every ownership root** (§7): of 2 422 roots, 20 change a verdict and 52 lines go from
@@ -51,13 +51,13 @@ that holds the read. Test 4 then skips the read, and the update's line carries a
 chain (`p.a` of `p.a.f`), each would be bound at its own update and the longer one after the first
 update's stores, so every update that carries such a row is refused (`hoistsApart`; the first review's
 fault, §9). The rows go to the
-lowering through a channel of v3's own (`own3/Reads.zig`, `Check.hoist_reads`, `Lower.Input.v3_reads`),
+lowering through a channel of v3's own (`own/Reads.zig`, `Check.hoist_reads`, `Lower.Input.v3_reads`),
 which the lowering reads as v1's rows; v3's sanitised update places them before its copy.
 
 Fixtures: `run/HoistFieldRead` (a later argument, a later `let`, two updates in a row; refused on the base,
 accepted, `SAME` in every leg) `run/HoistFieldReadWhole` (the old name read whole: refused) and `run/HoistChainTwoUpdates` (the
 review's fault: two updates of one chain, refused; accepted and trapping before the fix). `run/
-RecordStillUsedV3`'s `oldField` now reads the old value through `Record.copy`, which no temporary stands
+RecordStillUsed`'s `oldField` now reads the old value through `Record.copy`, which no temporary stands
 for, so it stays the refusal it tests.
 
 ## 4. `Hosted.compare`: the row is withdrawn (#2508 item 1)
@@ -218,7 +218,7 @@ differ under the four legs.
 
 ## 10. Timing
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real` on ReleaseFast LLVM compilers of
+`bench/ownership-ledger.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real` on ReleaseFast LLVM compilers of
 the base (`775bfa71ea`) and the fix: v3 on the 33 real roots **1 316.3 ms → 1 326.3 ms (+0.8 %)**.
 
 ## 11. Reproduce
@@ -226,6 +226,6 @@ the base (`775bfa71ea`) and the fix: v3 on the 33 real roots **1 316.3 ms → 1 
 ```sh
 node bench/ownership-sweeps/precision-153.mjs <dir>/p153
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=20 --tmp=<disk> <dir>/p153
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox-corpus -Dcorpus=KeptHandler   # and HoistFieldRead, KeyCompareKept
 ```

@@ -265,9 +265,9 @@ fn runDump(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Write
     options.keep_type_stores = dump.stage == .types or dump.stage == .ownership or dump.msg_types;
     // The ownership report is the checker's walk of each module the path
     // names (`walksForDump`); every other module's block comes from the
-    // checked core, as it does to `check` (`ownership-v3-kernel.md` §7.1).
+    // checked core, as it does to `check` (`ownership-kernel.md` §7.1).
     var target_buffer: [SourceStore.max_path_bytes]u8 = undefined;
-    if (dump.stage == .ownership) options.ownership_v3_dump = .{ .summaries = !dump.ownership_totals, .target = storePath(&target_buffer, dump.file) };
+    if (dump.stage == .ownership) options.ownership_dump = .{ .summaries = !dump.ownership_totals, .target = storePath(&target_buffer, dump.file) };
     // The chain is read before any source, as `check` and `build` read it
     // (platform.zig): a `--platform` that names nothing is the same exit 2
     // and the same line.
@@ -719,7 +719,7 @@ fn dumpOwnership(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, 
     if (targets.items.len == 0) return fail(stderr, "beni: dump needs at least one module", .{});
     const Run = struct {
         fn go(g: std.mem.Allocator, s: *Session, ts: []const u32, w: *Io.Writer, totals: bool) bool {
-            beni.own3.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
+            beni.own.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
             return true;
         }
     };

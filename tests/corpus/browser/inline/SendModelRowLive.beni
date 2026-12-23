@@ -1,6 +1,6 @@
 -- A command sends a new list whose row is the model's record: the row is
 -- not update's own, so update's write of its field in place is refused
--- (ownership-v3-kernel.md §6 rule 13, *A message a command builds*, fact 2,
+-- (ownership-kernel.md §6 rule 13, *A message a command builds*, fact 2,
 -- amended 2026-12-13).
 import Cmd
 import Html exposing (Html)

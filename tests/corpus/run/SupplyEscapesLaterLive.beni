@@ -2,7 +2,7 @@
 -- escape after that (a `Queue`, a `Deferred`, a helper that offers it), and
 -- answers what the function answered. With `λx → x` the answer is the list
 -- the queue still holds: the caller's push of it is refused
--- (ownership-v3-kernel.md §4.2, §6 rule 8, *Every holder the contract
+-- (ownership-kernel.md §4.2, §6 rule 8, *Every holder the contract
 -- names*: a fact a contract publishes about a cell the body made is decided
 -- from the whole body). Were it accepted, the queue would show the push.
 -- Its dead twin is `SupplyEscapesLater`.

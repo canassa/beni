@@ -1,7 +1,7 @@
 -- A platform row that puts the answer of its function parameter in the
 -- result (`once returned (⊤ → a) → Int`), where the result has no
 -- location: the answer escapes, and with it what the function captured
--- (ownership-v3-kernel.md §6 rule 10). Before, it went nowhere.
+-- (ownership-kernel.md §6 rule 10). Before, it went nowhere.
 import Node exposing (Program)
 import Pun
 

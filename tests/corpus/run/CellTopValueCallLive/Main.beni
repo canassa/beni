@@ -5,7 +5,7 @@
 -- `List.map` callback, a helper, a value of another module and its helper, a
 -- lend. The call runs code the walk does not know, which can leave the fiber
 -- masked or lent while the writer's fiber, its child, runs on after a throw:
--- refused at each call (ownership-v3-kernel.md §13 item 12, *A defect*, (d),
+-- refused at each call (ownership-kernel.md §13 item 12, *A defect*, (d),
 -- *The ways in*, row 8; #2696). On Node no throw happens here.
 import Duration
 import Hoster

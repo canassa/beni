@@ -11,7 +11,7 @@ accepts and that then read a list after an in-place write (below).
 
 ```sh
 node bench/ownership-sweeps/folds-callbacks.mjs /path/to/out/folds        # writes the programs and out/folds/LIST
-node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --jobs=16 --tmp=/path/on/disk /path/to/out/folds
+node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --jobs=16 --tmp=/path/on/disk /path/to/out/folds
 ```
 
 - The runner builds each program twice: plain (the oracle, no list edited in place; on a platform whose chain
@@ -70,7 +70,7 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
    ```sh
    set -euo pipefail
    node sweep/gen.mjs "$RUNNER_TEMP/progs" > /dev/null
-   node "$BENI_SRC/bench/ownership-sweeps/run.mjs" --beni="$BENI_SAFE" --checker=v3 \
+   node "$BENI_SRC/bench/ownership-sweeps/run.mjs" --beni="$BENI_SAFE" \
      --jobs="$(nproc)" --tmp="$RUNNER_TEMP/tmp" --shard="$SHARD/$SHARDS" "$RUNNER_TEMP/progs"
    sed "s#^$RUNNER_TEMP/progs/##" "$RUNNER_TEMP/progs.v3.txt" | sort > "$OUT/verdicts.txt"
    ```
@@ -178,7 +178,7 @@ The last part of a program's name is its twin kind:
 
 On pull request #2451 at `1692066993`, with `--ownership=v3`, a run of all four generators found 153 distinct
 programs that the prototype accepts and that trap. `master`'s v2 refuses each of them. The names are in
-`traps-v3-1692066993.txt`. They form two classes:
+`traps-1692066993.txt`. They form two classes:
 
 1. **129 programs: a nested fold whose callback is a composition.** The callback is built with `comp` and
    edits the accumulator: a push, a keep in `Task.soon`/`spawn`, a view (`List.drop`, `[ _, …rest ]`), a

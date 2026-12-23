@@ -1,6 +1,6 @@
 -- A read of a field of the record an imported function writes in place
 -- (`H.bump` writes `q.k`), made after the call: the lowering reads it
--- first, before the call (`ownership-v3-kernel.md` §11 item 10, *a call
+-- first, before the call (`ownership-kernel.md` §11 item 10, *a call
 -- that writes a record it was handed*). This module updates no record of
 -- its own, and its channel published none of its rows, so the read was
 -- bound after the call and saw the written field (#2827).

@@ -1,5 +1,5 @@
 -- A method handed as evidence through a local function generalised over a
--- `where` (`ownership-v3-kernel.md` §6 rule 11, #2601): the shapes of
+-- `where` (`ownership-kernel.md` §6 rule 11, #2601): the shapes of
 -- `EvidenceLocalGenericLive`, its live twin, with methods that only read
 -- what they are handed. The evidence is judged where the local is called or
 -- handed on, and a method that reads is no refusal there; so each write in

@@ -1,7 +1,7 @@
 -- A closure that a holder can run many times stores the old contents of a second cell in a first
 -- one, parks, and renews both, in a frame whose own parameters or captures the cells are; a fiber
 -- of the caller reads the first cell at the park, and the frame writes a copy of a loan of the
--- second cell's old contents. Accepted under v3 and written in place (`ownership-v3-kernel.md` §13
+-- second cell's old contents. Accepted under v3 and written in place (`ownership-kernel.md` §13
 -- item 12 (a), amended 2026-12-14; #2995). Its live twin is `CellParkedClosedFirstLive`.
 import Io
 import List

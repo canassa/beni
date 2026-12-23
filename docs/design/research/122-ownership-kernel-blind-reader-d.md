@@ -1,9 +1,9 @@
 # Research report 122: the ownership kernel, blind reader D
 
-*2026-11-13. A blind soundness test of the ownership checker prototype (`src/own3/`, `--ownership=v3`) at
+*2026-11-13. A blind soundness test of the ownership checker prototype (`src/own/`, `--ownership=v3`) at
 commit `a2c60aa2b7`, branch `ownership-v2-design-review`. Reader D. I did not read reports 110 to 120, the
 other blind generators, their fault folders, the v3 black-box tests or the diary entries from 2026-11-12 on.
-I worked from the code, `ownership-v3-kernel.md` and `boundary.md` §9.4.8. This is a finding, not a design
+I worked from the code, `ownership-kernel.md` and `boundary.md` §9.4.8. This is a finding, not a design
 change: nothing under `src/` changed.*
 
 ## 1. Summary
@@ -128,7 +128,7 @@ With `view = view` v3 refuses (`entry Main.update model.items`). With the `if`, 
 function, or (except a view) answer; a location they keep is not `own`." A function that the walk cannot
 read is the pessimistic case: it can keep everything it is handed.
 
-**Code.** `entryCall`, `src/own3/Frame.zig:4803`. When `codeOf` of a field is null (a `join`, an `outside`
+**Code.** `entryCall`, `src/own/Frame.zig:4803`. When `codeOf` of a field is null (a `join`, an `outside`
 value, `unknown`, a `built` value), the field gets `flowTop` and `continue`. It is never put in `others`. So
 the loop at `Frame.zig:4938`, which takes `own` away for each model location that another function keeps,
 never sees it. `flowTop` refuses a function that *writes* its parameter, so a `view` with no code that writes
@@ -214,7 +214,7 @@ records an escape of every atom it can hold"; the runtime is such a holder for e
 `Show` are callees that hand the elements of `each` (or the payload of `when`) to their functions, so each
 function flows with that supply (`flow`), and what it keeps escapes.
 
-**Code.** `evalInner .markup`, `src/own3/Frame.zig:1910–1921`. A closure that answers markup is not `kept`
+**Code.** `evalInner .markup`, `src/own/Frame.zig:1910–1921`. A closure that answers markup is not `kept`
 ("a function that answers markup is a part of the view"), so it gets only `readAll`; a function reference
 (a row function by name) gets `readAll` too. `keptItems` (`Frame.zig:2017`) has no case for the functions of
 `For` and `Show`. A function that *writes* its parameter is refused there (it flows to the default use), so
@@ -250,7 +250,7 @@ second, which changed. The same model as a record or a constructor is refused. O
 **Rule.** Kernel §6.13: the place of the model is "the answer of each producer of the model". For
 `Tea.element` that is the first of the pair that `update` answers.
 
-**Code.** `entryCall`, `src/own3/Frame.zig:4884–4891`. The walk decides whether the answer *is* the model or
+**Code.** `entryCall`, `src/own/Frame.zig:4884–4891`. The walk decides whether the answer *is* the model or
 a pair whose first is the model by a guess on the locations: the answer is a pair if one of its locations is
 below index 0; but then it is the model again if one of the *model's* locations is below index 0. A model
 that is a tuple has its own index 0, so the guess says "the answer is the model". Then `want` is the model's

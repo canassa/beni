@@ -1,7 +1,7 @@
 -- Research report 150 §11's residual: `fm : Maybe a → b` reads `v : a` at `b`, handed to
 -- `apply` as a function value and read as `List Int × Int`. A value of one type
 -- variable read at another was no cast; it is now, by the types
--- (ownership-v3-kernel.md §3.4).
+-- (ownership-kernel.md §3.4).
 import Node exposing (Program)
 import Pun
 

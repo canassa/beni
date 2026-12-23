@@ -1,0 +1,1 @@
+A callee stores a list it made in the caller's cell, writes a copy of it, runs the caller's k, then stores another list: accepted under v3 and written in place (ownership-kernel.md §13 item 11, amended 2026-12-17; #3007). Its live twin is CellRunReadsWrittenFreshLive.

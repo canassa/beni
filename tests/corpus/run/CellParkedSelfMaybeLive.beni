@@ -3,7 +3,7 @@
 -- `Maybe.map Nothing`, `List.foldl`, a user `runIf False`, a local closure, the cell a parameter,
 -- a later `Ref.update`): the cell keeps its old contents where the closure did not run, and each
 -- caller writes a loan of them in place, or reads one after `Ref.update` wrote them: each is
--- refused (`ownership-v3-kernel.md` §13 item 12, *What the body stored*, amended 2026-12-14;
+-- refused (`ownership-kernel.md` §13 item 12, *What the body stored*, amended 2026-12-14;
 -- #2995). Its dead twin is `CellParkedSelfMaybe`.
 import Io
 import List

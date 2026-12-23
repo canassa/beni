@@ -4,7 +4,7 @@
 -- the cell through the call's answer while a loan of its contents is read
 -- after the write. The closure is a lambda, a local function, a fiber's body
 -- and a `List.map` callback. The draft of the captured function is made at
--- the function's own type, so each write is refused (ownership-v3-kernel.md
+-- the function's own type, so each write is refused (ownership-kernel.md
 -- §6 rule 2, *A draft is made at one type*, added 2026-12-19; #3030).
 -- Before, the draft was made at the list's type: a safe beni stopped, and a
 -- release beni accepted each write and printed `1,9` for `1`.

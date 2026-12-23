@@ -4,7 +4,7 @@
 -- a cell's contents, and a later store replaces them. Each other name of the
 -- contents (a loan, the list the cell was made with, a list stored in it,
 -- another cell's contents, a `Ref.modify` take-out) is a copy, so its write
--- in place is accepted (`ownership-v3-kernel.md` §13 item 5, amended
+-- in place is accepted (`ownership-kernel.md` §13 item 5, amended
 -- 2026-12-07; #2779). Its live twin is `CellClosureReadAtStoreLive`.
 import Io
 import List

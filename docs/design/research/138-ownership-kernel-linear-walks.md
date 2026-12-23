@@ -1,9 +1,9 @@
 # 138 — The ownership kernel v3: walks about linear, and a budget for each declaration
 
-*Research report, 2026-11-14. A fix of `src/own3/` that follows research report 136 §9. Two walks of
+*Research report, 2026-11-14. A fix of `src/own/` that follows research report 136 §9. Two walks of
 `--ownership=v3` grew faster than the program, so no count of instructions could pay for them. They are
 about linear now, with the same answers. Then each declaration spends only what its own instructions
-earn. The kernel is `ownership-v3-kernel.md`; this report changes its §4.2, §4.4 and §8. Nothing in
+earn. The kernel is `ownership-kernel.md`; this report changes its §4.2, §4.4 and §8. Nothing in
 `src/own/`, `src/own2/`, a platform or a runtime changed.*
 
 ---

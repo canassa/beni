@@ -1,7 +1,7 @@
 -- The live twin of `CellParkHoldsRunAnswer`: a callee runs the caller's function, which stores a list in the
 -- caller's cell and answers it; the callee keeps the answer across a park and reads it after (its
 -- length, a list of it it concatenates, through a wrapper, after a yield). A writer fiber of the
--- caller pushes onto what the cell holds at the park, in place (`ownership-v3-kernel.md` §13 item 11,
+-- caller pushes onto what the cell holds at the park, in place (`ownership-kernel.md` §13 item 11,
 -- (C) 3, amended 2026-12-17; #3010). Each call is refused. Before, each was wholly accepted,
 -- and in place the callee read the push: `3` where copying prints `2`.
 import Io

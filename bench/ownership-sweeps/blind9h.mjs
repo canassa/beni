@@ -543,7 +543,7 @@ for (let i = FROM; i < FROM + RANDS; i++) {
 // `alias.*`: one value of a type written with generic aliases, nested (`Box`, `Pair`, `Twin`,
 // `Deep`, a row alias), read at one path and written at a path; decoy functions read the same
 // aliases at other arguments first, so that a reading of an alias kept for one list of arguments
-// would be read again for another (kernel §8, the adapter of `own3/Source.zig`). `BLIND9H_ALIASES`
+// would be read again for another (kernel §8, the adapter of `own/Source.zig`). `BLIND9H_ALIASES`
 // programs, default 1500.
 
 const ALIASES = Number(process.env.BLIND9H_ALIASES ?? 1500);

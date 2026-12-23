@@ -10,7 +10,7 @@
 // argument as it was. A write that the ownership checker v3 accepts is
 // made the argument's own by the in-place oracle (`inplace_runtime.mjs`);
 // no build writes a dictionary in place without that acceptance
-// (`ownership-v3-kernel.md` §12). `put` and `permute` write in place, and
+// (`ownership-kernel.md` §12). `put` and `permute` write in place, and
 // only `Dict.beni`'s own loops call them, on storage those loops made.
 
 const pairOf = (d, k) => d.index.get(k);

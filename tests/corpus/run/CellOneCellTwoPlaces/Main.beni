@@ -1,5 +1,5 @@
 -- One cell at two places of a cell's contents is decided on cells
--- (ownership-v3-kernel.md §13 item 12; #2710, #2709): the shapes of
+-- (ownership-kernel.md §13 item 12; #2710, #2709): the shapes of
 -- CellOneCellTwoPlacesLive, where each renewal that would put one list at two
 -- parts stores a copy at the second, and each writer fiber whose mover is
 -- another fiber pushes onto a copy. The writers whose parts hold two lists

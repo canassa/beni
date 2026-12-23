@@ -5,7 +5,7 @@ The test programs of the 31 pull requests that built checker v2's record pass (`
 v2's expectation files (`.v2`, `.v2.ownership`, `.in-place-v2`, `ownership-v2-known.txt`) are not kept.
 
 ```sh
-node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=8 \
+node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --mode=both --jobs=8 \
   --tmp=/path/on/disk bench/ownership-sweeps/harvest-v2-records
 ```
 

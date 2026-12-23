@@ -1,6 +1,6 @@
 -- The safe twin of `TakenWrittenHeld`: nothing reads `x` after the push
 -- onto the list a `taken` row answers, so the push is accepted
--- (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its
+-- (ownership-kernel.md §6 rule 10, *A taken element holds what its
 -- list's element held*).
 import Node exposing (Program)
 import Taken

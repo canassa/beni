@@ -2,7 +2,7 @@
 -- on a value of a type with no location, but each caller reads the list it
 -- handed in after it pushed onto the answer's list, which is that list. A
 -- push in place would change what the read prints, so each push is refused
--- (ownership-v3-kernel.md §5, test 4).
+-- (ownership-kernel.md §5, test 4).
 import List
 import Node exposing (Program)
 import String

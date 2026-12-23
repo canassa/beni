@@ -1,6 +1,6 @@
 -- One function makes its own cell and nests an `if` 6 deep, the rest of the
 -- nesting in each arm; each first arm pushes onto the cell's list in place, each
--- second stores a new list (#2599, `ownership-v3-kernel.md` §8 and §13 item 6).
+-- second stores a new list (#2599, `ownership-kernel.md` §8 and §13 item 6).
 -- The cell's latest version after each `if` is the join of the arms' latest, so
 -- the joins nest 6 deep. Nothing reads an old list after a write: every push
 -- is accepted and runs in place. Before, each reading of the cell made the

@@ -64,7 +64,7 @@ pub const Loaded = struct {
     /// Borrowed from `bytes`.
     diagnostics: []const entry_bytes.Diagnostic,
     /// Owned: the block of the module's ownership walk
-    /// (`ownership-v3-kernel.md` §7.1), copied out of `bytes`; empty when
+    /// (`ownership-kernel.md` §7.1), copied out of `bytes`; empty when
     /// the entry has none.
     ownership: []u8 = &.{},
     /// Owned: the type-key artifact (checker-v2.md §36), with its named nodes

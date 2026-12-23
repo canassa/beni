@@ -1,0 +1,1 @@
+edit builds a draft from a copy of the document it stored, runs the caller's function, which keeps what the cell holds, then stores the draft: the page is accepted under v3 and written in place (ownership-kernel.md §13 item 11, amended 2026-12-17; #3007). Its live twin is CellRunReadsWrittenFreshLive.

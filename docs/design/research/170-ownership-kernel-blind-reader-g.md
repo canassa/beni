@@ -2,8 +2,8 @@
 
 *Numbered 128 until 2026-12-22, when it was renumbered 170: master's research report 128 has that number.*
 
-*Research report, 2026-11-13. A blind test of `src/own3/` at commit `fc61cc8a12` (pull request #2451),
-against `ownership-v3-kernel.md` as it stands there. I read the kernel, the code and the platform rule
+*Research report, 2026-11-13. A blind test of `src/own/` at commit `fc61cc8a12` (pull request #2451),
+against `ownership-kernel.md` as it stands there. I read the kernel, the code and the platform rule
 (`boundary.md` §9.4.8), and wrote programs to break the checker. I did not read the earlier blind
 reports (110 to 124 and 167 to 169), their generators or their fault folders. Nothing under `src/` was changed.*
 
@@ -121,10 +121,10 @@ caller of that kind, and the place where the program hands them the code is the 
 and calls by dispatch. No rule covers a `via` expression. So **the rule's argument is incomplete**,
 and the code follows it:
 
-- `src/own3/Check.zig:1341`: `checkModule` walks only declarations of kind `value`. A `schema`
+- `src/own/Check.zig:1341`: `checkModule` walks only declarations of kind `value`. A `schema`
   declaration is skipped, so its `via` expressions are never walked, and a function named there never
   flows to the default use (`mention`, `flowTop`), where `writesOwn` would refuse it.
-- `src/own3/Frame.zig:2134`: a schema member (`Box.print`, `Box.parse`, `Box.schema`) is
+- `src/own/Frame.zig:2134`: a schema member (`Box.print`, `Box.parse`, `Box.schema`) is
   `v_outside`, "a function of the compiler's own … in the default state". A call of it is unknown code,
   so its arguments escape. An escape stops writes in the caller's frame, not a write inside `back`.
 
@@ -147,7 +147,7 @@ at most `max_walk_steps` steps per declaration".
 ### 5.1 The entry's largest solution is not counted
 
 `entry-shift-slow.dead`: `update` sets each of 800 list fields of the model to the next field, and
-the last to a top-level list. `entryCall` (`src/own3/Frame.zig:5336`) starts from `own` everywhere and
+the last to a top-level list. `entryCall` (`src/own/Frame.zig:5336`) starts from `own` everywhere and
 takes away until nothing changes. Here one field leaves `own` per round, so it takes 800 rounds. Each
 round visits every model location, every result entry and, for each parameter source, every model
 location again, through `locsMeet`. That is about n⁴ work, and none of it calls `Frame.tick`.
@@ -168,8 +168,8 @@ no step there.
 
 `group-rounds-slow.dead`: `rot` rotates 60 list fields of a record on each recursive call, so its
 contract learns one more written field each round, and its body makes 100 calls over a type of 1 024
-locations. `solveGroup` (`src/own3/Check.zig:1047`) walks it about 60 times, and `walkDecl`
-(`src/own3/Check.zig:996`) starts the step count again at each walk. 6.5 s for a 400-line program;
+locations. `solveGroup` (`src/own/Check.zig:1047`) walks it about 60 times, and `walkDecl`
+(`src/own/Check.zig:996`) starts the step count again at each walk. 6.5 s for a 400-line program;
 v2 stops at its own limit in 0.06 s, and v1 refuses it after 4.4 s. The worst case is 64 ×
 `max_walk_steps` steps for each member of a group: one walk that reaches the limit takes about 0.5 s
 here, so a group near both limits takes about 30 s for each member. **The text says "per

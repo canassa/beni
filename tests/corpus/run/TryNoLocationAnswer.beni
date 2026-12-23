@@ -2,7 +2,7 @@
 -- `Result String ⊤`, `Maybe Int`) in a function that answers a record
 -- holding a list (#3082). Where the `?` fails, the function answers `Err`
 -- of the operand's error, or `Nothing`, which holds no cell at the
--- answer's success part (ownership-v3-kernel.md §6 rule 6). Before, the
+-- answer's success part (ownership-kernel.md §6 rule 6). Before, the
 -- operand's `outside` was the failure's value at every location of the
 -- answer: each push below was refused `unknown`, and the fold refused
 -- `supply`, though the value of the `?` is thrown away or an `Int`. Each

@@ -2,7 +2,7 @@
 -- Dict.insert`), called and handed on as a value: v3 reads the callee
 -- through the alias as the writer (`Mod.calleeOf`), and the oracle routes
 -- the call at its site and the value where it is made
--- (`ownership-v3-kernel.md` §12 item 5). Nothing reads a written value's
+-- (`ownership-kernel.md` §12 item 5). Nothing reads a written value's
 -- old name, so each write is accepted, and the sanitised and in-place
 -- builds print what the plain build prints. Before, each of these calls
 -- was accepted and ran the plain writer, which copies.

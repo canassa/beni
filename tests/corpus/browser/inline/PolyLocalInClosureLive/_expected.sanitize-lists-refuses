@@ -1,0 +1,3 @@
+# The page form of run/PolyLocalInClosureLive: a closure calls a captured local generic function at a list and at a cell and writes the cell through the answer while a loan of its contents is read after the closure runs; the draft is made at the function's own type, so the write is refused (ownership-kernel.md §6 rule 2, *A draft is made at one type*, added 2026-12-19; #3030). Before, a safe beni stopped, and the page built as shipped showed `1,9` where the copying page shows `1`.
+32:13 list_still_used call
+33:5 list_still_used value

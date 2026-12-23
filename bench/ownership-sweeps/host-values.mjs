@@ -1,7 +1,7 @@
 // host-values.mjs <outdir> [filter]: research report 146, values that `Js` gives a type with more places
 // than the value's own type has. A `Js.Value`, or a type variable, has one location; read as a list of
 // records, as nested lists, as a `Maybe` or a tuple, every location below it holds what that one location
-// holds (ownership-v3-kernel.md §3.4). Before the report, a reading through the call map found nothing
+// holds (ownership-kernel.md §3.4). Before the report, a reading through the call map found nothing
 // there, and an element of the answer was a cell nobody else held. Six families:
 //
 // - `cast.*`: a test platform (`hostcast`, written next to the programs) answers its argument through

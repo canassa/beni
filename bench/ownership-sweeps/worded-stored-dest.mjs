@@ -1,6 +1,6 @@
 // worded-stored-dest.mjs <outdir> [filter]: research report 157, `stored` beside a `written returned` parameter
 // that is no list at its root. `stored` is one write at one position of the one list a row writes and answers
-// (ownership-v3-kernel.md §4.4); where the `written returned` parameter is a record or an `Int`, or the result
+// (ownership-kernel.md §4.4); where the `written returned` parameter is a record or an `Int`, or the result
 // is no list at its root, the words state no position and the result's elements are `twice`. Before the
 // report the marker read such a store as one position and the safe-build check did not: a record destination
 // panicked every v3 build of its platform (#2559), and an `Int` destination with a list result was read as

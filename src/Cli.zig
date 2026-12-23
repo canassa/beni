@@ -1772,7 +1772,7 @@ test "the hidden flags parse, take no value, and are absent from the usage text"
 
     // One ownership checker, so no flag picks one: `--ownership` is an
     // unknown option, as are the checker v1's dump flags.
-    try expectUsage("beni: unknown option '--ownership'; run 'beni help' for usage", &.{ "check", "--ownership=v3", "src" });
+    try expectUsage("beni: unknown option '--ownership'; run 'beni help' for usage", &.{ "check", "--ownership=on", "src" });
     try expectUsage("beni: unknown option '--ownership-flips'; run 'beni help' for usage", &.{ "dump", "--stage=ownership", "--ownership-flips=x", "M.beni" });
     try testing.expect(std.mem.indexOf(u8, usage, "--ownership") == null);
 

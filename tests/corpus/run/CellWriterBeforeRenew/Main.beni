@@ -1,5 +1,5 @@
 -- A writer or a reader that can run inside a call runs there on every version
--- of its cell that the frame's loans can see (ownership-v3-kernel.md §13 item
+-- of its cell that the frame's loans can see (ownership-kernel.md §13 item
 -- 12, *A run of a writer*, amended for #2698). Each fiber here pushes onto a
 -- copy, so every program is accepted and runs in place. Its live twin is
 -- CellWriterBeforeRenewLive, where each push is onto the cell's own list.

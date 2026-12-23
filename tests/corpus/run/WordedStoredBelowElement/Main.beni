@@ -4,7 +4,7 @@
 -- element, inside a new list that no word names, and the words say no count
 -- there (`[a, a]` is true of them). So the stored value states no position
 -- and the result's locations below its elements are `twice`
--- (ownership-v3-kernel.md §4.4, §6 rule 10). Before, both readers took a
+-- (ownership-kernel.md §4.4, §6 rule 10). Before, both readers took a
 -- store beside the one `written returned` list as one position at any
 -- location below the elements: the parts of `gg`'s pattern were apart, the
 -- push of `b` was accepted, and in place it wrote the list `rest` holds

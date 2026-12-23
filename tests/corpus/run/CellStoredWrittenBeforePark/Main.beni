@@ -2,7 +2,7 @@
 -- in a cell and reaches a switch point, where another fiber, or the frame
 -- after cancelling the body, reads the cell: the cell holds the new name
 -- of the written value, which nothing writes after it
--- (`ownership-v3-kernel.md` §13 item 12, *What the body stored*, amended
+-- (`ownership-kernel.md` §13 item 12, *What the body stored*, amended
 -- 2026-12-13; #2976). The bodies, stores, writes and switch points are
 -- those of the live twin, `CellStoredWrittenBeforeParkLive`; last, its
 -- order of store, write and park in a helper called directly, while the

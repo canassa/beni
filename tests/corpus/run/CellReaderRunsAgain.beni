@@ -2,7 +2,7 @@
 -- switch point, each earlier reader reads the cell again. Where the cell
 -- reads as it read at the reader's last run, in the same context, and no
 -- write in place came between, that run stands for the new one and the
--- reader does not run again (`ownership-v3-kernel.md` §13 item 12, *A
+-- reader does not run again (`ownership-kernel.md` §13 item 12, *A
 -- reader's run that reads nothing new*; #2981). Here nothing a reader reads
 -- is written in place: a write of another list between two spawns, a write
 -- in place through the cell's own `Ref.update`, and a store of a new list

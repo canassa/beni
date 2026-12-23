@@ -2,7 +2,7 @@
 -- and stores the written list back: what it stores is a new name of the
 -- cell's own contents, which the code that runs it names through the
 -- function's renewal, so nothing escapes and every write edits in place
--- (ownership-v3-kernel.md §13 item 11, *A store of a new name*; #2569).
+-- (ownership-kernel.md §13 item 11, *A store of a new name*; #2569).
 -- `collect` runs it once per element inside `List.map`, `twice` calls it
 -- twice, and `keyed` builds a dictionary with one `Dict.update` per item, as
 -- `browser-base`'s `Http.headersFrom` does through a `Js.Ref`.

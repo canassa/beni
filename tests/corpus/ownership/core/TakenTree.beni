@@ -2,7 +2,7 @@
 -- element `takeAt` hands out of a literal, a pushed or spread list, a branch
 -- or a pattern's rest holds what that list's element held: `Node b` holds
 -- `b`. Stored into `b`, it makes `b` hold itself, so the checker refuses each
--- write (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its
+-- write (ownership-kernel.md §6 rule 10, *A taken element holds what its
 -- list's element held*; run/TakenHoldsWritten, run/TakenHoldsWrittenSpread).
 -- `viewed` is safe but refused (#3093). `apartNode` stores another list: accepted.
 type Tree

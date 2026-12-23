@@ -1,5 +1,0 @@
-# The live twin of TryNoLocationAnswer (#3082): each caller reads the record it handed in after it pushed onto the answer's list, which is that record's list, so each push is refused by the later read (ownership-v3-kernel.md §5, test 4), not by the `?`.
-63:10 list_still_used List.push
-66:10 list_still_used List.push
-69:10 list_still_used List.push
-72:10 list_still_used List.push

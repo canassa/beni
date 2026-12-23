@@ -1,7 +1,7 @@
 -- A `taken` row answers an element of a pushed list, of a spread or of a
 -- pattern's rest, and the element may hold the list being written. The
 -- element holds what its list's element held, so each write is refused
--- (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its
+-- (ownership-kernel.md §6 rule 10, *A taken element holds what its
 -- list's element held*): `pushed` when `a` is empty and `spread` store `b`
 -- into itself. `viewed` is safe, since its rest holds only `Node []`, and is
 -- refused because the literal's elements are read as one (a precision gap).

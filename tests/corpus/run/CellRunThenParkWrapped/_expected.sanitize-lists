@@ -1,0 +1,1 @@
+A callee runs the caller's function, which stores a list in the caller's cell, then parks, while a writer fiber pushes onto a copy of what the cell holds; the callee is reached through a frame whose only parameters are functions: accepted under v3 and written in place (ownership-kernel.md §13 item 11, amended 2026-12-17; #3006). Its live twin is CellRunThenParkWrappedLive.

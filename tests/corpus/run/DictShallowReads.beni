@@ -1,5 +1,5 @@
 -- `Dict`'s primitives that move values by reference read a dictionary's
--- storage and none of its values (`ownership-v3-kernel.md` §12, item 7,
+-- storage and none of its values (`ownership-kernel.md` §12, item 7,
 -- `shallow`). So a list taken out of a dictionary and pushed in place is
 -- not read again by `Dict.size`, nor by an `insert` at its key in a helper,
 -- nor by the `insert` inside `Dict.update` whose callback pushes the value

@@ -1,5 +1,5 @@
 -- `List.get` and then `List.set` at one index of one list replace the
--- element that the `get` read (`ownership-v3-kernel.md` §6 rule 10, *A
+-- element that the `get` read (`ownership-kernel.md` §6 rule 10, *A
 -- position*): `unsafeGet` and `set` say that their `Int` is a `position`,
 -- so the element read is at that position and `set`'s answer holds the
 -- list's other elements at the others. A copy of the element read

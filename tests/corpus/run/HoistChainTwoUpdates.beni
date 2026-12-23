@@ -1,4 +1,4 @@
--- Two updates of one chain of field reads (`ownership-v3-kernel.md` §11
+-- Two updates of one chain of field reads (`ownership-kernel.md` §11
 -- item 10): `q` replaces `p.a`, `r` writes the old `p.a`'s `f`, and then
 -- `p.a.f` is read. The part `p.a` would be read first at `q`'s update and
 -- the whole `p.a.f` at `r`'s, after `q`'s stores, so neither stands, and v3

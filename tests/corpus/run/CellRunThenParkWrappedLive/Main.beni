@@ -3,7 +3,7 @@
 -- what the cell holds at the park, in place. The callee is reached through a frame whose
 -- only parameters are functions: a wrapper, a second level, a local wrapper, a partial, a
 -- method, a wrapper of another module's helper, a closure a runner runs, a callee that forks
--- the function or runs it in a scope (`ownership-v3-kernel.md` §13 item 11, amended
+-- the function or runs it in a scope (`ownership-kernel.md` §13 item 11, amended
 -- 2026-12-17; #3006). Each call is refused. Before, each was wholly accepted, and in place
 -- the answer held the writer's push: `1,2,3` where copying prints `1,2`.
 import Io

@@ -1,4 +1,4 @@
--- A fiber that only reads a cell (a reader, ownership-v3-kernel.md §13
+-- A fiber that only reads a cell (a reader, ownership-kernel.md §13
 -- item 12) is still pending where the frame that spawned it returns: what
 -- it reads there escapes, and the caller writes a copy of it, accepted.
 -- Its live twin, CellReaderHeldLive, writes in place, refused (#2604).

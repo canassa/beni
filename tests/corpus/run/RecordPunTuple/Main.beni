@@ -1,6 +1,6 @@
 -- A tuple read as a record of the same JavaScript shape: `p.a` is a step
 -- that the tuple's construction does not have, so the part is `unknown`
--- over the tuple, never `none` (ownership-v3-kernel.md §3.4), and v3
+-- over the tuple, never `none` (ownership-kernel.md §3.4), and v3
 -- refuses the push. As `none`, the push was accepted, and in place it
 -- pushed onto `xs`, which is read after it.
 import Node exposing (Program)

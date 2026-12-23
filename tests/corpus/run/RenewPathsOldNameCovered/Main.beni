@@ -5,7 +5,7 @@
 -- other; one function makes the cell itself. The renewal through the two
 -- paths names the contents old on one path and live on the other, which
 -- covers it, and the old names are checked on each path before its repeats
--- go (ownership-v3-kernel.md §8, *A run keeps each name of a cell once*,
+-- go (ownership-kernel.md §8, *A run keeps each name of a cell once*,
 -- amended 2026-12-18; #3024). Each push is onto a copy, so the program is
 -- accepted under v3 and prints what the copying program prints. Its live
 -- twin is RenewPathsOldNameCoveredLive.

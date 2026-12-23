@@ -1,3 +1,0 @@
-# A precision gap (#3093): each closure runs once and nothing reads what its push wrote, so the program is safe. v3 refuses the write of a captured list's contents as `captured`, as it refuses the same write of an element a pattern took out of the captured list (ownership-v3-kernel.md §6 rule 10, *A taken element holds what its list's element held*).
-13:48 list_still_used List.push
-21:13 list_still_used List.push

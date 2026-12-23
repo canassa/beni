@@ -6,7 +6,7 @@
 -- the same array, was taken as one the new name held. In place every case printed the callee's
 -- write too. The writer pushes, modifies, sets an element; the contents are a list, a `Dict`, a
 -- record and a `Set`; the writer is still running, joined before the call, or cancelled.
--- Each write is refused (ownership-v3-kernel.md §13 item 11, amended 2026-12-17; #3015).
+-- Each write is refused (ownership-kernel.md §13 item 11, amended 2026-12-17; #3015).
 import Dict exposing (Dict)
 import Io
 import List

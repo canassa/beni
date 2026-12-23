@@ -2,7 +2,7 @@
 -- captured local generic function at a list and at a cell, and writes the
 -- cell through the call's answer while a loan of its contents is read
 -- after the closure runs. The draft of the captured function is made at the
--- function's own type, so the write is refused (`ownership-v3-kernel.md`
+-- function's own type, so the write is refused (`ownership-kernel.md`
 -- §6 rule 2, *A draft is made at one type*, added 2026-12-19; #3030).
 -- Before, the draft was made at the list's type: a safe beni stopped, and
 -- the page built as shipped showed `1,9` where the copying page shows `1`.

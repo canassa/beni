@@ -1,4 +1,4 @@
--- One value of `update`'s answer at a time (`ownership-v3-kernel.md` §6
+-- One value of `update`'s answer at a time (`ownership-kernel.md` §6
 -- rule 13): the `Swap` arm answers the model's `w` record at `w2` and its
 -- `w2` at `w`, and the `Bump` arm answers `w` at `w`. Each run answers each
 -- record at one place, as the contract of `update` says (no cell of a

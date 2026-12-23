@@ -5,7 +5,7 @@
 -- fiber runs); a function in which a writer fiber runs is answered by a
 -- wrapper that the frame masks, or run by a helper after a call that lends
 -- the fiber to another scheduler. On Node no throw happens here; each write
--- in place, writer and hosting function is refused (ownership-v3-kernel.md
+-- in place, writer and hosting function is refused (ownership-kernel.md
 -- §13 item 12, *A defect*, (d), *Down*, *Up* and *After such a call*; #2622).
 
 import Duration

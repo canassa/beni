@@ -607,7 +607,7 @@ tree with nothing `foreign`, and now its storage and primitives are `core/Dict.j
 index), on the precedent of `core/List` (a `foreign type` with its primitives in `core/List.js`). It stays there
 for the ownership checker. v3 reads what each write does from the words on its primitive's `foreign`
 signature (`written`, `returned`, `stored`, `copyof`, `elementof`, `taken`, `hollow`, `position`), which are its trusted rows
-(`ownership-v3-kernel.md` §6 rule 10 and §12), and `keyed foreign type` is what makes the place graph
+(`ownership-kernel.md` §6 rule 10 and §12), and `keyed foreign type` is what makes the place graph
 read the values as a list's elements and a key as a position (§12 item 1). A `Dict` written in beni
 over `Js` would hold its storage in a `Js` value, and v3 does not follow what a `Js` value holds
 (#2569, #969), so every write would be `unknown` and refused, and none could be made in place. The
@@ -663,7 +663,7 @@ checker; the copies below stay until #2569). Until an accepted write is made in
 place in a user's build, every
 public writer of `core/Dict.js` copies (new header, entries, pairs and `Map`) and
 leaves its argument as it was; only a write v3 accepts is made in place, and only
-under its oracle (`--lists-in-place`, `ownership-v3-kernel.md` §12). The one
+under its oracle (`--lists-in-place`, `ownership-kernel.md` §12). The one
 writer that edits in place is the private `put`, into storage the loop that calls
 it made. "Every accepted writer mutates this storage on every platform" above is
 the target, not the state.
@@ -1169,8 +1169,8 @@ no longer the spread `({ ...r, a: x })`:
   into a temporary before the write, at the placement the checker's table names, and a closure that captures a
   field path reads it when it is made. The table is in the module's cache entry beside its summary block
   (`ownership-checker.md` Â§31.10). *Amended 2026-11-27 (#2657):* under the checker v3
-  (`ownership-v3-kernel.md` §6 rule 3, *A field path a closure captures*, and §11 item 10) the same rows
-  come from v3's channel (`own3/Reads.zig`, with the closure in `capture`): each field path that a closure
+  (`ownership-kernel.md` §6 rule 3, *A field path a closure captures*, and §11 item 10) the same rows
+  come from v3's channel (`own/Reads.zig`, with the closure in `capture`): each field path that a closure
   of an application module captures, read where the closure is made, in every module whether it writes or
   not, and a read of a field that a call writes, read before the call. The lowering places them as it
   places v1's. Only a build that writes v3's accepted writes in place (`--lists-in-place`, and the
@@ -12924,7 +12924,7 @@ roots, in two roots â stays where it is, an input like any other local.
 render reads, so the lowering says which `let`s it keeps (`Lowering.keeps_let`, `boundary.md` §9.4.8,
 *What a lowering keeps*): each whose test can be false, that is each that reads no path whose value is
 not identity-safe. The ownership checker refuses every write of a kept `let` in place
-(`ownership-v3-kernel.md` §6.14); what the root emits does not change.
+(`ownership-kernel.md` §6.14); what the root emits does not change.
 
 A row's root is not a grouped root: Â§15.5's rows keep their inputs and item tests. A root inside a
 `For` row, a `Show` body or another root's value is grouped as any root: its block is made where it

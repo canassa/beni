@@ -2,7 +2,7 @@
 -- same handle and keeps what it reads there past its run (the 31 forms of
 -- `CellClosureReadsRenewedLive`); the caller then writes the contents in place but reads only the
 -- cell, or writes a copy where the other holder escaped: each program is accepted under v3 and
--- written in place (`ownership-v3-kernel.md` §13 item 11, amended 2026-12-14; #3001).
+-- written in place (`ownership-kernel.md` §13 item 11, amended 2026-12-14; #3001).
 import Deferred exposing (Deferred)
 import Dict exposing (Dict)
 import Io

@@ -4,7 +4,7 @@
 
 ---
 
-Report 111's prototype (`--ownership=v3`, `src/own3/`) is fast and precise on real code. Its rules for function
+Report 111's prototype (`--ownership=v3`, `src/own/`) is fast and precise on real code. Its rules for function
 values were found by tests, not derived. The sweeps in `bench/ownership-sweeps/` (README) found 153 programs
 that it accepts and that trap; `master`'s v2 refuses each one. This round decides one question: **do function
 values converge under one rule, or do they need a new case for each new shape, as they did in v2?**

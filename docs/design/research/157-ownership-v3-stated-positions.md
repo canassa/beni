@@ -1,10 +1,10 @@
 # 157 — Ownership v3: one reading of stated positions
 
 *Research report, 2026-11-18. A blind round found that the safe-build check `Check.checkWordedTwice` of the
-checker v3 (`--ownership=v3`, `src/own3/`) panicked on a row the word validator accepts (#2559). This report
+checker v3 (`--ownership=v3`, `src/own/`) panicked on a row the word validator accepts (#2559). This report
 fixes it by giving the marker and the check one reading of the words, decides that reading by the words'
 definitions, and closes two holes of the same reading that the base accepted. It revises the kernel
-(`ownership-v3-kernel.md`) §4.4, §6 rule 10 and §9.*
+(`ownership-kernel.md`) §4.4, §6 rule 10 and §9.*
 
 ---
 
@@ -26,7 +26,7 @@ definitions, and closes two holes of the same reading that the base accepted. It
 - **One function.** `statesPositions` (with `oneStore`) is the one reading; the marker and the check both
   call it. The check now verifies the marking loop, `Contract.normal`'s output and the sites, not a second
   reading.
-- **Sites found** (all in `src/own3/Check.zig`):
+- **Sites found** (all in `src/own/Check.zig`):
   1. `statesPositions` `.param`: `stored` beside a `written returned` parameter, at any result location
      (the panic, #2559; 178 of 27 195 fuzzed rows on the base).
   2. `statesPositions` `.answer`: the same for a stored callback's answer.

@@ -2,7 +2,7 @@
 -- the same list, and a holder runs it on the cell (the forms of
 -- `CellFreshThroughHolderLive`). The caller copies the answer before it
 -- writes it, so each write is accepted and runs in place, and the cell
--- keeps the list it was given (`ownership-v3-kernel.md` §13 item 9,
+-- keeps the list it was given (`ownership-kernel.md` §13 item 9,
 -- amended 2026-12-07; #2829). Its live twin is
 -- `CellFreshThroughHolderLive`.
 import Dict exposing (Dict)

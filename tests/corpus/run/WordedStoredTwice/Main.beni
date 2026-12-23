@@ -4,7 +4,7 @@
 -- with no parameter cell answering one new record twice. A row builds no
 -- run, so no rule derives that each cell is at one place of the list's
 -- elements: the elements are `twice`, and the parts of a list pattern
--- over the list are not apart (ownership-v3-kernel.md §4.4, §6 rule 10).
+-- over the list are not apart (ownership-kernel.md §4.4, §6 rule 10).
 -- Before, `gg`'s parts were apart by the apart-arguments rule and the
 -- callers' lists were read as holding each record once: the update of
 -- `b` was accepted, and in place it wrote the record `rest` holds.

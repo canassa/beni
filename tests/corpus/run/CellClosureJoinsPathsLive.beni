@@ -1,5 +1,5 @@
 -- A closure or a local function that stores into a cell it captured on
--- some ways through its body only (`ownership-v3-kernel.md` §13 items 3, 6
+-- some ways through its body only (`ownership-kernel.md` §13 items 3, 6
 -- and 11): an `if` with no `else`, a `case` arm, the second operand of
 -- `&&`, a `?` before the store, two storing arms of which the first stores
 -- another cell's contents, a local function with a parameter, a helper

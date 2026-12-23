@@ -2,7 +2,7 @@
 -- fiber that hosts a writer of a cell it made, and a masked call follows.
 -- The field's function is applied with its contract, and what that contract
 -- hosts is noted as at any call of known code (`knownRuns`,
--- ownership-v3-kernel.md §13 item 12, *A defect*, (d), *The ways in*; code
+-- ownership-kernel.md §13 item 12, *A defect*, (d), *The ways in*; code
 -- reader CR15's U1), so the masked call is refused. Before, only the
 -- refusal of the hosting function on its way into the record held.
 import Cmd exposing (Cmd)

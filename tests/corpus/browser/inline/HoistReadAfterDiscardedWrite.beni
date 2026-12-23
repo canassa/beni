@@ -1,7 +1,7 @@
 -- `update` calls `h`, whose first line hands `g` an update of the model
 -- that `g` writes in place and drops its answer; the last line reads
 -- `rq.a` after both writes. The read is read first at two placements, the
--- call's and the update's (`ownership-v3-kernel.md` §11 item 10): the
+-- call's and the update's (`ownership-kernel.md` §11 item 10): the
 -- lowering binds it at the first it reaches and the last line reads that
 -- temporary. `browser-inline` writes the model in place with no flag, and
 -- the build panicked where it looked the read up (#2810).

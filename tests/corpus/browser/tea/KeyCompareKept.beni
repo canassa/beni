@@ -1,5 +1,5 @@
 -- The platform test of `Hosted.compare`'s trusted row
--- (`ownership-v3-kernel.md` §6 rule 10, *A platform's trusted row*): it
+-- (`ownership-kernel.md` §6 rule 10, *A platform's trusted row*): it
 -- borrows both keys because every comparer it runs is a key type's own
 -- `compare`, which is judged where `Hosted.key` is handed it. This key
 -- type's `compare` writes its key, so `Cmd.keyed`, which hands it on, is
