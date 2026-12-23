@@ -11,7 +11,9 @@
 -- made where the body first named it, inside the arm or after the `?`, and
 -- the walk joined neither: the renewal named one way, and each update ran
 -- in place under the old holder.
+import Clock
 import Dict exposing (Dict)
+import Duration
 import Io
 import List
 import Node exposing (Program)
@@ -168,17 +170,25 @@ fibers c =
     Task.join a
 
 
+-- The cases run on a virtual clock: each sleep, and the timer of a
+-- `Task.timeout`, ends in the order of its wake time, so what a case
+-- prints is the program's order and never the host's timers.
 main : Program
 main = Io.run λ⊤ →
-    Node.printLines
-        [ noElse False
-        , caseArm 1
-        , andArm False
-        , early False
-        , firstArm 0
-        , localFn False
-        , helper False
-        , record False
-        , storeThenWrite False
-        , fibers False
-        ]
+    clock = Clock.virtual 0
+    cases = Task.spawn λ⊤ →
+        Clock.run clock λ⊤ →
+            Node.printLines
+                [ noElse False
+                , caseArm 1
+                , andArm False
+                , early False
+                , firstArm 0
+                , localFn False
+                , helper False
+                , record False
+                , storeThenWrite False
+                , fibers False
+                ]
+    _ = Clock.adjust clock (Duration.millis 600000)
+    Task.join cases

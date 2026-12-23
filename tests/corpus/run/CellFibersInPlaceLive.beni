@@ -11,6 +11,8 @@
 -- helper handed the cell at a type variable, which holds a value taken out
 -- of it, or hands it to a function that does. Were a write accepted, the
 -- loan would read it in place.
+import Clock
+import Duration
 import Io
 import List
 import Node exposing (Program)
@@ -172,17 +174,25 @@ handedOn ⊤ =
     got
 
 
+-- The cases run on a virtual clock: each sleep, and the timer of a
+-- `Task.timeout`, ends in the order of its wake time, so what a case
+-- prints is the program's order and never the host's timers.
 main : Program
 main = Io.run λ⊤ →
-    Node.printLines
-        [ joined ⊤
-        , writerLoan ⊤
-        , readerLater ⊤
-        , helper ⊤
-        , answered ⊤
-        , switching ⊤
-        , getter ⊤
-        , cellGetter ⊤
-        , generic ⊤
-        , handedOn ⊤
-        ]
+    clock = Clock.virtual 0
+    cases = Task.spawn λ⊤ →
+        Clock.run clock λ⊤ →
+            Node.printLines
+                [ joined ⊤
+                , writerLoan ⊤
+                , readerLater ⊤
+                , helper ⊤
+                , answered ⊤
+                , switching ⊤
+                , getter ⊤
+                , cellGetter ⊤
+                , generic ⊤
+                , handedOn ⊤
+                ]
+    _ = Clock.adjust clock (Duration.millis 600000)
+    Task.join cases
