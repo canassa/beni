@@ -1618,7 +1618,13 @@ fn corePackMaker(b: *std.Build) *std.Build.Step.Compile {
     const maker_platforms = embedPlatforms(b, &.{}, true);
     beni.addImport("core_package", maker_core.module);
     beni.addImport("platform_packages", maker_platforms.module);
-    const markup = markupModules(b, &.{}, null);
+    // The shipped platforms' lowerings: whether a chain enforces record
+    // demands is its lowering's `arm_fields` (`Session.recordsInPlace`), a
+    // term of every walked key (`cache/Key.zig`'s `Ownership3`), so a maker
+    // without them would key `browser-inline`'s rows as a chain that does
+    // not, and no build would find them. A platform `-Dplatform` adds is
+    // not here: its rows, if its lowering writes records in place, miss.
+    const markup = markupModules(b, platformSources(b, &.{}), null);
     beni.addImport("beni_markup", markup.interface);
     beni.addImport("markup_lowerings", markup.registry);
     beni.addImport("markup_entity_table", entityTable(b));
