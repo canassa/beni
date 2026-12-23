@@ -1,4 +1,4 @@
-# A traversal's callback edits the elements of a list a cell holds (ownership-v2.md §2.11.3, a taken supply; §2.13.7): (The checker v2's marker until 2026-12-22.)
+# A traversal's callback edits the elements of a list a cell holds (ownership-v2.md §2.11.3, a taken supply; §2.13.7): built again under --ownership=v2 and the list stale-read sanitiser. v2 keeps no slot state, so it refuses each edit; asked of the stale contents, the sanitised run traps. (The checker v2's marker until 2026-12-22.)
 35:5 list_still_used call
 44:5 list_still_used call
 48:5 list_still_used call

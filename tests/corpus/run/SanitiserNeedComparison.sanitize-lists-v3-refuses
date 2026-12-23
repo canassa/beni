@@ -1,3 +1,3 @@
-# A comparison has no caller to discharge a need (ownership-v2.md §2.11.3, §2.13.13 item 13): built again under the checker v2 and the sanitiser; each write is refused. (The checker v2's marker until 2026-12-22.)
+# A comparison has no caller to discharge a need (ownership-v2.md §2.11.3, §2.13.13 item 13): built again under --ownership=v2 and the sanitiser; each write is refused. (The checker v2's marker until 2026-12-22.)
 31:66 list_still_used value
 40:27 list_still_used value

@@ -1,4 +1,4 @@
-# A safe program that the checker refuses, a precision gap: An arrival stands at its entry's level (ownership-v2.md §2.1, An arrival's level): built again under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+# A safe program that the checker refuses, a precision gap: An arrival stands at its entry's level (ownership-v2.md §2.1, An arrival's level): built again under --ownership=v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
 65:16 list_still_used List.push
 68:16 list_still_used List.push
 71:16 list_still_used List.push

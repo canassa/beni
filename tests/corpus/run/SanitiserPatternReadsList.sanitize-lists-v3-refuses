@@ -1,2 +1,2 @@
-# A runtime catch for #1530 (ownership-v2.md §7.3): built again under the checker v2 and the list stale-read (The checker v2's marker until 2026-12-22.)
+# A runtime catch for #1530 (ownership-v2.md §7.3): built again under --ownership=v2 and the list stale-read sanitiser. v2 refuses the program; were it to accept it, the sanitised run would show the stale read. (The checker v2's marker until 2026-12-22.)
 27:7 list_still_used List.push

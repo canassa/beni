@@ -1,2 +1,2 @@
-# v2 refuses a known code's write of an answer a need meets at a fold a type variable closes at the caller (§2.1, §2.11.3, #2223): built again under the checker v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
+# v2 refuses a known code's write of an answer a need meets at a fold a type variable closes at the caller (§2.1, §2.11.3, #2223): built again under --ownership=v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
 42:9 list_still_used call

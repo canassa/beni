@@ -1,4 +1,4 @@
-# A fold whose accumulator holds one list at two parts (ownership-v2.md §2.9.3, candidates of one object): built (The checker v2's marker until 2026-12-22.)
+# A fold whose accumulator holds one list at two parts (ownership-v2.md §2.9.3, candidates of one object): built again under --ownership=v2 and the list stale-read sanitiser. v2 refuses each fold; with the parts read as candidates of one object, each sanitised run showed the stale read. (The checker v2's marker until 2026-12-22.)
 51:16 list_still_used call
 51:16 list_still_used call
 52:16 list_still_used value

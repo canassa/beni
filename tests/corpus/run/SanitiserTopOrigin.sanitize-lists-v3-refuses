@@ -1,4 +1,4 @@
-# A function past a non-regular fold (ownership-v2.md §2.1, #2069): built again under the checker v2 and the sanitiser; each writer is refused. (The checker v2's marker until 2026-12-22.)
+# A function past a non-regular fold (ownership-v2.md §2.1, #2069): built again under --ownership=v2 and the sanitiser; each writer is refused. (The checker v2's marker until 2026-12-22.)
 111:33 list_still_used value
 113:34 list_still_used value
 115:33 list_still_used value

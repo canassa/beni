@@ -1,4 +1,4 @@
-# A family's payload says no depth, so an arrival is read whole: v2 refuses each (§2.1, The exit rule): built again under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+# A family's payload says no depth, so an arrival is read whole: v2 refuses each (§2.1, The exit rule): built again under --ownership=v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
 88:17 list_still_used List.push
 101:17 list_still_used List.push
 114:17 list_still_used List.push

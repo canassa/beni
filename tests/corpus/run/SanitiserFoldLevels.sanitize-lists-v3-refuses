@@ -1,4 +1,4 @@
-# A level of a non-regular literal (ownership-v2.md §2.1, #2062): built again under the checker v2 and the sanitiser; each write is refused. (The checker v2's marker until 2026-12-22.)
+# A level of a non-regular literal (ownership-v2.md §2.1, #2062): built again under --ownership=v2 and the sanitiser; each write is refused. (The checker v2's marker until 2026-12-22.)
 123:9 list_still_used List.push
 125:9 list_still_used List.push
 127:9 list_still_used List.push

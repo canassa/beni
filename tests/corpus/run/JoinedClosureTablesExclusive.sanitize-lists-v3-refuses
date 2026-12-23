@@ -1,4 +1,4 @@
-# A safe program that the checker refuses, a precision gap: The accepted twin of JoinedClosureTables (Appendix B, S4 J×G): built again under the checker v2 and the list stale-read sanitiser. v2 accepts every write of the joined closures. (The checker v2's marker until 2026-12-22.)
+# A safe program that the checker refuses, a precision gap: The accepted twin of JoinedClosureTables (Appendix B, S4 J×G): built again under --ownership=v2 and the list stale-read sanitiser. v2 accepts every write of the joined closures. (The checker v2's marker until 2026-12-22.)
 20:26 list_still_used List.push
 20:57 list_still_used List.push
 32:18 list_still_used List.push

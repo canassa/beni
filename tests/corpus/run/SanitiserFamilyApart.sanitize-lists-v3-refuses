@@ -1,4 +1,4 @@
-# A safe program that the checker refuses, a precision gap: A family's writes of lists no other holder reads go in place (§2.1, A family): built again under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+# A safe program that the checker refuses, a precision gap: A family's writes of lists no other holder reads go in place (§2.1, A family): built again under --ownership=v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
 53:12 list_still_used call
 53:12 list_still_used call
 53:12 list_still_used call

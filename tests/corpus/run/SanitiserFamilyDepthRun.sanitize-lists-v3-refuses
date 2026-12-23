@@ -1,3 +1,3 @@
-# A value read through a row stays deep at a payload with no step: v2 refuses (§2.1, The exit rule): built again under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+# A value read through a row stays deep at a payload with no step: v2 refuses (§2.1, The exit rule): built again under --ownership=v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
 51:5 list_still_used List.push
 57:23 list_still_used call

@@ -1,2 +1,2 @@
-# The contents rule across a block (ownership-v2.md §2.13.7, §3.6), under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+# The contents rule across a block (ownership-v2.md §2.13.7, §3.6), under --ownership=v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
 26:5 list_still_used call
