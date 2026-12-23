@@ -1,0 +1,10 @@
+-- load
+<body>
+  <button>"pass"</button>
+</body>
+-- click button
+(the DOM did not change)
+-- click button
+(the DOM did not change)
+-- click button
+(the DOM did not change)
