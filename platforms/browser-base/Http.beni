@@ -1074,20 +1074,26 @@ received response text =
 -- twice its values joined with ", ", in the order of the names: the Fetch
 -- standard iterates a `Headers` sorted, but not every host does, and a
 -- `Dict` keeps the order it was built in. The names are lower-case ASCII,
--- so a sort by code unit is the standard's order, by byte. Two folds, so
--- that the ownership checker sees each dictionary made and written.
+-- so the host's `sort`, by code unit, is the standard's order, by byte. A
+-- name seen twice is twice in `names`, and its second `update` changes
+-- nothing. Two folds, so that the ownership checker sees each dictionary
+-- made and written.
 headersFrom : Js.Value → Dict String String
 headersFrom headers =
     pairs : List Js.Value
     pairs = Js.to (Js.call (Js.global "Array") "from" [ headers ])
+    names = Js.array []
     found = List.foldl pairs (Dict.empty ⊤) λpair d →
         name : String
         name = Js.to (Js.call (Js.at pair 0) "toLowerCase" [])
         value : String
         value = Js.to (Js.at pair 1)
+        _ = Js.call names "push" [ Js.from name ]
         Dict.update d name λold → Just (joined old value)
-    List.foldl (List.sort (Dict.keys found)) (Dict.empty ⊤) λname d →
-        Dict.update d name λ_ → Dict.get found name
+    _ = Js.call names "sort" []
+    sorted : List String
+    sorted = Js.to names
+    List.foldl sorted (Dict.empty ⊤) λname d → Dict.update d name λ_ → Dict.get found name
 
 
 joined : Maybe String, String → String
