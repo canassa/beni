@@ -59,7 +59,7 @@ main = Io.run λ⊤ →
         , String.fromInt (List.sum (Ref.get late)) ++ String.join (Ref.get early) ","
         , String.fromInt
             (List.length (List.copy empties.0 ++ [ 1 ])
-                + List.length (empties.1 ++ [ "x" ])
-                + List.length (empties.0 ++ [ "y" ])
+                + List.length (List.copy empties.1 ++ [ "x" ])
+                + List.length (List.copy empties.0 ++ [ "y" ])
             )
         ]

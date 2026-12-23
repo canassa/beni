@@ -43,4 +43,4 @@ show value =
 
 
 main : Program
-main = Node.printLines (List.map (u1 ++ u2 ++ checkTree "a" "a") show)
+main = Node.printLines (List.map (List.copy u1 ++ u2 ++ checkTree "a" "a") show)
