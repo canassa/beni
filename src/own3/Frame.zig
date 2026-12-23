@@ -480,6 +480,9 @@ const FnDraft = struct {
     /// It runs after a call of another of the frame's own functions opened
     /// a window (`Fn.after_call`).
     after_call: bool = false,
+    /// It can run within a call of the body, in the frame's fiber
+    /// (`Fn.within`, `ranWithin`).
+    within: bool = false,
     /// The body does something with the function: it calls it or lets it flow.
     used: bool = false,
     /// The calls of it that the walk made (`callParam`), each walk of an
@@ -10951,7 +10954,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
             }
         }
         const fnc = try m.arena.create(CMod.Fn);
-        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .single = dr.calls <= 1 and !dr.handed and !dr.lost };
+        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .within = dr.within, .single = dr.calls <= 1 and !dr.handed and !dr.lost };
         fnc.ans_own = dr.ans_own;
         fnc.receiver = dr.receiver;
         fnc.hands = try f.publishHands(dr);
@@ -20413,6 +20416,10 @@ const FlowKey = struct {
     /// (`runsWithin`): `forkedAt` and `runsWithin` read the chain above the
     /// use, and so does whether a closure is a writer there (#2622).
     up_within: bool,
+    /// Whether a call of the frame can run the use above within it, in the
+    /// frame's fiber (`ranWithin`; #3108): a holder that loses or keeps it
+    /// can also run it within the call.
+    up_ran: bool,
     up_rewrites: bool,
     started: bool,
     defect: bool,
@@ -20465,6 +20472,7 @@ fn flowKey(f: *const Frame, v: Val, use: *const Use) FlowKey {
         .own = use.own,
         .up_top = if (use.up) |u| u.kind == .top else false,
         .up_within = if (use.up) |u| runsWithin(u) != null else false,
+        .up_ran = if (use.up) |u| ranWithin(u) != null else false,
         .up_rewrites = use.up_rewrites,
         .started = use.started_above,
         .defect = use.defect_above,
@@ -20515,7 +20523,7 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
     // Kernel §13 item 12, *A defect*, (d). Run within a call, it can park
     // this fiber masked or under a scheduler of its own, or host a writer,
     // as a callee can.
-    if (runsWithin(&use)) |cu| {
+    if (ranWithin(&use)) |cu| {
         if (lc.runs_on) try f.noteRunsOnWithin(cu.site.inst, true);
         if (lc.hosts) try f.hostsWithin(cu.site.inst);
         if (lc.hosts_forked) try f.noteHostsForked(cu.site.inst);
@@ -20935,7 +20943,7 @@ fn defaultParams(f: *Frame, code: Code, use: *const Use) Error!void {
         // not know, within the call: the call can park this fiber masked
         // or lend it, as a function value of no contract run there can
         // (`flowUnknown`; kernel §13 item 12, *A defect*, (d); #2622).
-        if (lf.called) if (runsWithin(&inner)) |cu| try f.noteRunsOnWithin(cu.site.inst, true);
+        if (lf.called) if (ranWithin(&inner)) |cu| try f.noteRunsOnWithin(cu.site.inst, true);
         // The holder hands it there only functions it knows, which its
         // contract names (`Fn.hands`): each meets the use as at a direct
         // call, and none is the default (kernel §6 rule 2, *A function the
@@ -21030,6 +21038,43 @@ fn runsWithin(use: *const Use) ?*const Use {
         if (keepsFn(u)) return null;
         if (u.kind == .call) return u;
         u = u.up orelse return null;
+    }
+}
+
+/// The call of the frame within which a run of the function at `use` can
+/// happen, in the frame's fiber, or null. `runsWithin` asks whether every run
+/// of it is there; this one whether some can be: a holder that loses it or
+/// keeps it can also run it within the call (`Fn.within`), as `both g = (g ⊤;
+/// Task.spawn g)` does. Where the function can park the fiber masked or lend
+/// it, so can the call (kernel §13 item 12, *A defect*, (d), *In the frame*,
+/// amended 2026-12-23; #3108).
+fn ranWithin(use: *const Use) ?*const Use {
+    var u = use;
+    while (true) {
+        if (u.kind == .top) return null;
+        if ((lostAt(u) or keepsFn(u)) and !u.fnc.within) return null;
+        if (u.kind == .call) return u;
+        u = u.up orelse return null;
+    }
+}
+
+/// Whether each holder from `use` up to the call of the frame runs the
+/// function within its own call: its `Fn.within`, or one that calls it and
+/// neither loses nor keeps it (a row of core that runs it now, which has no
+/// `within`).
+/// What a draft publishes as `Fn.within` (#3108). `ranWithin` is the
+/// reading of a caller, which counts every holder that does not lose or keep
+/// the function, a holder that does nothing with it as well: this one asks
+/// for a run, so that a function the body does not touch, in a walk of some
+/// of its runs or in a first round of a recursive declaration, is not one it
+/// runs within.
+fn runWithin(use: *const Use) bool {
+    var u = use;
+    while (true) {
+        if (u.kind == .top) return false;
+        if (!u.fnc.within and !(u.fnc.called and !lostAt(u) and !keepsFn(u))) return false;
+        if (u.kind == .call) return true;
+        u = u.up orelse return false;
     }
 }
 
@@ -22267,12 +22312,15 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
     // one that a call runs within can be such code itself: the call can
     // park this fiber so (kernel §13 item 12, *A defect*, (d)).
     if (runsOnAt(&use)) f.drafts.items[di].runs_on = true;
+    // Run within the call by every holder on the way, also one that loses
+    // it or keeps it as well (`Fn.within`; #3108).
+    if (runWithin(&use)) f.drafts.items[di].within = true;
     // Run within a call after one that can leave this fiber masked or
     // under a scheduler of its own (`runs_on_window`): it runs there too,
     // as a function with `hosts` called there would (`hostsCall`; kernel
     // §13 item 12, *A defect*, (d), *After such a call*; #2622).
-    if (f.runs_on_window_known and runsWithin(&use) != null) f.drafts.items[di].runs_on = true;
-    if (runsWithin(&use)) |cu| {
+    if (f.runs_on_window_known and ranWithin(&use) != null) f.drafts.items[di].runs_on = true;
+    if (ranWithin(&use)) |cu| {
         try f.noteRunsOnWithin(cu.site.inst, unknown);
         // The call runs within it, in either order, this one and a
         // function the walk knows, or one it does not know, that can park
@@ -22299,7 +22347,7 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
     try f.sights.append(f.gpa, if (runsWithin(&use)) |cu| .{ .di = di, .inst = cu.site.inst, .at = f.clock, .within = true } else .{ .di = di, .inst = inst, .at = f.clock, .within = false });
     // Run within a call after a call of another of the frame's own
     // functions opened a window: the caller judges the pair (#2622).
-    if (f.runs_on_window and !f.runs_on_window_known and runsWithin(&use) != null) f.drafts.items[di].after_call = true;
+    if (f.runs_on_window and !f.runs_on_window_known and ranWithin(&use) != null) f.drafts.items[di].after_call = true;
     if (use.kind == .top or lostAt(&use) or f.drafts.items[di].lost or f.drafts.items[di].arity != use.fnc.arity) {
         if (!forkedAt(&use)) f.drafts.items[di].not_forks = true;
         f.drafts.items[di].lost = true;
@@ -22431,7 +22479,7 @@ fn flowUnknown(f: *Frame, v: Val, use: *const Use) Error!void {
     if (use.kind == .top) return;
     // Run within a call, it can be `Task.uninterruptible` or
     // `withScheduler` (kernel §13 item 12, *A defect*, (d)).
-    if (runsWithin(use)) |cu| {
+    if (ranWithin(use)) |cu| {
         const n = f.nodes.items[v];
         if (!(n.tag == .fnref and f.jsCode(.{ n.a, n.b }))) try f.noteRunsOnWithin(cu.site.inst, true);
     }
@@ -25135,6 +25183,7 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
         return f.unknownResult(inst, vals);
     }
     f.drafts.items[di].called = true;
+    f.drafts.items[di].within = true;
     f.drafts.items[di].calls +|= 1;
     // The known functions it hands the function at a parameter of a
     // function type (`Fn.hands`; kernel §6 rule 2, *A function the holder

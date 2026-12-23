@@ -1,0 +1,43 @@
+module RunsWithinKept
+  74:9 value <call Task.spawn>: rejected call: a function that writes the contents of a cell it captured runs in another fiber, and the frame then makes a call that can run where its fiber is masked or under a scheduler of its own, where code runs on after a throw
+  74:9 call call <value>◆: accepted call
+  74:9 call call <value>◆: accepted call
+  74:9 call call <value>◆: accepted call
+  74:25 call Ref.update r◆: accepted callback-param
+  74:43 List.push l: accepted callback-param
+  75:5 call call <value>◆: accepted call
+  75:5 call call <value>◆: accepted call
+  75:5 call call <value>◆: accepted call
+  75:5 call call <value>◆: accepted call
+  76:5 call call <value>◆: accepted call
+  76:5 call call <value>◆: accepted call
+  76:18 call call <value>◆: accepted call
+  76:18 call call <value>◆: accepted call
+  82:9 value <call Task.spawn>: rejected call: a function that writes the contents of a cell it captured runs in another fiber, and the frame then makes a call that can run where its fiber is masked or under a scheduler of its own, where code runs on after a throw
+  82:9 call call <value>◆: accepted call
+  82:9 call call <value>◆: accepted call
+  82:9 call call <value>◆: accepted call
+  82:25 call Ref.update r◆: accepted callback-param
+  82:43 List.push l: accepted callback-param
+  83:5 call call <value>◆: accepted call
+  83:5 call call <value>◆: accepted call
+  84:5 call call <value>◆: accepted call
+  84:5 call call <value>◆: accepted call
+  84:18 call call <value>◆: accepted call
+  84:18 call call <value>◆: accepted call
+  summary callSpawn: π1 E ‖park pre0 pre1 π1 fn called lost; res
+  summary callTwice: π1 E π1 fn lost kept-out; res
+  summary callAnswer: π1  π1 fn called lost kept-out; res [ π1@0]
+  summary plain: π1  π1 fn called; res
+  summary spawnOnly: π1 E π1 fn called; res
+  summary masker: runs-on; res
+  summary parkVia: runs-on; res
+  summary twiceVia: runs-on; res
+  summary answerVia: runs-on; res
+  summary plainVia: runs-on; res
+  summary spawnVia:; res
+  summary frame: runs-on hosts; res
+  summary plainFrame: runs-on hosts; res
+  demands 26: accepted 24 (fresh 0, call 20, param 0, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 26: accepted 24 (fresh 0, call 20, param 0, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause call 2

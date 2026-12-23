@@ -87,8 +87,9 @@ pub const magic = "OWN3BLK\x00";
 /// source has `parked`. 10: a contract's `whole` (kernel §6 rule 2, *A
 /// function that comes back out of its holder*). 11: arms that match no
 /// parameter (`Contract.arm_param` is `arm_any`; kernel §6 rule 7, *A
-/// callee's answers*).
-pub const version: u32 = 11;
+/// callee's answers*). 12: `Fn.within` (kernel §13 item 12, *A defect*,
+/// (d), *In the frame*; #3108).
+pub const version: u32 = 12;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
