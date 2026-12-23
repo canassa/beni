@@ -2,7 +2,7 @@
 
 **Status.** Normative for `src/check/`. The checker was built in stages, following
 [`plans/checker-rewrite.md`](../../plans/checker-rewrite.md): the shared parts — §13 (the
-evidence-tree contract), §12.5 (`Convention`), §14.2 (interface v3) and §15.1's `Session` quiet
+evidence-tree contract), §12.5 (`Convention`), §14.2 (interface version 3) and §15.1's `Session` quiet
 rule — landed first, for both checkers; the new checker, then `src/check2/`, ran behind a flag and
 replaced the old one at the cut-over.
 
@@ -59,7 +59,7 @@ No section of either document is renumbered (CLAUDE.md rule 2).
 | **K7** Capability computed several ways | **I10.** "Can `T` answer `m`?" *is* instance resolution. Derived instance contexts come from one memoised fixpoint that the module worker owns. They are published in the interface and read back on a cache hit, never recomputed | §11 |
 | **K8** Stale generation context | **I11.** Constraint generation resolves a `.local` reference to its `Var` when it builds the node. The solver never reads `env.local_var` | §6.2 |
 | **K9** Intra-module pipeline | **I12.** Named sequential phases. Failure is a per-declaration bit set by the reporter on *errors*. `quiet` is enforced once, in the one emit path. There is one scheme-publication routine | §5, §14, §15 |
-| **K10** Interface representation gaps | interface v3: `u16` arity, record-alias constructor rows, derived contexts | §14.2 |
+| **K10** Interface representation gaps | interface version 3: `u16` arity, record-alias constructor rows, derived contexts | §14.2 |
 | **K11** Super-linear bookkeeping | epoch marks instead of store-sized memsets; an own-name index built once; the fixpoint is lazy and memoised; no per-group settling | §4.1, §18 |
 | **K12** Id-order dependence | **I13.** Every choice among several diagnostics is made in name-text order | §7.2 |
 | **K13** Diagnostic selection | the resolver reports at `origin`; mismatch *categories* for method clauses and `?` legs; the cycle path is rendered | §15.4 |
@@ -3299,7 +3299,7 @@ obligation's walk:
 - descends, at a nominal `T args`, only into the arguments whose parameter **occurs in a
   constructor payload** (D10). That is `payload_params(T)`, a bitset per type:
   - an own type computes it from its constructors;
-  - an imported type reads it from interface v3 (§14.2), so an opaque type's hidden payloads need
+  - an imported type reads it from interface version 3 (§14.2), so an opaque type's hidden payloads need
     not be read;
   - a `foreign type` has every parameter set, which is today's behaviour.
 
@@ -3339,7 +3339,7 @@ obligation's walk:
   - It then descends only into the arguments whose `payload_params` bit is set (D10).
   - For a type of this module, the bits are computed from its constructors now, with
     `Publish.payloadParams`, the same function P8 publishes with.
-  - For another module's type, they are read from its interface v3 row.
+  - For another module's type, they are read from its interface version 3 row.
   - Every bit is set for a type with no row (a private type reached through an alias), for a
     record not yet filled, and for a schema endpoint: the side that asks more, never less.
   - The answers are memoised per `TypeId` in a dense array.
@@ -4242,7 +4242,7 @@ now makes the field's value the placeholder (`Parse.parseSchemaField`,
 keeps its recovery: `{ x : Int, y : String ) }` is a complete field and a stray closer, and its
 users' mismatches are their own.
 
-### 14.2 Interface v3
+### 14.2 Interface version 3
 
 `iface_bytes.format_version` 2 → 3, `Digest.digest_version` 1 → 2. The changes:
 
@@ -5152,10 +5152,10 @@ within its budget or to give one concern a file of its own:
 | What | Version |
 |---|---|
 | `dump --stage=dispatch` format (§13.2) | — |
-| the `Convention` column (§12.5) | `dispatch_bytes` v3 |
+| the `Convention` column (§12.5) | `dispatch_bytes` version 3 |
 | `dump --stage=raw` gains the §14.2 columns | — |
-| dispatch table bytes | `dispatch_bytes` v2, `entry_bytes` v3 |
-| interface record | `iface_bytes` v3, digest v2 |
+| dispatch table bytes | `dispatch_bytes` v2, `entry_bytes` version 3 |
+| interface record | `iface_bytes` version 3, digest v2 |
 | texts of §15.3 | — |
 | `method_needs_annotation` retired | — |
 
@@ -5245,7 +5245,7 @@ it changes where this document does not already.
 | **D1** | **Private methods answer dispatch only inside their module.** Derived functions the module emits may use them. *(Amended: that means structural shapes derived in the module; see D1's revised row in §21.1.)* Any wanted from another module that reaches one, directly or through derivation, is `private_method` | Coherence: the same two values never compare differently in two places. The refusal protects no-silent-wrong-answer (rule 7), and `pub` is always available | §11.3 here; `static-dispatch-spike.md` §3.3 and A.63, pointer now |
 | **D2** | **`?` is a deferred obligation**, decided when either side is concrete, defaulting to `Result` only at the enclosing declaration's boundary | The greedy order refuses valid programs (`?` commits to `Result` before anything can say `Maybe`) and protects nothing | §8.6; `checker.md` §6.5, pointer now |
 | **D3** | **No annotation is ever required on a method for ordering reasons.** Own untyped methods are deferred (§10). `method_needs_annotation` is retired | The refusal was an implementation ordering limit, not a guarantee (rule 7). Roc shows the deferral works | §10; `static-dispatch-spike.md` §10.12 and §6.3.1 step 4, pointer now; `language.md` §10 catalogue marks the code retired |
-| **D4** | **A derived function takes one evidence parameter per entry of its inferred context**, not one per type parameter | Lets generic derivation carry a nested method's own requirement, and lets a phantom function argument compare, and it is smaller output. The emitted ABI is unchanged for every type that compares all its parameters | §11.2; `static-dispatch-spike.md` §9.4 and A.20, pointer now; interface v3 |
+| **D4** | **A derived function takes one evidence parameter per entry of its inferred context**, not one per type parameter | Lets generic derivation carry a nested method's own requirement, and lets a phantom function argument compare, and it is smaller output. The emitted ABI is unchanged for every type that compares all its parameters | §11.2; `static-dispatch-spike.md` §9.4 and A.20, pointer now; interface version 3 |
 | **D5** | *(Amended 2026-09-24: read the D5 row of §21.1, which states the HM(X) rule. The text that follows is the original wording.)* | **D5** | **A constrained `let` binding is generalised when every variable its requirements reach is its own**. Rule (a) is retired, and levels keep outer-receiver requirements monomorphic. Let binders get evidence parameters `$l<inst>$<k>` | HM(X) is sound here once I2 holds, and rule (a) protected no guarantee (rule 7). A method obligation on a cyclic receiver made by a monomorphic `let` helper disappears | §8.4, §13; `static-dispatch-spike.md` §6.4, §11 and A.30, pointer now; `backend.md` §4's constrained-declaration row gains `let` |
 | **D6** | **Build v2 in parallel** (`src/check2`, hidden `--checker=v2`), with the old checker as the oracle, then switch and delete | §22 | `checker-rewrite.md` |
 | **D7** | An annotation escape is reported as **`rigid_mismatch`**, with no new code | It is a rigid mismatch against an outer variable. The Elm-style text is enough | §8.3 |
@@ -5267,7 +5267,7 @@ Each one records what changed and why.
 | **D2** | "The enclosing declaration's boundary" means **the boundary that owns the obligation's variables**: the `?`'s target's own generalisation boundary, which may be a `let` (§8.6). The default happens inside that boundary's settle loop, as a last resort | Under D5 a `let` generalises, and deciding its `?` later would unify generalised variables |
 | **D3** | `method_needs_annotation` survives for **one non-ordering case**: a derived instance whose context depends on an in-flight inferred method of the group being checked (§11.2). The refusal is the same in every declaration order, and an annotation always lifts it | A derived instance is not a group member, so there is no monomorphic reading of it. A mixed fixpoint over inference and derivation is not worth its complexity for this rare shape. Rule 7 is kept: a named escape hatch, and no silent wrong answer |
 | **D9** | The `number` bridge applies to a **flex or rigid** of kind `number`. It is a row of §9.2's receiver table, applied when the wanted is first drained, and always unifies the method type first | Without the rigid case, `core` (`abs`, `max`, `min`) and `run/DecodeInto` do not check. v1 has it at `Solve.zig:2750-2753` |
-| **D10** | "Payloads" is made checkable across modules by **`payload_params`** in interface v3. A `foreign type` has all parameters | An imported opaque type's payloads are not in its interface |
+| **D10** | "Payloads" is made checkable across modules by **`payload_params`** in interface version 3. A `foreign type` has all parameters | An imported opaque type's payloads are not in its interface |
 | **D11** | **Value back-edges merge too.** (First wording, superseded by the revised row below.) Nested checking happens at the innermost boundary that drains a wanted, not only at top level, and it checks the value-dependency prefix first. The Roc comparison and the two-types example are recorded in §10.6, with a hint on the resulting `type_mismatch` | Top-level-only pinning made results order-dependent, and a nested group's value dependencies were unchecked. v2 is stricter than Roc on purpose, because Roc's laziness is order-dependent |
 | **D2** (revised) | Whether a `?` default is due is read on **adjusted** ranks: §8.1 step 2 runs before step 3. A top-level frame merged into another never defaults; its root does | Stale young ranks defaulted an escaping `?` to `Result` too early, and a merged frame defaulted before the root's facts arrived |
 | **D2** (2026-09-25) | The boundary that owns a `?` is its **target's** (the first amendment's words, now the only reading): the subject and the value are lowered to the target's rank, the target is never lowered to the subject's, and a `?` still undecided at its target's step 3 is defaulted to `Result` even when its subject is outer | Sharing one rank made the target monomorphic in its own success type and refused a program v1 builds; §4.5, *Amended 2026-09-25* |
@@ -5391,7 +5391,7 @@ each say how far each was settled.
 2. **The occurs cost at binders (§18)** is unmeasured on beni. The fallback is stated.
 3. **The proven-undetermined default (§9.4)** is today's `settleUndetermined` with a sharper
    precondition. Which existing fixtures exercise it was unknown until v2 ran the corpus.
-4. **Interface v3's context rows for `core`.** `core`'s derived types (`Maybe`, `Result`, `Order`)
+4. **Interface version 3's context rows for `core`.** `core`'s derived types (`Maybe`, `Result`, `Order`)
    get contexts equal to today's ABI. That must be confirmed by `emit/` goldens not moving.
    *2026-09-27:* confirmed with `core` checked by v2: every context row of every `core` record
    is v1's (`dump --stage=raw`), once §3.2's derived rows of `Order` and `Never` were put back.

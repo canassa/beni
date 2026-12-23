@@ -87,9 +87,9 @@ compiled builder workers and inspection metadata (`schema.md` §5, A.14). **Sinc
 parse and print (`schema.md` §6 *The specialised path*, §16 *As built — S4*): faster than the
 library interpreter on every workload and ahead of Valibot, Zod and Effect, each direction
 reachable on its own; schema `run/` fixtures execute compiled in dev and release against
-independent expected answers. The interpreter and forced-library flag are removed (A.14). A.6 owns interface v2, frontend artifact v3 (now
-v4: a new token and a wider exposed row), cache entry v2 (now v3) and the
-unhashed plan v1. Remaining decisions lead the document; H4 remains open. The
+independent expected answers. The interpreter and forced-library flag are removed (A.14). A.6 owns interface version 2, frontend artifact version 3 (now
+version 4: a new token and a wider exposed row), cache entry version 2 (now version 3) and the
+unhashed plan version 1. Remaining decisions lead the document; H4 remains open. The
 incrementality-first schema work schema.md A.2–A.4 records has landed.
 
 M3a emits JavaScript that runs, against the Node platform; M3b's tail-call loop,
@@ -219,7 +219,8 @@ safe is a compile error with a `List.copy` fix. There is no copying fallback and
 manifest key. Contract: `backend.md` §4 *The representation: a plain array* and *Every platform
 edits in place*; the measured corpus and the slices O0–O6: `ownership-checker.md` §30.
 
-**The ownership checker is v3** (`src/own/`, merged 2026-12-22 with #2585). It decides, for
+**The ownership checker** (`src/own/`, merged 2026-12-22 with #2585, which deleted the earlier checkers v1
+and v2) decides, for
 each write of a list, a record, a `Dict` or a `Ref`'s contents, whether a later read can see the
 old value, from named positive facts only. Its contract is
 [`ownership-kernel.md`](docs/design/ownership-kernel.md). It met its soundness bar on

@@ -275,7 +275,7 @@ fn matchesShell(loaded: *const Interface, shell: *const Interface) bool {
         if (loaded.symbol(a.name) != shell.symbol(b.name)) return false;
         if (a.type != b.type) return false;
         // A record alias's field names are lexical, so the shell has them
-        // (interface v3): a record whose names disagreed would build the
+        // (interface version 3): a record whose names disagreed would build the
         // record with the wrong keys, which is a miscompile and not a miss.
         if (a.result != b.result or a.arity != b.arity) return false;
         const names_a = loaded.range(a.fields);

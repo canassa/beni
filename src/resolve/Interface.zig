@@ -530,7 +530,7 @@ pub const Type = struct {
     /// Type parameters. Types are always fully applied (checker.md
     /// Appendix A), so this is exactly how many arguments a use must have.
     ///
-    /// A `u16` since interface v3 (`checker-v2.md` §14.2): as a `u8`
+    /// A `u16` since interface version 3 (`checker-v2.md` §14.2): as a `u8`
     /// it saturated at 255, so a 256-parameter type was imported as a
     /// 255-parameter one. Lowering refuses a declaration of more than
     /// `max_type_params` (`too_many_type_parameters`), so no cast into this
@@ -810,7 +810,7 @@ pub const Ctor = struct {
     /// declaration order, `types[type].arity` of them. Meaningless while
     /// `arg_terms` is `no_terms`.
     quantified_start: u32 = 0,
-    /// What the constructor's application IS (interface v3): the
+    /// What the constructor's application IS (interface version 3): the
     /// owning type applied to its parameters, or a record alias's record.
     result: CtorResult = .nominal,
     /// For a `record_alias` constructor, its field names in DECLARATION

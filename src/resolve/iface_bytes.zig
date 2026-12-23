@@ -906,7 +906,7 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
 ///     ⌈arity / 32⌉ words with no bit past the last parameter; each derived
 ///     row is `present` with an even range of `(param, symbol slot)` pairs,
 ///     parameters below the arity, strictly increasing by `(param, method
-///     text)` — so no pair twice — or absent with `no_terms` (interface v3,
+///     text)` — so no pair twice — or absent with `no_terms` (interface version 3,
 ///     `checker-v2.md` §14.2). The text order is why `verify` takes the
 ///     interner the record's symbols live in.
 ///   * `ctors[i].result` is `record_alias` exactly when its type row is an
@@ -1136,7 +1136,7 @@ pub fn verify(iface: *const Interface, interner: *const InternPool.Global) bool 
 /// `extra[start..][0..extra[start]]`, or null when the header or the words
 /// leave the column. The shape `Interface.range` reads, checked instead of
 /// degraded.
-/// A type row's interface v3 facts (checker-v2.md §14.2): the
+/// A type row's interface version 3 facts (checker-v2.md §14.2): the
 /// `payload_params` bitset, and each derived row `present` with a range of
 /// `(param, symbol slot, scheme or none)` triples, parameters below the
 /// arity, strictly increasing by `(param, method text)`, or absent with
@@ -1526,7 +1526,7 @@ test "a wrong magic, an unknown version and a short file are all BadRecord" {
     try testing.expectError(error.BadRecord, read(testing.allocator, copy, &global));
 }
 
-test "interface v3's rows round-trip, and verify refuses each one that does not describe itself" {
+test "interface version 3's rows round-trip, and verify refuses each one that does not describe itself" {
     // `checker-v2.md` §14.2: a `u16` arity, a record-alias constructor's
     // field names, the payload bitset and a derived context. The good record
     // first, then one mutation per rule `verify` states for them.

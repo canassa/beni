@@ -1,4 +1,4 @@
-# The ownership checker v3: the soundness kernel
+# The ownership checker: the soundness kernel
 
 *Normative for `src/own/`, 2026-11-12; §6.4, §6.8, §6.11 to §6.13 and §8 revised 2026-11-13 (research
 report 120); §6.12 and §6.13 revised again the same day (research report 123); §4.1, §6.2, §6.8 and
@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once); §8 and §13 item 5 revised 2026-12-12 (#2965: a run keeps few readings of a name, a join is walked once, the later reads of a write walk each value once; blind round GG: the closures of a value read are read at no depth bound); §5.3, §6 rule 12 and §6.14 the same day (#2975, code reader CR39: a memo node of `inline` and the slot of a branch `view`'s `let` are kept, and the lowering now says so); §13 item 12 again 2026-12-13 (#2976, a write between the store and the switch point; #2977, a write the callee parks after, and §7.1 with it: a contract's flags are 16 bits; #2989, the cell's own contents, written). §6 rule 13 and §11 item 6 the same day (#2985, code reader CR42: a send asks fact 2 of a message's record field slots). §6 rule 2 and §9 revised 2026-12-19 (#3030, #3031; #3035, a store between two of the holder's values; #3034, a use that no entry of the draft reads); §8 and §9 revised 2026-12-19 (#3036: a climb of the arms is a few steps; a join keeps the run of an arm that is a join of arms inside it; a join is walked once for the writes outside its arms); §8 and §9 revised 2026-12-20 (#3039: the meetings of an arm's run are counted; work past the budget is not done; a join may have several settled runs; a copy of a kept run is a moment of the count of bytes; the index of a write is made by placement, where a test first reads it, and counted; a large block of a walk is its own, and a safe build poisons it where it is let go); §8 and §9 revised again the same day (#3040: the tables of a run hold its places and count toward the bytes; a safe build gives a let-go block's pages back and closes them); §3.4 and §6 rule 2 revised again the same day (#3047, #3048: a function that comes back out of its holder; #3033, a function held below a capture flowed within its code's plays); §6 rule 2 and §9 revised 2026-12-21 (#3052, no function reaches a value unmet), and §8 the same day (#3054, the lost answer of a held function is walked once at a time); §8, §9 and §13 item 12 (e) revised 2026-12-22 (#3058, an old name that a covering name took the place of in the entry's own expansion); §0, §8 and §10 revised again the same day (v3 is beni's ownership checker, v1 and v2 deleted; #2973; the costs from the ledger and research reports 166 and 171). §6 rule 13 and §7.1 revised 2026-12-23 (#2719: the checked core holds v3's block of each module that the binary carries; the key's core term is over the implicit core modules); §4.3 and §6 rule 10 revised 2026-12-23 (#3100, a taken element holds what its list's element held); §6 rule 7 and §7.1 the same day (#3084, a callee's answers, and a `case` of the caller on the answer of a call applied by its arms). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once); §8 and §13 item 5 revised 2026-12-12 (#2965: a run keeps few readings of a name, a join is walked once, the later reads of a write walk each value once; blind round GG: the closures of a value read are read at no depth bound); §5.3, §6 rule 12 and §6.14 the same day (#2975, code reader CR39: a memo node of `inline` and the slot of a branch `view`'s `let` are kept, and the lowering now says so); §13 item 12 again 2026-12-13 (#2976, a write between the store and the switch point; #2977, a write the callee parks after, and §7.1 with it: a contract's flags are 16 bits; #2989, the cell's own contents, written). §6 rule 13 and §11 item 6 the same day (#2985, code reader CR42: a send asks fact 2 of a message's record field slots). §6 rule 2 and §9 revised 2026-12-19 (#3030, #3031; #3035, a store between two of the holder's values; #3034, a use that no entry of the draft reads); §8 and §9 revised 2026-12-19 (#3036: a climb of the arms is a few steps; a join keeps the run of an arm that is a join of arms inside it; a join is walked once for the writes outside its arms); §8 and §9 revised 2026-12-20 (#3039: the meetings of an arm's run are counted; work past the budget is not done; a join may have several settled runs; a copy of a kept run is a moment of the count of bytes; the index of a write is made by placement, where a test first reads it, and counted; a large block of a walk is its own, and a safe build poisons it where it is let go); §8 and §9 revised again the same day (#3040: the tables of a run hold its places and count toward the bytes; a safe build gives a let-go block's pages back and closes them); §3.4 and §6 rule 2 revised again the same day (#3047, #3048: a function that comes back out of its holder; #3033, a function held below a capture flowed within its code's plays); §6 rule 2 and §9 revised 2026-12-21 (#3052, no function reaches a value unmet), and §8 the same day (#3054, the lost answer of a held function is walked once at a time); §8, §9 and §13 item 12 (e) revised 2026-12-22 (#3058, an old name that a covering name took the place of in the entry's own expansion); §0, §8 and §10 revised again the same day (the checker is beni's only ownership checker, the earlier v1 and v2 deleted; #2973; the costs from the ledger and research reports 166 and 171). §6 rule 13 and §7.1 revised 2026-12-23 (#2719: the checked core holds the checker's block of each module that the binary carries; the key's core term is over the implicit core modules); §4.3 and §6 rule 10 revised 2026-12-23 (#3100, a taken element holds what its list's element held); §6 rule 7 and §7.1 the same day (#3084, a callee's answers, and a `case` of the caller on the answer of a call applied by its arms). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measured this text's first implementation,
@@ -29,14 +29,14 @@ A beni `List` is a plain array. The checker accepts an in-place write only when 
 the old value. It judges lists and, since 2026-11-15, records (§11), since 2026-11-19 dictionaries (§12), and since 2026-11-20 a cell's contents (§13), with the loan rule for a cell that fibers share (§13 item
 12), the later stage of the same rules that report 116 §5.4 names.
 
-*Amended 2026-12-22, when the branch of v3 merged (research reports 166 §2.9 and 171).* v3 is beni's
-ownership checker, and v1 (`src/own/`) and v2 (`src/own2/`) are deleted. It enforces on a platform
+*Amended 2026-12-22, when the checker's branch merged (research reports 166 §2.9 and 171).* The checker is beni's
+only ownership checker: the earlier checkers v1 and v2 are deleted, and its code is in `src/own/`, where v1's was. It enforces on a platform
 chain that writes in place (`"lists": "in-place"`, `boundary.md` §5.2; `browser-inline` today): there
 a write that it refuses is a compile error, and a record update that it accepts is written in place
 (§11). A list, a dictionary and a cell's contents are still written by core's copying writers in every
 build; only the oracle (`--lists-in-place`, `--sanitize-lists`) makes their accepted writes in place,
 until #2569. On any other chain the checker does not run, except under `dump --stage=ownership`
-(`Session.init`). Before this amendment this paragraph said that v3 ran only behind `--ownership=v3` and that
+(`Session.init`). Before this amendment this paragraph said that the checker ran only behind a hidden `--ownership=` flag and that
 v1 was the production checker.
 
 ## 1. The principle
@@ -46,7 +46,7 @@ A write is safe when two things hold:
 - **(a)** the writer may write: its target is `own`;
 - **(b)** no other holder observes the old value: no other operand, no escape, no duplicate, no later read.
 
-(a) is a fact about one reference, and v3 carried it as a permission from report 110 on. (b) is a universal
+(a) is a fact about one reference, and the checker carried it as a permission from report 110 on. (b) is a universal
 statement over every holder in the frame, and every hole of reports 111 to 115 was a state of the holder
 model that meant "I do not know what this holds" and was read as "this holds nothing" (report 116 §2).
 
@@ -271,7 +271,7 @@ another type than the one it was handed (`Js.to (Js.from x)`):
   so in a deep level a slot of the same field holds it.
 
 *Research report 147: a tuple read as a record through `Js.to` (`run/RecordPunTuple`) projected `.a` on
-the tuple's construction to `none`, so a push of `p.a` wrote no cell v3 knew of; and a function that
+the tuple's construction to `none`, so a push of `p.a` wrote no cell the checker knew of; and a function that
 updated a tuple of numbers or a constructor read as a record (`run/RecordPunHelper`,
 `run/RecordPunConstructor`, `run/RecordPunAnswer`, `run/RecordPunDeep`, `run/RecordPunBeside`) wrote an
 object no atom named, so the caller's demand was of nothing, or of the lists beside it, and was
@@ -530,7 +530,7 @@ elements hold nothing; an element was then a cell nobody else held, and `{ v | x
 taken back out of the queue was accepted while the program read the record. `Schema.describe`'s
 definitions, the elements of `Schema`'s engine lists (`fieldList`, `variantList`, `ctorList`) and the
 input of an issue (`Json`, `Schema`) were the same; and so were writes below the folded payloads of
-the corpus's polymorphic recursion, which v3 accepted though their fixtures say each is a list another
+the corpus's polymorphic recursion, which the checker accepted though their fixtures say each is a list another
 holder reads (`run/SanitiserFoldedType`, `run/SanitiserFamilyRead`, `ownership/OneListTwoLevels`). The
 review of the report found the four facts above: a platform function that answers `( x, x )` at a type
 variable had a contract of one location, and a caller that read the answer as a pair wrote one part in
@@ -626,8 +626,8 @@ is the type's, as every other place is, and claims nothing the type does not say
 stay `var` places, the pessimistic side, in both readings: a tagged schema's (a nominal type whose
 constructors no term of the plan describes, as the store has it), one met again while it is being
 read (a record schema that names itself, which the type check refuses today as a recursive alias:
-the guard keeps the read finite), and one whose module has no plan. v2 reads every endpoint as a
-`var` place still (its input has no graph). *`browser/inline/CommandSchemaRecords`, refused before
+the guard keeps the read finite), and one whose module has no plan. The deleted v2 read every endpoint as a
+`var` place still (its input had no graph). *`browser/inline/CommandSchemaRecords`, refused before
 at its push onto the model's list, and its live twin `CommandSchemaRecordsLive`, one record at two
 places of the message's list.*
 
@@ -1691,7 +1691,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    (`browser/inline/LatestTagger`, `SubscriptionArgument`); and a command's body that reads
    `model.count` held the slot past the arm that wrote it (`BatchMapOldValue`,
    `ClosureNamesLocalAfterSuspension`, `RecordReadLambdaBoundAfter`, `RecordReadLocalFunction`,
-   `RecordReadNestedClosure`). In place under v3's oracle, the old tagger that `Inline.passOn` can
+   `RecordReadNestedClosure`). In place under the checker's oracle, the old tagger that `Inline.passOn` can
    apply after an `update` holds the old label, as the copying program's does.
 4. **Construct** (`built`, `listOf`, `spreadChain`, `appendChain`): a tuple, record or constructor names
    each part that holds a cell; a list literal's storage is the frame's own cell, its elements are the
@@ -2246,9 +2246,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     (`unsafeGet : borrowed List a, borrowed position Int → elementof a`), and where parameter 0 is
     `written returned` beside a `stored` parameter, the stored value goes into that position in
     place of the element there, and the result's other elements are parameter 0's at the other
-    positions (`set : written returned List a, borrowed position Int, stored a → List a`). Only v3
-    reads it: it is kept in a column of its own (`Ast.OwnWord3`, `Bir.ownSlotsV3`), beside the
-    signature's other words, which stay in v1's or v2's column, so v1 and v2 read the row as before.
+    positions (`set : written returned List a, borrowed position Int, stored a → List a`). Only the checker
+    reads it: it is kept in a column of its own (`Ast.OwnWord3`, `Bir.ownSlotsWalk`), beside the
+    signature's other words, which stay in v1's or v2's column, so v1 and v2 read the row as before while they ran (both deleted 2026-12-22).
     Lowering accepts it on one parameter after the first, a value, in a signature whose parameter 0
     the words read so (`own_position_word`). The row marks each source of parameter 0 at or below
     its element location (`Src.p`; the dump writes `π1@1[π2]` at the position and `π1@1[≠π2]` at the
@@ -2290,13 +2290,13 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     place, so no `written returned` row describes it. *Before, Sternhalma's `setOccupant` answered
     its board's `coord` records `twice`, and a fold of it was refused (#2532 item 4).*
 
-    The words are shared: a signature with a word that only v2 and v3 read is kept in a column of its
-    own, which v2 and v3 read and v1 does not; any other signature is in v1's column, which all three
-    read (`Lower.recordOwnWords`, `Bir.ownSlotsV2`). So a row is written only where its words are true
-    and **v1 and v2 read them as before**: v1 is frozen, and v2 judges the same programs in the gates. A true row that fails this is
-    not written, and the function stays walked or unknown code — the pessimistic side. `Dict.focus` is
-    one (report 117 §10): `taken` names an element of a list, and v2's reader of rows knows no other
-    value to take, so a row there changes v2's verdicts.
+    The words were shared while three checkers ran: a signature with a word that only v2 and this checker read was kept in a column of its
+    own, which v2 and this checker read and v1 did not; any other signature was in v1's column, which all three
+    read (`Lower.recordOwnWords`, `Bir.ownSlotsV2`; the columns stay). So a row was written only where its words were true
+    and **v1 and v2 read them as before**: v1 was frozen, and v2 judged the same programs in the gates. A true row that failed this was
+    not written, and the function stayed walked or unknown code — the pessimistic side. `Dict.focus` was
+    one (report 117 §10): `taken` names an element of a list, and v2's reader of rows knew no other
+    value to take, so a row there changed v2's verdicts. *Amended 2026-12-23: v1 and v2 are deleted (2026-12-22).*
 
     **A platform's trusted row** (the owner's decision of 2026-11-15, #2508; built on `Hosted`'s own
     body by research report 154, #2552). A row may stand on a walked body that runs code the checker
@@ -2310,7 +2310,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     of every platform, a project's own layer included, as it stops the program's, though their writes are
     not enforced: evidence can be kept and run later on another package's values, as `key` keeps it
     (`Enforce.checkModule`; `browser/tea/KeyLayerKeeps`, a layer that made a key of its own type whose
-    `compare` kept its list, which the first review of research report 154 found accepted and trapping). Checker v1 reads the same words, so it does the same: a function handed as evidence that writes or keeps a parameter is a pending line in every package (`Ownership.evidence_detail`), and `Enforce.checkModule` stops the build of core and every platform on it (a v1 line of the same kind as v3's; `KeyLayerKeeps`'s `.sanitize-lists-refuses`).
+    `compare` kept its list, which the first review of research report 154 found accepted and trapping). The deleted checker v1 read the same words and did the same: a function handed as evidence that wrote or kept a parameter was a pending line in every package (`Ownership.evidence_detail`), and `Enforce.checkModule` stopped the build of core and every platform on it (a v1 line of the same kind as this checker's; `KeyLayerKeeps`'s `.sanitize-lists-refuses`).
     So every comparer `compare` can run reads its two keys and keeps nothing, and `compare` borrows both;
     an identity with no comparer stops the program. The fact is one of `Hosted`'s code (and of the host's
     `Map`, whose methods a platform could change for every module at once, as it could change the
@@ -2320,7 +2320,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     asked for every `Key` to come from `Hosted.key`; that alone would not close the second program, which
     alters a real key.) What a forged key still has is `Js.to`'s general hazard, which every type has: a
     value whose reads run a getter or a proxy's trap, the platform's duty (`boundary.md` §4.2). The words
-    are v1's too, and v1 reads them. The test is `browser/tea/KeyCompareKept`: a key type whose `compare`
+    were v1's too, and v1 read them (v1 is deleted). The test is `browser/tea/KeyCompareKept`: a key type whose `compare`
     writes its key is refused where `Cmd.keyed` hands it to `Hosted.key`. The platforms write nothing in
     place of their own, so the row wins verdicts of `Tea`'s tables (`tableInsert`, `tableRemove`,
     `tableGet`, `tableLower`, `tableMember`), not stores.
@@ -2513,15 +2513,15 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     **What a function is handed** (*added 2026-12-07, #2569*). A function parameter the words do not
     describe is handed every cell of every parameter, the function itself among them, so where the
     function lets its argument escape, every cell it captured escapes with it, and a cell it captured
-    is shared (§13 item 8) at the call that runs it. The v3 word **`iterates`** in front of a function
+    is shared (§13 item 8) at the call that runs it. The checker's word **`iterates`** in front of a function
     parameter says that the row hands the function what parameter 0 holds, or a value from outside
     the program, and nothing of another parameter (`Check.wordedFn`, `iteratesParam`): `each :
     escaped Value, many iterates (Value → ⊤) → ⊤`, whose JavaScript is `for (const x of xs) f(x)`
     (`core/Js.js`, `each`): `f` gets each value that iterating `xs` yields, which `xs` holds or the
     host made, and never itself. Lowering takes it in front of a function parameter after the first,
     where the first parameter is a value and not a function, once (`own_iterates_word`,
-    `check/bad/core/MisplacedIteratesWord`), and keeps it in v3's column, so v1 and v2 read `each` as
-    before. Before, a function that `Js.each` ran and that read its argument with `Js.to` (which lets it
+    `check/bad/core/MisplacedIteratesWord`), and keeps it in the checker's column, so v1 and v2 read `each` as
+    before while they ran. Before, a function that `Js.each` ran and that read its argument with `Js.to` (which lets it
     escape) shared every cell it captured, and a program's function that a platform's `forEach` ran
     through it, writing a captured `Ref`'s contents, was refused (`run/EachHandsElements`; its live
     twin iterates the cell's own contents while the function pushes onto them).
@@ -3198,15 +3198,15 @@ else was refused, `unknown` (`browser/inline/InitializationTransfer`).*
 
 ### 7.1 What a build keeps between runs
 
-*Added 2026-11-27 (#2549). Before, a run under `--ownership=v3` read and wrote no cache, so each build
+*Added 2026-11-27 (#2549). Before, a run of the checker read and wrote no cache, so each build
 checked every module again.*
 
 A run of the checker reads and writes the module cache (*since 2026-12-22, every run that the checker
-walks, one that enforces or a dump; before, only a run under the hidden `--ownership=v3`*; `fast-compiler.md` §8, *The persistent
+walks, one that enforces or a dump; before, only a run under a hidden `--ownership=` flag*; `fast-compiler.md` §8, *The persistent
 cache, and its key*). **A module that the cache gives is not walked: what its walk made is read back, and
 it is the same as a new walk makes.** Four rules keep that true.
 
-1. **The key is the transitive one.** Under v3 an import gives its **key** to the key of its importer,
+1. **The key is the transitive one.** In a run that checks ownership an import gives its **key** to the key of its importer,
    not its interface hash and dependency digest (`Key.finishTransitive`; `Incremental.claim`). A walk
    reads more of another module than its interface: its contracts, the words of its declarations, the
    shape of its bodies and the constructors of its private types (`Mod.in.birs`, `Shared.published`).
@@ -3225,17 +3225,17 @@ it is the same as a new walk makes.** Four rules keep that true.
    below). *Not built: a cutoff for contracts, where an importer
    is checked again only when a contract that it can read changed. It needs a closed list of what a walk
    reads of another module.*
-2. **The key names the run.** The option string of each module has a v3 term, only under v3: the checker,
+2. **The key names the run.** The option string of each module has an ownership term, only in a run that checks ownership:
    whether the run enforces, `--library` for a module of the root package, whether another module of the
    build imports a module of the root package (a fact of the module graph that §6 rule 13, *A message a
    command builds*, fact 1, reads; `Graph.readsAsImported`: a module of core or of a platform reads as
    imported in every build, *amended 2026-12-23*, #2719), and the chain's markup
-   settings (its vocabulary module, its markup type and its lowering; `Key.Options.ownership3`). These
+   settings (its vocabulary module, its markup type and its lowering; `Key.Options.ownership_context`). These
    are what a walk reads of the run and of no source (`Enforce.checkModule`, `Enforce.keptLets`). So no
    entry of a run that the checker does not walk is read by a run that it walks, and the reverse (*until
-   2026-12-22: no entry of a run under v1 was read under v3*); and a run that enforces reads no entry of
+   2026-12-22: no entry of a run under v1 was read by this checker*); and a run that enforces reads no entry of
    a run that does not.
-3. **The entry holds v3's block** (`own/Block.zig`), in the `ownership` section of the cache entry:
+3. **The entry holds the checker's block** (`own/Block.zig`), in the `ownership` section of the cache entry:
    - the module's contracts as its importers read them (`Contract.Published`): each layout, each
      contract with the functions that it answers and their contracts (`Contract.Made`), each fact of
      a derived method, which bodies reach JavaScript, whether the module can keep a message, and
@@ -3292,29 +3292,29 @@ it is the same as a new walk makes.** Four rules keep that true.
 
 **The checked core** (*amended 2026-12-23, #2719*; `fast-compiler.md` §8, *The checked core, embedded*).
 The checked core in the binary holds the entry of each module of core and of each platform that the
-binary carries as a run under v3 makes it: v3's block in the `ownership` section, under the key that a
-run under v3 computes. A run under v3 looks up each such module in it before the cache directory, with
+binary carries as a run that checks ownership makes it: the checker's block in the `ownership` section, under the key that
+such a run computes. A run that checks ownership looks up each such module in it before the cache directory, with
 or without a cache directory and with `--no-cache`, as every run does, and a row that is there is read by
-`Enforce.restore` as a hit of the directory is. *Before, a run under v3 did not read the checked core
+`Enforce.restore` as a hit of the directory is. *Before, a run that checked ownership did not read the checked core
 (`Session.Options.no_pack`): each first build of a cache directory, and each build with `--no-cache`,
 checked and walked each module of core and of the platform. On the branch's CI, the pages of
 `browser-inline` paid for it: about 10 s for one page of `Gpu`.*
 
 - **What a row holds.** The cache entry as `Session.entryBytes` writes it: the interface, the
-  dispatch sidecar, the schema plan, the type keys, the module's diagnostics and v3's block (item 3).
+  dispatch sidecar, the schema plan, the type keys, the module's diagnostics and the checker's block (item 3).
   The block holds each thing that a walk leaves for a later phase: the contracts with their words and
   the facts of the derived methods (`Contract.Published`), the lowering channel (`Hoists.Table`), the
   reads that the lowering reads first (`Reads.Read`) and the calls that write a record argument
   (`record_calls`); `records_in_place` is read off the channel again (`Enforce.restore`). So it holds
   what `Enforce.keepBlock` writes and `Enforce.restore` reads, and no other thing: a field that a walk
   leaves and the block does not hold is a defect of item 3 for the directory too. The pack also holds
-  the module's reachability edge lists under the v3 key (`EdgePack`): they are a function of the
+  the module's reachability edge lists under the ownership key (`EdgePack`): they are a function of the
   module's check and not of its walk, and the same bytes as those of the run that checks no ownership. It holds no printed text
-  under a v3 key: the text that a build under v3 lowers reads v3's channel and reads, which the rows of
-  `EmitPack` were not made with. A build under v3 lowers and prints each module.
-- **The key.** The row's key is the module's key as a run under v3 computes it (items 1 and 2): the
+  under an ownership key: the text that a build that checks ownership lowers reads the checker's channel and reads, which the rows of
+  `EmitPack` were not made with. Such a build lowers and prints each module.
+- **The key.** The row's key is the module's key as a run that checks ownership computes it (items 1 and 2): the
   build id of the compiler, which each change of `src/`, `core/` or `platforms/` moves; the module's
-  package, name, source and sibling; its option string with the v3 term (whether the run enforces,
+  package, name, source and sibling; its option string with the ownership term (whether the run enforces,
   the chain's markup settings, `--library` for the root package, fact 1); the core term over the
   implicit core modules; and the key of each import. A changed core source or platform source is a new
   build id and a new source hash. Another chain is another markup term, another option string or
@@ -3324,12 +3324,12 @@ checked and walked each module of core and of the platform. On the branch's CI, 
   every other run. `--cache-build-id` changes every key. So a row is read only under the key of a walk
   of the same inputs, and the kernel's rule holds: a module that the pack gives is the same as a new
   walk makes.
-- **Which rows the maker makes.** `core_pack_main.zig` runs v3 over core alone and over each chain,
+- **Which rows the maker makes.** `core_pack_main.zig` runs the checker over core alone and over each chain,
   after the runs that check no ownership, as `check` and `build` run it: it enforces on a chain that edits lists in place
-  and on no other. Whether a run enforces is the one term of the v3 key that the commands give
+  and on no other. Whether a run enforces is the one term of the ownership key that the commands give
   differently: a `dump` never enforces, and `--ownership-everywhere` (test-only) enforces on each
   chain. Such a run finds no row where its term is the other value, and checks and walks core and the
-  platform from source, as before: a row for each value would double the v3 rows for test-only
+  platform from source, as before: a row for each value would double the ownership rows for test-only
   runs (measured on 2026-12-23: the pack was 18.1 MB, 57.5 MB with both values and 37.8 MB with
   one). Each run is the run of `beni check --platform=<name>` with each module of core and of the
   chain a root (`Session.isLazy`). A module of core or of a platform is never stored without a block,
@@ -3800,7 +3800,7 @@ paths:
   *Before, a module earned 16 384 units for each token of its source, so a literal earned far more than
   its walk could cost and the functions beside it spent the rest: six modules of 200 lines, each with a
   literal of 9 000 numbers on one line and 30 functions `f p = p` over nested pairs of 4 096 lists,
-  took 5.7 s of v3 at `--jobs=1` (research report 135 §8); each module now reaches its own budget at
+  took 5.7 s of the checker at `--jobs=1` (research report 135 §8); each module now reaches its own budget at
   its first such function.*
 
   **The bound in time** (research report 138 §5). A declaration spends only what it earns, so a line
@@ -3810,7 +3810,7 @@ paths:
   earns 0.1 to 0.2 ms with the floor shared over its declaration. A declaration never does more than
   2²⁵ units and a module never more than 2²⁷ (0.3 s at the 2.2 ns a unit measured there, ReleaseFast).
   The walks that the budget pays for are about linear in what they earn for (*The duplicate test*,
-  below), so the shapes of research reports 135 and 136 are accepted, at 0.06 to 0.13 s of v3 for a
+  below), so the shapes of research reports 135 and 136 are accepted, at 0.06 to 0.13 s of the checker for a
   thousand lines at `--jobs=1` (ReleaseFast, LLVM). The slowest found, functions that each build a list of
   45 calls of a function over nested pairs of 2 048 lists, reach the module's cap: 1.4 s for a thousand
   lines as generated, each list on one line.
@@ -4195,7 +4195,7 @@ paths:
     switch point; the reads, demands and renewals of the run count as they do anywhere.
 
   **A wide record costs its width, not its square** (research report 145). A literal of 3 000 fields
-  and one update that writes all of them took 7.9 s of v3 (ReleaseSafe), with no limit, and the time
+  and one update that writes all of them took 7.9 s of the checker (ReleaseSafe), with no limit, and the time
   grew with the square of the width. Five loops each cost the width once for each field, and each is
   a lookup now, with the same answers:
   - **The budget reads the layout that the walk makes** (`Mod.budgetPlace`). A reference to a local
@@ -4399,17 +4399,17 @@ most 2²⁸ bytes of kept values, roots and atoms for the walk of one declaratio
 programs of 307 measured (the shapes of research reports 130, 131, 134 and 135, the corpus programs
 nearest their budgets, and every fault folder of the sweeps) that do more than 5 million units, a unit
 took 4.9 ns at the median and 8.3 ns at the 90th percentile (ReleaseSafe, LLVM), and at most 12 ns where
-v3's own walks take the time (a chain of 5 000 writes, whose runs of atoms are made unique in a hash
-set). Two shapes take longer for each unit, and in both the time is `own2`'s, which v3 calls and does
-not count (below), and the type check of the same module takes 15 to 30 times as long as v3: a
+the checker's own walks take the time (a chain of 5 000 writes, whose runs of atoms are made unique in a hash
+set). Two shapes take longer for each unit, and in both the time is that of the code that came from v2, which the checker calls and does
+not count (below), and the type check of the same module takes 15 to 30 times as long as the checker: a
 function of 8 000 calls over a record of 2 040 lists (18 ns a unit, the adapter), and 6 000 `==` sites over records in a module with a `pub eq` (62 ns, the pre-pass). So
-a declaration reaches its budget in about 0.4 s, and a module in at most about 1.6 s of v3's own
-walks (2²⁷ units at 12 ns; the time of `own2`'s code in the two shapes above is not in units, and no
+a declaration reaches its budget in about 0.4 s, and a module in at most about 1.6 s of the checker's own
+walks (2²⁷ units at 12 ns; the time of the code from v2 in the two shapes above is not in units, and no
 budget bounds it); the slowest measured, 1 000 functions over nested pairs of 4 096 lists, takes 0.8 s. **The
 module's cap** (research report 135 §8): when a module earned 16 384 units for each token, a module of
 360 lines that held a literal list of 15 000 numbers earned 500 million units, and 60 functions `f p = p` over those pairs
 spent them in 3.2 s. The cap is about 15 times the most that a module of an ownership root does. The slowest program that report 130 found takes 5.2 s for 7 767 lines (40 modules
-over one record of 2 040 lists), and the largest ratio of v3's time to the type check's there was 131 (nested pairs of
+over one record of 2 040 lists), and the largest ratio of the checker's time to the type check's there was 131 (nested pairs of
 2 048 lists, which the type check reads as 11 aliases). The work outside the count is kept, so no round repeats it, and each
 piece of it is linear in counted work: a lookup
 in a table (`Loc.proj`, kept for each place and step), and the module's published contracts
@@ -4417,8 +4417,8 @@ in a table (`Loc.proj`, kept for each place and step), and the module's publishe
 four times the counted copy of those labels where the layout was built or read, and a copy of each
 contract that `finish` built).
 
-**The code of `own2` that v3 calls** is linear too (research report 131), and its answers are the ones
-it gave before, so v2's verdicts do not move:
+**The code that came from v2** (`src/own2/` until 2026-12-22, now in `src/own/`), which the checker calls, is linear too (research report 131), and its answers are the ones
+it gave before:
 
 - **The pre-pass** (`Prepass.run`) orders the declarations by their edges, and the third leg of
   `check/Edges.zig` is every derived row below a declaration's sites. `own/TopEdges.zig` finds the
@@ -4432,18 +4432,18 @@ it gave before, so v2's verdicts do not move:
   not a column as long as the module's instructions, and keeps each reading of an alias under one list
   of arguments (`applied`). A kept reading answers again where a second would do nothing more; one that
   met a family head hands the head's arguments to `contexts` again, each at its last place (an earlier
-  copy is never read off that stack). For v2, a reading that reserved a record's row is read again,
-  since v2's account counts it; v3's account has no allowance, so v3 keeps those too.
+  copy is never read off that stack). For v2, a reading that reserved a record's row was read again,
+  since v2's account counted it; the checker's account has no allowance, so it keeps those too.
 - **The family table** (`Family.Table.scan`) keeps the same sparse map and each reading of an alias
   under one list of arguments, with the edges it added, each once.
 
 So a diamond of aliases 64 deep is read in its depth, not in 4⁶⁴ (#2121), and a chain of 3 000
 nominal types that each hold 32 others in 0.05 s, not 20 s. The type check's own cycle pass
 (`check/Cycles.zig`) still walks the rows below each declaration's sites when the module has a
-constant: it is the type check's cost, not v3's, and research report 131 measures it.
+constant: it is the type check's cost, not the checker's, and research report 131 measures it.
 The adapter's reading of a type that adds no place was not counted (`Mod.chargePlaces` counted what it
 added) until research report 145; each variable it closes and each field of a record it
-reads counts now (`var_units`). In a function of 8 000 calls over a record of 2 040 lists, most of v3's 0.43 s is the adapter
+reads counts now (`var_units`). In a function of 8 000 calls over a record of 2 040 lists, most of the checker's 0.43 s is the adapter
 (`ofVar`, and the freeing of its tables), and the type check of the module takes 11.5 s: the adapter
 reads the types that the type check made (research report 135 §3).
 
@@ -4522,7 +4522,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | each parameter location that a worded row's word puts in the result (`returned`, `stored`, `aliased`, `builderdone`, `elementof`, `taken`, the elements and storage of `copyof` and its kin, `Record.copy`'s values, a function parameter's answer under `returned`, `stored` or `aliased`) is a source of some location of the result, or has the escape flag: a placement never lands on no location without an escape; and a wide location that `returned` places and does not let escape is held by a wide result location at or above its place, or at its place where the result has no part of no location below it. It reads the words again, apart from the code that placed them. With the escape of `returned` turned off (research report 150's fault), the first program with `returned a → Int` panics. The check counts no work | `Check.checkWordedPlaced`, in `wordedContract` | §6.10 |
 | a row whose word puts a wide location of a parameter (a type variable, a `Js.Value`) at a place of the result whose type is not the location's — `returned` or `builderdone` at the same place, `stored` at that place of the result's elements, `elementof` and `taken` an element at that place, `aliased` at any type variable of the result — casts. It reads the words and the types of the store again, apart from the code that marked the row (`castsAt`, `aliasedCasts`). With the types not compared (research report 151's fault: the places alone, which are one for every type variable), the first row of `returned a → b` panics. The check counts no work | `Check.checkWordedCasts`, in `wordedContract` | §3.4, §6 rule 10 |
 | every cell of a `Js.Value` that the frame made of parts and read at a type variable, or at a type with one at or below its place, escaped: each leaf of the value is held by an escape of the frame. With that escape turned off (research report 151's fault: `Js.to (Js.array [ Js.from x ])` read at `b`), the first such read panics. The check counts no work | `Frame.checkMadeEscaped`, in `readAtVar` and `narrowed` | §3.4 |
-| a summary location of a worded row's result that is not `twice` holds only sources that a word puts there at stated positions, by `statesPositions`, the one reading of §4.4's list that the marker uses too (the same place for `returned`, `builderdone`, `copyof`, `concatenated` and `prepended`'s list; an element location for a value of the element type that `stored` puts beside the one `written returned` list, and for `prepended`'s item; every location for an `exclusive` row's new cells); and a row without `exclusive` (or a cell's handle) names one site for all its new cells. It reads the contract the marker built, after `Contract.normal`, so it checks the marking loop and the sites, not the reading: the two readings of research report 156 disagreed on `stored` beside a `written returned` record, and this check panicked on a row the word validator accepts (research report 157, #2559). With the `twice` of a row turned off (research report 156's fault), or its `fresh` sites split, the first program checked under `--ownership=v3` panics (core's `Schema` rows answer new lists of issues with `fresh` alone). The check counts no work | `Check.checkWordedTwice`, in `wordedContract` | §4.4, §6 rule 10 |
+| a summary location of a worded row's result that is not `twice` holds only sources that a word puts there at stated positions, by `statesPositions`, the one reading of §4.4's list that the marker uses too (the same place for `returned`, `builderdone`, `copyof`, `concatenated` and `prepended`'s list; an element location for a value of the element type that `stored` puts beside the one `written returned` list, and for `prepended`'s item; every location for an `exclusive` row's new cells); and a row without `exclusive` (or a cell's handle) names one site for all its new cells. It reads the contract the marker built, after `Contract.normal`, so it checks the marking loop and the sites, not the reading: the two readings of research report 156 disagreed on `stored` beside a `written returned` record, and this check panicked on a row the word validator accepts (research report 157, #2559). With the `twice` of a row turned off (research report 156's fault), or its `fresh` sites split, the first program the checker checks panics (core's `Schema` rows answer new lists of issues with `fresh` alone). The check counts no work | `Check.checkWordedTwice`, in `wordedContract` | §4.4, §6 rule 10 |
 | a worded declaration whose body reaches no JavaScript has a walk's contract below its words' contract: every fact a caller reads of the walk (a flag of a parameter location, a source of a result location, `nonlinear`, `casts`, `old_result`, a function parameter's supply, `free`, `called`, `lost`, `ans_escapes`, `rewrites`), the words say too, or something more pessimistic. It runs in **every** build, not only a safe one, and it **refuses**, `false_ownership_word` at the declaration's name, where the other checks of this table panic: a false word is the platform author's mistake, not a drift of this text from the code. It counts no work. An edge to JavaScript counts only where the walk's values let it see a cell the contract describes (a value handed to the call that holds a parameter's location, a root the answer holds, a cast), and an alias is compared with the contract of the function it names. In a module of core, a new cell at a type variable is none where the walk does not cast. Before research report 162 a worded body's contract was its words whatever its walk found; before research report 164 a call of `round` on a `Float` turned the check off, and an alias was never compared (`run/WordedBodyFalse`) | `Check.falseWord`, `Check.aliasWord`, `Check.reachesJs`, `Frame.judgeJsSites`, at the end of `checkModule` | §6 rule 10, §7 |
 | a row of core outside `Js` whose words name a new cell at a type variable of its result is one of `Check.core_phantoms` (`List.builder`, `Dict.keyIndex`, `Dict.empty`, `Record.copy`, `Task.raceOk`, `Task.timeout`), each of which makes none there: the check of core's worded bodies reads such a cell as none (`Check.phantomAt`). With a row of core that answers a real cell at a type variable, that reading would let a false word of core pass. It counts no work | `Check.checkCorePhantoms`, in `wordedContract` | §6 rule 10 |
 | `slotHeld`'s index of a layout's record slots answers what a scan of the layout answers, for layouts of at most 256 entries | `Frame.slotHeld` | §3.4, §8 |
@@ -4558,12 +4558,12 @@ finding, not a result.
 *Refreshed 2026-12-22.* Report 117 is the cost of 2026-11-12. Today's figures are these:
 
 - **The ledger** (`bench/ownership-ledger.mjs --roots=real`): of the 1 685 write sites in the real
-  roots (the examples, the bench apps, `core/` and the platforms), v3 accepts 1 653 and refuses 32, on
+  roots (the examples, the bench apps, `core/` and the platforms), the checker accepts 1 653 and refuses 32, on
   the head of research report 171. Each refused site is a precision loss with an open issue.
 - **Every refusal, by root and cause:** research report 166 §3.2 (real applications, core and the
   platforms, the test platforms, the positive fixtures), with §9's appendix of each refused positive
   fixture. §5.1 there is the precision that real programs still need.
-- **Time:** the ledger's v3 pass and the sweeps' timings (research reports 166 §5.3 and 171 §3 to §4):
+- **Time:** the ledger's pass and the sweeps' timings (research reports 166 §5.3 and 171 §3 to §4):
   the slowest accepted module of the last round sets checked in under 0.6 s, and the slowest check of all
   in under a second.
 - **The soundness evidence:** research report 171, the two clean round sets.
@@ -4641,7 +4641,7 @@ cells, and an update is a write of some of them.
    reads the slot where it reads it, after the call (`readBy` reads no location that is only
    answered). A call that writes counts an answered location as another operand all the same (§5, test
    2): one rule for every kind of cell, since a list location the body answers is answered too (and, as
-   v3 has judged lists from the start, read). So `g u v = ( { u | a = u.a + 5 }, v )` called as `g q q`
+   the checker has judged lists from the start, read). So `g u v = ( { u | a = u.a + 5 }, v )` called as `g q q`
    is refused at the call, as `g u v = ( List.push u 1, v )` is. A location that is only answered is
    compared with W where its cells can be W's (`canShare`: a slot of another field, or a list's cell,
    cannot), so a write of one field does not compare every answered slot of a wide record
@@ -4682,8 +4682,8 @@ cells, and an update is a write of some of them.
 
    Any other later read that reaches `W` refuses as before: a whole read, a call, a read through a
    `let` or a pattern of the record, a capture, an update in a `case` arm whose read is after the
-   `case` (v1 places those; v3 does not yet). *Research report 153: TodoMVC's `changed { model |
-   nextId = model.nextId + 1 } (… model.nextId …)`, refused by v3 and accepted by v1 under
+   `case` (the deleted v1 placed those; the checker does not yet). *Research report 153: TodoMVC's `changed { model |
+   nextId = model.nextId + 1 } (… model.nextId …)`, refused by the checker and accepted by v1 under
    `--records-in-place` (#2517).*
 
    *Amended 2026-11-27 (#2657).* Two more reads are read first, under the same three facts:
@@ -4778,19 +4778,19 @@ suspension changes nothing, since a value is evaluated before any store and a sl
 list's.
 
 What the lowering does with an accepted update is `backend.md` §4's: `(r.f₁ = v₁, …, r)`, every
-value first. The oracle (research report 142) writes each update that v3 accepted in place under
+value first. The oracle (research report 142) writes each update that the checker accepted in place under
 `--lists-in-place`, and under `--sanitize-lists` copies it and poisons, on every older name of the
 object, each field whose value an in-place store would change; `Js.same` traps two names of one object.
 
 A build on a chain that writes in place (`boundary.md` §5.2), with no oracle, also gets two facts per
-module from v3's lines, as v1's clean table once gave a build that v1 judged (`ownership-checker.md`
-§31.10) (*added 2026-11-27, #2724; until 2026-12-22 the chain also said `"ownership": "v3"`*). The first: every `record_update` of the module is an update
-that v3 accepted, so the lowering writes each in place (`Check.records_in_place`). Only then does
+module from the checker's lines, as v1's clean table once gave a build that v1 judged (`ownership-checker.md`
+§31.10) (*added 2026-11-27, #2724; until 2026-12-22 the chain also named the checker in its `"ownership"` key*). The first: every `record_update` of the module is an update
+that the checker accepted, so the lowering writes each in place (`Check.records_in_place`). Only then does
 the lowering trust that an update keeps its base's object: a nested update skips the store of its
 field's own object, a callee answers its argument's object, and the write-set pass keeps a model
 key's object (`Writes.Input.in_place`). A module with a refused line or a limit, core and the
 platforms publish no write, so this fact is false for each of them that holds an update. The second:
-the calls at which v3 accepted a write of a record argument in place, which the lowering marks as
+the calls at which the checker accepted a write of a record argument in place, which the lowering marks as
 stores (`Check.record_calls`, `JsIr.Node.stores`), so that the release optimiser never drops one
 whose answer is not read. Neither fact changes a verdict.
 
@@ -4812,13 +4812,13 @@ elements are its values.
    are `Int` or `String` (`checker-v2.md` §37) and hold no cell, so the first parameter has no step.
    A value held in a dictionary is at its element location, and a record or a list held as a value
    has its slots and storage below it, as an element of a list has (§11).
-2. **The rows are v3's** (`core/Dict.beni`). Each primitive is a `foreign` with words, the trusted
+2. **The rows are the checker's** (`core/Dict.beni`). Each primitive is a `foreign` with words, the trusted
    rows of §6 rule 10. The writers `insert`, `remove`, `swap`, `insertAt`, `permute` and the private
    `put` are `written returned` with what they store `stored`; `copy` is `borrowed → copyof`; the
    readers borrow, and `valueFor` and `valueAt` answer `elementof`; `traverseAt` answers `taken`,
    asserted for the loops of the module that read each position once, in order, as
-   `List.traverseAt` is; `empty` is `fresh exclusive hollow` (item 8). The words a writer carries are v2's and v3's
-   only (`written`, `stored`, `elementof`, `copyof`), so v1 read no word on them, and v2 read a row
+   `List.traverseAt` is; `empty` is `fresh exclusive hollow` (item 8). The words a writer carries were v2's and this checker's
+   only (`written`, `stored`, `elementof`, `copyof`), so the deleted v1 read no word on them, and the deleted v2 read a row
    over a keyed place as a `foreign` with no word (`own2/Keyed.zig`): neither judged a write of a
    dictionary, and neither checker authorised one (no lowering read their verdicts on it). Both were
    deleted on 2026-12-22.
@@ -4840,10 +4840,10 @@ elements are its values.
    elements that stay. So `update`'s join of `insert` and `remove` holds the value it took out at
    no place but the callback's answer.
 5. **Lowering.** The writers of `core/Dict.js` copy: they answer new storage and leave their
-   argument as it was, so a build that no v3 acceptance reaches edits no dictionary a program can
+   argument as it was, so a build that no acceptance of the checker reaches edits no dictionary a program can
    name: only the private `put` writes in place, into storage the loop that calls it made, as
-   `List`'s `Builder` is written (v3 accepts each such write in `core/`). Under either
-   oracle (`Lower.Input.records_v3`) a call of a `Dict` or `Set` writer that v3 accepted is
+   `List`'s `Builder` is written (the checker accepts each such write in `core/`). Under
+   `Lower.Input.records_checked` (either oracle, or a run that enforces) a call of a `Dict` or `Set` writer that the checker accepted is
    `_sanitize$list` with a site that names it (`Lower.listWriterAt`): `--sanitize-lists` runs the
    writer on a copy of the storage, then poisons the old header and its entries array, so a read
    through an older name traps, and links the two for `same`; `--lists-in-place` moves the written
@@ -4884,7 +4884,7 @@ elements are its values.
    platform's value with no line judging the run, so its refusal stops every build (`Enforce`,
    `kept_writer`); a top-level alias (`pub ins = Dict.insert`) is no such holder, since every
    reader reads it as the writer. So in a module whose every line is
-   accepted (`Hoists.Table.clean`), every run of a writer value is a write v3 accepted, and
+   accepted (`Hoists.Table.clean`), every run of a writer value is a write the checker accepted, and
    the lowering makes the value `_sanitize$writer(site, value)` where the reference is
    lowered (`Lower.reference`, `Lower.routedWriterValue`): every call of it, wherever it
    flows, writes under the oracle. There is no copying form: what no rule judges is refused,
@@ -4912,11 +4912,11 @@ elements are its values.
    `copy` move each value by its reference (`cloned` copies the pairs, not the values; `insert`
    compares the value at its key with the one it stores by `Object.is`, and either answer
    leaves at the key the value it was handed, so the compare decides only whether a store of
-   the same reference is skipped). The v3 word **`shallow`** on such a parameter says so:
+   the same reference is skipped). The checker's word **`shallow`** on such a parameter says so:
    the row reads the parameter's storage location and no location below it (`Check.wordedContract`,
    `shallowParam`); what the row answers or stores of it is read where the caller reads the
    answer, as before. Lowering accepts it once on a parameter, a value, that the words read
-   (`borrowed` or `written`), and keeps it in v3's column (`own_shallow_word`). So a value
+   (`borrowed` or `written`), and keeps it in the checker's column (`own_shallow_word`). So a value
    taken out of a dictionary and written is not read again by `size` or by an `insert` at
    any key: `Dict.size d` after a push of `Dict.get d k`'s list is accepted, a get, a write
    and an insert at one key in a helper is accepted at the helper's write, and `Dict.update`
@@ -4952,12 +4952,12 @@ elements are its values.
      answers of the owner, whose atoms it compares (§4.4). A cell's row keeps its own `once`
      (§13 item 2): what a cell keeps outlives the call, so a capture from outside the run is still
      at two places of the contents.
-   - **A hollow row.** The v3 word **`hollow`** on a `fresh` result says that the result holds no
+   - **A hollow row.** The checker's word **`hollow`** on a `fresh` result says that the result holds no
      value of a type variable: `empty : ⊤ → fresh exclusive hollow Dict k v`, and
      `List.builder`'s holes. The row names no new cell at a `var` location of its result
      (`Check.wordedContract`, `hollowResult`), and the location holds none, as `Dict.empty`'s
      values did when it was a top-level value (§3.1). Lowering accepts it once, on a result that is
-     `fresh` (`own_hollow_word`), and keeps it in v3's column; it is a trusted word as
+     `fresh` (`own_hollow_word`), and keeps it in the checker's column; it is a trusted word as
      any other of rule 10. Before, `Dict.empty ⊤` read at `Dict k (k2 × List t)` held one new cell at the
      value, its list and the list's elements, and a fold that wrote the list was refused `disjoint`
      on its own accumulator. The core-only reading of a body's walk (rule 10, *What it does not
@@ -4983,7 +4983,7 @@ callee handed back, is read as own since 2026-12-07: §6 rule 8, *A fold inside 
 *Added 2026-11-20 (research report 165, slices 1 to 3; #981, #2521). The owner's decision of 2026-10-25
 (#981): a `Ref` owns its contents, `Ref.get` answers a loan, and `Ref.update` and `Ref.modify` edit the
 contents in place where no loan of them is alive; the fix of a refused write is `List.copy`. No copy is a
-fallback: a write v3 accepts runs in place, and one it cannot show safe is refused.*
+fallback: a write the checker accepts runs in place, and one it cannot show safe is refused.*
 
 A cell is judged by the principle of §1 and the write rule of §5, unchanged. What is new is that the
 contents of a cell are locations, and that a call can change what a location of its argument holds.
