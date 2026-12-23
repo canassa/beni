@@ -2568,7 +2568,11 @@ const Case = struct {
         // `--allow-debug`, as `run/`'s release pass has it: a fixture that
         // reaches `Debug` is refused for that first under `--release`, which
         // is `build/bad-release/`'s claim and not this one.
-        if (!c.kind.isRelease() and enforcing) {
+        // A refusal of the build's writer (`output_path_collision`: two
+        // files of the tree fold to one name) is neither: `--release` writes
+        // another tree (`backend.md` §2), which can have no collision.
+        const writers = std.mem.indexOf(u8, built.stderr, "\"code\":\"output_path_collision\"") != null;
+        if (!c.kind.isRelease() and enforcing and !writers) {
             var rel: std.ArrayList([]const u8) = .empty;
             try rel.appendSlice(c.arena, args.items[0..head_len]);
             try rel.appendSlice(c.arena, &.{ "--out=out", "--release", "--allow-debug" });
@@ -4551,6 +4555,10 @@ const Case = struct {
             try c.w.runWith(try c.argv(args.items), .{ .raw_diagnostics = true, .timeout_ms = c.cfg.timeout_ms, .path = try c.w.nodePath() })
         else
             try c.inProject(args.items);
+        // A shape fixture that the ownership checker refuses: its
+        // `.sanitize-lists-refuses` names each refusal, the build emits
+        // nothing to compare, and its golden retires (`refusedPlainly`).
+        if (try c.refusedShape(platform, args.items[3 .. args.items.len - sources.items.len], sources.items, built.exit_code)) return;
         if (built.exit_code != 0) {
             detail("{s}: build failed\n--- stdout ---\n{s}\n--- stderr ---\n{s}\n", .{ c.fixture.name, built.stdout, built.stderr });
             because("build exit {d}: {s}: {s}", .{ built.exit_code, summarize(c.arena, built.stderr), messageHead(c.arena, built.stderr) });
@@ -4585,6 +4593,39 @@ const Case = struct {
             }
         }
         try c.expectAbsent();
+    }
+
+    /// An `emit/` or `ownership/` fixture with a `.sanitize-lists-refuses`
+    /// (`refusedPlainly`'s file): the plain build, `exit`, refuses with
+    /// exactly the lines that stop a build on the chain (`plainRefusals`),
+    /// one with `--records-in-place` with exactly the file's, and no golden
+    /// of what the build would emit or report is kept. True when the
+    /// fixture is such a one, its verdicts checked.
+    fn refusedShape(c: Case, platform: []const u8, flags: []const []const u8, sources: []const []const u8, exit: u8) !bool {
+        if (!c.goldenExists("sanitize-lists-refuses")) return false;
+        const want_all = try c.expectedRefusals("sanitize-lists-refuses");
+        const want = try c.plainRefusals(want_all, try chainEnforces(c.arena, platform));
+        if (exit == 0 or want.len == 0) {
+            detail("{s}: the checker accepts a program it must refuse (sanitize-lists-refuses)\n", .{c.fixture.name});
+            because("[out] the checker accepts a program it must refuse", .{});
+            return error.SanitisedRefusalAccepted;
+        }
+        const platform_arg = try std.fmt.allocPrint(c.arena, "--platform={s}", .{platform});
+        const in_place = try std.mem.concat(c.arena, []const u8, &.{ flags, lists_passes[0].flags });
+        for ([_][]const []const u8{ flags, in_place }, [_][]const u8{ want, want_all }) |fl, w| {
+            const got = (try c.ownershipRefusals(platform_arg, fl, sources)) orelse "";
+            if (!std.mem.eql(u8, got, w)) {
+                detail("{s}: its build refuses, but not what sanitize-lists-refuses names\n--- expected ---\n{s}--- refused ---\n{s}", .{ c.fixture.name, w, got });
+                because("[out] the build refuses other writes than sanitize-lists-refuses names", .{});
+                return error.SanitisedRefusalDiffers;
+            }
+        }
+        for ([_][]const u8{ "js", "ownership", "files" }) |ext| if (c.goldenExists(ext)) {
+            detail("{s}: its build is refused, so its .{s} is retired: delete it\n", .{ c.fixture.name, ext });
+            because("[out] a refused fixture keeps its .{s}", .{ext});
+            return error.RetiredGoldenKept;
+        };
+        return true;
     }
 
     /// The `_expected.absent` half of a project fixture: every non-empty,
@@ -4753,7 +4794,13 @@ const Case = struct {
     /// report says.
     fn expectCheckAgrees(c: Case, name: []const u8, enforces: Enforces, report: []const u8, checked: world.Result) !void {
         const stops = try reportStops(c.arena, report, enforces);
-        const limited = std.mem.indexOf(u8, report, "\n  limit ") != null;
+        // A limit line stops a build unless it says that its module can
+        // make no write demand (kernel §8, amended 2026-12-23).
+        const limited = limited: {
+            var lines = std.mem.splitScalar(u8, report, '\n');
+            while (lines.next()) |line| if (std.mem.startsWith(u8, line, "  limit ") and std.mem.indexOf(u8, line, "can make no write demand") == null) break :limited true;
+            break :limited false;
+        };
         const false_word = std.mem.indexOf(u8, report, "is refused: false-word:") != null;
         if (enforces != .nothing and (stops.len != 0 or limited or false_word)) {
             try expectExit(1, checked);
