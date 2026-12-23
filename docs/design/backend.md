@@ -1173,8 +1173,8 @@ no longer the spread `({ ...r, a: x })`:
   come from the checker's channel (`own/Reads.zig`, with the closure in `capture`): each field path that a closure
   of an application module captures, read where the closure is made, in every module whether it writes or
   not, and a read of a field that a call writes, read before the call. The lowering places them as it
-  placed v1's (v1 is deleted). Only a build that writes the checker's accepted writes in place (a chain that
-  enforces, for its records; `--lists-in-place`; and the sanitiser `--sanitize-lists`) reads the channel, so a build that writes nothing in place does not move by
+  placed v1's (v1 is deleted). Only a build that writes the checker's accepted writes in place (a run that
+  enforces — a chain with `"lists": "in-place"`, or `--ownership-everywhere` — for its records; `--lists-in-place`; and the sanitiser `--sanitize-lists`) reads the channel, so a build that writes nothing in place does not move by
   one byte.
 - **A barrier.** A record update is a barrier to Â§9's optimiser, as a list demand is (*`--release`*, above).
   No read of a written field, or of anything that may alias the base, is moved across it. No single-use

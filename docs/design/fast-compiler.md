@@ -1625,7 +1625,7 @@ marks is `backend.md` §9, *The embedded modules' printed text, in the pack*.
 A run that checks ownership computes other keys (`ownership-kernel.md` §7.1: the transitive recipe, and an ownership
 term in the option string), and until this amendment it read nothing from the pack
 (`Session.Options.no_pack`), so each `--no-cache` build and each first build of a cache directory
-checked and walked core and the platform from source: `browser-inline`, whose chain then named the checker, paid
+checked and walked core and the platform from source: `browser-inline`, whose chain edits lists in place, paid
 it on every page.
 
 - **The maker** runs the ownership checker after the runs that check no ownership, over core alone and over each chain, as `check` and `build` run

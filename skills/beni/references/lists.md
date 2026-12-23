@@ -42,9 +42,9 @@ A list grows at its **end**. *n* is the list's length.
 | `List.length xs`, `List.isEmpty xs` | O(1) |
 | `List.get xs i`, `List.head xs`, `List.last xs` | O(1) |
 | a pattern's `rest`, `List.tail xs`, `List.drop xs k` | O(1), a read-only view |
-| `List.push xs x`, `[ …xs, x ]` | amortised O(1) |
+| `List.push xs x`, `[ …xs, x ]` | a copy below 32 elements; above, amortised O(1) after one O(n) conversion per list |
 | `[ x, …xs ]`, `List.cons x xs` | O(n), a copy |
-| `List.set xs i x`, `List.update xs i f` | a copy up to 256 elements; above, near O(1) |
+| `List.set xs i x`, `List.update xs i f` | a copy up to 256 elements; above, near O(1) after one O(n) conversion per list |
 | `List.map`, `List.filter`, `List.reverse`, the sorts | O(n) or O(n log n), a fresh list |
 
 A loop that puts elements in front of its accumulator gets the warning `prepend_in_loop`: push at
@@ -115,7 +115,7 @@ later edit the array in place. It runs per platform:
   (title LIST CHANGED WHILE STILL IN USE). A write to a top-level list is
   `top_level_list_changed`. The fix is `List.copy xs` at the point where the old list must stay:
   the copy is written, the original is kept.
-- On `node`, `browser` and `browser-tea`, the checker does not run, and no write is refused.
+- On every other platform, the checker does not run, and no write is refused.
 
 The same program checks on every platform when it copies where it keeps an old version. Keeping
 every version of a list (an undo stack, a history) costs O(n) per version; keep the edits instead,
