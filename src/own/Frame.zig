@@ -16013,7 +16013,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         _ = try f.evidence(callee);
         if (m.calleeOf(callee)) |t| {
             if (try m.declContract(t)) |c| code = .{ .contract = c, .decl = t, .own_params = c.arity };
-            if (t[0] < m.in.birs.len and t[1] < m.in.birs.at(t[0]).declCount()) primitive = m.in.birs.at(t[0]).declAt(t[1]).kind == .vocab_markup;
+            primitive = markupPrimitive(m, t);
             js_callee = f.jsCode(t);
         }
     } else {
@@ -20127,6 +20127,14 @@ fn beniBody(f: *const Frame, t: [2]u32) bool {
         .value => true,
         .foreign_value, .vocab_markup, .annotation_only, .type, .type_alias, .foreign_type, .schema, .vocab_element, .vocab_attribute, .vocab_event => false,
     };
+}
+
+/// Whether declaration `t` is a markup primitive. Out of `call`, whose
+/// frame each level of a deep expression's walk holds: a view and a
+/// declaration read here would widen it (`run/WideIdiv`).
+noinline fn markupPrimitive(m: *Mod, t: [2]u32) bool {
+    if (t[0] >= m.in.birs.len or t[1] >= m.in.birs.at(t[0]).declCount()) return false;
+    return m.in.birs.at(t[0]).declAt(t[1]).kind == .vocab_markup;
 }
 
 fn jsCode(f: *const Frame, t: [2]u32) bool {
