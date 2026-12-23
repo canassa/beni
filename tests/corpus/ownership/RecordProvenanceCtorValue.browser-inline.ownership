@@ -1,0 +1,13 @@
+module RecordProvenanceCtorValue
+  31:16 update counter: accepted param
+  38:30 call RecordProvenanceCtorValue.bump counter.n=: accepted param
+  41:38 call RecordProvenanceCtorValue.bump counter.n=: accepted param
+  61:8 entry RecordProvenanceCtorValue.update model#Page.0.n=: accepted entry
+  61:8 entry RecordProvenanceCtorValue.update model#Pair.1.n=: accepted entry
+  summary updateWith: π1  π1 fn called (1.label= π2@0) (1.n= π2@1) π2.label=  π2.n= ; res [#Page.0.label= answer1@0] [#Page.0.n= answer1@1] [#Pair.1.label= answer1@2] [#Pair.1.n= answer1@3]
+  summary bump: π1.label=  π1.n= W; res [.label= π1@0] [.n= π1@1]
+  summary update: π2#Page.0.label=  π2#Page.0.n= W π2#Pair.1.label=  π2#Pair.1.n= W; res [#Page.0.label= π2@0] [#Page.0.n= π2@1] [#Pair.1.label= π2@2] [#Pair.1.n= π2@3]
+  summary view: π1#Page.0.label=  π1#Page.0.n= ; res [ outside π1@0 π1@1]
+  summary main:; res [ outside]
+  demands 5: accepted 5 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 0
+total 5: accepted 5 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 0

@@ -1,0 +1,4 @@
+# A step a place cannot name (ownership-v2.md §2.1): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each write; with the step read as nothing, the sanitised run traps on a stale read. (The checker v2's marker until 2026-12-22.)
+58:9 list_still_used List.push
+59:9 list_still_used List.push
+63:17 list_still_used List.push

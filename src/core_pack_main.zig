@@ -15,8 +15,7 @@
 //! front-end artifact, each core and platform module's cache entry, each
 //! such module's reachability edge lists (`js/EdgePack.zig`), each
 //! module's emitted text, split in the units a join splices
-//! (`js/EmitPack.zig`), and each module's ownership v2 block
-//! (`ownership-v2.md` §3.6, *The checked core*) into one blob
+//! (`js/EmitPack.zig`) into one blob
 //! (`cache/Pack.zig`), which that compiler embeds as `core_pack`.
 //!
 //! **The platforms are the target compiler's, not this program's.** Each
@@ -104,10 +103,10 @@ pub fn main(init: std.process.Init) u8 {
     defer gpa.free(made);
 
     // Core alone, then each platform's chain over the rows made so far:
-    // first as the checker v1 judges them, then as the checker v3 does
-    // (`ownership-v3-kernel.md` §7.1, *The checked core*), as `check` and
-    // `build` run it.
-    for ([_]Checker{ .v1, .v3 }) |checker| for (0..table.len + 1) |run| {
+    // first as a run that checks no ownership, then as `check` and `build`
+    // run the ownership checker (`ownership-v3-kernel.md` §7.1, *The checked
+    // core*).
+    for ([_]Checker{ .none, .v3 }) |checker| for (0..table.len + 1) |run| {
         var chain_failure: ?platform.Failure = null;
         const chain: ?platform.Chain = if (run == 0) null else platform.resolveChainIn(arena, io, table[run - 1].name, table, &chain_failure) catch |err| switch (err) {
             error.OutOfMemory => return fail(stderr, "out of memory", .{}),
@@ -132,8 +131,10 @@ pub fn main(init: std.process.Init) u8 {
 
 /// Which checker judges a run's modules.
 const Checker = enum {
-    /// The ownership checker v1, as `beni check` runs it.
-    v1,
+    /// None: a run that does not enforce ownership, whose keys carry no
+    /// ownership term. Every build of a chain that copies lists reads these
+    /// rows, emitted text included.
+    none,
     /// The checker v3, as `beni check` and `beni build` run it: enforcing
     /// where the chain says `"lists": "in-place"` (`Session.enforce_ownership`),
     /// which is a term of v3's key. A `dump` never enforces, and
@@ -158,7 +159,7 @@ fn check(
     what: []const u8,
     checker: Checker,
 ) error{ OutOfMemory, Reported }![]u8 {
-    const v3 = checker != .v1;
+    const v3 = checker != .none;
     const cpus: u32 = @intCast(@min(std.Thread.getCpuCount() catch 1, 64));
     // `beni check`'s options, every one that is a term of a key
     // (`cache/Key.zig`'s option string), and `--platform`'s: a pack made with
@@ -176,10 +177,8 @@ fn check(
         .pack_build_id = build_id,
         // Every build installs these records: they carry the crossing bits.
         .crossing_always = true,
-        // The ownership checker v2 reads the solved types after the run.
-        .keep_type_stores = !v3,
-        .ownership_v3 = v3,
-        // `check`'s and `build`'s option (`Session.Options.ownership`).
+        // `check`'s and `build`'s option (`Session.Options.ownership`):
+        // the checker runs where the run enforces (`Session.init`).
         .ownership = v3,
     });
     defer session.deinit();
@@ -201,15 +200,13 @@ fn check(
         return error.Reported;
     }
     try addEdges(gpa, &session, writer, made);
-    // A v3 run's keys are its own (`ownership-v3-kernel.md` §7.1, item 2):
-    // it adds the entries, which hold v3's blocks, and the edge lists,
-    // which are the same bytes as a v1 run's under another key. No v2 block
-    // is read under them, and no emitted text is: the text that a build
-    // under v3 lowers reads v3's channel.
-    if (!v3) {
-        try addOwn2(gpa, stderr, &session, writer, made, what);
-        try addEmit(gpa, stderr, &session, writer, made, chain, what);
-    }
+    // An enforcing run's keys are its own (`ownership-v3-kernel.md` §7.1,
+    // item 2): it adds the entries, which hold the checker's blocks, and
+    // the edge lists, which are the same bytes as the other run's under
+    // another key. No emitted text is: the text that an enforcing build
+    // lowers reads the checker's channel (#3101). On a chain that does not
+    // enforce, this run's keys are the first run's, and it adds nothing.
+    if (!v3) try addEmit(gpa, stderr, &session, writer, made, chain, what);
 
     // Every core and platform file and module of the run, or no pack.
     const blob = try writer.write(gpa);
@@ -287,45 +284,6 @@ fn addEdges(
             defer gpa.free(bytes);
             try writer.add(gpa, .edges, key, bytes);
         }
-    }
-}
-
-/// Every core and platform module's ownership v2 block, beside the entry
-/// that carries v1's (`ownership-v2.md` §3.6, *The checked core*): under
-/// the entry's key, so a run under `--ownership=v2` that installs the entry
-/// finds it, while the interface, its hash and every key stay v1's. A
-/// module v2 publishes no block for (a limit) has no row, and its importers
-/// read it as unknown and say so; the pack is not refused for it, because
-/// v2 is not yet the checker a build runs. A row an earlier run made holds
-/// the same bytes, or the pack is refused: a key names its content.
-fn addOwn2(
-    gpa: Allocator,
-    stderr: *Io.Writer,
-    session: *Session,
-    writer: *Pack.Writer,
-    made: []const u8,
-    what: []const u8,
-) error{ OutOfMemory, Reported }!void {
-    var arena_state: std.heap.ArenaAllocator = .init(gpa);
-    defer arena_state.deinit();
-    const blocks = try gpa.alloc(?[]const u8, session.graph.count());
-    defer gpa.free(blocks);
-    beni.own2.Enforce.packBlocks(gpa, arena_state.allocator(), session, blocks) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.WriteFailed => unreachable,
-    };
-    const earlier = Pack.Pack.init(made);
-    for (blocks, 0..) |block, i| {
-        const m: Graph.Index = @fromBackingInt(@intCast(i));
-        const bytes = block orelse continue;
-        if (session.graph.modulePackage(m) == .app or !session.keys.isCacheable(m)) continue;
-        const key = session.keys.of(m);
-        if (earlier.find(.own2, key)) |had| {
-            if (std.mem.eql(u8, had, bytes)) continue;
-            _ = fail(stderr, "checking {s}, the module '{s}' has two ownership v2 blocks under one key", .{ what, session.store.path(session.graph.moduleFile(m)) });
-            return error.Reported;
-        }
-        try writer.add(gpa, .own2, key, bytes);
     }
 }
 

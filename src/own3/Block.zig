@@ -1,8 +1,8 @@
 //! own3, layer 5: a module's block (`ownership-v3-kernel.md` §7.1), what
-//! the module cache keeps of a module's walk under `--ownership=v3`:
+//! the module cache keeps of a module's ownership walk:
 //!
 //! - its contracts as its importers read them (`Contract.Published`);
-//! - its lowering channel (`own2/Hoists.Table`) and the reads that the
+//! - its lowering channel (`own3/Hoists.Table`) and the reads that the
 //!   lowering reads first (`Reads.Read`).
 //!
 //! A block holds no id of a session. A field is written as its name, not its
@@ -72,7 +72,7 @@ const Allocator = std.mem.Allocator;
 const Contract = @import("Contract.zig");
 const Loc = @import("Loc.zig");
 const Reads = @import("Reads.zig");
-const Hoists = @import("../own2/Hoists.zig");
+const Hoists = @import("Hoists.zig");
 const iface_bytes = @import("../resolve/iface_bytes.zig");
 
 pub const magic = "OWN3BLK\x00";
@@ -252,7 +252,7 @@ fn exactFields(comptime T: type, comptime names: []const []const u8) void {
 /// a nominal type (a constructor's argument, an opaque type's slot), or is
 /// a member that is one (a list, an opaque value, a cell's handle). The
 /// head of each other label is 0 (`Loc.Table.stepLabel`, `memberLabel`;
-/// `own2/Groups.zig`, `Adapter.describeOr`).
+/// `own3/Source.zig`, `Adapter.describeOr`).
 fn typeHead(l: Loc.Label) bool {
     return switch (l.kind) {
         .ctor_arg, .slot => true,

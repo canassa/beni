@@ -1,0 +1,18 @@
+module ExclusiveFreshHelper
+  7:11 call List.update xs[*]: accepted param
+  7:11 call List.update xs: accepted param
+  7:33 List.push l: accepted callback-param
+  12:11 List.push <call List.push>: accepted call
+  12:22 List.push <literal>: accepted fresh
+  13:5 call ExclusiveFreshHelper.want old: accepted call
+  13:5 call ExclusiveFreshHelper.want old[*]: accepted call
+  19:11 List.push <call List.push>: accepted call
+  19:22 List.push <literal>: accepted fresh
+  20:5 call ExclusiveFreshHelper.want old: accepted call
+  20:5 call ExclusiveFreshHelper.want old[*]: rejected element: one cell can be at two positions of it
+  summary want: π1 W π1[*] W; res [ π1@0] [[*] π1@1]
+  summary two:; res [ fresh0] [[*] fresh1 fresh2]
+  summary twice:; res [ fresh3] [[*] fresh4 twice]
+  demands 11: accepted 10 (fresh 2, call 5, param 2, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 11: accepted 10 (fresh 2, call 5, param 2, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause element 1

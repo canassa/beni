@@ -1,14 +1,10 @@
 module SiblingEnvs
-  capture r.r: read 54:15; before 54:9
-  capture r.r: read 54:25; before 54:9
-  summary size: π1 R, π1⟨Tree⟩#Node.0 R, π1⟨Tree⟩#Node.1 R, π1⟨Tree⟩#Node.2 R
-  summary mkH: π1 RA; res [*] λ?r{lost}, [*]◇ condition(fresh1){shared} fresh501◦, [*]◇⟨◇⟩◇ π1, fresh2{shared}
-  summary mkP: π1 RA; res [*] λ?r{lost}, [*]◇ condition(fresh1){shared}, [*]◇⟨◇⟩◇ π1, fresh2{shared}
-  summary mkR: π1 RA; res [*] λ?r{lost}, [*]◇ condition(fresh1){shared} fresh501◦, [*]◇⟨◇⟩◇ π1, fresh2{shared}
-  summary mkU: π1 RA; res [*] λ?r{lost}, [*]◇ condition(fresh1){shared}, [*]◇⟨◇⟩◇ π1, fresh2{shared}
-  summary mkS: π1 RA, π2 RA; res [*] λ?r{lost}, [*]◇ condition(fresh1){sep π1 π2} fresh501◦, [*]◇⟨◇⟩◇ π1 π2, fresh2{excl π1, excl π2, sep π1 π2}
-  summary mkT: π1 R, π1#Node.0 RA, π1#Node.1 RA; res [*] λ?r{lost}, [*]◇ condition(fresh1){sep π1#Node.0 π1#Node.1} fresh501◦, [*]◇⟨◇⟩◇ π1#Node.0 π1#Node.1, fresh2{excl π1#Node.0, excl π1#Node.1, sep π1#Node.0 π1#Node.1}r{excl π1#Node.0}
+  summary size: π1#Node.1  π1#Node.1 ; res
+  summary mkH: π1 E; res [ fresh0] [[*] fresh1 fresh2 π1@0]
+  summary mkP: π1 E; res [ fresh3] [[*] π1@0]
+  summary mkR: π1 E; res [ fresh4] [[*] fresh5 fresh6 π1@0]
+  summary mkU: π1 E; res [ fresh7] [[*] π1@0]
+  summary mkS: π1 E π2 E; res [ fresh8] [[*] fresh9 fresh10 π1@0 π2@0]
+  summary mkT: π1#Node.1 E π1#Node.1 E; res [ fresh11 fresh14] [[*] fresh12 fresh13 π1@0 π1@1]
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 0: accepted 0, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 1
 total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 0: accepted 0, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 1

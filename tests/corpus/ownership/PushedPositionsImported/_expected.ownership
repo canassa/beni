@@ -1,46 +1,46 @@
 module Main
-  10:10 call Pushed.twin <literal>: accepted fresh (Pushed.twin writes π1)
-  12:15 List.push f: rejected call: r[*] may hold it through the call at 10:10, and is read at 12:30 (approx)
-  20:10 call Pushed.twinSpread <literal>: accepted fresh (Pushed.twinSpread writes π1)
-  22:15 List.push f: rejected call: r[*] may hold it through the call at 20:10, and is read at 22:30 (approx)
-  30:10 call Pushed.twinHead <literal>: accepted fresh (Pushed.twinHead writes π1)
-  32:15 List.push f: rejected call: r[*] may hold it through the call at 30:10, and is read at 32:30 (approx)
-  42:15 List.push f: rejected call: r[*] may hold it through the call at 40:10, and is read at 42:30 (approx)
-  50:10 call Pushed.twin <literal>: accepted fresh (Pushed.twin writes π1)
-  54:23 List.push f: rejected call: x may hold it through the call at 50:10, and is read at 54:21 (approx)
-  64:13 call Pushed.inF <literal>: accepted fresh (Pushed.inF writes π1)
-  64:13 call Pushed.inF <literal>[*].0: accepted fresh (Pushed.inF writes π1[*].0)
-  69:10 call Pushed.pairUp <literal>: accepted fresh (Pushed.pairUp writes π1)
-  71:15 List.push f: rejected call: r[*] may hold it through the call at 69:10, and is read at 71:30 (approx)
-  summary edit: res [*] fresh3{lost} ~condition(fresh1){lost} ~fresh1{lost}, [*][*] ~condition(fresh5) ~fresh{lost}, fresh4{lost} ~fresh2{lost}
-  summary editSpread: res [*] fresh3{lost} ~condition(fresh1){lost} ~fresh1{lost}, [*][*] ~condition(fresh5) ~fresh{lost}, fresh4{lost} ~fresh2{lost}
-  summary editHead: res [*] fresh3{lost} ~condition(fresh1){lost} ~fresh1{lost}, [*][*] ~condition(fresh5) ~fresh{lost}, fresh4{lost} ~fresh2{lost}
-  summary editPrepend: res [*] fresh3{lost} ~condition(fresh1){lost} ~fresh1{lost}, [*][*] ~condition(fresh5) ~fresh{lost}, fresh4{lost} ~fresh2{lost}
-  summary editOne: res [*] fresh{lost} ~condition(fresh1){lost} ~fresh1{lost}, [*][*] ~condition(fresh3) ~fresh{lost}, fresh2{lost}r{lost}
-  summary inFCall: res [*] ~condition(fresh1){lost} ~fresh1{lost}, [*][*] ~condition(fresh3), ~fresh2{lost}
-  summary editPair: res [*] fresh3{lost} ~condition(fresh1) ~fresh1{lost}, [*][*] ~condition(fresh5) ~fresh{lost}, fresh4{lost} ~fresh2{lost}
+  10:10 call Pushed.twin <literal>: accepted fresh
+  12:15 List.push f: rejected later-use: it is read again at 12:30 (<construction>)
+  20:10 call Pushed.twinSpread <literal>: accepted fresh
+  22:15 List.push f: rejected later-use: it is read again at 22:30 (<construction>)
+  30:10 call Pushed.twinHead <literal>: accepted fresh
+  32:15 List.push f: rejected later-use: it is read again at 32:30 (<construction>)
+  42:15 List.push f: rejected later-use: it is read again at 42:30 (<construction>)
+  50:10 call Pushed.twin <literal>: accepted fresh
+  54:23 List.push f: rejected later-use: it is read again at 54:21 (<literal>)
+  64:13 call Pushed.inF <literal>: accepted fresh
+  64:13 call Pushed.inF <literal>[*].0: accepted fresh
+  69:10 call Pushed.pairUp <literal>: accepted fresh
+  71:15 List.push f: rejected later-use: it is read again at 71:30 (<construction>)
+  summary edit:; res [ fresh0 fresh1 fresh2 fresh3 fresh4] [[*] fresh5 fresh6 twice]
+  summary editSpread:; res [ fresh7 fresh8 fresh9 fresh10 fresh11] [[*] fresh12 fresh13 twice]
+  summary editHead:; res [ fresh14 fresh15 fresh16 fresh17 fresh18] [[*] fresh19 fresh20 twice]
+  summary editPrepend:; res [ fresh21 fresh22 fresh23 fresh24 fresh25] [[*] fresh26 fresh27 twice]
+  summary editOne:; res [ fresh28 fresh29 fresh30] [[*] fresh31 fresh32 twice]
+  summary inFCall:; res [ fresh33 fresh34 fresh35 fresh36 fresh37] [[*] fresh38 fresh39 twice]
+  summary editPair:; res [ fresh40 fresh41 fresh42 fresh43 fresh44] [[*] fresh45 fresh46 twice]
   demands 13: accepted 7 (fresh 7, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 module Pushed
-  11:13 call Pushed.collect <call List.push>: accepted param (Pushed.collect writes π2)
+  11:13 call Pushed.collect <call List.push>: accepted param
   11:27 List.push acc: accepted param
   18:18 List.push xs: accepted param
-  20:21 call Pushed.collect <literal>: accepted fresh (Pushed.collect writes π2)
+  20:21 call Pushed.collect <literal>: accepted fresh
   33:20 construction xs: accepted param
-  35:21 call Pushed.collect <literal>: accepted fresh (Pushed.collect writes π2)
+  35:21 call Pushed.collect <literal>: accepted fresh
   48:18 List.push xs: accepted param
-  50:21 call Pushed.collect <literal>: accepted fresh (Pushed.collect writes π2)
+  50:21 call Pushed.collect <literal>: accepted fresh
   63:18 List.push xs: accepted param
-  65:26 call Pushed.collect <literal>: accepted fresh (Pushed.collect writes π2)
-  67:31 List.push f: rejected call: r[*] may hold it through the call at 63:18, and is read at 67:46 (approx)
-  85:21 call Pushed.collect <literal>: accepted fresh (Pushed.collect writes π2)
+  65:26 call Pushed.collect <literal>: accepted fresh
+  67:31 List.push f: rejected later-use: it is read again at 67:46 (<construction>)
+  85:21 call Pushed.collect <literal>: accepted fresh
   98:18 List.set xs: accepted param
-  summary collect: π1 R, π1[*].0 RA, π2 RAW[storage], π2[*] A; res [*] ~condition(fresh1) ~π1[*].0{excl π1} ~π2[*], π2{excl π1, sep π1[*].0 π2[*]}
-  summary twin: π1 RW[storage], π1[*] R, π1[*].0 RA; res [*] ~condition(fresh1){lost} ~π1[*].0{lost}, fresh2{lost}
-  summary twinSpread: π1 RW, π1[*] R, π1[*].0 RA; res [*] ~condition(fresh1){lost} ~π1[*].0{lost}r{lost}, fresh2{lost}
-  summary twinHead: π1 RW[storage], π1[*] R, π1[*].0 RA; res [*] ~condition(fresh1){lost} ~π1[*].0{lost}, fresh2{lost}
-  summary inF: π1 RW[storage], π1[*] R, π1[*].0 RAw[storage], π1[*].0[*] A; res [*] ~condition(fresh1){lost} ~π1[*].0{lost}, [*][*] ~condition(fresh3) ~π1[*].0[*]{lost}, fresh4{lost}r{lost} ~fresh2{lost}
-  summary prepend: π1 R, π1[*] R, π1[*].0 RA; res [*] ~condition(fresh1){lost} ~π1[*].0{lost}, fresh2{lost}
-  summary pairUp: π1 RW[storage], π1[*] R, π1[*].0 RA; res [*] ~condition(fresh1) ~π1[*].0{lost}, fresh2{lost}
+  summary collect: π1  π1[*].0  π2 W π2[*] ; res [ π2@0] [[*] π1@1 π2@1]
+  summary twin: π1 W π1[*].0 ; res [ fresh0 fresh1 fresh2] [[*] π1@1 twice]
+  summary twinSpread: π1 W π1[*].0 ; res [ fresh3 fresh4 fresh5] [[*] π1@1 twice]
+  summary twinHead: π1 W π1[*].0 ; res [ fresh6 fresh7 fresh8] [[*] π1@1 twice]
+  summary inF: π1 W π1[*].0 W; res [ fresh9 fresh10 fresh11 fresh12 fresh13] [[*] π1@1 twice]
+  summary prepend: π1  π1[*].0 ; res [ fresh14 fresh15 fresh16] [[*] π1@1 twice]
+  summary pairUp: π1 W π1[*].0 ; res [ fresh17 fresh18 fresh19] [[*] π1@1 twice]
   demands 13: accepted 12 (fresh 5, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 26: accepted 19 (fresh 12, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
-cause call 7
+cause later-use 7

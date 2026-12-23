@@ -322,17 +322,17 @@ the sanitised build is run anyway and the case fails, its trap or its other
 output the evidence.
 
 A `<name>.sanitize-lists-v3` file (its reason) gives the same pass under the
-ownership prototype (`--ownership=v3 --ownership-everywhere`), checked against
-its `dump --stage=ownership --ownership=v3`. Such a `run/` fixture (with no
+ownership prototype (`the ownership checker --ownership-everywhere`), checked against
+its `dump --stage=ownership the ownership checker`. Such a `run/` fixture (with no
 `-crash` file) is also built as a release with its accepted writes edited in
-place (`--ownership=v3 --ownership-everywhere --lists-in-place --release`), in
+place (`the ownership checker --ownership-everywhere --lists-in-place --release`), in
 the release part, and must print the release golden: the specialiser and the
 optimiser over the in-place lowering (research report 152). A `browser/` page may carry one too,
-on any platform: the page is built once more under `--ownership=v3
+on any platform: the page is built once more under `the ownership checker
 --ownership-everywhere --sanitize-lists` and must show `.expected`, and the
 build must wrap at least one list write. A page with a
 `<name>.sanitize-lists-v3-refuses` file instead must be refused under
-`--ownership=v3 --ownership-everywhere` with exactly the refusals it names
+`the ownership checker --ownership-everywhere` with exactly the refusals it names
 (below), and the case fails when it is accepted (`browser/dom/KeptLetInPlace`). These are the tests of
 `boundary.md` §9.4.8, one per platform that renders markup
 (`run/SsrHolesInPlace`, `browser/dom/HolesInPlace`, `browser/tea/HolesInPlace`,

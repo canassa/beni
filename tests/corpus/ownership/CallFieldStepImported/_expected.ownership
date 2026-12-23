@@ -1,21 +1,21 @@
 module Main
-  17:9 List.push xs: rejected alias: g.x.b holds it and is read at 18:5
-  25:9 List.push xs: rejected alias: k.y.x.b holds it and is read at 26:5
-  33:9 List.push xs: rejected alias: g.x.1 holds it and is read at 34:5
-  41:9 List.push xs: rejected alias: g.x#Box.0 holds it and is read at 42:5
-  summary rxb3: π1.y R, π1.y.x R, π1.y.x.b R
-  summary twoCalls: π1 RW[storage], π1[*] R
-  summary threeCalls: π1 RW[storage], π1[*] R
-  summary tuplePart: π1 RW[storage], π1[*] R
-  summary ctorField: π1 RW[storage], π1[*] R
+  17:9 List.push xs: rejected later-use: it is read again at 18:5 (<call Steps.rxb2>)
+  25:9 List.push xs: rejected later-use: it is read again at 26:5 (<call Main.rxb3>)
+  33:9 List.push xs: rejected later-use: it is read again at 34:5 (<call Steps.txb2>)
+  41:9 List.push xs: rejected later-use: it is read again at 42:5 (<call Steps.cxb2>)
+  summary rxb3: π1.y=  π1.y.x=  π1.y.x.b=  π1.y.x.b ; res
+  summary twoCalls: π1 W; res
+  summary threeCalls: π1 W; res
+  summary tuplePart: π1 W; res
+  summary ctorField: π1 W; res
   demands 4: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 module Steps
-  summary rb: π1.b R
-  summary rxb2: π1.x R, π1.x.b R
-  summary tb: π1.1 R
-  summary txb2: π1.x R, π1.x.1 R
-  summary cb: π1 R, π1#Box.0 R
-  summary cxb2: π1.x R, π1.x#Box.0 R
+  summary rb: π1.b=  π1.b ; res
+  summary rxb2: π1.x=  π1.x.b=  π1.x.b ; res
+  summary tb: π1.1 ; res
+  summary txb2: π1.x=  π1.x.1 ; res
+  summary cb: π1#Box.0 ; res
+  summary cxb2: π1.x=  π1.x#Box.0 ; res
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 4: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-cause alias 4
+cause later-use 4

@@ -2,7 +2,7 @@
 -- (`ownership-v3-kernel.md` §6 rule 3, *A kept closure is observed only
 -- through its calls*). The pick button's handler captures the model and
 -- reads its `id` alone, so `update` writes `label` and `n` in place under
--- `--ownership=v3`, and a pick after a rename still picks the id.
+-- the ownership checker, and a pick after a rename still picks the id.
 import Browser
 import Html exposing (Html)
 import Tea

@@ -1,1 +1,0 @@
-v2 pins the ⊥ of a group that never returns: its summary says `res` with nothing, and its callers' verdicts rest on it.

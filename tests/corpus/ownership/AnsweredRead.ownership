@@ -1,29 +1,29 @@
 module AnsweredRead
-  50:9 List.push l: rejected alias: k[*] holds it and is read at 51:36
-  58:9 List.push l: rejected alias: t#Outer.0.kids[*]#Inner.0.w holds it and is read at 59:36
-  66:9 List.push l: rejected alias: t.kids[*] holds it and is read at 67:36
-  74:9 List.push l: rejected alias: t#Outer.0.kids[*]#Inner.0.w holds it and is read at 75:9
-  83:9 List.push l: rejected alias: k[*] holds it and is read at 84:37
-  91:9 List.push l: rejected alias: k[*] holds it and is read at 92:24
-  99:9 List.push l: rejected alias: k[*] holds it and is read at 100:26
-  107:9 List.push l: rejected alias: k[*] holds it and is read at 108:10
-  122:17 List.push l: rejected alias: r.kids[*]⟨Tree⟩#Tree.0.v holds it and is read at 123:44
+  50:9 List.push l: rejected later-use: it is read again at 51:36 (<call AnsweredRead.idl>)
+  58:9 List.push l: rejected later-use: it is read again at 59:36 (<call AnsweredRead.wkids>)
+  66:9 List.push l: rejected later-use: it is read again at 67:36 (<call AnsweredRead.rkids>)
+  74:9 List.push l: rejected later-use: it is read again at 75:9 (<call AnsweredRead.wkids>)
+  83:9 List.push l: rejected later-use: it is read again at 84:37 (<call AnsweredRead.idl>)
+  91:9 List.push l: rejected later-use: it is read again at 92:24 (<call AnsweredRead.idl>)
+  99:9 List.push l: rejected later-use: it is read again at 100:26 (<call AnsweredRead.idl>)
+  107:9 List.push l: rejected later-use: it is read again at 108:10 (<call AnsweredRead.idl>)
+  122:17 List.push l: rejected later-use: it is read again at 123:44 (<call AnsweredRead.idl2>)
   134:9 List.push l: accepted fresh
-  summary idl: π1 RA; res π1
-  summary wkids: π1 R, π1#Outer.0.kids RA; res π1#Outer.0.kids
-  summary rkids: π1.kids RA; res π1.kids
-  summary show: π1 R
-  summary idlRead: unused
-  summary wkidsRead: unused
-  summary rkidsRead: unused
-  summary bound: unused
-  summary inTuple: unused
-  summary piped: unused
-  summary viaShow: unused
-  summary pattern: unused
-  summary onCycle: unused
-  summary idl2: π1 RA; res π1
-  summary sibling: unused
+  summary idl: π1  π1[*] ; res [ π1@0] [[*] π1@1]
+  summary wkids: π1#Outer.0.kids=  π1#Outer.0.kids  π1#Outer.0.kids[*]#Inner.0.w=  π1#Outer.0.kids[*]#Inner.0.w ; res [ π1@2] [[*]#Inner.0.w= π1@3] [[*]#Inner.0.w π1@4]
+  summary rkids: π1.kids=  π1.kids  π1.kids[*] ; res [ π1@2] [[*] π1@3]
+  summary show: π1  π1[*] ; res
+  summary idlRead:; res
+  summary wkidsRead:; res
+  summary rkidsRead:; res
+  summary bound:; res
+  summary inTuple:; res
+  summary piped:; res
+  summary viaShow:; res
+  summary pattern:; res
+  summary onCycle:; res
+  summary idl2: π1  π1[*]#Tree.0.kids=  π1[*]#Tree.0.v=  π1⟨List⟩  π1.kids=  π1.v=  π1.v  π1[*]#Tree.0.v ; res [ π1@0] [[*]#Tree.0.kids= π1@1] [[*]#Tree.0.v= π1@2] [⟨List⟩ π1@3] [.kids= π1@4] [.v= π1@5] [.v π1@6] [[*]#Tree.0.v π1@7]
+  summary sibling:; res
   demands 10: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 9
 total 10: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 9
-cause alias 9
+cause later-use 9

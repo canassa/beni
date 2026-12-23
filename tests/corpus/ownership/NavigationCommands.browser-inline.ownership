@@ -3,18 +3,18 @@ module NavigationCommands
   50:34 List.push model.visits: accepted param
   63:15 update model: accepted param
   63:34 List.push model.visits: accepted param
+  83:5 entry NavigationCommands.commands model.visits=: accepted entry
   83:5 entry NavigationCommands.commands model.visits: accepted entry
-  83:5 update entry NavigationCommands.commands model: accepted entry
-  95:5 entry NavigationCommands.bodies model.visits: rejected escaped: at some message the runtime keeps it: a command or a subscription holds it, or update escapes it (§20.4) (approx)
-  95:5 update entry NavigationCommands.bodies model: rejected escaped: at some message the runtime keeps it: a command or a subscription holds it, or update escapes it (§20.4) (approx) [copy]
-  summary keyOf: π1.key R
-  summary commands: π1 R, π1#Clicked.0#Internal.0.fragment R, π1#Clicked.0#Internal.0.host R, π1#Clicked.0#Internal.0.path R, π1#Clicked.0#Internal.0.port_ R, π1#Clicked.0#Internal.0.protocol R, π1#Clicked.0#Internal.0.query R, π2 RAW{visits}, π2.key R, π2.visits RAW[storage], π2.visits[*] A; res .0 ~condition(fresh3) π2 π2◦, .0.visits π2.visits, .0.visits[*] ~π2.visits[*], .1#Cmd.0 fresh1{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh5) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh4) ~⊤{lost}r{lost}, condition(fresh2){lost}r{lost}
-  summary bodies: π1 R, π1#Clicked.0#Internal.0 R, π2 RAW{visits}, π2.visits RAW[storage], π2.visits[*] A; res .0 ~condition(fresh3) π2 π2◦, .0.visits π2.visits, .0.visits[*] ~π2.visits[*], .1#Cmd.0 fresh1{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh5) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh4) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇ ~π1#Clicked.0#Internal.0 ~π2, condition(fresh2){lost}r{lost}
-  summary refusedOrNot: unused
-  summary view: π1.visits R; res .body⟨render⟩ fresh1{lost}r{lost}, fresh501◦
-  summary start: res .0 fresh501◦, .0.visits fresh1, .1#Cmd.0 shared(Cmd.none)#Cmd.0
-  demands 4: accepted 3 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
-  records 4: accepted 3, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
-total 4: accepted 3 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
-records 4: accepted 3, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
-cause escaped 1
+  95:5 entry NavigationCommands.bodies model.visits=: accepted entry
+  95:5 entry NavigationCommands.bodies model.visits: accepted entry
+  summary keyOf: π1.key= ; res
+  summary commands: π1#Clicked.0#Internal.0.fragment=  π1#Clicked.0#Internal.0.host=  π1#Clicked.0#Internal.0.path=  π1#Clicked.0#Internal.0.port_=  π1#Clicked.0#Internal.0.protocol=  π1#Clicked.0#Internal.0.query=  π2.key=  π2.visits= W π2.visits W; res [.0.key= π2@0] [.0.visits= π2@1] [.0.visits π2@2] [.1#Cmd.0 outside fresh0 fresh1 fresh2 fresh3] [.1#Cmd.0[*]#Perform.0 outside] [.1#Cmd.0[*]#Now.0 outside] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary bodies: π1#Clicked.0#Internal.0.fragment= E π1#Clicked.0#Internal.0.host= E π1#Clicked.0#Internal.0.path= E π1#Clicked.0#Internal.0.port_= E π1#Clicked.0#Internal.0.protocol= E π1#Clicked.0#Internal.0.query= E π2.key= E π2.visits= W π2.visits W; res [.0.key= π2@0] [.0.visits= π2@1] [.0.visits π2@2] [.1#Cmd.0 outside fresh4 fresh5] [.1#Cmd.0[*]#Perform.0 outside π1@0 π1@1 π1@2 π1@3 π1@4 π1@5 π2@0] [.1#Cmd.0[*]#Now.0 outside π1@0 π1@1 π1@2 π1@3 π1@4 π1@5 π2@0] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary refusedOrNot:; res
+  summary view: π1.key=  π1.visits=  π1.visits ; res [.body= fresh6] [.title= fresh7] [.body outside π1@0 π1@1 π1@2]
+  summary start:; res [.0.key= fresh8] [.0.visits= fresh9] [.0.visits fresh10] [.1#Cmd.0 outside] [.1#Cmd.0[*]#Perform.0] [.1#Cmd.0[*]#Now.0] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary withCommands:; res [ outside]
+  summary withBodies:; res [ outside]
+  summary main:; res [ outside]
+  demands 8: accepted 8 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 4; assumed 0), pending 0, rejected 0
+total 8: accepted 8 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 4; assumed 0), pending 0, rejected 0

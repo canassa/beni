@@ -1,9 +1,11 @@
 module HostedEntryHostUpdate
-  16:5 List.push state: rejected escaped: it was given to JavaScript, or kept by a callee (approx)
-  25:5 entry HostedEntryHostUpdate.update model: rejected escaped: at some message the runtime keeps it: a command or a subscription holds it, or update escapes it (§20.4) (approx)
-  summary retain: π1 RE, π2 RE
-  summary update: π1 RE, π3 RAEW[storage], π3[*] A; res [*] ~π3[*], π3
-  summary settle: π2 RA; res π2
+  16:5 List.push state: rejected escaped: it escaped before the write
+  25:5 entry HostedEntryHostUpdate.update model: rejected unknown: the runtime does not hand this as the function's own
+  summary retain: π1 E π2 E; res
+  summary update: π1 E π3 WE; res [ π3@0]
+  summary settle: π2 ; res [ π2@0]
+  summary main:; res [ outside]
   demands 2: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 2: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-cause escaped 2
+cause unknown 1
+cause escaped 1

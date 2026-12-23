@@ -1,0 +1,6 @@
+# A lambda that calls a function its callee hands it (ownership-v2.md §2.11.3): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit of a list read again, handed twice or run twice by a capture; were it to accept one, the sanitised run would show the stale read. (The checker v2's marker until 2026-12-22.)
+54:9 list_still_used value
+56:20 list_still_used value
+58:18 list_still_used List.push
+60:9 list_still_used value
+62:27 list_still_used value
