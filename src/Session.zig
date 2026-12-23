@@ -373,12 +373,11 @@ pub const Options = struct {
     /// core again. Any core or platform file and module may be installed
     /// from it, whatever directory it was read from.
     pack_in: ?[]const u8 = null,
-    /// Check every module, reading nothing from the checked core: what
-    /// `dump --stage=ownership --ownership-flips` needs, because a flip
-    /// changes the facts of the module that declares the word, and a summary
-    /// is read off a module's solved types, which only a module this run
-    /// checks keeps (`ownership-checker.md` §16.9). No `check` or `build`
-    /// sets it.
+    /// Check every module, reading nothing from the checked core: what a
+    /// run of the ownership checker needs, because a summary is read off a
+    /// module's solved types, which only a module this run checks keeps
+    /// (`ownership-checker.md` §16.9). `Session.init` sets it whenever the
+    /// checker runs.
     no_pack: bool = false,
     /// `check` and `build`: enforce the ownership check on the module
     /// check when the chain says `"lists": "in-place"`, and make what it

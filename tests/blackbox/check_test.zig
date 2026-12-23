@@ -1797,6 +1797,80 @@ test "dict keys: late schema facts survive a cached opaque boundary" {
     try testing.expectEqualStrings(warm.stderr, cold.stderr);
 }
 
+// A `pub` core function that writes a parameter must have a write-set row
+// (`writes/Core.zig` `row`): a write the write sets do not see leaves a UI
+// hole over the written value stale (CLAUDE.md rule 8). `List`'s eight and
+// `Dict`'s six have one. `Set`'s five have none and read as fresh: #3104.
+// A black-box test does not import the compiler, so the names are here.
+fn hasWriteRow(module: []const u8, name: []const u8) bool {
+    const list = [_][]const u8{ "set", "update", "push", "pop", "swap", "insertAt", "removeAt", "append" };
+    const dict = [_][]const u8{ "insert", "remove", "update", "swap", "insertAt", "sortBy" };
+    const names: []const []const u8 = if (std.mem.eql(u8, module, "List")) &list else if (std.mem.eql(u8, module, "Dict")) &dict else return false;
+    for (names) |x| if (std.mem.eql(u8, x, name)) return true;
+    return false;
+}
+
+/// The writers of #3104: `pub`, writing a parameter, and no write-set row.
+fn knownRowless(module: []const u8, name: []const u8) bool {
+    if (!std.mem.eql(u8, module, "Set")) return false;
+    for ([_][]const u8{ "insert", "remove", "swap", "insertAt", "sortBy" }) |x| if (std.mem.eql(u8, x, name)) return true;
+    return false;
+}
+
+test "ownership: every pub core function that writes a parameter has a write-set row" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    const r = try w.runWith(&.{ "dump", "--stage=ownership", "core" }, .{ .raw_diagnostics = true, .cwd = .inherit });
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+
+    var rowed: usize = 0;
+    var rowless: usize = 0;
+    var module: []const u8 = "";
+    var lines = std.mem.splitScalar(u8, r.stdout, '\n');
+    while (lines.next()) |line| {
+        if (std.mem.startsWith(u8, line, "module ")) module = line["module ".len..];
+        if (!std.mem.startsWith(u8, line, "  summary ")) continue;
+        const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
+        const name = line["  summary ".len..colon];
+        // The parameters' words, before `res`: `π1 W π1[*]`.
+        var writes = false;
+        var toks = std.mem.tokenizeAny(u8, line[colon..], " ,;");
+        while (toks.next()) |tok| {
+            if (std.mem.eql(u8, tok, "res")) break;
+            if (!std.mem.startsWith(u8, tok, "π")) continue;
+            const word = toks.next() orelse break;
+            if (std.mem.indexOfScalar(u8, word, 'W') != null) writes = true;
+        }
+        if (!writes) continue;
+
+        const path = try std.fmt.allocPrint(arena, "core/{s}.beni", .{try std.mem.replaceOwned(u8, arena, module, ".", "/")});
+        const text = std.Io.Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 22)) catch continue;
+        var is_pub = false;
+        var rows = std.mem.splitScalar(u8, text, '\n');
+        while (rows.next()) |row| {
+            if (!std.mem.startsWith(u8, row, "pub ")) continue;
+            var toks2 = std.mem.tokenizeScalar(u8, row, ' ');
+            while (toks2.next()) |t| {
+                if (std.mem.eql(u8, t, "foreign") or std.mem.eql(u8, t, "pure") or std.mem.eql(u8, t, "impure") or std.mem.eql(u8, t, "suspends") or std.mem.eql(u8, t, "pub")) continue;
+                if (std.mem.eql(u8, t, name) and std.mem.eql(u8, toks2.next() orelse "", ":")) is_pub = true;
+                break;
+            }
+        }
+        if (!is_pub) continue;
+        if (hasWriteRow(module, name)) {
+            rowed += 1;
+        } else if (knownRowless(module, name)) {
+            rowless += 1;
+        } else {
+            std.debug.print("core's pub {s}.{s} writes a parameter and has no write-set row (writes/Core.zig `row`)\n", .{ module, name });
+            return error.UnlistedCoreWriter;
+        }
+    }
+    try testing.expectEqual(@as(usize, 14), rowed);
+    try testing.expectEqual(@as(usize, 5), rowless);
+}
+
 test "explicit standalone ownership enforcement checks list sharing" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();

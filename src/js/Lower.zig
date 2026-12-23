@@ -310,7 +310,8 @@ pub const Input = struct {
     /// In a build that enforces, the module's
     /// lowering channel (`own3/Hoists.zig`, `ownership-v2.md` §3.7): the
     /// list writes v3 accepted, which `sanitize_lists` wraps one by one.
-    /// Null: no checker ran, and every write of the module is sanitised.
+    /// Null: no checker ran, and no write of the module is sanitised
+    /// (`sanitizesLists`).
     list_writes: ?*const Channel.Table = null,
     /// Under v2, whether every module of the program was checked whole, so
     /// that every caller of a write was (§7.3): what a sanitised site says
@@ -425,11 +426,10 @@ pub const Input = struct {
     /// Also the writers of `Dict` and `Set` (`ownership-v3-kernel.md` §12):
     /// only under it does a call of one go through the oracle.
     records_v3: bool = false,
-    /// A build of a chain the checker v3 judges (`"ownership": "v3"`,
-    /// `boundary.md` §5.2), with neither oracle: each record update v3's
-    /// channel accepted is written in place, with v3's reads read first, as
-    /// v1's clean table writes a module's (§31.10). Lists are written as
-    /// every build without an oracle writes them. With `records_v3`.
+    /// A build that enforces ownership (`boundary.md` §5.2), with neither
+    /// oracle: each record update v3's channel accepted is written in place,
+    /// with v3's reads read first (§31.10). Lists are written as every build
+    /// without an oracle writes them. With `records_v3`.
     records_v3_plain: bool = false,
     /// With `records_v3_plain`: the checker v3 accepted every record update
     /// of this module (`Check.records_in_place`), so each is written in
@@ -5582,15 +5582,14 @@ pub const Lowerer = struct {
         return l.in.sanitize_lists and l.in.list_writes != null;
     }
 
-    /// Whether the list write at `inst` goes through the sanitiser: with no
-    /// channel (no checker ran) every write of a module `sanitizesLists`
-    /// holds of; with one the writes it lists, its demand's instruction
-    /// (§3.7), and no other: a write in a declaration the checker did not
-    /// build was judged by no one.
+    /// Whether the list write at `inst` goes through the sanitiser: in a
+    /// module `sanitizesLists` holds of, the writes its channel lists, its
+    /// demand's instruction (§3.7), and no other: a write in a declaration
+    /// the checker did not build was judged by no one.
     fn sanitizesAt(l: *const Lowerer, inst: Inst.Index) bool {
         if (!l.sanitizesLists()) return false;
-        const channel = l.in.list_writes orelse return true;
-        return channel.accepted(inst.int());
+        // `sanitizesLists` holds only with a channel.
+        return l.in.list_writes.?.accepted(inst.int());
     }
 
     /// `sanitizesAt` for a spread's `List.append` call `inst` whose first
@@ -5611,15 +5610,6 @@ pub const Lowerer = struct {
         if (first.int() >= l.spread_roots.len) return false;
         const root = l.spread_roots[first.int()];
         return root != std.math.maxInt(u32) and channel.accepted(root);
-    }
-
-    /// Whether a list writer handed to a call as a value is sanitised: only
-    /// with no channel. The checker makes no demand of a writer value (it
-    /// judges the write where the callee calls it, a callback parameter's),
-    /// so with a channel the value is passed as it is: a limit of this
-    /// instrument (§7.3).
-    fn sanitizesWriterValues(l: *const Lowerer) bool {
-        return l.sanitizesLists() and l.in.list_writes == null;
     }
 
     /// The writer of core's `List` that `callee` names — `set`, `update`,
@@ -11724,11 +11714,6 @@ pub const Lowerer = struct {
         // A trailing `()` the callee does not take is not passed (§6, *A
         // parameter of type `()`*): `f ()` is `f()`.
         const written = values[1 .. values.len - l.unwrittenArgs(callee_inst, arg_insts)];
-        // A list writer handed to the callee as a value writes wherever the
-        // callee calls it (v1's `value` demand at this call).
-        if (l.sanitizesWriterValues()) for (written, 0..) |*w, i| if (i < arg_insts.len) if (l.listWriterOf(arg_insts[i])) |writer| {
-            w.* = try l.sanitizedWriterValue(w.*, writer, p);
-        };
         l.region = inst;
         // The evidence takes the body its callee takes (§16.2).
         const saved_choice = l.term_choice;

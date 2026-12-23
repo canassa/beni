@@ -2849,6 +2849,15 @@ const Case = struct {
         }
     }
 
+    /// Whether `op`, the first word of a report line, is a local's name:
+    /// lower-case, no module, and none of the report's own words.
+    fn isLocalName(op: []const u8) bool {
+        if (op.len == 0 or !std.ascii.isLower(op[0]) or std.mem.indexOfScalar(u8, op, '.') != null) return false;
+        const words = [_][]const u8{ "call", "update", "entry", "construction", "send", "value", "summary", "demands", "total", "records", "limits", "cause", "limit", "unchecked", "module" };
+        for (words) |w| if (std.mem.eql(u8, w, op)) return false;
+        return true;
+    }
+
     /// The number of files that `--diagnostics=json` output names in an
     /// error: a warning's file is not one, and two errors in a file are one.
     fn filesWithAnError(arena: std.mem.Allocator, json: []const u8) !usize {
@@ -2872,6 +2881,8 @@ const Case = struct {
         // call that hands a writer on as a value (`call Main.apply xs`),
         // each wrapped at its call (ownership-v3-kernel.md §12).
         var calls: std.StringArrayHashMapUnmanaged(void) = .empty;
+        // v3's accepted calls of a local alias of a writer, by "line:col".
+        var aliases: std.StringArrayHashMapUnmanaged(void) = .empty;
         var lines = std.mem.splitScalar(u8, report, '\n');
         while (lines.next()) |raw| {
             const line = std.mem.trimStart(u8, raw, " ");
@@ -2899,9 +2910,10 @@ const Case = struct {
             const op = rest[0..op_end];
             // A call of a local bound to a writer (`p = List.set`, then
             // `p xs 0 8`): v3 names the local, `p <literal>`, and the
-            // build wraps the writer at the call, as for `call upd xs`.
-            if (std.mem.eql(u8, checker, "v3") and !value and std.mem.indexOfScalar(u8, op, '.') == null and op.len != 0 and std.ascii.isLower(op[0]) and
-                !std.mem.eql(u8, op, "update") and !std.mem.eql(u8, op, "entry") and !std.mem.eql(u8, op, "construction")) try calls.put(arena, at, {});
+            // build must wrap a writer at the call, and nothing but a writer
+            // call: a value wrap there is not excused. The other lower-case
+            // words of a report line are no local.
+            if (std.mem.eql(u8, checker, "v3") and !value and isLocalName(op)) try aliases.put(arena, at, {});
             if (std.mem.indexOf(u8, rest[op_end..], "[*]") != null) continue;
             const keyed = std.mem.eql(u8, checker, "v3") and keyedWriter(op);
             const writer: []const u8 = if (std.mem.startsWith(u8, op, "List.") or keyed)
@@ -2946,10 +2958,18 @@ const Case = struct {
         for (wanted.keys(), wanted.values()) |k, n| if (!got.contains(k)) {
             try out.append(arena, try std.fmt.allocPrint(arena, "{s} accepts the list write {s} ({d}), which the sanitised build does not wrap", .{ checker, k, n }));
         };
+        var aliases_wrapped: std.StringArrayHashMapUnmanaged(void) = .empty;
         for (got.keys(), got.values()) |k, n| if (!wanted.contains(k)) {
-            if (calls.contains(k[0 .. std.mem.indexOfScalar(u8, k, ' ') orelse k.len])) continue;
+            const pos = k[0 .. std.mem.indexOfScalar(u8, k, ' ') orelse k.len];
+            if (calls.contains(pos)) continue;
+            if (aliases.contains(pos) and std.mem.indexOf(u8, k, " value ") == null) {
+                try aliases_wrapped.put(arena, pos, {});
+                continue;
+            }
             try out.append(arena, try std.fmt.allocPrint(arena, "the sanitised build wraps {s} ({d}), which is no list write {s} accepted", .{ k, n, checker }));
         };
+        for (aliases.keys()) |pos| if (!aliases_wrapped.contains(pos))
+            try out.append(arena, try std.fmt.allocPrint(arena, "{s} accepts the call of a writer's alias at {s}, which the sanitised build does not wrap", .{ checker, pos }));
         return out.items;
     }
 
@@ -3737,7 +3757,7 @@ const Case = struct {
         const script: Script = .{ .name = if (steps != null) steps_name else null, .bytes = steps orelse "" };
 
         // A page that v3 must refuse (`.sanitize-lists-v3-refuses`), on a
-        // chain v3 judges (`"ownership": "v3"`, `boundary.md` §5.2): its
+        // chain that enforces ownership (`boundary.md` §5.2): its
         // plain build is refused, with exactly the writes the file names,
         // and there is no page to run. On any other chain the page runs.
         if (c.goldenExists("sanitize-lists-v3-refuses")) if (try c.ownershipRefusals(platform_arg, &.{}, sources)) |got| {
@@ -5349,24 +5369,28 @@ test "sanitised sites: a wrap beside an accepted alias call, at another site, is
     try testing.expect(std.mem.indexOf(u8, got[0], "wraps 4:5 List.set") != null);
 }
 
-test "sanitised sites: an accepted record update does not excuse a list wrap at its site" {
+test "sanitised sites: an accepted record update or send does not excuse a list wrap at its site" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    for ([_][]const u8{ "  3:5 update p: accepted fresh\n", "  3:5 entry p: accepted fresh\n", "  3:5 construction p: accepted fresh\n" }) |report| {
+    for ([_][]const u8{ "  3:5 update p: accepted fresh\n", "  3:5 entry p: accepted fresh\n", "  3:5 construction p: accepted fresh\n", "  3:5 send <literal>: accepted fresh\n" }) |report| {
         const got = try Case.sanitisedSiteMismatches(arena, "v3", report, planted_source, try plantedWrap(arena, 21));
         try testing.expectEqual(@as(usize, 1), got.len);
     }
 }
 
-test "sanitised sites: an accepted alias call that the build does not wrap is no mismatch, and an accepted named write it does not wrap is one" {
+test "sanitised sites: an accepted alias call the build does not wrap, or wraps as a value, is a mismatch, as is an accepted named write it does not wrap" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    try testing.expectEqual(@as(usize, 0), (try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "")).len);
-    const got = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "");
-    try testing.expectEqual(@as(usize, 1), got.len);
-    try testing.expect(std.mem.indexOf(u8, got[0], "does not wrap") != null);
+    const unwrapped = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "");
+    try testing.expectEqual(@as(usize, 1), unwrapped.len);
+    try testing.expect(std.mem.indexOf(u8, unwrapped[0], "alias at 3:5") != null);
+    const as_value = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 p <literal>: accepted fresh\n", planted_source, "_sanitize$writer(\"`List.set` value in Main (at byte 21)\", xs)\n");
+    try testing.expectEqual(@as(usize, 2), as_value.len);
+    const named = try Case.sanitisedSiteMismatches(arena, "v3", "  3:5 List.set <literal>: accepted fresh\n", planted_source, "");
+    try testing.expectEqual(@as(usize, 1), named.len);
+    try testing.expect(std.mem.indexOf(u8, named[0], "does not wrap") != null);
 }
 
 test "cached ownership check: one allowed miss per file with an error, warnings none" {
