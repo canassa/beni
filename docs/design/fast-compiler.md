@@ -1240,6 +1240,17 @@ only one). The ownership walk reads the bodies, the ownership words and the
 private types of the modules that a module imports, and the pair below covers none of them
 (`ownership-kernel.md` §7.1).*
 
+*Amended 2026-12-23 (#2718): a run of the ownership checker has the cutoff too.* Its key is the
+cutoff key below, followed by a walk term: the **walk digest** of each edge, and `walk_core` over the
+walk digest of each implicit core module. A walk digest is a second inductive hash beside the
+dependency digest, over the closed list of what a walk reads of a module (its contracts, its
+declarations with no position, its provenance, its schema plan) and over the walk digest of each of
+its edges (`ownership-kernel.md` §7.1 rule 1 holds the list, the argument and the guard that holds a
+walk to the list; `own/Surface.zig`, `Key.finishWalked`). So a comment, or a body edit that changes
+no contract, checks no importer of a run that checks ownership either, and the cache tests below
+hold for it as for a plain build. The dependency digest and the interface hash do not change, and
+`--dependency-digests` prints the same lines.
+
 **An import contributes `(interface hash, dependency digest)`, and that pair replaces its key.** The
 key's recipe is otherwise unchanged and `key_version` bumps to 2:
 
@@ -1622,8 +1633,8 @@ marks is `backend.md` §9, *The embedded modules' printed text, in the pack*.
   slices land; `backend.md` §9 lists them as the acceptance.
 
 *Amended 2026-12-23 (#2719, #3091):* **the pack holds the entries of the ownership checker too.**
-A run that checks ownership computes other keys (`ownership-kernel.md` §7.1: the transitive recipe, and an ownership
-term in the option string), and until this amendment it read nothing from the pack
+A run that checks ownership computes other keys (`ownership-kernel.md` §7.1: until #2718 the transitive recipe, since then the cutoff with a walk
+term, and an ownership term in the option string), and until this amendment it read nothing from the pack
 (`Session.Options.no_pack`), so each `--no-cache` build and each first build of a cache directory
 checked and walked core and the platform from source: `browser-inline`, whose chain edits lists in place, paid
 it on every page.
@@ -1641,7 +1652,8 @@ it on every page.
   (`Graph.implicit_core`) and not over each module of core in the build, as `core_surface` is since the
   amendment of 2026-10-01; and fact 1 of the checker's message rule reads as imported for each module of core
   or of a platform (`Graph.readsAsImported`). Every input of the walk is then a term: the build id, the
-  module's sources, the run's options and the chain's markup settings, and the key of each import.
+  module's sources, the run's options and the chain's markup settings, and the terms of each edge
+  (since #2718 its interface hash, dependency digest and walk digest; before, its key).
   `ownership-kernel.md` §7.1, *The checked core*, holds the argument.
 - **Which runs read it.** Each run whose core is the embedded one, with or without a cache
   directory, where its enforcing term is the one the rows were made with.
