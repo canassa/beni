@@ -2129,13 +2129,18 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     list argument's own root (`REntry.own_n`, `Frame.takenOwn`; `rootLeaves`, `rootReach`,
     `runEntries`, `runsReach`, `entryReaches`, all through `REntry.readLen`): those atoms are the
     position the obligation covers, and the run's other atoms are compared as a `version`'s are. Only a
-    parameter, a capture or a root the frame made has such atoms, which no holder names but through the
-    list. The answer of a function parameter does not: its one atom stands for every cell the function
+    parameter or a root the frame made has such atoms, which no holder names but through the
+    list. A capture does not: its cells are the outer frame's, which holds them through other names, and
+    a closure may run more than once, so an element taken out of a captured list and written is read
+    whole (`twice λ⊤ → List.length (List.push (takeAt b 0) 5)` writes `b`'s element twice;
+    `run/TakenCapturedWritten`). The answer of a function parameter does not: its one atom stands for every cell the function
     answers, a cell the frame handed it among them (`h f b = List.set b 0 (takeAt (f b) 0)` with `f =
     λx → [ Node x ]`), and neither does a callee's new cell. A list argument of such a root, or that is
     no one root (a join of arms, a value of no location), has no own atoms: the whole run is read. The
     rule rests on the row's obligation, which no rule checks: a body of `core/` or a platform that calls a
-    `taken` row and then reads the list again at that position is a false row (rule 10). Where the list is a parameter of the frame, as in every loop of `core/` that calls
+    `taken` row and then reads the list at that position again before it puts a new value there, or
+    reads the list through another holder it made before the call (`ys = List.reverse b`), is a false
+    row (rule 10). Where the list is a parameter of the frame, as in every loop of `core/` that calls
     `traverseAt`, the run is the parameter's atoms alone, and no verdict changes. The contract's sources
     (`atomSrcs`) and the marks of the parameters (`markAtoms`) walk the whole run, as before. *Before,
     a `taken` entry's run was read by no test: an element that held the list a write wrote was apart

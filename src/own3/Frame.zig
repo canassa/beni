@@ -17686,8 +17686,8 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
 /// another root of the frame (a literal's item, a local, what a pattern
 /// bound) is read by that root's other holders, and is reached (kernel §6
 /// rule 10, *A taken element holds what its list's element held*). Only a
-/// parameter, a capture or a root the frame made has own cells that no
-/// holder names but through it: the answer of a function parameter is one
+/// parameter or a root the frame made has own cells that no holder names
+/// but through it. A capture's cells are the outer frame's, and the answer of a function parameter is one
 /// opaque atom for every cell the function answers, the frame's handed
 /// cells among them, and a callee's new cell is named again at each of its
 /// call's holders. A list of another root, or that is no one root (a join,
@@ -17700,8 +17700,10 @@ fn takenOwn(f: *Frame, list: Val, start: u32) Error!u16 {
         const n = f.nodes.items[list];
         if (n.tag != .ref) break :blk none;
         break :blk switch (f.roots.items[n.a].kind) {
-            .param, .capture, .local => n.a,
-            .answer, .fresh, .decoded, .outside => none,
+            .param, .local => n.a,
+            // A capture's cells are the outer frame's, and a closure may
+            // run more than once: the obligation covers no cell of it.
+            .capture, .answer, .fresh, .decoded, .outside => none,
         };
     };
     if (lr == none) return 0;
