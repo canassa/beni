@@ -666,7 +666,7 @@ the frame made; `derived`, its own cell or those of the run (a prepend that may 
 in the run). In the contract, an own atom of `own` or `derived` is `fresh(k)`; an own atom of `version` or
 `taken` is the sources of its run, never `fresh`: it names an array that exists (`atomSrcs`). A frame's tests
 read a `taken` entry's run but for the atoms of its list's own root (§6 rule 10, *A taken element holds
-what its list's element held*; `REntry.beyond`).
+what its list's element held*; `REntry.own_n`).
 
 ### 4.4 Duplicates: `twice` and `linear` are derived
 
@@ -2126,11 +2126,16 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     element shares with another holder of the frame: the item `Node b` of a literal holds `b`, which
     the frame names through `b` too. So the call's entry is `taken` (a new name, with its own atom),
     its run is every cell the element held, and the frame's tests read the run but for the atoms of the
-    list argument's own root (`REntry.beyond`, `Frame.takenBeyond`; `rootLeaves`, `rootReach`,
+    list argument's own root (`REntry.own_n`, `Frame.takenOwn`; `rootLeaves`, `rootReach`,
     `runEntries`, `runsReach`, `entryReaches`, all through `REntry.readLen`): those atoms are the
-    position the obligation covers, and the run's other atoms are compared as a `version`'s are. A list
-    argument that is no one root (a join of arms, a value of no location) has no own atoms: the whole run
-    is read. Where the list is a parameter of the frame, as in every loop of `core/` that calls
+    position the obligation covers, and the run's other atoms are compared as a `version`'s are. Only a
+    parameter, a capture or a root the frame made has such atoms, which no holder names but through the
+    list. The answer of a function parameter does not: its one atom stands for every cell the function
+    answers, a cell the frame handed it among them (`h f b = List.set b 0 (takeAt (f b) 0)` with `f =
+    λx → [ Node x ]`), and neither does a callee's new cell. A list argument of such a root, or that is
+    no one root (a join of arms, a value of no location), has no own atoms: the whole run is read. The
+    rule rests on the row's obligation, which no rule checks: a body of `core/` or a platform that calls a
+    `taken` row and then reads the list again at that position is a false row (rule 10). Where the list is a parameter of the frame, as in every loop of `core/` that calls
     `traverseAt`, the run is the parameter's atoms alone, and no verdict changes. The contract's sources
     (`atomSrcs`) and the marks of the parameters (`markAtoms`) walk the whole run, as before. *Before,
     a `taken` entry's run was read by no test: an element that held the list a write wrote was apart

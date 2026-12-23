@@ -306,8 +306,8 @@ const Root = struct {
 /// name of cells that a callee wrote and answers (the old names are in the
 /// run, `dead`: a write of the new name is a write of them); `taken`, an
 /// element that a trusted loop of `core/` took out of its list (the run is
-/// what the element holds; its first `beyond` atoms are those of no
-/// root of the list argument, which the reach and leaves tests read).
+/// what the element holds; its last `own_n` atoms are the list argument's
+/// own, which the reach and leaves tests do not read).
 const EKind = enum(u8) { own, alias, derived, taken, version };
 /// `twice`: the location is a summary location that can hold one of its
 /// cells at two of its places (kernel §4.4). It keeps its claim, but its
@@ -318,11 +318,13 @@ const REntry = struct {
     start: u32 = 0,
     len: u32 = 0,
     twice: bool = false,
-    /// `taken`: the run's first atoms that are of no root of the list
-    /// the row took the element out of (kernel §6 rule 10, *A taken
-    /// element holds what its list's element held*). The row's obligation
-    /// covers the list's own cells at the position, and no other.
-    beyond: u32 = 0,
+    /// `taken`: how many atoms at the end of the run are of the list's own
+    /// root, the list the row took the element out of (kernel §6 rule 10,
+    /// *A taken element holds what its list's element held*). The row's
+    /// obligation covers the list's own cells at the position, and no
+    /// other. Past its largest value the other atoms of the list's root are
+    /// read too: the pessimistic side, and the entry keeps its 12 bytes.
+    own_n: u16 = 0,
 
     fn hasOwn(e: REntry) bool {
         return switch (e.kind) {
@@ -336,7 +338,7 @@ const REntry = struct {
     fn readLen(e: REntry) u32 {
         return switch (e.kind) {
             .own => 0,
-            .taken => e.beyond,
+            .taken => e.len - e.own_n,
             .alias, .derived, .version => e.len,
         };
     }
@@ -3397,7 +3399,7 @@ fn rootLeaves(f: *Frame, root: u32, path_in: u32, re: u32, out: *std.ArrayList(A
                 // own cells (the row's obligation), and holds every other
                 // cell its element held (kernel §6 rule 10, *A taken
                 // element holds what its list's element held*).
-                .taken => try f.copyAtoms(ent.start, ent.beyond, root, path, re, out),
+                .taken => try f.copyAtoms(ent.start, ent.readLen(), root, path, re, out),
                 // The run: the old names (`dead`) of a new name, or the cells of other roots.
                 .version, .derived, .alias => try f.copyAtoms(ent.start, ent.len, root, path, re, out),
             }
@@ -17610,9 +17612,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         // Before the repeats go, as in `renewHandleOf`.
         if (kind == .version) f.checkOldNames(start, &st);
         try f.uniqueThin(&f.atoms, start);
-        // A taken element: the atoms of no root of its list first, which
-        // the reach and leaves tests read (`REntry.beyond`).
-        const beyond: u32 = if (kind == .taken) try f.takenBeyond(args[0], start) else 0;
+        // A taken element: the atoms of its list's own root last, which the
+        // reach and leaves tests do not read (`REntry.own_n`).
+        const own_n: u16 = if (kind == .taken) try f.takenOwn(args[0], start) else 0;
         const single = es[e].single;
         // One cell at two places of a summary location: it keeps its claim,
         // and its parts are not apart (kernel §4.4). An answer whose cells
@@ -17622,7 +17624,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         // of them is at no two places of it.
         const tainted = !args_apart and (!dups_known or f.holdsDuplicated(f.atoms.items[start..], dups.items));
         const twice = !single and (st.twice or (tainted and (sources > 1 or (answers and st.handed))));
-        f.rents.items[ent0 + e] = .{ .kind = kind, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = twice, .beyond = beyond };
+        f.rents.items[ent0 + e] = .{ .kind = kind, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = twice, .own_n = own_n };
         f.heldNew(atom_bytes * (f.atoms.items.len - start));
         // An entry that can hold such a cell is tested by its atoms, as an
         // answer's is: the callee's claim does not cover it.
@@ -17677,22 +17679,32 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
 /// The run of a `taken` entry, `f.atoms[start..]`, put in two parts, each in
 /// its order: the atoms of no root of `list` (the argument the row took the
 /// element out of) first, then the atoms of the list's root. Answers the
-/// length of the first part (`REntry.beyond`). The row's obligation (the
+/// length of the second part (`REntry.own_n`), at most `maxInt(u16)`: the
+/// atoms of the list's root before the last ones of that many are read. The row's obligation (the
 /// body reads the list only through the row, once for each position) is
 /// over the list's own cells: a cell that the element holds through
 /// another root of the frame (a literal's item, a local, what a pattern
 /// bound) is read by that root's other holders, and is reached (kernel §6
-/// rule 10, *A taken element holds what its list's element held*). A list
-/// that is no one root (a join, a value of no location) has no own cells
-/// here: every atom is reached. Each atom is a step (kernel §8).
-fn takenBeyond(f: *Frame, list: Val, start: u32) Error!u32 {
+/// rule 10, *A taken element holds what its list's element held*). Only a
+/// parameter, a capture or a root the frame made has own cells that no
+/// holder names but through it: the answer of a function parameter is one
+/// opaque atom for every cell the function answers, the frame's handed
+/// cells among them, and a callee's new cell is named again at each of its
+/// call's holders. A list of another root, or that is no one root (a join,
+/// a value of no location), has no own cells here: every atom is reached.
+/// Each atom is a step (kernel §8).
+fn takenOwn(f: *Frame, list: Val, start: u32) Error!u16 {
     const run = f.atoms.items[start..];
     _ = f.charge(run.len);
     const lr: u32 = if (list == v_none or list == v_outside) none else blk: {
         const n = f.nodes.items[list];
-        break :blk if (n.tag == .ref) n.a else none;
+        if (n.tag != .ref) break :blk none;
+        break :blk switch (f.roots.items[n.a].kind) {
+            .param, .capture, .local => n.a,
+            .answer, .fresh, .decoded, .outside => none,
+        };
     };
-    if (lr == none) return @intCast(run.len);
+    if (lr == none) return 0;
     // A stable partition: the atoms of other roots keep their order, then
     // the list's own keep theirs.
     var own: std.ArrayList(Atom) = .empty;
@@ -17707,7 +17719,7 @@ fn takenBeyond(f: *Frame, list: Val, start: u32) Error!u32 {
         k += 1;
     }
     @memcpy(run[k..], own.items);
-    return @intCast(k);
+    return @intCast(@min(own.items.len, std.math.maxInt(u16)));
 }
 
 /// The closures that contract `c` names at entries of its result below the

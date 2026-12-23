@@ -4,14 +4,18 @@
 // value of an argument: `taken` and `elementof` (an element of a list), `returned` (the argument), `stored`
 // (the argument as the one item of a new list). Families:
 //
-// - `holds.<row>.<chain>.<write>.<twin>`: the row's answer is a `Tree` that holds the list `b` the program
-//   writes, one to three levels down. Each level is a constructor field (`Node`), a tuple's item (`Pair`), a
-//   record's field (`Rec`) or a list's item (`Deep`), with a list between two levels. The answer is stored
-//   into `b` by `List.set` or `List.push`: `b` would hold itself. `live` stores the answer that holds `b`;
-//   `dead` the same answer over another list `xs`, which is safe.
-// - `held.<row>.<shape>.<twin>`: the row's answer holds a list `x` at one level (the item itself, a tuple's
-//   item, a record's field, a list's item); a push writes the list there, and `x` is read after (`live`)
-//   or not (`dead`).
+// - `holds.<row>.<via>.<chain>.<write>.<twin>`: the row's answer is a `Tree` that holds the list `b` the
+//   program writes, one to three levels down. Each level is a constructor field (`Node`), a tuple's item
+//   (`Pair`), a record's field (`Rec`) or a list's item (`Deep`), with a list between two levels. The
+//   row's argument (the list `[ e ]` for `taken` and `elementof`, the tree `e` for the others) comes
+//   `via` a literal at the call (`lit`, every chain), a local (`local`), the answer of a function
+//   parameter that the program hands `λx → …` (`answer`) or a helper's parameter (`param`); the last
+//   three at one and two levels. The answer is stored into `b` by `List.set` or `List.push`: `b` would
+//   hold itself. `live` stores the answer that holds `b`; `dead` the same answer over another list `xs`,
+//   which is safe.
+// - `held.<row>.<via>.<shape>.<twin>`: the row's answer holds a list `x` at one level (the item itself, a
+//   tuple's item, a record's field, a list's item); a push writes the list there, and `x` is read after
+//   (`live`) or not (`dead`). The argument comes as in `holds`.
 import fs from 'fs';
 import path from 'path';
 
@@ -47,11 +51,28 @@ export const single = (a) => [a];
 `;
 
 // A row's answer of type `T` from an expression `e : T`.
+// Each row: its argument made of a value `e` (`arg`), the argument's type made of `e`'s (`ty`), and the
+// call on an argument `a`, with `d` a value of `e`'s type for `stored`'s empty case (`call`).
 const rows = {
-  taken: (e) => `P.takeAt [ ${e} ] 0`,
-  elementof: (e) => `P.elemAt [ ${e} ] 0`,
-  returned: (e) => `P.ident (${e})`,
-  stored: (e) => `firstOf (P.single (${e})) (${e})`,
+  taken: { arg: (e) => `[ ${e} ]`, ty: (t) => `List (${t})`, call: (a) => `P.takeAt ${a} 0` },
+  elementof: { arg: (e) => `[ ${e} ]`, ty: (t) => `List (${t})`, call: (a) => `P.elemAt ${a} 0` },
+  returned: { arg: (e) => e, ty: (t) => t, call: (a) => `P.ident (${a})` },
+  stored: { arg: (e) => e, ty: (t) => t, call: (a, d) => `firstOf (P.single (${a})) (${d})` },
+};
+// The ways the argument reaches the row: the body of `go xs b` (or of its helper), from a writer `w`, a
+// row, the expression `e` over the list `hold` (`b` or `xs`) as `ex(hold)`, `e`'s type `t` and a
+// default `d` of it.
+const vias = {
+  lit: (w, row, ex, hold, t, d) => ({ helper: '', body: w(row.call(row.arg(ex(hold)), d)) }),
+  local: (w, row, ex, hold, t, d) => ({ helper: '', body: `\n    v = ${row.arg(ex(hold))}\n    ${w(row.call('v', d))}` }),
+  answer: (w, row, ex, hold, t, d) => ({
+    helper: `\n\nh : (List Tree → ${row.ty(t)}), List Tree, List Tree → List Tree\nh f xs b = ${w(row.call(`(f ${hold})`, d))}\n`,
+    body: `h (λx → ${row.arg(ex('x'))}) xs b`,
+  }),
+  param: (w, row, ex, hold, t, d) => ({
+    helper: `\n\nh : ${row.ty(t)}, List Tree → List Tree\nh v b = ${w(row.call('v', d))}\n`,
+    body: `h (${row.arg(ex(hold))}) b`,
+  }),
 };
 // A level: a `Tree` made of a `List Tree`.
 const levels = {
@@ -121,12 +142,13 @@ total : List Tree → String
 total l = String.fromInt (List.foldl l 0 λt acc → acc + depth 60 t)
 `;
 
-for (const [rn, row] of Object.entries(rows)) for (const ch of chains) for (const [wn, w] of Object.entries(writers)) for (const twin of ['live', 'dead']) {
-  const e = chainOf(ch, twin === 'live' ? 'b' : 'xs');
-  add(`holds.${rn}.${ch.join('-')}.${wn}.${twin}`, `${prelude}
+for (const [rn, row] of Object.entries(rows)) for (const [vn, via] of Object.entries(vias)) for (const ch of chains) for (const [wn, w] of Object.entries(writers)) for (const twin of ['live', 'dead']) {
+  if (vn !== 'lit' && ch.length > 2) continue;
+  const v = via(w, row, (l) => chainOf(ch, l), twin === 'live' ? 'b' : 'xs', 'Tree', 'Leaf');
+  add(`holds.${rn}.${vn}.${ch.join('-')}.${wn}.${twin}`, `${prelude}${v.helper}
 
 go : List Tree, List Tree → List Tree
-go xs b = ${w(row(e))}
+go xs b = ${v.body}
 
 
 main : Program
@@ -136,14 +158,28 @@ main = Node.print (total (go [ Leaf ] [ Leaf, Leaf ]))
 
 // A value that holds \`x : List Int\` at one level, and the pattern that reads it back.
 const shapes = {
-  item: { ty: 'List Int', mk: 'x', get: (v) => v },
-  pair: { ty: 'List Int × Int', mk: '( x, 0 )', get: (v) => `(case ${v} of\n            ( l, _ ) →\n                l\n        )` },
-  rec: { ty: '{ l : List Int }', mk: '{ l = x }', get: (v) => `${v}.l` },
-  deep: { ty: 'List (List Int)', mk: '[ x ]', get: (v) => `(firstOf ${v} [])` },
+  item: { ty: 'List Int', mk: (x) => x, d: '[]', get: (v) => v },
+  pair: { ty: 'List Int × Int', mk: (x) => `( ${x}, 0 )`, d: '( [], 0 )', get: (v) => `(case ${v} of\n            ( l, _ ) →\n                l\n        )` },
+  rec: { ty: '{ l : List Int }', mk: (x) => `{ l = ${x} }`, d: '{ l = [] }', get: (v) => `${v}.l` },
+  deep: { ty: 'List (List Int)', mk: (x) => `[ ${x} ]`, d: '[]', get: (v) => `(firstOf ${v} [])` },
 };
-for (const [rn, row] of Object.entries(rows)) for (const [sn, sh] of Object.entries(shapes)) for (const twin of ['live', 'dead']) {
+for (const [rn, row] of Object.entries(rows)) for (const vn of Object.keys(vias)) for (const [sn, sh] of Object.entries(shapes)) for (const twin of ['live', 'dead']) {
   const after = twin === 'live' ? ' + List.length x' : '';
-  add(`held.${rn}.${sn}.${twin}`, `import Node exposing (Program)
+  // The body that takes the row's answer `t` from `call` and writes it.
+  const body = (call) => `    t : ${sh.ty}\n    t = ${call}\n    y = List.push ${sh.get('t')} 5\n    List.length y${after}`;
+  const arg = (x) => row.arg(sh.mk(x));
+  let top = '';
+  let go = '';
+  if (vn === 'lit') go = body(row.call(arg('x'), sh.d));
+  else if (vn === 'local') go = `    v = ${arg('x')}\n${body(row.call('v', sh.d))}`;
+  else if (vn === 'answer') {
+    top = `h : (List Int → ${row.ty(sh.ty)}), List Int → Int\nh f x =\n${body(row.call('(f x)', sh.d))}\n\n\n`;
+    go = `    h (λz → ${arg('z')}) x`;
+  } else {
+    top = `h : ${row.ty(sh.ty)}, List Int → Int\nh v x =\n${body(row.call('v', sh.d))}\n\n\n`;
+    go = `    h (${arg('x')}) x`;
+  }
+  add(`held.${rn}.${vn}.${sn}.${twin}`, `import Node exposing (Program)
 import P
 
 
@@ -151,12 +187,9 @@ firstOf : List a, a → a
 firstOf l d = Maybe.withDefault (List.head l) d
 
 
-go : List Int → Int
+${top}go : List Int → Int
 go x =
-    t : ${sh.ty}
-    t = ${row(sh.mk)}
-    y = List.push ${sh.get('t')} 5
-    List.length y${after}
+${go}
 
 
 main : Program

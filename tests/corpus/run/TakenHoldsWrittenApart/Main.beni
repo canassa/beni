@@ -38,9 +38,14 @@ arm : Bool, List Tree, List Tree → List Tree
 arm c xs b = List.set b 0 (Taken.takeAt (if c then xs else [ Node xs ]) 0)
 
 
+answered : (List Tree → List Tree), List Tree, List Tree → List Tree
+answered f xs b = List.set b 0 (Taken.takeAt (f xs) 0)
+
+
 main : Program
 main =
     a = literal [ Node [] ] [ Node [], Node [] ]
     l = local [ Node [] ] [ Node [], Node [] ]
     c = arm False [ Node [] ] [ Node [], Node [] ]
-    Node.print "${total a} ${total l} ${total c}"
+    f = answered (λx → [ Node x ]) [ Node [] ] [ Node [], Node [] ]
+    Node.print "${total a} ${total l} ${total c} ${total f}"
