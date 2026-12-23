@@ -328,7 +328,7 @@ test "a sanitised lists pass that does not crash as its golden says writes no di
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
     // The checker's twin of the lists pass (`out-lists`, `.sanitize-lists`
-    // and its `-crash`) records through `runOnceCrash` as the v1 pass does,
+    // and its `-crash`) records through `runOnceCrash` as the v1 pass did,
     // so a change that records it early, or looks it up under the v1 pass's
     // digest, must fail here as the v1 test above fails.
     var w = try World.init(testing.allocator, testing.io);

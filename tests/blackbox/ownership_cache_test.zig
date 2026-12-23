@@ -130,7 +130,7 @@ fn run(w: *World, arena: std.mem.Allocator, base: []const []const u8, extra: []c
     return .{ .result = r, .counters = counters };
 }
 
-/// The interface hash of module `Util` under the enforced the checker run.
+/// The interface hash of module `Util` under the checker's enforced run.
 fn interfaceHash(w: *World, arena: std.mem.Allocator) ![]const u8 {
     const r = try w.runWith(&.{ "check", "--iface-hash", "--no-cache", "--ownership-everywhere", "--platform=node", "src" }, .{ .raw_diagnostics = true });
     var lines = std.mem.splitScalar(u8, r.stdout, '\n');

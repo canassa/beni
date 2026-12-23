@@ -739,7 +739,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // Whether every record update of the module is one the checker accepted, so the
     // lowering writes each in place (`Lower.recordWrittenChecked`): what v1's
     // clean table said of a module (`ownership-checker.md` §31.10), from
-    // The checker's own lines. A refused or limited module, core and the platforms
+    // the checker's own lines. A refused or limited module, core and the platforms
     // publish no write, so none of theirs is (`Lower.Input.records_clean`).
     if (mi_u < d.records_in_place.len) d.records_in_place[mi_u] = everyUpdateAccepted(bir, table);
     // The calls whose callee writes a record argument in place, each accepted:
