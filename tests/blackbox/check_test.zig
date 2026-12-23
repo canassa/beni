@@ -1519,6 +1519,46 @@ test "ownership enforced: a node program that writes a top-level list is refused
     try testing.expectEqual(diagnostic.Code.list_still_used, forced.diagnostics[0].code);
 }
 
+test "ownership enforced: a function value that writes only record fields stops only where records are enforced" {
+    // `bump` replaces a field of its parameter and `push` edits its list;
+    // each goes into a list, where the checker does not follow it. `node`
+    // enforces list demands alone (`backend.md` §4, amended 2026-12-23), so
+    // only `push`'s value is refused there; `browser-inline` writes records
+    // in place, and refuses both.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Lib.beni",
+        \\type alias P =
+        \\    x : Int
+        \\    y : Int
+        \\
+        \\
+        \\bump : P → P
+        \\bump p = { p | x = p.x + 1 }
+        \\
+        \\
+        \\push : List Int → List Int
+        \\push xs = List.push xs 1
+        \\
+        \\
+        \\pub records : ⊤ → List (P → P)
+        \\records _ = [ bump ]
+        \\
+        \\
+        \\pub lists : ⊤ → List (List Int → List Int)
+        \\lists _ = [ push ]
+        \\
+    );
+    for ([_][]const u8{ "--platform=node", "--platform=browser-inline" }, [_]usize{ 1, 2 }) |platform, n| {
+        const r = try w.runWith(&.{ "check", "--no-cache", platform, "Lib.beni" }, .{});
+        try testing.expectEqual(@as(u8, 1), r.exit_code);
+        try testing.expectEqual(n, r.diagnostics.len);
+        try testing.expectEqual(diagnostic.Code.list_still_used, r.diagnostics[n - 1].code);
+        try testing.expectEqual(@as(u32, 19), r.diagnostics[n - 1].span.start.line);
+        if (n == 2) try testing.expectEqual(diagnostic.Code.record_still_used, r.diagnostics[0].code);
+    }
+}
+
 test "ownership enforced: a platform read from disk may not say it is a copying oracle" {
     // `"copyingOracle"` exempts a chain from ownership (`backend.md` §4,
     // amended 2026-12-23): only a test platform `build.zig` embeds from
