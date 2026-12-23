@@ -623,7 +623,7 @@ pub fn build(
             if (graph.modulePackage(dep) == .platform or platform_reach[dep.int()]) platform_reach[m.int()] = true;
         }
         out.own[m.int()] = try ownTermsOf(gpa, scratch, graph, store, artifacts, interner, options, m, platform_reach);
-        out.reads_markup[m.int()] = readsMarkup(graph, artifacts, m, platform_reach);
+        out.reads_markup[m.int()] = readsMarkup(graph, artifacts, interner, m, platform_reach);
         var cacheable = !graph.isPoisoned(m) and
             !(m.int() < options.reported.len and options.reported[m.int()]);
         for (graph.dependencies(m)) |dep| {
@@ -656,9 +656,26 @@ fn coreEntryLessThan(_: void, a: CoreEntry, b: CoreEntry) bool {
 }
 
 /// Whether a walk of `m` can read the chain's markup settings (`ownTermsOf`).
-fn readsMarkup(graph: *const Graph, artifacts: *const Artifacts, m: Graph.Index, platform_reach: []const bool) bool {
-    return graph.modulePackage(m) == .platform or artifacts.bir(graph.moduleFile(m)).uses_markup or graph.markup.vocabulary == m or
-        (m.int() < platform_reach.len and platform_reach[m.int()]);
+fn readsMarkup(graph: *const Graph, artifacts: *const Artifacts, interner: *const InternPool.Global, m: Graph.Index, platform_reach: []const bool) bool {
+    const bir = artifacts.bir(graph.moduleFile(m));
+    return graph.modulePackage(m) == .platform or bir.uses_markup or graph.markup.vocabulary == m or
+        (m.int() < platform_reach.len and platform_reach[m.int()]) or hasViewField(bir, interner);
+}
+
+/// Whether module `bir` builds a record with a field named `view`. A
+/// lowering that keeps a program's `view` slots finds the program by its
+/// shape alone (`MarkupTree.viewLetSlots`: a call whose one argument is
+/// such a record), in a module that need reach no platform, so the walk of
+/// such a module reads the chain's lowering. A superset.
+fn hasViewField(bir: *const Bir, interner: *const InternPool.Global) bool {
+    for (0..bir.insts.len) |i| {
+        const at: Bir.Inst.Index = @fromBackingInt(@intCast(i));
+        if (bir.instTag(at) != .record) continue;
+        for (bir.extraSlice(Bir.inlineRange(bir.instData(at)), Bir.Field)) |field| {
+            if (std.mem.eql(u8, interner.slice(bir.symbol(field.name)), "view")) return true;
+        }
+    }
+    return false;
 }
 
 fn ownTermsOf(
@@ -734,7 +751,8 @@ fn ownTermsOf(
     // walk reads. The chain's markup settings are read where a value can be
     // of a platform's type or the module writes markup: a module of a
     // platform, one that imports one at some depth (`platform_reach`), the
-    // vocabulary module, or one that writes markup. A type is declared in a
+    // vocabulary module, one that writes markup, or one that builds a record
+    // with a `view` field (`hasViewField`). A type is declared in a
     // module of the import closure, and the walk reads the settings only of
     // such a value (`Check.Mod.isMarkup`, its program's `view` slots, its
     // markup roots), so a module of core or of an application that reaches
@@ -745,7 +763,7 @@ fn ownTermsOf(
     // root, a constant read once or a message no other module builds: the
     // block says so and holds the value it read (`Block.Module.records_read`,
     // `library_read`), and no key holds either.
-    const reads_markup = readsMarkup(graph, artifacts, m, platform_reach);
+    const reads_markup = readsMarkup(graph, artifacts, interner, m, platform_reach);
     const final_text = if (options.ownership_context) |o| (if (!reads_markup)
         try std.fmt.allocPrint(scratch, "{s};ownership,enforce={d},imported={d}", .{
             option_text,

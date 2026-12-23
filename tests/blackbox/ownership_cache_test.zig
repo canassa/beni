@@ -460,6 +460,78 @@ test "one cache directory: a run that enforces lists alone, then one that enforc
     try expectSame(&w, arena, oracle, "out-oracle", got, "out-strict");
 }
 
+
+test "one cache directory: a check on node, then a page that keeps a `let` of a module that imports no platform" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("beni.json", inline_manifest);
+    // `browser-inline` keeps a `let` with an effect of a function that a
+    // record's `view` field holds, found by its shape alone
+    // (`MarkupTree.viewLetSlots`), in `Helper`, which imports no platform:
+    // the walk of `Helper` reads the chain's lowering, so its key names it.
+    try w.write("src/Helper.beni",
+        \\import Ref exposing (Ref)
+        \\
+        \\
+        \\pub type alias Shape =
+        \\    view : ⊤ → List Int
+        \\
+        \\
+        \\pub run : Shape → List Int
+        \\run shape = shape.view ⊤
+        \\
+        \\
+        \\pub go : Ref (List Int) → List Int
+        \\go r =
+        \\    run
+        \\        { view =
+        \\            λ⊤ →
+        \\                xs = List.push (List.copy (Ref.get r)) 0
+        \\                List.push xs 2
+        \\        }
+        \\
+    );
+    try w.write("src/Main.beni",
+        \\import Helper
+        \\import Html exposing (Html)
+        \\import Ref
+        \\import Tea
+        \\
+        \\
+        \\type Msg
+        \\    = Add
+        \\
+        \\
+        \\update : Msg, Int → Int
+        \\update Add n = n + List.length (Helper.go (Ref.make [ 1 ]))
+        \\
+        \\
+        \\view : Int → Html Msg
+        \\view n =
+        \\    <main>
+        \\        <button onClick={Add}>add</button>
+        \\        <p>{n}</p>
+        \\    </main>
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }
+        \\
+    );
+    const page = [_][]const u8{"build"};
+    const oracle = try run(&w, arena, &page, &.{ "--no-cache", "--out=out-oracle" });
+    // The page keeps `xs`, so its write is refused there; `node` keeps none.
+    try testing.expectEqual(@as(u8, 1), oracle.result.exit_code);
+    try testing.expect(std.mem.indexOf(u8, oracle.result.stderr, "List.push xs is refused") != null);
+    const node = try run(&w, arena, &.{ "check", "--platform=node" }, &.{ "--cache-dir=cache", "src/Helper.beni" });
+    try testing.expectEqual(@as(u8, 0), node.result.exit_code);
+    const got = try run(&w, arena, &page, &.{ "--cache-dir=cache", "--out=out-got" });
+    try expectSame(&w, arena, oracle, "out-oracle", got, "out-got");
+}
+
 test "one cache directory: --library and a program" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
