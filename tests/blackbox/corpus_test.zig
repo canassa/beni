@@ -3926,12 +3926,25 @@ const Case = struct {
         try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
         var plan = try c.builtPage(.dev, out, args.items);
         plan.bless = false;
-        if (!c.w.exists(out ++ "/_core/_sanitize.mjs")) {
+        if (!try c.wrapsAListWrite(out)) {
             detail("{s}: its .sanitize-lists build writes no list in place, so its page tests nothing\n", .{c.fixture.name});
             because("[" ++ out ++ "] no list written in place", .{});
             return error.SanitisedNothing;
         }
         return plan;
+    }
+
+    /// Whether a module of the build in `out`, core's own apart, runs a list
+    /// write under the sanitiser. The runtime file's being there says nothing:
+    /// every length read goes through it.
+    fn wrapsAListWrite(c: Case, out: []const u8) !bool {
+        const wrappers = [_][]const u8{ "_sanitize$list(", "_sanitize$listAt(", "_sanitize$writer(", "_sanitize$writerWait(", "_sanitize$start(", "_sanitize$startAt(", "_sanitize$front(" };
+        for (try c.w.listFiles(out)) |rel| {
+            if (std.mem.startsWith(u8, rel, "_core/") or !std.mem.endsWith(u8, rel, ".mjs")) continue;
+            const text = try c.w.read(try std.fmt.allocPrint(c.arena, "{s}/{s}", .{ out, rel }));
+            for (wrappers) |w| if (std.mem.indexOf(u8, text, w) != null) return true;
+        }
+        return false;
     }
 
     /// The differential pages of `BENI_IN_PLACE` (`Config.in_place`) for a

@@ -1,0 +1,23 @@
+-- A read past the end of a list answers from its length alone.
+import List
+import Node exposing (Program)
+import String
+import Keeper
+
+
+read : List Int → String
+read old =
+    case List.get old 9 of
+        Just _ → "item"
+        Nothing → "none"
+
+
+go : List Int → String
+go xs =
+    k = Keeper.keep xs
+    ys = List.push xs 3
+    "${read (Keeper.kept k)} ${String.fromInt (List.length ys)}"
+
+
+main : Program
+main = Node.print (go [ 1, 2 ])

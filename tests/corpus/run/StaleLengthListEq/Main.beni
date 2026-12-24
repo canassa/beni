@@ -1,0 +1,21 @@
+-- `==` of lists of unequal lengths reads only the lengths.
+import List
+import Node exposing (Program)
+import String
+import Keeper
+
+
+read : List Int → String
+read old =
+    if old == [ 1 ] then "same" else "other"
+
+
+go : List Int → String
+go xs =
+    k = Keeper.keep xs
+    ys = List.push xs 3
+    "${read (Keeper.kept k)} ${String.fromInt (List.length ys)}"
+
+
+main : Program
+main = Node.print (go [ 1, 2 ])
