@@ -115,6 +115,10 @@ pub peek : borrowed shallow Dict Int (List Int) → Int
 peek d = List.length (Maybe.withDefault (Dict.get d 1) [])
 ```
 
+The checker does not find every false word, also in a body that calls no
+JavaScript. For example, it does not compare `once`. The words of every
+declaration must be true.
+
 When the body of a declaration with words calls JavaScript, the checker
 trusts the words, as it trusts the words of a `foreign`. Obey this rule:
 **the words must be true of the whole body, JavaScript included**. They
@@ -126,7 +130,7 @@ that is a defect of the platform, and a program can give a wrong answer.
 The checker finds some false words in such a body, but not all of them. Do
 not use a successful check as proof that the words are true. It refuses:
 
-- a word that says less than the body does by itself
+- some words that say less than the body does by itself
   (`false_ownership_word`);
 - a write in the body that is safe only because of what a caller gives: a
   write of a parameter or of a value in a parameter, or a call that gives a
