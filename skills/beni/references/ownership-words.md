@@ -131,9 +131,14 @@ body that writes what it captured or what a function answers: the checker
 refuses that write too.
 The checker also compares the other words of such a declaration with what
 the body does itself: what it answers, what it keeps, and what it gives its
-function parameters. What a call of JavaScript in the body does is not
-compared: the words of that call say it. A word that says less than the
-body does causes `false_ownership_word`.
+function parameters. A function that the body puts in a cell or a list
+and calls after it reads it back is part of the body. What a call of
+JavaScript in the body does is not compared, and the checker does not
+compare the words of that call with the words of the declaration. Thus
+the checker accepts a declaration that keeps its parameter with `Js.ref`
+or `Js.write` and has the word `borrowed`. Make sure that such words are
+true. A word that says less than the body does causes
+`false_ownership_word`.
 The checker does not compare a position that a word gives (`position`) in
 such a declaration. Make sure that it is true.
 

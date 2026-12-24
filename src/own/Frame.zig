@@ -8836,7 +8836,9 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
             // A top-level value that holds a cell of beni's or a function,
             // read by the body itself: what it holds outside every frame is
             // the body's own (`ownFilter`). One that is an object of
-            // JavaScript's (`Js.Value`, an opaque type with no argument)
+            // JavaScript's (`Js.Value`, an opaque type with no argument) made
+            // of no value outside every frame (its walk answers none:
+            // `sentinel = Js.from { waiting = True }`, not `Js.from shared`)
             // holds no cell of beni's: what a cast of it (`Js.to`) makes of
             // it is JavaScript's, which the code that casts answers for, as
             // for every use of `Js`.
@@ -8844,7 +8846,7 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
                 const pl = try m.placeOfInst(inst);
                 const h = m.places.holds(pl);
                 const n_ents = m.loc.layoutEntries(try m.loc.layoutOf(pl)).len;
-                const js_object = m.places.kind(pl) == .@"opaque" and n_ents == 1 and !h.closure and !h.any;
+                const js_object = m.places.kind(pl) == .@"opaque" and n_ents == 1 and !h.closure and !h.any and !try f.topNamesOutside(t);
                 if (!js_object and (n_ents != 0 or h.closure or h.any)) f.own_outside = true;
             }
             // A value of JavaScript's (`Mod.jsCallee`: a value of `Js`, a
@@ -16335,7 +16337,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     // notes in it is that code's (kernel §6 rule 10, *What a worded body
     // that reaches JavaScript does itself*), and so is a function handed to
     // it as a value (`mention`, deferred to the call).
-    const js_site: JsCall = if (f.own_track) try f.jsSite(code, fn_root, held_di) else .{};
+    const js_site: JsCall = if (f.own_track) try f.jsSite(code, fn_root, held_di, callee_val, callee) else .{};
     var deferred: std.ArrayList(u32) = .empty;
     defer deferred.deinit(f.gpa);
     if (f.shortCircuits(callee)) try f.shortCircuitArgs(code, args, &vals) else for (args, 0..) |a, k| {
@@ -16811,7 +16813,7 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     const derived = try f.evidence(inst);
     // As in `call`: a call of code that JavaScript can run past its words.
     const js_site: JsCall = if (!f.own_track) .{} else switch (target) {
-        .decl, .unknown => try f.jsSite(code, none, none),
+        .decl, .unknown => try f.jsSite(code, none, none, v_none, none),
         .reads => .{ .js = compiled or f.m.jsModuleWalk() },
         .field => .{ .js = f.m.jsModuleWalk() },
     };
@@ -25764,17 +25766,35 @@ const Extra = struct { kind: enum { esc, write, read }, val: Val, key: u64 = 0 }
 /// by their contracts, and where their own walks found that they reach
 /// JavaScript, by the part of their walks that is their own (`JsCall.own`):
 /// the call is such a call, and that part is the body's (`endJsSite`).
-fn jsSite(f: *Frame, code: ?Code, fn_root: u32, held_di: u32) Error!JsCall {
+fn jsSite(f: *Frame, code: ?Code, fn_root: u32, held_di: u32, callee_val: Val, callee: u32) Error!JsCall {
     const m = f.m;
     // A walk that keeps no own facts tells no call apart (`own_track`).
     if (!f.own_track) return .{};
     if (m.jsModuleWalk()) return .{ .js = true };
-    const c = code orelse return .{ .js = fn_root == none and held_di == none };
+    // Code the walk does not know: JavaScript's where the function is a
+    // top-level value named as the callee (`isPlain v`, `isPlain = Js.to
+    // …`), a value JavaScript answered, or none the walk read; any other
+    // function, one the body read back from where it put it (`g = Ref.get
+    // r; g xs`), runs as unknown code of the body's own, its contract the
+    // pessimistic one (`flowTop`).
+    const named = callee == none or switch (m.tags[callee]) {
+        .top, .ext_value => true,
+        else => false,
+    };
+    const c = code orelse return .{ .js = fn_root == none and held_di == none and (named or callee_val == v_none or f.isJsVal(callee_val)) };
     if (c.ext != none) return .{};
     if (c.inst != none) return ownPart(c, m.codeOwn(c.inst));
     if (c.decl[0] == none) return .{};
     if (try m.jsCallee(c.decl)) return .{ .js = true };
     return ownPart(c, m.declOwn(c.decl));
+}
+
+/// Whether the walk of top-level value `t` answers a value outside every
+/// frame, or `t` has no walked contract (`evalInner`).
+fn topNamesOutside(f: *Frame, t: [2]u32) Error!bool {
+    const c = (try f.m.declContract(t)) orelse return true;
+    for (c.res) |srcs| for (srcs) |s| if (s.kind == .outside or s.kind == .param) return true;
+    return false;
 }
 
 /// Whether contract `c` names a value outside every frame in what it

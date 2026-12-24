@@ -2499,7 +2499,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
 
     - a **call of such a callee** (`Frame.jsSite`, `Mod.jsCallee`) is a call of a declaration of
       `Js`, a `foreign` with no words, a markup primitive, unknown code (a name with no definition,
-      a function parameter's or a held function's value that is none of the body's own), a worded
+      a function parameter's or a held function's value that is none of the body's own, a function
+      that such a call answered, a top-level value named as the callee whose body computes a
+      function: `isPlain v` with `isPlain = Js.to …`), a worded
       row that hands a parameter to code no walk sees (`handsUnseen`) or whose contract casts, a
       declaration with no contract or whose contract casts, or a wordless declaration of another
       module that reaches JavaScript (`Published.js`: its own part is not published). Every fact the
@@ -2507,7 +2509,11 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       function parameter, and the mention of a function handed to it, or answered by it, as a value
       (`mention`). What it answers, where the call made it, each root the call made, each part read
       of those (`project`), and a value of `Js` or of a `foreign` with no words read by name
-      (`Js.null`) are JavaScript's (`js_vals`, `js_roots`); a value every reader shares answered
+      (`Js.null`) are JavaScript's (`js_vals`, `js_roots`). The words of the callee (`Js.ref`'s
+      `escaped`, `Js.from`'s) are not compared with the body's, so a body that keeps its parameter
+      in a `Js.Ref` is trusted, as before: taken as the body's own, those words refused nine rows of
+      `core/` (`List.push`, `List.set` and seven more), which hand `Js` their parameters to edit
+      them in place (#3149); a value every reader shares answered
       there is a new value of no cell, so that it can be told apart. A value that was there before
       the call, an identity's argument, is not: `Js.to (Js.from xs)` answers `xs`;
     - a **call of a body of the module's own** (a wordless declaration of this module, a lambda, a
@@ -2534,7 +2540,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       the lambda (`Frame.runnerEcho`, `Mod.jsRunner`): `Js.pure λ⊤ → xs` answers `xs`;
     - every other call is the body's own, read by its contract, as in a body that reaches no
       JavaScript: a worded row whose words say all that it does (`Ref.set` keeps its value; its own
-      body is checked where it is declared), a wordless body that reaches none.
+      body is checked where it is declared), a wordless body that reaches none, and a function that
+      the body read back from where it put it (`g = Ref.get r; g xs`), which is unknown code of the
+      body's own: its call is read on the pessimistic side (`flowTop`).
 
     The body's own contract is the walk's contract with each fact that the body made outside every
     such call, of values that came through none: a source of the result at a location where a value
@@ -2546,7 +2554,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     made them; a cast and an old answer where the body's own value is. `outside` is the body's own
     only where the body itself read a top-level value that can hold a cell (an object of
     JavaScript's, a `Js.Value`, holds none: what a cast makes of it is the caster's, as for every use
-    of `Js`), or applied a contract of its own that names one (`own_outside`): no atom says which
+    of `Js`, where that value's walk answers no value outside every frame: `sentinel = Js.from
+    { waiting = True }`, not `Js.from shared`), or applied a contract of its own that names one
+    (`own_outside`): no atom says which
     value outside every frame it is, and JavaScript's values are such values too. A position the
     words state of a parameter's list (`Src.p`) where the body's own part answers the list's elements
     at every position is asserted, not judged (`srcCovered`'s `asserted`): `List.set` answers its
@@ -2561,7 +2571,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     What it does not see, each on the pessimistic side or on the words' side: a root between an
     atom's first and last root that such an answer made (`Atom.via`, `via2`) is read as the body's
     own; a body with no parameter, and a body whose walk gave up, are trusted as before (a walk that
-    gave up made no contract to compare); a position, above. *Before, a body that reaches JavaScript was not compared
+    gave up made no contract to compare); a position, above; a wordless body of another module that
+    reaches JavaScript, whose own part is not published, is JavaScript's whole, so what a worded
+    body does through it is not compared (#3150); the words of a callee of `Js`, above (#3149). *Before, a body that reaches JavaScript was not compared
     at all, and a caller read its words: `same xs ys = _ = peek ys; xs` under `fresh` let the caller
     push onto its own `xs` (`run/WordedBodyJsAnswer`). Compared whole, as lane fix375 tried, twenty
     rows of `core/` were refused, because a worded callee such as `Js.from` or `Js.call` brings its
@@ -3378,8 +3390,10 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   callee that JavaScript can run past its words. `run/WordedBodyJsAnswer` (the answer, through a
   helper, and a keep), `run/WordedBodyJsHands` (what a function parameter is handed and is run) and
   `build/bad/WordedBodyJsAnswer` are refused, and `run/WordedBodyJsHonest`'s true words are
-  accepted; `core/` and every shipped platform still check. A position the words state is asserted
-  there, not judged (#3147).
+  accepted; `core/` and every shipped platform still check. `run/WordedBodyJsLaunder` (a function
+  the body reads back from a cell, and a top-level `Js.Value` that holds a shared list) is refused
+  too. A position the words state is asserted there, not judged (#3147); the words of a call of
+  `Js` (#3149) and a wordless body of another module that reaches JavaScript (#3150) are trusted.
 
 **A contract crosses a module whole** (*added 2026-12-11, #2920*). A contract holds layout numbers at
 every depth: its own, each function parameter's and each held function's (`Fn`), and those of each
