@@ -1330,7 +1330,10 @@ did not judge would write in place unchecked. So:
   holds: each builds what it answers in fresh storage with core's private builders (invariant 1 above).
   Slice 3 pins it with a search of the emitted runtime, as it pins the trie's absence.
 - **A worded body.** A worded declaration's contract is its words, and where its body reaches
-  JavaScript its walk is not compared with them (kernel §6 rule 10). An accepted write in such a body
+  JavaScript its walk is not compared with them whole (kernel §6 rule 10; *amended 2026-12-24, the
+  owner's decision:* its words are trusted, and the author makes them true of the whole body,
+  JavaScript included; the refusal here and the comparison of kernel §6 rule 10 are aids that catch
+  false words, not the guarantee). An accepted write in such a body
   that rests on its callers (a parameter's ground) would never be judged at a call. Such a line is
   refused (kernel §7, amended the same day), and core's and the platforms' bodies are measured for it
   before slice 2. *Built and measured 2026-12-24 (#3134):* no worded body of `core/` or of a shipped
