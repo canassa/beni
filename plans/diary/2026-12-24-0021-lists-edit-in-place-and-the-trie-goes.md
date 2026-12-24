@@ -32,3 +32,6 @@
   `pushFrom` still reads its bound before the first push.
 - An in-place write is fast: a set loop over 100 000 elements is 7× faster than on master, a push loop 1.5×.
   TodoMVC is 25 043 → 23 403 bytes brotli in development and 9 112 → 8 246 in release.
+- CI's gates found what my targeted runs did not: inside core's `List`, a call of `update` had no line in
+  the channel, so a doc example panicked a safe build. The two inline counts, a source-map spot and three
+  worker fingerprints moved with core too. Run every black-box file, not only the corpus, before CI.
