@@ -105,3 +105,15 @@ runList g x z =
 --| What JavaScript reads in a new list, from a lambda that a helper hands it.
 pub peekNew : borrowed List Int → Int
 peekNew ys = runList (λw → peek w) [ 1, 2 ] ys
+
+
+-- Runs a function on a pair of two lists, after JavaScript read a list.
+runZip : (List Int × List Int → Int), List Int, List Int, List Int → Int
+runZip g x y z =
+    _ = peek z
+    g ( x, y )
+
+
+--| The lengths of two parameters, from a lambda that a helper hands them in a pair.
+pub lengths : borrowed List Int, borrowed List Int → Int
+lengths xs ys = runZip (λ( a, b ) → List.length a + List.length b) xs ys ys
