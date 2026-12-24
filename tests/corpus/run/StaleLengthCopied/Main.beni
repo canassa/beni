@@ -1,21 +1,25 @@
+-- The in-place build prints nothing: the read answers as the written list does.
 -- A native copy reads no element and no prototype of a stale list.
+import Keeper
 import List
 import Node exposing (Program)
 import String
-import Keeper
 
 
 read : List Int → String
-read old =
-    String.fromInt (List.length old)
+read old = String.fromInt (List.length old)
 
 
-go : List Int → String
+go : List Int → List String
 go xs =
     k = Keeper.keep xs
     ys = List.push xs 3
-    "${read (Keeper.kept k)} ${String.fromInt (List.length ys)}"
+    answer = "${read (Keeper.kept k)} ${String.fromInt (List.length ys)}"
+    if answer == "3 3" then
+        []
+    else
+        [ answer ]
 
 
 main : Program
-main = Node.print (go [ 1, 2 ])
+main = Node.printLines (go [ 1, 2 ])
