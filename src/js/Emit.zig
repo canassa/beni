@@ -11346,7 +11346,8 @@ pub const foreign_extension = ".foreign.mjs";
 
 /// `source` with each `a.b.length` written `_sanitize$len(a.b)`, or null
 /// where it reads none. It takes no other shape, and `source` is core's own
-/// JavaScript: a read it cannot take, after `)` or `]`, fails the test below.
+/// JavaScript: the test below reads every one of those files and fails on a
+/// read or a store this does not take.
 fn lengthsThroughLen(gpa: Allocator, source: []const u8) Allocator.Error!?[]const u8 {
     const needle = ".length";
     var out: std.ArrayList(u8) = .empty;
@@ -11373,11 +11374,34 @@ fn isIdentifierByte(c: u8) bool {
     return std.ascii.isAlphanumeric(c) or c == '_' or c == '$';
 }
 
-test "every length read of core's JavaScript goes through the sanitiser's len" {
+test "the length rewrite takes a read of a name or a chain of them" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const got = (try lengthsThroughLen(arena.allocator(), "const n = xs.length;\nf(d.entries.length, a.lengthy);")).?;
     try std.testing.expectEqualStrings("const n = _sanitize$len(xs);\nf(_sanitize$len(d.entries), a.lengthy);", got);
+}
+
+test "every length read of core's JavaScript goes through the sanitiser's len" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var sources: std.ArrayList([]const u8) = .empty;
+    try sources.append(arena.allocator(), derived_runtime_source);
+    for (@import("core_package").assets) |asset| try sources.append(arena.allocator(), asset.bytes);
+    for (sources.items) |source| {
+        const got = (try lengthsThroughLen(arena.allocator(), source)) orelse source;
+        // No read left, and no store turned into a call.
+        var at: usize = 0;
+        while (std.mem.findPos(u8, got, at, ".length")) |dot| {
+            at = dot + ".length".len;
+            try std.testing.expect(at < got.len and isIdentifierByte(got[at]));
+        }
+        at = 0;
+        while (std.mem.findPos(u8, got, at, "_sanitize$len(")) |call| {
+            at = std.mem.findScalarPos(u8, got, call, ')').? + 1;
+            const rest = std.mem.trimStart(u8, got[at..], " ");
+            try std.testing.expect(!std.mem.startsWith(u8, rest, "=") or std.mem.startsWith(u8, rest, "=="));
+        }
+    }
 }
 
 /// `Bir` instructions one emit worker is worth spawning for (`wanted`).
