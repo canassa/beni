@@ -3216,7 +3216,8 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   cr63's pair: `bump xs [ 5, 6 ]` printed `1,2,3,2` for the caller's `xs`) and
   `build/bad/WordedBodyJsWrite` are refused; `run/WordedBodyJsFresh` writes in place what its rows made.
   *Not covered:* a worded body that reaches JavaScript and answers a parameter that its words call new
-  (`fresh`). The caller writes the answer in place on ground `call`, and no line of the body is wrong.
+  (`fresh`), or keeps one that its words call `borrowed` (`Ref.set r xs`). The caller writes the answer,
+  or its own argument, in place, and no line of the body is wrong.
   The walk cannot be compared for answers either, because a worded callee (`Js.from`, `Js.to`) brings
   its words into the walk. Compared that way, twenty rows of `core/` are refused, `List.copy` among
   them. This is #3135, and it needs a decision.

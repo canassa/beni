@@ -21,4 +21,6 @@ JavaScript and answers its parameter as `fresh`, is a real hole (`1,2,3,9;1,2,3,
 not apply, because the body makes no write. I also tried to compare the walk's answer sources with the
 words. Twenty rows of core were then refused (`List.copy`, `push`, `Ref.get`, `Task.spawn`, …), because
 worded callees such as `Js.from` and `Js.to` bring their words into the walk. So the walk is no lower
-bound for answers. That needs a decision: #3135.
+bound for answers. The adversarial reviewer found the keep twin: `Ref.set r xs` in such a body, worded
+`borrowed`, and the caller then pushes onto `xs`. Rule 10 applied per location (compare the words at
+every location that no JavaScript sees) would close both. That needs a decision: #3135.
