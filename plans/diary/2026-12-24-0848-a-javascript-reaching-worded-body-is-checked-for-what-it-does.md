@@ -28,3 +28,37 @@
   JavaScript's (`Js.Value`) holds no cell of beni's, so reading one is not the body's `outside`.
 - `build.sh` piped zig into `grep`, so its exit code was grep's: a red gate showed `gates=0`. Read
   the log, or use `pipefail`.
+
+**Later the same day: six adversarial review rounds**
+
+- Each round, a fresh Opus reviewer with probes found holes that base has too. Every hole was in a
+  case where the first build still took the body's own code as JavaScript's. The fixes:
+  - A function the body reads back from a cell, a top-level value that computes a function from
+    beni's lambdas or reads one out of a shared value, and a function a helper answered are unknown
+    code of the body's own (`Frame.jsSite`, `topJsFn`, `Mod.topMadeByJs`). Only a top-level value
+    whose body calls a row of `Js` that runs no lambda, or JavaScript with no words, is
+    JavaScript's.
+  - A `Js` runner handed a function that is no lambda is the body's own call, read by its words.
+  - A top-level `Js.Value` made of a value outside every frame is outside.
+  - A renewal of a capture follows the root it stands for. Every row of `Js` that runs a lambda
+    echoes that lambda's own part. What a function the body handed a helper answers is followed
+    through captures and function parameters (`fnAnswerEchoes`), and the pessimistic reading is
+    each value the call has (`allEchoes`).
+  - Provenance is kept only in worded declarations and in what they name (`Check.ownDecls`), and a
+    walk of one arm keeps no own part.
+- New fixtures: `run/WordedBodyJsLaunder` (nine rows) and `run/WordedBodyJsCaptures` (nine
+  rows).
+- Declined, with issues: the words of `Js` rows (#3149). Taking them as the body's own refuses
+  nine rows of core, the fix375 wall. Also declined: another module's wordless JavaScript helper
+  (#3150), `once` (#3151), a body with no parameter or whose walk gave up (#3152), a call of a
+  `handsUnseen` row (#3153), and a renewal from a captured function's answer inside `Js.pure`
+  (#3154).
+
+**What I learned, later**
+
+- "Taken as JavaScript's" has to be decided by what made the value, not by what its walk answers.
+  `outside` alone is no evidence of JavaScript, since a shared `Maybe` of a lambda answers it too.
+- `isPlain = Js.to (Js.get …)` is not a `jsCallee`, so the narrowest rule that keeps core checking
+  looks at the call that makes the top-level value.
+- The reviewer loop did not converge in six rounds. Each round found narrower shapes of the same
+  gap: the body's own code reached through a path the provenance did not follow.
