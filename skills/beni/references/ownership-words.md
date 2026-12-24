@@ -29,6 +29,17 @@ The result selectors and a stored callback need these words:
   `at : borrowed List a, borrowed Int → elementof a`.
 - `copyof`: the result is a fresh copy of the storage of the first
   parameter, which is `borrowed`: `copy : borrowed List a → copyof List a`.
+- `taken`: the result is the element at the position that the second
+  parameter gives. It is separate from every other position of the first
+  parameter: `traverseAt : borrowed List a, borrowed Int → taken a`. A
+  write of the element runs in place only where the caller meets the
+  obligation of the row: the caller is a top-level function, its list is a
+  parameter, and it reads that list only through the row, one time, and
+  through a call of itself that moves the position one way (`i + 1` or
+  `i - 1`), or with a `borrowed shallow` row such as `List.length`. At any
+  other call the checker reads the whole element: two takes at the same
+  position, or a read of the list after the write, make the write
+  `list_still_used`. Two takes at two integer literals are two elements.
 - `prepended`: the result is the first parameter in front of the second.
   There are exactly two parameters: `cons : stored a, returned List a →
   prepended List a`.

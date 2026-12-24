@@ -1,0 +1,27 @@
+--! A platform module whose beni bodies call a `taken` row and break its
+--! obligation (ownership-kernel.md §6 rule 10, *The obligation of a taken
+--! row's caller is checked*). Since #2569 a platform module's accepted writes
+--! run in place.
+
+import P
+
+
+--| Takes position 0 twice, and pushes onto the first.
+pub firstTwice : List (List Int) → Int
+firstTwice b =
+    t1 = P.takeAt b 0
+    t2 = P.takeAt b 0
+    List.length (List.push t1 5) * 10 + List.length t2
+
+
+--| Pushes onto position 0 in each run: the index is a literal.
+pub pushFirst : List (List Int) → Int
+pushFirst b = pushFrom b 0
+
+
+pushFrom : List (List Int), Int → Int
+pushFrom b i =
+    if i < List.length b then
+        List.length (List.push (P.takeAt b 0) 5) + pushFrom b (i + 1)
+    else
+        0

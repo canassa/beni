@@ -1,0 +1,129 @@
+-- The calls of a `taken` row that break its obligation, in a program and in
+-- a platform module (ownership-kernel.md §6 rule 10, *The obligation of a
+-- taken row's caller is checked*, blind round LA's F1): each takes the
+-- element at a position, pushes onto it, and then reads that position
+-- again: through the row, through `elemAt`, `List.head` or `List.map`,
+-- through an alias, a pattern's rest or what an identity answers; or a loop
+-- comes back to a position (a literal index, an index that goes back and
+-- forth or both ways, a next step through another function). Before, the
+-- list's own cells were left out at every call, each push was accepted, and
+-- in place each read saw it: `twice` answered 33 where a copying build
+-- answers 32. Now only a call that meets the obligation leaves them out, and
+-- each push is refused. The twins that meet it are `TakenObligation`.
+import L
+import Node exposing (Program)
+import P
+
+
+twice : List (List Int) → Int
+twice b =
+    t1 = P.takeAt b 0
+    t2 = P.takeAt b 0
+    List.length (List.push t1 5) * 10 + List.length t2
+
+
+reread : List (List Int) → Int
+reread b =
+    t1 = P.takeAt b 0
+    List.length (List.push t1 5) * 10 + List.length (P.elemAt b 0)
+
+
+aliased : List (List Int) → Int
+aliased b =
+    c = b
+    t1 = P.takeAt c 0
+    List.length (List.push t1 5) * 10 + List.length (P.elemAt b 0)
+
+
+rest : List (List Int) → Int
+rest b =
+    case b of
+        [ _, …r ] →
+            t1 = P.takeAt r 0
+            List.length (List.push t1 5) * 10 + List.length (P.elemAt b 1)
+
+        _ →
+            0
+
+
+head : List (List Int) → Int
+head b =
+    t1 = P.takeAt b 0
+    List.length (List.push t1 5) * 10 + List.length (Maybe.withDefault (List.head b) [])
+
+
+lengths : List (List Int) → Int
+lengths b =
+    t1 = P.takeAt b 0
+    List.length (List.push t1 5) * 10 + List.sum (List.map b List.length)
+
+
+keep : List (List Int) → List (List Int)
+keep l = l
+
+
+answer : List (List Int) → Int
+answer b =
+    t1 = P.takeAt b 0
+    List.length (List.push t1 5) * 10 + List.length (P.elemAt (keep b) 0)
+
+
+literal : List (List Int), Int → Int
+literal b i =
+    if i < List.length b then
+        List.length (List.push (P.takeAt b 0) 5) + literal b (i + 1)
+    else
+        0
+
+
+bounce : List (List Int), Int, Int → Int
+bounce b i n =
+    if n > 0 then
+        List.length (List.push (P.takeAt b i) 5) + bounce b (1 - i) (n - 1)
+    else
+        0
+
+
+ways : List (List Int), Int, Int → Int
+ways b i n =
+    if n > 0 then
+        List.length (List.push (P.takeAt b i) 5)
+            + (if i == 0 then ways b (i + 1) (n - 1) else ways b (i - 1) (n - 1))
+    else
+        0
+
+
+mutual : List (List Int), Int, Int → Int
+mutual b i n =
+    if i < n then
+        List.length (List.push (P.takeAt b i) 5) + back b (i + 1) n
+    else
+        0
+
+
+back : List (List Int), Int, Int → Int
+back b i n = mutual b (i - 1) (n - 1)
+
+
+lists : ⊤ → List (List Int)
+lists ⊤ = [ [ 1, 2 ], [ 3 ], [ 4, 5, 6 ] ]
+
+
+main : Program
+main =
+    out =
+        [ twice (lists ⊤)
+        , reread (lists ⊤)
+        , aliased (lists ⊤)
+        , rest (lists ⊤)
+        , head (lists ⊤)
+        , lengths (lists ⊤)
+        , answer (lists ⊤)
+        , literal (lists ⊤) 0
+        , bounce (lists ⊤) 0 3
+        , ways (lists ⊤) 0 3
+        , mutual (lists ⊤) 0 3
+        , L.firstTwice (lists ⊤)
+        , L.pushFirst (lists ⊤)
+        ]
+    Node.print (String.join (List.map out String.fromInt) " ")
