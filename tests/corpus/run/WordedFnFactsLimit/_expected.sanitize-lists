@@ -1,0 +1,1 @@
+A row of a module with no published contract is unseen code, and the caller writes only what it may (ownership-kernel.md §6 rule 10, amended 2026-12-24).
