@@ -9938,7 +9938,7 @@ const Emitter = struct {
     /// fixed names (`import { deep as _derived$deep }`), as they name a
     /// sibling's, so renaming touches only the local side.
     fn emitDerivedRuntime(e: *Emitter) !void {
-        var text = if (e.options.release) derived_runtime_compact else derived_runtime_source;
+        var text: []const u8 = if (e.options.release) derived_runtime_compact else derived_runtime_source;
         if (e.options.sanitize_lists) text = try e.trapLengthReads(derived_runtime_path, text);
         try e.produce(derived_runtime_path, text, derived_runtime_path);
     }
