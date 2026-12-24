@@ -2543,10 +2543,11 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       that lets the function's answer escape lets what it answers escape. What the own part hands it
       from outside every frame is `outside`, and what it hands it from another function's answer is
       the one value that answer is whole, or nothing where the answer is new; both only where the
-      function reaches no JavaScript itself; a value of the body that holds `outside` (a top-level
-      value read) is handed as one only there too. What the own part hands it is read entry by
-      entry (`Fn.off`), and a parameter of more than one entry that is handed more than new values
-      spills. Where the own part hands it anything else (a held function's answer, an answer that is
+      function reaches no JavaScript itself; a value of the body that may hold `outside` as its own
+      (a top-level value read, or a join with one) is handed as one only there too. What the own
+      part hands it is read entry by entry (`Fn.off`): a parameter of more than one entry is handed
+      the one value its entries are parts of, and spills where they are parts of more than one or
+      of anything but a value the own part has. Where the own part hands it anything else (a held function's answer, an answer that is
       `outside`, a part of a value or two values, two values at one parameter),
       or the reading is 32 functions deep, each value it captured escapes, and so does each value
       the call has. A join of functions (an `if` or a `case` whose arms are functions) is each of its

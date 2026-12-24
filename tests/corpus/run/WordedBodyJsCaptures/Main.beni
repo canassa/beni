@@ -102,6 +102,14 @@ sharedArg ⊤ =
     ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
 
 
+sharedJoin : ⊤ → String
+sharedJoin ⊤ =
+    r = Ref.make []
+    Wp.putSharedJoin r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
 main : Program
 main =
     Node.printLines
@@ -127,4 +135,5 @@ main =
         , sharedOnOn ⊤
         , kept λr xs → Wp.putPair r xs [ 5 ]
         , sharedArg ⊤
+        , sharedJoin ⊤
         ]

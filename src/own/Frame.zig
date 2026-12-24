@@ -26008,22 +26008,26 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
             var hv: Val = v_none;
             // What it is handed there, entry by entry (`Fn.off`): a
             // parameter of more than one entry is handed one value only
-            // where every entry is new.
+            // where each entry is new or a part of one value the own part
+            // has.
             const entries: []const u32 = if (slot < g.arity) g.off[slot .. slot + 2] else &.{ 0, 0 };
             const multi = entries[1] - entries[0] > 1;
-            for (entries[0]..entries[1]) |ei| for (g.supply[ei]) |src| if (multi and src.kind != .fresh and src.kind != .decoded) {
+            for (entries[0]..entries[1]) |ei| for (g.supply[ei]) |src| if (multi and src.kind != .fresh and src.kind != .decoded and src.kind != .param) {
                 spill = true;
             } else switch (src.kind) {
-                .param => if (hv == v_none) {
-                    const a = try f.ownArgOf(cd, vals, src.a);
-                    hv = if (a == none) v_none else a;
-                    // A value outside every frame, handed on: as `.outside`.
-                    if (f.holdsOutside(hv)) {
-                        if (deep) spill = true;
-                        f.own_outside = true;
+                .param => {
+                    const a0 = try f.ownArgOf(cd, vals, src.a);
+                    const a = if (a0 == none) v_none else a0;
+                    if (hv == v_none) {
+                        hv = a;
+                        // A value outside every frame, handed on: as `.outside`.
+                        if (try f.holdsOutside(hv)) {
+                            if (deep) spill = true;
+                            f.own_outside = true;
+                        }
+                    } else if (a != hv) {
+                        spill = true;
                     }
-                } else {
-                    spill = true;
                 },
                 .fresh, .decoded => {},
                 // A value outside every frame.
@@ -26117,23 +26121,17 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
     }
 }
 
-/// Whether value `v` is, or may hold, a value outside every frame: `outside`,
-/// or a reference to a root that is no parameter, capture or new value of
-/// the frame's own and that the frame does not follow (kernel §13,
-/// `rootLeaves`), such as a top-level value read.
-fn holdsOutside(f: *const Frame, v: Val) bool {
+/// Whether value `v` is, or may hold as the body's own, a value outside
+/// every frame (`ownValKeys`), such as a top-level value read.
+fn holdsOutside(f: *Frame, v: Val) Error!bool {
     if (v == v_outside) return true;
     if (v == v_none or v >= f.nodes.items.len) return false;
-    const n = f.nodes.items[v];
-    return switch (n.tag) {
-        .outside => true,
-        .ref => switch (f.roots.items[n.a].kind) {
-            .outside => true,
-            .local, .answer => !f.roots.items[n.a].tracked,
-            .param, .capture, .fresh, .decoded => false,
-        },
-        else => false,
-    };
+    var st: OwnScan = .{};
+    defer st.deinit(f.gpa);
+    var keys: KeySet = .empty;
+    defer keys.deinit(f.gpa);
+    try f.ownValKeys(v, &st, &keys);
+    return keys.contains(provKey(Src.outside));
 }
 
 /// The functions value `v` may be: each arm of a join, or `v`.

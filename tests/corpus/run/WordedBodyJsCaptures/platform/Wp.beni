@@ -218,3 +218,9 @@ putPair r xs ys = runPair (λ( a, b ) → Ref.set r b) (λ⊤ → ( [ 1 ], xs ))
 --| The shared list kept in a cell through two helpers that it is handed to.
 pub putSharedArg : borrowed Ref (List Int), borrowed List Int → ⊤
 putSharedArg r ys = runWith (λz → runWith (λw → Ref.set r w) z ys) shared ys
+
+
+--| The shared list or a new one kept in a cell through two helpers that it is handed to.
+pub putSharedJoin : borrowed Ref (List Int), borrowed List Int → ⊤
+putSharedJoin r ys =
+    runWith (λz → runWith (λw → Ref.set r w) z ys) (if List.isEmpty ys then [ 7 ] else shared) ys
