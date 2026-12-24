@@ -76,4 +76,6 @@ main =
         , kept λr xs → Wp.putRun r xs [ 5 ]
         , kept λr xs → Wp.putPartial r xs [ 5 ]
         , held ⊤
+        , kept λr xs → Wp.putOn r xs [ 5 ]
+        , kept λr xs → Wp.putStashed r xs [ 5 ]
         ]
