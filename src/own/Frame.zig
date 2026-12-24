@@ -746,6 +746,10 @@ tail_old: bool = false,
 answer_place: ?PlaceId = null,
 /// The body read a value at a type variable that is not its own type (`narrowed`), or used the answer of a callee that did (`Contract.casts`).
 casts: bool = false,
+/// A list pattern's rest was bound with no match (`listParts`): it is its
+/// list's value, at another offset, so `takenAtLiteral` names no position in
+/// the frame from then on.
+view_unmatched: bool = false,
 /// The type variables that a call of the frame can answer a new value of
 /// (`taintCall`), as the store's roots: a location of the result or of a
 /// supply at one of them is not at the same place (kernel §3.4, *a walked
@@ -7827,6 +7831,7 @@ fn bindPattern(f: *Frame, pat: u32, v: Val) Error!void {
                 const spread = patTag(m.tags[p.int()]) == .spread;
                 const part = if (spread) v else try f.project(v, Step.elem);
                 const at = if (match != none) try f.atPosition(part, match, k) else part;
+                if (spread and match == none) f.view_unmatched = true;
                 if (spread) try f.bindPattern(m.datas[p.int()].lhs, at) else try f.bindPattern(p.int(), at);
             }
         },
@@ -17910,7 +17915,9 @@ fn takenOwn(f: *Frame, list: Val, start: u32) Error!u16 {
 /// (`Taken.meets`; kernel §6 rule 10, *The obligation of a taken row's
 /// caller is checked*): only a top-level declaration's own frame can, and
 /// the instructions read are work (kernel §8). Past the budget it does not.
-fn takenMeets(f: *Frame, inst: u32) Error!bool {
+/// Out of `applyAt`, whose frame a deep expression stacks; so is
+/// `takenAtLiteral`.
+noinline fn takenMeets(f: *Frame, inst: u32) Error!bool {
     if (f.is_lambda or f.parent != null) return false;
     const got = try Taken.meets(f.m, f.d, f.decl, inst);
     if (f.charge(got.read)) return false;
@@ -17928,8 +17935,13 @@ fn takenMeets(f: *Frame, inst: u32) Error!bool {
 /// match is then not apart from that match's other parts, the pessimistic
 /// side. One match for each list value of the frame (`pos_keys`, beside
 /// `posKey`'s, under a key no local has); any other list or index, none.
-fn takenAtLiteral(f: *Frame, list: Val, idx: u32, start: u32) Error!void {
+noinline fn takenAtLiteral(f: *Frame, list: Val, idx: u32, start: u32) Error!void {
     const m = f.m;
+    // A list pattern's rest bound with no match (more parts than a position
+    // names, or past the matches) is its list's value at another offset
+    // (`listParts`): two literals could name one cell. No position, from
+    // then on.
+    if (m.next_match >= (none >> pos_bits) or f.view_unmatched) return;
     if (m.tags[idx] != .int or list == v_none or list == v_outside) return;
     const k = Bir.intValue(m.bir.bytes(@fromBackingInt(idx))) orelse return;
     if (k < 0 or k >= (1 << pos_bits) - 1) return;
