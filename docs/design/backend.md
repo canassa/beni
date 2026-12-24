@@ -1333,7 +1333,8 @@ did not judge would write in place unchecked. So:
   JavaScript its walk is not compared with them (kernel §6 rule 10). An accepted write in such a body
   that rests on its callers (a parameter's ground) would never be judged at a call. Such a line is
   refused (kernel §7, amended the same day), and core's and the platforms' bodies are measured for it
-  before slice 2.
+  before slice 2. *Built and measured 2026-12-24 (#3134):* no worded body of `core/` or of a shipped
+  platform has such a line (no dump of the 3 515 roots of `bench/ownership-dumps.mjs` changed).
 
 **Slice 1 waits for the real programs.** Measured on `ownership-v2-design-review` at `015e94940e`
 (azathoth; `bench/ownership-ledger.mjs --roots=real`, ReleaseSafe, and `bench/ownership-dumps.mjs`

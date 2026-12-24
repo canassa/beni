@@ -1,0 +1,16 @@
+--! A probe platform: a worded row whose beni body reaches JavaScript
+--! (a foreign with no words, handed the second list) and writes its first
+--! parameter, which its words call `borrowed`.
+
+import List
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| `borrowed`, and the body pushes onto the list.
+pub bump : borrowed List Int, borrowed List Int → Int
+bump xs ys =
+    k = peek ys
+    List.length (List.push xs k)
