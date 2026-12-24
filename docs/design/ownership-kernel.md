@@ -2545,7 +2545,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       escapes. Where the own part hands it a held function's answer, two values at one parameter,
       or the reading is 32 functions deep, each value it captured escapes, and so does each value
       the call has. A join of functions (an `if` or a `case` whose arms are functions) is each of its
-      arms, here, in what such a function answers, and in a row of `Js` that runs a lambda. A renewal inside a lambda that
+      arms, each read once, here, in what such a function answers, and in a row of `Js` that runs a
+      lambda. A renewal inside a lambda that
       `Js.pure` runs, from a captured function's answer, is not yet compared (#3154). Each echo is kept at the location of the
       answer it is at and of the argument it names, where the argument is at the parameter's type;
       an argument at a type variable or at `Js.Value`, whose one location holds a value whole, is
@@ -3434,8 +3435,9 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   (#3152), and the answer of a worded row that hands a parameter to unseen code (#3153) are
   trusted; `once` is not compared (#3151); a renewal from a captured function's answer inside
   `Js.pure` (#3154), a held function's answer through a helper that reaches JavaScript (#3155)
-  a renewal of a cell at a location of a parameter through such a helper (#3156), and a keep of the
-  body's own that a later renewal in such a call can leave in place (#3157) are not yet compared.
+  a renewal of a cell at a location of a parameter through such a helper (#3156), a keep of the
+  body's own that a later renewal in such a call can leave in place (#3157), and a renewal through
+  a join of cells or by a lambda that JavaScript runs later (#3158) are not yet compared.
 
 **A contract crosses a module whole** (*added 2026-12-11, #2920*). A contract holds layout numbers at
 every depth: its own, each function parameter's and each held function's (`Fn`), and those of each

@@ -167,3 +167,15 @@ putJoin r xs ys = run (if List.isEmpty ys then λ⊤ → ⊤ else λ⊤ → Ref.
 --| The parameter kept in a cell by one arm of an `if` that `Js.each` runs.
 pub putJoinEach : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
 putJoinEach r xs ys = Js.each (Js.from ys) (if List.isEmpty ys then λv → ⊤ else λv → Ref.set r xs)
+
+
+-- Runs a function on the shared list, after JavaScript read a list.
+runShared : (List Int → ⊤), List Int → ⊤
+runShared g z =
+    _ = peek z
+    g shared
+
+
+--| The shared list kept in a cell by a lambda that a helper hands it.
+pub putShared : borrowed Ref (List Int), borrowed List Int → ⊤
+putShared r ys = runShared (λl → Ref.set r l) ys

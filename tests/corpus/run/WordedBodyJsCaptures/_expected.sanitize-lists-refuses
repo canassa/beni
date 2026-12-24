@@ -1,4 +1,4 @@
-# Each row's body reaches JavaScript and, through a function of its own, keeps or answers a parameter that its words call `borrowed`, or a shared list: a lambda that a row of `Js` or `List.map` runs, a local function, a lambda, a partial application or a top-level function handed to a helper that reaches JavaScript, a captured function, a function held in a record, a lambda handed what another lambda answers, a lambda that one helper stores and another runs, an arm of an `if` that a helper or `Js.each` runs. The platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*).
+# Each row's body reaches JavaScript and, through a function of its own, keeps or answers a parameter that its words call `borrowed`, or a shared list: a lambda that a row of `Js` or `List.map` runs, a local function, a lambda, a partial application or a top-level function handed to a helper that reaches JavaScript, a captured function, a function held in a record, a lambda handed what another lambda answers, a lambda that one helper stores and another runs, an arm of an `if` that a helper or `Js.each` runs, a shared list that a helper hands a lambda. The platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*).
 18:1 false_ownership_word putPure
 23:1 false_ownership_word putEach
 28:1 false_ownership_word putMap
@@ -15,3 +15,4 @@
 156:1 false_ownership_word putStashed
 164:1 false_ownership_word putJoin
 169:1 false_ownership_word putJoinEach
+181:1 false_ownership_word putShared

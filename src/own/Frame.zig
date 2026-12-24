@@ -26013,6 +26013,7 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
                 .fresh, .decoded => {},
                 // A value outside every frame.
                 .outside => if (hv == v_none) {
+                    f.own_outside = true;
                     hv = v_outside;
                 } else {
                     spill = true;
@@ -26093,13 +26094,26 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
 }
 
 /// The functions value `v` may be: each arm of a join, or `v`.
+/// Each value is read once: joins share their arms.
 fn joinArms(f: *Frame, v: Val, out: *std.ArrayList(Val)) Error!void {
-    if (v != v_none and v < f.nodes.items.len and f.nodes.items[v].tag == .join) {
-        const n = f.nodes.items[v];
-        for (0..n.b) |ki| try f.joinArms(f.lists.items[n.a + 2 * ki], out);
-        return;
+    var seen: Loc.FastMap(Val, void) = .empty;
+    defer seen.deinit(f.gpa);
+    var stack: std.ArrayList(Val) = .empty;
+    defer stack.deinit(f.gpa);
+    try stack.append(f.gpa, v);
+    while (stack.pop()) |x| {
+        if ((try seen.getOrPut(f.gpa, x)).found_existing) continue;
+        if (x != v_none and x < f.nodes.items.len and f.nodes.items[x].tag == .join) {
+            const n = f.nodes.items[x];
+            var ki = n.b;
+            while (ki > 0) {
+                ki -= 1;
+                try stack.append(f.gpa, f.lists.items[n.a + 2 * ki]);
+            }
+            continue;
+        }
+        try out.append(f.gpa, x);
     }
-    try out.append(f.gpa, v);
 }
 
 /// What the answer of function parameter `j` of own part `o` (code `cd`,
@@ -26119,8 +26133,10 @@ fn fnAnswerEchoes(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j:
 fn fnAnswerEchoesOf(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32, v: Val, e: u32, at: u32, layout: u32, out: *std.ArrayList(Echo)) Error!void {
     if (v == none or v == v_none) return;
     if (v < f.nodes.items.len and f.nodes.items[v].tag == .join) {
-        const n = f.nodes.items[v];
-        for (0..n.b) |ki| try f.fnAnswerEchoesOf(o, cd, vals, j, f.lists.items[n.a + 2 * ki], e, at, layout, out);
+        var arms: std.ArrayList(Val) = .empty;
+        defer arms.deinit(f.gpa);
+        try f.joinArms(v, &arms);
+        for (arms.items) |a| try f.fnAnswerEchoesOf(o, cd, vals, j, a, e, at, layout, out);
         return;
     }
     if (f.draftOfVal(v)) |di| {
