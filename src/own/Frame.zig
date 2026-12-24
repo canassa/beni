@@ -16337,7 +16337,10 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     // notes in it is that code's (kernel §6 rule 10, *What a worded body
     // that reaches JavaScript does itself*), and so is a function handed to
     // it as a value (`mention`, deferred to the call).
-    const js_site: JsCall = if (f.own_track) try f.jsSite(code, fn_root, held_di, callee_val, callee) else .{};
+    const js_site: JsCall = if (!f.own_track) .{} else try f.jsSite(code, fn_root, held_di, code == null and switch (m.tags[callee]) {
+        .top, .ext_value => if (m.calleeOf(callee)) |t| try f.topJsFn(t) else true,
+        else => callee_val == v_none,
+    });
     var deferred: std.ArrayList(u32) = .empty;
     defer deferred.deinit(f.gpa);
     if (f.shortCircuits(callee)) try f.shortCircuitArgs(code, args, &vals) else for (args, 0..) |a, k| {
@@ -16770,6 +16773,8 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     const Target = enum { decl, reads, field, unknown };
     var target: Target = .unknown;
     var code: ?Code = null;
+    // The top-level value a dispatch names (`jsSite`).
+    var top_t: ?[2]u32 = null;
     // Code of the compiler's own that no walk reads by a body (`jsSite`).
     var compiled = false;
     // The callee is the frame's own evidence (`where`): code of its caller.
@@ -16777,6 +16782,7 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     if (m.in.dispatch) |dt| if (dt.siteOf(@fromBackingInt(inst))) |site| if (site.callee.unwrap()) |ti| switch (dt.term(ti)) {
         .top, .ext => if (m.methodTarget(inst)) |t| {
             target = .decl;
+            top_t = t;
             if (try m.declContract(t)) |c| {
                 if (c.arity == args.len + 1) code = .{ .contract = c, .decl = t, .own_params = c.arity };
             }
@@ -16813,7 +16819,7 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     const derived = try f.evidence(inst);
     // As in `call`: a call of code that JavaScript can run past its words.
     const js_site: JsCall = if (!f.own_track) .{} else switch (target) {
-        .decl, .unknown => try f.jsSite(code, none, none, v_none, none),
+        .decl, .unknown => try f.jsSite(code, none, none, code == null and (if (top_t) |t| try f.topJsFn(t) else true)),
         .reads => .{ .js = compiled or f.m.jsModuleWalk() },
         .field => .{ .js = f.m.jsModuleWalk() },
     };
@@ -25766,27 +25772,40 @@ const Extra = struct { kind: enum { esc, write, read }, val: Val, key: u64 = 0 }
 /// by their contracts, and where their own walks found that they reach
 /// JavaScript, by the part of their walks that is their own (`JsCall.own`):
 /// the call is such a call, and that part is the body's (`endJsSite`).
-fn jsSite(f: *Frame, code: ?Code, fn_root: u32, held_di: u32, callee_val: Val, callee: u32) Error!JsCall {
+fn jsSite(f: *Frame, code: ?Code, fn_root: u32, held_di: u32, unknown_js: bool) Error!JsCall {
     const m = f.m;
     // A walk that keeps no own facts tells no call apart (`own_track`).
     if (!f.own_track) return .{};
     if (m.jsModuleWalk()) return .{ .js = true };
-    // Code the walk does not know: JavaScript's where the function is a
-    // top-level value named as the callee (`isPlain v`, `isPlain = Js.to
-    // …`), a value JavaScript answered, or none the walk read; any other
-    // function, one the body read back from where it put it (`g = Ref.get
-    // r; g xs`), runs as unknown code of the body's own, its contract the
-    // pessimistic one (`flowTop`).
-    const named = callee == none or switch (m.tags[callee]) {
-        .top, .ext_value => true,
-        else => false,
-    };
-    const c = code orelse return .{ .js = fn_root == none and held_di == none and (named or callee_val == v_none or f.isJsVal(callee_val)) };
+    // Code the walk does not know (`unknown_js`, `topJsFn`): JavaScript's
+    // where the call names a top-level value that JavaScript made
+    // (`isPlain v`, with `isPlain = Js.to …`) or a name with no
+    // definition; any other function (one the body read back from where it
+    // put it, `g = Ref.get r; g xs`, one a call answered, `pick 0`) runs as
+    // unknown code of the body's own, its contract the pessimistic one
+    // (`flowTop`).
+    const c = code orelse return .{ .js = fn_root == none and held_di == none and unknown_js };
     if (c.ext != none) return .{};
     if (c.inst != none) return ownPart(c, m.codeOwn(c.inst));
     if (c.decl[0] == none) return .{};
     if (try m.jsCallee(c.decl)) return .{ .js = true };
     return ownPart(c, m.declOwn(c.decl));
+}
+
+/// Whether a call of top-level value `t`, a function the walk has no code
+/// for, runs code that JavaScript made (`jsSite`): `t` is such a callee
+/// (`Mod.jsCallee`), has no contract, or its walk answers a value every
+/// reader shares and no other (`isPlain = Js.to …`). `idTop = pick 0`,
+/// whose walk answers `pick`'s lambdas, is not.
+fn topJsFn(f: *Frame, t: [2]u32) Error!bool {
+    if (try f.m.jsCallee(t)) return true;
+    const c = (try f.m.declContract(t)) orelse return true;
+    var any = false;
+    for (c.res) |srcs| for (srcs) |src| {
+        if (src.kind != .outside) return false;
+        any = true;
+    };
+    return any;
 }
 
 /// Whether the walk of top-level value `t` answers a value outside every
