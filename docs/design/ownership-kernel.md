@@ -2705,6 +2705,14 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
         walks): such a body is refused on the pessimistic side.
       - `single` and `hands`: a row's `single` is false and its `hands` empty (no fact), the
         pessimistic values. `after_call` is read by no caller.
+      - Not compared, as *What it does not judge* below says: `taken`'s `free`, which the word
+        asserts (a body that reads again what it handed a `taken` function is a false row the
+        comparison does not see; whether a platform's `taken` is compared is the owner's
+        decision, blind round MA's F1).
+    - **an `entry` row** (rule 13): only its record, parameter 0, is the runtime's protocol and
+      is not compared; each other parameter and the result are, as any row's (*amended
+      2026-12-24*: before, the whole row was skipped, so `entryWrites app xs = List.length
+      (List.push xs …)` under `borrowed` wrote the caller's `xs`; `run/WordedFnFacts`).
     - **the functions held below a parameter** (`Contract.held`; rule 2, *A function held in a
       value*): no word describes them, so a caller does nothing with them at the call and reads
       only the `top` use where they went into the value. Where the walk writes their answer in
@@ -2741,7 +2749,7 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     at two places, and `sortWith`'s merge does the same (a body that stores one value twice beside
     a `written returned` list is a false row the check does not see, `bench/ownership-sweeps/
     worded-bodies.mjs`'s `twice`); `taken`'s `free`, asserted for loops that hand each position
-    once; `entry`, a protocol of the runtime, judged at the program's entry (rule 13); `Record.copy`'s
+    once; `entry`'s record, a protocol of the runtime, judged at the program's entry (rule 13; the row's other parameters are compared, amended 2026-12-24); `Record.copy`'s
     `copyof`, applied by its caller's own rule (`Frame.recordCopy`); and, **in a module of core
     only**, a new cell at a location of a **type variable** (`Loc.Kind.var`) where the walk does not
     cast, at the result (in a count) or handed to a function parameter (`Check.phantomAt`). A body

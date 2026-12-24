@@ -31,3 +31,8 @@ same3 xs ys = xs
 --| in the result, and past the call.
 pub viaSame3 : returned List Int, aliased List Int → List Int
 viaSame3 xs ys = same3 xs ys
+
+
+--| `entry`, and the body only reads its second parameter.
+pub entryReads : entry { update : Int, Int → Int }, borrowed List Int → Int
+entryReads _ xs = List.length xs

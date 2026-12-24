@@ -23,6 +23,7 @@ go ⊤ =
     [ ints xs ++ ";" ++ ints ws
     , String.fromInt (F.runMany (λ⊤ → 2) + F.runOnce λ⊤ → 3)
     , String.fromInt (Ref.get r)
+    , String.fromInt (F.entryReads { update = λa b → a + b } xs)
     ]
 
 

@@ -4,7 +4,8 @@
 -- 2026-12-24): run within the call though kept past it, run more than once
 -- under `once`, run while the fiber is masked, a park of the body's own
 -- fiber while it is masked, and the answer of a row whose words hand a
--- parameter to unseen code (#3160). The platform's build refuses each.
+-- parameter to unseen code (#3160), and a write of a parameter of an `entry`
+-- row beside its record. The platform's build refuses each.
 -- Before, each was accepted, and `viaSame3` answered `xs` under `fresh`:
 -- the push below wrote the caller's `xs`, and this printed `1,2,3,9;1,2,3,9`
 -- where a copying build prints `1,2,3;1,2,3,9`.
