@@ -193,7 +193,10 @@ that pins it (`ownership-checker.md` §24.6). The four checks below do not read 
 so the type, the interface, the arity check 4 counts and the emitted code are what they are without them.
 **What carries no words is taken at its worst**: a `foreign` with none escapes every argument and returns
 anything (the thesis's row), whatever its rung. The same words may stand on an ordinary declaration's
-signature in a package that may write `foreign` — core's functions over `Js`, such as `String.join`, are
+signature in a package that may write `foreign` (*amended 2026-12-24, the owner's decision:* where such a
+body reaches JavaScript its words are trusted as a `foreign`'s are, and they must be true of the whole
+body, JavaScript included; [`ownership-kernel.md`](ownership-kernel.md) §6 rule 10, *The words are
+trusted*) — core's functions over `Js`, such as `String.join`, are
 `foreign` in all but form — and on no declaration of any other package (`misplaced_ownership_word`): the
 owner did not approve them for application code (Change 5(b)), whose ownership the checker reads from the
 body.

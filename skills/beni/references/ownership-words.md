@@ -116,31 +116,29 @@ peek d = List.length (Maybe.withDefault (Dict.get d 1) [])
 ```
 
 When the body of a declaration with words calls JavaScript, the checker
-does not compare the words with all of the body. The callers of the declaration
-read only its words. Thus the checker refuses each write in the body that
-is safe only because of what a caller gives: a write of a parameter, of a
-value in a parameter, or a call that gives a parameter to a function of
-the module, or of core, that writes it. The cause is `words`, and the code
-is `list_still_used`, in every build that loads the module, with any
-words. Write a copy (`List.copy`) in the body. Or move the call of
-JavaScript to a declaration of its own that has words: then the checker
-compares the words of this declaration with its body, and a word such as
-`written` tells its callers about the write. A write of a list that the
-body made is permitted, but not in a lambda or a local function of the
-body that writes what it captured or what a function answers: the checker
-refuses that write too.
-The checker also compares the other words of such a declaration with what
-the body does itself: what it answers, what it keeps, and what it gives its
-function parameters. A function that the body puts in a cell or a list
-and calls after it reads it back is part of the body. What a call of
-JavaScript in the body does is not compared, and the checker does not
-compare the words of that call with the words of the declaration. Thus
-the checker accepts a declaration that keeps its parameter with `Js.ref`
-or `Js.write` and has the word `borrowed`. Make sure that such words are
-true. A word that says less than the body does causes
-`false_ownership_word`.
-The checker does not compare a position that a word gives (`position`) in
-such a declaration. Make sure that it is true.
+trusts the words, as it trusts the words of a `foreign`. Obey this rule:
+**the words must be true of the whole body, JavaScript included**. They
+must be true of what the body and the JavaScript do with each parameter and
+with the values in it, of what the result holds, and of what the body gives
+its function parameters and how often it calls them. If a word is false,
+that is a defect of the platform, and a program can give a wrong answer.
+
+The checker finds some false words in such a body, but not all of them. Do
+not use a successful check as proof that the words are true. It refuses:
+
+- a word that says less than the body does by itself
+  (`false_ownership_word`);
+- a write in the body that is safe only because of what a caller gives: a
+  write of a parameter or of a value in a parameter, or a call that gives a
+  parameter to a function of the module, or of core, that writes it. The
+  cause is `words` and the code is `list_still_used`, in every build that
+  loads the module. It also refuses such a write in a lambda or a local
+  function of the body that writes what it captured or what a function
+  answers. Write a copy (`List.copy`) in the body. Or move the call of
+  JavaScript to a declaration of its own that has words: then the checker
+  compares the words of this declaration with its body.
+
+A write of a list that the body made is permitted.
 
 ```text
 pub bump : borrowed List Int, borrowed List Int → Int
