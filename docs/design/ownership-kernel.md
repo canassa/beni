@@ -2528,9 +2528,14 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       the `outside` that its answer and its renewals hold (`echoes`), and what it does with a
       function parameter of the body that it is handed. A renewal of a capture is kept on the root
       the capture stands for. Where it answers or renews with what a function the body handed it
-      answers (`app (λ⊤ → xs) ys`), that is what the function's own part answers of its captures,
-      and of what the callee hands it; a function it does not know answers each argument whole
-      (`Frame.fnAnswerEchoes`). Each echo is kept at the location of the
+      answers (`app (λ⊤ → xs) ys`), an argument or a capture, that is the answer of the body's
+      function parameter where it is one, or else what the function's own part answers of its
+      captures, of `outside`, and of what the callee hands it. A function it does not know (a
+      top-level function, a lambda of another module), or a source no echo follows (a function's
+      answer handed on), answers each value the call has, the function whole, and `outside`
+      (`Frame.fnAnswerEchoes`, `allEchoes`). What the callee hands a function parameter of the body
+      that is another function's answer is each value the call has. A renewal inside a lambda that
+      `Js.pure` runs, from a captured function's answer, is not yet compared (#3154). Each echo is kept at the location of the
       answer it is at and of the argument it names, where the argument is at the parameter's type;
       an argument at a type variable or at `Js.Value`, whose one location holds a value whole, is
       named whole, and is read at a location of the body's answer as the value it is there, when it
