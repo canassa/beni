@@ -6035,10 +6035,9 @@ pub const Lowerer = struct {
             const name_ = l.b.names.items[data.rhs];
             if (name_.module != .none or name_.base != l.well.length) continue;
             const p = l.b.posOf(node);
-            const read = try l.add(.member, p, data.lhs, data.rhs);
             l.needs.sanitize = true;
             const len = try l.ident(try l.sanitizerLocal("len"), p);
-            const call_ = try l.call(len, &.{read}, p);
+            const call_ = try l.call(len, &.{@fromBackingInt(@intCast(data.lhs))}, p);
             l.b.replace(node, call_);
         }
     }
