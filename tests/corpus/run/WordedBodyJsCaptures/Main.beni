@@ -61,6 +61,14 @@ held ⊤ =
     ints zs ++ ";" ++ ints (Wp.plain 0)
 
 
+sharedKept : ⊤ → String
+sharedKept ⊤ =
+    r = Ref.make []
+    Wp.putShared r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
 main : Program
 main =
     Node.printLines
@@ -80,4 +88,5 @@ main =
         , kept λr xs → Wp.putStashed r xs [ 5 ]
         , kept λr xs → Wp.putJoin r xs [ 5 ]
         , kept λr xs → Wp.putJoinEach r xs [ 5 ]
+        , sharedKept ⊤
         ]
