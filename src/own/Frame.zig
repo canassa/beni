@@ -10730,7 +10730,8 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
             if ((m.only_arm[0] != none or m.only_ans != CMod.arm_any) and old == null) try m.arm_codes.append(m.gpa, mb.inst);
             m.code_contract[mb.inst] = joined;
             // Its own part, for a call of it (`jsSite`): the contract itself where the walk did not join another.
-            if (child.own_track and mb.inst < m.code_own.len) m.code_own[mb.inst] = if (child.own_contract) |oc| (if (oc == c) joined else oc) else null;
+            // Not from a walk of one arm or one answer (`Check.walkDecl`).
+            if (child.own_track and m.only_arm[0] == none and m.only_ans == CMod.arm_any and mb.inst < m.code_own.len) m.code_own[mb.inst] = if (child.own_contract) |oc| (if (oc == c) joined else oc) else null;
             m.code_caps[mb.inst] = try m.arena.dupe(u32, caps[i]);
             // A draft while the rounds run: a fresh cell of it is named by its call alone (`freshAtom`).
             try m.drafts.put(m.gpa, @intFromPtr(joined), {});
@@ -25765,6 +25766,8 @@ const Extra = struct { kind: enum { esc, write, read }, val: Val, key: u64 = 0 }
 /// the call is such a call, and that part is the body's (`endJsSite`).
 fn jsSite(f: *Frame, code: ?Code, fn_root: u32, held_di: u32) Error!JsCall {
     const m = f.m;
+    // A walk that keeps no own facts tells no call apart (`own_track`).
+    if (!f.own_track) return .{};
     if (m.jsModuleWalk()) return .{ .js = true };
     const c = code orelse return .{ .js = fn_root == none and held_di == none };
     if (c.ext != none) return .{};
