@@ -1,0 +1,9 @@
+--! A test platform: rows that answer an element of their list.
+
+--| The element at position `i` of `xs` (`xs[i]`), as `List.traverseAt`:
+--| apart from every other position.
+pub foreign pure takeAt : borrowed List a, borrowed Int → taken a
+
+
+--| An element of the list, `xs[i]`, as `List.at`.
+pub foreign pure elemAt : borrowed List a, borrowed Int → elementof a

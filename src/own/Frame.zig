@@ -71,6 +71,7 @@ const Dispatch = @import("../check/Dispatch.zig");
 const Edges = @import("../check/Edges.zig");
 const InternPool = @import("../InternPool.zig");
 const OwnHoists = @import("Reads.zig");
+const Taken = @import("Taken.zig");
 
 const Contract = CMod.Contract;
 const Mod = Check.Mod;
@@ -17786,8 +17787,16 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         if (kind == .version) f.checkOldNames(start, &st);
         try f.uniqueThin(&f.atoms, start);
         // A taken element: the atoms of its list's own root last, which the
-        // reach and leaves tests do not read (`REntry.own_n`).
-        const own_n: u16 = if (kind == .taken) try f.takenOwn(args[0], start) else 0;
+        // reach and leaves tests do not read (`REntry.own_n`), at a call that
+        // meets the row's obligation; at any other the whole run, at the
+        // position of a literal index (kernel §6 rule 10, *The obligation of
+        // a taken row's caller is checked*).
+        var own_n: u16 = 0;
+        if (kind == .taken) {
+            if (try f.takenMeets(inst)) {
+                own_n = try f.takenOwn(args[0], start);
+            } else if (arg_insts.len == 2) try f.takenAtLiteral(args[0], arg_insts[1].int(), start);
+        }
         const single = es[e].single;
         // One cell at two places of a summary location: it keeps its claim,
         // and its parts are not apart (kernel §4.4). An answer whose cells
@@ -17896,6 +17905,61 @@ fn takenOwn(f: *Frame, list: Val, start: u32) Error!u16 {
     @memcpy(run[k..], own.items);
     return @intCast(@min(own.items.len, std.math.maxInt(u16)));
 }
+
+/// Whether the call `inst` of a `taken` row meets the row's obligation
+/// (`Taken.meets`; kernel §6 rule 10, *The obligation of a taken row's
+/// caller is checked*): only a top-level declaration's own frame can, and
+/// the instructions read are work (kernel §8). Past the budget it does not.
+fn takenMeets(f: *Frame, inst: u32) Error!bool {
+    if (f.is_lambda or f.parent != null) return false;
+    const got = try Taken.meets(f.m, f.d, f.decl, inst);
+    if (f.charge(got.read)) return false;
+    return got.meets;
+}
+
+/// A taken element out of `list` at the integer literal `idx`, at a call that
+/// does not meet the row's obligation: the run's atoms of the list's root are
+/// read at that position of a match of the list (`Atom.pos`), as a list
+/// pattern's parts are (kernel §4.4, §6 rule 10, *The obligation of a taken
+/// row's caller is checked*). The row's position is its second argument, so
+/// two takes at two literals are two cells where the list holds each cell
+/// once (`holdsEachOnce`), at a location that names one value. A position
+/// the atom had is replaced: a part of a list read at a position of another
+/// match is then not apart from that match's other parts, the pessimistic
+/// side. One match for each list value of the frame (`pos_keys`, beside
+/// `posKey`'s, under a key no local has); any other list or index, none.
+fn takenAtLiteral(f: *Frame, list: Val, idx: u32, start: u32) Error!void {
+    const m = f.m;
+    if (m.tags[idx] != .int or list == v_none or list == v_outside) return;
+    const k = Bir.intValue(m.bir.bytes(@fromBackingInt(idx))) orelse return;
+    if (k < 0 or k >= (1 << pos_bits) - 1) return;
+    const n = f.nodes.items[list];
+    if (n.tag != .ref) return;
+    if (!try f.holdsEachOnce(n.a)) return;
+    const r = f.roots.items[n.a];
+    const p = m.loc.paths.items[n.b];
+    const pes = m.loc.layoutEntries(try m.loc.layoutOf(p.place));
+    const run = f.atoms.items[start..];
+    // The scans of the part's layout and of the run are work (kernel §8).
+    if (f.charge(Loc.scanUnits(pes.len) + run.len)) return;
+    const self = for (pes, 0..) |pe, e| {
+        if (pe.loc == 0) break e;
+    } else return;
+    const re = p.to_root[self];
+    if (re == none or !m.loc.layoutEntries(r.layout)[re].single) return;
+    const key: [4]u32 = .{ n.a, n.b, n.pos, literal_key };
+    const got = try f.pos_keys.getOrPut(f.gpa, key);
+    if (!got.found_existing) got.value_ptr.* = f.newMatch();
+    const match = got.value_ptr.*;
+    if (match == none) return;
+    for (run) |*a| if (a.root == n.a) {
+        a.pos = match << pos_bits | @as(u32, @intCast(k));
+    };
+}
+
+/// The fourth word of `takenAtLiteral`'s keys in `pos_keys`, which no
+/// local index is (`posKey`'s fourth word is its index local).
+const literal_key: u32 = none - 1;
 
 /// The closures that contract `c` names at entries of its result below the
 /// whole (`Contract.answers_at`), made over the call's arguments `args` and
