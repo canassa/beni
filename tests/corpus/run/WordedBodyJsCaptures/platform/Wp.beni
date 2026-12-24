@@ -1,0 +1,66 @@
+--! Platform rows with ownership words whose beni bodies reach JavaScript
+--! (a foreign with no words) and keep or answer, through a function of
+--! their own, a parameter that the words call `borrowed`: a lambda that a
+--! runner of `Js`, `Js.each` or `List.map` runs, a local function, and a
+--! lambda handed to a helper that reaches JavaScript.
+
+import Js
+import List
+import Ref exposing (Ref)
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| The parameter kept in a cell by a lambda that `Js.pure` runs.
+pub putPure : borrowed Ref (List Int), borrowed List Int → ⊤
+putPure r xs = Js.pure λ⊤ → Ref.set r xs
+
+
+--| The parameter kept in a cell by a lambda that `Js.each` runs.
+pub putEach : borrowed Ref (List Int), borrowed List Int → ⊤
+putEach r xs = Js.each (Js.from [ 1 ]) λv → Ref.set r xs
+
+
+--| The parameter kept in a cell by a lambda that `List.map` runs, which reaches JavaScript.
+pub putMap : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
+putMap r xs ys =
+    _ = List.map [ 1 ] λn →
+        _ = peek ys
+        Ref.set r xs
+    ⊤
+
+
+--| The parameter kept in a cell by a local function that reaches JavaScript.
+pub putLocal : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
+putLocal r xs ys =
+    go : ⊤ → ⊤
+    go ⊤ =
+        _ = peek ys
+        Ref.set r xs
+    go ⊤
+
+
+-- A function's answer, after JavaScript read a list.
+app : (⊤ → List Int), List Int → List Int
+app g z =
+    _ = peek z
+    g ⊤
+
+
+--| The parameter as the answer of a lambda handed to a helper that reaches JavaScript.
+pub viaApp : borrowed List Int, borrowed List Int → fresh List Int
+viaApp xs ys = app (λ⊤ → xs) ys
+
+
+-- A function's answer put in a cell, after JavaScript read a list.
+setTo : Ref (List Int), (⊤ → List Int), List Int → ⊤
+setTo r g z =
+    _ = peek z
+    Ref.set r (g ⊤)
+
+
+--| The parameter kept in a cell as the answer of a lambda handed to such a helper.
+pub putVia : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
+putVia r xs ys = setTo r (λ⊤ → xs) ys
