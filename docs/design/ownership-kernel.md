@@ -2501,7 +2501,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       `Js`, a `foreign` with no words, a markup primitive, unknown code (a name with no definition,
       a function parameter's or a held function's value that is none of the body's own, a top-level
       value named as the callee that is such a callee, has no contract, or that JavaScript made: of
-      the module, its body is a call of such a callee (`isPlain v` with `isPlain = Js.to …`); of
+      the module, its body is a call of a row of `Js` that runs no lambda or of JavaScript with no
+      words (`isPlain v` with `isPlain = Js.to …`; not `Js.pure λ⊤ → λl → l`, nor a worded row
+      that hands its function on); of
       another, its body reaches JavaScript (`Frame.topJsFn`, `Mod.topMadeByJs`)), a worded
       row that hands a parameter to code no walk sees (`handsUnseen`) or whose contract casts, a
       declaration with no contract or whose contract casts, or a wordless declaration of another
@@ -2538,7 +2540,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       words say all that it does with the lambdas it is handed: it runs each with nothing or with
       what JavaScript threw, and answers the first one's answer, or `catchIf`'s third's
       (`Js.pure λ⊤ → …` is its body). So what each lambda does itself is the body's, as in a call of
-      the lambda (`Frame.runnerEcho`, `Mod.jsRunner`): `Js.pure λ⊤ → xs` answers `xs`;
+      the lambda (`Frame.runnerEcho`, `Mod.jsRunner`): `Js.pure λ⊤ → xs` answers `xs`. Handed a
+      function that is no lambda (`Js.pure thunk`), it is no such call: it is the body's own, read
+      by its words, which run that function;
     - every other call is the body's own, read by its contract, as in a body that reaches no
       JavaScript: a worded row whose words say all that it does (`Ref.set` keeps its value; its own
       body is checked where it is declared), a wordless body that reaches none, and any other function whose code the walk does not know: one the body read back from

@@ -3933,7 +3933,8 @@ pub const Mod = struct {
 
     /// Whether top-level value `t`, a function that no walk has code for,
     /// is one that JavaScript made (`Frame.topJsFn`): of this module, its
-    /// body is a call of such a callee (`isPlain = Js.to …`, `jsCallee`); of
+    /// body is a call of a row of `Js` that runs no lambda or of JavaScript
+    /// with no words (`isPlain = Js.to …`); of
     /// another, its body reaches JavaScript (`Published.js`). A value read
     /// out of one that every reader shares (`idMaybe = Maybe.withDefault fm
     /// ident`) or a lambda a call answers (`idTop = pick 0`) is not.
@@ -3945,8 +3946,14 @@ pub const Mod = struct {
         if (t[1] >= m.bir.decls.len) return true;
         const body = m.bir.decls[t[1]].body.unwrap() orelse return true;
         if (m.tags[body.int()] != .call) return false;
-        const ct = m.calleeOf(m.datas[body.int()].lhs) orelse return true;
-        return m.jsCallee(ct);
+        // A runner answers its lambda's answer (`idPure = Js.pure λ⊤ → λl →
+        // l`), and a worded row or a callee with no name answers beni's code
+        // (`wrap (λl → l) 0`, `(λg → g) λl → l`): none is JavaScript's.
+        const ct = m.calleeOf(m.datas[body.int()].lhs) orelse return false;
+        if (m.jsRunner(ct) != 0) return false;
+        if (m.isJsModule(ct[0])) return true;
+        const td = m.declOf(ct) orelse return true;
+        return calleeKind(m.in.birs.at(ct[0]), td) == .js;
     }
 
     /// Whether module `mi` is core's `Js`.

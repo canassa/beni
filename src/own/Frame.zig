@@ -16337,10 +16337,17 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     // notes in it is that code's (kernel §6 rule 10, *What a worded body
     // that reaches JavaScript does itself*), and so is a function handed to
     // it as a value (`mention`, deferred to the call).
-    const js_site: JsCall = if (!f.own_track) .{} else try f.jsSite(code, fn_root, held_di, code == null and switch (m.tags[callee]) {
+    var js_site: JsCall = if (!f.own_track) .{} else try f.jsSite(code, fn_root, held_di, code == null and switch (m.tags[callee]) {
         .top, .ext_value => if (m.calleeOf(callee)) |t| try f.topJsFn(t) else true,
         else => callee_val == v_none,
     });
+    // A runner of `Js` (`Mod.jsRunner`) is read by what its lambdas do
+    // (`runnerEcho`); handed a function that is no lambda of the body's
+    // (`Js.pure thunk`, `Js.pure (Maybe.withDefault …)`), it is read by its
+    // words as the body's own call, which run that function.
+    if (js_site.js) if (code) |c| if (c.decl[0] != none and m.jsRunner(c.decl) != 0) for (args, 0..) |a, k| {
+        if (k < c.contract.fns.len and c.contract.fns[k] != null and m.tags[a.int()] != .lambda) js_site = .{};
+    };
     var deferred: std.ArrayList(u32) = .empty;
     defer deferred.deinit(f.gpa);
     if (f.shortCircuits(callee)) try f.shortCircuitArgs(code, args, &vals) else for (args, 0..) |a, k| {

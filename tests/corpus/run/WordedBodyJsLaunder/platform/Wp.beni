@@ -66,6 +66,35 @@ viaMaybe xs ys =
     idMaybe xs
 
 
+-- An identity, as the answer of a lambda that Js.pure runs.
+idPure : List Int → List Int
+idPure = Js.pure λ⊤ → λl → l
+
+
+--| The parameter handed to a top-level value that a runner of Js answers.
+pub viaPure : borrowed List Int, borrowed List Int → fresh List Int
+viaPure xs ys =
+    _ = peek ys
+    idPure xs
+
+
+--| Its function, as it is: a worded row whose function parameter has no words.
+pub wrap : (List Int → List Int), borrowed Int → (List Int → List Int)
+wrap g n = g
+
+
+-- An identity, as what wrap answers.
+idWrap : List Int → List Int
+idWrap = wrap (λl → l) 0
+
+
+--| The parameter handed to a top-level value that a call answers.
+pub viaWrap : borrowed List Int, borrowed List Int → fresh List Int
+viaWrap xs ys =
+    _ = peek ys
+    idWrap xs
+
+
 -- One of two functions, after JavaScript read the list.
 pickJ : List Int → (List Int → List Int)
 pickJ ys =
@@ -93,6 +122,16 @@ sharedJs = Js.from shared
 --| The shared list, cast back from the top-level value that holds it.
 pub viaJsValue : borrowed Int → fresh List Int
 viaJsValue n = Js.to sharedJs
+
+
+-- The shared list, as the answer of a function.
+sharedOf : ⊤ → List Int
+sharedOf ⊤ = shared
+
+
+--| The shared list, as what Js.pure answers when it runs a function that is no lambda.
+pub viaThunk : borrowed Int → fresh List Int
+viaThunk n = Js.pure sharedOf
 
 
 --| The shared list itself.
