@@ -69,6 +69,31 @@ sharedKept ⊤ =
     ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
 
 
+sharedOn : ⊤ → String
+sharedOn ⊤ =
+    r = Ref.make []
+    Wp.putOnShared r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
+sharedOnOn : ⊤ → String
+sharedOnOn ⊤ =
+    r = Ref.make []
+    Wp.putSharedOn r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
+cellOn : ⊤ → String
+cellOn ⊤ =
+    r = Ref.make []
+    r2 = Ref.make (List.range 1 3)
+    Wp.putOnCell r r2 [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Ref.get r2)
+
+
 main : Program
 main =
     Node.printLines
@@ -89,4 +114,7 @@ main =
         , kept λr xs → Wp.putJoin r xs [ 5 ]
         , kept λr xs → Wp.putJoinEach r xs [ 5 ]
         , sharedKept ⊤
+        , sharedOn ⊤
+        , cellOn ⊤
+        , sharedOnOn ⊤
         ]

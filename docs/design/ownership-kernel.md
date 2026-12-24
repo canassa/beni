@@ -2541,8 +2541,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       such function, with what it is handed, is read once in the reading of a call, so the reading
       stays linear. An own part that loses the function lets each value it captured escape; one
       that lets the function's answer escape lets what it answers escape. What the own part hands it
-      from outside every frame is `outside`; what it hands it from another function's answer
-      escapes. Where the own part hands it a held function's answer, two values at one parameter,
+      from outside every frame is `outside`, and what it hands it from another function's answer is
+      the one value that answer is whole, or nothing where the answer is new; both only where the
+      function reaches no JavaScript itself. Where the own part hands it anything else (a held function's answer, an answer that is
+      `outside`, a part of a value or two values, two values at one parameter),
       or the reading is 32 functions deep, each value it captured escapes, and so does each value
       the call has. A join of functions (an `if` or a `case` whose arms are functions) is each of its
       arms, each read once, here, in what such a function answers, and in a row of `Js` that runs a
