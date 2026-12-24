@@ -62,3 +62,30 @@
   looks at the call that makes the top-level value.
 - The reviewer loop did not converge in six rounds. Each round found narrower shapes of the same
   gap: the body's own code reached through a path the provenance did not follow.
+
+**Rounds 7 to 11**
+
+- Round 7: a helper that reaches JavaScript runs a function of the body (a lambda, a local
+  function, a partial application). That function's own part is now read as a call of it, over its
+  captures and what the helper hands it (`Frame.echoFnArg`). A held function's answer is read on the
+  pessimistic side.
+- Round 8: that reading was exponential with nested captures (27.6 s against 0.16 s). Each function
+  is now read once for each set of values it is handed (`echo_seen`). Where it cannot be read, it
+  spills: a lost function, a too-deep reading, or a value the function is handed from no parameter.
+- Round 9: a join of lambdas (an inline `if`) was not read at all. Each arm is now read. The spill
+  of round 8 also refused true words, so a shared list is now handed as `outside`, and another
+  function's answer makes only that answer escape.
+- Round 10: that change dropped `own_outside`, and the join reading expanded DAGs on every path.
+  Both are fixed. Joins are read once.
+- Round 11: a reviewer scoped to the regressions of the last four commits only.
+- Opened #3154 to #3158 for the base gaps that the rounds found and this PR does not close.
+
+**What I learned, later**
+
+- Each fix of a round opened a regression that the next round found: an exponential reading, a
+  spill that refused true words, a dropped flag. A narrow reviewer for regressions only, after a
+  fix, finds them faster than a full round.
+- The family does not converge. Each new path by which the body's own code reaches a call of such
+  a callee (a join, a stored function, a cell that a call renews, a lambda that JavaScript runs
+  later) needs its own reading. The design that would close it is one reading of the whole body
+  with JavaScript's facts subtracted, not echoes per path. That is a question for the owner.
