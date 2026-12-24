@@ -3971,7 +3971,7 @@ pub const Mod = struct {
             if (!(l.accepted == .param or (l.accepted == .callback_param and l.captured)) or l.kind == .send) continue;
             l.refused = true;
             l.cause = .words;
-            l.detail = "the body of a worded declaration reaches JavaScript, so its walk is not compared with its words, and a write it accepts on its callers' ground is judged at no call: its callers read only the words";
+            l.detail = if (l.captured) "the body of a worded declaration reaches JavaScript, so its walk is not compared with its words, and a write in a function of the body that rests on what the function captured, or on a function's answer, is taken to rest on its callers, whom no call judges: they read only the words" else "the body of a worded declaration reaches JavaScript, so its walk is not compared with its words, and a write it accepts on its callers' ground is judged at no call: its callers read only the words";
             l.hoists = &.{};
         }
     }

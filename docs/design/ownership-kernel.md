@@ -3210,7 +3210,9 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   not compared with it, so no check says that it names the location written. A line of a lambda or a
   local function of the body on ground `callback-param` is refused too where it rests on what the lambda
   captured or on a function's answer (`Frame.restsOnCapture`: `f i = List.push (g ⊤) i`, with `g` the
-  declaration's function parameter; the fourth reviewer of #3142). A lambda's own parameters are not
+  declaration's function parameter; the fourth reviewer of #3142; it is read only in a worded
+  declaration, and it refuses a safe write of what a function the body made answers too, #3146). A
+  lambda's own parameters are not
   the callers' ground: the walk judges each call of the lambda, and each callee
   it is handed to, by what that callee hands it (`call go xs`, `call List.map xss[*]`, which are refused
   where they rest on a parameter), and a lambda that writes its parameter and goes where no walk follows

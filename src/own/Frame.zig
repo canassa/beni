@@ -7539,6 +7539,10 @@ fn runGround(f: *Frame, a: Atom, ent: REntry) Error!Ground {
 
 /// The reads after each write, and the report lines.
 fn finishDemands(f: *Frame) Error!void {
+    // The entries whose runs reach no capture and no answer
+    // (`restsOnCapture`), a column of the frame's entries.
+    var clean: std.DynamicBitSetUnmanaged = .{};
+    defer clean.deinit(f.gpa);
     for (f.demands.items) |*d| {
         const ws = f.atoms.items[d.w..][0..d.wn];
         // A walk that gave up, or a declaration past its steps, accepts
@@ -7710,7 +7714,9 @@ fn finishDemands(f: *Frame) Error!void {
         // answer, not only on its own parameters, rests on the enclosing
         // frame's ground (kernel §7, *A worded body is not trusted for a
         // write*: `Check.untrustedWrites`).
-        const captured = ground == .callback_param and d.refused == null and try f.restsOnCapture(ws);
+        // Only a worded declaration's lines are read so (its body may reach
+        // JavaScript), so no other walk pays for the visit.
+        const captured = ground == .callback_param and d.refused == null and f.m.bir.ownSlotsV2(f.d).len != 0 and try f.restsOnCapture(ws, &clean);
         // A construction that this send gives up, on the function's own
         // ground (kernel §6.13, *A message a command builds*, fact 2).
         if (d.op == .supply and d.send) try f.noteCmdSite(d.base_inst, d.refused == null and g != .param);
@@ -7722,20 +7728,31 @@ fn finishDemands(f: *Frame) Error!void {
 /// a lambda captured or that is a function's answer (`ownGround`'s `.capture`,
 /// `asksOwnAnswer`'s `.answer`): a `callback-param` ground that is not only
 /// the lambda's own parameters. Read where the walk is done, for a line that
-/// is accepted; it counts no work, and no verdict of the walk reads it.
-fn restsOnCapture(f: *Frame, ws: []const Atom) Error!bool {
+/// is accepted, and only in a worded declaration; it counts no work, and no
+/// verdict of the walk reads it. `clean` holds the entries whose runs were
+/// found to reach no such root, for the frame's other lines: each entry's
+/// run is read once while none does, so the reads of a chain of `n` writes
+/// are linear in its entries, as `runGround`'s are.
+fn restsOnCapture(f: *Frame, ws: []const Atom, clean: *std.DynamicBitSetUnmanaged) Error!bool {
+    if (clean.bit_length < f.rents.items.len) try clean.resize(f.gpa, f.rents.items.len, false);
     f.newVisit();
     f.mark_stack.clearRetainingCapacity();
     try f.mark_stack.appendSlice(f.gpa, ws);
+    var seen: std.ArrayList(u32) = .empty;
+    defer seen.deinit(f.gpa);
     while (f.mark_stack.pop()) |x| {
         switch (f.roots.items[x.root].kind) {
             .capture, .answer => return true,
             .param, .fresh, .decoded, .local, .outside => {},
         }
         const below = f.runOf(x) orelse continue;
+        const i = f.roots.items[x.root].ent + x.e;
+        if (i < clean.bit_length and clean.isSet(i)) continue;
         if (try f.visited(x)) continue;
+        try seen.append(f.gpa, i);
         try f.mark_stack.appendSlice(f.gpa, f.atoms.items[below.start..][0..below.len]);
     }
+    for (seen.items) |i| clean.set(i);
     return false;
 }
 
