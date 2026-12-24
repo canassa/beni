@@ -96,3 +96,30 @@ plain n = shared
 --| A top-level function handed to a helper that reaches JavaScript.
 pub viaTopApp : borrowed List Int → fresh List Int
 viaTopApp ys = app sharedOf ys
+
+
+-- Runs a function, after JavaScript read a list.
+run : (⊤ → ⊤), List Int → ⊤
+run g z =
+    _ = peek z
+    g ⊤
+
+
+--| The parameter kept in a cell by a lambda that a helper reaching JavaScript runs.
+pub putRun : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
+putRun r xs ys = run (λ⊤ → Ref.set r xs) ys
+
+
+-- Keeps a list in a cell.
+setR : Ref (List Int), List Int, ⊤ → ⊤
+setR r xs u = Ref.set r xs
+
+
+--| The parameter kept in a cell by a partial application that such a helper runs.
+pub putPartial : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
+putPartial r xs ys = run (setR r xs _) ys
+
+
+--| The answer of a function held in a record, through a lambda that `Js.pure` runs.
+pub viaHeld : { g : ⊤ → List Int }, borrowed List Int → fresh List Int
+viaHeld r ys = Js.pure λ⊤ → r.g ⊤
