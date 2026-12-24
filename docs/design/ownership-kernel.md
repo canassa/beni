@@ -2492,8 +2492,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     fact that reached the body through no call of a callee that JavaScript can run past its words is
     the body's own, and it is compared with the words. A fact that came through such a call is taken
     on that callee's words, as before. The walk keeps the provenance of its facts (`Frame.own_track`)
-    in each module whose bodies are read for JavaScript and that has a worded declaration, for every
-    declaration of it with a parameter and for each lambda and local function of one:
+    in each module whose bodies are read for JavaScript and that has a worded declaration, for each
+    declaration with a parameter that is worded or that a worded body of the module names, at any
+    depth (`Check.ownDecls`, one pass over their instructions), and for each lambda and local
+    function of one; no other walk pays for it:
 
     - a **call of such a callee** (`Frame.jsSite`, `Mod.jsCallee`) is a call of a declaration of
       `Js`, a `foreign` with no words, a markup primitive, unknown code (a name with no definition,

@@ -771,6 +771,10 @@ pub const Mod = struct {
     /// is not `Js`, it has a worded declaration with a body, and its bodies
     /// are read for JavaScript (`Options.rows`).
     own_module: bool = false,
+    /// Per declaration, where `own_module`: a worded declaration with a
+    /// body, or one of the module that such a body names, at any depth
+    /// (`ownDecls`). Only their walks keep their own facts.
+    own_decls: []bool = &.{},
     /// Per instruction, where the module's bodies are read for JavaScript
     /// (`Options.rows`): a call or method call at it that a finished frame
     /// applied (`Frame.judgeJsSites`), and whether one of those walks found
@@ -4025,6 +4029,7 @@ pub const Mod = struct {
             return m.aliasWord(di, wc, t);
         }
         if (!walked) return null;
+        if (di >= m.own_walks.len) return null;
         const oc = m.own_walks[di] orelse return null;
         return m.falseWord(di, wc, oc, true);
     }
@@ -4621,9 +4626,9 @@ pub const Mod = struct {
         const params = m.bir.extraSlice(.{ .start = d.params_start, .end = d.params_end }, Inst.Index);
         // A worded body's own facts, where its words are checked (kernel §6
         // rule 10, *What a worded body that reaches JavaScript does itself*).
-        // A walked body's too, in such a module: a worded body that calls
-        // it reads its own part (`Frame.jsSite`).
-        f.own_track = m.own_module and params.len != 0;
+        // A walked body's too, where a worded body of the module names it:
+        // that body reads its own part (`Frame.jsSite`, `ownDecls`).
+        f.own_track = m.own_module and params.len != 0 and di < m.own_decls.len and m.own_decls[di];
         const sig = try m.sigOf(di);
         f.own_params = @intCast(params.len);
         for (params, 0..) |p, k| {
@@ -4637,8 +4642,11 @@ pub const Mod = struct {
         // Past the budget no walk goes on (kernel §8): `finish` is not run,
         // and the declaration gives up below.
         const c = if (m.steps_over) undefined else try f.finish(result_place);
-        // A walked body whose own part is all of its walk has none to read (`declOwn`).
-        if (f.own_track and !m.steps_over and di < m.own_walks.len) m.own_walks[di] = if (f.own_contract) |oc| (if (m.bir.ownSlotsV2(d).len != 0 or oc != c) oc else null) else null;
+        // A walked body whose own part is all of its walk has none to read
+        // (`declOwn`). A walk of one arm or one answer (`armWalks`) is no
+        // walk of the whole body, and keeps none.
+        const whole = m.only_arm[0] == none and m.only_ans == Contract.arm_any;
+        if (f.own_track and whole and !m.steps_over and di < m.own_walks.len) m.own_walks[di] = if (f.own_contract) |oc| (if (m.bir.ownSlotsV2(d).len != 0 or oc != c) oc else null) else null;
         f.heldEnd();
         m.endDecl(di);
         if (m.steps_over) {
@@ -5773,6 +5781,36 @@ fn checkCovered(m: *Mod) void {
 }
 
 /// Check module `in`. The result lives in `arena`, the published contracts in `gpa`.
+/// The declarations whose walks keep their own facts (`Mod.own_decls`):
+/// each worded declaration with a body, and each declaration of the module
+/// that one of those names (a `top` instruction or reference), at any depth.
+/// One pass over the instructions of the declarations it marks.
+fn ownDecls(arena: Allocator, bir: *const Bir) Allocator.Error![]bool {
+    const n = bir.decls.len;
+    const marks = try arena.alloc(bool, n);
+    @memset(marks, false);
+    var stack: std.ArrayList(u32) = .empty;
+    for (bir.decls, 0..) |d, di| if (d.kind == .value and d.body != .none and bir.ownSlotsV2(d).len != 0) {
+        marks[di] = true;
+        try stack.append(arena, @intCast(di));
+    };
+    const tags = bir.insts.items(.tag);
+    const datas = bir.insts.items(.data);
+    while (stack.pop()) |di| {
+        const d = bir.decls[di];
+        if (d.body == .none) continue;
+        for (bir.refs[d.refs_start..d.refs_end]) |ref| if (ref.kind == .top_value and ref.a < n and !marks[ref.a]) {
+            marks[ref.a] = true;
+            try stack.append(arena, ref.a);
+        };
+        for (tags[d.inst_start.int()..d.inst_end.int()], datas[d.inst_start.int()..d.inst_end.int()]) |tag, data| if (tag == .top and data.lhs < n and !marks[data.lhs]) {
+            marks[data.lhs] = true;
+            try stack.append(arena, data.lhs);
+        };
+    }
+    return marks;
+}
+
 pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, shared: *const Shared, names: Names, options: Options) Allocator.Error!Result {
     const bir = in.bir;
     var m: Mod = .{
@@ -5939,6 +5977,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     m.own_module = options.rows and !m.isJsModule(in.module) and for (bir.decls) |d| {
         if (d.kind == .value and d.body != .none and bir.ownSlotsV2(d).len != 0) break true;
     } else false;
+    if (m.own_module) m.own_decls = try ownDecls(arena, bir);
     m.group_pos = try gpa.alloc(u32, nd);
     defer gpa.free(m.group_pos);
     @memset(m.group_pos, none);
