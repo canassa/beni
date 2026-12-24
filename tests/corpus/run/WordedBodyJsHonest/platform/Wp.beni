@@ -69,3 +69,15 @@ runShared g z =
 --| The length of a parameter, from a lambda that a helper hands a shared list.
 pub lengthWith : borrowed List Int, borrowed List Int → Int
 lengthWith xs ys = runShared (λl → List.length xs + List.length l) ys
+
+
+-- Runs a function on what another function answers, after JavaScript read a list.
+runOnAnswer : (List Int → Int), (⊤ → List Int), List Int → Int
+runOnAnswer g h z =
+    _ = peek z
+    g (h ⊤)
+
+
+--| The length of the shared list, from a lambda that a helper hands what another lambda answers.
+pub lengthOfShared : borrowed List Int → Int
+lengthOfShared ys = runOnAnswer (λl → List.length l) (λ⊤ → shared) ys

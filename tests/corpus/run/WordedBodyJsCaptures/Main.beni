@@ -94,6 +94,14 @@ cellOn ⊤ =
     ints (Ref.get r) ++ ";" ++ ints (Ref.get r2)
 
 
+sharedArg : ⊤ → String
+sharedArg ⊤ =
+    r = Ref.make []
+    Wp.putSharedArg r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
 main : Program
 main =
     Node.printLines
@@ -117,4 +125,6 @@ main =
         , sharedOn ⊤
         , cellOn ⊤
         , sharedOnOn ⊤
+        , kept λr xs → Wp.putPair r xs [ 5 ]
+        , sharedArg ⊤
         ]

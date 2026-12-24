@@ -49,7 +49,7 @@ withShared : ⊤ → String
 withShared ⊤ =
     xs = List.range 1 3
     n = Wp.lengthWith xs [ 5 ]
-    ints (List.push xs 9) ++ ";" ++ String.fromInt n
+    ints (List.push xs 9) ++ ";" ++ String.fromInt (n + Wp.lengthOfShared [ 5 ])
 
 
 main : Program

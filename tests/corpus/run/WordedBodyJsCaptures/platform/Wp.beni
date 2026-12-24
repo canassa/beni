@@ -201,3 +201,20 @@ runWith g x z =
 --| The shared list kept in a cell by a lambda that hands it on to a helper.
 pub putSharedOn : borrowed Ref (List Int), borrowed List Int → ⊤
 putSharedOn r ys = runShared (λy → runWith (λz → Ref.set r z) y ys) ys
+
+
+-- Runs a function on the pair another function answers, after JavaScript read a list.
+runPair : (List Int × List Int → ⊤), (⊤ → List Int × List Int), List Int → ⊤
+runPair g h z =
+    _ = peek z
+    g (h ⊤)
+
+
+--| The parameter kept in a cell by a lambda that a helper hands a pair another lambda answers.
+pub putPair : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
+putPair r xs ys = runPair (λ( a, b ) → Ref.set r b) (λ⊤ → ( [ 1 ], xs )) ys
+
+
+--| The shared list kept in a cell through two helpers that it is handed to.
+pub putSharedArg : borrowed Ref (List Int), borrowed List Int → ⊤
+putSharedArg r ys = runWith (λz → runWith (λw → Ref.set r w) z ys) shared ys

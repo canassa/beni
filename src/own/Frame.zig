@@ -26006,12 +26006,22 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
         const deep = if (!spill) if (f.m.codeOwn(lc.inst)) |own| own != lc.contract else false else false;
         if (!spill) for (0..lc.own_params) |slot| {
             var hv: Val = v_none;
-            if (slot < g.supply.len) for (g.supply[slot]) |src| switch (src.kind) {
+            // What it is handed there, entry by entry (`Fn.off`): a
+            // parameter of more than one entry is handed one value only
+            // where every entry is new.
+            const entries: []const u32 = if (slot < g.arity) g.off[slot .. slot + 2] else &.{ 0, 0 };
+            const multi = entries[1] - entries[0] > 1;
+            for (entries[0]..entries[1]) |ei| for (g.supply[ei]) |src| if (multi and src.kind != .fresh and src.kind != .decoded) {
+                spill = true;
+            } else switch (src.kind) {
                 .param => if (hv == v_none) {
                     const a = try f.ownArgOf(cd, vals, src.a);
                     hv = if (a == none) v_none else a;
-                    // A value outside every frame, handed on.
-                    if (hv == v_outside) f.own_outside = true;
+                    // A value outside every frame, handed on: as `.outside`.
+                    if (f.holdsOutside(hv)) {
+                        if (deep) spill = true;
+                        f.own_outside = true;
+                    }
                 } else {
                     spill = true;
                 },
@@ -26037,6 +26047,10 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
                     if (got.items.len == 1 and got.items[0].val != none and got.items[0].e == none and hv == v_none and !deep) {
                         hv = got.items[0].val;
                         if (hv == v_outside) f.own_outside = true;
+                    } else if (got.items.len == 1 and got.items[0].val == none and got.items[0].key == provKey(Src.outside) and hv == v_none and !deep) {
+                        // An answer outside every frame, as `.outside`.
+                        f.own_outside = true;
+                        hv = v_outside;
                     } else {
                         spill = true;
                     }
@@ -26103,6 +26117,25 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
     }
 }
 
+/// Whether value `v` is, or may hold, a value outside every frame: `outside`,
+/// or a reference to a root that is no parameter, capture or new value of
+/// the frame's own and that the frame does not follow (kernel §13,
+/// `rootLeaves`), such as a top-level value read.
+fn holdsOutside(f: *const Frame, v: Val) bool {
+    if (v == v_outside) return true;
+    if (v == v_none or v >= f.nodes.items.len) return false;
+    const n = f.nodes.items[v];
+    return switch (n.tag) {
+        .outside => true,
+        .ref => switch (f.roots.items[n.a].kind) {
+            .outside => true,
+            .local, .answer => !f.roots.items[n.a].tracked,
+            .param, .capture, .fresh, .decoded => false,
+        },
+        else => false,
+    };
+}
+
 /// The functions value `v` may be: each arm of a join, or `v`.
 /// Each value is read once: joins share their arms.
 fn joinArms(f: *Frame, v: Val, out: *std.ArrayList(Val)) Error!void {
@@ -26166,8 +26199,9 @@ fn fnAnswerEchoesOf(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, 
                 const c = try f.capVal(lc, @intCast(s.a - lc.own_params));
                 try out.append(f.gpa, .{ .val = c, .e = f.entryOf(c, lo.layouts[s.a], s.e), .vlayout = lo.layouts[s.a], .at = at, .layout = layout });
             } else if (o.fns[j]) |g| {
-                if (s.a >= g.supply.len) continue;
-                for (g.supply[s.a]) |h| switch (h.kind) {
+                // What it hands that parameter, at each of its entries (`Fn.off`).
+                if (s.a >= g.arity) continue;
+                for (g.off[s.a]..g.off[s.a + 1]) |hi| for (g.supply[hi]) |h| switch (h.kind) {
                     .param => {
                         const a = try f.ownArgOf(cd, vals, h.a);
                         if (a != none and a != v_none) try out.append(f.gpa, .{ .val = a, .at = at, .layout = layout });
