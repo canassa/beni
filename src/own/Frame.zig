@@ -1148,6 +1148,10 @@ echo_depth: u8 = 0,
 /// the function and the start of what it was handed in `echo_handed`.
 echo_seen: Loc.FastMap(u64, [2]u32) = .empty,
 echo_handed: std.ArrayList(Val) = .empty,
+/// `holdsOutside` of a value, and how many echoes there were when it was
+/// read: a value that holds `outside` always will, and one that does not
+/// can only come to through a new echo.
+outside_memo: Loc.FastMap(Val, [2]u32) = .empty,
 /// Whether the body itself, outside every call of such a callee, read a
 /// value outside every frame: a top-level value that holds a cell, or the
 /// answer, renewal or hand of a callee whose contract names one.
@@ -26004,12 +26008,16 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
         // Whether the function reaches JavaScript itself: then what it hands
         // on of a value outside every frame is not followed.
         const deep = if (!spill) if (f.m.codeOwn(lc.inst)) |own| own != lc.contract else false else false;
+        var parts: std.ArrayList(Val) = .empty;
+        defer parts.deinit(f.gpa);
         if (!spill) for (0..lc.own_params) |slot| {
             var hv: Val = v_none;
             // What it is handed there, entry by entry (`Fn.off`): a
-            // parameter of more than one entry is handed one value only
-            // where each entry is new or a part of one value the own part
-            // has.
+            // parameter of more than one entry is handed the values its
+            // entries are parts of, as one of them (a join): more than
+            // each entry holds. Anything but a value the own part has
+            // spills there.
+            parts.clearRetainingCapacity();
             const entries: []const u32 = if (slot < g.arity) g.off[slot .. slot + 2] else &.{ 0, 0 };
             const multi = entries[1] - entries[0] > 1;
             for (entries[0]..entries[1]) |ei| for (g.supply[ei]) |src| if (multi and src.kind != .fresh and src.kind != .decoded and src.kind != .param) {
@@ -26018,15 +26026,13 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
                 .param => {
                     const a0 = try f.ownArgOf(cd, vals, src.a);
                     const a = if (a0 == none) v_none else a0;
-                    if (hv == v_none) {
-                        hv = a;
+                    if (a != v_none and a != hv) {
                         // A value outside every frame, handed on: as `.outside`.
-                        if (try f.holdsOutside(hv)) {
+                        if (try f.holdsOutside(a)) {
                             if (deep) spill = true;
                             f.own_outside = true;
                         }
-                    } else if (a != hv) {
-                        spill = true;
+                        if (hv == v_none) hv = a else try parts.append(f.gpa, a);
                     }
                 },
                 .fresh, .decoded => {},
@@ -26061,6 +26067,10 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
                 },
                 .held, .twice => spill = true,
             };
+            if (parts.items.len != 0) {
+                try parts.append(f.gpa, hv);
+                hv = try f.joinVal(f.nodes.items[hv].place, parts.items, &.{});
+            }
             try handed.append(f.gpa, hv);
         };
         if (spill) {
@@ -26126,6 +26136,14 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
 fn holdsOutside(f: *Frame, v: Val) Error!bool {
     if (v == v_outside) return true;
     if (v == v_none or v >= f.nodes.items.len) return false;
+    const echoes: u32 = @intCast(f.echoes.items.len);
+    if (f.outside_memo.get(v)) |m| if (m[0] == 1 or m[1] == echoes) return m[0] == 1;
+    const got = try f.scanOutside(v);
+    try f.outside_memo.put(f.gpa, v, .{ @intFromBool(got), echoes });
+    return got;
+}
+
+fn scanOutside(f: *Frame, v: Val) Error!bool {
     var st: OwnScan = .{};
     defer st.deinit(f.gpa);
     var keys: KeySet = .empty;

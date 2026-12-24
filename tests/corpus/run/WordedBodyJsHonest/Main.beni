@@ -52,7 +52,12 @@ withShared ⊤ =
     ints (List.push xs 9)
         ++ ";"
         ++ String.fromInt
-            (n + Wp.lengthOfShared [ 5 ] + Wp.lengthOfNested [ [ 1 ] ] [ 5 ] + Wp.peekNew [ 5 ])
+            (n
+                + Wp.lengthOfShared [ 5 ]
+                + Wp.lengthOfNested [ [ 1 ] ] [ 5 ]
+                + Wp.peekNew [ 5 ]
+                + Wp.lengths [ 1 ] [ 2 ]
+            )
 
 
 main : Program
