@@ -4907,7 +4907,9 @@ test "a release build maps the one hoisted file back to each module's beni sourc
     // its one map has a source per module the file holds. Each spot below
     // is one rule of *What the marks survive*: `spread`'s `doubled` is a
     // renamed local, `total`'s `rest` an initialiser the optimiser writes
-    // at its one use, every top-level function's first byte carries its beni
+    // at its one use (since the trie went, 2026-12-23, `List.view` is a
+    // body copied there too, so its test maps to the line of `List.beni` it
+    // came from), every top-level function's first byte carries its beni
     // name and maps to its parameter, which is that byte (*Parameters*,
     // amended 2026-11-05), and `Debug.todo` is a body copied from `core/Debug` to its call,
     // so its `throw` maps to the line of `Debug.beni` it came from
@@ -4994,18 +4996,18 @@ test "a release build maps the one hoisted file back to each module's beni sourc
         "check-release-map.mjs",
         "out/_main.mjs",
         "run",
-        "q=|a=>{",
+        "g=|a=>{",
         "let b=a*7919",
         "let |b=a*7919",
         "b=|a*7919",
         "b+b*3",
-        "r=|a=>{if",
-        "return b(q(",
+        "h=|a=>{if",
+        "return b(g(",
         "throw new Error",
-        "s=|a=>a.length",
-        "s(o(a))",
-        "s(|o(a))",
-        "t=|a=>{let d=0",
+        "i=|a=>a.length",
+        "i(1>=a.length",
+        "i(|1>=a.length",
+        "j=|a=>{let d=0",
         "for(let c=a",
         "for(let |c=a",
         "let |d=0",
@@ -5014,7 +5016,7 @@ test "a release build maps the one hoisted file back to each module's beni sourc
         // is the one unmapped text.
         "globalThis.process",
         "process.stdout",
-        "a(u)",
+        "a(k)",
     });
 
     // ┌─────────────────────────────────────────┐
@@ -5029,24 +5031,24 @@ test "a release build maps the one hoisted file back to each module's beni sourc
         \\source beni:///platforms/node/Node.beni: embedded
         \\source ../src/Main.beni: its text
         \\source beni:///core/Debug.beni: embedded
-        \\q=|a=>{ -> Main.beni:21:8 spread
+        \\g=|a=>{ -> Main.beni:21:8 spread
         \\let b=a*7919 -> Main.beni:22:5
         \\let |b=a*7919 -> Main.beni:22:5 doubled
         \\b=|a*7919 -> Main.beni:23:9
         \\b+b*3 -> Main.beni:24:5
-        \\r=|a=>{if -> Main.beni:11:10 describe
-        \\return b(q( -> Main.beni:14:13
+        \\h=|a=>{if -> Main.beni:11:10 describe
+        \\return b(g( -> Main.beni:14:13
         \\throw new Error -> Debug.beni:43:5
-        \\s=|a=>a.length -> Main.beni:28:7 total
-        \\s(o(a)) -> Main.beni:34:17
-        \\s(|o(a)) -> Main.beni:33:14
-        \\t=|a=>{let d=0 -> Main.beni:47:8 report
+        \\i=|a=>a.length -> Main.beni:28:7 total
+        \\i(1>=a.length -> Main.beni:34:17
+        \\i(|1>=a.length -> List.beni:392:13
+        \\j=|a=>{let d=0 -> Main.beni:47:8 report
         \\for(let c=a -> Main.beni:49:9
         \\for(let |c=a -> Main.beni:49:9 i
         \\let |d=0 -> Main.beni:49:9 acc
         \\globalThis.process -> Rt.beni:22:30
         \\process.stdout -> Rt.beni:22:30 (11 before)
-        \\a(u) -> unmapped
+        \\a(k) -> unmapped
         \\frame describe Debug.beni:43:15
         \\frame <anonymous> Main.beni:55:114
         \\exit 1
@@ -7755,8 +7757,10 @@ test "the release specialiser writes every independent function called once in o
     // length setter, written into the loop that calls it once the liveness
     // read-off has left that loop's body small; and since 2026-10-23 (#877)
     // the two single-call functions the `node` platform's beni `printLines`
-    // reaches, `String.join` and the list reader it calls.
-    try testing.expectEqual(@as(u64, n + 4), c.spec_inlined);
+    // reaches, `String.join` and the list reader it calls; and since the
+    // trie went (2026-12-23, #2569), `List.base`, which only `List.map`
+    // calls here, written into it: `c(a)?a:a.b`.
+    try testing.expectEqual(@as(u64, n + 5), c.spec_inlined);
     try testing.expectEqual(@as(u64, 0), c.spec_inline_capped);
     try testing.expectEqual(@as(u64, 0), c.spec_inline_waits);
     // Since #781 the 260 are written before the first solve. The length
@@ -7854,8 +7858,9 @@ test "the release specialiser leaves a function whose call a write just copied f
     // that calls it (647 → 631 bytes). Since 2026-10-23 (#877) the `node`
     // platform's `printLines` is beni over `Js`, and the two single-call
     // functions it reaches — `String.join` and the list reader it calls —
-    // are written into it: 5 → 7.
-    try testing.expectEqual(@as(u64, 7), c.spec_inlined);
+    // are written into it: 5 → 7. Since the trie went (2026-12-23, #2569),
+    // `List.base` is one more, written into `List.map`: 7 → 8.
+    try testing.expectEqual(@as(u64, 8), c.spec_inlined);
 }
 
 test "the release specialiser does not ask a declined call again while neither module changed" {

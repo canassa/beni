@@ -191,10 +191,16 @@ test "a second build that enforces installs every module and writes the same Jav
     try expectSame(&w, arena, oracle, "out-oracle", cold, "out-cold");
     try expectSame(&w, arena, oracle, "out-oracle", warm, "out-warm");
     // The write is in place in all three: the lowering channel of an
-    // installed module is the walked one's. A plain build copies.
+    // installed module is the walked one's, so the push is the plain call
+    // and no copy is made at it. A write no line judged would copy its
+    // base there (`backend.md` §4). Every build edits lists in place, so a
+    // build with no flag writes the same module.
+    const warm_main = try w.read("out-warm/Main.mjs");
+    try testing.expect(std.mem.indexOf(u8, warm_main, "List$push(") != null);
+    try testing.expect(std.mem.indexOf(u8, warm_main, "List$copy") == null);
     const plain = try run(&w, arena, &.{"build"}, &.{ "--no-cache", "--out=out-plain" });
     try testing.expectEqual(@as(u8, 0), plain.result.exit_code);
-    try testing.expect(!std.mem.eql(u8, try w.read("out-plain/Main.mjs"), try w.read("out-warm/Main.mjs")));
+    try testing.expectEqualStrings(warm_main, try w.read("out-plain/Main.mjs"));
 
     // Cold: nothing to install but core, and every module of the program is
     // checked. Core comes from the checked core: no walk of core reads

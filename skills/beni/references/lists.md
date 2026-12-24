@@ -42,12 +42,10 @@ A list grows at its **end**. *n* is the list's length.
 | `List.length xs`, `List.isEmpty xs` | O(1) |
 | `List.get xs i`, `List.head xs`, `List.last xs` | O(1) |
 | a pattern's `rest`, `List.tail xs`, `List.drop xs k` | O(1), a read-only view |
-| `List.push xs x`, `[ …xs, x ]` | amortised O(1), in place |
-| `List.pop xs` | O(1), in place |
+| `List.push xs x`, `[ …xs, x ]`, `List.pop xs` | amortised O(1), in place |
 | `[ x, …xs ]`, `List.cons x xs` | O(n), a copy |
 | `List.set xs i x`, `List.update xs i f` | O(1), in place |
 | `List.insertAt xs i x`, `List.removeAt xs i` | O(n − i), in place |
-| `List.copy xs` | O(n), a fresh list |
 | `List.map`, `List.filter`, `List.reverse`, the sorts | O(n) or O(n log n), a fresh list |
 
 A loop that puts elements in front of its accumulator gets the warning `prepend_in_loop`: push at
@@ -109,18 +107,17 @@ function throws on an `Int` that is not a whole number:
 
 ## Ownership
 
-A write — `List.push`, `List.set`, `[ …xs, x ]` — edits the list in place and gives it back.
-A write to a `Dict` or a `Set` edits it in place too (`references/dicts.md`). The ownership
-checker proves that nothing reads the old list or dictionary after a write, so the edit is
-safe. A write to a view (a pattern's `rest`, `List.tail`, `List.drop`) first copies the view,
-O(n). The checker runs on every platform except `browser` and `browser-tea`:
+A write — `List.push`, `List.set`, `[ …xs, x ]` — edits the list in place and gives it back, as
+a write to a `Dict` or a `Set` does (`references/dicts.md`). The ownership checker proves that
+nothing reads the old list after a write. A write to a view (a pattern's `rest`, `List.tail`,
+`List.drop`) first copies the view, O(n). The checker runs on every platform except `browser`
+and `browser-tea`:
 
 - A write to a list that is read again later is the error `list_still_used`
   (title LIST CHANGED WHILE STILL IN USE). A write to a top-level list is
   `top_level_list_changed`. The fix is `List.copy xs` at the point where the old list must stay:
   the copy is written, the original is kept.
-- On `browser` and `browser-tea`, the checker does not stop the build, no write is refused, and
-  every write copies the list first: O(n) a write.
+- On `browser` and `browser-tea`, no write is refused, and every write copies the list: O(n).
 
 The same program checks on every platform when it copies where it keeps an old version. Keeping
 every version of a list (an undo stack, a history) costs O(n) per version; keep the edits instead,
