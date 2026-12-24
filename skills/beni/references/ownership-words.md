@@ -103,10 +103,9 @@ pub foreign impure each : escaped Value, many iterates (Value → ⊤) → ⊤
 ```
 
 The ownership checker checks a declaration that has words and a beni
-body that calls no JavaScript. It compares the words with what it finds in
-the body. A word that says less than the body does causes
-`false_ownership_word` at the declaration's name, in a check or a build that
-enforces ownership.
+body. It compares the words with what it finds in the body. A word that
+says less than the body does causes `false_ownership_word` at the
+declaration's name, in a check or a build that enforces ownership.
 For example, `shallow` on a parameter whose values the body reads, `borrowed`
 on a parameter that the body writes or keeps, or `fresh` on a result that is
 a parameter. A word that says more than the body does is permitted.
@@ -117,7 +116,7 @@ peek d = List.length (Maybe.withDefault (Dict.get d 1) [])
 ```
 
 When the body of a declaration with words calls JavaScript, the checker
-does not compare the words with the body. The callers of the declaration
+does not compare the words with all of the body. The callers of the declaration
 read only its words. Thus the checker refuses each write in the body that
 is safe only because of what a caller gives: a write of a parameter, of a
 value in a parameter, or a call that gives a parameter to a function of
@@ -130,9 +129,13 @@ compares the words of this declaration with its body, and a word such as
 body made is permitted, but not in a lambda or a local function of the
 body that writes what it captured or what a function answers: the checker
 refuses that write too.
-The checker does not check the other words of such a declaration: what it
-answers, what it keeps, and what it gives its function parameters. Make
-sure that they are true.
+The checker also compares the other words of such a declaration with what
+the body does itself: what it answers, what it keeps, and what it gives its
+function parameters. What a call of JavaScript in the body does is not
+compared: the words of that call say it. A word that says less than the
+body does causes `false_ownership_word`.
+The checker does not compare a position that a word gives (`position`) in
+such a declaration. Make sure that it is true.
 
 ```text
 pub bump : borrowed List Int, borrowed List Int → Int

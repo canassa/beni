@@ -1139,10 +1139,11 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         try dest.append(gpa, .{ .ownership = true, .code = if (rl.record) .record_still_used else .list_still_used, .module = m, .region = @fromBackingInt(0), .token = l.token, .message = message });
     }
     // A worded declaration whose words claim less than its walk found
-    // (kernel §6 rule 10, *A worded body is checked against its walk*): a
+    // (kernel §6 rule 10, *A worded body is checked against its walk*, and
+    // *What a worded body that reaches JavaScript does itself*): a
     // fact of the words, so every package's build stops on it.
     for (r.false_words) |x| {
-        const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration whose body reaches no JavaScript is checked against what the ownership checker finds in its body: a word may say more than the body does, never less. Correct the words.", .{x.text});
+        const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration is checked against what the ownership checker finds in its body, apart from what its calls of JavaScript do, which their words say: a word may say more than the body does, never less. Correct the words.", .{x.text});
         try dest.append(gpa, .{ .ownership = true, .code = .false_ownership_word, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
     }
     // A walk's limit stops the build of every package's module (kernel §7,

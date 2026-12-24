@@ -1,0 +1,16 @@
+--! A platform row with ownership words whose beni body reaches JavaScript
+--! and answers a parameter that the words call `borrowed`, and the answer
+--! new.
+
+import List
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| The parameter as the answer, which the words call new.
+pub same : borrowed List Int, borrowed List Int → fresh List Int
+same xs ys =
+    _ = peek ys
+    xs

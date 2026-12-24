@@ -1,0 +1,7 @@
+# Each row's body reaches JavaScript and, by its own code outside its calls of JavaScript, answers or keeps a parameter that its words call `borrowed`: the platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*).
+16:1 false_ownership_word same
+23:1 false_ownership_word sameSeen
+35:1 false_ownership_word viaId
+49:1 false_ownership_word viaIdPeek
+54:1 false_ownership_word viaPure
+61:1 false_ownership_word put

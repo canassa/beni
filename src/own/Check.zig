@@ -760,6 +760,17 @@ pub const Mod = struct {
     eager_alias: std.ArrayList([2]u32) = .empty,
     /// Per declaration: its body reaches JavaScript (`reachesJs`).
     js: []bool = &.{},
+    /// Per declaration with parameters whose walk keeps its own facts
+    /// (`own_track`): the walk's contract of what its body does itself
+    /// (`Frame.ownContract`; kernel §6 rule 10, *What a worded body that
+    /// reaches JavaScript does itself*), or null.
+    own_walks: []?*const Contract.Contract = &.{},
+    /// Per lambda or local function, by its instruction, as `own_walks`.
+    code_own: []?*const Contract.Contract = &.{},
+    /// Whether a walk of the module keeps its own facts (`own_track`): it
+    /// is not `Js`, it has a worded declaration with a body, and its bodies
+    /// are read for JavaScript (`Options.rows`).
+    own_module: bool = false,
     /// Per instruction, where the module's bodies are read for JavaScript
     /// (`Options.rows`): a call or method call at it that a finished frame
     /// applied (`Frame.judgeJsSites`), and whether one of those walks found
@@ -3854,6 +3865,68 @@ pub const Mod = struct {
         return false;
     }
 
+    /// The own part of the walk of wordless declaration `t` of this module (`own_walks`).
+    pub fn declOwn(m: *const Mod, t: [2]u32) ?*const Contract.Contract {
+        if (t[0] != m.in.module or t[1] >= m.own_walks.len) return null;
+        // A worded declaration is read by its words.
+        if (m.bir.ownSlotsV2(m.bir.decls[t[1]]).len != 0) return null;
+        return m.own_walks[t[1]];
+    }
+
+    /// The own part of the walk of the lambda or local function at `inst` (`code_own`).
+    pub fn codeOwn(m: *const Mod, inst: u32) ?*const Contract.Contract {
+        return if (inst < m.code_own.len) m.code_own[inst] else null;
+    }
+
+    /// Where `t` is a row of `Js` that runs the functions it is handed and
+    /// answers what some of them answer, which its words say
+    /// (`Frame.runnerEcho`): a bit per parameter whose answer it answers.
+    /// `pure`, `suspending` and `finally` answer their first function's,
+    /// `catchIf` its first's or its third's, which is handed only what
+    /// JavaScript threw.
+    pub fn jsRunner(m: *const Mod, t: [2]u32) u8 {
+        if (!m.isJsModule(t[0])) return 0;
+        const name = m.names.declName(t[0], t[1]);
+        for ([_][]const u8{ "pure", "suspending", "finally" }) |x| if (std.mem.eql(u8, name, x)) return 1;
+        if (std.mem.eql(u8, name, "catchIf")) return 0b101;
+        return 0;
+    }
+
+    /// Whether the module walked is core's `Js`: each call of its bodies is
+    /// JavaScript's (`Frame.jsSite`).
+    pub fn jsModuleWalk(m: *const Mod) bool {
+        return m.isJsModule(m.in.module);
+    }
+
+    /// Whether a call of `t` is of code that JavaScript can run past its
+    /// words (`Frame.jsSite`; kernel §6 rule 10, *What a worded body that
+    /// reaches JavaScript does itself*): a declaration of `Js`, a row of
+    /// JavaScript with no words, a markup primitive, a name with no
+    /// definition, a declaration with no contract, one whose contract casts,
+    /// a worded row that hands what it is given to code that no walk sees
+    /// (`handsUnseen`), or a wordless declaration of another module that
+    /// reaches JavaScript (`Published.js`). The rows `reachesJs` counts, but
+    /// for a wordless body of this module that reaches JavaScript itself:
+    /// it is read by its contract and by the part of its walk that is its own
+    /// (`declOwn`, `Frame.jsSite`).
+    pub fn jsCallee(m: *Mod, t: [2]u32) Allocator.Error!bool {
+        const td = m.declOf(t) orelse return true;
+        if (m.isJsModule(t[0])) return true;
+        return switch (calleeKind(m.in.birs.at(t[0]), td)) {
+            .js => true,
+            .worded => try m.handsUnseen(t) or ((try m.declContract(t)) orelse return true).casts,
+            .walked => {
+                const c = (try m.declContract(t)) orelse return true;
+                if (c.casts) return true;
+                // Another module's body that reaches JavaScript: its walk's
+                // own part is not published, so all of it is JavaScript's.
+                if (t[0] == m.in.module) return false;
+                const p = (if (t[0] < m.shared.published.len) m.publishedOf(t[0]) else null) orelse return true;
+                return t[1] >= p.js.len or p.js[t[1]];
+            },
+        };
+    }
+
     /// Whether module `mi` is core's `Js`.
     fn isJsModule(m: *const Mod, mi: u32) bool {
         if (!m.in.isCore(mi) or mi >= m.names.module_names.len) return false;
@@ -3930,7 +4003,30 @@ pub const Mod = struct {
             return try m.falseText(name, "it is an alias of a function with no contract (its walk gave up, or its module passed a limit), so no word of it can be checked; write it with its parameters", .{});
         if (c.arity != wc.arity or !m.sameLayouts(c.layouts, wc.layouts))
             return try m.falseText(name, "it is an alias of a function whose contract is at other types than its words', so no word of it can be checked; write it with its parameters, whose walk is at its own types", .{});
-        return m.falseWord(di, wc, c);
+        return m.falseWord(di, wc, c, false);
+    }
+
+    /// The first fact of what the body of worded declaration `di`, words
+    /// `wc`, does itself that its words do not say, as the text of a
+    /// refusal, or null (kernel §6 rule 10, *What a worded body that reaches
+    /// JavaScript does itself*, amended 2026-12-24). The body reaches
+    /// JavaScript, so its walk is compared with its words at the facts that
+    /// no call of code that JavaScript can run past its words made, of
+    /// values that came through no answer of one (`Frame.ownContract`),
+    /// below as `falseWord` reads them. An alias's words are compared with
+    /// the contract of the function it names where that function is no
+    /// such code (`jsCallee`). A body whose walk gave up, and a declaration
+    /// with no parameter that is no alias, have no such contract: their
+    /// words are trusted, as a row's are.
+    fn ownWord(m: *Mod, di: u32, d: Bir.Decl, wc: *const Contract.Contract, walked: bool) Allocator.Error!?[]const u8 {
+        if (m.aliasOf(d, wc)) |t| {
+            if (t[0] == none or try m.jsCallee(t)) return null;
+            if ((try m.declContract(t)) == null) return null;
+            return m.aliasWord(di, wc, t);
+        }
+        if (!walked) return null;
+        const oc = m.own_walks[di] orelse return null;
+        return m.falseWord(di, wc, oc, true);
     }
 
     /// A worded body is not trusted for a write (kernel §7, amended
@@ -3967,11 +4063,12 @@ pub const Mod = struct {
             if (l.refused or l.inst >= untrusted.len or !untrusted[l.inst]) continue;
             // A send is no write: it asks nothing of the sender (kernel
             // §6.13), and what it hands the runtime escapes where the
-            // function goes. What the words say the body keeps is #3135's.
+            // function goes. What the words say the body keeps is checked
+            // against what it does itself (`ownWord`).
             if (!(l.accepted == .param or (l.accepted == .callback_param and l.captured)) or l.kind == .send) continue;
             l.refused = true;
             l.cause = .words;
-            l.detail = if (l.captured) "the body of a worded declaration reaches JavaScript, so its walk is not compared with its words, and a write in a function of the body that rests on what the function captured, or on a function's answer, is taken to rest on its callers, whom no call judges: they read only the words" else "the body of a worded declaration reaches JavaScript, so its walk is not compared with its words, and a write it accepts on its callers' ground is judged at no call: its callers read only the words";
+            l.detail = if (l.captured) "the body of a worded declaration reaches JavaScript, so its callers read only its words, and a write in a function of the body that rests on what the function captured, or on a function's answer, is taken to rest on its callers, whom no call judges" else "the body of a worded declaration reaches JavaScript, so its callers read only its words, and a write it accepts on its callers' ground is judged at no call";
             l.hoists = &.{};
         }
     }
@@ -3986,7 +4083,10 @@ pub const Mod = struct {
     /// value that is no name, no lambda and no partial: an `if`, a `let`, a
     /// field, a call's answer) has nothing to compare the words with: it is
     /// refused, with the fix. Counts no work.
-    fn falseWord(m: *Mod, di: u32, wc: *const Contract.Contract, c: *const Contract.Contract) Allocator.Error!?[]const u8 {
+    /// `asserted`: the body reaches JavaScript, and a position its words
+    /// state of a parameter's list where its own part answers the list's
+    /// elements at every position is asserted, not judged (`srcCovered`).
+    fn falseWord(m: *Mod, di: u32, wc: *const Contract.Contract, c: *const Contract.Contract, asserted: bool) Allocator.Error!?[]const u8 {
         const d = m.bir.decls[di];
         // `entry` is a protocol of the runtime (rule 13), and `Record.copy`'s
         // `copyof` is applied by its caller's own rule (`Frame.recordCopy`).
@@ -4035,7 +4135,7 @@ pub const Mod = struct {
             if (hasKind(srcs, .twice) and !hasKind(wsrcs, .twice) and made_here)
                 return try m.falseText(name, "the body answers one new cell at two places of the result{s}, and the words `{s}` say that each is at one", .{ try m.atText(re.loc), rwords });
             for (srcs) |s| {
-                if (srcCovered(s, wsrcs)) {
+                if (srcCovered(s, wsrcs, asserted)) {
                     // A new cell at two locations of the result: the words name one site for both.
                     if (s.kind == .fresh) if (try m.freshApart(c, wc, s, ri)) |other|
                         return try m.falseText(name, "the body answers one new value in the result{s} and in the result{s}, and the words `{s}` say that they are two (`exclusive`)", .{ try m.atText(re.loc), try m.atText(res_es[other].loc), rwords });
@@ -4052,7 +4152,7 @@ pub const Mod = struct {
             const wr = wc.renewAt(i);
             if (cr == null and wr == null) continue;
             const self = [1]Src{.{ .kind = .param, .a = @intCast(j), .e = @intCast(i - c.off[j]) }};
-            for (cr orelse &self) |s| if (!srcCovered(s, wr orelse &self))
+            for (cr orelse &self) |s| if (!srcCovered(s, wr orelse &self, asserted))
                 return try m.falseText(name, "the body leaves {s} in the contents of parameter {d}{s}, and its words `{s}` do not say so", .{ try m.srcText(s), j + 1, try m.atText(m.loc.layoutEntries(c.layouts[j])[i - c.off[j]].loc), try m.wordsText(pw[j], walk_words, j) });
         };
         if (c.renew_shared and !wc.renew_shared)
@@ -4081,7 +4181,7 @@ pub const Mod = struct {
                     return try m.falseText(name, "the body reads again what it hands function parameter {d} at its parameter {d}{s}, and its words `{s}` say that it does not", .{ j + 1, k + 1, try m.atText(fe.loc), words });
                 for (g.supply[slot]) |s| {
                     const covered = switch (s.kind) {
-                        .param, .answer, .twice, .held, .decoded => srcCovered(s, wg.supply[slot]),
+                        .param, .answer, .twice, .held, .decoded => srcCovered(s, wg.supply[slot], asserted),
                         // A cell the body made: a caller names it only where the body answers it too.
                         // In a module of core, at a type variable, where the body does not
                         // cast, it is none (`phantomAt`).
@@ -4104,7 +4204,12 @@ pub const Mod = struct {
     /// parameter location or a function parameter's answer (each of which a
     /// caller writes only where it may write what it handed, and reads as
     /// held by what it handed).
-    fn srcCovered(s: Src, ws: []const Src) bool {
+    ///
+    /// Where `asserted` (`falseWord`), a parameter location at every
+    /// position is named by the words' at some: in a body that reaches
+    /// JavaScript the position is the words' (`List.set` answers its list
+    /// whole when the index is outside it, which no walk tells apart).
+    fn srcCovered(s: Src, ws: []const Src, asserted: bool) bool {
         // A count of cells the body was handed is not judged: a word that
         // states positions asserts that each is at one place, as `taken`
         // asserts what a loop hands, and no walk of a permutation
@@ -4113,7 +4218,7 @@ pub const Mod = struct {
         // `falseWord`.
         if (s.kind == .twice) return true;
         for (ws) |w| switch (s.kind) {
-            .param => if (w.kind == .param and w.a == s.a and w.e == s.e and (w.p == 0 or w.p == s.p)) return true,
+            .param => if (w.kind == .param and w.a == s.a and w.e == s.e and (w.p == 0 or w.p == s.p or (asserted and s.p == 0))) return true,
             .answer => if (w.kind == .answer and w.a == s.a and w.e == s.e) return true,
             .held => if (w.kind == .held and w.a == s.a and w.e == s.e) return true,
             // A new cell or `outside` (kernel §6 rule 14): words of `outside`
@@ -4514,6 +4619,11 @@ pub const Mod = struct {
         @memset(m.lbinder[d.locals_start..d.locals_end], 0);
         var f = try Frame.init(m, null, di, false, none);
         const params = m.bir.extraSlice(.{ .start = d.params_start, .end = d.params_end }, Inst.Index);
+        // A worded body's own facts, where its words are checked (kernel §6
+        // rule 10, *What a worded body that reaches JavaScript does itself*).
+        // A walked body's too, in such a module: a worded body that calls
+        // it reads its own part (`Frame.jsSite`).
+        f.own_track = m.own_module and params.len != 0;
         const sig = try m.sigOf(di);
         f.own_params = @intCast(params.len);
         for (params, 0..) |p, k| {
@@ -4527,6 +4637,8 @@ pub const Mod = struct {
         // Past the budget no walk goes on (kernel §8): `finish` is not run,
         // and the declaration gives up below.
         const c = if (m.steps_over) undefined else try f.finish(result_place);
+        // A walked body whose own part is all of its walk has none to read (`declOwn`).
+        if (f.own_track and !m.steps_over and di < m.own_walks.len) m.own_walks[di] = if (f.own_contract) |oc| (if (m.bir.ownSlotsV2(d).len != 0 or oc != c) oc else null) else null;
         f.heldEnd();
         m.endDecl(di);
         if (m.steps_over) {
@@ -5008,6 +5120,7 @@ pub const Mod = struct {
             _ = m.walk_arena.reset(.retain_capacity);
             for (m.arm_codes.items) |x| {
                 m.code_contract[x] = null;
+                if (x < m.code_own.len) m.code_own[x] = null;
                 m.code_caps[x] = &.{};
             }
             m.arm_codes.clearRetainingCapacity();
@@ -5154,6 +5267,7 @@ pub const Mod = struct {
             _ = m.walk_arena.reset(.retain_capacity);
             for (m.arm_codes.items) |x| {
                 m.code_contract[x] = null;
+                if (x < m.code_own.len) m.code_own[x] = null;
                 m.code_caps[x] = &.{};
             }
             m.arm_codes.clearRetainingCapacity();
@@ -5773,6 +5887,12 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     m.code_contract = try gpa.alloc(?*const Contract.Contract, bir.insts.len);
     defer gpa.free(m.code_contract);
     @memset(m.code_contract, null);
+    m.code_own = try gpa.alloc(?*const Contract.Contract, bir.insts.len);
+    defer gpa.free(m.code_own);
+    @memset(m.code_own, null);
+    m.own_walks = try gpa.alloc(?*const Contract.Contract, bir.decls.len);
+    defer gpa.free(m.own_walks);
+    @memset(m.own_walks, null);
     m.contracts = try gpa.alloc(?*const Contract.Contract, nd);
     defer gpa.free(m.contracts);
     @memset(m.contracts, null);
@@ -5816,6 +5936,9 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     }
     defer m.js_seen.deinit(gpa);
     defer m.js_dirty.deinit(gpa);
+    m.own_module = options.rows and !m.isJsModule(in.module) and for (bir.decls) |d| {
+        if (d.kind == .value and d.body != .none and bir.ownSlotsV2(d).len != 0) break true;
+    } else false;
     m.group_pos = try gpa.alloc(u32, nd);
     defer gpa.free(m.group_pos);
     @memset(m.group_pos, none);
@@ -5939,14 +6062,21 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         if (options.rows) m.js = try m.reachesJs();
         for (bir.decls, walked, 0..) |d, w, di| {
             if (d.kind != .value or d.body == .none or bir.ownSlotsV2(d).len == 0) continue;
-            if (di >= m.js.len or m.js[di]) continue;
+            if (di >= m.js.len) continue;
             // Words that no importer reads (the module publishes no
             // contract) are not trusted, and need no check.
             const wc = m.contracts[di] orelse continue;
+            // A body that reaches JavaScript: what it does itself is
+            // checked (kernel §6 rule 10, *What a worded body that reaches
+            // JavaScript does itself*, amended 2026-12-24).
+            if (m.js[di]) {
+                if (try m.ownWord(@intCast(di), d, wc, w != null)) |t| try m.false_words.append(m.arena, .{ .text = t, .token = d.name_token });
+                continue;
+            }
             // A walk that gave up or passed a limit found nothing to check
             // the words against, and its words are trusted all the same:
             // they are refused.
-            const text = if (m.aliasOf(d, wc)) |t| try m.aliasWord(@intCast(di), wc, t) else if (w) |c| try m.falseWord(@intCast(di), wc, c) else try m.falseText(m.names.declName(in.module, @intCast(di)), "its body reaches no JavaScript, and its walk gave up or passed a limit, so no word of it can be checked", .{});
+            const text = if (m.aliasOf(d, wc)) |t| try m.aliasWord(@intCast(di), wc, t) else if (w) |c| try m.falseWord(@intCast(di), wc, c, false) else try m.falseText(m.names.declName(in.module, @intCast(di)), "its body reaches no JavaScript, and its walk gave up or passed a limit, so no word of it can be checked", .{});
             if (text) |t| try m.false_words.append(m.arena, .{ .text = t, .token = d.name_token });
         }
         try m.untrustedWrites();

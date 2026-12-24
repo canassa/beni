@@ -1,0 +1,34 @@
+--! Platform rows with ownership words whose beni bodies reach JavaScript
+--! (a foreign with no words, handed a list) and hand a function parameter
+--! a parameter that the words call `borrowed`, where the words say that it
+--! is handed what the row owns.
+
+import List
+import Ref exposing (Ref)
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| The function is handed the cell's contents, say the words.
+pub upd :
+      cellwrite Ref (List Int)
+    , cellupdate stored sync (List Int → List Int)
+    , borrowed List Int
+    → Int
+upd r f ys =
+    Ref.set r (f ys)
+    peek ys
+
+
+--| The function is handed elements of the list, say the words.
+pub foc :
+      written returned List (List Int)
+    , borrowed Int
+    , once taken stored (List Int → List Int)
+    , borrowed List Int
+    → List (List Int)
+foc xss i f ys =
+    _ = peek (f ys)
+    xss

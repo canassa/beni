@@ -351,7 +351,9 @@ const REntry = struct {
 /// call that writes counts it as another operand (kernel §5, §11).
 /// `ev`: the read of a field path that a closure captured, read where the
 /// closure is made (`eagers`, kernel §6 rule 3), or `none`.
-const Read = struct { point: u32, at: u32, val: Val, ctx: u32, mask: u32 = 0, nmask: u32 = 0, all: bool = true, tail: bool = false, ev: u32 = none };
+/// `js`: made inside a call of a callee that JavaScript can run past its
+/// words (`Frame.js_depth`): the callee's read, not the body's own.
+const Read = struct { point: u32, at: u32, val: Val, ctx: u32, mask: u32 = 0, nmask: u32 = 0, all: bool = true, tail: bool = false, js: bool = false, ev: u32 = none };
 const Escape = struct { start: u32, len: u32, point: u32, ctx: u32 };
 /// A context is an arm of a `case` (`parent`, `case`, `arm`), or the
 /// meeting of two (`both`: an atom found through an arm of each of two
@@ -500,6 +502,33 @@ const FnDraft = struct {
     /// source of `supply` names (`Fn.hands`): empty until one is handed.
     hands: []HandsAt = &.{},
 };
+
+/// The body's own part of the facts of a draft (`Frame.own_drafts`,
+/// `Frame.own_track`): noted outside every call of a callee that
+/// JavaScript can run past its words (`Frame.js_depth`). `free` is
+/// `FnDraft.free` but where only such a call cleared it; `given` and `srcs`
+/// are what the body itself hands the function, as atoms and as sources.
+/// Apart from `FnDraft`, whose size the bound of what a walk holds counts
+/// (`held_sizes`), and made only in a walk that keeps them.
+const OwnDraft = struct {
+    called: bool = false,
+    lost: bool = false,
+    rewrites: bool = false,
+    free: []bool = &.{},
+    given: std.ArrayList(Given) = .empty,
+    srcs: std.ArrayList(OwnSrc) = .empty,
+    /// What the own part of a callee's walk hands it, as a value the body
+    /// handed that callee (`endJsSite`).
+    vals: std.ArrayList(OwnVal) = .empty,
+};
+
+/// A value whose sources the body hands a function parameter at slot
+/// `slot` of its draft (`OwnDraft.vals`).
+const OwnVal = struct { slot: u32, val: Val };
+
+/// A source the body itself hands a function parameter at slot `slot` of
+/// its draft (`OwnDraft.srcs`).
+const OwnSrc = struct { slot: u32, src: Src };
 
 /// What the frame hands a function parameter's parameter of a function type
 /// that no supply source names (`Fn.hands`): known codes, each over the
@@ -803,6 +832,9 @@ poly_locals: ?[]const u32 = null,
 poly_over: bool = false,
 codes: std.ArrayList(Code) = .empty,
 drafts: std.ArrayList(FnDraft) = .empty,
+/// The own part of each of `drafts`, by its index, in a walk that keeps
+/// one (`own_track`); empty in any other.
+own_drafts: std.ArrayList(OwnDraft) = .empty,
 /// Each atom a send hands the runtime, with the construction it gives up
 /// (`supplyAtomsSend`): `finish` asks again, with every escape of the
 /// body, whether each is a cell this function made and let go nowhere
@@ -869,6 +901,12 @@ call_peak: u64 = 0,
 held_last: if (safety) [quiet_parts.len]u32 else void = if (safety) @splat(0) else {},
 uses: std.ArrayList(Read) = .empty,
 escapes: std.ArrayList(Escape) = .empty,
+/// The indices of `escapes` and of `demands` noted inside a call of a
+/// callee that JavaScript can run past its words (`js_depth`), ascending:
+/// the callee's, not the body's own. Apart from the two, whose sizes the
+/// bound of what a walk holds counts (`held_sizes`).
+js_escapes: std.ArrayList(u32) = .empty,
+js_demands: std.ArrayList(u32) = .empty,
 /// The atoms of each escape, a run per `Escape`: a copy, so a run of `atoms` under construction can be compacted after it noted one.
 esc_atoms: std.ArrayList(Atom) = .empty,
 /// The index of `esc_atoms` that `freshSrc` reads (`escIndex`, kernel
@@ -1076,6 +1114,52 @@ call_vals: []const Val = &.{},
 /// JavaScript (`Mod.js_seen`).
 js_sites: std.ArrayList(JsSite) = .empty,
 js_site_vals: std.ArrayList(Val) = .empty,
+/// The provenance of the walk's facts (kernel §6 rule 10, *What a worded
+/// body that reaches JavaScript does itself*, amended 2026-12-24): kept in
+/// the walks of a module that has a worded declaration and whose bodies are
+/// read for JavaScript (`own_track`, `Mod.own_module`), of each declaration
+/// with a parameter and each lambda and local function of one. Inside a
+/// call of a callee that JavaScript can run past its words (`js_depth`,
+/// `Mod.jsCallee`), every fact the walk notes is that callee's; its answer,
+/// where the call made it (`js_vals`, `js_roots`), is JavaScript's. What the
+/// body does outside them, with values that came through none, is its own
+/// (`ownContract`). None of it counts work: no limit and no verdict
+/// depends on it.
+own_track: bool = false,
+js_depth: u32 = 0,
+js_vals: Loc.FastMap(Val, void) = .empty,
+js_roots: Loc.FastMap(u32, void) = .empty,
+/// The body's own facts that no single list of the walk keeps: a cast it
+/// read itself (`casts`), an answer of an object made before it that is
+/// no answer of such a callee (`tail_old`).
+own_casts: bool = false,
+own_tail_old: bool = false,
+/// The walk's contract of the body's own facts (`ownContract`), made by
+/// `finish` where `own_track`.
+own_contract: ?*const Contract = null,
+/// The calls of such a callee in the walk (`jsSite`): with none, the
+/// body's own facts are all of them.
+js_hits: u32 = 0,
+/// Whether the body itself, outside every call of such a callee, read a
+/// value outside every frame: a top-level value that holds a cell, or the
+/// answer, renewal or hand of a callee whose contract names one.
+own_outside: bool = false,
+/// The argument whose `mention` `call` makes itself, in a call of such a callee.
+mention_skip: u32 = none,
+/// The call of such a callee whose value `eval` reads last.
+js_call: u32 = none,
+mention_skipped: bool = false,
+/// Where such a call is of code whose own walk has a part of its own
+/// (`JsCall.own`: a walked declaration or a lambda that reaches
+/// JavaScript), what that part does, read back as the body's (`endJsSite`):
+/// the values and keys a value or a root it answered holds as the body's
+/// own (`echoes`, a run per value in `echo_vals` and per root in
+/// `echo_roots`), and the escapes, writes and reads it makes of the values
+/// it was handed (`extras`).
+echoes: std.ArrayList(Echo) = .empty,
+echo_vals: Loc.FastMap(Val, u32) = .empty,
+echo_roots: Loc.FastMap(u32, u32) = .empty,
+extras: std.ArrayList(Extra) = .empty,
 /// The walk's clock (`timeOf`): the time of the last operation, its
 /// instruction, and the count of expressions entered when it was taken.
 clock: u32 = 0,
@@ -1954,6 +2038,7 @@ fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: boo
         f.roots.items[root].esc_at = @intCast(f.escapes.items.len);
         const at: u32 = @intCast(f.esc_atoms.items.len);
         try f.esc_atoms.append(f.gpa, a);
+        try f.noteJsEscape();
         try f.escapes.append(f.gpa, .{ .start = at, .len = 1, .point = point, .ctx = f.cur_ctx });
         f.heldNew(atom_bytes);
     }
@@ -5182,6 +5267,32 @@ fn placeOfVal(f: *Frame, v: Val) ?PlaceId {
 /// The part of `v` that step `s` reaches. A part that the walk cannot name
 /// is `unknown`: it can hold each cell of `v`.
 fn project(f: *Frame, v: Val, s: Step) Error!Val {
+    if (!f.own_track or !f.js_vals.contains(v)) return f.projectOf(v, s);
+    // A part of a value that such a call answered is JavaScript's too
+    // (kernel §6 rule 10, *What a worded body that reaches JavaScript does
+    // itself*), and holds what that value holds as the body's own.
+    const nodes0 = f.nodes.items.len;
+    const roots0 = f.roots.items.len;
+    var got = try f.projectOf(v, s);
+    if (got == v_outside) got = try f.node(.{ .tag = .outside });
+    var roots: std.ArrayList(u32) = .empty;
+    defer roots.deinit(f.gpa);
+    try f.markJsVal(got, nodes0, roots0, &roots);
+    for (roots0..f.roots.items.len) |r| try f.js_roots.put(f.gpa, @intCast(r), {});
+    if (got >= nodes0) if (f.echo_vals.get(v)) |h| {
+        var e = h;
+        while (e != none) : (e = f.echoes.items[e].next) {
+            // A part is at none of the answer's locations (`Echo.at`).
+            var x = f.echoes.items[e];
+            x.at = none;
+            try f.echoOn(&f.echo_vals, got, &.{x});
+            for (roots.items) |r| try f.echoOn(&f.echo_roots, r, &.{x});
+        }
+    };
+    return got;
+}
+
+fn projectOf(f: *Frame, v: Val, s: Step) Error!Val {
     const n = f.nodes.items[v];
     switch (n.tag) {
         .none => return v_none,
@@ -6084,6 +6195,7 @@ fn escapeOnly(f: *Frame, start: u32, point: u32) Error!void {
         }
     }
     const len: u32 = @intCast(f.esc_atoms.items.len - at);
+    try f.noteJsEscape();
     try f.escapes.append(f.gpa, .{ .start = at, .len = len, .point = point, .ctx = f.cur_ctx });
     f.heldNew(atom_bytes * @as(usize, len));
 }
@@ -7012,10 +7124,11 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
     // A write of a cell that a function parameter was handed before: a function that keeps it reads the edit.
     // Each answer compared is work (kernel §8).
     if (in.op != .supply and wn != 0 and !f.charge(f.answers.items.len)) for (f.answers.items) |an| {
-        if (f.overlapWrite(an.base.items, f.atoms.items[w..][0..wn])) f.drafts.items[an.di].rewrites = true;
+        if (f.overlapWrite(an.base.items, f.atoms.items[w..][0..wn])) f.rewriteDraft(an.di);
     };
     // The writes are in the order of their times (`judgedSince`).
     if (safety and f.demands.items.len != 0) std.debug.assert(f.demands.items[f.demands.items.len - 1].at <= d.at);
+    if (f.js_depth != 0) try f.js_demands.append(f.gpa, @intCast(f.demands.items.len));
     try f.demands.append(f.gpa, d);
 }
 
@@ -7673,14 +7786,14 @@ fn finishDemands(f: *Frame) Error!void {
             break;
         };
     }
-    for (f.demands.items) |*d| {
+    for (f.demands.items, 0..) |*d, di| {
         if (d.arms_dup) {
-            if (d.op == .supply and d.refused != null and d.draft != none) f.drafts.items[d.draft].free[d.slot] = false;
+            if (d.op == .supply and d.refused != null and d.draft != none) f.unfreeAs(d.draft, d.slot, inJs(f.js_demands.items, di));
             continue;
         }
         const ws = f.atoms.items[d.w..][0..d.wn];
         if (d.op == .supply) {
-            if (d.refused != null and d.draft != none) f.drafts.items[d.draft].free[d.slot] = false;
+            if (d.refused != null and d.draft != none) f.unfreeAs(d.draft, d.slot, inJs(f.js_demands.items, di));
             if (!d.send) continue;
             // A send asks nothing of the sender (kernel §6.13): the message
             // is never `update`'s own, so no write rests on the sender
@@ -8070,12 +8183,29 @@ fn eval(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
     }
     if (m.tags[inst] == .case) return f.caseOf(inst, mode, tail);
     const v = try f.evalInner(inst, mode);
-    if (mode == .value) try f.mention(v, inst);
+    // An argument handed as a value to a call of such a callee (`call`): mentioned there, in that call.
+    // The value of a call of such a callee (`js_call`), mentioned: in that call.
+    const js_value = f.js_call == inst;
+    f.js_call = none;
+    if (mode == .value) {
+        if (js_value) f.js_depth += 1;
+        defer if (js_value) {
+            f.js_depth -= 1;
+        };
+        if (inst == f.mention_skip) {
+            f.mention_skip = none;
+            f.mention_skipped = true;
+        } else try f.mention(v, inst);
+    }
     if (tail) {
         const before = f.uses.items.len;
         try f.readAll(v, inst);
         if (f.uses.items.len != before) f.uses.items[before].tail = true;
-        if (!try f.makesObject(inst)) f.tail_old = true;
+        if (!try f.makesObject(inst)) {
+            f.tail_old = true;
+            // An answer of a callee that JavaScript can run past its words is its own (`isJsVal`).
+            if (!f.isJsVal(v)) f.own_tail_old = true;
+        }
     }
     return v;
 }
@@ -8703,6 +8833,41 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
         .top, .ext_value => {
             // A name that resolves to no declaration: unknown code, with nothing in sight.
             const t = m.calleeOf(inst) orelse return f.unknownResult(inst, &.{});
+            // A top-level value that holds a cell of beni's or a function,
+            // read by the body itself: what it holds outside every frame is
+            // the body's own (`ownFilter`). One that is an object of
+            // JavaScript's (`Js.Value`, an opaque type with no argument)
+            // holds no cell of beni's: what a cast of it (`Js.to`) makes of
+            // it is JavaScript's, which the code that casts answers for, as
+            // for every use of `Js`.
+            if (f.own_track and f.js_depth == 0 and !f.own_outside and !try m.isFunction(t) and !try m.jsCallee(t)) {
+                const pl = try m.placeOfInst(inst);
+                const h = m.places.holds(pl);
+                const n_ents = m.loc.layoutEntries(try m.loc.layoutOf(pl)).len;
+                const js_object = m.places.kind(pl) == .@"opaque" and n_ents == 1 and !h.closure and !h.any;
+                if (!js_object and (n_ents != 0 or h.closure or h.any)) f.own_outside = true;
+            }
+            // A value of JavaScript's (`Mod.jsCallee`: a value of `Js`, a
+            // row of JavaScript with no words): where the walk notes the
+            // body's own facts, what it holds is JavaScript's, as the answer
+            // of a call of such a callee is (kernel §6 rule 10, *What a
+            // worded body that reaches JavaScript does itself*). A value every
+            // reader shares is a new one of no cell, for that.
+            if (f.own_track and !m.jsModuleWalk() and !try m.isFunction(t) and try m.jsCallee(t)) {
+                const nodes0 = f.nodes.items.len;
+                const roots0 = f.roots.items.len;
+                f.own_track = false;
+                const got = f.evalInner(inst, mode);
+                f.own_track = true;
+                var v = try got;
+                if (v == v_outside) v = try f.node(.{ .tag = .outside });
+                f.js_hits += 1;
+                var roots: std.ArrayList(u32) = .empty;
+                defer roots.deinit(f.gpa);
+                try f.markJsVal(v, nodes0, roots0, &roots);
+                for (roots0..f.roots.items.len) |r| try f.js_roots.put(f.gpa, @intCast(r), {});
+                return v;
+            }
             _ = try f.evidence(inst);
             if (try m.isFunction(t)) return f.node(.{ .tag = .fnref, .a = t[0], .b = t[1] });
             // A schema value that decodes to new cells (kernel §6 rule 14).
@@ -8813,6 +8978,7 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
             try f.returns.append(f.gpa, try f.tryFailure(data.lhs, try f.cellsNow(v)));
             try f.noteReturnCells(inst);
             f.tail_old = true;
+            if (!f.isJsVal(v)) f.own_tail_old = true;
             // The success: the argument of `Ok` or `Just`, a part of the
             // scrutinee. A `smear` of it would claim its cells and lose that
             // one cell can be at two of its locations.
@@ -10529,6 +10695,8 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
                 return vals;
             }
             var child = try Frame.init(m, f, f.decl, true, mb.inst);
+            // A lambda's own facts, where the frame's are kept (`own_track`).
+            child.own_track = f.own_track;
             // What the frame held stays in the walk's arena (`heldBytes`).
             defer m.held_done += child.heldOwnEnd();
             child.own_params = @intCast(mb.params.len);
@@ -10561,6 +10729,8 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
             if (if (old) |o| !CMod.eql(o, joined) else true) changed = true;
             if ((m.only_arm[0] != none or m.only_ans != CMod.arm_any) and old == null) try m.arm_codes.append(m.gpa, mb.inst);
             m.code_contract[mb.inst] = joined;
+            // Its own part, for a call of it (`jsSite`): the contract itself where the walk did not join another.
+            if (child.own_track and mb.inst < m.code_own.len) m.code_own[mb.inst] = if (child.own_contract) |oc| (if (oc == c) joined else oc) else null;
             m.code_caps[mb.inst] = try m.arena.dupe(u32, caps[i]);
             // A draft while the rounds run: a fresh cell of it is named by its call alone (`freshAtom`).
             try m.drafts.put(m.gpa, @intFromPtr(joined), {});
@@ -11105,6 +11275,9 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     try f.publishBefore(fns, flags, off, renew);
     const c = try m.arena.create(Contract);
     c.* = .{ .arity = arity, .layouts = layouts, .off = off, .flags = flags, .res = res, .fns = fns, .held = held, .nonlinear = nonlinear, .dup_at = dup_at, .old_result = f.tail_old, .casts = f.casts, .exact = f.answersParam0(), .whole = f.answersWhole(), .switches = f.switched, .runs_on = f.runs_on or f.runsOnParams() != 0 or f.runsOnBody(), .hosts = f.hosts, .hosts_forked = f.hosts_forked, .renew = renew, .renew_shared = renew_shared, .moments = moments, .paths = paths, .answers = answers, .fn_known = fn_known, .answers_at = answers_at, .fresh_schema = fresh_schema };
+    // What the body does itself, of a worded declaration's (kernel §6 rule
+    // 10, *What a worded body that reaches JavaScript does itself*).
+    if (f.own_track and !f.failed and !m.steps_over) f.own_contract = try f.ownContract(c, result, result_place);
     return c;
 }
 
@@ -13500,7 +13673,7 @@ fn loseRun(f: *Frame, v: Val) Error!void {
     defer dis.deinit(f.gpa);
     _ = try f.ownFnsOf(v, .runs, &dis, 0);
     for (dis.items) |di| {
-        f.drafts.items[di].lost = true;
+        f.loseDraft(di);
         f.drafts.items[di].not_forks = true;
     }
 }
@@ -16157,6 +16330,13 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     // order*). Each argument is walked here, with no frame of its own: a
     // chain of calls as long as the parser accepts recurses through this
     // frame once per term (#1780).
+    // A call of code that JavaScript can run past its words: what the walk
+    // notes in it is that code's (kernel §6 rule 10, *What a worded body
+    // that reaches JavaScript does itself*), and so is a function handed to
+    // it as a value (`mention`, deferred to the call).
+    const js_site: JsCall = if (f.own_track) try f.jsSite(code, fn_root, held_di) else .{};
+    var deferred: std.ArrayList(u32) = .empty;
+    defer deferred.deinit(f.gpa);
     if (f.shortCircuits(callee)) try f.shortCircuitArgs(code, args, &vals) else for (args, 0..) |a, k| {
         // An argument at a function parameter flows to that parameter's
         // contract (`apply`). The argument of an identity is the call's value.
@@ -16164,7 +16344,15 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         // as it is (`madeCaptured`); `applyAt` sends it to the `top` use
         // where the call makes no such closure (`heldOutTop`).
         const is_fn = if (code) |c| k < c.contract.arity and (c.contract.fns[k] != null or f.identityCall(c) or (k < c.own_params and c.contract.answers != null and f.fnRoot(c.contract.layouts[k]) and !f.charge(namedCost(c.contract)) and madeCaptured(c.contract, @intCast(k)))) else false;
-        try vals.append(f.gpa, try f.eval(a.int(), if (is_fn) .fn_arg else .value, false));
+        const outer = f.mention_skip;
+        f.mention_skip = if (js_site.js and !is_fn) a.int() else none;
+        f.mention_skipped = false;
+        const got = f.eval(a.int(), if (is_fn) .fn_arg else .value, false);
+        const skipped = f.mention_skipped;
+        f.mention_skip = outer;
+        f.mention_skipped = false;
+        try vals.append(f.gpa, try got);
+        if (skipped) try deferred.append(f.gpa, @intCast(k));
     }
     // A decoding run whose schema is a value, not `S.schema ⊤` written at
     // the call (kernel §6 rule 14, *A schema value that decodes to new
@@ -16175,6 +16363,11 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     // command builds*, fact 2): given up there only where each of its
     // arguments is what work handed at this call makes in each run.
     if (code) |*c| if (c.decl[0] != none and c.decl[0] < m.platform.len and m.platform[c.decl[0]]) try f.noteCmdSites(c, args, vals.items);
+    const nodes0 = f.nodes.items.len;
+    const roots0 = f.roots.items.len;
+    const uses0 = f.uses.items.len;
+    f.beginJsSite(js_site, code);
+    for (deferred.items) |k| try f.mention(vals.items[k], args[k].int());
     // Another fiber can run inside the call (kernel §13 item 12).
     const run = blk: {
         try vals.append(f.gpa, callee_val);
@@ -16186,7 +16379,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     f.call_vals = try f.gpa.dupe(Val, vals.items);
     const casts_before = f.casts;
     const n_ops = vals.items.len;
-    const result: Val = blk: {
+    var result: Val = blk: {
         if (code) |c| break :blk try f.apply(inst, callee, c, vals.items, args);
         if (fn_root != none) break :blk try f.callParam(inst, callee, fn_root, vals.items, args);
         if (held_di != none) break :blk try f.callHeld(inst, callee, held_di, callee_val, vals.items, args);
@@ -16215,6 +16408,11 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     if (pushed) try vals.append(f.gpa, callee_val);
     const wrote = try f.runEnd(inst, run, vals.items, if (code) |c| c.contract else null);
     if (pushed) _ = vals.pop();
+    result = try f.endJsSite(js_site, result, nodes0, roots0, uses0, vals.items, code);
+    if (js_site.js) if (code) |c| try f.runnerEcho(c, vals.items, result, nodes0, roots0);
+    defer if (js_site.js) {
+        f.js_call = inst;
+    };
     // A call that can park this fiber masked or under a scheduler of its
     // own (kernel §13 item 12, *A defect*, (d)): a callee with the bit, the
     // frame's own function parameter (the caller judges what it hands, so
@@ -16569,6 +16767,8 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     const Target = enum { decl, reads, field, unknown };
     var target: Target = .unknown;
     var code: ?Code = null;
+    // Code of the compiler's own that no walk reads by a body (`jsSite`).
+    var compiled = false;
     // The callee is the frame's own evidence (`where`): code of its caller.
     var own_evidence = false;
     if (m.in.dispatch) |dt| if (dt.siteOf(@fromBackingInt(inst))) |site| if (site.callee.unwrap()) |ti| switch (dt.term(ti)) {
@@ -16584,7 +16784,11 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
         // that writes or keeps is refused. An evidence parameter (`a.eq`
         // under `where a.eq`) is a function the caller handed, and judged
         // at that call. So the read is all that is left.
-        .derived, .ext_derived, .codec, .primitive, .undetermined => target = .reads,
+        .derived, .primitive, .undetermined => target = .reads,
+        .ext_derived, .codec => {
+            target = .reads;
+            compiled = true;
+        },
         .param => {
             target = .reads;
             own_evidence = true;
@@ -16604,13 +16808,23 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
         try vals.append(f.gpa, try f.eval(a.int(), if (is_fn) .fn_arg else .value, false));
     }
     const derived = try f.evidence(inst);
+    // As in `call`: a call of code that JavaScript can run past its words.
+    const js_site: JsCall = if (!f.own_track) .{} else switch (target) {
+        .decl, .unknown => try f.jsSite(code, none, none),
+        .reads => .{ .js = compiled or f.m.jsModuleWalk() },
+        .field => .{ .js = f.m.jsModuleWalk() },
+    };
+    const nodes0 = f.nodes.items.len;
+    const roots0 = f.roots.items.len;
+    const uses0 = f.uses.items.len;
+    f.beginJsSite(js_site, code);
     // Another fiber can run inside the call (kernel §13 item 12).
     const run = try f.runBegin(inst, vals.items, if (code) |c| c.contract else null);
     const casts_before = f.casts;
     // The contract of the function a field called as a method was applied
     // with (`fieldCall`), or null.
     var field_code: ?*const Contract = null;
-    const result: Val = blk: {
+    var result: Val = blk: {
         switch (target) {
             .reads => {
                 for (vals.items) |v| try f.readAll(v, inst);
@@ -16632,6 +16846,10 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
         break :blk try f.unknownResult(inst, vals.items);
     };
     const wrote = try f.runEnd(inst, run, vals.items, if (code) |c| c.contract else null);
+    result = try f.endJsSite(js_site, result, nodes0, roots0, uses0, vals.items, code);
+    defer if (js_site.js) {
+        f.js_call = inst;
+    };
     // As in `call` (kernel §13 item 12, *A defect*, (d)): code the
     // compiler derives is a well-known method, which cannot suspend.
     if (code) |c| {
@@ -17691,7 +17909,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // wide location of its result that the caller reads with a part of no
     // location below lets what it holds escape (`escapeHidden`).
     const casts = c.casts or try f.argsCast(c, args);
-    if (casts) f.casts = true;
+    if (casts) f.castNow();
     if (casts) try f.escapeHidden(&base, c, cov, place, inst);
     if (c.casts and !(code.decl[0] != none and m.isWorded(code.decl))) try f.escapeHandedOff(c, code, args, &site, inst);
     try f.escapeWide(c, args, arg_insts, place, inst);
@@ -18374,7 +18592,7 @@ fn escapeWide(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []con
             // (`escapeHidden`). A `Js.Value` is read above.
             if (m.places.kind(read_at) == .@"var") switch (m.places.kind(own_at)) {
                 .@"var", .@"opaque", .closure => {},
-                .record, .tuple, .ctor, .list, .dict, .ref, .cross => f.casts = true,
+                .record, .tuple, .ctor, .list, .dict, .ref, .cross => f.castNow(),
             };
             if (!try f.hides(own_at, read_at)) continue;
             const start: u32 = @intCast(f.atoms.items.len);
@@ -18396,11 +18614,11 @@ fn escapeWide(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []con
 fn varAtVar(f: *Frame, v: Val, rty: ?Var, arg_ty: ?Var) void {
     if (f.casts) return;
     const rt = rty orelse {
-        f.casts = true;
+        f.castNow();
         return;
     };
     if (arg_ty) |at| if (f.m.sameType(at, rt, 0)) return;
-    if (!f.valIs(v, rt, 0)) f.casts = true;
+    if (!f.valIs(v, rt, 0)) f.castNow();
 }
 /// The type of a parameter's pattern in the body: a variable's local, or
 /// the pattern's own type; `null` where neither is known.
@@ -18493,7 +18711,7 @@ fn readAtVar(f: *Frame, v: Val, inst: u32) Error!void {
             try f.escape(v, inst);
             if (std.debug.runtime_safety) try f.checkMadeEscaped(v);
         },
-        .record, .tuple, .ctor, .list, .dict, .ref, .closure, .cross => f.casts = true,
+        .record, .tuple, .ctor, .list, .dict, .ref, .closure, .cross => f.castNow(),
     }
 }
 
@@ -19697,7 +19915,7 @@ fn narrowedAs(f: *Frame, v: Val, inst: u32, place: PlaceId, rty: ?Var, arg_ty: ?
         }
         if (view_es[c].kind != .@"var") continue;
         if (ok == .@"var" and own_es[k].loc == view_es[c].loc) continue;
-        f.casts = true;
+        f.castNow();
     }
     // A location of the value's own layout that no location of the reading
     // is at, nor a wide one above (`none`, or `Loc.all` where the reading has
@@ -20071,7 +20289,24 @@ fn judge(f: *Frame, v: Val, use: *const Use) Error!void {
     // The holder lets the function's answer escape: each cell that the answer can hold escapes here.
     if (use.kind != .top and use.fnc.ans_escapes) try f.escapeAnswer(v, use);
     if (defectAt(use)) try f.defectUse(v, use);
-    if (try f.codeOf(v)) |code| return f.flowCode(v, code, use);
+    if (try f.codeOf(v)) |code| {
+        // A function of the body's own whose walk kept a part of its own
+        // (`Mod.code_own`): what its contract adds to that part is what its
+        // calls of JavaScript do, which is JavaScript's, as at a call of it
+        // (`jsSite`); what the part does with what it captured is the body's
+        // (`ownEcho`).
+        if (f.own_track and f.js_depth == 0 and code.inst != none and code.ext == none) if (f.m.codeOwn(code.inst)) |o| if (o != code.contract) {
+            const js: JsCall = .{ .js = true, .own = o };
+            const nodes0 = f.nodes.items.len;
+            const roots0 = f.roots.items.len;
+            const uses0 = f.uses.items.len;
+            f.beginJsSite(js, code);
+            try f.flowCode(v, code, use);
+            _ = try f.endJsSite(js, v_none, nodes0, roots0, uses0, &.{}, code);
+            return;
+        };
+        return f.flowCode(v, code, use);
+    }
     const root = f.ownFnRoot(v);
     if (f.isFnRoot(root)) return f.flowOwn(root, use);
     return f.flowUnknown(v, use);
@@ -22393,7 +22628,7 @@ fn flowOwn(f: *Frame, root: u32, use_in: *const Use) Error!void {
     if (use.kind == .call and use.held == none and use.j < use.site.arg_insts.len) {
         if (try f.otherType(di, f.m.typeOfInst(use.site.arg_insts[use.j].int()))) {
             f.failed = true;
-            f.drafts.items[di].lost = true;
+            f.loseDraft(di);
         }
     }
     return f.flowDraft(di, &use, false);
@@ -22530,13 +22765,13 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
     if (f.runs_on_window and !f.runs_on_window_known and ranWithin(&use) != null) f.drafts.items[di].after_call = true;
     if (use.kind == .top or lostAt(&use) or f.drafts.items[di].lost or f.drafts.items[di].arity != use.fnc.arity) {
         if (!forkedAt(&use)) f.drafts.items[di].not_forks = true;
-        f.drafts.items[di].lost = true;
+        f.loseDraft(di);
         if (use.kind != .top) try f.escapeSupplies(&use);
         if (use.kind != .top and use.fnc.ans_own and !unknown) try f.askOwnFrom(di, use.fnc.layouts[use.fnc.arity], use.fnc.ans_own_at);
         // A holder that loses it and writes a cell after it handed it
         // there: the caller asks of the function what such a holder asks
         // (`rewritesLost`; kernel §6 rule 2, *A holder that loses it*).
-        if (f.rewritesOf(&use)) f.drafts.items[di].rewrites = true;
+        if (f.rewritesOf(&use)) f.rewriteDraft(di);
         // What a use of the same arity hands the function goes into the
         // draft all the same: the frame reads the function's answer at the
         // use through the draft (`answerOf`, `answerOfParam`), and a
@@ -22548,9 +22783,9 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
         if (use.kind != .top and f.drafts.items[di].arity == use.fnc.arity) try f.draftSupply(di, &use);
         return;
     }
-    if (use.fnc.called) f.drafts.items[di].called = true;
+    if (use.fnc.called) f.callDraftFact(di);
     if (use.fnc.ans_own and !unknown) try f.askOwnFrom(di, use.fnc.layouts[use.fnc.arity], use.fnc.ans_own_at);
-    if (f.rewritesOf(&use)) f.drafts.items[di].rewrites = true;
+    if (f.rewritesOf(&use)) f.rewriteDraft(di);
     return f.draftSupply(di, &use);
 }
 
@@ -22571,7 +22806,7 @@ fn draftSupply(f: *Frame, di: u32, use_p: *const Use) Error!void {
     // (kernel §6 rule 2, *A draft is made at one type*, amended 2026-12-19;
     // §9; #3034).
     if (!try f.draftCoversUse(di, &use)) {
-        f.drafts.items[di].lost = true;
+        f.loseDraft(di);
         f.drafts.items[di].not_forks = true;
         f.failed = true;
         return;
@@ -22607,7 +22842,7 @@ fn draftSupply(f: *Frame, di: u32, use_p: *const Use) Error!void {
                     if (m.loc.isPrefix(ue[fe].loc, x.loc)) seen.items[y] = true;
                 };
             }
-            if (!use.fnc.free[use.fnc.off[k] + fe]) f.drafts.items[di].free[slot] = false;
+            if (!use.fnc.free[use.fnc.off[k] + fe]) f.unfree(di, slot);
             var sink: DraftSink = .{ .use = &use, .di = di, .slot = slot };
             // The part of the use's entry that this entry of the function's type is
             // (the use is over `a`, the function over `List (List Int)`).
@@ -23024,13 +23259,14 @@ const DraftSink = struct {
 
     fn add(s: *DraftSink, f: *Frame, src: Src) Error!void {
         try f.drafts.items[s.di].supply[s.slot].append(f.gpa, src);
+        try f.ownHands(s.di, s.slot, src);
         f.heldDraft(src_bytes);
     }
     fn outside(s: *DraftSink, f: *Frame) Error!void {
         try s.add(f, Src.outside);
     }
     fn held(s: *DraftSink, f: *Frame) Error!void {
-        f.drafts.items[s.di].free[s.slot] = false;
+        f.unfree(s.di, s.slot);
     }
     fn lost(s: *DraftSink, f: *Frame, _: *const Use) Error!void {
         try f.supplyLost(s.di, s.slot, s.use.site.inst, s.use);
@@ -23039,7 +23275,7 @@ const DraftSink = struct {
         const site = s.use.site;
         if (h.captured) {
             // A captured value: handed in each run.
-            f.drafts.items[s.di].free[s.slot] = false;
+            f.unfree(s.di, s.slot);
             return f.supplyAtoms(s.di, s.slot, h.start, site.inst, site.others, std.math.maxInt(usize), none, h.dup);
         }
         try f.supplyAtoms(s.di, s.slot, h.start, site.inst, site.others, if (h.a == none) std.math.maxInt(usize) else h.a, if (h.a == none) none else h.e, h.dup);
@@ -23075,7 +23311,7 @@ const DraftSink = struct {
         const w: u32 = @intCast(f.atoms.items.len);
         var st: SrcState = .{ .inst = site.inst, .whole = true };
         try f.answerOfParam(level, src, suffix, &st, 0);
-        if (st.twice) f.drafts.items[s.di].free[s.slot] = false;
+        if (st.twice) f.unfree(s.di, s.slot);
         try f.supplyAtoms(s.di, s.slot, w, site.inst, site.others, std.math.maxInt(usize), none, st.twice);
     }
 };
@@ -24004,7 +24240,7 @@ fn handedBack(f: *Frame, level: *const Use, code: Code, a: u32, e: u32) Error!vo
         if (f.isFnRoot(root)) {
             // The frame's own function: its contract says that the cell changes later.
             const di = try f.draftOf(root, null);
-            f.drafts.items[di].rewrites = true;
+            f.rewriteDraft(di);
             continue;
         }
         if (try f.codeOf(cv)) |cc| {
@@ -24485,6 +24721,7 @@ fn decodedAtom(f: *Frame, key: u64, holder: u64, draft: bool, v: Val, k: u32, es
         f.roots.items[root].esc_at = @intCast(f.escapes.items.len);
         const at: u32 = @intCast(f.esc_atoms.items.len);
         try f.esc_atoms.append(f.gpa, a);
+        try f.noteJsEscape();
         try f.escapes.append(f.gpa, .{ .start = at, .len = 1, .point = point, .ctx = f.cur_ctx });
     }
     return true;
@@ -25061,6 +25298,7 @@ fn newDraft(f: *Frame, root: u32, held: u32, fnt: ?TypeStore.Structure.Func) Err
         const off = try m.arena.alloc(u32, 1);
         off[0] = 0;
         try f.drafts.append(f.gpa, .{ .root = root, .held = held, .arity = 0, .places = places, .layouts = layouts, .off = off, .supply = &.{}, .free = &.{}, .lost = true, .not_forks = true });
+        if (f.own_track) try f.own_drafts.append(f.gpa, .{ .lost = true });
         return @intCast(f.drafts.items.len - 1);
     };
     const pvars = m.in.store.vars(ft.params);
@@ -25083,6 +25321,7 @@ fn newDraft(f: *Frame, root: u32, held: u32, fnt: ?TypeStore.Structure.Func) Err
     const free = try f.gpa.alloc(bool, total);
     @memset(free, true);
     try f.drafts.append(f.gpa, .{ .root = root, .held = held, .arity = arity, .places = places, .layouts = layouts, .off = off, .supply = supply, .free = free });
+    if (f.own_track) try f.own_drafts.append(f.gpa, .{ .free = try f.gpa.dupe(bool, free) });
     return @intCast(f.drafts.items.len - 1);
 }
 
@@ -25113,6 +25352,7 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
     f.heldDraft(src_bytes * srcs.items.len);
     try f.giveAtoms(di, slot, w, end);
+    try f.ownGive(di, slot, w, end);
     // A construction a send gives up holds only cells this function made
     // (kernel §6.13, *A message a command builds*, fact 2): an answer of a
     // function parameter, a parameter's, a capture's or an outside cell is
@@ -25130,7 +25370,7 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
     const ai = try f.answerRoot(di, point);
     for (w..end) |i| try f.answers.items[ai].base.append(f.gpa, f.atoms.items[i]);
     f.heldBase(end - w);
-    if (dup) f.drafts.items[di].free[slot] = false;
+    if (dup) f.unfree(di, slot);
     // Could the function write here: the check of a write, with no line.
     try f.demand(w, .{ .point = point, .op = .supply, .kind = if (send_callee != none) .send else .writer, .callee_inst = send_callee, .base_inst = send_base, .others = others, .arg = arg, .se = se, .draft = di, .slot = slot, .skip = f.answers.items[ai].root, .send = send_callee != none, .dup = dup and send_callee != none });
 }
@@ -25140,8 +25380,9 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
 /// `use`. So the function's answer can hold them, and the contract says so.
 fn supplyLost(f: *Frame, di: u32, slot: u32, point: u32, use: *const Use) Error!void {
     try f.drafts.items[di].supply[slot].append(f.gpa, Src.outside);
+    try f.ownHands(di, slot, Src.outside);
     f.heldDraft(src_bytes);
-    f.drafts.items[di].free[slot] = false;
+    f.unfree(di, slot);
     const w = f.atoms.items.len;
     var u: ?*const Use = use;
     while (u) |x| : (u = f.upOf(x)) for (x.args) |v| {
@@ -25155,6 +25396,7 @@ fn supplyLost(f: *Frame, di: u32, slot: u32, point: u32, use: *const Use) Error!
     try f.drafts.items[di].supply[slot].appendSlice(f.gpa, srcs.items);
     f.heldDraft(src_bytes * srcs.items.len);
     try f.giveAtoms(di, slot, w, end);
+    try f.ownGive(di, slot, w, end);
     const ai = try f.answerRoot(di, point);
     try f.answers.items[ai].base.appendSlice(f.gpa, f.atoms.items[w..end]);
     f.heldBase(end - w);
@@ -25354,7 +25596,7 @@ fn callParam(f: *Frame, inst: u32, callee: u32, root: u32, vals: []const Val, ar
     // draft is one of the call, and the declaration gives up, in every build
     // (kernel §6 rule 2, *A draft is made at one type*; §9).
     if (try f.otherType(di, f.m.typeOfInst(callee))) {
-        f.drafts.items[di].lost = true;
+        f.loseDraft(di);
         f.drafts.items[di].not_forks = true;
         for (vals) |v| try f.escape(v, inst);
         return f.giveUp(inst);
@@ -25397,11 +25639,842 @@ fn callHeld(f: *Frame, inst: u32, callee: u32, di: u32, callee_val: Val, vals: [
     // own function (`callParam`; kernel §6 rule 2, *A draft is made at one
     // type*; #3034).
     if (try f.otherType(di, f.m.typeOfInst(callee))) {
-        f.drafts.items[di].lost = true;
+        f.loseDraft(di);
         f.drafts.items[di].not_forks = true;
         return f.giveUp(inst);
     }
     return f.callDraft(inst, callee, di, vals, arg_insts);
+}
+
+// ---- what a worded body does itself ----------------------------------------------------------
+
+/// The draft `di`'s function is lost (`FnDraft.lost`): the body's own fact
+/// too where no call of a callee that JavaScript can run past its words is
+/// in work (`js_depth`; kernel §6 rule 10, *What a worded body that reaches
+/// JavaScript does itself*).
+fn loseDraft(f: *Frame, di: u32) void {
+    f.drafts.items[di].lost = true;
+    if (f.js_depth == 0) if (f.ownDraft(di)) |o| {
+        o.lost = true;
+    };
+}
+
+/// Notes the escape about to be appended as JavaScript's where a call of
+/// such a callee is in work (`js_escapes`).
+fn noteJsEscape(f: *Frame) Error!void {
+    if (f.js_depth != 0) try f.js_escapes.append(f.gpa, @intCast(f.escapes.items.len));
+}
+
+/// Whether index `i` is in the ascending list `xs` (`js_escapes`, `js_demands`).
+fn inJs(xs: []const u32, i: usize) bool {
+    var lo: usize = 0;
+    var hi: usize = xs.len;
+    while (lo < hi) {
+        const mid = lo + (hi - lo) / 2;
+        if (xs[mid] == i) return true;
+        if (xs[mid] < i) lo = mid + 1 else hi = mid;
+    }
+    return false;
+}
+
+/// The own part of draft `di` (`own_drafts`), in a walk that keeps one.
+fn ownDraft(f: *Frame, di: u32) ?*OwnDraft {
+    return if (di < f.own_drafts.items.len) &f.own_drafts.items[di] else null;
+}
+
+/// The draft `di`'s function is called (`FnDraft.called`), as `loseDraft`.
+fn callDraftFact(f: *Frame, di: u32) void {
+    f.drafts.items[di].called = true;
+    if (f.js_depth == 0) if (f.ownDraft(di)) |o| {
+        o.called = true;
+    };
+}
+
+/// A cell the draft `di`'s function was handed is written after
+/// (`FnDraft.rewrites`), as `loseDraft`.
+fn rewriteDraft(f: *Frame, di: u32) void {
+    f.drafts.items[di].rewrites = true;
+    if (f.js_depth == 0) if (f.ownDraft(di)) |o| {
+        o.rewrites = true;
+    };
+}
+
+/// What the draft `di`'s function is handed at `slot` is not `free`, as `loseDraft`.
+fn unfree(f: *Frame, di: u32, slot: u32) void {
+    f.unfreeAs(di, slot, f.js_depth != 0);
+}
+
+/// `unfree`, where `js` says whether a call of such a callee cleared it
+/// (a demand judged at `finish`, `js_demands`).
+fn unfreeAs(f: *Frame, di: u32, slot: u32, js: bool) void {
+    f.drafts.items[di].free[slot] = false;
+    if (!js) if (f.ownDraft(di)) |o| if (slot < o.free.len) {
+        o.free[slot] = false;
+    };
+}
+
+/// The source `src` the body hands the draft `di`'s function at `slot`
+/// (`OwnDraft.srcs`), where it is the body's own.
+fn ownHands(f: *Frame, di: u32, slot: u32, src: Src) Error!void {
+    if (f.js_depth != 0) return;
+    const o = f.ownDraft(di) orelse return;
+    try o.srcs.append(f.gpa, .{ .slot = slot, .src = src });
+}
+
+/// The atoms `f.atoms[w..end]` the body hands the draft `di`'s function at
+/// `slot` (`OwnDraft.given`), where they are the body's own.
+fn ownGive(f: *Frame, di: u32, slot: u32, w: usize, end: usize) Error!void {
+    if (f.js_depth != 0) return;
+    const o = f.ownDraft(di) orelse return;
+    for (f.atoms.items[w..end]) |a| if (!f.viaJs(a)) try o.given.append(f.gpa, .{ .slot = slot, .atom = a });
+}
+
+/// The frame reads a value at a type that is not its own (`casts`): the
+/// body's own cast where no call of such a callee is in work.
+fn castNow(f: *Frame) void {
+    f.casts = true;
+    if (f.js_depth == 0) f.own_casts = true;
+}
+
+/// What `jsSite` says of a call: whether it is a call of such a callee
+/// (`js`), and, where the callee is code whose own walk kept a part of its
+/// own that is less than its contract (a walked declaration of this module
+/// or a lambda that reaches JavaScript), that part (`own`).
+const JsCall = struct { js: bool = false, own: ?*const Contract = null };
+
+/// One value (or, where `val` is `none`, one key) that a value or a root
+/// answered by such a call holds as the body's own (`Frame.echoes`): of
+/// `val`, only its location `e` of layout `vlayout` where that is not `none`; and only at
+/// location `at` of the answer, of layout `layout`, where `at` is not
+/// `none` (`ownEchoKeys`).
+const Echo = struct { val: Val, key: u64 = 0, next: u32 = none, e: u32 = none, vlayout: u32 = none, at: u32 = none, layout: u32 = none };
+
+/// An escape, a write or a read that the own part of such a callee makes
+/// of a value the body handed it (`Frame.extras`); where `val` is `none`,
+/// of the key `key`.
+const Extra = struct { kind: enum { esc, write, read }, val: Val, key: u64 = 0 };
+
+/// Whether the callee of a call is code that JavaScript can run past its
+/// words (`Check.Mod.jsCallee`): unknown code, a row of JavaScript, a
+/// declaration of `Js`, a row whose words cast or hand what it is given to
+/// code no walk sees, or a walked declaration of another module that
+/// reaches JavaScript. Every call of the module `Js` is. A walked
+/// declaration of this module and a lambda or a local function are read
+/// by their contracts, and where their own walks found that they reach
+/// JavaScript, by the part of their walks that is their own (`JsCall.own`):
+/// the call is such a call, and that part is the body's (`endJsSite`).
+fn jsSite(f: *Frame, code: ?Code, fn_root: u32, held_di: u32) Error!JsCall {
+    const m = f.m;
+    if (m.jsModuleWalk()) return .{ .js = true };
+    const c = code orelse return .{ .js = fn_root == none and held_di == none };
+    if (c.ext != none) return .{};
+    if (c.inst != none) return ownPart(c, m.codeOwn(c.inst));
+    if (c.decl[0] == none) return .{};
+    if (try m.jsCallee(c.decl)) return .{ .js = true };
+    return ownPart(c, m.declOwn(c.decl));
+}
+
+/// Whether contract `c` names a value outside every frame in what it
+/// answers, leaves in a parameter or hands a function parameter.
+fn namesOutside(c: *const Contract) bool {
+    for (c.res) |srcs| for (srcs) |s| if (s.kind == .outside) return true;
+    for (c.renew) |r| if (r) |srcs| for (srcs) |s| if (s.kind == .outside) return true;
+    for (c.fns) |g| if (g) |x| for (x.supply) |srcs| for (srcs) |s| if (s.kind == .outside) return true;
+    return false;
+}
+
+fn ownPart(c: Code, own: ?*const Contract) JsCall {
+    const o = own orelse return .{};
+    if (o == c.contract) return .{};
+    return .{ .js = true, .own = o };
+}
+
+fn beginJsSite(f: *Frame, js: JsCall, code: ?Code) void {
+    if (!js.js) {
+        // A callee of the body's own whose contract names a value outside every frame.
+        if (f.own_track and f.js_depth == 0) if (code) |c| if (namesOutside(c.contract)) {
+            f.own_outside = true;
+        };
+        return;
+    }
+    f.js_depth += 1;
+    f.js_hits += 1;
+}
+
+/// Where `js` says the call is such a call (`jsSite`): the call in work
+/// ends, every read made in it is the callee's, and what it answers, where
+/// the call made it, and each root the call made are JavaScript's (`nodes0`,
+/// `roots0`). A value that was there before (an identity's argument) is
+/// not. Where the callee's own walk kept a part of its own (`JsCall.own`),
+/// what that part does with the values `vals` the body handed it is the
+/// body's: its escapes, writes and reads of each (`extras`), the values its
+/// answer and its renewals hold (`echoes`), and what it does with a
+/// function parameter of the body's own. It answers the call's value.
+fn endJsSite(f: *Frame, js: JsCall, result0: Val, nodes0: usize, roots0: usize, uses0: usize, vals: []const Val, code: ?Code) Error!Val {
+    if (!js.js) return result0;
+    f.js_depth -= 1;
+    for (f.uses.items[uses0..]) |*u| u.js = true;
+    // A value every reader shares, answered: a new one of no cell, which is JavaScript's.
+    const result = if (result0 == v_outside) try f.node(.{ .tag = .outside }) else result0;
+    var roots: std.ArrayList(u32) = .empty;
+    defer roots.deinit(f.gpa);
+    try f.markJsVal(result, nodes0, roots0, &roots);
+    for (roots0..f.roots.items.len) |r| try f.js_roots.put(f.gpa, @intCast(r), {});
+    if (js.own) |o| if (code) |cd| try f.ownEcho(o, cd, vals, result, nodes0, roots0, roots.items);
+    return result;
+}
+
+/// What the own part `o` of the walk of code `cd`, called with the values
+/// `vals` in a call of such a callee (`endJsSite`), does with them, noted as
+/// the body's own; the call answered `result`, whose roots the call made are
+/// `roots`, and the call made the nodes and roots from `nodes0`, `roots0`.
+fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: Val, nodes0: usize, roots0: usize, roots: []const u32) Error!void {
+    // The value of the callee's parameter `j`: an argument, or a capture of a lambda.
+    const argOf = struct {
+        fn get(fr: *Frame, cc: Code, vs: []const Val, j: usize) Error!Val {
+            if (j < vs.len) return vs[j];
+            if (cc.inst != none and j >= cc.own_params and j - cc.own_params < cc.ncaps) return fr.capVal(cc, @intCast(j - cc.own_params));
+            return none;
+        }
+    }.get;
+    for (0..o.arity) |j| {
+        const v = try argOf(f, cd, vals, j);
+        if (v == none) continue;
+        var fl: Flags = 0;
+        for (o.off[j]..o.off[j + 1]) |i| fl |= o.flags[i];
+        if (fl & flag_e != 0) try f.extras.append(f.gpa, .{ .kind = .esc, .val = v });
+        if (fl & flag_w != 0) try f.extras.append(f.gpa, .{ .kind = .write, .val = v });
+        if (fl & (flag_a | flag_r) != 0) try f.extras.append(f.gpa, .{ .kind = .read, .val = v });
+        // A function parameter of the body's own that the call is handed.
+        const g = o.fns[j] orelse continue;
+        const di = f.draftOfVal(v) orelse continue;
+        const dr = f.ownDraft(di) orelse continue;
+        if (g.called) dr.called = true;
+        if (g.lost) dr.lost = true;
+        if (g.rewrites) dr.rewrites = true;
+        if (g.free.len == dr.free.len) for (g.free, 0..) |fr, s| if (!fr) {
+            dr.free[s] = false;
+        };
+        if (g.supply.len == dr.free.len) for (g.supply, 0..) |srcs, s| for (srcs) |src| switch (src.kind) {
+            .param => {
+                const a = try argOf(f, cd, vals, src.a);
+                if (a != none) try dr.vals.append(f.gpa, .{ .slot = @intCast(s), .val = a });
+            },
+            .outside => {
+                f.own_outside = true;
+                try dr.srcs.append(f.gpa, .{ .slot = @intCast(s), .src = Src.outside });
+            },
+            .fresh, .answer, .held, .decoded, .twice => {},
+        };
+        if (g.ans_escapes) {
+            const idx = f.roots.items[f.drafts.items[di].root].index;
+            try f.extras.append(f.gpa, .{ .kind = .esc, .val = none, .key = provKey(.{ .kind = .answer, .a = @intCast(idx) }) });
+        }
+    }
+    // What its answer holds as its own.
+    var ans: std.ArrayList(Echo) = .empty;
+    defer ans.deinit(f.gpa);
+    const lay = o.layouts[o.arity];
+    for (o.res, 0..) |srcs, re| for (srcs) |s| switch (s.kind) {
+        .param => {
+            const a = try argOf(f, cd, vals, s.a);
+            if (a != none) try ans.append(f.gpa, .{ .val = a, .e = f.entryOf(a, o.layouts[s.a], s.e), .vlayout = o.layouts[s.a], .at = @intCast(re), .layout = lay });
+        },
+        .outside => {
+            f.own_outside = true;
+            try ans.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = @intCast(re), .layout = lay });
+        },
+        .answer => if (s.a < vals.len) if (f.draftOfVal(vals[s.a])) |di| {
+            const idx = f.roots.items[f.drafts.items[di].root].index;
+            try ans.append(f.gpa, .{ .val = none, .key = provKey(.{ .kind = .answer, .a = @intCast(idx), .e = s.e }), .at = @intCast(re), .layout = lay });
+        },
+        .fresh, .held, .decoded, .twice => {},
+    };
+    if (ans.items.len != 0 and result != v_none and result >= nodes0) {
+        try f.echoOn(&f.echo_vals, result, ans.items);
+        for (roots) |r| try f.echoOn(&f.echo_roots, r, ans.items);
+    }
+    // What its renewals leave in a root the body handed it: on each new
+    // version the call made of that root, by the root it is a version of.
+    if (o.renew.len == 0) return;
+    const base = try f.gpa.alloc(u32, f.roots.items.len - roots0);
+    defer f.gpa.free(base);
+    for (base, roots0..) |*b, r| {
+        const x = f.roots.items[r].origin;
+        b.* = if (x == none) none else if (x >= roots0 and x < r) base[x - roots0] else x;
+    }
+    for (0..o.arity) |j| {
+        const v = try argOf(f, cd, vals, j);
+        if (v == none or v >= f.nodes.items.len or f.nodes.items[v].tag != .ref) continue;
+        const r0 = f.nodes.items[v].a;
+        var ren: std.ArrayList(Echo) = .empty;
+        defer ren.deinit(f.gpa);
+        for (o.off[j]..o.off[j + 1]) |i| if (o.renewAt(i)) |srcs| for (srcs) |s| switch (s.kind) {
+            .param => {
+                const a = try argOf(f, cd, vals, s.a);
+                if (a != none) try ren.append(f.gpa, .{ .val = a, .e = f.entryOf(a, o.layouts[s.a], s.e), .vlayout = o.layouts[s.a] });
+            },
+            .outside => {
+                f.own_outside = true;
+                try ren.append(f.gpa, .{ .val = none, .key = provKey(Src.outside) });
+            },
+            .fresh, .answer, .held, .decoded, .twice => {},
+        };
+        if (ren.items.len == 0) continue;
+        for (base, roots0..) |b, r| if (b == r0) try f.echoOn(&f.echo_roots, @intCast(r), ren.items);
+    }
+}
+
+/// A call of a row of `Js` that runs the functions it is handed and answers
+/// what some of them answer (`Mod.jsRunner`: `Js.pure`, `Js.suspending`,
+/// `Js.finally`, `Js.catchIf`), whose words say all of that: what each lambda
+/// it is handed does itself (`Mod.code_own`, or its contract where its walk
+/// kept no part of its own) is the body's, as in a call of the lambda
+/// (`ownEcho`), and what those it answers answer is the call's. What it hands
+/// a lambda is nothing or what JavaScript threw, which is no value of the body.
+fn runnerEcho(f: *Frame, c: Code, vals: []const Val, result: Val, nodes0: usize, roots0: usize) Error!void {
+    const m = f.m;
+    if (c.decl[0] == none) return;
+    const answers = m.jsRunner(c.decl);
+    if (answers == 0) return;
+    var roots: std.ArrayList(u32) = .empty;
+    defer roots.deinit(f.gpa);
+    try f.jsRootsIn(result, nodes0, roots0, &roots);
+    for (vals, 0..) |v, k| {
+        if (v == v_none or v >= f.nodes.items.len or f.nodes.items[v].tag != .closure) continue;
+        const lc = f.codes.items[f.nodes.items[v].a];
+        if (lc.inst == none or lc.ext != none) continue;
+        const o = m.codeOwn(lc.inst) orelse lc.contract;
+        const ans = k < 8 and (answers >> @intCast(k)) & 1 != 0;
+        try f.ownEcho(o, lc, &.{}, if (ans) result else v_none, nodes0, roots0, if (ans) roots.items else &.{});
+    }
+}
+
+/// The roots that value `v`, made from node `nodes0` on, names whole, made
+/// from root `roots0` on (`markJsVal`, read only).
+fn jsRootsIn(f: *Frame, v: Val, nodes0: usize, roots0: usize, out: *std.ArrayList(u32)) Error!void {
+    if (v < nodes0 or v >= f.nodes.items.len) return;
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .ref => if (n.a >= roots0) try out.append(f.gpa, n.a),
+        .join => for (0..n.b) |ki| try f.jsRootsIn(f.lists.items[n.a + 2 * ki], nodes0, roots0, out),
+        .none, .outside, .built, .closure, .fnref, .unknown, .later => {},
+    }
+}
+
+/// Each of `es` held by the value or root `key` (`Frame.echoes`).
+fn echoOn(f: *Frame, map: *Loc.FastMap(u32, u32), key: u32, es: []const Echo) Error!void {
+    for (es) |e| {
+        const got = try map.getOrPut(f.gpa, key);
+        const next: u32 = if (got.found_existing) got.value_ptr.* else none;
+        got.value_ptr.* = @intCast(f.echoes.items.len);
+        var x = e;
+        x.next = next;
+        try f.echoes.append(f.gpa, x);
+    }
+}
+
+/// The draft of the body's own function parameter that value `v` is,
+/// whole: a reference to that parameter's root.
+fn draftOfVal(f: *const Frame, v: Val) ?u32 {
+    if (v == v_none or v >= f.nodes.items.len) return null;
+    const n = f.nodes.items[v];
+    if (n.tag != .ref) return null;
+    for (f.drafts.items, 0..) |dr, di| if (dr.held == none and dr.root == n.a) return @intCast(di);
+    return null;
+}
+
+fn markJsVal(f: *Frame, v: Val, nodes0: usize, roots0: usize, roots: *std.ArrayList(u32)) Error!void {
+    if (v < nodes0 or v >= f.nodes.items.len) return;
+    if ((try f.js_vals.getOrPut(f.gpa, v)).found_existing) return;
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .ref => if (n.a >= roots0) {
+            try f.js_roots.put(f.gpa, n.a, {});
+            try roots.append(f.gpa, n.a);
+        },
+        .join => for (0..n.b) |ki| try f.markJsVal(f.lists.items[n.a + 2 * ki], nodes0, roots0, roots),
+        .none, .outside, .built, .closure, .fnref, .unknown, .later => {},
+    }
+}
+
+/// Whether atom `a` was read through a root that such a call answered
+/// (`js_roots`): its own root, the first root it was read through, or the
+/// last. A root between them is not kept by the atom: there the cell is
+/// read as the body's own, the pessimistic side of this reading.
+fn viaJs(f: *const Frame, a: Atom) bool {
+    if (f.js_roots.count() == 0) return false;
+    if (f.js_roots.contains(a.root)) return true;
+    if (a.via != none and f.js_roots.contains(a.via)) return true;
+    return a.via2 != none and f.js_roots.contains(a.via2);
+}
+
+/// Whether value `v` is one that such a call answered (`js_vals`, or a part of one of its roots).
+fn isJsVal(f: *const Frame, v: Val) bool {
+    if (f.js_vals.count() == 0 or v == v_none) return false;
+    if (f.js_vals.contains(v)) return true;
+    const n = f.nodes.items[v];
+    return n.tag == .ref and f.js_roots.contains(n.a);
+}
+
+/// The key of source `s` that `ownContract` compares: its kind and its
+/// location, with no position, no place and no escape bit.
+fn provKey(s: Src) u64 {
+    var t = s;
+    t.p = 0;
+    t.same_place = false;
+    switch (t.kind) {
+        .fresh => t.e = 0,
+        .outside, .twice => {
+            t.a = 0;
+            t.e = 0;
+        },
+        .param, .answer, .held, .decoded => {},
+    }
+    return t.key();
+}
+
+const KeySet = Loc.FastMap(u64, void);
+
+/// The state of one reading of the body's own sources (`ownValKeys`,
+/// `ownAtomKeys`): the entries of the frame's roots it went through, the
+/// values and the roots it read.
+const OwnScan = struct {
+    ents: Loc.FastMap([2]u32, void) = .empty,
+    vals: Loc.FastMap(Val, void) = .empty,
+    roots: Loc.FastMap(u32, void) = .empty,
+    stack: std.ArrayList(Atom) = .empty,
+    vstack: std.ArrayList(Val) = .empty,
+    /// Per value, whether it holds such an answer (`holdsJs`): kept across readings.
+    holds: Loc.FastMap(Val, bool) = .empty,
+    /// The values (0) and roots (1) read at a location (`ownValAt`), with it.
+    at_seen: Loc.FastMap([3]u32, void) = .empty,
+
+    /// A new reading: the next set of keys is read from nothing.
+    fn reset(s: *OwnScan) void {
+        s.ents.clearRetainingCapacity();
+        s.vals.clearRetainingCapacity();
+        s.roots.clearRetainingCapacity();
+        s.at_seen.clearRetainingCapacity();
+    }
+
+    fn deinit(s: *OwnScan, gpa: Allocator) void {
+        s.ents.deinit(gpa);
+        s.vals.deinit(gpa);
+        s.roots.deinit(gpa);
+        s.stack.deinit(gpa);
+        s.vstack.deinit(gpa);
+        s.holds.deinit(gpa);
+        s.at_seen.deinit(gpa);
+    }
+};
+
+/// The key of the new cell of the frame's contract at the site `name`,
+/// where the contract names it (`freshId`, read only: no site is made).
+fn siteKey(f: *const Frame, kind: Src.Kind, a: u32, name: u64) ?u64 {
+    const id = f.m.sites.get(name) orelse return null;
+    return switch (kind) {
+        .fresh => provKey(.{ .kind = .fresh, .a = id }),
+        else => provKey(.{ .kind = .decoded, .a = @intCast(a), .e = id }),
+    };
+}
+
+/// The keys of the sources atoms `atoms` are (as `atomSrcsIn` names them),
+/// put in `out`, where each came through no root that a call of such a
+/// callee answered (`viaJs`): the body's own. It reads the runs of new
+/// names (`version`, `taken`) as `atomSrcsIn` does, each entry once, and
+/// counts no work.
+fn ownAtomKeys(f: *Frame, atoms: []const Atom, st: *OwnScan, out: *KeySet) Error!void {
+    for (atoms) |a| if (!f.viaJs(a)) try st.stack.append(f.gpa, a) else try f.ownEchoAtom(a, st, out);
+    while (st.stack.pop()) |x| {
+        const r = f.roots.items[x.root];
+        switch (r.kind) {
+            .outside => try out.put(f.gpa, provKey(Src.outside), {}),
+            .param, .capture => try out.put(f.gpa, provKey(.{ .kind = .param, .a = @intCast(r.index), .e = @intCast(x.e) }), {}),
+            .answer => {
+                const dr = f.drafts.items[r.index];
+                const idx = f.roots.items[dr.root].index;
+                const s: Src = if (dr.held != none) .{ .kind = .held, .a = @intCast(f.paramOff(idx) + dr.held), .e = @intCast(x.e) } else .{ .kind = .answer, .a = @intCast(idx), .e = @intCast(x.e) };
+                try out.put(f.gpa, provKey(s), {});
+            },
+            .fresh => if (f.siteKey(.fresh, 0, r.site)) |k| try out.put(f.gpa, k, {}),
+            .decoded => if (f.siteKey(.decoded, r.index, r.site)) |k| try out.put(f.gpa, k, {}),
+            .local => {
+                if (f.js_roots.contains(x.root)) continue;
+                const ent = f.rents.items[r.ent + x.e];
+                switch (ent.kind) {
+                    .own, .derived => if (f.siteKey(.fresh, 0, std.hash.Wyhash.hash(r.inst, std.mem.asBytes(&x.e)))) |k| try out.put(f.gpa, k, {}),
+                    .alias => {},
+                    .taken, .version => {
+                        const got = try st.ents.getOrPut(f.gpa, .{ x.root, x.e });
+                        if (got.found_existing) continue;
+                        for (f.atoms.items[ent.start..][0..ent.len]) |y| if (!f.viaJs(y)) try st.stack.append(f.gpa, y) else try f.ownEchoAtom(y, st, out);
+                    },
+                }
+            },
+        }
+    }
+}
+
+/// The keys of the sources value `v` can hold through no value that a call
+/// of such a callee answered (`js_vals`, `js_roots`), put in `out`: its
+/// nodes, the roots they name with every entry of each, and the runs, as
+/// `rootLeaves` reads them, at any depth. A part of a root is read as the
+/// root, and a closure as its captures: more than the value holds, which
+/// `ownContract` reads only as the facts of the walk it keeps. Counts no
+/// work.
+fn ownValKeys(f: *Frame, v0: Val, st: *OwnScan, out: *KeySet) Error!void {
+    const m = f.m;
+    try st.vstack.append(f.gpa, v0);
+    while (st.vstack.pop()) |v| {
+        if (v == v_none or v >= f.nodes.items.len) continue;
+        if ((try st.vals.getOrPut(f.gpa, v)).found_existing) continue;
+        if (f.js_vals.contains(v)) {
+            if (f.echo_vals.get(v)) |h| try f.ownEchoKeys(h, none, none, st, out);
+            continue;
+        }
+        const n = f.nodes.items[v];
+        switch (n.tag) {
+            .none, .fnref, .later => {},
+            .outside => try out.put(f.gpa, provKey(Src.outside), {}),
+            .ref => {
+                const r = f.roots.items[n.a];
+                switch (r.kind) {
+                    .param, .capture, .answer => for (m.loc.paths.items[n.b].to_root) |re| {
+                        if (re != none) try f.ownAtomKeys(&.{.{ .root = n.a, .path = n.b, .e = re }}, st, out);
+                    },
+                    .outside => try out.put(f.gpa, provKey(Src.outside), {}),
+                    .fresh, .decoded => try f.ownAtomKeys(&.{.{ .root = n.a, .path = r.path, .e = 0 }}, st, out),
+                    .local => try f.ownRootKeys(n.a, st, out),
+                }
+            },
+            .built => for (0..n.b) |ki| try st.vstack.append(f.gpa, f.kids.items[n.a + ki].val),
+            .join => for (0..n.b) |ki| try st.vstack.append(f.gpa, f.lists.items[n.a + 2 * ki]),
+            .unknown => for (0..n.b) |ki| try st.vstack.append(f.gpa, f.lists.items[n.a + ki]),
+            .closure => {
+                const c = f.codes.items[n.a];
+                for (0..c.ncaps) |k| try st.vstack.append(f.gpa, f.lists.items[c.caps + k]);
+            },
+        }
+    }
+}
+
+/// What atom `a`, read through a root that such a call answered
+/// (`viaJs`), holds as the body's own: the echoes of each such root it
+/// names (`Frame.echo_roots`).
+fn ownEchoAtom(f: *Frame, a: Atom, st: *OwnScan, out: *KeySet) Error!void {
+    for ([_]u32{ a.root, a.via, a.via2 }) |r| {
+        if (r == none or !f.js_roots.contains(r)) continue;
+        if ((try st.roots.getOrPut(f.gpa, r)).found_existing) continue;
+        if (f.echo_roots.get(r)) |h| try f.ownEchoKeys(h, none, none, st, out);
+    }
+}
+
+/// The run of echoes from `head` (`Frame.echoes`), read into `out` as the
+/// body's own. Where the value they are on is read at location `at` of
+/// layout `layout` (not `none`), the echoes at another location of a layout
+/// of that many locations (one type) are not, and a value an echo holds
+/// whole is read there as the value it answers (`ownValAt`).
+fn ownEchoKeys(f: *Frame, head: u32, layout: u32, at: u32, st: *OwnScan, out: *KeySet) Error!void {
+    var e = head;
+    while (e != none) : (e = f.echoes.items[e].next) {
+        const x = f.echoes.items[e];
+        if (at != none and x.at != none and x.layout != none and f.m.loc.layouts.items[x.layout].len == f.m.loc.layouts.items[layout].len and x.at != at) continue;
+        if (x.val == none) {
+            try out.put(f.gpa, x.key, {});
+        } else if (x.e != none) {
+            try f.ownValAt(x.val, x.vlayout, x.e, st, out);
+        } else try f.ownValAt(x.val, layout, at, st, out);
+    }
+}
+
+/// Location `e` of a parameter of layout `layout`, as a location of the value
+/// `v` handed there (`Echo.e`): where the parameter has more than one
+/// location and `v` is a reference whose value has as many (the parameter is
+/// at its type, not at a type variable or `Js.Value`, whose one location
+/// holds the value whole); else `none`, the value whole.
+fn entryOf(f: *const Frame, v: Val, layout: u32, e: u32) u32 {
+    if (v == v_none or v >= f.nodes.items.len) return none;
+    const n = f.nodes.items[v];
+    if (n.tag != .ref) return none;
+    const ents = f.m.loc.layouts.items[layout].len;
+    return if (ents > 1 and f.m.loc.paths.items[n.b].to_root.len == ents and e < ents) e else none;
+}
+
+/// `ownValKeys` of value `v` read at location `at` of a value of layout
+/// `layout` that it is (`at` `none`: whole). A reference to a parameter, a
+/// capture or a function parameter's answer whose value has as many
+/// locations (is of that type) is read at its entry there alone; an answer
+/// of such a call, by its echoes at `at`; any other value whole.
+fn ownValAt(f: *Frame, v: Val, layout: u32, at: u32, st: *OwnScan, out: *KeySet) Error!void {
+    if (at == none or layout == none) return f.ownValKeys(v, st, out);
+    if (v == v_none or v >= f.nodes.items.len) return;
+    const n = f.nodes.items[v];
+    if (f.isJsVal(v)) {
+        if (f.js_vals.contains(v)) {
+            if ((try st.at_seen.getOrPut(f.gpa, .{ 0, v, at })).found_existing) return;
+            if (f.echo_vals.get(v)) |h| try f.ownEchoKeys(h, layout, at, st, out);
+        }
+        if (n.tag != .ref) return;
+        // A root such a call made, read whole as its value is: at `at` alone.
+        if (f.js_roots.contains(n.a) and n.b == f.roots.items[n.a].path) {
+            if ((try st.at_seen.getOrPut(f.gpa, .{ 1, n.a, at })).found_existing) return;
+            if (f.echo_roots.get(n.a)) |h| try f.ownEchoKeys(h, layout, at, st, out);
+            return;
+        }
+        return f.ownRootKeys(n.a, st, out);
+    }
+    if (n.tag == .ref) switch (f.roots.items[n.a].kind) {
+        .param, .capture, .answer => {
+            const to = f.m.loc.paths.items[n.b].to_root;
+            if (to.len == f.m.loc.layouts.items[layout].len and at < to.len and to[at] != none) return f.ownAtomKeys(&.{.{ .root = n.a, .path = n.b, .e = to[at] }}, st, out);
+        },
+        else => {},
+    };
+    return f.ownValKeys(v, st, out);
+}
+
+/// `ownValKeys` of value `v` read at location `e` of `place`, as `finish`
+/// reads the result (`leavesAs`): a value made of no answer of such a call
+/// is read there alone. A value made of one is read whole: more than it
+/// holds there, read only as the facts of the walk it keeps.
+fn ownValKeysAt(f: *Frame, v: Val, place: PlaceId, layout: u32, e: u32, st: *OwnScan, out: *KeySet) Error!void {
+    if (v == v_none or v >= f.nodes.items.len) return;
+    if (f.isJsVal(v)) return f.ownValAt(v, layout, e, st, out);
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .none, .fnref, .later => {},
+        .outside => try out.put(f.gpa, provKey(Src.outside), {}),
+        .join => for (0..n.b) |ki| try f.ownValKeysAt(f.lists.items[n.a + 2 * ki], place, layout, e, st, out),
+        .ref, .built, .closure, .unknown => {
+            if (n.tag != .ref and try f.holdsJs(v, st)) return f.ownValKeys(v, st, out);
+            var tmp: std.ArrayList(Atom) = .empty;
+            defer tmp.deinit(f.gpa);
+            _ = try f.leavesAs(v, place, e, &tmp);
+            try f.ownAtomKeys(tmp.items, st, out);
+        },
+    }
+}
+
+/// Whether value `v` holds an answer of such a call (`js_vals`) below it.
+fn holdsJs(f: *Frame, v0: Val, st: *OwnScan) Error!bool {
+    if (f.js_vals.count() == 0) return false;
+    if (st.holds.get(v0)) |h| return h;
+    var stack: std.ArrayList(Val) = .empty;
+    defer stack.deinit(f.gpa);
+    var seen: Loc.FastMap(Val, void) = .empty;
+    defer seen.deinit(f.gpa);
+    try stack.append(f.gpa, v0);
+    const got = while (stack.pop()) |v| {
+        if (v == v_none or v >= f.nodes.items.len) continue;
+        if (f.isJsVal(v)) break true;
+        if ((try seen.getOrPut(f.gpa, v)).found_existing) continue;
+        const n = f.nodes.items[v];
+        switch (n.tag) {
+            .none, .fnref, .later, .outside, .ref => {},
+            .built => for (0..n.b) |ki| try stack.append(f.gpa, f.kids.items[n.a + ki].val),
+            .join => for (0..n.b) |ki| try stack.append(f.gpa, f.lists.items[n.a + 2 * ki]),
+            .unknown => for (0..n.b) |ki| try stack.append(f.gpa, f.lists.items[n.a + ki]),
+            .closure => {
+                const c = f.codes.items[n.a];
+                for (0..c.ncaps) |k| try stack.append(f.gpa, f.lists.items[c.caps + k]);
+            },
+        }
+    } else false;
+    try st.holds.put(f.gpa, v0, got);
+    return got;
+}
+
+/// `ownValKeys` of a root the frame made: each entry's own cell and run.
+fn ownRootKeys(f: *Frame, root0: u32, st: *OwnScan, out: *KeySet) Error!void {
+    if ((try st.roots.getOrPut(f.gpa, root0)).found_existing) return;
+    if (f.js_roots.contains(root0)) {
+        if (f.echo_roots.get(root0)) |h| try f.ownEchoKeys(h, none, none, st, out);
+        return;
+    }
+    const r = f.roots.items[root0];
+    if (r.cells) try out.put(f.gpa, provKey(Src.outside), {});
+    for (0..f.m.loc.layouts.items[r.layout].len) |i| {
+        const ent = f.rents.items[r.ent + i];
+        if (ent.hasOwn()) try f.ownAtomKeys(&.{.{ .root = root0, .path = r.path, .e = @intCast(i) }}, st, out);
+        switch (ent.kind) {
+            .own, .taken, .version => {},
+            .alias, .derived => try f.ownAtomKeys(f.atoms.items[ent.start..][0..ent.len], st, out),
+        }
+        // A local root an atom of the run names is read whole.
+        for (f.atoms.items[ent.start..][0..ent.len]) |x| {
+            if (f.viaJs(x)) {
+                try f.ownEchoAtom(x, st, out);
+                continue;
+            }
+            if (f.roots.items[x.root].kind == .local) try f.ownRootKeys(x.root, st, out);
+        }
+    }
+}
+
+/// The sources of `srcs` whose keys are in `keys` (`provKey`); `twice`, a
+/// count and no cell, stays where any other does.
+fn ownFilter(f: *Frame, srcs: []const Src, keys: *const KeySet) Error![]const Src {
+    var out: std.ArrayList(Src) = .empty;
+    var any = false;
+    for (srcs) |s| {
+        if (s.kind == .twice) continue;
+        // A value outside every frame is the body's own only where the body
+        // itself read one (`own_outside`): no atom says which `outside` it is.
+        if (s.kind == .outside and !f.own_outside) continue;
+        if (keys.contains(provKey(s))) {
+            try out.append(f.m.arena, s);
+            any = true;
+        }
+    }
+    if (any) for (srcs) |s| if (s.kind == .twice) try out.append(f.m.arena, s);
+    return out.items;
+}
+
+/// The walk's contract `c` of a body (a worded declaration's, or a body a
+/// worded one can call: `Mod.own_walks`, `Mod.code_own`), cut to what the
+/// body does itself (kernel §6 rule 10, *What a worded body that reaches
+/// JavaScript does itself*, amended 2026-12-24): each fact of `c` that the
+/// body made outside every call of a callee that JavaScript can run past
+/// its words, of values that came through no answer of one, and each that
+/// the own part of a callee's walk made of what the body handed it
+/// (`endJsSite`). A source of the result (at each of its locations), of a
+/// renewal or of what a function parameter is handed stays where the body's
+/// own values hold it, and `outside` only where the body read one itself
+/// (`own_outside`); a flag of a parameter's location
+/// where the body's own reads, answers, escapes or writes reach it; a
+/// function parameter's `called`, `lost`, `rewrites`, `free` and answer's
+/// escape where the body's own use made them; a cast and an old answer
+/// where the body's own value is. Every fact it keeps is one of `c`'s, so
+/// it is below `c`. Counts no work.
+fn ownContract(f: *Frame, c: *const Contract, result: Val, result_place: PlaceId) Error!*const Contract {
+    const m = f.m;
+    const gpa = f.gpa;
+    // With no call of such a callee, every fact of the walk is the body's own.
+    if (f.js_hits == 0) return c;
+    // No work is counted: no limit and no verdict of the walk depends on it.
+    const q = m.quiet();
+    defer m.loud(q);
+    var st: OwnScan = .{};
+    defer st.deinit(gpa);
+    // What the body answers.
+    var ans: KeySet = .empty;
+    defer ans.deinit(gpa);
+    if (result != v_none) try f.ownValKeys(result, &st, &ans);
+    // What it reads, at its own reads; what it lets escape and writes, at its own escapes and writes.
+    var reads: KeySet = .empty;
+    defer reads.deinit(gpa);
+    st.reset();
+    for (f.uses.items) |u| if (!u.js) try f.ownValKeys(u.val, &st, &reads);
+    var escs: KeySet = .empty;
+    defer escs.deinit(gpa);
+    st.reset();
+    for (f.escapes.items, 0..) |e, ei| if (!inJs(f.js_escapes.items, ei)) try f.ownAtomKeys(f.esc_atoms.items[e.start..][0..e.len], &st, &escs);
+    var writes: KeySet = .empty;
+    defer writes.deinit(gpa);
+    st.reset();
+    for (f.demands.items, 0..) |d, di| if (!inJs(f.js_demands.items, di) and d.op != .supply) try f.ownAtomKeys(f.atoms.items[d.w..][0..d.wn], &st, &writes);
+    // And what the own parts of the walks of the callees it handed values make of them (`endJsSite`).
+    for ([_]@FieldType(Extra, "kind"){ .esc, .write, .read }) |kind| {
+        const set = switch (kind) {
+            .esc => &escs,
+            .write => &writes,
+            .read => &reads,
+        };
+        st.reset();
+        for (f.extras.items) |x| if (x.kind == kind) {
+            if (x.val == none) try set.put(gpa, x.key, {}) else try f.ownValKeys(x.val, &st, set);
+        };
+    }
+    // What it leaves in its parameters' cells, as `publishRenew` reads it.
+    var renew: KeySet = .empty;
+    defer renew.deinit(gpa);
+    st.reset();
+    for (f.params.items) |root| {
+        if (!f.roots.items[root].tracked) continue;
+        for (f.ret_cells.items) |rc| if (rc[0] == root) try f.ownValKeys(rc[1], &st, &renew);
+    }
+    // What it hands each function parameter, by draft and slot.
+    const arity = c.arity;
+    const fns = try m.arena.dupe(?*const CMod.Fn, c.fns);
+    var hands: KeySet = .empty;
+    defer hands.deinit(gpa);
+    for (f.drafts.items, 0..) |*d, di| {
+        if (d.held != none) continue;
+        const idx = f.roots.items[d.root].index;
+        if (idx >= arity) continue;
+        const g = c.fns[idx] orelse continue;
+        const dr = f.ownDraft(@intCast(di)) orelse continue;
+        if (g.supply.len != dr.free.len) continue;
+        // What the body itself hands it, at any of its slots: more than
+        // at each, read only as the facts of the walk it keeps.
+        var keys: KeySet = .empty;
+        defer keys.deinit(gpa);
+        st.reset();
+        for (dr.srcs.items) |x| try keys.put(gpa, provKey(x.src), {});
+        for (dr.given.items) |x| try f.ownAtomKeys(&.{x.atom}, &st, &keys);
+        for (dr.vals.items) |x| try f.ownValKeys(x.val, &st, &keys);
+        const supply = try m.arena.alloc([]const Src, g.supply.len);
+        for (g.supply, 0..) |srcs, slot| {
+            supply[slot] = try f.ownFilter(srcs, &keys);
+            for (supply[slot]) |s| try hands.put(gpa, provKey(s), {});
+        }
+        // Its answer escapes where an escape of the body's own reaches it.
+        var ans_escapes = false;
+        if (g.ans_escapes) {
+            var it = escs.keyIterator();
+            while (it.next()) |k| {
+                const kind: Src.Kind = @fromBackingInt(@intCast(@as(u8, @truncate(k.* >> 32))));
+                if (kind == .answer and @as(u16, @truncate(k.* >> 16)) == idx) ans_escapes = true;
+            }
+        }
+        const og = try m.arena.create(CMod.Fn);
+        og.* = g.*;
+        og.supply = supply;
+        og.free = try m.arena.dupe(bool, dr.free);
+        og.called = g.called and dr.called;
+        og.lost = g.lost and dr.lost;
+        og.rewrites = g.rewrites and dr.rewrites;
+        og.ans_escapes = ans_escapes;
+        fns[idx] = og;
+    }
+    // The flags of the parameters' locations.
+    const flags = try m.arena.dupe(Flags, c.flags);
+    for (0..arity) |j| for (c.off[j]..c.off[j + 1]) |i| {
+        const key = provKey(.{ .kind = .param, .a = @intCast(j), .e = @intCast(i - c.off[j]) });
+        const fn_loc = c.fns[j] != null or (c.held.len != 0 and c.held[i] != null);
+        if (flags[i] & flag_e != 0 and !escs.contains(key)) flags[i] &= ~flag_e;
+        if (flags[i] & flag_w != 0 and !writes.contains(key)) flags[i] &= ~flag_w;
+        const answered = ans.contains(key) or renew.contains(key) or reads.contains(key);
+        if (flags[i] & flag_a != 0 and !answered) flags[i] &= ~flag_a;
+        if (flags[i] & flag_r != 0 and !fn_loc and !answered and !hands.contains(key)) flags[i] &= ~flag_r;
+    };
+    // The result's and the renewals' sources.
+    // Read at each location of the result: a value answered whole is at each of its own locations.
+    const res = try m.arena.alloc([]const Src, c.res.len);
+    var at: KeySet = .empty;
+    defer at.deinit(gpa);
+    for (c.res, res, 0..) |srcs, *r, e| {
+        at.clearRetainingCapacity();
+        st.reset();
+        if (result != v_none) try f.ownValKeysAt(result, result_place, c.layouts[c.arity], @intCast(e), &st, &at);
+        r.* = try f.ownFilter(srcs, &at);
+    }
+    var renews: []const ?[]const Src = &.{};
+    if (c.renew.len != 0) {
+        const rn = try m.arena.alloc(?[]const Src, c.renew.len);
+        for (c.renew, rn) |x, *y| y.* = if (x) |srcs| try f.ownFilter(srcs, &renew) else null;
+        renews = rn;
+    }
+    const out = try m.arena.create(Contract);
+    out.* = c.*;
+    out.flags = flags;
+    out.res = res;
+    out.renew = renews;
+    out.fns = fns;
+    out.casts = f.own_casts;
+    out.old_result = f.own_tail_old;
+    return out;
 }
 
 fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_insts: []const Inst.Index) Error!Val {
@@ -25410,12 +26483,12 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
     const held = f.drafts.items[di].held;
     f.drafts.items[di].used = true;
     if (f.drafts.items[di].arity != vals.len) {
-        f.drafts.items[di].lost = true;
+        f.loseDraft(di);
         f.drafts.items[di].not_forks = true;
         for (vals) |v| try f.escape(v, inst);
         return f.unknownResult(inst, vals);
     }
-    f.drafts.items[di].called = true;
+    f.callDraftFact(di);
     f.drafts.items[di].within = true;
     f.drafts.items[di].calls +|= 1;
     // The known functions it hands the function at a parameter of a
