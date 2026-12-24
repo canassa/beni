@@ -3205,7 +3205,8 @@ place*; specified, not built):* **core and the platforms are judged like the pro
 
   *Built 2026-12-24 (#3134; `Check.untrustedWrites`).* After `reachesJs`, each line of a worded
   declaration whose body reaches JavaScript that the walk accepted on ground `param` is refused, cause
-  `words`, whatever the words say: a `written` word describes the write to the callers, but the walk is
+  `words`, whatever the words say, except a send, which is no write and asks nothing of the sender (§6
+  rule 13): a `written` word describes the write to the callers, but the walk is
   not compared with it, so no check says that it names the location written. A lambda's parameter
   (`callback-param`) is not the callers' ground: the walk judges each call of the lambda, and each callee
   it is handed to, by what that callee hands it (`call go xs`, `call List.map xss[*]`, which are refused

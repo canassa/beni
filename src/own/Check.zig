@@ -3939,7 +3939,8 @@ pub const Mod = struct {
     /// callee it is handed to, where what the lambda is handed is read off
     /// that callee's contract (`call go xs`, `call List.map xss[*]`); a
     /// lambda that writes its parameter and goes where no walk follows it
-    /// (answered, kept) is refused there, its `value` line.
+    /// (answered, kept) is refused there, its `value` line. A send is no
+    /// write (rule 13), and its line stays.
     fn untrustedWrites(m: *Mod) Allocator.Error!void {
         const bir = m.bir;
         if (m.lines.items.len == 0) return;
@@ -3956,7 +3957,10 @@ pub const Mod = struct {
         if (!any) return;
         for (m.lines.items) |*l| {
             if (l.refused or l.inst >= untrusted.len or !untrusted[l.inst]) continue;
-            if (l.accepted != .param) continue;
+            // A send is no write: it asks nothing of the sender (kernel
+            // §6.13), and what it hands the runtime escapes where the
+            // function goes. What the words say the body keeps is #3135's.
+            if (l.accepted != .param or l.kind == .send) continue;
             l.refused = true;
             l.cause = .words;
             l.detail = "the body of a worded declaration reaches JavaScript, so its walk is not compared with its words, and a write it accepts on its callers' ground is judged at no call: its callers read only the words";

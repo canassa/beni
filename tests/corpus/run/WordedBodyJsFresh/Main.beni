@@ -1,9 +1,10 @@
 -- Platform rows with ownership words whose beni bodies reach JavaScript and
 -- write only lists that they made, or that a callee hands a function as its
--- own: none rests on its callers, so the rule that a worded body is not
--- trusted for a write refuses none of them, and each is written in place
--- (ownership-kernel.md §7, *A worded body is not trusted for a write*). The
--- callers' list is left as it was.
+-- own, or send one: none rests on its callers as a write, so the rule that
+-- a worded body is not trusted for a write refuses none of them, and each
+-- write is in place (ownership-kernel.md §7, *A worded body is not trusted
+-- for a write*; a send asks nothing of the sender, §6.13). The callers' list
+-- is left as it was.
 import List
 import Node exposing (Program)
 import String
@@ -20,7 +21,8 @@ go ⊤ =
     a = Wp.made xs [ 5, 6 ]
     b = Wp.folded xs [ 5 ]
     c = Wp.local xs [ 5, 6, 7 ]
-    [ ints xs, ints a, ints b, ints c ]
+    d = Wp.notify (λ_ → ⊤) xs [ 5, 6 ]
+    [ ints xs, ints a, ints b, ints c, String.fromInt d ]
 
 
 main : Program
