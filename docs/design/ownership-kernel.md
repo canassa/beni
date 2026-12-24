@@ -2268,14 +2268,17 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     `core/`, in a platform module and in a program alike:
 
     1. The row has two parameters, the list and an `Int`, and its **position is its second argument**:
-       the element it answers is the one at that index. That is what "once for each position" counts,
-       and the row asserts it as it asserts `taken` (both `traverseAt`s are `a[i]`).
+       the element it answers is the one at that index, and at an index outside the list it answers no
+       cell of the list (a view's row reads no cell of its base outside the view). That is what "once for
+       each position" counts, and the row asserts it as it asserts `taken` (both `traverseAt`s are `a[i]`,
+       handed only base arrays at their own indices).
     2. The call is in the body of a top-level declaration, outside every lambda and local function,
        and its list is that declaration's parameter `p`, bound by a variable pattern and named as it is.
     3. Every other mention of `p` in the body is one of these, outside every lambda and local
        function: an argument of a row whose contract only reads it, and only at locations that name one
-       value (`borrowed shallow`: `length`, `Dict.size`, `Dict.keyIndex`); or `p`'s own argument of a
-       direct call of the declaration itself (the loop's next step). No other call of a `taken` row on
+       value, and whose answer holds no cell of its arguments (`borrowed shallow`: `length`, `Dict.size`,
+       `Dict.keyIndex`; not `Dict.copy`, whose copy holds the values); or `p`'s own argument of a direct
+       call of the declaration itself (the loop's next step). No other call of a `taken` row on
        `p`, no alias, no pattern, no answer, no store, no other call.
     4. Where the body calls itself, a run calls itself at most once (a `case`'s arms count apart; a call
        in a lambda or a local function, or a mention of the declaration as a value, counts as many), and
@@ -2293,12 +2296,14 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     atoms with it, so a write of the element is a write of the list's cells, and every other holder of
     them reads it. Where the list is a root that holds each cell once (`holdsEachOnce`) at a location that
     names one value, and the index is an integer literal from 0 to 254, the list's own atoms of the run
-    are read at that position of a match of the list (`Atom.pos`, as a list pattern's parts are, §4.4):
-    takes at two literal positions are two cells (`t1 = takeAt b 0`, `t2 = takeAt b 1`, through an alias
-    `c = b` too), while two takes at one position, or any other read of the list, read the cell. Each
-    loop of `core/` that calls a `traverseAt` meets the obligation, so no verdict of `core/` changes. A
-    failed call is no refusal of its own, only the pessimistic side: a program is refused where a write
-    meets a read of the cell, with that test's diagnostic (`run/TakenObligation`,
+    are read at that position of a match of the list (`Atom.pos`, as a list pattern's parts are, §4.4;
+    one match for each list value, and none after a list pattern's rest was bound with no match, since
+    that rest is its list's value at another offset): takes at two literal positions are two cells
+    (`t1 = takeAt b 0`, `t2 = takeAt b 1`, through an alias `c = b` too), while two takes at one
+    position, or any other read of the list, read the cell. Each loop of `core/` that calls a
+    `traverseAt` meets the obligation, so no verdict of `core/` changes. A failed call is no refusal of
+    its own, only the pessimistic side: a program is refused where a write meets a read of the cell,
+    with that test's diagnostic (`run/TakenObligation`,
     `run/TakenObligationBroken`, `build/bad/TakenTwice`). *Before, no rule read the obligation and the
     list's own atoms were left out at every call, so each shape above was accepted and answered wrong in
     place.*

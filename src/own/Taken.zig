@@ -15,8 +15,9 @@
 //!    declaration, bound by a variable pattern and named as it is.
 //! 3. Every other mention of `p` in the body, in no lambda and no local
 //!    function, is the argument of a row whose contract only reads it, at
-//!    locations that name one value (`borrowed shallow`), or `p`'s own
-//!    argument of a direct call of the declaration itself.
+//!    locations that name one value, and answers no cell of it (`borrowed
+//!    shallow`), or `p`'s own argument of a direct call of the declaration
+//!    itself.
 //! 4. A run of the body calls the declaration at most once, and each such
 //!    call moves the position one way: the position is a parameter `i`, or
 //!    `o + i`, `i + o`, `o - i`, `i - o` of two parameters, and each call
@@ -155,21 +156,24 @@ const Walker = struct {
         return null;
     }
 
+    /// How a call of the declaration itself passes a parameter of the
+    /// position: as it is, one more, one less, or anything else.
+    const Step = enum { same, up, down, other };
+
     /// How a call of the declaration itself passes the position's
-    /// parameter `t`: as it is (0), or one more or one less (`+1`, `-1`);
-    /// null for anything else.
-    fn stepOf(w: *const Walker, arg: u32, t: Term) ?i8 {
+    /// parameter `t` as its argument `arg`.
+    fn stepOf(w: *const Walker, arg: u32, t: Term) Step {
         const m = w.m;
-        if (m.tags[arg] == .local and m.datas[arg].lhs == t.local) return 0;
-        if (m.tags[arg] != .call) return null;
+        if (m.tags[arg] == .local and m.datas[arg].lhs == t.local) return .same;
+        if (m.tags[arg] != .call) return .other;
         const args = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[arg].rhs)), Inst.Index);
-        if (args.len != 2) return null;
-        const op = w.arith(m.datas[arg].lhs) orelse return null;
+        if (args.len != 2) return .other;
+        const op = w.arith(m.datas[arg].lhs) orelse return .other;
         const x = args[0].int();
         const one = args[1].int();
-        if (!(m.tags[x] == .local and m.datas[x].lhs == t.local)) return null;
-        if (m.tags[one] != .int or Bir.intValue(m.bir.bytes(@fromBackingInt(one))) != 1) return null;
-        return if (op == .add) 1 else -1;
+        if (!(m.tags[x] == .local and m.datas[x].lhs == t.local)) return .other;
+        if (m.tags[one] != .int or !std.mem.eql(u8, m.bir.bytes(@fromBackingInt(one)), "1")) return .other;
+        return if (op == .add) .up else .down;
     }
 
     /// A call of the declaration itself, `args` its arguments: it hands `p`
@@ -184,11 +188,15 @@ const Walker = struct {
         if (w.n_terms == 0) return; // `check` refuses it
         var dir: i8 = 0;
         for (w.terms[0..w.n_terms]) |t| {
-            const s = w.stepOf(args[t.param].int(), t) orelse {
-                w.failed = true;
-                return;
+            const s: i8 = switch (w.stepOf(args[t.param].int(), t)) {
+                .same => continue,
+                .up => 1,
+                .down => -1,
+                .other => {
+                    w.failed = true;
+                    return;
+                },
             };
-            if (s == 0) continue;
             // Both parameters of the position move: no way is known.
             if (dir != 0) {
                 w.failed = true;
@@ -205,13 +213,20 @@ const Walker = struct {
 
     /// Whether the contract of the row that `callee` names reads its
     /// parameter `k` only, and only at locations that name one value: no
-    /// element of the list (`borrowed shallow`).
+    /// element of the list (`borrowed shallow`). Its answer holds no cell of
+    /// any parameter (a new value or none): `copyof` of a `shallow` storage
+    /// holds the list's elements, which a later read of the copy reads.
     fn shallowAt(w: *Walker, callee: u32, k: usize, n_args: usize) Allocator.Error!bool {
         const m = w.m;
         const t = m.calleeOf(callee) orelse return false;
         if (!m.isWorded(t)) return false;
         const c = (try m.declContract(t)) orelse return false;
         if (c.arity != n_args or k >= c.arity or c.fns[k] != null) return false;
+        if (c.renews() or c.asksOwn()) return false;
+        for (c.res) |srcs| for (srcs) |s| switch (s.kind) {
+            .fresh, .outside => {},
+            .param, .answer, .twice, .held, .decoded => return false,
+        };
         const es = m.loc.layoutEntries(c.layouts[k]);
         for (c.flags[c.off[k]..c.off[k + 1]], 0..) |x, e| {
             if (x == 0) continue;
