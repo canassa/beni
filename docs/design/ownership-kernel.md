@@ -2499,9 +2499,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
 
     - a **call of such a callee** (`Frame.jsSite`, `Mod.jsCallee`) is a call of a declaration of
       `Js`, a `foreign` with no words, a markup primitive, unknown code (a name with no definition,
-      a function parameter's or a held function's value that is none of the body's own, a function
-      that such a call answered, a top-level value named as the callee whose body computes a
-      function: `isPlain v` with `isPlain = Js.to …`), a worded
+      a function parameter's or a held function's value that is none of the body's own, a top-level
+      value named as the callee, with no contract or whose walk answers a value every reader shares
+      and no other: `isPlain v` with `isPlain = Js.to …`, `Frame.topJsFn`), a worded
       row that hands a parameter to code no walk sees (`handsUnseen`) or whose contract casts, a
       declaration with no contract or whose contract casts, or a wordless declaration of another
       module that reaches JavaScript (`Published.js`: its own part is not published). Every fact the
@@ -2540,9 +2540,11 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       the lambda (`Frame.runnerEcho`, `Mod.jsRunner`): `Js.pure λ⊤ → xs` answers `xs`;
     - every other call is the body's own, read by its contract, as in a body that reaches no
       JavaScript: a worded row whose words say all that it does (`Ref.set` keeps its value; its own
-      body is checked where it is declared), a wordless body that reaches none, and a function that
-      the body read back from where it put it (`g = Ref.get r; g xs`), which is unknown code of the
-      body's own: its call is read on the pessimistic side (`flowTop`).
+      body is checked where it is declared), a wordless body that reaches none, and any other function whose code the walk does not know: one the body read back from
+      where it put it (`g = Ref.get r; g xs`), one a call answered (`g = pickJ ys; g xs`, even where
+      `pickJ` reaches JavaScript), a top-level value whose walk answers lambdas (`idTop = pick 0`),
+      named or reached by dispatch. That is unknown code of the body's own: its call is read on the
+      pessimistic side (`flowTop`).
 
     The body's own contract is the walk's contract with each fact that the body made outside every
     such call, of values that came through none: a source of the result at a location where a value
@@ -2555,7 +2557,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     only where the body itself read a top-level value that can hold a cell (an object of
     JavaScript's, a `Js.Value`, holds none: what a cast makes of it is the caster's, as for every use
     of `Js`, where that value's walk answers no value outside every frame: `sentinel = Js.from
-    { waiting = True }`, not `Js.from shared`), or applied a contract of its own that names one
+    { waiting = True }`, not `Js.from shared`; a top-level value is evaluated once, so what
+    `sentinel` holds is shared, and a body that answers `Js.to sentinel` under `fresh` is trusted as
+    an answer of `Js` is, #3149), or applied a contract of its own that names one
     (`own_outside`): no atom says which
     value outside every frame it is, and JavaScript's values are such values too. A position the
     words state of a parameter's list (`Src.p`) where the body's own part answers the list's elements
@@ -3391,8 +3395,8 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   helper, and a keep), `run/WordedBodyJsHands` (what a function parameter is handed and is run) and
   `build/bad/WordedBodyJsAnswer` are refused, and `run/WordedBodyJsHonest`'s true words are
   accepted; `core/` and every shipped platform still check. `run/WordedBodyJsLaunder` (a function
-  the body reads back from a cell, and a top-level `Js.Value` that holds a shared list) is refused
-  too. A position the words state is asserted there, not judged (#3147); the words of a call of
+  the body reads back from a cell, one a top-level value or a helper that reaches JavaScript
+  computes, and a top-level `Js.Value` that holds a shared list) is refused too. A position the words state is asserted there, not judged (#3147); the words of a call of
   `Js` (#3149) and a wordless body of another module that reaches JavaScript (#3150) are trusted.
 
 **A contract crosses a module whole** (*added 2026-12-11, #2920*). A contract holds layout numbers at

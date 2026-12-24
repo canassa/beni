@@ -1,7 +1,8 @@
 --! Platform rows with ownership words whose beni bodies reach JavaScript
 --! (a foreign with no words) and answer, by the body's own code, a value
---! that the words call new: through a function the body put in a cell, or
---! through a top-level `Js.Value` that holds a list of beni's.
+--! that the words call new: through a function the body put in a cell, a
+--! top-level value or a helper computed, or through a top-level `Js.Value`
+--! that holds a list of beni's.
 
 import Js
 import List
@@ -27,6 +28,37 @@ viaCellId xs ys =
     _ = peek ys
     r = Ref.make λl → l
     g = Ref.get r
+    g xs
+
+
+-- One of two functions, which the walk cannot tell apart.
+pick : Int → (List Int → List Int)
+pick n = if n == 0 then λl → l else λl → List.reverse l
+
+
+-- An identity, as a top-level value whose walk answers the lambdas of pick.
+idTop : List Int → List Int
+idTop = pick 0
+
+
+--| The parameter handed to a top-level value that computes a function.
+pub viaTopFn : borrowed List Int, borrowed List Int → fresh List Int
+viaTopFn xs ys =
+    _ = peek ys
+    idTop xs
+
+
+-- One of two functions, after JavaScript read the list.
+pickJ : List Int → (List Int → List Int)
+pickJ ys =
+    _ = peek ys
+    if List.length ys == 1 then λl → l else λl → List.reverse l
+
+
+--| The parameter handed to a function that a helper reaching JavaScript answered.
+pub viaPickJ : borrowed List Int, borrowed List Int → fresh List Int
+viaPickJ xs ys =
+    g = pickJ ys
     g xs
 
 
