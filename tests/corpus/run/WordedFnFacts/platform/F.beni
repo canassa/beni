@@ -55,3 +55,12 @@ aliasSame3 = same3
 --| rest of the row is compared as any row's is.
 pub entryWrites : entry { update : Int, Int → Int }, borrowed List Int → Int
 entryWrites app xs = List.length (List.push xs (app.update 1 2))
+
+
+--| `once`, and the body hands `g` to two rows whose words say `once`.
+pub twiceVia : once (⊤ → Int) → Int
+twiceVia g = onceRow g + onceRow g
+
+
+onceRow : once (⊤ → Int) → Int
+onceRow g = g ⊤

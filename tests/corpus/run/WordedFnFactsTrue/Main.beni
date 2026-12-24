@@ -20,8 +20,10 @@ go ⊤ =
     ws = F.viaSame3 xs [ 7 ]
     r = Ref.make 1
     F.bump r λn → n + 1
+    F.bumpAlias r λn → n * 5
     [ ints xs ++ ";" ++ ints ws
     , String.fromInt (F.runMany (λ⊤ → 2) + F.runOnce λ⊤ → 3)
+    , String.fromInt (F.runOnceAlias (λ⊤ → 4) + F.runOnceVia λ⊤ → 5)
     , String.fromInt (Ref.get r)
     , String.fromInt (F.entryReads { update = λa b → a + b } xs)
     ]

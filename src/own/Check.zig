@@ -4751,6 +4751,7 @@ pub const Mod = struct {
             // report 148). No row of `core/` or a platform has one.
             .ans_escapes = unplaced or (ans.len != 0 and !has(w, .returned) and !has(w, .stored) and !has(w, .aliased)),
             .once = has(w, .cellupdate) or has(w, .cellmodify),
+            .runs_once = has(w, .once) or has(w, .cellupdate) or has(w, .cellmodify),
         };
         return fnc;
     }

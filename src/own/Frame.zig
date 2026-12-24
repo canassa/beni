@@ -22754,7 +22754,7 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
     const inst = use.site.inst;
     f.drafts.items[di].used = true;
     f.drafts.items[di].handed = true;
-    if (use.kind == .call and use.fnc.once) {
+    if (use.kind == .call and (use.fnc.once or use.fnc.runs_once)) {
         f.drafts.items[di].calls +|= 1;
     } else f.drafts.items[di].other_holder = true;
     // A function a defect can run, handed on: so is the frame's own.

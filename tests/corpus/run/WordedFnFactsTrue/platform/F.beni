@@ -36,3 +36,18 @@ viaSame3 xs ys = same3 xs ys
 --| `entry`, and the body only reads its second parameter.
 pub entryReads : entry { update : Int, Int → Int }, borrowed List Int → Int
 entryReads _ xs = List.length xs
+
+
+--| An alias of `Ref.update`, under its words.
+pub bumpAlias : cellwrite Ref a, cellupdate stored sync (a → a) → ⊤
+bumpAlias = Ref.update
+
+
+--| An alias of `runOnce`, under its words.
+pub runOnceAlias : once (⊤ → Int) → Int
+runOnceAlias = runOnce
+
+
+--| `once`, and the body hands `g` to one row whose words say `once`.
+pub runOnceVia : once (⊤ → Int) → Int
+runOnceVia g = runOnce g
