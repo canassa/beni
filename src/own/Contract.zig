@@ -334,7 +334,7 @@ pub const Fn = struct {
     /// and keeps it nowhere. What the words `once`, `cellupdate` and
     /// `cellmodify` say, compared with the walk (`Check.falseFnUse`;
     /// kernel §6 rule 10, *Below*, amended 2026-12-24; #3160). No caller
-    /// reads it; a row's is false.
+    /// reads it; a row's is what its words say.
     runs_once: bool = false,
     /// A defect can run the function (kernel §13 item 12, *A defect*): the
     /// owner keeps it where a throw at any point of any fiber runs it, not

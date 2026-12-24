@@ -2702,7 +2702,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
         that runs it once, and hands it to no other (`Fn.runs_once`). A caller reads the word
         `once` as `many`, so a false `once` gives no wrong answer, but the word is a claim and is
         checked. Two calls in two arms of a `case` count as two (the walk counts each call it
-        walks): such a body is refused on the pessimistic side.
+        walks): such a body is refused on the pessimistic side. A row's `runs_once` is what
+        its words say (`once`, `cellupdate`, `cellmodify`), so a holder that runs it once is
+        also a row whose words say `once`, and an alias of such a row under its words is true.
       - `single` and `hands`: a row's `single` is false and its `hands` empty (no fact), the
         pessimistic values. `after_call` is read by no caller.
       - Not compared, as *What it does not judge* below says: `taken`'s `free`, which the word
