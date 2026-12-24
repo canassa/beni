@@ -2445,12 +2445,13 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     Two things do not change. **Core is checked** (§7): core's words are not trusted on the ground of
     this amendment, so for a body of core that reaches no JavaScript a word the walk can disprove is
     a refusal, and a wrong answer through a path the comparison misses is a defect to fix (core's
-    bodies that reach JavaScript stay as the 2026-12-24 amendment above says). And **true words must
-    give true answers**: where no word can say a fact that a caller has to act on (a write of what a
-    function parameter or a held function answers, #3161; the facts of a held function; the fiber
-    facts), the refusal of the body below is part of the guarantee, since its author has no true
-    words to write; so is a refusal of a line that a caller's words cannot judge (§7, *A worded body
-    is not trusted for a write*).
+    bodies that reach JavaScript stay as the 2026-12-24 amendment above says). And in a body that
+    reaches no JavaScript (and an alias compared with what it names), **true words must give true
+    answers**: where no word can say a fact that a caller has to act on (a write of what a function
+    parameter or a held function answers, #3161; the facts of a held function; the fiber facts), the
+    refusal of the body below is part of the guarantee, since its author has no true words to write.
+    A refusal of a line that a caller's words cannot judge (§7, *A worded body is not trusted for a
+    write*) stays for every body.
 
     **A worded body is checked against its walk** (research report 162, #2573). A row is trusted
     because the checker cannot see what its JavaScript does. A worded declaration with a beni body
@@ -3522,7 +3523,8 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   *Amended 2026-12-25 (§6 rule 10, *The words are trusted, whatever the body reaches*):* a platform's
   words over a body that reaches no JavaScript are trusted too, and the comparison of that body is
   an aid. Core's words are not trusted on that ground: core's bodies that reach no JavaScript stay
-  checked. The refusals that protect true words stay, in every package.
+  checked. The refusals that protect true words stay as §6 rule 10 scopes them, in core and in the
+  platforms.
 
   *Built 2026-12-24 (#3134; `Check.untrustedWrites`).* After `reachesJs`, each line of a worded
   declaration whose body reaches JavaScript that the walk accepted on ground `param` is refused, cause
