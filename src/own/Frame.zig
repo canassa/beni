@@ -1143,6 +1143,11 @@ js_hits: u32 = 0,
 /// How deep `ownEcho` reads a function of the body that an own part
 /// calls (`ownEcho`): a bound on its recursion.
 echo_depth: u8 = 0,
+/// The functions of the body, with what they are handed, that `ownEcho`
+/// read in the reading of one call: each is read once. By a hash of both,
+/// the function and the start of what it was handed in `echo_handed`.
+echo_seen: Loc.FastMap(u64, [2]u32) = .empty,
+echo_handed: std.ArrayList(Val) = .empty,
 /// Whether the body itself, outside every call of such a callee, read a
 /// value outside every frame: a top-level value that holds a cell, or the
 /// answer, renewal or hand of a callee whose contract names one.
@@ -25894,20 +25899,68 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
             // function's own part does with what it captured, and with what
             // the call hands it (`supply`), is the body's, as in a call of
             // it (`runnerEcho`). Its answer is `fnAnswerEchoes`'s.
-            if (v == v_none or v >= f.nodes.items.len or f.nodes.items[v].tag != .closure or f.echo_depth >= 8) continue;
+            // An own part that loses the function lets each value it
+            // captured escape; one that lets its answer escape, what it
+            // answers. Where it cannot be read so (the own part hands it a
+            // value of no parameter of its own, or the reading is too deep),
+            // each value it captured escapes, and so does each value the call
+            // has.
+            if (v == v_none or v >= f.nodes.items.len or f.nodes.items[v].tag != .closure) continue;
             const lc = f.codes.items[f.nodes.items[v].a];
-            if (lc.inst == none or lc.ext != none) continue;
-            const lo = f.m.codeOwn(lc.inst) orelse lc.contract;
+            if (g.lost) try f.extras.append(f.gpa, .{ .kind = .esc, .val = v });
+            if (g.ans_escapes) {
+                var ans: std.ArrayList(Echo) = .empty;
+                defer ans.deinit(f.gpa);
+                const outside = f.own_outside;
+                try f.fnAnswerEchoes(o, cd, vals, @intCast(j), none, none, none, &ans);
+                f.own_outside = outside;
+                for (ans.items) |x| if (x.val != none) {
+                    try f.extras.append(f.gpa, .{ .kind = .esc, .val = x.val });
+                } else if (x.key != provKey(Src.outside)) {
+                    try f.extras.append(f.gpa, .{ .kind = .esc, .val = none, .key = x.key });
+                };
+            }
+            var spill = f.echo_depth >= 32 or lc.inst == none or lc.ext != none;
             var handed: std.ArrayList(Val) = .empty;
             defer handed.deinit(f.gpa);
-            for (0..lc.own_params) |slot| {
+            if (!spill) for (0..lc.own_params) |slot| {
                 var hv: Val = v_none;
-                if (slot < g.supply.len) for (g.supply[slot]) |src| if (src.kind == .param) {
-                    hv = try f.ownArgOf(cd, vals, src.a);
-                    break;
+                if (slot < g.supply.len) for (g.supply[slot]) |src| switch (src.kind) {
+                    .param => if (hv == v_none) {
+                        const a = try f.ownArgOf(cd, vals, src.a);
+                        hv = if (a == none) v_none else a;
+                    } else {
+                        spill = true;
+                    },
+                    .fresh, .decoded => {},
+                    .outside, .answer, .held, .twice => spill = true,
                 };
-                try handed.append(f.gpa, if (hv == none) v_none else hv);
+                try handed.append(f.gpa, hv);
+            };
+            if (spill) {
+                try f.extras.append(f.gpa, .{ .kind = .esc, .val = v });
+                for (0..o.arity) |q| {
+                    const a = try f.ownArgOf(cd, vals, q);
+                    if (a != none and a != v_none) try f.extras.append(f.gpa, .{ .kind = .esc, .val = a });
+                }
+                continue;
             }
+            if (f.echo_depth == 0) {
+                f.echo_seen.clearRetainingCapacity();
+                f.echo_handed.clearRetainingCapacity();
+            }
+            var h = std.hash.Wyhash.init(v);
+            h.update(std.mem.sliceAsBytes(handed.items));
+            const seen = try f.echo_seen.getOrPut(f.gpa, h.final());
+            if (seen.found_existing) {
+                // Read already, unless two pairs share the hash: then read it again.
+                // The same function has the same number of parameters.
+                if (seen.value_ptr[0] == v and std.mem.eql(Val, f.echo_handed.items[seen.value_ptr[1]..][0..handed.items.len], handed.items)) continue;
+            } else {
+                seen.value_ptr.* = .{ v, @intCast(f.echo_handed.items.len) };
+                try f.echo_handed.appendSlice(f.gpa, handed.items);
+            }
+            const lo = f.m.codeOwn(lc.inst) orelse lc.contract;
             f.echo_depth += 1;
             defer f.echo_depth -= 1;
             try f.ownEcho(lo, lc, handed.items, v_none, nodes0, roots0, &.{});

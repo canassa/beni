@@ -123,3 +123,37 @@ putPartial r xs ys = run (setR r xs _) ys
 --| The answer of a function held in a record, through a lambda that `Js.pure` runs.
 pub viaHeld : { g : ⊤ → List Int }, borrowed List Int → fresh List Int
 viaHeld r ys = Js.pure λ⊤ → r.g ⊤
+
+
+-- Runs a function on what another function answers, after JavaScript read a list.
+runOn : (List Int → ⊤), (⊤ → List Int), List Int → ⊤
+runOn g h z =
+    _ = peek z
+    g (h ⊤)
+
+
+--| The parameter kept in a cell by a lambda that a helper hands what another lambda answers.
+pub putOn : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
+putOn r xs ys = runOn (λy → Ref.set r y) (λ⊤ → xs) ys
+
+
+-- Keeps a function in a cell, after JavaScript read a list.
+stash : Ref (⊤ → ⊤), (⊤ → ⊤), List Int → ⊤
+stash c g z =
+    _ = peek z
+    Ref.set c g
+
+
+-- Runs the function a cell holds, after JavaScript read a list.
+fire : Ref (⊤ → ⊤), List Int → ⊤
+fire c z =
+    _ = peek z
+    (Ref.get c) ⊤
+
+
+--| The parameter kept in a cell by a lambda that one helper stores and another runs.
+pub putStashed : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
+putStashed r xs ys =
+    c = Ref.make λ⊤ → ⊤
+    stash c (λ⊤ → Ref.set r xs) ys
+    fire c ys
