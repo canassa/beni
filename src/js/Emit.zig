@@ -7284,7 +7284,9 @@ const Emitter = struct {
             if (!e.hasErrors()) try e.linkHoisted(slots, h);
         } else if (uses_runtime) try e.emitDerivedRuntime();
         // Only a development build is sanitised, and it is never hoisted.
-        if (uses_sanitizer and hoist == null) try e.produce(sanitize_runtime_path, sanitize_runtime_source, sanitize_runtime_path);
+        // Core's siblings and `_derived.mjs` import it too, whatever the
+        // modules do.
+        if ((e.options.sanitize_lists or uses_sanitizer) and hoist == null) try e.produce(sanitize_runtime_path, sanitize_runtime_source, sanitize_runtime_path);
     }
 
     /// One module's way from `Bir` to bytes. Written by the one worker that
@@ -9936,8 +9938,19 @@ const Emitter = struct {
     /// fixed names (`import { deep as _derived$deep }`), as they name a
     /// sibling's, so renaming touches only the local side.
     fn emitDerivedRuntime(e: *Emitter) !void {
-        const text = if (e.options.release) derived_runtime_compact else derived_runtime_source;
+        var text: []const u8 = if (e.options.release) derived_runtime_compact else derived_runtime_source;
+        if (e.options.sanitize_lists) text = try e.trapLengthReads(derived_runtime_path, text);
         try e.produce(derived_runtime_path, text, derived_runtime_path);
+    }
+
+    /// `source`, a hand-written file of the compiler's own, with every
+    /// `x.length` it reads through the list sanitiser's `len`
+    /// (`Lower.trapLengthReads` does the same for what it lowers). `out` is
+    /// the file's output path, which the import is relative to.
+    fn trapLengthReads(e: *Emitter, out: []const u8, source: []const u8) ![]const u8 {
+        const rewritten = (try lengthsThroughLen(e.scratch, source)) orelse return source;
+        const specifier = try relativeSpecifier(e.scratch, out, sanitize_runtime_path);
+        return std.fmt.allocPrint(e.scratch, "import {{ len as _sanitize$len }} from \"{s}\";\n{s}", .{ specifier, rewritten });
     }
 
     /// §9 item 2's self-check, in the spirit of `Lower`'s `requireLive`: in a
@@ -9993,7 +10006,14 @@ const Emitter = struct {
             const sibling_source = try e.siblingPath(source_path);
             const bytes = e.readAsset(sibling_source) orelse continue;
             const out = try e.siblingOutputPath(m);
-            try e.produceHandWritten(out, .{ .text = bytes }, sibling_source, surviving.items);
+            // Core's siblings read lengths of their own (`List.length` as a
+            // function value, `Dict.permute`'s keys); the sanitiser's
+            // `len` is what traps on a stale list.
+            const text = if (e.options.sanitize_lists and e.graph().modulePackage(m) == .core)
+                try e.trapLengthReads(out, bytes)
+            else
+                bytes;
+            try e.produceHandWritten(out, .{ .text = text }, sibling_source, surviving.items);
         }
         try e.copyMarkupRuntime();
         // The platform's runtime (§5.2). It is not a sibling of any module,
@@ -11323,6 +11343,66 @@ const Emitter = struct {
 /// `.mjs`; the `.foreign` part keeps the copy from colliding with the
 /// generated module of the same name and says which half of the module it is.
 pub const foreign_extension = ".foreign.mjs";
+
+/// `source` with each `a.b.length` written `_sanitize$len(a.b)`, or null
+/// where it reads none. It takes no other shape, and `source` is core's own
+/// JavaScript: the test below reads every one of those files and fails on a
+/// read or a store this does not take.
+fn lengthsThroughLen(gpa: Allocator, source: []const u8) Allocator.Error!?[]const u8 {
+    const needle = ".length";
+    var out: std.ArrayList(u8) = .empty;
+    var done: usize = 0;
+    var at: usize = 0;
+    while (std.mem.findPos(u8, source, at, needle)) |dot| {
+        at = dot + needle.len;
+        if (at < source.len and isIdentifierByte(source[at])) continue;
+        var start = dot;
+        while (start > done and (isIdentifierByte(source[start - 1]) or source[start - 1] == '.')) start -= 1;
+        if (start == dot or (start > 0 and (source[start - 1] == ')' or source[start - 1] == ']'))) continue;
+        try out.appendSlice(gpa, source[done..start]);
+        try out.appendSlice(gpa, "_sanitize$len(");
+        try out.appendSlice(gpa, source[start..dot]);
+        try out.append(gpa, ')');
+        done = at;
+    }
+    if (done == 0) return null;
+    try out.appendSlice(gpa, source[done..]);
+    return out.items;
+}
+
+fn isIdentifierByte(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or c == '_' or c == '$';
+}
+
+test "the length rewrite takes a read of a name or a chain of them" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const got = (try lengthsThroughLen(arena.allocator(), "const n = xs.length;\nf(d.entries.length, a.lengthy);")).?;
+    try std.testing.expectEqualStrings("const n = _sanitize$len(xs);\nf(_sanitize$len(d.entries), a.lengthy);", got);
+}
+
+test "every length read of core's JavaScript goes through the sanitiser's len" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var sources: std.ArrayList([]const u8) = .empty;
+    try sources.append(arena.allocator(), derived_runtime_source);
+    for (@import("core_package").assets) |asset| try sources.append(arena.allocator(), asset.bytes);
+    for (sources.items) |source| {
+        const got = (try lengthsThroughLen(arena.allocator(), source)) orelse source;
+        // No read left, and no store turned into a call.
+        var at: usize = 0;
+        while (std.mem.findPos(u8, got, at, ".length")) |dot| {
+            at = dot + ".length".len;
+            try std.testing.expect(at < got.len and isIdentifierByte(got[at]));
+        }
+        at = 0;
+        while (std.mem.findPos(u8, got, at, "_sanitize$len(")) |call| {
+            at = std.mem.findScalarPos(u8, got, call, ')').? + 1;
+            const rest = std.mem.trimStart(u8, got[at..], " ");
+            try std.testing.expect(!std.mem.startsWith(u8, rest, "=") or std.mem.startsWith(u8, rest, "=="));
+        }
+    }
+}
 
 /// `Bir` instructions one emit worker is worth spawning for (`wanted`).
 /// Lowering and printing get through about ten thousand instructions a millisecond,

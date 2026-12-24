@@ -1480,6 +1480,18 @@ pub const Builder = struct {
         return datas[node.int()];
     }
 
+    pub fn posOf(b: *const Builder, node: Node.Index) u32 {
+        return b.nodes.items(.pos)[node.int()];
+    }
+
+    /// Make `node` the expression `with` is, so that whatever holds `node`
+    /// holds that. The marks of `with` come with it.
+    pub fn replace(b: *Builder, node: Node.Index, with: Node.Index) void {
+        var copy = b.nodes.get(with.int());
+        copy.pos = b.posOf(node);
+        b.nodes.set(node.int(), copy);
+    }
+
     pub fn addNode(b: *Builder, node: Node) Allocator.Error!Node.Index {
         const index = try b.addParts(node.tag, node.pos, node.data.lhs, node.data.rhs);
         if (node.host) b.markHost(index);

@@ -20,9 +20,14 @@
 //   cannot throw, but it can say what an in-place write would have left
 //   there. A read of the length that a foreign sibling makes then answers
 //   what the in-place run answers, and the program's output differs from its
-//   golden; a read past it traps. Every length read the compiler lowers
-//   (`List.length`, a pattern's `[]` or `[ _, …_ ]` test) goes through
-//   `len`, which traps on a poisoned plain array.
+//   golden; a read past it traps. An own `$stale` property throws where the
+//   array is copied without reading it. Every length read goes through `len`,
+//   which traps on a poisoned plain array: every `.length` the compiler
+//   lowers, in every module, core and the platforms included, and every one
+//   in core's own JavaScript (`List.length` as a function value). A
+//   platform's hand-written JavaScript reads its lists as they are. A view
+//   made before the write is not the array the write poisons: it answers its
+//   own length, which is what it answers in place.
 //   Each index is a hole, and a hole is read from the prototype, which is a
 //   proxy that throws. So does every method the array is read through
 //   (`slice`, `concat`, the iterator).
@@ -84,9 +89,14 @@ const latest = (v) => {
 };
 
 const poisonArray = (a, site, n = a.length) => {
+  const again = staleSites.has(a);
   staleSites.set(a, site);
   a.length = 0;
   a.length = n;
+  // A copy made natively (`structuredClone`, `postMessage`, a spread of the
+  // object) reads the own properties and nothing of the prototype, so one
+  // own property throws.
+  if (!again) Object.defineProperty(a, "$stale", { get: () => stale(site, "copy"), enumerable: true });
   Object.setPrototypeOf(a, trap(site));
 };
 

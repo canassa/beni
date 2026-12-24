@@ -991,6 +991,8 @@ pub fn lower(
     // `importStatements` because a derived body can name another module's.
     var synth_records: std.ArrayList(u32) = .empty;
     const synthesised = try l.synthesisedValues(&synth_records);
+    // Before the imports, which name what it uses.
+    if (input.sanitize_lists) try l.trapLengthReads();
     const import_statements = try l.importStatements();
     // The nullary constructors' constants, after every body and every
     // synthesised value that could name one has been built, and in front of
@@ -6005,12 +6007,39 @@ pub const Lowerer = struct {
         return l.call(try l.ident(try l.sanitizerLocal("settle"), p), &.{ try l.ident(base, p), answer, try l.stringNode(site, p) }, p);
     }
 
-    /// `_sanitize$len(list)`: a read of a list's length under the
-    /// sanitiser. A plain array's `length` cannot throw, so the read goes
-    /// through a check that traps on a list an accepted write made stale.
-    fn sanitizedLength(l: *Lowerer, list: Node.Index, p: u32) !Node.Index {
-        l.needs.sanitize = true;
-        return l.call(try l.ident(try l.sanitizerLocal("len"), p), &.{list}, p);
+    /// Under the sanitiser every `.length` read the module makes is
+    /// `_sanitize$len(x)`, in every module, core and the platforms too. A
+    /// poisoned plain array cannot make its own `length` throw, so a read of
+    /// it must go through `len`, which traps. One pass over what was lowered
+    /// covers every route: a pattern's test, a loop, `List.length` as a call,
+    /// a markup list's row count, core's own `Js.get x "length"`. `len`
+    /// answers `x.length` for anything that is not a stale list. A store
+    /// (`a.length = n`) and a method named `length` are not reads.
+    fn trapLengthReads(l: *Lowerer) !void {
+        const count: u32 = @intCast(l.b.nodes.len);
+        const kept = try l.scratch.alloc(bool, count);
+        @memset(kept, false);
+        var i: u32 = 0;
+        while (i < count) : (i += 1) {
+            const node: Node.Index = @fromBackingInt(@intCast(i));
+            switch (l.b.tagOf(node)) {
+                .assign_stmt, .assign, .call, .new_call => kept[l.b.dataOf(node).lhs] = true,
+                else => {},
+            }
+        }
+        i = 0;
+        while (i < count) : (i += 1) {
+            const node: Node.Index = @fromBackingInt(@intCast(i));
+            if (kept[i] or l.b.tagOf(node) != .member) continue;
+            const data = l.b.dataOf(node);
+            const name_ = l.b.names.items[data.rhs];
+            if (name_.module != .none or name_.base != l.well.length) continue;
+            const p = l.b.posOf(node);
+            l.needs.sanitize = true;
+            const len = try l.ident(try l.sanitizerLocal("len"), p);
+            const call_ = try l.call(len, &.{@fromBackingInt(@intCast(data.lhs))}, p);
+            l.b.replace(node, call_);
+        }
     }
 
     /// `_sanitize$<export>`, one of the sanitiser's exports (`list`,
@@ -7001,7 +7030,6 @@ pub const Lowerer = struct {
 
     /// `list.length`, which every form answers (§4's protocol).
     fn lengthOf(l: *Lowerer, list: Node.Index, p: u32) !Node.Index {
-        if (l.sanitizesLists()) return l.sanitizedLength(list, p);
         return l.member(list, l.well.length, p);
     }
 
@@ -12714,10 +12742,7 @@ pub const Lowerer = struct {
             // the code List's `length`, `traverseAt` and `put` words describe)
             .list_at, .list_traverseAt => l.add(.index_get, p, v[0].int(), v[1].int()),
             .list_half => l.binary(.shr, v[0], try l.numberNode("1", p), p),
-            .list_length => if (l.sanitizesLists())
-                try l.sanitizedLength(v[0], p)
-            else
-                l.member(v[0], try l.interner.getOrPut(l.gpa, "length"), p),
+            .list_length => l.member(v[0], try l.interner.getOrPut(l.gpa, "length"), p),
             // `b[i] = x;` where the call was, then `b`: the builder is read
             // twice, so a builder that is not a name is bound first, and
             // the store runs where the call ran, after its operands.

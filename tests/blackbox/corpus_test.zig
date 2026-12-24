@@ -3899,8 +3899,8 @@ const Case = struct {
     /// stale-read sanitiser, against `.expected`. Every list write the
     /// checker accepts runs on a copy and poisons the list it wrote, so a
     /// runtime that kept a list from a hole and reads it after `update`
-    /// wrote it traps (`boundary.md` §9.4.8). The build must wrap a list
-    /// write, or the page tests nothing. Never blessed, never cached.
+    /// wrote it traps (`boundary.md` §9.4.8). The build must call the$
+    /// sanitiser, or the page tests nothing. Never blessed, never cached.
     ///
     /// A page with a `.sanitize-lists-refuses` file instead is a fixed
     /// soundness defect: the checker must refuse exactly the writes it
@@ -3926,12 +3926,28 @@ const Case = struct {
         try args.appendSlice(c.arena, try buildPaths(c.arena, sources));
         var plan = try c.builtPage(.dev, out, args.items);
         plan.bless = false;
-        if (!c.w.exists(out ++ "/_core/_sanitize.mjs")) {
-            detail("{s}: its .sanitize-lists build writes no list in place, so its page tests nothing\n", .{c.fixture.name});
-            because("[" ++ out ++ "] no list written in place", .{});
+        if (!try c.callsTheSanitiser(out)) {
+            detail("{s}: its .sanitize-lists build calls no sanitiser, so its page tests nothing\n", .{c.fixture.name});
+            because("[" ++ out ++ "] the program calls no sanitiser", .{});
             return error.SanitisedNothing;
         }
         return plan;
+    }
+
+    /// Whether a module of the program or of the platform calls the
+    /// sanitiser for a write, a record or an identity compare, or a module of
+    /// the program for a length read: what the runtime file's being there
+    /// said before every module's length reads went through it. An import
+    /// names an export and calls none.
+    fn callsTheSanitiser(c: Case, out: []const u8) !bool {
+        const calls = [_][]const u8{ "len", "list", "listAt", "writer", "writerWait", "start", "startAt", "front", "record", "same" };
+        for (try c.w.listFiles(out)) |rel| {
+            if (std.mem.startsWith(u8, rel, "_core/") or !std.mem.endsWith(u8, rel, ".mjs")) continue;
+            const text = try c.w.read(try std.fmt.allocPrint(c.arena, "{s}/{s}", .{ out, rel }));
+            const platform = std.mem.startsWith(u8, rel, "_platform/");
+            for (calls[if (platform) 1 else 0..]) |name| if (std.mem.indexOf(u8, text, try std.fmt.allocPrint(c.arena, "_sanitize${s}(", .{name})) != null) return true;
+        }
+        return false;
     }
 
     /// The differential pages of `BENI_IN_PLACE` (`Config.in_place`) for a
