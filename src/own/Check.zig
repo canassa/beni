@@ -3957,7 +3957,7 @@ pub const Mod = struct {
     }
 
     /// Whether module `mi` is core's `Js`.
-    fn isJsModule(m: *const Mod, mi: u32) bool {
+    pub fn isJsModule(m: *const Mod, mi: u32) bool {
         if (!m.in.isCore(mi) or mi >= m.names.module_names.len) return false;
         return std.mem.eql(u8, m.names.module_names[mi], "Js");
     }

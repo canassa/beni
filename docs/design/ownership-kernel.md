@@ -2518,13 +2518,19 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       `core/` (`List.push`, `List.set` and seven more), which hand `Js` their parameters to edit
       them in place (#3149); a value every reader shares answered
       there is a new value of no cell, so that it can be told apart. A value that was there before
-      the call, an identity's argument, is not: `Js.to (Js.from xs)` answers `xs`;
+      the call, an identity's argument, is not: `Js.to (Js.from xs)` answers `xs`. A field read
+      straight off such a cast (`(Js.to (Js.from r)).a`) is read as a part of a value of `Js`, and
+      is trusted (#3149);
     - a **call of a body of the module's own** (a wordless declaration of this module, a lambda, a
       local function) whose own walk reached such a call is read by its contract, and the part of
       its walk that is its own (`Mod.own_walks`, `Mod.code_own`; `JsCall.own`) is the body's
       (`endJsSite`): its escapes, writes and reads of each argument and capture, the arguments and
       the `outside` that its answer and its renewals hold (`echoes`), and what it does with a
-      function parameter of the body that it is handed. Each echo is kept at the location of the
+      function parameter of the body that it is handed. A renewal of a capture is kept on the root
+      the capture stands for. Where it answers or renews with what a function the body handed it
+      answers (`app (λ⊤ → xs) ys`), that is what the function's own part answers of its captures,
+      and of what the callee hands it; a function it does not know answers each argument whole
+      (`Frame.fnAnswerEchoes`). Each echo is kept at the location of the
       answer it is at and of the argument it names, where the argument is at the parameter's type;
       an argument at a type variable or at `Js.Value`, whose one location holds a value whole, is
       named whole, and is read at a location of the body's answer as the value it is there, when it
@@ -2536,6 +2542,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       but what its contract adds to its own part is JavaScript's, as in a call of it, and what its
       own part does with what it captured is the body's (`Frame.judge`): `List.map xs λx → _ =
       peek ys; x + 1` lets no `ys` escape;
+    - any other row of `Js` that runs a lambda it is handed (`Js.each`) is read in the same way,
+      but for what the lambda answers: what each lambda does itself is the body's;
     - a call of `Js.pure`, `Js.suspending`, `Js.finally` or `Js.catchIf` is such a call, and its
       words say all that it does with the lambdas it is handed: it runs each with nothing or with
       what JavaScript threw, and answers the first one's answer, or `catchIf`'s third's
@@ -3402,8 +3410,13 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   `build/bad/WordedBodyJsAnswer` are refused, and `run/WordedBodyJsHonest`'s true words are
   accepted; `core/` and every shipped platform still check. `run/WordedBodyJsLaunder` (a function
   the body reads back from a cell, one a top-level value or a helper that reaches JavaScript
-  computes, and a top-level `Js.Value` that holds a shared list) is refused too. A position the words state is asserted there, not judged (#3147); the words of a call of
-  `Js` (#3149) and a wordless body of another module that reaches JavaScript (#3150) are trusted.
+  computes, and a top-level `Js.Value` that holds a shared list) is refused too, and so is
+  `run/WordedBodyJsCaptures` (a lambda that a row of `Js` or `List.map` runs, a local function, a
+  lambda handed to a helper, each keeping or answering what it captured). A position the words
+  state is asserted there, not judged (#3147); what a call of `Js` does (#3149), a wordless body of
+  another module that reaches JavaScript (#3150), a body with no parameter or whose walk gave up
+  (#3152), and the answer of a worded row that hands a parameter to unseen code (#3153) are
+  trusted; `once` is not compared (#3151).
 
 **A contract crosses a module whole** (*added 2026-12-11, #2920*). A contract holds layout numbers at
 every depth: its own, each function parameter's and each held function's (`Fn`), and those of each

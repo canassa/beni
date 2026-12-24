@@ -25933,7 +25933,7 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
         .answer => if (s.a < vals.len) if (f.draftOfVal(vals[s.a])) |di| {
             const idx = f.roots.items[f.drafts.items[di].root].index;
             try ans.append(f.gpa, .{ .val = none, .key = provKey(.{ .kind = .answer, .a = @intCast(idx), .e = s.e }), .at = @intCast(re), .layout = lay });
-        },
+        } else try f.fnAnswerEchoes(o, vals, s.a, s.e, @intCast(re), lay, &ans),
         .fresh, .held, .decoded, .twice => {},
     };
     if (ans.items.len != 0 and result != v_none and result >= nodes0) {
@@ -25952,7 +25952,11 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
     for (0..o.arity) |j| {
         const v = try argOf(f, cd, vals, j);
         if (v == none or v >= f.nodes.items.len or f.nodes.items[v].tag != .ref) continue;
-        const r0 = f.nodes.items[v].a;
+        // A root the call made of one the body had (a capture of a lambda
+        // made in the call) stands for the root it is a version of.
+        const r_at = f.nodes.items[v].a;
+        const r0 = if (r_at >= roots0 and r_at - roots0 < base.len) base[r_at - roots0] else r_at;
+        if (r0 == none) continue;
         var ren: std.ArrayList(Echo) = .empty;
         defer ren.deinit(f.gpa);
         for (o.off[j]..o.off[j + 1]) |i| if (o.renewAt(i)) |srcs| for (srcs) |s| switch (s.kind) {
@@ -25964,10 +25968,58 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
                 f.own_outside = true;
                 try ren.append(f.gpa, .{ .val = none, .key = provKey(Src.outside) });
             },
-            .fresh, .answer, .held, .decoded, .twice => {},
+            .answer => if (s.a < vals.len and f.draftOfVal(vals[s.a]) == null) try f.fnAnswerEchoes(o, vals, s.a, s.e, none, none, &ren),
+            .fresh, .held, .decoded, .twice => {},
         };
         if (ren.items.len == 0) continue;
         for (base, roots0..) |b, r| if (b == r0) try f.echoOn(&f.echo_roots, @intCast(r), ren.items);
+    }
+}
+
+/// What the answer of function parameter `j` of own part `o`, called
+/// with `vals`, holds at its entry `e`, where the body handed a
+/// function of its own there (a lambda, a local function): what that
+/// function's own part answers there of its captures, of `outside`, and,
+/// for a parameter of it, what `o` hands it (`Contract.Fn.supply`), as
+/// echoes at location `at` of layout `layout` (`ownEcho`). A function
+/// the walk does not know answers each argument and capture whole.
+fn fnAnswerEchoes(f: *Frame, o: *const Contract, vals: []const Val, j: u32, e: u32, at: u32, layout: u32, out: *std.ArrayList(Echo)) Error!void {
+    if (j >= vals.len) return;
+    const v = vals[j];
+    const known: ?Code = if (v != v_none and v < f.nodes.items.len and f.nodes.items[v].tag == .closure) f.codes.items[f.nodes.items[v].a] else null;
+    const lc = known orelse {
+        // Unknown code: it can answer any value it can reach.
+        for (vals) |a| if (a != v_none and a != none) try out.append(f.gpa, .{ .val = a, .at = at, .layout = layout });
+        return;
+    };
+    if (lc.inst == none or lc.ext != none) return;
+    const lo = f.m.codeOwn(lc.inst) orelse lc.contract;
+    for (lo.res, 0..) |srcs, re| {
+        if (e != none and e < lo.res.len and re != e) continue;
+        for (srcs) |s| switch (s.kind) {
+            .param => if (s.a >= lc.own_params) {
+                if (s.a - lc.own_params >= lc.ncaps) continue;
+                const c = try f.capVal(lc, @intCast(s.a - lc.own_params));
+                try out.append(f.gpa, .{ .val = c, .e = f.entryOf(c, lo.layouts[s.a], s.e), .vlayout = lo.layouts[s.a], .at = at, .layout = layout });
+            } else if (o.fns[j]) |g| {
+                if (s.a >= g.supply.len) continue;
+                for (g.supply[s.a]) |h| switch (h.kind) {
+                    .param => if (h.a < vals.len) try out.append(f.gpa, .{ .val = vals[h.a], .at = at, .layout = layout }),
+                    .outside => {
+                        f.own_outside = true;
+                        try out.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = at, .layout = layout });
+                    },
+                    .fresh, .answer, .held, .decoded, .twice => {},
+                };
+            },
+            .outside => {
+                f.own_outside = true;
+                try out.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = at, .layout = layout });
+            },
+            // A function's answer handed on again: each argument whole.
+            .answer => for (vals) |a| if (a != v_none and a != none) try out.append(f.gpa, .{ .val = a, .at = at, .layout = layout }),
+            .fresh, .held, .decoded, .twice => {},
+        };
     }
 }
 
@@ -25982,7 +26034,9 @@ fn runnerEcho(f: *Frame, c: Code, vals: []const Val, result: Val, nodes0: usize,
     const m = f.m;
     if (c.decl[0] == none) return;
     const answers = m.jsRunner(c.decl);
-    if (answers == 0) return;
+    // Any other row of `Js` runs a lambda it is handed for what JavaScript
+    // hands it (`Js.each`), and answers none of what it answers.
+    if (answers == 0 and !m.isJsModule(c.decl[0])) return;
     var roots: std.ArrayList(u32) = .empty;
     defer roots.deinit(f.gpa);
     try f.jsRootsIn(result, nodes0, roots0, &roots);
