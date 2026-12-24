@@ -1,5 +1,8 @@
 --! A test platform: rows that answer an element of their list.
 
+import Dict exposing (Dict)
+
+
 --| The element at position `i` of `xs` (`xs[i]`), as `List.traverseAt`:
 --| apart from every other position.
 pub foreign pure takeAt : borrowed List a, borrowed Int → taken a
@@ -7,3 +10,14 @@ pub foreign pure takeAt : borrowed List a, borrowed Int → taken a
 
 --| An element of the list, `xs[i]`, as `List.at`.
 pub foreign pure elemAt : borrowed List a, borrowed Int → elementof a
+
+
+--| The value at entry `i` of a dictionary, as `Dict.traverseAt`: apart
+--| from every other entry's.
+pub foreign pure dtake : borrowed Dict k v, borrowed Int → taken v
+
+
+--| An element of the list, read as `elemAt` reads it, whose words say that
+--| it reads the list's storage only (`shallow`): its answer is still an
+--| element of the list.
+pub foreign pure elemAtShallow : borrowed shallow List a, borrowed Int → elementof a

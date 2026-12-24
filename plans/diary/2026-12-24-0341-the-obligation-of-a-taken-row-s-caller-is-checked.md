@@ -12,11 +12,15 @@ shallow` row's argument or the next step of a call of itself, at most one such c
 moving one way). Only such a call leaves the list's own atoms out; at any other the whole run is read.
 A take at an integer literal is read at that position of a match of the list, so two takes at two
 literals stay two cells. Fixtures: `run/TakenObligation` (twins accepted), `run/TakenObligationBroken`
-(13 refusals, red on the base), `build/bad/TakenTwice`.
+(15 refusals, red on the base), `build/bad/TakenTwice`.
 
 **What I learned.** Every loop of `core/` that calls a `traverseAt` meets the rule as written, so the
 check changes no verdict of core, and the gates were green but for one thing: Zig 0.17's wasm backend
 miscompiles a function that returns `?i2` (`not enough arguments on the stack for i64.load`), which
-only the playground's wasm tests show. `i8` builds. The dead twins that read the list through
-`elementof` (`elemAt b 1` beside `takeAt b 0`) stay refused: `elementof` without `position` names no
-position, so refusing them is what the words ask.
+only the playground's wasm tests show. `?i8` failed the same way, so `stepOf` answers an enum
+now. The dead twins that read the list through `elementof` (`elemAt b 1` beside `takeAt b 0`) stay
+refused: `elementof` without `position` names no position, so refusing them is what the words ask. An adversarial reviewer found that a
+`borrowed shallow` row is no harmless mention when its answer holds the list's cells (`Dict.copy`,
+a `shallow` `elementof`): the check now asks that its answer hold no cell of any parameter. It also
+found that a row that reads a view's base outside the view breaks "once for each position": the
+kernel now says a row answers no cell at an index outside the list.

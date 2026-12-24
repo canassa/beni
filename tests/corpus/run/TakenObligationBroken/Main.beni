@@ -3,13 +3,15 @@
 -- taken row's caller is checked*, blind round LA's F1): each takes the
 -- element at a position, pushes onto it, and then reads that position
 -- again: through the row, through `elemAt`, `List.head` or `List.map`,
--- through an alias, a pattern's rest or what an identity answers; or a loop
--- comes back to a position (a literal index, an index that goes back and
--- forth or both ways, a next step through another function). Before, the
+-- through an alias, a pattern's rest or what an identity answers, or a
+-- `shallow` row's answer (`Dict.copy`, an `elementof`); or a loop comes back
+-- to a position (a literal index, an index that goes back and forth or both
+-- ways, a next step through another function). Before, the
 -- list's own cells were left out at every call, each push was accepted, and
 -- in place each read saw it: `twice` answered 33 where a copying build
 -- answers 32. Now only a call that meets the obligation leaves them out, and
 -- each push is refused. The twins that meet it are `TakenObligation`.
+import Dict exposing (Dict)
 import L
 import Node exposing (Program)
 import P
@@ -105,6 +107,19 @@ back : List (List Int), Int, Int → Int
 back b i n = mutual b (i - 1) (n - 1)
 
 
+copied : Dict Int (List Int), Int → Int
+copied d i =
+    c = Dict.copy d
+    t = P.dtake d i
+    List.length (List.push t 5) * 10 + List.length (Maybe.withDefault (Dict.get c 0) [])
+
+
+shallowAnswer : List (List Int), Int → Int
+shallowAnswer b i =
+    t = P.takeAt b i
+    List.length (List.push t 5) * 10 + List.length (P.elemAtShallow b i)
+
+
 lists : ⊤ → List (List Int)
 lists ⊤ = [ [ 1, 2 ], [ 3 ], [ 4, 5, 6 ] ]
 
@@ -123,6 +138,8 @@ main =
         , bounce (lists ⊤) 0 3
         , ways (lists ⊤) 0 3
         , mutual (lists ⊤) 0 3
+        , copied (Dict.fromList [ ( 0, [ 1, 2 ] ), ( 1, [ 3 ] ) ]) 0
+        , shallowAnswer (lists ⊤) 0
         , L.firstTwice (lists ⊤)
         , L.pushFirst (lists ⊤)
         ]
