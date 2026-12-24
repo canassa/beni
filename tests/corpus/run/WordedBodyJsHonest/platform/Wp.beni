@@ -1,0 +1,54 @@
+--! Platform rows with ownership words whose beni bodies reach JavaScript
+--! (a foreign with no words, handed a list), whose words say what the body
+--! answers, keeps and hands its function parameter.
+
+import List
+import Ref exposing (Ref)
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| The first parameter as the answer.
+pub same : returned List Int, borrowed List Int → List Int
+same xs ys =
+    _ = peek ys
+    xs
+
+
+-- Its parameter as it is, after JavaScript read it.
+idPeek : List Int → List Int
+idPeek x =
+    _ = peek x
+    x
+
+
+--| The parameter as the answer, through a helper that reaches JavaScript.
+pub viaIdPeek : returned List Int → List Int
+viaIdPeek xs = idPeek xs
+
+
+--| The parameter kept in a cell.
+pub put : cellwrite Ref (List Int), consumed cellstored List Int, borrowed List Int → Int
+put r xs ys =
+    Ref.set r xs
+    peek ys
+
+
+--| The function handed the cell's contents, and its answer kept there.
+pub upd :
+      cellwrite Ref (List Int)
+    , cellupdate stored sync (List Int → List Int)
+    , borrowed List Int
+    → Int
+upd r f ys =
+    Ref.set r (f (Ref.get r))
+    peek ys
+
+
+--| A new list made by a function that JavaScript reads a parameter in.
+pub mapPeek : borrowed List Int, borrowed List Int → fresh List Int
+mapPeek xs ys = List.map xs λx →
+    _ = peek ys
+    x + 1
