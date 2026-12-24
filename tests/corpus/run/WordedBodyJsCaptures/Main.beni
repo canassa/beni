@@ -78,4 +78,6 @@ main =
         , held ⊤
         , kept λr xs → Wp.putOn r xs [ 5 ]
         , kept λr xs → Wp.putStashed r xs [ 5 ]
+        , kept λr xs → Wp.putJoin r xs [ 5 ]
+        , kept λr xs → Wp.putJoinEach r xs [ 5 ]
         ]

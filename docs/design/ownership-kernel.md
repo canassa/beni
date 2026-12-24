@@ -2540,9 +2540,12 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       its own part does with its captures, and with what the own part hands it, is the body's. Each
       such function, with what it is handed, is read once in the reading of a call, so the reading
       stays linear. An own part that loses the function lets each value it captured escape; one
-      that lets the function's answer escape lets what it answers escape. Where the own part hands
-      it a value of no parameter of its own, or the reading is 32 functions deep, each value it
-      captured escapes, and so does each value the call has. A renewal inside a lambda that
+      that lets the function's answer escape lets what it answers escape. What the own part hands it
+      from outside every frame is `outside`; what it hands it from another function's answer
+      escapes. Where the own part hands it a held function's answer, two values at one parameter,
+      or the reading is 32 functions deep, each value it captured escapes, and so does each value
+      the call has. A join of functions (an `if` or a `case` whose arms are functions) is each of its
+      arms, here, in what such a function answers, and in a row of `Js` that runs a lambda. A renewal inside a lambda that
       `Js.pure` runs, from a captured function's answer, is not yet compared (#3154). Each echo is kept at the location of the
       answer it is at and of the argument it names, where the argument is at the parameter's type;
       an argument at a type variable or at `Js.Value`, whose one location holds a value whole, is
@@ -3431,8 +3434,8 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   (#3152), and the answer of a worded row that hands a parameter to unseen code (#3153) are
   trusted; `once` is not compared (#3151); a renewal from a captured function's answer inside
   `Js.pure` (#3154), a held function's answer through a helper that reaches JavaScript (#3155)
-  and a renewal of a cell at a location of a parameter through such a helper (#3156) are not yet
-  compared.
+  a renewal of a cell at a location of a parameter through such a helper (#3156), and a keep of the
+  body's own that a later renewal in such a call can leave in place (#3157) are not yet compared.
 
 **A contract crosses a module whole** (*added 2026-12-11, #2920*). A contract holds layout numbers at
 every depth: its own, each function parameter's and each held function's (`Fn`), and those of each
