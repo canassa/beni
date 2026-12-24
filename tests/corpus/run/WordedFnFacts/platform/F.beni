@@ -48,3 +48,10 @@ viaSame3 xs ys = same3 xs ys
 --| An alias of `same3` under the same words.
 pub aliasSame3 : borrowed List Int, borrowed List Int → fresh List Int
 aliasSame3 = same3
+
+
+--| `entry`, and the body writes its second parameter, which its words call
+--| `borrowed`: only the entry's record is the runtime's protocol, and the
+--| rest of the row is compared as any row's is.
+pub entryWrites : entry { update : Int, Int → Int }, borrowed List Int → Int
+entryWrites app xs = List.length (List.push xs (app.update 1 2))

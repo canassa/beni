@@ -4167,9 +4167,12 @@ pub const Mod = struct {
     /// 10, *Below*, amended 2026-12-24).
     fn falseWord(m: *Mod, di: u32, wc: *const Contract.Contract, c: *const Contract.Contract, asserted: bool, whole: bool) Allocator.Error!?[]const u8 {
         const d = m.bir.decls[di];
-        // `entry` is a protocol of the runtime (rule 13), and `Record.copy`'s
-        // `copyof` is applied by its caller's own rule (`Frame.recordCopy`).
-        if (wc.entry or wc.record_copy) return null;
+        // `Record.copy`'s `copyof` is applied by its caller's own rule
+        // (`Frame.recordCopy`). `entry` is a protocol of the runtime (rule
+        // 13), judged at the program's entry: its record, parameter 0, is not
+        // compared, and every other parameter is (#3161).
+        if (wc.record_copy) return null;
+        const skip0 = wc.entry;
         if (wc.arity != c.arity or !m.sameLayouts(wc.layouts, c.layouts))
             return try m.falseText(m.names.declName(m.in.module, di), "its body is a function value whose walk is not at its words' types (a value with no parameter that is no name, no lambda and no partial), so no word of it can be checked; write it with its parameters", .{});
         var pw = try m.gpa.alloc(u32, wc.arity);
@@ -4182,6 +4185,7 @@ pub const Mod = struct {
         const walk_words = m.bir.ownSlotsWalk(d);
         const name = m.names.declName(m.in.module, di);
         for (0..c.arity) |j| {
+            if (skip0 and j == 0) continue;
             const pes = m.loc.layoutEntries(c.layouts[j]);
             for (pes, 0..) |pe, e| {
                 const cf = c.flags[c.off[j] + e];
@@ -4214,6 +4218,7 @@ pub const Mod = struct {
             if (hasKind(srcs, .twice) and !hasKind(wsrcs, .twice) and made_here)
                 return try m.falseText(name, "the body answers one new cell at two places of the result{s}, and the words `{s}` say that each is at one", .{ try m.atText(re.loc), rwords });
             for (srcs) |s| {
+                if (skip0 and namesParam0(c, s)) continue;
                 if (srcCovered(s, wsrcs, asserted)) {
                     // A new cell at two locations of the result: the words name one site for both.
                     if (s.kind == .fresh) if (try m.freshApart(c, wc, s, ri)) |other|
@@ -4227,6 +4232,7 @@ pub const Mod = struct {
         // source of the walk's renewal, or the location's own cells where
         // the walk leaves it as it was, the words name there too.
         for (0..c.arity) |j| for (c.off[j]..c.off[j + 1]) |i| {
+            if (skip0 and j == 0) continue;
             const cr = c.renewAt(i);
             const wr = wc.renewAt(i);
             if (cr == null and wr == null) continue;
@@ -4243,6 +4249,7 @@ pub const Mod = struct {
         if (c.old_result and !wc.old_result)
             return try m.falseText(name, "the body can answer an object that was there before the call, and its words say that it answers a new one", .{});
         for (0..c.arity) |j| {
+            if (skip0 and j == 0) continue;
             const g = c.fns[j] orelse continue;
             const wg = wc.fns[j] orelse continue;
             if (g.arity != wg.arity or !m.sameLayouts(g.layouts, wg.layouts)) continue;
@@ -4282,6 +4289,7 @@ pub const Mod = struct {
         // reads past that, the words cannot say (kernel §6 rule 10, *Below*,
         // amended 2026-12-24; #3161).
         if (c.held.len != 0) for (0..c.arity) |j| for (c.off[j]..c.off[j + 1]) |i| {
+            if (skip0 and j == 0) continue;
             const h = c.heldAt(i) orelse continue;
             if (wc.heldAt(i) != null) continue;
             const at = try m.atText(m.loc.layoutEntries(c.layouts[j])[i - c.off[j]].loc);
@@ -4297,6 +4305,16 @@ pub const Mod = struct {
         if (c.hosts and !wc.hosts) return try m.falseText(name, "the body runs a writer of a cell at its points of suspension, and no word says so", .{});
         if (c.hosts_forked and !wc.hosts_forked) return try m.falseText(name, "the body starts a fiber that can still run where it returns, and no word says so", .{});
         return null;
+    }
+
+    /// Whether source `s` of walk contract `c` names parameter 0's cells: its
+    /// location, its function's answer, or a function held below it.
+    fn namesParam0(c: *const Contract.Contract, s: Src) bool {
+        return switch (s.kind) {
+            .param, .answer, .decoded => s.a == 0,
+            .held => s.a < c.off[1],
+            .fresh, .outside, .twice => false,
+        };
     }
 
     /// Whether the words `wc` keep function parameter `j` past the call: a

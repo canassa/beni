@@ -130,6 +130,9 @@ facts, because no word can say them:
 it to one declaration that calls it one time, such as `Ref.update`. A body
 that calls it in two branches is refused.
 
+An `entry` declaration is compared too, apart from its record. A write of
+its other parameters must agree with their words.
+
 The checker does not find every false word, also in a body that calls no
 JavaScript. The words of every declaration must be true.
 
