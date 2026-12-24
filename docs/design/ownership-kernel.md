@@ -2737,7 +2737,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     another module's, by `Published.js`), and a caller reads it by its words, as any row's. Its
     words then hand that parameter everywhere they say (`viaSame3`'s `ys` escapes), which the
     caller's words must say too (`run/WordedFnFactsTrue`). `Mod.jsCallee`, which a body that
-    reaches JavaScript reads, is as before.
+    reaches JavaScript reads, is as before. A row with no contract (its module publishes none, at
+    a limit, or its group failed) was not compared, so it stays unseen (`run/WordedFnFactsLimit`;
+    before, the check read its missing contract and stopped with a panic).
 
     What it does not judge, each by its reason: a **count** of cells the body was handed (`twice`
     at a location where the walk has only parameter locations, function answers or `outside`, and

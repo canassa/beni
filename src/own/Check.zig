@@ -3752,12 +3752,15 @@ pub const Mod = struct {
     /// its whole walk where it is declared, and no code it hands a
     /// parameter to is unseen (`reachesJs`, #3160). A row of this module is
     /// read by `reachesJs` itself.
-    fn seenRow(m: *Mod, t: [2]u32) bool {
+    fn seenRow(m: *Mod, t: [2]u32) Allocator.Error!bool {
         if (t[0] == m.in.module or m.isJsModule(t[0])) return false;
         const d = m.declOf(t) orelse return false;
         if (d.kind != .value or d.body == .none) return false;
         const p = (if (t[0] < m.shared.published.len) m.publishedOf(t[0]) else null) orelse return false;
-        return t[1] < p.js.len and !p.js[t[1]];
+        if (t[1] >= p.js.len or p.js[t[1]]) return false;
+        // A row with no published contract (a limit, a failed group) was
+        // not compared with its walk: it is unseen code.
+        return try m.declContract(t) != null;
     }
 
     /// One reading of `reachesJs`, with the rows of this module in `seen`
@@ -3835,7 +3838,7 @@ pub const Mod = struct {
                     .js => break true,
                     .worded => {
                         const local_seen = t[0] == m.in.module and t[1] < seen.len and seen[t[1]];
-                        if (!local_seen and !m.seenRow(t) and try m.handsUnseen(t)) break true;
+                        if (!local_seen and !try m.seenRow(t) and try m.handsUnseen(t)) break true;
                         if ((try m.declContract(t)).?.casts) break true;
                     },
                     .walked => {

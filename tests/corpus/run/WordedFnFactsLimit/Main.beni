@@ -1,0 +1,20 @@
+-- A worded row of a module that publishes no contract (a layout past its
+-- limit), called from a worded row of another module whose body reaches
+-- no JavaScript (ownership-kernel.md §6 rule 10, amended 2026-12-24,
+-- #3160). The row with no contract is unseen code. Before, the checker
+-- read its missing contract and the build stopped with a panic.
+import B
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+main : Program
+main =
+    xs = List.range 1 3
+    ys = B.viaSame3 xs [ 7 ]
+    Node.printLines [ ints ys ++ ";" ++ ints xs ]
