@@ -1140,6 +1140,9 @@ own_contract: ?*const Contract = null,
 /// The calls of such a callee in the walk (`jsSite`): with none, the
 /// body's own facts are all of them.
 js_hits: u32 = 0,
+/// How deep `ownEcho` reads a function of the body that an own part
+/// calls (`ownEcho`): a bound on its recursion.
+echo_depth: u8 = 0,
 /// Whether the body itself, outside every call of such a callee, read a
 /// value outside every frame: a top-level value that holds a cell, or the
 /// answer, renewal or hand of a callee whose contract names one.
@@ -25885,7 +25888,31 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
         if (fl & (flag_a | flag_r) != 0) try f.extras.append(f.gpa, .{ .kind = .read, .val = v });
         // A function parameter of the body's own that the call is handed.
         const g = o.fns[j] orelse continue;
-        const di = f.draftOfVal(v) orelse continue;
+        const di = f.draftOfVal(v) orelse {
+            // A function the body made (a lambda, a local function, a
+            // partial application) that the own part runs: what that
+            // function's own part does with what it captured, and with what
+            // the call hands it (`supply`), is the body's, as in a call of
+            // it (`runnerEcho`). Its answer is `fnAnswerEchoes`'s.
+            if (v == v_none or v >= f.nodes.items.len or f.nodes.items[v].tag != .closure or f.echo_depth >= 8) continue;
+            const lc = f.codes.items[f.nodes.items[v].a];
+            if (lc.inst == none or lc.ext != none) continue;
+            const lo = f.m.codeOwn(lc.inst) orelse lc.contract;
+            var handed: std.ArrayList(Val) = .empty;
+            defer handed.deinit(f.gpa);
+            for (0..lc.own_params) |slot| {
+                var hv: Val = v_none;
+                if (slot < g.supply.len) for (g.supply[slot]) |src| if (src.kind == .param) {
+                    hv = try f.ownArgOf(cd, vals, src.a);
+                    break;
+                };
+                try handed.append(f.gpa, if (hv == none) v_none else hv);
+            }
+            f.echo_depth += 1;
+            defer f.echo_depth -= 1;
+            try f.ownEcho(lo, lc, handed.items, v_none, nodes0, roots0, &.{});
+            continue;
+        };
         const dr = f.ownDraft(di) orelse continue;
         if (g.called) dr.called = true;
         if (g.lost) dr.lost = true;
@@ -25903,11 +25930,11 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
                 try dr.srcs.append(f.gpa, .{ .slot = @intCast(s), .src = Src.outside });
             },
             // Another function's answer: each value the call has, whole.
-            .answer => for (0..o.arity) |q| {
+            .answer, .held => for (0..o.arity) |q| {
                 const a = try f.ownArgOf(cd, vals, q);
                 if (a != none and a != v_none) try dr.vals.append(f.gpa, .{ .slot = @intCast(s), .val = a });
             },
-            .fresh, .held, .decoded, .twice => {},
+            .fresh, .decoded, .twice => {},
         };
         if (g.ans_escapes) {
             const idx = f.roots.items[f.drafts.items[di].root].index;
@@ -25928,7 +25955,9 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
             try ans.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = @intCast(re), .layout = lay });
         },
         .answer => try f.fnAnswerEchoes(o, cd, vals, s.a, s.e, @intCast(re), lay, &ans),
-        .fresh, .held, .decoded, .twice => {},
+        // The answer of a function held in a value: each value the call has.
+        .held => try f.allEchoes(o, cd, vals, v_none, @intCast(re), lay, &ans),
+        .fresh, .decoded, .twice => {},
     };
     if (ans.items.len != 0 and result != v_none and result >= nodes0) {
         try f.echoOn(&f.echo_vals, result, ans.items);
@@ -25963,7 +25992,8 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
                 try ren.append(f.gpa, .{ .val = none, .key = provKey(Src.outside) });
             },
             .answer => try f.fnAnswerEchoes(o, cd, vals, s.a, s.e, none, none, &ren),
-            .fresh, .held, .decoded, .twice => {},
+            .held => try f.allEchoes(o, cd, vals, v_none, none, none, &ren),
+            .fresh, .decoded, .twice => {},
         };
         if (ren.items.len == 0) continue;
         for (base, roots0..) |b, r| if (b == r0) try f.echoOn(&f.echo_roots, @intCast(r), ren.items);
@@ -26016,16 +26046,16 @@ fn fnAnswerEchoes(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j:
                         f.own_outside = true;
                         try out.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = at, .layout = layout });
                     },
-                    .answer => return f.allEchoes(o, cd, vals, v, at, layout, out),
-                    .fresh, .held, .decoded, .twice => {},
+                    .answer, .held => return f.allEchoes(o, cd, vals, v, at, layout, out),
+                    .fresh, .decoded, .twice => {},
                 };
             },
             .outside => {
                 f.own_outside = true;
                 try out.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = at, .layout = layout });
             },
-            .answer => return f.allEchoes(o, cd, vals, v, at, layout, out),
-            .fresh, .held, .decoded, .twice => {},
+            .answer, .held => return f.allEchoes(o, cd, vals, v, at, layout, out),
+            .fresh, .decoded, .twice => {},
         };
     }
 }
@@ -26037,7 +26067,7 @@ fn allEchoes(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, v: Val,
         const a = try f.ownArgOf(cd, vals, q);
         if (a != none and a != v_none) try out.append(f.gpa, .{ .val = a, .at = at, .layout = layout });
     }
-    try out.append(f.gpa, .{ .val = v, .at = at, .layout = layout });
+    if (v != v_none) try out.append(f.gpa, .{ .val = v, .at = at, .layout = layout });
     f.own_outside = true;
     try out.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = at, .layout = layout });
 }

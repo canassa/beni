@@ -2534,7 +2534,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       top-level function, a lambda of another module), or a source no echo follows (a function's
       answer handed on), answers each value the call has, the function whole, and `outside`
       (`Frame.fnAnswerEchoes`, `allEchoes`). What the callee hands a function parameter of the body
-      that is another function's answer is each value the call has. A renewal inside a lambda that
+      that is another function's answer, or a held function's, is each value the call has; a held
+      function's answer is each value the call has too. A function the body made (a lambda, a
+      local function, a partial application) that the own part runs is read as a call of it: what
+      its own part does with its captures, and with what the own part hands it, is the body's. A renewal inside a lambda that
       `Js.pure` runs, from a captured function's answer, is not yet compared (#3154). Each echo is kept at the location of the
       answer it is at and of the argument it names, where the argument is at the parameter's type;
       an argument at a type variable or at `Js.Value`, whose one location holds a value whole, is
@@ -3421,7 +3424,9 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   state is asserted there, not judged (#3147); what a call of `Js` does (#3149), a wordless body of
   another module that reaches JavaScript (#3150), a body with no parameter or whose walk gave up
   (#3152), and the answer of a worded row that hands a parameter to unseen code (#3153) are
-  trusted; `once` is not compared (#3151).
+  trusted; `once` is not compared (#3151); a renewal from a captured function's answer inside
+  `Js.pure` (#3154) and a held function's answer through a helper that reaches JavaScript (#3155)
+  are not yet compared.
 
 **A contract crosses a module whole** (*added 2026-12-11, #2920*). A contract holds layout numbers at
 every depth: its own, each function parameter's and each held function's (`Fn`), and those of each

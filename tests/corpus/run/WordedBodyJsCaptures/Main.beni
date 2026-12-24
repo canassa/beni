@@ -5,8 +5,8 @@
 -- rule 10, *What a worded body that reaches JavaScript does itself*). Each
 -- row is refused in the platform's build. Before, a caller read the words
 -- and pushed onto the list it had handed: the cell then held `1,2,3,9`,
--- each answer was the caller's own list, and the last line's was the
--- shared list.
+-- each answer was the caller's own list, and the answers of `viaTopApp`
+-- and `viaHeld` were the shared list.
 import List
 import Node exposing (Program)
 import Ref exposing (Ref)
@@ -55,6 +55,12 @@ topApp ⊤ =
     ints zs ++ ";" ++ ints (Wp.plain 0)
 
 
+held : ⊤ → String
+held ⊤ =
+    zs = List.push (Wp.viaHeld { g = λ⊤ → Wp.plain 0 } [ 5 ]) 9
+    ints zs ++ ";" ++ ints (Wp.plain 0)
+
+
 main : Program
 main =
     Node.printLines
@@ -67,4 +73,7 @@ main =
         , captured ⊤
         , fnParam ⊤
         , topApp ⊤
+        , kept λr xs → Wp.putRun r xs [ 5 ]
+        , kept λr xs → Wp.putPartial r xs [ 5 ]
+        , held ⊤
         ]
