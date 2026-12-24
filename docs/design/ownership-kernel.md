@@ -3215,12 +3215,15 @@ place*; specified, not built):* **core and the platforms are judged like the pro
   worded body of `core/` or of a shipped platform had such a line. `run/WordedBodyJsWrite` (code reader
   cr63's pair: `bump xs [ 5, 6 ]` printed `1,2,3,2` for the caller's `xs`) and
   `build/bad/WordedBodyJsWrite` are refused; `run/WordedBodyJsFresh` writes in place what its rows made.
-  *Not covered:* a worded body that reaches JavaScript and answers a parameter that its words call new
-  (`fresh`), or keeps one that its words call `borrowed` (`Ref.set r xs`). The caller writes the answer,
-  or its own argument, in place, and no line of the body is wrong.
-  The walk cannot be compared for answers either, because a worded callee (`Js.from`, `Js.to`) brings
-  its words into the walk. Compared that way, twenty rows of `core/` are refused, `List.copy` among
-  them. This is #3135, and it needs a decision.
+  *Not covered:* every other fact of such a body's contract. Examples are a body that answers a parameter
+  that its words call new (`fresh`), a body that keeps one that its words call `borrowed` (`Ref.set r xs`),
+  and a body that hands a function parameter a value, or runs it, against its words (`cellupdate`,
+  `once taken`). In each, a caller writes in place because of the words (the answer, its own argument,
+  or in its lambda), and no line of the body is wrong. The walk cannot be compared with the words
+  declaration by declaration: a worded callee (`Js.from`, `Js.to`) brings its words into the walk, and
+  compared that way twenty rows of `core/` are refused, `List.copy` among them. The comparison would
+  have to be per fact, for each fact that no JavaScript call can make. This is #3135, and it needs a
+  decision.
 
 **A contract crosses a module whole** (*added 2026-12-11, #2920*). A contract holds layout numbers at
 every depth: its own, each function parameter's and each held function's (`Fn`), and those of each

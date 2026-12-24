@@ -23,4 +23,8 @@ words. Twenty rows of core were then refused (`List.copy`, `push`, `Ref.get`, `T
 worded callees such as `Js.from` and `Js.to` bring their words into the walk. So the walk is no lower
 bound for answers. The adversarial reviewer found the keep twin: `Ref.set r xs` in such a body, worded
 `borrowed`, and the caller then pushes onto `xs`. Rule 10 applied per location (compare the words at
-every location that no JavaScript sees) would close both. That needs a decision: #3135.
+every location that no JavaScript sees) would close both. The second reviewer found the rest of the
+class: what such a body hands its callbacks, and how often it runs them (`cellupdate`, `once taken`),
+which a caller also trusts when it writes in its lambda. So every contract fact of a worded body that
+reaches JavaScript, other than its lines, is trusted. A fix needs a provenance for each fact, and that
+needs a decision: #3135.
