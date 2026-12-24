@@ -1,6 +1,7 @@
-# A worded body that reaches JavaScript is not trusted for a write: each write of a parameter that the words call `borrowed`, accepted on the parameter's ground, is refused in the platform's build (ownership-kernel.md §7, *A worded body is not trusted for a write*; backend.md §4, *No writer call is unjudged*).
+# A worded body that reaches JavaScript is not trusted for a write: each write of a parameter that the words call `borrowed`, accepted on the parameter's ground (in a local function, on what it captured or a function parameter answers), is refused in the platform's build (ownership-kernel.md §7, *A worded body is not trusted for a write*; backend.md §4, *No writer call is unjudged*).
 16:18 list_still_used List.push
 27:18 list_still_used call
 34:19 list_still_used construction
 41:18 list_still_used List.push
 48:18 list_still_used call
+56:11 list_still_used List.push

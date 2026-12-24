@@ -46,3 +46,12 @@ pub elements : borrowed List (List Int), borrowed List Int → Int
 elements xss ys =
     k = peek ys
     List.length (List.map xss λxs → List.push xs k)
+
+
+--| A local function that pushes onto what the declaration's function
+--| parameter answers.
+pub thunk : borrowed (⊤ → List Int), borrowed List Int → Int
+thunk g ys =
+    k = peek ys
+    f i = List.push (g ⊤) i
+    List.length (f k)

@@ -7688,7 +7688,7 @@ fn finishDemands(f: *Frame) Error!void {
                 var line = d.*;
                 line.refused = null;
                 line.detail = "";
-                try f.m.addLine(f, line, .entry);
+                try f.m.addLine(f, line, .entry, false);
                 try f.noteCmdSite(d.base_inst, false);
                 continue;
             };
@@ -7706,11 +7706,37 @@ fn finishDemands(f: *Frame) Error!void {
             .call => .call,
             .param => if (f.is_lambda) .callback_param else .param,
         };
+        // A lambda's write that rests on what it captured or on a function's
+        // answer, not only on its own parameters, rests on the enclosing
+        // frame's ground (kernel §7, *A worded body is not trusted for a
+        // write*: `Check.untrustedWrites`).
+        const captured = ground == .callback_param and d.refused == null and try f.restsOnCapture(ws);
         // A construction that this send gives up, on the function's own
         // ground (kernel §6.13, *A message a command builds*, fact 2).
         if (d.op == .supply and d.send) try f.noteCmdSite(d.base_inst, d.refused == null and g != .param);
-        try f.m.addLine(f, d.*, ground);
+        try f.m.addLine(f, d.*, ground, captured);
     }
+}
+
+/// Whether one of atoms `ws`, or an atom of a run below one, has a root that
+/// a lambda captured or that is a function's answer (`ownGround`'s `.capture`,
+/// `asksOwnAnswer`'s `.answer`): a `callback-param` ground that is not only
+/// the lambda's own parameters. Read where the walk is done, for a line that
+/// is accepted; it counts no work, and no verdict of the walk reads it.
+fn restsOnCapture(f: *Frame, ws: []const Atom) Error!bool {
+    f.newVisit();
+    f.mark_stack.clearRetainingCapacity();
+    try f.mark_stack.appendSlice(f.gpa, ws);
+    while (f.mark_stack.pop()) |x| {
+        switch (f.roots.items[x.root].kind) {
+            .capture, .answer => return true,
+            .param, .fresh, .decoded, .local, .outside => {},
+        }
+        const below = f.runOf(x) orelse continue;
+        if (try f.visited(x)) continue;
+        try f.mark_stack.appendSlice(f.gpa, f.atoms.items[below.start..][0..below.len]);
+    }
+    return false;
 }
 
 // ---- patterns ------------------------------------------------------------------------

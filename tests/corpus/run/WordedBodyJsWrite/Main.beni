@@ -3,10 +3,11 @@
 -- is not compared with its words (ownership-kernel.md §6 rule 10), and its
 -- callers read only the words, so a write that rests on its callers is
 -- judged at no call. Each is refused, in the platform's build (kernel §7,
--- *A worded body is not trusted for a write*). Before, the walk accepted
--- each on the parameter's ground: `bump xs [ 5, 6 ]` pushed onto the
--- caller's `xs` in place, the plain and release builds printed
--- `1,2,3,2;4`, and the sanitised run trapped.
+-- *A worded body is not trusted for a write*), as is a local function's
+-- push onto what the declaration's function parameter answers. Before,
+-- the walk accepted each on the parameter's ground: `bump xs [ 5, 6 ]`
+-- pushed onto the caller's `xs` in place, the plain and release builds
+-- printed `1,2,3,2;4`, and the sanitised run trapped.
 import List
 import Node exposing (Program)
 import String

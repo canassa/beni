@@ -171,6 +171,11 @@ pub const Line = struct {
     evidence: bool = false,
     /// `update`: the later reads the lowering reads before the stores (kernel §11).
     hoists: []const OwnHoists.Read = &.{},
+    /// A `callback_param` line of a lambda that rests on what the lambda
+    /// captured or on a function's answer, not only on its own parameters
+    /// (`Frame.restsOnCapture`): the enclosing frame's ground
+    /// (`untrustedWrites`).
+    captured: bool = false,
 };
 
 /// A limit line (kernel §8) and the token it points at: the name of the
@@ -3934,13 +3939,16 @@ pub const Mod = struct {
     /// compared with its words (rule 10), and its callers read the words:
     /// a line of the body that the walk accepted on its callers' ground, a
     /// parameter's, would be judged at no call. Each such line is refused,
-    /// in every package. A lambda's parameter (`Accepted.callback_param`)
-    /// is not that ground: the walk judges each call of the lambda and each
-    /// callee it is handed to, where what the lambda is handed is read off
-    /// that callee's contract (`call go xs`, `call List.map xss[*]`); a
-    /// lambda that writes its parameter and goes where no walk follows it
-    /// (answered, kept) is refused there, its `value` line. A send is no
-    /// write (rule 13), and its line stays.
+    /// in every package. So is such a line of a lambda or a local function
+    /// of the body (`callback_param`) that rests on what it captured or on a
+    /// function's answer (`Line.captured`): `List.push (g ⊤) i` in
+    /// `f i = …`, with `g` the declaration's function parameter. A lambda's
+    /// own parameters are not that ground: the walk judges each call of the
+    /// lambda and each callee it is handed to, where what the lambda is
+    /// handed is read off that callee's contract (`call go xs`, `call
+    /// List.map xss[*]`); a lambda that writes its parameter and goes where
+    /// no walk follows it (answered, kept) is refused there, its `value`
+    /// line. A send is no write (rule 13), and its line stays.
     fn untrustedWrites(m: *Mod) Allocator.Error!void {
         const bir = m.bir;
         if (m.lines.items.len == 0) return;
@@ -3960,7 +3968,7 @@ pub const Mod = struct {
             // A send is no write: it asks nothing of the sender (kernel
             // §6.13), and what it hands the runtime escapes where the
             // function goes. What the words say the body keeps is #3135's.
-            if (l.accepted != .param or l.kind == .send) continue;
+            if (!(l.accepted == .param or (l.accepted == .callback_param and l.captured)) or l.kind == .send) continue;
             l.refused = true;
             l.cause = .words;
             l.detail = "the body of a worded declaration reaches JavaScript, so its walk is not compared with its words, and a write it accepts on its callers' ground is judged at no call: its callers read only the words";
@@ -5289,7 +5297,7 @@ pub const Mod = struct {
         return std.fmt.allocPrint(m.arena, "it is read again at {d}:{d} ({s})", .{ pos.line, pos.col, try m.baseText(f, point) });
     }
 
-    pub fn addLine(m: *Mod, f: *const Frame, d: anytype, ground: Facts.Verdict.Accepted) Allocator.Error!void {
+    pub fn addLine(m: *Mod, f: *const Frame, d: anytype, ground: Facts.Verdict.Accepted, captured: bool) Allocator.Error!void {
         const op: []const u8 = switch (d.op) {
             .construction => "construction",
             .append => "++",
@@ -5310,6 +5318,7 @@ pub const Mod = struct {
             .detail = if (d.detail.len != 0) d.detail else causeDetail(cause),
             .record = d.record or d.kind == .update,
             .hoists = if (@hasField(@TypeOf(d), "hoists")) try m.arena.dupe(OwnHoists.Read, d.hoists) else &.{},
+            .captured = captured,
         });
     }
 
