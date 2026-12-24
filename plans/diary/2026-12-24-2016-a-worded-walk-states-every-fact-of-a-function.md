@@ -14,10 +14,13 @@
   parameter and the body's fiber facts.
 - A worded row whose own body reaches no JavaScript is no longer unseen code to the rows
   that call it, so those rows are compared too (#3160).
-- An adversarial reviewer found that an `entry` row skipped the whole comparison. Now only
-  its record is skipped.
+- Four adversarial reviewers read it. They found three defects, now fixed: an `entry` row
+  skipped the whole comparison, and now only its record is skipped; a row of a module with no
+  published contract counted as seen, and the build stopped with a panic; and a true alias
+  of a `once` row was refused, so a row's `runs_once` is now what its words say. The fourth
+  reviewer found nothing.
 - Kernel §6 rule 10, *Below*, has a dated amendment. The skill's words page lists the new
-  refusals. Five corpus fixtures cover it.
+  refusals. Six corpus fixtures cover it.
 
 **What I learned**
 
