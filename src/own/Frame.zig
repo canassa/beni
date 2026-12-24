@@ -26001,35 +26001,45 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
         var spill = f.echo_depth >= 32 or lc.inst == none or lc.ext != none;
         var handed: std.ArrayList(Val) = .empty;
         defer handed.deinit(f.gpa);
+        // Whether the function reaches JavaScript itself: then what it hands
+        // on of a value outside every frame is not followed.
+        const deep = if (!spill) if (f.m.codeOwn(lc.inst)) |own| own != lc.contract else false else false;
         if (!spill) for (0..lc.own_params) |slot| {
             var hv: Val = v_none;
             if (slot < g.supply.len) for (g.supply[slot]) |src| switch (src.kind) {
                 .param => if (hv == v_none) {
                     const a = try f.ownArgOf(cd, vals, src.a);
                     hv = if (a == none) v_none else a;
+                    // A value outside every frame, handed on.
+                    if (hv == v_outside) f.own_outside = true;
                 } else {
                     spill = true;
                 },
                 .fresh, .decoded => {},
                 // A value outside every frame.
-                .outside => if (hv == v_none) {
+                .outside => if (hv == v_none and !deep) {
                     f.own_outside = true;
                     hv = v_outside;
                 } else {
                     spill = true;
                 },
-                // Another function's answer: what it answers escapes.
+                // Another function's answer: the one value it answers whole,
+                // or nothing where it answers only new values; anything else
+                // (`outside`, the answer of a function parameter, a part of
+                // a value, two values) is not read so.
                 .answer => {
                     var got: std.ArrayList(Echo) = .empty;
                     defer got.deinit(f.gpa);
                     const outside = f.own_outside;
                     try f.fnAnswerEchoes(o, cd, vals, src.a, src.e, none, none, &got);
                     f.own_outside = outside;
-                    for (got.items) |x| if (x.val != none) {
-                        try f.extras.append(f.gpa, .{ .kind = .esc, .val = x.val });
-                    } else if (x.key != provKey(Src.outside)) {
-                        try f.extras.append(f.gpa, .{ .kind = .esc, .val = none, .key = x.key });
-                    };
+                    if (got.items.len == 0) continue;
+                    if (got.items.len == 1 and got.items[0].val != none and got.items[0].e == none and hv == v_none and !deep) {
+                        hv = got.items[0].val;
+                        if (hv == v_outside) f.own_outside = true;
+                    } else {
+                        spill = true;
+                    }
                 },
                 .held, .twice => spill = true,
             };
