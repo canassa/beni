@@ -1,14 +1,15 @@
 -- Platform rows with ownership words whose beni bodies reach JavaScript and
 -- answer a value that the words call new, by the body's own code. A function
 -- the body read back from a cell, a top-level value that computes a
--- function or reads one out of a shared value, and a function that a
--- helper answered are the body's own code; a top-level `Js.Value` that
--- holds a list of beni's holds a value outside every frame
+-- function, reads one out of a shared value or has a runner of `Js` answer
+-- one, a function that a helper answered, and a function that `Js.pure`
+-- runs and that is no lambda are the body's own code; a top-level
+-- `Js.Value` that holds a list of beni's holds a value outside every frame
 -- (ownership-kernel.md §6 rule 10, *What a worded body that reaches
 -- JavaScript does itself*). Each row is refused in the platform's build.
 -- Before, a caller read the words and pushed onto what it was answered:
--- the first five lines printed `1,2,3,9;1,2,3,9` for a list that is
--- `1,2,3`, and the last `1,2,3,9;1,2,3,9` for a shared list that is
+-- the first seven lines printed `1,2,3,9;1,2,3,9` for a list that is
+-- `1,2,3`, and the last two `1,2,3,9;1,2,3,9` for a shared list that is
 -- `1,2,3`.
 import List
 import Node exposing (Program)
@@ -48,11 +49,31 @@ viaMaybe ⊤ =
     ints xs ++ ";" ++ ints zs
 
 
+viaPure : ⊤ → String
+viaPure ⊤ =
+    xs = List.range 1 3
+    zs = List.push (Wp.viaPure xs [ 5 ]) 9
+    ints xs ++ ";" ++ ints zs
+
+
+viaWrap : ⊤ → String
+viaWrap ⊤ =
+    xs = List.range 1 3
+    zs = List.push (Wp.viaWrap xs [ 5 ]) 9
+    ints xs ++ ";" ++ ints zs
+
+
 pickJ : ⊤ → String
 pickJ ⊤ =
     xs = List.range 1 3
     zs = List.push (Wp.viaPickJ xs [ 5 ]) 9
     ints xs ++ ";" ++ ints zs
+
+
+thunk : ⊤ → String
+thunk ⊤ =
+    zs = List.push (Wp.viaThunk 0) 9
+    ints zs ++ ";" ++ ints (Wp.plain 0)
 
 
 jsValue : ⊤ → String
@@ -62,4 +83,15 @@ jsValue ⊤ =
 
 
 main : Program
-main = Node.printLines [ cellFn ⊤, cellId ⊤, topFn ⊤, viaMaybe ⊤, pickJ ⊤, jsValue ⊤ ]
+main =
+    Node.printLines
+        [ cellFn ⊤
+        , cellId ⊤
+        , topFn ⊤
+        , viaMaybe ⊤
+        , viaPure ⊤
+        , viaWrap ⊤
+        , pickJ ⊤
+        , thunk ⊤
+        , jsValue ⊤
+        ]
