@@ -3934,16 +3934,18 @@ const Case = struct {
         return plan;
     }
 
-    /// Whether a module of the program itself, core's and the platform's
-    /// apart, calls the sanitiser: what the runtime file's being there said
-    /// before every module's length reads went through it. An import names
-    /// an export and calls none.
+    /// Whether a module of the program or of the platform calls the
+    /// sanitiser for a write, a record or an identity compare, or a module of
+    /// the program for a length read: what the runtime file's being there
+    /// said before every module's length reads went through it. An import
+    /// names an export and calls none.
     fn callsTheSanitiser(c: Case, out: []const u8) !bool {
-        const calls = [_][]const u8{ "list", "listAt", "writer", "writerWait", "start", "startAt", "front", "record", "same", "len" };
+        const calls = [_][]const u8{ "len", "list", "listAt", "writer", "writerWait", "start", "startAt", "front", "record", "same" };
         for (try c.w.listFiles(out)) |rel| {
-            if (std.mem.startsWith(u8, rel, "_core/") or std.mem.startsWith(u8, rel, "_platform/") or !std.mem.endsWith(u8, rel, ".mjs")) continue;
+            if (std.mem.startsWith(u8, rel, "_core/") or !std.mem.endsWith(u8, rel, ".mjs")) continue;
             const text = try c.w.read(try std.fmt.allocPrint(c.arena, "{s}/{s}", .{ out, rel }));
-            for (calls) |name| if (std.mem.indexOf(u8, text, try std.fmt.allocPrint(c.arena, "_sanitize${s}(", .{name})) != null) return true;
+            const platform = std.mem.startsWith(u8, rel, "_platform/");
+            for (calls[if (platform) 1 else 0..]) |name| if (std.mem.indexOf(u8, text, try std.fmt.allocPrint(c.arena, "_sanitize${s}(", .{name})) != null) return true;
         }
         return false;
     }
