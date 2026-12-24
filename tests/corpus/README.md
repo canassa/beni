@@ -302,7 +302,8 @@ once more with list and record demands enforced (`--records-in-place`) and
 under the list stale-read sanitiser (`--sanitize-lists`, `ownership-v2.md`
 §7.3): every list write the checker accepted (its lowering channel,
 `src/own/Hoists.zig`) runs on a copy and poisons the list it wrote, so a
-holder older than the write traps where it reads it. It must print
+holder older than the write traps where it reads it, a read of its length
+included, whatever reaches the reader. It must print
 `.expected`, or, with a `<name>.sanitize-lists-crash` file, crash as
 `.crash` says a program must, with that file's text: a crash only this pass
 makes. Then each module it wrote is checked against its `dump
