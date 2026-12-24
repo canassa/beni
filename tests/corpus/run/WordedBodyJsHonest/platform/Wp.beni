@@ -52,3 +52,20 @@ pub mapPeek : borrowed List Int, borrowed List Int → fresh List Int
 mapPeek xs ys = List.map xs λx →
     _ = peek ys
     x + 1
+
+
+-- A list every caller shares.
+shared : List Int
+shared = [ 4 ]
+
+
+-- Runs a function on the shared list, after JavaScript read a list.
+runShared : (List Int → Int), List Int → Int
+runShared g z =
+    _ = peek z
+    g shared
+
+
+--| The length of a parameter, from a lambda that a helper hands a shared list.
+pub lengthWith : borrowed List Int, borrowed List Int → Int
+lengthWith xs ys = runShared (λl → List.length xs + List.length l) ys

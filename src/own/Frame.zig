@@ -25893,106 +25893,11 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
         if (fl & (flag_a | flag_r) != 0) try f.extras.append(f.gpa, .{ .kind = .read, .val = v });
         // A function parameter of the body's own that the call is handed.
         const g = o.fns[j] orelse continue;
-        const di = f.draftOfVal(v) orelse {
-            // A function the body made (a lambda, a local function, a
-            // partial application) that the own part runs: what that
-            // function's own part does with what it captured, and with what
-            // the call hands it (`supply`), is the body's, as in a call of
-            // it (`runnerEcho`). Its answer is `fnAnswerEchoes`'s.
-            // An own part that loses the function lets each value it
-            // captured escape; one that lets its answer escape, what it
-            // answers. Where it cannot be read so (the own part hands it a
-            // value of no parameter of its own, or the reading is too deep),
-            // each value it captured escapes, and so does each value the call
-            // has.
-            if (v == v_none or v >= f.nodes.items.len or f.nodes.items[v].tag != .closure) continue;
-            const lc = f.codes.items[f.nodes.items[v].a];
-            if (g.lost) try f.extras.append(f.gpa, .{ .kind = .esc, .val = v });
-            if (g.ans_escapes) {
-                var ans: std.ArrayList(Echo) = .empty;
-                defer ans.deinit(f.gpa);
-                const outside = f.own_outside;
-                try f.fnAnswerEchoes(o, cd, vals, @intCast(j), none, none, none, &ans);
-                f.own_outside = outside;
-                for (ans.items) |x| if (x.val != none) {
-                    try f.extras.append(f.gpa, .{ .kind = .esc, .val = x.val });
-                } else if (x.key != provKey(Src.outside)) {
-                    try f.extras.append(f.gpa, .{ .kind = .esc, .val = none, .key = x.key });
-                };
-            }
-            var spill = f.echo_depth >= 32 or lc.inst == none or lc.ext != none;
-            var handed: std.ArrayList(Val) = .empty;
-            defer handed.deinit(f.gpa);
-            if (!spill) for (0..lc.own_params) |slot| {
-                var hv: Val = v_none;
-                if (slot < g.supply.len) for (g.supply[slot]) |src| switch (src.kind) {
-                    .param => if (hv == v_none) {
-                        const a = try f.ownArgOf(cd, vals, src.a);
-                        hv = if (a == none) v_none else a;
-                    } else {
-                        spill = true;
-                    },
-                    .fresh, .decoded => {},
-                    .outside, .answer, .held, .twice => spill = true,
-                };
-                try handed.append(f.gpa, hv);
-            };
-            if (spill) {
-                try f.extras.append(f.gpa, .{ .kind = .esc, .val = v });
-                for (0..o.arity) |q| {
-                    const a = try f.ownArgOf(cd, vals, q);
-                    if (a != none and a != v_none) try f.extras.append(f.gpa, .{ .kind = .esc, .val = a });
-                }
-                continue;
-            }
-            if (f.echo_depth == 0) {
-                f.echo_seen.clearRetainingCapacity();
-                f.echo_handed.clearRetainingCapacity();
-            }
-            var h = std.hash.Wyhash.init(v);
-            h.update(std.mem.sliceAsBytes(handed.items));
-            const seen = try f.echo_seen.getOrPut(f.gpa, h.final());
-            if (seen.found_existing) {
-                // Read already, unless two pairs share the hash: then read it again.
-                // The same function has the same number of parameters.
-                if (seen.value_ptr[0] == v and std.mem.eql(Val, f.echo_handed.items[seen.value_ptr[1]..][0..handed.items.len], handed.items)) continue;
-            } else {
-                seen.value_ptr.* = .{ v, @intCast(f.echo_handed.items.len) };
-                try f.echo_handed.appendSlice(f.gpa, handed.items);
-            }
-            const lo = f.m.codeOwn(lc.inst) orelse lc.contract;
-            f.echo_depth += 1;
-            defer f.echo_depth -= 1;
-            try f.ownEcho(lo, lc, handed.items, v_none, nodes0, roots0, &.{});
-            continue;
-        };
-        const dr = f.ownDraft(di) orelse continue;
-        if (g.called) dr.called = true;
-        if (g.lost) dr.lost = true;
-        if (g.rewrites) dr.rewrites = true;
-        if (g.free.len == dr.free.len) for (g.free, 0..) |fr, s| if (!fr) {
-            dr.free[s] = false;
-        };
-        if (g.supply.len == dr.free.len) for (g.supply, 0..) |srcs, s| for (srcs) |src| switch (src.kind) {
-            .param => {
-                const a = try f.ownArgOf(cd, vals, src.a);
-                if (a != none) try dr.vals.append(f.gpa, .{ .slot = @intCast(s), .val = a });
-            },
-            .outside => {
-                f.own_outside = true;
-                try dr.srcs.append(f.gpa, .{ .slot = @intCast(s), .src = Src.outside });
-            },
-            // Another function's answer: each value the call has, whole.
-            .answer, .held => for (0..o.arity) |q| {
-                const a = try f.ownArgOf(cd, vals, q);
-                if (a != none and a != v_none) try dr.vals.append(f.gpa, .{ .slot = @intCast(s), .val = a });
-            },
-            .fresh, .decoded, .twice => {},
-        };
-        if (g.ans_escapes) {
-            const idx = f.roots.items[f.drafts.items[di].root].index;
-            try f.extras.append(f.gpa, .{ .kind = .esc, .val = none, .key = provKey(.{ .kind = .answer, .a = @intCast(idx) }) });
-        }
+        // Each function it may be: a join is each of its arms.
+        var mem: std.ArrayList(Val) = .empty;
+        defer mem.deinit(f.gpa);
+        try f.joinArms(v, &mem);
+        for (mem.items) |mv| try f.echoFnArg(o, cd, vals, @intCast(j), g, mv, nodes0, roots0);
     }
     // What its answer holds as its own.
     var ans: std.ArrayList(Echo) = .empty;
@@ -26061,6 +25966,142 @@ fn ownArgOf(f: *Frame, cd: Code, vals: []const Val, j: usize) Error!Val {
     return none;
 }
 
+/// What own part `o` (code `cd`, called with `vals`) does with function
+/// `v`, one function that its function parameter `j` (`g`) is handed
+/// (`ownEcho`): a function parameter of the body's own, or a function the
+/// body made.
+fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32, g: *const CMod.Fn, v: Val, nodes0: usize, roots0: usize) Error!void {
+    const di = f.draftOfVal(v) orelse {
+        // A function the body made (a lambda, a local function, a
+        // partial application) that the own part runs: what that
+        // function's own part does with what it captured, and with what
+        // the call hands it (`supply`), is the body's, as in a call of
+        // it (`runnerEcho`). Its answer is `fnAnswerEchoes`'s.
+        // An own part that loses the function lets each value it
+        // captured escape; one that lets its answer escape, what it
+        // answers. Where it cannot be read so (the own part hands it a
+        // value of no parameter of its own, or the reading is too deep),
+        // each value it captured escapes, and so does each value the call
+        // has.
+        if (v == v_none or v >= f.nodes.items.len or f.nodes.items[v].tag != .closure) return;
+        const lc = f.codes.items[f.nodes.items[v].a];
+        if (g.lost) try f.extras.append(f.gpa, .{ .kind = .esc, .val = v });
+        if (g.ans_escapes) {
+            var ans: std.ArrayList(Echo) = .empty;
+            defer ans.deinit(f.gpa);
+            const outside = f.own_outside;
+            try f.fnAnswerEchoesOf(o, cd, vals, j, v, none, none, none, &ans);
+            f.own_outside = outside;
+            for (ans.items) |x| if (x.val != none) {
+                try f.extras.append(f.gpa, .{ .kind = .esc, .val = x.val });
+            } else if (x.key != provKey(Src.outside)) {
+                try f.extras.append(f.gpa, .{ .kind = .esc, .val = none, .key = x.key });
+            };
+        }
+        var spill = f.echo_depth >= 32 or lc.inst == none or lc.ext != none;
+        var handed: std.ArrayList(Val) = .empty;
+        defer handed.deinit(f.gpa);
+        if (!spill) for (0..lc.own_params) |slot| {
+            var hv: Val = v_none;
+            if (slot < g.supply.len) for (g.supply[slot]) |src| switch (src.kind) {
+                .param => if (hv == v_none) {
+                    const a = try f.ownArgOf(cd, vals, src.a);
+                    hv = if (a == none) v_none else a;
+                } else {
+                    spill = true;
+                },
+                .fresh, .decoded => {},
+                // A value outside every frame.
+                .outside => if (hv == v_none) {
+                    hv = v_outside;
+                } else {
+                    spill = true;
+                },
+                // Another function's answer: what it answers escapes.
+                .answer => {
+                    var got: std.ArrayList(Echo) = .empty;
+                    defer got.deinit(f.gpa);
+                    const outside = f.own_outside;
+                    try f.fnAnswerEchoes(o, cd, vals, src.a, src.e, none, none, &got);
+                    f.own_outside = outside;
+                    for (got.items) |x| if (x.val != none) {
+                        try f.extras.append(f.gpa, .{ .kind = .esc, .val = x.val });
+                    } else if (x.key != provKey(Src.outside)) {
+                        try f.extras.append(f.gpa, .{ .kind = .esc, .val = none, .key = x.key });
+                    };
+                },
+                .held, .twice => spill = true,
+            };
+            try handed.append(f.gpa, hv);
+        };
+        if (spill) {
+            try f.extras.append(f.gpa, .{ .kind = .esc, .val = v });
+            for (0..o.arity) |q| {
+                const a = try f.ownArgOf(cd, vals, q);
+                if (a != none and a != v_none) try f.extras.append(f.gpa, .{ .kind = .esc, .val = a });
+            }
+            return;
+        }
+        if (f.echo_depth == 0) {
+            f.echo_seen.clearRetainingCapacity();
+            f.echo_handed.clearRetainingCapacity();
+        }
+        var h = std.hash.Wyhash.init(v);
+        h.update(std.mem.sliceAsBytes(handed.items));
+        const seen = try f.echo_seen.getOrPut(f.gpa, h.final());
+        if (seen.found_existing) {
+            // Read already, unless two pairs share the hash: then read it again.
+            // The same function has the same number of parameters.
+            if (seen.value_ptr[0] == v and std.mem.eql(Val, f.echo_handed.items[seen.value_ptr[1]..][0..handed.items.len], handed.items)) return;
+        } else {
+            seen.value_ptr.* = .{ v, @intCast(f.echo_handed.items.len) };
+            try f.echo_handed.appendSlice(f.gpa, handed.items);
+        }
+        const lo = f.m.codeOwn(lc.inst) orelse lc.contract;
+        f.echo_depth += 1;
+        defer f.echo_depth -= 1;
+        try f.ownEcho(lo, lc, handed.items, v_none, nodes0, roots0, &.{});
+        return;
+    };
+    const dr = f.ownDraft(di) orelse return;
+    if (g.called) dr.called = true;
+    if (g.lost) dr.lost = true;
+    if (g.rewrites) dr.rewrites = true;
+    if (g.free.len == dr.free.len) for (g.free, 0..) |fr, s| if (!fr) {
+        dr.free[s] = false;
+    };
+    if (g.supply.len == dr.free.len) for (g.supply, 0..) |srcs, s| for (srcs) |src| switch (src.kind) {
+        .param => {
+            const a = try f.ownArgOf(cd, vals, src.a);
+            if (a != none) try dr.vals.append(f.gpa, .{ .slot = @intCast(s), .val = a });
+        },
+        .outside => {
+            f.own_outside = true;
+            try dr.srcs.append(f.gpa, .{ .slot = @intCast(s), .src = Src.outside });
+        },
+        // Another function's answer: each value the call has, whole.
+        .answer, .held => for (0..o.arity) |q| {
+            const a = try f.ownArgOf(cd, vals, q);
+            if (a != none and a != v_none) try dr.vals.append(f.gpa, .{ .slot = @intCast(s), .val = a });
+        },
+        .fresh, .decoded, .twice => {},
+    };
+    if (g.ans_escapes) {
+        const idx = f.roots.items[f.drafts.items[di].root].index;
+        try f.extras.append(f.gpa, .{ .kind = .esc, .val = none, .key = provKey(.{ .kind = .answer, .a = @intCast(idx) }) });
+    }
+}
+
+/// The functions value `v` may be: each arm of a join, or `v`.
+fn joinArms(f: *Frame, v: Val, out: *std.ArrayList(Val)) Error!void {
+    if (v != v_none and v < f.nodes.items.len and f.nodes.items[v].tag == .join) {
+        const n = f.nodes.items[v];
+        for (0..n.b) |ki| try f.joinArms(f.lists.items[n.a + 2 * ki], out);
+        return;
+    }
+    try out.append(f.gpa, v);
+}
+
 /// What the answer of function parameter `j` of own part `o` (code `cd`,
 /// called with `vals`) holds at its entry `e`, as echoes at location `at`
 /// of layout `layout` (`ownEcho`). A function parameter of the body
@@ -26070,8 +26111,18 @@ fn ownArgOf(f: *Frame, cd: Code, vals: []const Val, j: usize) Error!Val {
 /// function, or a source no echo follows, answers each value the call has
 /// and the function itself, whole, and `outside`.
 fn fnAnswerEchoes(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32, e: u32, at: u32, layout: u32, out: *std.ArrayList(Echo)) Error!void {
-    const v = try f.ownArgOf(cd, vals, j);
+    return f.fnAnswerEchoesOf(o, cd, vals, j, try f.ownArgOf(cd, vals, j), e, at, layout, out);
+}
+
+/// `fnAnswerEchoes` of function `v`, which parameter `j` is: of a join,
+/// those of each of its arms.
+fn fnAnswerEchoesOf(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32, v: Val, e: u32, at: u32, layout: u32, out: *std.ArrayList(Echo)) Error!void {
     if (v == none or v == v_none) return;
+    if (v < f.nodes.items.len and f.nodes.items[v].tag == .join) {
+        const n = f.nodes.items[v];
+        for (0..n.b) |ki| try f.fnAnswerEchoesOf(o, cd, vals, j, f.lists.items[n.a + 2 * ki], e, at, layout, out);
+        return;
+    }
     if (f.draftOfVal(v)) |di| {
         const idx = f.roots.items[f.drafts.items[di].root].index;
         try out.append(f.gpa, .{ .val = none, .key = provKey(.{ .kind = .answer, .a = @intCast(idx), .e = @intCast(e) }), .at = at, .layout = layout });
@@ -26142,13 +26193,20 @@ fn runnerEcho(f: *Frame, c: Code, vals: []const Val, result: Val, nodes0: usize,
     var roots: std.ArrayList(u32) = .empty;
     defer roots.deinit(f.gpa);
     try f.jsRootsIn(result, nodes0, roots0, &roots);
-    for (vals, 0..) |v, k| {
-        if (v == v_none or v >= f.nodes.items.len or f.nodes.items[v].tag != .closure) continue;
-        const lc = f.codes.items[f.nodes.items[v].a];
-        if (lc.inst == none or lc.ext != none) continue;
-        const o = m.codeOwn(lc.inst) orelse lc.contract;
-        const ans = k < 8 and (answers >> @intCast(k)) & 1 != 0;
-        try f.ownEcho(o, lc, &.{}, if (ans) result else v_none, nodes0, roots0, if (ans) roots.items else &.{});
+    var mem: std.ArrayList(Val) = .empty;
+    defer mem.deinit(f.gpa);
+    for (vals, 0..) |v0, k| {
+        // Each function it may be: a join is each of its arms.
+        mem.clearRetainingCapacity();
+        try f.joinArms(v0, &mem);
+        for (mem.items) |v| {
+            if (v == v_none or v >= f.nodes.items.len or f.nodes.items[v].tag != .closure) continue;
+            const lc = f.codes.items[f.nodes.items[v].a];
+            if (lc.inst == none or lc.ext != none) continue;
+            const o = m.codeOwn(lc.inst) orelse lc.contract;
+            const ans = k < 8 and (answers >> @intCast(k)) & 1 != 0;
+            try f.ownEcho(o, lc, &.{}, if (ans) result else v_none, nodes0, roots0, if (ans) roots.items else &.{});
+        }
     }
 }
 
