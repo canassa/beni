@@ -64,3 +64,35 @@ setTo r g z =
 --| The parameter kept in a cell as the answer of a lambda handed to such a helper.
 pub putVia : borrowed Ref (List Int), borrowed List Int, borrowed List Int → ⊤
 putVia r xs ys = setTo r (λ⊤ → xs) ys
+
+
+--| The parameter as the answer of a captured lambda that `Js.pure`'s lambda calls.
+pub viaCaptured : borrowed List Int → fresh List Int
+viaCaptured xs =
+    g = λ⊤ → xs
+    Js.pure λ⊤ → g ⊤
+
+
+--| The answer of a function parameter, through a lambda that `Js.pure` runs.
+pub viaFnParam : (⊤ → List Int), borrowed List Int → fresh List Int
+viaFnParam k ys = Js.pure λ⊤ → k ⊤
+
+
+-- A list every caller shares.
+shared : List Int
+shared = [ 1, 2, 3 ]
+
+
+-- The shared list, as a function's answer.
+sharedOf : ⊤ → List Int
+sharedOf u = shared
+
+
+--| The shared list itself.
+pub plain : borrowed Int → List Int
+plain n = shared
+
+
+--| A top-level function handed to a helper that reaches JavaScript.
+pub viaTopApp : borrowed List Int → fresh List Int
+viaTopApp ys = app sharedOf ys

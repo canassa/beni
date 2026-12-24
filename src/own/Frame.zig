@@ -25875,16 +25875,8 @@ fn endJsSite(f: *Frame, js: JsCall, result0: Val, nodes0: usize, roots0: usize, 
 /// the body's own; the call answered `result`, whose roots the call made are
 /// `roots`, and the call made the nodes and roots from `nodes0`, `roots0`.
 fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: Val, nodes0: usize, roots0: usize, roots: []const u32) Error!void {
-    // The value of the callee's parameter `j`: an argument, or a capture of a lambda.
-    const argOf = struct {
-        fn get(fr: *Frame, cc: Code, vs: []const Val, j: usize) Error!Val {
-            if (j < vs.len) return vs[j];
-            if (cc.inst != none and j >= cc.own_params and j - cc.own_params < cc.ncaps) return fr.capVal(cc, @intCast(j - cc.own_params));
-            return none;
-        }
-    }.get;
     for (0..o.arity) |j| {
-        const v = try argOf(f, cd, vals, j);
+        const v = try f.ownArgOf(cd, vals, j);
         if (v == none) continue;
         var fl: Flags = 0;
         for (o.off[j]..o.off[j + 1]) |i| fl |= o.flags[i];
@@ -25903,14 +25895,19 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
         };
         if (g.supply.len == dr.free.len) for (g.supply, 0..) |srcs, s| for (srcs) |src| switch (src.kind) {
             .param => {
-                const a = try argOf(f, cd, vals, src.a);
+                const a = try f.ownArgOf(cd, vals, src.a);
                 if (a != none) try dr.vals.append(f.gpa, .{ .slot = @intCast(s), .val = a });
             },
             .outside => {
                 f.own_outside = true;
                 try dr.srcs.append(f.gpa, .{ .slot = @intCast(s), .src = Src.outside });
             },
-            .fresh, .answer, .held, .decoded, .twice => {},
+            // Another function's answer: each value the call has, whole.
+            .answer => for (0..o.arity) |q| {
+                const a = try f.ownArgOf(cd, vals, q);
+                if (a != none and a != v_none) try dr.vals.append(f.gpa, .{ .slot = @intCast(s), .val = a });
+            },
+            .fresh, .held, .decoded, .twice => {},
         };
         if (g.ans_escapes) {
             const idx = f.roots.items[f.drafts.items[di].root].index;
@@ -25923,17 +25920,14 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
     const lay = o.layouts[o.arity];
     for (o.res, 0..) |srcs, re| for (srcs) |s| switch (s.kind) {
         .param => {
-            const a = try argOf(f, cd, vals, s.a);
+            const a = try f.ownArgOf(cd, vals, s.a);
             if (a != none) try ans.append(f.gpa, .{ .val = a, .e = f.entryOf(a, o.layouts[s.a], s.e), .vlayout = o.layouts[s.a], .at = @intCast(re), .layout = lay });
         },
         .outside => {
             f.own_outside = true;
             try ans.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = @intCast(re), .layout = lay });
         },
-        .answer => if (s.a < vals.len) if (f.draftOfVal(vals[s.a])) |di| {
-            const idx = f.roots.items[f.drafts.items[di].root].index;
-            try ans.append(f.gpa, .{ .val = none, .key = provKey(.{ .kind = .answer, .a = @intCast(idx), .e = s.e }), .at = @intCast(re), .layout = lay });
-        } else try f.fnAnswerEchoes(o, vals, s.a, s.e, @intCast(re), lay, &ans),
+        .answer => try f.fnAnswerEchoes(o, cd, vals, s.a, s.e, @intCast(re), lay, &ans),
         .fresh, .held, .decoded, .twice => {},
     };
     if (ans.items.len != 0 and result != v_none and result >= nodes0) {
@@ -25950,7 +25944,7 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
         b.* = if (x == none) none else if (x >= roots0 and x < r) base[x - roots0] else x;
     }
     for (0..o.arity) |j| {
-        const v = try argOf(f, cd, vals, j);
+        const v = try f.ownArgOf(cd, vals, j);
         if (v == none or v >= f.nodes.items.len or f.nodes.items[v].tag != .ref) continue;
         // A root the call made of one the body had (a capture of a lambda
         // made in the call) stands for the root it is a version of.
@@ -25961,14 +25955,14 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
         defer ren.deinit(f.gpa);
         for (o.off[j]..o.off[j + 1]) |i| if (o.renewAt(i)) |srcs| for (srcs) |s| switch (s.kind) {
             .param => {
-                const a = try argOf(f, cd, vals, s.a);
+                const a = try f.ownArgOf(cd, vals, s.a);
                 if (a != none) try ren.append(f.gpa, .{ .val = a, .e = f.entryOf(a, o.layouts[s.a], s.e), .vlayout = o.layouts[s.a] });
             },
             .outside => {
                 f.own_outside = true;
                 try ren.append(f.gpa, .{ .val = none, .key = provKey(Src.outside) });
             },
-            .answer => if (s.a < vals.len and f.draftOfVal(vals[s.a]) == null) try f.fnAnswerEchoes(o, vals, s.a, s.e, none, none, &ren),
+            .answer => try f.fnAnswerEchoes(o, cd, vals, s.a, s.e, none, none, &ren),
             .fresh, .held, .decoded, .twice => {},
         };
         if (ren.items.len == 0) continue;
@@ -25976,23 +25970,33 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
     }
 }
 
-/// What the answer of function parameter `j` of own part `o`, called
-/// with `vals`, holds at its entry `e`, where the body handed a
-/// function of its own there (a lambda, a local function): what that
-/// function's own part answers there of its captures, of `outside`, and,
-/// for a parameter of it, what `o` hands it (`Contract.Fn.supply`), as
-/// echoes at location `at` of layout `layout` (`ownEcho`). A function
-/// the walk does not know answers each argument and capture whole.
-fn fnAnswerEchoes(f: *Frame, o: *const Contract, vals: []const Val, j: u32, e: u32, at: u32, layout: u32, out: *std.ArrayList(Echo)) Error!void {
-    if (j >= vals.len) return;
-    const v = vals[j];
-    const known: ?Code = if (v != v_none and v < f.nodes.items.len and f.nodes.items[v].tag == .closure) f.codes.items[f.nodes.items[v].a] else null;
-    const lc = known orelse {
-        // Unknown code: it can answer any value it can reach.
-        for (vals) |a| if (a != v_none and a != none) try out.append(f.gpa, .{ .val = a, .at = at, .layout = layout });
+/// The value of parameter `j` of code `cd` called with `vals`: an
+/// argument, or a capture of a lambda (`ownEcho`).
+fn ownArgOf(f: *Frame, cd: Code, vals: []const Val, j: usize) Error!Val {
+    if (j < vals.len) return vals[j];
+    if (cd.inst != none and j >= cd.own_params and j - cd.own_params < cd.ncaps) return f.capVal(cd, @intCast(j - cd.own_params));
+    return none;
+}
+
+/// What the answer of function parameter `j` of own part `o` (code `cd`,
+/// called with `vals`) holds at its entry `e`, as echoes at location `at`
+/// of layout `layout` (`ownEcho`). A function parameter of the body
+/// answers its own answer; a lambda or a local function of the body, what
+/// its own part answers there of its captures, of `outside`, and, for a
+/// parameter of it, what `o` hands it (`Contract.Fn.supply`). Any other
+/// function, or a source no echo follows, answers each value the call has
+/// and the function itself, whole, and `outside`.
+fn fnAnswerEchoes(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32, e: u32, at: u32, layout: u32, out: *std.ArrayList(Echo)) Error!void {
+    const v = try f.ownArgOf(cd, vals, j);
+    if (v == none or v == v_none) return;
+    if (f.draftOfVal(v)) |di| {
+        const idx = f.roots.items[f.drafts.items[di].root].index;
+        try out.append(f.gpa, .{ .val = none, .key = provKey(.{ .kind = .answer, .a = @intCast(idx), .e = @intCast(e) }), .at = at, .layout = layout });
         return;
-    };
-    if (lc.inst == none or lc.ext != none) return;
+    }
+    const known: ?Code = if (v < f.nodes.items.len and f.nodes.items[v].tag == .closure) f.codes.items[f.nodes.items[v].a] else null;
+    const lc = known orelse return f.allEchoes(o, cd, vals, v, at, layout, out);
+    if (lc.inst == none or lc.ext != none) return f.allEchoes(o, cd, vals, v, at, layout, out);
     const lo = f.m.codeOwn(lc.inst) orelse lc.contract;
     for (lo.res, 0..) |srcs, re| {
         if (e != none and e < lo.res.len and re != e) continue;
@@ -26004,23 +26008,38 @@ fn fnAnswerEchoes(f: *Frame, o: *const Contract, vals: []const Val, j: u32, e: u
             } else if (o.fns[j]) |g| {
                 if (s.a >= g.supply.len) continue;
                 for (g.supply[s.a]) |h| switch (h.kind) {
-                    .param => if (h.a < vals.len) try out.append(f.gpa, .{ .val = vals[h.a], .at = at, .layout = layout }),
+                    .param => {
+                        const a = try f.ownArgOf(cd, vals, h.a);
+                        if (a != none and a != v_none) try out.append(f.gpa, .{ .val = a, .at = at, .layout = layout });
+                    },
                     .outside => {
                         f.own_outside = true;
                         try out.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = at, .layout = layout });
                     },
-                    .fresh, .answer, .held, .decoded, .twice => {},
+                    .answer => return f.allEchoes(o, cd, vals, v, at, layout, out),
+                    .fresh, .held, .decoded, .twice => {},
                 };
             },
             .outside => {
                 f.own_outside = true;
                 try out.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = at, .layout = layout });
             },
-            // A function's answer handed on again: each argument whole.
-            .answer => for (vals) |a| if (a != v_none and a != none) try out.append(f.gpa, .{ .val = a, .at = at, .layout = layout }),
+            .answer => return f.allEchoes(o, cd, vals, v, at, layout, out),
             .fresh, .held, .decoded, .twice => {},
         };
     }
+}
+
+/// The pessimistic echoes of `fnAnswerEchoes`: each value the call of `cd`
+/// has (`vals` and its captures), the function `v` whole, and `outside`.
+fn allEchoes(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, v: Val, at: u32, layout: u32, out: *std.ArrayList(Echo)) Error!void {
+    for (0..o.arity) |q| {
+        const a = try f.ownArgOf(cd, vals, q);
+        if (a != none and a != v_none) try out.append(f.gpa, .{ .val = a, .at = at, .layout = layout });
+    }
+    try out.append(f.gpa, .{ .val = v, .at = at, .layout = layout });
+    f.own_outside = true;
+    try out.append(f.gpa, .{ .val = none, .key = provKey(Src.outside), .at = at, .layout = layout });
 }
 
 /// A call of a row of `Js` that runs the functions it is handed and answers
