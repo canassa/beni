@@ -1,0 +1,4 @@
+# Each row's body reaches JavaScript and, by its own code, answers a value that its words call `fresh`: a function it read back from a cell, or a shared list held by a top-level `Js.Value`. The platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*).
+17:1 false_ownership_word viaCellFn
+26:1 false_ownership_word viaCellId
+45:1 false_ownership_word viaJsValue

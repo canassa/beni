@@ -1,0 +1,50 @@
+--! Platform rows with ownership words whose beni bodies reach JavaScript
+--! (a foreign with no words) and answer, by the body's own code, a value
+--! that the words call new: through a function the body put in a cell, or
+--! through a top-level `Js.Value` that holds a list of beni's.
+
+import Js
+import List
+import Ref exposing (Ref)
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| The parameter as the answer of a function that the body reads back from a cell.
+pub viaCellFn : borrowed List Int, borrowed List Int → fresh List Int
+viaCellFn xs ys =
+    _ = peek ys
+    r = Ref.make λ⊤ → xs
+    g = Ref.get r
+    g ⊤
+
+
+--| The parameter handed to an identity that the body reads back from a cell.
+pub viaCellId : borrowed List Int, borrowed List Int → fresh List Int
+viaCellId xs ys =
+    _ = peek ys
+    r = Ref.make λl → l
+    g = Ref.get r
+    g xs
+
+
+-- A list every caller shares.
+shared : List Int
+shared = [ 1, 2, 3 ]
+
+
+-- The same list, as a value of JavaScript's.
+sharedJs : Js.Value
+sharedJs = Js.from shared
+
+
+--| The shared list, cast back from the top-level value that holds it.
+pub viaJsValue : borrowed Int → fresh List Int
+viaJsValue n = Js.to sharedJs
+
+
+--| The shared list itself.
+pub plain : borrowed Int → List Int
+plain n = shared
