@@ -29,3 +29,7 @@ which a caller also trusts when it writes in its lambda. So every contract fact 
 reaches JavaScript, other than its lines, is trusted. A fix needs a provenance for each fact, and that
 needs a decision: #3135. The third reviewer found that the rule refused a send of a parameter, which
 is no write (a send asks nothing of the sender, kernel §6.13); the rule now leaves a send's line alone.
+The fourth found a real hole in the `callback-param` exemption: the ground maps every `.param` of a
+lambda frame to `callback-param`, a capture and the answer of a captured function included
+(`f i = List.push (g ⊤) i`, with `g` the declaration's function parameter). `Frame.restsOnCapture`
+now marks such a line, and the rule refuses it. Only a lambda's own parameters stay exempt.
