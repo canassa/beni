@@ -318,8 +318,8 @@ and the sanitised pass is their reference (`backend.md` §4, amended 2026-12-23)
 
 A `browser/` page may carry a `.sanitize-lists` file too, on any
 platform: the page is built once more under `--records-in-place
---sanitize-lists` and must show `.expected`, and the build must wrap at least
-one list write. These are the tests of `boundary.md` §9.4.8, one per platform
+--sanitize-lists` and must show `.expected`, and the program's own modules
+must call the sanitiser. These are the tests of `boundary.md` §9.4.8, one per platform
 that renders markup (`run/SsrHolesInPlace`, `browser/dom/HolesInPlace`,
 `browser/tea/HolesInPlace`, `browser/inline/HolesInPlace`): a runtime that
 kept a list from a hole and reads it after `update` wrote it traps.
