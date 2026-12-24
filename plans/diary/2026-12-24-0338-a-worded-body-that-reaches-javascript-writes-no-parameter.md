@@ -27,4 +27,5 @@ every location that no JavaScript sees) would close both. The second reviewer fo
 class: what such a body hands its callbacks, and how often it runs them (`cellupdate`, `once taken`),
 which a caller also trusts when it writes in its lambda. So every contract fact of a worded body that
 reaches JavaScript, other than its lines, is trusted. A fix needs a provenance for each fact, and that
-needs a decision: #3135.
+needs a decision: #3135. The third reviewer found that the rule refused a send of a parameter, which
+is no write (a send asks nothing of the sender, kernel §6.13); the rule now leaves a send's line alone.
