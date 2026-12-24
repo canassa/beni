@@ -2285,10 +2285,15 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        the position moves one way: the index is a parameter `i`, or `o + i`, `i + o`, `o - i` or `i - o`
        of two parameters, and each call of itself passes `i + 1` or `i - 1` for `i` and `o` as it is,
        every call moving the index the same way. An index that names no parameter (a literal) beside a
-       call of itself names one position in every run, and fails. The steps are exact: an `Int` is a whole
-       number with `|x| ≤ 2⁵³−1`, and a checked build stops an `i + 1` or an `o + i` that leaves that range
-       (`language.md` §13.3). A `--release` run in which that check would fire computes an inexact sum and
-       can take one position twice: the price of the build that `language.md` §13.7 states.
+       call of itself names one position in every run, and fails. The steps are exact while every `Int` is
+       true of its type (`|x| ≤ 2⁵³−1`, `language.md` §13.2). With one parameter the index visits a
+       position of the list at most once even past that: a double's `i + 1` is never below `i`, and a
+       row answers no cell outside the list (item 1). With two, a run whose moving parameter left the
+       range keeps it (`i + 1` is `i` past 2⁵³) while `o + i` can stay inside the list, and takes that
+       position twice. A checked build stops that `i + 1` (`language.md` §13.3). **No build checks it
+       yet** (§13.1; #1988): until it does, a program that makes an `Int` past the range can get a wrong
+       answer here, as it already gets one from `i + 1 == i`. A `--release` run in which the check would
+       fire is the price `language.md` §13.7 states.
 
     Then each run of the declaration takes a position that no other run of it takes, and the frame reads
     the list's cells through nothing but the row and the next step: the paragraph above holds. A call that
