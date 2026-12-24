@@ -2500,8 +2500,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     - a **call of such a callee** (`Frame.jsSite`, `Mod.jsCallee`) is a call of a declaration of
       `Js`, a `foreign` with no words, a markup primitive, unknown code (a name with no definition,
       a function parameter's or a held function's value that is none of the body's own, a top-level
-      value named as the callee, with no contract or whose walk answers a value every reader shares
-      and no other: `isPlain v` with `isPlain = Js.to …`, `Frame.topJsFn`), a worded
+      value named as the callee that is such a callee, has no contract, or that JavaScript made: of
+      the module, its body is a call of such a callee (`isPlain v` with `isPlain = Js.to …`); of
+      another, its body reaches JavaScript (`Frame.topJsFn`, `Mod.topMadeByJs`)), a worded
       row that hands a parameter to code no walk sees (`handsUnseen`) or whose contract casts, a
       declaration with no contract or whose contract casts, or a wordless declaration of another
       module that reaches JavaScript (`Published.js`: its own part is not published). Every fact the
@@ -2542,7 +2543,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       JavaScript: a worded row whose words say all that it does (`Ref.set` keeps its value; its own
       body is checked where it is declared), a wordless body that reaches none, and any other function whose code the walk does not know: one the body read back from
       where it put it (`g = Ref.get r; g xs`), one a call answered (`g = pickJ ys; g xs`, even where
-      `pickJ` reaches JavaScript), a top-level value whose walk answers lambdas (`idTop = pick 0`),
+      `pickJ` reaches JavaScript), a top-level value whose walk answers lambdas (`idTop = pick 0`)
+      or reads one out of a value every reader shares (`idMaybe = Maybe.withDefault fm ident`),
       named or reached by dispatch. That is unknown code of the body's own: its call is read on the
       pessimistic side (`flowTop`).
 

@@ -3931,6 +3931,24 @@ pub const Mod = struct {
         };
     }
 
+    /// Whether top-level value `t`, a function that no walk has code for,
+    /// is one that JavaScript made (`Frame.topJsFn`): of this module, its
+    /// body is a call of such a callee (`isPlain = Js.to …`, `jsCallee`); of
+    /// another, its body reaches JavaScript (`Published.js`). A value read
+    /// out of one that every reader shares (`idMaybe = Maybe.withDefault fm
+    /// ident`) or a lambda a call answers (`idTop = pick 0`) is not.
+    pub fn topMadeByJs(m: *Mod, t: [2]u32) Allocator.Error!bool {
+        if (t[0] != m.in.module) {
+            const p = (if (t[0] < m.shared.published.len) m.publishedOf(t[0]) else null) orelse return true;
+            return t[1] >= p.js.len or p.js[t[1]];
+        }
+        if (t[1] >= m.bir.decls.len) return true;
+        const body = m.bir.decls[t[1]].body.unwrap() orelse return true;
+        if (m.tags[body.int()] != .call) return false;
+        const ct = m.calleeOf(m.datas[body.int()].lhs) orelse return true;
+        return m.jsCallee(ct);
+    }
+
     /// Whether module `mi` is core's `Js`.
     fn isJsModule(m: *const Mod, mi: u32) bool {
         if (!m.in.isCore(mi) or mi >= m.names.module_names.len) return false;

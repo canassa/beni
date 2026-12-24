@@ -25794,18 +25794,15 @@ fn jsSite(f: *Frame, code: ?Code, fn_root: u32, held_di: u32, unknown_js: bool) 
 
 /// Whether a call of top-level value `t`, a function the walk has no code
 /// for, runs code that JavaScript made (`jsSite`): `t` is such a callee
-/// (`Mod.jsCallee`), has no contract, or its walk answers a value every
-/// reader shares and no other (`isPlain = Js.to …`). `idTop = pick 0`,
-/// whose walk answers `pick`'s lambdas, is not.
+/// (`Mod.jsCallee`), has no contract, or JavaScript made it
+/// (`Mod.topMadeByJs`: `isPlain = Js.to …`). A value every reader shares
+/// is not JavaScript's for that: `idMaybe = Maybe.withDefault fm ident`,
+/// with `fm = Just λl → l`, answers a lambda of beni's, and so does `idTop
+/// = pick 0`.
 fn topJsFn(f: *Frame, t: [2]u32) Error!bool {
     if (try f.m.jsCallee(t)) return true;
-    const c = (try f.m.declContract(t)) orelse return true;
-    var any = false;
-    for (c.res) |srcs| for (srcs) |src| {
-        if (src.kind != .outside) return false;
-        any = true;
-    };
-    return any;
+    if ((try f.m.declContract(t)) == null) return true;
+    return f.m.topMadeByJs(t);
 }
 
 /// Whether the walk of top-level value `t` answers a value outside every
