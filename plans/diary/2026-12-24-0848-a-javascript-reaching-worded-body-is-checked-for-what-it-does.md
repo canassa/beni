@@ -89,3 +89,16 @@
   a callee (a join, a stored function, a cell that a call renews, a lambda that JavaScript runs
   later) needs its own reading. The design that would close it is one reading of the whole body
   with JavaScript's facts subtracted, not echoes per path. That is a question for the owner.
+
+**Rounds 12 to 15**
+
+- Round 12: `Fn.supply` is per (parameter, entry), and `echoFnArg` read it per parameter. That
+  was a bug of this PR, and a pair's second part was lost. Fixed, with `Fn.off`. A top-level value
+  handed on through two helpers was lost too: `holdsOutside`.
+- Round 13: the fix spilled any value of many entries, and `holdsOutside` took new lists for
+  top-level ones. Both were precision regressions. Now a whole value is handed, and `holdsOutside`
+  asks `ownValKeys`.
+- Round 14: a pair of two parameters spilled, and `holdsOutside` scanned at every call site
+  (2.6x). Now a join of the values is handed, and the answer is kept per value until a new echo
+  comes.
+- Round 15 found nothing.
