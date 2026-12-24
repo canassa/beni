@@ -1,0 +1,29 @@
+-- Platform rows whose beni bodies reach no JavaScript and whose words leave
+-- out a fact of a function parameter, or of the code the body calls, that a
+-- caller reads (ownership-kernel.md §6 rule 10, *Below*, amended
+-- 2026-12-24): run within the call though kept past it, run more than once
+-- under `once`, run while the fiber is masked, a park of the body's own
+-- fiber while it is masked, and the answer of a row whose words hand a
+-- parameter to unseen code (#3160). The platform's build refuses each.
+-- Before, each was accepted, and `viaSame3` answered `xs` under `fresh`:
+-- the push below wrote the caller's `xs`, and this printed `1,2,3,9;1,2,3,9`
+-- where a copying build prints `1,2,3;1,2,3,9`.
+import F
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → String
+go ⊤ =
+    xs = List.range 1 3
+    ws = List.push (F.viaSame3 xs [ 7 ]) 9
+    ints xs ++ ";" ++ ints ws
+
+
+main : Program
+main = Node.printLines [ go ⊤ ]

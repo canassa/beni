@@ -1,0 +1,8 @@
+# Each row's body writes in place what a function it is handed answers, which the walk asks the caller to judge (`Fn.ans_own`) and no word says: the platform's build refuses each (ownership-kernel.md §6 rule 10, *Below*, amended 2026-12-24).
+10:1 false_ownership_word grow
+15:1 false_ownership_word growOnce
+20:1 false_ownership_word growHeld
+25:1 false_ownership_word many
+30:1 false_ownership_word manyArg
+35:1 false_ownership_word manyDeep
+40:1 false_ownership_word manyDict

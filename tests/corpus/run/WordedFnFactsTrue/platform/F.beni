@@ -1,0 +1,33 @@
+--! A test platform: the true twins of `run/WordedFnFacts`' rows. Each
+--! body reaches no JavaScript, and its words say what it does with its
+--! function parameter and what the code it calls does.
+
+import List
+import Ref exposing (Ref)
+
+
+--| `many`: the body runs `g` within the call and keeps it nowhere.
+pub runMany : many (⊤ → Int) → Int
+runMany g = g ⊤
+
+
+--| `once`, and the body runs `g` once.
+pub runOnce : once (⊤ → Int) → Int
+runOnce g = g ⊤ + 1
+
+
+--| A cell's `update`, handed on to `Ref.update`, which runs it once.
+pub bump : cellwrite Ref Int, cellupdate stored sync (Int → Int) → ⊤
+bump r f = Ref.update r f
+
+
+--| `same3` of `run/WordedFnFacts`.
+pub same3 : returned List Int, List Int → List Int
+same3 xs ys = xs
+
+
+--| `viaSame3` with the words its body has: the result is the first
+--| parameter, and the second goes where `same3`'s words say: anywhere
+--| in the result, and past the call.
+pub viaSame3 : returned List Int, aliased List Int → List Int
+viaSame3 xs ys = same3 xs ys

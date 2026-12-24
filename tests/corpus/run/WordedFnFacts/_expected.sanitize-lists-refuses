@@ -1,0 +1,7 @@
+# Each row's body does something with a function parameter, or with the code it calls, that a caller of its words reads and no word says: the platform's build refuses each (ownership-kernel.md §6 rule 10, *Below*, amended 2026-12-24; #3160).
+14:1 false_ownership_word runEscaped
+19:1 false_ownership_word twice
+24:1 false_ownership_word masked
+29:1 false_ownership_word hostsMasked
+45:1 false_ownership_word viaSame3
+50:1 false_ownership_word aliasSame3
