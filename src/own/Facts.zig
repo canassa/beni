@@ -100,6 +100,9 @@ pub const Cause = enum(u8) {
     level,
     comparison,
     loan,
+    /// A write of a worded body that reaches JavaScript, on its callers'
+    /// ground (kernel §7, *A worded body is not trusted for a write*).
+    words,
 
     /// Whether a refusal says nothing of who else holds the object: its
     /// known parts are judged on their own, and no label keeps it.
@@ -305,6 +308,7 @@ pub fn causeText(c: Cause) []const u8 {
         .level => "level",
         .comparison => "comparison",
         .loan => "loan",
+        .words => "words",
     };
 }
 
@@ -325,9 +329,10 @@ comptime {
 const testing = std.testing;
 
 test "the causes are R-6.3's, in print order" {
-    try testing.expectEqual(@as(usize, 21), @typeInfo(Cause).@"enum".field_names.len);
+    try testing.expectEqual(@as(usize, 22), @typeInfo(Cause).@"enum".field_names.len);
     try testing.expectEqual(@as(u8, 0), @backingInt(Cause.unknown));
     try testing.expectEqual(@as(u8, 18), @backingInt(Cause.level));
     try testing.expectEqual(@as(u8, 19), @backingInt(Cause.comparison));
+    try testing.expectEqual(@as(u8, 21), @backingInt(Cause.words));
     try testing.expect(DemandKind.send.isDeep() and !DemandKind.writer.isDeep());
 }

@@ -1,0 +1,29 @@
+-- Platform rows with ownership words whose beni bodies reach JavaScript and
+-- write a parameter that the words call `borrowed`: the walk of such a body
+-- is not compared with its words (ownership-kernel.md §6 rule 10), and its
+-- callers read only the words, so a write that rests on its callers is
+-- judged at no call. Each is refused, in the platform's build (kernel §7,
+-- *A worded body is not trusted for a write*), as is a local function's
+-- push onto what the declaration's function parameter answers. Before,
+-- the walk accepted each on the parameter's ground: `bump xs [ 5, 6 ]`
+-- pushed onto the caller's `xs` in place, the plain and release builds
+-- printed `1,2,3,2;4`, and the sanitised run trapped.
+import List
+import Node exposing (Program)
+import String
+import Wp
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → String
+go ⊤ =
+    xs = List.range 1 3
+    n = Wp.bump xs [ 5, 6 ]
+    ints xs ++ ";" ++ String.fromInt n
+
+
+main : Program
+main = Node.printLines [ go ⊤ ]

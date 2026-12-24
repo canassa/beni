@@ -171,6 +171,11 @@ pub const Line = struct {
     evidence: bool = false,
     /// `update`: the later reads the lowering reads before the stores (kernel §11).
     hoists: []const OwnHoists.Read = &.{},
+    /// A `callback_param` line of a lambda that rests on what the lambda
+    /// captured or on a function's answer, not only on its own parameters
+    /// (`Frame.restsOnCapture`): the enclosing frame's ground
+    /// (`untrustedWrites`).
+    captured: bool = false,
 };
 
 /// A limit line (kernel §8) and the token it points at: the name of the
@@ -3928,6 +3933,49 @@ pub const Mod = struct {
         return m.falseWord(di, wc, c);
     }
 
+    /// A worded body is not trusted for a write (kernel §7, amended
+    /// 2026-12-23; `backend.md` §4, *No writer call is unjudged*). Where a
+    /// worded declaration's body reaches JavaScript (`js`), its walk is not
+    /// compared with its words (rule 10), and its callers read the words:
+    /// a line of the body that the walk accepted on its callers' ground, a
+    /// parameter's, would be judged at no call. Each such line is refused,
+    /// in every package. So is such a line of a lambda or a local function
+    /// of the body (`callback_param`) that rests on what it captured or on a
+    /// function's answer (`Line.captured`): `List.push (g ⊤) i` in
+    /// `f i = …`, with `g` the declaration's function parameter. A lambda's
+    /// own parameters are not that ground: the walk judges each call of the
+    /// lambda and each callee it is handed to, where what the lambda is
+    /// handed is read off that callee's contract (`call go xs`, `call
+    /// List.map xss[*]`); a lambda that writes its parameter and goes where
+    /// no walk follows it (answered, kept) is refused there, its `value`
+    /// line. A send is no write (rule 13), and its line stays.
+    fn untrustedWrites(m: *Mod) Allocator.Error!void {
+        const bir = m.bir;
+        if (m.lines.items.len == 0) return;
+        const untrusted = try m.gpa.alloc(bool, bir.insts.len);
+        defer m.gpa.free(untrusted);
+        @memset(untrusted, false);
+        var any = false;
+        for (bir.decls, 0..) |d, di| {
+            if (d.kind != .value or d.body == .none or bir.ownSlotsV2(d).len == 0) continue;
+            if (di >= m.js.len or !m.js[di]) continue;
+            @memset(untrusted[d.inst_start.int()..d.inst_end.int()], true);
+            any = true;
+        }
+        if (!any) return;
+        for (m.lines.items) |*l| {
+            if (l.refused or l.inst >= untrusted.len or !untrusted[l.inst]) continue;
+            // A send is no write: it asks nothing of the sender (kernel
+            // §6.13), and what it hands the runtime escapes where the
+            // function goes. What the words say the body keeps is #3135's.
+            if (!(l.accepted == .param or (l.accepted == .callback_param and l.captured)) or l.kind == .send) continue;
+            l.refused = true;
+            l.cause = .words;
+            l.detail = if (l.captured) "the body of a worded declaration reaches JavaScript, so its walk is not compared with its words, and a write in a function of the body that rests on what the function captured, or on a function's answer, is taken to rest on its callers, whom no call judges: they read only the words" else "the body of a worded declaration reaches JavaScript, so its walk is not compared with its words, and a write it accepts on its callers' ground is judged at no call: its callers read only the words";
+            l.hoists = &.{};
+        }
+    }
+
     /// The first fact of walk contract `c` of worded declaration `di` that
     /// its words' contract `wc` does not say, as the text of a refusal, or
     /// null when `c` is below `wc` (kernel §6 rule 10, *A worded body is
@@ -5249,7 +5297,7 @@ pub const Mod = struct {
         return std.fmt.allocPrint(m.arena, "it is read again at {d}:{d} ({s})", .{ pos.line, pos.col, try m.baseText(f, point) });
     }
 
-    pub fn addLine(m: *Mod, f: *const Frame, d: anytype, ground: Facts.Verdict.Accepted) Allocator.Error!void {
+    pub fn addLine(m: *Mod, f: *const Frame, d: anytype, ground: Facts.Verdict.Accepted, captured: bool) Allocator.Error!void {
         const op: []const u8 = switch (d.op) {
             .construction => "construction",
             .append => "++",
@@ -5270,6 +5318,7 @@ pub const Mod = struct {
             .detail = if (d.detail.len != 0) d.detail else causeDetail(cause),
             .record = d.record or d.kind == .update,
             .hoists = if (@hasField(@TypeOf(d), "hoists")) try m.arena.dupe(OwnHoists.Read, d.hoists) else &.{},
+            .captured = captured,
         });
     }
 
@@ -5283,7 +5332,7 @@ pub const Mod = struct {
             .held_operand => "an operand that waits for its consumer holds it",
             .escaped => "it escaped before the write",
             // These carry the detail of their own line (`d.detail`).
-            .top_level, .captured_edit, .later_use, .alias, .supply, .need, .limit, .exclusive, .once, .payload, .read_only, .level, .comparison, .loan => "",
+            .top_level, .captured_edit, .later_use, .alias, .supply, .need, .limit, .exclusive, .once, .payload, .read_only, .level, .comparison, .loan, .words => "",
         };
     }
 
@@ -5900,6 +5949,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
             const text = if (m.aliasOf(d, wc)) |t| try m.aliasWord(@intCast(di), wc, t) else if (w) |c| try m.falseWord(@intCast(di), wc, c) else try m.falseText(m.names.declName(in.module, @intCast(di)), "its body reaches no JavaScript, and its walk gave up or passed a limit, so no word of it can be checked", .{});
             if (text) |t| try m.false_words.append(m.arena, .{ .text = t, .token = d.name_token });
         }
+        try m.untrustedWrites();
     }
     // The contracts as text, for a dump: the ones the module publishes.
     var summaries: std.ArrayList([]const u8) = .empty;

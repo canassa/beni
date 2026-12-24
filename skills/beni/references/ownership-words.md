@@ -116,6 +116,31 @@ pub peek : borrowed shallow Dict Int (List Int) → Int
 peek d = List.length (Maybe.withDefault (Dict.get d 1) [])
 ```
 
+When the body of a declaration with words calls JavaScript, the checker
+does not compare the words with the body. The callers of the declaration
+read only its words. Thus the checker refuses each write in the body that
+is safe only because of what a caller gives: a write of a parameter, of a
+value in a parameter, or a call that gives a parameter to a function of
+the module, or of core, that writes it. The cause is `words`, and the code
+is `list_still_used`, in every build that loads the module, with any
+words. Write a copy (`List.copy`) in the body. Or move the call of
+JavaScript to a declaration of its own that has words: then the checker
+compares the words of this declaration with its body, and a word such as
+`written` tells its callers about the write. A write of a list that the
+body made is permitted, but not in a lambda or a local function of the
+body that writes what it captured or what a function answers: the checker
+refuses that write too.
+The checker does not check the other words of such a declaration: what it
+answers, what it keeps, and what it gives its function parameters. Make
+sure that they are true.
+
+```text
+pub bump : borrowed List Int, borrowed List Int → Int
+bump xs ys =
+    k = peek ys
+    List.length (List.push (List.copy xs) k)
+```
+
 
 ## Raise the ownership summary size
 

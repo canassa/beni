@@ -1,0 +1,1 @@
+{ "platform": true, "name": "jswritebad", "platforms": ["node"], "reexports": ["Node"] }
