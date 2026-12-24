@@ -81,3 +81,27 @@ runOnAnswer g h z =
 --| The length of the shared list, from a lambda that a helper hands what another lambda answers.
 pub lengthOfShared : borrowed List Int → Int
 lengthOfShared ys = runOnAnswer (λl → List.length l) (λ⊤ → shared) ys
+
+
+-- Runs a function on a nested list, after JavaScript read a list.
+runNested : (List (List Int) → Int), List (List Int), List Int → Int
+runNested g xss z =
+    _ = peek z
+    g xss
+
+
+--| The length of a nested list, from a lambda that a helper hands it.
+pub lengthOfNested : borrowed List (List Int), borrowed List Int → Int
+lengthOfNested xss ys = runNested (λl → List.length l) xss ys
+
+
+-- Runs a function on a list, after JavaScript read a list.
+runList : (List Int → Int), List Int, List Int → Int
+runList g x z =
+    _ = peek z
+    g x
+
+
+--| What JavaScript reads in a new list, from a lambda that a helper hands it.
+pub peekNew : borrowed List Int → Int
+peekNew ys = runList (λw → peek w) [ 1, 2 ] ys
