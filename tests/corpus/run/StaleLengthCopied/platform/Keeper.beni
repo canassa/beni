@@ -1,0 +1,11 @@
+--! A platform whose words lie: `keep` is said to borrow its list and keeps it,
+--! so the checker accepts a write of the list and the kept one is stale. The
+--! lie stands for a checker fault, so that the sanitiser can be tested without
+--! one.
+
+--| Keeps the list it is lent.
+pub foreign pure keep : borrowed List Int → fresh Int
+
+
+--| A copy of the list `keep` kept, made natively, as a worker message is.
+pub foreign pure kept : borrowed Int → fresh List Int
