@@ -1,6 +1,7 @@
-# Each row's body reaches JavaScript and, by its own code, answers a value that its words call `fresh`: through a function it read back from a cell, a top-level value or a helper computed, or a shared list held by a top-level `Js.Value`. The platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*).
-18:1 false_ownership_word viaCellFn
-27:1 false_ownership_word viaCellId
-46:1 false_ownership_word viaTopFn
-60:1 false_ownership_word viaPickJ
-77:1 false_ownership_word viaJsValue
+# Each row's body reaches JavaScript and, by its own code, answers a value that its words call `fresh`: through a function it read back from a cell, one a top-level value or a helper computed or read out of a shared value, or a shared list held by a top-level `Js.Value`. The platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*).
+19:1 false_ownership_word viaCellFn
+28:1 false_ownership_word viaCellId
+47:1 false_ownership_word viaTopFn
+64:1 false_ownership_word viaMaybe
+78:1 false_ownership_word viaPickJ
+95:1 false_ownership_word viaJsValue

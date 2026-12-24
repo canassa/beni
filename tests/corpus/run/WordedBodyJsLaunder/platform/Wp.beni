@@ -6,6 +6,7 @@
 
 import Js
 import List
+import Maybe
 import Ref exposing (Ref)
 
 
@@ -46,6 +47,23 @@ pub viaTopFn : borrowed List Int, borrowed List Int → fresh List Int
 viaTopFn xs ys =
     _ = peek ys
     idTop xs
+
+
+-- An identity, kept in a top-level Maybe.
+idMaybeOf : Maybe (List Int → List Int)
+idMaybeOf = Just λl → l
+
+
+-- An identity, as a top-level value read out of that Maybe.
+idMaybe : List Int → List Int
+idMaybe = Maybe.withDefault idMaybeOf λl → List.reverse l
+
+
+--| The parameter handed to a top-level value read out of a shared Maybe.
+pub viaMaybe : borrowed List Int, borrowed List Int → fresh List Int
+viaMaybe xs ys =
+    _ = peek ys
+    idMaybe xs
 
 
 -- One of two functions, after JavaScript read the list.

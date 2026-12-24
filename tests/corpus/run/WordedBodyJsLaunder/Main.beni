@@ -1,13 +1,14 @@
 -- Platform rows with ownership words whose beni bodies reach JavaScript and
 -- answer a value that the words call new, by the body's own code. A function
 -- the body read back from a cell, a top-level value that computes a
--- function, and a function that a helper answered are the body's own code;
--- a top-level `Js.Value` that holds a list of beni's holds a value outside
--- every frame (ownership-kernel.md §6 rule 10, *What a worded body that
--- reaches JavaScript does itself*). Each row is refused in the platform's
--- build. Before, a caller read the words and pushed onto what it was
--- answered: the first four lines printed `1,2,3,9;1,2,3,9` for a list that
--- is `1,2,3`, and the last `1,2,3,9;1,2,3,9` for a shared list that is
+-- function or reads one out of a shared value, and a function that a
+-- helper answered are the body's own code; a top-level `Js.Value` that
+-- holds a list of beni's holds a value outside every frame
+-- (ownership-kernel.md §6 rule 10, *What a worded body that reaches
+-- JavaScript does itself*). Each row is refused in the platform's build.
+-- Before, a caller read the words and pushed onto what it was answered:
+-- the first five lines printed `1,2,3,9;1,2,3,9` for a list that is
+-- `1,2,3`, and the last `1,2,3,9;1,2,3,9` for a shared list that is
 -- `1,2,3`.
 import List
 import Node exposing (Program)
@@ -40,6 +41,13 @@ topFn ⊤ =
     ints xs ++ ";" ++ ints zs
 
 
+viaMaybe : ⊤ → String
+viaMaybe ⊤ =
+    xs = List.range 1 3
+    zs = List.push (Wp.viaMaybe xs [ 5 ]) 9
+    ints xs ++ ";" ++ ints zs
+
+
 pickJ : ⊤ → String
 pickJ ⊤ =
     xs = List.range 1 3
@@ -54,4 +62,4 @@ jsValue ⊤ =
 
 
 main : Program
-main = Node.printLines [ cellFn ⊤, cellId ⊤, topFn ⊤, pickJ ⊤, jsValue ⊤ ]
+main = Node.printLines [ cellFn ⊤, cellId ⊤, topFn ⊤, viaMaybe ⊤, pickJ ⊤, jsValue ⊤ ]
