@@ -450,10 +450,6 @@ const derived_runtime_compact = @embedFile("derived_runtime.min.mjs");
 /// when a module written imports it.
 pub const sanitize_runtime_path = core_dir ++ "_sanitize.mjs";
 const sanitize_runtime_source = @embedFile("sanitize_runtime.mjs");
-/// The same path under `--lists-in-place`: the in-place oracle
-/// (`src/js/inplace_runtime.mjs`, research report 140), whose exports are the
-/// sanitiser's, so the lowering is one.
-const inplace_runtime_source = @embedFile("inplace_runtime.mjs");
 
 /// Output directory of the platform package, its siblings and its runtime.
 /// Reserved for `core_dir`'s reason: `Platform.Node` is a legal module name.
@@ -502,10 +498,6 @@ pub const Options = struct {
     /// `--sanitize-lists`, the hidden test-only flag (`src/Cli.zig`,
     /// `Lower.Input.sanitize_lists`, `ownership-v2.md` §7.3).
     sanitize_lists: bool = false,
-    /// `--lists-in-place`, the hidden test-only flag (`src/Cli.zig`): each
-    /// accepted list write edits its base's own array. It is lowered as
-    /// `sanitize_lists` is, with the in-place runtime in its file.
-    lists_in_place: bool = false,
     /// `--schema-shapes`: shapes for every validator run with one (true),
     /// or for none (false), whatever the count; null, the count decides.
     schema_shapes: ?bool = null,
@@ -4290,7 +4282,7 @@ const Emitter = struct {
     fn recordsInPlaceChecked(e: *const Emitter, i: usize) bool {
         const s = e.session;
         if (!s.enforce_records) return false;
-        if (e.options.sanitize_lists or e.options.lists_in_place or e.options.sanitize_records) return false;
+        if (e.options.sanitize_lists or e.options.sanitize_records) return false;
         return i < s.checked.records_in_place.len and s.checked.records_in_place[i];
     }
 
@@ -7090,7 +7082,7 @@ const Emitter = struct {
                 slot.sibling = try e.siblingSpecifier(source_path);
                 slot.worker_descriptors = try e.descriptorsFor(m);
                 slot.derived_runtime = try relativeSpecifier(e.scratch, paths[i], derived_runtime_path);
-                if (e.options.sanitize_lists or e.options.lists_in_place) slot.sanitize_runtime = try relativeSpecifier(e.scratch, paths[i], sanitize_runtime_path);
+                if (e.options.sanitize_lists) slot.sanitize_runtime = try relativeSpecifier(e.scratch, paths[i], sanitize_runtime_path);
                 if (maps) |root| try e.planMap(slot, root, paths[i], e.graph().moduleFile(m));
                 // With no runtime file the module supplies every export, and
                 // nothing is imported from the file's specifier.
@@ -7291,8 +7283,8 @@ const Emitter = struct {
         if (hoist) |*h| {
             if (!e.hasErrors()) try e.linkHoisted(slots, h);
         } else if (uses_runtime) try e.emitDerivedRuntime();
-        // A hoisted build has the in-place runtime in its one file (`planHoist`).
-        if (uses_sanitizer and hoist == null) try e.produce(sanitize_runtime_path, if (e.options.lists_in_place) inplace_runtime_source else sanitize_runtime_source, sanitize_runtime_path);
+        // Only a development build is sanitised, and it is never hoisted.
+        if (uses_sanitizer and hoist == null) try e.produce(sanitize_runtime_path, sanitize_runtime_source, sanitize_runtime_path);
     }
 
     /// One module's way from `Bir` to bytes. Written by the one worker that
@@ -7660,7 +7652,7 @@ const Emitter = struct {
                 .birs = e.reach.birs,
                 .provenance = e.session.resolution.provenance,
                 .token_starts = e.session.artifacts.spans(file).starts,
-                .token_tags = if (e.options.sanitize_lists or e.options.lists_in_place) e.session.artifacts.spans(file).tags else &.{},
+                .token_tags = if (e.options.sanitize_lists) e.session.artifacts.spans(file).tags else &.{},
                 .module = m,
                 .graph = e.graph(),
                 .interfaces = e.session.resolution.interfaces,
@@ -7687,13 +7679,12 @@ const Emitter = struct {
                 .development = !e.options.release,
                 .test_hooks = e.options.test_hooks,
                 .sanitize_records = e.options.sanitize_records,
-                .sanitize_lists = e.options.sanitize_lists or e.options.lists_in_place,
+                .sanitize_lists = e.options.sanitize_lists,
                 .identity_trap = e.options.sanitize_lists,
-                .lists_in_place = e.options.lists_in_place,
-                .records_checked = e.session.options.ownership_walk and (e.options.sanitize_lists or e.options.lists_in_place or (e.session.enforce_records)),
-                .records_checked_plain = e.session.enforce_records and !e.options.sanitize_lists and !e.options.lists_in_place,
+                .records_checked = e.session.options.ownership_walk and (e.options.sanitize_lists or (e.session.enforce_records)),
+                .records_checked_plain = e.session.enforce_records and !e.options.sanitize_lists,
                 .records_clean = e.recordsInPlaceChecked(m.int()),
-                .checked_record_calls = if (e.session.enforce_records and !e.options.sanitize_lists and !e.options.lists_in_place and m.int() < e.session.checked.record_calls.len) e.session.checked.record_calls[m.int()] else &.{},
+                .checked_record_calls = if (e.session.enforce_records and !e.options.sanitize_lists and m.int() < e.session.checked.record_calls.len) e.session.checked.record_calls[m.int()] else &.{},
                 .checked_reads = if (e.session.options.ownership_walk and e.session.enforce_ownership and m.int() < e.session.checked.hoist_reads.len) e.session.checked.hoist_reads[m.int()] else &.{},
                 .sanitize_runtime = slot.sanitize_runtime,
                 .clean_modules = e.clean_modules,
@@ -8824,17 +8815,9 @@ const Emitter = struct {
             derived_index = @intCast(files.items.len);
             try files.append(scratch, .{ .out = derived_runtime_path, .origin = derived_runtime_path, .bytes = derived_runtime_compact, .mapped = false });
         }
-        // `--lists-in-place --release` (hidden, test-only): the in-place
-        // runtime joins the one file as any hand-written file does, so the
-        // oracle's build is the layout a plain release build has, and the
-        // optimiser works across its modules in one scope (research report
-        // 141). `--sanitize-lists` is refused with `--release` (`Cli`).
-        var sanitize_index: ?u32 = null;
-        if (uses_sanitizer) {
-            std.debug.assert(e.options.lists_in_place);
-            sanitize_index = @intCast(files.items.len);
-            try files.append(scratch, .{ .out = sanitize_runtime_path, .origin = sanitize_runtime_path, .bytes = inplace_runtime_source, .mapped = false });
-        }
+        // `--sanitize-lists` is refused with `--release` (`Cli`), so no
+        // module of a hoisted build imports the sanitiser.
+        std.debug.assert(!uses_sanitizer);
 
         var module_at: std.StringHashMapUnmanaged(u32) = .empty;
         for (todo) |i| try module_at.put(scratch, paths[i], i);
@@ -8872,8 +8855,6 @@ const Emitter = struct {
                     derived_index
                 else if (slot.markup != null and std.mem.eql(u8, source, slot.markup.?.runtime))
                     markup_index
-                else if (slot.sanitize_runtime.len != 0 and std.mem.eql(u8, source, slot.sanitize_runtime))
-                    sanitize_index
                 else
                     null;
                 if (target) |x| {

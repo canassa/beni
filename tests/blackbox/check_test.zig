@@ -7934,7 +7934,7 @@ test "ownership: a comparison of two constants of a type whose platform module p
         \\main = Base.say (if Red < Green then "lt" else "ge")
         \\
     );
-    const r = try w.runWith(&.{ "build", "--records-in-place", "--lists-in-place", "--no-cache", "--out=out" }, .{ .raw_diagnostics = true });
+    const r = try w.runWith(&.{ "build", "--records-in-place", "--no-cache", "--out=out" }, .{ .raw_diagnostics = true });
     if (r.exit_code != 0 or std.mem.indexOf(u8, r.stderr, "is refused") != null) {
         std.debug.print("wanted a build with no refusal; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;

@@ -839,10 +839,12 @@ pub fn build(b: *std.Build) void {
     // Its list twin (ownership-v2.md §7.3, oc §30.7 O5): every `run/`
     // program, with the ownership check enforced, and every
     // `browser/inline/` page built again under the list stale-read
-    // sanitiser, against its golden. Lists are not written in place yet, so
-    // this is the one pass; S8b adds the stores. Not a gate. The gates run
+    // sanitiser, against its golden. Every build writes its accepted list
+    // writes in place (`backend.md` §4, amended 2026-12-23, item 3), so the
+    // golden is the in-place run's and this is its reference: each accepted
+    // write runs on a copy and poisons its base. Not a gate. The gates run
     // the `.sanitize-lists` fixtures.
-    const lists_step = b.step("test-lists-in-place", "Build every run/ program and browser/inline/ page under the list stale-read sanitiser, and compare its output with its golden (ownership-v2.md §7.3); not a gate");
+    const lists_step = b.step("test-sanitize-lists", "Build every run/ program and browser/inline/ page under the list stale-read sanitiser, and compare its output with its golden, which the in-place build prints (ownership-v2.md §7.3); not a gate");
     lists_step.dependOn(&bb.run(corpus_test, .{ .root = "tests/corpus", .part = "run_dev", .in_place = "lists" }).step);
     lists_step.dependOn(&bb.run(corpus_test, .{ .root = "tests/corpus", .part = "browser", .in_place = "lists" }).step);
 

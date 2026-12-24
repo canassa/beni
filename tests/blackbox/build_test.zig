@@ -4907,7 +4907,9 @@ test "a release build maps the one hoisted file back to each module's beni sourc
     // its one map has a source per module the file holds. Each spot below
     // is one rule of *What the marks survive*: `spread`'s `doubled` is a
     // renamed local, `total`'s `rest` an initialiser the optimiser writes
-    // at its one use, every top-level function's first byte carries its beni
+    // at its one use (since the trie went, 2026-12-23, `List.view` is a
+    // body copied there too, so its test maps to the line of `List.beni` it
+    // came from), every top-level function's first byte carries its beni
     // name and maps to its parameter, which is that byte (*Parameters*,
     // amended 2026-11-05), and `Debug.todo` is a body copied from `core/Debug` to its call,
     // so its `throw` maps to the line of `Debug.beni` it came from
@@ -4994,18 +4996,18 @@ test "a release build maps the one hoisted file back to each module's beni sourc
         "check-release-map.mjs",
         "out/_main.mjs",
         "run",
-        "q=|a=>{",
+        "g=|a=>{",
         "let b=a*7919",
         "let |b=a*7919",
         "b=|a*7919",
         "b+b*3",
-        "r=|a=>{if",
-        "return b(q(",
+        "h=|a=>{if",
+        "return b(g(",
         "throw new Error",
-        "s=|a=>a.length",
-        "s(o(a))",
-        "s(|o(a))",
-        "t=|a=>{let d=0",
+        "i=|a=>a.length",
+        "i(1>=a.length",
+        "i(|1>=a.length",
+        "j=|a=>{let d=0",
         "for(let c=a",
         "for(let |c=a",
         "let |d=0",
@@ -5014,7 +5016,7 @@ test "a release build maps the one hoisted file back to each module's beni sourc
         // is the one unmapped text.
         "globalThis.process",
         "process.stdout",
-        "a(u)",
+        "a(k)",
     });
 
     // ┌─────────────────────────────────────────┐
@@ -5029,24 +5031,24 @@ test "a release build maps the one hoisted file back to each module's beni sourc
         \\source beni:///platforms/node/Node.beni: embedded
         \\source ../src/Main.beni: its text
         \\source beni:///core/Debug.beni: embedded
-        \\q=|a=>{ -> Main.beni:21:8 spread
+        \\g=|a=>{ -> Main.beni:21:8 spread
         \\let b=a*7919 -> Main.beni:22:5
         \\let |b=a*7919 -> Main.beni:22:5 doubled
         \\b=|a*7919 -> Main.beni:23:9
         \\b+b*3 -> Main.beni:24:5
-        \\r=|a=>{if -> Main.beni:11:10 describe
-        \\return b(q( -> Main.beni:14:13
+        \\h=|a=>{if -> Main.beni:11:10 describe
+        \\return b(g( -> Main.beni:14:13
         \\throw new Error -> Debug.beni:43:5
-        \\s=|a=>a.length -> Main.beni:28:7 total
-        \\s(o(a)) -> Main.beni:34:17
-        \\s(|o(a)) -> Main.beni:33:14
-        \\t=|a=>{let d=0 -> Main.beni:47:8 report
+        \\i=|a=>a.length -> Main.beni:28:7 total
+        \\i(1>=a.length -> Main.beni:34:17
+        \\i(|1>=a.length -> List.beni:392:13
+        \\j=|a=>{let d=0 -> Main.beni:47:8 report
         \\for(let c=a -> Main.beni:49:9
         \\for(let |c=a -> Main.beni:49:9 i
         \\let |d=0 -> Main.beni:49:9 acc
         \\globalThis.process -> Rt.beni:22:30
         \\process.stdout -> Rt.beni:22:30 (11 before)
-        \\a(u) -> unmapped
+        \\a(k) -> unmapped
         \\frame describe Debug.beni:43:15
         \\frame <anonymous> Main.beni:55:114
         \\exit 1
@@ -7755,8 +7757,10 @@ test "the release specialiser writes every independent function called once in o
     // length setter, written into the loop that calls it once the liveness
     // read-off has left that loop's body small; and since 2026-10-23 (#877)
     // the two single-call functions the `node` platform's beni `printLines`
-    // reaches, `String.join` and the list reader it calls.
-    try testing.expectEqual(@as(u64, n + 4), c.spec_inlined);
+    // reaches, `String.join` and the list reader it calls; and since the
+    // trie went (2026-12-23, #2569), `List.base`, which only `List.map`
+    // calls here, written into it: `c(a)?a:a.b`.
+    try testing.expectEqual(@as(u64, n + 5), c.spec_inlined);
     try testing.expectEqual(@as(u64, 0), c.spec_inline_capped);
     try testing.expectEqual(@as(u64, 0), c.spec_inline_waits);
     // Since #781 the 260 are written before the first solve. The length
@@ -7854,8 +7858,9 @@ test "the release specialiser leaves a function whose call a write just copied f
     // that calls it (647 → 631 bytes). Since 2026-10-23 (#877) the `node`
     // platform's `printLines` is beni over `Js`, and the two single-call
     // functions it reaches — `String.join` and the list reader it calls —
-    // are written into it: 5 → 7.
-    try testing.expectEqual(@as(u64, 7), c.spec_inlined);
+    // are written into it: 5 → 7. Since the trie went (2026-12-23, #2569),
+    // `List.base` is one more, written into `List.map`: 7 → 8.
+    try testing.expectEqual(@as(u64, 8), c.spec_inlined);
 }
 
 test "the release specialiser does not ask a declined call again while neither module changed" {
@@ -8732,17 +8737,16 @@ test "the list sanitiser runs only where ownership is enforced, and writes its r
     for (try w.listFiles("plain")) |rel| try testing.expect(std.mem.indexOf(u8, rel, "_sanitize") == null);
 }
 
-test "the in-place oracle edits an accepted write's own array, where the plain build copies" {
+test "a build edits an accepted write's own array" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘
-    // Research report 140: under the hidden `--lists-in-place`, each list
-    // write the checker accepted edits its base's array, as `backend.md` §4
-    // (*Every platform edits in place*) lowers it. A test platform keeps the
-    // list behind the checker's back (its words are trusted), so the write is
-    // accepted and the kept list shows whether it was edited in place: the
-    // plain build copies, the oracle does not. The flag needs a build that
-    // enforces, as the sanitiser does.
+    // Each list write the checker accepted edits its base's array, as
+    // `backend.md` §4 (*Every platform edits in place*, amended 2026-12-23,
+    // item 3) lowers it. A test platform keeps the list behind the checker's
+    // back (its words are trusted), so the write is accepted and the kept
+    // list shows whether it was edited in place. The in-place oracle,
+    // `--lists-in-place`, emulated this and is gone.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("platform/beni.json",
@@ -8792,26 +8796,120 @@ test "the in-place oracle edits an accepted write's own array, where the plain b
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    const raw: world.RunOptions = .{ .raw_diagnostics = true };
-    const refused = try w.runWith(&.{ "build", "--platform=browser", "--lists-in-place", "--out=refused", "Main.beni" }, raw);
     const plain = try w.run(&.{ "build", "--platform=platform", "--out=plain", "Main.beni" });
-    const in_place = try w.run(&.{ "build", "--platform=platform", "--records-in-place", "--lists-in-place", "--out=out", "Main.beni" });
+    const records = try w.run(&.{ "build", "--platform=platform", "--records-in-place", "--out=out", "Main.beni" });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
-    try testing.expectEqual(@as(u8, 2), refused.exit_code);
-    try testing.expectEqualStrings("beni: --lists-in-place needs a build that enforces ownership, which a chain on browser's dom lowering does only with --records-in-place\n", refused.stderr);
     try testing.expectEqual(@as(u8, 0), plain.exit_code);
-    try testing.expectEqual(@as(u8, 0), in_place.exit_code);
-    try w.expectProgram("plain/_main.mjs", .{ .stdout = "3 1 6\n" });
-    // `push`, `update` and the construction each edit `xs`'s array, its
-    // item in front included (`backend.md` §4, *Writes*).
-    try w.expectProgram("out/_main.mjs", .{ .stdout = "5 0 6\n" });
+    try testing.expectEqual(@as(u8, 0), records.exit_code);
+    // `push`, `update` and the construction's `5` each edit `xs`'s array.
+    // The item in front, `0`, is `List.cons`'s, which copies: the array
+    // `xs` holds does not take it.
+    try w.expectProgram("plain/_main.mjs", .{ .stdout = "5 11 6\n" });
+    try w.expectProgram("out/_main.mjs", .{ .stdout = "5 11 6\n" });
     // ┌─────────────────────────────────────────┐
     // │ VERIFY FILES                            │
     // └─────────────────────────────────────────┘
-    try testing.expect(std.mem.indexOf(u8, try w.read("out/_core/_sanitize.mjs"), "The in-place oracle") != null);
+    for (try w.listFiles("plain")) |rel| try testing.expect(std.mem.indexOf(u8, rel, "_sanitize") == null);
+}
+
+test "no build carries the trie, and the code the compiler writes calls no list writer" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `backend.md` §4, *Every platform edits in place*, amended 2026-12-23:
+    // the trie is gone from every runtime (item 3), and code the compiler
+    // writes — a derived `==` and `compare`, a derived codec, a schema's
+    // parse and print, `Debug.toString` — builds what it answers in fresh
+    // storage and never calls a public writer on a value the program holds
+    // (*No writer call is unjudged*, *Code the compiler writes*). The
+    // program calls no writer itself, so a writer named in its module is
+    // one the compiler wrote.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni",
+        \\import Json
+        \\import List
+        \\import Node exposing (Program)
+        \\import Schema
+        \\
+        \\
+        \\type alias Box =
+        \\    xs : List Int
+        \\    rows : List { n : Int, tags : List Int }
+        \\
+        \\
+        \\type Tree
+        \\    = Leaf
+        \\    | Node (List Tree) (List Int)
+        \\
+        \\
+        \\schema Pair =
+        \\    left : List Int
+        \\    right : List (List Int)
+        \\
+        \\
+        \\box : Box
+        \\box = { xs = [ 1, 2 ], rows = [ { n = 1, tags = [ 5 ] } ] }
+        \\
+        \\
+        \\text : String
+        \\text = "{\"xs\":[1,2],\"rows\":[{\"n\":1,\"tags\":[5]}]}"
+        \\
+        \\
+        \\main : Program
+        \\main =
+        \\    t = Node [ Leaf, Node [] [ 1 ] ] [ 2, 3 ]
+        \\    decoded : Result (List Schema.Issue) Box
+        \\    decoded = Json.decode text
+        \\    pair = Schema.parse (Pair.schema ⊤) "{\"left\":[7],\"right\":[[8]]}"
+        \\    Node.printLines
+        \\        [ Debug.toString (Result.map decoded λb → b == box)
+        \\        , Debug.toString (t < Node [] [ 9 ])
+        \\        , Debug.toString (t == Node [] [])
+        \\        , Debug.toString (Result.map pair λp → Schema.print (Pair.schema ⊤) p)
+        \\        , Debug.toString box
+        \\        ]
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const dev = try w.run(&.{ "build", "--platform=node", "--out=dev", "Main.beni" });
+    const release = try w.run(&.{ "build", "--platform=node", "--release", "--allow-debug", "--out=rel", "Main.beni" });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 0), dev.exit_code);
+    try testing.expectEqual(@as(u8, 0), release.exit_code);
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY FILES                            │
+    // └─────────────────────────────────────────┘
+    const main_js = try w.read("dev/Main.mjs");
+    for ([_][]const u8{ "set", "update", "swap", "push", "pop", "insertAt", "removeAt", "append", "focus" }) |writer| {
+        const name = try std.fmt.allocPrint(testing.allocator, "List${s}", .{writer});
+        defer testing.allocator.free(name);
+        if (std.mem.indexOf(u8, main_js, name)) |at| {
+            std.debug.print("dev/Main.mjs calls {s}: {s}\n", .{ name, main_js[at -| 80..@min(main_js.len, at + 80)] });
+            return error.CompilerWrittenWrite;
+        }
+    }
+    // The trie's header and tree fields (`hc`, `tc`), read or made, in
+    // every module the two builds write.
+    for ([_][]const u8{ "dev", "rel" }) |out| for (try w.listFiles(out)) |rel| {
+        if (!std.mem.endsWith(u8, rel, ".mjs")) continue;
+        const path = try std.fs.path.join(testing.allocator, &.{ out, rel });
+        defer testing.allocator.free(path);
+        const bytes = try w.read(path);
+        for ([_][]const u8{ ".hc", "hc:", ".tc", "tc:", "\"hc\"", "\"tc\"" }) |field| if (std.mem.indexOf(u8, bytes, field)) |at| {
+            std.debug.print("{s} reads the trie's {s}: {s}\n", .{ path, field, bytes[at -| 80..@min(bytes.len, at + 80)] });
+            return error.TrieShipped;
+        };
+    };
 }
 
 // §2.9's tower families counted at the default allowance (§4.1, Appendix B
@@ -8820,12 +8918,12 @@ test "the in-place oracle edits an accepted write's own array, where the plain b
 // levels (#1426). Their records per n·log₂(n + 2) fall with n in every
 // family. `Rose [ r, r ]` is counted below, but not in n log n (#1420).
 
-test "an oracle of list writes on a chain that copies records needs --records-in-place" {
-    // Each oracle writes the record updates the checker accepted in place,
+test "the list sanitiser on a chain that copies records needs --records-in-place" {
+    // The sanitiser writes the record updates the checker accepted in place,
     // and `bump`'s is accepted, relying on its callers. `bump a` is
     // refused, since `a` is read again, but a record's refusal stops no
     // build on `node`, which copies records (`backend.md` §4, amended
-    // 2026-12-23). So the oracle ran `bump` in place and printed 2. Now
+    // 2026-12-23). So the sanitiser ran `bump` in place and printed 2. Now
     // the build is refused, and with `--records-in-place` the checker
     // refuses `bump a`.
     var w = try World.init(testing.allocator, testing.io);
@@ -8850,7 +8948,7 @@ test "an oracle of list writes on a chain that copies records needs --records-in
         \\
     );
     const raw: world.RunOptions = .{ .raw_diagnostics = true };
-    for ([_][]const u8{ "--lists-in-place", "--sanitize-lists" }) |flag| {
+    for ([_][]const u8{"--sanitize-lists"}) |flag| {
         const refused = try w.runWith(&.{ "build", "--platform=node", flag, "--out=out", "Main.beni" }, raw);
         try testing.expectEqual(@as(u8, 2), refused.exit_code);
         const want = try std.fmt.allocPrint(testing.allocator, "beni: {s} writes records in place, so on a chain that copies records it needs --records-in-place\n", .{flag});

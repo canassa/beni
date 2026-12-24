@@ -2,11 +2,14 @@
 --! used all over the place. This module has a bunch of functions to help you
 --! work with them.
 --!
---! A list is **array-backed** (`language.md` §6.8, `backend.md` §4, *Lists
---! are arrays*): reading an element by index is O(1) — O(log₃₂ n), "near
---! O(1)", on a list that has been written to — `length` is O(1), and a list
---! grows at its end in amortised O(1): `push`, `[ …xs, x ]`. Its front has
---! no room, so `[ x, …xs ]` copies the list. Each function's doc comment
+--! A list is a **plain array** (`language.md` §6.8, `backend.md` §4, *The
+--! representation: a plain array*): reading an element by index is O(1),
+--! `length` is O(1), and a list grows at its end in amortised O(1): `push`,
+--! `[ …xs, x ]`. A writer — `set`, `update`, `swap`, `push`, `pop`,
+--! `insertAt`, `removeAt`, `append` — edits the list it is given in place
+--! and answers it, because the ownership checker has proved that nothing
+--! reads that list again; a program that needs the old version writes
+--! `copy`. Its front has no room, so `[ x, …xs ]` copies the list. Each function's doc comment
 --! says what it costs. A function that reads a list and builds another —
 --! `map`, `filter`, `slice`, `concat`, `reverse`, the sorts, `++` — returns
 --! a fresh list, never the one it was given, even when the two would be
@@ -23,10 +26,9 @@
 --! first, with the value repeated before the count, exactly as `String.repeat`
 --! is, while `range lo hi` has no subject to put first.
 --!
---! The whole runtime is beni over `Js` (research 50): the views and the
---! trie — its claimable tail, and the head a prefix removal leaves — are
---! `Js.object` headers whose `$plain` is a `Js.method`, read and written
---! below the public surface.
+--! The whole runtime is beni over `Js` (research 50): a view — what a
+--! pattern's `rest` binds — is a `Js.object` header whose `$plain` is a
+--! `Js.method`, read below the public surface and never written.
 --! Every function with a callback is a beni loop over the core-private
 --! `base`, `offset` and `at`, building its result in a core-private
 --! `Builder`, so a callback that suspends parks the loop (`language.md`
@@ -83,55 +85,35 @@ sequence foreign type Builder a
 --| list (`backend.md` §4, *The claimable head*, amended 2026-10-11).
 pub cons : stored a, returned List a → prepended List a
 cons x xs = Js.pure λ⊤ →
-    t = Js.from xs
-    if isTrie t && reconsed t (Js.from x) then
-        Js.to
-            (header
-                (length xs + 1)
-                (Js.get t "h")
-                (Js.to (Js.get t "hc") + 1)
-                (Js.get t "T")
-                (Js.get t "t")
-            )
-    else
-        b = base xs
-        o = offset xs
-        if o > 0 && Js.same (at b (o - 1)) x then
-            if o == 1 then
-                b
-            else
-                Js.to (viewOf (Js.from b) (o - 1))
-        else if length xs < 32 then
-            Js.to (pushFrom (Js.from b) o (Js.array [ Js.from x ]))
+    b = base xs
+    o = offset xs
+    if o > 0 && Js.same (at b (o - 1)) x then
+        if o == 1 then
+            b
         else
-            -- One native copy, several times faster than a push per element
-            -- above a few dozen.
-            Js.to
-                (Js.call (Js.array [ Js.from x ]) "concat"
-                    [ if o == 0 then
-                        Js.from b
-                      else
-                        Js.call (Js.from b) "slice" [ Js.from o ]
-                    ]
-                )
+            Js.to (viewOf (Js.from b) (o - 1))
+    else if length xs < 32 then
+        Js.to (pushFrom (Js.from b) o (o + length xs) (Js.array [ Js.from x ]))
+    else
+        -- One native copy, several times faster than a push per element
+        -- above a few dozen.
+        Js.to
+            (Js.call (Js.array [ Js.from x ]) "concat"
+                [ if o == 0 then
+                    Js.from b
+                  else
+                    Js.call (Js.from b) "slice" [ Js.from o ]
+                ]
+            )
 
 
---| Whether trie `a` is the tail of a trie that began with `x`: its head
---| array holds `x` in the slot past its count, so `x` then `a` is a header
---| with one more, sharing every array — a re-cons, which builds nothing.
-reconsed : Js.Value, Js.Value → Bool
-reconsed a x =
-    hc = Js.to (Js.get a "hc")
-    h = Js.get a "h"
-    hc < Js.to (Js.get h "length") && Js.same (Js.at h hc) x
-
-
---| `c` with `b[i] … b[b.length - 1]` pushed onto it.
-pushFrom : Js.Value, Int, Js.Value → Js.Value
-pushFrom b i c =
-    if i < Js.to (Js.get b "length") then
+--| `c` with `b[i] … b[stop - 1]` pushed onto it, in that order. `stop` is
+--| read before the first push, so `c` may be `b` itself: `append xs xs`.
+pushFrom : Js.Value, Int, Int, Js.Value → Js.Value
+pushFrom b i stop c =
+    if i < stop then
         _ = Js.call c "push" [ Js.at b i ]
-        pushFrom b (i + 1) c
+        pushFrom b (i + 1) stop c
     else
         c
 
@@ -141,41 +123,14 @@ pushFrom b i c =
 --|
 --|     append [ 1, 2 ] [ 3 ] == [ 1, 2, 3 ]
 --|
---| When `xs` has been written to, or has 32 elements or more while `ys`
---| has fewer, each element of `ys` is pushed onto it: O(length of `ys`), so
---| `[ …xs, x ]` costs what `push xs x` does. Otherwise the result is a
---| fresh list, O(length of both) — `append xs []` and `append [] ys`
---| included, which are copies and never the list itself.
+--| Each element of `ys` is pushed onto `xs`, in place, and the answer is
+--| `xs` itself: O(length of `ys`) amortised, so `[ …xs, x ]` costs what
+--| `push xs x` does. A view `xs` is copied to a plain array first, O(length
+--| of `xs`). `ys` is only read, and may be `xs` itself.
 pub append : written List a, borrowed List a → concatenated List a
 append xs ys = Js.pure λ⊤ →
-    n = length xs
-    m = length ys
-    if m == 0 then
-        copy xs
-    else if n == 0 then
-        copy ys
-    else
-        x = Js.from xs
-        trie = isTrie x
-        if (if trie then m ≥ n else n < 32 || m ≥ 32) then
-            Js.to (Js.call (plainOf x) "concat" [ plainOf (Js.from ys) ])
-        else
-            Js.to
-                (triePushed
-                    (if trie then x else fromPlain (Js.from (base xs)) (offset xs))
-                    (Js.from (base ys))
-                    (offset ys)
-                    m
-                )
-
-
---| A list's elements as a plain array: itself, or its `$plain()`.
-plainOf : Js.Value → Js.Value
-plainOf x =
-    if isPlain x then
-        x
-    else
-        Js.call x "$plain" []
+    o = offset ys
+    Js.to (pushFrom (Js.from (base ys)) o (o + length ys) (editable (Js.from xs)))
 
 
 --| Determine the length of a list. O(1).
@@ -247,77 +202,52 @@ compareFrom a i b j =
 
 
 --| Replace the element at an index. Out of range — a negative index, one
---| not less than the length, or one that is not a whole number — the result is the list itself, and so it is
---| when the element there is already `value` (the same value, not an equal
---| one).
+--| not less than the length, or one that is not a whole number — the result
+--| is the list itself, unchanged.
 --|
 --|     set [ 1, 2, 3 ] 1 9 == [ 1, 9, 3 ]
 --|     set [ 1, 2, 3 ] 3 9 == [ 1, 2, 3 ]
 --|
---| A copy up to 256 elements; above, near O(1) after one O(n) conversion
---| per list.
+--| O(1): the list is edited in place and is the answer. A view (the `rest`
+--| of a pattern) is copied to a plain array first, O(n).
 pub set : written returned List a, borrowed position Int, stored a → List a
 set xs i v = Js.pure λ⊤ →
-    n = length xs
-    if outside i n then
+    if outside i (length xs) then
         xs
-    else if isTrie (Js.from xs) then
-        Js.to (trieSet (Js.from xs) i (Js.from v))
     else
-        b = base xs
-        o = offset xs
-        if Js.same (at b (o + i)) v then
-            xs
-        else if n > 256 then
-            Js.to (trieSet (fromPlain (Js.from b) o) i (Js.from v))
-        else
-            c = Js.call (Js.from b) "slice" [ Js.from o ]
-            Js.setAt c i (Js.from v)
-            Js.to c
+        a = editable (Js.from xs)
+        Js.setAt a i (Js.from v)
+        Js.to a
 
 
 --| Add an element at the end of a list, which is where a list grows.
 --|
 --|     push [ 1, 2 ] 3 == [ 1, 2, 3 ]
 --|
---| A copy below 32 elements; above, amortised O(1) after one O(n) conversion
---| per list. Pushing twice onto one version (after an undo) copies at most
---| 31 elements, never the list. A loop that builds a list with `push` keeps
---| the order the elements arrived in, so it needs no `reverse`.
+--| Amortised O(1): the list is edited in place and is the answer. A view
+--| is copied to a plain array first, O(n). A loop that builds a list with
+--| `push` keeps the order the elements arrived in, so it needs no
+--| `reverse`.
 pub push : written returned List a, stored a → List a
 push xs v = Js.pure λ⊤ →
-    if isTrie (Js.from xs) then
-        Js.to (triePush (Js.from xs) (Js.from v))
-    else
-        b = base xs
-        o = offset xs
-        if length xs ≥ 32 then
-            Js.to (triePush (fromPlain (Js.from b) o) (Js.from v))
-        else
-            c = Js.call (Js.from b) "slice" [ Js.from o ]
-            _ = Js.call c "push" [ Js.from v ]
-            Js.to c
+    a = editable (Js.from xs)
+    _ = Js.call a "push" [ Js.from v ]
+    Js.to a
 
 
 --| Remove the last element of a list. `pop []` is the empty list itself.
 --|
 --|     pop [ 1, 2, 3 ] == [ 1, 2 ]
 --|
---| The cost of `set`.
+--| O(1), in place, as `set` is.
 pub pop : written returned List a → List a
 pop xs = Js.pure λ⊤ →
-    n = length xs
-    if n == 0 then
+    if length xs == 0 then
         xs
-    else if isTrie (Js.from xs) then
-        Js.to (triePop (Js.from xs))
     else
-        b = base xs
-        o = offset xs
-        if n > 256 then
-            Js.to (triePop (fromPlain (Js.from b) o))
-        else
-            Js.to (Js.call (Js.from b) "slice" [ Js.from o, Js.from (length b - 1) ])
+        a = editable (Js.from xs)
+        _ = Js.call a "pop" []
+        Js.to a
 
 
 --| The elements from index `from` up to but not including `to`, as Elm's
@@ -385,22 +315,16 @@ sliceOf xs from to =
 --|     insertAt [ 1, 2, 3 ] 1 9 == [ 1, 9, 2, 3 ]
 --|     insertAt [ 1, 2, 3 ] 3 9 == [ 1, 2, 3, 9 ]
 --|
---| O(n), a fresh list.
+--| O(n − i), one `splice` of the list itself, which is the answer.
 pub insertAt : written returned List a, borrowed Int, stored a → List a
 insertAt xs i v =
-    n = length xs
-    if outside i (n + 1) then
+    if outside i (length xs + 1) then
         xs
     else
-        b = Js.from (base xs)
-        o = offset xs
         Js.pure λ⊤ →
-            Js.to
-                (Js.call (Js.call b "slice" [ Js.from o, Js.from (o + i) ]) "concat"
-                    [ Js.array [ Js.from v ]
-                    , Js.call b "slice" [ Js.from (o + i), Js.from (o + n) ]
-                    ]
-                )
+            a = editable (Js.from xs)
+            _ = Js.call a "splice" [ Js.from i, Js.from 0, Js.from v ]
+            Js.to a
 
 
 --| Remove the element at an index. Out of range — as for `set` — the result
@@ -408,20 +332,16 @@ insertAt xs i v =
 --|
 --|     removeAt [ 1, 2, 3 ] 1 == [ 1, 3 ]
 --|
---| O(n), a fresh list.
+--| O(n − i), one `splice` of the list itself, which is the answer.
 pub removeAt : written returned List a, borrowed Int → List a
 removeAt xs i =
-    n = length xs
-    if outside i n then
+    if outside i (length xs) then
         xs
     else
-        b = Js.from (base xs)
-        o = offset xs
         Js.pure λ⊤ →
-            Js.to
-                (Js.call (Js.call b "slice" [ Js.from o, Js.from (o + i) ]) "concat"
-                    [ Js.call b "slice" [ Js.from (o + i + 1), Js.from (o + n) ] ]
-                )
+            a = editable (Js.from xs)
+            _ = Js.call a "splice" [ Js.from i, Js.from 1 ]
+            Js.to a
 
 
 --| Exchange the elements at two indexes. When either is out of range (as
@@ -429,7 +349,7 @@ removeAt xs i =
 --|
 --|     swap [ 1, 2, 3 ] 0 2 == [ 3, 2, 1 ]
 --|
---| Two `set`s.
+--| Two `set`s, in place.
 pub swap : written returned List a, borrowed Int, borrowed Int → List a
 swap xs i j =
     n = length xs
@@ -450,8 +370,6 @@ unsafeGet xs i = Js.pure λ⊤ →
     v = Js.from xs
     if isPlain v then
         Js.to (Js.at v i)
-    else if Js.isUndefined (Js.get v "o") then
-        Js.to (trieGet v i)
     else
         Js.to (Js.at (Js.get v "b") (Js.to (Js.get v "o") + i))
 
@@ -473,23 +391,19 @@ view xs k = Js.pure λ⊤ →
         xs
     else if k ≥ length xs then
         []
-    else if isTrie (Js.from xs) then
-        Js.to (trieDrop (Js.from xs) k)
     else
         Js.to (viewOf (Js.from (base xs)) (offset xs + k))
 
 
 --| The plain array a list is a suffix of, and where in it the list starts
---| (`backend.md` §8, *Scalar views*): the list itself and 0, a view's
---| backing array and offset, a trie's plain copy (made once) and 0. Every
---| loop below reads its list through these two and `at`.
+--| (`backend.md` §8, *Scalar views*): the list itself and 0, or a view's
+--| backing array and offset. Every loop below reads its list through these
+--| two and `at`.
 base : returned List a → List a
 base xs = Js.pure λ⊤ →
     v = Js.from xs
     if isPlain v then
         xs
-    else if Js.isUndefined (Js.get v "o") then
-        Js.to (Js.call v "$plain" [])
     else
         Js.to (Js.get v "b")
 
@@ -497,7 +411,7 @@ base xs = Js.pure λ⊤ →
 offset : borrowed List a → Int
 offset xs = Js.pure λ⊤ →
     v = Js.from xs
-    if isPlain v || Js.isUndefined (Js.get v "o") then
+    if isPlain v then
         0
     else
         Js.to (Js.get v "o")
@@ -580,12 +494,14 @@ close b v =
 foreign pure half : Int → Int
 
 
--- ---- The three forms, over `Js` (`backend.md` §4, *Lists are arrays*) ----
+-- ---- The two forms, over `Js` (`backend.md` §4, *The representation: a
+-- plain array*) ----
 --
--- A view is `{ b, o, length, p, $plain }` and a trie `{ length, h, hc, T,
--- t, p, $plain }`, each made by one `Js.object` so every one has one shape;
--- the tree is `{ r, s, off, tc }`. Their fields are read by name, which no
--- build renames.
+-- A list is a plain array or a view `{ b, o, length, p, $plain }`, the
+-- suffix of a plain array `b` from `o`, made by one `Js.object` so every
+-- view has one shape. Its fields are read by name, which no build renames.
+-- A view is never written: a writer handed one writes a fresh plain copy of
+-- it (`editable`).
 
 --| A view's `$plain()`: its elements as a fresh plain array, made once.
 viewPlain : Js.Value
@@ -599,63 +515,8 @@ viewPlain = Js.method λv →
         cached
 
 
---| A trie's `$plain()`: its plain copy, made once per header — the head
---| backwards, each leaf, then the tail, into an array made its size.
-triePlain : Js.Value
-triePlain = Js.method λa →
-    cached = Js.get a "p"
-    if Js.isNull cached then
-        n = Js.to (Js.get a "length")
-        tr = Js.get a "T"
-        off = Js.to (Js.get tr "off")
-        b = Js.construct (Js.global "Array") [ Js.from n ]
-        j = flatHead (Js.get a "h") (Js.to (Js.get a "hc") - 1) b 0
-        k = flatTree (Js.get tr "r") (Js.to (Js.get tr "s")) off (off + Js.to (Js.get tr "tc")) b j
-        _ = copyTo (Js.get a "t") 0 b k n
-        Js.set a "p" b
-        b
-    else
-        cached
-
-
-flatHead : Js.Value, Int, Js.Value, Int → Int
-flatHead h i b j =
-    if i ≥ 0 then
-        Js.setAt b j (Js.at h i)
-        flatHead h (i - 1) b (j + 1)
-    else
-        j
-
-
-flatTree : Js.Value, Int, Int, Int, Js.Value, Int → Int
-flatTree r s i stop b j =
-    if i < stop then
-        flatTree r s (i + 32) stop b (copyTo (leafAt r s i) 0 b j (j + 32))
-    else
-        j
-
-
---| `x[i] …` copied into `b[j] … b[stop - 1]`; `stop`. A leaf's 32 and the
---| tail's rest, one walk.
-copyTo : Js.Value, Int, Js.Value, Int, Int → Int
-copyTo x i b j stop =
-    if j < stop then
-        Js.setAt b j (Js.at x i)
-        copyTo x (i + 1) b (j + 1) stop
-    else
-        j
-
-
 isPlain : Js.Value → Bool
 isPlain = Js.to (Js.get (Js.global "Array") "isArray")
-
-
-isTrie : Js.Value → Bool
-isTrie v = not (Js.isUndefined (Js.get v "T"))
-
-
-isView : Js.Value → Bool
-isView v = not (Js.isUndefined (Js.get v "o"))
 
 
 --| The suffix of plain array `b` from `o`, `1 ≤ o < b.length`.
@@ -670,368 +531,17 @@ viewOf b o =
         ]
 
 
-header : Int, Js.Value, Int, Js.Value, Js.Value → Js.Value
-header n h hc tr t =
-    Js.object
-        [ ( "length", n )
-        , ( "h", h )
-        , ( "hc", hc )
-        , ( "T", tr )
-        , ( "t", t )
-        , ( "p", Js.null )
-        , ( "$plain", triePlain )
-        ]
-
-
-treeOf : Js.Value, Int, Int, Int → Js.Value
-treeOf r s off tc = Js.object [ ( "r", r ), ( "s", s ), ( "off", off ), ( "tc", tc ) ]
-
-
-noTree : Js.Value
-noTree = Js.pure λ⊤ → Js.object [ ( "r", Js.array [] ), ( "s", 5 ), ( "off", 0 ), ( "tc", 0 ) ]
-
-
---| The leaf holding radix position `i` of a root `r` at shift `s`.
-leafAt : Js.Value, Int, Int → Js.Value
-leafAt r s i =
-    if s > 0 then
-        leafAt (Js.at r (Js.bitAnd (Js.shiftRightZero i s) 31)) (s - 5) i
+--| The array a writer edits: the list itself when it is plain, else a
+--| fresh plain array of the view's elements, which no other list holds
+--| (`backend.md` §4: a view is never written). The bound is the view's
+--| own length, as `copy`'s is.
+editable : Js.Value → Js.Value
+editable v =
+    if isPlain v then
+        v
     else
-        r
-
-
---| Element `i` of trie `a`.
-trieGet : Js.Value, Int → Js.Value
-trieGet a i =
-    hc = Js.to (Js.get a "hc")
-    if i < hc then
-        Js.at (Js.get a "h") (hc - 1 - i)
-    else
-        tr = Js.get a "T"
-        j = i - hc
-        tc = Js.to (Js.get tr "tc")
-        if j ≥ tc then
-            Js.at (Js.get a "t") (j - tc)
-        else
-            k = j + Js.to (Js.get tr "off")
-            Js.at (leafAt (Js.get tr "r") (Js.to (Js.get tr "s")) k) (Js.bitAnd k 31)
-
-
---| Trie `a` without its first `k` elements, `0 < k < length`.
-trieDrop : Js.Value, Int → Js.Value
-trieDrop a k =
-    len = Js.to (Js.get a "length")
-    hc = Js.to (Js.get a "hc")
-    if k ≤ hc then
-        header (len - k) (Js.get a "h") (hc - k) (Js.get a "T") (Js.get a "t")
-    else
-        tr = Js.get a "T"
-        k2 = k - hc
-        tc = Js.to (Js.get tr "tc")
-        if k2 ≥ tc then
-            Js.call (Js.get a "t") "slice" [ Js.from (k2 - tc), Js.from (len - hc - tc) ]
-        else
-            r = Js.get tr "r"
-            s = Js.to (Js.get tr "s")
-            i = Js.to (Js.get tr "off") + Js.bitAnd k2 (-32)
-            front =
-                Js.call (Js.call (leafAt r s i) "slice" [ Js.from (Js.bitAnd k2 31) ]) "reverse" []
-            header
-                (len - k)
-                front
-                (32 - Js.bitAnd k2 31)
-                (treeOf r s (i + 32) (tc - Js.bitAnd k2 (-32) - 32))
-                (Js.get a "t")
-
-
---| A path copy: node `x` (null: a new node) with `leaf` at radix position
---| `i`; a gap left of a new child is filled with null.
-putLeaf : Js.Value, Int, Int, Js.Value → Js.Value
-putLeaf x s i leaf =
-    c =
-        if Js.isNull x then
-            Js.array []
-        else
-            Js.call x "slice" []
-    j = Js.bitAnd (Js.shiftRightZero i s) 31
-    padNull c j
-    Js.setAt c j
-        (if s == 5 then
-            leaf
-         else
-            putLeaf
-                (if j < Js.to (Js.get c "length") then
-                    Js.at c j
-                 else
-                    Js.null
-                )
-                (s - 5)
-                i
-                leaf
-        )
-    c
-
-
-padNull : Js.Value, Int → ⊤
-padNull c j =
-    if Js.to (Js.get c "length") < j then
-        _ = Js.call c "push" [ Js.null ]
-        padNull c j
-
-
---| A copy of node `x` without the leaf at radix position `i` and
---| everything right of it; null when nothing is left.
-popLeaf : Js.Value, Int, Int → Js.Value
-popLeaf x s i =
-    j = Js.bitAnd (Js.shiftRightZero i s) 31
-    if s == 5 then
-        prefixOrNull x j
-    else
-        c = popLeaf (Js.at x j) (s - 5) i
-        if Js.isNull c then
-            prefixOrNull x j
-        else
-            y = Js.call x "slice" []
-            Js.setAt y j c
-            y
-
-
-prefixOrNull : Js.Value, Int → Js.Value
-prefixOrNull x j =
-    if j == 0 then
-        Js.null
-    else
-        Js.call x "slice" [ Js.from 0, Js.from j ]
-
-
---| Tree `tr` with `leaf` added at its right end.
-treeRight : Js.Value, Js.Value → Js.Value
-treeRight tr leaf =
-    tc = Js.to (Js.get tr "tc")
-    if tc == 0 then
-        rightGrow (Js.array []) 5 0 0 leaf
-    else
-        rightGrow (Js.get tr "r") (Js.to (Js.get tr "s")) (Js.to (Js.get tr "off")) tc leaf
-
-
---| Two to the power `k`, for a whole `k` of 0 or more. It doubles with `*`,
---| so that only a program that writes `^^` ships `Basics.ipow` (Cesar's
---| decision, 2026-11-05, #1985).
-twoTo : Int → Int
-twoTo k =
-    if k == 0 then
-        1
-    else
-        2 * twoTo (k - 1)
-
-
-rightGrow : Js.Value, Int, Int, Int, Js.Value → Js.Value
-rightGrow r s off tc leaf =
-    if off + tc ≥ twoTo (s + 5) then
-        rightGrow (Js.array [ r ]) (s + 5) off tc leaf
-    else
-        treeOf (putLeaf r s (off + tc) leaf) s off (tc + 32)
-
-
---| THE CLAIM: buffer `b` of a version that reads its first `c` elements,
---| with `v` at index `c` — in place when this version owns `b`'s end,
---| shared when `b` already holds `v` there, a copy otherwise.
-claim : Js.Value, Int, Js.Value → Js.Value
-claim b c v =
-    if Js.to (Js.get b "length") == c then
-        _ = Js.call b "push" [ v ]
-        b
-    else if Js.same (Js.at b c) v then
-        b
-    else
-        copied = Js.call b "slice" [ Js.from 0, Js.from c ]
-        _ = Js.call copied "push" [ v ]
-        copied
-
-
---| Buffer `b`'s first `c` elements with index `k` set to `v`: a copy.
-changed : Js.Value, Int, Int, Js.Value → Js.Value
-changed b c k v =
-    copied = Js.call b "slice" [ Js.from 0, Js.from c ]
-    Js.setAt copied k v
-    copied
-
-
---| Plain array `b` from index `o` as a trie: an empty head, the tree at
---| offset 0, the last 1 to 32 elements the tail, built level by level.
-fromPlain : Js.Value, Int → Js.Value
-fromPlain b o =
-    n = Js.to (Js.get b "length") - o
-    full = Js.shiftLeft (Js.shiftRightZero (n - 1) 5) 5
-    if full == 0 then
-        header n (Js.array []) 0 noTree (Js.call b "slice" [ Js.from o ])
-    else
-        fromLevels b o n full (chunks b o (o + full) (Js.array [])) 5
-
-
-fromLevels : Js.Value, Int, Int, Int, Js.Value, Int → Js.Value
-fromLevels b o n full x s =
-    if Js.to (Js.get x "length") > 32 then
-        fromLevels b o n full (chunks x 0 (Js.to (Js.get x "length")) (Js.array [])) (s + 5)
-    else
-        header n (Js.array []) 0 (treeOf x s 0 full) (Js.call b "slice" [ Js.from (o + full) ])
-
-
---| `out` with `x[i … i + 31]`, `x[i + 32 …]`, … up to `stop` pushed onto
---| it, 32 to an array: the leaves of a plain array, and each level above
---| them, written once.
-chunks : Js.Value, Int, Int, Js.Value → Js.Value
-chunks x i stop out =
-    if i < stop then
-        _ = Js.call out "push" [ Js.call x "slice" [ Js.from i, Js.from (i + 32) ] ]
-        chunks x (i + 32) stop out
-    else
-        out
-
-
---| Trie `a` with element `i` replaced: a copy of the head, the tail or the
---| leaf it falls in and the path to it; `a` itself when it is already `v`.
-trieSet : Js.Value, Int, Js.Value → Js.Value
-trieSet a i v =
-    if Js.same (trieGet a i) v then
-        a
-    else
-        n = Js.to (Js.get a "length")
-        hc = Js.to (Js.get a "hc")
-        tr = Js.get a "T"
-        if i < hc then
-            header n (changed (Js.get a "h") hc (hc - 1 - i) v) hc tr (Js.get a "t")
-        else
-            j = i - hc
-            tc = Js.to (Js.get tr "tc")
-            if j ≥ tc then
-                header n (Js.get a "h") hc tr (changed (Js.get a "t") (n - hc - tc) (j - tc) v)
-            else
-                k = j + Js.to (Js.get tr "off")
-                r = Js.get tr "r"
-                s = Js.to (Js.get tr "s")
-                header
-                    n
-                    (Js.get a "h")
-                    hc
-                    (treeOf
-                        (putLeaf r s k (changed (leafAt r s k) 32 (Js.bitAnd k 31) v))
-                        s
-                        (Js.to (Js.get tr "off"))
-                        tc
-                    )
-                    (Js.get a "t")
-
-
---| Trie `a` with `v` at the end: the tail claimed; a full tail moves into
---| the tree as a leaf.
-triePush : Js.Value, Js.Value → Js.Value
-triePush a v =
-    n = Js.to (Js.get a "length")
-    hc = Js.to (Js.get a "hc")
-    tr = Js.get a "T"
-    c = n - hc - Js.to (Js.get tr "tc")
-    if c < 32 then
-        header (n + 1) (Js.get a "h") hc tr (claim (Js.get a "t") c v)
-    else
-        header (n + 1) (Js.get a "h") hc (treeRight tr (Js.get a "t")) (Js.array [ v ])
-
-
---| Trie `a` with `b[o] … b[o + m - 1]` at the end, `m > 0`, one header.
---| They are the last elements of `b` (a list is a suffix of its base), so
---| a slice of 32 from `i` stops where they do.
-triePushed : Js.Value, Js.Value, Int, Int → Js.Value
-triePushed a b o m =
-    n = Js.to (Js.get a "length")
-    hc = Js.to (Js.get a "hc")
-    tr = Js.get a "T"
-    c = n - hc - Js.to (Js.get tr "tc")
-    if c < 32 then
-        t0 = Js.get a "t"
-        t =
-            if Js.to (Js.get t0 "length") == c then
-                t0
-            else
-                Js.call t0 "slice" [ Js.from 0, Js.from c ]
-        i = fillTail t b o (o + m)
-        pushedLeaves a (n + m) tr t b i (o + m)
-    else
-        pushedLeaves a (n + m) tr (Js.get a "t") b o (o + m)
-
-
-fillTail : Js.Value, Js.Value, Int, Int → Int
-fillTail t b i stop =
-    if Js.to (Js.get t "length") < 32 && i < stop then
-        _ = Js.call t "push" [ Js.at b i ]
-        fillTail t b (i + 1) stop
-    else
-        i
-
-
-pushedLeaves : Js.Value, Int, Js.Value, Js.Value, Js.Value, Int, Int → Js.Value
-pushedLeaves a n tr t b i stop =
-    if i < stop then
-        pushedLeaves
-            a
-            n
-            (treeRight tr t)
-            (Js.call b "slice" [ Js.from i, Js.from (i + 32) ])
-            b
-            (i + 32)
-            stop
-    else
-        header n (Js.get a "h") (Js.to (Js.get a "hc")) tr t
-
-
---| Trie `a` without its last element.
-triePop : Js.Value → Js.Value
-triePop a =
-    n = Js.to (Js.get a "length")
-    if n ≤ 1 then
-        Js.array []
-    else
-        hc = Js.to (Js.get a "hc")
-        tr = Js.get a "T"
-        tc = Js.to (Js.get tr "tc")
-        if n - hc - tc > 1 then
-            header (n - 1) (Js.get a "h") hc tr (Js.get a "t")
-        else if tc == 0 then
-            Js.call (Js.call (Js.get a "h") "slice" [ Js.from 0, Js.from hc ]) "reverse" []
-        else
-            off = Js.to (Js.get tr "off")
-            r = Js.get tr "r"
-            s = Js.to (Js.get tr "s")
-            lastLeaf = off + tc - 32
-            lf = leafAt r s lastLeaf
-            if lastLeaf == off then
-                header (n - 1) (Js.get a "h") hc noTree lf
-            else
-                popped = popLeaf r s lastLeaf
-                collapse
-                    (if Js.isNull popped then
-                        Js.array []
-                     else
-                        popped
-                    )
-                    s
-                    off
-                    (lastLeaf - 1)
-                    (n - 1)
-                    (Js.get a "h")
-                    hc
-                    lf
-                    (tc - 32)
-
-
---| A root left with one live child collapses into it; `n`, `h`, `hc` and
---| `t` are the rest of the result.
-collapse : Js.Value, Int, Int, Int, Int, Js.Value, Int, Js.Value, Int → Js.Value
-collapse r s off end n h hc t tc =
-    if s > 5 && Js.shiftRightZero off s == Js.shiftRightZero end s then
-        j = Js.shiftRightZero off s
-        collapse (Js.at r j) (s - 5) (off - j * twoTo s) end n h hc t tc
-    else
-        header n h hc (treeOf r s off tc) t
+        o = Js.to (Js.get v "o")
+        Js.call (Js.get v "b") "slice" [ Js.from o, Js.from (o + Js.to (Js.get v "length")) ]
 
 
 --| Reduce a list from the left, starting from an initial value.
@@ -1708,8 +1218,7 @@ head xs = get xs 0
 --|     tail [] == Nothing
 --|
 --| O(1): the rest is a view of the list, sharing its elements, which keeps
---| the whole list alive as a substring may. Of a list that has been written
---| to it is the same list without its first element, sharing its structure.
+--| the whole list alive as a substring may.
 pub tail : List a → Maybe (List a)
 tail xs =
     if isEmpty xs then
@@ -1752,7 +1261,7 @@ drop xs n =
 --|     get [ 10, 20, 30 ] 1 == Just 20
 --|     get [ 10, 20, 30 ] 3 == Nothing
 --|
---| Near O(1).
+--| O(1).
 pub get : List a, Int → Maybe a
 get xs i =
     if outside i (length xs) then
@@ -1766,7 +1275,7 @@ get xs i =
 --|     last [ 1, 2, 3 ] == Just 3
 --|     last [] == Nothing
 --|
---| Near O(1).
+--| O(1).
 pub last : List a → Maybe a
 last xs = get xs (length xs - 1)
 
@@ -1777,7 +1286,7 @@ last xs = get xs (length xs - 1)
 --|
 --|     update [ 1, 2, 3 ] 1 (λx → x * 10) == [ 1, 20, 3 ]
 --|
---| The cost of `set`, and its identities.
+--| The cost of `set`: in place.
 pub update : List a, Int, (a → a) → List a
 update xs i func = focus xs i func
 

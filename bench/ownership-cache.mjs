@@ -20,7 +20,7 @@
 //
 // `--build` compares the emitted JavaScript instead: each root that names a platform is built three
 // times as above, under two sets of flags that make the output depend on the accepted writes
-// (`--lists-in-place`, and `--records-in-place --lists-in-place`), and each build with the cache must
+// (none, every build writing accepted list writes in place, and `--records-in-place`), and each build with the cache must
 // also have the oracle's output tree, byte for byte. Both sets share the one cache directory:
 // `--records-in-place` is a term of a module's key, so each set has its own entries there.
 import { createHash } from "node:crypto";
@@ -84,8 +84,8 @@ function tree(dir) {
 }
 
 const buildSets = [
-  { name: "lists", flags: ["--records-in-place", "--lists-in-place"] },
-  { name: "records", flags: ["--records-in-place", "--lists-in-place"] },
+  { name: "lists", flags: [] },
+  { name: "records", flags: ["--records-in-place"] },
 ];
 
 const results = [];

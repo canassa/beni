@@ -1,0 +1,18 @@
+-- A platform keeps `List.drop long 1` behind the checker's back. The drop
+-- is a view over `long`'s own array, and the write the checker accepts on
+-- `long` changes, in place, what the platform reads. Under the list
+-- stale-read sanitiser (`ownership-v2.md` §7.3) the write poisons `long`'s
+-- array, which the view reads, so the platform's read traps. The plain
+-- build prints nothing. (Until lists were written in place, `long` was a
+-- trie, and this fixture was `ListSanitiserTrieHolder`.)
+import Keeper
+import List
+import Node
+
+
+main : Node.Program
+main =
+    long = List.push (List.range 1 40) 41
+    _ = Keeper.keep (List.drop long 1)
+    written = List.push long 42
+    Node.printLines (Keeper.audit written)

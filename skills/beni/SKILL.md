@@ -40,8 +40,8 @@ you wrote, and `beni fmt <path>` before you show it.
     gone. `Debug.log "label" value` keeps Elm's order, and a `--release` build refuses `Debug`.
 12. **Every platform except `browser` and `browser-tea` checks ownership.** A write to a list,
     `Dict` or `Set` read again later is `list_still_used`, fixed by `List.copy`,
-    `Dict.copy` or `Set.copy`. An accepted `Dict` or `Set` write is in place; a list
-    write does not yet. On `browser-inline`, a record update `{ r | a = 1 }` with a later use of
+    `Dict.copy` or `Set.copy`. An accepted write edits the list, `Dict` or `Set` in place.
+    On `browser-inline`, a record update `{ r | a = 1 }` with a later use of
     the old `r` whole is `record_still_used`, fixed by `{ Record.copy r | a = 1 }`; an accepted
     update edits in place and keeps each untouched field.
 

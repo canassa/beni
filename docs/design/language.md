@@ -1152,6 +1152,11 @@ edit in place, the write copies. Which platforms edit in place is open with the 
 *n* is the length of the list read or written, *m* the length of the other operand, *k* the
 length of the result.
 
+*As built 2026-12-23 (#2569; `backend.md` §4, *Every platform edits in place*, the amendment's
+item 3):* the middle column is every build's. The right one is a chain on `browser`'s `dom`
+lowering's and the copying oracle's, which copy every write at the call until #966 deletes the
+first. The left one, the trie, is gone.
+
 | Operation | Before: E1tp, as of 2026-10-11 | After, on an in-place platform (accepted, edited in place) | After, on any other platform (copies) |
 |---|---|---|---|
 | `length`, `isEmpty` | O(1) | O(1) | O(1) |

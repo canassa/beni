@@ -27,7 +27,6 @@ const Facts = @import("Facts.zig");
 const Message = @import("Message.zig");
 const Report = @import("Report.zig");
 const Hoists = @import("Hoists.zig");
-const KeyedWriter = @import("KeyedWriter.zig");
 const Reads = @import("Reads.zig");
 const InternPool = @import("../InternPool.zig");
 const MarkupTree = @import("../js/MarkupTree.zig");
@@ -287,13 +286,32 @@ fn isOneOf(name: []const u8, names: []const []const u8) bool {
     return false;
 }
 
+/// The name of the top-level declaration of core module `m` itself that
+/// `callee` is, directly or through a local bound to it: inside `List`, a
+/// call of `update` is the same write a call of `List.update` is elsewhere,
+/// and the lowering edits it as that writer (`InPlaceWriter.ofReference`).
+fn ownTopOf(session: *const Session, m: Graph.Index, bir: *const Bir, callee: Bir.Inst.Index) ?[]const u8 {
+    if (session.graph.modulePackage(m) != .core) return null;
+    var at = callee;
+    var depth: u32 = 0;
+    while (bir.instTag(at) == .local and depth < 8) : (depth += 1) at = letValueOf(bir, at) orelse return null;
+    if (bir.instTag(at) != .top) return null;
+    const d = bir.instData(at);
+    if (d.lhs >= bir.decls.len) return null;
+    return session.interner.slice(bir.symbol(bir.decls[d.lhs].name));
+}
+
 /// The core value that instruction `inst` calls: a `call` of an
 /// `ext_value` or of a local bound to one, or a `method_call` whose
 /// dispatch term is a value of a core module (`d.update k f`).
-fn coreCallee(session: *const Session, birs: Surface.Birs, bir: *const Bir, dispatch: ?*const Dispatch, inst: u32) ?struct { Graph.Index, []const u8 } {
+fn coreCallee(session: *const Session, birs: Surface.Birs, m: Graph.Index, bir: *const Bir, dispatch: ?*const Dispatch, inst: u32) ?struct { Graph.Index, []const u8 } {
     if (inst >= bir.insts.len) return null;
     const call: Bir.Inst.Index = @fromBackingInt(inst);
-    if (bir.instTag(call) == .call) return coreValueOf(session, birs, bir, @fromBackingInt(@intCast(bir.instData(call).lhs)));
+    if (bir.instTag(call) == .call) {
+        const callee: Bir.Inst.Index = @fromBackingInt(@intCast(bir.instData(call).lhs));
+        if (ownTopOf(session, m, bir, callee)) |name| return .{ m, name };
+        return coreValueOf(session, birs, bir, callee);
+    }
     if (bir.instTag(call) != .method_call) return null;
     const dt = dispatch orelse return null;
     const site = dt.siteOf(call) orelse return null;
@@ -309,8 +327,8 @@ fn coreCallee(session: *const Session, birs: Surface.Birs, bir: *const Bir, disp
 /// `List.update`, or one of `Dict`'s and `Set`'s (kernel §12), however the
 /// call names it: directly, method-style (`d.update k f`), or through a
 /// local alias (`upd = Dict.update`).
-fn callsCoreWriter(session: *const Session, birs: Surface.Birs, bir: *const Bir, dispatch: ?*const Dispatch, inst: u32) bool {
-    const module, const name = coreCallee(session, birs, bir, dispatch, inst) orelse return false;
+fn callsCoreWriter(session: *const Session, birs: Surface.Birs, m: Graph.Index, bir: *const Bir, dispatch: ?*const Dispatch, inst: u32) bool {
+    const module, const name = coreCallee(session, birs, m, bir, dispatch, inst) orelse return false;
     const module_name = session.interner.slice(session.graph.moduleName(module));
     if (session.graph.moduleName(module) == InternPool.WellKnown.List.symbol()) return std.mem.eql(u8, name, "update");
     // The walked writers of `Dict` and `Set` (kernel §12): the write is a
@@ -327,10 +345,17 @@ fn callsCoreWriter(session: *const Session, birs: Surface.Birs, bir: *const Bir,
 /// where it is made*: each run of it is judged where it runs, and the
 /// lowering routes the value where the reference is (`Lower.reference`,
 /// which reads the same instructions).
-fn valueWriter(session: *const Session, birs: Surface.Birs, bir: *const Bir, callee: []const bool, inst: u32) ?[]const u8 {
+fn valueWriter(session: *const Session, birs: Surface.Birs, m: Graph.Index, bir: *const Bir, callee: []const bool, inst: u32) ?[]const u8 {
     const at: Bir.Inst.Index = @fromBackingInt(inst);
-    if (bir.instTag(at) != .ext_value or callee[inst]) return null;
-    const module, const name = coreValueOf(session, birs, bir, at) orelse return null;
+    if (callee[inst]) return null;
+    // Inside core's `List`, `Dict` or `Set`, a writer of the module itself
+    // named as a value (`upd = update`) is the same value its qualified
+    // name is elsewhere (`ownTopOf`).
+    const module, const name = switch (bir.instTag(at)) {
+        .ext_value => coreValueOf(session, birs, bir, at) orelse return null,
+        .top => .{ m, ownTopOf(session, m, bir, at) orelse return null },
+        else => return null,
+    };
     const module_name = session.interner.slice(session.graph.moduleName(module));
     const writers: []const []const u8 = if (session.graph.moduleName(module) == InternPool.WellKnown.List.symbol())
         &.{ "List.set", "List.update", "List.push", "List.pop", "List.swap", "List.insertAt", "List.removeAt", "List.append" }
@@ -937,7 +962,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         // so the checker says it at the call (`callsite`). The lowering edits the call
         // as the writer it is (`backend.md` §4), so the channel names it as one.
         const dispatch: ?*const Dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else null;
-        const kind = if (l.kind == .callsite and callsCoreWriter(session, birs, bir, dispatch, l.inst)) .writer else l.kind;
+        const kind = if (l.kind == .callsite and callsCoreWriter(session, birs, m, bir, dispatch, l.inst)) .writer else l.kind;
         if (l.refused and l.record and !records) continue;
         try channel.add(arena, l.inst, kind, l.refused, Hoists.reliesOnCallers(l.accepted));
     }
@@ -960,7 +985,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         }
         const main_tokens = bir.insts.items(.main_token);
         for (0..bir.insts.len) |i| {
-            const writer = valueWriter(session, birs, bir, callee, @intCast(i)) orelse continue;
+            const writer = valueWriter(session, birs, m, bir, callee, @intCast(i)) orelse continue;
             const refused = for (r.lines) |l| {
                 if (l.inst == i and l.refused) break true;
             } else false;
@@ -970,25 +995,17 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         }
     }
     var table = try channel.finish(arena, gpa, r.limits.len != 0);
-    // Core and the platforms authorise their writes of `Dict` and `Set`
-    // and no other (`backend.md` §4, *Every platform edits in place*,
-    // amended 2026-12-23, item 2; kernel §7): `core/Dict.js` edits in place
-    // in every build, and a write of theirs that their channel does not
-    // list copies its base at the call (`KeyedWriter`). Their list writes
-    // still copy, and their record updates stay spreads.
+    // Core and the platforms authorise their writes of `List`, `Dict` and
+    // `Set` and no record update (`backend.md` §4, *Every platform edits in
+    // place*, amended 2026-12-23, items 2 and 3; kernel §7): their writers
+    // edit in place in every build, and a write of theirs that their channel
+    // does not list copies its base at the call (`InPlaceWriter`). Their
+    // record updates stay spreads.
     if (session.graph.modulePackage(m) != .app) {
-        const cx: KeyedWriter.Ctx = .{ .graph = &session.graph, .interfaces = session.resolution.interfaces, .provenance = session.resolution.provenance, .birs = ctx.ins.birs, .interner = &session.interner };
-        const dispatch: *const Dispatch = if (mi_u < d.dispatch.len) &d.dispatch[mi_u] else &Dispatch.empty;
         const writes: []Hoists.Write = @constCast(table.writes);
         var n: usize = 0;
         for (writes) |w| {
-            const at: Bir.Inst.Index = @fromBackingInt(w.inst);
-            const keyed = switch (bir.instTag(at)) {
-                .call, .method_call => KeyedWriter.ofCall(cx, m, bir, dispatch, at) != null,
-                .ext_value, .top => KeyedWriter.ofReference(cx, m, bir, at) != null,
-                else => false,
-            };
-            if (!keyed) continue;
+            if (!Hoists.isListWrite(w.kind)) continue;
             writes[n] = w;
             n += 1;
         }
