@@ -2421,9 +2421,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     `Check.untrustedWrites`) stay: they refuse false words where they find them, but they are an
     aid, not the guarantee. A path that they do not follow is not a soundness hole; where the text
     below or in §7 says that something is not compared, it states a limit of the aid (#3135, #3147,
-    #3149 to #3158). A body that reaches no JavaScript is still compared as below. Two limits reach
-    such a body too, `once` (#3151) and the answer of a worded callee that hands a parameter to
-    unseen code (#3153), and there also the words must be true.
+    #3149 to #3158). A body that reaches no JavaScript is still compared as below. Two gaps of the
+    comparison also reach such a body, `once` and the answer of a worded callee that hands a
+    parameter to unseen code (#3160). The decision above does not cover such a body.
 
     **A worded body is checked against its walk** (research report 162, #2573). A row is trusted
     because the checker cannot see what its JavaScript does. A worded declaration with a beni body
