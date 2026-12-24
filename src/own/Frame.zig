@@ -492,9 +492,13 @@ const FnDraft = struct {
     within: bool = false,
     /// The body does something with the function: it calls it or lets it flow.
     used: bool = false,
-    /// The calls of it that the walk made (`callParam`), each walk of an
-    /// instruction counted again.
+    /// The calls of it that the walk made (`callParam`), and its uses by a
+    /// holder that runs it once (`Fn.once`), each walk of an instruction
+    /// counted again (`Fn.single` reads only the calls, `Fn.runs_once` both).
     calls: u32 = 0,
+    /// A use by a holder other than one that runs it once (`Fn.runs_once`;
+    /// a use by one that does counts in `calls`).
+    other_holder: bool = false,
     /// A use other than a call of it in the frame: it flowed to another
     /// holder (`flowOwn`), whatever that holder does with it.
     handed: bool = false,
@@ -11224,7 +11228,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
             }
         }
         const fnc = try m.arena.create(CMod.Fn);
-        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called and !dr.within) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .within = dr.within, .single = dr.calls <= 1 and !dr.handed and !dr.lost };
+        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .defect = dr.defect or (f.defect_data == .held and dr.used) or (f.defect_data != .none and dr.lost) or (idx < 32 and (f.defectHookParams() >> @intCast(idx)) & 1 != 0), .runs_on = dr.runs_on or (idx < 32 and (f.runsOnParams() >> @intCast(idx)) & 1 != 0), .forks = (dr.lost and !dr.not_forks and !dr.called and !dr.within) or (idx < 32 and (f.forksParams() >> @intCast(idx)) & 1 != 0), .starts = idx < 32 and (f.startsParams() >> @intCast(idx)) & 1 != 0, .kept_out = dr.kept_out and !(idx < 32 and ((f.startsParams() | f.forksParams()) >> @intCast(idx)) & 1 != 0), .after_call = dr.after_call, .within = dr.within, .single = dr.calls <= 1 and !dr.handed and !dr.lost, .runs_once = dr.calls <= 1 and !dr.other_holder and !dr.lost };
         fnc.ans_own = dr.ans_own;
         fnc.ans_own_at = try m.arena.dupe(bool, dr.ans_own_at);
         fnc.receiver = dr.receiver;
@@ -11233,6 +11237,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
             // Many functions can be there, and one of them at many places.
             fnc.single = false;
             fnc.once = false;
+            fnc.runs_once = false;
             if (held.len == 0) {
                 held = try m.arena.alloc(?*const CMod.Fn, total);
                 @memset(held, null);
@@ -22749,6 +22754,9 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
     const inst = use.site.inst;
     f.drafts.items[di].used = true;
     f.drafts.items[di].handed = true;
+    if (use.kind == .call and use.fnc.once) {
+        f.drafts.items[di].calls +|= 1;
+    } else f.drafts.items[di].other_holder = true;
     // A function a defect can run, handed on: so is the frame's own.
     if (defectAt(&use)) f.drafts.items[di].defect = true;
     // One that can run masked or under a scheduler of its own, too; and

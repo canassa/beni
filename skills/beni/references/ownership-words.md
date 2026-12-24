@@ -115,9 +115,23 @@ pub peek : borrowed shallow Dict Int (List Int) → Int
 peek d = List.length (Maybe.withDefault (Dict.get d 1) [])
 ```
 
+In a body that calls no JavaScript, the checker also refuses these
+facts, because no word can say them:
+
+- a write of what a function parameter, or a function in a parameter,
+  gives back. Write a copy (`List.copy`) of it;
+- a call of a function parameter that has no word or `escaped`. Use `many`,
+  or `once`, if the body does not keep the function;
+- a call of a function in a parameter (a field of a record);
+- a call, while the fiber is masked, of a function parameter or of code
+  that parks the fiber (`Task.uninterruptible`).
+
+`once` is compared too: the body must call the function one time, or give
+it to one declaration that calls it one time, such as `Ref.update`. A body
+that calls it in two branches is refused.
+
 The checker does not find every false word, also in a body that calls no
-JavaScript. For example, it does not compare `once`. The words of every
-declaration must be true.
+JavaScript. The words of every declaration must be true.
 
 When the body of a declaration with words calls JavaScript, the checker
 trusts the words, as it trusts the words of a `foreign`. Obey this rule:

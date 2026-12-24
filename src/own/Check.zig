@@ -3700,7 +3700,8 @@ pub const Mod = struct {
     ///   derived rows are read through the methods they call, which leg 3
     ///   yields as edges of their own);
     /// - a worded row that hands a parameter to code that no walk sees
-    ///   (`handsUnseen`), or that casts;
+    ///   (`handsUnseen`) and is no beni body that reaches none itself
+    ///   (#3160), or that casts;
     /// - a declaration with no words and no contract (its walk gave up, or
     ///   its module passed a limit), one whose contract casts, or one whose
     ///   own body reaches JavaScript, of this module or of another
@@ -3720,6 +3721,48 @@ pub const Mod = struct {
     /// declaration's edges, then a walk back along the edges into
     /// declarations with no words: linear in the edges.
     fn reachesJs(m: *Mod) Allocator.Error![]bool {
+        // A worded row that hands a parameter to code that no walk sees,
+        // where that row is a beni body of this module that reaches no
+        // JavaScript, is seen: its words are compared with its whole walk,
+        // so no code it hands a parameter to is unseen (`seenRow`; kernel §6
+        // rule 10, amended 2026-12-24, #3160). Whether it reaches none is
+        // this reading, so it is read again until no such row is added: each
+        // pass only adds rows, and a module with none reads once.
+        const nd = m.bir.decls.len;
+        const seen = try m.gpa.alloc(bool, nd);
+        defer m.gpa.free(seen);
+        @memset(seen, false);
+        while (true) {
+            const js = try m.reachesJsPass(seen);
+            var more = false;
+            for (m.bir.decls, 0..) |d, di| {
+                if (seen[di] or js[di] or d.kind != .value or d.body == .none or m.bir.ownSlotsV2(d).len == 0) continue;
+                const t: [2]u32 = .{ m.in.module, @intCast(di) };
+                if (!try m.handsUnseen(t)) continue;
+                if (((try m.declContract(t)) orelse continue).casts) continue;
+                seen[di] = true;
+                more = true;
+            }
+            if (!more) return js;
+        }
+    }
+
+    /// Whether worded row `t` of another module is a beni body that reaches
+    /// no JavaScript (`Published.js`), so that its words were compared with
+    /// its whole walk where it is declared, and no code it hands a
+    /// parameter to is unseen (`reachesJs`, #3160). A row of this module is
+    /// read by `reachesJs` itself.
+    fn seenRow(m: *Mod, t: [2]u32) bool {
+        if (t[0] == m.in.module or m.isJsModule(t[0])) return false;
+        const d = m.declOf(t) orelse return false;
+        if (d.kind != .value or d.body == .none) return false;
+        const p = (if (t[0] < m.shared.published.len) m.publishedOf(t[0]) else null) orelse return false;
+        return t[1] < p.js.len and !p.js[t[1]];
+    }
+
+    /// One reading of `reachesJs`, with the rows of this module in `seen`
+    /// read as seen.
+    fn reachesJsPass(m: *Mod, seen: []const bool) Allocator.Error![]bool {
         const gpa = m.gpa;
         const bir = m.bir;
         const nd = bir.decls.len;
@@ -3791,7 +3834,8 @@ pub const Mod = struct {
                 switch (calleeKind(m.in.birs.at(t[0]), td)) {
                     .js => break true,
                     .worded => {
-                        if (try m.handsUnseen(t)) break true;
+                        const local_seen = t[0] == m.in.module and t[1] < seen.len and seen[t[1]];
+                        if (!local_seen and !m.seenRow(t) and try m.handsUnseen(t)) break true;
                         if ((try m.declContract(t)).?.casts) break true;
                     },
                     .walked => {
@@ -4026,13 +4070,13 @@ pub const Mod = struct {
     /// it (`falseWord`). A function with no contract, or with a contract of
     /// other layouts than the words' (a type variable read at the alias's
     /// types), gives nothing to compare with: refused, with the fix.
-    fn aliasWord(m: *Mod, di: u32, wc: *const Contract.Contract, t: [2]u32) Allocator.Error!?[]const u8 {
+    fn aliasWord(m: *Mod, di: u32, wc: *const Contract.Contract, t: [2]u32, whole: bool) Allocator.Error!?[]const u8 {
         const name = m.names.declName(m.in.module, di);
         const c = (if (t[0] == none) null else try m.declContract(t)) orelse
             return try m.falseText(name, "it is an alias of a function with no contract (its walk gave up, or its module passed a limit), so no word of it can be checked; write it with its parameters", .{});
         if (c.arity != wc.arity or !m.sameLayouts(c.layouts, wc.layouts))
             return try m.falseText(name, "it is an alias of a function whose contract is at other types than its words', so no word of it can be checked; write it with its parameters, whose walk is at its own types", .{});
-        return m.falseWord(di, wc, c, false);
+        return m.falseWord(di, wc, c, false, whole);
     }
 
     /// The first fact of what the body of worded declaration `di`, words
@@ -4051,12 +4095,12 @@ pub const Mod = struct {
         if (m.aliasOf(d, wc)) |t| {
             if (t[0] == none or try m.jsCallee(t)) return null;
             if ((try m.declContract(t)) == null) return null;
-            return m.aliasWord(di, wc, t);
+            return m.aliasWord(di, wc, t, false);
         }
         if (!walked) return null;
         if (di >= m.own_walks.len) return null;
         const oc = m.own_walks[di] orelse return null;
-        return m.falseWord(di, wc, oc, true);
+        return m.falseWord(di, wc, oc, true, false);
     }
 
     /// A worded body is not trusted for a write (kernel §7, amended
@@ -4116,7 +4160,12 @@ pub const Mod = struct {
     /// `asserted`: the body reaches JavaScript, and a position its words
     /// state of a parameter's list where its own part answers the list's
     /// elements at every position is asserted, not judged (`srcCovered`).
-    fn falseWord(m: *Mod, di: u32, wc: *const Contract.Contract, c: *const Contract.Contract, asserted: bool) Allocator.Error!?[]const u8 {
+    /// `whole`: the walk is the body's whole (it reaches no JavaScript, or
+    /// an alias is compared with what it names), and the facts of a
+    /// function parameter that only such a walk is compared at are read too
+    /// (`falseFnUse`, the held functions and the fiber facts; kernel §6 rule
+    /// 10, *Below*, amended 2026-12-24).
+    fn falseWord(m: *Mod, di: u32, wc: *const Contract.Contract, c: *const Contract.Contract, asserted: bool, whole: bool) Allocator.Error!?[]const u8 {
         const d = m.bir.decls[di];
         // `entry` is a protocol of the runtime (rule 13), and `Record.copy`'s
         // `copyof` is applied by its caller's own rule (`Frame.recordCopy`).
@@ -4202,6 +4251,7 @@ pub const Mod = struct {
             if (g.lost and !wg.lost) return try m.falseText(name, "the body keeps function parameter {d} where no contract describes its holder, and its words `{s}` say that it does not (`once` and `many` say that it is called and not kept)", .{ j + 1, words });
             if (g.ans_escapes and !wg.ans_escapes) return try m.falseText(name, "the body lets the answer of function parameter {d} escape, and its words `{s}` say that it does not", .{ j + 1, words });
             if (g.rewrites and !wg.rewrites) return try m.falseText(name, "the body changes a value after it handed it to function parameter {d}, which its words `{s}` do not say", .{ j + 1, words });
+            if (whole) if (try m.falseFnUse(name, j, g, wg, words, wordsKeepFn(wc, j), has(pw[j], .once))) |t| return t;
             // `taken` asserts what the owner hands and reads no more, which no walk derives.
             const taken = has(pw[j], .taken);
             for (0..g.arity) |k| for (m.loc.layoutEntries(g.layouts[k]), 0..) |fe, i| {
@@ -4223,6 +4273,67 @@ pub const Mod = struct {
                 }
             };
         }
+        if (!whole) return null;
+        // The functions held below a parameter (kernel §6 rule 2, *A function
+        // held in a value*): no word describes them, so a caller does
+        // nothing with them at the call, and reads only what the `top` use
+        // where they went into the value asks (they keep what they are
+        // handed, and every argument escapes there). What a caller of a walk
+        // reads past that, the words cannot say (kernel §6 rule 10, *Below*,
+        // amended 2026-12-24; #3161).
+        if (c.held.len != 0) for (0..c.arity) |j| for (c.off[j]..c.off[j + 1]) |i| {
+            const h = c.heldAt(i) orelse continue;
+            if (wc.heldAt(i) != null) continue;
+            const at = try m.atText(m.loc.layoutEntries(c.layouts[j])[i - c.off[j]].loc);
+            const words = try m.wordsText(pw[j], walk_words, j);
+            if (h.ans_own) return try m.falseText(name, "the body writes in place what a function held in parameter {d}{s} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{ j + 1, at });
+            if (h.ans_escapes) return try m.falseText(name, "the body lets the answer of a function held in parameter {d}{s} escape, and its words `{s}` do not say so", .{ j + 1, at, words });
+            if (h.receiver) return try m.falseText(name, "the body calls a function held in parameter {d}{s} as a method of its record, which JavaScript runs with the record as `this`, and its words `{s}` do not say so", .{ j + 1, at, words });
+            if (h.within or h.runs_on or h.defect) return try m.falseText(name, "the body runs a function held in parameter {d}{s} within the call, and its words `{s}` do not say so", .{ j + 1, at, words });
+        };
+        // The fiber facts of the body itself (kernel §13 item 12, *A
+        // defect*, (d)): a row's words say none of them.
+        if (c.runs_on and !wc.runs_on) return try m.falseText(name, "the body can park its fiber while it is masked or lent to a scheduler of its own, and no word says so", .{});
+        if (c.hosts and !wc.hosts) return try m.falseText(name, "the body runs a writer of a cell at its points of suspension, and no word says so", .{});
+        if (c.hosts_forked and !wc.hosts_forked) return try m.falseText(name, "the body starts a fiber that can still run where it returns, and no word says so", .{});
+        return null;
+    }
+
+    /// Whether the words `wc` keep function parameter `j` past the call: a
+    /// location of it escapes or is answered (`Frame.keepsFn`).
+    fn wordsKeepFn(wc: *const Contract.Contract, j: usize) bool {
+        for (wc.flags[wc.off[j]..wc.off[j + 1]]) |x| if (x & (Contract.flag_a | Contract.flag_e) != 0) return true;
+        return false;
+    }
+
+    /// The first fact of the walk's use `g` of function parameter `j` that a
+    /// caller reads and that the words' use `wg` does not say, as the text of
+    /// a refusal, or null (kernel §6 rule 10, *Below*, amended 2026-12-24;
+    /// #3161, #3160). Only for a body whose walk is compared whole: a body
+    /// that reaches JavaScript is trusted by its words there (the owner's
+    /// decision, 2026-12-24), and a write it accepts on its callers' ground
+    /// is refused at its line (`untrustedWrites`). `keeps`: the words let
+    /// the function escape or answer it; `once`: the word `once`.
+    fn falseFnUse(m: *Mod, name: []const u8, j: usize, g: *const Contract.Fn, wg: *const Contract.Fn, words: []const u8, keeps: bool, once: bool) Allocator.Error!?[]const u8 {
+        // Kernel §6 rule 8, *A write of what a function parameter answers*:
+        // the walk accepted the write on the caller's ground, and asks the
+        // caller to judge the answer. No word asks it.
+        if (g.ans_own and !wg.ans_own) return try m.falseText(name, "the body writes in place what function parameter {d} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{j + 1});
+        // A caller reads a function that its holder loses or keeps as run
+        // only past the call, unless the holder says that it runs it within
+        // too (`Frame.ranWithin`, #3108); one it calls and neither loses nor
+        // keeps, as run within.
+        if (g.within and !wg.within and (wg.lost or keeps)) return try m.falseText(name, "the body runs function parameter {d} within the call, and its words `{s}` keep it past the call and do not say that it runs within (`once` and `many` say that it is called and not kept)", .{ j + 1, words });
+        // Read only where the holder does not lose the function (`Frame.startedAt`).
+        if (g.kept_out and !wg.kept_out and !wg.lost) return try m.falseText(name, "the body can keep function parameter {d} past the call where nothing starts it in a fiber of its own, and its words `{s}` say that it does not", .{ j + 1, words });
+        if (g.runs_on and !wg.runs_on) return try m.falseText(name, "the body can run function parameter {d} while its fiber is masked or lent to a scheduler of its own, and its words `{s}` do not say so", .{ j + 1, words });
+        if (g.defect and !wg.defect) return try m.falseText(name, "a defect can run function parameter {d}, which the body keeps where code that runs after a throw runs it, and its words `{s}` do not say so", .{ j + 1, words });
+        if (wg.forks and !g.forks) return try m.falseText(name, "its words `{s}` say that the body only starts function parameter {d} in a fiber of its own, and it does more with it", .{ words, j + 1 });
+        if (wg.starts and !g.starts) return try m.falseText(name, "its words `{s}` say that the body only starts function parameter {d} in a new root fiber, and it does more with it", .{ words, j + 1 });
+        if (wg.before & ~g.before != 0) return try m.falseText(name, "its words `{s}` say that function parameter {d} runs before another, and the body runs it later", .{ words, j + 1 });
+        // `once`, and a cell's callback (`Fn.once`): the body runs it at
+        // most once in each call and hands it to no other holder.
+        if ((once or wg.once) and !g.runs_once) return try m.falseText(name, "the body can run function parameter {d} more than once in a call, or hands it on, and its words `{s}` say that it runs it once", .{ j + 1, words });
         return null;
     }
 
@@ -6140,7 +6251,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
             // A walk that gave up or passed a limit found nothing to check
             // the words against, and its words are trusted all the same:
             // they are refused.
-            const text = if (m.aliasOf(d, wc)) |t| try m.aliasWord(@intCast(di), wc, t) else if (w) |c| try m.falseWord(@intCast(di), wc, c, false) else try m.falseText(m.names.declName(in.module, @intCast(di)), "its body reaches no JavaScript, and its walk gave up or passed a limit, so no word of it can be checked", .{});
+            const text = if (m.aliasOf(d, wc)) |t| try m.aliasWord(@intCast(di), wc, t, true) else if (w) |c| try m.falseWord(@intCast(di), wc, c, false, true) else try m.falseText(m.names.declName(in.module, @intCast(di)), "its body reaches no JavaScript, and its walk gave up or passed a limit, so no word of it can be checked", .{});
             if (text) |t| try m.false_words.append(m.arena, .{ .text = t, .token = d.name_token });
         }
         try m.untrustedWrites();

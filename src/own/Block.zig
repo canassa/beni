@@ -91,8 +91,9 @@ pub const magic = "OWN3BLK\x00";
 /// (d), *In the frame*; #3108). 13: `Fn.ans_own_at`. 14: `records_read`,
 /// `records`, `library_read` and `library` (kernel §7.1 rule 2, amended
 /// 2026-12-23), and `unwalked`. 15: a layout's tail, another layout
-/// that its last entries repeat under one label (`Writer.tailOf`).
-pub const version: u32 = 15;
+/// that its last entries repeat under one label (`Writer.tailOf`). 16:
+/// `Fn.runs_once` (kernel §6 rule 10, *Below*, amended 2026-12-24).
+pub const version: u32 = 16;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
