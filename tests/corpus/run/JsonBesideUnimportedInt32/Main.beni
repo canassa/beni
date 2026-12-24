@@ -1,0 +1,15 @@
+-- run: a module that derives a JSON codec for a `List` while core's `Int32`
+-- is in the build but not in that module's imports. `Int32` gets here
+-- through `Hash`, which `Wire` does not import. The derivation asked
+-- whether a type was `Int32` by looking `Int32` up by name. That lookup read
+-- a module that `Wire`'s cache key does not cover, and the safe build's
+-- covered-read check stopped the build with an INTERNAL ERROR
+-- (`fast-compiler.md` §8, `src/check/reads.zig`). The derivation now reads
+-- the entry of the type it is given, which the key covers.
+import Hash
+import Node
+import Wire
+
+
+main : Node.Program
+main = Node.print (Wire.numbers [ 1, 2, 3 ] ++ " " ++ Wire.box "{\"n\":[4,5]}" ++ " " ++ Hash.label)
