@@ -16015,6 +16015,80 @@ fn finishProbes(f: *Frame) Error!void {
     }
 }
 
+/// At a call of a callee that JavaScript can run past its words (`jsSite`,
+/// no call of the frame's own code), in a body whose own part a caller
+/// reads as its own (a lambda, a local function, a wordless declaration a
+/// worded row names: `Mod.code_own`, `Mod.own_walks`): what a function of
+/// the body's own that the call is handed keeps of what it captured is the
+/// body's own escape (`extras`), and a function it was handed or captured
+/// that it hands there is lost (`OwnDraft.lost`), for that callee may keep
+/// the function and run it after the call (a `foreign` with no words). A
+/// row of core's `Js` that cannot suspend is not such a callee here, as at
+/// the row's top level (`probeCells`): it runs the function within the
+/// call, and its words say whether it keeps it; what the function's own
+/// part does with what it captured is the body's there (`runnerEcho`). Nor
+/// is a call at no switch point (`switchAt`). A worded row's own frame
+/// reads such a function at its probes instead (kernel §6 rule 10, amended
+/// 2026-12-25; #3178). Counts no work.
+fn ownKeptFns(f: *Frame, inst: u32, js: JsCall, code: ?Code, vals: []const Val) Error!void {
+    const m = f.m;
+    if (!f.own_track or !js.js or js.own != null or f.js_depth != 0) return;
+    if (!f.is_lambda and m.bir.ownSlotsV2(f.d).len != 0) return;
+    if (!f.switchAt(inst)) return;
+    const core_js = if (code) |c| c.decl[0] != none and m.isJsModule(c.decl[0]) else false;
+    if (core_js and !f.switchSuspends(inst)) return;
+    const q = m.quiet();
+    defer m.loud(q);
+    var mem: std.ArrayList(Val) = .empty;
+    defer mem.deinit(f.gpa);
+    for (vals) |v| {
+        mem.clearRetainingCapacity();
+        try f.joinArms(v, &mem);
+        for (mem.items) |x| {
+            // A function the body was handed or captured: its own part loses it.
+            if (f.draftOfVal(x)) |di| if (f.ownDraft(di)) |o| {
+                o.lost = true;
+            };
+            try f.ownKeptCaps(x, 0);
+        }
+    }
+}
+
+/// What a function `v` of the body's own keeps of what it captured, as
+/// `opReachesOwnAt` reads it, noted as the body's own escape (`extras`):
+/// each capture its own part keeps (`keepsCapture`), and, of each other,
+/// a value that is no handle read through itself (a handle, whole, is
+/// read where the function runs), at any depth of captured functions. A
+/// function a call of such a callee answered is that callee's.
+fn ownKeptCaps(f: *Frame, v: Val, depth: u32) Error!void {
+    if (v == v_none or v == v_outside or v >= f.nodes.items.len or f.isJsVal(v)) return;
+    if (f.nodes.items[v].tag != .closure or depth >= 32) return;
+    var code = f.codes.items[f.nodes.items[v].a];
+    if (code.inst == none or code.ext != none) return;
+    if (f.m.codeOwn(code.inst)) |oc| code.contract = oc;
+    for (0..code.ncaps) |k| {
+        const cv = try f.capVal(code, k);
+        if (cv == v_none or cv == v_outside) continue;
+        if (!keepsCapture(code, k)) {
+            if (f.nodes.items[cv].tag == .closure) {
+                try f.ownKeptCaps(cv, depth + 1);
+                continue;
+            }
+            if (f.wholeHandle(cv)) continue;
+        }
+        try f.extras.append(f.gpa, .{ .kind = .esc, .val = cv });
+    }
+}
+
+/// Whether value `v` is a tracked root whose value is a cell's handle,
+/// whole (`wholeTracked`).
+fn wholeHandle(f: *const Frame, v: Val) bool {
+    var o: u32 = none;
+    if (!f.wholeTracked(v, &o, 0) or o == none) return false;
+    const es = f.m.loc.layoutEntries(f.roots.items[o].layout);
+    return es.len != 0 and es[0].kind == .cell;
+}
+
 /// Where the frame keeps its own part (`own_track`), mark `i` of `pflags`
 /// is the body's own (`own_marks`).
 fn ownMark(f: *Frame, i: u32) Error!void {
@@ -16658,6 +16732,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     if (pushed) _ = vals.pop();
     result = try f.endJsSite(js_site, result, nodes0, roots0, uses0, vals.items, code);
     if (js_site.js) if (code) |c| try f.runnerEcho(c, vals.items, result, nodes0, roots0);
+    try f.ownKeptFns(inst, js_site, code, vals.items);
     defer if (js_site.js) {
         f.js_call = inst;
     };
@@ -17098,6 +17173,7 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     };
     const wrote = try f.runEnd(inst, run, vals.items, if (code) |c| c.contract else null);
     result = try f.endJsSite(js_site, result, nodes0, roots0, uses0, vals.items, code);
+    try f.ownKeptFns(inst, js_site, code, vals.items);
     defer if (js_site.js) {
         f.js_call = inst;
     };
