@@ -4656,7 +4656,7 @@ pub const Mod = struct {
         // that casts or hands a parameter to such code, a codec. It is read
         // as JavaScript, and the message says why.
         const unseen = di < m.js_unseen.len and m.js_unseen[di];
-        const what = if (unseen) "code that the ownership checker cannot see (a row with no contract, one that casts, or the compiler's own), which it reads as JavaScript," else "JavaScript";
+        const what = if (unseen) "code that the ownership checker cannot see (a row with no contract, one that casts, one that hands a value to a parameter with no word, or the compiler's own), which it reads as JavaScript," else "JavaScript";
         if (via[0] == none or via[0] >= m.names.module_names.len) return std.fmt.allocPrint(m.arena, "{s} is refused: it has ownership words, and its body reaches {s}", .{ name, std.mem.trimEnd(u8, what, ",") });
         const callee = m.names.declName(via[0], via[1]);
         const module = m.names.module_names[via[0]];

@@ -153,7 +153,8 @@ record, the checker refuses the declaration with
 `worded_body_calls_javascript` at its name. The message names the call.
 The checker also refuses it when the body calls code that the checker
 cannot see: a declaration that has no contract (its check stopped at a
-limit), or one that casts. The message then says so.
+limit), one that casts, or a declaration with words that gives a value of
+the body to a parameter that has no word. The message then says so.
 This rule applies to every platform package. It does not apply to core,
 or to a declaration that has one parameter whose only word is `entry`.
 
@@ -172,8 +173,9 @@ To correct it, do one of these:
 - Remove the words. Then the checker reads the body to find what the
   declaration does, and its callers get that result.
 - Move the calls of JavaScript out of the body, so that the body calls
-  only declarations with words. Then the checker compares the words with
-  the body.
+  only declarations with words, and gives a value that can hold a list,
+  a record or a function only to a parameter that has a word. Then the
+  checker compares the words with the body.
 
 ```text
 pub foreign pure size : borrowed List Int → Int
