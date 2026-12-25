@@ -2726,6 +2726,46 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       writer of it under `Task.uninterruptible`, and `masked g = Task.uninterruptible g` under
       `many`, reach no JavaScript by the edges above (`run/WordedFnFacts`). The moments of §13 item
       11 are not compared: a row has none but its cell's callback, which its words state (item 11).
+      *(Superseded 2026-12-25 by the next bullet, #3172: they are.)*
+    - **the points inside the call where code of the caller runs** (*amended 2026-12-25*, #3172,
+      blind round NA's F1; `Check.falseSwitch`), in a body whose walk is compared whole. A caller of
+      the words plays the words' moments and the call's own switch point, which comes before all
+      that the row does (§13 item 11 (B)). So a fact of the walk about a point of its own is one no
+      call judges, unless the words state it:
+      - **the mark of a cell's handle** (`flag_m`, §13 item 12): the body keeps a value of the
+        contents across a point where another fiber can run, and another fiber writes it in place
+        there. No word states a mark, so such a body is refused: `f r = (l0 = Ref.get r; Io.sleep
+        20; List.length l0)` under `cellread`, and under `borrowed`, beside a fiber that pushes onto
+        the cell, printed `4` where a copying build prints `3`; so did a park that is
+        `Task.yieldNow`, `Deferred.wait`, a spawn and a join, a park in the function the caller
+        hands, in a wordless function or in a row of another module, a kept value that the body
+        stored (`Ref.set r xs; Io.sleep 20; List.length xs`) and one read after its own `Ref.update`
+        (`run/WordedRowParksLoan`, `build/bad/WordedRowParksLoan`). The same body with no words
+        publishes the mark, and its caller refuses the writer (`call`);
+      - **a moment** (§13 item 11 (B)) that shows the caller's code something the call's switch
+        point does not (`Frame.parkNews`: a source not the cell's own, a stale one, a write before
+        or after it, a fork before it), and a park of no handle where it names an answer of a
+        function the body still reads after it or comes after a fork (what its play reads, (F),
+        amended 2026-12-17), unless the words have a moment of the same kind on the same handle
+        that names all of it (the run of a cell row's callback): `lengthAfter k = (a = k ⊤;
+        Io.sleep 20; List.length a)` under `many` (`build/bad/WordedRowParksAnswer`).
+
+      A park and a mark are of another fiber, which runs inside a call only where the call can
+      suspend: the scheduler runs another fiber only when the running one parks, and `Task.fromHost`,
+      by its contract, drains only in a host's callback that nothing is beneath, never inside a
+      call (that an impure call is a switch point, item 12, is a frame's reading on the pessimistic
+      side). So a body whose effect cannot
+      suspend (`Dispatch.effectDecl`, `own` `no`) has its parks and marks not compared: its walk
+      makes one at each impure call (item 12, *A switch point*), and no fiber runs there inside it.
+      `Ref.update ref f = set ref (f (get ref))` keeps `f`'s answer across `set`, an impure call,
+      and stays; so does `peeksTwice r = (l0 = Ref.get r; n = List.length (Ref.get r); …)`
+      (`run/WordedRowParksTrue`, which also keeps the rows that read the cell again after the
+      park, keep a copy, or update the cell after it). Its runs of a function parameter, and a
+      body whose effect is `yes` or `poly` (it suspends where a function it is handed does), are
+      compared. `core/` and every module of every shipped platform check unchanged. The remedy
+      the refusal names is to remove the words: a body that reaches no JavaScript needs none, and
+      its caller then reads its walk, marks and moments with it (`run/WordedRowParksTrue`'s
+      `sleepsNoWords`, beside a writer of a copy).
 
     **A worded row whose own body reaches no JavaScript** (*amended 2026-12-24*, #3160). A row that
     hands a parameter to code no walk sees (`handsUnseen`: a parameter with no word or `unknown`,
@@ -6068,6 +6108,10 @@ contents of a cell are locations, and that a call can change what a location of 
     runs on the contents, which the words hand it `free` (item 2) and the apart-arguments rule
     judges, as before; the row's own switch point is the caller's, at the call (*A switch point*),
     and its words state no write in place of a value it stored (`Check.cellRow`, `wordedFn`).
+    *Amended 2026-12-25 (#3172):* so a worded body whose walk has a moment or a mark of its own
+    that the words do not state is refused where it is declared (§6 rule 10, *Below*, *the points
+    inside the call*); before, a row that read its cell, slept and read what it had read was
+    accepted, and a writer fiber of the caller wrote that value in place at the sleep.
 
     **The fold.** An arm's events join with its siblings' by kind (§6 rule 7); a part that may not
     run is an arm (item 6). A body has no loop: a loop is a call. A call in the body plays its

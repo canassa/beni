@@ -1,0 +1,13 @@
+--! A test platform: a worded row whose words are true and whose beni body
+--! keeps what its function answers across a sleep.
+
+import Io
+import List
+
+
+--| The length of what `k` answers, read after a sleep of 20 ms.
+pub lengthAfter : many (⊤ → List Int) → Int
+lengthAfter k =
+    a = k ⊤
+    Io.sleep 20
+    List.length a
