@@ -16085,6 +16085,7 @@ fn readKeptByFn(f: *Frame, code: ?Code, fn_root: u32, held_di: u32, callee_val: 
             const v = try f.ownArgOf(c, vals, j);
             if (v == none) continue;
             try f.readJsParams(c, vals, g, v);
+            try f.readOwnParams(c, vals, g, v, callee_val);
             if (!try f.mayBeJsFn(v)) continue;
             for (0..g.arity) |slot| {
                 if (!f.fnSlot(g, slot)) continue;
@@ -16116,9 +16117,16 @@ fn readKeptByFn(f: *Frame, code: ?Code, fn_root: u32, held_di: u32, callee_val: 
         if (try f.mayBeJsFn(v)) break true;
     } else false;
     if (!js) return;
-    // The function may hand the callee what it captured: it escapes whole.
+    // The function may hand the callee what it captured: it escapes whole;
+    // and what the call hands it (`keepSupplied`).
     try f.extras.append(f.gpa, .{ .kind = .esc, .val = callee_val });
-    try f.ownKeepArgs(vals);
+    var arms: std.ArrayList(Val) = .empty;
+    defer arms.deinit(f.gpa);
+    for (vals) |v| {
+        arms.clearRetainingCapacity();
+        try f.joinArms(v, &arms);
+        for (arms.items) |x| try f.keepSupplied(x);
+    }
 }
 
 /// `anyJsFn`, or a function the frame captured (`capturedFn`): the frame
@@ -16175,6 +16183,38 @@ fn readJsParams(f: *Frame, c: Code, vals: []const Val, g: *const CMod.Fn, v: Val
     }
 }
 
+/// `readKeptByFn` where the callee (code `c`, called with `vals`) runs
+/// `v`, a function of the frame's own, at its function parameter `g`, and
+/// the function's own part (`Mod.code_own`) lets a parameter of its own
+/// escape or loses it, as its whole contract need not (`ownKeptFns`):
+/// `List.map [ l0 ] λxs → later λ⊤ → note (List.length xs)`, `run λf →
+/// later f`. What the callee hands it there is read as kept: a value of
+/// the callee's arguments or captures as `keepSupplied` reads it, a value
+/// the callee makes as each of its captures (`ownKeepArgs`).
+fn readOwnParams(f: *Frame, c: Code, vals: []const Val, g: *const CMod.Fn, v: Val, callee_val: Val) Error!void {
+    var mem: std.ArrayList(Val) = .empty;
+    defer mem.deinit(f.gpa);
+    try f.joinArms(v, &mem);
+    for (mem.items) |x| {
+        if (x == v_none or x == v_outside or x >= f.nodes.items.len or f.nodes.items[x].tag != .closure) continue;
+        const lc = f.codes.items[f.nodes.items[x].a];
+        if (lc.inst == none or lc.ext != none) continue;
+        const own = f.m.codeOwn(lc.inst) orelse continue;
+        if (own == lc.contract) continue;
+        for (0..@min(g.arity, lc.own_params, own.arity)) |s| {
+            var fl: Flags = 0;
+            for (own.off[s]..own.off[s + 1]) |i| fl |= own.flags[i];
+            const lost = if (own.fns[s]) |g3| g3.lost else false;
+            if (fl & flag_e == 0 and !lost) continue;
+            for (g.off[s]..g.off[s + 1]) |ei| for (g.supply[ei]) |src| {
+                if (src.kind == .param) {
+                    try f.keepSupplied(try f.ownArgOf(c, vals, src.a));
+                } else try f.ownKeepArgs(&.{callee_val});
+            };
+        }
+    }
+}
+
 /// What function `x` (code `lc`) hands its function parameter `g2`, at a
 /// parameter whose type holds a function, read as kept by a callee that
 /// JavaScript can run past its words (`readJsParams`): a capture of the
@@ -16213,9 +16253,10 @@ fn fnSlot(f: *const Frame, g: *const CMod.Fn, s: usize) bool {
 }
 
 /// Whether value `v` may hold a top-level value JavaScript can run past its
-/// words: it is one (`anyJsFn`), a part of a value built here holds one,
-/// or it is a capture or a root the frame made whose type holds a function
-/// (`holdsFn`), whose parts the frame does not see. On the pessimistic side.
+/// words: it is one or keeps for one (`anyJsFn`), a part of a value built
+/// here holds one, or it is a capture or a root the frame made whose type
+/// holds a function (`holdsFn`), whose parts the frame does not see. On the
+/// pessimistic side.
 fn mayHoldJsFn(f: *Frame, v: Val, depth: u32) Error!bool {
     if (depth >= 32) return true;
     var mem: std.ArrayList(Val) = .empty;
@@ -16226,6 +16267,7 @@ fn mayHoldJsFn(f: *Frame, v: Val, depth: u32) Error!bool {
         const n = f.nodes.items[x];
         switch (n.tag) {
             .fnref => if (try f.topJsFn(.{ n.a, n.b })) return true,
+            .closure => if (try f.keeperFn(x)) return true,
             .built => for (0..n.b) |i| {
                 if (try f.mayHoldJsFn(f.kids.items[n.a + i].val, depth + 1)) return true;
             },
@@ -16242,12 +16284,36 @@ fn mayHoldJsFn(f: *Frame, v: Val, depth: u32) Error!bool {
 }
 
 /// Whether value `v`, or an arm of it, is a top-level value JavaScript can
-/// run past its words (`topJsFn`).
+/// run past its words (`topJsFn`), or a function that keeps what it is
+/// handed for one (`keeperFn`).
 fn anyJsFn(f: *Frame, v: Val) Error!bool {
     var mem: std.ArrayList(Val) = .empty;
     defer mem.deinit(f.gpa);
     try f.joinArms(v, &mem);
-    for (mem.items) |x| if (f.isFnref(x) and try f.topJsFn(.{ f.nodes.items[x].a, f.nodes.items[x].b })) return true;
+    for (mem.items) |x| {
+        if (f.isFnref(x) and try f.topJsFn(.{ f.nodes.items[x].a, f.nodes.items[x].b })) return true;
+        if (try f.keeperFn(x)) return true;
+    }
+    return false;
+}
+
+/// Whether `x` is a function that hands what it is handed to a callee that
+/// JavaScript can run past its words: a partial application of one
+/// (`later _`), or a function of the module whose own part (`Mod.code_own`)
+/// lets a parameter of its own escape or loses it (`λf → later f`).
+fn keeperFn(f: *Frame, x: Val) Error!bool {
+    if (x == v_none or x == v_outside or x >= f.nodes.items.len or f.nodes.items[x].tag != .closure) return false;
+    const lc = f.codes.items[f.nodes.items[x].a];
+    if (lc.inst == none) return lc.decl[0] != none and try f.topJsFn(lc.decl);
+    if (lc.ext != none) return false;
+    const own = f.m.codeOwn(lc.inst) orelse return false;
+    if (own == lc.contract) return false;
+    for (0..@min(lc.own_params, own.arity)) |s| {
+        var fl: Flags = 0;
+        for (own.off[s]..own.off[s + 1]) |i| fl |= own.flags[i];
+        if (fl & flag_e != 0) return true;
+        if (own.fns[s]) |g3| if (g3.lost) return true;
+    }
     return false;
 }
 

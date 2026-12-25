@@ -28,3 +28,8 @@
 315:1 false_ownership_word mapLater
 329:1 false_ownership_word listMapLater
 344:1 false_ownership_word openLater
+362:1 false_ownership_word dataLater
+377:1 false_ownership_word wrapLater
+388:1 false_ownership_word localDataLater
+398:1 false_ownership_word partialLater
+409:1 false_ownership_word wrapMapLater
