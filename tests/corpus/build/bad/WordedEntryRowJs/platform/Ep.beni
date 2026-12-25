@@ -1,0 +1,30 @@
+--! A probe platform: rows with `entry` on a record whose beni bodies reach
+--! JavaScript, which are not entry-only rows.
+
+import Js
+
+
+--| Two parameters: only a row of one is called through the runtime's
+--| protocol, so here the record is a parameter its words describe. The
+--| body hands it to JavaScript, which keeps it.
+pub keep :
+      entry { init : ⊤ → model, update : msg, model → model }
+    , Int
+    → Int
+keep r n = Js.pure λ⊤ →
+    _ = Js.set (Js.global "globalThis") "kept" (Js.from r)
+    n
+
+
+--| One parameter, and a second word, on the result.
+pub keepFresh : entry { init : ⊤ → List Int, update : msg, List Int → List Int } → fresh List Int
+keepFresh r = Js.to (Js.apply (Js.get (Js.from r) "init") [ Js.from ⊤ ])
+
+
+pub peekLen : ⊤ → Int
+peekLen ⊤ =
+    Js.to
+        (Js.get
+            (Js.apply (Js.get (Js.get (Js.global "globalThis") "kept") "init") [ Js.from ⊤ ])
+            "length"
+        )

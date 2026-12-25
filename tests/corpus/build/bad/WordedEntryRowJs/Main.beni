@@ -1,0 +1,26 @@
+-- A row with `entry` on its record is exempt from
+-- `worded_body_calls_javascript` only when it is an entry-only row: one
+-- parameter, and no other word (ownership-kernel.md §6 rule 10, *An
+-- `entry` row is not refused for it*). `Ep.keep` has two parameters, so its
+-- record is read as a parameter its words describe; its body hands the
+-- record to JavaScript, which keeps it, and the caller's list was pushed
+-- onto in place after the call. Before, the build was accepted and printed
+-- `4 4` where the answer is `3 4`. `Ep.keepFresh` has a second word, on
+-- its result. Both are refused at their names.
+import Ep
+import List
+import Node exposing (Program)
+import String
+
+
+go : ⊤ → String
+go ⊤ =
+    xs = List.range 1 3
+    k = Ep.keep { init = λ⊤ → xs, update = λm s → s } 0
+    ys = List.push xs 9
+    zs = Ep.keepFresh { init = λ⊤ → [ 1 ], update = λm s → s }
+    String.fromInt (Ep.peekLen ⊤ + k) ++ " " ++ String.fromInt (List.length ys + 0 * List.length zs)
+
+
+main : Program
+main = Node.printLines [ go ⊤ ]

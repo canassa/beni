@@ -773,6 +773,10 @@ pub const Mod = struct {
     /// where the edge names none (a codec, another module's derived row).
     /// For the message of `worded_body_calls_javascript`.
     js_via: [][2]u32 = &.{},
+    /// Per declaration: whether the edge that `js_via` names counts because
+    /// the checker cannot see the code (a row with no contract, one that
+    /// casts, a codec), not because it is JavaScript.
+    js_unseen: []bool = &.{},
     /// Per declaration with parameters whose walk keeps its own facts
     /// (`own_track`): the walk's contract of what its body does itself
     /// (`Frame.ownContract`; kernel §6 rule 10, *What a worded body that
@@ -3791,6 +3795,8 @@ pub const Mod = struct {
         // Each pass reads afresh: the last one's is the module's.
         m.js_via = try m.arena.alloc([2]u32, nd);
         @memset(m.js_via, no_via);
+        m.js_unseen = try m.arena.alloc(bool, nd);
+        @memset(m.js_unseen, false);
         var rev = try gpa.alloc(std.ArrayList(u32), nd);
         defer {
             for (rev) |*r| r.deinit(gpa);
@@ -3825,8 +3831,10 @@ pub const Mod = struct {
                 else => {},
             };
             var hit: [2]u32 = no_via;
+            var unseen = false;
             const direct = for (edges.items, at.items) |e, pos| {
                 hit = no_via;
+                unseen = false;
                 // A call that every walk applied, and none found able to see
                 // a cell of its frame's contract (`Frame.judgeJsSites`).
                 if (pos < m.js_seen.bit_length and m.js_seen.isSet(pos) and !m.js_dirty.isSet(pos)) continue;
@@ -3838,22 +3846,37 @@ pub const Mod = struct {
                     .top => |t| .{ m.in.module, t },
                     .ext => |x| blk: {
                         const mi = x.module.int();
-                        if (mi >= m.in.provenance.len) break true;
-                        const vd = m.provenanceOf(mi).valueDecl(x.value) orelse break true;
+                        if (mi >= m.in.provenance.len) {
+                            unseen = true;
+                            break true;
+                        }
+                        const vd = m.provenanceOf(mi).valueDecl(x.value) orelse {
+                            unseen = true;
+                            break true;
+                        };
                         break :blk .{ mi, vd.int() };
                     },
                     // This module's derived row: its body's methods are edges
                     // of their own (leg 3 walks through the rows).
                     .derived => continue,
                     // Another module's derived row, by its published fact.
-                    .ext_derived => if ((try m.edgeEffect(e)).no_contract) break true else continue,
+                    .ext_derived => if ((try m.edgeEffect(e)).no_contract) {
+                        unseen = true;
+                        break true;
+                    } else continue,
                     // A codec: the compiler's code, which no walk reads by a body.
-                    .codec => break true,
+                    .codec => {
+                        unseen = true;
+                        break true;
+                    },
                     // The compiler's own comparisons: they read their operands.
                     .primitive, .undetermined => continue,
                 };
                 hit = t;
-                const td = m.declOf(t) orelse break true;
+                const td = m.declOf(t) orelse {
+                    unseen = true;
+                    break true;
+                };
                 // Read at a type that holds no cell, it can see none.
                 if (!try m.touchesCells(pos)) continue;
                 if (in_js or m.isJsModule(t[0])) break true;
@@ -3861,16 +3884,31 @@ pub const Mod = struct {
                     .js => break true,
                     .worded => {
                         const local_seen = t[0] == m.in.module and t[1] < seen.len and seen[t[1]];
-                        if (!local_seen and !try m.seenRow(t) and try m.handsUnseen(t)) break true;
-                        if ((try m.declContract(t)).?.casts) break true;
+                        if (!local_seen and !try m.seenRow(t) and try m.handsUnseen(t)) {
+                            unseen = true;
+                            break true;
+                        }
+                        if ((try m.declContract(t)).?.casts) {
+                            unseen = true;
+                            break true;
+                        }
                     },
                     .walked => {
-                        const c = (try m.declContract(t)) orelse break true;
-                        if (c.casts) break true;
+                        const c = (try m.declContract(t)) orelse {
+                            unseen = true;
+                            break true;
+                        };
+                        if (c.casts) {
+                            unseen = true;
+                            break true;
+                        }
                         if (t[0] == m.in.module) {
                             if (t[1] != di) try rev[t[1]].append(gpa, @intCast(di));
                         } else {
-                            const p = (if (t[0] < m.shared.published.len) m.publishedOf(t[0]) else null) orelse break true;
+                            const p = (if (t[0] < m.shared.published.len) m.publishedOf(t[0]) else null) orelse {
+                                unseen = true;
+                                break true;
+                            };
                             if (t[1] >= p.js.len or p.js[t[1]]) break true;
                         }
                     },
@@ -3879,6 +3917,7 @@ pub const Mod = struct {
             if (direct) {
                 js[di] = true;
                 m.js_via[di] = hit;
+                m.js_unseen[di] = unseen;
                 try queue.append(gpa, @intCast(di));
             }
         }
@@ -3890,6 +3929,7 @@ pub const Mod = struct {
             for (rev[t].items) |caller| if (!js[caller]) {
                 js[caller] = true;
                 m.js_via[caller] = .{ m.in.module, t };
+                m.js_unseen[caller] = m.js_unseen[t];
                 try queue.append(gpa, caller);
             };
         }
@@ -4611,15 +4651,16 @@ pub const Mod = struct {
     fn jsWordText(m: *Mod, di: u32) Allocator.Error![]const u8 {
         const name = m.names.declName(m.in.module, di);
         const via = if (di < m.js_via.len) m.js_via[di] else no_via;
-        if (via[0] == none or via[0] >= m.names.module_names.len) return std.fmt.allocPrint(m.arena, "{s} is refused: it has ownership words, and its body reaches JavaScript", .{name});
+        // The edge counts because the checker cannot see the code: a row
+        // with no contract (a walk that gave up, a module past a limit), one
+        // that casts or hands a parameter to such code, a codec. It is read
+        // as JavaScript, and the message says why.
+        const unseen = di < m.js_unseen.len and m.js_unseen[di];
+        const what = if (unseen) "code that the ownership checker cannot see (a row with no contract, one that casts, or the compiler's own), which it reads as JavaScript," else "JavaScript";
+        if (via[0] == none or via[0] >= m.names.module_names.len) return std.fmt.allocPrint(m.arena, "{s} is refused: it has ownership words, and its body reaches {s}", .{ name, std.mem.trimEnd(u8, what, ",") });
         const callee = m.names.declName(via[0], via[1]);
         const module = m.names.module_names[via[0]];
-        // A worded beni row of another module is an edge that counts only
-        // where the checker cannot see all of its code (`handsUnseen`,
-        // `seenRow`, `casts`), which it reads as JavaScript.
-        const unseen = !m.isJsModule(via[0]) and if (m.declOf(via)) |vd| calleeKind(m.in.birs.at(via[0]), vd) == .worded else false;
-        if (unseen) return std.fmt.allocPrint(m.arena, "{s} is refused: it has ownership words, and its body reaches code that the ownership checker cannot see, which it reads as JavaScript, through `{s}.{s}`", .{ name, module, callee });
-        return std.fmt.allocPrint(m.arena, "{s} is refused: it has ownership words, and its body reaches JavaScript through `{s}.{s}`", .{ name, module, callee });
+        return std.fmt.allocPrint(m.arena, "{s} is refused: it has ownership words, and its body reaches {s} through `{s}.{s}`", .{ name, what, module, callee });
     }
 
     fn falseText(m: *Mod, name: []const u8, comptime fmt: []const u8, args: anytype) Allocator.Error![]const u8 {
@@ -6457,15 +6498,18 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .writes_no_list = writes_no_list, .library_read = m.library_read, .summaries = summaries.items, .false_words = m.false_words.items, .js_words = m.js_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
 }
 
-/// Whether worded declaration `d`'s one word is `entry` on its record,
-/// parameter 0, and its words `wc` read it as the runtime's protocol
-/// (`Contract.entry`): the words state no fact of the body (kernel §6 rule
-/// 10, *an `entry` row*; rule 13), so a body that reaches JavaScript is
-/// not refused for it (*A worded body of a platform does not reach
-/// JavaScript*).
+/// Whether worded declaration `d` has one parameter, its one word is
+/// `entry` on that record, and its words `wc` read it as the runtime's
+/// protocol (`Contract.entry`): the words state no fact of the body (kernel
+/// §6 rule 10, *an `entry` row*; rule 13), so a body that reaches
+/// JavaScript is not refused for it (*A worded body of a platform does not
+/// reach JavaScript*).
 fn entryOnly(bir: anytype, d: Bir.Decl, wc: ?*const Contract.Contract) bool {
     const c = wc orelse return false;
-    if (!c.entry) return false;
+    // Only a row of one parameter is called through the protocol
+    // (`Frame.entryCall`); at a row of more, the record is read as a
+    // parameter its words describe, which no walk would check.
+    if (!c.entry or c.arity != 1) return false;
     for (bir.ownSlotsV2(d)) |s| if (s[0] != 0 or s[1] != W.entry.bit()) return false;
     return true;
 }

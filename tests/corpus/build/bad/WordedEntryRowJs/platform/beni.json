@@ -1,0 +1,1 @@
+{ "platform": true, "name": "entryjsbad", "platforms": ["node"], "reexports": ["Node"] }

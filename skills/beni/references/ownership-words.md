@@ -151,8 +151,11 @@ body calls `Js`, a `foreign` that has no words, or a declaration without
 words that calls JavaScript, and what the call gets can hold a list or a
 record, the checker refuses the declaration with
 `worded_body_calls_javascript` at its name. The message names the call.
+The checker also refuses it when the body calls code that the checker
+cannot see: a declaration that has no contract (its check stopped at a
+limit), or one that casts. The message then says so.
 This rule applies to every platform package. It does not apply to core,
-or to a declaration whose only word is `entry` on its record.
+or to a declaration that has one parameter whose only word is `entry`.
 
 ```beni package=platform refused=worded_body_calls_javascript
 import Js
