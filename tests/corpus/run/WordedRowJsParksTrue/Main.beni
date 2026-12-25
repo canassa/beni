@@ -4,8 +4,11 @@
 -- (ownership-kernel.md §6 rule 10, *What a worded body that reaches
 -- JavaScript does itself*, amended 2026-12-25; #3174): a writer fiber
 -- pushes onto the cell while each parks, and every answer is the copying
--- one. Their twins that keep a value across the park are refused
--- (`run/WordedRowJsParksLoan`).
+-- one. So do rows that hand `Js.finally`, `Js.each` or `Js.pure` a lambda
+-- that reads what the row read within the call, or that hands a `foreign`
+-- with no words a lambda that reads the cell when it runs, or keeps only a
+-- count and a copy (#3178). Their twins that keep a value across the park
+-- are refused (`run/WordedRowJsParksLoan`, `run/WordedRowJsNestedLoan`).
 import Deferred exposing (Deferred)
 import Io
 import List
@@ -123,6 +126,61 @@ updatesLater ⊤ =
     ints (Ref.get r)
 
 
+finallyPeeks : ⊤ → String
+finallyPeeks ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.finallyPeeks r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+finallyLaterReads : ⊤ → String
+finallyLaterReads ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.finallyLaterReads r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+finallyLaterCounts : ⊤ → String
+finallyLaterCounts ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.finallyLaterCounts r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+eachReads : ⊤ → String
+eachReads ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.eachReads r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+pureReads : ⊤ → String
+pureReads ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.pureReads r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
 main : Program
 main = Io.run λ⊤ →
     Node.printLines
@@ -135,4 +193,9 @@ main = Io.run λ⊤ →
         , joinsThenReads ⊤
         , callbackPeeks ⊤
         , mapPeeks ⊤
+        , finallyPeeks ⊤
+        , finallyLaterReads ⊤
+        , finallyLaterCounts ⊤
+        , eachReads ⊤
+        , pureReads ⊤
         ]

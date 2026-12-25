@@ -4,6 +4,7 @@
 
 import Deferred exposing (Deferred)
 import Io
+import Js
 import List
 import Ref exposing (Ref)
 import Task
@@ -92,3 +93,65 @@ mapPeeks r =
         Io.sleep 20
         x + peek (Ref.get r)
     List.sum xs
+
+
+--| JavaScript: runs the function from a timer, after the call.
+foreign impure later : (⊤ → ⊤) → ⊤
+
+
+--| JavaScript: records a number.
+foreign impure note : Int → ⊤
+
+
+--| JavaScript: the number recorded.
+foreign impure noted : ⊤ → Int
+
+
+--| `Js.finally` runs a lambda that hands JavaScript what the row read;
+--| after the sleep the row reads the cell again.
+pub finallyPeeks : cellread Ref (List Int) → Int
+finallyPeeks r =
+    l0 = Ref.get r
+    k = Js.finally (λ⊤ → peek l0) λ⊤ → ⊤
+    Io.sleep 20
+    k + List.length (Ref.get r)
+
+
+--| `Js.finally` runs a lambda that hands `later` a lambda that reads the
+--| cell when it runs.
+pub finallyLaterReads : cellread Ref (List Int) → Int
+finallyLaterReads r =
+    Js.finally (λ⊤ → later λ⊤ → note (List.length (Ref.get r))) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤
+
+
+--| The lambda `later` keeps holds a number the row counted, and a copy.
+pub finallyLaterCounts : cellread Ref (List Int) → Int
+finallyLaterCounts r =
+    l0 = Ref.get r
+    n = List.length l0
+    c = List.copy l0
+    Js.finally (λ⊤ → later λ⊤ → note (n + List.length c)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤
+
+
+--| `Js.each` runs a lambda that reads what the row read within the call;
+--| after the sleep the row reads the cell again.
+pub eachReads : cellread Ref (List Int) → Int
+eachReads r =
+    l0 = Ref.get r
+    Js.each (Js.from [ 1 ]) λx → note (Js.to x + List.length l0)
+    Io.sleep 20
+    noted ⊤ + List.length (Ref.get r)
+
+
+--| `Js.pure` runs a lambda that counts what the row read; after the sleep
+--| the row reads the cell again.
+pub pureReads : cellread Ref (List Int) → Int
+pureReads r =
+    l0 = Ref.get r
+    k = Js.pure λ⊤ → List.length l0
+    Io.sleep 20
+    k + List.length (Ref.get r)
