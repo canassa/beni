@@ -1,0 +1,63 @@
+-- `ArmLetReadByLaterLet` over a record update in place: the arm showed 3 where the language shows
+-- 2, in development and `--release` alike (#3199).
+
+import Dict exposing (Dict)
+import Html exposing (Html)
+import Record
+import List
+import Log
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    ys = { n = 1, m = model.a }
+
+    if model.b > 0 then
+        z0 = bumpN ys
+        z1 = { z0 | m = 5 }
+
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="z">{String.fromInt z1.n}</p>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="y">{String.fromInt ys.n}</p>
+        </main>
+
+
+bumpN : { n : Int, m : Int } → { n : Int, m : Int }
+bumpN r = { r | n = r.n + 1 }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

@@ -1493,7 +1493,7 @@ const Builder = struct {
                 owned.set(mv.def);
                 try mine.append(b.arena, mv);
             }
-            moved[ri] = mine.items;
+            moved[ri] = try b.ownMoves(&summaries, root_decls[ri], root, mine.items);
         }
 
         // What each value reads, through the `let`s its own root took.
@@ -1892,6 +1892,79 @@ const Builder = struct {
         // What each reads; a `let` it uses, what that one reads — final
         // already, since it comes before.
         for (out.items, 0..) |*mv, k| {
+            try b.instReads(summaries, decl, mv.inst, try b.runStart(mv.inst), &mv.reads);
+            try substitute(b.arena, out.items[0..k], &mv.reads);
+        }
+        return out.items;
+    }
+
+    /// Of the `let`s `movedLets` let root `root` take, those it keeps once
+    /// each `let` another root took first is that root's: a `let` stays the
+    /// root's only while every read of it is evaluated with the root — in
+    /// the root's values, or in a `let` the root itself keeps. `movedLets`
+    /// asks it of every `let` the root could take, and a `let` that no code
+    /// reads it can always take; when an earlier root took that one (a
+    /// sibling arm's root), a `let` it reads moved into this root would be
+    /// bound only here, and the other root would read it unbound. Such a
+    /// `let` stays where it is written, and so, in turn, does each `let` it
+    /// alone kept here (`browser-inline.md` §8.2, amended 2026-12-25,
+    /// *Every binding evaluated once, its reads bound*).
+    fn ownMoves(b: *Builder, summaries: *Summaries, decl: u32, root: m.Root, moved: []Moved) Allocator.Error![]Moved {
+        if (moved.len == 0) return moved;
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        const d = bir_.decls[decl];
+        const start = d.inst_start.int();
+        const len = d.inst_end.int() - start;
+        var values = try std.DynamicBitSetUnmanaged.initEmpty(b.arena, len);
+        for (0..root.values.len) |k| switch (b.values.items[root.values.start + k]) {
+            .inst => |vi| values.setRangeValue(.{ .start = (try b.runStart(vi)) - start, .end = vi.int() + 1 - start }, true),
+            else => {},
+        };
+        const runs = try b.arena.alloc(u32, moved.len);
+        for (moved, runs) |mv, *r| r.* = try b.runStart(mv.inst);
+        // Per local of the declaration, the moved `let` it is, plus one.
+        const locals = d.locals_end - d.locals_start;
+        const of_local = try b.arena.alloc(u32, locals);
+        @memset(of_local, 0);
+        for (moved, 0..) |mv, k| if (mv.local < locals) {
+            of_local[mv.local] = @intCast(k + 1);
+        };
+        var uses: std.ArrayList(std.ArrayList(u32)) = .empty;
+        try uses.resize(b.arena, moved.len);
+        for (uses.items) |*u| u.* = .empty;
+        for (start..d.inst_end.int()) |i| {
+            if (tags[i] != .local) continue;
+            const local = datas[i].lhs;
+            if (local >= locals or of_local[local] == 0) continue;
+            try uses.items[of_local[local] - 1].append(b.arena, @intCast(i));
+        }
+        const live = try b.arena.alloc(bool, moved.len);
+        @memset(live, true);
+        var dropped = false;
+        while (true) {
+            var scope = try values.clone(b.arena);
+            for (moved, runs, live) |mv, r, l| if (l) scope.setRangeValue(.{ .start = r - start, .end = mv.inst.int() + 1 - start }, true);
+            var changed = false;
+            for (uses.items, live) |u, *l| {
+                if (!l.*) continue;
+                for (u.items) |i| if (!scope.isSet(i - start)) {
+                    l.* = false;
+                    changed = true;
+                    break;
+                };
+            }
+            if (!changed) break;
+            dropped = true;
+        }
+        if (!dropped) return moved;
+        var out: std.ArrayList(Moved) = .empty;
+        for (moved, live) |mv, l| if (l) try out.append(b.arena, mv);
+        // What each reads again: through the `let`s it keeps, not those it
+        // dropped, which it reads as inputs.
+        for (out.items, 0..) |*mv, k| {
+            mv.reads = .empty;
             try b.instReads(summaries, decl, mv.inst, try b.runStart(mv.inst), &mv.reads);
             try substitute(b.arena, out.items[0..k], &mv.reads);
         }

@@ -849,6 +849,42 @@ beni over `Js` in `Inline.beni`:
     `browser/inline/ViewLetBeforeWriteArm`, `…Stmt`, `…Chain`,
     `…HelperRow` (OC's four pairs, each with its `…Dead` twin), `…Cond`, `…Callsite`,
     `…RecordUpdate` and `…NamedWriter` (`w = List.push`, then `w ys 9`), each red before the change and with a sanitised build that must match.
+    *Amended 2026-12-25 (#3199, #3200, #3201; blind rounds PC and PA), **Every binding evaluated
+    once, its reads bound**:* a write in place is not idempotent, so the invariant above has a
+    second half. **A binding is evaluated exactly once per run of its scope, and only where
+    everything it reads is bound.** A lowering may move a binding (into a root, into a hole's
+    binding function, into a slot or a memo node's entry), but it never evaluates one binding in
+    two places of one run, and it never evaluates one where a name it reads is not declared. Three
+    lowerings broke it, in user code with no word and no flag:
+    - **An arm's `let` twice.** `z0 = List.push ys 9`, then `z1 = List.push z0 4`, which only the
+      arm's markup reads: the root takes both. The branch's choice ran `z0` again as a statement
+      (a `let` nothing after it reads, `Lower.armStatements`), because it asked whether `z1`
+      reads `z0` of `z1`'s `let_def` instruction, which has no children: every such answer was
+      "no". The push ran twice and the arm showed `1,2,9,9,4` (`1,2,9,4` in the language); a
+      record update and `Dict.update` were wrong in `--release` too. With `ys` a `let` the root
+      took as well, the choice named `ys` where only the root binds it: a `ReferenceError`
+      (#3200). A `let`'s item is now asked of its expression (`Lower.itemReadsLocal`).
+    - **A `let` only nested markup reads.** `n`, read only by a branch in one of the arm's holes:
+      the arm's root took it, but asked which `let`s its values read without looking inside the
+      markup a value holds (`valueReadsLet`, `rootLetReaders`), so it bound `n` for none, and the
+      nested branch read it unbound (#3201). Those questions now read through every markup the
+      value holds (`Lower.markupReadsLocal`), as the tree's own reading does.
+    - **A `let` two roots counted.** A root keeps the `let`s whose every read is in its values or
+      in another `let` it keeps (`movedLets`); a `let` nothing reads, it can always keep. When a
+      sibling arm's root took that `let` first, a `let` it reads stayed with this root, bound only
+      here, and the sibling read it unbound (`NestedBranchHelperOperand`). A root now keeps a
+      `let` only while every read of it is evaluated with the root, the `let`s other roots took
+      left out (`MarkupTree.ownMoves`); the others stay where they are written.
+    A safe build checks both halves. A branch's choice stops the build when a statement it runs is
+    a `let` the root that took it evaluates (`Lower.rootEvaluatesMovedLet`). Every development
+    module's code is asked what `--release`'s renamer asks of every build, that each reference
+    names a local some enclosing scope declares (`Emit.developmentUnbound`, `Rename`'s
+    `verifyBound`): an internal error, not a `ReferenceError` when the code runs. Nothing is copied,
+    and no verdict changes. `browser/inline/ArmLetReadByLaterLet` (with its `…Dead` twin), `…Record`,
+    `…Dict`, `…Case` and `…Helper`, each with a sanitised build that must match;
+    `ArmLetOperandUnbound` and `…Statement`; `NestedBranchLet`, `…ArmLet`, `…Depth`, `…Case`,
+    `…HelperOperand` and `…ReleaseOnly`: each red before the change, in development or
+    `--release`.
   - **A `let` several binding functions read**, directly or through another `let`, is a **memo
     node**: one binding entry of its own, in the `let`'s read set (`programLet`), which evaluates
     the `let` into a slot of the mount, and the functions that read it read the slot. A `let` binds
