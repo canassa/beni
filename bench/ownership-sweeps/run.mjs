@@ -143,6 +143,9 @@ async function judge(prog) {
       .sort((a, b) => a.name.localeCompare(b.name))
       .flatMap((e) => e.isDirectory() ? beniFiles(path.join(rel, e.name)) : e.name.endsWith('.beni') ? [path.join(rel, e.name)] : []);
     const files = beniFiles('');
+    // A module below the directory is named from it: the directory is the source root, as the corpus
+    // builds such a project (`corpus_test.zig`'s `buildPaths`).
+    const rooted = files.some((f) => f.includes(path.sep)) ? ['--root=.', ...files] : files;
     const pf = path.join(prog, 'PLATFORM');
     const platform = fs.existsSync(pf) ? path.join(root, fs.readFileSync(pf, 'utf8').trim()) : 'node';
     const page = fs.existsSync(path.join(prog, 'steps'));
@@ -158,7 +161,7 @@ async function judge(prog) {
       ? run('node', [path.join(root, 'tests/browser/driver.mjs'), `--dom=${path.join(root, 'tests/browser/happy-dom.mjs')}`, `--parser=${path.join(root, 'tests/browser/parse5.mjs')}`, path.join(tmp, dir, '_main.mjs'), path.join(prog, 'steps')], prog, 20_000)
       : run('node', [path.join(tmp, dir, '_main.mjs')], prog, 20_000);
     const build = (extra, out, ms, on = platform) =>
-      run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...files], prog, ms);
+      run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, ms);
     // The plain build, on the program's platform: it writes every list the checker accepted in place, and
     // on a chain whose lowering writes records in place the records the checker accepted, which the
     // sanitised leg, a copy and a poison for each, judges.
@@ -251,7 +254,7 @@ async function judge(prog) {
     if (!chainInPlace(shipPlatform)) return all;
     const cache = path.join(tmp, 'cache');
     const ship = (extra, out, ms) =>
-      run(beni, ['build', '--jobs=1', `--platform=${shipPlatform}`, ...extra, `--out=${path.join(tmp, out)}`, ...files], prog, ms);
+      run(beni, ['build', '--jobs=1', `--platform=${shipPlatform}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, ms);
     const cached = [`--cache-dir=${cache}`];
     for (const [tag, extra, oracleRun, letters] of [
       ['sh', cached, plainRun, 'SH'],
