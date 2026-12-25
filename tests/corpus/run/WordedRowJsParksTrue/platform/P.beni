@@ -155,3 +155,19 @@ pureReads r =
     k = Js.pure λ⊤ → List.length l0
     Io.sleep 20
     k + List.length (Ref.get r)
+
+
+--| `Js.finally` runs a lambda that hands a local function of the row a
+--| function of beni's, which runs what it is handed at once; after the
+--| sleep the row reads the cell again.
+pub finallyRunsNow : cellread Ref (List Int) → Int
+finallyRunsNow r =
+    l0 = Ref.get r
+    run k h = k h
+    Js.finally (λ⊤ → run runNow λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 20
+    noted ⊤ + List.length (Ref.get r)
+
+
+runNow : (⊤ → ⊤) → ⊤
+runNow g = g ⊤

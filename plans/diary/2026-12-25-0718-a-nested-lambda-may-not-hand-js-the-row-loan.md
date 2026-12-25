@@ -11,9 +11,12 @@ keeps of what it captured is the frame's own escape (`Frame.ownKeptFns`, `ownKep
 holds a function is that escape whole (`holdsFn`); a function the frame was handed or captured is lost.
 Where such a function runs a function it captured, the row that runs it reads what it hands that
 function as its own escape when the row's value there is JavaScript's or code the walk does not know
-(`echoJsFnArg`). Fixtures `run/WordedRowJsNestedLoan` (22 rows), `build/bad/WordedRowJsNestedLoan`,
-five safe twins in `run/WordedRowJsParksTrue`; kernel §6 rule 10 amended. Issues #3180 (a held
-function is kept whole: precision) and #3181 (`Js.method`'s word, the owner's call).
+(`echoJsFnArg`). Where such a function hands `later`, or a function it was handed or captured, to a
+function whose call of it the frame does not see (a local function of the row), what that function may
+hand it escapes in the frame's walk (`ownKeptByFn`). Fixtures `run/WordedRowJsNestedLoan` (26 rows), `build/bad/WordedRowJsNestedLoan`,
+six safe twins in `run/WordedRowJsParksTrue`; kernel §6 rule 10 amended. Issues #3180 (a held
+function is kept whole: precision) and #3181 (`Js.method`'s word, the owner's call) and #3182 (a function the walk cannot name is read as
+JavaScript's: precision).
 
 **What I learned.**
 - The issue's rule, "keep as its own the captures of a closure it hands such a callee", is the whole
@@ -21,6 +24,10 @@ function is kept whole: precision) and #3181 (`Js.method`'s word, the owner's ca
   in a captured record, list or tuple, or answered by a call (the frame sees no closure node), and a
   keeping callee the lambda captured (`k = later`: the frame sees a function parameter, no call of
   JavaScript at all). The second can only be read by the caller, which knows what `k` is.
+- The own part of a frame is a cut of its whole contract: an extra escape cannot add a flag the whole
+  contract lacks. Where a lambda hands its values to a function and not to JavaScript, the whole
+  contract has no escape, so the escape has to be made in the walk itself (`f.escape`), of exactly the
+  values the reading names, or a safe lambda that reads a handle when it runs is refused.
 - Reading such an escape as an escape of the contents (`false-word: lets parameter 1 at ◆ escape`)
   is more than a mark at a park: it refuses the row with no park too, which is right, because the
   caller can write the cell's list in place after the row returns and before the timer runs.

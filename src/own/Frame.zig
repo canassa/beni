@@ -16041,6 +16041,102 @@ fn ownKeptFns(f: *Frame, inst: u32, js: JsCall, code: ?Code, vals: []const Val) 
     if (core_js and !f.switchSuspends(inst)) return;
     const q = m.quiet();
     defer m.loud(q);
+    try f.ownKeepArgs(vals);
+}
+
+/// `ownKeptFns` at a call that hands a top-level value JavaScript can run
+/// past its words (`topJsFn`), or a function the frame was handed or
+/// captured (`mayBeJsFn`), to a function the frame does not see call it:
+/// `run later h`, with `run` a local function of the row or a capture of
+/// the lambda. Where the frame knows the callee's code, what the callee hands
+/// the function parameter that `later` fills, at a parameter whose type holds
+/// a function, is read as `ownKeptFns` reads what is handed to `later`: an
+/// argument or a capture of the callee as itself, anything else (a function
+/// the callee makes) as each capture of the callee. Where it does not (a
+/// function the frame was handed or captured, `fn_root`, `held_di`), the
+/// function escapes whole and every other argument is read so. The caller that
+/// knows `run` does not know that `later` was handed. What is read so
+/// escapes in the frame's walk too, at the call: the frame's own part is a
+/// cut of its whole contract (`ownContract`), and the whole contract has
+/// no such escape, for the call hands its values to a function, not to
+/// JavaScript (kernel §6 rule 10, amended 2026-12-25; #3178).
+fn ownKeptByFn(f: *Frame, inst: u32, code: ?Code, fn_root: u32, held_di: u32, callee_val: Val, vals: []const Val) Error!void {
+    if (!f.own_track or f.js_depth != 0) return;
+    if (!f.is_lambda and f.m.bir.ownSlotsV2(f.d).len != 0) return;
+    const e0 = f.extras.items.len;
+    {
+        const q = f.m.quiet();
+        defer f.m.loud(q);
+        try f.readKeptByFn(code, fn_root, held_di, callee_val, vals);
+    }
+    var i = e0;
+    while (i < f.extras.items.len) : (i += 1) {
+        const x = f.extras.items[i];
+        if (x.kind == .esc and x.val != none) try f.escape(x.val, inst);
+    }
+}
+
+/// What `ownKeptByFn` reads, as extras (`ownKeepArgs`). Counts no work.
+fn readKeptByFn(f: *Frame, code: ?Code, fn_root: u32, held_di: u32, callee_val: Val, vals: []const Val) Error!void {
+    const m = f.m;
+    if (code) |c| {
+        const o = c.contract;
+        for (0..o.arity) |j| {
+            const g = o.fns[j] orelse continue;
+            const v = try f.ownArgOf(c, vals, j);
+            if (v == none or !try f.mayBeJsFn(v)) continue;
+            for (0..g.arity) |slot| {
+                var fn_slot = false;
+                for (m.loc.layoutEntries(g.layouts[slot])) |e| fn_slot = fn_slot or e.kind == .closure;
+                if (!fn_slot) continue;
+                for (g.off[slot]..g.off[slot + 1]) |ei| for (g.supply[ei]) |src| {
+                    const a = if (src.kind == .param) try f.ownArgOf(c, vals, src.a) else callee_val;
+                    if (a != none and a != v_none) try f.ownKeepArgs(&.{a});
+                };
+            }
+        }
+        return;
+    }
+    if (fn_root == none and held_di == none) return;
+    const js = for (vals) |v| {
+        if (try f.mayBeJsFn(v)) break true;
+    } else false;
+    if (!js) return;
+    // The function may hand the callee what it captured: it escapes whole.
+    try f.extras.append(f.gpa, .{ .kind = .esc, .val = callee_val });
+    try f.ownKeepArgs(vals);
+}
+
+/// `anyJsFn`, or a function the frame was handed or captured
+/// (`draftOfVal`): the frame cannot see what it is, and the caller that
+/// can does not see what the frame hands the function it is handed to
+/// (`ownKeptByFn`). On the pessimistic side.
+fn mayBeJsFn(f: *Frame, v: Val) Error!bool {
+    if (try f.anyJsFn(v)) return true;
+    var mem: std.ArrayList(Val) = .empty;
+    defer mem.deinit(f.gpa);
+    try f.joinArms(v, &mem);
+    for (mem.items) |x| if (f.draftOfVal(x) != null) return true;
+    return false;
+}
+
+/// Whether value `v`, or an arm of it, is a top-level value JavaScript can
+/// run past its words (`topJsFn`).
+fn anyJsFn(f: *Frame, v: Val) Error!bool {
+    var mem: std.ArrayList(Val) = .empty;
+    defer mem.deinit(f.gpa);
+    try f.joinArms(v, &mem);
+    for (mem.items) |x| if (f.isFnref(x) and try f.topJsFn(.{ f.nodes.items[x].a, f.nodes.items[x].b })) return true;
+    return false;
+}
+
+fn isFnref(f: *const Frame, x: Val) bool {
+    return x != v_none and x != v_outside and x < f.nodes.items.len and f.nodes.items[x].tag == .fnref;
+}
+
+/// What `ownKeptFns` reads of the values `vals` handed to a callee that
+/// JavaScript can run past its words.
+fn ownKeepArgs(f: *Frame, vals: []const Val) Error!void {
     var mem: std.ArrayList(Val) = .empty;
     defer mem.deinit(f.gpa);
     for (vals) |v| {
@@ -16783,6 +16879,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
     result = try f.endJsSite(js_site, result, nodes0, roots0, uses0, vals.items, code);
     if (js_site.js) if (code) |c| try f.runnerEcho(c, vals.items, result, nodes0, roots0);
     try f.ownKeptFns(inst, js_site, code, vals.items);
+    try f.ownKeptByFn(inst, code, fn_root, held_di, callee_val, vals.items);
     defer if (js_site.js) {
         f.js_call = inst;
     };

@@ -181,6 +181,17 @@ pureReads ⊤ =
     n ++ ";" ++ ints (Ref.get r)
 
 
+finallyRunsNow : ⊤ → String
+finallyRunsNow ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.finallyRunsNow r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
 main : Program
 main = Io.run λ⊤ →
     Node.printLines
@@ -198,4 +209,5 @@ main = Io.run λ⊤ →
         , finallyLaterCounts ⊤
         , eachReads ⊤
         , pureReads ⊤
+        , finallyRunsNow ⊤
         ]

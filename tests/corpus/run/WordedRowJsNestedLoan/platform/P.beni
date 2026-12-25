@@ -265,3 +265,45 @@ aliasHelperLater r ys =
 
 callWith : ((⊤ → ⊤) → ⊤), List Int → ⊤
 callWith k xs = k λ⊤ → note (List.length xs)
+
+
+--| The lambda hands `later` to a local function of the row that calls it.
+pub localRunLater : cellread Ref (List Int), borrowed List Int → Int
+localRunLater r ys =
+    l0 = Ref.get r
+    run k h = k h
+    Js.finally (λ⊤ → run later λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The local function makes the lambda that keeps the list itself.
+pub localMakesLater : cellread Ref (List Int), borrowed List Int → Int
+localMakesLater r ys =
+    l0 = Ref.get r
+    run k = k λ⊤ → note (List.length l0)
+    Js.finally (λ⊤ → run later) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The lambda hands the local function `later` under a name the row gave
+--| it.
+pub localRunAlias : cellread Ref (List Int), borrowed List Int → Int
+localRunAlias r ys =
+    l0 = Ref.get r
+    run kk h = kk h
+    k = later
+    Js.finally (λ⊤ → run k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The same as `localMakesLater`, run by `Js.each`.
+pub eachMakesLater : cellread Ref (List Int), borrowed List Int → Int
+eachMakesLater r ys =
+    l0 = Ref.get r
+    run k = k λ⊤ → note (List.length l0)
+    Js.each (Js.from [ 1 ]) λx → run later
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
