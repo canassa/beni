@@ -102,8 +102,17 @@ place it causes `misplaced_ownership_word`.
 pub foreign impure each : escaped Value, many iterates (Value → ⊤) → ⊤
 ```
 
-The ownership checker checks a declaration that has words and a beni
-body. It compares the words with what it finds in the body. A word that
+The checker trusts the ownership words that a platform package writes,
+as it trusts the words of a `foreign`, whether the body calls JavaScript
+or not. Obey this rule: **the words must be true of the whole body,
+JavaScript included**. They must be true of what the body and the
+JavaScript do with each parameter and with the values in it, of what the
+result holds, and of what the body gives its function parameters and how
+often it calls them. If a word is false, that is a defect of the
+platform, and a program can give a wrong answer.
+
+As an aid, the checker also checks a declaration that has words and a
+beni body. It compares the words with what it finds in the body. A word that
 says less than the body does causes `false_ownership_word` at the
 declaration's name, in a check or a build that enforces ownership.
 For example, `shallow` on a parameter whose values the body reads, `borrowed`
@@ -134,18 +143,11 @@ An `entry` declaration is compared too, apart from its record. A write of
 its other parameters must agree with their words.
 
 The checker does not find every false word, also in a body that calls no
-JavaScript. The words of every declaration must be true.
+JavaScript. Do not use a successful check as proof that the words are
+true.
 
 When the body of a declaration with words calls JavaScript, the checker
-trusts the words, as it trusts the words of a `foreign`. Obey this rule:
-**the words must be true of the whole body, JavaScript included**. They
-must be true of what the body and the JavaScript do with each parameter and
-with the values in it, of what the result holds, and of what the body gives
-its function parameters and how often it calls them. If a word is false,
-that is a defect of the platform, and a program can give a wrong answer.
-
-The checker finds some false words in such a body, but not all of them. Do
-not use a successful check as proof that the words are true. It refuses:
+finds fewer false words. It refuses:
 
 - some words that say less than the body does by itself
   (`false_ownership_word`);

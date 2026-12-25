@@ -1,0 +1,60 @@
+-- `ViewStatementBeforeWrite` with a `case` body, a `_ = Debug.log` statement and `Dict.insert`:
+-- the first statement logs `d`'s keys before the insert writes `d` in place (browser-inline.md
+-- §8.2, amended 2026-12-25; #3170).
+
+import Debug
+import Dict exposing (Dict)
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+keys : Dict Int Int → String
+keys d = String.join (List.map (Dict.keys d) String.fromInt) ","
+
+
+view : Model → Html Msg
+view model =
+    d = Dict.fromList [ ( 1, 1 ) ]
+    _ = Debug.log "before" (keys d)
+    g = Dict.insert d (model.a + 5) 0
+    _ = Debug.log "after" (keys g)
+
+    case model.b of
+        0 →
+            <main>
+                <button id="a" onClick={IncA}>a</button>
+                <button id="b" onClick={IncB}>b</button>
+            </main>
+
+        _ →
+            <main>
+                <button id="a" onClick={IncA}>a</button>
+                <button id="b" onClick={IncB}>b</button>
+                <p id="g">{keys g}</p>
+            </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

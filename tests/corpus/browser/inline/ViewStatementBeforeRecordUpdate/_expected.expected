@@ -1,0 +1,31 @@
+-- load
+console.info: before 1
+console.info: after 10
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+  </main>
+</body>
+-- click #a
+console.info: before 1
+console.info: after 11
+(the DOM did not change)
+-- click #b
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="s">"11"</p>
+  </main>
+</body>
+-- click #a
+console.info: before 1
+console.info: after 12
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="s">"12"</p>
+  </main>
+</body>

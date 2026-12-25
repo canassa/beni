@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 50 },
+    .targets = .{ .major = 1, .minor = 51 },
     // A project under Trusted Types gets its templates built and its
     // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
     .trusted_types = true,
@@ -7274,11 +7274,13 @@ const Page = struct {
         switch (f.kind) {
             .writes => {},
             // The view's statements, evaluated for what they do (§8.2,
-            // amended 2026-11-23).
+            // amended 2026-11-23), each among the `let`s in the order they
+            // are written (amended 2026-12-25): bound first, a `let` that
+            // writes a value in place would run before a statement written
+            // above it that reads that value.
             .statements => {
-                const arms = try pg.enter(blk, 0, null, &.{});
-                _ = try cx.programViewStatements(blk);
-                pg.leave(arms);
+                try cx.programViewStatementsEnter(blk, try pg.modelRef());
+                cx.programViewLeave();
                 return;
             },
             // A memo node: the `let`, the `let`s its value reads first,

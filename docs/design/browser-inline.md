@@ -837,6 +837,18 @@ beni over `Js` in `Inline.beni`:
     that reads nothing (`Log.info "view"`) runs once here, and a `Debug.log` of the model logs only
     when what it reads is written. That is a difference of when, not of what: a statement whose
     outcome can change runs every time it can.
+    *Amended 2026-12-25 (#3170): the entry evaluates the `let`s and the statements in the order
+    they are written* (`programViewStatementsEnter`, interface 1.51). It bound every `let` it needed
+    first, as every entry binds them when it enters the `view`, and then ran the statements. So a
+    statement that read `ys` above `zs = List.push ys x` read it after the push, which the ownership
+    checker had accepted in place because it judges the statement's read at its own line
+    (`ownership-kernel.md` §5.3): the build printed the pushed list where `browser-tea` and the
+    language print the list before it (`browser/inline/ViewStatementBeforeWrite`, its dead twin
+    `ViewStatementBeforeWriteDead`, `ViewStatementBeforeDictInsert`,
+    `ViewStatementBeforeRecordUpdate`, and `ViewStatementBeforeWriteSlot` for a `let` with a slot,
+    which the entry still reads from its slot). Now a statement reads each `let` as of its own line,
+    which is the checker's order and the language's; no program the checker accepts changes what it
+    computes, only when this entry computes it.
   - **Any other `let` of the body** — a pattern (`( a, b ) = …`), or one the tree does not move
     into the root — is evaluated by every binding function that enters the `view`
     (`programViewEnter`), so it is accepted only when its value is pure and total

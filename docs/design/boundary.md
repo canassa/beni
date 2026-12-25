@@ -196,7 +196,8 @@ anything (the thesis's row), whatever its rung. The same words may stand on an o
 signature in a package that may write `foreign` (*amended 2026-12-24, the owner's decision:* where such a
 body reaches JavaScript its words are trusted as a `foreign`'s are, and they must be true of the whole
 body, JavaScript included; [`ownership-kernel.md`](ownership-kernel.md) §6 rule 10, *The words are
-trusted*) — core's functions over `Js`, such as `String.join`, are
+trusted*; *amended 2026-12-25:* a platform's words are trusted also where its body reaches no
+JavaScript, and the check of that body is an aid; core's words are not trusted on that ground) — core's functions over `Js`, such as `String.join`, are
 `foreign` in all but form — and on no declaration of any other package (`misplaced_ownership_word`): the
 owner did not approve them for application code (Change 5(b)), whose ownership the checker reads from the
 body.
@@ -2944,6 +2945,16 @@ keeps*); and `Tree.mayBeProgramView(r)`, false only for a root that is no progra
 argument); and `Tree.valueShape(v)`, whether a value's expression holds an `if` or a `case`, a
 lambda, and, for a hole's call, a callee that is a top-level function of the root's own module. `inline` targets 1.50 and keeps a `let` of a root that may be a program's `view` whose readers are not all values of one plain write: a dynamic attribute, a text hole, an `html` hole whose value holds no branch and no lambda, or a hole's call of another module's function with its callee and arguments, of an element the root's markup reaches through elements and fragments alone (`plainSite`, `Tree.valueShape`), its memo nodes among them (`browser-inline.md` §8.2, amended
 2026-12-12).
+
+**Version 1.51** (*added 2026-12-25*, additive, gated on nothing; #3170):
+`cx.programViewStatementsEnter(block, model)`, `programViewEnter` that also evaluates the `view`'s
+statements, each among the `let`s in the order they are written, so a statement reads every `let` as
+of its own line, where the ownership checker judges its reads. `programViewEnter` followed by
+`programViewStatements` evaluates every `let` before the first statement: a `let` written after a
+statement that writes in place a value the statement reads then runs first, and the statement reads
+the written value. `inline` targets 1.51 and opens its statements' entry with it (`browser-inline.md`
+§8.2, amended 2026-12-25). `programViewStatements` stays, for a lowering that evaluates no statement
+after a `let` that writes.
 
 #### 9.4.7 Diagnostics
 

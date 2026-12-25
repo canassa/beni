@@ -1333,7 +1333,8 @@ did not judge would write in place unchecked. So:
   JavaScript its walk is not compared with them whole (kernel §6 rule 10; *amended 2026-12-24, the
   owner's decision:* its words are trusted, and the author makes them true of the whole body,
   JavaScript included; the refusal here and the comparison of kernel §6 rule 10 are aids that catch
-  false words, not the guarantee). An accepted write in such a body
+  false words, not the guarantee; *amended 2026-12-25:* a platform's words are trusted also over a
+  body that reaches no JavaScript, and core's are not on that ground, kernel §6 rule 10). An accepted write in such a body
   that rests on its callers (a parameter's ground) would never be judged at a call. Such a line is
   refused (kernel §7, amended the same day), and core's and the platforms' bodies are measured for it
   before slice 2. *Built and measured 2026-12-24 (#3134):* no worded body of `core/` or of a shipped
