@@ -4207,6 +4207,7 @@ pub const Mod = struct {
                     return try m.falseText(name, "the body answers parameter {d}{s}, and its words `{s}` say that it does not read it", .{ j + 1, at, words });
             }
         }
+        if (whole) if (try m.falseSwitch(di, name, wc, c, skip0)) |t| return t;
         const res_es = m.loc.layoutEntries(c.layouts[c.arity]);
         const rwords = try m.wordsText(rw, &.{}, none);
         for (res_es, c.res, wc.res, 0..) |re, srcs, wsrcs, ri| {
@@ -4308,6 +4309,100 @@ pub const Mod = struct {
         if (c.hosts and !wc.hosts) return try m.falseText(name, "the body runs a writer of a cell at its points of suspension, and no word says so", .{});
         if (c.hosts_forked and !wc.hosts_forked) return try m.falseText(name, "the body starts a fiber that can still run where it returns, and no word says so", .{});
         return null;
+    }
+
+    /// The first fact of walk contract `c` about the points inside the call
+    /// where code of the caller runs (kernel §13 item 11 (B), item 12) that
+    /// the words `wc` do not state, as the text of a refusal, or null
+    /// (kernel §6 rule 10, *Below*, amended 2026-12-25). A caller of a
+    /// worded row plays the words' moments and the call's own switch point,
+    /// which comes before all that the row does: a fact of the walk that
+    /// asks more is one no call judges. Two kinds:
+    /// - the mark of a cell's handle (`Contract.flag_m`): the body keeps a
+    ///   value of the contents across a point where another fiber can run,
+    ///   which writes it in place there; no word states a mark;
+    /// - a moment that shows a caller's code something the call's switch
+    ///   point does not (`Frame.parkNews`; a park of no handle where it
+    ///   names an answer held across it or comes after a fork, as the
+    ///   play of it reads), unless the words have a moment of the same kind
+    ///   on the same handle that names all of it.
+    /// A park and a mark are of another fiber, which runs inside a call
+    /// only where it can suspend: a body that cannot (its effect, `own`
+    /// `no`) runs no other fiber of its scheduler between its own reads, so
+    /// its parks and marks, which its walk makes at each impure call, are
+    /// not compared; its runs of a function parameter are. `skip0`:
+    /// parameter 0 is an entry row's record, the runtime's protocol.
+    fn falseSwitch(m: *Mod, di: u32, name: []const u8, wc: *const Contract.Contract, c: *const Contract.Contract, skip0: bool) Allocator.Error!?[]const u8 {
+        const parks = if (m.in.dispatch) |dt| dt.effectDecl(di).own != .no else true;
+        if (parks) for (0..c.arity) |j| {
+            if (skip0 and j == 0) continue;
+            for (m.loc.layoutEntries(c.layouts[j]), 0..) |pe, e| {
+                const i = c.off[j] + e;
+                if (c.flags[i] & Contract.flag_m == 0 or wc.flags[i] & Contract.flag_m != 0) continue;
+                return try m.falseText(name, "the body keeps a value taken out of the contents of parameter {d}{s} across a point where another fiber can run, and no word says so: a caller would let that fiber write the value in place there (read the cell again after that point, or remove the words: a caller then reads what the walk finds)", .{ j + 1, try m.atText(pe.loc) });
+            }
+        };
+        for (c.moments) |mo| {
+            if (mo.kind == .park and !parks) continue;
+            if (mo.kind != .fork and !Frame.parkNews(c, mo)) continue;
+            if (mo.h == none) {
+                const forked = for (mo.pre) |x| {
+                    if (x != 0 and x % 2 == 0) break true;
+                } else false;
+                if (mo.after.len == 0 and !forked) continue;
+            }
+            if (skip0 and c.arity != 0 and mo.h != none and mo.h < c.off[1]) continue;
+            if (skip0 and c.arity != 0 and mo.kind != .park and mo.k < c.off[1]) continue;
+            const covered = for (wc.moments) |wm| {
+                if (wm.h != mo.h or wm.kind != mo.kind or wm.k != mo.k) continue;
+                if (heldCovered(mo.held, wm.held) and heldCovered(mo.after, wm.after) and u32Covered(mo.wrote, wm.wrote) and u32Covered(mo.pre, wm.pre)) break true;
+            } else false;
+            if (covered) continue;
+            const point = switch (mo.kind) {
+                .park => "parks its fiber",
+                .run => "runs a function parameter",
+                .fork => "starts a function parameter in a fiber of its own",
+            };
+            const text = if (mo.h == none)
+                try std.fmt.allocPrint(m.arena, "the body {s} after it {s}, and no word says so", .{ point, if (mo.after.len != 0) "ran a function parameter whose answer it reads after that point" else "started a function parameter in a fiber of its own" })
+            else if (paramOfLoc(c, mo.h)) |j|
+                try std.fmt.allocPrint(m.arena, "the body {s} {s} the cell of parameter {d}{s}, and no word says so", .{ point, momentWhy(mo), j + 1, try m.atText(m.loc.layoutEntries(c.layouts[j])[mo.h - c.off[j]].loc) })
+            else
+                try std.fmt.allocPrint(m.arena, "the body {s} {s} a cell it was handed, and no word says so", .{ point, momentWhy(mo) });
+            return try m.falseText(name, "{s}: a caller of the words judges the call as one switch point before all that the row does (remove the words: a caller then reads what the walk finds)", .{text});
+        }
+        return null;
+    }
+
+    /// What walk moment `mo` shows that the call's own switch point does
+    /// not (`Frame.parkNews`), as the words of a refusal.
+    fn momentWhy(mo: Contract.Moment) []const u8 {
+        if (mo.kind == .park) for (mo.pre) |x| if (x != 0 and x % 2 == 0) return "after it started a fiber that can reach";
+        for (mo.held) |x| if (x.stale) return "after it wrote in place a value held in";
+        if (mo.wrote.len != 0) return "after it wrote in place a value it can have read from";
+        if (mo.after.len != 0) return "before it writes in place a value held in";
+        return "while it has put a value of its own into";
+    }
+
+    /// The parameter of `c` whose locations hold location `i` of its `flags`.
+    fn paramOfLoc(c: *const Contract.Contract, i: u32) ?usize {
+        for (0..c.arity) |j| if (c.off[j] <= i and i < c.off[j + 1]) return j;
+        return null;
+    }
+
+    /// Whether each of `xs` is in `ys`, as a moment of the words names it.
+    fn heldCovered(xs: []const Contract.Held, ys: []const Contract.Held) bool {
+        for (xs) |x| {
+            for (ys) |y| {
+                if (x.loc == y.loc and x.src.eql(y.src) and (y.stale or !x.stale) and (!y.renamed or x.renamed)) break;
+            } else return false;
+        }
+        return true;
+    }
+
+    fn u32Covered(xs: []const u32, ys: []const u32) bool {
+        for (xs) |x| if (std.mem.indexOfScalar(u32, ys, x) == null) return false;
+        return true;
     }
 
     /// Whether source `s` of walk contract `c` names parameter 0's cells: its
