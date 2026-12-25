@@ -128,12 +128,15 @@ async function judge(prog) {
     .sort((a, b) => a.name.localeCompare(b.name))
     .flatMap((e) => e.isDirectory() ? beniFiles(path.join(rel, e.name)) : e.name.endsWith('.beni') ? [path.join(rel, e.name)] : []);
   const files = beniFiles('');
+  // A module below the directory is named from it: the directory is the source root, as the corpus
+  // builds such a project (`corpus_test.zig`'s `buildPaths`).
+  const rooted = files.some((f) => f.includes(path.sep)) ? ['--root=.', ...files] : files;
   const pf = path.join(prog, 'PLATFORM');
   const platform = fs.existsSync(pf) ? path.join(root, fs.readFileSync(pf, 'utf8').trim()) : 'node';
   const page = fs.existsSync(path.join(prog, 'steps'));
   if (page && !ref) return `${name} NOORACLE`;
   const [oracle, oracleBeni] = page ? [path.join(root, 'tests/platforms/reference'), ref] : [copynode, beni];
-  const build = (b, on, out) => run(b, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, `--out=${path.join(tmp, out)}`, ...files], prog, 120_000);
+  const build = (b, on, out) => run(b, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, `--out=${path.join(tmp, out)}`, ...rooted], prog, 120_000);
   const exec = (out) => page
     ? run('node', [path.join(root, 'tests/browser/driver.mjs'), `--dom=${path.join(root, 'tests/browser/happy-dom.mjs')}`, `--parser=${path.join(root, 'tests/browser/parse5.mjs')}`, path.join(tmp, out, '_main.mjs'), path.join(prog, 'steps')], prog, 20_000)
     : run('node', [path.join(tmp, out, '_main.mjs')], prog, 20_000);
