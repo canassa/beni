@@ -19274,7 +19274,15 @@ pub const Lowerer = struct {
         while (stack.pop()) |at| {
             switch (l.bir.instTag(at)) {
                 .local => if (l.bir.instData(at).lhs == local) return true,
-                .markup => l.bir.markupValues(l.scratch, @fromBackingInt(@intCast(l.bir.instData(at).lhs)), &stack) catch return true,
+                .markup => {
+                    l.bir.markupValues(l.scratch, @fromBackingInt(@intCast(l.bir.instData(at).lhs)), &stack) catch return true;
+                    // A root evaluates the `let`s it took with its values:
+                    // what they read, the markup reads.
+                    if (l.mk) |st| if (st.built.rootAt(at.int())) |r| {
+                        const root = st.built.tree.root(r);
+                        for (0..root.lets.len) |k| stack.append(l.scratch, st.built.values[root.lets.start + k].let_value.inst) catch return true;
+                    };
+                },
                 else => l.instChildren(at, &stack) catch return true,
             }
         }
