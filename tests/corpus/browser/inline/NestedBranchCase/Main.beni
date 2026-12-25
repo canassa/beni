@@ -32,6 +32,8 @@ update msg model =
 
         IncB →
             { model | b = model.b + 1 }
+
+
 view : Model → Html Msg
 view model =
     ys = [ 1, 2 ]

@@ -54,8 +54,7 @@ panel model =
 
 
 view : Model → Html Msg
-view model =
-    <div>{panel model}</div>
+view model = <div>{panel model}</div>
 
 
 main : Tea.Program
