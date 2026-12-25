@@ -3,9 +3,9 @@
 -- written, so the first statement prints `ys` before the push (browser-inline.md §8.2, amended
 -- 2026-12-25; #3170). Its dead twin is `ViewStatementBeforeWriteDead`.
 
-import Log
 import Html exposing (Html)
 import List
+import Log
 import String
 import Tea
 

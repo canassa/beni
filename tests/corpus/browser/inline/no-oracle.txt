@@ -152,6 +152,17 @@ ViewLetSlotListLive (log ^console\.log: ys: ): §7.4: its `view` writes these li
 ViewLetSlotListLive (log ^console\.log: zs: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ViewLetSlotStatementLive (log ^console\.log: ys: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ViewLetSlotStatementLive (log ^console\.log: zs: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWrite (log ^console\.info: before): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWrite (log ^console\.info: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteDead (log ^console\.info: before): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteDead (log ^console\.info: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeDictInsert (log ^console\.log: before:): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeDictInsert (log ^console\.log: after:): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeRecordUpdate (log ^console\.info: before): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeRecordUpdate (log ^console\.info: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteSlot (log ^console\.warn: before): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteSlot (log ^console\.warn: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteSlot (log ^console\.log: w: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 DisabledGuarded: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
 DisabledHandlers: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
 PointerButtonsDom: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
