@@ -20,7 +20,9 @@ JavaScript (`λf → later f`, `later _`) counts as such a keeper, and where a b
 what it hands that parameter is kept (`readOwnParams`). Fixtures `run/WordedRowJsNestedLoan` (34 rows), `build/bad/WordedRowJsNestedLoan`,
 seven safe twins in `run/WordedRowJsParksTrue`; kernel §6 rule 10 amended. Issues #3180 (a held
 function is kept whole: precision) and #3181 (`Js.method`'s word, the owner's call) #3182 (a function the walk cannot name is read as
-JavaScript's: precision) and #3183 (the top-level rule misses a loan kept with no park after it).
+JavaScript's: precision) #3183 (the top-level rule misses a loan kept with no park after it) and #3184 (the wall below).
+After the sixth review round I stopped patching routes and reported the wall; the PR is part of
+#3178, not its close.
 
 **What I learned.**
 - The issue's rule, "keep as its own the captures of a closure it hands such a callee", is the whole
@@ -42,7 +44,9 @@ JavaScript's: precision) and #3183 (the top-level rule misses a loan kept with n
   contract, so each closure argument's own part has to be read against what the callee supplies.
 - Five review rounds each found a new route for the same fact: which function value is a keeper.
   The walk does not carry that fact through values and contracts, so each route is a reading of its
-  own, pessimistic where the frame cannot see. Carrying it would be one rule instead of six.
+  own, pessimistic where the frame cannot see. Carrying it would be one rule instead of six. The
+  sixth round found three more routes (a keeper through a parameter's answer, a partial of a local
+  keeper, an eta lambda over one): the route-by-route design does not converge (#3184).
 - Reading such an escape as an escape of the contents (`false-word: lets parameter 1 at ◆ escape`)
   is more than a mark at a park: it refuses the row with no park too, which is right, because the
   caller can write the cell's list in place after the row returns and before the timer runs.
