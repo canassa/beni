@@ -2456,7 +2456,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     JavaScript (`Check.reachesJs`, below) is refused, `worded_body_calls_javascript` at its name, in
     the build of every program that loads its package, wherever its lines are enforced. The message
     names the callee through which the body reaches JavaScript (`Mod.js_via`: the first edge that
-    counts, or the wordless declaration of the module through which it reaches it) and says to write
+    counts, or the wordless declaration of the module through which it reaches it), or says that the
+    edge is code the checker cannot see, which `reachesJs` reads as JavaScript (`Mod.js_unseen`: a row
+    with no contract, one that casts or hands a parameter to such code, a codec), and says to write
     the declaration as a `foreign` with a sibling function, whose words are trusted (*The words are
     trusted*), or to drop its words. A refused body is not compared with its words (`Check.ownWord`
     does not run on it). So a platform's worded declaration is a `foreign`, whose words describe
@@ -2472,12 +2474,15 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     judged at the program's entry, by the protocol, whatever code reaches the runtime, a sibling or a
     beni body over `Js` alike (`Check.entryOnly`). Writing such a row as a `foreign` would trust the
     same protocol and check nothing more. A row with `entry` and any other word, on another
-    parameter or on its result, is refused as any. The shipped entry rows whose bodies reach
+    parameter or on its result, is refused as any, and so is a row of more than one parameter: only a
+    row of one is called through the protocol (`Frame.entryCall`), and at a row of more the record is
+    a parameter its words describe, which no walk would check (`build/bad/WordedEntryRowJs`, which
+    printed a wrong answer before). The shipped entry rows whose bodies reach
     JavaScript are `browser`'s `Browser.program` and `Browser.hosted`, `browser-tea`'s
     `Tea.element` and `Tea.application`, and `browser-inline`'s `Tea.sandbox`, `element`, `document`
     and `application`, whose bodies the `inline` lowering never reaches (*Amended 2026-12-25*: this
-    reading is the lane's, recorded for the owner, #3184; the alternative is a sibling for each
-    of the nine, which `browser-inline.md` §10.5 retired on 2026-10-29 for its development bytes,
+    reading is the lane's, recorded for the owner, #3186; the alternative is a sibling for each
+    of the eight, which `browser-inline.md` §10.5 retired on 2026-10-29 for its development bytes,
     and for `browser-tea`'s two a rewrite of its runtime in JavaScript).
 
     **The shipped rows of that shape** (2026-12-25): `browser-base`'s `Hosted.compare` is a
