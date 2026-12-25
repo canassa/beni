@@ -2669,9 +2669,13 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     in its function, which is JavaScript's, and marks nothing), where, at a call of such a callee, a function
     of the body's own that the call is handed keeps a value of the body's own that reaches the
     contents (what it captured, or what it answers of a handle it captured; its own sources meet
-    those of the contents): the callee runs it, and what it keeps is the body's loan
+    those of the contents) and the call may suspend: the callee runs it, and what it keeps is the
+    body's loan (a call that cannot suspend runs no other fiber while it runs the function, as
+    *Below* reads a body that cannot; #3175)
     (`Frame.opReachesOwn`; `l0 = Ref.get r; Task.scope λs → (Io.sleep 20; List.length l0)` and
-    `l0 = Js.finally (λ⊤ → Ref.get r) …` kept across a sleep are refused), where an escape the body
+    `l0 = Js.finally (λ⊤ → Ref.get r) …` kept across a sleep are refused; a version a probe makes of
+    a root of the body inside such a call, `renameContents`, is that root under a new name and the
+    body's, not a root the call made), where an escape the body
     made itself does, where the body stored a value in the cell (unless the switch point is such
     a call and what it stored came through one), and where a read after the switch point reads a
     value of the body's own that reaches the contents (its own sources, `ownValKeys`, meet those

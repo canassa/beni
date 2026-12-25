@@ -37,6 +37,10 @@ and `run/WordedRowFromHostNoDrain`; kernel §6 rule 10 and §13 item 11 amended.
 - At a call of JavaScript, what the call is handed is the callee's, but a lambda of the body that it
   runs is not: what the lambda captured of the body's own values is the body's loan (`Task.scope`,
   `Js.finally`).
+- Every impure call is a switch point, so a probe ran inside each call of `Js.finally`, and the version
+  it made of the cell's handle was a root "the call made": JavaScript's. Every read of the cell after
+  such a call then came through JavaScript, and a later loan of it went unseen. A probe's rename is
+  the body's root under a new name.
 - A loan routed through a JavaScript answer (`ident l0`, `Js.read (Js.ref l0)`) is not seen: the own
   part reads such an answer as a new value of no cell (#3149). The words of such a body are trusted
   for what its JavaScript does; the sanitised build traps on it.
