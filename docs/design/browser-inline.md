@@ -854,7 +854,7 @@ beni over `Js` in `Inline.beni`:
     second half. **A binding is evaluated exactly once per run of its scope, and only where
     everything it reads is bound.** A lowering may move a binding (into a root, into a hole's
     binding function, into a slot or a memo node's entry), but it never evaluates one binding in
-    two places of one run, and it never evaluates one where a name it reads is not declared. Three
+    two places of one run, and it never evaluates one where a name it reads is not declared. Four
     lowerings broke it, in user code with no word and no flag:
     - **An arm's `let` twice.** `z0 = List.push ys 9`, then `z1 = List.push z0 4`, which only the
       arm's markup reads: the root takes both. The branch's choice ran `z0` again as a statement
@@ -866,11 +866,18 @@ beni over `Js` in `Inline.beni`:
       (#3200). A `let`'s item is now asked of its expression (`Lower.itemReadsLocal`). A
       statement still makes each `let` it reads a statement, bound in the choice for it, but for
       one the root of markup it holds took (`m = [ <p>{ints z0}</p> ]`): the statement evaluates
-      that root, and the root evaluates the `let`. And a root in the expression of a `let` no code
-      reads takes no `let` (`movedLets`): that `let` runs as a statement, each `let` it reads
-      bound for it, so a `let` its root took would run a second time; or, a name for a markup
-      root, it is evaluated nowhere, and a `let` its root took that a statement reads would be
-      bound nowhere. Nor does a root take the `let` whose expression holds it.
+      that root, and the root evaluates the `let`.
+    - **A root in a `let`'s expression.** Markup a `let` holds as a value (`[ <p>{h}</p> ]`) is
+      evaluated where that `let` is, and its root took the `let`s only its values read. When it
+      took `h = String.fromInt k` and another root took `k`, which a hole outside reads too, the
+      binding function that evaluates the list did not bind `k` (`MarkupValueLetReadsRootLet`,
+      red on the base), and when the `let` runs as a statement in a branch's choice, the choice
+      ran `h` too. Such a root now takes no `let` (`movedLets`): each `let` it reads stays
+      where it is written or goes with the enclosing `let` to the root that takes it. A name for
+      a markup root, entered where a hole reads it, keeps its `let`s, but for one no code reads,
+      which is evaluated nowhere. Nor does a root take the `let` whose expression holds it, which
+      recursed without end on the base. A root's value also reads what the `let`s of markup it
+      holds read (`Lower.markupReadsLocal`).
     - **A `let` only nested markup reads.** `n`, read only by a branch in one of the arm's holes:
       the arm's root took it, but asked which `let`s its values read without looking inside the
       markup a value holds (`valueReadsLet`, `rootLetReaders`), so it bound `n` for none, and the
@@ -891,8 +898,9 @@ beni over `Js` in `Inline.beni`:
     names a local some enclosing scope declares (`Emit.developmentUnbound`, `Rename`'s
     `verifyBound`): an internal error, not a `ReferenceError` when the code runs. Nothing is copied,
     and no verdict changes. `browser/inline/ArmLetReadByLaterLet` (with its `…Dead` twin), `…Record`,
-    `…Dict`, `…Case`, `…Helper` and `ArmLetReadByMarkupStatement`, each with a sanitised build
-    that must match; `ArmLetReadByUnreadMarkupName`;
+    `…Dict`, `…Case`, `…Helper`, `ArmLetReadByMarkupStatement` and `…Logged`, each with a sanitised
+    build that must match; `ArmLetReadByUnreadMarkupName`; `MarkupValueLetReadsRootLet`,
+    `ArmMarkupValueLetReadsRootLet` and `NestedBranchMarkupValueLet`;
     `ArmLetOperandUnbound` and `…Statement`; `NestedBranchLet`, `…ArmLet`, `…Depth`, `…Case`,
     `…HelperOperand` and `…ReleaseOnly`: each red before the change, in development or
     `--release`.
