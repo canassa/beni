@@ -824,8 +824,14 @@ beni over `Js` in `Inline.beni`:
     function). It was #3170's mismatch of order without a statement.
     **The invariant, for every placement of a value away from where it is written:** the emitted
     code evaluates it where the checker's clock reads it, or no code that may write in place runs
-    between the two places. Here the second. A root evaluates the `let`s it takes in source order,
-    before its values, so those two kinds of code run after the `let` in either order; any other
+    between the two places. Here the second. Two kinds of code do not count. The later `let`s the
+    root takes: every function that evaluates the `let` evaluates them after it, in source order.
+    And the root's own values: a value may run before the `let` (a program `view`'s root binds in
+    each hole's function only the `let`s that hole needs, and another hole may run first), but a
+    hole that writes in place what a `let` holds is refused already (`escaped`, `later-use`), a
+    `let` two functions read is a memo node the checker reads as kept, and each function evaluates
+    the `view`'s other `let`s afresh. If either of those refusals is ever relaxed, the root's values
+    must count too. Any other
     demand the checker accepted in the declaration (`Hoists.Table.demands`, of every kind: a
     writer, a spread, a `++`, a record update, a call whose callee writes what it is handed) that
     comes after the `let`'s expression, or lies inside a lambda or a local function, which a call
@@ -836,10 +842,12 @@ beni over `Js` in `Inline.beni`:
     and the checker's verdicts do not change: its own tree, read before its walk
     (`Enforce.keptByLowering`), moves without the demands, so what it takes as kept is a superset
     of what the lowering keeps. A markup function with no write in place moves what it moved, and
-    no `emit/` golden changed. A safe build checks the final moves of every root against the
-    demands (`MarkupTree.checkMoved`). `browser/inline/ViewLetBeforeWriteArm`, `…Stmt`, `…Chain`,
-    `…HelperRow` (OC's four pairs, each with its `…Dead` twin), `…Cond`, `…Callsite` and
-    `…RecordUpdate`, each red before the change and with a sanitised build that must match.
+    no `emit/` golden changed. A safe build checks each root's moves, as the pass decides them and
+    before a `let` goes to an inner root, against the demands after each moved `let`
+    (`MarkupTree.checkMoved`; a demand inside a function above the `let` is not checked again).
+    `browser/inline/ViewLetBeforeWriteArm`, `…Stmt`, `…Chain`,
+    `…HelperRow` (OC's four pairs, each with its `…Dead` twin), `…Cond`, `…Callsite`,
+    `…RecordUpdate` and `…NamedWriter` (`w = List.push`, then `w ys 9`), each red before the change and with a sanitised build that must match.
   - **A `let` several binding functions read**, directly or through another `let`, is a **memo
     node**: one binding entry of its own, in the `let`'s read set (`programLet`), which evaluates
     the `let` into a slot of the mount, and the functions that read it read the slot. A `let` binds

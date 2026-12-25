@@ -1371,8 +1371,9 @@ whose callee writes what it is handed) can run between the two places. The place
 each keeps it:
 - **A `let` a markup root takes** (`Root.lets`, `boundary.md` §9.4.6, *Version 1.5*): it is evaluated where the
   root is, in an arm, a helper's or a row function's root, or a hole's binding function. The tree
-  moves none past a demand of its declaration other than in the root's own values and later
-  `let`s, which run after it in either order (`MarkupTree.writtenAfter`, checked again in safe
+  moves none past a demand of its declaration other than in the later `let`s it takes, which run
+  after it, and in the root's own values, whose writes of what a `let` holds are refused already
+  (`MarkupTree.writtenAfter`, checked again in safe
   builds by `MarkupTree.checkMoved`; `browser-inline.md` §8.2, amended 2026-12-25, *A `let` moved
   into a root*). Nothing is copied, and no verdict changes.
 - **A `view`'s statements** (`browser-inline.md` §8.2, *The statements*, amended the same day):

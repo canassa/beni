@@ -1872,11 +1872,12 @@ const Builder = struct {
                     break;
                 }
             }
-            // The root evaluates its `let`s where it is, in source order,
-            // before its values: after every instruction written below the
-            // `let` but those. None is moved past code that may write in
-            // place what it reads (`writtenAfter`); one kept where it is
-            // written keeps there, in turn, each earlier `let` it reads.
+            // The root evaluates its `let`s where it is: after every
+            // instruction written below the `let`, but its later `let`s
+            // and its values (`Evaluated`). None is moved past code that
+            // may write in place what it reads (`writtenAfter`); one kept
+            // where it is written keeps there, in turn, each earlier `let`
+            // it reads.
             if (kept[k] and try b.writtenAfter(decl, runs.items[k], found.items[k].inst.int(), .{
                 .mine = &mine,
                 .holder = holder,
@@ -1899,9 +1900,11 @@ const Builder = struct {
 
     /// The invariant of every `let` moved away from where it is written
     /// (`browser-inline.md` §8.2 and `backend.md` §4, amended 2026-12-25),
-    /// checked of a root's final `let`s by its own reading: no demand of
-    /// the declaration comes after a moved `let`'s expression but in the
-    /// root's values or in a later `let` of the root's. A rule that moves a
+    /// checked of each root's moves as this pass decides them, before a
+    /// `let` goes to an inner root: no demand of the declaration comes
+    /// after a moved `let`'s expression but in the root's values or in a
+    /// later `let` of the root's. (A demand inside a function above the
+    /// `let` is not checked again.) A rule that moves a
     /// `let` past code that may write in place stops a safe build here.
     fn checkMoved(b: *Builder, decl: u32, mine: *const std.DynamicBitSetUnmanaged, moved: []const Moved) Allocator.Error!void {
         const demands = b.in.demands orelse return;
@@ -1918,11 +1921,17 @@ const Builder = struct {
         }
     }
 
-    /// What `writtenAfter` leaves out: code a root evaluates after its
-    /// `let`s in every order — its own values (`mine`, offsets from the
-    /// declaration's first instruction) and the expressions of the later
-    /// `let`s it takes (`holder`, `kept`), which it evaluates after this one
-    /// (`def`), in source order.
+    /// What `writtenAfter` leaves out. The expressions of the later `let`s
+    /// the root takes (`holder`, `kept`, `def`): every function that
+    /// evaluates this `let` evaluates them after it, in source order. And
+    /// the root's own values (`mine`, offsets from the declaration's first
+    /// instruction): one may run before the `let` (a program view binds
+    /// in each hole's function only the `let`s it needs), but a hole that
+    /// writes in place what a `let` holds is refused (`escaped`,
+    /// `later-use`), a `let` two functions read is a memo node, kept, and
+    /// each function evaluates the view's other `let`s afresh. If those
+    /// refusals are relaxed, `mine` must count (`browser-inline.md` §8.2,
+    /// amended 2026-12-25).
     const Evaluated = struct {
         mine: *const std.DynamicBitSetUnmanaged,
         holder: []const u32,
