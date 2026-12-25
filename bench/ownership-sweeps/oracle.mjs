@@ -1,6 +1,6 @@
 // oracle.mjs: the copying oracle, an independent judge of the programs `run.mjs` judged SAME.
 //
-//   node bench/ownership-sweeps/oracle.mjs --beni=<beni> [--ref=<beni with browser-reference>] [--jobs=N] [--tmp=<dir>] <outdir> <verdicts.txt>
+//   node bench/ownership-sweeps/oracle.mjs --beni=<beni> [--ref=<beni with browser-reference>] [--jobs=N] [--tmp=<dir>] [--clean] <outdir> <verdicts.txt>
 //
 // `run.mjs` compares builds of one compiler with each other; this compares the plain build, which writes in
 // place where the checker accepted, with a build that copies every value it writes: a node program on
@@ -10,7 +10,8 @@
 // §7.3, how a lowering writes a page set aside. Both outputs are compared with the clock's fields set aside
 // (`clock.mjs`): a `logfmt` line's `timestamp=` and spans differ between any two runs. One line per program:
 // SAME, DIFF (the two outputs, in <tmp>/<name>.diff), PLAINFAIL, ORACLEFAIL or NOORACLE. The builds stay under
-// --tmp, which the caller removes.
+// --tmp, which the caller removes; with --clean (a runner's disk, `.github/workflows/sweep.yml`) each program's
+// builds are removed once it is judged.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,8 +33,9 @@ const ref = opt.ref ? path.resolve(opt.ref) : null;
 const jobs = Number(opt.jobs ?? Math.max(1, os.cpus().length >> 1));
 const tmpRoot = path.resolve(opt.tmp ?? os.tmpdir());
 fs.mkdirSync(tmpRoot, { recursive: true });
-const copynode = path.join(fs.mkdtempSync(path.join(tmpRoot, 'copynode-')), 'copynode');
-fs.mkdirSync(copynode);
+// Only a test platform may say `copyingOracle`: one under a `tests/platforms/` directory.
+const copynode = path.join(fs.mkdtempSync(path.join(tmpRoot, 'copynode-')), 'tests/platforms/copynode');
+fs.mkdirSync(copynode, { recursive: true });
 fs.writeFileSync(path.join(copynode, 'beni.json'), `${JSON.stringify({
   platform: true,
   name: 'copynode',
@@ -121,9 +123,8 @@ function normalize(text) {
   return out.join('\n');
 }
 
-async function judge(prog) {
+async function judge(prog, tmp) {
   const name = path.relative(path.resolve(progdir), prog);
-  const tmp = fs.mkdtempSync(path.join(tmpRoot, 'oracle-'));
   const beniFiles = (rel) => fs.readdirSync(path.join(prog, rel), { withFileTypes: true })
     .sort((a, b) => a.name.localeCompare(b.name))
     .flatMap((e) => e.isDirectory() ? beniFiles(path.join(rel, e.name)) : e.name.endsWith('.beni') ? [path.join(rel, e.name)] : []);
@@ -154,8 +155,15 @@ async function judge(prog) {
   return `${name} DIFF`;
 }
 
+const clean = opt.clean === 'true';
+const judged = async (prog) => {
+  const tmp = fs.mkdtempSync(path.join(tmpRoot, 'oracle-'));
+  const line = await judge(prog, tmp);
+  if (clean) fs.rmSync(tmp, { recursive: true, force: true });
+  return line;
+};
 const same = fs.readFileSync(verdicts, 'utf8').split('\n').filter((l) => / SAME$/.test(l)).map((l) => path.resolve(l.split(' ')[0]));
 let next = 0;
 await Promise.all(Array.from({ length: jobs }, async () => {
-  while (next < same.length) console.log(await judge(same[next++]));
+  while (next < same.length) console.log(await judged(same[next++]));
 }));
