@@ -1493,7 +1493,8 @@ const Builder = struct {
                 owned.set(mv.def);
                 try mine.append(b.arena, mv);
             }
-            moved[ri] = try b.ownMoves(&summaries, root_decls[ri], root, mine.items);
+            if (std.debug.runtime_safety) try b.checkOwned(root_decls[ri], root, mine.items);
+            moved[ri] = mine.items;
         }
 
         // What each value reads, through the `let`s its own root took.
@@ -1788,6 +1789,29 @@ const Builder = struct {
         };
         if (!any) return &.{};
         const parents = try b.parentsOf(decl);
+        // A root in the expression of a `let` no code reads takes none. That
+        // `let` runs as a statement, where each `let` it reads is bound for
+        // it, and the root with it: a `let` the root took would run there a
+        // second time. Or, a name for a markup root, it is evaluated nowhere,
+        // and a `let` the root took that a statement reads would be bound
+        // nowhere (`browser-inline.md` §8.2, amended 2026-12-25, *Every
+        // binding evaluated once, its reads bound*).
+        {
+            var cur = root_inst;
+            while (true) {
+                const p = parents[cur - start];
+                if (p.inst == none) break;
+                if (tags[p.inst] == .lambda) break;
+                if (tags[p.inst] == .let_def) {
+                    const local = bir_.extraData(@fromBackingInt(@intCast(datas[p.inst].lhs)), Bir.LetDef).local;
+                    const read = for (start..d.inst_end.int()) |i| {
+                        if (tags[i] == .local and datas[i].lhs == local) break true;
+                    } else false;
+                    if (!read) return &.{};
+                }
+                cur = p.inst;
+            }
+        }
         var found: std.ArrayList(Moved) = .empty;
         var runs: std.ArrayList(u32) = .empty;
         const locals = bir_.locals[d.locals_start..d.locals_end];
@@ -1812,6 +1836,9 @@ const Builder = struct {
                 const p = parents[cur - start];
                 if (p.inst == none) break false;
                 if (p.inst == let_inst) break true;
+                // A root in the `let`'s own expression evaluates when the
+                // `let` does: it cannot evaluate the `let` too.
+                if (p.inst == def) break false;
                 if (tags[p.inst] == .lambda) break false;
                 if (tags[p.inst] == .let_def) {
                     const pd = bir_.extraData(@fromBackingInt(@intCast(datas[p.inst].lhs)), Bir.LetDef);
@@ -1867,7 +1894,14 @@ const Builder = struct {
             for (uses.items[k].items) |u| {
                 if (mine.isSet(u - start)) continue;
                 const h = holder[u - start];
-                if (h == none or h == k or !kept[h]) {
+                // A `let` no code reads is kept without a reader, so every
+                // root may take it, and the root that does evaluates it
+                // nowhere: it holds nothing it reads. A `let` it reads taken
+                // into this root would be bound only here, and read unbound
+                // where the other is evaluated (`browser-inline.md` §8.2,
+                // amended 2026-12-25, *Every binding evaluated once, its
+                // reads bound*).
+                if (h == none or h == k or !kept[h] or uses.items[h].items.len == 0) {
                     kept[k] = false;
                     break;
                 }
@@ -1898,77 +1932,41 @@ const Builder = struct {
         return out.items;
     }
 
-    /// Of the `let`s `movedLets` let root `root` take, those it keeps once
-    /// each `let` another root took first is that root's: a `let` stays the
-    /// root's only while every read of it is evaluated with the root — in
-    /// the root's values, or in a `let` the root itself keeps. `movedLets`
-    /// asks it of every `let` the root could take, and a `let` that no code
-    /// reads it can always take; when an earlier root took that one (a
-    /// sibling arm's root), a `let` it reads moved into this root would be
-    /// bound only here, and the other root would read it unbound. Such a
-    /// `let` stays where it is written, and so, in turn, does each `let` it
-    /// alone kept here (`browser-inline.md` §8.2, amended 2026-12-25,
-    /// *Every binding evaluated once, its reads bound*).
-    fn ownMoves(b: *Builder, summaries: *Summaries, decl: u32, root: m.Root, moved: []Moved) Allocator.Error![]Moved {
-        if (moved.len == 0) return moved;
+    /// The other half of the invariant `checkMoved` checks, asked once each
+    /// `let` two roots could take is the first one's (`rootReads`): every
+    /// read of a `let` root `root` took is evaluated with the root — in its
+    /// values, or in a `let` it took too. A `let` read elsewhere would be
+    /// bound only in this root and read unbound there; `movedLets` keeps
+    /// none, since a `let` that two sibling roots may both take is one no
+    /// code reads, and that one holds nothing (`browser-inline.md` §8.2 and
+    /// `backend.md` §4, amended 2026-12-25, *Every binding evaluated once,
+    /// its reads bound*). A rule that breaks it stops a safe build here.
+    fn checkOwned(b: *Builder, decl: u32, root: m.Root, moved: []const Moved) Allocator.Error!void {
+        if (moved.len == 0) return;
         const bir_ = b.bir();
         const tags = bir_.insts.items(.tag);
         const datas = bir_.insts.items(.data);
         const d = bir_.decls[decl];
         const start = d.inst_start.int();
         const len = d.inst_end.int() - start;
-        var values = try std.DynamicBitSetUnmanaged.initEmpty(b.arena, len);
+        var scope = try std.DynamicBitSetUnmanaged.initEmpty(b.arena, len);
         for (0..root.values.len) |k| switch (b.values.items[root.values.start + k]) {
-            .inst => |vi| values.setRangeValue(.{ .start = (try b.runStart(vi)) - start, .end = vi.int() + 1 - start }, true),
+            .inst => |vi| scope.setRangeValue(.{ .start = (try b.runStart(vi)) - start, .end = vi.int() + 1 - start }, true),
             else => {},
         };
-        const runs = try b.arena.alloc(u32, moved.len);
-        for (moved, runs) |mv, *r| r.* = try b.runStart(mv.inst);
-        // Per local of the declaration, the moved `let` it is, plus one.
+        for (moved) |mv| scope.setRangeValue(.{ .start = (try b.runStart(mv.inst)) - start, .end = mv.inst.int() + 1 - start }, true);
         const locals = d.locals_end - d.locals_start;
-        const of_local = try b.arena.alloc(u32, locals);
-        @memset(of_local, 0);
-        for (moved, 0..) |mv, k| if (mv.local < locals) {
-            of_local[mv.local] = @intCast(k + 1);
+        const is_moved = try b.arena.alloc(bool, locals);
+        @memset(is_moved, false);
+        for (moved) |mv| if (mv.local < locals) {
+            is_moved[mv.local] = true;
         };
-        var uses: std.ArrayList(std.ArrayList(u32)) = .empty;
-        try uses.resize(b.arena, moved.len);
-        for (uses.items) |*u| u.* = .empty;
         for (start..d.inst_end.int()) |i| {
             if (tags[i] != .local) continue;
             const local = datas[i].lhs;
-            if (local >= locals or of_local[local] == 0) continue;
-            try uses.items[of_local[local] - 1].append(b.arena, @intCast(i));
+            if (local >= locals or !is_moved[local]) continue;
+            if (!scope.isSet(i - start)) std.debug.panic("markup: a root took the `let` of local {d}, read at instruction {d} where the root does not evaluate it (browser-inline.md §8.2, amended 2026-12-25)", .{ local, i });
         }
-        const live = try b.arena.alloc(bool, moved.len);
-        @memset(live, true);
-        var dropped = false;
-        while (true) {
-            var scope = try values.clone(b.arena);
-            for (moved, runs, live) |mv, r, l| if (l) scope.setRangeValue(.{ .start = r - start, .end = mv.inst.int() + 1 - start }, true);
-            var changed = false;
-            for (uses.items, live) |u, *l| {
-                if (!l.*) continue;
-                for (u.items) |i| if (!scope.isSet(i - start)) {
-                    l.* = false;
-                    changed = true;
-                    break;
-                };
-            }
-            if (!changed) break;
-            dropped = true;
-        }
-        if (!dropped) return moved;
-        var out: std.ArrayList(Moved) = .empty;
-        for (moved, live) |mv, l| if (l) try out.append(b.arena, mv);
-        // What each reads again: through the `let`s it keeps, not those it
-        // dropped, which it reads as inputs.
-        for (out.items, 0..) |*mv, k| {
-            mv.reads = .empty;
-            try b.instReads(summaries, decl, mv.inst, try b.runStart(mv.inst), &mv.reads);
-            try substitute(b.arena, out.items[0..k], &mv.reads);
-        }
-        return out.items;
     }
 
     /// The invariant of every `let` moved away from where it is written

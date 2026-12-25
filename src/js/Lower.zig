@@ -19837,7 +19837,17 @@ pub const Lowerer = struct {
                     };
                     if (l.markupReadsLocal(result, local)) break :blk true;
                     for (defs.items[i + 1 ..]) |later| {
-                        if (std.mem.indexOfScalar(Inst.Index, skip.items, later) != null) continue;
+                        if (std.mem.indexOfScalar(Inst.Index, skip.items, later) != null) {
+                            // A statement runs in the choice, and a `let`
+                            // it reads runs there too, bound for it — but for
+                            // one the root of markup the statement holds took:
+                            // the statement evaluates that root, which
+                            // evaluates the `let` (`browser-inline.md` §8.2,
+                            // amended 2026-12-25). A name for a markup root
+                            // nothing reads is evaluated nowhere.
+                            if (l.markupMovedLet(def) and l.namedMarkupLet(later) == null and l.itemReadsLocal(later, local)) break :blk true;
+                            continue;
+                        }
                         if (l.itemReadsLocal(later, local)) break :blk true;
                     }
                     break :blk false;
