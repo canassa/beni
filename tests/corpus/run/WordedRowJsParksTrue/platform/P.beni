@@ -82,3 +82,13 @@ callbackPeeks r =
         Task.resume res (peek (Ref.get r))
         λ⊤ → ⊤
     k + List.length (Ref.get r)
+
+
+--| Hands `List.map` a lambda that sleeps, then hands JavaScript the cell's
+--| contents as they are then.
+pub mapPeeks : cellread Ref (List Int) → Int
+mapPeeks r =
+    xs = List.map [ 1 ] λx →
+        Io.sleep 20
+        x + peek (Ref.get r)
+    List.sum xs

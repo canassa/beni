@@ -2666,7 +2666,12 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     xs + 0 * peek ys)` is refused) reaches the contents, read, for a function of the body's own
     (a lambda, a local function), by its own part (`Mod.code_own`, as `judge` reads it; so
     `Task.callback λres → (Task.resume res (peek (Ref.get r)); …)` hands JavaScript the contents
-    in its function, which is JavaScript's, and marks nothing), where an escape the body
+    in its function, which is JavaScript's, and marks nothing), where, at a call of such a callee, a function
+    of the body's own that the call is handed keeps a value of the body's own that reaches the
+    contents (what it captured, or what it answers of a handle it captured; its own sources meet
+    those of the contents): the callee runs it, and what it keeps is the body's loan
+    (`Frame.opReachesOwn`; `l0 = Ref.get r; Task.scope λs → (Io.sleep 20; List.length l0)` and
+    `l0 = Js.finally (λ⊤ → Ref.get r) …` kept across a sleep are refused), where an escape the body
     made itself does, where the body stored a value in the cell (unless the switch point is such
     a call and what it stored came through one), and where a read after the switch point reads a
     value of the body's own that reaches the contents (its own sources, `ownValKeys`, meet those
@@ -2689,10 +2694,11 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     stay whole. Before, the own part kept every mark and moment of the walk, so the comparison was
     not run on it, and `sleeps r ys = (l0 = Ref.get r; Io.sleep 20; List.length l0 + 0 * peek
     ys)` under `cellread` and `borrowed`, with `peek` a `foreign`, printed `4;1,2,3,9` beside a
-    writer fiber where a copying build prints `3;1,2,3,9` (`run/WordedRowJsParksLoan`, seventeen
+    writer fiber where a copying build prints `3;1,2,3,9` (`run/WordedRowJsParksLoan`, nineteen
     rows: each row of `run/WordedRowParksLoan` with a call of JavaScript, the kept list handed to
     JavaScript before the park or after it, a park in `Task.callback`, an answer kept across a
-    sleep, and the kept list handed to a lambda or a local function of the row that parks;
+    sleep, the kept list handed to a lambda or a local function of the row that parks, a lambda
+    run by `Task.scope` that keeps it, and what `Js.finally` answered of a read of the cell;
     `build/bad/WordedRowJsParksLoan`). Rows that call JavaScript, park and keep no value
     of the contents across the park stay (`run/WordedRowJsParksTrue`). `core/` and every module
     of every shipped platform check unchanged. A loan kept through a value such a call answered

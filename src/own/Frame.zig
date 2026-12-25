@@ -15665,31 +15665,62 @@ fn opReaches(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool) Error
 /// lambda or local function of the body whose walk kept a part of its own
 /// (`Mod.code_own`) keeps a capture only where that part does; what its
 /// contract adds to the part is what its calls of JavaScript do, which is
-/// JavaScript's, as `judge` reads it. Counts no work.
-fn opReachesOwn(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool) Error!bool {
+/// JavaScript's, as `judge` reads it. At a call of a callee that JavaScript
+/// can run past its words (`js_switch`), what the call is handed is the
+/// callee's, but for a function of the body's own: what it keeps of what it
+/// captured, where that is a value of the body's own (its own sources,
+/// `ownValKeys`, meet those of the contents), is the body's loan, held while
+/// the callee runs it. Counts no work.
+fn opReachesOwn(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool, js_switch: bool) Error!bool {
     const q = f.m.quiet();
     defer f.m.loud(q);
-    return f.opReachesOwnAt(o, ws, root, follow, 0);
+    var st: OwnScan = .{};
+    defer st.deinit(f.gpa);
+    var wk: KeySet = .empty;
+    defer wk.deinit(f.gpa);
+    if (js_switch) {
+        try f.ownAtomKeys(ws, &st, &wk);
+        if (wk.count() == 0) return false;
+    }
+    return f.opReachesOwnAt(o, ws, root, follow, js_switch, &wk, &st, 0, false);
 }
 
-fn opReachesOwnAt(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool, depth: u32) Error!bool {
+fn opReachesOwnAt(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool, js_switch: bool, wk: *const KeySet, st: *OwnScan, depth: u32, in_fn: bool) Error!bool {
     if (o == v_none or o == v_outside or (follow and f.isHandleOf(o, root))) return false;
     if (f.nodes.items[o].tag == .closure and depth < 32) {
         var code = f.codes.items[f.nodes.items[o].a];
-        if (code.inst != none and code.ext == none) if (f.m.codeOwn(code.inst)) |oc| {
+        const mine = code.inst != none and code.ext == none;
+        if (js_switch and !mine) return false;
+        if (mine) if (f.m.codeOwn(code.inst)) |oc| {
             code.contract = oc;
         };
         for (0..code.ncaps) |k| {
             const cv = try f.capVal(code, k);
             if (keepsCapture(code, k)) {
-                if (try f.otherReaches(.{ .v = cv }, ws, none, &.{})) return true;
+                if (!try f.otherReaches(.{ .v = cv }, ws, none, &.{})) continue;
+                if (!js_switch or try f.ownValMeets(cv, wk, st)) return true;
                 continue;
             }
-            if (try f.opReachesOwnAt(cv, ws, root, true, depth + 1)) return true;
+            if (try f.opReachesOwnAt(cv, ws, root, true, js_switch, wk, st, depth + 1, true)) return true;
         }
         return false;
     }
-    return f.otherReaches(.{ .v = o }, ws, none, &.{});
+    // At such a call, a value it is handed is the callee's; one that a
+    // function of the body's own captured is that function's.
+    if (js_switch and !in_fn) return false;
+    if (!try f.otherReaches(.{ .v = o }, ws, none, &.{})) return false;
+    return !js_switch or try f.ownValMeets(o, wk, st);
+}
+
+/// Whether the own sources of value `v` (`ownValKeys`) meet the keys `wk`.
+fn ownValMeets(f: *Frame, v: Val, wk: *const KeySet, st: *OwnScan) Error!bool {
+    var uk: KeySet = .empty;
+    defer uk.deinit(f.gpa);
+    st.reset();
+    try f.ownValKeys(v, st, &uk);
+    var it = uk.keyIterator();
+    while (it.next()) |k| if (wk.contains(k.*)) return true;
+    return false;
 }
 
 /// Whether the known function `code` hands something of its capture `k` to
@@ -15781,16 +15812,16 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             // it is handed is the callee's, which its words state; an escape
             // made in such a call is the callee's too. Elsewhere, an operand
             // that is a function of the body's own is read by its own part
-            // (`opReachesOwn`).
+            // (`opReachesOwn`); at such a call, a function of the body's own
+            // that it is handed keeps what it captured of the body's own values
+            // as the body's loan (`own_loan`). Read wherever the frame keeps
+            // its own part: a call of such a callee may come later in the walk.
             const js_switch = f.own_track and f.js_depth != 0 and !f.ownCodeSite();
             var own = refused;
-            if (refused and f.own_track and f.js_hits != 0) {
+            if (refused and f.own_track) {
                 own = f.ownEscapeHits(ws);
-                if (!own and ops_hit and !js_switch) {
-                    f.judge_ctx = f.cur_ctx;
-                    f.judge_at = at;
-                    f.judge_probe = true;
-                    for (ops, 0..) |o, oi| if (try f.opReachesOwn(o, ws, root, oi < followed.len and followed[oi])) {
+                if (!own and ops_hit) {
+                    for (ops, 0..) |o, oi| if (try f.opReachesOwn(o, ws, root, oi < followed.len and followed[oi], js_switch)) {
                         own = true;
                         break;
                     };
