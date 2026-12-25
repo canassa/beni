@@ -2661,7 +2661,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     body's own values hold them (`Frame.ownMoments`); it is then compared at those points as a
     whole walk is (*Below*, *the points inside the call where code of the caller runs*,
     `Check.falseSwitch`). A probe's mark (item 12, *The probe*) is the body's where an operand of a
-    switch point that is no call of such a callee reaches the contents, read, for a function of the body's own
+    switch point that is no call of such a callee (a call of a function of the body's own that kept a
+    part of its own, `JsCall.own`, is the body's: `f l0` with `f = λxs → (Io.sleep 20; List.length
+    xs + 0 * peek ys)` is refused) reaches the contents, read, for a function of the body's own
     (a lambda, a local function), by its own part (`Mod.code_own`, as `judge` reads it; so
     `Task.callback λres → (Task.resume res (peek (Ref.get r)); …)` hands JavaScript the contents
     in its function, which is JavaScript's, and marks nothing), where an escape the body
@@ -2687,10 +2689,11 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     stay whole. Before, the own part kept every mark and moment of the walk, so the comparison was
     not run on it, and `sleeps r ys = (l0 = Ref.get r; Io.sleep 20; List.length l0 + 0 * peek
     ys)` under `cellread` and `borrowed`, with `peek` a `foreign`, printed `4;1,2,3,9` beside a
-    writer fiber where a copying build prints `3;1,2,3,9` (`run/WordedRowJsParksLoan`, fifteen
+    writer fiber where a copying build prints `3;1,2,3,9` (`run/WordedRowJsParksLoan`, seventeen
     rows: each row of `run/WordedRowParksLoan` with a call of JavaScript, the kept list handed to
-    JavaScript before the park or after it, a park in `Task.callback`, and an answer kept across
-    a sleep; `build/bad/WordedRowJsParksLoan`). Rows that call JavaScript, park and keep no value
+    JavaScript before the park or after it, a park in `Task.callback`, an answer kept across a
+    sleep, and the kept list handed to a lambda or a local function of the row that parks;
+    `build/bad/WordedRowJsParksLoan`). Rows that call JavaScript, park and keep no value
     of the contents across the park stay (`run/WordedRowJsParksTrue`). `core/` and every module
     of every shipped platform check unchanged. A loan kept through a value such a call answered
     (`l0 = ident (Ref.get r)` with `ident` a `foreign` with no words, `Js.read (Js.ref (Ref.get
