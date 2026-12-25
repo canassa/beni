@@ -27,6 +27,11 @@ and `run/WordedRowFromHostNoDrain`; kernel §6 rule 10 and §13 item 11 amended.
 - A lambda handed to a worded callee is an operand of its switch point: read by its full contract, a
   call of JavaScript inside it on the cell's contents marked the handle. Read by its own part
   (`Mod.code_own`), as `judge` reads such a lambda, it does not.
+- A call of a function of the body's own that kept an own part is a "call of such a callee" to the
+  walk (`JsCall.own`), so its switch points were read as JavaScript's, and a list handed to a lambda
+  that sleeps went unmarked. Such a site is the body's; the depth of each site is kept in a bit set.
+- Joining the own parts of a code's several walks, as the contract is joined, looked safer and was not:
+  an earlier walk often keeps none, and the join then lost the own reading and refused safe rows.
 - A loan routed through a JavaScript answer (`ident l0`, `Js.read (Js.ref l0)`) is not seen: the own
   part reads such an answer as a new value of no cell (#3149). The words of such a body are trusted
   for what its JavaScript does; the sanitised build traps on it.
