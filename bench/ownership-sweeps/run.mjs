@@ -122,7 +122,12 @@ function run(cmd, args, cwd, timeoutMs) {
 async function judge(prog) {
   const tmp = fs.mkdtempSync(path.join(tmpRoot, 'sweep-'));
   try {
-    const files = fs.readdirSync(prog).filter((f) => f.endsWith('.beni'));
+    // Every `.beni` file at its path below the program's directory: an example application keeps modules in
+    // subdirectories (`corpus.mjs`, `_expected.sources`).
+    const beniFiles = (rel) => fs.readdirSync(path.join(prog, rel), { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .flatMap((e) => e.isDirectory() ? beniFiles(path.join(rel, e.name)) : e.name.endsWith('.beni') ? [path.join(rel, e.name)] : []);
+    const files = beniFiles('');
     const pf = path.join(prog, 'PLATFORM');
     const platform = fs.existsSync(pf) ? path.join(root, fs.readFileSync(pf, 'utf8').trim()) : 'node';
     const page = fs.existsSync(path.join(prog, 'steps'));
