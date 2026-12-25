@@ -8908,7 +8908,7 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
                 var roots: std.ArrayList(u32) = .empty;
                 defer roots.deinit(f.gpa);
                 try f.markJsVal(v, nodes0, roots0, &roots);
-                for (roots0..f.roots.items.len) |r| try f.js_roots.put(f.gpa, @intCast(r), {});
+                for (roots0..f.roots.items.len) |r| if (f.roots.items[r].rename_of == none) try f.js_roots.put(f.gpa, @intCast(r), {});
                 return v;
             }
             _ = try f.evidence(inst);
@@ -15223,6 +15223,13 @@ fn switchAt(f: *const Frame, inst: u32) bool {
     return s.impure or s.own != .no;
 }
 
+/// Whether the code run at effect site `inst` may suspend: one that cannot
+/// is a switch point only because it is impure.
+fn switchSuspends(f: *const Frame, inst: u32) bool {
+    const dt = f.m.in.dispatch orelse return true;
+    return dt.effectAt(@fromBackingInt(inst)).own != .no;
+}
+
 /// Kernel §13 item 12, *A switch point*: every form that runs code at the
 /// effect site `inst` (a call, a method call or an operator, a return-type
 /// dispatch, an entry, a component that markup renders) asks here, after
@@ -15820,7 +15827,10 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             var own = refused;
             if (refused and f.own_track) {
                 own = f.ownEscapeHits(ws);
-                if (!own and ops_hit) {
+                // A call of such a callee that cannot suspend runs no other
+                // fiber while it runs the function (kernel §6 rule 10, *Below*,
+                // amended 2026-12-25; #3175).
+                if (!own and ops_hit and !(js_switch and !f.switchSuspends(inst))) {
                     for (ops, 0..) |o, oi| if (try f.opReachesOwn(o, ws, root, oi < followed.len and followed[oi], js_switch)) {
                         own = true;
                         break;
@@ -26095,7 +26105,9 @@ fn endJsSite(f: *Frame, js: JsCall, result0: Val, nodes0: usize, roots0: usize, 
     var roots: std.ArrayList(u32) = .empty;
     defer roots.deinit(f.gpa);
     try f.markJsVal(result, nodes0, roots0, &roots);
-    for (roots0..f.roots.items.len) |r| try f.js_roots.put(f.gpa, @intCast(r), {});
+    // A version a probe made of a root the body had (`renameContents`) is
+    // that root under a new name, the body's, not a root the call made.
+    for (roots0..f.roots.items.len) |r| if (f.roots.items[r].rename_of == none) try f.js_roots.put(f.gpa, @intCast(r), {});
     if (js.own) |o| if (code) |cd| try f.ownEcho(o, cd, vals, result, nodes0, roots0, roots.items);
     return result;
 }
