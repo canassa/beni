@@ -1,3 +1,3 @@
-# Each row's body reaches JavaScript and, by its own code outside its calls of JavaScript, hands its function parameter a parameter that its words call `borrowed`, where the words say that it hands what the row owns: the platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*).
-20:1 false_ownership_word upd
-32:1 false_ownership_word foc
+# Each row's body reaches JavaScript and, by its own code outside its calls of JavaScript, hands its function parameter a parameter that its words call `borrowed`, where the words say that it hands what the row owns: the platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*). Since 2026-12-25 every worded row of a platform whose body reaches JavaScript is refused at its name, its words true or not (`worded_body_calls_javascript`; ownership-kernel.md §6 rule 10, *A worded body of a platform does not reach JavaScript*, #3184).
+20:1 worded_body_calls_javascript upd
+32:1 worded_body_calls_javascript foc

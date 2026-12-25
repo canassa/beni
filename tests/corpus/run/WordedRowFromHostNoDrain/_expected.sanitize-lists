@@ -1,1 +1,0 @@
-A worded row whose effect cannot suspend keeps a value of a cell's contents across `Task.fromHost`, inside a fiber, where no other fiber runs; every answer is the copying one (ownership-kernel.md §6 rule 10, *Below*, amended 2026-12-25; #3174).

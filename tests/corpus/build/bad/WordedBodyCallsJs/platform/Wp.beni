@@ -1,0 +1,20 @@
+--! A probe platform: rows with ownership words whose beni bodies reach
+--! JavaScript, directly and through a helper with no words.
+
+import Js
+
+
+--| `borrowed`, and the body reads the list's `length` through `Js.get`.
+pub size : borrowed List Int → Int
+size xs = Js.to (Js.get (Js.from xs) "length")
+
+
+-- No words: its body reaches JavaScript, and so does every body that
+-- calls it.
+lengthOf : List Int → Int
+lengthOf xs = Js.to (Js.get (Js.from xs) "length")
+
+
+--| `borrowed`, and the body reaches JavaScript through `lengthOf`.
+pub sizeVia : borrowed List Int → Int
+sizeVia xs = lengthOf xs + 0

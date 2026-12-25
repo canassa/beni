@@ -10,6 +10,13 @@
 -- is the copying one in every build. A scheduler that drained there would
 -- let the writer push onto the list the row kept, and print `4;1,2,3,9`
 -- (#3174).
+--
+-- Since 2026-12-25 every one of these rows is refused at its name, its
+-- words true or not, `worded_body_calls_javascript` (ownership-kernel.md
+-- §6 rule 10, *A worded body of a platform does not reach JavaScript*,
+-- the owner's reserve rule, #3184): a platform writes such a row as a
+-- `foreign`, or drops its words. The fixture pins that the build stops,
+-- and no longer runs: the readings it ran are core's alone.
 import Io
 import List
 import Node exposing (Program)

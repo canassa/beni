@@ -54,14 +54,6 @@ send h msg = Js.to (Js.call h "send" [ msg ])
 pub foreign type Key
 
 
--- The comparer of every key type `key` has made a key of, by the type's
--- identity: `key` is its only writer, and `compare` reads a comparer from
--- here, never from a key, so it runs only a type's own `compare`
--- (`boundary.md` §9.8.3, amended 2026-11-17).
-comparers : V
-comparers = Js.construct (Js.global "Map") []
-
-
 --| Any value as a key. Its type's identity is the compiler's, handed on by
 --| every function generic over the key with nothing written.
 pub key : k → Key
@@ -78,16 +70,16 @@ key k =
 
 
 -- Store `c` as the comparer of the type whose identity is `t`, and answer
--- `t`. Storing it again is idempotent and seen only through `compare`, so
--- the body is `Js.pure`. It is handed the comparer, not the key, so the
--- key's value stays in the key alone.
-register : name, (k, k → Order) → name
-register t c = Js.pure λ⊤ →
-    _ = Js.call comparers "set" [ Js.from t, Js.from c ]
-    t
+-- `t`. The sibling's `Map` of comparers by identity is private to it, and
+-- this is its only writer: `compare` reads a comparer from there, never
+-- from a key, so it runs only a type's own `compare` (`boundary.md`
+-- §9.8.3, amended 2026-11-17). Storing it again is idempotent and seen only
+-- through `compare`, so the row is `pure`. It is handed the comparer, not
+-- the key, so the key's value stays in the key alone.
+foreign pure register : name, sync (k, k → Order) → name
 
 
--- The type's `compare` as a value, for `comparers`. The parameter is
+-- The type's `compare` as a value, for `register`. The parameter is
 -- read for its type alone: a method is named through a call of it.
 comparer : k → (k, k → Order)
     where k.compare : k, k → Order
@@ -95,37 +87,21 @@ comparer _ = λa b → a.compare b
 
 
 --| The order of two keys: by their types' identities, then, for two keys
---| of one type, by that type's `compare`, read from `comparers` by the
---| identity: two keys of one identity are of one type. Keys of two types
---| are ordered by their identities' text with JavaScript's `<` (`Js.lt`):
---| the identities are ASCII, where it agrees with `String.compare`, which a
---| page that compares no other string then never ships. Reading the
---| key's fields and calling its `compare` run no effect, so the body is
---| `Js.pure`, as the sibling was `foreign pure`.
---|
---| The words are a trusted row (`ownership-kernel.md` §6 rule 10, *A
---| platform's trusted row*): the body runs a comparer the checker cannot
---| follow, but every comparer in `comparers` is a key type's own
---| `compare`, judged as evidence where `key` is called: it writes and
---| keeps nothing it is handed. An identity with no comparer stops the
+--| of one type, by that type's `compare`. Keys of two types are ordered by
+--| their identities' text with JavaScript's `<`: the identities are ASCII,
+--| where it agrees with `String.compare`, which a page that compares no
+--| other string then never ships. An identity with no comparer stops the
 --| program with a defect.
-pub compare : borrowed Key, borrowed Key → Order
-compare a b = Js.pure λ⊤ →
-    if Js.same a b then
-        EQ
-    else
-        ta = Js.get (Js.from a) "t"
-        tb = Js.get (Js.from b) "t"
-        if Js.same ta tb then
-            c = Js.call comparers "get" [ ta ]
-            if Js.isUndefined c then
-                defect "Hosted.compare: no comparer"
-            else
-                Js.to (Js.apply c [ Js.get (Js.from a) "v", Js.get (Js.from b) "v" ])
-        else if Js.lt ta tb then
-            LT
-        else
-            GT
+--|
+--| A `foreign` (`Hosted.js`), as it was until 2026-10-26: a worded body
+--| outside core reaches no JavaScript (`ownership-kernel.md` §6 rule 10,
+--| *A worded body of a platform does not reach JavaScript*). Its words are
+--| trusted (§6 rule 10, *A platform's trusted row*): it runs a comparer the
+--| checker cannot follow, but every comparer `register` stores is a key
+--| type's own `compare`, judged as evidence where `key` is called, which
+--| writes and keeps nothing it is handed. Reading the keys and running a
+--| comparer have no effect, so the row is `pure`.
+pub foreign pure compare : borrowed Key, borrowed Key → Order
 
 
 --| Whether two keys are the same value.

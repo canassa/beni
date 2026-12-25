@@ -9,6 +9,13 @@
 -- with no words a lambda that reads the cell when it runs, or keeps only a
 -- count and a copy (#3178). Their twins that keep a value across the park
 -- are refused (`run/WordedRowJsParksLoan`, `run/WordedRowJsNestedLoan`).
+--
+-- Since 2026-12-25 every one of these rows is refused at its name, its
+-- words true or not, `worded_body_calls_javascript` (ownership-kernel.md
+-- §6 rule 10, *A worded body of a platform does not reach JavaScript*,
+-- the owner's reserve rule, #3184): a platform writes such a row as a
+-- `foreign`, or drops its words. The fixture pins that the build stops,
+-- and no longer runs: the readings it ran are core's alone.
 import Deferred exposing (Deferred)
 import Io
 import List

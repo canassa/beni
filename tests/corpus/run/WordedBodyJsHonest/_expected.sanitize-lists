@@ -1,1 +1,0 @@
-The rows answer a parameter, keep one in a cell and hand a function parameter the cell's contents, as their words say, and each caller writes in place what the words give it; the sanitised run checks that no holder of a list sees a write.

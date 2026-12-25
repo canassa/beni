@@ -15,7 +15,7 @@
 #
 # package  declaration          fixture                         flips
 core       Debug.log             ownership/JsPure.beni           2:returned>-+res:->fresh
-# toString, fromList, printLines, render: one argument, so a read at the call is no later use; unused is unobservable
+# toString, fromList, render: one argument, so a read at the call is no later use; unused is unobservable
 core       Debug.toString        ownership/JsPure.beni           -
 core       Js.from               ownership/core/JsWords.beni     1:returned>-+res:->fresh
 core       Js.to                 ownership/core/JsWords.beni     1:returned>-+res:->fresh
@@ -61,10 +61,6 @@ core       String.indexes        ownership/Words.beni            -
 # crossing is the unsafe end already: taking it away claims less
 html       Html.Event            ownership/WordsBrowser.beni     -
 html       Html.Pointer          ownership/WordsBrowser.beni     -
-# a fresh Program holds no list; fresh is the top for a result that holds none
-node       Node.print            ownership/Words.beni            -
-node       Node.printLines       ownership/Words.beni            -
-node       Node.exitWith         ownership/Words.beni            -
 node       Ssr.render            ownership/Words.beni            -
 # entry declares a privileged runtime protocol; removing it leaves callback writers pending.
 browser    Browser.program       ownership/EntryInitProgram.beni  1:entry>-

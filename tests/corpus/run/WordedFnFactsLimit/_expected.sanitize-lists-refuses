@@ -1,0 +1,2 @@
+# Before 2026-12-25: a row of a module with no published contract is unseen code, and the caller writes only what it may (ownership-kernel.md §6 rule 10, amended 2026-12-24). Since then `B.viaSame3`, whose body reaches that code, which the checker reads as JavaScript, is refused at its name (`worded_body_calls_javascript`; ownership-kernel.md §6 rule 10, *A worded body of a platform does not reach JavaScript*, #3184), and the build stops with no panic.
+8:1 worded_body_calls_javascript viaSame3

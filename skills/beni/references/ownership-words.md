@@ -103,12 +103,12 @@ pub foreign impure each : escaped Value, many iterates (Value → ⊤) → ⊤
 ```
 
 The checker trusts the ownership words that a platform package writes,
-as it trusts the words of a `foreign`, whether the body calls JavaScript
-or not. Obey this rule: **the words must be true of the whole body,
-JavaScript included**. They must be true of what the body and the
-JavaScript do with each parameter and with the values in it, of what the
-result holds, and of what the body gives its function parameters and how
-often it calls them. If a word is false, that is a defect of the
+on a `foreign` and on a beni body. Obey this rule: **the words must be
+true of the whole declaration**: of the JavaScript function of a
+`foreign`, and of the body of a beni declaration. They must be true of
+what the declaration does with each parameter and with the values in it,
+of what the result holds, and of what it gives its function parameters
+and how often it calls them. If a word is false, that is a defect of the
 platform, and a program can give a wrong answer.
 
 As an aid, the checker also checks a declaration that has words and a
@@ -146,28 +146,39 @@ The checker does not find every false word, also in a body that calls no
 JavaScript. Do not use a successful check as proof that the words are
 true.
 
-When the body of a declaration with words calls JavaScript, the checker
-finds fewer false words. It refuses:
+A declaration with words and a beni body must not call JavaScript. If its
+body calls `Js`, a `foreign` that has no words, or a declaration without
+words that calls JavaScript, and what the call gets can hold a list or a
+record, the checker refuses the declaration with
+`worded_body_calls_javascript` at its name. The message names the call.
+This rule applies to every platform package. It does not apply to core,
+or to a declaration whose only word is `entry` on its record.
 
-- some words that say less than the body does by itself
-  (`false_ownership_word`);
-- a write in the body that is safe only because of what a caller gives: a
-  write of a parameter or of a value in a parameter, or a call that gives a
-  parameter to a function of the module, or of core, that writes it. The
-  cause is `words` and the code is `list_still_used`, in every build that
-  loads the module. It also refuses such a write in a lambda or a local
-  function of the body that writes what it captured or what a function
-  answers. Write a copy (`List.copy`) in the body. Or move the call of
-  JavaScript to a declaration of its own that has words: then the checker
-  compares the words of this declaration with its body.
+```beni package=platform refused=worded_body_calls_javascript
+import Js
 
-A write of a list that the body made is permitted.
+
+pub size : borrowed List Int → Int
+size xs = Js.to (Js.get (Js.from xs) "length")
+```
+
+To correct it, do one of these:
+
+- Write the declaration as a `foreign`, with its function in the sibling
+  JavaScript file. The checker trusts the words of a `foreign`.
+- Remove the words. Then the checker reads the body to find what the
+  declaration does, and its callers get that result.
+- Move the calls of JavaScript out of the body, so that the body calls
+  only declarations with words. Then the checker compares the words with
+  the body.
 
 ```text
-pub bump : borrowed List Int, borrowed List Int → Int
-bump xs ys =
-    k = peek ys
-    List.length (List.push (List.copy xs) k)
+pub foreign pure size : borrowed List Int → Int
+```
+
+```text
+// Size.js, the sibling file
+export const size = (xs) => xs.length;
 ```
 
 

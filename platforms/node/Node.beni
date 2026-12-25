@@ -27,6 +27,7 @@
 --! so it is not a nicety, it is what makes codegen testable at all (§8, B2).
 
 import Js
+import List
 
 
 --| What `main` is. A program says what to write to standard output and what
@@ -39,7 +40,7 @@ pub foreign type Program
 --|     main : Program
 --|     main =
 --|         Node.print "hello"
-pub print : String → fresh Program
+pub print : String → Program
 print line = Js.to (Js.object [ ( "$c", 0 ), ( "$o", line ++ "\n" ) ])
 
 
@@ -48,15 +49,12 @@ print line = Js.to (Js.object [ ( "$c", 0 ), ( "$o", line ++ "\n" ) ])
 --|     main : Program
 --|     main =
 --|         Node.printLines [ "one", "two" ]
-pub printLines : borrowed List String → fresh Program
+pub printLines : List String → Program
 printLines lines =
-    -- Every form of a list answers `length` (`backend.md` §4, *Lists are
-    -- arrays*), so an empty one is told apart without a call.
-    out =
-        if Js.pure (λ⊤ → Js.to (Js.get (Js.from lines) "length")) == 0 then
-            ""
-        else
-            String.join lines "\n" ++ "\n"
+    -- `List.length` reads the list and keeps none of it, so a caller's
+    -- list stays its own (the row has no words: `ownership-kernel.md` §6
+    -- rule 10, *A worded body of a platform does not reach JavaScript*).
+    out = if List.length lines == 0 then "" else String.join lines "\n" ++ "\n"
     Js.to (Js.object [ ( "$c", 0 ), ( "$o", out ) ])
 
 
@@ -74,7 +72,7 @@ printLines lines =
 --|     main : Program
 --|     main =
 --|         formatError err ▷ Node.exitWith 1
-pub exitWith : String, Int → fresh Program
+pub exitWith : String, Int → Program
 exitWith line code = Js.to (Js.object [ ( "$c", code ), ( "$o", line ++ "\n" ) ])
 
 

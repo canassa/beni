@@ -1,0 +1,27 @@
+-- The twins of `build/bad/WordedBodyCallsJs`, accepted: a row that reaches
+-- JavaScript with no words, a `foreign` with words, and a worded beni body
+-- that calls only that `foreign` (ownership-kernel.md §6 rule 10, *A worded
+-- body of a platform does not reach JavaScript*). The `borrowed` rows leave
+-- the caller's list its own, so it is written in place after them; the
+-- wordless row is handed a list of its own.
+import List
+import Node exposing (Program)
+import String
+import Wp
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → String
+go ⊤ =
+    xs = List.range 1 3
+    n = Wp.sizeOf xs + Wp.sizeTwice xs
+    ys = List.push xs n
+    k = Wp.size [ 4, 5 ]
+    ints ys ++ ";" ++ String.fromInt k
+
+
+main : Program
+main = Node.printLines [ go ⊤ ]

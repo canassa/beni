@@ -416,3 +416,20 @@ wrapMapLater r ys =
         λ⊤ → ⊤
     Io.sleep 30
     noted ⊤ + 0 * peek ys
+
+
+--| At its top level, with no park after it, the row hands `later` a lambda
+--| that keeps what it read of the cell (#3183).
+pub top3n : cellread Ref (List Int), borrowed List Int → Int
+top3n r ys =
+    l0 = Ref.get r
+    later λ⊤ → note (List.length l0)
+    peek ys
+
+
+--| At its top level, with no park after it, the row hands `later` a lambda
+--| that keeps the list its words call `borrowed` (#3183).
+pub bor0 : borrowed List Int → Int
+bor0 ys =
+    later λ⊤ → note (List.length ys)
+    peek ys
