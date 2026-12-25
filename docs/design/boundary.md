@@ -2371,8 +2371,8 @@ it). Which `let`s a root takes is decided in one pass from the last `let` to the
 `let` reads only earlier ones: linear in the declaration.
 *Amended 2026-12-25 (#3196):* and a root takes no `let` past code that may write in place: a
 demand the ownership checker accepted in the declaration (`Hoists.Table.demands`) after the
-`let`'s expression, or inside a lambda or a local function, other than in the root's own values
-and in the later `let`s it takes, keeps the `let` where it is written (`browser-inline.md` §8.2,
+`let`'s expression, or inside a lambda or a local function, other than in the later `let`s it takes
+and in the root's own values (whose writes of what a `let` holds are refused already), keeps the `let` where it is written (`browser-inline.md` §8.2,
 amended 2026-12-25, *A `let` moved into a root*). A lowering therefore evaluates a `Root.lets`
 value, wherever it puts it, where nothing has written what it reads since its line.
 The compiler does not evaluate such a `let` where it is written: it is a value of the root, read
