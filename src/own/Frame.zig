@@ -10774,13 +10774,7 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
             m.code_contract[mb.inst] = joined;
             // Its own part, for a call of it (`jsSite`): the contract itself where the walk did not join another.
             // Not from a walk of one arm or one answer (`Check.walkDecl`).
-            // Joined with the part an earlier walk kept, as the contract is; a
-            // walk that kept none leaves none.
-            if (child.own_track and m.only_arm[0] == none and m.only_ans == CMod.arm_any and mb.inst < m.code_own.len) {
-                const nw: ?*const Contract = if (child.own_contract) |oc| (if (oc == c) joined else oc) else null;
-                const prev = m.code_own[mb.inst];
-                m.code_own[mb.inst] = if (old == null) nw else if (prev == null or nw == null) null else if (nw.? == joined or prev.? == nw.?) nw else (try CMod.join(m.arena, prev.?, nw.?)) orelse null;
-            }
+            if (child.own_track and m.only_arm[0] == none and m.only_ans == CMod.arm_any and mb.inst < m.code_own.len) m.code_own[mb.inst] = if (child.own_contract) |oc| (if (oc == c) joined else oc) else null;
             m.code_caps[mb.inst] = try m.arena.dupe(u32, caps[i]);
             // A draft while the rounds run: a fresh cell of it is named by its call alone (`freshAtom`).
             try m.drafts.put(m.gpa, @intFromPtr(joined), {});
