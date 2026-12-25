@@ -1,0 +1,63 @@
+-- `ArmLetReadByLaterLet` over `Dict.update` in place: the arm showed 12 where the language shows 11
+-- (#3199).
+
+import Dict exposing (Dict)
+import Html exposing (Html)
+import Record
+import List
+import Log
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    ys = Dict.fromList [ ( 1, 10 ) ]
+
+    if model.b > 0 then
+        z0 = Dict.update ys 1 (Maybe.map _ (λq → q + 1))
+        z1 = Dict.insert z0 2 0
+
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="z">{ints (Dict.values z1)}</p>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="y">{ints (Dict.values ys)}</p>
+        </main>
+
+
+bumpN : { n : Int, m : Int } → { n : Int, m : Int }
+bumpN r = { r | n = r.n + 1 }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

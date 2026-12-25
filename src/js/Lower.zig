@@ -19251,6 +19251,36 @@ pub const Lowerer = struct {
         return true;
     }
 
+    /// `subtreeReadsLocal` of what a `let`'s item evaluates: a `let_def`'s,
+    /// a `let_pattern`'s or a `let_stmt`'s expression. The item itself is
+    /// no child of anything `instChildren` walks, so asking it directly
+    /// says that nothing reads anything (`browser-inline.md` §8.2, amended
+    /// 2026-12-25, *Every binding evaluated once, its reads bound*).
+    fn itemReadsLocal(l: *Lowerer, def: Inst.Index, local: u32) bool {
+        return switch (l.bir.instTag(def)) {
+            .let_def, .let_pattern, .let_stmt => l.markupReadsLocal(@fromBackingInt(@intCast(l.bir.instData(def).rhs)), local),
+            else => l.markupReadsLocal(def, local),
+        };
+    }
+
+    /// `subtreeReadsLocal`, and through every markup the value holds, the
+    /// values of that markup: a hole, an attribute, a nested branch's arm.
+    /// What markup nested in a value reads is read when the value is
+    /// evaluated, wherever the tree put its root (`browser-inline.md` §8.2,
+    /// amended 2026-12-25, *Every binding evaluated once, its reads bound*).
+    fn markupReadsLocal(l: *Lowerer, inst: Inst.Index, local: u32) bool {
+        var stack: std.ArrayList(Inst.Index) = .empty;
+        stack.append(l.scratch, inst) catch return true;
+        while (stack.pop()) |at| {
+            switch (l.bir.instTag(at)) {
+                .local => if (l.bir.instData(at).lhs == local) return true,
+                .markup => l.bir.markupValues(l.scratch, @fromBackingInt(@intCast(l.bir.instData(at).lhs)), &stack) catch return true,
+                else => l.instChildren(at, &stack) catch return true,
+            }
+        }
+        return false;
+    }
+
     /// Whether `inst`'s value reads local `local`, in any function it
     /// makes too.
     fn subtreeReadsLocal(l: *Lowerer, inst: Inst.Index, local: u32) bool {
@@ -19799,16 +19829,16 @@ pub const Lowerer = struct {
                                 .call => |c| c.inst,
                                 else => continue,
                             };
-                            if (l.subtreeReadsLocal(vi, local)) break :blk true;
+                            if (l.markupReadsLocal(vi, local)) break :blk true;
                         }
                     };
                     if (result_root) |r| for (0..r.inputs.len) |j| {
                         if (st.built.values[r.inputs.start + j].capture == local) break :blk true;
                     };
-                    if (l.subtreeReadsLocal(result, local)) break :blk true;
+                    if (l.markupReadsLocal(result, local)) break :blk true;
                     for (defs.items[i + 1 ..]) |later| {
                         if (std.mem.indexOfScalar(Inst.Index, skip.items, later) != null) continue;
-                        if (l.subtreeReadsLocal(later, local)) break :blk true;
+                        if (l.itemReadsLocal(later, local)) break :blk true;
                     }
                     break :blk false;
                 },
@@ -20073,6 +20103,13 @@ pub const Lowerer = struct {
         if (!arms.document and !statements) for (arms.bodies) |b| try skip.appendSlice(l.scratch, l.armStatements(b));
         var force: std.ArrayList(Inst.Index) = .empty;
         if (statements) for (arms.bodies) |b| try force.appendSlice(l.scratch, l.armStatements(b));
+        // A statement runs in the choice; the root evaluates the `let`s its
+        // values read. One `let` both would be evaluated twice, and a write
+        // in place in it would run twice (`browser-inline.md` §8.2, amended
+        // 2026-12-25, *Every binding evaluated once, its reads bound*).
+        if (std.debug.runtime_safety) for (force.items) |def| {
+            if (l.rootEvaluatesMovedLet(def)) std.debug.panic("markup: the `let` at instruction {d} runs in a branch's choice as a statement and again in the root that took it (browser-inline.md §8.2, amended 2026-12-25)", .{def.int()});
+        };
         const saved_force = l.let_force;
         defer l.let_force = saved_force;
         l.let_force = force.items;
@@ -20083,6 +20120,39 @@ pub const Lowerer = struct {
             return l.templateWrap(l.mk.?.blocks.items[@backingInt(nested)].items, result, l.mk.?.built.node_tokens[@backingInt(node)]);
         }
         return l.ident(try l.lowerBranch(block, &ov, skip.items, null), p);
+    }
+
+    /// Whether `def` is a `let` a grouped root took (`markupMovedLet`) that
+    /// the root evaluates: a value of the root reads it, through any markup
+    /// the value holds, or a `let` of the root's that it evaluates does.
+    /// Independent of `armStatements`, which a safe build checks with it.
+    fn rootEvaluatesMovedLet(l: *Lowerer, def: Inst.Index) bool {
+        if (!l.markupMovedLet(def)) return false;
+        const st = l.mk.?;
+        const root = st.built.tree.root(@fromBackingInt(@intCast(st.built.movedLet(def.int()).?)));
+        // The root's `let`s it evaluates, last first: a `let` reads only
+        // those before it.
+        const needed = l.scratch.alloc(bool, root.lets.len) catch return true;
+        @memset(needed, false);
+        var k = root.lets.len;
+        while (k > 0) {
+            k -= 1;
+            const lv = st.built.values[root.lets.start + k].let_value;
+            for (0..root.values.len) |j| {
+                const vi: Inst.Index = switch (st.built.values[root.values.start + j]) {
+                    .inst => |x| x,
+                    .call => |c| c.inst,
+                    else => continue,
+                };
+                if (l.markupReadsLocal(vi, lv.local)) needed[k] = true;
+            }
+            for (k + 1..root.lets.len) |j| {
+                if (needed[j] and l.markupReadsLocal(st.built.values[root.lets.start + j].let_value.inst, lv.local)) needed[k] = true;
+            }
+            const locals = l.bir.declLocals(l.bir.decls[st.built.root_decls[st.built.movedLet(def.int()).?]]);
+            if (lv.local < locals.len and locals[lv.local].inst == def) return needed[k];
+        }
+        return false;
     }
 
     /// `cx.programBranchBind`: arm `k` entered, as `directBranchEnter` enters
@@ -20196,7 +20266,7 @@ pub const Lowerer = struct {
         if (l.bir.instTag(def) != .let_def) return true;
         const d = l.bir.instData(def);
         const local = l.bir.extraData(@fromBackingInt(@intCast(d.lhs)), Bir.LetDef).local;
-        for (statements) |s| if (l.subtreeReadsLocal(s, local)) return true;
+        for (statements) |s| if (l.itemReadsLocal(s, local)) return true;
         return false;
     }
 
@@ -22754,7 +22824,7 @@ const markup_vtable: beni_markup.VTable = struct {
                 .call => |c| c.inst,
                 else => continue,
             };
-            if (l.subtreeReadsLocal(i, local)) n += 1;
+            if (l.markupReadsLocal(i, local)) n += 1;
         }
         return n;
     }
@@ -22775,14 +22845,11 @@ const markup_vtable: beni_markup.VTable = struct {
         };
         // Markup written in place — a `Show`'s or a `For`'s fallback — reads
         // what its own values read, which are no children of the
-        // instruction (`browser-inline.md` §9, amended 2026-11-24).
-        if (l.bir.instTag(i) == .markup) {
-            var values: std.ArrayList(Inst.Index) = .empty;
-            l.bir.markupValues(l.scratch, @fromBackingInt(@intCast(l.bir.instData(i).lhs)), &values) catch return true;
-            for (values.items) |x| if (l.subtreeReadsLocal(x, local)) return true;
-            return false;
-        }
-        return l.subtreeReadsLocal(i, local);
+        // instruction (`browser-inline.md` §9, amended 2026-11-24); so does
+        // markup nested deeper in the value, a branch's arm in a hole
+        // (amended 2026-12-25, *Every binding evaluated once, its reads
+        // bound*).
+        return l.markupReadsLocal(i, local);
     }
 
     fn valueSafe(impl: *anyopaque, v: M.Value.Index) bool {

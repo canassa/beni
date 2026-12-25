@@ -1,0 +1,60 @@
+-- An arm's `let` that pushes onto `ys` in place, read only by a later `let` of the arm that only
+-- the arm's markup reads. The branch's choice ran the first `let` as a statement and the arm's root
+-- ran it again, so the push ran twice and the arm showed 1,2,9,9,4 (#3199; browser-inline.md §8.2,
+-- amended 2026-12-25, *Every binding evaluated once, its reads bound*). Its dead twin is
+-- `ArmLetReadByLaterLetDead`.
+
+import Html exposing (Html)
+import List
+import Log
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    ys = [ 1, 2 ]
+
+    if model.b > 0 then
+        z0 = List.push ys 9
+        z1 = List.push z0 4
+
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="z">{ints z1}</p>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="y">{ints ys}</p>
+        </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

@@ -1,0 +1,79 @@
+-- A view helper whose `let`s nothing reads went to the first arm's root, and a `let` they read went
+-- to the second arm's root, which counted them as its own: the first arm read `ys` unbound. A root
+-- keeps a `let` only while every read of it is evaluated with the root (#3201; browser-inline.md
+-- §8.2, amended 2026-12-25, *Every binding evaluated once, its reads bound*).
+
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+bump : List Int, Int → List Int
+bump q v = List.push q v
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+panel : Model → Html Msg
+panel model =
+    ys = [ 1, 2 ]
+    n0 = model.a * 10
+    zs = List.set (List.copy ys) 0 (model.a + 5)
+    n1 = Maybe.withDefault (List.head ys) 0
+    n2 = model.b + 2
+
+    if model.a > 1 then
+        <div>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="v0">{String.fromInt n0}</p>
+        </div>
+    else
+        <div>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="v1">{String.fromInt n0}</p>
+            {case model.a of
+                0 →
+                    <div>
+                        <p id="v2">{String.fromInt n0}</p>
+                        <p id="v3">{String.fromInt n0}</p>
+                    </div>
+
+                _ →
+                    <div>
+                        <p id="l4">{ints zs}</p>
+                        <p id="v5">{String.fromInt n0}</p>
+                    </div>
+            }
+        </div>
+
+
+view : Model → Html Msg
+view model = <main>{panel model}</main>
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }
