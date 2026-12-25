@@ -2750,35 +2750,45 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     (List.length l0)` and `List.map [ later ] …` are refused. Where the callee is a function it
     captured, each function parameter of that function's own that it runs is read so, on the
     pessimistic side: `open λk → k h`, with `open` a local function of the row that reads `later`
-    out of a value the row built. Read by the body that runs the function, the escape is the body's
-    own, and a word that keeps it is false: `l0 = Ref.get r; Js.finally (λ⊤ → later λ⊤ → note
-    (List.length l0)) λ⊤ → ⊤` under `cellread`, with `later` a `foreign` with no words that runs its
-    function from a timer, lets the contents escape and is refused, with a park after it or none.
-    Before, the lambda's own part dropped all that its call of `later` did, and beside a writer
-    fiber the plain and release builds printed `4;1,2,3,9` where a copying build traps
-    (`run/WordedRowJsNestedLoan`, twenty-nine rows: `Js.finally`'s body and its cleanup, `Js.pure`,
-    `Js.each`, `Js.finally` inside `Js.finally`, a local function that `Js.finally` or `Js.pure`
-    runs or the row calls, one inside the lambda, a lambda the row made that the lambda hands, a
-    lambda that captured one that reads the list, a wordless function of the platform, a field of a
-    record and an element of a list the lambda captured, what a local function and a call of core
-    answer, a wordless function of the platform handed a record that holds the lambda, `later` under
-    a name the row gave it (a join of two arms, what a call of core answers, handed to a wordless
-    function that calls it), `later` handed to a local function of the row that calls it, or under a
-    name, or that makes the lambda itself, under `Js.finally` and `Js.each`, `later` handed to a
-    lambda's lambda by `Maybe.map`, `List.map` and a local function of the row that reads it out of
-    a value, and the first with no park; `build/bad/WordedRowJsNestedLoan`). What such a function
-    hands JavaScript that is no function stays JavaScript's, as at the top level: `Js.finally (λ⊤ →
-    peek l0) λ⊤ → ⊤` followed by a read of the cell after a sleep stays, and so does a kept lambda
-    that reads the cell when it runs, or keeps only a count and a copy, a local function handed a
-    function of beni's that runs what it is handed at once, and a wordless function that runs its
-    function parameter with its other one (`run/WordedRowJsParksTrue`). A value that holds a
-    function is kept whole, on the pessimistic side: `rec = { g = λ⊤ → note (List.length (Ref.get
-    r)) }; Js.finally (λ⊤ → later rec.g) λ⊤ → ⊤` is refused, for the caller reads the escape of its
-    capture `rec` whole (`ownEcho`), the handle `r` with it, where `later rec.g` at the row's top
-    level stays (#3180). Reading instead each capture that the function's whole contract lets
-    escape, as was first tried, refused that first row, for `peek`'s escape is in the whole
-    contract, and missed `Js.pure` and a local function. `core/` and every module of every shipped
-    platform check unchanged.
+    out of a value the row built. Such a callee is also a function that keeps what it is handed for
+    one: a partial application of one (`later _`), or a function of the module whose own part lets a
+    parameter of its own escape or loses it, as its whole contract need not (`λf → later f`;
+    `Frame.keeperFn`). And where such a function hands a callee a function of its own whose own part
+    so keeps a parameter, what the callee hands that parameter is read as kept
+    (`Frame.readOwnParams`): `List.map [ l0 ] λxs → later λ⊤ → note (List.length xs)` and `run λf →
+    later f`, with `run k = k λ⊤ → note (List.length l0)` a local function of the row, are refused;
+    where the callee is a function it captured, each value the call hands it is read so, whole,
+    except a cell's handle (`app l0 λxs → later …`). Read by the body that runs the function, the
+    escape is the body's own, and a word that keeps it is false: `l0 = Ref.get r; Js.finally (λ⊤ →
+    later λ⊤ → note (List.length l0)) λ⊤ → ⊤` under `cellread`, with `later` a `foreign` with no
+    words that runs its function from a timer, lets the contents escape and is refused, with a park
+    after it or none. Before, the lambda's own part dropped all that its call of `later` did, and
+    beside a writer fiber the plain and release builds printed `4;1,2,3,9` where a copying build
+    traps (`run/WordedRowJsNestedLoan`, thirty-four rows: `Js.finally`'s body and its cleanup,
+    `Js.pure`, `Js.each`, `Js.finally` inside `Js.finally`, a local function that `Js.finally` or
+    `Js.pure` runs or the row calls, one inside the lambda, a lambda the row made that the lambda
+    hands, a lambda that captured one that reads the list, a wordless function of the platform, a
+    field of a record and an element of a list the lambda captured, what a local function and a call
+    of core answer, a wordless function of the platform handed a record that holds the lambda,
+    `later` under a name the row gave it (a join of two arms, what a call of core answers, handed to
+    a wordless function that calls it), `later` handed to a local function of the row that calls it,
+    or under a name, or that makes the lambda itself, under `Js.finally` and `Js.each`, `later`
+    handed to a lambda's lambda by `Maybe.map`, `List.map` and a local function of the row that
+    reads it out of a value, the list handed by `List.map` or a local function to a lambda that
+    hands `later` a lambda that keeps it, a lambda that keeps the list handed by a local function or
+    `Maybe.map` to `λf → later f` or `later _`, and the first with no park;
+    `build/bad/WordedRowJsNestedLoan`). What such a function hands JavaScript that is no function
+    stays JavaScript's, as at the top level: `Js.finally (λ⊤ → peek l0) λ⊤ → ⊤` followed by a read
+    of the cell after a sleep stays, and so does a kept lambda that reads the cell when it runs, or
+    keeps only a count and a copy, a local function handed a function of beni's that runs what it is
+    handed at once, and a wordless function that runs its function parameter with its other one
+    (`run/WordedRowJsParksTrue`). A value that holds a function is kept whole, on the pessimistic
+    side: `rec = { g = λ⊤ → note (List.length (Ref.get r)) }; Js.finally (λ⊤ → later rec.g) λ⊤ → ⊤`
+    is refused, for the caller reads the escape of its capture `rec` whole (`ownEcho`), the handle
+    `r` with it, where `later rec.g` at the row's top level stays (#3180). Reading instead each
+    capture that the function's whole contract lets escape, as was first tried, refused that first
+    row, for `peek`'s escape is in the whole contract, and missed `Js.pure` and a local function.
+    `core/` and every module of every shipped platform check unchanged.
 
     What it does not see, each on the pessimistic side or on the words' side, where the words are
     trusted (above): a root between an

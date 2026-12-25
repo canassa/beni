@@ -354,3 +354,65 @@ openLater r ys =
     Js.finally (λ⊤ → open λk → k λ⊤ → note (List.length l0)) λ⊤ → ⊤
     Io.sleep 30
     noted ⊤ + 0 * peek ys
+
+
+--| A core function hands a lambda of the lambda's own the list, and that
+--| lambda hands `later` a lambda that keeps it.
+pub dataLater : cellread Ref (List Int), borrowed List Int → Int
+dataLater r ys =
+    l0 = Ref.get r
+    Js.finally
+        (λ⊤ →
+            _ = List.map [ l0 ] λxs → later λ⊤ → note (List.length xs)
+            ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A local function of the row hands a lambda that keeps the list to a
+--| lambda of the lambda's own that hands it to `later`.
+pub wrapLater : cellread Ref (List Int), borrowed List Int → Int
+wrapLater r ys =
+    l0 = Ref.get r
+    run k = k λ⊤ → note (List.length l0)
+    Js.finally (λ⊤ → run λf → later f) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A local function of the row hands the list to a lambda of the lambda's
+--| own that hands `later` a lambda that keeps it.
+pub localDataLater : cellread Ref (List Int), borrowed List Int → Int
+localDataLater r ys =
+    l0 = Ref.get r
+    app x f = f x
+    Js.finally (λ⊤ → app l0 λxs → later λ⊤ → note (List.length xs)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The same as `wrapLater`, with `later` partly applied.
+pub partialLater : cellread Ref (List Int), borrowed List Int → Int
+partialLater r ys =
+    l0 = Ref.get r
+    run k = k λ⊤ → note (List.length l0)
+    Js.finally (λ⊤ → run (later _)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A core function hands a lambda of the lambda's own a lambda that hands
+--| what it is handed to `later`.
+pub wrapMapLater : cellread Ref (List Int), borrowed List Int → Int
+wrapMapLater r ys =
+    l0 = Ref.get r
+    Js.finally
+        (λ⊤ →
+            _ = Maybe.map (Just λf → later f) λk → k λ⊤ → note (List.length l0)
+            ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys

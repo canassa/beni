@@ -15,7 +15,9 @@ function as its own escape when the row's value there is JavaScript's or code th
 function whose call of it the frame does not see (a local function of the row), what that function may
 hand it escapes in the frame's walk (`ownKeptByFn`); where a callee hands a function of the frame's
 own `later` read out of a value (`Maybe.map (Just later) λk → …`), what that function hands it is
-read the same way (`readJsParams`). Fixtures `run/WordedRowJsNestedLoan` (29 rows), `build/bad/WordedRowJsNestedLoan`,
+read the same way (`readJsParams`); a function of the module whose own part keeps a parameter for
+JavaScript (`λf → later f`, `later _`) counts as such a keeper, and where a beni callee runs one,
+what it hands that parameter is kept (`readOwnParams`). Fixtures `run/WordedRowJsNestedLoan` (34 rows), `build/bad/WordedRowJsNestedLoan`,
 seven safe twins in `run/WordedRowJsParksTrue`; kernel §6 rule 10 amended. Issues #3180 (a held
 function is kept whole: precision) and #3181 (`Js.method`'s word, the owner's call) #3182 (a function the walk cannot name is read as
 JavaScript's: precision) and #3183 (the top-level rule misses a loan kept with no park after it).
@@ -35,6 +37,12 @@ JavaScript's: precision) and #3183 (the top-level rule misses a loan kept with n
   worded row that called it: the caller reads what a parameter is handed, so only captures need it.
 - A function slot's supply lists what the function handed there captured, not the function: those
   values are what the callee keeps, so they escape whole, except a cell's handle.
+- A frame sees a keeper only where the call is a JS site. A beni callee (`List.map`, a local `app`)
+  that runs a closure keeping its parameter for JavaScript is a plain call through the whole
+  contract, so each closure argument's own part has to be read against what the callee supplies.
+- Five review rounds each found a new route for the same fact: which function value is a keeper.
+  The walk does not carry that fact through values and contracts, so each route is a reading of its
+  own, pessimistic where the frame cannot see. Carrying it would be one rule instead of six.
 - Reading such an escape as an escape of the contents (`false-word: lets parameter 1 at ◆ escape`)
   is more than a mark at a park: it refuses the row with no park too, which is right, because the
   caller can write the cell's list in place after the row returns and before the timer runs.
