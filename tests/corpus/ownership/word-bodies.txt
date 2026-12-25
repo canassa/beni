@@ -312,6 +312,8 @@ platforms/browser-base/Listen.beni               Listen.withEntry               
 platforms/browser-base/Listen.beni               Listen.direct                   40db7e59b6b53586657d04de30d3dc693bd1a941deb7db245b2d8a3028806af7
 # A trusted `foreign` that runs the comparer `Hosted.key` stored for the key type (ownership-kernel.md §6 rule 10, *A platform's trusted row*, amended 2026-12-25).
 platforms/browser-base/Hosted.js                Hosted.compare                  91450363f903a0be600b8a7b8a866aea29b99bfcb9184c5e2d64052a2aa376aa
+# A trusted `foreign` that keeps the comparer it is handed for `Hosted.compare` to run later: it escapes (#3195).
+platforms/browser-base/Hosted.js                Hosted.register                 c1cd020c6bb1076508bf718e30944e9f7902556357440d86e9a1c6571ef7f954
 platforms/browser-inline/Inline.beni             Inline.subscribe d9c7373da3d53fd382c54a683fdc3b25130741477f7793d0be275db3253d7462
 platforms/browser-inline/Inline.beni             Inline.eventEntry e037867648728040ff8f1bfa1f5b542496749da2f23981b54cde6a3cbe90f56e
 #

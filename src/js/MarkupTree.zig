@@ -63,6 +63,18 @@ pub const Input = struct {
     /// evaluated once where it stands (`browser-inline.md` §8.2, amended
     /// 2026-12-11, *A markup `let` that code reads*).
     markup_value_lets: bool = false,
+    /// The instruction of every demand the ownership checker accepted in
+    /// this module (`own/Hoists.Table.demands`), ascending: each place
+    /// where its code may write a value in place. A `let` is moved into a
+    /// root only when no demand can run after it (`movedLets`,
+    /// `writtenAfter`; `browser-inline.md` §8.2, amended 2026-12-25, *A
+    /// `let` moved into a root*). Null: no write is known, and a `let` is
+    /// moved by its readers alone — a build with no channel writes nothing
+    /// in place, and the checker's own tree, which it reads before its walk
+    /// (`Enforce.keptByLowering`), so moves a superset of the `let`s the
+    /// emitted tree moves, and keeps a superset of those the lowering
+    /// keeps.
+    demands: ?[]const u32 = null,
 };
 
 /// How an `==` or `/=` compares (language.md §11.9, *a selector*).
@@ -1860,9 +1872,22 @@ const Builder = struct {
                     break;
                 }
             }
+            // The root evaluates its `let`s where it is, in source order,
+            // before its values: after every instruction written below the
+            // `let` but those. None is moved past code that may write in
+            // place what it reads (`writtenAfter`); one kept where it is
+            // written keeps there, in turn, each earlier `let` it reads.
+            if (kept[k] and try b.writtenAfter(decl, runs.items[k], found.items[k].inst.int(), .{
+                .mine = &mine,
+                .holder = holder,
+                .kept = kept,
+                .found = found.items,
+                .def = found.items[k].def,
+            })) kept[k] = false;
         }
         var out: std.ArrayList(Moved) = .empty;
         for (order) |k| if (kept[k]) try out.append(b.arena, found.items[k]);
+        if (std.debug.runtime_safety) try b.checkMoved(decl, &mine, out.items);
         // What each reads; a `let` it uses, what that one reads — final
         // already, since it comes before.
         for (out.items, 0..) |*mv, k| {
@@ -1870,6 +1895,95 @@ const Builder = struct {
             try substitute(b.arena, out.items[0..k], &mv.reads);
         }
         return out.items;
+    }
+
+    /// The invariant of every `let` moved away from where it is written
+    /// (`browser-inline.md` §8.2 and `backend.md` §4, amended 2026-12-25),
+    /// checked of a root's final `let`s by its own reading: no demand of
+    /// the declaration comes after a moved `let`'s expression but in the
+    /// root's values or in a later `let` of the root's. A rule that moves a
+    /// `let` past code that may write in place stops a safe build here.
+    fn checkMoved(b: *Builder, decl: u32, mine: *const std.DynamicBitSetUnmanaged, moved: []const Moved) Allocator.Error!void {
+        const demands = b.in.demands orelse return;
+        const d = b.bir().decls[decl];
+        const start = d.inst_start.int();
+        for (moved) |mv| {
+            for (demands) |w| {
+                if (w <= mv.inst.int() or w >= d.inst_end.int() or mine.isSet(w - start)) continue;
+                const later = for (moved) |other| {
+                    if (other.def > mv.def and w >= try b.runStart(other.inst) and w <= other.inst.int()) break true;
+                } else false;
+                if (!later) std.debug.panic("markup: the `let` at instruction {d} is moved into a root past the demand at instruction {d} (browser-inline.md §8.2, amended 2026-12-25)", .{ mv.def, w });
+            }
+        }
+    }
+
+    /// What `writtenAfter` leaves out: code a root evaluates after its
+    /// `let`s in every order — its own values (`mine`, offsets from the
+    /// declaration's first instruction) and the expressions of the later
+    /// `let`s it takes (`holder`, `kept`), which it evaluates after this one
+    /// (`def`), in source order.
+    const Evaluated = struct {
+        mine: *const std.DynamicBitSetUnmanaged,
+        holder: []const u32,
+        kept: []const bool,
+        found: []const Moved,
+        def: u32,
+
+        fn has(e: Evaluated, rel: u32) bool {
+            if (e.mine.isSet(rel)) return true;
+            const h = e.holder[rel];
+            return h != none and e.kept[h] and e.found[h].def > e.def;
+        }
+    };
+
+    /// Whether code of declaration `decl` may write in place, after the
+    /// `let` whose expression is the run `lo..rhs` and before the root that
+    /// takes it, something that `let` reads: a demand (`Input.demands`)
+    /// outside the run, and outside what the root evaluates after the `let`
+    /// anyway (`after`), that comes after the run in the declaration or is
+    /// inside a function — a lambda, a local function — which can be run
+    /// after it wherever it is written. Such a `let` stays where it is
+    /// written, so it reads what the ownership checker judged it to read, at
+    /// the time it judged it (kernel §5.3): moved into the root it would
+    /// read after the write (`browser-inline.md` §8.2, amended 2026-12-25,
+    /// *A `let` moved into a root*). What the demand writes is not asked:
+    /// the checker accepted it as written, with the `let` before it.
+    pub fn writtenAfter(b: *Builder, decl: u32, lo: u32, rhs: u32, after: Evaluated) Allocator.Error!bool {
+        const demands = b.in.demands orelse return false;
+        const d = b.bir().decls[decl];
+        const start = d.inst_start.int();
+        const end = d.inst_end.int();
+        const from = std.sort.lowerBound(u32, demands, start, orderU32);
+        const to = std.sort.lowerBound(u32, demands, end, orderU32);
+        const mine = demands[from..to];
+        if (mine.len == 0) return false;
+        const tags = b.bir().insts.items(.tag);
+        const datas = b.bir().insts.items(.data);
+        const parents = try b.parentsOf(decl);
+        for (mine) |w| {
+            if (w >= lo and w <= rhs) continue;
+            if (after.has(w - start)) continue;
+            if (w > rhs) return true;
+            // Before the `let`: a write there runs after it only from
+            // inside a function, which a call below may run.
+            var cur = w;
+            while (true) {
+                const p = parents[cur - start].inst;
+                if (p == none or (p >= lo and p <= rhs) or after.has(p - start)) break;
+                if (tags[p] == .lambda) return true;
+                if (tags[p] == .let_def) {
+                    const pd = b.bir().extraData(@fromBackingInt(@intCast(datas[p].lhs)), Bir.LetDef);
+                    if (pd.params_end != pd.params_start) return true;
+                }
+                cur = p;
+            }
+        }
+        return false;
+    }
+
+    fn orderU32(key: u32, x: u32) std.math.Order {
+        return std.math.order(key, x);
     }
 
     /// The path value `inst` is exactly — a local of `decl` that no moved

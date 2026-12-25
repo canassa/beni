@@ -1359,6 +1359,31 @@ over 3 501 roots, ReleaseFast), with lists and records both enforced as `--owner
   Each takes the copy its message names where it shares for real, a precision win, or a move to
   `check/bad` or `build/bad`. The per-site list is #2569's comment of the same date.
 
+*Amended 2026-12-25 (#3196, blind round OC; #3170 before it):* **a value evaluated away from where
+it is written is evaluated where nothing has written what it reads since.** The checker judges every
+read at its own line, on the clock of `language.md` §6's order (`ownership-kernel.md` §5.3), and
+accepts a write in place when nothing reads the old value after it in that order. A lowering that
+evaluates a value later than its line therefore reads the written value, a wrong answer with no
+trap, unless no code that may write in place runs in between. So every such placement keeps one of
+two things true: the emitted code evaluates the value where the clock reads it, or no demand the
+checker accepted (`Hoists.Table.demands`: a writer, a spread, a `++`, a record update, a call
+whose callee writes what it is handed) can run between the two places. The placements, and how
+each keeps it:
+- **A `let` a markup root takes** (`Root.lets`, `boundary.md` §9.4.6, *Version 1.5*): it is evaluated where the
+  root is, in an arm, a helper's or a row function's root, or a hole's binding function. The tree
+  moves none past a demand of its declaration other than in the root's own values and later
+  `let`s, which run after it in either order (`MarkupTree.writtenAfter`, checked again in safe
+  builds by `MarkupTree.checkMoved`; `browser-inline.md` §8.2, amended 2026-12-25, *A `let` moved
+  into a root*). Nothing is copied, and no verdict changes.
+- **A `view`'s statements** (`browser-inline.md` §8.2, *The statements*, amended the same day):
+  their entry evaluates the `let`s and the statements in the order they are written (#3171).
+- **A slot or a memo node** (`programViewLetSlots`, a `let` several holes read): one evaluation
+  kept for later readers, which the checker reads as kept (kernel §5.3, §6.14), so a later write
+  of what it shares is refused, not reordered.
+- **The release optimiser's inlining** (§9 item 1): a binding moves to its one use past
+  statements that write nothing, and any call, `new` or assignment counts as a write
+  (`Opt.findUseAcross`, `writeFree`, `cleanBefore`).
+
 #### The representation: E1t
 
 *Superseded 2026-10-15 by *The representation: a plain array* (above), once S7 lands; kept as the record.*

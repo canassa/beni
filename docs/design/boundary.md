@@ -2369,6 +2369,12 @@ value takes `let`s, and **a `let` is one root's at most**: when two roots could 
 first in instruction order does, which is the innermost (a root inside another's `let` comes before
 it). Which `let`s a root takes is decided in one pass from the last `let` to the first, since a
 `let` reads only earlier ones: linear in the declaration.
+*Amended 2026-12-25 (#3196):* and a root takes no `let` past code that may write in place: a
+demand the ownership checker accepted in the declaration (`Hoists.Table.demands`) after the
+`let`'s expression, or inside a lambda or a local function, other than in the root's own values
+and in the later `let`s it takes, keeps the `let` where it is written (`browser-inline.md` §8.2,
+amended 2026-12-25, *A `let` moved into a root*). A lowering therefore evaluates a `Root.lets`
+value, wherever it puts it, where nothing has written what it reads since its line.
 The compiler does not evaluate such a `let` where it is written: it is a value of the root, read
 through its own paths (`tree.readsOf` of a `Root.lets` value), and a value that uses it reads what
 the `let` reads instead of the `let` itself; it is never one of `Root.inputs`.

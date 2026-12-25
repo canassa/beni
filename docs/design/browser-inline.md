@@ -811,6 +811,35 @@ beni over `Js` in `Inline.beni`:
   and statements around markup written in place (`Program.view_lets`). What each part compiles to:
   - **A `let` the root alone reads** (`Root.lets`) is evaluated in the binding function of the
     hole that reads it, as above.
+    *Amended 2026-12-25 (#3196), **A `let` moved into a root**: the tree moves no `let` past code
+    that may write in place.* A `let` the root takes is evaluated where the root is: inside the
+    arm that shows it, in a view helper's or a `For` row function's root, in a hole's binding
+    function, after everything written below the `let`. The ownership checker judges the `let`'s
+    reads at its own line (`ownership-kernel.md` §5.3), so it accepted `zs = List.push ys x`
+    below `n = List.length ys` in place, and the arm computed `n` from the pushed list: the build
+    showed `3` where the language and `browser-reference` show `2`, in plain and `--release`
+    builds alike (blind round OC: `List.push`, a spread, `List.set`, `List.pop`, `Dict.insert`,
+    `Set.insert`; then a record update, a helper that pushes, a write in the branch's condition;
+    in an `if` or `case` arm, a nested `if`, an arm's `let`, a view helper, a `For` row
+    function). It was #3170's mismatch of order without a statement.
+    **The invariant, for every placement of a value away from where it is written:** the emitted
+    code evaluates it where the checker's clock reads it, or no code that may write in place runs
+    between the two places. Here the second. A root evaluates the `let`s it takes in source order,
+    before its values, so those two kinds of code run after the `let` in either order; any other
+    demand the checker accepted in the declaration (`Hoists.Table.demands`, of every kind: a
+    writer, a spread, a `++`, a record update, a call whose callee writes what it is handed) that
+    comes after the `let`'s expression, or lies inside a lambda or a local function, which a call
+    after it may run wherever it is written, keeps the `let` where it is written
+    (`MarkupTree.writtenAfter`). The root then reads it as an input, as it reads a `let` that two
+    roots read, and a `let` that only such a `let` reads stays with it. What the demand writes is
+    not asked: one instruction of the checker's says that code may write there. Nothing is copied,
+    and the checker's verdicts do not change: its own tree, read before its walk
+    (`Enforce.keptByLowering`), moves without the demands, so what it takes as kept is a superset
+    of what the lowering keeps. A markup function with no write in place moves what it moved, and
+    no `emit/` golden changed. A safe build checks the final moves of every root against the
+    demands (`MarkupTree.checkMoved`). `browser/inline/ViewLetBeforeWriteArm`, `…Stmt`, `…Chain`,
+    `…HelperRow` (OC's four pairs, each with its `…Dead` twin), `…Cond`, `…Callsite` and
+    `…RecordUpdate`, each red before the change and with a sanitised build that must match.
   - **A `let` several binding functions read**, directly or through another `let`, is a **memo
     node**: one binding entry of its own, in the `let`'s read set (`programLet`), which evaluates
     the `let` into a slot of the mount, and the functions that read it read the slot. A `let` binds

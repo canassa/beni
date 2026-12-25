@@ -75,8 +75,11 @@ key k =
 -- from a key, so it runs only a type's own `compare` (`boundary.md`
 -- §9.8.3, amended 2026-11-17). Storing it again is idempotent and seen only
 -- through `compare`, so the row is `pure`. It is handed the comparer, not
--- the key, so the key's value stays in the key alone.
-foreign pure register : name, sync (k, k → Order) → name
+-- the key, so the key's value stays in the key alone. The sibling keeps
+-- the identity, as its map's key, and answers it (`escaped returned`); it
+-- keeps the comparer, which `compare` runs later (`escaped`), to the end
+-- without parking, as a key type's `compare` does (`sync`).
+foreign pure register : escaped returned name, escaped sync (k, k → Order) → name
 
 
 -- The type's `compare` as a value, for `register`. The parameter is
