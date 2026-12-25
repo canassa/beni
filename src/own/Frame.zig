@@ -13080,7 +13080,7 @@ fn releaseTime(f: *Frame, old_at: u32) void {
 /// location's own, a stale one, a write before it or after it. A park
 /// that holds only the cell's own old contents, unwritten, is the call's
 /// switch point again, which `runBegin` played. A worded walk's moments
-/// are compared with its words by it (`Check.falseMoment`).
+/// are compared with its words by it (`Check.falseSwitch`).
 pub fn parkNews(c: *const Contract, mo: CMod.Moment) bool {
     if (mo.h == none) return true;
     // A fork before the park: the function forked runs there.

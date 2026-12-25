@@ -2760,12 +2760,17 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       `Ref.update ref f = set ref (f (get ref))` keeps `f`'s answer across `set`, an impure call,
       and stays; so does `peeksTwice r = (l0 = Ref.get r; n = List.length (Ref.get r); …)`
       (`run/WordedRowParksTrue`, which also keeps the rows that read the cell again after the
-      park, keep a copy, or update the cell after it). Its runs of a function parameter, and a
-      body whose effect is `yes` or `poly` (it suspends where a function it is handed does), are
-      compared. `core/` and every module of every shipped platform check unchanged. The remedy
+      park, keep a copy, or update the cell after it). Its runs and forks of a function parameter,
+      and a body whose effect is `yes` or `poly` (it suspends where a function it is handed does),
+      are compared. `core/` and every module of every shipped platform check unchanged. The remedy
       the refusal names is to remove the words: a body that reaches no JavaScript needs none, and
       its caller then reads its walk, marks and moments with it (`run/WordedRowParksTrue`'s
-      `sleepsNoWords`, beside a writer of a copy).
+      `sleepsNoWords`, beside a writer of a copy); an `entry` row, whose words are the runtime's
+      protocol, is told only to read the cell again. *Not yet compared:* a body that also reaches
+      JavaScript, whose own part (*What a worded body that reaches JavaScript does itself*) keeps
+      every mark and moment of its walk, including those at a call of JavaScript, which its words
+      are trusted for (`Deferred.wait` and `Task.join` park in `Js.suspending`); telling the two
+      apart is #3174.
 
     **A worded row whose own body reaches no JavaScript** (*amended 2026-12-24*, #3160). A row that
     hands a parameter to code no walk sees (`handsUnseen`: a parameter with no word or `unknown`,

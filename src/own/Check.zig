@@ -4334,12 +4334,14 @@ pub const Mod = struct {
     /// parameter 0 is an entry row's record, the runtime's protocol.
     fn falseSwitch(m: *Mod, di: u32, name: []const u8, wc: *const Contract.Contract, c: *const Contract.Contract, skip0: bool) Allocator.Error!?[]const u8 {
         const parks = if (m.in.dispatch) |dt| dt.effectDecl(di).own != .no else true;
+        // An `entry` row keeps its words: they are the runtime's protocol.
+        const remedy = if (wc.entry) "" else ", or remove the words: a caller then reads what the walk finds";
         if (parks) for (0..c.arity) |j| {
             if (skip0 and j == 0) continue;
             for (m.loc.layoutEntries(c.layouts[j]), 0..) |pe, e| {
                 const i = c.off[j] + e;
                 if (c.flags[i] & Contract.flag_m == 0 or wc.flags[i] & Contract.flag_m != 0) continue;
-                return try m.falseText(name, "the body keeps a value taken out of the contents of parameter {d}{s} across a point where another fiber can run, and no word says so: a caller would let that fiber write the value in place there (read the cell again after that point, or remove the words: a caller then reads what the walk finds)", .{ j + 1, try m.atText(pe.loc) });
+                return try m.falseText(name, "the body keeps a value of the contents of parameter {d}{s} (one it read there or put there) across a point where another fiber can run, and no word says so: a caller would let that fiber write the value in place there (read the cell again after that point{s})", .{ j + 1, try m.atText(pe.loc), remedy });
             }
         };
         for (c.moments) |mo| {
@@ -4369,7 +4371,7 @@ pub const Mod = struct {
                 try std.fmt.allocPrint(m.arena, "the body {s} {s} the cell of parameter {d}{s}, and no word says so", .{ point, momentWhy(mo), j + 1, try m.atText(m.loc.layoutEntries(c.layouts[j])[mo.h - c.off[j]].loc) })
             else
                 try std.fmt.allocPrint(m.arena, "the body {s} {s} a cell it was handed, and no word says so", .{ point, momentWhy(mo) });
-            return try m.falseText(name, "{s}: a caller of the words judges the call as one switch point before all that the row does (remove the words: a caller then reads what the walk finds)", .{text});
+            return try m.falseText(name, "{s}: a caller of the words judges the call as one switch point before all that the row does (keep nothing the call changed or read across that point{s})", .{ text, remedy });
         }
         return null;
     }
