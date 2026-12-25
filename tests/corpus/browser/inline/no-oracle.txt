@@ -69,6 +69,7 @@ ArmStatements (log ^console\.log: statement: ): §7.4: its `view` writes these l
 ArmStatements (log ^console\.log: first: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ArmStatements (log ^console\.log: inner: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ArmStatements (log ^console\.log: ticks in a row: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ArmLetOperandUnboundStatement (log ^console\.info: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 BranchViewLetOnce (log ^console\.log: label: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 BranchViewLetOnce (log ^console\.log: seen: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 CarriedFunctions (log ^console\.log: other: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
