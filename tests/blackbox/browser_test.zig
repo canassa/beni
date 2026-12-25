@@ -1009,6 +1009,135 @@ test "the driver's cache pruning leaves a cache of 1 024 entries or fewer alone"
     try testing.expectEqual(@as(u32, 1024), try entriesLeft(&w, 1024, 2 * 3600));
 }
 
+/// Many fuzzer processes at once on one root of page copies (`page-copies.mjs`).
+const pages_race_script =
+    \\// Starts argv[4] processes, which in each of argv[5] rounds all take two
+    \\// pages of one build at once, from fresh page copies (a fresh fuzzer each)
+    \\// on one root, then read every file of both a moment later. The clock
+    \\// moves on by an age a round, give or take a tenth, so every round's
+    \\// first pages prune the rounds before it. Prints the faults.
+    \\import { fork } from "node:child_process";
+    \\import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+    \\import { resolve } from "node:path";
+    \\import { pathToFileURL } from "node:url";
+    \\const [module, role] = process.argv.slice(2);
+    \\const age = 1000;
+    \\if (role === "child") {
+    \\  const { pageCopies } = await import(pathToFileURL(module).href);
+    \\  process.on("message", async ({ now }) => {
+    \\    const pagePath = pageCopies(resolve("pages"), { age, clock: () => now });
+    \\    let fault = null;
+    \\    try {
+    \\      await new Promise((done) => setTimeout(done, Math.random() * 4));
+    \\      const pages = [pagePath("build/main.mjs"), pagePath("build/main.mjs")];
+    \\      await new Promise((done) => setTimeout(done, 10));
+    \\      for (const page of pages) {
+    \\        readFileSync(page, "utf8");
+    \\        readFileSync(page.replace(/main\.mjs$/, "lib/part.mjs"), "utf8");
+    \\      }
+    \\    } catch (error) {
+    \\      fault = String(error);
+    \\    }
+    \\    process.send(fault);
+    \\  });
+    \\} else {
+    \\  mkdirSync("build/lib", { recursive: true });
+    \\  writeFileSync("build/main.mjs", "import './lib/part.mjs';\n");
+    \\  writeFileSync("build/lib/part.mjs", "export const part = 1;\n");
+    \\  for (let i = 0; i < 64; i++) writeFileSync(`build/lib/f${i}.mjs`, "x".repeat(2048));
+    \\  const children = Array.from({ length: Number(process.argv[4]) }, () => fork(process.argv[1], [module, "child"]));
+    \\  const base = Math.ceil((Date.now() + 1000 * age) / age) * age;
+    \\  const faults = [];
+    \\  for (let round = 0; round < Number(process.argv[5]); round++) {
+    \\    const answers = children.map((child) => new Promise((done) => child.once("message", done)));
+    \\    for (const child of children) child.send({ now: base + round * age + Math.floor((Math.random() - 0.5) * age / 5) });
+    \\    for (const fault of await Promise.all(answers)) if (fault !== null) faults.push(fault);
+    \\  }
+    \\  for (const child of children) child.disconnect();
+    \\  console.log(`${faults.length} faults`);
+    \\  if (faults.length > 0) console.log(faults[0]);
+    \\}
+;
+
+test "the page fuzzer's copies stay readable while many processes copy and prune one root" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // #2167, #2189: a fuzzer pruned a copy another process was making or
+    // had just handed to its page (ENOTEMPTY, or a page whose files went).
+    // Six processes, forty rounds: before the fix every run had faults.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    try w.write("race.mjs", pages_race_script);
+    const module = try Io.Dir.cwd().realPathFileAlloc(testing.io, "tests/browser/page-copies.mjs", arena);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const r = try w.runNode(&.{ "race.mjs", module, "parent", "6", "40" });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try expectExit(0, r);
+    try testing.expectEqualStrings("0 faults\n", r.stdout);
+}
+
+/// One prune of a root of page copies, in hour 1000 of a 1-second age.
+const pages_prune_script =
+    \\// Fills `pages` with the hours 998 to 1000, a prune's trash from each of
+    \\// the hours 998 and 999, and a copy in the layout before the hours, then
+    \\// takes one page in hour 1000 and prints what the root holds.
+    \\import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+    \\import { resolve } from "node:path";
+    \\import { pathToFileURL } from "node:url";
+    \\const { pageCopies } = await import(pathToFileURL(process.argv[2]).href);
+    \\for (const name of ["998", "999", "1000", ".trash.998.7.0", ".trash.999.7.0", "0123456789abcdef0123456789abcdef"]) {
+    \\  mkdirSync(`pages/${name}/k/0`, { recursive: true });
+    \\  writeFileSync(`pages/${name}/k/0/main.mjs`, "");
+    \\}
+    \\// What a prune of this process's id left when it died: its name is the
+    \\// first this one would take.
+    \\mkdirSync(`pages/.trash.1000.${process.pid}.0/k`, { recursive: true });
+    \\mkdirSync("build");
+    \\writeFileSync("build/main.mjs", "");
+    \\pageCopies(resolve("pages"), { age: 1000, clock: () => 1000500 })("build/main.mjs");
+    \\console.log(readdirSync("pages").sort().join("\n").replace(`.${process.pid}.`, ".PID."));
+;
+
+test "the page fuzzer's prune removes only what an hour two back or older holds" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    try w.write("prune.mjs", pages_prune_script);
+    const module = try Io.Dir.cwd().realPathFileAlloc(testing.io, "tests/browser/page-copies.mjs", arena);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const r = try w.runNode(&.{ "prune.mjs", module });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    // Hour 999 may still be in use and stays, with the trash a prune in it
+    // may still be removing; hour 998, its trash, and the old layout go. The
+    // dead prune's trash is in hour 1000 and stays too: this prune took the
+    // next name.
+    try expectExit(0, r);
+    try testing.expectEqualStrings(
+        \\.trash.1000.PID.0
+        \\.trash.999.7.0
+        \\1000
+        \\999
+        \\
+    , r.stdout);
+}
+
 test "the driver's cache pruning keeps the entries of the last hour" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();

@@ -1761,9 +1761,12 @@ not compared is listed, never what is**.
   module graph cost more than fifteen steps: `browser/tea/ApiAndRoutes`'s two builds take 3.4
   of its 4.3 billion instructions, and the fuzz with two pages brings it to 4.14. `zig build
   fuzz` runs fifty seeds of sixty steps (`BENI_FUZZ_SEEDS`, `BENI_FUZZ_STEPS`), with no record
-  and no budget. Each page loads a copy of its build at a path made of the build's content and
-  the page's number (`zig-out/browser-fuzz-pages/`, pruned after an hour), so the driver's
-  compile cache, keyed by path, keeps one entry per module of a page and not one per run.
+  and no budget. Each page loads a copy of its build at a path made of the hour, the build's
+  content and the page's number (`zig-out/browser-fuzz-pages/<hour>/<hash>/<n>`), so the driver's
+  compile cache, keyed by path, keeps one entry per module of a page and not one per run of the
+  hour. Many fuzzers share that root, so a prune removes only an hour that ended an hour ago,
+  each directory first taken by an atomic rename; a page is used for less than an hour after
+  it is made (`tests/browser/page-copies.mjs`, amended 2026-12-25, #2167).
 - **Messages as values in the gates: through `--fuzz` builds, for both pairs.** The generator
   does not learn the release representation (integer tags, short field names): those are the
   release optimiser's choices, which the fuzz would then share. Instead a `--fuzz` build takes

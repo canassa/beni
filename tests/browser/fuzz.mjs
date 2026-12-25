@@ -100,9 +100,9 @@
 // verdict may be recorded, or a sweep runs — the first seed is also
 // played twice on build `a`, and the two must agree.
 
-import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { pageCopies } from "./page-copies.mjs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -809,75 +809,17 @@ function smallestDifference(x, y) {
 
 // Every page imports a module graph of its own, from a copy of its build:
 // Node answers a second import of a file from the first, and a runtime's
-// module state would carry over. A copy's path is the build's content and
-// the page's number in this process — `zig-out/browser-fuzz-pages/<hash of
-// the build>/<n>` — so the same page of the same build is the same path
-// in every run, and the driver's compile cache, keyed by path, holds one
-// entry per module of it instead of one per run. A copy is made once,
-// atomically (two fixtures may share a build), and a build's copies go an
-// hour after they were last used, as the cache's entries do.
-const pagesRoot = fileURLToPath(new URL("../../zig-out/browser-fuzz-pages", import.meta.url));
+// module state would carry over. A copy's path is the hour, the build's
+// content and the page's number in this process —
+// `zig-out/browser-fuzz-pages/<hour>/<hash of the build>/<n>` — so the same
+// page of the same build is the same path in every run of an hour, and the
+// driver's compile cache, keyed by path, holds one entry per module of it
+// instead of one per run. A copy is made once, atomically (two fixtures may
+// share a build), and an hour's copies go when it ended an hour ago, as the
+// cache's entries do. Many fuzzers share the root: `page-copies.mjs` says
+// why none of them removes what another uses.
 const pageAge = 60 * 60 * 1000;
-const pagesUsed = new Map();
-const buildKeys = new Map();
-let pagesPruned = false;
-
-// The wall clock, read from the file system: in this process `Date` is the
-// pages' virtual clock (the driver's prelude, `fuzzInstall`).
-function touch(file) {
-  writeFileSync(file, "");
-  return statSync(file).mtimeMs;
-}
-
-function pagePath(entry) {
-  const build = dirname(resolve(entry));
-  if (!pagesPruned) {
-    pagesPruned = true;
-    mkdirSync(pagesRoot, { recursive: true });
-    const now = touch(join(pagesRoot, ".now"));
-    for (const name of readdirSync(pagesRoot)) {
-      if (name === ".now") continue;
-      try {
-        if (now - statSync(join(pagesRoot, name, ".used")).mtimeMs > pageAge) rmSync(join(pagesRoot, name), { recursive: true, force: true });
-      } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-        // A copy being made, or one a process left half made: its own
-        // process finishes it, and an hour later the next prune finds it.
-      }
-    }
-  }
-  let key = buildKeys.get(build);
-  if (key === undefined) {
-    const hash = createHash("sha256");
-    const walk = (dir) => {
-      for (const name of readdirSync(dir).sort()) {
-        const p = join(dir, name);
-        if (statSync(p).isDirectory()) walk(p);
-        else hash.update(`${p.slice(build.length)}\0`).update(readFileSync(p)).update("\0");
-      }
-    };
-    walk(build);
-    key = hash.digest("hex").slice(0, 32);
-    buildKeys.set(build, key);
-  }
-  const n = pagesUsed.get(key) ?? 0;
-  pagesUsed.set(key, n + 1);
-  const home = join(pagesRoot, key);
-  const dir = join(home, String(n));
-  if (!existsSync(dir)) {
-    const temp = `${dir}.${process.pid}.tmp`;
-    cpSync(build, temp, { recursive: true });
-    try {
-      renameSync(temp, dir);
-    } catch (error) {
-      // Another process made the same copy first.
-      rmSync(temp, { recursive: true, force: true });
-      if (!existsSync(dir)) throw error;
-    }
-  }
-  touch(join(home, ".used"));
-  return join(dir, basename(entry));
-}
+const pagePath = pageCopies(fileURLToPath(new URL("../../zig-out/browser-fuzz-pages", import.meta.url)), { age: pageAge });
 
 // Fuzz `spec` with the driver's `host`: `open(entry)`, a fresh page of the
 // program (`{run, click, close, url}`), and its page functions. Resolves to
