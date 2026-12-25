@@ -4383,7 +4383,7 @@ pub const Mod = struct {
         for (mo.held) |x| if (x.stale) return "after it wrote in place a value held in";
         if (mo.wrote.len != 0) return "after it wrote in place a value it can have read from";
         if (mo.after.len != 0) return "before it writes in place a value held in";
-        return "while it has put a value of its own into";
+        return "while a value it did not hold at the call is in";
     }
 
     /// The parameter of `c` whose locations hold location `i` of its `flags`.
