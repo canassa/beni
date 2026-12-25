@@ -146,11 +146,18 @@ The checker does not find every false word, also in a body that calls no
 JavaScript. Do not use a successful check as proof that the words are
 true.
 
-A declaration with words and a beni body must not call JavaScript. If its
+A declaration with words and a beni body must not let JavaScript see its
+values. If its
 body calls `Js`, a `foreign` that has no words, or a declaration without
-words that calls JavaScript, and what the call gets can hold a list or a
-record, the checker refuses the declaration with
-`worded_body_calls_javascript` at its name. The message names the call.
+words that calls JavaScript, the checker refuses the declaration with
+`worded_body_calls_javascript` at its name, if one of these is true:
+
+- what the call gets or gives can hold a list, a record or a function of
+  the declaration's parameters;
+- the call gives a function, which JavaScript made.
+
+A call that gets only values that the body made, and gives none of them
+back, is not counted. The message names the call.
 The checker also refuses it when the body calls code that the checker
 cannot see: a declaration that has no contract (its check stopped at a
 limit), one that casts, or a declaration with words that gives a value of
