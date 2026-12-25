@@ -1,0 +1,10 @@
+--! A probe platform: a type whose `eq` is a `foreign` with no words, whose
+--! JavaScript keeps what it compares.
+
+
+pub type K
+    = K (List Int)
+
+
+--| No words: JavaScript keeps its first operand.
+pub foreign pure eq : K, K → Bool

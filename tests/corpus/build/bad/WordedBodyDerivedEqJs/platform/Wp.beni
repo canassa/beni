@@ -1,0 +1,11 @@
+--! The worded row: its body reaches JavaScript only through the derived
+--! `eq` of `Wr.B`, a row of another module with no contract.
+
+import Wq exposing (K)
+import Wr exposing (B)
+
+
+--| `borrowed`, and `==` on `B` runs `Wq.eq`, which keeps the list.
+pub g : borrowed List Int → Bool
+g xs =
+    B (K xs) == B (K [])

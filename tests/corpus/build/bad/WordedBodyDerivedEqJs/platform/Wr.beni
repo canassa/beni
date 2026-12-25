@@ -1,0 +1,8 @@
+--! A type of another module that holds a `K`: its derived `eq` calls
+--! `Wq.eq`.
+
+import Wq exposing (K)
+
+
+pub type B
+    = B K
