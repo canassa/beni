@@ -1,0 +1,31 @@
+-- load
+console.log: before: "1"
+console.log: after: "1,5"
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+  </main>
+</body>
+-- click #a
+console.log: before: "1"
+console.log: after: "1,6"
+(the DOM did not change)
+-- click #b
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="g">"1,6"</p>
+  </main>
+</body>
+-- click #a
+console.log: before: "1"
+console.log: after: "1,7"
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="g">"1,7"</p>
+  </main>
+</body>

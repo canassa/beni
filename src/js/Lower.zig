@@ -1538,6 +1538,9 @@ pub const Lowerer = struct {
     /// `view_lets_compute`, `programViewEnter` computes them.
     view_let_slots: ?[]const ViewLetSlot = null,
     view_lets_compute: bool = false,
+    /// Inside `programViewStatementsEnter` (version 1.51): `programViewEnter`
+    /// evaluates the `view`'s statements with its `let`s, in written order.
+    view_statements_in_order: bool = false,
     /// The `let`s that lowering leaves out: an arm's statements, outside
     /// the mount of its markup.
     let_skip: []const Inst.Index = &.{},
@@ -21088,7 +21091,13 @@ pub const Lowerer = struct {
         {
             const saved_skip = l.let_skip;
             defer l.let_skip = saved_skip;
-            l.let_skip = lets.statements;
+            // The statements' own entry (`programViewStatementsEnter`, 1.51)
+            // evaluates them with the `let`s, in the order they are written:
+            // a statement reads each `let` as of its own line, which is where
+            // the ownership checker reads it (`browser-inline.md` §8.2,
+            // amended 2026-12-25). Every other entry leaves them out.
+            const statements: []const Inst.Index = if (l.view_statements_in_order) &.{} else lets.statements;
+            l.let_skip = statements;
             // The `let`s of a branch's `view` computed once per pass, each in
             // its slot (`programViewLetSlots`; `browser-inline.md` §8.2,
             // amended 2026-12-11): the entry that computes them writes each
@@ -21096,9 +21105,9 @@ pub const Lowerer = struct {
             // other entry reads the slots and computes none of them.
             const slots: []const ViewLetSlot = if (root_index == null) l.view_let_slots orelse &.{} else &.{};
             if (slots.len != 0 and !l.view_lets_compute) {
-                const skip = try l.scratch.alloc(Inst.Index, lets.statements.len + slots.len);
-                @memcpy(skip[0..lets.statements.len], lets.statements);
-                for (slots, skip[lets.statements.len..]) |s, *k| {
+                const skip = try l.scratch.alloc(Inst.Index, statements.len + slots.len);
+                @memcpy(skip[0..statements.len], statements);
+                for (slots, skip[statements.len..]) |s, *k| {
                     k.* = s.def;
                     if (s.local < l.local_names.len) l.local_names[s.local] = s.slot;
                 }
@@ -22717,6 +22726,13 @@ const markup_vtable: beni_markup.VTable = struct {
         return l.directViewEnter(into, node(model));
     }
 
+    fn programViewStatementsEnter(impl: *anyopaque, into: M.Block, model: M.Expr) E!void {
+        const l = lowerer(impl);
+        l.view_statements_in_order = true;
+        defer l.view_statements_in_order = false;
+        return l.directViewEnter(into, node(model));
+    }
+
     fn programMessage(impl: *anyopaque, into: M.Block, v: M.Value.Index, payload: ?M.Expr) E!M.Program.Message {
         return lowerer(impl).directMessage(into, v, if (payload) |pl| node(pl) else null);
     }
@@ -23388,6 +23404,7 @@ const markup_vtable: beni_markup.VTable = struct {
         .program_nested_enter = programNestedEnter,
         .program_branch_eager = programBranchEager,
         .program_view_statements = programViewStatements,
+        .program_view_statements_enter = programViewStatementsEnter,
         .program_let = programLet,
         .program_view_statement_groups = programViewStatementGroups,
         .program_branch_statement_groups = programBranchStatementGroups,

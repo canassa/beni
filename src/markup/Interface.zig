@@ -164,7 +164,11 @@ const std = @import("std");
 /// `keeps_let` answers from the reads that decide what it keeps
 /// (`boundary.md` §9.4.6, §9.4.8, *What a lowering keeps*, amended
 /// 2026-12-12).
-pub const version: Version = .{ .major = 1, .minor = 50 };
+/// Version 1.51 adds `Context.programViewStatementsEnter`: `programViewEnter`
+/// with the `view`'s statements evaluated among its `let`s, in the order
+/// they are written (`boundary.md` §9.4.6, `browser-inline.md` §8.2, both
+/// amended 2026-12-25).
+pub const version: Version = .{ .major = 1, .minor = 51 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -2338,6 +2342,16 @@ pub const Context = struct {
         return cx.vtable.program_view_statements(cx.impl, block);
     }
 
+    /// 1.51: `programViewEnter`, which also evaluates the `view`'s
+    /// statements, each among the `let`s in the order they are written, so
+    /// a statement reads every `let` as of its own line — not after a later
+    /// `let` that may write a value it reads in place (`browser-inline.md`
+    /// §8.2, amended 2026-12-25). What one entry of the statements alone
+    /// opens; leave with `programViewLeave`.
+    pub fn programViewStatementsEnter(cx: *Context, block: Block, model: Expr) Error!void {
+        return cx.vtable.program_view_statements_enter(cx.impl, block, model);
+    }
+
     /// 1.10, inside `Lowering.program` only: the read set of root `r`'s
     /// `k`-th `let` (`Root.lets`) on the current call path, as a hole's
     /// (`HoleFacts.group`, `programCalls`): what a derived value is
@@ -2641,6 +2655,7 @@ pub const VTable = struct {
     program_nested_enter: *const fn (impl: *anyopaque, r: Root.Index) Error!void,
     program_branch_eager: *const fn (impl: *anyopaque, node: Node.Index, k: u32) Error!void,
     program_view_statements: *const fn (impl: *anyopaque, block: Block) Error!bool,
+    program_view_statements_enter: *const fn (impl: *anyopaque, block: Block, model: Expr) Error!void,
     program_let: *const fn (impl: *anyopaque, r: Root.Index, k: u32) Program.HoleFacts,
     program_view_statement_groups: *const fn (impl: *anyopaque) ?[]const u32,
     program_branch_statement_groups: *const fn (impl: *anyopaque, node: Node.Index) ?[]const u32,
