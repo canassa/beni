@@ -2713,48 +2713,51 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     it, as for all that the body's JavaScript does, and a sanitised build traps where they are
     false.
 
-    *Amended 2026-12-25 (#3178): a function the body runs that hands such a callee a function.*
-    The rule above reads a function of the body's own handed to such a call at the row's own
-    switch points. A function the body runs inside a call of a row of core's `Js` that cannot
-    suspend, or calls itself, is read by its own part (`runnerEcho`, `ownEcho`), and that part,
-    of a lambda, a local function, or a wordless declaration of the module a worded body names
-    (`Mod.code_own`, `Mod.own_walks`), applies the same rule, at any depth: where it hands such
-    a callee, at a switch point, a function of its own, what that function keeps of what it
-    captured is its own escape (each capture its own part keeps, and each other that is no
-    cell's handle read through itself, at any depth of captured functions), a value that holds a
-    function (a field or an element of what it captured, what a call answered: its place holds a
-    closure, `Frame.holdsFn`) is its own escape whole, and a function it was handed or captured
-    that it hands there is lost (`Frame.ownKeptFns`): the callee may keep the function and run it
-    after the call. A row of core's `Js` that cannot suspend is
-    no such callee here either: it runs the function within the call, and the function's own
-    part is read there. A worded row's own frame does not apply it: there the rule above
-    reads the function at the row's probes. Read by the body that runs the function, the
-    escape is the body's own, and a word that keeps it is false: `l0 = Ref.get r; Js.finally
-    (λ⊤ → later λ⊤ → note (List.length l0)) λ⊤ → ⊤` under `cellread`, with `later` a
-    `foreign` with no words that runs its function from a timer, lets the contents escape and
-    is refused, with a park after it or none. Before, the lambda's own part dropped all that
-    its call of `later` did, and beside a writer fiber the plain and release builds printed
-    `4;1,2,3,9` where a copying build traps (`run/WordedRowJsNestedLoan`, eighteen rows:
-    `Js.finally`'s body and its cleanup, `Js.pure`, `Js.each`, `Js.finally` inside
-    `Js.finally`, a local function that `Js.finally` or `Js.pure` runs or the row calls, one
-    inside the lambda, a lambda the row made that the lambda hands, a lambda that captured one
-    that reads the list, a wordless function of the platform, a field of a record and an element
-    of a list the lambda captured, what a local function and a call of core answer, a wordless
-    function of the platform handed a record that holds the lambda, and the first with no park;
-    `build/bad/WordedRowJsNestedLoan`). What such a function hands JavaScript that is no
-    function stays JavaScript's, as at the top level: `Js.finally (λ⊤ → peek l0) λ⊤ → ⊤`
-    followed by a read of the cell after a sleep stays, and so does a kept lambda that reads
-    the cell when it runs, or keeps only a count and a copy (`run/WordedRowJsParksTrue`).
-    A value that holds a function is kept whole, on the pessimistic side: `rec = { g = λ⊤ → note
-    (List.length (Ref.get r)) }; Js.finally (λ⊤ → later rec.g) λ⊤ → ⊤` is refused, for the
-    caller reads the escape of its capture `rec` whole (`ownEcho`), the handle `r` with it, where
-    `later rec.g` at the row's top level stays (#3180).
-    Reading instead each capture that the function's whole contract lets escape, as was first
-    tried, refused that first row, for `peek`'s escape is in the whole contract, and missed
-    `Js.pure` and a local function. `core/` and every module of every
-    shipped platform check unchanged.
-
-
+    *Amended 2026-12-25 (#3178): a function the body runs that hands such a callee a function.* The
+    rule above reads a function of the body's own handed to such a call at the row's own switch
+    points. A function the body runs inside a call of a row of core's `Js` that cannot suspend, or
+    calls itself, is read by its own part (`runnerEcho`, `ownEcho`), and that part, of a lambda, a
+    local function, or a wordless declaration of the module a worded body names (`Mod.code_own`,
+    `Mod.own_walks`), applies the same rule, at any depth: where it hands such a callee, at a switch
+    point, a function of its own, what that function keeps of what it captured is its own escape
+    (each capture its own part keeps, and each other that is no cell's handle read through itself,
+    at any depth of captured functions), a value that holds a function (a field or an element of
+    what it captured, what a call answered: its place holds a closure, `Frame.holdsFn`) is its own
+    escape whole, and a function it was handed or captured that it hands there is lost
+    (`Frame.ownKeptFns`): the callee may keep the function and run it after the call. A row of
+    core's `Js` that cannot suspend is no such callee here either: it runs the function within the
+    call, and the function's own part is read there. A worded row's own frame does not apply it:
+    there the rule above reads the function at the row's probes. Where the callee is a function the
+    function captured or was handed, its frame cannot see that it is such a callee, and the caller
+    that runs the function reads it: where the value at that function parameter is a top-level value
+    that is such a callee, or a function whose code the walk does not know (one a call answered, one
+    read out of a value), what the own part hands it at a parameter whose type holds a function is
+    the caller's own escape, whole (`Frame.echoJsFnArg`, in `echoFnArg`): `k = later; Js.finally (λ⊤
+    → k λ⊤ → note (List.length l0)) λ⊤ → ⊤` is refused. Read by the body that runs the function, the
+    escape is the body's own, and a word that keeps it is false: `l0 = Ref.get r; Js.finally (λ⊤ →
+    later λ⊤ → note (List.length l0)) λ⊤ → ⊤` under `cellread`, with `later` a `foreign` with no
+    words that runs its function from a timer, lets the contents escape and is refused, with a park
+    after it or none. Before, the lambda's own part dropped all that its call of `later` did, and
+    beside a writer fiber the plain and release builds printed `4;1,2,3,9` where a copying build
+    traps (`run/WordedRowJsNestedLoan`, twenty-two rows: `Js.finally`'s body and its cleanup,
+    `Js.pure`, `Js.each`, `Js.finally` inside `Js.finally`, a local function that `Js.finally` or
+    `Js.pure` runs or the row calls, one inside the lambda, a lambda the row made that the lambda
+    hands, a lambda that captured one that reads the list, a wordless function of the platform, a
+    field of a record and an element of a list the lambda captured, what a local function and a call
+    of core answer, a wordless function of the platform handed a record that holds the lambda,
+    `later` under a name the row gave it (a join of two arms, what a call of core answers, handed to
+    a wordless function that calls it), and the first with no park;
+    `build/bad/WordedRowJsNestedLoan`). What such a function hands JavaScript that is no function
+    stays JavaScript's, as at the top level: `Js.finally (λ⊤ → peek l0) λ⊤ → ⊤` followed by a read
+    of the cell after a sleep stays, and so does a kept lambda that reads the cell when it runs, or
+    keeps only a count and a copy (`run/WordedRowJsParksTrue`). A value that holds a function is
+    kept whole, on the pessimistic side: `rec = { g = λ⊤ → note (List.length (Ref.get r)) };
+    Js.finally (λ⊤ → later rec.g) λ⊤ → ⊤` is refused, for the caller reads the escape of its capture
+    `rec` whole (`ownEcho`), the handle `r` with it, where `later rec.g` at the row's top level
+    stays (#3180). Reading instead each capture that the function's whole contract lets escape, as
+    was first tried, refused that first row, for `peek`'s escape is in the whole contract, and
+    missed `Js.pure` and a local function. `core/` and every module of every shipped platform check
+    unchanged.
 
     What it does not see, each on the pessimistic side or on the words' side, where the words are
     trusted (above): a root between an

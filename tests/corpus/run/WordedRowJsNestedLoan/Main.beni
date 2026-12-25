@@ -3,7 +3,7 @@
 -- call (`Js.finally`, `Js.pure`, `Js.each`), or call one, at any depth,
 -- and that function hands a `foreign` with no words a lambda that keeps a
 -- value of a cell's contents (written there, captured, held in a record or
--- a list, or answered by a call); the foreign keeps the lambda and runs it
+-- a list, or answered by a call), directly or under another name; the foreign keeps the lambda and runs it
 -- after the call. What the function hands such a callee is the row's own
 -- loan (ownership-kernel.md §6 rule 10, *What a worded body that reaches
 -- JavaScript does itself*, amended 2026-12-25; #3178), which no word
