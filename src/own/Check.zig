@@ -2993,6 +2993,25 @@ pub const Mod = struct {
             const names: Prepass.EntryNames = if (m.in.interner) |i| .{ .update = i.find("update"), .settle = i.find("settle") } else .{ .update = null, .settle = null };
             if (Prepass.entryProtocol(m.bir, d, 0, names)) c.entry = true else pw[0] = 0;
         }
+        // The record of an `entry` row escapes, for a caller (kernel §6
+        // rule 13, *A call the protocol does not judge*, amended
+        // 2026-12-25). The runtime keeps it, and the runtime is code that
+        // the checker does not see. Only a call that names the row with its
+        // one argument is judged by the protocol (`Frame.entryCall`), which
+        // reads no bit of this parameter. Every other call reads this
+        // contract: through a function value (`apply keep r`, `List.map rs
+        // keep`) or of a row with more parameters (#3190, #3189). Before,
+        // the record was read as borrowed there, so what its functions
+        // captured had no other holder, and a list that the runtime kept was
+        // written in place. The row's own word check does not compare
+        // parameter 0 (`skip0` in `falseWord`, `ownWord`, `falseSwitch`),
+        // so it compares what it compared before. The bit is set here and
+        // not as `unknown`: that word would also put the record in the
+        // result and make the row described, which changes what the check
+        // compares against the result.
+        if (c.entry) for (flags[c.off[0]..c.off[1]]) |*x| {
+            x.* |= Contract.flag_e;
+        };
         const rself = try m.selfLoc(sig.result);
         const relem = try m.loc.proj(sig.result, Step.elem);
         var described = false;
@@ -6539,8 +6558,10 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
 fn entryOnly(bir: anytype, d: Bir.Decl, wc: ?*const Contract.Contract) bool {
     const c = wc orelse return false;
     // Only a row of one parameter is called through the protocol
-    // (`Frame.entryCall`); at a row of more, the record is read as a
-    // parameter its words describe, which no walk would check.
+    // (`Frame.entryCall`); at a row of more, a caller reads the row's
+    // contract, whose record escapes (`wordedContract`), and the other
+    // parameters are read by their words, which a body that reaches
+    // JavaScript makes untrue.
     if (!c.entry or c.arity != 1) return false;
     for (bir.ownSlotsV2(d)) |s| if (s[0] != 0 or s[1] != W.entry.bit()) return false;
     return true;
