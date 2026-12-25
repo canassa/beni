@@ -3,9 +3,9 @@
 
 import Dict exposing (Dict)
 import Html exposing (Html)
-import Record
 import List
 import Log
+import Record
 import String
 import Tea
 

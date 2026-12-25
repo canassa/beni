@@ -75,5 +75,6 @@ panel model =
 view : Model → Html Msg
 view model = <main>{panel model}</main>
 
+
 main : Tea.Program
 main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

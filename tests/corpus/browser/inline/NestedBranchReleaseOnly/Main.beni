@@ -59,21 +59,21 @@ view model =
                 </div>
             }
         </div>
+    else if model.b > 0 then
+        <div>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="v5">{String.fromInt n0}</p>
+            <p id="v6">{String.fromInt n0}</p>
+        </div>
     else
-        if model.b > 0 then
-            <div>
-                <button id="a" onClick={IncA}>a</button>
-                <button id="b" onClick={IncB}>b</button>
-                <p id="v5">{String.fromInt n0}</p>
-                <p id="v6">{String.fromInt n0}</p>
-            </div>
-        else
-            <div>
-                <button id="a" onClick={IncA}>a</button>
-                <button id="b" onClick={IncB}>b</button>
-                <p id="v7">{String.fromInt n2}</p>
-                <p id="v8">{String.fromInt n0}</p>
-            </div>
+        <div>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="v7">{String.fromInt n2}</p>
+            <p id="v8">{String.fromInt n0}</p>
+        </div>
+
 
 main : Tea.Program
 main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

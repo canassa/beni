@@ -3,9 +3,9 @@
 
 import Dict exposing (Dict)
 import Html exposing (Html)
-import Record
 import List
 import Log
+import Record
 import String
 import Tea
 
@@ -39,7 +39,7 @@ view model =
     ys = Dict.fromList [ ( 1, 10 ) ]
 
     if model.b > 0 then
-        z0 = Dict.update ys 1 (Maybe.map _ (λq → q + 1))
+        z0 = Dict.update ys 1 (Maybe.map _ λq → q + 1)
         z1 = Dict.insert z0 2 0
 
         <main>
