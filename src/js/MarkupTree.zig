@@ -1907,14 +1907,20 @@ const Builder = struct {
     /// `let` is not checked again.) A rule that moves a
     /// `let` past code that may write in place stops a safe build here.
     fn checkMoved(b: *Builder, decl: u32, mine: *const std.DynamicBitSetUnmanaged, moved: []const Moved) Allocator.Error!void {
-        const demands = b.in.demands orelse return;
+        const all = b.in.demands orelse return;
         const d = b.bir().decls[decl];
         const start = d.inst_start.int();
+        // The declaration's own demands, and each moved `let`'s run start
+        // once: the check stays linear in the declaration per moved `let`.
+        const demands = all[std.sort.lowerBound(u32, all, start, orderU32)..std.sort.lowerBound(u32, all, d.inst_end.int(), orderU32)];
+        if (demands.len == 0) return;
+        const starts = try b.arena.alloc(u32, moved.len);
+        for (moved, starts) |mv, *s| s.* = try b.runStart(mv.inst);
         for (moved) |mv| {
             for (demands) |w| {
-                if (w <= mv.inst.int() or w >= d.inst_end.int() or mine.isSet(w - start)) continue;
-                const later = for (moved) |other| {
-                    if (other.def > mv.def and w >= try b.runStart(other.inst) and w <= other.inst.int()) break true;
+                if (w <= mv.inst.int() or mine.isSet(w - start)) continue;
+                const later = for (moved, starts) |other, lo| {
+                    if (other.def > mv.def and w >= lo and w <= other.inst.int()) break true;
                 } else false;
                 if (!later) std.debug.panic("markup: the `let` at instruction {d} is moved into a root past the demand at instruction {d} (browser-inline.md §8.2, amended 2026-12-25)", .{ mv.def, w });
             }
