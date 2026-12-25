@@ -15,7 +15,7 @@ before; `entryCall` reads no bit of that parameter. Kernel §6 rule 13 has
 amended. Fixtures: `build/bad/EntryRowThroughValue` (six routes, five of
 them accepted before with a wrong answer, and a trap under the sanitiser)
 and its accepted twin `run/EntryRowThroughValue`. `build/bad/WordedEntryRowJs`
-now refuses its push as well. A new sweep, `entry-routes.mjs`: base 116
+now refuses its push as well. The reviewer found that a platform row over an entry row whose words say `borrowed` (an alias `keepB = keep`, a wrapper `keepB2 r n = keep2 r n`) was accepted and trapped; it is now a false word (`build/bad/EntryRowBehindBorrowed`). A new sweep, `entry-routes.mjs`: base 116
 TRAP; head 0, every `live` program refused, every `copy` and `dead` one the
 same as before.
 
