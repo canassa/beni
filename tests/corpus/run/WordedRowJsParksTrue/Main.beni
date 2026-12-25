@@ -90,6 +90,17 @@ joinsThenReads ⊤ =
     n ++ ";" ++ ints (Ref.get r)
 
 
+mapPeeks : ⊤ → String
+mapPeeks ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.mapPeeks r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
 callbackPeeks : ⊤ → String
 callbackPeeks ⊤ =
     r = Ref.make [ 1, 2, 3 ]
@@ -123,4 +134,5 @@ main = Io.run λ⊤ →
         , waitsThenReads ⊤
         , joinsThenReads ⊤
         , callbackPeeks ⊤
+        , mapPeeks ⊤
         ]

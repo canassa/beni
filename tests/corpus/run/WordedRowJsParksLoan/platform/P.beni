@@ -5,6 +5,7 @@
 
 import Deferred exposing (Deferred)
 import Io
+import Js
 import List
 import Q
 import Ref exposing (Ref)
@@ -172,3 +173,20 @@ localParks r ys =
         Io.sleep 20
         List.length xs + 0 * peek ys
     g (Ref.get r)
+
+
+--| Hands a lambda that keeps what it read to `Task.scope`, which runs it.
+pub scopeKeeps : cellread Ref (List Int), borrowed List Int → Int
+scopeKeeps r ys =
+    l0 = Ref.get r
+    Task.scope λs →
+        Io.sleep 20
+        List.length l0 + 0 * peek ys
+
+
+--| Keeps what `Js.finally` answered of a lambda that read the cell.
+pub finallyKeeps : cellread Ref (List Int) → Int
+finallyKeeps r =
+    l0 = Js.finally (λ⊤ → Ref.get r) λ⊤ → ⊤
+    Io.sleep 20
+    List.length l0

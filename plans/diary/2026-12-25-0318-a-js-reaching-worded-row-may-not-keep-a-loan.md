@@ -6,7 +6,7 @@ unrelated `foreign` call (`List.length l0 + 0 * peek ys`) sent the body to its o
 every mark and moment, and the comparison did not run: `4;1,2,3,9` where copying prints `3;1,2,3,9`.
 The own part now keeps only the marks the body's own facts make (`Frame.own_marks`) and the moment
 sources its own values hold (`Frame.ownMoments`), and `falseSwitch` runs on it. Fixtures
-`run/WordedRowJsParksLoan` (seventeen rows), `build/bad/WordedRowJsParksLoan`, `run/WordedRowJsParksTrue`
+`run/WordedRowJsParksLoan` (nineteen rows), `build/bad/WordedRowJsParksLoan`, `run/WordedRowJsParksTrue`
 and `run/WordedRowFromHostNoDrain`; kernel §6 rule 10 and §13 item 11 amended.
 
 **What I learned.**
@@ -32,6 +32,11 @@ and `run/WordedRowFromHostNoDrain`; kernel §6 rule 10 and §13 item 11 amended.
   that sleeps went unmarked. Such a site is the body's; the depth of each site is kept in a bit set.
 - Joining the own parts of a code's several walks, as the contract is joined, looked safer and was not:
   an earlier walk often keeps none, and the join then lost the own reading and refused safe rows.
+- A probe judged before the walk reached its first call of JavaScript took every cause as the body's,
+  because `js_hits` was still 0; the own reading must not depend on where in the walk it is made.
+- At a call of JavaScript, what the call is handed is the callee's, but a lambda of the body that it
+  runs is not: what the lambda captured of the body's own values is the body's loan (`Task.scope`,
+  `Js.finally`).
 - A loan routed through a JavaScript answer (`ident l0`, `Js.read (Js.ref l0)`) is not seen: the own
   part reads such an answer as a new value of no cell (#3149). The words of such a body are trusted
   for what its JavaScript does; the sanitised build traps on it.
