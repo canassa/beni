@@ -1,0 +1,51 @@
+-- An arm `let` read only by a name for markup that no code reads: that markup is evaluated nowhere, so `n` runs once, as a statement of the choice; a safe build must not stop on it (#3199).
+
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }
+
+
+view : Model → Html Msg
+view model =
+    if model.b > 0 then
+        n = model.a + 1
+        unused = <p id="m">{String.fromInt n}</p>
+
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+        </main>
