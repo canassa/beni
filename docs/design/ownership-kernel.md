@@ -2593,6 +2593,14 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       that is no call, an instruction that no finished frame applied — counts where the type it is
       read at holds a cell (`touchesCells`), whatever kind of callee it names, and is then read by
       its kind as above;
+    - an edge that answers a function, at its result or inside it (`Check.answersFn`), counts
+      whatever it was handed and whatever its type holds (*amended 2026-12-25*, the fourth review of
+      #3188): the function is code that the callee made, the body may call it with its own values,
+      and that call names no declaration, so it is no edge itself. `k = later ⊤` then
+      `k (λ⊤ → List.length xs)` with `later : ⊤ → ((⊤ → Int) → Int)` a `foreign` with no words
+      counts at `later` (`build/bad/WordedBodyCallsJs`'s `viaLater`); before, neither the site,
+      handed only `⊤`, nor the type, which holds no location, counted, and only the comparison
+      with the words refused such a row;
     - a row of the reference table (`Edges`' first leg, at no instruction) names a reference that
       an instruction of the declaration holds, and is read there; a row whose name no instruction
       of the declaration holds counts.

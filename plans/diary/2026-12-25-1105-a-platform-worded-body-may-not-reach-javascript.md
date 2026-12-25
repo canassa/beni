@@ -38,3 +38,9 @@ see" there.
 Only a one-parameter `entry` row goes through the runtime's protocol
 (`Frame.entryCall`); `Prepass.entryProtocol` accepts any arity, so "entry" in a
 contract does not mean the call reads it as one.
+
+Four adversarial reviews in all:
+- The second found that an `entry` row called through a function value (`apply Ep.keep`) reads its record as `borrowed`. The hole is older than this change, and a `foreign` entry row has it too. Reading the record as wordless in the row's contract closed it, but that contract is also what the row's own word check compares against, and every `browser-tea` `Tea` row failed. So it went back out, and is #3190.
+- The fourth found a function that a wordless `foreign` answers (`k = later ⊤; k λ⊤ → … xs`). The reference to `later` was handed nothing with a cell, and its type holds none, so the rule missed it. Only the false-word comparison refused it. Such a reference now counts (`Check.answersFn`). Core's 40 mixed rows did not change, and no dump moved.
+
+A "no cell in the types" test misses functions: a function value has no location, yet it is what keeps a loan.

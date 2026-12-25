@@ -18,3 +18,18 @@ lengthOf xs = Js.to (Js.get (Js.from xs) "length")
 --| `borrowed`, and the body reaches JavaScript through `lengthOf`.
 pub sizeVia : borrowed List Int → Int
 sizeVia xs = lengthOf xs + 0
+
+
+-- No words, and a type that holds no cell: what it answers is a function
+-- that JavaScript made, which keeps what it is handed.
+foreign pure later : ⊤ → ((⊤ → Int) → Int)
+
+
+--| `borrowed`, and the body hands JavaScript's function a lambda that
+--| captured the list. The call of `later` is handed nothing that holds a
+--| cell, and the call of `k` names no declaration: the reference to
+--| `later` counts because it answers a function.
+pub viaLater : borrowed List Int → Int
+viaLater xs =
+    k = later ⊤
+    k λ⊤ → List.length xs

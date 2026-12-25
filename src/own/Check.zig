@@ -3837,7 +3837,10 @@ pub const Mod = struct {
                 unseen = false;
                 // A call that every walk applied, and none found able to see
                 // a cell of its frame's contract (`Frame.judgeJsSites`).
-                if (pos < m.js_seen.bit_length and m.js_seen.isSet(pos) and !m.js_dirty.isSet(pos)) continue;
+                // A function that the callee answers is code that keeps what
+                // it is later handed, whatever the call was handed (`answersFn`).
+                const answers_fn = try m.answersFn(pos);
+                if (!answers_fn and pos < m.js_seen.bit_length and m.js_seen.isSet(pos) and !m.js_dirty.isSet(pos)) continue;
                 if (pos == Edges.no_position) switch (e) {
                     .top => |t| if (t < nd and named[t] == di + 1) continue,
                     else => {},
@@ -3878,7 +3881,7 @@ pub const Mod = struct {
                     break true;
                 };
                 // Read at a type that holds no cell, it can see none.
-                if (!try m.touchesCells(pos)) continue;
+                if (!answers_fn and !try m.touchesCells(pos)) continue;
                 if (in_js or m.isJsModule(t[0])) break true;
                 switch (calleeKind(m.in.birs.at(t[0]), td)) {
                     .js => break true,
@@ -3934,6 +3937,26 @@ pub const Mod = struct {
             };
         }
         return js;
+    }
+
+    /// Whether the reference at instruction `pos` answers a function, at
+    /// its result or inside it: code that the callee made, which the body
+    /// can call later with its own cells. A call of it is no reference, so
+    /// the reference itself counts, whatever it was handed (#3178's family;
+    /// kernel §6 rule 10, *A worded body of a platform does not reach
+    /// JavaScript*).
+    fn answersFn(m: *Mod, pos: u32) Allocator.Error!bool {
+        if (pos >= m.bir.insts.len) return false;
+        const tag = m.tags[pos];
+        if (tag != .top and tag != .ext_value) return false;
+        const ty: Var.Optional = if (pos < m.in.inst_type.len) m.in.inst_type[pos] else .none;
+        const ft = m.fnType(ty) orelse return false;
+        if (m.fnType(ft.result.toOptional()) != null) return true;
+        for (m.loc.layoutEntries(try m.loc.layoutOf(try m.placeOf(ft.result.toOptional())))) |e| switch (e.kind) {
+            .closure, .@"var" => return true,
+            else => {},
+        };
+        return false;
     }
 
     /// Whether the reference at instruction `pos` (`Edges.declEdgesAt`) is
