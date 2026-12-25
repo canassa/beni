@@ -45,3 +45,10 @@ and `run/WordedRowFromHostNoDrain`; kernel §6 rule 10 and §13 item 11 amended.
   part reads such an answer as a new value of no cell (#3149). The words of such a body are trusted
   for what its JavaScript does; the sanitised build traps on it.
 - A `build/bad` golden is the build's stderr: `> _expected.diag` writes an empty file.
+- Six adversarial reviews in a row each found a deeper form of the same question: which of the
+  facts inside a call of JavaScript are the body's. Two were mine (a probe judged before the first
+  call of JavaScript; a sync exemption that a wordless foreign could defeat). One was older and
+  general: a probe's rename inside such a call made the cell JavaScript's for the rest of the walk.
+  The sixth, a lambda nested in a sync `Js` row that hands a closure to a wordless foreign, needs the
+  own part of a lambda to keep what its closures hand JavaScript, which is #3149's reading to change
+  (#3178).
