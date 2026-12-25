@@ -21702,6 +21702,10 @@ fn keepsFn(use: *const Use) bool {
 fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
     const m = f.m;
     const lc = code.contract;
+    // The own part of a function of the body's own whose walk kept one
+    // (`Mod.code_own`): a mark its contract adds to that part is what its
+    // calls of JavaScript do, which is not the body's own (`own_marks`).
+    const oc: ?*const Contract = if (f.own_track and code.inst != none and code.ext == none) f.m.codeOwn(code.inst) else null;
     // The handles of its captures it marks (kernel §13 item 12).
     // The parks half is judged also where the frame follows no cell (#2996).
     if (f.cells_any or storesParked(code)) for (0..code.ncaps) |k| {
@@ -21709,6 +21713,11 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
         if (j >= lc.arity) break;
         const sig = lc.layouts[j];
         if (f.cells_any) for (m.loc.layoutEntries(sig), 0..) |he, h| if (he.kind == .cell and lc.flags[lc.off[j] + h] & CMod.flag_m != 0) {
+            const not_own = if (oc) |o| o != lc and j < o.arity and o.flags[o.off[j] + h] & CMod.flag_m == 0 else false;
+            if (not_own) f.own_code_depth += 1;
+            defer if (not_own) {
+                f.own_code_depth -= 1;
+            };
             try f.markHandles(try f.capVal(code, k), sig, @intCast(h));
         };
         // A function that writes in place what it stored in a cell it
