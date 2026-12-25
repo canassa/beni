@@ -45,6 +45,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { clock, unclocked } from './clock.mjs';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
   const [k, v] = a.slice(2).split('=');
@@ -192,10 +193,7 @@ async function judge(prog) {
     // An accepted program's plain run that stops on JavaScript's own error is a fault whatever the other
     // legs print (`crashed`).
     if (crashed(plainRun)) return `CRASH run plain ${crashed(plainRun)}`;
-    // A log line's `timestamp=` and each span's `label=Nms` are the clock's, not the program's: the two
-    // fields of a `logfmt` line (`core/Log.beni`) are set aside, and nothing else of it.
-    const clock = (line) => !/^timestamp=\S+ level=/.test(line) ? line
-      : line.replace(/^timestamp=\S+ /, '').replace(/ ([^\s=]+)=\d+ms(?=\s|$)/g, ' $1=<ms>');
+    // A log line's `timestamp=` and each span's `label=Nms` are the clock's, not the program's (`clock.mjs`).
     // A run that fails prints where it failed: a location in its own build (which differs between two
     // builds), the source line there and a caret, then the stack. The output of two failing runs is
     // compared without them, and without a log line's time.
@@ -226,8 +224,7 @@ async function judge(prog) {
         return norm(r.out) === norm(oracle.out) ? 'BOTHFAIL' : 'DIFF';
       }
       if (r.code !== 0) return `TRAP ${r.out.split('\n').find((l) => /stale|sanit|identity|Error/.test(l))?.slice(0, 100) ?? ''}`.trim();
-      const stamp = (text) => text.split('\n').map(clock).join('\n');
-      return stamp(r.out) === stamp(oracle.out) ? 'SAME' : 'DIFF';
+      return unclocked(r.out) === unclocked(oracle.out) ? 'SAME' : 'DIFF';
     };
     const first = await verdict('s');
     if (mode !== 'both') return first;
