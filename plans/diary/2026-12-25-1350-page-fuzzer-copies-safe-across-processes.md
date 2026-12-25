@@ -17,5 +17,5 @@ on the old code, 0 on the new), and what one prune removes.
 threw: the most common fault of the old code was a page whose files went after `pagePath` had
 returned, and no call failed. Without a lock, the safe rule is that a prune never touches a
 name that a live process can still make or use, and a time level in the path gives that for
-the price of one cold compile cache an hour. Its one assumption is that a fuzzer process lives
-less than an hour.
+the price of one cold compile cache an hour. Its one assumption is that a page is used for less
+than an hour after it is made, so each page takes the hour of its own time, not the process's.
