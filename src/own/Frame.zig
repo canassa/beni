@@ -1172,6 +1172,10 @@ own_marks: Loc.FastMap(u32, void) = .empty,
 /// (`JsCall.own`) the walk is in: a mark their whole contracts apply there is
 /// not the body's; their own parts' marks are (`ownEcho`).
 own_code_depth: u32 = 0,
+/// Of each call of such a callee the walk is in, by its depth (`js_depth`,
+/// up to 64): whether it is a call of a function of the body's own
+/// (`JsCall.own`), whose switch points are the body's (`ownCodeSite`).
+js_own_bits: u64 = 0,
 /// The argument whose `mention` `call` makes itself, in a call of such a callee.
 mention_skip: u32 = none,
 /// The call of such a callee whose value `eval` reads last.
@@ -10770,7 +10774,13 @@ fn solveCodes(f: *Frame, ms: []const Member) Error![]Val {
             m.code_contract[mb.inst] = joined;
             // Its own part, for a call of it (`jsSite`): the contract itself where the walk did not join another.
             // Not from a walk of one arm or one answer (`Check.walkDecl`).
-            if (child.own_track and m.only_arm[0] == none and m.only_ans == CMod.arm_any and mb.inst < m.code_own.len) m.code_own[mb.inst] = if (child.own_contract) |oc| (if (oc == c) joined else oc) else null;
+            // Joined with the part an earlier walk kept, as the contract is; a
+            // walk that kept none leaves none.
+            if (child.own_track and m.only_arm[0] == none and m.only_ans == CMod.arm_any and mb.inst < m.code_own.len) {
+                const nw: ?*const Contract = if (child.own_contract) |oc| (if (oc == c) joined else oc) else null;
+                const prev = m.code_own[mb.inst];
+                m.code_own[mb.inst] = if (old == null) nw else if (prev == null or nw == null) null else if (nw.? == joined or prev.? == nw.?) nw else (try CMod.join(m.arena, prev.?, nw.?)) orelse null;
+            }
             m.code_caps[mb.inst] = try m.arena.dupe(u32, caps[i]);
             // A draft while the rounds run: a fresh cell of it is named by its call alone (`freshAtom`).
             try m.drafts.put(m.gpa, @intFromPtr(joined), {});
@@ -15778,7 +15788,7 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             // made in such a call is the callee's too. Elsewhere, an operand
             // that is a function of the body's own is read by its own part
             // (`opReachesOwn`).
-            const js_switch = f.own_track and f.js_depth != 0;
+            const js_switch = f.own_track and f.js_depth != 0 and !f.ownCodeSite();
             var own = refused;
             if (refused and f.own_track and f.js_hits != 0) {
                 own = f.ownEscapeHits(ws);
@@ -15968,6 +15978,14 @@ fn finishProbes(f: *Frame) Error!void {
 /// is the body's own (`own_marks`).
 fn ownMark(f: *Frame, i: u32) Error!void {
     if (f.own_track) try f.own_marks.put(f.gpa, i, {});
+}
+
+/// Whether the innermost call of such a callee the walk is in is a call of a
+/// function of the body's own that kept a part of its own (`JsCall.own`): a
+/// switch point there is the body's, not a callee's.
+fn ownCodeSite(f: *const Frame) bool {
+    if (f.js_depth == 0 or f.js_depth > 64) return false;
+    return f.js_own_bits & (@as(u64, 1) << @intCast(f.js_depth - 1)) != 0;
 }
 
 /// Whether an escape the body made itself, outside every call of a callee
@@ -26027,6 +26045,10 @@ fn beginJsSite(f: *Frame, js: JsCall, code: ?Code) void {
     f.js_depth += 1;
     f.js_hits += 1;
     if (js.own != null) f.own_code_depth += 1;
+    if (f.js_depth <= 64) {
+        const bit = @as(u64, 1) << @intCast(f.js_depth - 1);
+        if (js.own != null) f.js_own_bits |= bit else f.js_own_bits &= ~bit;
+    }
 }
 
 /// Where `js` says the call is such a call (`jsSite`): the call in work
