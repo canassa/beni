@@ -828,7 +828,8 @@ beni over `Js` in `Inline.beni`:
     root takes: every function that evaluates the `let` evaluates them after it, in source order.
     And the root's own values: a value may run before the `let` (a program `view`'s root binds in
     each hole's function only the `let`s that hole needs, and another hole may run first), but a
-    hole that writes in place what a `let` holds is refused already (`escaped`, `later-use`), a
+    hole that writes in place what the root reads, its moved `let`s' reads included, is refused
+    already: the checker reads all of it at the root (`later-use`, `escaped`), a
     `let` two functions read is a memo node the checker reads as kept, and each function evaluates
     the `view`'s other `let`s afresh. If either of those refusals is ever relaxed, the root's values
     must count too. Any other

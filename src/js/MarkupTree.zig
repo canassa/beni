@@ -1927,8 +1927,9 @@ const Builder = struct {
     /// the root's own values (`mine`, offsets from the declaration's first
     /// instruction): one may run before the `let` (a program view binds
     /// in each hole's function only the `let`s it needs), but a hole that
-    /// writes in place what a `let` holds is refused (`escaped`,
-    /// `later-use`), a `let` two functions read is a memo node, kept, and
+    /// writes in place what the root reads, its `let`s' reads included,
+    /// is refused: the checker reads all of it at the root (`later-use`,
+    /// `escaped`), a `let` two functions read is a memo node, kept, and
     /// each function evaluates the view's other `let`s afresh. If those
     /// refusals are relaxed, `mine` must count (`browser-inline.md` §8.2,
     /// amended 2026-12-25).
