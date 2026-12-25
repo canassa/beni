@@ -15652,6 +15652,38 @@ fn opReaches(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool) Error
     return f.otherReaches(.{ .v = o }, ws, none, &.{});
 }
 
+/// `opReaches` as the body's own part reads it (kernel §6 rule 10, *What a
+/// worded body that reaches JavaScript does itself*, amended 2026-12-25): a
+/// lambda or local function of the body whose walk kept a part of its own
+/// (`Mod.code_own`) keeps a capture only where that part does; what its
+/// contract adds to the part is what its calls of JavaScript do, which is
+/// JavaScript's, as `judge` reads it. Counts no work.
+fn opReachesOwn(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool) Error!bool {
+    const q = f.m.quiet();
+    defer f.m.loud(q);
+    return f.opReachesOwnAt(o, ws, root, follow, 0);
+}
+
+fn opReachesOwnAt(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool, depth: u32) Error!bool {
+    if (o == v_none or o == v_outside or (follow and f.isHandleOf(o, root))) return false;
+    if (f.nodes.items[o].tag == .closure and depth < 32) {
+        var code = f.codes.items[f.nodes.items[o].a];
+        if (code.inst != none and code.ext == none) if (f.m.codeOwn(code.inst)) |oc| {
+            code.contract = oc;
+        };
+        for (0..code.ncaps) |k| {
+            const cv = try f.capVal(code, k);
+            if (keepsCapture(code, k)) {
+                if (try f.otherReaches(.{ .v = cv }, ws, none, &.{})) return true;
+                continue;
+            }
+            if (try f.opReachesOwnAt(cv, ws, root, true, depth + 1)) return true;
+        }
+        return false;
+    }
+    return f.otherReaches(.{ .v = o }, ws, none, &.{});
+}
+
 /// Whether the known function `code` hands something of its capture `k` to
 /// the code that runs it: its answer or a renewal names the capture, or it
 /// lets it escape. Then a handle it captured is no handle read through
@@ -15739,10 +15771,23 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             // The body's own part (`own_marks`): at a call of a callee that
             // JavaScript can run past its words, what the call does with what
             // it is handed is the callee's, which its words state; an escape
-            // made in such a call is the callee's too.
+            // made in such a call is the callee's too. Elsewhere, an operand
+            // that is a function of the body's own is read by its own part
+            // (`opReachesOwn`).
             const js_switch = f.own_track and f.js_depth != 0;
             var own = refused;
-            if (refused and f.own_track and f.js_hits != 0) own = (ops_hit and !js_switch) or f.ownEscapeHits(ws);
+            if (refused and f.own_track and f.js_hits != 0) {
+                own = f.ownEscapeHits(ws);
+                if (!own and ops_hit and !js_switch) {
+                    f.judge_ctx = f.cur_ctx;
+                    f.judge_at = at;
+                    f.judge_probe = true;
+                    for (ops, 0..) |o, oi| if (try f.opReachesOwn(o, ws, root, oi < followed.len and followed[oi])) {
+                        own = true;
+                        break;
+                    };
+                }
+            }
             f.judge_ctx = none;
             f.judge_at = none;
             f.judge_probe = false;

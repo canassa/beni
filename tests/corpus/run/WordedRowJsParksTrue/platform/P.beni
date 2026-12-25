@@ -72,3 +72,13 @@ joinsThenReads r ys =
         0
     k = Task.join v
     List.length (Ref.get r) + k + 0 * peek ys
+
+
+--| Parks in `Task.callback`, whose register function hands JavaScript the
+--| cell's contents and resumes with what it answers; then reads the cell.
+pub callbackPeeks : cellread Ref (List Int) → Int
+callbackPeeks r =
+    k = Task.callback λres →
+        Task.resume res (peek (Ref.get r))
+        λ⊤ → ⊤
+    k + List.length (Ref.get r)

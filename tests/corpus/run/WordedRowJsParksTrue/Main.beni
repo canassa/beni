@@ -1,10 +1,11 @@
 -- Platform rows whose words are true, whose bodies call JavaScript and
--- park — a sleep, a wait for a `Deferred`, a join — and keep no value of a
--- cell's contents across the park, stay (ownership-kernel.md §6 rule 10,
--- *What a worded body that reaches JavaScript does itself*, amended
--- 2026-12-25; #3174): a writer fiber pushes onto the cell while each
--- parks, and every answer is the copying one. Their twins that keep a
--- value across the park are refused (`run/WordedRowJsParksLoan`).
+-- park — a sleep, a wait for a `Deferred`, a join, `Task.callback` — and
+-- keep no value of a cell's contents across the park, stay
+-- (ownership-kernel.md §6 rule 10, *What a worded body that reaches
+-- JavaScript does itself*, amended 2026-12-25; #3174): a writer fiber
+-- pushes onto the cell while each parks, and every answer is the copying
+-- one. Their twins that keep a value across the park are refused
+-- (`run/WordedRowJsParksLoan`).
 import Deferred exposing (Deferred)
 import Io
 import List
@@ -89,6 +90,17 @@ joinsThenReads ⊤ =
     n ++ ";" ++ ints (Ref.get r)
 
 
+callbackPeeks : ⊤ → String
+callbackPeeks ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.callbackPeeks r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
 updatesLater : ⊤ → String
 updatesLater ⊤ =
     r = Ref.make [ 1, 2, 3 ]
@@ -110,4 +122,5 @@ main = Io.run λ⊤ →
         , updatesLater ⊤
         , waitsThenReads ⊤
         , joinsThenReads ⊤
+        , callbackPeeks ⊤
         ]
