@@ -29,7 +29,7 @@
 //! keeps     u8                        `Published.keeps_messages`
 //! views     count: u32, then one byte each (`Published.views`)
 //! channel   clean: u8, writes: u32, then per write: inst: u32, kind: u8,
-//!           callers: u8
+//!           callers: u8, then demands: u32, then one u32 each
 //! reads     count: u32, then seven u32 each
 //! calls     count: u32, then one u32 each: the calls that write a record
 //!           argument in place (`Driver.record_calls`)
@@ -92,8 +92,9 @@ pub const magic = "OWN3BLK\x00";
 /// `records`, `library_read` and `library` (kernel §7.1 rule 2, amended
 /// 2026-12-23), and `unwalked`. 15: a layout's tail, another layout
 /// that its last entries repeat under one label (`Writer.tailOf`). 16:
-/// `Fn.runs_once` (kernel §6 rule 10, *Below*, amended 2026-12-24).
-pub const version: u32 = 16;
+/// `Fn.runs_once` (kernel §6 rule 10, *Below*, amended 2026-12-24). 17:
+/// the channel's `demands` (`Hoists.Table.demands`).
+pub const version: u32 = 17;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -268,7 +269,7 @@ comptime {
     exactFields(Contract.ExEntry, &.{ "labels", "kind" });
     exactFields(Contract.DerivedFact, &.{ "type", "kind", "effect" });
     exactFields(Loc.Label, &.{ "payload", "cyc", "kind", "head" });
-    exactFields(Hoists.Table, &.{ "clean", "writes" });
+    exactFields(Hoists.Table, &.{ "clean", "writes", "demands" });
 }
 
 fn exactFields(comptime T: type, comptime names: []const []const u8) void {
@@ -522,6 +523,7 @@ pub fn write(gpa: Allocator, m: Module, names: Names) Allocator.Error!?[]u8 {
     if (m.published) |p| try w.putPublished(p);
     try w.put(bool, m.channel.clean);
     try w.put([]const Hoists.Write, m.channel.writes);
+    try w.put([]const u32, m.channel.demands);
     try w.put([]const Reads.Read, m.reads);
     try w.put([]const u32, m.record_calls);
     try w.put(bool, m.records_read);
@@ -875,6 +877,7 @@ pub fn read(gpa: Allocator, bytes: []const u8, remap: Remap) Error!Loaded {
     r.a = gpa;
     out.channel.clean = try r.get(bool);
     out.channel.writes = try r.get([]const Hoists.Write);
+    out.channel.demands = try r.get([]const u32);
     out.reads = try r.get([]const Reads.Read);
     out.record_calls = try r.get([]const u32);
     out.records_read = try r.get(bool);
@@ -882,7 +885,7 @@ pub fn read(gpa: Allocator, bytes: []const u8, remap: Remap) Error!Loaded {
     out.library_read = try r.get(bool);
     out.library = try r.get(bool);
     out.unwalked = try r.get(bool);
-    if (out.unwalked and (out.published != null or out.channel.writes.len != 0)) return error.BadBlock;
+    if (out.unwalked and (out.published != null or out.channel.writes.len != 0 or out.channel.demands.len != 0)) return error.BadBlock;
     if (r.left() != 0) return error.BadBlock;
     // The calls by instruction, ascending, each once (`Lower.checkedRecordCall`'s search).
     for (out.record_calls, 0..) |c, i| {
@@ -891,6 +894,10 @@ pub fn read(gpa: Allocator, bytes: []const u8, remap: Remap) Error!Loaded {
     // The writes by instruction, ascending, each once (`Hoists.Table.find`).
     for (out.channel.writes, 0..) |w, i| {
         if (i != 0 and out.channel.writes[i - 1].inst >= w.inst) return error.BadBlock;
+    }
+    // The demands likewise (`MarkupTree`'s search).
+    for (out.channel.demands, 0..) |d, i| {
+        if (i != 0 and out.channel.demands[i - 1] >= d) return error.BadBlock;
     }
     return out;
 }
@@ -1075,6 +1082,7 @@ pub fn same(m: Module, l: *const Loaded) bool {
     return samePublished(m.published, l.published) and
         m.channel.clean == l.channel.clean and
         eq([]const Hoists.Write, m.channel.writes, l.channel.writes) and
+        eq([]const u32, m.channel.demands, l.channel.demands) and
         eq([]const Reads.Read, m.reads, l.reads) and
         eq([]const u32, m.record_calls, l.record_calls) and
         m.records_read == l.records_read and
@@ -1245,7 +1253,7 @@ fn testModule(arena: Allocator) Allocator.Error!Module {
     };
     return .{
         .published = p,
-        .channel = .{ .clean = true, .writes = try arena.dupe(Hoists.Write, &.{ .{ .inst = 3, .kind = .writer }, .{ .inst = 9, .kind = .update, .callers = true } }) },
+        .channel = .{ .clean = true, .writes = try arena.dupe(Hoists.Write, &.{ .{ .inst = 3, .kind = .writer }, .{ .inst = 9, .kind = .update, .callers = true } }), .demands = try arena.dupe(u32, &.{ 3, 6, 9 }) },
         .reads = try arena.dupe(Reads.Read, &.{.{ .decl = 1, .demand = 2, .inst = 3, .holder = 4, .path_len = 5, .placement = 6, .phase = 1 }}),
         .record_calls = try arena.dupe(u32, &.{ 4, 11 }),
     };

@@ -1,0 +1,44 @@
+-- load
+console.info: s 1,2,0,0 b 0
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+  </main>
+</body>
+-- click #a
+console.info: s 1,2,1,1 b 0
+(the DOM did not change)
+-- click #b
+console.info: s 1,2,1,1 b 1
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"1,2,1,1"</p>
+    <p id="y">"3"</p>
+  </main>
+</body>
+-- click #a
+console.info: s 1,2,2,2 b 1
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"1,2,2,2"</p>
+    <p id="y">"3"</p>
+  </main>
+</body>
+-- click #b
+console.info: s 1,2,2,2 b 2
+(the DOM did not change)
+-- click #a
+console.info: s 1,2,3,3 b 2
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"1,2,3,3"</p>
+    <p id="y">"3"</p>
+  </main>
+</body>

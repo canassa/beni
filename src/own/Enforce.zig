@@ -502,6 +502,7 @@ fn fitsBir(birs: []const *const Bir, mi: u32, l: *const Block.Loaded) bool {
         for (p.contracts) |co| if (co) |c| if (!madeFits(birs, mi, c, 0)) return false;
     }
     for (l.channel.writes) |w| if (w.inst >= bir.insts.len) return false;
+    for (l.channel.demands) |x| if (x >= bir.insts.len) return false;
     for (l.record_calls) |c| if (c >= bir.insts.len) return false;
     const none = std.math.maxInt(u32);
     for (l.reads) |r| {

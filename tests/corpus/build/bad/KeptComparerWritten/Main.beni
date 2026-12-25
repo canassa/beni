@@ -1,0 +1,19 @@
+-- A function that captures `xs` is handed to a row like `Hosted.register`,
+-- whose sibling keeps it and calls it later (`escaped`, #3195): the push of
+-- `xs` is refused, since the kept function reads `xs` after it. Its twin
+-- with a copy is `run/KeptComparerCopied`.
+import Comparers
+import List
+import Node exposing (Program)
+import String
+
+
+go : List Int → String
+go xs =
+    t = Comparers.register "t" λ_ → List.length xs
+    ys = List.push xs 3
+    "${String.fromInt (Comparers.run t)} ${String.fromInt (List.length ys)}"
+
+
+main : Program
+main = Node.print (go [ 1, 2 ])

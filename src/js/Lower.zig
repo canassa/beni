@@ -21590,6 +21590,10 @@ pub const Lowerer = struct {
             .parameterised_templates = mk.lowering.parameterised_templates,
             .named_markup_lets = mk.lowering.no_markup_values != null,
             .markup_value_lets = mk.lowering.markup_values,
+            // Where the module may write in place: no `let` is moved into a
+            // root past one (`browser-inline.md` §8.2, amended 2026-12-25).
+            // No channel, no write in place.
+            .demands = if (l.in.list_writes) |c| c.demands else null,
         }) orelse blk: {
             // A module with no markup of its own may still call a program
             // constructor: the hook runs with an empty tree (§9.4.6, 1.6).

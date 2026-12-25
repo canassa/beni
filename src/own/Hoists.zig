@@ -14,6 +14,12 @@
 //! is a condition on the callers. A refused or exhausted module publishes
 //! no write (§2.8, *Record lowering boundary*).
 //!
+//! A third reader is the markup tree (`js/MarkupTree.zig`, `movedLets`):
+//! `demands`, the instruction of every accepted demand, of any kind. A
+//! `let` that a root takes is evaluated where the root is, so the tree
+//! moves none past code that may write in place (`browser-inline.md` §8.2,
+//! amended 2026-12-25).
+//!
 //! The record half (written fields, hoisted reads) is S5's. The table has
 //! no wire format: the checker rebuilds it from a module's block (`Block.zig`).
 //!
@@ -24,8 +30,8 @@ const Allocator = std.mem.Allocator;
 const Facts = @import("Facts.zig");
 
 /// The channel's format version (§3.7: versioned, outside the interface
-/// hash). 2: v1's `Hoists` was 1.
-pub const format_version: u32 = 2;
+/// hash). 2: v1's `Hoists` was 1. 3: `Table.demands`.
+pub const format_version: u32 = 3;
 
 /// One accepted list write: the demand's instruction, its kind (a writer
 /// call, a construction's spread, a `++`), and whether its verdict is a
@@ -49,16 +55,25 @@ pub const Table = struct {
     clean: bool = false,
     /// The accepted list writes, by instruction, ascending, each once.
     writes: []const Write = &.{},
+    /// The instruction of every accepted demand, of any kind — a write
+    /// above, a call whose callee writes what it is handed (`callsite`), a
+    /// record update, a deep demand — ascending, each once: each place
+    /// where the module's code may write a value in place. Empty where
+    /// `writes` is: a refused or limited module writes nothing in place.
+    demands: []const u32 = &.{},
 
     pub const empty: Table = .{};
 
     pub fn deinit(t: *Table, gpa: Allocator) void {
         gpa.free(t.writes);
+        gpa.free(t.demands);
         t.* = .empty;
     }
 
     pub fn clone(t: Table, gpa: Allocator) Allocator.Error!Table {
-        return .{ .clean = t.clean, .writes = try gpa.dupe(Write, t.writes) };
+        const writes = try gpa.dupe(Write, t.writes);
+        errdefer gpa.free(writes);
+        return .{ .clean = t.clean, .writes = writes, .demands = try gpa.dupe(u32, t.demands) };
     }
 
     /// Whether the write at instruction `inst` is one the checker accepted.
@@ -89,6 +104,7 @@ pub fn isListWrite(k: Facts.DemandKind) bool {
 /// A module's table, built from its verdicts in any order.
 pub const Builder = struct {
     writes: std.ArrayList(Write) = .empty,
+    demands: std.ArrayList(u32) = .empty,
     refused: bool = false,
     unchecked: bool = false,
 
@@ -98,6 +114,7 @@ pub const Builder = struct {
             b.refused = true;
             return;
         }
+        try b.demands.append(scratch, inst);
         // A record update is the checker's oracle's (`Lower.Input.records_checked`): the
         // lowering reads it only there.
         if (isListWrite(kind) or kind == .update) try b.writes.append(scratch, .{ .inst = inst, .kind = kind, .callers = callers });
@@ -108,6 +125,7 @@ pub const Builder = struct {
     /// A refused or limited module publishes no write.
     pub fn finish(b: *Builder, scratch: Allocator, gpa: Allocator, limited: bool) Allocator.Error!Table {
         defer b.writes.deinit(scratch);
+        defer b.demands.deinit(scratch);
         if (b.refused or limited) return .empty;
         const items = b.writes.items;
         std.mem.sort(Write, items, {}, struct {
@@ -124,7 +142,17 @@ pub const Builder = struct {
             items[n] = w;
             n += 1;
         }
-        return .{ .clean = !b.unchecked, .writes = try gpa.dupe(Write, items[0..n]) };
+        const demands = b.demands.items;
+        std.mem.sort(u32, demands, {}, std.sort.asc(u32));
+        var k: usize = 0;
+        for (demands) |d| {
+            if (k != 0 and demands[k - 1] == d) continue;
+            demands[k] = d;
+            k += 1;
+        }
+        const writes = try gpa.dupe(Write, items[0..n]);
+        errdefer gpa.free(writes);
+        return .{ .clean = !b.unchecked, .writes = writes, .demands = try gpa.dupe(u32, demands[0..k]) };
     }
 };
 
@@ -146,12 +174,22 @@ test "a refused or limited module publishes no write; an accepted one its writes
     try testing.expect(!t.accepted(4));
     // One instruction twice: it rests on the callers when either verdict does.
     try testing.expect(t.find(9).?.callers and t.find(3).?.callers);
+    // Every demand's instruction, each once, whatever its kind.
+    try testing.expectEqualSlices(u32, &.{ 3, 5, 9 }, t.demands);
+    var c: Builder = .{};
+    try c.add(gpa, 7, .callsite, false, false);
+    try c.add(gpa, 2, .writer, false, false);
+    try c.add(gpa, 7, .send, false, false);
+    var calls = try c.finish(gpa, gpa, false);
+    defer calls.deinit(gpa);
+    try testing.expectEqualSlices(u32, &.{ 2, 7 }, calls.demands);
+    try testing.expect(calls.writes.len == 1 and !calls.accepted(7));
 
     var r: Builder = .{};
     try r.add(gpa, 1, .writer, false, false);
     try r.add(gpa, 2, .writer, true, false);
     var none = try r.finish(gpa, gpa, false);
-    try testing.expect(!none.clean and none.writes.len == 0);
+    try testing.expect(!none.clean and none.writes.len == 0 and none.demands.len == 0);
     none.deinit(gpa);
 
     var u: Builder = .{ .unchecked = true };
@@ -163,6 +201,6 @@ test "a refused or limited module publishes no write; an accepted one its writes
     var l: Builder = .{};
     try l.add(gpa, 1, .writer, false, false);
     var limited = try l.finish(gpa, gpa, true);
-    try testing.expect(limited.writes.len == 0);
+    try testing.expect(limited.writes.len == 0 and limited.demands.len == 0);
     limited.deinit(gpa);
 }
