@@ -192,6 +192,13 @@ finallyRunsNow ⊤ =
     n ++ ";" ++ ints (Ref.get r)
 
 
+applyPeeks : ⊤ → String
+applyPeeks ⊤ =
+    xs = [ 1, 2, 3 ]
+    n = String.fromInt (P.applyPeeks xs)
+    n ++ ";" ++ ints (List.push xs 9)
+
+
 main : Program
 main = Io.run λ⊤ →
     Node.printLines
@@ -210,4 +217,5 @@ main = Io.run λ⊤ →
         , eachReads ⊤
         , pureReads ⊤
         , finallyRunsNow ⊤
+        , applyPeeks ⊤
         ]

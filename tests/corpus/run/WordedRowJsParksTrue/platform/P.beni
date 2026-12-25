@@ -171,3 +171,15 @@ finallyRunsNow r =
 
 runNow : (⊤ → ⊤) → ⊤
 runNow g = g ⊤
+
+
+--| A wordless function of the platform runs what it is handed with a
+--| function of the row's that runs it at once.
+pub applyPeeks : borrowed List Int → Int
+applyPeeks ys =
+    apply (λg → g ⊤) λ⊤ → note (List.length ys)
+    noted ⊤ + peek ys
+
+
+apply : ((⊤ → ⊤) → ⊤), (⊤ → ⊤) → ⊤
+apply k h = k h

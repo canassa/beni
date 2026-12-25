@@ -25,3 +25,6 @@
 282:1 false_ownership_word localMakesLater
 293:1 false_ownership_word localRunAlias
 304:1 false_ownership_word eachMakesLater
+315:1 false_ownership_word mapLater
+329:1 false_ownership_word listMapLater
+344:1 false_ownership_word openLater

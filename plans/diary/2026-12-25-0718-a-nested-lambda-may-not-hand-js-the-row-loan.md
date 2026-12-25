@@ -13,10 +13,12 @@ Where such a function runs a function it captured, the row that runs it reads wh
 function as its own escape when the row's value there is JavaScript's or code the walk does not know
 (`echoJsFnArg`). Where such a function hands `later`, or a function it was handed or captured, to a
 function whose call of it the frame does not see (a local function of the row), what that function may
-hand it escapes in the frame's walk (`ownKeptByFn`). Fixtures `run/WordedRowJsNestedLoan` (26 rows), `build/bad/WordedRowJsNestedLoan`,
-six safe twins in `run/WordedRowJsParksTrue`; kernel §6 rule 10 amended. Issues #3180 (a held
-function is kept whole: precision) and #3181 (`Js.method`'s word, the owner's call) and #3182 (a function the walk cannot name is read as
-JavaScript's: precision).
+hand it escapes in the frame's walk (`ownKeptByFn`); where a callee hands a function of the frame's
+own `later` read out of a value (`Maybe.map (Just later) λk → …`), what that function hands it is
+read the same way (`readJsParams`). Fixtures `run/WordedRowJsNestedLoan` (29 rows), `build/bad/WordedRowJsNestedLoan`,
+seven safe twins in `run/WordedRowJsParksTrue`; kernel §6 rule 10 amended. Issues #3180 (a held
+function is kept whole: precision) and #3181 (`Js.method`'s word, the owner's call) #3182 (a function the walk cannot name is read as
+JavaScript's: precision) and #3183 (the top-level rule misses a loan kept with no park after it).
 
 **What I learned.**
 - The issue's rule, "keep as its own the captures of a closure it hands such a callee", is the whole
@@ -28,6 +30,11 @@ JavaScript's: precision).
   contract lacks. Where a lambda hands its values to a function and not to JavaScript, the whole
   contract has no escape, so the escape has to be made in the walk itself (`f.escape`), of exactly the
   values the reading names, or a safe lambda that reads a handle when it runs is refused.
+- Pessimism has to stop at the frame's own parameters. Reading every function a frame was handed
+  as maybe JavaScript's refused `apply k h = k h`, the most basic higher-order helper, under any
+  worded row that called it: the caller reads what a parameter is handed, so only captures need it.
+- A function slot's supply lists what the function handed there captured, not the function: those
+  values are what the callee keeps, so they escape whole, except a cell's handle.
 - Reading such an escape as an escape of the contents (`false-word: lets parameter 1 at ◆ escape`)
   is more than a mark at a park: it refuses the row with no park too, which is right, because the
   caller can write the cell's list in place after the row returns and before the timer runs.
