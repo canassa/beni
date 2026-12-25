@@ -6,7 +6,7 @@ unrelated `foreign` call (`List.length l0 + 0 * peek ys`) sent the body to its o
 every mark and moment, and the comparison did not run: `4;1,2,3,9` where copying prints `3;1,2,3,9`.
 The own part now keeps only the marks the body's own facts make (`Frame.own_marks`) and the moment
 sources its own values hold (`Frame.ownMoments`), and `falseSwitch` runs on it. Fixtures
-`run/WordedRowJsParksLoan` (nineteen rows), `build/bad/WordedRowJsParksLoan`, `run/WordedRowJsParksTrue`
+`run/WordedRowJsParksLoan` (twenty rows), `build/bad/WordedRowJsParksLoan`, `run/WordedRowJsParksTrue`
 and `run/WordedRowFromHostNoDrain`; kernel §6 rule 10 and §13 item 11 amended.
 
 **What I learned.**

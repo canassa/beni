@@ -190,3 +190,25 @@ finallyKeeps r =
     l0 = Js.finally (λ⊤ → Ref.get r) λ⊤ → ⊤
     Io.sleep 20
     List.length l0
+
+
+--| JavaScript: runs the function from a timer, after the call.
+foreign impure later : (⊤ → ⊤) → ⊤
+
+
+--| JavaScript: records a number.
+foreign impure note : Int → ⊤
+
+
+--| JavaScript: the number recorded.
+foreign impure noted : ⊤ → Int
+
+
+--| Hands a `foreign` with no words a lambda that keeps what it read; the
+--| foreign keeps the lambda and runs it after the park.
+pub laterKeeps : cellread Ref (List Int), borrowed List Int → Int
+laterKeeps r ys =
+    l0 = Ref.get r
+    later λ⊤ → note (List.length l0)
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
