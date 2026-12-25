@@ -29,9 +29,13 @@
 // checked builds passed (code reader CR15's U3: no leg built that mode before).
 // Each program gets one verdict: SAME (accepted, same output), REFUSED (with its
 // first code and position), LIMIT, TRAP (the checked build throws: a stale read), DIFF (another output),
-// CRASH (the compiler fails), PLAINFAIL (the generated program does not build), BOTHFAIL (both runs fail, and
-// what they printed agrees once the stack frames and the output directories are set aside; it differs:
-// DIFF, #2605), TIMEOUT (a build or a run reached its time limit). The results
+// CRASH (the compiler fails, or a run of a program the checker accepted stops on an error JavaScript itself
+// raises — a `ReferenceError`, a `TypeError`, a `SyntaxError` — in any leg: `CRASH run <leg> <error>`; a
+// program has no runtime errors, CLAUDE.md rule 9, so that is a fault of the compiler, never the program's
+// own; a release build of an accepted program that stops with `INTERNAL ERROR` is `RIPCRASH`), PLAINFAIL
+// (the generated program does not build), BOTHFAIL (both runs fail on the program's own defect — `Debug.todo`,
+// a defect's crash screen —, and what they printed agrees once the stack frames and the output directories are
+// set aside; it differs: DIFF, #2605), TIMEOUT (a build or a run reached its time limit). The results
 // go to <outdir>.txt (<outdir>.<mode>.txt for another mode), one line for each program (<outdir>.<tag>.txt with `--tag`, to keep the
 // results of two compilers apart). A rerun skips the programs that have a line.
 // Last, a tally by verdict and by the program's last name part (`live`, `kept`, `dead`, …): a dead
@@ -99,6 +103,16 @@ function shippedPlatform(dir) {
   const name = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).name : undefined;
   const at = name ? path.join(real, name) : undefined;
   return at && fs.existsSync(path.join(at, 'beni.json')) ? at : dir;
+}
+
+// The error JavaScript itself raised that a run stopped on, or null: a name no scope binds, a call of
+// something that is no function, a module that does not parse. A page's driver reports it after the step
+// that threw it (`the page threw an uncaught exception: ReferenceError: …`), a node program on its own line.
+// `Error: TODO` (`Debug.todo`), a defect's crash screen and a `RangeError` (a stack the program's own
+// recursion overflowed) are the program's.
+function crashed(r) {
+  if (r.code === 0) return null;
+  return r.out.match(/\b((?:Reference|Type|Syntax)Error): [^\n]*/)?.[0].slice(0, 100) ?? null;
 }
 
 function run(cmd, args, cwd, timeoutMs) {
@@ -175,6 +189,9 @@ async function judge(prog) {
     const checked = await build(flags, 's', 120_000);
     if (checked.timedOut) return 'TIMEOUT build';
     if (checked.code !== 0) return refusal(checked);
+    // An accepted program's plain run that stops on JavaScript's own error is a fault whatever the other
+    // legs print (`crashed`).
+    if (crashed(plainRun)) return `CRASH run plain ${crashed(plainRun)}`;
     // A log line's `timestamp=` and each span's `label=Nms` are the clock's, not the program's: the two
     // fields of a `logfmt` line (`core/Log.beni`) are set aside, and nothing else of it.
     const clock = (line) => !/^timestamp=\S+ level=/.test(line) ? line
@@ -197,6 +214,8 @@ async function judge(prog) {
     const verdict = async (out, oracle = plainRun) => {
       const r = await exec(out);
       if (r.timedOut) return 'TIMEOUT';
+      // A stale read the sanitiser poisoned may stop on a `TypeError` too: a trap, judged below.
+      if (crashed(r) && !r.out.includes('_sanitize.mjs')) return `CRASH run ${out} ${crashed(r)}`;
       // Both fail (a defect): what the program printed before it stopped is still judged (#2605). A
       // trap of the sanitiser is a trap; else the outputs must agree, BOTHFAIL when they do.
       if (r.code !== 0 && oracle.code !== 0) {
@@ -221,6 +240,7 @@ async function judge(prog) {
     // corpus's release pass builds it.
     const rel = ['--release', '--allow-debug'];
     const plainRel = await build(rel, 'pr', 60_000, plainOn);
+    if (plainRel.code === 1 && plainRel.out.includes('INTERNAL ERROR')) return `RIPCRASH ${plainRel.out.match(/^.*went wrong.*$/m)?.[0].slice(0, 100) ?? 'internal'}`.trim();
     if (plainRel.code !== 0) return `${pass} rip=${plainRel.code === 1 && !plainRel.out.includes('panic:') ? 'PLAINFAIL' : `CRASH-${plainRel.code}`}`;
     const third = await verdict('pr', plainRun);
     if (third === 'TIMEOUT') return `${pass} rip=TIMEOUT`;
