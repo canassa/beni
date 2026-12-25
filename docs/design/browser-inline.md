@@ -854,7 +854,9 @@ beni over `Js` in `Inline.beni`:
     second half. **A binding is evaluated exactly once per run of its scope, and only where
     everything it reads is bound.** A lowering may move a binding (into a root, into a hole's
     binding function, into a slot or a memo node's entry), but it never evaluates one binding in
-    two places of one run, and it never evaluates one where a name it reads is not declared. Four
+    two places of one run, and it never evaluates one where a name it reads is not declared. (A
+    name for a markup root is entered at each hole that reads it, and each entry is a run of the
+    root's scope: its `let`s are evaluated once per entry, as `MarkupValueLetTwice` pins.) Four
     lowerings broke it, in user code with no word and no flag:
     - **An arm's `let` twice.** `z0 = List.push ys 9`, then `z1 = List.push z0 4`, which only the
       arm's markup reads: the root takes both. The branch's choice ran `z0` again as a statement
@@ -896,8 +898,11 @@ beni over `Js` in `Inline.beni`:
     once each is one root's, are read only where the root evaluates them
     (`MarkupTree.checkOwned`). Every development module's code is asked what `--release`'s renamer asks of every build, that each reference
     names a local some enclosing scope declares (`Emit.developmentUnbound`, `Rename`'s
-    `verifyBound`): an internal error, not a `ReferenceError` when the code runs. Nothing is copied,
-    and no verdict changes. `browser/inline/ArmLetReadByLaterLet` (with its `…Dead` twin), `…Record`,
+    `verifyBound`): an internal error, not a `ReferenceError` when the code runs. Nothing is copied.
+    A `let` that moves less is evaluated where it is written, and the limits of class 1 and class 4
+    (§5, §8.7) judge it there: a `let` only an unread markup `let` reads, which the base took into
+    a root that never ran (#3204), and a helper's `let` that the choice of a nested branch now
+    reads too (#3205) are refused where they were accepted. `browser/inline/ArmLetReadByLaterLet` (with its `…Dead` twin), `…Record`,
     `…Dict`, `…Case`, `…Helper`, `ArmLetReadByMarkupStatement` and `…Logged`, each with a sanitised
     build that must match; `ArmLetReadByUnreadMarkupName`; `MarkupValueLetReadsRootLet`,
     `ArmMarkupValueLetReadsRootLet` and `NestedBranchMarkupValueLet`;
