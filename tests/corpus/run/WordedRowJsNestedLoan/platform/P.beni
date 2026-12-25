@@ -220,3 +220,48 @@ fieldHelperLater r ys =
 
 keepField : { g : ⊤ → ⊤ } → ⊤
 keepField rec = later rec.g
+
+
+--| The lambda calls `later` through a name the row gave it.
+pub aliasLater : cellread Ref (List Int), borrowed List Int → Int
+aliasLater r ys =
+    l0 = Ref.get r
+    k = later
+    Js.finally (λ⊤ → k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The name is a join of two arms.
+pub aliasJoinLater : cellread Ref (List Int), borrowed List Int → Int
+aliasJoinLater r ys =
+    l0 = Ref.get r
+    k = if peek ys > 0 then later else later
+    Js.finally (λ⊤ → k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The name is what a call of core answers.
+pub aliasAnswerLater : cellread Ref (List Int), borrowed List Int → Int
+aliasAnswerLater r ys =
+    l0 = Ref.get r
+    k = Maybe.withDefault (Just later) later
+    Js.finally (λ⊤ → k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The lambda hands the name to a wordless function of the platform that
+--| calls it.
+pub aliasHelperLater : cellread Ref (List Int), borrowed List Int → Int
+aliasHelperLater r ys =
+    l0 = Ref.get r
+    k = later
+    Js.finally (λ⊤ → callWith k l0) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+callWith : ((⊤ → ⊤) → ⊤), List Int → ⊤
+callWith k xs = k λ⊤ → note (List.length xs)

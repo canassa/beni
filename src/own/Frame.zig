@@ -16062,6 +16062,38 @@ fn ownKeptFns(f: *Frame, inst: u32, js: JsCall, code: ?Code, vals: []const Val) 
     }
 }
 
+/// `echoFnArg` where the function that an own part (code `cd`, called with
+/// `vals`) runs at its function parameter `g` is `v`, a function JavaScript
+/// can run past its words: a top-level value that is such a callee
+/// (`topJsFn`), or a function whose code the walk does not know (`codeOf`:
+/// one a call answered, one read out of a value). What the own part hands
+/// it at a parameter whose type holds a function is the body's own escape,
+/// whole: the callee may keep that function and run it after the call, as
+/// `ownKeptFns` reads such a call written in the body (kernel §6 rule 10,
+/// amended 2026-12-25; #3178). What it hands it at any other parameter is
+/// JavaScript's, as there.
+fn echoJsFnArg(f: *Frame, cd: Code, vals: []const Val, g: *const CMod.Fn, v: Val) Error!void {
+    const n = f.nodes.items[v];
+    const js = switch (n.tag) {
+        .fnref => try f.topJsFn(.{ n.a, n.b }),
+        .none, .closure => false,
+        // A function the walk holds no code for (`codeOf`): one a call
+        // answered, one read out of a value, one outside every frame.
+        .unknown, .outside, .ref, .built, .join => true,
+        .later => unreachable, // read through `capVal` only
+    };
+    if (!js) return;
+    for (0..g.arity) |slot| {
+        var fn_slot = false;
+        for (f.m.loc.layoutEntries(g.layouts[slot])) |e| fn_slot = fn_slot or e.kind == .closure;
+        if (!fn_slot) continue;
+        for (g.off[slot]..g.off[slot + 1]) |ei| for (g.supply[ei]) |src| if (src.kind == .param) {
+            const a = try f.ownArgOf(cd, vals, src.a);
+            if (a != none and a != v_none) try f.extras.append(f.gpa, .{ .kind = .esc, .val = a });
+        };
+    }
+}
+
 /// Whether value `v` is or holds a function, by its place (`Place.Holds`):
 /// a closure at or below it. A value at a type variable is JavaScript's, as
 /// any value the call is handed that is no function.
@@ -26331,7 +26363,8 @@ fn echoFnArg(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, j: u32,
         // value of no parameter of its own, or the reading is too deep),
         // each value it captured escapes, and so does each value the call
         // has.
-        if (v == v_none or v >= f.nodes.items.len or f.nodes.items[v].tag != .closure) return;
+        if (v == v_none or v >= f.nodes.items.len) return;
+        if (f.nodes.items[v].tag != .closure) return f.echoJsFnArg(cd, vals, g, v);
         const lc = f.codes.items[f.nodes.items[v].a];
         if (g.lost) try f.extras.append(f.gpa, .{ .kind = .esc, .val = v });
         if (g.ans_escapes) {
