@@ -1,0 +1,28 @@
+--! A probe platform: `entry` rows whose JavaScript keeps the record, as
+--! a program's runtime does.
+
+--| One parameter: a call that names it with its record is judged by the
+--| runtime's protocol.
+pub foreign impure keep :
+      entry { init : sync (⊤ → List Int), update : sync (Int, List Int → List Int) }
+    → Int
+
+
+--| Two parameters: no call of it is judged by the protocol.
+pub foreign impure keep2 :
+      entry { init : sync (⊤ → List Int), update : sync (Int, List Int → List Int) }
+    , Int
+    → Int
+
+
+--| A row of two parameters whose beni body reaches no JavaScript of its
+--| own: it hands the record to `keep`.
+pub keepVia :
+      entry { init : sync (⊤ → List Int), update : sync (Int, List Int → List Int) }
+    , Int
+    → Int
+keepVia r n = keep r + n
+
+
+--| The length of what the kept record's `init` answers now.
+pub foreign impure peekLen : ⊤ → Int
