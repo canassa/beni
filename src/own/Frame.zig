@@ -1168,6 +1168,10 @@ own_outside: bool = false,
 /// through such a call (`Probe.own`, `ownUseAfter`). Kept where
 /// `own_track`, and read by `ownContract`.
 own_marks: Loc.FastMap(u32, void) = .empty,
+/// The calls of a function of the body's own whose walk kept a part of its own
+/// (`JsCall.own`) the walk is in: a mark their whole contracts apply there is
+/// not the body's; their own parts' marks are (`ownEcho`).
+own_code_depth: u32 = 0,
 /// The argument whose `mention` `call` makes itself, in a call of such a callee.
 mention_skip: u32 = none,
 /// The call of such a callee whose value `eval` reads last.
@@ -6251,7 +6255,7 @@ fn markAtoms(f: *Frame, atoms: []const Atom, flag: Flags) Error!void {
         switch (r.kind) {
             .param, .capture => {
                 f.pflags.items[r.ent + x.e] |= flag;
-                if (flag & CMod.flag_m != 0) try f.ownMark(r.ent + x.e);
+                if (flag & CMod.flag_m != 0 and f.own_code_depth == 0) try f.ownMark(r.ent + x.e);
             },
             .local => {
                 const ent = f.rents.items[r.ent + x.e];
@@ -26013,6 +26017,7 @@ fn beginJsSite(f: *Frame, js: JsCall, code: ?Code) void {
     }
     f.js_depth += 1;
     f.js_hits += 1;
+    if (js.own != null) f.own_code_depth += 1;
 }
 
 /// Where `js` says the call is such a call (`jsSite`): the call in work
@@ -26027,6 +26032,7 @@ fn beginJsSite(f: *Frame, js: JsCall, code: ?Code) void {
 fn endJsSite(f: *Frame, js: JsCall, result0: Val, nodes0: usize, roots0: usize, uses0: usize, vals: []const Val, code: ?Code) Error!Val {
     if (!js.js) return result0;
     f.js_depth -= 1;
+    if (js.own != null) f.own_code_depth -= 1;
     for (f.uses.items[uses0..]) |*u| u.js = true;
     // A value every reader shares, answered: a new one of no cell, which is JavaScript's.
     const result = if (result0 == v_outside) try f.node(.{ .tag = .outside }) else result0;
@@ -26046,6 +26052,11 @@ fn ownEcho(f: *Frame, o: *const Contract, cd: Code, vals: []const Val, result: V
     for (0..o.arity) |j| {
         const v = try f.ownArgOf(cd, vals, j);
         if (v == none) continue;
+        // Its own part's marks (`own_marks`): those of its whole contract,
+        // applied inside the call, are not the body's own (`own_code_depth`).
+        if (f.cells_any) for (f.m.loc.layoutEntries(o.layouts[j]), 0..) |he, h| if (he.kind == .cell and o.flags[o.off[j] + h] & CMod.flag_m != 0) {
+            try f.markHandles(v, o.layouts[j], @intCast(h));
+        };
         var fl: Flags = 0;
         for (o.off[j]..o.off[j + 1]) |i| fl |= o.flags[i];
         if (fl & flag_e != 0) try f.extras.append(f.gpa, .{ .kind = .esc, .val = v });
