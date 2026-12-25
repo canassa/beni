@@ -20,7 +20,7 @@ apply f x = f x
 
 
 report : Int, List Int → String
-report k ys = String.fromInt (Ep.peekLen ⊤ + k) ++ " " ++ String.fromInt (List.length ys)
+report k ys = String.fromInt (List.length (Ep.peek ⊤) + k) ++ " " ++ String.fromInt (List.length ys)
 
 
 viaApply : ⊤ → String

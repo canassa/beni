@@ -24,5 +24,5 @@ pub keepVia :
 keepVia r n = keep r + n
 
 
---| The length of what the kept record's `init` answers now.
-pub foreign impure peekLen : ⊤ → Int
+--| What the kept record's `init` answers now.
+pub foreign impure peek : ⊤ → List Int
