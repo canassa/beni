@@ -2661,7 +2661,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     body's own values hold them (`Frame.ownMoments`); it is then compared at those points as a
     whole walk is (*Below*, *the points inside the call where code of the caller runs*,
     `Check.falseSwitch`). A probe's mark (item 12, *The probe*) is the body's where an operand of a
-    switch point that is no call of such a callee reaches the contents, where an escape the body
+    switch point that is no call of such a callee reaches the contents, read, for a function of the body's own
+    (a lambda, a local function), by its own part (`Mod.code_own`, as `judge` reads it; so
+    `Task.callback λres → (Task.resume res (peek (Ref.get r)); …)` hands JavaScript the contents
+    in its function, which is JavaScript's, and marks nothing), where an escape the body
     made itself does, where the body stored a value in the cell (unless the switch point is such
     a call and what it stored came through one), and where a read after the switch point reads a
     value of the body's own that reaches the contents (its own sources, `ownValKeys`, meet those
@@ -2689,7 +2692,11 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     JavaScript before the park or after it, a park in `Task.callback`, and an answer kept across
     a sleep; `build/bad/WordedRowJsParksLoan`). Rows that call JavaScript, park and keep no value
     of the contents across the park stay (`run/WordedRowJsParksTrue`). `core/` and every module
-    of every shipped platform check unchanged.
+    of every shipped platform check unchanged. A loan kept through a value such a call answered
+    (`l0 = ident (Ref.get r)` with `ident` a `foreign` with no words, `Js.read (Js.ref (Ref.get
+    r))`) is that call's answer, a new value of no cell (above, #3149): the words are trusted for
+    it, as for all that the body's JavaScript does, and a sanitised build traps where they are
+    false.
 
     What it does not see, each on the pessimistic side or on the words' side, where the words are
     trusted (above): a root between an
@@ -2835,21 +2842,22 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       marks and moments the body made itself; *What a worded body that reaches JavaScript does
       itself*, above.)*
 
-      *Amended 2026-12-25 (#3174): why no fiber runs inside a body that cannot suspend.* Inside a
-      fiber it is the scheduler's own rule, not only `Task.fromHost`'s contract: every fiber runs
-      inside a drain, and the scheduler keeps `scheduled` set from the moment work is queued until
-      the queue is empty, so a `Task.fromHost` called in a fiber runs its function and drains
-      nothing (`core/Task.beni`, `schedule`, `drainNow`). `run/WordedRowFromHostNoDrain` pins it: a
-      row under `cellread` keeps the cell's list across `Task.fromHost g`, whose `g` resumes a
-      parked fiber that pushes onto the cell, and prints the copying answer in every build; a
-      scheduler that drained there would print `4`. Outside every fiber (a host's callback, a
-      page's `update`), a drain inside a call needs a `Task.fromHost` entered with an empty queue
-      and a parked fiber that writes the cell in place, so that fiber started in an earlier turn,
-      whose cells are the runtime's or a top-level value's and are written in place by no accepted
-      write, or inside a function `Task.fromHost` runs, where the writer goes where the walk does
-      not follow it and is refused (`call`); no such program was found that checks. A
-      `Task.schedulerWith` whose `run` drains during the call breaks that function's contract,
-      which is its platform's, trusted as its words are.
+      *Amended 2026-12-25 (#3174): why no fiber runs inside a body that cannot suspend.* In a
+      fiber of the program's scheduler it is the scheduler's own rule, not only `Task.fromHost`'s
+      contract: each such fiber runs inside `drainNow`, and the scheduler keeps `scheduled` set
+      from the moment work is queued until the queue is empty, so a `Task.fromHost` called there
+      runs its function and drains nothing (`core/Task.beni`, `schedule`, `drainNow`).
+      `run/WordedRowFromHostNoDrain` pins it: a row under `cellread` keeps the cell's list across
+      `Task.fromHost g`, whose `g` resumes a parked fiber that pushes onto the cell, and prints the
+      copying answer in every build; a scheduler that drained there would print `4`. In a fiber of
+      a scheduler of the program's own (`drainS` leaves the program's `scheduled` as it is) and
+      outside every fiber (a host's callback, a page's `update`), `Task.fromHost` entered with the
+      program's queue empty drains it when its function returns, so there the exemption rests on
+      `fromHost`'s contract (it is called with nothing beneath it), which nothing checks. Every
+      program tried that would drain a writer of the cell there was refused before it, for other
+      reasons (the writer goes where the walk does not follow it, the entry's cell is the
+      runtime's, a call runs under a scheduler of its own, the cell gets another holder); giving
+      the exemption a check is #3175.
 
     **A worded row whose own body reaches no JavaScript** (*amended 2026-12-24*, #3160). A row that
     hands a parameter to code no walk sees (`handsUnseen`: a parameter with no word or `unknown`,

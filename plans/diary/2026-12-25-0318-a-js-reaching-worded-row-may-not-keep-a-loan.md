@@ -20,8 +20,14 @@ and `run/WordedRowFromHostNoDrain`; kernel §6 rule 10 and §13 item 11 amended.
 - Injecting a call of JavaScript into a generated row needs a value that can see a cell of the
   contract: `injPeek [ 0 ]` on a fresh list is judged unable to (`js_seen`), so the body still reaches
   no JavaScript; a worded `borrowed a` foreign is seen code too.
-- The `own == .no` exemption holds inside a fiber by the scheduler itself: `scheduled` stays set for the
-  whole drain, so `Task.fromHost` there drains nothing. Outside every fiber, the probes that would
-  drain inside a call were refused for other reasons (a writer handed to `fromHost` is lost; cells
-  that live across turns are written in place by nothing).
+- The `own == .no` exemption holds in a fiber of the program's scheduler by the scheduler itself:
+  `scheduled` stays set for the whole drain, so `Task.fromHost` there drains nothing. In a fiber of a
+  scheduler of the program's own (`drainS`) and outside every fiber it rests on `fromHost`'s unchecked
+  contract; every probe that would drain a writer there was refused for another reason (#3175).
+- A lambda handed to a worded callee is an operand of its switch point: read by its full contract, a
+  call of JavaScript inside it on the cell's contents marked the handle. Read by its own part
+  (`Mod.code_own`), as `judge` reads such a lambda, it does not.
+- A loan routed through a JavaScript answer (`ident l0`, `Js.read (Js.ref l0)`) is not seen: the own
+  part reads such an answer as a new value of no cell (#3149). The words of such a body are trusted
+  for what its JavaScript does; the sanitised build traps on it.
 - A `build/bad` golden is the build's stderr: `> _expected.diag` writes an empty file.

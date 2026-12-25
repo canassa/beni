@@ -3,12 +3,13 @@
 -- pushes onto the cell. The row's park and mark are not compared with its
 -- words (ownership-kernel.md §6 rule 10, *Below*, *the points inside the
 -- call*), because no other fiber runs inside a call that cannot suspend:
--- every fiber runs inside a drain of the scheduler, which keeps
--- `scheduled` set until its queue is empty, so `Task.fromHost` called in a
--- fiber runs its function and drains nothing (`core/Task.beni`). The
--- writer runs when this fiber next parks, and the row's answer is the
--- copying one in every build. A scheduler that drained there would let the
--- writer push onto the list the row kept, and print `4;1,2,3,9` (#3174).
+-- a fiber of the program's scheduler runs inside its drain, which keeps
+-- `scheduled` set until its queue is empty, so `Task.fromHost` called in
+-- one runs its function and drains nothing (`core/Task.beni`; elsewhere,
+-- #3175). The writer runs when this fiber next parks, and the row's answer
+-- is the copying one in every build. A scheduler that drained there would
+-- let the writer push onto the list the row kept, and print `4;1,2,3,9`
+-- (#3174).
 import Io
 import List
 import Node exposing (Program)
