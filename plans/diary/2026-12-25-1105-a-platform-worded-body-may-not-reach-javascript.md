@@ -44,3 +44,4 @@ Four adversarial reviews in all:
 - The fourth found a function that a wordless `foreign` answers (`k = later ⊤; k λ⊤ → … xs`). The reference to `later` was handed nothing with a cell, and its type holds none, so the rule missed it. Only the false-word comparison refused it. Such a reference now counts (`Check.answersFn`). Core's 40 mixed rows did not change, and no dump moved.
 
 A "no cell in the types" test misses functions: a function value has no location, yet it is what keeps a loan.
+The fifth review found the same shape behind a method call (`k = h.getK`): a dispatch site is no `top` reference. A method call is now read by its own type, which is its answer.

@@ -3939,20 +3939,29 @@ pub const Mod = struct {
         return js;
     }
 
-    /// Whether the reference at instruction `pos` answers a function, at
-    /// its result or inside it: code that the callee made, which the body
-    /// can call later with its own cells. A call of it is no reference, so
-    /// the reference itself counts, whatever it was handed (#3178's family;
-    /// kernel §6 rule 10, *A worded body of a platform does not reach
-    /// JavaScript*).
+    /// Whether the edge at instruction `pos` answers a function, at its
+    /// result or inside it: code that the callee made, which the body can
+    /// call later with its own cells. A call of that function names no
+    /// declaration, so the edge itself counts, whatever it was handed
+    /// (#3178's family; kernel §6 rule 10, *An edge counts only where…*).
+    /// A reference (`top`, `ext_value`, a `type_dispatch` site) answers
+    /// what its function type does; a method call's own type is its answer.
     fn answersFn(m: *Mod, pos: u32) Allocator.Error!bool {
         if (pos >= m.bir.insts.len) return false;
-        const tag = m.tags[pos];
-        if (tag != .top and tag != .ext_value) return false;
         const ty: Var.Optional = if (pos < m.in.inst_type.len) m.in.inst_type[pos] else .none;
-        const ft = m.fnType(ty) orelse return false;
-        if (m.fnType(ft.result.toOptional()) != null) return true;
-        for (m.loc.layoutEntries(try m.loc.layoutOf(try m.placeOf(ft.result.toOptional())))) |e| switch (e.kind) {
+        return switch (m.tags[pos]) {
+            .top, .ext_value, .type_dispatch => if (m.fnType(ty)) |ft| try m.holdsFn(ft.result.toOptional()) else false,
+            .method_call => try m.holdsFn(ty),
+            else => false,
+        };
+    }
+
+    /// Whether a value of type `ty` is a function or holds one (a closure
+    /// or a type variable of its layout).
+    fn holdsFn(m: *Mod, ty: Var.Optional) Allocator.Error!bool {
+        if (ty == .none) return false;
+        if (m.fnType(ty) != null) return true;
+        for (m.loc.layoutEntries(try m.loc.layoutOf(try m.placeOf(ty)))) |e| switch (e.kind) {
             .closure, .@"var" => return true,
             else => {},
         };

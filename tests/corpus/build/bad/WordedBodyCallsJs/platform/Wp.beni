@@ -2,6 +2,7 @@
 --! JavaScript, directly and through a helper with no words.
 
 import Js
+import Wq exposing (H)
 
 
 --| `borrowed`, and the body reads the list's `length` through `Js.get`.
@@ -32,4 +33,13 @@ foreign pure later : ⊤ → ((⊤ → Int) → Int)
 pub viaLater : borrowed List Int → Int
 viaLater xs =
     k = later ⊤
+    k λ⊤ → List.length xs
+
+
+--| `borrowed`, and the body calls the function that a method answers: the
+--| method call counts because it answers a function.
+pub viaMethod : borrowed List Int → Int
+viaMethod xs =
+    h = H 0
+    k = h.getK
     k λ⊤ → List.length xs
