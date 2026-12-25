@@ -2788,7 +2788,14 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     `r` with it, where `later rec.g` at the row's top level stays (#3180). Reading instead each
     capture that the function's whole contract lets escape, as was first tried, refused that first
     row, for `peek`'s escape is in the whole contract, and missed `Js.pure` and a local function.
-    `core/` and every module of every shipped platform check unchanged.
+    `core/` and every module of every shipped platform check unchanged. It reads the routes named
+    here and no other: the keeping is a fact of no whole contract, for a wordless callee's words say
+    it only runs its function, so each route by which such a callee reaches a call is a reading of
+    its own. A function that keeps through what its function parameter answers (`mk λg → later (g
+    ⊤)`), or hands `later` to its function parameter (`apply2 λg → g later`), a partial application
+    of a local function that keeps (`keep _ ⊤`), and a lambda that calls a local function of the
+    lambda that keeps (`λx → keep x`) are not seen; a fact of the contract that travels as an escape
+    does would see every route (#3184).
 
     What it does not see, each on the pessimistic side or on the words' side, where the words are
     trusted (above): a root between an
