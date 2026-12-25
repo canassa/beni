@@ -4167,7 +4167,10 @@ pub const Mod = struct {
     /// an alias is compared with what it names), and the facts of a
     /// function parameter that only such a walk is compared at are read too
     /// (`falseFnUse`, the held functions and the fiber facts; kernel §6 rule
-    /// 10, *Below*, amended 2026-12-24).
+    /// 10, *Below*, amended 2026-12-24). The points inside the call where
+    /// code of the caller runs are compared in either (`falseSwitch`): the
+    /// own part keeps only the marks and moments the body made itself
+    /// (`Frame.own_marks`, `Frame.ownMoments`; amended 2026-12-25, #3174).
     fn falseWord(m: *Mod, di: u32, wc: *const Contract.Contract, c: *const Contract.Contract, asserted: bool, whole: bool) Allocator.Error!?[]const u8 {
         const d = m.bir.decls[di];
         // `Record.copy`'s `copyof` is applied by its caller's own rule
@@ -4207,7 +4210,7 @@ pub const Mod = struct {
                     return try m.falseText(name, "the body answers parameter {d}{s}, and its words `{s}` say that it does not read it", .{ j + 1, at, words });
             }
         }
-        if (whole) if (try m.falseSwitch(di, name, wc, c, skip0)) |t| return t;
+        if (try m.falseSwitch(di, name, wc, c, skip0)) |t| return t;
         const res_es = m.loc.layoutEntries(c.layouts[c.arity]);
         const rwords = try m.wordsText(rw, &.{}, none);
         for (res_es, c.res, wc.res, 0..) |re, srcs, wsrcs, ri| {
@@ -4314,7 +4317,9 @@ pub const Mod = struct {
     /// The first fact of walk contract `c` about the points inside the call
     /// where code of the caller runs (kernel §13 item 11 (B), item 12) that
     /// the words `wc` do not state, as the text of a refusal, or null
-    /// (kernel §6 rule 10, *Below*, amended 2026-12-25). A caller of a
+    /// (kernel §6 rule 10, *Below*, amended 2026-12-25). `c` is the whole
+    /// walk of a body that reaches no JavaScript, or the own part of one
+    /// that does (`Frame.ownContract`, #3174). A caller of a
     /// worded row plays the words' moments and the call's own switch point,
     /// which comes before all that the row does: a fact of the walk that
     /// asks more is one no call judges. Two kinds:

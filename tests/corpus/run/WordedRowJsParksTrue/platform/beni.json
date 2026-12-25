@@ -1,0 +1,1 @@
+{ "platform": true, "name": "rowjsparkstrue", "platforms": ["node"], "reexports": ["Node", "Io"] }

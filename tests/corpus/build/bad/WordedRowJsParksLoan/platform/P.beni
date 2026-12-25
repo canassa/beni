@@ -1,0 +1,19 @@
+--! A test platform: a worded row whose words are true, whose beni body
+--! calls JavaScript, and which keeps a value of a cell's contents across a
+--! sleep.
+
+import Io
+import List
+import Ref exposing (Ref)
+
+
+--| JavaScript `(l) => l.length`.
+foreign pure peek : List Int → Int
+
+
+--| The length the cell's list had before a sleep of 20 ms.
+pub sleeps : cellread Ref (List Int), borrowed List Int → Int
+sleeps r ys =
+    l0 = Ref.get r
+    Io.sleep 20
+    List.length l0 + 0 * peek ys
