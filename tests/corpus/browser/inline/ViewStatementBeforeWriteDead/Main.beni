@@ -1,9 +1,9 @@
 -- The dead twin of `ViewStatementBeforeWrite`: the first statement reads nothing of `ys`, so the
 -- order of the statements' entry cannot be seen in what it prints (#3170).
 
-import Log
 import Html exposing (Html)
 import List
+import Log
 import String
 import Tea
 
