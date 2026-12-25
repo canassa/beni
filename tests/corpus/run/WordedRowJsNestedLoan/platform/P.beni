@@ -307,3 +307,50 @@ eachMakesLater r ys =
     Js.each (Js.from [ 1 ]) λx → run later
     Io.sleep 30
     noted ⊤ + 0 * peek ys
+
+
+--| A core function hands the lambda's parameter `later`, read out of a
+--| value the lambda built.
+pub mapLater : cellread Ref (List Int), borrowed List Int → Int
+mapLater r ys =
+    l0 = Ref.get r
+    Js.finally
+        (λ⊤ →
+            _ = Maybe.map (Just later) λk → k λ⊤ → note (List.length l0)
+            ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The same, out of a list.
+pub listMapLater : cellread Ref (List Int), borrowed List Int → Int
+listMapLater r ys =
+    l0 = Ref.get r
+    Js.finally
+        (λ⊤ →
+            _ = List.map [ later ] λk → k λ⊤ → note (List.length l0)
+            ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A local function of the row reads `later` out of a value the row built
+--| and hands it to the lambda's lambda.
+pub openLater : cellread Ref (List Int), borrowed List Int → Int
+openLater r ys =
+    l0 = Ref.get r
+    m = Just later
+    open f =
+        case m of
+            Just k →
+                f k
+
+            Nothing →
+                ⊤
+    Js.finally (λ⊤ → open λk → k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys

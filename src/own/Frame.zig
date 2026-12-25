@@ -16045,8 +16045,8 @@ fn ownKeptFns(f: *Frame, inst: u32, js: JsCall, code: ?Code, vals: []const Val) 
 }
 
 /// `ownKeptFns` at a call that hands a top-level value JavaScript can run
-/// past its words (`topJsFn`), or a function the frame was handed or
-/// captured (`mayBeJsFn`), to a function the frame does not see call it:
+/// past its words (`topJsFn`), or a function the frame captured
+/// (`mayBeJsFn`), to a function the frame does not see call it:
 /// `run later h`, with `run` a local function of the row or a capture of
 /// the lambda. Where the frame knows the callee's code, what the callee hands
 /// the function parameter that `later` fills, at a parameter whose type holds
@@ -16078,26 +16078,40 @@ fn ownKeptByFn(f: *Frame, inst: u32, code: ?Code, fn_root: u32, held_di: u32, ca
 
 /// What `ownKeptByFn` reads, as extras (`ownKeepArgs`). Counts no work.
 fn readKeptByFn(f: *Frame, code: ?Code, fn_root: u32, held_di: u32, callee_val: Val, vals: []const Val) Error!void {
-    const m = f.m;
     if (code) |c| {
         const o = c.contract;
         for (0..o.arity) |j| {
             const g = o.fns[j] orelse continue;
             const v = try f.ownArgOf(c, vals, j);
-            if (v == none or !try f.mayBeJsFn(v)) continue;
+            if (v == none) continue;
+            try f.readJsParams(c, vals, g, v);
+            if (!try f.mayBeJsFn(v)) continue;
             for (0..g.arity) |slot| {
-                var fn_slot = false;
-                for (m.loc.layoutEntries(g.layouts[slot])) |e| fn_slot = fn_slot or e.kind == .closure;
-                if (!fn_slot) continue;
+                if (!f.fnSlot(g, slot)) continue;
                 for (g.off[slot]..g.off[slot + 1]) |ei| for (g.supply[ei]) |src| {
-                    const a = if (src.kind == .param) try f.ownArgOf(c, vals, src.a) else callee_val;
-                    if (a != none and a != v_none) try f.ownKeepArgs(&.{a});
+                    if (src.kind == .param) {
+                        try f.keepSupplied(try f.ownArgOf(c, vals, src.a));
+                    } else try f.ownKeepArgs(&.{callee_val});
                 };
             }
         }
         return;
     }
     if (fn_root == none and held_di == none) return;
+    // A function the frame captured may hand each function it is handed a
+    // callee that JavaScript can run past its words: `open λk → k h`, with
+    // `open` a local function of the row that reads `later` out of a value.
+    if (f.capturedFn(callee_val)) for (vals) |v| {
+        var arms: std.ArrayList(Val) = .empty;
+        defer arms.deinit(f.gpa);
+        try f.joinArms(v, &arms);
+        for (arms.items) |x| {
+            if (x == v_none or x == v_outside or x >= f.nodes.items.len or f.nodes.items[x].tag != .closure) continue;
+            const lc = f.codes.items[f.nodes.items[x].a];
+            if (lc.inst == none or lc.ext != none) continue;
+            for (0..lc.own_params) |s| if (lc.contract.fns[s]) |g2| try f.keepThroughParam(x, lc, g2);
+        }
+    };
     const js = for (vals) |v| {
         if (try f.mayBeJsFn(v)) break true;
     } else false;
@@ -16107,16 +16121,123 @@ fn readKeptByFn(f: *Frame, code: ?Code, fn_root: u32, held_di: u32, callee_val: 
     try f.ownKeepArgs(vals);
 }
 
-/// `anyJsFn`, or a function the frame was handed or captured
-/// (`draftOfVal`): the frame cannot see what it is, and the caller that
-/// can does not see what the frame hands the function it is handed to
-/// (`ownKeptByFn`). On the pessimistic side.
+/// `anyJsFn`, or a function the frame captured (`capturedFn`): the frame
+/// cannot see what it is, and the caller that can does not see what the
+/// frame hands the function it is handed to (`ownKeptByFn`). On the
+/// pessimistic side.
 fn mayBeJsFn(f: *Frame, v: Val) Error!bool {
     if (try f.anyJsFn(v)) return true;
     var mem: std.ArrayList(Val) = .empty;
     defer mem.deinit(f.gpa);
     try f.joinArms(v, &mem);
-    for (mem.items) |x| if (f.draftOfVal(x) != null) return true;
+    for (mem.items) |x| if (f.capturedFn(x)) return true;
+    return false;
+}
+
+/// Whether `x` is a function a lambda or a local function captured
+/// (`draftOfVal`, at a capture): the caller made it, and the frame cannot
+/// see what it is. A function parameter of the frame's own is the caller's
+/// to read (`echoFnArg`).
+fn capturedFn(f: *const Frame, x: Val) bool {
+    if (!f.is_lambda) return false;
+    const di = f.draftOfVal(x) orelse return false;
+    return f.roots.items[f.drafts.items[di].root].index >= f.own_params;
+}
+
+/// `readKeptByFn` where the callee (code `c`, called with `vals`) runs
+/// `v`, a function of the frame's own, at its function parameter `g`, and
+/// hands it, at a parameter whose type holds a function, a value that may
+/// be such a callee (`mayHoldJsFn`): `Maybe.map (Just later) λk → k h`.
+/// What the function hands that parameter, at a parameter whose type holds
+/// a function, is read as at a call of the callee: a capture of the
+/// function as itself, anything else (a function it makes) as each of its
+/// captures (`ownKeptCaps`).
+fn readJsParams(f: *Frame, c: Code, vals: []const Val, g: *const CMod.Fn, v: Val) Error!void {
+    var mem: std.ArrayList(Val) = .empty;
+    defer mem.deinit(f.gpa);
+    try f.joinArms(v, &mem);
+    for (mem.items) |x| {
+        if (x == v_none or x == v_outside or x >= f.nodes.items.len or f.nodes.items[x].tag != .closure) continue;
+        const lc = f.codes.items[f.nodes.items[x].a];
+        if (lc.inst == none or lc.ext != none) continue;
+        for (0..@min(g.arity, lc.own_params)) |s| {
+            // A parameter the function runs: the callee's own layout there
+            // may be a type variable's.
+            const g2 = lc.contract.fns[s] orelse continue;
+            const js = blk: for (g.off[s]..g.off[s + 1]) |ei| {
+                for (g.supply[ei]) |src| if (src.kind == .param) {
+                    const a = try f.ownArgOf(c, vals, src.a);
+                    if (a != none and try f.mayHoldJsFn(a, 0)) break :blk true;
+                };
+            } else false;
+            if (js) try f.keepThroughParam(x, lc, g2);
+        }
+    }
+}
+
+/// What function `x` (code `lc`) hands its function parameter `g2`, at a
+/// parameter whose type holds a function, read as kept by a callee that
+/// JavaScript can run past its words (`readJsParams`): a capture of the
+/// function as itself (`keepSupplied`), anything else (a function it
+/// makes) as each of its captures (`ownKeptCaps`).
+fn keepThroughParam(f: *Frame, x: Val, lc: Code, g2: *const CMod.Fn) Error!void {
+    for (0..g2.arity) |t| {
+        if (!f.fnSlot(g2, t)) continue;
+        for (g2.off[t]..g2.off[t + 1]) |ei| for (g2.supply[ei]) |src| {
+            if (src.kind != .param) {
+                try f.ownKeptCaps(x, 0);
+            } else if (src.a >= lc.own_params) {
+                try f.keepSupplied(try f.ownArgOf(lc, &.{}, src.a));
+            }
+        };
+    }
+}
+
+/// A value a function supplies, at a parameter whose type holds a function,
+/// to a callee that JavaScript can run past its words (`readKeptByFn`): a
+/// value the function it hands there holds, so the callee keeps it. A
+/// function as `ownKeepArgs` reads it, a cell's handle, whole, not (it is
+/// read through itself where the function runs, as in `ownKeptCaps`), any
+/// other value whole.
+fn keepSupplied(f: *Frame, a: Val) Error!void {
+    if (a == none or a == v_none or a == v_outside or a >= f.nodes.items.len or f.isJsVal(a)) return;
+    if (f.draftOfVal(a) != null or f.nodes.items[a].tag == .closure) return f.ownKeepArgs(&.{a});
+    if (f.wholeHandle(a)) return;
+    try f.extras.append(f.gpa, .{ .kind = .esc, .val = a });
+}
+
+/// Whether slot `s` of function parameter `g` has a type that holds a function.
+fn fnSlot(f: *const Frame, g: *const CMod.Fn, s: usize) bool {
+    for (f.m.loc.layoutEntries(g.layouts[s])) |e| if (e.kind == .closure) return true;
+    return false;
+}
+
+/// Whether value `v` may hold a top-level value JavaScript can run past its
+/// words: it is one (`anyJsFn`), a part of a value built here holds one,
+/// or it is a capture or a root the frame made whose type holds a function
+/// (`holdsFn`), whose parts the frame does not see. On the pessimistic side.
+fn mayHoldJsFn(f: *Frame, v: Val, depth: u32) Error!bool {
+    if (depth >= 32) return true;
+    var mem: std.ArrayList(Val) = .empty;
+    defer mem.deinit(f.gpa);
+    try f.joinArms(v, &mem);
+    for (mem.items) |x| {
+        if (x == v_none or x == v_outside or x >= f.nodes.items.len) continue;
+        const n = f.nodes.items[x];
+        switch (n.tag) {
+            .fnref => if (try f.topJsFn(.{ n.a, n.b })) return true,
+            .built => for (0..n.b) |i| {
+                if (try f.mayHoldJsFn(f.kids.items[n.a + i].val, depth + 1)) return true;
+            },
+            // A capture, or a root the frame made (a list it built, what a
+            // call answered), whose parts the frame does not see.
+            .ref => {
+                const idx = f.roots.items[n.a].index;
+                if ((idx == none or (f.is_lambda and idx >= f.own_params)) and f.holdsFn(x)) return true;
+            },
+            else => {},
+        }
+    }
     return false;
 }
 
@@ -17321,6 +17442,7 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     const wrote = try f.runEnd(inst, run, vals.items, if (code) |c| c.contract else null);
     result = try f.endJsSite(js_site, result, nodes0, roots0, uses0, vals.items, code);
     try f.ownKeptFns(inst, js_site, code, vals.items);
+    try f.ownKeptByFn(inst, code, none, none, v_none, vals.items);
     defer if (js_site.js) {
         f.js_call = inst;
     };
