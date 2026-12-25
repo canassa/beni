@@ -5,13 +5,13 @@
 // Many fuzzer processes share one root, so nothing here may remove a
 // directory another process can still use or make. A copy lives under the
 // hour it was made in, `<root>/<hour>/<hash of the build>/<n>`, where
-// `<hour>` is the time now divided by `age`; a process takes its hour once,
-// at its first page. A prune removes only an hour that ended at least
-// `age` ago, and each directory it removes it first takes for itself, by
-// an atomic rename to a name of its own, so two prunes never remove one
-// directory together. The one assumption: a process that makes pages lives
-// for less than `age` (an hour; the gates stop a case after 120 seconds),
-// so no process still uses an hour that a prune can remove. A run inside
+// `<hour>` is the time of the page divided by `age`. A prune removes only an
+// hour that ended at least `age` ago, and each directory it removes it
+// first takes for itself, by an atomic rename to a name of its own, so two
+// prunes never remove one directory together. The one assumption: a page
+// is used for less than `age` after it is made (an hour; the gates stop a
+// case after 120 seconds), so no page is in an hour a prune can remove.
+// A run inside
 // one hour finds the copies of the runs before it at the same paths, which
 // is what the driver's compile cache needs; the first run of an hour makes
 // them again.
@@ -38,19 +38,26 @@ export function pageCopies(root, { age = 60 * 60 * 1000, clock } = {}) {
   const pagesUsed = new Map();
   const buildKeys = new Map();
   let hour;
+  let pruned = false;
   let taken = 0;
 
   // Take `name` (an hour or a dead prune's trash) and remove it. Another
-  // prune that took it first leaves this one nothing to rename.
+  // prune that took it first leaves this one nothing to rename. A dead
+  // process with the same id may have left a trash of the same name: that
+  // one is not empty, and the next name is tried.
   function remove(name) {
-    const trash = join(root, `.trash.${hour}.${process.pid}.${taken++}`);
-    try {
-      renameSync(join(root, name), trash);
-    } catch (error) {
-      if (error.code === "ENOENT") return;
-      throw error;
+    for (;;) {
+      const trash = join(root, `.trash.${hour}.${process.pid}.${taken++}`);
+      try {
+        renameSync(join(root, name), trash);
+      } catch (error) {
+        if (error.code === "ENOENT") return;
+        if (error.code === "ENOTEMPTY" || error.code === "EEXIST") continue;
+        throw error;
+      }
+      rmSync(trash, { recursive: true });
+      return;
     }
-    rmSync(trash, { recursive: true });
   }
 
   function prune() {
@@ -65,9 +72,10 @@ export function pageCopies(root, { age = 60 * 60 * 1000, clock } = {}) {
 
   return function pagePath(entry) {
     const build = dirname(resolve(entry));
-    if (hour === undefined) {
-      mkdirSync(root, { recursive: true });
-      hour = Math.floor((clock === undefined ? touch(join(root, ".now")) : clock()) / age);
+    if (!pruned) mkdirSync(root, { recursive: true });
+    hour = Math.floor((clock === undefined ? touch(join(root, ".now")) : clock()) / age);
+    if (!pruned) {
+      pruned = true;
       prune();
     }
     let key = buildKeys.get(build);

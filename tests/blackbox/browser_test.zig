@@ -1097,10 +1097,13 @@ const pages_prune_script =
     \\  mkdirSync(`pages/${name}/k/0`, { recursive: true });
     \\  writeFileSync(`pages/${name}/k/0/main.mjs`, "");
     \\}
+    \\// What a prune of this process's id left when it died: its name is the
+    \\// first this one would take.
+    \\mkdirSync(`pages/.trash.1000.${process.pid}.0/k`, { recursive: true });
     \\mkdirSync("build");
     \\writeFileSync("build/main.mjs", "");
     \\pageCopies(resolve("pages"), { age: 1000, clock: () => 1000500 })("build/main.mjs");
-    \\console.log(readdirSync("pages").sort().join("\n"));
+    \\console.log(readdirSync("pages").sort().join("\n").replace(`.${process.pid}.`, ".PID."));
 ;
 
 test "the page fuzzer's prune removes only what an hour two back or older holds" {
@@ -1122,9 +1125,12 @@ test "the page fuzzer's prune removes only what an hour two back or older holds"
     // │ VERIFY OUTPUT                           │
     // └─────────────────────────────────────────┘
     // Hour 999 may still be in use and stays, with the trash a prune in it
-    // may still be removing; hour 998, its trash, and the old layout go.
+    // may still be removing; hour 998, its trash, and the old layout go. The
+    // dead prune's trash is in hour 1000 and stays too: this prune took the
+    // next name.
     try expectExit(0, r);
     try testing.expectEqualStrings(
+        \\.trash.1000.PID.0
         \\.trash.999.7.0
         \\1000
         \\999

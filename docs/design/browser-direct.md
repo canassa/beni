@@ -1765,8 +1765,8 @@ not compared is listed, never what is**.
   content and the page's number (`zig-out/browser-fuzz-pages/<hour>/<hash>/<n>`), so the driver's
   compile cache, keyed by path, keeps one entry per module of a page and not one per run of the
   hour. Many fuzzers share that root, so a prune removes only an hour that ended an hour ago,
-  each directory first taken by an atomic rename; a process that makes pages lives for less than
-  an hour (`tests/browser/page-copies.mjs`, amended 2026-12-25, #2167).
+  each directory first taken by an atomic rename; a page is used for less than an hour after
+  it is made (`tests/browser/page-copies.mjs`, amended 2026-12-25, #2167).
 - **Messages as values in the gates: through `--fuzz` builds, for both pairs.** The generator
   does not learn the release representation (integer tags, short field names): those are the
   release optimiser's choices, which the fuzz would then share. Instead a `--fuzz` build takes
