@@ -7269,6 +7269,19 @@ const Emitter = struct {
                 continue;
             };
             if (slot.rename_failure) |failure| try e.reportRenameFailure(&slot.lowered.?.ir, &slot.overlay, file, failure);
+            if (slot.unbound_name) |name| try e.report(
+                .internal,
+                file,
+                0,
+                \\this development build names `{s}` where no enclosing scope declares it,
+                \\which throws a `ReferenceError` when that code runs.
+                \\
+                \\Every binding a lowering evaluates is evaluated where everything it reads is
+                \\bound (`docs/design/backend.md` §4, amended 2026-12-25). That is a compiler
+                \\bug, not a mistake in this program. Please report it.
+            ,
+                .{name},
+            );
             // A hoisted module's bytes are a piece of the one file, joined
             // below; the slot keeps them until then.
             if (hoist != null) continue;
@@ -7346,6 +7359,9 @@ const Emitter = struct {
         /// The module's bytes, gpa-owned until `produceOwned` takes them.
         text: ?[]u8 = null,
         rename_failure: ?Rename.Failure = null,
+        /// A safety build's development module: the name of a reference
+        /// that no enclosing scope declares (`developmentUnbound`).
+        unbound_name: ?[]const u8 = null,
         /// §11, in a build with maps: the map's path in the output tree
         /// (empty for no map), the line that names it at the end of the
         /// module, and the source's URL relative to it. Scratch-owned.
@@ -7743,6 +7759,21 @@ const Emitter = struct {
             }
             const body = context.bodyLen();
             pieces.appendAssumeCapacity(try context.printRange(body - tail_len, body));
+            // A safety build asks of what this lowering printed what
+            // `--release` asks of every build: that each reference names a
+            // local some enclosing scope declares (`browser-inline.md` §8.2
+            // and `backend.md` §4, amended 2026-12-25, *Every binding
+            // evaluated once, its reads bound*). A unit taken from a row was
+            // asked when it was made.
+            if (std.debug.runtime_safety) {
+                var ranges: std.ArrayList([2]u32) = .empty;
+                try ranges.append(scratch, .{ 0, head_len });
+                for (units) |unit| if (unit.row == null) try ranges.append(scratch, .{ unit.start, unit.end });
+                try ranges.append(scratch, .{ body - tail_len, body });
+                if (try developmentUnbound(scratch, &lowered.ir, ranges.items)) |failure| {
+                    slot.unbound_name = if (failure.name.unwrap()) |n| try w.kept.allocator().dupe(u8, slot.overlay.slice(lowered.ir.names[n].base)) else "a name";
+                }
+            }
             const joined = try Join.join(e.gpa, scratch, pieces.items, slot.map_footer);
             slot.text = joined.text;
             // §11: the map, from the bytes just printed and the marks
@@ -11680,6 +11711,31 @@ fn specifierTable(
     for (table, paths) |*slot, to| slot.* = try relativeSpecifier(arena, from, to);
     by_depth.items[depth] = table;
     return table;
+}
+
+/// The first reference in `ranges` of `ir`'s body that names a local no
+/// enclosing scope declares, as `--release`'s renamer finds it (`Rename`'s
+/// `enter`, its safety-build `verifyBound`), or null. A development build
+/// prints such a name as written, and it throws a `ReferenceError` when the
+/// code runs; this is how a safety build stops it at build time
+/// (`backend.md` §4 and `browser-inline.md` §8.2, amended 2026-12-25,
+/// *Every binding evaluated once, its reads bound*). The renamer's other
+/// findings are about short spellings, which a development build has none
+/// of, so each is cleared and the walk goes on.
+fn developmentUnbound(scratch: Allocator, ir: *const JsIr, ranges: []const [2]u32) Allocator.Error!?Rename.Failure {
+    const met = try Rename.collectGlobals(scratch, ir, &.{});
+    var globals: Rename.Globals = .{};
+    for (met) |n| _ = try globals.intern(scratch, ir.name(n));
+    var m = try Rename.begin(scratch, ir, &globals);
+    const body = ir.extraSlice(ir.body, JsIr.Node.Index);
+    for (ranges) |r| for (body[r[0]..r[1]]) |stmt| {
+        try m.enter(stmt);
+        if (m.failure) |f| {
+            if (f.kind == .unbound) return f;
+            m.failure = null;
+        }
+    };
+    return null;
 }
 
 fn relativeSpecifier(arena: Allocator, from: []const u8, to: []const u8) Allocator.Error![]const u8 {
