@@ -1,0 +1,9 @@
+--! The probe platform's second module: a type whose method is a `foreign`
+--! with no words that answers a function.
+
+pub type H
+    = H Int
+
+
+--| A method of `H`: what it answers is a function that JavaScript made.
+pub foreign pure getK : H → ((⊤ → Int) → Int)

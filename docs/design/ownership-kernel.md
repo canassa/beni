@@ -2600,7 +2600,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       `k (λ⊤ → List.length xs)` with `later : ⊤ → ((⊤ → Int) → Int)` a `foreign` with no words
       counts at `later` (`build/bad/WordedBodyCallsJs`'s `viaLater`); before, neither the site,
       handed only `⊤`, nor the type, which holds no location, counted, and only the comparison
-      with the words refused such a row;
+      with the words refused such a row. A method call is read by its own type, its answer
+      (`h.getK`, `viaMethod`; the fifth review); a `type_dispatch` site as a reference;
     - a row of the reference table (`Edges`' first leg, at no instruction) names a reference that
       an instruction of the declaration holds, and is read there; a row whose name no instruction
       of the declaration holds counts.
