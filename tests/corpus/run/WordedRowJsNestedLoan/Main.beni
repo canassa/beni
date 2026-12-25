@@ -1,0 +1,38 @@
+-- Platform rows with true ownership words whose beni bodies hand a
+-- function of their own to a row of core's `Js` that runs it within the
+-- call (`Js.finally`, `Js.pure`, `Js.each`), or call one, at any depth,
+-- and that function hands a `foreign` with no words a lambda that keeps a
+-- value of a cell's contents; the foreign keeps the lambda and runs it
+-- after the call. What the function hands such a callee is the row's own
+-- loan (ownership-kernel.md §6 rule 10, *What a worded body that reaches
+-- JavaScript does itself*, amended 2026-12-25; #3178), which no word
+-- states, and the platform's build refuses each. Before, each was
+-- accepted, and the writer fiber below pushed onto the list that
+-- `finallyLater` kept: this printed `4;1,2,3,9` where a copying build
+-- traps.
+import Io
+import List
+import Node exposing (Program)
+import P
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → String
+go ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = P.finallyLater r [ 5 ]
+    Task.join w
+    String.fromInt n ++ ";" ++ ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ go ⊤ ]
