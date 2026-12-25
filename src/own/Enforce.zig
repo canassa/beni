@@ -1081,6 +1081,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         var others: std.ArrayList([]const u8) = .empty;
         try others.appendSlice(arena, r.summaries);
         for (r.false_words) |x| try others.append(arena, x.text);
+        for (r.js_words) |x| try others.append(arena, x.text);
         // A limit of a module that writes nothing is no error (below): its
         // line says so.
         for (r.limits) |l| try others.append(arena, if (if (records) r.writes_nothing else r.writes_no_list) try std.fmt.allocPrint(arena, "{s}; the module can make no write demand that this build enforces, so the limit is no error", .{l.text}) else l.text);
@@ -1145,6 +1146,14 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     for (r.false_words) |x| {
         const message = try std.fmt.allocPrint(gpa, "{s}\n\nA worded declaration is checked against what the ownership checker finds in its body, apart from what its calls of JavaScript do, which their words say: a word may say more than the body does, never less. Correct the words.", .{x.text});
         try dest.append(gpa, .{ .ownership = true, .code = .false_ownership_word, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
+    }
+    // A worded declaration outside core whose body reaches JavaScript
+    // (kernel §6 rule 10, *A worded body of a platform does not reach
+    // JavaScript*, amended 2026-12-25): a fact of the words, so every
+    // package's build stops on it.
+    for (r.js_words) |x| {
+        const message = try std.fmt.allocPrint(gpa, "{s}\n\nOutside core, ownership words go on a `foreign` declaration, whose JavaScript they describe, or on a beni body that reaches no JavaScript, which the ownership checker compares with them whole. Write this declaration as a `foreign` with a sibling JavaScript function, or drop its words.", .{x.text});
+        try dest.append(gpa, .{ .ownership = true, .code = .worded_body_calls_javascript, .module = m, .region = @fromBackingInt(0), .token = x.token orelse 0, .message = message });
     }
     // A walk's limit stops the build of every package's module (kernel §7,
     // amended 2026-12-23: a module of core or of a platform authorises its

@@ -1,1 +1,0 @@
-The rows write lists that they made, or that foldl hands its function, in place, and send one without a write; the sanitised run checks that no holder of the callers' list sees a write.

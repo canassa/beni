@@ -25,8 +25,8 @@ module Words
   summary printedWith: π1 WE; res
   summary printedWithLate: π1 WE; res
   summary parsedWith:; res
-  summary printing: π1 W; res [ fresh0 fresh1]
-  summary rendered:; res [ fresh2] [[*] fresh3 fresh4 fresh5]
+  summary printing: π1 W; res [ outside fresh0 fresh1]
+  summary rendered:; res [ fresh2] [[*] outside fresh3 fresh4 fresh5]
   demands 17: accepted 11 (fresh 3, call 7, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 total 17: accepted 11 (fresh 3, call 7, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 cause escaped 5

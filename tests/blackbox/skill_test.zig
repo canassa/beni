@@ -44,6 +44,10 @@ const Block = struct {
     line: usize,
     platform: ?[]const u8,
     refused: ?[]const u8,
+    /// `package=platform`: the block is a module of a platform package
+    /// layered on `node`, which may write `foreign` and ownership words,
+    /// checked through a program that imports it.
+    in_platform: bool = false,
     text: []const u8,
     /// The module the block was written as, relative to the world.
     module: []const u8 = "",
@@ -140,8 +144,10 @@ fn blocksOf(arena: std.mem.Allocator, file: []const u8, text: []const u8, out: *
                 block.platform = token["platform=".len..];
             } else if (std.mem.startsWith(u8, token, "refused=")) {
                 block.refused = token["refused=".len..];
+            } else if (std.mem.eql(u8, token, "package=platform")) {
+                block.in_platform = true;
             } else {
-                try problems.append(arena, try std.fmt.allocPrint(arena, "{s}:{d}: unknown token `{s}` in a beni block's info string (platform=<name>, refused=<code>)", .{ file, line_no, token }));
+                try problems.append(arena, try std.fmt.allocPrint(arena, "{s}:{d}: unknown token `{s}` in a beni block's info string (platform=<name>, refused=<code>, package=platform)", .{ file, line_no, token }));
             }
         }
         open = block;
@@ -176,27 +182,46 @@ test "every beni code block of the skill checks and is formatted, or is refused 
         try blocksOf(arena, path, try readRepoFile(arena, w.io, path), &blocks, &problems);
     }
     // A group is one info string: one `check` per group, not per block.
-    const Group = struct { platform: ?[]const u8, refused: bool, dir: []const u8, members: std.ArrayList(usize) = .empty };
+    const Group = struct { platform: ?[]const u8, refused: bool, in_platform: bool, dir: []const u8, members: std.ArrayList(usize) = .empty };
     var groups: std.ArrayList(Group) = .empty;
     for (blocks.items, 0..) |*block, i| {
         const is_refused = block.refused != null;
+        if (block.in_platform and block.platform != null) {
+            try problems.append(arena, try std.fmt.allocPrint(arena, "{s}:{d}: `package=platform` is layered on `node` and takes no `platform=`", .{ block.file, block.line }));
+            continue;
+        }
         var found: ?*Group = null;
         for (groups.items) |*g| {
             const same_platform = (g.platform == null and block.platform == null) or
                 (g.platform != null and block.platform != null and std.mem.eql(u8, g.platform.?, block.platform.?));
-            if (same_platform and g.refused == is_refused) found = g;
+            if (same_platform and g.refused == is_refused and g.in_platform == block.in_platform) found = g;
         }
         if (found == null) {
             try groups.append(arena, .{
                 .platform = block.platform,
                 .refused = is_refused,
+                .in_platform = block.in_platform,
                 .dir = try std.fmt.allocPrint(arena, "g{d}", .{groups.items.len}),
             });
             found = &groups.items[groups.items.len - 1];
         }
         try found.?.members.append(arena, i);
-        block.module = try std.fmt.allocPrint(arena, "{s}/B{d}.beni", .{ found.?.dir, i });
+        // A platform's block is a module of the package `<dir>-platform`.
+        block.module = if (block.in_platform)
+            try std.fmt.allocPrint(arena, "{s}-platform/B{d}.beni", .{ found.?.dir, i })
+        else
+            try std.fmt.allocPrint(arena, "{s}/B{d}.beni", .{ found.?.dir, i });
         try w.write(block.module, block.text);
+    }
+    // A platform group's package, and a program that imports each of its
+    // blocks, so that the check loads them.
+    for (groups.items) |g| {
+        if (!g.in_platform) continue;
+        try w.write(try std.fmt.allocPrint(arena, "{s}-platform/beni.json", .{g.dir}), "{ \"platform\": true, \"name\": \"skillblocks\", \"platforms\": [\"node\"], \"reexports\": [\"Node\"] }\n");
+        var main: std.ArrayList(u8) = .empty;
+        for (g.members.items) |i| try main.print(arena, "import B{d}\n", .{i});
+        try main.appendSlice(arena, "import Node exposing (Program)\n\n\nmain : Program\nmain =\n    Node.print \"\"\n");
+        try w.write(try std.fmt.allocPrint(arena, "{s}/Main.beni", .{g.dir}), main.items);
     }
 
     // ┌─────────────────────────────────────────┐
@@ -206,6 +231,7 @@ test "every beni code block of the skill checks and is formatted, or is refused 
         var args: std.ArrayList([]const u8) = .empty;
         try args.appendSlice(arena, &.{ "check", "--no-cache" });
         if (g.platform) |p| try args.append(arena, try std.fmt.allocPrint(arena, "--platform={s}", .{p}));
+        if (g.in_platform) try args.append(arena, try std.fmt.allocPrint(arena, "--platform={s}-platform", .{g.dir}));
         try args.append(arena, g.dir);
         const r = try w.run(args.items);
         if (r.exit_code > 1) {
@@ -240,7 +266,8 @@ test "every beni code block of the skill checks and is formatted, or is refused 
         }
         if (r.exit_code != 0) try problems.append(arena, try std.fmt.allocPrint(arena, "group {s}: an accepted group must exit 0, not {d}", .{ g.dir, r.exit_code }));
         // The formatter's layout, so an agent copies the canonical form.
-        const f = try w.runWith(&.{ "fmt", "--check", g.dir }, .{ .raw_diagnostics = true });
+        const fmt_dir = if (g.in_platform) try std.fmt.allocPrint(arena, "{s}-platform", .{g.dir}) else g.dir;
+        const f = try w.runWith(&.{ "fmt", "--check", fmt_dir }, .{ .raw_diagnostics = true });
         var paths = std.mem.tokenizeScalar(u8, f.stdout, '\n');
         while (paths.next()) |path| {
             for (g.members.items) |i| {

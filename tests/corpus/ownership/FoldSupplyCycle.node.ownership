@@ -3,6 +3,6 @@ module FoldSupplyCycle
   19:11 call Set.insert acc.0#Set.0: accepted callback-param
   26:30 List.push p.1: accepted call
   summary firsts: π1  π1[*]  ‖park pre0 pre5 π2  π2 fn called (1 π1@1); res [.0#Set.0 fresh1] [.1 fresh2 fresh3]
-  summary main:; res [ fresh4]
+  summary main:; res [ outside fresh4]
   demands 3: accepted 3 (fresh 0, call 2, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 3: accepted 3 (fresh 0, call 2, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0

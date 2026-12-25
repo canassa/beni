@@ -197,7 +197,7 @@ signature in a package that may write `foreign` (*amended 2026-12-24, the owner'
 body reaches JavaScript its words are trusted as a `foreign`'s are, and they must be true of the whole
 body, JavaScript included; [`ownership-kernel.md`](ownership-kernel.md) §6 rule 10, *The words are
 trusted*; *amended 2026-12-25:* a platform's words are trusted also where its body reaches no
-JavaScript, and the check of that body is an aid; core's words are not trusted on that ground) — core's functions over `Js`, such as `String.join`, are
+JavaScript, and the check of that body is an aid; core's words are not trusted on that ground; *amended 2026-12-25, the owner's reserve rule, #3184:* outside core such a body may not reach JavaScript at all, `worded_body_calls_javascript`, so a platform writes a worded function that needs JavaScript as a `foreign` with a sibling, [`ownership-kernel.md`](ownership-kernel.md) §6 rule 10, *A worded body of a platform does not reach JavaScript*) — core's functions over `Js`, such as `String.join`, are
 `foreign` in all but form — and on no declaration of any other package (`misplaced_ownership_word`): the
 owner did not approve them for application code (Change 5(b)), whose ownership the checker reads from the
 body.

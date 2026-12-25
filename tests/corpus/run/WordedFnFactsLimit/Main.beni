@@ -3,6 +3,13 @@
 -- no JavaScript (ownership-kernel.md §6 rule 10, amended 2026-12-24,
 -- #3160). The row with no contract is unseen code. Before, the checker
 -- read its missing contract and the build stopped with a panic.
+--
+-- Since 2026-12-25 `B.viaSame3` is refused at its name,
+-- `worded_body_calls_javascript` (ownership-kernel.md §6 rule 10, *A
+-- worded body of a platform does not reach JavaScript*, #3184): its body
+-- reaches `A.same3`, code that the checker cannot see, which it reads as
+-- JavaScript. The fixture pins that the build stops with that refusal, and
+-- no panic.
 import B
 import List
 import Node exposing (Program)

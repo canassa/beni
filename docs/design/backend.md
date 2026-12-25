@@ -1339,6 +1339,10 @@ did not judge would write in place unchecked. So:
   refused (kernel §7, amended the same day), and core's and the platforms' bodies are measured for it
   before slice 2. *Built and measured 2026-12-24 (#3134):* no worded body of `core/` or of a shipped
   platform has such a line (no dump of the 3 515 roots of `bench/ownership-dumps.mjs` changed).
+  *Amended 2026-12-25 (the owner's reserve rule, #3184; kernel §6 rule 10, *A worded body of a
+  platform does not reach JavaScript*):* outside core, a worded body that reaches JavaScript is
+  refused (`worded_body_calls_javascript`), so this refusal is reached only by core's mixed rows; a
+  platform writes such a row as a `foreign`, whose words are trusted, or drops its words.
 
 **Slice 1 waits for the real programs.** Measured on `ownership-v2-design-review` at `015e94940e`
 (azathoth; `bench/ownership-ledger.mjs --roots=real`, ReleaseSafe, and `bench/ownership-dumps.mjs`

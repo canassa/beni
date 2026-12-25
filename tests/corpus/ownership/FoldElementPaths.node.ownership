@@ -19,7 +19,7 @@ module FoldElementPaths
   39:38 call FoldElementPaths.put acc: accepted callback-param
   39:38 call FoldElementPaths.put acc[*].1: accepted callback-param
   summary put: π1 W π1[*].0  π1[*].1 W π2 ; res [ π1@0] [[*].0 π1@1 π2@0] [[*].1 fresh0 fresh1 π1@2]
-  summary main:; res [ fresh4]
+  summary main:; res [ outside fresh4]
   summary sharedKeys:; res [.0 fresh7] [.0[*].0 fresh8 twice] [.0[*].1 fresh9 fresh10] [.1 fresh11] [.1[*].0 fresh8 twice] [.1[*].1 fresh12 fresh13 fresh14 fresh15]
   summary pairRows: π1  π2 ; res [ fresh16] [[*] π1@0 π2@0]
   summary opaqueSharedKeys:; res [ fresh19] [[*].0 fresh20 twice] [[*].1 fresh21 fresh22 fresh23 fresh24 twice]

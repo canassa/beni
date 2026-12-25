@@ -46,6 +46,8 @@ const Var = TypeStore.Var;
 const Src = Contract.Src;
 const W = Ast.OwnWord;
 const none = Loc.none;
+/// No callee: `Mod.js_via` of an edge that names none.
+const no_via: [2]u32 = .{ none, none };
 
 /// The most units of work that one declaration may do over all of its walks,
 /// whatever it earns (kernel §8, `Mod.declBudget`): about 16 times the
@@ -214,6 +216,11 @@ pub const Result = struct {
     /// body is checked against its walk*): every package's build refuses
     /// each (`Enforce.checkModule`).
     false_words: []const Limit = &.{},
+    /// The worded declarations outside core whose body reaches JavaScript
+    /// (kernel §6 rule 10, *A worded body of a platform does not reach
+    /// JavaScript*): every package's build refuses each
+    /// (`Enforce.checkModule`, `worded_body_calls_javascript`).
+    js_words: []const Limit = &.{},
     /// The field paths that closures captured, each read where its closure
     /// is made (kernel §6 rule 3, *A field path a closure captures*): rows
     /// of the lowering channel that no write asks for, read wherever the
@@ -760,6 +767,12 @@ pub const Mod = struct {
     eager_alias: std.ArrayList([2]u32) = .empty,
     /// Per declaration: its body reaches JavaScript (`reachesJs`).
     js: []bool = &.{},
+    /// Per declaration that reaches JavaScript: the callee that its first
+    /// edge that counts names, or, for one that reaches it through a
+    /// wordless declaration of this module, that declaration; `no_via`
+    /// where the edge names none (a codec, another module's derived row).
+    /// For the message of `worded_body_calls_javascript`.
+    js_via: [][2]u32 = &.{},
     /// Per declaration with parameters whose walk keeps its own facts
     /// (`own_track`): the walk's contract of what its body does itself
     /// (`Frame.ownContract`; kernel §6 rule 10, *What a worded body that
@@ -785,6 +798,10 @@ pub const Mod = struct {
     /// The worded declarations whose walk found what their words do not
     /// say (`falseWord`, kernel §6 rule 10), at each one's name.
     false_words: std.ArrayList(Limit) = .empty,
+    /// The worded declarations outside core whose body reaches JavaScript
+    /// (kernel §6 rule 10, *A worded body of a platform does not reach
+    /// JavaScript*, amended 2026-12-25), at each one's name.
+    js_words: std.ArrayList(Limit) = .empty,
     /// The declaration whose budget or walk first met a type past the
     /// layout limit (`Loc.Table.over`), for the limit line's position.
     over_decl: ?u32 = null,
@@ -3771,6 +3788,9 @@ pub const Mod = struct {
         const nd = bir.decls.len;
         const js = try m.arena.alloc(bool, nd);
         @memset(js, false);
+        // Each pass reads afresh: the last one's is the module's.
+        m.js_via = try m.arena.alloc([2]u32, nd);
+        @memset(m.js_via, no_via);
         var rev = try gpa.alloc(std.ArrayList(u32), nd);
         defer {
             for (rev) |*r| r.deinit(gpa);
@@ -3804,7 +3824,9 @@ pub const Mod = struct {
                 },
                 else => {},
             };
+            var hit: [2]u32 = no_via;
             const direct = for (edges.items, at.items) |e, pos| {
+                hit = no_via;
                 // A call that every walk applied, and none found able to see
                 // a cell of its frame's contract (`Frame.judgeJsSites`).
                 if (pos < m.js_seen.bit_length and m.js_seen.isSet(pos) and !m.js_dirty.isSet(pos)) continue;
@@ -3830,6 +3852,7 @@ pub const Mod = struct {
                     // The compiler's own comparisons: they read their operands.
                     .primitive, .undetermined => continue,
                 };
+                hit = t;
                 const td = m.declOf(t) orelse break true;
                 // Read at a type that holds no cell, it can see none.
                 if (!try m.touchesCells(pos)) continue;
@@ -3855,6 +3878,7 @@ pub const Mod = struct {
             } else false;
             if (direct) {
                 js[di] = true;
+                m.js_via[di] = hit;
                 try queue.append(gpa, @intCast(di));
             }
         }
@@ -3865,6 +3889,7 @@ pub const Mod = struct {
             if (bir.ownSlotsV2(bir.decls[t]).len != 0) continue;
             for (rev[t].items) |caller| if (!js[caller]) {
                 js[caller] = true;
+                m.js_via[caller] = .{ m.in.module, t };
                 try queue.append(gpa, caller);
             };
         }
@@ -4578,6 +4603,23 @@ pub const Mod = struct {
         const l = try m.locText(loc);
         if (l.len == 0) return "";
         return std.fmt.allocPrint(m.arena, " at {s}", .{l});
+    }
+
+    /// The refusal of worded declaration `di` of a module outside core
+    /// whose body reaches JavaScript (`js_words`), naming what it reaches
+    /// it through (`js_via`).
+    fn jsWordText(m: *Mod, di: u32) Allocator.Error![]const u8 {
+        const name = m.names.declName(m.in.module, di);
+        const via = if (di < m.js_via.len) m.js_via[di] else no_via;
+        if (via[0] == none or via[0] >= m.names.module_names.len) return std.fmt.allocPrint(m.arena, "{s} is refused: it has ownership words, and its body reaches JavaScript", .{name});
+        const callee = m.names.declName(via[0], via[1]);
+        const module = m.names.module_names[via[0]];
+        // A worded beni row of another module is an edge that counts only
+        // where the checker cannot see all of its code (`handsUnseen`,
+        // `seenRow`, `casts`), which it reads as JavaScript.
+        const unseen = !m.isJsModule(via[0]) and if (m.declOf(via)) |vd| calleeKind(m.in.birs.at(via[0]), vd) == .worded else false;
+        if (unseen) return std.fmt.allocPrint(m.arena, "{s} is refused: it has ownership words, and its body reaches code that the ownership checker cannot see, which it reads as JavaScript, through `{s}.{s}`", .{ name, module, callee });
+        return std.fmt.allocPrint(m.arena, "{s} is refused: it has ownership words, and its body reaches JavaScript through `{s}.{s}`", .{ name, module, callee });
     }
 
     fn falseText(m: *Mod, name: []const u8, comptime fmt: []const u8, args: anytype) Allocator.Error![]const u8 {
@@ -6362,6 +6404,18 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         for (bir.decls, walked, 0..) |d, w, di| {
             if (d.kind != .value or d.body == .none or bir.ownSlotsV2(d).len == 0) continue;
             if (di >= m.js.len) continue;
+            // Outside core, a worded body that reaches JavaScript is
+            // refused: such a row is a `foreign`, whose words are trusted,
+            // or a beni body with no JavaScript, which its walk checks
+            // whole (kernel §6 rule 10, *A worded body of a platform does
+            // not reach JavaScript*, amended 2026-12-25). An `entry` row
+            // whose one word is its record's `entry` states no fact of its
+            // body: the record is the runtime's protocol, judged at the
+            // program's entry (rule 13) whatever reaches it.
+            if (m.js[di] and !in.isCore(in.module) and !entryOnly(bir, d, m.contracts[di])) {
+                try m.js_words.append(m.arena, .{ .text = try m.jsWordText(@intCast(di)), .token = d.name_token });
+                continue;
+            }
             // Words that no importer reads (the module publishes no
             // contract) are not trusted, and need no check.
             const wc = m.contracts[di] orelse continue;
@@ -6400,7 +6454,20 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     const writes_no_list = m.limits.items.len != 0 and for (m.lines.items) |l| {
         if (!l.record) break false;
     } else try m.writesNothing(false);
-    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .writes_no_list = writes_no_list, .library_read = m.library_read, .summaries = summaries.items, .false_words = m.false_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
+    return .{ .lines = try arena.dupe(Line, m.lines.items), .published = published, .limits = m.limits.items, .writes_nothing = writes_nothing, .writes_no_list = writes_no_list, .library_read = m.library_read, .summaries = summaries.items, .false_words = m.false_words.items, .js_words = m.js_words.items, .eager = try arena.dupe(OwnHoists.Read, m.eager_rows.items) };
+}
+
+/// Whether worded declaration `d`'s one word is `entry` on its record,
+/// parameter 0, and its words `wc` read it as the runtime's protocol
+/// (`Contract.entry`): the words state no fact of the body (kernel §6 rule
+/// 10, *an `entry` row*; rule 13), so a body that reaches JavaScript is
+/// not refused for it (*A worded body of a platform does not reach
+/// JavaScript*).
+fn entryOnly(bir: anytype, d: Bir.Decl, wc: ?*const Contract.Contract) bool {
+    const c = wc orelse return false;
+    if (!c.entry) return false;
+    for (bir.ownSlotsV2(d)) |s| if (s[0] != 0 or s[1] != W.entry.bit()) return false;
+    return true;
 }
 
 fn eqlAny(s: []const u8, xs: []const []const u8) bool {

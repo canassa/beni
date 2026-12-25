@@ -34,7 +34,7 @@ module FoldKeepsInner
   82:5 call List.update acc: accepted callback-param
   82:32 List.push inner: accepted callback-param
   summary put: π1 W π1[*] E; res [ π1@0] [[*] fresh0 π1@1]
-  summary main:; res [ fresh2]
+  summary main:; res [ outside fresh2]
   summary direct:; res [ fresh3] [[*] fresh4 fresh5!]
   summary right:; res [ fresh7!] [[*] fresh8!]
   summary nested:; res [ fresh11!] [[*] fresh12!]

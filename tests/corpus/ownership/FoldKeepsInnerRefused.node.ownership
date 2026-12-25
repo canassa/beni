@@ -72,7 +72,7 @@ module FoldKeepsInnerRefused
   145:67 List.push r: accepted callback-param
   summary put: π1 W π1[*] E; res [ π1@0] [[*] fresh0 π1@1]
   summary keepAll: π1 WE π1[*] ; res [ π1@0] [[*] fresh1 π1@1]
-  summary main:; res [ fresh3]
+  summary main:; res [ outside fresh3]
   summary right:; res [ fresh5!] [[*] fresh6!]
   summary nested:; res [ fresh9!] [[*] fresh10!]
   summary spawned:; res [ fresh12!] [[*] fresh13!]
