@@ -16020,8 +16020,10 @@ fn finishProbes(f: *Frame) Error!void {
 /// reads as its own (a lambda, a local function, a wordless declaration a
 /// worded row names: `Mod.code_own`, `Mod.own_walks`): what a function of
 /// the body's own that the call is handed keeps of what it captured is the
-/// body's own escape (`extras`), and a function it was handed or captured
-/// that it hands there is lost (`OwnDraft.lost`), for that callee may keep
+/// body's own escape (`extras`), so is a value that holds a function (a
+/// field, an element, what a call answered: `holdsFn`), whole, and a
+/// function it was handed or captured that it hands there is lost
+/// (`OwnDraft.lost`), for that callee may keep
 /// the function and run it after the call (a `foreign` with no words). A
 /// row of core's `Js` that cannot suspend is not such a callee here, as at
 /// the row's top level (`probeCells`): it runs the function within the
@@ -16049,9 +16051,25 @@ fn ownKeptFns(f: *Frame, inst: u32, js: JsCall, code: ?Code, vals: []const Val) 
             if (f.draftOfVal(x)) |di| if (f.ownDraft(di)) |o| {
                 o.lost = true;
             };
-            try f.ownKeptCaps(x, 0);
+            if (x != v_none and x != v_outside and x < f.nodes.items.len and f.nodes.items[x].tag == .closure) {
+                try f.ownKeptCaps(x, 0);
+                continue;
+            }
+            // A function held in a value (a field, an element), or answered
+            // by a call: the value is kept whole, as the body's own.
+            if (!f.isJsVal(x) and f.holdsFn(x)) try f.extras.append(f.gpa, .{ .kind = .esc, .val = x });
         }
     }
+}
+
+/// Whether value `v` is or holds a function, by its place (`Place.Holds`):
+/// a closure at or below it. A value at a type variable is JavaScript's, as
+/// any value the call is handed that is no function.
+fn holdsFn(f: *Frame, v: Val) bool {
+    if (v == v_none or v == v_outside or v >= f.nodes.items.len) return false;
+    const p = f.placeOfVal(v) orelse return false;
+    const h = f.m.loc.places.holds(p);
+    return h.closure;
 }
 
 /// What a function `v` of the body's own keeps of what it captured, as

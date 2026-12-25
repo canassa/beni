@@ -6,6 +6,7 @@
 import Io
 import Js
 import List
+import Maybe
 import Ref exposing (Ref)
 
 
@@ -158,3 +159,64 @@ localInside r ys =
         λ⊤ → ⊤
     Io.sleep 30
     noted ⊤ + 0 * peek ys
+
+
+--| The lambda `later` keeps is a field of a record the lambda captured.
+pub fieldLater : cellread Ref (List Int), borrowed List Int → Int
+fieldLater r ys =
+    l0 = Ref.get r
+    rec = { g = λ⊤ → note (List.length l0) }
+    Js.finally (λ⊤ → later rec.g) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| It is an element of a list the lambda captured.
+pub elementLater : cellread Ref (List Int), borrowed List Int → Int
+elementLater r ys =
+    l0 = Ref.get r
+    fs = [ λ⊤ → note (List.length l0) ]
+    Js.finally
+        (λ⊤ →
+            case List.head fs of
+                Just g →
+                    later g
+                Nothing →
+                    ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| It is what a local function answers.
+pub answerLater : cellread Ref (List Int), borrowed List Int → Int
+answerLater r ys =
+    l0 = Ref.get r
+    mk u = λ⊤ → note (List.length l0)
+    Js.finally (λ⊤ → later (mk ⊤)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| It is what a call of core answers.
+pub coreAnswerLater : cellread Ref (List Int), borrowed List Int → Int
+coreAnswerLater r ys =
+    l0 = Ref.get r
+    Js.finally (λ⊤ → later (Maybe.withDefault (Just λ⊤ → note (List.length l0)) λ⊤ → ⊤)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A wordless function of the platform hands `later` a field of the record
+--| the lambda hands it.
+pub fieldHelperLater : cellread Ref (List Int), borrowed List Int → Int
+fieldHelperLater r ys =
+    l0 = Ref.get r
+    Js.finally (λ⊤ → keepField { g = λ⊤ → note (List.length l0) }) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+keepField : { g : ⊤ → ⊤ } → ⊤
+keepField rec = later rec.g
