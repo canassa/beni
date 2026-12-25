@@ -1160,6 +1160,14 @@ outside_memo: Loc.FastMap(Val, [2]u32) = .empty,
 /// value outside every frame: a top-level value that holds a cell, or the
 /// answer, renewal or hand of a callee whose contract names one.
 own_outside: bool = false,
+/// The marks of the parameters' and captures' handles (`Contract.flag_m`)
+/// that the body made itself, by `pflags` index (kernel §6 rule 10, *What a
+/// worded body that reaches JavaScript does itself*, amended 2026-12-25):
+/// every mark but one that a probe made only of what such a callee does at
+/// its own switch point with what it is handed, or of values that came
+/// through such a call (`Probe.own`, `ownUseAfter`). Kept where
+/// `own_track`, and read by `ownContract`.
+own_marks: Loc.FastMap(u32, void) = .empty,
 /// The argument whose `mention` `call` makes itself, in a call of such a callee.
 mention_skip: u32 = none,
 /// The call of such a callee whose value `eval` reads last.
@@ -1414,7 +1422,12 @@ const FollowedCap = struct { followed: bool, caps: u32 };
 /// handle at entry `h` of tracked parameter or capture `root` at the switch
 /// point at time `at`; refused where a value taken out of them before is
 /// read after, or the call reads one (`refused`, set at the call).
-const Probe = struct { w: u32, wn: u32, at: u32, ctx: u32, root: u32, h: u32, refused: bool };
+/// `own`: where `refused`, whether the body's own part refuses it too
+/// (`Frame.own_marks`): an operand of a switch point that is no call of a
+/// callee JavaScript can run past its words (`js_depth`) reaches the
+/// contents, or an escape the body made itself does. A probe refused only
+/// otherwise is the body's where a read after it is (`ownUseAfter`).
+const Probe = struct { w: u32, wn: u32, at: u32, ctx: u32, root: u32, h: u32, refused: bool, own: bool = true };
 /// A function that writes the contents of capture `k` of the known code
 /// `code` (an index of `codes`), the handle at entry `e` of root `o` that
 /// the frame made, and goes where the walk does not follow it at `site`.
@@ -6236,7 +6249,10 @@ fn markAtoms(f: *Frame, atoms: []const Atom, flag: Flags) Error!void {
     while (f.mark_stack.pop()) |x| {
         const r = f.roots.items[x.root];
         switch (r.kind) {
-            .param, .capture => f.pflags.items[r.ent + x.e] |= flag,
+            .param, .capture => {
+                f.pflags.items[r.ent + x.e] |= flag;
+                if (flag & CMod.flag_m != 0) try f.ownMark(r.ent + x.e);
+            },
             .local => {
                 const ent = f.rents.items[r.ent + x.e];
                 switch (ent.kind) {
@@ -8767,6 +8783,7 @@ fn backfillCapture(f: *Frame, root: u32) Error!void {
     const r = f.roots.items[root];
     if (f.markup_switched) for (f.m.loc.layoutEntries(r.layout), 0..) |he, h| if (he.kind == .cell) {
         f.pflags.items[r.ent + h] |= CMod.flag_m;
+        try f.ownMark(r.ent + @as(u32, @intCast(h)));
     };
     if (f.ret_points.items.len == 0) return;
     const v = try f.rootVal(root);
@@ -15297,6 +15314,7 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
             const cur = f.latestOf(root) orelse try f.rootVal(root);
             for (f.m.loc.layoutEntries(r.layout), 0..) |he, h| if (he.kind == .cell) {
                 f.pflags.items[r.ent + h] |= CMod.flag_m;
+                try f.ownMark(r.ent + @as(u32, @intCast(h)));
                 if (f.cell_shared_all.contains(.{ root, @intCast(h) })) continue;
                 // What the body stored there escapes, as at any switch point.
                 var ks: std.ArrayList(u32) = .empty;
@@ -15718,12 +15736,19 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
                     break;
                 }
             };
+            // The body's own part (`own_marks`): at a call of a callee that
+            // JavaScript can run past its words, what the call does with what
+            // it is handed is the callee's, which its words state; an escape
+            // made in such a call is the callee's too.
+            const js_switch = f.own_track and f.js_depth != 0;
+            var own = refused;
+            if (refused and f.own_track and f.js_hits != 0) own = (ops_hit and !js_switch) or f.ownEscapeHits(ws);
             f.judge_ctx = none;
             f.judge_at = none;
             f.judge_probe = false;
             // The probes are in the order of their times (`judgedSince`).
             if (safety and f.probes.items.len != 0) std.debug.assert(f.probes.items[f.probes.items.len - 1].at <= at);
-            try f.probes.append(f.gpa, .{ .w = w, .wn = wn, .at = at, .ctx = f.cur_ctx, .root = root, .h = @intCast(h), .refused = refused });
+            try f.probes.append(f.gpa, .{ .w = w, .wn = wn, .at = at, .ctx = f.cur_ctx, .root = root, .h = @intCast(h), .refused = refused, .own = own });
             // What the body stored in the cell is there while the call runs:
             // where an operand can read it there, it escapes; else another
             // fiber is the only one that can, and the park's moment names it
@@ -15739,6 +15764,9 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
                 try f.escapeStored(stored.items, inst);
             } else if (stored.items.len != 0) {
                 f.pflags.items[r.ent + h] |= CMod.flag_m;
+                // At such a call, the mark is the body's where what is
+                // stored there came through no value such a call made.
+                if (!js_switch or f.ownStored(stored.items)) try f.ownMark(r.ent + @as(u32, @intCast(h)));
             }
         }
         if (probed) try f.renameContents(root, cur, inst, at);
@@ -15845,17 +15873,21 @@ fn onlyRenamed(f: *const Frame, v: Val, root: u32, depth: u32) bool {
 /// a refused one marks its handle in the contract.
 fn finishProbes(f: *Frame) Error!void {
     for (f.probes.items) |p| {
-        var refused = p.refused or f.failed or f.m.steps_over;
+        const gave_up = f.failed or f.m.steps_over;
+        var refused = p.refused or gave_up;
+        // Whether a read after the probe refused it, which the body's own
+        // part asks again (`ownUseAfter`); past the budget, it is the body's.
+        var by_use = false;
+        const ws = f.atoms.items[p.w..][0..p.wn];
+        f.judge_ctx = p.ctx;
+        f.judge_at = p.at;
+        f.judge_probe = true;
+        defer {
+            f.judge_ctx = none;
+            f.judge_at = none;
+            f.judge_probe = false;
+        }
         if (!refused) {
-            const ws = f.atoms.items[p.w..][0..p.wn];
-            f.judge_ctx = p.ctx;
-            f.judge_at = p.at;
-            f.judge_probe = true;
-            defer {
-                f.judge_ctx = none;
-                f.judge_at = none;
-                f.judge_probe = false;
-            }
             if (f.charge(f.uses.items.len)) refused = true;
             if (!refused) for (f.uses.items) |u| {
                 if (u.at <= p.at) continue;
@@ -15866,6 +15898,7 @@ fn finishProbes(f: *Frame) Error!void {
                 }
                 if (try f.useReaches(u, ws)) {
                     refused = true;
+                    by_use = true;
                     break;
                 }
             };
@@ -15873,8 +15906,77 @@ fn finishProbes(f: *Frame) Error!void {
         if (refused) {
             const r = f.roots.items[p.root];
             f.pflags.items[r.ent + p.h] |= CMod.flag_m;
+            // The body's own part (`own_marks`): with no call of such a
+            // callee, every mark; else a probe the body's own facts refused
+            // (`Probe.own`), or a read after it of a value of the body's own.
+            const own = !f.own_track or f.js_hits == 0 or gave_up or (if (p.refused) p.own else !by_use) or try f.ownUseAfter(p, ws);
+            if (own) try f.ownMark(r.ent + p.h);
         }
     }
+}
+
+/// Where the frame keeps its own part (`own_track`), mark `i` of `pflags`
+/// is the body's own (`own_marks`).
+fn ownMark(f: *Frame, i: u32) Error!void {
+    if (f.own_track) try f.own_marks.put(f.gpa, i, {});
+}
+
+/// Whether an escape the body made itself, outside every call of a callee
+/// that JavaScript can run past its words (`js_escapes`), can be a cell of
+/// the contents `ws` that a probe reads, in the context being judged (as
+/// `probeCells` reads the escapes). Counts no work.
+fn ownEscapeHits(f: *Frame, ws: []const Atom) bool {
+    const q = f.m.quiet();
+    defer f.m.loud(q);
+    for (f.escapes.items, 0..) |e, ei| {
+        if (inJs(f.js_escapes.items, ei) or !f.compatible(e.ctx, f.cur_ctx)) continue;
+        if (f.overlapWrite(f.esc_atoms.items[e.start..][0..e.len], ws)) return true;
+    }
+    return false;
+}
+
+/// Whether what the body stored in a cell (`storedAt`) holds a value that
+/// came through no call of such a callee (`viaJs`): a top-level value only
+/// where the body read one itself (`own_outside`).
+fn ownStored(f: *const Frame, stored: []const Atom) bool {
+    for (stored) |a| {
+        if (f.viaJs(a)) continue;
+        if (f.roots.items[a.root].kind == .outside and !f.own_outside) continue;
+        return true;
+    }
+    return false;
+}
+
+/// Whether a read after probe `p` (the contents `ws`) that can reach them
+/// reads a value of the body's own there (kernel §6 rule 10, *What a worded
+/// body that reaches JavaScript does itself*, amended 2026-12-25): one whose
+/// own sources (`ownValKeys`) meet those of the contents (`ownAtomKeys`).
+/// A value that such a call answered, held across the switch point, is the
+/// callee's, which its words state; a value of the body's own is the body's
+/// loan, wherever it is read after, a call of such a callee too. Counts no
+/// work; past the budget, the read is the body's.
+fn ownUseAfter(f: *Frame, p: Probe, ws: []const Atom) Error!bool {
+    const q = f.m.quiet();
+    defer f.m.loud(q);
+    var st: OwnScan = .{};
+    defer st.deinit(f.gpa);
+    var wk: KeySet = .empty;
+    defer wk.deinit(f.gpa);
+    try f.ownAtomKeys(ws, &st, &wk);
+    if (wk.count() == 0) return false;
+    var uk: KeySet = .empty;
+    defer uk.deinit(f.gpa);
+    for (f.uses.items) |u| {
+        if (u.at <= p.at or !f.compatible(u.ctx, p.ctx)) continue;
+        if (!try f.useReaches(u, ws)) continue;
+        if (f.m.steps_over) return true;
+        uk.clearRetainingCapacity();
+        st.reset();
+        try f.ownValKeys(u.val, &st, &uk);
+        var it = uk.keyIterator();
+        while (it.next()) |k| if (wk.contains(k.*)) return true;
+    }
+    return false;
 }
 
 /// The holders of the handles that `v` holds at entry `h` of `sig` are
@@ -26690,8 +26792,10 @@ fn ownFilter(f: *Frame, srcs: []const Src, keys: *const KeySet) Error![]const Sr
 /// where the body's own reads, answers, escapes or writes reach it; a
 /// function parameter's `called`, `lost`, `rewrites`, `free` and answer's
 /// escape where the body's own use made them; a cast and an old answer
-/// where the body's own value is. Every fact it keeps is one of `c`'s, so
-/// it is below `c`. Counts no work.
+/// where the body's own value is; a handle's mark where the body's own
+/// facts made it (`own_marks`), and the sources of a moment where the
+/// body's own values hold them (`ownMoments`; amended 2026-12-25, #3174).
+/// Every fact it keeps is one of `c`'s, so it is below `c`. Counts no work.
 fn ownContract(f: *Frame, c: *const Contract, result: Val, result_place: PlaceId) Error!*const Contract {
     const m = f.m;
     const gpa = f.gpa;
@@ -26811,15 +26915,61 @@ fn ownContract(f: *Frame, c: *const Contract, result: Val, result_place: PlaceId
         for (c.renew, rn) |x, *y| y.* = if (x) |srcs| try f.ownFilter(srcs, &renew) else null;
         renews = rn;
     }
+    // The marks of its handles (kernel §6 rule 10, amended 2026-12-25): only
+    // those its own facts made (`own_marks`).
+    for (0..arity) |j| {
+        const r = f.roots.items[f.params.items[j]];
+        for (c.off[j]..c.off[j + 1]) |i| {
+            if (flags[i] & CMod.flag_m != 0 and !f.own_marks.contains(r.ent + @as(u32, @intCast(i - c.off[j])))) flags[i] &= ~CMod.flag_m;
+        }
+    }
     const out = try m.arena.create(Contract);
     out.* = c.*;
     out.flags = flags;
     out.res = res;
     out.renew = renews;
     out.fns = fns;
+    out.moments = try f.ownMoments(c, &st);
     out.casts = f.own_casts;
     out.old_result = f.own_tail_old;
     return out;
+}
+
+/// The moments of walk contract `c` cut to what the body does itself
+/// (`ownContract`; kernel §6 rule 10, amended 2026-12-25): of a moment on a
+/// handle, the sources held and written after it that the body's own
+/// values hold at a point where code of the caller runs (each tracked
+/// parameter's and capture's value at each event, by `ownValKeys`: more
+/// than at each, read only as the facts of the walk it keeps), and
+/// `outside` only where the body read one itself (`ownFilter`). A value
+/// that a call of a callee JavaScript can run past its words put in a cell
+/// is the callee's, which its words state. A park of no handle names no
+/// source of a cell and stays. Counts no work.
+fn ownMoments(f: *Frame, c: *const Contract, st: *OwnScan) Error![]const CMod.Moment {
+    if (c.moments.len == 0) return c.moments;
+    var keys: KeySet = .empty;
+    defer keys.deinit(f.gpa);
+    st.reset();
+    for (f.events.items) |evt| for (f.ev_vals.items[evt.start..][0..evt.len]) |x| try f.ownValKeys(x[1], st, &keys);
+    const out = try f.m.arena.alloc(CMod.Moment, c.moments.len);
+    for (c.moments, out) |mo, *o| {
+        o.* = mo;
+        if (mo.h == none) continue;
+        o.held = try f.ownHeld(mo.held, &keys);
+        o.after = try f.ownHeld(mo.after, &keys);
+    }
+    return out;
+}
+
+/// The entries of `xs` whose sources are in `keys` (`provKey`), as
+/// `ownFilter` keeps sources.
+fn ownHeld(f: *Frame, xs: []const CMod.Held, keys: *const KeySet) Error![]const CMod.Held {
+    var out: std.ArrayList(CMod.Held) = .empty;
+    for (xs) |x| {
+        if (x.src.kind == .outside and !f.own_outside) continue;
+        if (keys.contains(provKey(x.src))) try out.append(f.m.arena, x);
+    }
+    return out.items;
 }
 
 fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_insts: []const Inst.Index) Error!Val {

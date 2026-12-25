@@ -1,0 +1,74 @@
+--! A test platform: worded rows whose words are true, whose beni bodies
+--! call JavaScript and park, and which keep no value of a cell's contents
+--! across the park.
+
+import Deferred exposing (Deferred)
+import Io
+import List
+import Ref exposing (Ref)
+import Task
+
+
+--| JavaScript `(l) => l.length`.
+foreign pure peek : List Int → Int
+
+
+--| Sleeps, then reads the cell; JavaScript reads `ys`.
+pub rereads : cellread Ref (List Int), borrowed List Int → Int
+rereads r ys =
+    Io.sleep 20
+    List.length (Ref.get r) + 0 * peek ys
+
+
+--| Keeps a copy of the contents across the sleep.
+pub copies : cellread Ref (List Int), borrowed List Int → Int
+copies r ys =
+    l0 = List.copy (Ref.get r)
+    Io.sleep 20
+    List.length l0 + 0 * peek ys
+
+
+--| JavaScript reads the contents before the sleep, and the row keeps only
+--| its answer.
+pub peeksBefore : cellread Ref (List Int) → Int
+peeksBefore r =
+    n = peek (Ref.get r)
+    Io.sleep 20
+    n
+
+
+--| JavaScript reads the cell again after the sleep.
+pub peeksAfter : cellread Ref (List Int) → Int
+peeksAfter r =
+    Io.sleep 20
+    peek (Ref.get r)
+
+
+--| Sleeps, then updates the cell with `g`.
+pub updatesLater :
+      cellwrite Ref (List Int)
+    , cellupdate stored sync (List Int → List Int)
+    , borrowed List Int
+    → ⊤
+updatesLater r g ys =
+    Io.sleep 20
+    Ref.update r g
+    _ = peek ys
+    ⊤
+
+
+--| Waits for a `Deferred`, then reads the cell.
+pub waitsThenReads : cellread Ref (List Int), borrowed Deferred Int, borrowed List Int → Int
+waitsThenReads r d ys =
+    k = Deferred.wait d
+    List.length (Ref.get r) + k + 0 * peek ys
+
+
+--| Starts a fiber and joins it, then reads the cell.
+pub joinsThenReads : cellread Ref (List Int), borrowed List Int → Int
+joinsThenReads r ys =
+    v = Task.spawn λ⊤ →
+        Io.sleep 20
+        0
+    k = Task.join v
+    List.length (Ref.get r) + k + 0 * peek ys

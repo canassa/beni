@@ -2655,6 +2655,42 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     keys (the result at each of its locations, the reads, the escapes, the writes, the renewals,
     and the hands of each function parameter).
 
+    *Amended 2026-12-25 (#3174): the points inside the call where code of the caller runs.* The
+    own part keeps a mark of a cell's handle (`flag_m`, §13 item 12) only where the body's own
+    facts make it (`Frame.own_marks`), and the sources of a moment (§13 item 11) only where the
+    body's own values hold them (`Frame.ownMoments`); it is then compared at those points as a
+    whole walk is (*Below*, *the points inside the call where code of the caller runs*,
+    `Check.falseSwitch`). A probe's mark (item 12, *The probe*) is the body's where an operand of a
+    switch point that is no call of such a callee reaches the contents, where an escape the body
+    made itself does, where the body stored a value in the cell (unless the switch point is such
+    a call and what it stored came through one), and where a read after the switch point reads a
+    value of the body's own that reaches the contents (its own sources, `ownValKeys`, meet those
+    of the contents, `ownAtomKeys`; `Frame.ownUseAfter`), wherever that read is, a call of such a
+    callee too. Every other mark (a callee's, applied at the call; a hole of markup) is the
+    body's, on the pessimistic side. So what a call of such a callee does at its own switch point
+    with what it is handed is the callee's, which its words state, and so is a value it answered
+    that the body holds across a switch point: what `Task.join` holds across its switch points,
+    and hands `Js.suspending`, is what `Js.from` and `Js.apply` answered, and it stays. A value of the body's own kept across a park is
+    the body's loan wherever the park is, at a call of such a callee too: `l0 = Ref.get r; k =
+    Task.callback …; List.length l0 + k` is refused. This is more than *keep only the marks made at
+    a switch point that is no such call*, which #3174 first proposed: that rule takes the loan
+    across `Task.callback` for the callee's, and no word of the callee states it. A moment on a
+    handle keeps each source it holds, or that a later write writes in place, where the value of
+    some tracked parameter or capture at some point where code of the caller runs holds it through
+    the body's own values (more than at each, read only as the facts of the walk it keeps), and
+    `outside` only where the body read one itself: `Deferred.wait`'s park names the `outside` that
+    `Task.callback`, such a call, left in the cell, and the cell's own contents, which are no
+    news (`Frame.parkNews`), so it stays. A moment's writes and kinds, and a park of no handle,
+    stay whole. Before, the own part kept every mark and moment of the walk, so the comparison was
+    not run on it, and `sleeps r ys = (l0 = Ref.get r; Io.sleep 20; List.length l0 + 0 * peek
+    ys)` under `cellread` and `borrowed`, with `peek` a `foreign`, printed `4;1,2,3,9` beside a
+    writer fiber where a copying build prints `3;1,2,3,9` (`run/WordedRowJsParksLoan`, fifteen
+    rows: each row of `run/WordedRowParksLoan` with a call of JavaScript, the kept list handed to
+    JavaScript before the park or after it, a park in `Task.callback`, and an answer kept across
+    a sleep; `build/bad/WordedRowJsParksLoan`). Rows that call JavaScript, park and keep no value
+    of the contents across the park stay (`run/WordedRowJsParksTrue`). `core/` and every module
+    of every shipped platform check unchanged.
+
     What it does not see, each on the pessimistic side or on the words' side, where the words are
     trusted (above): a root between an
     atom's first and last root that such an answer made (`Atom.via`, `via2`) is read as the body's
@@ -2795,7 +2831,25 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
       JavaScript, whose own part (*What a worded body that reaches JavaScript does itself*) keeps
       every mark and moment of its walk, including those at a call of JavaScript, which its words
       are trusted for (`Deferred.wait` and `Task.join` park in `Js.suspending`); telling the two
-      apart is #3174.
+      apart is #3174. *(Amended 2026-12-25, #3174: it is, by its own part, which keeps the
+      marks and moments the body made itself; *What a worded body that reaches JavaScript does
+      itself*, above.)*
+
+      *Amended 2026-12-25 (#3174): why no fiber runs inside a body that cannot suspend.* Inside a
+      fiber it is the scheduler's own rule, not only `Task.fromHost`'s contract: every fiber runs
+      inside a drain, and the scheduler keeps `scheduled` set from the moment work is queued until
+      the queue is empty, so a `Task.fromHost` called in a fiber runs its function and drains
+      nothing (`core/Task.beni`, `schedule`, `drainNow`). `run/WordedRowFromHostNoDrain` pins it: a
+      row under `cellread` keeps the cell's list across `Task.fromHost g`, whose `g` resumes a
+      parked fiber that pushes onto the cell, and prints the copying answer in every build; a
+      scheduler that drained there would print `4`. Outside every fiber (a host's callback, a
+      page's `update`), a drain inside a call needs a `Task.fromHost` entered with an empty queue
+      and a parked fiber that writes the cell in place, so that fiber started in an earlier turn,
+      whose cells are the runtime's or a top-level value's and are written in place by no accepted
+      write, or inside a function `Task.fromHost` runs, where the writer goes where the walk does
+      not follow it and is refused (`call`); no such program was found that checks. A
+      `Task.schedulerWith` whose `run` drains during the call breaks that function's contract,
+      which is its platform's, trusted as its words are.
 
     **A worded row whose own body reaches no JavaScript** (*amended 2026-12-24*, #3160). A row that
     hands a parameter to code no walk sees (`handsUnseen`: a parameter with no word or `unknown`,
@@ -6149,6 +6203,10 @@ contents of a cell are locations, and that a call can change what a location of 
     that the words do not state is refused where it is declared (§6 rule 10, *Below*, *the points
     inside the call*); before, a row that read its cell, slept and read what it had read was
     accepted, and a writer fiber of the caller wrote that value in place at the sleep.
+    *Amended again 2026-12-25 (#3174):* so is a body that also reaches JavaScript, by the marks and
+    moments of its own part (§6 rule 10, *What a worded body that reaches JavaScript does itself*).
+    A switch point at a call of a callee that JavaScript can run past its words is the callee's for
+    what the call does with what it is handed; a value of the body's own kept across it is not.
 
     **The fold.** An arm's events join with its siblings' by kind (§6 rule 7); a part that may not
     run is an arm (item 6). A body has no loop: a loop is a call. A call in the body plays its

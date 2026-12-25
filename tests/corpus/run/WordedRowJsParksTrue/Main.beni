@@ -1,0 +1,113 @@
+-- Platform rows whose words are true, whose bodies call JavaScript and
+-- park — a sleep, a wait for a `Deferred`, a join — and keep no value of a
+-- cell's contents across the park, stay (ownership-kernel.md §6 rule 10,
+-- *What a worded body that reaches JavaScript does itself*, amended
+-- 2026-12-25; #3174): a writer fiber pushes onto the cell while each
+-- parks, and every answer is the copying one. Their twins that keep a
+-- value across the park are refused (`run/WordedRowJsParksLoan`).
+import Deferred exposing (Deferred)
+import Io
+import List
+import Node exposing (Program)
+import P
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+rereads : ⊤ → String
+rereads ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.rereads r [ 5 ])
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+copies : ⊤ → String
+copies ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.copies r [ 5 ])
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+peeksBefore : ⊤ → String
+peeksBefore ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.peeksBefore r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+peeksAfter : ⊤ → String
+peeksAfter ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.peeksAfter r)
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+waitsThenReads : ⊤ → String
+waitsThenReads ⊤ =
+    d = Deferred.make ⊤
+    _ = Task.spawn λ⊤ →
+        Io.sleep 20
+        Deferred.complete d 10
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.waitsThenReads r d [ 5 ])
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+joinsThenReads : ⊤ → String
+joinsThenReads ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = String.fromInt (P.joinsThenReads r [ 5 ])
+    Task.join w
+    n ++ ";" ++ ints (Ref.get r)
+
+
+updatesLater : ⊤ → String
+updatesLater ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    P.updatesLater r (λl → List.push l 4) [ 5 ]
+    Task.join w
+    ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ rereads ⊤
+        , copies ⊤
+        , peeksBefore ⊤
+        , peeksAfter ⊤
+        , updatesLater ⊤
+        , waitsThenReads ⊤
+        , joinsThenReads ⊤
+        ]

@@ -1,0 +1,16 @@
+# Each row keeps a value of a cell's contents, or what its function answered, across a point of its own where another fiber runs, and also calls JavaScript; what a row keeps is its own, across a park at a call of JavaScript too: the platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*, amended 2026-12-25; #3174).
+20:1 false_ownership_word sleeps
+28:1 false_ownership_word sleepsPeek
+36:1 false_ownership_word peekFirst
+45:1 false_ownership_word peekAfter
+53:1 false_ownership_word borrowedCell
+61:1 false_ownership_word yields
+69:1 false_ownership_word waits
+77:1 false_ownership_word joins
+88:1 false_ownership_word callsBack
+98:1 false_ownership_word runs
+106:1 false_ownership_word viaHelper
+118:1 false_ownership_word viaRow
+130:1 false_ownership_word storeThenRead
+142:1 false_ownership_word updateThenRead
+151:1 false_ownership_word answerAfter

@@ -1,0 +1,10 @@
+--! A module of the test platform with a row that parks.
+
+import Io
+
+
+--| Sleeps `ms` and answers it.
+pub nap : borrowed Int → Int
+nap ms =
+    Io.sleep ms
+    ms
