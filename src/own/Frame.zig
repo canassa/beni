@@ -1176,6 +1176,10 @@ own_code_depth: u32 = 0,
 /// up to 64): whether it is a call of a function of the body's own
 /// (`JsCall.own`), whose switch points are the body's (`ownCodeSite`).
 js_own_bits: u64 = 0,
+/// Of each such call, by its depth as `js_own_bits`: whether it is a call of a
+/// row of core's `Js`, whose words say all that it does with a function it is
+/// handed (`jsCoreSite`).
+js_core_bits: u64 = 0,
 /// The argument whose `mention` `call` makes itself, in a call of such a callee.
 mention_skip: u32 = none,
 /// The call of such a callee whose value `eval` reads last.
@@ -15827,10 +15831,12 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             var own = refused;
             if (refused and f.own_track) {
                 own = f.ownEscapeHits(ws);
-                // A call of such a callee that cannot suspend runs no other
-                // fiber while it runs the function (kernel §6 rule 10, *Below*,
-                // amended 2026-12-25; #3175).
-                if (!own and ops_hit and !(js_switch and !f.switchSuspends(inst))) {
+                // A call of a row of core's `Js` that cannot suspend runs no
+                // other fiber while it runs the function, and its words say
+                // whether it keeps it (kernel §6 rule 10, *Below*, amended
+                // 2026-12-25; #3175). Any other such callee may keep the
+                // function and run it after the call (a `foreign` with no words).
+                if (!own and ops_hit and !(js_switch and f.jsCoreSite() and !f.switchSuspends(inst))) {
                     for (ops, 0..) |o, oi| if (try f.opReachesOwn(o, ws, root, oi < followed.len and followed[oi], js_switch)) {
                         own = true;
                         break;
@@ -16021,6 +16027,13 @@ fn ownMark(f: *Frame, i: u32) Error!void {
 fn ownCodeSite(f: *const Frame) bool {
     if (f.js_depth == 0 or f.js_depth > 64) return false;
     return f.js_own_bits & (@as(u64, 1) << @intCast(f.js_depth - 1)) != 0;
+}
+
+/// Whether the innermost call of such a callee the walk is in is a call of a
+/// row of core's `Js` (`js_core_bits`).
+fn jsCoreSite(f: *const Frame) bool {
+    if (f.js_depth == 0 or f.js_depth > 64) return false;
+    return f.js_core_bits & (@as(u64, 1) << @intCast(f.js_depth - 1)) != 0;
 }
 
 /// Whether an escape the body made itself, outside every call of a callee
@@ -26083,6 +26096,8 @@ fn beginJsSite(f: *Frame, js: JsCall, code: ?Code) void {
     if (f.js_depth <= 64) {
         const bit = @as(u64, 1) << @intCast(f.js_depth - 1);
         if (js.own != null) f.js_own_bits |= bit else f.js_own_bits &= ~bit;
+        const core_js = if (code) |c| c.decl[0] != none and f.m.isJsModule(c.decl[0]) else false;
+        if (core_js) f.js_core_bits |= bit else f.js_core_bits &= ~bit;
     }
 }
 

@@ -2669,9 +2669,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     in its function, which is JavaScript's, and marks nothing), where, at a call of such a callee, a function
     of the body's own that the call is handed keeps a value of the body's own that reaches the
     contents (what it captured, or what it answers of a handle it captured; its own sources meet
-    those of the contents) and the call may suspend: the callee runs it, and what it keeps is the
-    body's loan (a call that cannot suspend runs no other fiber while it runs the function, as
-    *Below* reads a body that cannot; #3175)
+    those of the contents), unless the call is of a row of core's `Js` that cannot suspend: the
+    callee runs it, and what it keeps is the body's loan (such a row runs no other fiber while it
+    runs the function, as *Below* reads a body that cannot, #3175, and its words say whether it
+    keeps it; a `foreign` with no words may keep it and run it after the call)
     (`Frame.opReachesOwn`; `l0 = Ref.get r; Task.scope λs → (Io.sleep 20; List.length l0)` and
     `l0 = Js.finally (λ⊤ → Ref.get r) …` kept across a sleep are refused; a version a probe makes of
     a root of the body inside such a call, `renameContents`, is that root under a new name and the
