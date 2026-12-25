@@ -5,8 +5,8 @@
 -- in a wordless helper or in a row of another module, a stored value, the
 -- value read after an update, with JavaScript reading another list, the
 -- kept one before the park, or after it, a lambda or local function of
--- the row that parks, a lambda `Task.scope` runs, and what `Js.finally`
--- answered. What a row keeps is its own, across a park at a call of
+-- the row that parks, a lambda `Task.scope` runs, what `Js.finally`
+-- answered, and a lambda a `foreign` with no words keeps. What a row keeps is its own, across a park at a call of
 -- JavaScript too (`callsBack`), so the rows' own parts keep the mark of
 -- the handle or the park of no handle (ownership-kernel.md §13 items 11
 -- and 12), which no word states, and

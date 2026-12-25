@@ -2699,11 +2699,12 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     stay whole. Before, the own part kept every mark and moment of the walk, so the comparison was
     not run on it, and `sleeps r ys = (l0 = Ref.get r; Io.sleep 20; List.length l0 + 0 * peek
     ys)` under `cellread` and `borrowed`, with `peek` a `foreign`, printed `4;1,2,3,9` beside a
-    writer fiber where a copying build prints `3;1,2,3,9` (`run/WordedRowJsParksLoan`, nineteen
+    writer fiber where a copying build prints `3;1,2,3,9` (`run/WordedRowJsParksLoan`, twenty
     rows: each row of `run/WordedRowParksLoan` with a call of JavaScript, the kept list handed to
     JavaScript before the park or after it, a park in `Task.callback`, an answer kept across a
     sleep, the kept list handed to a lambda or a local function of the row that parks, a lambda
-    run by `Task.scope` that keeps it, and what `Js.finally` answered of a read of the cell;
+    run by `Task.scope` that keeps it, what `Js.finally` answered of a read of the cell, and a
+    lambda that a `foreign` with no words keeps and runs after the park;
     `build/bad/WordedRowJsParksLoan`). Rows that call JavaScript, park and keep no value
     of the contents across the park stay (`run/WordedRowJsParksTrue`). `core/` and every module
     of every shipped platform check unchanged. A loan kept through a value such a call answered
