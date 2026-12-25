@@ -2475,9 +2475,13 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     beni body over `Js` alike (`Check.entryOnly`). Writing such a row as a `foreign` would trust the
     same protocol and check nothing more. A row with `entry` and any other word, on another
     parameter or on its result, is refused as any, and so is a row of more than one parameter: only a
-    row of one is called through the protocol (`Frame.entryCall`), and at a row of more the record is
-    a parameter its words describe, which no walk would check (`build/bad/WordedEntryRowJs`, which
-    printed a wrong answer before). The shipped entry rows whose bodies reach
+    row of one is called through the protocol (`Frame.entryCall`), and at a row of more the record was
+    read as a parameter its words describe, which no walk checked (`build/bad/WordedEntryRowJs`, which
+    printed a wrong answer before). That judgement is made only at a call that names the row: called
+    through a function value (`apply Ep.keep`, `List.map … Ep.keep`), the caller reads the row's
+    contract, which says nothing of the record, and what the record's functions captured does not
+    escape. That hole is older than this rule, and a `foreign` entry row has it too; it is #3190.
+    The shipped entry rows whose bodies reach
     JavaScript are `browser`'s `Browser.program` and `Browser.hosted`, `browser-tea`'s
     `Tea.element` and `Tea.application`, and `browser-inline`'s `Tea.sandbox`, `element`, `document`
     and `application`, whose bodies the `inline` lowering never reaches (*Amended 2026-12-25*: this

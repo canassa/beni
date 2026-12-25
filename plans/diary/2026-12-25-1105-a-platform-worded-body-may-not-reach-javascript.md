@@ -18,7 +18,10 @@ mixed rows and why no #3178/#3183/#3184 route reaches one; language.md,
 backend.md §4, boundary.md §4 and the skill have the code. The skill test
 learned `package=platform` blocks. The test-platform fixtures of the mixed-body
 readings are now refusals with the new code; #3183's two top-level forms joined
-`run/WordedRowJsNestedLoan`.
+`run/WordedRowJsNestedLoan`. The first adversarial review found that the
+exemption let an `entry` row of two parameters hand its record to JavaScript
+(a wrong answer, older than this change): it now needs one parameter
+(`build/bad/WordedEntryRowJs`, #3189 for the part that stays).
 
 **What I learned.** Dropping the words is not free: `Hosted.compare` without
 `borrowed` newly refused two writes in `browser-inline`'s `Inline.beni`, and
@@ -32,3 +35,6 @@ runtime into every release page; the `entry` exemption avoids that. A body that
 calls a row of a module with no contract (a layout past its limit) is "reaching
 JavaScript" for `reachesJs`, so the message has to say "code the checker cannot
 see" there.
+Only a one-parameter `entry` row goes through the runtime's protocol
+(`Frame.entryCall`); `Prepass.entryProtocol` accepts any arity, so "entry" in a
+contract does not mean the call reads it as one.
