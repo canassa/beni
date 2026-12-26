@@ -1,0 +1,26 @@
+-- `--release` writes a function called once where it is called. At a
+-- top-level constant, the body's statements become statements of the
+-- module, and so do those of a function those statements call once (here
+-- core's `Log.info`, whose locals are `Log.log`'s). Every name such a body
+-- declares at its own level is then a top-level binding (`backend.md` §9,
+-- *A function called once is written where it is called*). It was a local
+-- of one top-level statement read by the next, and the build stopped with
+-- an internal error (#3228).
+import Log
+import Node
+import String
+
+
+loud : String → String
+loud s =
+    said = s ++ "!"
+    Log.info said
+    said
+
+
+x : String
+x = loud "x"
+
+
+main : Node.Program
+main = Node.print x
