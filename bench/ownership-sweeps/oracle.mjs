@@ -27,7 +27,7 @@
 //                  <tmp>/<name>.diff
 //   TIMEOUT        both runs reached their time limit
 //   ORACLETIMEOUT  only the reference's run reached its time limit (no verdict on the checker)
-//   PLAINFAIL      the plain build fails (`TIMEOUT build` when it reached its time limit)
+//   PLAINFAIL      the plain build fails, or reaches its time limit
 //   ORACLEFAIL     the reference's build fails or reaches its time limit (no verdict on the checker)
 //   NOORACLE       a page, and no --ref
 // Last, on standard error, a tally by verdict of the lines and the distinct programs (`distinct.mjs`).
@@ -119,7 +119,7 @@ async function judge(prog, tmp) {
     ? run('node', [path.join(root, 'tests/browser/driver.mjs'), `--dom=${path.join(root, 'tests/browser/happy-dom.mjs')}`, `--parser=${path.join(root, 'tests/browser/parse5.mjs')}`, path.join(tmp, out, '_main.mjs'), path.join(prog, 'steps')], prog, 20_000)
     : run('node', [path.join(tmp, out, '_main.mjs')], prog, 20_000);
   const plain = await build(beni, platform, 'p');
-  if (plain.timedOut) return 'TIMEOUT build';
+  if (plain.timedOut) return 'PLAINFAIL the build reached its time limit';
   if (plain.code !== 0) return 'PLAINFAIL';
   const b = await build(oracleBeni, oracle, 'c');
   if (b.timedOut) return 'ORACLEFAIL the build reached its time limit';

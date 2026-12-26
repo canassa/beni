@@ -5,8 +5,8 @@
 // logs twice) is a console line the copying reference does not print (`judge.mjs` SUBSET-FAIL), and a pass
 // that misses a changed value is `judge.mjs`'s `fresh-missed`. `update` writes the model's list in place.
 //
-// Kept from the _generators/ of the blind round blindSA, with `prng.mjs` as its random source
-// in place of a float LCG that cycled (#3237).
+// Kept from the _generators/ of the blind round blindSA, with `prng.mjs` as its random source in place of
+// its own 31-bit LCG on `Math.imul`, so that every generator of this folder has one source (#3237).
 import fs from 'node:fs';
 import path from 'node:path';
 import { prng, below } from './prng.mjs';

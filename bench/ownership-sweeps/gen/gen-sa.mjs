@@ -6,8 +6,8 @@
 // children and in component children. Env: SSR=1 (node, Ssr.render), TEA=1 (browser-tea),
 // DOM=1 (browser, Browser.program), NOSTMT=1 (no statements), NODEBUG=1.
 //
-// Kept from the _generators/ of the blind round blindSA, with `prng.mjs` as its random source
-// in place of a float LCG that cycled (#3237).
+// Kept from the _generators/ of the blind round blindSA, with `prng.mjs` as its random source in place of
+// its own 31-bit LCG on `Math.imul`, so that every generator of this folder has one source (#3237).
 import fs from 'node:fs';
 import path from 'node:path';
 import { prng, below } from './prng.mjs';
