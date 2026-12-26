@@ -1,7 +1,7 @@
 // oracle.mjs: the copying oracle, an independent judge of the programs `run.mjs` passed, failed alike or could not
 // finish.
 //
-//   node bench/ownership-sweeps/oracle.mjs --beni=<beni> [--ref=<beni with browser-reference>] [--jobs=N] [--tmp=<dir>] [--clean] [--huge-budget=<s>] <outdir> <verdicts.txt>
+//   node bench/ownership-sweeps/oracle.mjs --beni=<beni> [--ref=<beni with browser-reference>] [--jobs=N] [--tmp=<dir>] [--clean] [--budget=<s>] [--huge-budget=<s>] <outdir> <verdicts.txt>
 //
 // `run.mjs` compares builds of one compiler with each other; this compares the plain build, which writes in
 // place where the checker accepted, with a build that copies every value it writes: a node program on
@@ -114,7 +114,9 @@ async function judge(prog, tmp) {
   if (page && !ref) return 'NOORACLE';
   const [oracle, oracleBeni] = page ? [path.join(root, 'tests/platforms/reference'), ref] : [copynode, beni];
   // A program its generator marks as huge on purpose (`run.mjs`'s `HUGE`) gets that file's generous limit here too.
-  const buildMs = fs.existsSync(path.join(prog, 'HUGE')) ? Number(opt['huge-budget'] ?? 300) * 1000 : 120_000;
+  // Else the stop limit of `run.mjs`'s builds: 120 s, or its `--budget` when that is larger.
+  const buildMs = fs.existsSync(path.join(prog, 'HUGE')) ? Number(opt['huge-budget'] ?? 300) * 1000
+    : Math.max(120_000, Number(opt.budget ?? 0) * 1000);
   const build = (b, on, out) => run(b, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, `--out=${path.join(tmp, out)}`, ...rooted], prog, buildMs);
   const exec = (out) => page
     ? run('node', [path.join(root, 'tests/browser/driver.mjs'), `--dom=${path.join(root, 'tests/browser/happy-dom.mjs')}`, `--parser=${path.join(root, 'tests/browser/parse5.mjs')}`, path.join(tmp, out, '_main.mjs'), path.join(prog, 'steps')], prog, 20_000)

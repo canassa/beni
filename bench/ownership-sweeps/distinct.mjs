@@ -8,14 +8,21 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// The SHA-256 of a program's directory: each regular file below it, in path order, as its relative path and
-// its bytes. A directory that is not there hashes as its path, so it counts as a program of its own.
+// The SHA-256 of a program's directory: each file below it (a link as the file it names; a link to nothing is
+// left out), in path order, as its relative path and its bytes. A directory that is not there hashes as its
+// path, so it counts as a program of its own.
 export function programHash(dir) {
   const h = crypto.createHash('sha256');
   if (!fs.existsSync(dir)) return h.update(`missing ${dir}`).digest('hex');
   const walk = (rel) => fs.readdirSync(path.join(dir, rel), { withFileTypes: true })
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    .flatMap((e) => e.isDirectory() ? walk(path.join(rel, e.name)) : e.isFile() ? [path.join(rel, e.name)] : []);
+    .flatMap((e) => {
+      // A link is read as what it names: `corpus.mjs` links each program's files.
+      const at = path.join(dir, rel, e.name);
+      if (!fs.existsSync(at)) return [];
+      const st = fs.statSync(at);
+      return st.isDirectory() ? walk(path.join(rel, e.name)) : st.isFile() ? [path.join(rel, e.name)] : [];
+    });
   for (const f of walk('')) {
     const bytes = fs.readFileSync(path.join(dir, f));
     h.update(`${f}\0${bytes.length}\0`);
