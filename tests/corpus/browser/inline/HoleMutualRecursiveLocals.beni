@@ -29,19 +29,21 @@ update msg model =
 
 gate : Model → Int
 gate m =
-    ping n =
-        if n == 0 then
-            pong 1
-        else
-            n
+    ping mb =
+        case mb of
+            Nothing →
+                pong Nothing
+            Just _ →
+                0
 
-    pong n =
-        if n == 1 then
-            ping 0 + m.b
-        else
-            ping n
+    pong mb =
+        case mb of
+            Nothing →
+                m.b
+            Just _ →
+                ping Nothing
 
-    pong 2
+    pong (Just 1)
 
 
 view : Model → Html Msg

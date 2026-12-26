@@ -27,13 +27,14 @@ update msg model =
 
 rowText : Model, Int → String
 rowText m i =
-    go k =
-        if k > 0 then
-            go (k - 1)
-        else
-            String.fromInt (i + m.b)
+    go mb =
+        case mb of
+            Nothing →
+                String.fromInt (i + m.b)
+            Just _ →
+                go Nothing
 
-    go 2
+    go (Just 1)
 
 
 view : Model → Html Msg
