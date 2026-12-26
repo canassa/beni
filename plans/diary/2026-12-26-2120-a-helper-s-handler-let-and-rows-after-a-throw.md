@@ -34,3 +34,9 @@
   the rows around the branch. A page showed the opposite: an arm's markup is a value of its
   branch, so the reference makes its rows with the branch, before every later value. So a
   `For` around the branch waits for the arm's rows (`armRows`).
+- A second review found two more. A kept `let` that a binding function of its own also reads
+  (a hole whose markup is computed) ran twice per render. That page is now refused, as two
+  functions that read any `let` are, until a helper's `let` can be a memo node (#3246). It built
+  before, and logged a stale value. Only a `let` that may call `Debug` is kept now; a pure one
+  runs at the event, where nobody can see when it runs. Rows also no longer move past another
+  helper's call whose values may log or throw, which the reference makes after them.
