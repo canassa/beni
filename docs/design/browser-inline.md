@@ -1742,17 +1742,22 @@ beni over `Js` in `Inline.beni`:
   makes it throw. The `view`'s own `let`s were right, as memo nodes (*A `let` several binding
   functions read*, above), and so were an arm's and a row's, whose message the render keeps. Now
   each `let` of a helper's root that a handler value reads — or an argument of a deeper call the
-  event is in reads — and that is not proven pure and total is kept with the call's arguments
+  event is in reads — and that is not proven pure and total and may call `Debug` (`reachesDebug`)
+  is kept with the call's arguments
   (`Event.kept`, `handlerLets`): the binding of the event evaluates it with the context's other
   `let`s, once per call (each copy of a helper shown twice its own), and `make` reads it from the
   binding and evaluates nothing of it. Its call's arguments are kept with it, so the event is
   one of those whose captures make one cohort of the call's writes (`guardGroups`), and a `let`
-  that a hole of the helper reads too is evaluated once per pass. A `let` proven pure and total
-  is evaluated at the event as before, and a page with no such `let` builds to the same bytes.
+  that a hole of the helper reads too is evaluated once per pass. A binding function of its own,
+  as a `Show`'s region or a branch's is (`group`), that reads it too would evaluate it a second
+  time, so that page is refused, as two functions that read any `let` are (`letsOnce`, D-d), until
+  such a `let` can be a memo node (#3246; `build/bad/inline/HandlerDebugLetReadByValue/`, which
+  built before and logged the render before's value at the click). Any other `let` is pure, and when it runs cannot be seen: it is
+  evaluated at the event as before, and a page with no such `let` builds to the same bytes.
   Another module's markup keeps its refusal (§8.4, `PieceEventLet/`). Pages:
   `browser/inline/UnreadDebugLogLetReadInHandlerHelper`, `…HelperTwice`, `…Nested`,
-  `UnreadDebugTodoLetReadInHandlerHelper` and `UnreadDebugLogLetReadInHandlerHelperArm`, red
-  before; the twins `…Map`, `…Arm`, `…Row`, `…Show` and `…Component`, right before as now.
+  `…HelperBranch`, `UnreadDebugTodoLetReadInHandlerHelper` and
+  `UnreadDebugLogLetReadInHandlerHelperArm`, red before; the twins `…Map`, `…Arm`, `…Row`, `…Show` and `…Component`, right before as now.
   *Amended 2026-12-26 (#3243): rows and a `Show`'s body after the values of their markup.* A
   pass's work ran in document order across binding functions, so a `For` whose rows log, followed
   by a hole that throws in another function, logged its rows and then threw; `browser-reference`

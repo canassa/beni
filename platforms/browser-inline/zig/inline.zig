@@ -1395,7 +1395,8 @@ const Event = struct {
     captures: []const u32 = &.{},
     /// Per capture, the `let`s of its call's root that the handler value —
     /// or an argument of a deeper call the event is in — reads and that
-    /// are not proved pure and total, ascending: evaluated by the binding
+    /// are not proved pure and total and may call `Debug`, ascending:
+    /// evaluated by the binding
     /// with the call's arguments and kept with them, never at the event
     /// (`handlerLets`; §8.2, *Evaluation order*, amended 2026-12-26).
     kept: []const []const u32 = &.{},
@@ -6289,12 +6290,14 @@ const Page = struct {
     /// The `let`s of the root of call context `c`, on the path of context
     /// `ctx`, that the handler value of event item `it` — or an argument of
     /// a call between `c` and `ctx` — reads, directly or through another
-    /// `let`, and whose value is not proved pure and total, ascending.
-    /// `language.md` §6 evaluates a handler value with the markup, and the
-    /// listener evaluates it again at the event (Q1): a `let` it reads that
-    /// may log, throw or do anything else must run with the binding, as the
-    /// call's arguments do (§8.2, *Evaluation order*, corrected 2026-10-19,
-    /// #466; amended 2026-12-26, #3238). The view's own `let`s are memo nodes
+    /// `let`, whose value is not proved pure and total and may call `Debug`,
+    /// ascending. `language.md` §6 evaluates a handler value with the
+    /// markup, and the listener evaluates it again at the event (Q1): a
+    /// `let` it reads that may log or throw must run with the binding, as
+    /// the call's arguments do; any other is pure, and when it runs cannot
+    /// be seen. Another function that reads it too is refused, as two that
+    /// read any `let` are (`letsOnce`; §8.2, *Evaluation order*, corrected
+    /// 2026-10-19, #466; amended 2026-12-26, #3238). The view's own `let`s are memo nodes
     /// instead (`memos`); a piece keeps nothing (`pieceMake`).
     fn handlerLets(pg: *Page, ctx: u32, it: m.Item, c: u32) m.Error![]const u32 {
         if (it.value.kind != .dynamic) return &.{};
@@ -6304,7 +6307,8 @@ const Page = struct {
         const lets = pg.tree.root(r).lets;
         var out: std.ArrayList(u32) = .empty;
         for (try pg.neededLets(r, try pg.levelValues(ctx, &.{v}, c)), 0..) |needed, k| {
-            if (needed and !pg.cx.valuePureTotal(lets.at(@intCast(k)))) try out.append(pg.a(), @intCast(k));
+            const lv = lets.at(@intCast(k));
+            if (needed and !pg.cx.valuePureTotal(lv) and pg.cx.reachesDebug(lv)) try out.append(pg.a(), @intCast(k));
         }
         return out.items;
     }
@@ -6693,9 +6697,14 @@ const Page = struct {
         for (pg.functions.items[i].writes.items) |wi| {
             const w = pg.writes.items[wi];
             if (!pg.madeAfter(w)) continue;
+            const under = pg.valuesScope(w.ctx);
             for (pg.functions.items[i + 1 ..], i + 1..) |g, gi| {
                 if (g.kind != .writes) continue;
-                if (try pg.anyUnsafe(g.writes.items, pg.valuesScope(w.ctx), w.ctx) or pg.armRows(g.writes.items, pg.valuesScope(w.ctx), w.ctx)) last = @max(last orelse 0, gi);
+                // Another helper's call later in the markup is made after
+                // these rows, and its values with it: the rows do not pass
+                // one that may throw or log.
+                if (try pg.anyUnsafeOf(g.writes.items, under, w.ctx, true)) break;
+                if (try pg.anyUnsafe(g.writes.items, under, w.ctx) or pg.armRows(g.writes.items, under, w.ctx)) last = @max(last orelse 0, gi);
             }
         }
         return last;
@@ -6727,6 +6736,12 @@ const Page = struct {
     /// none in a helper's call that is not around context `mine` too: its
     /// values are evaluated where that call is made.
     fn anyUnsafe(pg: *Page, writes: []const u32, under: u32, mine: u32) m.Error!bool {
+        return pg.anyUnsafeOf(writes, under, mine, false);
+    }
+
+    /// `anyUnsafe`, of the writes it skips when `others`: those in a
+    /// helper's call within `under` that is not around `mine`.
+    fn anyUnsafeOf(pg: *Page, writes: []const u32, under: u32, mine: u32, others: bool) m.Error!bool {
         const cx = pg.cx;
         for (writes) |wi| {
             const w = pg.writes.items[wi];
@@ -6735,7 +6750,7 @@ const Page = struct {
             const other = while (path != under) : (path = pg.ctxs.items[path].parent.?) {
                 if (pg.ctxs.items[path].kind == .call and !pg.within(mine, path)) break true;
             } else false;
-            if (other) continue;
+            if (other != others) continue;
             var reads: std.ArrayList(m.Value.Index) = .empty;
             if (w.what == .rows) try pg.forValues(pg.fors.items[w.what.rows].node, &reads) else try pg.writeReads(w, &reads);
             for (reads.items) |v| if (!cx.valuePureTotal(v)) return true;
@@ -7318,6 +7333,10 @@ const Page = struct {
     fn letsOnce(pg: *Page) m.Error!void {
         if (pg.value_view) return;
         var seen: std.AutoHashMapUnmanaged(u64, u32) = .empty;
+        // Which function reads `let` `k` of context `c`'s root, by `c`: a
+        // `let` an event's binding keeps (`Event.kept`) is that function's
+        // read too, and no other function may read it in that context.
+        var at_ctx: std.AutoHashMapUnmanaged(u64, u32) = .empty;
         for (pg.functions.items, 0..) |*f, fi| {
             var done: std.ArrayList(u32) = .empty;
             for (f.writes.items) |first| {
@@ -7339,10 +7358,25 @@ const Page = struct {
                         const gop = try seen.getOrPut(pg.a(), key);
                         if (gop.found_existing and gop.value_ptr.* != fi) return limit(pg.cx, pg.tree.root(r).node, "a `let` of this `view` is read by several binding functions, directly or through another `let`, and `browser-inline` computes a `let` in each function that reads it (D-d); one several read is a memo node, which slice S3 brings");
                         gop.value_ptr.* = @intCast(fi);
+                        const there = try at_ctx.getOrPut(pg.a(), (@as(u64, level) << 32) | k);
+                        if (there.found_existing and there.value_ptr.* != fi) there.value_ptr.* = std.math.maxInt(u32) else there.value_ptr.* = @intCast(fi);
                     }
                 }
             }
         }
+        var kept: std.AutoHashMapUnmanaged(u64, u32) = .empty;
+        for (pg.functions.items, 0..) |f, fi| for (f.writes.items) |wi| {
+            const w = pg.writes.items[wi];
+            if (w.what != .event) continue;
+            const ev = pg.events.items[w.what.event];
+            for (ev.captures, ev.kept) |c, lets| for (lets) |k| {
+                const key = (@as(u64, c) << 32) | k;
+                const other = if (at_ctx.get(key)) |g| g != fi else false;
+                const gop = try kept.getOrPut(pg.a(), key);
+                if (other or (gop.found_existing and gop.value_ptr.* != fi)) return limit(pg.cx, pg.tree.root(pg.ctxs.items[c].root).node, "a `let` of this function that may call `Debug` is read by a handler and by another binding function, and `browser-inline` evaluates it in each (D-d, §8.2, amended 2026-12-26); one several read is a memo node, which slice S3 brings");
+                gop.value_ptr.* = @intCast(fi);
+            };
+        };
     }
 
     const PreparedWrite = struct { value: m.Expr, selected: ?m.Name };
