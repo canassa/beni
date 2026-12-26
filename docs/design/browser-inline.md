@@ -1764,25 +1764,31 @@ beni over `Js` in `Inline.beni`:
   the source's, and #3235's amendment above already made a guarded function's rows at the end of
   their context. So browser-inline moves, and
   a `For`'s rows and a `Show`'s body are made after every value of their markup that is not
-  proven pure and total: the root's of the context they are written in, or, for a helper's
-  markup written in place, that of the context the call is in, out to the first that is no call's
-  (`valuesScope`), but for the values of another helper's call, which are evaluated where that
-  call is made. Inside one function the values that may throw came first already; across
-  functions, a function that makes rows or shows a `Show` is placed after the last later function
-  that evaluates such a value (`rowsLast`). The function moves whole, so each `let` and argument
-  it evaluates is still evaluated once; a value moves with the rows only when it shares their read
-  sets — their statements' included — or their cohort (`guardGroups`). A `Show`'s region is a
-  function alone, and moves with its renewal entry. Moved functions keep their document order. A
-  function whose own other values — a `For`'s list, a `Show`'s `when`, a fallback, a `let` it
-  evaluates — are not all proven pure and total does not move, since the reference evaluates those
-  in place and moving them would trade one difference for another; its rows still come before a
-  later throw there, and so do a helper's own values, evaluated where its call stands, not after
-  the `view`'s other values as the language says and the reference does (#3244). Values proven pure and total are not looked at: where they run cannot be seen,
-  and a page with no other value after its rows builds to the same bytes. A value whose only
-  effect is `Debug`'s is such a value, so its line now comes before the rows' lines, as on the
+  proven pure and total. Their markup is the root's of the context they are written in. For a
+  helper's markup written in place, it is that of the context the call is in, out to the first
+  that is no call's (`valuesScope`), because the reference builds a helper's tree with the call.
+  The values of another helper's call are left out: they are evaluated where that call is made. An
+  arm's markup is a value of its branch, so the reference makes an arm's rows with the branch,
+  before the rows around it, and those wait for them too (`armRows`). Inside one function the
+  values that may throw came first already. Across functions, a function that makes rows or shows
+  a `Show` is placed after the last later function that evaluates such a value (`rowsLast`).
+  The function moves whole, so each `let` and argument it evaluates is still evaluated once. A
+  value moves with the rows only when it shares their read sets (their statements' included) or
+  their cohort (`guardGroups`). A `Show`'s region is a function alone, and moves with its
+  renewal entry. None is placed past the place of the next one of its markup, so rows and bodies
+  keep their document order, and none passes rows that stay. A function stays when its own other
+  values are not all proven pure and total: a `For`'s list, a `Show`'s `when`, a fallback, or a
+  `let` it evaluates. The reference evaluates those in place, and moving them would only trade one
+  difference for another. Where a function stays or is held short, its rows still come before a
+  later throw, as before. So do a helper's own values: they are evaluated where its call stands, not
+  after the `view`'s other values as the language says and the reference does (#3244). Values
+  proven pure and total are not looked at, because where they run cannot be seen. A page with no
+  other value after its rows builds to the same bytes. A value whose only effect is `Debug`'s is
+  such a value, so its line now comes before the rows' lines, as on the
   reference. Pages: `browser/inline/ForRowsAfterLaterThrow`, `…Helper`, `…Outer`,
-  `ForRowsAfterLaterLog` and `ShowBodyAfterLaterThrow`, each red before; the twin
-  `ForRowsAfterLaterThrowEarlierLog`, whose earlier value keeps its place.
+  `ForRowsAfterLaterLog`, `ForRowsInArmAfterLaterLog` and `ShowBodyAfterLaterThrow`, each red
+  before. The twins `ForRowsAfterLaterThrowEarlierLog`, whose earlier value keeps its place, and
+  `ShowBodiesBeforeRowsThatStay`, whose bodies do not pass rows that stay.
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
