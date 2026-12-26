@@ -9123,7 +9123,11 @@ const Spec = struct {
             },
             .decl => if (scan.returns == 1 and scan.final_return and scan.valued) .decl else return false,
         };
-        const top = form == .decl and place.top_level;
+        // At the module's top, every form but `.expr` writes the body's own
+        // statement list into the module body: its names become top-level
+        // bindings, each a whole-program name, or the top-level statement
+        // that reads one is a scope no declaration of it encloses (#3228).
+        const top = form != .expr and place.top_level;
         if (top and cm.self == .none) return false;
         // A call the optimiser drops — a discarded pure call, or a binding
         // nothing reads whose initialiser may not do anything — would come
