@@ -1,0 +1,38 @@
+-- A `For` whose rows log, then a later text hole that throws (#3243): the
+-- rows are made after the values of the markup they are written in, as
+-- `browser-reference` makes them (`language.md` §6, browser-inline.md §8.2,
+-- *Evaluation order*, both amended 2026-12-26), so the pass that throws
+-- logs no row. Red before: the rows of that pass logged first.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ] }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="add" onClick={Add}>add</button>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "row" q)}</li>}</For></ul>
+        <b>{String.fromInt (if List.length model.xs > 3 then Debug.todo "boom" else 0)}</b>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ] }, update = update, view = view }
