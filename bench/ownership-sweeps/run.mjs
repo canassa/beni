@@ -229,7 +229,7 @@ async function judgeLegs(prog, state) {
       // that program's lists and Dicts in place, and `--sanitize-lists` alone needs `--records-in-place`
       // there, so the plain run is judged against the copying oracle's (`copynode`, as `oracle.mjs`
       // builds it), and the verdict ends with `norec` (#3230).
-      if (platform !== 'node' || checked.code !== 1 || checked.out.includes('panic:') || !/refused: [a-z_-]+/.test(checked.out)) return refusal(checked);
+      if (platform !== 'node' || !refusal(checked).startsWith('REFUSED ')) return refusal(checked);
       const copied = await build([], 'c', 120_000, copynode());
       if (copied.timedOut) return 'TIMEOUT copy-build';
       if (copied.code !== 0) return `${refusal(checked)} copy=FAIL`;
@@ -273,7 +273,9 @@ async function judgeLegs(prog, state) {
       if (r.code !== 0) return `TRAP ${r.out.split('\n').find((l) => /stale|sanit|identity|Error/.test(l))?.slice(0, 100) ?? ''}`.trim();
       return unclocked(r.out) === unclocked(oracle.out) ? 'SAME' : 'DIFF';
     };
-    const first = copyRun ? await verdict('p', copyRun) : await verdict('s');
+    // Against the copying run no sanitiser is in play: a plain run that fails where the copy does not is a
+    // divergence, DIFF, not a stale read.
+    const first = copyRun ? (await verdict('p', copyRun)).replace(/^TRAP.*/, 'DIFF') : await verdict('s');
     if (mode !== 'both') return first;
     // BOTHFAIL is a pass of a leg: both runs stopped the same way, with the same output.
     const ok = (v) => v === 'SAME' || v === 'BOTHFAIL';
@@ -334,7 +336,8 @@ await Promise.all(Array.from({ length: jobs }, async () => {
 
 const tally = new Map();
 for (const line of fs.readFileSync(results, 'utf8').split('\n').filter(Boolean)) {
-  const [prog, verdict] = line.split(' ');
+  const [prog, first, ...rest] = line.split(' ');
+  const verdict = rest.includes('norec') ? `${first}+norec` : first;
   const twin = path.basename(prog).split('.').pop();
   const key = `${verdict.padEnd(9)} ${twin}`;
   tally.set(key, (tally.get(key) ?? 0) + 1);
