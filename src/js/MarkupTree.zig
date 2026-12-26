@@ -424,18 +424,6 @@ pub fn viewLetSlots(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch
     return out.items;
 }
 
-/// The `let`s of declaration `d` that run where they are written because no
-/// code reads them, though their value may have an effect: each `let` that
-/// binds a value (no parameters, no lambda, no markup) and that no code
-/// reads but the expression of another such `let` no code reads, whose
-/// value may have an effect, `Debug`'s included — a call outside any
-/// function it makes that the checker says may be impure or suspend — or
-/// reads one that does (`browser-inline.md` §8.2, amended 2026-12-26).
-/// `x = Debug.log "x" n` is one, and so is `y = x + 1` beside it when
-/// nothing reads `y`. A root takes none of them (`movedLets`); at the top
-/// of a `view` each is a statement (`Lower.viewLets`), in another module's
-/// view helper a reason to be a component (`Emit.findViewPieces`). Bits
-/// over the declaration's instructions, from `d.inst_start`.
 /// `effectStatements`, with the instruction its bits count from.
 pub const Statements = struct {
     start: u32,
@@ -447,21 +435,39 @@ pub const Statements = struct {
     }
 };
 
-pub fn effectStatements(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch, d: Bir.Decl) Allocator.Error!std.DynamicBitSetUnmanaged {
+/// The `let`s of declaration `d` that run where they are written because no
+/// code reads them, though their value may have an effect. Each is one of
+/// the `let`s at the top of `body`, a body of `d`'s, that binds a value (no parameters, no
+/// lambda, no markup), that no code reads but the value of another such
+/// `let` no code reads, and whose value may have an effect, `Debug`'s
+/// included — a call outside any function it makes that the checker says
+/// may be impure or suspend — or reads one that does (`browser-inline.md`
+/// §8.2, amended 2026-12-26). `x = Debug.log "x" n` is one, and so is
+/// `y = x + 1` beside it when nothing reads `y`. A read anywhere else counts,
+/// a function's body and a nested `let` included: such code may run where a
+/// root takes it, and there a statement is not bound. A root takes none of
+/// them (`movedLets`); at the top of a `view` each is a statement
+/// (`Lower.viewLets`), in another module's view helper a reason to be a
+/// component (`Emit.findViewPieces`). Linear in `d`'s instructions.
+pub fn effectStatements(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch, d: Bir.Decl, body: Inst.Index) Allocator.Error!Statements {
     const tags = bir.insts.items(.tag);
     const datas = bir.insts.items(.data);
     const start = d.inst_start.int();
-    const len = d.inst_end.int() - start;
-    var out = try std.DynamicBitSetUnmanaged.initEmpty(arena, len);
+    const end = d.inst_end.int();
+    var out: Statements = .{ .start = start, .set = try std.DynamicBitSetUnmanaged.initEmpty(arena, end - start) };
     var defs: std.ArrayList(u32) = .empty;
     var max_local: u32 = 0;
-    for (start..d.inst_end.int()) |i| {
-        if (tags[i] != .let_def) continue;
-        const payload = bir.extraData(@fromBackingInt(@intCast(datas[i].lhs)), Bir.LetDef);
-        const rhs = datas[i].rhs;
-        if (payload.params_end != payload.params_start or tags[rhs] == .lambda or tags[rhs] == .markup) continue;
-        try defs.append(arena, @intCast(i));
-        max_local = @max(max_local, payload.local + 1);
+    var at = body;
+    while (tags[at.int()] == .let) : (at = @fromBackingInt(@intCast(datas[at.int()].rhs))) {
+        for (bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(datas[at.int()].lhs))), Inst.Index)) |def| {
+            const i = def.int();
+            if (tags[i] != .let_def or i < start or i >= end) continue;
+            const payload = bir.extraData(@fromBackingInt(@intCast(datas[i].lhs)), Bir.LetDef);
+            const rhs = datas[i].rhs;
+            if (payload.params_end != payload.params_start or tags[rhs] == .lambda or tags[rhs] == .markup) continue;
+            try defs.append(arena, i);
+            max_local = @max(max_local, payload.local + 1);
+        }
     }
     if (defs.items.len == 0) return out;
     const none = std.math.maxInt(u32);
@@ -470,87 +476,101 @@ pub fn effectStatements(arena: Allocator, bir: *const Bir, dispatch: *const Disp
     for (defs.items, 0..) |def, k| {
         of_local[bir.extraData(@fromBackingInt(@intCast(datas[def].lhs)), Bir.LetDef).local] = @intCast(k);
     }
-    // Per instruction, the innermost such `let` whose expression holds it:
-    // an inner `let`'s instructions come before the outer's definition.
-    const holder = try arena.alloc(u32, len);
+    // Per instruction, the `let` whose value holds it: the values of the
+    // body's top `let`s are apart, so there is at most one. And per `let`,
+    // whether its value may have an effect: under a function the value makes
+    // (a lambda, a `let` with parameters), an effect is not the value's.
+    const holder = try arena.alloc(u32, end - start);
     @memset(holder, none);
     const effect = try arena.alloc(bool, defs.items.len);
-    var stack: std.ArrayList(Inst.Index) = .empty;
+    @memset(effect, false);
+    const Walk = struct { inst: Inst.Index, lambda: bool };
+    var stack: std.ArrayList(Walk) = .empty;
     var found: std.ArrayList(Inst.Index) = .empty;
     for (defs.items, 0..) |def, k| {
-        stack.clearRetainingCapacity();
-        try stack.append(arena, @fromBackingInt(@intCast(datas[def].rhs)));
-        while (stack.pop()) |at| {
-            const i = at.int();
-            if (i < start or i >= d.inst_end.int()) continue;
-            if (holder[i - start] == none) holder[i - start] = @intCast(k);
-            found.clearRetainingCapacity();
-            try Bir.operands(bir, arena, at, &found);
-            try stack.appendSlice(arena, found.items);
-        }
-    }
-    // An effect under a lambda the value makes is not the value's.
-    for (defs.items, 0..) |def, k| {
-        effect[k] = false;
-        stack.clearRetainingCapacity();
-        try stack.append(arena, @fromBackingInt(@intCast(datas[def].rhs)));
-        while (stack.pop()) |at| {
-            const i = at.int();
-            if (tags[i] == .lambda) continue;
-            switch (tags[i]) {
+        try stack.append(arena, .{ .inst = @fromBackingInt(@intCast(datas[def].rhs)), .lambda = false });
+        while (stack.pop()) |w| {
+            const i = w.inst.int();
+            if (i < start or i >= end or holder[i - start] != none) continue;
+            holder[i - start] = @intCast(k);
+            const lambda = w.lambda or tags[i] == .lambda or (tags[i] == .let_def and blk: {
+                const p = bir.extraData(@fromBackingInt(@intCast(datas[i].lhs)), Bir.LetDef);
+                break :blk p.params_end != p.params_start;
+            });
+            if (!lambda) switch (tags[i]) {
                 .call, .method_call, .type_dispatch => {
-                    const site = dispatch.effectAt(at);
-                    if (site.impure or site.own != .no) {
-                        effect[k] = true;
-                        break;
-                    }
+                    const site = dispatch.effectAt(w.inst);
+                    if (site.impure or site.own != .no) effect[k] = true;
                 },
                 else => {},
-            }
+            };
             found.clearRetainingCapacity();
-            try Bir.operands(bir, arena, at, &found);
-            try stack.appendSlice(arena, found.items);
+            try Bir.operands(bir, arena, w.inst, &found);
+            for (found.items) |o| try stack.append(arena, .{ .inst = o, .lambda = lambda });
         }
     }
-    // Unread: every read is in the expression of another unread one (the
-    // largest such set).
+    // Each read of one `let` in the value of another: `readers` of `k` are
+    // the `let`s whose values read it, `reads` of `h` the `let`s it reads.
     const unread = try arena.alloc(bool, defs.items.len);
     @memset(unread, true);
-    var changed = true;
-    while (changed) {
-        changed = false;
-        for (start..d.inst_end.int()) |i| {
-            if (tags[i] != .local) continue;
-            const local = datas[i].lhs;
-            if (local >= of_local.len or of_local[local] == none) continue;
-            const k = of_local[local];
-            if (!unread[k]) continue;
-            const h = holder[i - start];
-            if (h == none or h == k or !unread[h]) {
-                unread[k] = false;
-                changed = true;
-            }
-        }
+    const Edge = struct { reader: u32, read: u32 };
+    var edges: std.ArrayList(Edge) = .empty;
+    for (start..end) |i| {
+        if (tags[i] != .local) continue;
+        const local = datas[i].lhs;
+        if (local >= of_local.len or of_local[local] == none) continue;
+        const k = of_local[local];
+        const h = holder[i - start];
+        if (h == none or h == k) unread[k] = false else try edges.append(arena, .{ .reader = h, .read = k });
     }
+    const reads = try groupBy(arena, Edge, edges.items, defs.items.len, "reader", "read");
+    const readers = try groupBy(arena, Edge, edges.items, defs.items.len, "read", "reader");
+    // Unread: every read is in the value of another unread one (the largest
+    // such set). A read `let` makes each it reads read.
+    var work: std.ArrayList(u32) = .empty;
+    for (unread, 0..) |u, k| if (!u) try work.append(arena, @intCast(k));
+    while (work.pop()) |h| for (reads.of(h)) |k| if (unread[k]) {
+        unread[k] = false;
+        try work.append(arena, k);
+    };
     // Statements: unread, and with an effect or a read of a statement (the
     // smallest such set).
     const statement = try arena.alloc(bool, defs.items.len);
-    for (statement, unread, effect) |*s, u, e| s.* = u and e;
-    changed = true;
-    while (changed) {
-        changed = false;
-        for (start..d.inst_end.int()) |i| {
-            if (tags[i] != .local) continue;
-            const local = datas[i].lhs;
-            if (local >= of_local.len or of_local[local] == none) continue;
-            const h = holder[i - start];
-            if (h == none or statement[h] or !unread[h] or !statement[of_local[local]]) continue;
-            statement[h] = true;
-            changed = true;
-        }
+    for (statement, unread, effect, 0..) |*s, u, e, k| {
+        s.* = u and e;
+        if (s.*) try work.append(arena, @intCast(k));
     }
-    for (defs.items, statement) |def, s| if (s) out.set(def - start);
+    while (work.pop()) |k| for (readers.of(k)) |h| if (unread[h] and !statement[h]) {
+        statement[h] = true;
+        try work.append(arena, h);
+    };
+    for (defs.items, statement) |def, s| if (s) out.set.set(def - start);
     return out;
+}
+
+/// Numbers below `n`, each with a list of numbers (`groupBy`).
+const Grouped = struct {
+    starts: []const u32,
+    values: []const u32,
+
+    fn of(g: Grouped, k: u32) []const u32 {
+        return g.values[g.starts[k]..g.starts[k + 1]];
+    }
+};
+
+/// `edges` grouped by their field `key`: for each key, their fields `value`.
+fn groupBy(arena: Allocator, comptime T: type, edges: []const T, n: usize, comptime key: []const u8, comptime value: []const u8) Allocator.Error!Grouped {
+    const starts = try arena.alloc(u32, n + 1);
+    @memset(starts, 0);
+    for (edges) |e| starts[@field(e, key) + 1] += 1;
+    for (1..n + 1) |k| starts[k] += starts[k - 1];
+    const fill = try arena.dupe(u32, starts[0..n]);
+    const values = try arena.alloc(u32, edges.len);
+    for (edges) |e| {
+        values[fill[@field(e, key)]] = @field(e, value);
+        fill[@field(e, key)] += 1;
+    }
+    return .{ .starts = starts, .values = values };
 }
 
 /// The `markup` instructions that may be the root of a program's `view`
@@ -782,7 +802,9 @@ const Builder = struct {
     /// instruction's parent (`parentsOf`); empty until the first.
     parent_maps: []?[]const Parent = &.{},
     /// `effectStatements` of each declaration, made on first use.
-    statement_maps: []?std.DynamicBitSetUnmanaged = &.{},
+    statement_maps: []?Statements = &.{},
+    /// `viewBodies`, made on first use.
+    view_bodies: ?[]const Inst.Index = null,
     /// Per declaration, `declEffectful`'s answer: 0 not asked, 1 being
     /// asked, 2 no, 3 yes; empty until the first.
     decl_effects: []u8 = &.{},
@@ -1354,12 +1376,23 @@ const Builder = struct {
     /// Every instruction's parent in declaration `decl`, and the operand
     /// position it has there.
     /// `effectStatements` of declaration `decl`, once.
-    fn statementsOf(b: *Builder, decl: u32) Allocator.Error!*const std.DynamicBitSetUnmanaged {
+    fn statementsOf(b: *Builder, decl: u32) Allocator.Error!*const Statements {
         if (b.statement_maps.len == 0) {
-            b.statement_maps = try b.arena.alloc(?std.DynamicBitSetUnmanaged, b.bir().decls.len);
+            b.statement_maps = try b.arena.alloc(?Statements, b.bir().decls.len);
             @memset(b.statement_maps, null);
         }
-        if (b.statement_maps[decl] == null) b.statement_maps[decl] = try effectStatements(b.arena, b.bir(), b.in.dispatch, b.bir().decls[decl]);
+        if (b.statement_maps[decl] == null) {
+            // The declaration's body, and each `view` lambda's in it.
+            const d = b.bir().decls[decl];
+            var s: Statements = .{ .start = d.inst_start.int(), .set = try std.DynamicBitSetUnmanaged.initEmpty(b.arena, d.inst_end.int() - d.inst_start.int()) };
+            if (b.view_bodies == null) b.view_bodies = try viewBodies(b.arena, b.bir(), b.in.interner);
+            if (d.body.unwrap()) |body| s.set.setUnion((try effectStatements(b.arena, b.bir(), b.in.dispatch, d, body)).set);
+            for (b.view_bodies.?) |body| {
+                if (body.int() < d.inst_start.int() or body.int() >= d.inst_end.int() or d.body.unwrap() == body) continue;
+                s.set.setUnion((try effectStatements(b.arena, b.bir(), b.in.dispatch, d, body)).set);
+            }
+            b.statement_maps[decl] = s;
+        }
         return &b.statement_maps[decl].?;
     }
 
@@ -1726,6 +1759,10 @@ const Builder = struct {
                 const tags_ = bir_.insts.items(.tag);
                 const datas_ = bir_.insts.items(.data);
                 const dl = bir_.decls[root_decls[ri]];
+                // A `let` the root takes is bound in it: never an input.
+                for (moved[ri]) |mv| if (mv.local < seen_locals.len) {
+                    seen_locals[mv.local] = true;
+                };
                 var runs: std.ArrayList([2]u32) = .empty;
                 for (moved[ri]) |mv| try runs.append(b.arena, .{ try b.runStart(mv.inst), mv.inst.int() });
                 for (0..root.values.len) |k| switch (b.values.items[root.values.start + k]) {
@@ -1738,10 +1775,6 @@ const Builder = struct {
                     if (local >= seen_locals.len or seen_locals[local]) continue;
                     const binder = bir_.locals[dl.locals_start + local].inst.int();
                     if (binder >= run[0] and binder <= run[1]) continue;
-                    const taken = for (moved[ri]) |mv| {
-                        if (mv.local == local) break true;
-                    } else false;
-                    if (taken) continue;
                     seen_locals[local] = true;
                     try locals.append(b.arena, local);
                 };
@@ -2069,14 +2102,14 @@ const Builder = struct {
             }
             // A `let` whose only effect is `Debug`'s — the others are no
             // candidates — is evaluated where it is written when no code
-            // reads it but another such `let` (`effectStatements`), or when
-            // the root is an arm's: a root evaluates the `let`s it took only
+            // reads it, or none but another such `let` at the top of the
+            // body (`effectStatements`), or when the root is an arm's: a root evaluates the `let`s it took only
             // with a value that reads them, which an unread `let`, or an arm
             // not shown, never is, and the language evaluates it in every run
             // of its scope (language.md §6, *What
             // an optimiser may assume*; browser-inline.md §8.2, amended
             // 2026-12-26). It is the view's statement, or its slot.
-            if ((in_arm and b.impure(found.items[k].inst)) or statements.isSet(found.items[k].def - start)) {
+            if (((in_arm or uses.items[k].items.len == 0) and b.impure(found.items[k].inst)) or statements.has(@fromBackingInt(found.items[k].def))) {
                 kept[k] = false;
                 continue;
             }

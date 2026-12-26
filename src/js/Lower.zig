@@ -21260,12 +21260,12 @@ pub const Lowerer = struct {
         return .{ .groups = groups.items, .statements = statements.items, .others = others.items };
     }
 
-    /// `MarkupTree.effectStatements` of the declaration that holds `body`.
+    /// `MarkupTree.effectStatements` of `body`, in the declaration that holds it.
     fn effectStatementsOf(l: *Lowerer, body: Inst.Index) Allocator.Error!?MarkupTree.Statements {
         const decl = for (l.bir.decls) |d| {
             if (body.int() >= d.inst_start.int() and body.int() < d.inst_end.int()) break d;
         } else return null;
-        return .{ .start = decl.inst_start.int(), .set = try MarkupTree.effectStatements(l.scratch, l.bir, l.in.dispatch, decl) };
+        return try MarkupTree.effectStatements(l.scratch, l.bir, l.in.dispatch, decl, body);
     }
 
     /// Whether `def`, a `let_def`, is one of `statements` — a `let` no code

@@ -5826,7 +5826,8 @@ const Emitter = struct {
     /// code, and each call runs the statement (`browser-inline.md` §8.4,
     /// amended 2026-12-26).
     fn unreadEffectLet(a: std.mem.Allocator, b: *const Bir, dispatch: *const Dispatch, d: Bir.Decl) !bool {
-        return (try MarkupTree.effectStatements(a, b, dispatch, d)).count() != 0;
+        const body = d.body.unwrap() orelse return false;
+        return (try MarkupTree.effectStatements(a, b, dispatch, d, body)).set.count() != 0;
     }
 
     /// Whether every hole of the program's module, `b`, that calls value
