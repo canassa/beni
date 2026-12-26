@@ -158,8 +158,8 @@ node bench/ownership-sweeps/oracle.mjs --beni=<beni> --ref=<beni built with -Dpl
 ```
 
 It judges each program whose `run.mjs` verdict is `SAME`, `BOTHFAIL`, `TIMEOUT`, `SLOW`, `LIMIT` or
-`REFUSED <code> plain=accepted` (a `node` program
-whose plain build is accepted can stop at a limit only in the checked build). A node program is
+`REFUSED <code> plain=accepted`: for the last two, the plain build was accepted and only the sanitised build
+stopped, so the plain run has no other judge. A node program is
 built on `copynode`, the `node` platform with `"copyingOracle": true`; a page on `tests/platforms/reference`
 (`browser-reference`, only in a beni built with that toy platform: `--ref`). Pages are compared in the normal
 form of `browser-reference.md` §7.3 (`normal-form.mjs`): each step keeps its own console lines, a DOM that did
