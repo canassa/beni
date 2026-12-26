@@ -1,7 +1,8 @@
 -- The rows of a `For` in the hidden arm of an eager `when` were made while the arm was hidden, and
 -- made again at every write of their list: a row that shows another module's piece, whose `let`
--- logs, and a fallback that logs, both logged while hidden (#3235; browser-inline.md §8.2, *An
--- eager `when`*, amended 2026-12-26). `HiddenArmRows` has the other kinds of row.
+-- logs, and the fallback of an empty list, which logs, both logged while hidden (#3235;
+-- browser-inline.md §8.2, *An eager `when`*, amended 2026-12-26). `HiddenArmRows` has the other
+-- kinds of row.
 
 import Debug
 import Html exposing (Html)
@@ -56,7 +57,7 @@ view model =
         {if model.on > 0 then
             <ul id="fallback">
                 <For
-                    each={List.drop model.xs 9}
+                    each={List.take model.xs 0}
                     fallback={<b>{String.fromInt (Debug.log "fallback" model.on)}</b>}
                 >
                     {λq → <li>{String.fromInt q}</li>}

@@ -17547,6 +17547,23 @@ pub const Lowerer = struct {
         };
     }
 
+    /// `cx.rowLetsPureTotal`: each item of the `let`s that `markupRowValues`
+    /// binds before the row's values (a definition, a pattern or a
+    /// statement) evaluates an expression proven pure and total. A local
+    /// function, or an item this does not know, is not proven.
+    fn markupRowLetsPureTotal(l: *Lowerer, row: beni_markup.Row.Index) bool {
+        const st = l.mk orelse return false;
+        const source = st.built.rows[@backingInt(row)];
+        for (l.bir.extraSlice(source.lets, Inst.Index)) |let| {
+            const items = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(let).lhs))), Inst.Index);
+            for (items) |item| switch (l.bir.instTag(item)) {
+                .let_def, .let_pattern, .let_stmt => if (!l.instSafeMode(@fromBackingInt(@intCast(l.bir.instData(item).rhs)), true)) return false,
+                else => return false,
+            };
+        }
+        return true;
+    }
+
     /// `cx.programHole`.
     fn directHole(l: *Lowerer, ref: beni_markup.Program.HoleRef) beni_markup.Program.HoleFacts {
         const unknown: beni_markup.Program.HoleFacts = .{ .group = std.math.maxInt(u32), .static = false, .bake = null };
@@ -22928,6 +22945,10 @@ const markup_vtable: beni_markup.VTable = struct {
         return lowerer(impl).markupValuePureTotal(v);
     }
 
+    fn rowLetsPureTotal(impl: *anyopaque, row: M.Row.Index) bool {
+        return lowerer(impl).markupRowLetsPureTotal(row);
+    }
+
     fn pieceEventCtor(impl: *anyopaque, v: M.Value.Index, payload: bool) ?M.Context.PieceEvent {
         return lowerer(impl).pieceEventCtor(v, payload);
     }
@@ -23489,6 +23510,7 @@ const markup_vtable: beni_markup.VTable = struct {
         .value_reads_let = valueReadsLet,
         .value_safe = valueSafe,
         .value_pure_total = valuePureTotal,
+        .row_lets_pure_total = rowLetsPureTotal,
         .piece_export = pieceExport,
         .program_piece = programPiece,
         .program_piece_name = programPieceName,

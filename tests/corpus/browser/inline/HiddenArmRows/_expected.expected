@@ -21,6 +21,10 @@
     <i>"none"</i>
     ""
     <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
     <i>"none"</i>
     ""
   </main>
@@ -51,6 +55,12 @@ console.log: nested: 3
 console.log: helper: 50
 console.log: helper: 2
 console.log: helper: 3
+console.log: let: 50
+console.log: let: 2
+console.log: let: 3
+console.log: statement: 50
+console.log: statement: 2
+console.log: statement: 3
 console.log: case: 50
 console.log: case: 2
 console.log: case: 3
@@ -112,6 +122,18 @@ console.log: case: 3
       </ol>
     </div>
     ""
+    <ul id="let">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    ""
+    <ul id="statement">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    ""
     ""
     <ul id="case">
       <li>"50"</li>
@@ -149,6 +171,14 @@ console.log: helper: 50
 console.log: helper: 2
 console.log: helper: 3
 console.log: helper: 4
+console.log: let: 50
+console.log: let: 2
+console.log: let: 3
+console.log: let: 4
+console.log: statement: 50
+console.log: statement: 2
+console.log: statement: 3
+console.log: statement: 4
 console.log: case: 50
 console.log: case: 2
 console.log: case: 3
@@ -219,6 +249,20 @@ console.log: case: 4
         <li>"4"</li>
       </ol>
     </div>
+    ""
+    <ul id="let">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="statement">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
     ""
     ""
     <ul id="case">
@@ -252,6 +296,10 @@ console.log: case: 4
     <i>"none"</i>
     ""
     <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
     <i>"none"</i>
     ""
   </main>
@@ -287,6 +335,14 @@ console.log: helper: 50
 console.log: helper: 2
 console.log: helper: 3
 console.log: helper: 4
+console.log: let: 50
+console.log: let: 2
+console.log: let: 3
+console.log: let: 4
+console.log: statement: 50
+console.log: statement: 2
+console.log: statement: 3
+console.log: statement: 4
 console.log: case: 50
 console.log: case: 2
 console.log: case: 3
@@ -357,6 +413,20 @@ console.log: case: 4
         <li>"4"</li>
       </ol>
     </div>
+    ""
+    <ul id="let">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="statement">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
     ""
     ""
     <ul id="case">

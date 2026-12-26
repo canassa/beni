@@ -2962,6 +2962,14 @@ the written value. `inline` targets 1.51 and opens its statements' entry with it
 §8.2, amended 2026-12-25). `programViewStatements` stays, for a lowering that evaluates no statement
 after a `let` that writes.
 
+**Version 1.52** (*added 2026-12-26*, additive, gated on nothing; #3235): `cx.rowLetsPureTotal(row)`,
+whether every `let` and statement that a row's body evaluates before its values is proven pure and
+total, as `cx.valuePureTotal` proves a value. Each is evaluated whether or not a value reads it, and a
+value that reads one reads a local, so `valuePureTotal` of the values alone proves nothing of them. A
+local function, or an item the compiler does not know, is not proven. `inline` targets 1.52 and makes
+the rows of a `For` in an eager arm while the arm is hidden only when this and every value of the row
+are proven (`browser-inline.md` §8.2, amended 2026-12-26).
+
 #### 9.4.7 Diagnostics
 
 `cx.report(node, message)` reports **`markup_restructured`**, an error, at the markup node's source
