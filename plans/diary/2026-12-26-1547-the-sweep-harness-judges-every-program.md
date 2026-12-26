@@ -12,9 +12,10 @@
 - `oracle.mjs` judges `BOTHFAIL`, `TIMEOUT` and `SLOW` programs too. A failed run is compared by its output, the
   step it failed in and its error. FAULT 1's `todo.live` and `cross-module-todo.live` are `DIFF exit`, and its six
   hangs are `DIFF timeout`. The streams are read apart, as `run.mjs` reads them.
-- `run.mjs` stops a build at a budget (10 s; 300 s for a program with a `HUGE` file) and calls the program
-  `SLOW <leg>-build <ms>ms`. FAULT 2's five slow pages are `SLOW`. The dead twin (312 ms) and `scale-red-mh0`
-  (4 s) are `SAME`.
+- `run.mjs` gives every build a budget (10 s; 300 s for a program with a `HUGE` file). A program with a build
+  over it is `SLOW <leg>-build <ms>ms <what its legs found>`; its legs are still judged, and a build is stopped
+  only at 120 s. FAULT 2's five slow pages are `SLOW` (their plain builds took 10 to 70 s on a loaded
+  azathoth). The dead twin (312 ms) and `scale-red-mh0` (4 s) are `SAME`.
 - `gen/` keeps the blind rounds' reused generators with one integer source, `gen/prng.mjs`. The old float LCG
   gave 141, 153 and 166 distinct programs of 300 (gen-mw, gen-upd, rf on one seed), and gen-ra 264 of 600. Every tally
   counts lines and distinct programs (`distinct.mjs`).

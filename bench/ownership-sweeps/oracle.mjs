@@ -8,7 +8,7 @@
 // `copynode` (the `node` platform with `"copyingOracle": true`, written under --tmp), a page on
 // `tests/platforms/reference` (`browser-reference`, which only a beni built with the toy platforms carries:
 // `--ref`; without it a page is NOORACLE). It judges every program whose `run.mjs` verdict is SAME, BOTHFAIL,
-// TIMEOUT, SLOW or LIMIT: a program both of `run.mjs`'s builds fail alike must still fail as the reference does,
+// TIMEOUT, SLOW or LIMIT, or `REFUSED … plain=accepted`: a program both of `run.mjs`'s builds fail alike must still fail as the reference does,
 // one whose build or run `run.mjs` could not finish must still print what the reference prints, and one whose
 // checked build stopped at a limit while its plain build was accepted must run as the reference does (#3237).
 //
@@ -65,6 +65,11 @@ for (const k of ['budget', 'huge-budget']) {
   }
 }
 fs.mkdirSync(tmpRoot, { recursive: true });
+// A `.diff` of an earlier run would be read by `judge.mjs` as this run's: start from a --tmp that holds none.
+if (fs.readdirSync(tmpRoot).some((f) => f.endsWith('.diff'))) {
+  console.error(`${tmpRoot} holds the .diff files of an earlier run: give another --tmp`);
+  process.exit(2);
+}
 // Only a test platform may say `copyingOracle`: one under a `tests/platforms/` directory.
 const copynode = path.join(fs.mkdtempSync(path.join(tmpRoot, 'copynode-')), 'tests/platforms/copynode');
 fs.mkdirSync(copynode, { recursive: true });
@@ -142,8 +147,9 @@ async function judge(prog, tmp) {
   // its normal form, then what the driver said on standard error (the step that failed and the error); a node
   // program's two streams. Of a failed run, `located` sets aside where it failed.
   const view = (r, out) => {
-    const clean = (s) => unclocked(s.split(path.join(tmp, out)).join('<out>').replace(/^\s*at .*\n?/gm, ''));
-    const [o, e] = [clean(r.out), clean(r.err)];
+    // A stack frame is set aside from standard error only: a program may print a line that starts with `at`.
+    const clean = (s) => unclocked(s.split(path.join(tmp, out)).join('<out>'));
+    const [o, e] = [clean(r.out), clean(r.err).replace(/^\s*at .*\n?/gm, '')];
     const failed = r.code !== 0;
     const text = page ? `${normalize(o)}\n==== stderr\n${e}` : `${o}\n==== stderr\n${e}`;
     return failed ? located(text) : text;
@@ -168,10 +174,13 @@ const judged = async (prog) => {
   if (clean) fs.rmSync(tmp, { recursive: true, force: true });
   return verdict;
 };
-// The programs to judge: each line of <verdicts.txt> whose verdict (its second word) is one of these.
+// The programs to judge: each line of <verdicts.txt> whose verdict (its second word) is one of these, and each
+// refusal of the sanitised build alone on a platform other than `node` (`REFUSED <code> plain=accepted`).
 const judgedVerdicts = new Set(['SAME', 'BOTHFAIL', 'TIMEOUT', 'SLOW', 'LIMIT']);
 const progs = fs.readFileSync(verdicts, 'utf8').split('\n').filter(Boolean)
-  .map((l) => l.split(' ')).filter(([, v]) => judgedVerdicts.has(v)).map(([p]) => path.resolve(p));
+  .map((l) => l.split(' '))
+  .filter(([, v, ...rest]) => judgedVerdicts.has(v) || (v === 'REFUSED' && rest.includes('plain=accepted')))
+  .map(([p]) => path.resolve(p));
 const tally = new Tally();
 let next = 0;
 await Promise.all(Array.from({ length: jobs }, async () => {
