@@ -7084,6 +7084,8 @@ const Page = struct {
                 for (0..call.args.len) |i| try vals.append(pg.a(), call.args.at(@intCast(i)));
             }
             if (!pg.ctxs.items[ctx].bare) try pg.bindLets(into, r, vals.items);
+            // The `For`s of this context, made once its other values are.
+            var rows: std.ArrayList(u32) = .empty;
             // A context and a child can interleave in the document. Prepare
             // each write and each child's first write at its original place.
             for (p.f.writes.items) |wi| {
@@ -7156,17 +7158,17 @@ const Page = struct {
                         break :value try cx.value(x.value);
                     },
                     .event => |ei| try pg.capturedArguments(ei, p.call_args.items),
-                    // A `For`'s rows are made where it stands, in the arm's
-                    // selected block: what a row evaluates is the rows'
-                    // own, evaluated as they are made, at any write as at
-                    // the page's (§8.2, *An eager `when`*, amended
-                    // 2026-12-26). Its own values first, as elsewhere.
+                    // A `For`'s own values are prepared where it stands;
+                    // its rows, which evaluate the rows' own values as they
+                    // are made, are made in the arm's selected block once
+                    // the context's other values are (§8.2, *An eager
+                    // `when`*, amended 2026-12-26).
                     .rows => |i| {
                         if (std.debug.runtime_safety and selected == null) pg.checkRowsUnguarded(w, i);
                         var own: std.ArrayList(m.Value.Index) = .empty;
                         try pg.forValues(pg.fors.items[i].node, &own);
                         try cx.rootValues(into, r, own.items);
-                        try pg.rowsWrite(into, try pg.writeNode(w), i);
+                        try rows.append(pg.a(), wi);
                         p.writes[wi] = .{ .value = try js.literal(.undefined), .selected = null };
                         continue;
                     },
@@ -7183,6 +7185,13 @@ const Page = struct {
                 const n = try p.temporary("value");
                 try js.assign(into, try js.name(n), value);
                 p.writes[wi] = .{ .value = try js.name(n), .selected = selected };
+            }
+            // The rows, after the context's other values, as a page's rows
+            // come after their function's values (§8.2, *Evaluation
+            // order*): a value of it that throws stops the pass before them.
+            for (rows.items) |wi| {
+                const w = pg.writes.items[wi];
+                try pg.rowsWrite(into, try pg.writeNode(w), w.what.rows);
             }
         }
     };
@@ -7253,7 +7262,7 @@ const Page = struct {
         try js.nested(blk, body);
         // All selected values succeeded. Only now may visibility or text
         // change, including writes in earlier sibling contexts. Rows are
-        // made in their arm's selected block, as they are prepared.
+        // made in their arm's selected block, after its other values.
         for (f.writes.items) |wi| {
             const w = pg.writes.items[wi];
             // Made already, in their arm's selected block.
