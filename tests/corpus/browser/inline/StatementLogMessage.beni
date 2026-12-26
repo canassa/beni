@@ -1,0 +1,44 @@
+-- A statement whose unread nested `let` logs a message that reads the model:
+-- the statement watches what the message reads, so it logs on each pass that
+-- changes `b` (browser-inline.md §8.2, amended 2026-12-26). Before, the log's
+-- term kept only its value, and it logged at the first pass alone.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1, b = model.b + 1 }
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    x =
+        y = Debug.log (String.fromInt model.b) 0
+
+        3
+
+    <div>
+        <button id="a" onClick={IncA}>a</button><button id="b" onClick={IncB}>b</button><i>{String.fromInt model.a}</i>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

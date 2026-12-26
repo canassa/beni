@@ -1,0 +1,14 @@
+-- load
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <b>"0"</b>
+    <p>"1"</p>
+    <p>"2"</p>
+  </div>
+</body>
+-- click #a
+(the DOM did not change)
+-- throws click #a
+(threw: Error: TODO: boom)
+(the DOM did not change)
