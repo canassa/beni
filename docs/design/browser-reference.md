@@ -374,6 +374,15 @@ When the run lands, it compiles every construct a `browser/inline/` page holds t
 - **`NaN` as a `Show` key** remounts at every render, as §11.18's "not identical (`===`)" says. As
   a `For` key it is one key, ranked as any other (`RekeyNaN`).
 
+*Amended 2026-12-26 (#3243): when rows are made.* The runtime's `rows` and `show` call the row
+function and the body as the tree is built, after every value of the root is evaluated, so a
+later value that throws throws before any row of that render runs. `browser-inline` made rows in
+document order, which logged a pass's rows before such a throw. The reference's order is kept: it
+is how a value lowering builds, and `language.md` §6 (amended the same day) makes rows and a
+`Show`'s body after the markup's other values, as a call in markup is. `browser-inline` moved to
+it (`browser-inline.md` §8.2, *Evaluation order*, amended 2026-12-26); the oracle's rule for a
+failure is unchanged.
+
 ## 7. The differential run
 
 ### 7.1 The builds
