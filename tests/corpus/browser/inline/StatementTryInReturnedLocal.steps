@@ -1,0 +1,4 @@
+click #a
+click #b
+click #c
+throws click #b
