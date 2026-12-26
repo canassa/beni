@@ -41,7 +41,7 @@ update msg model =
             { model | b = model.b + 1 }
 
 
-twice : (Int → Int), Int → Int
+twice : (Maybe Int → Int), Maybe Int → Int
 twice f x = f x
 `;
 const tail = `
@@ -52,31 +52,27 @@ main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = 
 // A read of the captured model, as an Int.
 const field = () => pick(['m.a', 'm.b', 'm.a + m.b', 'm.b * 2', 'm.a - m.b']);
 const n0 = () => String(1 + rnd(3));
-// A body of `gate : Model, Int → Int` (its Int parameter is `q`), as lines indented by four.
+// A body of `gate : Model, Int → Int` (its Int parameter is `q`), as lines indented by four. The model is
+// read only where the walk arrives after the call it stops at: a `case` on a constructor it knows takes
+// only its arm, so the read sits behind the recursive call (`self`, `mutual`, `helper`), or past the
+// depth cap (`chain`). `count` recurs on an `Int`, whose `if` the walk takes both ways.
 function gateBody() {
-  const kind = pick(['self', 'self', 'mutual', 'between', 'helper', 'chain', 'maybe']);
-  const base = field();
-  const plus = rnd(2) ? ' + q' : '';
+  const kind = pick(['self', 'self', 'mutual', 'mutual', 'helper', 'chain', 'count']);
+  const base = `${field()}${rnd(2) ? ' + q' : ''}`;
+  const arm = (pat, e) => [`            ${pat} →`, `                ${e}`];
+  const caseOf = (name, nothing, just) => [`    ${name} mb =`, '        case mb of', ...arm('Nothing', nothing), ...arm('Just _', just), ''];
   switch (kind) {
     case 'self':
-      return { kind, lines: ['    go k =', '        if k > 0 then', '            go (k - 1)', '        else', `            ${base}${plus}`, '', `    go ${n0()}`] };
-    case 'maybe':
-      return { kind, lines: ['    go mb =', '        case mb of', '            Nothing →', `                ${base}${plus}`, '', '            Just _ →', '                go Nothing', '', '    go (Just 1)'] };
+      return { kind, lines: [...caseOf('go', base, 'go Nothing'), '    go (Just 1)'] };
     case 'mutual':
-      return {
-        kind,
-        lines: ['    ping k =', '        if k > 0 then', '            pong (k - 1)', '        else', '            0', '', '    pong k =', '        if k > 0 then', '            ping (k - 1)', '        else', `            ${base}${plus}`, '', `    ${pick(['ping', 'pong'])} ${n0()}`],
-      };
-    case 'between':
-      return {
-        kind,
-        lines: ['    ping k =', '        if k > 0 then', '            pong (k - 1)', '        else', '            0', '', `    y = ${base}`, '', '    pong k =', '        if k > 0 then', '            ping (k - 1)', '        else', `            y${plus}`, '', `    ping ${n0()}`],
-      };
+      return { kind, lines: [...caseOf('ping', 'pong Nothing', '0'), ...caseOf('pong', base, 'ping Nothing'), '    pong (Just 1)'] };
     case 'helper':
-      return { kind, lines: ['    go k =', '        if k > 0 then', '            twice go (k - 1)', '        else', `            ${base}${plus}`, '', `    go ${n0()}`] };
+      return { kind, lines: [...caseOf('go', base, 'twice go Nothing'), '    go (Just 1)'] };
+    case 'count':
+      return { kind, lines: ['    go k =', '        if k > 0 then', '            go (k - 1)', '        else', `            ${base}`, '', `    go ${n0()}`] };
     default: {
       const depth = 8 + rnd(4);
-      const lines = [`    c${depth} x = x + ${base}${plus}`];
+      const lines = [`    c${depth} x = x + ${base}`];
       for (let i = depth - 1; i >= 1; i--) lines.push(`    c${i} x = c${i + 1} x`);
       lines.push('', '    c1 0');
       return { kind, lines };
