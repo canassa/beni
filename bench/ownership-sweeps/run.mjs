@@ -360,7 +360,7 @@ async function judgeLegs(prog, state) {
     if (!chainInPlace(shipPlatform)) return all;
     const cache = path.join(tmp, 'cache');
     const ship = (leg, extra, out) =>
-      timed(leg, run(beni, ['build', '--jobs=1', `--platform=${shipPlatform}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, budget));
+      timed(leg, run(beni, ['build', '--jobs=1', `--platform=${shipPlatform}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, stopMs));
     const cached = [`--cache-dir=${cache}`];
     for (const [tag, extra, oracleRun, letters] of [
       ['sh', cached, plainRun, 'SH'],
