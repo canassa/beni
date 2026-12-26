@@ -6584,13 +6584,19 @@ const Page = struct {
         // document order and none passes rows that stay. Where that holds
         // one short of a later value, the value still comes after it, as it
         // did before. An arm's rows are made with the arm's value, so they
-        // set no place for the rows around the branch (`rowsAfter`).
+        // set no place for the rows around the branch; those wait for them
+        // instead (`armRows`), wherever they are placed.
         const next_of = try pg.a().alloc(?usize, pg.ctxs.items.len);
         @memset(next_of, null);
         var k = makers.items.len;
         while (k > 0) {
             k -= 1;
             const s = pg.makerScope(makers.items[k]);
+            const reach = after.items[k];
+            for (makers.items[k + 1 ..], after.items[k + 1 ..]) |g, at| {
+                const t = pg.makerScope(g);
+                if (t != s and pg.within(t, s) and g <= reach) after.items[k] = @max(after.items[k], at);
+            }
             if (next_of[s]) |j| {
                 const next = makers.items[j];
                 const cap = if (after.items[j] != next) after.items[j] else if (pg.renewOf(next)) next - 2 else next - 1;
@@ -6606,15 +6612,39 @@ const Page = struct {
             moved[i] = true;
             if (pg.renewOf(i)) moved[i - 1] = true;
         };
+        // Those placed after one function: an arm's first, as the reference
+        // makes them with the branch, then in document order.
         var out: std.ArrayList(Function) = .empty;
+        var here: std.ArrayList(usize) = .empty;
         for (fs, 0..) |f, x| {
             if (!moved[x]) try out.append(pg.a(), f);
-            for (makers.items, after.items) |i, at| if (at != i and at == x) {
+            here.clearRetainingCapacity();
+            for (makers.items, after.items) |i, at| if (at != i and at == x) try here.append(pg.a(), i);
+            std.mem.sort(usize, here.items, pg, deeperFirst);
+            for (here.items) |i| {
                 if (pg.renewOf(i)) try out.append(pg.a(), fs[i - 1]);
                 try out.append(pg.a(), fs[i]);
-            };
+            }
         }
         pg.functions = out;
+    }
+
+    /// Of two makers placed after one function, whether `i` comes first: the
+    /// one whose markup is in more arms, then the earlier (`rowsLast`).
+    fn deeperFirst(pg: *Page, i: usize, j: usize) bool {
+        const di = pg.armDepth(pg.makerScope(i));
+        const dj = pg.armDepth(pg.makerScope(j));
+        return if (di != dj) di > dj else i < j;
+    }
+
+    /// How many arms context `c` is in, itself included.
+    fn armDepth(pg: *const Page, c: u32) u32 {
+        var n: u32 = 0;
+        var at: ?u32 = c;
+        while (at) |x| : (at = pg.ctxs.items[x].parent) {
+            if (pg.ctxs.items[x].kind == .arm and x != 0) n += 1;
+        }
+        return n;
     }
 
     /// The markup whose values the rows, or `Show`, that function `i` makes
