@@ -1,0 +1,31 @@
+-- `DebugTodoLetOneArmReads` with the branch in a hole of the `view`'s
+-- markup (browser-inline.md §8.2, amended 2026-12-26). It threw before too:
+-- the hole's branch is not a root that takes `let`s.
+import Debug
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Inc →
+            n + 1
+
+
+view : Int → Html Msg
+view n =
+    t = if n > 1 then Debug.todo "boom" else 0
+
+    <main>
+        <button id="a" onClick={Inc}>a</button>
+        {if n > 0 then <p id="n">{String.fromInt n}</p> else <p id="t">{String.fromInt t}</p>}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

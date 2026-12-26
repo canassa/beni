@@ -1,0 +1,32 @@
+-- `PieceInOneArm` through a helper of this module shown in one arm: the arm
+-- shows the helper's markup as a value, which calls `Panel.panel`
+-- (docs/design/browser-inline.md §8.4, amended 2026-12-26).
+import Html exposing (Html)
+import List
+import Panel
+import String
+import Tea
+import Types exposing (IncA, Model, Msg)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+
+view : Model → Html Msg
+view model =
+    if model.a > 0 then
+        <div><button id="a" onClick={IncA}>a</button>{wrap model.a}</div>
+    else
+        <div><button id="a" onClick={IncA}>a</button></div>
+
+
+wrap : Int → Html Msg
+wrap k = <section>{Panel.panel k}</section>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

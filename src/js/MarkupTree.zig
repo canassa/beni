@@ -1573,6 +1573,38 @@ const Builder = struct {
                     try locals.append(b.arena, r.local);
                 }
             };
+            // A local a value names but reads nothing of — the argument of a
+            // same-module function whose body never reads that parameter,
+            // `{Html.map (child model.a) Set}` with `child k = <i>x</i>` —
+            // is still evaluated where the value is, so it is an input too,
+            // after the ones read, with no read of its own: what the root
+            // binds is every local its values name (backend.md §15.4,
+            // amended 2026-12-26). A `let` the root took binds itself, and
+            // what its expression names is asked instead.
+            {
+                const tags_ = bir_.insts.items(.tag);
+                const datas_ = bir_.insts.items(.data);
+                const dl = bir_.decls[root_decls[ri]];
+                var runs: std.ArrayList([2]u32) = .empty;
+                for (moved[ri]) |mv| try runs.append(b.arena, .{ try b.runStart(mv.inst), mv.inst.int() });
+                for (0..root.values.len) |k| switch (b.values.items[root.values.start + k]) {
+                    .inst => |vi| try runs.append(b.arena, .{ try b.runStart(vi), vi.int() }),
+                    else => {},
+                };
+                for (runs.items) |run| for (run[0]..run[1] + 1) |at| {
+                    if (tags_[at] != .local) continue;
+                    const local = datas_[at].lhs;
+                    if (local >= seen_locals.len or seen_locals[local]) continue;
+                    const binder = bir_.locals[dl.locals_start + local].inst.int();
+                    if (binder >= run[0] and binder <= run[1]) continue;
+                    const taken = for (moved[ri]) |mv| {
+                        if (mv.local == local) break true;
+                    } else false;
+                    if (taken) continue;
+                    seen_locals[local] = true;
+                    try locals.append(b.arena, local);
+                };
+            }
             const inputs_start: u32 = @intCast(b.values.items.len);
             for (locals.items) |local| _ = try b.value(.{ .capture = local });
             const reads_start: u32 = @intCast(b.values.items.len);
@@ -1890,6 +1922,18 @@ const Builder = struct {
             // a write it makes in place (`writtenAfter`). It stays where it
             // is written (`browser-inline.md` §8.2, amended 2026-12-25).
             if (in_arm and uses.items[k].items.len == 0) {
+                kept[k] = false;
+                continue;
+            }
+            // A `let` whose only effect is `Debug`'s — the others are no
+            // candidates — is evaluated where it is written when no code
+            // reads it, or when the root is an arm's: a root evaluates the
+            // `let`s it took only with a value that reads them, which an
+            // unread `let`, or an arm not shown, never is, and the language
+            // evaluates it in every run of its scope (language.md §6, *What
+            // an optimiser may assume*; browser-inline.md §8.2, amended
+            // 2026-12-26). It is the view's statement, or its slot.
+            if ((in_arm or uses.items[k].items.len == 0) and b.impure(found.items[k].inst)) {
                 kept[k] = false;
                 continue;
             }
@@ -2411,6 +2455,37 @@ const Builder = struct {
             }
         }
         try addRead(b.arena, out, path);
+    }
+
+    /// Whether evaluating `inst` may have any effect, `Debug`'s included: a
+    /// call or a method call under it, outside any function it makes, that
+    /// the checker says may be impure or suspend. `effectful` is the same
+    /// question with `Debug` left out.
+    fn impure(b: *Builder, inst: Inst.Index) bool {
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        var stack: std.ArrayList(u32) = .empty;
+        stack.append(b.arena, inst.int()) catch return true;
+        var found: std.ArrayList(u32) = .empty;
+        while (stack.pop()) |i| {
+            switch (tags[i]) {
+                .lambda => continue,
+                .let_def => {
+                    const def = bir_.extraData(@fromBackingInt(@intCast(datas[i].lhs)), Bir.LetDef);
+                    if (def.params_end != def.params_start) continue;
+                },
+                .call, .method_call, .type_dispatch => {
+                    const site = b.in.dispatch.effectAt(@fromBackingInt(@intCast(i)));
+                    if (site.impure or site.own != .no) return true;
+                },
+                else => {},
+            }
+            found.clearRetainingCapacity();
+            b.operands(i, &found) catch return true;
+            stack.appendSlice(b.arena, found.items) catch return true;
+        }
+        return false;
     }
 
     /// Whether evaluating `inst` may have an effect other than `Debug`'s:

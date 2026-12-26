@@ -1,6 +1,6 @@
 -- load
-console.log: label: "many"
 console.log: sorted: [1,2,3]
+console.log: label: "many"
 <body>
   <main>
     <button id="tick">"tick"</button>
@@ -14,8 +14,8 @@ console.log: sorted: [1,2,3]
   </main>
 </body>
 -- click #tick
-console.log: label: "many"
 console.log: sorted: [1,2,3]
+console.log: label: "many"
 <body>
   <main>
     <button id="tick">"tick"</button>
@@ -29,8 +29,8 @@ console.log: sorted: [1,2,3]
   </main>
 </body>
 -- click #add
-console.log: label: "many"
 console.log: sorted: [1,2,3,7]
+console.log: label: "many"
 <body>
   <main>
     <button id="tick">"tick"</button>
@@ -45,8 +45,8 @@ console.log: sorted: [1,2,3,7]
   </main>
 </body>
 -- click #tick
-console.log: label: "many"
 console.log: sorted: [1,2,3,7]
+console.log: label: "many"
 <body>
   <main>
     <button id="tick">"tick"</button>

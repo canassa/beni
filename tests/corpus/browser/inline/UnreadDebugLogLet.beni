@@ -1,0 +1,31 @@
+-- `UnreadDebugTodoLet` with `Debug.log`: the unread `let` logs at the
+-- mount and at each pass that writes what it reads (browser-inline.md §8.2,
+-- amended 2026-12-26). Before, it never logged.
+import Debug
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Inc →
+            n + 1
+
+
+view : Int → Html Msg
+view n =
+    t = Debug.log "t" n
+
+    <main>
+        <button id="a" onClick={Inc}>a</button>
+        <p id="n">{String.fromInt n}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

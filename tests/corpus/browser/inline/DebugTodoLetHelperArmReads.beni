@@ -1,0 +1,40 @@
+-- `DebugTodoLetOneArmReads` in a view helper of this module: the helper's
+-- `let` calls `Debug.todo`, and only the arm not shown reads it, so it stays
+-- where it is written and runs at each call (browser-inline.md §8.2, amended
+-- 2026-12-26): the second click throws. Before, the arm took it, and nothing threw.
+import Debug
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Inc →
+            n + 1
+
+
+panel : Int → Html Msg
+panel n =
+    t = if n > 1 then Debug.todo "boom" else 0
+
+    if n > 5 then
+        <p id="t">{String.fromInt t}</p>
+    else
+        <p id="n">{String.fromInt n}</p>
+
+
+view : Int → Html Msg
+view n =
+    <main>
+        <button id="a" onClick={Inc}>a</button>
+        {panel n}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }
