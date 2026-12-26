@@ -5830,10 +5830,11 @@ const Emitter = struct {
         return (try MarkupTree.effectStatements(a, b, dispatch, d, body)).set.count() != 0;
     }
 
-    /// Whether every hole of the program's module, `b`, that calls value
-    /// `value` of module `module` — as its value, or as an operand of a
-    /// markup primitive its value calls, as `holeCallees` reads a hole — is
-    /// a hole of the program's page root, the `view`'s body: among its
+    /// Whether every call of value `value` of module `module` that a
+    /// markup tree of the program's module, `b`, makes (`markupCalls`, the
+    /// walk `holeCallees` reads: a hole's, a prop's, an attribute's, a
+    /// form's value, or an operand of a markup primitive one calls) is the
+    /// value of a hole of the program's page root, the `view`'s body: among its
     /// elements and fragments, outside any branch arm, helper, `For`, `Show`
     /// or component. Only there does the lowering write another module's
     /// root as pieces (`browser-inline.md` §8.4, *A piece is written at the
@@ -5845,38 +5846,64 @@ const Emitter = struct {
     fn shownAsPieces(e: *Emitter, a: std.mem.Allocator, b: *const Bir, prog_inst: u32, module: u32, value: u32) !bool {
         const tags = b.insts.items(.tag);
         const data = b.insts.items(.data);
+        // The values of the page root's holes: the one place a call of the
+        // root's function is written as its pieces.
         var page: std.ArrayList(Bir.ExtraIndex) = .empty;
         if (e.pageRoot(b, prog_inst)) |root| try pageHoles(b, a, @fromBackingInt(data[root.int()].lhs), &page);
-        var holes: std.ArrayList(Bir.ExtraIndex) = .empty;
-        var operands: std.ArrayList(Bir.Inst.Index) = .empty;
+        const page_values = try a.alloc(u32, page.items.len);
+        for (page.items, page_values) |h, *v| v.* = b.extraData(h, Bir.MarkupHole).value.int();
+        std.mem.sort(u32, page_values, {}, std.sort.asc(u32));
+        var calls: std.ArrayList(MarkupCall) = .empty;
         for (tags, 0..) |tag, j| {
             if (tag != .markup) continue;
-            holes.clearRetainingCapacity();
-            try allHoles(b, a, @fromBackingInt(data[j].lhs), &holes);
-            for (holes.items) |h| {
-                const v = b.extraData(h, Bir.MarkupHole).value;
-                if (tags[v.int()] != .call) continue;
-                const callee = data[v.int()].lhs;
-                var calls = tags[callee] == .ext_value and data[callee].lhs == module and data[callee].rhs == value;
-                if (!calls and tags[callee] == .ext_value) {
-                    const m = data[callee].lhs;
-                    if (m < e.session.resolution.interfaces.len) {
-                        const iface = &e.session.resolution.interfaces[m];
-                        if (data[callee].rhs < iface.values.len and iface.values[data[callee].rhs].is_markup_primitive) {
-                            operands.clearRetainingCapacity();
-                            try Bir.operands(b, a, v, &operands);
-                            for (operands.items) |o| {
-                                if (tags[o.int()] != .call) continue;
-                                const c = data[o.int()].lhs;
-                                if (tags[c] == .ext_value and data[c].lhs == module and data[c].rhs == value) calls = true;
-                            }
-                        }
-                    }
-                }
-                if (calls and std.mem.indexOfScalar(Bir.ExtraIndex, page.items, h) == null) return false;
+            calls.clearRetainingCapacity();
+            try e.markupCalls(a, b, @intCast(j), &calls);
+            for (calls.items) |c| {
+                if (tags[c.callee] != .ext_value or data[c.callee].lhs != module or data[c.callee].rhs != value) continue;
+                if (std.sort.binarySearch(u32, page_values, c.value, orderU32) == null) return false;
             }
         }
         return true;
+    }
+
+    fn orderU32(x: u32, y: u32) std.math.Order {
+        return std.math.order(x, y);
+    }
+
+    /// A call a markup tree's values make that may show another module's
+    /// root: `callee`, the instruction it calls, and `value`, the value of
+    /// the tree it is — a hole's, an attribute's, a component's callee,
+    /// spread or prop, a `For`'s or a `Show`'s list, key or fallback — or an
+    /// operand of, when that value calls a markup primitive
+    /// (`{Html.map (W.view m) Wrap}`, whose piece the hole writes too).
+    const MarkupCall = struct { value: u32, callee: u32 };
+
+    /// The calls of the tree of markup instruction `j`: each value
+    /// `Bir.markupValues` gives that is a call, and each call that is an
+    /// operand of one of a markup primitive. The one walk both decisions
+    /// about a root written as pieces read — which calls the program writes
+    /// the pieces at (`holeCallees`, for `markConsumed`) and whether each
+    /// of those is at the page's own level (`shownAsPieces`) — so the two
+    /// cannot disagree about a value one of them does not walk.
+    fn markupCalls(e: *Emitter, a: std.mem.Allocator, b: *const Bir, j: u32, out: *std.ArrayList(MarkupCall)) !void {
+        const tags = b.insts.items(.tag);
+        const data = b.insts.items(.data);
+        var values: std.ArrayList(Bir.Inst.Index) = .empty;
+        var operands: std.ArrayList(Bir.Inst.Index) = .empty;
+        try Bir.markupValues(b, a, @fromBackingInt(data[j].lhs), &values);
+        for (values.items) |v| {
+            if (tags[v.int()] != .call) continue;
+            const callee = data[v.int()].lhs;
+            try out.append(a, .{ .value = v.int(), .callee = callee });
+            if (tags[callee] != .ext_value) continue;
+            const module = data[callee].lhs;
+            if (module >= e.session.resolution.interfaces.len) continue;
+            const iface = &e.session.resolution.interfaces[module];
+            if (data[callee].rhs >= iface.values.len or !iface.values[data[callee].rhs].is_markup_primitive) continue;
+            operands.clearRetainingCapacity();
+            try Bir.operands(b, a, v, &operands);
+            for (operands.items) |o| if (tags[o.int()] == .call) try out.append(a, .{ .value = v.int(), .callee = data[o.int()].lhs });
+        }
     }
 
     /// The `markup` instruction that is the page root of the program whose
@@ -5936,27 +5963,6 @@ const Emitter = struct {
             },
             .hole => try out.append(a, node),
             .text, .component, .@"for", .show => {},
-        }
-    }
-
-    /// Every hole of the markup node at `node`, a component's children's
-    /// too. A `For`'s or a `Show`'s row is markup of its own, met as such.
-    fn allHoles(b: *const Bir, a: std.mem.Allocator, node: Bir.ExtraIndex, out: *std.ArrayList(Bir.ExtraIndex)) !void {
-        switch (b.markupKind(node)) {
-            .element => {
-                const el = b.extraData(node, Bir.MarkupElement);
-                for (b.extraSlice(.{ .start = el.children_start, .end = el.children_end }, Bir.ExtraIndex)) |c| try allHoles(b, a, c, out);
-            },
-            .fragment => {
-                const f = b.extraData(node, Bir.MarkupFragment);
-                for (b.extraSlice(.{ .start = f.children_start, .end = f.children_end }, Bir.ExtraIndex)) |c| try allHoles(b, a, c, out);
-            },
-            .component => {
-                const c = b.extraData(node, Bir.MarkupComponent);
-                for (b.extraSlice(.{ .start = c.children_start, .end = c.children_end }, Bir.ExtraIndex)) |ch| try allHoles(b, a, ch, out);
-            },
-            .hole => try out.append(a, node),
-            .text, .@"for", .show => {},
         }
     }
 
@@ -6134,34 +6140,17 @@ const Emitter = struct {
         for (pieces, named_elsewhere) |*vp, named| vp.consumed = !named;
     }
 
-    /// The instructions of declaration `d` that are the callee of a call
-    /// that is a value of one of `d`'s markup roots — a hole's call — or the
-    /// callee of an argument of such a call of a markup primitive —
-    /// `{Html.map (W.view m) Wrap}`, whose piece the hole writes too — sorted:
-    /// computed once per declaration.
+    /// The callees of the calls of `d`'s markup trees (`markupCalls`),
+    /// sorted: computed once per declaration.
     fn holeCallees(e: *Emitter, a: std.mem.Allocator, b: *const Bir, d: Bir.Decl) ![]const u32 {
         const tags = b.insts.items(.tag);
-        const data = b.insts.items(.data);
         var out: std.ArrayList(u32) = .empty;
-        var values: std.ArrayList(Bir.Inst.Index) = .empty;
-        var operands: std.ArrayList(Bir.Inst.Index) = .empty;
+        var calls: std.ArrayList(MarkupCall) = .empty;
         for (d.inst_start.int()..d.inst_end.int()) |j| {
             if (tags[j] != .markup) continue;
-            values.clearRetainingCapacity();
-            try Bir.markupValues(b, a, @fromBackingInt(data[j].lhs), &values);
-            for (values.items) |v| {
-                if (tags[v.int()] != .call) continue;
-                const callee = data[v.int()].lhs;
-                try out.append(a, callee);
-                if (tags[callee] != .ext_value) continue;
-                const module = data[callee].lhs;
-                if (module >= e.session.resolution.interfaces.len) continue;
-                const iface = &e.session.resolution.interfaces[module];
-                if (data[callee].rhs >= iface.values.len or !iface.values[data[callee].rhs].is_markup_primitive) continue;
-                operands.clearRetainingCapacity();
-                try Bir.operands(b, a, v, &operands);
-                for (operands.items) |o| if (tags[o.int()] == .call) try out.append(a, data[o.int()].lhs);
-            }
+            calls.clearRetainingCapacity();
+            try e.markupCalls(a, b, @intCast(j), &calls);
+            for (calls.items) |c| try out.append(a, c.callee);
         }
         std.mem.sort(u32, out.items, {}, std.sort.asc(u32));
         return out.items;
