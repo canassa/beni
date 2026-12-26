@@ -7186,9 +7186,9 @@ const Page = struct {
                 try js.assign(into, try js.name(n), value);
                 p.writes[wi] = .{ .value = try js.name(n), .selected = selected };
             }
-            // The rows, after the context's other values, as a page's rows
-            // come after their function's values (§8.2, *Evaluation
-            // order*): a value of it that throws stops the pass before them.
+            // The rows, after the context's other values and its child
+            // contexts (§8.2, *An eager `when`*, amended 2026-12-26): a
+            // value of it that throws stops the pass before them.
             for (rows.items) |wi| {
                 const w = pg.writes.items[wi];
                 try pg.rowsWrite(into, try pg.writeNode(w), w.what.rows);
