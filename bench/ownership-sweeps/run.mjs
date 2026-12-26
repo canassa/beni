@@ -1,6 +1,7 @@
 // run.mjs: build each generated program two times, run both, and compare.
 //
-//   node bench/ownership-sweeps/run.mjs --beni=<beni> [--mode=sanitize|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N] <outdir>
+//   node bench/ownership-sweeps/run.mjs --beni=<beni> [--mode=sanitize|both] [--jobs=N] [--tmp=<dir>] [--tag=<name>] [--shard=K/N]
+//     [--budget=<s>] [--huge-budget=<s>] <outdir>
 //
 // `--shard=K/N` judges only the programs at positions K, K+N, K+2N, … of the LIST (counted from 0), so N
 // runs with K = 0 to N-1 judge each program once (`.github/workflows/sweep.yml`).
@@ -38,17 +39,27 @@
 // own; a release build of an accepted program that stops with `INTERNAL ERROR` is `RIPCRASH`), PLAINFAIL
 // (the generated program does not build), BOTHFAIL (both runs fail on the program's own defect — `Debug.todo`,
 // a defect's crash screen —, and what they printed agrees once the stack frames and the output directories are
-// set aside; it differs: DIFF, #2605), TIMEOUT (a build or a run reached its time limit). The results
+// set aside; it differs: DIFF, #2605), SLOW (a build took longer than its budget, below: a failing verdict of
+// its own), TIMEOUT (a run reached its time limit). The results
 // go to <outdir>.txt (<outdir>.<mode>.txt for another mode), one line for each program (<outdir>.<tag>.txt with `--tag`, to keep the
 // results of two compilers apart). A rerun skips the programs that have a line.
-// Last, a tally by verdict and by the program's last name part (`live`, `kept`, `dead`, …): a dead
-// twin reads nothing after the write, so a refusal of it is a precision loss, and a TRAP or DIFF of any
-// program is a soundness hole.
+// Last, a tally by verdict and by the program's last name part (`live`, `kept`, `dead`, …), and one by verdict
+// alone, each with the lines and the distinct programs (`distinct.mjs`): a dead twin reads nothing after the
+// write, so a refusal of it is a precision loss, and a TRAP or DIFF of any program is a soundness hole.
+//
+// Build time. Every build of a program has a budget: `--budget` seconds (10 by default, set for the ReleaseSafe
+// beni the sweeps use), or `--huge-budget` seconds (300 by default) for a program its generator made huge on
+// purpose, which says so with a file `HUGE` in the program's directory; nothing else tells the two apart. A
+// build is stopped at its budget, and the program's verdict is then `SLOW <leg>-build <ms>ms` (the leg: `plain`,
+// `checked`, `copy`, `release`, `sh`, `shw`, `rsh` or `rshc`), never a pass: a compiler that takes a minute to
+// build a page of 500 lines has a fault, though no output is wrong (#3237). The slowest build of each program
+// goes to <results>.ms, one line `<program> <ms> <leg>` for each program judged.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { clock, unclocked } from './clock.mjs';
+import { programHash, Tally } from './distinct.mjs';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
   const [k, v] = a.slice(2).split('=');
@@ -95,6 +106,13 @@ if (!shard || Number(shard[2]) < 1 || Number(shard[1]) >= Number(shard[2])) {
   process.exit(2);
 }
 const [shardK, shardN] = [Number(shard[1]), Number(shard[2])];
+// The build budgets (the header), in milliseconds.
+const budgetMs = Number(opt.budget ?? 10) * 1000;
+const hugeBudgetMs = Number(opt['huge-budget'] ?? 300) * 1000;
+if (!(budgetMs > 0) || !(hugeBudgetMs > 0)) {
+  console.error('--budget and --huge-budget are seconds, more than 0');
+  process.exit(2);
+}
 
 // Whether the chain of the platform at `dir` writes records in place: its first markup `lowering` is `inline`,
 // whose `Lowering.arm_fields` is set, the platform's own manifest first and then each platform it layers on, in
@@ -152,14 +170,19 @@ function run(cmd, args, cwd, timeoutMs) {
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { err += d; });
     let timedOut = false;
+    const start = performance.now();
     const t = setTimeout(() => { timedOut = true; p.kill('SIGKILL'); }, timeoutMs);
-    p.on('close', (code, signal) => { clearTimeout(t); resolve({ code: signal ? -1 : code, out: `${out}${err}`, timedOut }); });
+    p.on('close', (code, signal) => {
+      clearTimeout(t);
+      resolve({ code: signal ? -1 : code, out: `${out}${err}`, timedOut, ms: Math.round(performance.now() - start) });
+    });
   });
 }
 
 async function judge(prog) {
-  const state = { norec: false };
+  const state = { norec: false, slowest: { ms: 0, leg: '-' } };
   const v = await judgeLegs(prog, state);
+  fs.appendFileSync(`${results}.ms`, `${prog} ${state.slowest.ms} ${state.slowest.leg}\n`);
   return state.norec ? `${v} norec` : v;
 }
 
@@ -189,8 +212,16 @@ async function judgeLegs(prog, state) {
     const exec = async (dir) => prerender ? pages(dir) : page
       ? run('node', [path.join(root, 'tests/browser/driver.mjs'), `--dom=${path.join(root, 'tests/browser/happy-dom.mjs')}`, `--parser=${path.join(root, 'tests/browser/parse5.mjs')}`, path.join(tmp, dir, '_main.mjs'), path.join(prog, 'steps')], prog, 20_000)
       : run('node', [path.join(tmp, dir, '_main.mjs')], prog, 20_000);
-    const build = (extra, out, ms, on = platform) =>
-      run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, ms);
+    // Each build is stopped at its budget (the header); `slow` is the program's verdict when the build took longer.
+    const budget = fs.existsSync(path.join(prog, 'HUGE')) ? hugeBudgetMs : budgetMs;
+    const timed = async (leg, started) => {
+      const r = await started;
+      if (r.ms > state.slowest.ms) state.slowest = { ms: r.ms, leg };
+      r.slow = r.timedOut || r.ms > budget ? `SLOW ${leg}-build ${r.ms}ms` : null;
+      return r;
+    };
+    const build = (leg, extra, out, on = platform) => timed(leg,
+      run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, budget));
     // The plain build, on the program's platform: it writes every list the checker accepted in place, and
     // on a chain whose lowering writes records in place the records the checker accepted, which the
     // sanitised leg, a copy and a poison for each, judges.
@@ -204,23 +235,24 @@ async function judgeLegs(prog, state) {
       const where = checked.out.match(/^-- [A-Z ]+ -+ (\S+:\d+:\d+)/m)?.[1] ?? '';
       return `REFUSED ${code} ${where}`.trim();
     };
-    // A build or a run that its time limit stopped is TIMEOUT, never CRASH or TRAP: a slow machine (a hosted
-    // runner, `.github/workflows/sweep.yml`) must not give a false fault.
-    const plain = await build([], 'p', 60_000, plainOn);
-    if (plain.timedOut) return 'TIMEOUT plain-build';
+    // A build its budget stopped is SLOW (the header), never CRASH. A run that its time limit stopped is TIMEOUT,
+    // never CRASH or TRAP: a slow machine (a hosted runner, `.github/workflows/sweep.yml`) must not give a false fault.
+    const plain = await build('plain', [], 'p', plainOn);
+    if (plain.slow) return plain.slow;
     if (plain.code !== 0) {
       if (plain.code !== 1 || plain.out.includes('panic:')) return `CRASH plain ${plain.code}`;
       // A plain build that enforces: a program the checker refuses is REFUSED.
       if (/refused: [a-z_-]+/.test(plain.out)) {
-        const checked = await build(flags, 's', 120_000);
+        const checked = await build('checked', flags, 's');
+        if (checked.slow) return checked.slow;
         if (checked.code !== 0) return refusal(checked);
       }
       return 'PLAINFAIL';
     }
     const plainRun = await exec('p');
     if (plainRun.timedOut) return 'TIMEOUT plain';
-    const checked = await build(flags, 's', 120_000);
-    if (checked.timedOut) return 'TIMEOUT build';
+    const checked = await build('checked', flags, 's');
+    if (checked.slow) return checked.slow;
     // The oracle of the first verdict: the sanitised run, or the copying build's run (below).
     let copyRun = null;
     if (checked.code !== 0) {
@@ -230,8 +262,8 @@ async function judgeLegs(prog, state) {
       // there, so the plain run is judged against the copying oracle's (`copynode`, as `oracle.mjs`
       // builds it), and the verdict ends with `norec` (#3230).
       if (platform !== 'node' || !refusal(checked).startsWith('REFUSED ')) return refusal(checked);
-      const copied = await build([], 'c', 120_000, copynode());
-      if (copied.timedOut) return 'TIMEOUT copy-build';
+      const copied = await build('copy', [], 'c', copynode());
+      if (copied.slow) return copied.slow;
       if (copied.code !== 0) return `${refusal(checked)} copy=FAIL`;
       copyRun = await exec('c');
       if (copyRun.timedOut) return 'TIMEOUT copy';
@@ -285,7 +317,8 @@ async function judgeLegs(prog, state) {
     // the sanitised run judged. `--allow-debug`: a program whose instrument is `Debug.log` is built as the
     // corpus's release pass builds it.
     const rel = ['--release', '--allow-debug'];
-    const plainRel = await build(rel, 'pr', 60_000, plainOn);
+    const plainRel = await build('release', rel, 'pr', plainOn);
+    if (plainRel.slow) return plainRel.slow;
     if (plainRel.code === 1 && plainRel.out.includes('INTERNAL ERROR')) return `RIPCRASH ${plainRel.out.match(/^.*went wrong.*$/m)?.[0].slice(0, 100) ?? 'internal'}`.trim();
     if (plainRel.code !== 0) return `${pass} rip=${plainRel.code === 1 && !plainRel.out.includes('panic:') ? 'PLAINFAIL' : `CRASH-${plainRel.code}`}`;
     const third = await verdict('pr', plainRun);
@@ -299,8 +332,8 @@ async function judgeLegs(prog, state) {
     const shipPlatform = shippedPlatform(platform);
     if (!chainInPlace(shipPlatform)) return all;
     const cache = path.join(tmp, 'cache');
-    const ship = (extra, out, ms) =>
-      run(beni, ['build', '--jobs=1', `--platform=${shipPlatform}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, ms);
+    const ship = (leg, extra, out) =>
+      timed(leg, run(beni, ['build', '--jobs=1', `--platform=${shipPlatform}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, budget));
     const cached = [`--cache-dir=${cache}`];
     for (const [tag, extra, oracleRun, letters] of [
       ['sh', cached, plainRun, 'SH'],
@@ -308,7 +341,8 @@ async function judgeLegs(prog, state) {
       ['rsh', [...cached, ...rel], plainRun, 'RSH'],
       ['rshc', ['--no-cache', ...rel], plainRun, 'RSH'],
     ]) {
-      const shipped = await ship(extra, tag, 120_000);
+      const shipped = await ship(tag, extra, tag);
+      if (shipped.slow) return shipped.slow;
       if (shipped.code !== 0) return `${letters}FAIL ${shipped.code}`;
       const v = await verdict(tag, oracleRun);
       if (v === 'TIMEOUT') return `${all} ${letters.toLowerCase()}=TIMEOUT`;
@@ -334,13 +368,16 @@ await Promise.all(Array.from({ length: jobs }, async () => {
   }
 }));
 
-const tally = new Map();
+// The tallies count lines and distinct programs (`distinct.mjs`): a generator may write one program twice.
+const byTwin = new Tally();
+const byVerdict = new Tally();
 for (const line of fs.readFileSync(results, 'utf8').split('\n').filter(Boolean)) {
   const [prog, first, ...rest] = line.split(' ');
   const verdict = rest.includes('norec') ? `${first}+norec` : first;
   const twin = path.basename(prog).split('.').pop();
-  const key = `${verdict.padEnd(9)} ${twin}`;
-  tally.set(key, (tally.get(key) ?? 0) + 1);
+  const hash = programHash(prog);
+  byTwin.add(`${verdict.padEnd(9)} ${twin}`, hash);
+  byVerdict.add(verdict, hash);
 }
-console.log(`${results}`);
-for (const [k, n] of [...tally].sort()) console.log(`${String(n).padStart(7)}  ${k}`);
+byTwin.print(`${results}, by verdict and twin`);
+byVerdict.print(`${results}, by verdict`);
