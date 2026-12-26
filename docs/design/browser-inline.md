@@ -960,6 +960,23 @@ beni over `Js` in `Inline.beni`:
     `PieceUnreadDebugLogLet` (refused before, class 1), each red before in development and `--release`; the twins
     `UnreadDebugTodoLetRead`, `DebugTodoLetBothArmsRead` and `DebugTodoLetHoleArmReads`, which
     threw before as now, and `UnreadDebugLogLetReadInHandler`, which logged before as now.
+
+    *Amended 2026-12-26 (#3227):* "in the read set of what it reads" was the read set of the
+    value's term, and a term drops what its evaluation read: a `let`'s value is its body's, so
+    `x = (y = if model.a > 1 then Debug.todo "boom" else 0; 3)` — or the same under `_ =` — had an
+    empty read set and ran at the mount alone, and never threw. The same held for a `case` whose
+    arms ignore its scrutinee and for a call of a function that ignores an argument, in the
+    statement or in a function it calls. A site's read set now holds the reads of every expression
+    its evaluation runs whose term may drop them and whose evaluation may have an effect, `Debug`'s
+    included (`write-sets.md`, *amended 2026-12-26*): each statement, `let`, hole, attribute,
+    `For` and `Show`, and component node. A pure one adds nothing, so a site reads no more than it
+    did where nothing it runs has an effect. That closes two of #3218's cases: an unread `let` in a
+    hole whose markup reads nothing of the model, and a helper's statement that reads what its
+    markup does not, each ran when the hole's markup reads changed and now runs when the
+    statement's do. `browser/inline/StatementNestedUnreadLet`, `…Wild` and `…Deep`,
+    `StatementCallsUnreadLet`, `StatementCaseScrutinee`, `HoleHelperUnreadLet`,
+    `HoleHelperStatementOtherRead`, `ForRowUnreadLet`, `AttributeHelperUnreadLet` and
+    `PropHelperUnreadLet`, each red before in development and `--release`.
   - **A `let` several binding functions read**, directly or through another `let`, is a **memo
     node**: one binding entry of its own, in the `let`'s read set (`programLet`), which evaluates
     the `let` into a slot of the mount, and the functions that read it read the slot. A `let` binds
@@ -3216,6 +3233,20 @@ compiler. Now:
   says, and which the binding functions of pieces have no place to run — each runs when what it
   reads changes. As a component each call of the declaration runs it (`Emit.unreadEffectLet`).
   The backstop for the first is the link check of `backend.md` §2 (*amended 2026-12-26*).
+
+  *Amended 2026-12-26 (#3226):* "a hole calls" missed a component's prop. `markConsumed` counted
+  every value of the program's markup that calls the root's function — a hole's, a prop's, an
+  attribute's, a `For`'s or a `Show`'s list, key or fallback — as a place the pieces are written,
+  and `shownAsPieces` walked holes alone, so `<Mid body={Panel.panel 7} />` left the declaration
+  out while the prop called it, and the link check stopped the build. Both now read one walk,
+  `Emit.markupCalls`: a root is written as pieces only when each call of it that walk finds is
+  the value of a hole of the page's own level, and otherwise it is a component.
+  The page's own level is what the lowering writes pieces at: a `view` of several top-level
+  nodes writes none at a hole among them (`topLevel`), so such a hole counts as a value's too
+  (`Emit.pageRootHoles`); before, it was counted as the page's and the build was refused.
+  `browser/inline/PieceInFragmentView`, refused before.
+  `browser/inline/PieceInComponentProp`, `…Map` and `…Arm`, red before in development and
+  release, and `…AndPage`, which built before as now.
 - **A component node** (`<Card title={…} />`, `language.md` §11.8) of the page's markup or a row's
   is a value hole whose value is the component's call (`cx.componentCall`), its props evaluated
   where the node stands, in `language.md` §6's order. Children written between its tags that are

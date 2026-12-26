@@ -1,0 +1,47 @@
+-- A statement that calls a function whose own unread `let` logs (#3227): the
+-- statement watches what that `let` reads, so it logs on each pass that changes
+-- `b`. Before, it logged at the first pass alone.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1, b = model.b + 1 }
+        IncB →
+            { model | b = model.b + 1 }
+
+
+calc : Model → Int
+calc m =
+    y = Debug.log "y" m.b
+
+    3
+
+
+view : Model → Html Msg
+view model =
+    x = calc model
+
+    <div>
+        <button id="a" onClick={IncA}>a</button><button id="b" onClick={IncB}>b</button><i>{String.fromInt model.a}</i>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }
