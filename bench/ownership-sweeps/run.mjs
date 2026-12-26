@@ -36,7 +36,7 @@
 // CRASH (the compiler fails, or a run of a program the checker accepted stops on an error JavaScript itself
 // raises — a `ReferenceError`, a `TypeError`, a `SyntaxError` — in any leg: `CRASH run <leg> <error>`; a
 // program has no runtime errors, CLAUDE.md rule 9, so that is a fault of the compiler, never the program's
-// own; a release build of an accepted program that stops with `INTERNAL ERROR` is `RIPCRASH`), PLAINFAIL
+// own; a release build of an accepted program that stops with `INTERNAL ERROR`, panics or dies is `RIPCRASH`), PLAINFAIL
 // (the generated program does not build), BOTHFAIL (both runs fail on the program's own defect — `Debug.todo`,
 // a defect's crash screen —, and what they printed agrees once the stack frames and the output directories are
 // set aside; it differs: DIFF, #2605), SLOW (a build took longer than its budget, below: a failing verdict of
@@ -347,7 +347,9 @@ async function judgeLegs(prog, state) {
     const plainRel = await build('release', rel, 'pr', plainOn);
     if (plainRel.stopped) return plainRel.stopped;
     if (plainRel.code === 1 && plainRel.out.includes('INTERNAL ERROR')) return `RIPCRASH ${plainRel.out.match(/^.*went wrong.*$/m)?.[0].slice(0, 100) ?? 'internal'}`.trim();
-    if (plainRel.code !== 0) return `${pass} rip=${plainRel.code === 1 && !plainRel.out.includes('panic:') ? 'PLAINFAIL' : `CRASH-${plainRel.code}`}`;
+    // A release build that panics or dies is the compiler's fault, RIPCRASH; one that fails as a build does
+    // (code 1, no panic) where the development build passed is noted on the pass.
+    if (plainRel.code !== 0) return plainRel.code === 1 && !plainRel.out.includes('panic:') ? `${pass} rip=PLAINFAIL` : `RIPCRASH ${plainRel.code}`;
     const third = await verdict('pr', plainRun);
     if (third === 'TIMEOUT') return hang() ? 'RIPHANG' : `${pass} rip=TIMEOUT`;
     if (!ok(third)) return `RIP${third}`;

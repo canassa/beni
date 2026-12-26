@@ -130,14 +130,14 @@ verdict in bold.
 | **`DIFF`** | the checker accepts, and the output differs | **yes, a soundness hole** |
 | **`RIPTRAP`**, **`RIPDIFF`** | (`--mode=both`) every other leg passes, and the release run throws or prints another output than the plain development run | **yes, a soundness hole** |
 | **`SHTRAP`**, **`SHDIFF`**, **`SHWTRAP`**, **`SHWDIFF`**, **`RSHTRAP`**, **`RSHDIFF`** | (`--mode=both`, a platform whose chain writes records in place) every other leg passes, and the build users get (the real `platforms/<name>`, never a copy; no flag; with a cache cold (`SH`) and warm (`SHW`), and under `--release` with the cache and without (`RSH`)) throws or prints another output than the plain build of its mode. `SHFAIL`, `SHWFAIL`, `RSHFAIL`: that build fails where the checked ones passed | **yes, a soundness hole** |
-| **`CRASH`** | the compiler fails (`CRASH plain <code>`, `CRASH <code>`), or a run of an accepted program stops on an error JavaScript raises itself (`CRASH run <leg> <error>`: a `ReferenceError`, `TypeError`, `SyntaxError`); `RIPCRASH`: the release build stops with `INTERNAL ERROR` | **yes** |
-| `… rip=<v>`, `… sh=TIMEOUT`, … | a later leg could not be judged: its build fails where the plain one passed (`rip=PLAINFAIL`), or its run reached its time limit while the plain run took 10 s or more | `rip=CRASH-<code>` **yes**; the others no |
+| **`CRASH`** | the compiler fails (`CRASH plain <code>`, `CRASH <code>`), or a run of an accepted program stops on an error JavaScript raises itself (`CRASH run <leg> <error>`: a `ReferenceError`, `TypeError`, `SyntaxError`); `RIPCRASH`: the release build stops with `INTERNAL ERROR`, panics or dies (`RIPCRASH <code>`) | **yes** |
+| `… rip=PLAINFAIL`, `… sh=TIMEOUT`, … | a later leg could not be judged: its build fails as a build (exit 1, no panic) where the plain one passed, or its run reached its time limit while the plain run took 10 s or more | no |
 
 `IPTRAP` and `IPDIFF` were the verdicts of `--mode=inplace`, which went on 2026-12-23.
 
 **Build time.** Every build has a budget: `--budget` seconds (10 by default, set for the ReleaseSafe beni the
-sweeps use; give a smaller one to a ReleaseFast beni). A program with a build over its budget is `SLOW`,
-whatever its other legs say, and its legs are still judged: a build is stopped only at 120 s (or at its budget,
+sweeps use; give a smaller one to a ReleaseFast beni). A program with a build over its budget is `SLOW`, unless
+its legs find a fault, which then comes first (`… slow=<leg>-build <ms>ms`). Its legs are still judged: a build is stopped only at 120 s (or at its budget,
 when that is larger). A program that its generator makes huge on purpose (thousands of
 lines, a scale series) has a file `HUGE` in its directory, and its budget and stop limit are `--huge-budget`
 (300 s by default; `gen/rf3.mjs` and `gen/rp2.mjs` write the file with `HUGE=1`).
@@ -161,7 +161,8 @@ whose plain build is accepted can stop at a limit only in the checked build). A 
 built on `copynode`, the `node` platform with `"copyingOracle": true`; a page on `tests/platforms/reference`
 (`browser-reference`, only in a beni built with that toy platform: `--ref`). Pages are compared in the normal
 form of `browser-reference.md` §7.3 (`normal-form.mjs`): each step keeps its own console lines, a DOM that did
-not change is the DOM printed last, and a control's `.value`, `.checked` and `.selection` and the focus are kept. A failed run is compared by what it printed, the step it failed in and
+not change is the DOM printed last, a control's `.value`, `.checked` and `.selection` and the focus are kept,
+and a `style` is the declaration happy-dom parses from it (`margin:0 auto` and `margin: 0px auto` are one). A failed run is compared by what it printed, the step it failed in and
 its error (class and message), without where it failed in its own build.
 
 | Verdict | Meaning | A fault? |
@@ -175,7 +176,7 @@ its error (class and message), without where it failed in its own build.
 | `TIMEOUT` | both runs reached their time limit | no |
 | `ORACLETIMEOUT`, `ORACLEFAIL` | the reference's run reached its time limit, or its build fails | no: no verdict on the checker |
 | `PLAINFAIL` | the plain build fails, or reaches its time limit (120 s; `--huge-budget` for a `HUGE` program) | no; `run.mjs` judged that build |
-| `NOORACLE` | a page, and no `--ref` | no |
+| `NOORACLE` | a page, and no `--ref`; or no page, with a `PLATFORM` of its own or `PRERENDER` (no copying build of those here) | no |
 
 ### `judge.mjs`
 
