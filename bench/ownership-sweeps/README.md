@@ -14,10 +14,10 @@ node bench/ownership-sweeps/folds-callbacks.mjs /path/to/out/folds        # writ
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --jobs=16 --tmp=/path/on/disk /path/to/out/folds
 ```
 
-- The runner builds each program twice: plain (the oracle, no list edited in place; on a platform whose chain
-  edits in place, its copying twin) and with
-  `--ownership-everywhere --sanitize-lists`. It runs both outputs and compares them.
-  Results go to `<outdir>.<checker>.txt`, one line per program. A rerun skips the programs that already have
+- The runner builds each program twice: plain (the build users get, which edits in place what the checker
+  accepted) and with `--records-in-place --sanitize-lists` (every write the checker accepts is checked as it
+  runs). It runs both outputs and compares them. Results go to `<outdir>.txt` (`<outdir>.<tag>.txt` with
+  `--tag`, `<outdir>.<mode>.txt` for another mode), one line per program. A rerun skips the programs that already have
   a line.
 - Since 2026-12-23 every build edits each accepted list write's own array (`backend.md` §4, amended
   2026-12-23, item 3), so the plain build is the in-place one and `--mode=inplace` and `--lists-in-place` are
@@ -119,6 +119,7 @@ verdict in bold.
 |---|---|---|
 | `SAME` | the checker accepts, and every leg prints what the plain build prints | no; `oracle.mjs` judges it again |
 | `REFUSED` | the checker refuses (its first code and position follow) | no; a refusal of a `dead` twin is a precision loss |
+| `REFUSED <code> plain=accepted` | (a platform other than `node`) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses: the plain run is not compared here, and `oracle.mjs` judges it | no; `oracle.mjs` judges it |
 | `… norec` | (any verdict, `node` only) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses, so the plain run is judged against a copying build's run (`copynode`, as `oracle.mjs` makes it) | as the verdict it follows |
 | `LIMIT` | the checker stops at a limit (an `OWNERSHIP CHECK TOO LARGE` line) | no |
 | `PLAINFAIL` | the generated program does not build | no: a fault of the generator, not of the checker |
@@ -129,7 +130,7 @@ verdict in bold.
 | **`TRAP`** | the checker accepts, and the sanitised build throws: a stale read | **yes, a soundness hole** |
 | **`DIFF`** | the checker accepts, and the output differs | **yes, a soundness hole** |
 | **`RIPTRAP`**, **`RIPDIFF`** | (`--mode=both`) every other leg passes, and the release run throws or prints another output than the plain development run | **yes, a soundness hole** |
-| **`SHTRAP`**, **`SHDIFF`**, **`SHWTRAP`**, **`SHWDIFF`**, **`RSHTRAP`**, **`RSHDIFF`** | (`--mode=both`, a platform whose chain writes records in place) every other leg passes, and the build users get (the real `platforms/<name>`, never a copy; no flag; with a cache cold (`SH`) and warm (`SHW`), and under `--release` with the cache and without (`RSH`)) throws or prints another output than the plain build of its mode. `SHFAIL`, `SHWFAIL`, `RSHFAIL`: that build fails where the checked ones passed | **yes, a soundness hole** |
+| **`SHTRAP`**, **`SHDIFF`**, **`SHWTRAP`**, **`SHWDIFF`**, **`RSHTRAP`**, **`RSHDIFF`** | (`--mode=both`, a platform whose chain writes records in place) every other leg passes, and the build users get (the real `platforms/<name>`, never a copy; no flag; with a cache cold (`SH`) and warm (`SHW`), and under `--release` with the cache and without (`RSH`)) throws or prints another output than the plain development run (which the release run already matched). `SHFAIL`, `SHWFAIL`, `RSHFAIL`: that build fails where the checked ones passed | **yes, a soundness hole** |
 | **`CRASH`** | the compiler fails (`CRASH plain <code>`, `CRASH <code>`), or a run of an accepted program stops on an error JavaScript raises itself (`CRASH run <leg> <error>`: a `ReferenceError`, `TypeError`, `SyntaxError`); `RIPCRASH`: the release build stops with `INTERNAL ERROR`, panics or dies (`RIPCRASH <code>`) | **yes** |
 | `… rip=PLAINFAIL`, `… sh=TIMEOUT`, … | a later leg could not be judged: its build fails as a build (exit 1, no panic) where the plain one passed, or its run reached its time limit while the plain run took 10 s or more | no |
 
@@ -162,7 +163,11 @@ built on `copynode`, the `node` platform with `"copyingOracle": true`; a page on
 (`browser-reference`, only in a beni built with that toy platform: `--ref`). Pages are compared in the normal
 form of `browser-reference.md` §7.3 (`normal-form.mjs`): each step keeps its own console lines, a DOM that did
 not change is the DOM printed last, a control's `.value`, `.checked` and `.selection` and the focus are kept,
-and a `style` is the declaration happy-dom parses from it (`margin:0 auto` and `margin: 0px auto` are one). A failed run is compared by what it printed, the step it failed in and
+and a `style` is the declaration happy-dom parses from it (`margin:0 auto` and `margin: 0px auto` are one). A
+console message that holds a newline is one entry with the lines after it, unless such a line itself starts
+with `console.<level>: ` or is a whole `(…)`: the transcript cannot tell that line from a console line or a
+note of the driver, so a page that logs such a message fewer times than the reference can be `PAGEDIFF`. A
+`PAGEDIFF` is read before it is reported. A failed run is compared by what it printed, the step it failed in and
 its error (class and message), without where it failed in its own build.
 
 | Verdict | Meaning | A fault? |

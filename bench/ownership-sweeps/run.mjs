@@ -27,7 +27,7 @@
 // with `--no-cache`. The platform of this leg is the REAL `platforms/<name>`. A copy of a platform outside
 // `platforms/` (the blind rounds' `browser-inline` copy) is not what a user runs, so a page judged on a copy is
 // built here on the real platform whose name its manifest `name` carries (`shippedPlatform`), and each run is
-// judged against the plain run of its own mode. A blind round that judges pages on a copy gets this leg from `--mode=both` and needs no script of
+// judged against the plain development run (which the release run already matched). A blind round that judges pages on a copy gets this leg from `--mode=both` and needs no script of
 // its own. A fault there is SHTRAP or SHDIFF (development, cold), SHWTRAP or SHWDIFF (warm) or RSHTRAP or
 // RSHDIFF (release) when every other leg passes, and SHFAIL, SHWFAIL or RSHFAIL when that build fails where the
 // checked builds passed (code reader CR15's U3: no leg built that mode before).
@@ -285,7 +285,13 @@ async function judgeLegs(prog, state) {
       // that program's lists and Dicts in place, and `--sanitize-lists` alone needs `--records-in-place`
       // there, so the plain run is judged against the copying oracle's (`copynode`, as `oracle.mjs`
       // builds it), and the verdict ends with `norec` (#3230).
-      if (platform !== 'node' || !refusal(checked).startsWith('REFUSED ')) return refusal(checked);
+      if (!refusal(checked).startsWith('REFUSED ')) return refusal(checked);
+      // On another platform the plain run a user gets is not compared here: `plain=accepted` sends it to
+      // `oracle.mjs`, which judges it against the copying reference.
+      if (platform !== 'node') {
+        if (crashed(plainRun)) return `CRASH run plain ${crashed(plainRun)}`;
+        return `${refusal(checked)} plain=accepted`;
+      }
       const copied = await build('copy', [], 'c', copynode());
       if (copied.stopped) return copied.stopped;
       if (copied.code !== 0) return `${refusal(checked)} copy=FAIL`;
