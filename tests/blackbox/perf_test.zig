@@ -415,6 +415,41 @@ test "building a static page whose model is a long conditional chain is linear i
     try s.finish("building a static page over a conditional chain", try s.ratioOf(build, "Chain.beni", "Chain2.beni", 8_000, &.{}));
 }
 
+// A `browser-inline` page that shows a tree of pieces `copies` times: the
+// pieces of `perf/shown-pieces/` (blind round S's generated page, #3236),
+// each of which branches at its top and shows other modules' pieces and its
+// own helpers in each arm and in `For` rows, with list-valued `let`s passed
+// on. The write-set pass gives each `For` and each row hole per call path,
+// and the emitter's row edits scanned every hole of the page for each `For`
+// and each key, so the build was quadratic in the holes the tree shows: 1.1 /
+// 5.1 / 22 s at 1 / 2 / 4 copies. It reads each `For`'s own holes, once
+// (`DirectLists.in_list`). Calibration (ReleaseFast, wall, azathoth): after,
+// 267 / 425 / 787 ms. n = 1 copy against 2.
+test "building a page that shows a tree of pieces is linear in the copies it shows" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    const modules = .{ "Types", "M1", "M2", "M3", "M4", "M5", "M6", "Shown" };
+    var files: std.ArrayList([]const u8) = .empty;
+    inline for (modules) |name| {
+        try s.w.write(name ++ ".beni", @embedFile("perf/shown-pieces/" ++ name ++ ".beni"));
+        try files.append(s.arena(), name ++ ".beni");
+    }
+    try s.w.write("One.beni", try shownPiecesEntry(s.arena(), 1));
+    try s.w.write("Two.beni", try shownPiecesEntry(s.arena(), 2));
+    const build: []const []const u8 = &.{ "build", "--no-cache", "--jobs=1", "--diagnostics=json", "--platform=browser-inline", "--out=out" };
+    try s.finish("building a page that shows a tree of pieces", try s.ratioOf(build, "One.beni", "Two.beni", 1, files.items));
+}
+
+/// The entry of `perf/shown-pieces/`: a `view` that shows `Shown.mh0`
+/// `copies` times.
+fn shownPiecesEntry(arena: std.mem.Allocator, copies: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Html exposing (Html)\nimport Shown\nimport Tea\nimport Types exposing (Model, Msg, IncA, IncB, PushX, SetX)\n\n\nview : Model → Html Msg\nview model =\n    <div>\n        <nav><button id=\"IncA\" onClick={IncA}>a</button><button id=\"IncB\" onClick={IncB}>b</button><button id=\"PushX\" onClick={PushX}>p</button><button id=\"SetX\" onClick={SetX}>s</button></nav>\n");
+    for (0..copies) |k| try out.print(arena, "        {{Shown.mh0 (model.a + {d}) model.xs}}\n", .{k});
+    try out.appendSlice(arena, "    </div>\n\n\nmain : Tea.Program\nmain = Tea.sandbox { init = λ⊤ → { a = 0, b = 0, xs = [ 1, 2, 3 ] }, update = Shown.update, view = view }\n");
+    return out.items;
+}
+
 /// A `browser` program whose `view` is static markup and whose `init` is
 /// `pick True`: `v0 = { a = 0 }`, then `vk = if c then v(k-1) else { a = k }`
 /// to `count`.

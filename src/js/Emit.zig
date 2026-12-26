@@ -1029,6 +1029,11 @@ const DirectLists = struct {
     /// Version 1.9: per edit of the `editsOf` being built, the reads that
     /// make a visit of every row (`Lower.Direct.List.causes`).
     causes: std.ArrayList(std.ArrayList(?[]const Lower.Direct.IndexStep)) = .empty,
+    /// Per hole of `prog`: the holes whose `list` it is, in order. Made
+    /// once by `build`, so that each `For`'s edits read its own holes and
+    /// not every hole of the program: on a page that shows a tree of
+    /// pieces, a scan of thousands of holes per `For` per key (#3236).
+    in_list: []const []const u32 = &.{},
 
     const Index = beni_markup.Program.Index;
     const Edit = beni_markup.Program.Edit;
@@ -1040,6 +1045,19 @@ const DirectLists = struct {
 
     fn build(d: *DirectLists) !void {
         const holes = d.prog.vholes;
+        const counts = try d.arena().alloc(u32, holes.len);
+        @memset(counts, 0);
+        for (holes) |h| if (h.list < holes.len) {
+            counts[h.list] += 1;
+        };
+        const in_list = try d.arena().alloc([]u32, holes.len);
+        for (in_list, counts) |*x, c| x.* = try d.arena().alloc(u32, c);
+        @memset(counts, 0);
+        for (holes, 0..) |h, hi| if (h.list < holes.len) {
+            in_list[h.list][counts[h.list]] = @intCast(hi);
+            counts[h.list] += 1;
+        };
+        d.in_list = in_list;
         for (holes, 0..) |h, li| {
             if (h.kind != .each or (h.form != .for_keyed and h.form != .for_positional)) continue;
             // The `For`s around this one, outermost first, then this one.
@@ -1187,8 +1205,9 @@ const DirectLists = struct {
                 // An element write: its row's groups whose bound reads it
                 // changes, and the key where it may change.
                 var groups: std.ArrayList(u32) = .empty;
-                for (holes, 0..) |h, hi| {
-                    if (h.list != li or h.kind == .each) continue;
+                for (d.in_list[li]) |hi| {
+                    const h = holes[hi];
+                    if (h.kind == .each) continue;
                     for (h.reads, h.bound) |r, b| {
                         if (b < n) continue;
                         if (w.conflicts(r, &.{wr})) {
@@ -1214,8 +1233,9 @@ const DirectLists = struct {
             try d.addEdit(&out, outer, .{ .shape = .{ .tag = .replaced } }, null);
         };
         // Every row, for a row group's read not bound to the row.
-        for (holes, 0..) |h, hi| {
-            if (h.list != li or h.kind == .each) continue;
+        for (d.in_list[li]) |hi| {
+            const h = holes[hi];
+            if (h.kind == .each) continue;
             for (h.reads, h.bound) |r, b| {
                 if (b >= n) continue;
                 for (writes) |wr| {
@@ -1325,12 +1345,12 @@ const DirectLists = struct {
         const list = holes[li];
         if (depth != 1 or list.each_path == none or list.init_rows.len == 0) return null;
         if (!d.static(li)) return null;
-        for (holes, 0..) |h, hi| {
-            if (h.list != li) continue;
-            if (h.kind == .each or h.row_path == none or (h.kind == .child and !h.alone) or !d.static(@intCast(hi))) return null;
+        for (d.in_list[li]) |hi| {
+            const h = holes[hi];
+            if (h.kind == .each or h.row_path == none or (h.kind == .child and !h.alone) or !d.static(hi)) return null;
         }
-        for (holes, 0..) |h, hi| {
-            if (h.list != li) continue;
+        for (d.in_list[li]) |hi| {
+            const h = holes[hi];
             const texts = try d.arena().alloc(?[]const u8, list.init_rows.len);
             for (texts, list.init_rows) |*text, row| {
                 // Into the build's memory: the pass's is freed before lowering.

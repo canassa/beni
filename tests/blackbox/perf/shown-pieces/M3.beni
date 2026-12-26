@@ -1,0 +1,81 @@
+import Debug
+import Html exposing (Html)
+import List
+import M4
+import M5
+import Maybe
+import String
+import Types exposing (Model, Msg, IncA, IncB, PushX, SetX, Set)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+h0 : Int, List Int → Html Msg
+h0 k zs =
+    v2x0 = List.push (List.copy zs) k
+    v3x1 = if k > 1 then k + 1 else Debug.log "M3.h0.c15" (k)
+
+    case k of
+        0 →
+            v4x116 = List.set [ v3x1, 2, 3 ] 0 (v3x1 + 1)
+            v5x116 = List.push (List.copy zs) v3x1
+
+            <div class="M3-h0">{M5.p0 k v5x116}<i>{ints v2x0}</i>{M5.p0 k v4x116}</div>
+
+        _ →
+            <div class="M3-h0"><section>{M4.p2 v3x1 v2x0}</section></div>
+
+
+pub p0 : Int, List Int → Html Msg
+p0 k zs =
+    v2x0 = List.set [ k, 2, 3 ] 0 (k + 1)
+
+    case k of
+        0 →
+            v3x118 = List.set [ k, 2, 3 ] 0 (k + 1)
+
+            <div class="M3-p0">
+                {M4.p2 k v3x118}<ul><For each={v2x0}>{λq → <li>{M5.p0 (q + 1) zs}</li>}</For></ul>{h0
+                                                                                                      (k
+                                                                                                          + 1
+                                                                                                      )
+                                                                                                      zs
+                                                                                                  }{if
+                                                                                                       k
+                                                                                                           > 2
+                                                                                                    then
+                                                                                                       <span>
+                                                                                                           {h0
+                                                                                                               (k
+                                                                                                                   + 1
+                                                                                                               )
+                                                                                                               v3x118
+                                                                                                           }
+                                                                                                       </span>
+                                                                                                    else
+                                                                                                       <span>
+                                                                                                           {M4.p0
+                                                                                                               k
+                                                                                                               v3x118
+                                                                                                           }
+                                                                                                       </span>
+                                                                                                   }
+            </div>
+
+        _ →
+            if k > 2 then
+                v3x118 = List.push (List.copy zs) k
+                v4x118 = if k > 1 then k + 1 else Debug.log "M3.p0.c18" (k)
+
+                <div class="M3-p0"><b>{String.fromInt v4x118}</b></div>
+            else
+                v3x119 = if k > 1 then k + 1 else Debug.log "M3.p0.c19" (k)
+                v4x120 = List.sum v2x0
+
+                <div class="M3-p0">{M5.p0 k zs}<b>{String.fromInt v3x119}</b>{M5.p0 v4x120 zs}</div>
+
+
+pub p1 : Int, List Int → Html Msg
+p1 k zs = <div class="M3-p1">{M5.p0 k zs}{M5.p0 k zs}</div>
