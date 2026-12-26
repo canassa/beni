@@ -804,16 +804,19 @@ beni over `Js` in `Inline.beni`:
   total only when the row is markup written in place, with no fallback, branch region or markup held
   as a value, every `let` and statement of its body (`cx.rowLetsPureTotal`, `boundary.md` §9.4.6
   version 1.52) and every value of its root and of its writes proven pure and total, and each `For`
-  in it proven the same way. Any other `For` makes its arm a guarded one: its rows are made only
-  while the arm is selected, in the arm's preparation, at their place in document order, and they
-  keep their own group beside the branch's. A hidden arm then makes no row that may log, throw or not
-  end, in development and in release (`browser/inline/HiddenArmRows`, `HiddenArmRowsPiece`,
-  `HiddenArmRowsSpin`, `HiddenArmRowsTodo`). Rows are made as they are prepared, as rows are
-  everywhere: a row's value that throws, or a later value of the same preparation, leaves the rows
-  made before it. This lifts the class-1 limit "a `For` whose binding prepares a guarded arm or a
-  helper argument that may fail". A safe build stops the compiler where a `For` in an eager arm
-  whose rows are not proven pure and total, or one in a guarded arm, is written with no selection
-  test.
+  in it proven the same way. Any other `For` makes its arm a guarded one: its own values are
+  prepared at their place in document order, and its rows are made only while the arm is selected,
+  in the arm's preparation, once the other values of the arm (of the context the `For` is written
+  in: the arm, or a helper's call in it) are, as a page's rows are made after their function's
+  values (*Evaluation order*). They keep their own group beside the branch's. A hidden arm then
+  makes no row that may log, throw or not end, in development and in release
+  (`browser/inline/HiddenArmRows`, `HiddenArmRowsPiece`, `HiddenArmRowsSpin`, `HiddenArmRowsTodo`).
+  This amends the #459 correction of *Evaluation order*, that a guarded function makes no DOM write
+  before every value is prepared: a context's rows are made before the values of a context after it,
+  so a value there that throws leaves those rows made. This lifts the class-1 limit "a `For` whose
+  binding prepares a guarded arm or a helper argument that may fail". A safe build stops the
+  compiler where a `For` in an eager arm whose rows are not proven pure and total, or one in a
+  guarded arm, is written with no selection test (`HiddenArmRowsOrder` pins the order).
 - **A `view` `let`** read by one hole is that hole's value, substituted (D-d); one read by several
   holes is a memo node, S3's, and refused as a limit of the compiler until then.
   *As built 2026-10-18 (S1, #351 and its correction):* the `let` is evaluated in the binding function
@@ -1650,6 +1653,9 @@ beni over `Js` in `Inline.beni`:
   An argument is evaluated once per call site, before that helper's body; sibling calls keep separate
   bindings. Only invocation-local temporaries cross the preparation and write phases. Functions whose
   work is all proven pure and total keep their existing eager code.
+  *Amended 2026-12-26 (#3235):* in such a function, a `For`'s rows are made in the selected block
+  of the context it is written in, once that context's values are prepared and before the values
+  of a context after it (§8.2, *An eager `when`*, amended 2026-12-26).
   *Amended 2026-10-23 (#618):* "proven pure and total" (`Context.valuePureTotal`) includes a
   saturated call, with no hidden evidence, of a declaration the checker proved total
   (`checker-v2.md` §26) when every argument is pure and total too, so `bump (String.length s)` is
