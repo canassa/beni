@@ -12,6 +12,9 @@
 // `--records-in-place --sanitize-lists`, which enforces list and record demands on any chain: each accepted
 // write copies and poisons, and an identity compare an in-place write would change traps. It is the
 // reference: a stale read traps there (TRAP), and the plain run, in place, must print what it prints (DIFF).
+// When a `node` program's plain build is accepted and only that second build refuses (`--records-in-place`: a
+// record update read later), the plain run is judged against the run of a copying build (`copynode`, as
+// `oracle.mjs` makes it) in place of the sanitised run; the verdict then ends with `norec` (#3230).
 // `--mode=both` also builds the program under `--release`, in place as every build is, so the release
 // optimiser is inside the oracle (research report 141): a release fault is RIPTRAP or RIPDIFF when every
 // other leg passes, judged against the plain development run (else the line ends with `rip=<verdict>`).
@@ -59,6 +62,26 @@ if (!dir || !opt.beni) {
 const beni = path.resolve(opt.beni);
 const jobs = Number(opt.jobs ?? Math.max(1, os.cpus().length >> 1));
 const tmpRoot = path.resolve(opt.tmp ?? os.tmpdir());
+// The copying oracle of a `node` program that only `--records-in-place` refuses (#3230): the `node` platform with
+// `"copyingOracle": true`, as `oracle.mjs` writes it (only a platform under a `tests/platforms/` directory may say
+// it), made once, under --tmp, the first time it is needed.
+let copynodeDir = null;
+function copynode() {
+  if (copynodeDir) return copynodeDir;
+  fs.mkdirSync(tmpRoot, { recursive: true });
+  const d = path.join(fs.mkdtempSync(path.join(tmpRoot, 'copynode-')), 'tests/platforms/copynode');
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'beni.json'), `${JSON.stringify({
+    platform: true,
+    name: 'copynode',
+    copyingOracle: true,
+    platforms: ['node'],
+    program: 'Node.Program',
+    reexports: ['Html', 'Html.Markdown', 'Node', 'Io', 'Random', 'ChildProcess', 'WebSocket', 'Http.Server', 'Ssr', 'Prerender'],
+  }, null, 2)}\n`);
+  copynodeDir = d;
+  return d;
+}
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const mode = opt.mode ?? 'sanitize';
 if (!['sanitize', 'both'].includes(mode)) {
@@ -135,6 +158,12 @@ function run(cmd, args, cwd, timeoutMs) {
 }
 
 async function judge(prog) {
+  const state = { norec: false };
+  const v = await judgeLegs(prog, state);
+  return state.norec ? `${v} norec` : v;
+}
+
+async function judgeLegs(prog, state) {
   const tmp = fs.mkdtempSync(path.join(tmpRoot, 'sweep-'));
   try {
     // Every `.beni` file at its path below the program's directory: an example application keeps modules in
@@ -192,7 +221,22 @@ async function judge(prog) {
     if (plainRun.timedOut) return 'TIMEOUT plain';
     const checked = await build(flags, 's', 120_000);
     if (checked.timedOut) return 'TIMEOUT build';
-    if (checked.code !== 0) return refusal(checked);
+    // The oracle of the first verdict: the sanitised run, or the copying build's run (below).
+    let copyRun = null;
+    if (checked.code !== 0) {
+      // The plain build was accepted, so on `node`, whose plain build copies records, a refusal here is one
+      // of `--records-in-place` alone: a record update read later. The plain build a user runs still writes
+      // that program's lists and Dicts in place, and `--sanitize-lists` alone needs `--records-in-place`
+      // there, so the plain run is judged against the copying oracle's (`copynode`, as `oracle.mjs`
+      // builds it), and the verdict ends with `norec` (#3230).
+      if (platform !== 'node' || checked.code !== 1 || checked.out.includes('panic:') || !/refused: [a-z_-]+/.test(checked.out)) return refusal(checked);
+      const copied = await build([], 'c', 120_000, copynode());
+      if (copied.timedOut) return 'TIMEOUT copy-build';
+      if (copied.code !== 0) return `${refusal(checked)} copy=FAIL`;
+      copyRun = await exec('c');
+      if (copyRun.timedOut) return 'TIMEOUT copy';
+      state.norec = true;
+    }
     // An accepted program's plain run that stops on JavaScript's own error is a fault whatever the other
     // legs print (`crashed`).
     if (crashed(plainRun)) return `CRASH run plain ${crashed(plainRun)}`;
@@ -229,7 +273,7 @@ async function judge(prog) {
       if (r.code !== 0) return `TRAP ${r.out.split('\n').find((l) => /stale|sanit|identity|Error/.test(l))?.slice(0, 100) ?? ''}`.trim();
       return unclocked(r.out) === unclocked(oracle.out) ? 'SAME' : 'DIFF';
     };
-    const first = await verdict('s');
+    const first = copyRun ? await verdict('p', copyRun) : await verdict('s');
     if (mode !== 'both') return first;
     // BOTHFAIL is a pass of a leg: both runs stopped the same way, with the same output.
     const ok = (v) => v === 'SAME' || v === 'BOTHFAIL';

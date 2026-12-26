@@ -112,6 +112,7 @@ They are for verdicts. Judge a `TIMEOUT` again on a local machine.
 |---|---|
 | `SAME` | the checker accepts, and the output is the plain build's |
 | `REFUSED` | the checker refuses (its first code and position follow) |
+| `… norec` | (any verdict, `node` only) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses, so the plain run is judged against a copying build's run (`copynode`, as `oracle.mjs` makes it) |
 | `LIMIT` | the checker stops at a limit (an `OWNERSHIP CHECK TOO LARGE` line) |
 | **`TRAP`** | the checker accepts, and the in-place build throws: a stale read. **A soundness hole** |
 | **`DIFF`** | the checker accepts, and the output differs. **A soundness hole** |
