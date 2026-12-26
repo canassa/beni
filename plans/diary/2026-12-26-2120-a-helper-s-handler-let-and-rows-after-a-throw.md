@@ -29,3 +29,8 @@
   `Show` fallback logs changed their log order. A function with such a value that is not proven
   pure and total now stays. Moved functions must also keep their document order: two `Show`s
   moved past one `For` had swapped.
+- The review found that a moved body could pass rows that stay. Now none passes the place of the
+  next one of its markup. The reviewer also said that the reference makes an arm's rows after
+  the rows around the branch. A page showed the opposite: an arm's markup is a value of its
+  branch, so the reference makes its rows with the branch, before every later value. So a
+  `For` around the branch waits for the arm's rows (`armRows`).
