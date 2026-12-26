@@ -1,0 +1,33 @@
+-- load
+console.log: x: 0
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      <b>"0"</b>
+      ""
+    </div>
+  </main>
+</body>
+-- click #a
+console.log: x: 1
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      <b>"1"</b>
+      ""
+    </div>
+  </main>
+</body>
+-- click #a
+console.log: x: 3
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      <b>"3"</b>
+      ""
+    </div>
+  </main>
+</body>

@@ -1,0 +1,40 @@
+-- `UnreadDebugLogLetReadInHandlerHelper` with an `if` in the helper whose
+-- condition reads the `let` too (#3238, review): the branch's writes join
+-- the event's, so the `let` is evaluated once per render. Red before: the
+-- click logged the render before's value as well.
+import Debug
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = Pick Int
+
+
+type alias Model =
+    a : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Pick n →
+            { model | a = model.a + n + 1 }
+
+
+panel : Model → Html Msg
+panel model =
+    x = Debug.log "x" model.a
+    <div>
+        <button id="a" onClick={Pick x}>a</button>
+        {if x < 9 then <b>{String.fromInt model.a}</b> else <i>no</i>}
+    </div>
+
+
+view : Model → Html Msg
+view model = <main>{panel model}</main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0 }, update = update, view = view }
