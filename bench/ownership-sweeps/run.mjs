@@ -279,19 +279,22 @@ async function judgeLegs(prog, state) {
     if (checked.stopped) return checked.stopped;
     // The oracle of the first verdict: the sanitised run, or the copying build's run (below).
     let copyRun = null;
+    // The first verdict when the sanitised build alone stopped (below): the plain run is judged by `oracle.mjs`,
+    // and the release and shipped legs are still judged here against it.
+    let given = null;
     if (checked.code !== 0) {
       // The plain build was accepted, so on `node`, whose plain build copies records, a refusal here is one
       // of `--records-in-place` alone: a record update read later. The plain build a user runs still writes
       // that program's lists and Dicts in place, and `--sanitize-lists` alone needs `--records-in-place`
       // there, so the plain run is judged against the copying oracle's (`copynode`, as `oracle.mjs`
       // builds it), and the verdict ends with `norec` (#3230).
-      if (!refusal(checked).startsWith('REFUSED ')) return refusal(checked);
-      // On another platform the plain run a user gets is not compared here: `plain=accepted` sends it to
-      // `oracle.mjs`, which judges it against the copying reference.
-      if (platform !== 'node') {
-        if (crashed(plainRun)) return `CRASH run plain ${crashed(plainRun)}`;
-        return `${refusal(checked)} plain=accepted`;
-      }
+      // On another platform, and for a limit, the plain run a user gets is not compared here: `LIMIT` and
+      // `REFUSED … plain=accepted` send it to `oracle.mjs`, which judges it against the copying reference.
+      if (refusal(checked) === 'LIMIT') given = 'LIMIT';
+      else if (!refusal(checked).startsWith('REFUSED ')) return refusal(checked);
+      else if (platform !== 'node') given = `${refusal(checked)} plain=accepted`;
+    }
+    if (checked.code !== 0 && given === null) {
       const copied = await build('copy', [], 'c', copynode());
       if (copied.stopped) return copied.stopped;
       if (copied.code !== 0) return `${refusal(checked)} copy=FAIL`;
@@ -337,14 +340,14 @@ async function judgeLegs(prog, state) {
     };
     // Against the copying run no sanitiser is in play: a plain run that fails where the copy does not is a
     // divergence, DIFF, not a stale read.
-    const judgedFirst = copyRun ? (await verdict('p', copyRun)).replace(/^TRAP.*/, 'DIFF') : await verdict('s');
+    const judgedFirst = given ?? (copyRun ? (await verdict('p', copyRun)).replace(/^TRAP.*/, 'DIFF') : await verdict('s'));
     const first = judgedFirst === 'TIMEOUT' ? `TIMEOUT ${copyRun ? 'plain' : 'checked'}` : judgedFirst;
     if (mode !== 'both') return first;
     // A later leg's run that reached its limit: a hang of that build when the plain run took less than half of it.
     const hang = () => plainRun.ms < runMs / 2;
     // BOTHFAIL is a pass of a leg: both runs stopped the same way, with the same output.
     const ok = (v) => v === 'SAME' || v === 'BOTHFAIL';
-    if (!ok(first)) return first;
+    if (!ok(first) && given === null) return first;
     const pass = first;
     // The release leg: the plain release build, in place, judged against the plain development run, which
     // the sanitised run judged. `--allow-debug`: a program whose instrument is `Debug.log` is built as the
@@ -359,7 +362,7 @@ async function judgeLegs(prog, state) {
     const third = await verdict('pr', plainRun);
     if (third === 'TIMEOUT') return hang() ? 'RIPHANG' : `${pass} rip=TIMEOUT`;
     if (!ok(third)) return `RIP${third}`;
-    const all = pass === 'SAME' && third === 'SAME' ? 'SAME' : 'BOTHFAIL';
+    const all = given ?? (pass === 'SAME' && third === 'SAME' ? 'SAME' : 'BOTHFAIL');
     // The fifth leg: the build users get, where the shipped chain writes records in place (the header). A page judged
     // on a copy of `browser-inline` is built on the real platform, `shippedPlatform`: its build is the one a user runs. Cold and warm are two builds on one
     // cache directory, and `--release` is built with the cache and without it.
