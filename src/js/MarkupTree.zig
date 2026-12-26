@@ -1482,11 +1482,23 @@ const Builder = struct {
             };
         }
         var owned = try std.DynamicBitSetUnmanaged.initEmpty(b.arena, bir_.insts.len);
+        // Per declaration, how many of its roots may take `let`s: with two,
+        // a `let` no code reads may go to either (`movedLets`). Asked of
+        // the code alone, never of the demands, so the checker's tree, built
+        // with none, counts the same.
+        const takers = try b.arena.alloc(u32, bir_.decls.len);
+        @memset(takers, 0);
         for (b.roots, 0..) |root, ri| {
             if (root.kind != .expression or root_decls[ri] == none) continue;
             const inst = b.root_insts.items[ri];
             if (in_value.isSet(inst)) continue;
-            const all = try b.movedLets(&summaries, root_decls[ri], root, inst);
+            if (try b.takesLets(root_decls[ri], inst)) takers[root_decls[ri]] += 1;
+        }
+        for (b.roots, 0..) |root, ri| {
+            if (root.kind != .expression or root_decls[ri] == none) continue;
+            const inst = b.root_insts.items[ri];
+            if (in_value.isSet(inst)) continue;
+            const all = try b.movedLets(&summaries, root_decls[ri], root, inst, takers[root_decls[ri]] > 1);
             var mine: std.ArrayList(Moved) = .empty;
             for (all) |mv| {
                 if (owned.isSet(mv.def)) continue;
@@ -1769,7 +1781,7 @@ const Builder = struct {
     /// `let` it uses replaced by what that one reads. Linear in the
     /// declaration: a `let` reads only earlier ones, so whether one is kept
     /// is decided after every later one, in one pass from the last.
-    fn movedLets(b: *Builder, summaries: *Summaries, decl: u32, root: m.Root, root_inst: u32) Allocator.Error![]Moved {
+    fn movedLets(b: *Builder, summaries: *Summaries, decl: u32, root: m.Root, root_inst: u32, siblings: bool) Allocator.Error![]Moved {
         const bir_ = b.bir();
         const tags = bir_.insts.items(.tag);
         const datas = bir_.insts.items(.data);
@@ -1789,36 +1801,7 @@ const Builder = struct {
         };
         if (!any) return &.{};
         const parents = try b.parentsOf(decl);
-        // A root in a `let`'s expression is evaluated where that `let` is,
-        // so it takes none: each `let` it reads stays where it is written or
-        // goes with that `let` to the root that takes it. A root it took
-        // `let`s into would evaluate them where the root's enclosing root, or
-        // the choice that runs the `let` as a statement, does not bind them,
-        // or would run them a second time (`browser-inline.md` §8.2, amended
-        // 2026-12-25, *Every binding evaluated once, its reads bound*). A
-        // name for a markup root is entered where a hole reads it, and keeps
-        // its `let`s as before, but for one no code reads: that is evaluated
-        // nowhere, and a `let` its root took that a statement reads would be
-        // bound nowhere. A function's body is a scope of its own.
-        {
-            var cur = root_inst;
-            while (true) {
-                const p = parents[cur - start];
-                if (p.inst == none) break;
-                if (tags[p.inst] == .lambda) break;
-                if (tags[p.inst] == .let_def) {
-                    const pd = bir_.extraData(@fromBackingInt(@intCast(datas[p.inst].lhs)), Bir.LetDef);
-                    if (pd.params_end != pd.params_start) break;
-                    const named = b.in.named_markup_lets and tags[datas[p.inst].rhs] == .markup and !b.isValueLet(p.inst);
-                    if (!named) return &.{};
-                    const read = for (start..d.inst_end.int()) |i| {
-                        if (tags[i] == .local and datas[i].lhs == pd.local) break true;
-                    } else false;
-                    if (!read) return &.{};
-                }
-                cur = p.inst;
-            }
-        }
+        if (!try b.takesLets(decl, root_inst)) return &.{};
         var found: std.ArrayList(Moved) = .empty;
         var runs: std.ArrayList(u32) = .empty;
         const locals = bir_.locals[d.locals_start..d.locals_end];
@@ -1903,12 +1886,13 @@ const Builder = struct {
                 const h = holder[u - start];
                 // A `let` no code reads is kept without a reader, so every
                 // root may take it, and the root that does evaluates it
-                // nowhere: it holds nothing it reads. A `let` it reads taken
-                // into this root would be bound only here, and read unbound
-                // where the other is evaluated (`browser-inline.md` §8.2,
-                // amended 2026-12-25, *Every binding evaluated once, its
-                // reads bound*).
-                if (h == none or h == k or !kept[h] or uses.items[h].items.len == 0) {
+                // nowhere. Where another root of the declaration may take it
+                // first (`siblings`), it holds nothing it reads: a `let` it
+                // reads taken into this root would be bound only here, and
+                // read unbound where the other root's statement runs it
+                // (`browser-inline.md` §8.2, amended 2026-12-25, *Every
+                // binding evaluated once, its reads bound*).
+                if (h == none or h == k or !kept[h] or (siblings and uses.items[h].items.len == 0)) {
                     kept[k] = false;
                     break;
                 }
@@ -1937,6 +1921,48 @@ const Builder = struct {
             try substitute(b.arena, out.items[0..k], &mv.reads);
         }
         return out.items;
+    }
+
+    /// Whether the root at `root_inst` of declaration `decl` may take
+    /// `let`s (`movedLets`).
+    fn takesLets(b: *Builder, decl: u32, root_inst: u32) Allocator.Error!bool {
+        // A root in a `let`'s expression is evaluated where that `let` is,
+        // so it takes none: each `let` it reads stays where it is written or
+        // goes with that `let` to the root that takes it. A root it took
+        // `let`s into would evaluate them where the root's enclosing root, or
+        // the choice that runs the `let` as a statement, does not bind them,
+        // or would run them a second time (`browser-inline.md` §8.2, amended
+        // 2026-12-25, *Every binding evaluated once, its reads bound*). A
+        // name for a markup root is entered where a hole reads it, and keeps
+        // its `let`s as before, but for one no code reads: that is evaluated
+        // nowhere, and a `let` its root took that a statement reads would be
+        // bound nowhere. A function's body is a scope of its own.
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        const d = bir_.decls[decl];
+        const start = d.inst_start.int();
+        const parents = try b.parentsOf(decl);
+        {
+            var cur = root_inst;
+            while (true) {
+                const p = parents[cur - start];
+                if (p.inst == none) break;
+                if (tags[p.inst] == .lambda) break;
+                if (tags[p.inst] == .let_def) {
+                    const pd = bir_.extraData(@fromBackingInt(@intCast(datas[p.inst].lhs)), Bir.LetDef);
+                    if (pd.params_end != pd.params_start) break;
+                    const named = b.in.named_markup_lets and tags[datas[p.inst].rhs] == .markup and !b.isValueLet(p.inst);
+                    if (!named) return false;
+                    const read = for (start..d.inst_end.int()) |i| {
+                        if (tags[i] == .local and datas[i].lhs == pd.local) break true;
+                    } else false;
+                    if (!read) return false;
+                }
+                cur = p.inst;
+            }
+        }
+        return true;
     }
 
     /// The other half of the invariant `checkMoved` checks, asked once each
