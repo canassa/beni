@@ -3,7 +3,8 @@
 // which make one array reachable from two fields; a view of random holes over those fields; random clicks.
 //
 // Kept from the _generators/ of the blind round blindSC (its rp2big.mjs), with `prng.mjs` as its random source
-// in place of a float LCG that cycled (#3237).
+// in place of a float LCG that cycled (#3237). Its size knobs are environment variables (NMSG, NH, NS); with `HUGE=1`
+// each program has a `HUGE` file, for knobs that make it huge on purpose (`run.mjs`, *Build time*).
 import fs from 'node:fs';
 import path from 'node:path';
 import { prng, unit } from './prng.mjs';
@@ -196,6 +197,8 @@ for (let i = 0; i < N; i++) {
   fs.mkdirSync(d, { recursive: true });
   const { src, steps } = gen();
   fs.writeFileSync(path.join(d, 'Main.beni'), src);
+  // `HUGE=1`: the programs are huge on purpose (large knobs), so `run.mjs` gives their builds `--huge-budget`.
+  if (process.env.HUGE) fs.writeFileSync(path.join(d, 'HUGE'), '');
   fs.writeFileSync(path.join(d, 'PLATFORM'), 'platforms/browser-inline\n');
   fs.writeFileSync(path.join(d, 'steps'), steps);
   list.push(d);

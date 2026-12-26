@@ -26,7 +26,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Tally } from './distinct.mjs';
-import { consoleOf, isConsole } from './normal-form.mjs';
+import { consoleOf, normalize } from './normal-form.mjs';
 
 const args = process.argv.slice(2);
 if (!args.length) {
@@ -52,7 +52,8 @@ function verdict(text) {
   const b = part(text.slice(sep.index + sep[0].length + 1));
   if (codeA !== 0 || codeB !== 0) return `EXIT plain=${codeA} oracle=${codeB}`;
   if (!/^-- /m.test(a.out) && !/^-- /m.test(b.out)) return 'NODE';
-  const page = (t) => t.split('\n').filter((l) => !isConsole(l)).join('\n');
+  // The page alone: the normal form again (it is stable), its console left out.
+  const page = (t) => normalize(t, { console: false });
   if (page(a.out) !== page(b.out) || a.err.trim() !== b.err.trim()) return 'PAGEDIFF';
   const [ca, cb] = [consoleOf(a.out), consoleOf(b.out)];
   let v = 'CONSOLEONLY';

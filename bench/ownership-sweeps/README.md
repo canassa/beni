@@ -123,21 +123,24 @@ verdict in bold.
 | `LIMIT` | the checker stops at a limit (an `OWNERSHIP CHECK TOO LARGE` line) | no |
 | `PLAINFAIL` | the generated program does not build | no: a fault of the generator, not of the checker |
 | `BOTHFAIL` | both runs fail on the program's own defect (`Debug.todo`, a defect's crash screen), the same way, after the same output | no; `oracle.mjs` judges it again: the reference must fail the same way |
-| `TIMEOUT <leg>` | a run reached its 20 s (what follows says which) | no; `oracle.mjs` judges it again. Judge it again on a quiet machine |
-| **`SLOW <leg>-build <ms>ms`** | a build took longer than its budget, and was stopped there (below) | **yes**: a build-time fault, though no output is wrong |
+| `TIMEOUT <leg>` | a run reached its 20 s: `plain`, `checked` (the sanitised run) or `copy` | no; `oracle.mjs` judges it again. Judge it again on a quiet machine |
+| **`SLOW <leg>-build <ms>ms <verdict>`** | a build took longer than its budget (below); what the legs found follows. A fault they found comes first instead: `<fault> slow=<leg>-build <ms>ms`. `SLOW <leg>-build stopped at <ms>ms`: the build reached its stop limit, and nothing after it was judged | **yes**: a build-time fault, though no output is wrong |
+| **`RIPHANG`**, **`SHHANG`**, **`SHWHANG`**, **`RSHHANG`** | (`--mode=both`) the release or shipped run reached its 20 s, and the plain development run took less than 10 s: that build hangs | **yes** |
 | **`TRAP`** | the checker accepts, and the sanitised build throws: a stale read | **yes, a soundness hole** |
 | **`DIFF`** | the checker accepts, and the output differs | **yes, a soundness hole** |
 | **`RIPTRAP`**, **`RIPDIFF`** | (`--mode=both`) every other leg passes, and the release run throws or prints another output than the plain development run | **yes, a soundness hole** |
 | **`SHTRAP`**, **`SHDIFF`**, **`SHWTRAP`**, **`SHWDIFF`**, **`RSHTRAP`**, **`RSHDIFF`** | (`--mode=both`, a platform whose chain writes records in place) every other leg passes, and the build users get (the real `platforms/<name>`, never a copy; no flag; with a cache cold (`SH`) and warm (`SHW`), and under `--release` with the cache and without (`RSH`)) throws or prints another output than the plain build of its mode. `SHFAIL`, `SHWFAIL`, `RSHFAIL`: that build fails where the checked ones passed | **yes, a soundness hole** |
 | **`CRASH`** | the compiler fails (`CRASH plain <code>`, `CRASH <code>`), or a run of an accepted program stops on an error JavaScript raises itself (`CRASH run <leg> <error>`: a `ReferenceError`, `TypeError`, `SyntaxError`); `RIPCRASH`: the release build stops with `INTERNAL ERROR` | **yes** |
-| `… rip=<v>`, `… sh=TIMEOUT`, … | a later leg could not be judged: its build fails where the plain one passed (`rip=PLAINFAIL`), or its run reached its time limit | `rip=CRASH-<code>` **yes**; the others no |
+| `… rip=<v>`, `… sh=TIMEOUT`, … | a later leg could not be judged: its build fails where the plain one passed (`rip=PLAINFAIL`), or its run reached its time limit while the plain run took 10 s or more | `rip=CRASH-<code>` **yes**; the others no |
 
 `IPTRAP` and `IPDIFF` were the verdicts of `--mode=inplace`, which went on 2026-12-23.
 
 **Build time.** Every build has a budget: `--budget` seconds (10 by default, set for the ReleaseSafe beni the
-sweeps use; give a smaller one to a ReleaseFast beni). A build is stopped at its budget, and the program is
-`SLOW`, whatever its other legs would say. A program that its generator makes huge on purpose (thousands of
-lines, a scale series) has a file `HUGE` in its directory, and its budget is `--huge-budget` (300 s by default).
+sweeps use; give a smaller one to a ReleaseFast beni). A program with a build over its budget is `SLOW`,
+whatever its other legs say, and its legs are still judged: a build is stopped only at 120 s (or at its budget,
+when that is larger). A program that its generator makes huge on purpose (thousands of
+lines, a scale series) has a file `HUGE` in its directory, and its budget and stop limit are `--huge-budget`
+(300 s by default; `gen/rf3.mjs` and `gen/rp2.mjs` write the file with `HUGE=1`).
 Nothing else tells the two apart: a page of 500 lines is not huge, and a minute to build it is a fault. The
 slowest build of each program goes to `<results>.ms` (`<program> <ms> <leg>`). Times on GitHub's runners vary,
 so judge a `SLOW` again on a quiet machine before you report it: a rerun skips a program that has a line, so
@@ -150,14 +153,15 @@ its 11 s ReleaseFast build in `emit` (`--self-profile`): blindSA's FAULT 2, the 
 
 ```sh
 node bench/ownership-sweeps/oracle.mjs --beni=<beni> --ref=<beni built with -Dplatform=tests/platforms/reference> \
-  --jobs=16 --tmp=<dir> <outdir> <outdir>.both.txt > oracle.txt
+  --jobs=16 --tmp=<dir> [--huge-budget=<s>] <outdir> <outdir>.both.txt > oracle.txt
 ```
 
-It judges each program whose `run.mjs` verdict is `SAME`, `BOTHFAIL`, `TIMEOUT` or `SLOW`. A node program is
+It judges each program whose `run.mjs` verdict is `SAME`, `BOTHFAIL`, `TIMEOUT`, `SLOW` or `LIMIT` (a `node` program
+whose plain build is accepted can stop at a limit only in the checked build). A node program is
 built on `copynode`, the `node` platform with `"copyingOracle": true`; a page on `tests/platforms/reference`
 (`browser-reference`, only in a beni built with that toy platform: `--ref`). Pages are compared in the normal
-form of `browser-reference.md` §7.3 (`normal-form.mjs`): each step keeps its own console lines, and a DOM that
-did not change is the DOM printed last. A failed run is compared by what it printed, the step it failed in and
+form of `browser-reference.md` §7.3 (`normal-form.mjs`): each step keeps its own console lines, a DOM that did
+not change is the DOM printed last, and a control's `.value`, `.checked` and `.selection` and the focus are kept. A failed run is compared by what it printed, the step it failed in and
 its error (class and message), without where it failed in its own build.
 
 | Verdict | Meaning | A fault? |

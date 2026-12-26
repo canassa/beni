@@ -13,8 +13,8 @@
 // `class` a sorted set and a `style` sorted declarations, each left out when empty. A control's live state
 // (`.value`, `.checked`, `.selection`) and `:focus` are kept as the driver prints them: they are the page.
 
-// Whether a line of a step is a console line of the page.
-export const isConsole = (line) => /^console\.[a-z]+: /.test(line);
+// Whether a log entry of a step is a console line of the page.
+export const isConsole = (entry) => /^console\.[a-z]+: /.test(entry);
 
 // The elements the driver prints with no end tag when they have no child (`serialise`'s `voids`).
 const voids = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
@@ -75,7 +75,8 @@ function body(lines) {
     } else if (l.startsWith('"') && l.endsWith('"') && l.length >= 2) stack.at(-1).kids.push({ text: textOf(l) });
     else stack.at(-1).kids.push({ raw: l });
   }
-  const print = (n, d) => {
+  // An element's children with its empty texts dropped and adjacent texts joined.
+  const children = (n) => {
     const kids = [];
     for (const k of n.kids) {
       if (k.text === undefined) kids.push(k);
@@ -84,16 +85,26 @@ function body(lines) {
         else kids.push({ text: k.text });
       }
     }
-    const pad = '  '.repeat(d);
-    return kids.map((k) => k.text !== undefined ? `${pad}"${k.text}"` : k.raw !== undefined ? `${pad}${k.raw}`
-      : k.kids.length === 0 ? `${pad}<${k.tag}${k.at ? ` ${k.at}` : ''}>`
-      : `${pad}<${k.tag}${k.at ? ` ${k.at}` : ''}>\n${print(k, d + 1)}\n${pad}</${k.tag}>`).join('\n');
+    return kids;
   };
-  return print(top, 0);
+  // Printed so that the normal form of a normal form is itself: an element with no child on one line.
+  const print = (kids, d) => {
+    const pad = '  '.repeat(d);
+    return kids.map((k) => {
+      if (k.text !== undefined) return `${pad}"${k.text}"`;
+      if (k.raw !== undefined) return `${pad}${k.raw}`;
+      const open = `${pad}<${k.tag}${k.at ? ` ${k.at}` : ''}>`;
+      const inner = children(k);
+      if (inner.length === 0) return `${open}${voids.has(k.tag.replace(/^\w+:/, '')) ? '' : `</${k.tag}>`}`;
+      return `${open}\n${print(inner, d + 1)}\n${pad}</${k.tag}>`;
+    }).join('\n');
+  };
+  return print(children(top), 0);
 }
 
-// The steps of a transcript: `{ title, log, dom }` each, `dom` the step's lines from its `<body>` line or its
-// `(the DOM did not change)` on, or null when the step printed no DOM (the page threw or did not settle).
+// The steps of a transcript: `{ title, log, dom }` each, `log` its log entries in order, `dom` the step's lines
+// from its `<body>` line or its `(the DOM did not change)` on, or null when the step printed no DOM (the page
+// threw or did not settle).
 // The lines before the first heading are a step of title null.
 export function steps(text) {
   const out = [];
@@ -105,7 +116,14 @@ export function steps(text) {
     for (let i = cur.lines.length - 1; i >= 0; i--) {
       if (/^<body[\s>]/.test(cur.lines[i]) || cur.lines[i] === '(the DOM did not change)') { at = i; break; }
     }
-    const log = (at < 0 ? cur.lines : cur.lines.slice(0, at)).filter((l) => l.trim() !== '');
+    // The log entries: a console line (`console.<level>: …`) or a note of the driver (`(…)`) starts one, and any
+    // other line goes on the entry before it (a console message that holds a newline).
+    const log = [];
+    for (const l of (at < 0 ? cur.lines : cur.lines.slice(0, at))) {
+      if (l.trim() === '') continue;
+      if (log.length && !isConsole(l) && !/^\(.*\)$/.test(l)) log[log.length - 1] += `\n${l}`;
+      else log.push(l);
+    }
     // The driver's output ends with a newline, so the last step ends with an empty line: not part of its DOM.
     out.push({ title: cur.title, log, dom: at < 0 ? null : cur.lines.slice(at).filter((l) => l.trim() !== '') });
   };
