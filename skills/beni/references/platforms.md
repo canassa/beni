@@ -13,7 +13,7 @@ Name the platform in `beni.json` (`"build": { "platform": "…" }`) or with `--p
 | `html` | none | — | the markup vocabulary the four above share |
 | `cloudflare` | `Worker.Program` | a Cloudflare Worker | `Worker`: the request, the response, the bindings, Durable Object references |
 
-`api-<platform>.md` lists public interfaces. See `websocket.md` for WebSocket and `webgpu.md` for WebGPU.
+`api-<platform>.md` lists public interfaces. See `websocket.md` for WebSocket and `webgpu.md` for WebGPU. Every platform except `browser` and `browser-tea` checks ownership: a list, `Dict` or `Set` write that a later read sees is an error (`lists.md`, *Ownership*). A `Dict` or `Set` write edits it in place; on `browser` and `browser-tea` it copies first. Only `browser-inline` also checks record updates.
 
 ## `node`
 
@@ -73,7 +73,7 @@ handle request =
 - A Durable Object is `Worker.Object.define name schema restore handlers`, listed in `objects` and
   in `beni.json`'s `"exports"`. `schema` is the object's protocol, the type of the messages it
   receives. `restore ctx` builds the state at each start, from `Worker.Storage`. Each handler of
-  `Handlers` takes the state and returns the next one; `Object.none` has a handler for each kind
+  `Handlers` takes the state and returns the next one; `Object.none ⊤` makes a record with a handler for each kind
   that keeps the state. Events run one at a time: `request` (a `Worker.forward` from the Worker),
   `received` (a message), `alarm` (only at the time `Object.alarmAt` or `alarmIn` set; `alarmIn`
   gives `Err Object.TooFar`, and sets nothing, for a time more than 9007199254740991),
@@ -108,7 +108,7 @@ type alias State =
 
 
 counter : Worker.Definition
-counter = Object.define "Counter" Schema.int restore { Object.none | request = serve }
+counter = Object.define "Counter" Schema.int restore { Object.none ⊤ | request = serve }
 
 
 restore : Object.Context Int → State
@@ -283,8 +283,8 @@ main = Tea.element { init = init, update = update, view = view, subscriptions = 
 
 The same `Tea` programs as `browser-tea`, `document` and `application` included, so one source
 builds on both. The program is compiled, not run: each constructor is recognised where it is called,
-and the page ships only what it reaches. Lists are edited in place here, so the ownership checker's
-errors apply (`lists.md`, *Ownership*). View helpers: `markup.md`. Routing: `routing.md`. Pages: `prerender.md`.
+and the page ships only what it reaches. The platform checks ownership of lists and of records, so the
+ownership checker's errors apply (`lists.md`, *Ownership*). View helpers: `markup.md`. Routing: `routing.md`. Pages: `prerender.md`.
 
 `Time`, `Browser.Events`, `Dom`, `Http`, `Storage`, `WebSocket`, `Random`, `Gpu` and the media modules use the shared base. `Cmd.afterRender` runs after the page is written; `Dom.rendered` waits for it. Stop cancels waiting work. `Cmd.perform` in a log scope is supported: bodies keep creation log context; updates use program context.
 Zero-field taggers (`λ_ → Tick`) are supported. A tagger may also wrap the value (`λv → Got (Box v)`) or add constant fields (`Heard "up" _`): that set is made when the page runs, and its values go through `update` as messages. Keyed commands (`Cmd.keyed`, `Cmd.cancel`, `Cmd.cancelAll`, `Cmd.map`) have the same policies as on `browser-tea`. A body that never waits runs in the dispatch that asked for it, so it has ended when the next message arrives. A subscription set may depend on the model: it is made again after each message whose `update` writes what `subscriptions` reads, and a listener is added in that message. An application's set must not depend on the model yet. A `view` value with an effect other than `Debug`'s (`Random.value`), in a hole or as the choice of an `if` or `case`, is evaluated once per message, in source order. `update` may split one message at several places side by side (`Twice fibers policy`, with one helper that matches on each field). A message may carry a function that `update` applies to the model (`Apply f → f model`) when each place that makes the message gives a lambda or a top-level function; a function that the message gets from somewhere else is a compiler limit. A `let` of a `view` whose body is an `if` or a `case` may use `Debug.log`: it is computed at most once per message. A `let` there with another effect is a compiler limit. An `update` must not write the whole model, a record of several fields, as the result of one `foreign` function: write each field that changes (`{ model | items = Store.items model.items }`). Compiler limits: a command must be built from `Cmd`'s functions where `update` returns it (not by `List.map` or a fold).

@@ -1,0 +1,68 @@
+-- The page form of `run/CellStoredWrittenBeforeParkLive`: a spawned body
+-- stores a fresh record in a cell, updates a field of the stored record in
+-- place, and yields, while the frame reads the cell at its own yield. The
+-- spawn is refused (`ownership-kernel.md` §13 item 12, *What the body
+-- stored*, amended 2026-12-13; #2976). Before, the page was wholly
+-- accepted, and built in place it showed `9 9` where the copying page
+-- shows `7 9`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Sub exposing (Sub)
+import Task
+import Tea
+
+
+type Msg
+    = Go
+    | Got String
+
+
+type alias R =
+    a : Int
+    b : Int
+
+
+work : (Msg → ⊤) → ⊤
+work send =
+    r = Ref.make { a = 1, b = 2 }
+    f = Task.spawn λ⊤ →
+        o = { a = 7, b = 7 }
+        Ref.set r o
+        o2 = { o | a = 9 }
+        Task.yieldNow ⊤
+        Ref.set r o2
+    Task.yieldNow ⊤
+    s = String.fromInt (Ref.get r).a
+    Task.join f
+    send (Got (s ++ " " ++ String.fromInt (Ref.get r).a))
+
+
+update : Msg, String → String × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( model, Cmd.perform work )
+
+        Got s →
+            ( s, Cmd.none )
+
+
+view : String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{model}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

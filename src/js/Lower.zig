@@ -75,8 +75,37 @@ const SchemaCtor = @import("SchemaCtor.zig");
 const SchemaLower = @import("SchemaLower.zig");
 const SchemaGraph = @import("SchemaGraph.zig");
 const SchemaPlan = @import("../check/SchemaPlan.zig");
-const Hoists = @import("../own/Hoists.zig");
-const Channel = @import("../own2/Hoists.zig");
+/// The reads a record update's stores need placed before them (§31.14):
+/// the checker's rows (`own/Hoists.zig`'s `Read`), in the form the
+/// lowering places them.
+const Hoists = struct {
+    const none = std.math.maxInt(u32);
+
+    const Read = struct {
+        decl: u32,
+        /// The accepted write, or `none` for an eager capture alone.
+        demand: u32,
+        /// The field-access instruction, or the scrutinee for a pattern read.
+        inst: u32,
+        /// Declaration-local holder and, for a record pattern, its binding.
+        holder: u32,
+        binding: u32 = none,
+        path_start: u32,
+        path_len: u32,
+        /// Prefix through the written field; full path for an eager capture.
+        prefix_len: u32,
+        placement: u32,
+        /// 0: before the instruction; 1: after its operands, before its stores;
+        /// 2: after it, a `let` item (a local function's read, §31.6).
+        phase: u32,
+        /// Closure creation, or `none` for a direct read.
+        capture: u32 = none,
+    };
+};
+const OwnReads = @import("../own/Reads.zig");
+const Channel = @import("../own/Hoists.zig");
+const Prepass = @import("../own/Prepass.zig");
+const InPlaceWriter = @import("../own/InPlaceWriter.zig");
 const beni_markup = @import("beni_markup");
 
 const Inst = Bir.Inst;
@@ -279,12 +308,11 @@ pub const Input = struct {
     /// that function's body, and reads the checker's answers there. Empty:
     /// no other module's body is followed, and such a call is the effect.
     dispatches: []const Dispatch = &.{},
-    /// The checked or installed module-local ownership facts (§31.10).
-    ownership: Hoists.Table = .empty,
-    /// Under `--ownership=v2` in a build that enforces, the module's v2
-    /// lowering channel (`own2/Hoists.zig`, `ownership-v2.md` §3.7): the
-    /// list writes v2 accepted, which `sanitize_lists` wraps one by one.
-    /// Null: v1's `ownership.clean` says it, for every write of the module.
+    /// In a build that enforces, the module's
+    /// lowering channel (`own/Hoists.zig`, `ownership-v2.md` §3.7): the
+    /// list writes the checker accepted, which `sanitize_lists` wraps one by one.
+    /// Null: no checker ran, and no write of the module is sanitised
+    /// (`sanitizesLists`).
     list_writes: ?*const Channel.Table = null,
     /// Under v2, whether every module of the program was checked whole, so
     /// that every caller of a write was (§7.3): what a sanitised site says
@@ -387,6 +415,35 @@ pub const Input = struct {
     /// reads it (`sanitize_runtime.mjs`). Test-only, development builds
     /// only.
     sanitize_lists: bool = false,
+    /// Under the sanitiser (not the in-place oracle, which shares
+    /// `sanitize_lists`' lowering): `Js.same` in a module outside core is a
+    /// call of the runtime's `same`, the identity trap (research report
+    /// 140). Core's identity compares are judged by hand there.
+    identity_trap: bool = false,
+    /// With either oracle (research report 142): each
+    /// record update the checker's channel (`list_writes`) accepted is written in
+    /// place (`--lists-in-place`), or copied with its old object poisoned
+    /// (`--sanitize-lists`, `recordUpdateSanitized`).
+    /// Also the writers of `Dict` and `Set` (`ownership-kernel.md` §12):
+    /// only under it does a call of one go through the oracle.
+    records_checked: bool = false,
+    /// A build that enforces ownership (`boundary.md` §5.2), with neither
+    /// oracle: each record update the checker's channel accepted is written in place,
+    /// with the checker's reads read first (§31.10). Lists are written as every build
+    /// without an oracle writes them. With `records_checked`.
+    records_checked_plain: bool = false,
+    /// With `records_checked_plain`: the checker accepted every record update
+    /// of this module (`Check.records_in_place`), so each is written in
+    /// place, as of a module whose v1 table is clean (§31.10). What lets a
+    /// nested update skip the store of its field's own object
+    /// (`sameFieldObject`).
+    records_clean: bool = false,
+    /// With `records_checked_plain`: the calls, ascending, at which the checker accepted a
+    /// write of a record argument in place (`Check.record_calls`), each a
+    /// store (`suspension`), as v1's `ownership.writesAt` says of a call.
+    checked_record_calls: []const u32 = &.{},
+    /// The checker's oracle's reads read before an update's stores (`own/Reads.zig`).
+    checked_reads: []const OwnReads.Read = &.{},
     /// The specifier of `_core/_sanitize.mjs`, relative to this module's
     /// output file: what `sanitize_lists` imports.
     sanitize_runtime: []const u8 = "./_core/_sanitize.mjs",
@@ -934,6 +991,8 @@ pub fn lower(
     // `importStatements` because a derived body can name another module's.
     var synth_records: std.ArrayList(u32) = .empty;
     const synthesised = try l.synthesisedValues(&synth_records);
+    // Before the imports, which name what it uses.
+    if (input.sanitize_lists) try l.trapLengthReads();
     const import_statements = try l.importStatements();
     // The nullary constructors' constants, after every body and every
     // synthesised value that could name one has been built, and in front of
@@ -1184,7 +1243,7 @@ const RecordRep = union(enum) {
     /// that names the fields.
     local: u32,
     /// Another module's: its interface constructor row, which carries the
-    /// names since interface v3 (`checker-v2.md` §14.2) — the
+    /// names since interface version 3 (`checker-v2.md` §14.2) — the
     /// declaring module's Bir is not this backend's to read.
     imported: struct { module: Graph.Index, ctor: u32 },
 };
@@ -1316,6 +1375,15 @@ pub const Lowerer = struct {
     /// `List.append` of that item. A column by instruction, made on the
     /// first question.
     spread_roots: []u32 = &.{},
+    /// The links of the module's constructions and `++` chains, which say
+    /// which of their calls write in place (`chainLinks`); made on the
+    /// first question.
+    chain_links: ?InPlaceWriter.Links = null,
+    /// Under the checker's oracle, per instruction whether it is the callee of a
+    /// `call`: a writer of core named anywhere else is a writer value,
+    /// routed where it is made (`routedWriterValue`). A column by
+    /// instruction, made on the first question.
+    callee_marks: []bool = &.{},
     /// The padded nullary constructors this module has written in value
     /// position, each one module-level constant (`backend.md` §4, *A
     /// nullary constructor is one object*). Discovered like `needs`, so
@@ -1464,12 +1532,15 @@ pub const Lowerer = struct {
     /// `cx.programArmFields` (version 1.15): while a key's arm is written
     /// from its fields, the locals that hold the message or a part of it.
     msg_track: ?*MsgTrack = null,
-    /// `cx.programViewLetSlots` (version 1.45): the `let`s of a `view` whose
+    /// `cx.programViewLetSlots` (version 1.49): the `let`s of a `view` whose
     /// body is a branch that are computed once per pass, each into its slot
     /// (`browser-inline.md` §8.2, amended 2026-12-11); while
     /// `view_lets_compute`, `programViewEnter` computes them.
     view_let_slots: ?[]const ViewLetSlot = null,
     view_lets_compute: bool = false,
+    /// Inside `programViewStatementsEnter` (version 1.51): `programViewEnter`
+    /// evaluates the `view`'s statements with its `let`s, in written order.
+    view_statements_in_order: bool = false,
     /// The `let`s that lowering leaves out: an arm's statements, outside
     /// the mount of its markup.
     let_skip: []const Inst.Index = &.{},
@@ -1485,6 +1556,8 @@ pub const Lowerer = struct {
     hoist_ready: bool = false,
     hoist_at: std.AutoHashMapUnmanaged(u64, std.ArrayList(u32)) = .empty,
     hoist_prefix: std.AutoHashMapUnmanaged(u64, std.ArrayList(u32)) = .empty,
+    /// The rows `hoistsReady` read: the channel's.
+    hoist_reads: ?[]const Hoists.Read = null,
     /// The reads placed after a `let` item (phase 2), by the local function
     /// that takes them (their `capture`, an instruction): the first read's
     /// row, and each row's next, a column per instruction and per row.
@@ -1492,6 +1565,10 @@ pub const Lowerer = struct {
     hoist_late_head: []u32 = &.{},
     hoist_late_next: []u32 = &.{},
     hoist_live: []HoistLive = &.{},
+    /// The generation in which `placeHoists` last reached each row's
+    /// placement, whether it bound the read there or another placement
+    /// had bound it first (`hoistedRead`); 0: never.
+    hoist_seen: []u32 = &.{},
     /// Raised for each top-level lowering of a declaration: a temporary
     /// bound in another lowering is not this one's.
     hoist_gen: u32 = 0,
@@ -1686,6 +1763,8 @@ pub const Lowerer = struct {
         list_compare: bool = false,
         /// `_core/_sanitize.mjs`'s `list` (`Input.sanitize_lists`).
         sanitize: bool = false,
+        /// And its `writerWait` (`routedWriterValue`).
+        sanitize_wait: bool = false,
     };
 
     /// One derived function being lowered (`derivedArrow`).
@@ -4050,6 +4129,11 @@ pub const Lowerer = struct {
         // The runtime, when this module's derived functions reach it.
         if (try l.runtimeImport()) |statement| try out.append(l.scratch, statement);
         // The list sanitiser, when a list write of this module is sanitised.
+        // A writer value that may park (`routedWriterValue`).
+        if (l.needs.sanitize_wait) try out.append(l.scratch, try l.importStatement(l.in.sanitize_runtime, &.{.{
+            .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "writerWait"), .tag = JsIr.Name.no_tag }),
+            .local = try l.sanitizerLocal("writerWait"),
+        }}));
         if (l.needs.sanitize) try out.append(l.scratch, try l.importStatement(l.in.sanitize_runtime, &.{
             .{
                 .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "list"), .tag = JsIr.Name.no_tag }),
@@ -4062,6 +4146,34 @@ pub const Lowerer = struct {
             .{
                 .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "len"), .tag = JsIr.Name.no_tag }),
                 .local = try l.sanitizerLocal("len"),
+            },
+            .{
+                .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "same"), .tag = JsIr.Name.no_tag }),
+                .local = try l.sanitizerLocal("same"),
+            },
+            .{
+                .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "start"), .tag = JsIr.Name.no_tag }),
+                .local = try l.sanitizerLocal("start"),
+            },
+            .{
+                .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "settle"), .tag = JsIr.Name.no_tag }),
+                .local = try l.sanitizerLocal("settle"),
+            },
+            .{
+                .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "front"), .tag = JsIr.Name.no_tag }),
+                .local = try l.sanitizerLocal("front"),
+            },
+            .{
+                .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "record"), .tag = JsIr.Name.no_tag }),
+                .local = try l.sanitizerLocal("record"),
+            },
+            .{
+                .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "listAt"), .tag = JsIr.Name.no_tag }),
+                .local = try l.sanitizerLocal("listAt"),
+            },
+            .{
+                .imported = try l.name(.{ .module = .none, .base = try l.interner.getOrPut(l.gpa, "startAt"), .tag = JsIr.Name.no_tag }),
+                .local = try l.sanitizerLocal("startAt"),
             },
         }));
         // The markup runtime: the lowering's exports and the markup
@@ -4348,11 +4460,21 @@ pub const Lowerer = struct {
         }
     }
 
+    /// Whether the checker accepted a write of a record argument in place at the call
+    /// `inst` (`Input.checked_record_calls`).
+    fn checkedWritesAt(l: *const Lowerer, inst: Inst.Index) bool {
+        return std.sort.binarySearch(u32, l.in.checked_record_calls, inst.int(), struct {
+            fn order(x: u32, y: u32) std.math.Order {
+                return std.math.order(x, y);
+            }
+        }.order) != null;
+    }
+
     fn suspension(l: *Lowerer, out: *StmtList, inst: Inst.Index, value: Node.Index) !Node.Index {
         // A call whose callee writes a record argument in place is a store
         // (`ownership-checker.md` §31.10, amended 2026-11-24): every call
         // lowering hands its call node through here.
-        if (l.b.tagOf(value) == .call and ((l.in.ownership.clean and l.in.ownership.writesAt(inst)) or l.calleeUnknown(inst))) l.b.markStores(value);
+        if (l.b.tagOf(value) == .call and (l.calleeUnknown(inst) or l.checkedWritesAt(inst))) l.b.markStores(value);
         if (!l.suspendable) return value;
         if (!l.suspendsHere(l.in.dispatch.effectAt(inst).own)) return value;
         const p = l.pos(inst);
@@ -5464,21 +5586,140 @@ pub const Lowerer = struct {
     /// accepted by a build that enforces, so that every write it lowers is
     /// an accepted one (`ownership-v2.md` §7.3, R-8.9). Core and the
     /// platforms are not such modules.
-    /// Under `--ownership=v2` (`Input.list_writes`) it is a module whose
-    /// accepted writes v2's channel lists, each judged by `sanitizesAt`.
+    /// With a channel (`Input.list_writes`) it is a module whose
+    /// accepted writes the channel lists, each judged by `sanitizesAt`.
     fn sanitizesLists(l: *const Lowerer) bool {
-        return l.in.sanitize_lists and (l.in.ownership.clean or l.in.list_writes != null);
+        return l.in.sanitize_lists and l.in.list_writes != null;
     }
 
-    /// Whether the list write at `inst` goes through the sanitiser: under
-    /// v1 every write of a module `sanitizesLists` holds of; under v2 the
-    /// writes its channel lists, its demand's instruction (§3.7), and no
-    /// other: a write in a declaration v2 did not build was judged by no
-    /// one.
+    /// Whether the list write at `inst` goes through the sanitiser: in a
+    /// module `sanitizesLists` holds of, the writes its channel lists, its
+    /// demand's instruction (§3.7), and no other: a write in a declaration
+    /// the checker did not build was judged by no one.
     fn sanitizesAt(l: *const Lowerer, inst: Inst.Index) bool {
         if (!l.sanitizesLists()) return false;
-        const channel = l.in.list_writes orelse return true;
-        return channel.accepted(inst.int());
+        // `sanitizesLists` holds only with a channel.
+        return l.in.list_writes.?.accepted(inst.int());
+    }
+
+    fn inPlaceCx(l: *const Lowerer) InPlaceWriter.Ctx {
+        return .{ .graph = l.in.graph, .interfaces = l.in.interfaces, .provenance = l.in.provenance, .birs = l.in.birs, .interner = l.interner.global };
+    }
+
+    /// The writer of `List`, `Dict` or `Set` that instruction `inst` runs,
+    /// as a call (`InPlaceWriter.ofCall`), or names, as a reference.
+    fn inPlaceSite(l: *const Lowerer, inst: Inst.Index) ?InPlaceWriter.Writer {
+        return switch (l.bir.instTag(inst)) {
+            .call, .method_call => InPlaceWriter.ofCall(l.inPlaceCx(), l.in.module, l.bir, l.in.dispatch, inst),
+            .ext_value, .top => InPlaceWriter.ofReference(l.inPlaceCx(), l.in.module, l.bir, inst),
+            else => null,
+        };
+    }
+
+    /// The links of this module's constructions and `++` chains
+    /// (`InPlaceWriter.links`), made at the first write that asks.
+    fn chainLinks(l: *Lowerer) !InPlaceWriter.Links {
+        if (l.chain_links == null) l.chain_links = try InPlaceWriter.links(l.scratch, l.bir, l.in.dispatch);
+        return l.chain_links.?;
+    }
+
+    /// Whether the write of `List`, `Dict` or `Set` at `inst` is one this
+    /// module's channel authorises, so that it is lowered as the call it is
+    /// and edits its base in place (`InPlaceWriter`). One that is not copies
+    /// its base at the call. *No writer call is unjudged* (`backend.md` §4,
+    /// amended 2026-12-23; kernel §9): where the channel publishes the
+    /// module's writes, every write the walk made a line of is accepted or
+    /// refused, and a refused one stops the build, so a write it does not
+    /// list is one no line judged. A later link of a construction or a `++`
+    /// chain is no write of the program's, and copies.
+    fn inPlaceAuthorised(l: *Lowerer, inst: Inst.Index, w: InPlaceWriter.Writer) !bool {
+        switch (InPlaceWriter.verdict(l.in.list_writes, try l.chainLinks(), inst)) {
+            .authorised => return true,
+            .rest => return false,
+            .unauthorised => {},
+        }
+        if (std.debug.runtime_safety) if (l.in.list_writes) |channel| if (channel.clean)
+            std.debug.panic("ownership: the write `{s}.{s}` in {s} (at byte {d}) has no line of the module's channel: no line judged it", .{ l.interner.slice(l.in.graph.moduleName(w.module)), w.name, l.interner.slice(l.module_name), l.pos(inst) });
+        return false;
+    }
+
+    /// `copy`, in the writer's module: what a write that is not authorised
+    /// copies its base with (`InPlaceWriter`, `Reach`'s `inPlaceEdges`).
+    fn inPlaceCopy(l: *Lowerer, w: InPlaceWriter.Writer, p: u32) !Node.Index {
+        const module_name = l.interner.slice(l.in.graph.moduleName(w.module));
+        const copy_name = l.interner.global.find("copy") orelse return l.missingCoreValue(p, module_name, "copy", "the name is not interned");
+        if (w.module == l.in.module) {
+            for (l.bir.decls, 0..) |d, i| if (l.bir.symbol(d.name) == copy_name) return l.ident(try l.topName(@intCast(i)), p);
+            return l.missingCoreValue(p, module_name, "copy", "this module IS the writer's, and it does not declare it");
+        }
+        if (w.module.int() >= l.in.interfaces.len) return l.missingCoreValue(p, module_name, "copy", "its interface is not available here");
+        const index = l.in.interfaces[w.module.int()].findValue(l.interner.global, copy_name) orelse
+            return l.missingCoreValue(p, module_name, "copy", "that module does not expose it");
+        try l.need(w.module, @backingInt(index));
+        return l.ident(try l.externalName(w.module, @backingInt(index)), p);
+    }
+
+    /// The written arguments of the call `inst`, with the base copied at
+    /// the call where `inst` runs a writer of `List`, `Dict` or `Set` that the
+    /// channel does not authorise (`inPlaceAuthorised`). The base is the first
+    /// written argument, after any evidence; it is evaluated where it stood,
+    /// and the copy is made before the next argument is evaluated, which
+    /// reads nothing the copy changed.
+    fn inPlaceWritten(l: *Lowerer, inst: Inst.Index, written: []const Node.Index, p: u32) ![]const Node.Index {
+        if (written.len == 0) return written;
+        const w = l.inPlaceSite(inst) orelse return written;
+        if (try l.inPlaceAuthorised(inst, w)) return written;
+        const copied = try l.scratch.dupe(Node.Index, written);
+        copied[0] = try l.call(try l.inPlaceCopy(w, p), &.{written[0]}, p);
+        return copied;
+    }
+
+    /// The operands of the `++` on lists `inst` (`List.append`, which edits
+    /// its first in place), with the first copied at the call where the
+    /// channel does not authorise the write: a later link of a chain
+    /// (`a ++ b ++ c` writes `a` only), or a module whose channel does not
+    /// list it (`inPlaceAuthorised`).
+    fn appendWritten(l: *Lowerer, inst: Inst.Index, values: []const Node.Index, p: u32) ![]const Node.Index {
+        const list = l.in.graph.lookup(.core, InternPool.WellKnown.List.symbol()) orelse return values;
+        const w: InPlaceWriter.Writer = .{ .module = list, .name = "append", .arity = 2 };
+        if (try l.inPlaceAuthorised(inst, w)) return values;
+        const copied = try l.scratch.dupe(Node.Index, values);
+        copied[0] = try l.call(try l.inPlaceCopy(w, p), &.{values[0]}, p);
+        return copied;
+    }
+
+    /// The callee of a write that `inPlaceWritten` copies the base of: where
+    /// it is a local alias of the writer (`put = Dict.insert`), the writer's
+    /// own reference, since the alias's value copies at each of its calls
+    /// (`inPlaceValue`) and the base is copied here already.
+    fn inPlaceCallee(l: *Lowerer, inst: Inst.Index, callee_inst: Inst.Index, callee: Node.Index) !Node.Index {
+        if (l.inPlaceSite(inst) == null or InPlaceWriter.verdict(l.in.list_writes, try l.chainLinks(), inst) == .authorised) return callee;
+        const ref = l.aliasedWriterRef(callee_inst) orelse return callee;
+        return l.referenceBare(ref);
+    }
+
+    /// A writer of `List`, `Dict` or `Set` named as a value where the channel does
+    /// not authorise it: `(a, …) => writer(copy(a), …)`, so every run of it
+    /// copies its base at the call (`inPlaceWritten`).
+    fn inPlaceValue(l: *Lowerer, inst: Inst.Index, value: Node.Index) !Node.Index {
+        const w = l.inPlaceSite(inst) orelse return value;
+        if (try l.inPlaceAuthorised(inst, w)) return value;
+        return l.inPlaceWrap(w, value, l.pos(inst));
+    }
+
+    /// `value`, a writer `w`, as a function whose every run copies its
+    /// first argument first.
+    fn inPlaceWrap(l: *Lowerer, w: InPlaceWriter.Writer, value: Node.Index, p: u32) !Node.Index {
+        var params: std.ArrayList(JsIr.NameIndex) = .empty;
+        var args: std.ArrayList(Node.Index) = .empty;
+        for (0..w.arity) |k| {
+            const n = try l.fresh(l.well.param);
+            try params.append(l.scratch, n);
+            const a = try l.ident(n, p);
+            try args.append(l.scratch, if (k == 0) try l.call(try l.inPlaceCopy(w, p), &.{a}, p) else a);
+        }
+        const stmts = [_]Node.Index{try l.returnStmt(try l.call(value, args.items, p), p)};
+        return l.arrowOf(params.items, &stmts, p);
     }
 
     /// `sanitizesAt` for a spread's `List.append` call `inst` whose first
@@ -5501,14 +5742,6 @@ pub const Lowerer = struct {
         return root != std.math.maxInt(u32) and channel.accepted(root);
     }
 
-    /// Whether a list writer handed to a call as a value is sanitised: v1's
-    /// `value` demand. v2 makes no demand of a writer value (it judges the
-    /// write where the callee calls it, a callback parameter's), so under
-    /// v2 the value is passed as it is: a limit of this instrument (§7.3).
-    fn sanitizesWriterValues(l: *const Lowerer) bool {
-        return l.sanitizesLists() and l.in.list_writes == null;
-    }
-
     /// The writer of core's `List` that `callee` names — `set`, `update`,
     /// `push`, `pop`, `swap`, `insertAt`, `removeAt` or `append`, the named
     /// writers whose call is a demand on their first argument
@@ -5523,7 +5756,88 @@ pub const Lowerer = struct {
         while (l.bir.instTag(at) == .local and depth < 8) : (depth += 1) at = l.letValueOf(at) orelse return null;
         const d = l.bir.instData(at);
         if (l.bir.instTag(at) != .ext_value) return null;
-        return l.listWriterAt(@fromBackingInt(@intCast(d.lhs)), d.rhs);
+        return l.coreWriterAt(@fromBackingInt(@intCast(d.lhs)), d.rhs);
+    }
+
+    /// `listWriterAt`, and under the checker's oracle (`Input.records_checked`) also
+    /// for a value of another package that is a top-level alias of such a
+    /// writer, through any number of aliases and modules (a platform's
+    /// `pub ins = Dict.insert`), as the checker reads the callee (`Mod.calleeOf`).
+    fn coreWriterAt(l: *Lowerer, module: Graph.Index, value: u32) ?[]const u8 {
+        if (l.listWriterAt(module, value)) |w| return w;
+        if (!l.in.records_checked or module.int() >= l.in.provenance.len) return null;
+        const decl = l.in.provenance[module.int()].valueDecl(value) orelse return null;
+        var t: [2]u32 = .{ module.int(), decl.int() };
+        var budget: u32 = 16;
+        var moved = false;
+        while (budget > 0) : (budget -= 1) {
+            t = Prepass.aliasStep(l.in.birs, l.in.provenance, t) orelse break;
+            moved = true;
+        }
+        if (!moved or t[0] >= l.in.birs.len) return null;
+        const target: Graph.Index = @fromBackingInt(t[0]);
+        const bir = l.in.birs[t[0]];
+        if (t[1] >= bir.decls.len) return null;
+        return l.writerNamed(target, l.interner.slice(bir.symbol(bir.decls[t[1]].name)));
+    }
+
+    /// The local alias chain `callee` names a writer through (`upd =
+    /// Dict.update`, `q = upd`), followed to the writer's own reference,
+    /// or null where `callee` is no local.
+    fn aliasedWriterRef(l: *Lowerer, callee: Inst.Index) ?Inst.Index {
+        if (l.bir.instTag(callee) != .local) return null;
+        var at = callee;
+        var depth: u32 = 0;
+        while (l.bir.instTag(at) == .local and depth < 8) : (depth += 1) at = l.letValueOf(at) orelse return null;
+        return if (l.bir.instTag(at) == .ext_value) at else null;
+    }
+
+    /// The callee a write through a writer is lowered with: under the checker
+    /// oracle, a local alias of the writer is the writer's own reference,
+    /// since the alias's value is routed where it is made (`reference`)
+    /// and the write here is routed at its call: no write is routed twice.
+    fn unroutedCallee(l: *Lowerer, callee_inst: Inst.Index, callee: Node.Index) !Node.Index {
+        if (!l.routesWriterValues()) return callee;
+        const ref = l.aliasedWriterRef(callee_inst) orelse return callee;
+        return l.referenceBare(ref);
+    }
+
+    /// Whether this module's writer values are routed where they are made
+    /// (ownership-kernel.md §12 item 5): under the checker's oracle, each
+    /// reference whose line the checker's channel lists as an accepted write
+    /// (`Enforce.valueWriter`; `sanitizesAt`).
+    fn routesWriterValues(l: *const Lowerer) bool {
+        return l.in.records_checked and l.in.list_writes != null and l.sanitizesLists();
+    }
+
+    /// Whether `inst` is the callee of a `call` (`callee_marks`).
+    fn isCallee(l: *Lowerer, inst: Inst.Index) bool {
+        if (l.callee_marks.len == 0) {
+            l.callee_marks = l.scratch.alloc(bool, l.bir.insts.len) catch return false;
+            @memset(l.callee_marks, false);
+            for (0..l.bir.insts.len) |i| {
+                const at: Inst.Index = @fromBackingInt(@intCast(i));
+                if (l.bir.instTag(at) != .call) continue;
+                const callee = l.bir.instData(at).lhs;
+                if (callee < l.callee_marks.len) l.callee_marks[callee] = true;
+            }
+        }
+        return inst.int() < l.callee_marks.len and l.callee_marks[inst.int()];
+    }
+
+    /// A writer of core named as a value under the checker's oracle: every call
+    /// of it writes under the oracle (`_sanitize$writer`). Its suspendable
+    /// twin (`Dict.sortBy$s`, its callback may park) answers a `Task`
+    /// where the callback waits: `_sanitize$writerWait(site, value,
+    /// Task.andThen)` settles the base once the answer is there.
+    fn routedWriterValue(l: *Lowerer, value: Node.Index, writer: []const u8, module: Graph.Index, v: u32, inst: Inst.Index) !Node.Index {
+        const p = l.pos(inst);
+        if (!(l.suspendsHere(l.in.dispatch.effectAt(inst).body) and l.externalTwin(module, v))) return l.sanitizedWriterValue(value, writer, p);
+        l.needs.sanitize = true;
+        l.needs.sanitize_wait = true;
+        const site = try std.fmt.allocPrint(l.scratch, "`{s}` value in {s} (at byte {d})", .{ writer, l.interner.slice(l.module_name), p });
+        const and_then = try l.coreValue(.Task, .andThen, p);
+        return l.call(try l.ident(try l.sanitizerLocal("writerWait"), p), &.{ try l.stringNode(site, p), value, and_then }, p);
     }
 
     /// Whether `inst` is a call a list's spread made (`[ …a, …b ]`): a call
@@ -5535,7 +5849,7 @@ pub const Lowerer = struct {
         const tag = l.in.token_tags[token];
         if (tag != .ellipsis and tag != .ascii_ellipsis) return false;
         const writer = l.listWriterOf(@fromBackingInt(@intCast(l.bir.instData(inst).lhs))) orelse return false;
-        return std.mem.eql(u8, writer, "append");
+        return std.mem.eql(u8, writer, "List.append");
     }
 
     /// Under the sanitiser, the rest of the spread or `++` chain whose head
@@ -5565,16 +5879,37 @@ pub const Lowerer = struct {
         return inst.int() < l.sanitize_chain.len and l.sanitize_chain[inst.int()];
     }
 
-    /// `listWriterOf` for value `value` of module `module`'s interface.
+    /// `listWriterOf` for value `value` of module `module`'s interface: the
+    /// writer's qualified name. Under the checker's oracle (`Input.records_checked`) the
+    /// writers of core's `Dict` and `Set` are writers too
+    /// (`ownership-kernel.md` §12): their rows are the checker's alone, so no other
+    /// checker accepts a write of theirs.
     fn listWriterAt(l: *Lowerer, module: Graph.Index, value: u32) ?[]const u8 {
         if (module.int() >= l.in.interfaces.len) return null;
         if (l.in.graph.modulePackage(module) != .core) return null;
-        if (l.in.graph.moduleName(module) != InternPool.WellKnown.List.symbol()) return null;
         const iface = &l.in.interfaces[module.int()];
         if (value >= iface.values.len) return null;
-        const spelling = l.interner.slice(iface.symbols[@backingInt(iface.values[value].name)]);
-        const writers = [_][]const u8{ "set", "update", "push", "pop", "swap", "insertAt", "removeAt", "append" };
-        for (writers) |w| if (std.mem.eql(u8, w, spelling)) return w;
+        return l.writerNamed(module, l.interner.slice(iface.symbols[@backingInt(iface.values[value].name)]));
+    }
+
+    /// The writer's qualified name for value `spelling` of core module
+    /// `module` (`listWriterAt`), or null.
+    fn writerNamed(l: *Lowerer, module: Graph.Index, spelling: []const u8) ?[]const u8 {
+        if (l.in.graph.modulePackage(module) != .core) return null;
+        if (l.in.graph.moduleName(module) == InternPool.WellKnown.List.symbol()) {
+            const writers = [_][]const u8{ "List.set", "List.update", "List.push", "List.pop", "List.swap", "List.insertAt", "List.removeAt", "List.append" };
+            for (writers) |w| if (std.mem.eql(u8, w[5..], spelling)) return w;
+            return null;
+        }
+        if (!l.in.records_checked) return null;
+        const module_name = l.interner.slice(l.in.graph.moduleName(module));
+        if (std.mem.eql(u8, module_name, "Dict")) {
+            const writers = [_][]const u8{ "Dict.insert", "Dict.remove", "Dict.update", "Dict.swap", "Dict.insertAt", "Dict.sortBy" };
+            for (writers) |w| if (std.mem.eql(u8, w[5..], spelling)) return w;
+        } else if (std.mem.eql(u8, module_name, "Set")) {
+            const writers = [_][]const u8{ "Set.insert", "Set.remove", "Set.swap", "Set.insertAt", "Set.sortBy" };
+            for (writers) |w| if (std.mem.eql(u8, w[4..], spelling)) return w;
+        }
         return null;
     }
 
@@ -5585,8 +5920,12 @@ pub const Lowerer = struct {
     /// `inst` is the write's instruction and `first` a spread's first
     /// operand: under v2 the site also says whether the verdict rests on
     /// callers v2 did not all check (§7.3), so that a trap there is told
-    /// from an unsound verdict.
-    fn sanitizedWrite(l: *Lowerer, writer: Node.Index, writer_name: []const u8, args: []const Node.Index, p: u32, inst: Inst.Index, first: ?Inst.Index) Allocator.Error!Node.Index {
+    /// from an unsound verdict. A write that may park here (`suspension`)
+    /// is `_sanitize$start(…)` behind the marker, then
+    /// `_sanitize$settle(base, answer, site)` with what it answered, the
+    /// base bound to a temporary first: the answer may come after the fiber
+    /// resumes, past any code `list` could run after the writer.
+    fn sanitizedWrite(l: *Lowerer, out: *StmtList, writer: Node.Index, writer_name: []const u8, args: []const Node.Index, p: u32, inst: Inst.Index, first: ?Inst.Index) Allocator.Error!Node.Index {
         if (std.debug.runtime_safety) std.debug.assert(l.sanitizesLists() and args.len != 0);
         l.needs.sanitize = true;
         const note: []const u8 = if (l.in.list_writes) |channel| note: {
@@ -5598,12 +5937,42 @@ pub const Lowerer = struct {
             if (!w.callers) break :note ", whatever its callers";
             break :note if (l.in.callers_checked) ", every caller checked" else ", a caller may be unchecked";
         } else "";
-        const site = try std.fmt.allocPrint(l.scratch, "`List.{s}` in {s} (at byte {d}{s})", .{ writer_name, l.interner.slice(l.module_name), p, note });
+        const site = try std.fmt.allocPrint(l.scratch, "`{s}` in {s} (at byte {d}{s})", .{ writer_name, l.interner.slice(l.module_name), p, note });
         const all = try l.scratch.alloc(Node.Index, args.len + 2);
         all[0] = try l.stringNode(site, p);
         all[1] = writer;
         @memcpy(all[2..], args);
-        return l.call(try l.ident(try l.sanitizerLocal("list"), p), all, p);
+        if (!(l.suspendable and l.suspendsHere(l.in.dispatch.effectAt(inst).own))) return l.call(try l.ident(try l.sanitizerLocal("list"), p), all, p);
+        const base = try l.fresh(l.well.temp);
+        try l.constDecl(out, base, args[0], p);
+        all[2] = try l.ident(base, p);
+        const answer = try l.suspension(out, inst, try l.call(try l.ident(try l.sanitizerLocal("start"), p), all, p));
+        // The site last: the corpus counts a write's sites by the text that
+        // follows a call's parenthesis (`checkSanitisedSites`).
+        return l.call(try l.ident(try l.sanitizerLocal("settle"), p), &.{ try l.ident(base, p), answer, try l.stringNode(site, p) }, p);
+    }
+
+    /// Whether the call `inst` is a `List.cons` of an item before a
+    /// construction's base whose write is sanitised (`[ x, …xs, y ]` is
+    /// `List.cons x (List.append xs [ y ])`): through any more such items,
+    /// a spread's `List.append` that `sanitizesSpreadAt` wraps.
+    fn frontsSanitisedWrite(l: *Lowerer, inst: Inst.Index) Allocator.Error!bool {
+        if (!l.sanitizesLists()) return false;
+        var tail = l.consTail(inst) orelse return false;
+        while (l.consTail(tail)) |next| tail = next;
+        if (!l.isSpreadAppend(tail) or l.inSanitizeChain(tail)) return false;
+        const args = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(tail).rhs))), Inst.Index);
+        if (args.len == 0) return false;
+        return l.sanitizesSpreadAt(tail, args[0]);
+    }
+
+    /// `_sanitize$front(x, xs, site)`: an item put in front of a written
+    /// base, which the target does in place (`backend.md` §4, *Writes*),
+    /// where `List.cons` copies.
+    fn sanitizedFront(l: *Lowerer, written: []const Node.Index, p: u32) Allocator.Error!Node.Index {
+        l.needs.sanitize = true;
+        const site = try std.fmt.allocPrint(l.scratch, "an item put in front of a construction in {s} (at byte {d})", .{ l.interner.slice(l.module_name), p });
+        return l.call(try l.ident(try l.sanitizerLocal("front"), p), &.{ written[0], written[1], try l.stringNode(site, p) }, p);
     }
 
     /// `_sanitize$writer("List.<writer> value in M (at byte p)", value)`: a
@@ -5613,20 +5982,72 @@ pub const Lowerer = struct {
     fn sanitizedWriterValue(l: *Lowerer, value: Node.Index, writer_name: []const u8, p: u32) Allocator.Error!Node.Index {
         if (std.debug.runtime_safety) std.debug.assert(l.sanitizesLists());
         l.needs.sanitize = true;
-        const site = try std.fmt.allocPrint(l.scratch, "`List.{s}` value in {s} (at byte {d})", .{ writer_name, l.interner.slice(l.module_name), p });
+        const site = try std.fmt.allocPrint(l.scratch, "`{s}` value in {s} (at byte {d})", .{ writer_name, l.interner.slice(l.module_name), p });
         return l.call(try l.ident(try l.sanitizerLocal("writer"), p), &.{ try l.stringNode(site, p), value }, p);
     }
 
-    /// `_sanitize$len(list)`: a read of a list's length under the
-    /// sanitiser. A plain array's `length` cannot throw, so the read goes
-    /// through a check that traps on a list an accepted write made stale.
-    fn sanitizedLength(l: *Lowerer, list: Node.Index, p: u32) !Node.Index {
+    /// A writer of `Dict` or `Set` that takes evidence first (`sortBy`),
+    /// under the checker's oracle (kernel §12): `_sanitize$listAt(site, writer, k,
+    /// …args)`, its base `args[k]`, the argument after the evidence. One
+    /// that may park here (its callback may wait) is
+    /// `_sanitize$startAt(…)` behind the marker, then
+    /// `_sanitize$settle(base, answer, site)`, the base bound to a
+    /// temporary first, as `sanitizedWrite` lowers a parking write.
+    fn sanitizedWriteAt(l: *Lowerer, out: *StmtList, writer: Node.Index, writer_name: []const u8, args: []const Node.Index, k: usize, p: u32, inst: Inst.Index) Allocator.Error!Node.Index {
+        if (std.debug.runtime_safety) std.debug.assert(l.sanitizesLists() and k < args.len);
         l.needs.sanitize = true;
-        return l.call(try l.ident(try l.sanitizerLocal("len"), p), &.{list}, p);
+        const site = try std.fmt.allocPrint(l.scratch, "`{s}` in {s} (at byte {d})", .{ writer_name, l.interner.slice(l.module_name), p });
+        const all = try l.scratch.alloc(Node.Index, args.len + 3);
+        all[0] = try l.stringNode(site, p);
+        all[1] = writer;
+        all[2] = try l.intNode(@intCast(k), p);
+        @memcpy(all[3..], args);
+        if (!(l.suspendable and l.suspendsHere(l.in.dispatch.effectAt(inst).own))) return l.call(try l.ident(try l.sanitizerLocal("listAt"), p), all, p);
+        const base = try l.fresh(l.well.temp);
+        try l.constDecl(out, base, args[k], p);
+        all[3 + k] = try l.ident(base, p);
+        const answer = try l.suspension(out, inst, try l.call(try l.ident(try l.sanitizerLocal("startAt"), p), all, p));
+        return l.call(try l.ident(try l.sanitizerLocal("settle"), p), &.{ try l.ident(base, p), answer, try l.stringNode(site, p) }, p);
+    }
+
+    /// Under the sanitiser every `.length` read the module makes is
+    /// `_sanitize$len(x)`, in every module, core and the platforms too. A
+    /// poisoned plain array cannot make its own `length` throw, so a read of
+    /// it must go through `len`, which traps. One pass over what was lowered
+    /// covers every route: a pattern's test, a loop, `List.length` as a call,
+    /// a markup list's row count, core's own `Js.get x "length"`. `len`
+    /// answers `x.length` for anything that is not a stale list. A store
+    /// (`a.length = n`) and a method named `length` are not reads.
+    fn trapLengthReads(l: *Lowerer) !void {
+        const count: u32 = @intCast(l.b.nodes.len);
+        const kept = try l.scratch.alloc(bool, count);
+        @memset(kept, false);
+        var i: u32 = 0;
+        while (i < count) : (i += 1) {
+            const node: Node.Index = @fromBackingInt(@intCast(i));
+            switch (l.b.tagOf(node)) {
+                .assign_stmt, .assign, .call, .new_call => kept[l.b.dataOf(node).lhs] = true,
+                else => {},
+            }
+        }
+        i = 0;
+        while (i < count) : (i += 1) {
+            const node: Node.Index = @fromBackingInt(@intCast(i));
+            if (kept[i] or l.b.tagOf(node) != .member) continue;
+            const data = l.b.dataOf(node);
+            const name_ = l.b.names.items[data.rhs];
+            if (name_.module != .none or name_.base != l.well.length) continue;
+            const p = l.b.posOf(node);
+            l.needs.sanitize = true;
+            const len = try l.ident(try l.sanitizerLocal("len"), p);
+            const call_ = try l.call(len, &.{@fromBackingInt(@intCast(data.lhs))}, p);
+            l.b.replace(node, call_);
+        }
     }
 
     /// `_sanitize$<export>`, one of the sanitiser's exports (`list`,
-    /// `writer`, `len`) as this module names it.
+    /// `writer`, `len`, `same`, `start`, `settle`, `front`) as this module
+    /// names it.
     fn sanitizerLocal(l: *Lowerer, comptime export_name: []const u8) !JsIr.NameIndex {
         return l.name(.{
             .module = (try l.interner.getOrPut(l.gpa, "_sanitize")).toOptional(),
@@ -6340,7 +6761,7 @@ pub const Lowerer = struct {
             return .{ .boolean = iface.symbols[@backingInt(c.name)] == InternPool.WellKnown.True.symbol() };
         }
         // A record alias's constructor builds the record, whichever module
-        // declared it (backend.md §4's row; interface v3 carries the
+        // declared it (backend.md §4's row; interface version 3 carries the
         // names).
         if (c.result == .record_alias) return .{ .record = .{ .imported = .{ .module = module, .ctor = ctor_index } } };
         // The interface lists a type's constructors in declaration order,
@@ -6612,7 +7033,6 @@ pub const Lowerer = struct {
 
     /// `list.length`, which every form answers (§4's protocol).
     fn lengthOf(l: *Lowerer, list: Node.Index, p: u32) !Node.Index {
-        if (l.sanitizesLists()) return l.sanitizedLength(list, p);
         return l.member(list, l.well.length, p);
     }
 
@@ -6945,11 +7365,32 @@ pub const Lowerer = struct {
     /// read (its instruction, binding and closure): two writes may
     /// invalidate one read at different depths, and the first placement the
     /// lowering meets binds it (§31.14, *before the first accepted write*).
+    /// The reads a module's channel has the lowering read before an
+    /// update's stores: the checker
+    /// oracle's (`ownership-kernel.md` §11, *A read of a written field,
+    /// read first*), whose updates `recordWrittenChecked` writes. Null: none.
+    fn hoistReads(l: *Lowerer) Allocator.Error!?[]const Hoists.Read {
+        const checked = l.in.records_checked and (l.sanitizesLists() or l.in.records_checked_plain) and l.in.list_writes != null;
+        // A row the checker published is one its acceptance of a write rests on
+        // (`ownership-kernel.md` §11 item 10): a build that writes the
+        // records the checker accepted in place reads every one, never
+        // none (#2827).
+        if (std.debug.runtime_safety and l.in.records_checked and l.in.checked_reads.len != 0 and !checked)
+            std.debug.panic("ownership: a build that writes records in place drops the {d} reads the checker reads first", .{l.in.checked_reads.len});
+        if (!checked) return null;
+        // The checker's rows, as v1's were: a chain of field reads from a local, read
+        // whole, and a closure's read where it is made (`capture`).
+        const rows = try l.scratch.alloc(Hoists.Read, l.in.checked_reads.len);
+        for (l.in.checked_reads, rows) |r, *to| to.* = .{ .decl = r.decl, .demand = r.demand, .inst = r.inst, .holder = r.holder, .path_start = 0, .path_len = r.path_len, .prefix_len = r.path_len, .placement = r.placement, .phase = r.phase, .capture = r.capture };
+        return rows;
+    }
+
     fn hoistsReady(l: *Lowerer) Allocator.Error!bool {
-        if (!l.in.ownership.clean) return false;
-        if (l.hoist_ready) return true;
+        if (l.hoist_ready) return l.hoist_reads != null;
         l.hoist_ready = true;
-        const t = l.in.ownership;
+        const reads = (try l.hoistReads()) orelse return false;
+        l.hoist_reads = reads;
+        const t = .{ .reads = reads };
         const groups = try l.scratch.alloc(u32, t.reads.len);
         var by_read: std.AutoHashMapUnmanaged([3]u32, u32) = .empty;
         for (t.reads, 0..) |r, i| {
@@ -6975,6 +7416,8 @@ pub const Lowerer = struct {
         l.hoist_groups = groups;
         l.hoist_live = try l.scratch.alloc(HoistLive, t.reads.len);
         @memset(l.hoist_live, .{ .row = Hoists.none, .name = .none, .gen = 0 });
+        l.hoist_seen = try l.scratch.alloc(u32, t.reads.len);
+        @memset(l.hoist_seen, 0);
         // Generation 0 marks a read no lowering bound.
         if (l.hoist_gen == 0) l.hoist_gen = 1;
         return true;
@@ -6999,16 +7442,25 @@ pub const Lowerer = struct {
     /// it, a `let` item (phase 2, §31.6 as amended 2026-11-24). Each is the
     /// holder's path to the written field, read as the source writes it.
     fn placeHoists(l: *Lowerer, out: *StmtList, inst: Inst.Index, phase: u2) Allocator.Error!void {
+        return l.placeRows(out, inst, phase, false);
+    }
+
+    /// `placeHoists`, and with `once` a read this lowering bound already
+    /// is left as it is, wherever it was bound.
+    fn placeRows(l: *Lowerer, out: *StmtList, inst: Inst.Index, phase: u2, once: bool) Allocator.Error!void {
         if (!try l.hoistsReady()) return;
         const rows = l.hoist_at.get((@as(u64, inst.int()) << 2) | phase) orelse return;
-        const t = l.in.ownership;
+        const t = .{ .reads = l.hoist_reads.? };
         const p = l.pos(inst);
         for (rows.items) |ri| {
             const r = t.reads[ri];
             const g = l.hoist_groups[ri];
             const was = l.hoist_live[g];
             const pending = was.gen == l.hoist_gen and was.pending;
-            if (was.gen == l.hoist_gen and was.row != ri) continue;
+            // Reached: another placement of the read may have bound it
+            // first, and this one binds nothing (`hoistedRead` asks).
+            l.hoist_seen[ri] = l.hoist_gen;
+            if (was.gen == l.hoist_gen and (was.row != ri or (once and !pending))) continue;
             if (std.debug.runtime_safety) std.debug.assert(l.decl_index == r.decl);
             const value = try l.hoistValue(r, p);
             // A name the lambda's body already reads (#2658) is the one bound.
@@ -7020,14 +7472,13 @@ pub const Lowerer = struct {
         }
     }
 
-    /// `placeHoists` before `inst`, unless this lowering bound its rows
+    /// `placeHoists` before `inst`, but for the reads this lowering bound
     /// already: for a call compiled in place of the code it stands for
-    /// (`dataCall`), which no path of the walk may have placed.
+    /// (`dataCall`), which no path of the walk may have placed, or a path
+    /// may have placed before. A read another row bound first is bound
+    /// there, and one no row bound yet is bound here.
     fn placeHoistsOnce(l: *Lowerer, out: *StmtList, inst: Inst.Index) Allocator.Error!void {
-        if (!try l.hoistsReady()) return;
-        const rows = l.hoist_at.get(@as(u64, inst.int()) << 2) orelse return;
-        for (rows.items) |ri| if (l.hoist_live[l.hoist_groups[ri]].gen == l.hoist_gen) return;
-        try l.placeHoists(out, inst, 0);
+        return l.placeRows(out, inst, 0, true);
     }
 
     /// `holder.f₁.….fₖ`, `k` the read's prefix: the BIR's own access chain
@@ -7077,8 +7528,10 @@ pub const Lowerer = struct {
         return value;
     }
 
-    /// The temporary that stands for the read `key` names, or null when
-    /// another row of the same read was bound first at a shorter prefix: its
+    /// The temporary that stands for the read `key` names — bound by this
+    /// row or by another of the same read at the same node, whichever
+    /// placement the lowering reached first — or null when another row of
+    /// the same read was bound first at a shorter prefix: its
     /// target is inside this one, and lowering this node's operand reaches
     /// it. Anything else — a read whose temporary was never placed, or one
     /// bound at a target this node's lowering would not reach — is a
@@ -7086,7 +7539,7 @@ pub const Lowerer = struct {
     fn hoistedRead(l: *Lowerer, key: u64, p: u32) Allocator.Error!?Node.Index {
         if (!try l.hoistsReady()) return null;
         const rows = l.hoist_prefix.get(key) orelse return null;
-        const t = l.in.ownership;
+        const t = .{ .reads = l.hoist_reads.? };
         // One source read has one temporary: two groups bound for it are
         // two placements of one read, and the later one may come after a
         // store (§31.6, #2617).
@@ -7123,16 +7576,73 @@ pub const Lowerer = struct {
                 return try l.ident(n, p);
             }
             if (live.gen != l.hoist_gen) std.debug.panic("ownership: a hoisted record read is lowered before its placement (read row {d})", .{ri});
-            if (live.row == ri) {
+            // The read's rows at this node are its placements, one at each
+            // write it reaches (`ownership-kernel.md` §11 item 10): the
+            // first the lowering reaches binds the temporary, the first to
+            // run, and the others bind nothing. Whichever of them binds it,
+            // every one runs before the read, so each was reached by now: a
+            // placement left behind is a write before the read the
+            // temporary may not have seen, a miscompile.
+            if (live.row == ri or t.reads[live.row].prefix_len == t.reads[ri].prefix_len) {
+                if (std.debug.runtime_safety and !live.pending) for (rows.items) |rj| {
+                    if (l.hoist_groups[rj] == l.hoist_groups[ri] and l.hoist_seen[rj] != l.hoist_gen)
+                        std.debug.panic("ownership: a hoisted record read is lowered before one of its placements (read rows {d} and {d})", .{ rj, live.row });
+                };
+                // A temporary placed before the open fence, read inside it
+                // (`openFence`, `browser-inline.md` §8.2, amended 2026-12-11):
+                // whichever placement bound it.
                 if (l.hoist_fence) |fence| if (live.seq <= fence) {
                     l.hoist_crossed = true;
                 };
                 return try l.ident(live.name, p);
             }
-            if (t.reads[live.row].prefix_len >= t.reads[ri].prefix_len)
+            if (t.reads[live.row].prefix_len > t.reads[ri].prefix_len)
                 std.debug.panic("ownership: a hoisted record read was bound at a target its lowering does not reach (read rows {d} and {d})", .{ ri, live.row });
         }
         return null;
+    }
+
+    /// Whether the record update `inst` is one the checker's oracle writes
+    /// (`Input.records_checked`): a module whose list writes go through either
+    /// oracle, and an update its channel lists as accepted.
+    fn recordWrittenChecked(l: *const Lowerer, inst: Inst.Index) bool {
+        if (!l.in.records_checked or !(l.sanitizesLists() or l.in.records_checked_plain)) return false;
+        const channel = l.in.list_writes orelse return false;
+        const w = channel.find(inst.int()) orelse return false;
+        return w.kind == .update;
+    }
+
+    /// `{ r | f₁ = v₁, … }` under the sanitiser of the checker's oracle (research
+    /// report 142): the spread the plain build writes, its base bound to a
+    /// name, and the runtime's `record(base, copy, site)`, which poisons each
+    /// field of every older name of the object whose value an in-place store
+    /// would change, and links the base to the copy for the identity trap.
+    fn recordUpdateSanitized(l: *Lowerer, out: *StmtList, inst: Inst.Index, p: u32) Allocator.Error!Node.Index {
+        const d = l.bir.instData(inst);
+        const fields = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Bir.Field);
+        const insts = try l.scratch.alloc(Inst.Index, fields.len + 1);
+        insts[0] = @fromBackingInt(@intCast(d.lhs));
+        for (fields, insts[1..]) |f, *slot| slot.* = f.value;
+        const values = try l.orderedExprs(out, insts, false);
+        var base = values[0];
+        if (l.b.tagOf(base) != .ident or l.isMutable(base)) {
+            const n = try l.fresh(l.well.temp);
+            try l.constDecl(out, n, base, p);
+            base = try l.ident(n, p);
+        }
+        // The fields named; the runtime copies the others out of the base,
+        // and reads none of these of it (`ownership-kernel.md` §11 item 3).
+        var properties: std.ArrayList(Node.Index) = .empty;
+        for (fields, values[1..]) |f, value| {
+            try properties.append(l.scratch, try l.fieldProperty(l.bir.symbol(f.name), value, p));
+        }
+        // The reads the channel has read before the stores (`ownership-kernel.md`
+        // §11): before the copy, so they read the old object's fields unpoisoned.
+        try l.placeHoists(out, inst, 1);
+        const copy = try l.object(properties.items, p);
+        const site = try std.fmt.allocPrint(l.scratch, "an update in {s} (at byte {d})", .{ l.interner.slice(l.module_name), p });
+        l.needs.sanitize = true;
+        return l.call(try l.ident(try l.sanitizerLocal("record"), p), &.{ base, copy, try l.stringNode(site, p) }, p);
     }
 
     /// `{ r | f₁ = v₁, … }` written in place (§31.10): the base, then each
@@ -7216,7 +7726,7 @@ pub const Lowerer = struct {
             // back changes nothing (§31.3, *Nested updates*). Not under the
             // sanitiser, whose inner update answers a new object. The inner
             // update's own stores are its value's, so they stay.
-            if (l.sameFieldObject(insts[0], l.bir.symbol(f.name), f.value)) skip: {
+            if (l.in.records_clean and l.sameFieldObject(insts[0], l.bir.symbol(f.name), f.value)) skip: {
                 // A call that answers the field's object (`answersFieldObject`)
                 // still runs: its writes are the update. Bound to a temporary
                 // here, the binding becomes the call as a statement, since
@@ -7296,7 +7806,7 @@ pub const Lowerer = struct {
     /// `base` a local. Only of a clean module, where the inner update
     /// answers its base's object.
     fn sameFieldObject(l: *Lowerer, base: Inst.Index, field: Symbol, value: Inst.Index) bool {
-        if (std.debug.runtime_safety) std.debug.assert(l.in.ownership.clean and !l.in.sanitize_records);
+        if (std.debug.runtime_safety) std.debug.assert(l.in.records_clean and !l.in.sanitize_records);
         if (l.bir.instTag(base) != .local) return false;
         if (l.bir.instTag(value) == .call) return l.answersFieldObject(base, field, value);
         if (l.bir.instTag(value) != .record_update) return false;
@@ -7490,12 +8000,11 @@ pub const Lowerer = struct {
             .list => return l.arrayNode(try l.exprList(out, Bir.inlineRange(d)), p),
             .record => return l.recordNode(out, Bir.inlineRange(d), p),
             .record_update => {
-                // A clean channel is the prerequisite of every store: every
-                // update of such a module was accepted, and is written in
-                // place (§31.10). Core, the platforms and any module checked
-                // without enforcement keep the spread until O4.
-                if (l.in.ownership.clean) {
-                    l.in.ownership.assertAccepted(inst);
+                // The checker's oracle (research report 142): an update the checker accepted is
+                // written in place under `--lists-in-place`, or copied and its
+                // old object poisoned under `--sanitize-lists`.
+                if (l.recordWrittenChecked(inst)) {
+                    if (l.in.identity_trap) return l.recordUpdateSanitized(out, inst, p);
                     return l.recordUpdateInPlace(out, inst, p);
                 }
 
@@ -7822,6 +8331,24 @@ pub const Lowerer = struct {
     /// arity, so `let f = Dict.insert` is `(a, b, c) => Dict$insert(cmp, a,
     /// b, c)` and never `Dict$insert`.
     fn reference(l: *Lowerer, inst: Inst.Index) !Node.Index {
+        const value = try l.referenceBare(inst);
+        // A writer of core named as a value: routed where it is made
+        // (ownership-kernel.md §12 item 5, *A writer value is routed
+        // where it is made*).
+        if (l.bir.instTag(inst) == .ext_value and l.routesWriterValues() and l.sanitizesAt(inst) and !l.isCallee(inst)) {
+            const d = l.bir.instData(inst);
+            const module: Graph.Index = @fromBackingInt(@intCast(d.lhs));
+            if (l.coreWriterAt(module, d.rhs)) |writer| return l.routedWriterValue(value, writer, module, d.rhs, inst);
+        }
+        // Or, where the channel does not authorise it, copying its base at
+        // each call (`inPlaceValue`).
+        const tag = l.bir.instTag(inst);
+        if ((tag == .ext_value or tag == .top) and !l.isCallee(inst)) return l.inPlaceValue(inst, value);
+        return value;
+    }
+
+    /// `reference`, with no routing of a writer value: the binding itself.
+    fn referenceBare(l: *Lowerer, inst: Inst.Index) !Node.Index {
         const p = l.pos(inst);
         // A list a loop holds as an offset (§8, *Scalar views*): the offset
         // where the loop reads it so, the list built anywhere else.
@@ -8332,9 +8859,20 @@ pub const Lowerer = struct {
                 // `List`'s `eq` and `compare` as derived code calls them: the
                 // runtime's, which take a depth (`listRuntime`).
                 const value = if (l.listRuntime(t)) |which| try l.runtimeValue(which, p) else try l.termName(t, p);
-                if (args.len == 0) return value;
-                const arity = l.termArity(t) + @intFromBool(l.takesDepth(t));
-                return l.etaExpand(value, try l.termValues(args, kind, p), arity, p);
+                // A writer of `Dict` or `Set` handed as evidence: no channel
+                // authorises it (the checker refuses it where it enforces,
+                // kernel §12 item 5), so each run copies (`Reach.inPlaceEdges`).
+                const writer: ?InPlaceWriter.Writer = switch (t) {
+                    .ext => |u| InPlaceWriter.ofExt(l.inPlaceCx(), u.module, @backingInt(u.value)),
+                    else => null,
+                };
+                // The copy wraps the written arguments alone, after the evidence
+                // of a writer that has its own (`Dict.sortBy`) is applied.
+                const run = if (args.len == 0) value else blk: {
+                    const arity = l.termArity(t) + @intFromBool(l.takesDepth(t));
+                    break :blk try l.etaExpand(value, try l.termValues(args, kind, p), arity, p);
+                };
+                return if (writer) |w| try l.inPlaceWrap(w, run, p) else run;
             },
             .param => return l.termName(t, p),
             .field => {
@@ -10473,12 +11011,23 @@ pub const Lowerer = struct {
                     return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
                 const callee_name = try l.termName(target, p);
                 // `xs.push x` is `List.push xs x`, a write of its receiver.
-                if (target == .ext and evidence.len == 0 and l.sanitizesAt(inst)) if (l.listWriterAt(target.ext.module, @backingInt(target.ext.value))) |writer| {
+                if (target == .ext and l.sanitizesAt(inst)) if (l.listWriterAt(target.ext.module, @backingInt(target.ext.value))) |writer| {
                     const values = try l.exprListWithHead(out, @fromBackingInt(@intCast(d.lhs)), args);
-                    return l.suspension(out, inst, try l.sanitizedWrite(callee_name, writer, values, p, inst, null));
+                    if (evidence.len == 0) return l.sanitizedWrite(out, callee_name, writer, values, p, inst, null);
+                    // `d.sortBy f`: the evidence first, then the receiver,
+                    // the base (`sanitizedWriteAt`).
+                    const all = try l.scratch.alloc(Node.Index, evidence.len + values.len);
+                    @memcpy(all[0..evidence.len], evidence);
+                    @memcpy(all[evidence.len..], values);
+                    return l.sanitizedWriteAt(out, callee_name, writer, all, evidence.len, p, inst);
                 };
-                const called = try l.receiverCall(out, callee_name, evidence, @fromBackingInt(@intCast(d.lhs)), args, p);
-                const value = try l.suspension(out, inst, called);
+                // A writer handed on as a value (`x.apply Dict.insert`) is
+                // routed where it is made (`reference`).
+                const values = try l.exprListWithHead(out, @fromBackingInt(@intCast(d.lhs)), args);
+                const all = try l.scratch.alloc(Node.Index, evidence.len + values.len);
+                @memcpy(all[0..evidence.len], evidence);
+                @memcpy(all[evidence.len..], try l.inPlaceWritten(inst, values, p));
+                const value = try l.suspension(out, inst, try l.call(callee_name, all, p));
                 // An ordering operator against a non-primitive target is
                 // the `Order` test of §8.3: the method answers `Order` and
                 // the operator answers `Bool`.
@@ -11200,8 +11749,8 @@ pub const Lowerer = struct {
             try l.markSanitizeChain(inst, arg_insts);
             const values = try l.exprList(out, l.bir.subRange(@fromBackingInt(@intCast(d.rhs))));
             const append = try l.coreValue(.List, .append, p);
-            if (l.sanitizesAt(inst) and !l.inSanitizeChain(inst)) return .{ .value = try l.suspension(out, inst, try l.sanitizedWrite(append, "append", values, p, inst, null)) };
-            return .{ .value = try l.suspension(out, inst, try l.call(append, values, p)) };
+            if (l.sanitizesAt(inst) and !l.inSanitizeChain(inst)) return .{ .value = try l.sanitizedWrite(out, append, "List.append", values, p, inst, null) };
+            return .{ .value = try l.suspension(out, inst, try l.call(append, try l.appendWritten(inst, values, p), p)) };
         }
         // Under `--release`, a `++` one of whose operands is a string —
         // a literal, an interpolation, or another such `++` — is on
@@ -11336,11 +11885,6 @@ pub const Lowerer = struct {
         // A trailing `()` the callee does not take is not passed (§6, *A
         // parameter of type `()`*): `f ()` is `f()`.
         const written = values[1 .. values.len - l.unwrittenArgs(callee_inst, arg_insts)];
-        // A list writer handed to the callee as a value writes wherever the
-        // callee calls it (v1's `value` demand at this call).
-        if (l.sanitizesWriterValues()) for (written, 0..) |*w, i| if (i < arg_insts.len) if (l.listWriterOf(arg_insts[i])) |writer| {
-            w.* = try l.sanitizedWriterValue(w.*, writer, p);
-        };
         l.region = inst;
         // The evidence takes the body its callee takes (§16.2).
         const saved_choice = l.term_choice;
@@ -11349,19 +11893,28 @@ pub const Lowerer = struct {
         l.term_choice = saved_choice;
         if (evidence.len == 0) {
             if ((if (arg_insts.len != 0) try l.sanitizesSpreadAt(inst, arg_insts[0]) else l.sanitizesAt(inst)) and !l.inSanitizeChain(inst)) if (l.listWriterOf(callee_inst)) |writer| if (written.len != 0)
-                return l.suspension(out, inst, try l.sanitizedWrite(callee, writer, written, p, inst, if (arg_insts.len != 0) arg_insts[0] else null));
-            return l.suspension(out, inst, try l.call(callee, written, p));
+                return l.sanitizedWrite(out, try l.unroutedCallee(callee_inst, callee), writer, written, p, inst, if (arg_insts.len != 0) arg_insts[0] else null);
+            if (written.len == 2 and try l.frontsSanitisedWrite(inst)) return l.sanitizedFront(written, p);
+            return l.suspension(out, inst, try l.call(try l.inPlaceCallee(inst, callee_inst, callee), try l.inPlaceWritten(inst, written, p), p));
         }
         // How the evidence is passed is the callee's convention
         // (checker-v2.md §12.5), the answer its definition was built from.
         switch (Convention.call(l.referenceUse(callee_inst).convention)) {
             .flat => {},
-            .applied => return l.suspension(out, inst, try l.call(try l.call(callee, evidence, p), written, p)),
+            .applied => return l.suspension(out, inst, try l.call(try l.call(try l.inPlaceCallee(inst, callee_inst, callee), evidence, p), try l.inPlaceWritten(inst, written, p), p)),
         }
         const args = try l.scratch.alloc(Node.Index, evidence.len + written.len);
         @memcpy(args[0..evidence.len], evidence);
         @memcpy(args[evidence.len..], written);
-        return l.suspension(out, inst, try l.call(callee, args, p));
+        // A writer of `Dict` or `Set` that takes evidence (`sortBy`) under
+        // the checker's oracle (kernel §12): its base is the argument after the
+        // evidence (`sanitizedWriteAt`).
+        if (written.len != 0 and l.sanitizesAt(inst)) if (l.listWriterOf(callee_inst)) |writer|
+            return l.sanitizedWriteAt(out, try l.unroutedCallee(callee_inst, callee), writer, args, evidence.len, p, inst);
+        // Or its base copied at the call where the channel does not
+        // authorise it (`inPlaceWritten`).
+        @memcpy(args[evidence.len..], try l.inPlaceWritten(inst, written, p));
+        return l.suspension(out, inst, try l.call(try l.inPlaceCallee(inst, callee_inst, callee), args, p));
     }
 
     /// `Basics.and` / `Basics.or`, however the reference reached here: an
@@ -11965,7 +12518,14 @@ pub const Lowerer = struct {
             W.null => l.nullNode(p),
             W.undefined => l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused),
             W.from, W.to => v[0],
-            W.same => l.binary(.strict_eq, v[0], v[1], p),
+            // Under the sanitiser, outside core, an identity compare goes
+            // through its trap (`sanitize_runtime.mjs`'s `same`, research
+            // report 140): it throws where an in-place write would change
+            // the answer.
+            W.same => if (l.in.identity_trap and l.in.graph.modulePackage(l.in.module) != .core) blk: {
+                l.needs.sanitize = true;
+                break :blk l.call(try l.ident(try l.sanitizerLocal("same"), p), &.{ v[0], v[1] }, p);
+            } else l.binary(.strict_eq, v[0], v[1], p),
             W.isNull => l.binary(.strict_eq, v[0], try l.nullNode(p), p),
             W.isUndefined => l.binary(.strict_eq, v[0], try l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused), p),
             W.isNullish => l.binary(.loose_eq, v[0], try l.nullNode(p), p),
@@ -12185,10 +12745,7 @@ pub const Lowerer = struct {
             // the code List's `length`, `traverseAt` and `put` words describe)
             .list_at, .list_traverseAt => l.add(.index_get, p, v[0].int(), v[1].int()),
             .list_half => l.binary(.shr, v[0], try l.numberNode("1", p), p),
-            .list_length => if (l.sanitizesLists())
-                try l.sanitizedLength(v[0], p)
-            else
-                l.member(v[0], try l.interner.getOrPut(l.gpa, "length"), p),
+            .list_length => l.member(v[0], try l.interner.getOrPut(l.gpa, "length"), p),
             // `b[i] = x;` where the call was, then `b`: the builder is read
             // twice, so a builder that is not a name is bound first, and
             // the store runs where the call ran, after its operands.
@@ -12382,7 +12939,7 @@ pub const Lowerer = struct {
     fn lateFunction(l: *Lowerer, defs: []const Inst.Index, at: usize) !?usize {
         if (!try l.hoistsReady()) return null;
         if (defs[at].int() >= l.hoist_late_head.len) return null;
-        const t = l.in.ownership;
+        const t = .{ .reads = l.hoist_reads.? };
         var last: ?usize = null;
         var ri = l.hoist_late_head[defs[at].int()];
         while (ri != Hoists.none) : (ri = l.hoist_late_next[ri]) {
@@ -13349,6 +13906,10 @@ pub const Lowerer = struct {
 
     fn inlineLoop(l: *Lowerer, out: *StmtList, site: Inst.Index, index: u32, exit: Loop.Exit, locals: []const u32) Allocator.Error!bool {
         var loop = try l.inlineLoopPlan(site, index, exit) orelse return false;
+        // The reads placed before the call (`ownership-kernel.md` §11
+        // item 10): `tailStmts` placed a returned call's; a bound or
+        // discarded one is written here with no `expr` of the call.
+        if (exit != .@"return") try l.placeHoists(out, site, 0);
         const slots = loop.slots;
         const params = l.paramsOf(index);
         const body = l.bodyOf(index);
@@ -13659,6 +14220,10 @@ pub const Lowerer = struct {
         if (l.bir.instTag(at) == .call) if (l.inlineTarget(at)) |index| {
             if (l.inline_loops[index] and try l.boundLoop(out, at, .discard, &.{})) return;
             if (!l.inline_loops[index] and l.atomArguments(at) and !l.leavesCall(index, .discard)) {
+                // The reads placed before the call (`ownership-kernel.md`
+                // §11 item 10, *a call that writes a record it was handed*):
+                // no `expr` of the call places them here.
+                try l.placeHoists(out, at, 0);
                 const bit = l.inlineBit(.discard);
                 const outer = l.inlineBegin();
                 const saved = try l.enterInline(out, at, index);
@@ -15765,7 +16330,7 @@ pub const Lowerer = struct {
 
     const ViewLetSlot = struct { def: Inst.Index, local: u32, slot: JsIr.NameIndex };
 
-    /// `cx.programViewLetSlots` (version 1.45): for a `view` whose body is a
+    /// `cx.programViewLetSlots` (version 1.49): for a `view` whose body is a
     /// branch, one slot declared in `block` per `let` of a value that may
     /// have an effect — `Debug`'s alone, past `effectfulBranchViewLet` — and
     /// whether there is one. From then on `programViewEnter` reads each from
@@ -15795,6 +16360,17 @@ pub const Lowerer = struct {
             }
         }
         if (slots.items.len == 0) return false;
+        // The ownership checker reads each slot's `let` as kept from the
+        // superset `MarkupTree.viewLetSlots` names (kernel §6.14, amended
+        // 2026-12-12): every slot is one of them.
+        if (std.debug.runtime_safety) {
+            const kept = try MarkupTree.viewLetSlots(l.scratch, l.bir, l.in.dispatch, l.interner);
+            for (slots.items) |s| std.debug.assert(std.sort.binarySearch(u32, kept, s.def.int(), struct {
+                fn order(x: u32, y: u32) std.math.Order {
+                    return std.math.order(x, y);
+                }
+            }.order) != null);
+        }
         l.view_let_slots = slots.items;
         return true;
     }
@@ -15810,6 +16386,7 @@ pub const Lowerer = struct {
         // so only one whose value is pure and total is accepted — evaluated
         // once or n times, it cannot be told apart. A `let` the root takes
         // and a statement are the lowering's to place.
+        const statements = try l.effectStatementsOf(function.body);
         var at = function.body;
         while (l.bir.instTag(at) == .let) : (at = @fromBackingInt(@intCast(l.bir.instData(at).rhs))) {
             for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(at).lhs))), Inst.Index)) |def| {
@@ -15817,6 +16394,9 @@ pub const Lowerer = struct {
                 switch (l.bir.instTag(def)) {
                     .let_def => {
                         if (l.markupMovedLet(def)) continue;
+                        // A `let` nothing reads that may have an effect is a
+                        // statement (`viewLets`).
+                        if (statements) |s| if (l.unreadEffectLet(s, def)) continue;
                         const payload = l.bir.extraData(@fromBackingInt(@intCast(l.bir.instData(def).lhs)), Bir.LetDef);
                         if (payload.params_end != payload.params_start or l.bir.instTag(rhs) == .lambda) continue;
                     },
@@ -16967,6 +17547,25 @@ pub const Lowerer = struct {
         };
     }
 
+    /// `cx.rowLetsPureTotal`: each item of the `let`s that `markupRowValues`
+    /// binds before the row's values (a definition, a pattern or a
+    /// statement) evaluates an expression proven pure and total. A local
+    /// function's body is asked as such an expression, which is
+    /// conservative: defining it evaluates nothing, and a value that calls
+    /// a local is not proven. An item this does not know is not proven.
+    fn markupRowLetsPureTotal(l: *Lowerer, row: beni_markup.Row.Index) bool {
+        const st = l.mk orelse return false;
+        const source = st.built.rows[@backingInt(row)];
+        for (l.bir.extraSlice(source.lets, Inst.Index)) |let| {
+            const items = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(let).lhs))), Inst.Index);
+            for (items) |item| switch (l.bir.instTag(item)) {
+                .let_def, .let_pattern, .let_stmt => if (!l.instSafeMode(@fromBackingInt(@intCast(l.bir.instData(item).rhs)), true)) return false,
+                else => return false,
+            };
+        }
+        return true;
+    }
+
     /// `cx.programHole`.
     fn directHole(l: *Lowerer, ref: beni_markup.Program.HoleRef) beni_markup.Program.HoleFacts {
         const unknown: beni_markup.Program.HoleFacts = .{ .group = std.math.maxInt(u32), .static = false, .bake = null };
@@ -17005,7 +17604,10 @@ pub const Lowerer = struct {
             }
         }
         const static = h.group < d.written.len and !d.written[h.group];
-        const selector: ?u32 = if (producer or h.selector_group == std.math.maxInt(u32)) null else h.selector_group;
+        // A producer has no selector but a `Show` keyed by identity's, its
+        // payload's identity (`Writes.recordEdgeSelector`).
+        const show = ref == .node and st.built.tree.kind(ref.node) == .show;
+        const selector: ?u32 = if ((producer and !show) or h.selector_group == std.math.maxInt(u32)) null else h.selector_group;
         return .{ .group = h.group, .static = static, .bake = if (static) h.bake else null, .where = h.where, .entry_groups = entry_groups.items, .selector_group = selector };
     }
 
@@ -17365,7 +17967,7 @@ pub const Lowerer = struct {
             if (dc.kind != .value) continue;
             if (l.in.public_roots and dc.is_pub) continue;
             // With run-time markup values (`Lowering.markup_values`, version
-            // 1.43), another module may call an exposed one for its value: a
+            // 1.47), another module may call an exposed one for its value: a
             // module with no program call keeps it, and a piece of it is
             // consumed only by `Direct.view_pieces` (`browser-inline.md` §8.2,
             // amended 2026-12-10).
@@ -18672,6 +19274,44 @@ pub const Lowerer = struct {
         return true;
     }
 
+    /// `subtreeReadsLocal` of what a `let`'s item evaluates: a `let_def`'s,
+    /// a `let_pattern`'s or a `let_stmt`'s expression. The item itself is
+    /// no child of anything `instChildren` walks, so asking it directly
+    /// says that nothing reads anything (`browser-inline.md` §8.2, amended
+    /// 2026-12-25, *Every binding evaluated once, its reads bound*).
+    fn itemReadsLocal(l: *Lowerer, def: Inst.Index, local: u32) bool {
+        return switch (l.bir.instTag(def)) {
+            .let_def, .let_pattern, .let_stmt => l.markupReadsLocal(@fromBackingInt(@intCast(l.bir.instData(def).rhs)), local),
+            else => l.markupReadsLocal(def, local),
+        };
+    }
+
+    /// `subtreeReadsLocal`, and through every markup the value holds, the
+    /// values of that markup: a hole, an attribute, a nested branch's arm.
+    /// What markup nested in a value reads is read when the value is
+    /// evaluated, wherever the tree put its root (`browser-inline.md` §8.2,
+    /// amended 2026-12-25, *Every binding evaluated once, its reads bound*).
+    fn markupReadsLocal(l: *Lowerer, inst: Inst.Index, local: u32) bool {
+        var stack: std.ArrayList(Inst.Index) = .empty;
+        stack.append(l.scratch, inst) catch return true;
+        while (stack.pop()) |at| {
+            switch (l.bir.instTag(at)) {
+                .local => if (l.bir.instData(at).lhs == local) return true,
+                .markup => {
+                    l.bir.markupValues(l.scratch, @fromBackingInt(@intCast(l.bir.instData(at).lhs)), &stack) catch return true;
+                    // A root evaluates the `let`s it took with its values:
+                    // what they read, the markup reads.
+                    if (l.mk) |st| if (st.built.rootAt(at.int())) |r| {
+                        const root = st.built.tree.root(r);
+                        for (0..root.lets.len) |k| stack.append(l.scratch, st.built.values[root.lets.start + k].let_value.inst) catch return true;
+                    };
+                },
+                else => l.instChildren(at, &stack) catch return true,
+            }
+        }
+        return false;
+    }
+
     /// Whether `inst`'s value reads local `local`, in any function it
     /// makes too.
     fn subtreeReadsLocal(l: *Lowerer, inst: Inst.Index, local: u32) bool {
@@ -19081,6 +19721,10 @@ pub const Lowerer = struct {
         const chain = l.chainOfExpr(r, &.{}, true) orelse return .value;
         const root = chain.root orelse return .value;
         if (chain.refusal != .none or chain.decl == null or chain.maps.len != 0 or chain.component != null) return .value;
+        // A callee with statements is a value, as at a hole (`helper`): its
+        // root entered in place would run none of them, nor bind a `let`
+        // the root reads that a statement keeps where it is written (#3224).
+        if (chain.statements) return .value;
         if (!l.markupGrouped(root)) return .value;
         return .{ .call = root };
     }
@@ -19123,11 +19767,9 @@ pub const Lowerer = struct {
         };
         const out = l.scratch.alloc(beni_markup.Program.Arm, arms.bodies.len) catch return null;
         for (out, arms.bodies, arms.results) |*o, b, r| {
+            // A call whose callee has statements is a value (`armWhat`).
             const what = l.armWhat(r);
-            // A call's callee may have statements of its own, as one
-            // written in place may (version 1.9's `Callee.statements`).
-            const callee = what == .call and (l.chainOfExpr(r, &.{}, true) orelse Chain{}).statements;
-            o.* = .{ .what = what, .dead = l.deadArm(b) or l.directArmDead(node, b, arms.helper), .statements = callee or l.armStatements(b).len != 0, .eager = what == .markup and l.eagerArm(arms.value, what.markup), .never = what == .value and l.armNever(r) };
+            o.* = .{ .what = what, .dead = l.deadArm(b) or l.directArmDead(node, b, arms.helper), .statements = l.armStatements(b).len != 0, .eager = what == .markup and l.eagerArm(arms.value, what.markup), .never = what == .value and l.armNever(r) };
         }
         return .{ .arms = out, .debug = l.instReachesDebug(arms.value), .effect = l.mayHaveEffect(arms.value), .selector_effect = l.selectorEffect(arms.value) };
     }
@@ -19220,16 +19862,26 @@ pub const Lowerer = struct {
                                 .call => |c| c.inst,
                                 else => continue,
                             };
-                            if (l.subtreeReadsLocal(vi, local)) break :blk true;
+                            if (l.markupReadsLocal(vi, local)) break :blk true;
                         }
                     };
                     if (result_root) |r| for (0..r.inputs.len) |j| {
                         if (st.built.values[r.inputs.start + j].capture == local) break :blk true;
                     };
-                    if (l.subtreeReadsLocal(result, local)) break :blk true;
+                    if (l.markupReadsLocal(result, local)) break :blk true;
                     for (defs.items[i + 1 ..]) |later| {
-                        if (std.mem.indexOfScalar(Inst.Index, skip.items, later) != null) continue;
-                        if (l.subtreeReadsLocal(later, local)) break :blk true;
+                        if (std.mem.indexOfScalar(Inst.Index, skip.items, later) != null) {
+                            // A statement runs in the choice, and a `let`
+                            // it reads runs there too, bound for it — but for
+                            // one the root of markup the statement holds took:
+                            // the statement evaluates that root, which
+                            // evaluates the `let` (`browser-inline.md` §8.2,
+                            // amended 2026-12-25). A name for a markup root
+                            // nothing reads is evaluated nowhere.
+                            if (l.markupMovedLet(def) and l.namedMarkupLet(later) == null and l.itemReadsLocal(later, local)) break :blk true;
+                            continue;
+                        }
+                        if (l.itemReadsLocal(later, local)) break :blk true;
                     }
                     break :blk false;
                 },
@@ -19494,6 +20146,13 @@ pub const Lowerer = struct {
         if (!arms.document and !statements) for (arms.bodies) |b| try skip.appendSlice(l.scratch, l.armStatements(b));
         var force: std.ArrayList(Inst.Index) = .empty;
         if (statements) for (arms.bodies) |b| try force.appendSlice(l.scratch, l.armStatements(b));
+        // A statement runs in the choice; the root evaluates the `let`s its
+        // values read. One `let` both would be evaluated twice, and a write
+        // in place in it would run twice (`browser-inline.md` §8.2, amended
+        // 2026-12-25, *Every binding evaluated once, its reads bound*).
+        if (std.debug.runtime_safety) for (force.items) |def| {
+            if (l.rootEvaluatesMovedLet(def)) std.debug.panic("markup: the `let` at instruction {d} runs in a branch's choice as a statement and again in the root that took it (browser-inline.md §8.2, amended 2026-12-25)", .{def.int()});
+        };
         const saved_force = l.let_force;
         defer l.let_force = saved_force;
         l.let_force = force.items;
@@ -19504,6 +20163,39 @@ pub const Lowerer = struct {
             return l.templateWrap(l.mk.?.blocks.items[@backingInt(nested)].items, result, l.mk.?.built.node_tokens[@backingInt(node)]);
         }
         return l.ident(try l.lowerBranch(block, &ov, skip.items, null), p);
+    }
+
+    /// Whether `def` is a `let` a grouped root took (`markupMovedLet`) that
+    /// the root evaluates: a value of the root reads it, through any markup
+    /// the value holds, or a `let` of the root's that it evaluates does.
+    /// Independent of `armStatements`, which a safe build checks with it.
+    fn rootEvaluatesMovedLet(l: *Lowerer, def: Inst.Index) bool {
+        if (!l.markupMovedLet(def)) return false;
+        const st = l.mk.?;
+        const root = st.built.tree.root(@fromBackingInt(@intCast(st.built.movedLet(def.int()).?)));
+        // The root's `let`s it evaluates, last first: a `let` reads only
+        // those before it.
+        const needed = l.scratch.alloc(bool, root.lets.len) catch return true;
+        @memset(needed, false);
+        var k = root.lets.len;
+        while (k > 0) {
+            k -= 1;
+            const lv = st.built.values[root.lets.start + k].let_value;
+            for (0..root.values.len) |j| {
+                const vi: Inst.Index = switch (st.built.values[root.values.start + j]) {
+                    .inst => |x| x,
+                    .call => |c| c.inst,
+                    else => continue,
+                };
+                if (l.markupReadsLocal(vi, lv.local)) needed[k] = true;
+            }
+            for (k + 1..root.lets.len) |j| {
+                if (needed[j] and l.markupReadsLocal(st.built.values[root.lets.start + j].let_value.inst, lv.local)) needed[k] = true;
+            }
+            const locals = l.bir.declLocals(l.bir.decls[st.built.root_decls[st.built.movedLet(def.int()).?]]);
+            if (lv.local < locals.len and locals[lv.local].inst == def) return needed[k];
+        }
+        return false;
     }
 
     /// `cx.programBranchBind`: arm `k` entered, as `directBranchEnter` enters
@@ -19617,7 +20309,7 @@ pub const Lowerer = struct {
         if (l.bir.instTag(def) != .let_def) return true;
         const d = l.bir.instData(def);
         const local = l.bir.extraData(@fromBackingInt(@intCast(d.lhs)), Bir.LetDef).local;
-        for (statements) |s| if (l.subtreeReadsLocal(s, local)) return true;
+        for (statements) |s| if (l.itemReadsLocal(s, local)) return true;
         return false;
     }
 
@@ -20512,7 +21204,13 @@ pub const Lowerer = struct {
         {
             const saved_skip = l.let_skip;
             defer l.let_skip = saved_skip;
-            l.let_skip = lets.statements;
+            // The statements' own entry (`programViewStatementsEnter`, 1.51)
+            // evaluates them with the `let`s, in the order they are written:
+            // a statement reads each `let` as of its own line, which is where
+            // the ownership checker reads it (`browser-inline.md` §8.2,
+            // amended 2026-12-25). Every other entry leaves them out.
+            const statements: []const Inst.Index = if (l.view_statements_in_order) &.{} else lets.statements;
+            l.let_skip = statements;
             // The `let`s of a branch's `view` computed once per pass, each in
             // its slot (`programViewLetSlots`; `browser-inline.md` §8.2,
             // amended 2026-12-11): the entry that computes them writes each
@@ -20520,9 +21218,9 @@ pub const Lowerer = struct {
             // other entry reads the slots and computes none of them.
             const slots: []const ViewLetSlot = if (root_index == null) l.view_let_slots orelse &.{} else &.{};
             if (slots.len != 0 and !l.view_lets_compute) {
-                const skip = try l.scratch.alloc(Inst.Index, lets.statements.len + slots.len);
-                @memcpy(skip[0..lets.statements.len], lets.statements);
-                for (slots, skip[lets.statements.len..]) |s, *k| {
+                const skip = try l.scratch.alloc(Inst.Index, statements.len + slots.len);
+                @memcpy(skip[0..statements.len], statements);
+                for (slots, skip[statements.len..]) |s, *k| {
                     k.* = s.def;
                     if (s.local < l.local_names.len) l.local_names[s.local] = s.slot;
                 }
@@ -20550,9 +21248,19 @@ pub const Lowerer = struct {
     }
 
     /// A `view` body's `let` groups, outermost first, and which of their
-    /// bindings are statements: a `let_stmt`, a `_ =`.
+    /// bindings are statements: a `let_stmt`, a `_ =`, and — in a body whose
+    /// result is not a branch — a `let` no code reads whose value may have
+    /// an effect, `Debug`'s included (`unreadEffectLet`), which runs where it
+    /// is written as `_ =` would (`language.md` §6, *What an optimiser may
+    /// assume*; `browser-inline.md` §8.2, amended 2026-12-26). A branch's
+    /// `view` computes such a `let` whose effect is `Debug`'s in its slot
+    /// (`programViewLetSlots`), and refuses any other.
     fn viewLets(l: *Lowerer, body: Inst.Index) Allocator.Error!struct { groups: []const Bir.SubRange, statements: []const Inst.Index, others: []const Inst.Index } {
         var groups: std.ArrayList(Bir.SubRange) = .empty;
+        var result = body;
+        while (l.bir.instTag(result) == .let) result = @fromBackingInt(@intCast(l.bir.instData(result).rhs));
+        const branch = l.bir.instTag(result) == .case;
+        const effect_statements = if (branch) null else try l.effectStatementsOf(body);
         var statements: std.ArrayList(Inst.Index) = .empty;
         var others: std.ArrayList(Inst.Index) = .empty;
         var at = body;
@@ -20563,6 +21271,7 @@ pub const Lowerer = struct {
                 const statement = switch (l.bir.instTag(def)) {
                     .let_stmt => true,
                     .let_pattern => l.bir.instTag(@fromBackingInt(@intCast(l.bir.instData(def).lhs))) == .pat_wild,
+                    .let_def => if (effect_statements) |s| l.unreadEffectLet(s, def) else false,
                     else => false,
                 };
                 try (if (statement) &statements else &others).append(l.scratch, def);
@@ -20570,6 +21279,23 @@ pub const Lowerer = struct {
             at = @fromBackingInt(@intCast(l.bir.instData(at).rhs));
         }
         return .{ .groups = groups.items, .statements = statements.items, .others = others.items };
+    }
+
+    /// `MarkupTree.effectStatements` of `body`, in the declaration that holds it.
+    fn effectStatementsOf(l: *Lowerer, body: Inst.Index) Allocator.Error!?MarkupTree.Statements {
+        const decl = for (l.bir.decls) |d| {
+            if (body.int() >= d.inst_start.int() and body.int() < d.inst_end.int()) break d;
+        } else return null;
+        return try MarkupTree.effectStatements(l.scratch, l.bir, l.in.dispatch, decl, body);
+    }
+
+    /// Whether `def`, a `let_def`, is one of `statements` — a `let` no code
+    /// reads but another such `let`, whose value may have an effect,
+    /// `Debug`'s included, or reads one that does — that no markup root
+    /// took (`MarkupTree.movedLets` keeps such a `let` where it is written).
+    fn unreadEffectLet(l: *Lowerer, statements: MarkupTree.Statements, def: Inst.Index) bool {
+        if (l.markupMovedLet(def)) return false;
+        return statements.has(def);
     }
 
     /// `cx.programViewStatements`.
@@ -20964,7 +21690,7 @@ pub const Lowerer = struct {
 
     /// `refuseMarkupValue` for a root that is a value or a primitive, which
     /// a lowering with run-time markup values (`Lowering.markup_values`,
-    /// version 1.43) compiles: refused only by one without them.
+    /// version 1.47) compiles: refused only by one without them.
     fn refuseMarkupRoot(l: *Lowerer, inst: Inst.Index) !bool {
         const mk = l.in.markup orelse return false;
         if (mk.lowering.markup_values) return false;
@@ -21005,6 +21731,10 @@ pub const Lowerer = struct {
             .parameterised_templates = mk.lowering.parameterised_templates,
             .named_markup_lets = mk.lowering.no_markup_values != null,
             .markup_value_lets = mk.lowering.markup_values,
+            // Where the module may write in place: no `let` is moved into a
+            // root past one (`browser-inline.md` §8.2, amended 2026-12-25).
+            // No channel, no write in place.
+            .demands = if (l.in.list_writes) |c| c.demands else null,
         }) orelse blk: {
             // A module with no markup of its own may still call a program
             // constructor: the hook runs with an empty tree (§9.4.6, 1.6).
@@ -21656,7 +22386,7 @@ pub const Lowerer = struct {
     /// primitive (§9.2, *A runtime module*).
     fn primitiveName(l: *Lowerer, module: Symbol, base: Symbol) Allocator.Error!JsIr.NameIndex {
         // A primitive the lowering binds to an export of another name
-        // (`Lowering.primitives`, version 1.43).
+        // (`Lowering.primitives`, version 1.47).
         if (l.in.markup) |mk| for (mk.lowering.primitives) |x| {
             if (!std.mem.eql(u8, x.name, l.interner.slice(base))) continue;
             if (try l.suppliedName(x.runtime)) |n| return n;
@@ -22141,6 +22871,13 @@ const markup_vtable: beni_markup.VTable = struct {
         return l.directViewEnter(into, node(model));
     }
 
+    fn programViewStatementsEnter(impl: *anyopaque, into: M.Block, model: M.Expr) E!void {
+        const l = lowerer(impl);
+        l.view_statements_in_order = true;
+        defer l.view_statements_in_order = false;
+        return l.directViewEnter(into, node(model));
+    }
+
     fn programMessage(impl: *anyopaque, into: M.Block, v: M.Value.Index, payload: ?M.Expr) E!M.Program.Message {
         return lowerer(impl).directMessage(into, v, if (payload) |pl| node(pl) else null);
     }
@@ -22158,7 +22895,7 @@ const markup_vtable: beni_markup.VTable = struct {
                 .call => |c| c.inst,
                 else => continue,
             };
-            if (l.subtreeReadsLocal(i, local)) n += 1;
+            if (l.markupReadsLocal(i, local)) n += 1;
         }
         return n;
     }
@@ -22179,14 +22916,11 @@ const markup_vtable: beni_markup.VTable = struct {
         };
         // Markup written in place — a `Show`'s or a `For`'s fallback — reads
         // what its own values read, which are no children of the
-        // instruction (`browser-inline.md` §9, amended 2026-11-24).
-        if (l.bir.instTag(i) == .markup) {
-            var values: std.ArrayList(Inst.Index) = .empty;
-            l.bir.markupValues(l.scratch, @fromBackingInt(@intCast(l.bir.instData(i).lhs)), &values) catch return true;
-            for (values.items) |x| if (l.subtreeReadsLocal(x, local)) return true;
-            return false;
-        }
-        return l.subtreeReadsLocal(i, local);
+        // instruction (`browser-inline.md` §9, amended 2026-11-24); so does
+        // markup nested deeper in the value, a branch's arm in a hole
+        // (amended 2026-12-25, *Every binding evaluated once, its reads
+        // bound*).
+        return l.markupReadsLocal(i, local);
     }
 
     fn valueSafe(impl: *anyopaque, v: M.Value.Index) bool {
@@ -22211,6 +22945,10 @@ const markup_vtable: beni_markup.VTable = struct {
     /// Any other call is unknown.
     fn valuePureTotal(impl: *anyopaque, v: M.Value.Index) bool {
         return lowerer(impl).markupValuePureTotal(v);
+    }
+
+    fn rowLetsPureTotal(impl: *anyopaque, row: M.Row.Index) bool {
+        return lowerer(impl).markupRowLetsPureTotal(row);
     }
 
     fn pieceEventCtor(impl: *anyopaque, v: M.Value.Index, payload: bool) ?M.Context.PieceEvent {
@@ -22774,6 +23512,7 @@ const markup_vtable: beni_markup.VTable = struct {
         .value_reads_let = valueReadsLet,
         .value_safe = valueSafe,
         .value_pure_total = valuePureTotal,
+        .row_lets_pure_total = rowLetsPureTotal,
         .piece_export = pieceExport,
         .program_piece = programPiece,
         .program_piece_name = programPieceName,
@@ -22812,6 +23551,7 @@ const markup_vtable: beni_markup.VTable = struct {
         .program_nested_enter = programNestedEnter,
         .program_branch_eager = programBranchEager,
         .program_view_statements = programViewStatements,
+        .program_view_statements_enter = programViewStatementsEnter,
         .program_let = programLet,
         .program_view_statement_groups = programViewStatementGroups,
         .program_branch_statement_groups = programBranchStatementGroups,

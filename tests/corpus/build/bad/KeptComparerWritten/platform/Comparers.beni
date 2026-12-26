@@ -1,0 +1,9 @@
+--! `Hosted.register`'s row (browser-base, #3195): the sibling keeps the
+--! function it is handed, by the name it answers, and `run` calls it later.
+
+--| Keep `f` as the function of `t`, and answer `t`.
+pub foreign pure register : escaped returned name, escaped sync (List Int → Int) → name
+
+
+--| Call the function kept for `t`.
+pub foreign pure run : borrowed name → Int

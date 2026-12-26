@@ -1,0 +1,1 @@
+The runtime-like JavaScript keeps each record, and the program pushes only onto copies of what the records captured; the sanitised run checks that no holder of a list sees a write.

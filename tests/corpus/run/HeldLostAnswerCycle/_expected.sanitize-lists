@@ -1,0 +1,1 @@
+The check ends, and the program is accepted by the checker and prints what the copying program prints: the function the caller hands copies before it pushes (ownership-kernel.md §8, *The lost answer of a held function is walked once at a time*, added 2026-12-21; #3054).

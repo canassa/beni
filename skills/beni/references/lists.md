@@ -42,9 +42,10 @@ A list grows at its **end**. *n* is the list's length.
 | `List.length xs`, `List.isEmpty xs` | O(1) |
 | `List.get xs i`, `List.head xs`, `List.last xs` | O(1) |
 | a pattern's `rest`, `List.tail xs`, `List.drop xs k` | O(1), a read-only view |
-| `List.push xs x`, `[ …xs, x ]` | amortised O(1) |
+| `List.push xs x`, `[ …xs, x ]`, `List.pop xs` | amortised O(1), in place |
 | `[ x, …xs ]`, `List.cons x xs` | O(n), a copy |
-| `List.set xs i x`, `List.update xs i f` | O(1) in place, else O(n) |
+| `List.set xs i x`, `List.update xs i f` | O(1), in place |
+| `List.insertAt xs i x`, `List.removeAt xs i` | O(n − i), in place |
 | `List.map`, `List.filter`, `List.reverse`, the sorts | O(n) or O(n log n), a fresh list |
 
 A loop that puts elements in front of its accumulator gets the warning `prepend_in_loop`: push at
@@ -106,14 +107,17 @@ function throws on an `Int` that is not a whole number:
 
 ## Ownership
 
-A write — `List.push`, `List.set`, `[ …xs, x ]` — edits the array in place when the compiler can
-prove that nothing reads the old list afterwards. The ownership checker proves it per platform:
+A write — `List.push`, `List.set`, `[ …xs, x ]` — edits the list in place and gives it back, as
+a write to a `Dict` or a `Set` does (`references/dicts.md`). The ownership checker proves that
+nothing reads the old list after a write. A write to a view (a pattern's `rest`, `List.tail`,
+`List.drop`) first copies the view, O(n). The checker runs on every platform except `browser`
+and `browser-tea`:
 
-- On `browser-inline`, every write it accepts is edited in place. A write to a list that is read
-  again later is the error `list_still_used` (title LIST CHANGED WHILE STILL IN USE). A write to a
-  top-level list is `top_level_list_changed`. The fix is `List.copy xs` at the point where the old
-  list must stay: the copy is written, the original is kept.
-- On `node`, `browser` and `browser-tea`, a write that the checker cannot prove safe copies.
+- A write to a list that is read again later is the error `list_still_used`
+  (title LIST CHANGED WHILE STILL IN USE). A write to a top-level list is
+  `top_level_list_changed`. The fix is `List.copy xs` at the point where the old list must stay:
+  the copy is written, the original is kept.
+- On `browser` and `browser-tea`, no write is refused, and every write copies the list: O(n).
 
 The same program checks on every platform when it copies where it keeps an old version. Keeping
 every version of a list (an undo stack, a history) costs O(n) per version; keep the edits instead,
@@ -133,11 +137,14 @@ snapshot xs =
     ( xs, after )
 ```
 
-A record update `{ p | x = 1 }` is checked where list writes are. A later read of a field of the
+A record update `{ p | x = 1 }` is checked on `browser-inline`, the platform that writes records in
+place. On the other platforms a record update always gives a new record, and no update is refused.
+A later read of a field of the
 old `p` is accepted: the compiler reads the old value first. A later use of the old `p` whole is
 the error `record_still_used`. An update of a top-level record is `top_level_record_changed`. An
 update the checker cannot prove safe is `record_may_be_shared`. The fix is
-`{ Record.copy p | x = 1 }`.
+`{ Record.copy p | x = 1 }`. On `browser-inline`, an update that the checker accepts edits the
+record in place.
 
 ```beni platform=browser-inline
 type alias Point =
@@ -176,14 +183,14 @@ both p = ( { Record.copy p | x = 1 }, p )
 The checker keeps one place for all the levels of one part of a recursive value. For a `Tree`,
 the lists of the left subtree are one place, the left child's own list included. The checker
 cannot show that two levels of that part hold different lists. A write to a list of one level,
-while a list of another level of the same part is read later, is the error `list_may_be_shared`.
+while a list of another level of the same part is read later, is the error `list_still_used`.
 The error occurs also when the two lists are different. This is the one case where the checker
 refuses a safe program.
 
 Here `alternate` puts `a` at the root and two levels down, and `b` between. `grown` changes the
 root's list and reads the left child's list. That is safe, but it is refused:
 
-```beni platform=browser-inline refused=list_may_be_shared
+```beni platform=browser-inline refused=list_still_used
 type Tree
     = Leaf
     | Node Tree (List Int) Tree
@@ -238,6 +245,11 @@ grown a b =
 ```
 
 Sources: `docs/design/language.md` §6.8; `docs/design/ownership-checker.md` §16.7, §31.
+
+## Dict and Set
+
+`Dict` and `Set` keep insertion order, `Dict.empty ⊤` is a call, and a write edits the storage in
+place, under the same ownership rule as a list: `references/dicts.md`.
 
 ## Identity
 

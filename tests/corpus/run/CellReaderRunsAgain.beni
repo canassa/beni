@@ -1,0 +1,56 @@
+-- Reader fibers of one cell, spawned one after another: at each spawn, a
+-- switch point, each earlier reader reads the cell again. Where the cell
+-- reads as it read at the reader's last run, in the same context, and no
+-- write in place came between, that run stands for the new one and the
+-- reader does not run again (`ownership-kernel.md` §13 item 12, *A
+-- reader's run that reads nothing new*; #2981). Here nothing a reader reads
+-- is written in place: a write of another list between two spawns, a write
+-- in place through the cell's own `Ref.update`, and a store of a new list
+-- that nothing writes after. Each is accepted by the checker and runs in place.
+-- Its live twin is `CellReaderRunsAgainLive`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+otherWritten : ⊤ → String
+otherWritten ⊤ =
+    c = Ref.make [ 1 ]
+    o = [ 7 ]
+    g1 = Task.spawn λ⊤ → ints (Ref.get c)
+    g2 = Task.spawn λ⊤ → ints (Ref.get c)
+    o2 = List.push o 8
+    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    "${Task.join g1} ${Task.join g2} ${Task.join g3} ${ints o2}"
+
+
+updated : ⊤ → String
+updated ⊤ =
+    c = Ref.make [ 1 ]
+    g1 = Task.spawn λ⊤ → ints (Ref.get c)
+    g2 = Task.spawn λ⊤ → ints (Ref.get c)
+    Ref.update c λl → List.push l 2
+    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    "${Task.join g1} ${Task.join g2} ${Task.join g3}"
+
+
+stored : ⊤ → String
+stored ⊤ =
+    c = Ref.make [ 1 ]
+    g1 = Task.spawn λ⊤ → ints (Ref.get c)
+    g2 = Task.spawn λ⊤ → ints (Ref.get c)
+    l = List.push [ 4 ] 5
+    Ref.set c l
+    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    "${Task.join g1} ${Task.join g2} ${Task.join g3}"
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ otherWritten ⊤, updated ⊤, stored ⊤ ]

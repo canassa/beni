@@ -1,10 +1,10 @@
--- ownership (core): a `taken` element that holds something below it
--- (ownership-v2.md §2.11 item 6, *A taken result*, #1393). The element
--- `takeAt` hands out of a literal, a pushed or spread list, a branch or a
--- pattern's rest is that list's element value whole: `Node b` holds `b`
--- at `#Node.0`. Storing it into `b` itself would make `b` hold itself,
--- so every such write is refused, as v1 refuses it. An element that
--- holds another list (`apartNode`) is stored into `b` and accepted.
+-- ownership (core): a `taken` element that holds something below it. The
+-- element `takeAt` hands out of a literal, a pushed or spread list, a branch
+-- or a pattern's rest holds what that list's element held: `Node b` holds
+-- `b`. Stored into `b`, it makes `b` hold itself, so the checker refuses each
+-- write (ownership-kernel.md §6 rule 10, *A taken element holds what its
+-- list's element held*; run/TakenHoldsWritten, run/TakenHoldsWrittenSpread).
+-- `viewed` is safe but refused (#3093). `apartNode` stores another list: accepted.
 type Tree
     = Node (List Tree)
 

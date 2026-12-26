@@ -1,23 +1,24 @@
 module DotFieldCall
   15:10 List.push r.items: accepted param
   21:10 List.push r.items: accepted param
-  28:10 List.push items: rejected captured: r, a closure holding it, is used at 29:12
-  35:10 List.push items: rejected captured: r, a closure holding it, is used at 36:11
-  48:15 List.push <call>: accepted call
-  52:15 List.push <call>: accepted call
-  64:21 value <lambda>: rejected need: DotFieldCall.extDotted edits what it returns, which may be a list it does not own
-  68:21 value <lambda>: rejected need: DotFieldCall.extParens edits what it returns, which may be a list it does not own
-  summary dottedLater: π1.items RAW[storage], π1.items[*] RA, π1.load R; res .0 condition(fresh2) π1.items, .0[*] ~condition(fresh3) ~π1.items[*], .1 cb(π1.load){excl cb(π1.load)} ~condition(fresh4), condition(fresh1){sep π1.items cb(π1.load), sep π1.items[*] cb(π1.load)}; π1.load calls ≤1
-  summary parensLater: π1.items RAW[storage], π1.items[*] RA, π1.load R; res .0 condition(fresh2) π1.items, .0[*] ~condition(fresh3) ~π1.items[*], .1 cb(π1.load){excl cb(π1.load)} ~condition(fresh4), condition(fresh1){sep π1.items cb(π1.load), sep π1.items[*] cb(π1.load)}; π1.load calls ≤1
-  summary dottedCaptured: π1 RAW[storage], π1[*] RA; res .0 condition(fresh2) π1, .0[*] ~condition(fresh3) ~π1[*], .1 ~condition(fresh4) π1, condition(fresh1){shared}
-  summary parensCaptured: π1 RAW[storage], π1[*] RA; res .0 condition(fresh2) π1, .0[*] ~condition(fresh3) ~π1[*], .1 ~condition(fresh4) π1, condition(fresh1){shared}
-  summary extDotted: π1.load R; res [*] ~cb(π1.load)[*]{excl cb(π1.load)[*]}r{excl cb(π1.load)[*]}, cb(π1.load){excl cb(π1.load)}; π1.load calls ≤1, need owned
-  summary extParens: π1.load R; res [*] ~cb(π1.load)[*]{excl cb(π1.load)[*]}r{excl cb(π1.load)[*]}, cb(π1.load){excl cb(π1.load)}; π1.load calls ≤1, need owned
-  summary extDottedFresh: res [*] ~fresh2, fresh1
-  summary extParensFresh: res [*] ~fresh2, fresh1
-  summary extDottedShared: res [*] ~shared(DotFieldCall.shared)[*], shared(DotFieldCall.shared)
-  summary extParensShared: res [*] ~shared(DotFieldCall.shared)[*], shared(DotFieldCall.shared)
-  demands 8: accepted 4 (fresh 0, call 2, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-total 8: accepted 4 (fresh 0, call 2, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-cause captured 2
-cause need 2
+  28:10 List.push items: rejected later-use: it is read again at 29:12 (<expression>)
+  35:10 List.push items: rejected later-use: it is read again at 36:11 (<call>)
+  48:15 List.push <expression>: accepted param
+  52:15 List.push <call>: accepted param
+  64:21 value <call DotFieldCall.extDotted>: rejected supply: the function answers a value that it does not own, and the callee hands it back
+  68:21 value <call DotFieldCall.extParens>: rejected supply: the function answers a value that it does not own, and the callee hands it back
+  summary dottedLater: π1.items=  π1.load=  π1.items W π1.load E π1.load held3 called receiver runs-on; res [.0 π1@2] [.1 held3@0]
+  summary parensLater: π1.items=  π1.load=  π1.items W π1.load E π1.load held3 called runs-on; res [.0 π1@2] [.1 held3@0]
+  summary dottedCaptured: π1 W runs-on; res [.0 π1@0] [.1 π1@0]
+  summary parensCaptured: π1 W; res [.0 π1@0] [.1 π1@0]
+  summary shared:; res [ fresh0]
+  summary extDotted: π1.load=  π1.load E π1.load held1 called answer-own receiver runs-on; res [ held1@0]
+  summary extParens: π1.load=  π1.load E π1.load held1 called answer-own runs-on; res [ held1@0]
+  summary extDottedFresh: runs-on; res [ fresh2]
+  summary extParensFresh: runs-on; res [ fresh4]
+  summary extDottedShared: runs-on; res [ outside]
+  summary extParensShared: runs-on; res [ outside]
+  demands 8: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
+total 8: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
+cause later-use 2
+cause supply 2

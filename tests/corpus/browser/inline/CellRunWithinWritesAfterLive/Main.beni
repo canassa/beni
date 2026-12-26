@@ -1,0 +1,74 @@
+-- The live twin of `CellRunWithinWritesAfter`: each edit updates the document record in place
+-- after the caller's snapshot kept it. Refused (`ownership-kernel.md` §13 item 11, amended
+-- 2026-12-17; #3008). Before, the page was wholly accepted, and `beni build` showed every snapshot
+-- as the last document: `3/3 ; 3/3 ; 3/3` where copying shows `0/0 ; 1/1 ; 2/2`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Sub exposing (Sub)
+import Tea
+
+
+type Msg
+    = Go
+    | Got String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+type alias Doc =
+    n : Int
+    last : Int
+
+
+applyEdits : Ref Doc, List Int, (⊤ → ⊤) → ⊤
+applyEdits doc edits snapshot =
+    Ref.set doc { n = 0, last = 0 }
+    _ = List.map edits λed →
+        snapshot ⊤
+        Ref.update doc λd → { d | n = d.n + 1, last = ed }
+    ⊤
+
+
+work : (Msg → ⊤) → ⊤
+work send =
+    doc = Ref.make { n = 9, last = 9 }
+    undo = Ref.make []
+    applyEdits doc [ 1, 2, 3 ] λ⊤ → Ref.update undo λu → List.push u (Ref.get doc)
+    send (Got (String.join (List.map (Ref.get undo) showD) " ; " ++ " | " ++ showD (Ref.get doc)))
+
+
+update : Msg, String → String × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( model, Cmd.perform work )
+
+        Got s →
+            ( s, Cmd.none )
+
+
+view : String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{model}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
+
+
+showD : Doc → String
+showD d = "${String.fromInt d.n}/${String.fromInt d.last}"

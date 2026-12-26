@@ -1,0 +1,17 @@
+param 1,2,7 1,2
+update 1,2,7 1,2
+modify 1,2,7 1,2
+twoCallees 1,2,7 1,2
+renewed 1,2,7 1,2
+listSet 7,2 1,2
+piped 1,2,7 1,2
+identified 1,2,7 1,2
+modifyBoth 1,7 1
+maybeMapped 1,2,7 1,2
+folded 1,2,7 1,2
+captured 1,2,7 1,2
+local 1,2,7 1,2
+mapped 1,2,7 1,2
+dict 2 1
+set 2 1
+record 7 1

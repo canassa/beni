@@ -85,6 +85,18 @@ apart left right =
 
 - `Ref a`: a mutable cell. `Ref.make v`, `Ref.get r`, `Ref.set r v`, `Ref.update r f`,
   `Ref.modify r λv → ( result, v2 )`.
+- A `Ref` owns its contents. `Ref.get r` gives a loan of the contents, not a copy.
+  `Ref.update` and `Ref.modify` give their function the contents, and the checker lets the
+  function change a list, a record or a `Dict` in them in place. Today only a record update on
+  `browser-inline` is made in place; the other writes copy. On a platform that judges ownership
+  (`browser-inline`), the ownership checker refuses such a change while a loan of the old
+  contents is still read later. Read the loan before the change, or keep a copy:
+  `snapshot = List.copy (Ref.get names)`.
+- A fiber can change a cell that another fiber holds. So a loan must not stay alive across a
+  call that can run other fibers while a fiber that writes the cell is waiting: `Task.yieldNow`,
+  `Task.sleep`, `Task.join`, `Log.info` and every other impure or suspending call. The checker
+  refuses a read of the loan after such a call. Take the loan again after the call, or copy it
+  before.
 - `Deferred a`: a value set once. `Deferred.make ⊤`, `Deferred.complete d v`, `Deferred.wait d`
   waits until it is set, `Deferred.poll d`.
 - `Clock.now ⊤` is the time in milliseconds on the calling fiber's clock. A test can run a fiber on
@@ -278,4 +290,4 @@ save ms =
         Log.warn "saving took ${ms} ms"
 ```
 
-Sources: `docs/design/transparent-effects-proposal.md` §2, §14.7, §16, §17.3, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.
+Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §16, §17.3, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.

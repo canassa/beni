@@ -1,5 +1,11 @@
-# v1 refuses each edit of a list that holds its head twice, made in a closure (#1956).
-63:56 list_may_be_shared `List.push`
-67:54 list_may_be_shared `List.push`
-71:59 list_may_be_shared `List.push`
-75:69 list_may_be_shared `List.push`
+# A runtime catch for a list pattern element stored back into its list in a lambda or local function (#1956): built again under the list stale-read sanitiser. v1 refuses each edit; were it to accept one, the sanitised run would trap on the stale read. (The checker v1's marker until 2026-12-22.)
+16:21 list_still_used List.push
+28:19 list_still_used construction
+42:21 list_still_used List.push
+46:5 list_still_used call
+55:17 list_still_used List.push
+59:5 list_still_used call
+63:16 list_still_used call
+67:15 list_still_used call
+71:15 list_still_used call
+75:20 list_still_used call

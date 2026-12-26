@@ -106,6 +106,8 @@ const Operator = @import("Operator.zig");
 const SchemaGraph = @import("SchemaGraph.zig");
 const SchemaPlan = @import("../check/SchemaPlan.zig");
 const SchemaValid = @import("SchemaValid.zig");
+const InPlaceWriter = @import("../own/InPlaceWriter.zig");
+const Channel = @import("../own/Hoists.zig");
 
 const Reach = @This();
 
@@ -327,6 +329,11 @@ pub const Input = struct {
     /// program site needs that no instruction it reads names
     /// (`browser-inline.md` §7).
     pinned: []const Node = &.{},
+    /// Per module, the ownership checker's channel (`own/Hoists.zig`), in a
+    /// run that enforces; empty in any other. A write of `Dict` or `Set` it
+    /// does not authorise copies its base at the call, with `copy`
+    /// (`InPlaceWriter`, `inPlaceEdges`).
+    channels: []const Channel.Table = &.{},
 
     pub fn birOf(in: Input, m: Graph.Index) *const Bir {
         if (m.int() >= in.birs.len) return &Bir.empty;
@@ -970,6 +977,11 @@ pub const Builder = struct {
     /// calls (`SchemaValid`).
     valid_shape: ?Node = null,
     shape_parse: ?Node = null,
+    /// The links of one module's constructions and `++` chains
+    /// (`InPlaceWriter.links`), for `inPlaceEdges`: the module they are of,
+    /// and the links, made at its first declaration that asks.
+    links_of: ?Graph.Index = null,
+    links: InPlaceWriter.Links = .{},
     /// The shared walk's output for one node, cleared and refilled per
     /// node: a caller-owned buffer, so the whole module's edges cost one
     /// allocation.
@@ -1158,6 +1170,7 @@ pub const Builder = struct {
             try guards.constructions(&decl_targets);
             try b.effectEdges(m, @intCast(i), &guards, &decl_targets, &twin_extra);
             try b.listEdges(m, bir, d, &decl_targets);
+            try b.inPlaceEdges(m, bir, d, &decl_targets);
             try b.memberUses(m, bir, d, &guards, &decl_targets, valid);
         }
         decl_at[bir.decls.len] = @intCast(decl_targets.items.len);
@@ -1282,6 +1295,7 @@ pub const Builder = struct {
             for (nodes.items) |node| try out.append(b.scratch, .{ .node = node });
         }
         try b.listEdges(m, bir, bir.decls[decl], &out);
+        try b.inPlaceEdges(m, bir, bir.decls[decl], &out);
         // The suspendable bodies the piece's own code may take (#2682): a
         // site in it that takes a callee's suspendable body writes that
         // body's name, which the instruction stream does not hold, and so
@@ -1358,6 +1372,93 @@ pub const Builder = struct {
         for (picks) |pick| {
             if (!pick[0]) continue;
             if (pick[1]) |node| try out.append(b.scratch, .{ .node = node, .chain = 0 });
+        }
+    }
+
+    /// The `copy` of `List`, `Dict` or `Set` that declaration `d` calls where it
+    /// writes one of theirs with no authorisation of its channel: the
+    /// lowering copies the base at the call, or wraps a writer named as a
+    /// value so that each call of it does (`Lower.inPlaceWritten`,
+    /// `Lower.inPlaceValue`). The same reading of the same instructions, so
+    /// the walk keeps exactly the `copy` the lowering names. Unguarded:
+    /// a guard only ever drops an edge.
+    fn inPlaceEdges(b: *Builder, m: Graph.Index, bir: *const Bir, d: Bir.Decl, out: *std.ArrayList(Target)) Allocator.Error!void {
+        const interner = b.in.interner orelse return;
+        const cx: InPlaceWriter.Ctx = .{ .graph = b.in.graph, .interfaces = b.in.interfaces, .provenance = b.in.provenance, .birs = b.in.birs, .interner = interner };
+        const channel: ?*const Channel.Table = if (m.int() < b.in.channels.len) &b.in.channels[m.int()] else null;
+        const dispatch = b.in.dispatchOf(m);
+        const start = @min(d.inst_start.int(), bir.insts.len);
+        const end = @min(d.inst_end.int(), bir.insts.len);
+        if (b.links_of != m) {
+            b.links = try InPlaceWriter.links(b.scratch, bir, dispatch);
+            b.links_of = m;
+        }
+        const list = b.in.graph.lookup(.core, InternPool.WellKnown.List.symbol());
+        // The callees of the declaration's calls, made at its first writer
+        // reference: a reference there is no value, its call is the write.
+        var callees: ?[]bool = null;
+        var kept: [3]?Graph.Index = .{ null, null, null };
+        for (start..end) |i| {
+            const at: Bir.Inst.Index = @fromBackingInt(@intCast(i));
+            const w = switch (bir.instTag(at)) {
+                // A `++` on lists calls `List.append` (`Lower.appendWritten`).
+                .call => if (list != null and dispatch.isListAppend(at))
+                    InPlaceWriter.Writer{ .module = list.?, .name = "append", .arity = 2 }
+                else
+                    InPlaceWriter.ofCall(cx, m, bir, dispatch, at),
+                .method_call => InPlaceWriter.ofCall(cx, m, bir, dispatch, at),
+                .ext_value, .top => ref: {
+                    const r = InPlaceWriter.ofReference(cx, m, bir, at) orelse break :ref null;
+                    const marks = callees orelse marks: {
+                        const made = try b.scratch.alloc(bool, end - start);
+                        @memset(made, false);
+                        for (start..end) |c| {
+                            const call: Bir.Inst.Index = @fromBackingInt(@intCast(c));
+                            if (bir.instTag(call) != .call) continue;
+                            const callee = bir.instData(call).lhs;
+                            if (callee >= start and callee < end) made[callee - start] = true;
+                        }
+                        callees = made;
+                        break :marks made;
+                    };
+                    break :ref if (marks[i - start]) null else r;
+                },
+                else => null,
+            } orelse continue;
+            if (InPlaceWriter.verdict(channel, b.links, at) == .authorised) continue;
+            if (std.mem.indexOfScalar(?Graph.Index, &kept, w.module) != null) continue;
+            if (std.mem.indexOfScalar(?Graph.Index, &kept, null)) |k| {
+                kept[k] = w.module;
+            }
+            const decl = InPlaceWriter.copyDecl(cx, w) orelse continue;
+            try out.append(b.scratch, .{ .node = .{ .module = w.module, .kind = .decl, .index = decl }, .chain = 0 });
+        }
+        // A writer handed as evidence copies at each run (`Lower.termValue`):
+        // the terms of each site's evidence, and of its callee's arguments.
+        // Each term once: evidence is a DAG, and a walk of its paths is not
+        // linear in it (`EvidenceDagBuildDepth32`).
+        var seen: std.AutoHashMapUnmanaged(u32, void) = .empty;
+        var stack: std.ArrayList(Dispatch.TermIndex) = .empty;
+        for (dispatch.sitesIn(@intCast(start), @intCast(end))) |site| {
+            try stack.appendSlice(b.scratch, dispatch.argsAt(site.evidence));
+            if (site.callee.unwrap()) |c| try stack.appendSlice(b.scratch, dispatch.argsOfTerm(c));
+        }
+        while (stack.pop()) |ti| {
+            if (ti.int() >= dispatch.terms.len) continue;
+            if ((try seen.getOrPut(b.scratch, ti.int())).found_existing) continue;
+            try stack.appendSlice(b.scratch, dispatch.argsOfTerm(ti));
+            {
+                const w = switch (dispatch.term(ti)) {
+                    .ext => |u| InPlaceWriter.ofExt(cx, u.module, @backingInt(u.value)),
+                    else => null,
+                } orelse continue;
+                if (std.mem.indexOfScalar(?Graph.Index, &kept, w.module) != null) continue;
+                if (std.mem.indexOfScalar(?Graph.Index, &kept, null)) |k| {
+                    kept[k] = w.module;
+                }
+                const decl = InPlaceWriter.copyDecl(cx, w) orelse continue;
+                try out.append(b.scratch, .{ .node = .{ .module = w.module, .kind = .decl, .index = decl }, .chain = 0 });
+            }
         }
     }
 

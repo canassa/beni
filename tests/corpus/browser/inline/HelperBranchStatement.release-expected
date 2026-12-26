@@ -23,5 +23,6 @@
   </main>
 </body>
 -- throws click #ada
+console.log: loud: "ADA1"
 (threw: Error: TODO: boom)
 (the DOM did not change)

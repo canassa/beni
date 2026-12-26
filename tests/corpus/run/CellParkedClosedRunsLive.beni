@@ -1,0 +1,65 @@
+-- A closure that a holder runs twice rotates two cells: it stores the caller's list in the
+-- first, parks (or not), stores the second cell's old contents in the first and the list in the
+-- second, so after two runs the first cell holds the list (`List.map`, `List.foldl`). Each caller
+-- then writes the list in place: refused, since the closure of the renewal names the list as held
+-- in the first cell beside the parked copy of it (`ownership-kernel.md` §13 item 12 (a),
+-- amended 2026-12-14; #2995). Its dead twin is `CellParkedClosedRuns`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+rotate : List Int → String
+rotate ns =
+    l = [ 1, 2 ]
+    r1 = Ref.make [ 3 ]
+    r2 = Ref.make [ 4 ]
+    _ = List.map ns λ_ →
+        o2 = Ref.get r2
+        Ref.set r1 l
+        Task.yieldNow ⊤
+        Ref.set r1 o2
+        Ref.set r2 l
+    l2 = List.push l 7
+    ints (Ref.get r1) ++ " " ++ ints l2
+
+
+rotateNoPark : List Int → String
+rotateNoPark ns =
+    l = [ 1, 2 ]
+    r1 = Ref.make [ 3 ]
+    r2 = Ref.make [ 4 ]
+    _ = List.map ns λ_ →
+        o2 = Ref.get r2
+        Ref.set r1 l
+        Ref.set r1 o2
+        Ref.set r2 l
+    l2 = List.push l 7
+    ints (Ref.get r1) ++ " " ++ ints l2
+
+
+rotateFold : List Int → String
+rotateFold ns =
+    l = [ 1, 2 ]
+    r1 = Ref.make [ 3 ]
+    r2 = Ref.make [ 4 ]
+    n = List.foldl ns 0 λ_ a →
+        o2 = Ref.get r2
+        Ref.set r1 l
+        Task.yieldNow ⊤
+        Ref.set r1 o2
+        Ref.set r2 l
+        a
+    l2 = List.push l 7
+    ints (Ref.get r1) ++ " " ++ ints l2 ++ " " ++ String.fromInt n
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ rotate [ 1, 2 ], rotateNoPark [ 1, 2 ], rotateFold [ 1, 2 ] ]

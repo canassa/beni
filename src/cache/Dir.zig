@@ -108,20 +108,6 @@ pub fn open(io: Io, path: []const u8, failure: *?Failure) OpenError!Dir {
     return .{ .io = io, .handle = handle, .path = path };
 }
 
-/// Move the cache into its subdirectory `name`, created if it is missing.
-/// `--ownership-everywhere` (`Cli.Common`) keeps its entries there: their
-/// summary blocks are computed under other entry rows than an ordinary
-/// run's, and a key that told them apart would also miss every module of
-/// the checked core. The path a message names stays the parent's.
-pub fn into(dir: *Dir, name: []const u8, failure: *?Failure) OpenError!void {
-    const handle = dir.handle.createDirPathOpen(dir.io, name, .{}) catch |err| {
-        failure.* = .{ .path = dir.path, .err = err };
-        return error.CachePath;
-    };
-    dir.handle.close(dir.io);
-    dir.handle = handle;
-}
-
 /// The cache a `check` or a `build` was asked for, or null.
 ///
 /// `--no-cache` wins over `--cache-dir` and produces the same null a run
@@ -210,6 +196,9 @@ pub fn filePath(buffer: *[name_len]u8, kind: Kind, key: Key.Key) []const u8 {
 /// must be byte-identical to one with no cache — and the return says whether
 /// anything was written, for the counter.
 pub fn store(d: *const Dir, key: Key.Key, bytes: []const u8) bool {
+    // An entry that `load` refuses for its size is not written: each build
+    // would write it again and none would read it (the review of #2549).
+    if (bytes.len > max_entry_bytes) return false;
     return d.write(.entry, key, bytes);
 }
 

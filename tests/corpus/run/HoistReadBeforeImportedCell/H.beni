@@ -1,0 +1,14 @@
+import List
+
+
+pub type alias Q =
+    xs : List Int
+    k : Int
+
+
+pub bump : Q → Q
+bump q = { q | k = q.k + 1 }
+
+
+pub peek : Q → Int
+peek q = q.k + List.length q.xs

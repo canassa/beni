@@ -1,9 +1,10 @@
 module ConstructorDiscardedAlias
   15:15 List.push xs: accepted param
-  24:19 call ConstructorDiscardedAlias.take <Node …>#Node.1: accepted fresh (ConstructorDiscardedAlias.take writes π1#Node.1)
-  25:5 call List.map next[*]: accepted call (<lambda> writes what List.map supplies it)
-  25:28 List.push inner: accepted callback-param (List.map supplies it owned)
-  summary take: π1 R, π1#Node.0 RA, π1#Node.1 RAW[storage], π1#Node.1[*] A; res .0 condition(fresh3) fresh3 π1#Node.1, .0[*] ~condition(fresh1) ~fresh1 ~π1#Node.1[*], .1 ~condition(fresh4) π1#Node.0, condition(fresh2){sep π1#Node.0 π1#Node.1, sep π1#Node.0 π1#Node.1[*]}r{sep π1#Node.0 π1#Node.1[*]}
-  summary afterDiscard: res [*] ~condition(fresh1) ~fresh1, [*][*] ~condition(fresh2) ~fresh2, fresh3
-  demands 4: accepted 4 (fresh 1, call 1, param 1, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 4: accepted 4 (fresh 1, call 1, param 1, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0
+  24:19 call ConstructorDiscardedAlias.take <constructor …>#Node.1: rejected disjoint: another operand of the same operation reaches it
+  25:5 call List.map next[*]: accepted call
+  25:28 List.push inner: accepted callback-param
+  summary take: π1#Node.1  π1#Node.1[*]  π1#Node.1 W π1#Node.1[*] ; res [.0 fresh1 π1@2] [.0[*] fresh0 π1@3] [.1#Node.1 π1@0] [.1#Node.1[*] π1@1] [.1#Node.1 π1@0] [.1#Node.1[*] π1@1]
+  summary afterDiscard:; res [ fresh2] [[*] fresh3 fresh4 twice]
+  demands 4: accepted 3 (fresh 0, call 1, param 1, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 4: accepted 3 (fresh 0, call 1, param 1, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause disjoint 1

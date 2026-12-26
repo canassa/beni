@@ -1,0 +1,9 @@
+--! A test platform: a worded row whose beni body reaches no JavaScript
+--! and pushes onto what its function parameter answers.
+
+import List
+
+
+--| The length of what `g` answers, with one more item.
+pub grow : borrowed List Int, (⊤ → List Int) → Int
+grow ys g = List.length (List.push (g ⊤) (List.length ys))

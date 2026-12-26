@@ -1,0 +1,214 @@
+--! A test platform: worded rows whose words are true, whose beni bodies
+--! call JavaScript, and which keep a value of a cell's contents, or what
+--! their function answers, across a point of their own where another
+--! fiber runs.
+
+import Deferred exposing (Deferred)
+import Io
+import Js
+import List
+import Q
+import Ref exposing (Ref)
+import Task
+
+
+--| JavaScript `(l) => l.length`.
+foreign pure peek : List Int → Int
+
+
+--| Reads the cell, sleeps, and reads what it read; JavaScript reads `ys`.
+pub sleeps : cellread Ref (List Int), borrowed List Int → Int
+sleeps r ys =
+    l0 = Ref.get r
+    Io.sleep 20
+    List.length l0 + 0 * peek ys
+
+
+--| The same, and JavaScript reads the list the row kept, after the sleep.
+pub sleepsPeek : cellread Ref (List Int) → Int
+sleepsPeek r =
+    l0 = Ref.get r
+    Io.sleep 20
+    List.length l0 + 0 * peek l0
+
+
+--| JavaScript reads the list before the sleep, and the row keeps it.
+pub peekFirst : cellread Ref (List Int) → Int
+peekFirst r =
+    l0 = Ref.get r
+    k = peek l0
+    Io.sleep 20
+    List.length l0 + 0 * k
+
+
+--| Only JavaScript reads the list after the sleep.
+pub peekAfter : cellread Ref (List Int) → Int
+peekAfter r =
+    l0 = Ref.get r
+    Io.sleep 20
+    peek l0
+
+
+--| `sleeps` under `borrowed`.
+pub borrowedCell : borrowed Ref (List Int), borrowed List Int → Int
+borrowedCell r ys =
+    l0 = Ref.get r
+    Io.sleep 20
+    List.length l0 + 0 * peek ys
+
+
+--| The park is `Task.yieldNow`.
+pub yields : cellread Ref (List Int), borrowed List Int → Int
+yields r ys =
+    l0 = Ref.get r
+    Task.yieldNow ⊤
+    List.length l0 + 0 * peek ys
+
+
+--| The park is a wait for a `Deferred`.
+pub waits : cellread Ref (List Int), borrowed Deferred Int, borrowed List Int → Int
+waits r d ys =
+    l0 = Ref.get r
+    k = Deferred.wait d
+    List.length l0 + k + 0 * peek ys
+
+
+--| The park is a fiber the row starts and joins.
+pub joins : cellread Ref (List Int), borrowed List Int → Int
+joins r ys =
+    l0 = Ref.get r
+    v = Task.spawn λ⊤ →
+        Io.sleep 20
+        0
+    k = Task.join v
+    List.length l0 + k + 0 * peek ys
+
+
+--| The park is `Task.callback`, whose words are trusted for what it does.
+pub callsBack : cellread Ref (List Int), borrowed List Int → Int
+callsBack r ys =
+    l0 = Ref.get r
+    k = Task.callback λresume →
+        Task.resume resume (peek ys)
+        λ⊤ → ⊤
+    List.length l0 + k
+
+
+--| The park is in the function the caller hands: its effect is `poly`.
+pub runs : cellread Ref (List Int), many (⊤ → ⊤), borrowed List Int → Int
+runs r g ys =
+    l0 = Ref.get r
+    g ⊤
+    List.length l0 + 0 * peek ys
+
+
+--| The park is in a wordless function of the platform.
+pub viaHelper : cellread Ref (List Int), borrowed List Int → Int
+viaHelper r ys =
+    l0 = Ref.get r
+    nap ⊤
+    List.length l0 + 0 * peek ys
+
+
+nap : ⊤ → ⊤
+nap ⊤ = Io.sleep 20
+
+
+--| The park is in a worded row of another module.
+pub viaRow : cellread Ref (List Int), borrowed List Int → Int
+viaRow r ys =
+    l0 = Ref.get r
+    _ = Q.nap 20
+    List.length l0 + 0 * peek ys
+
+
+--| What it keeps is what it stored.
+pub storeThenRead :
+      cellwrite Ref (List Int)
+    , consumed cellstored (List Int)
+    , borrowed List Int
+    → Int
+storeThenRead r xs ys =
+    Ref.set r xs
+    Io.sleep 20
+    List.length xs + 0 * peek ys
+
+
+--| What it keeps is what it read after its own update.
+pub updateThenRead :
+      cellwrite Ref (List Int)
+    , cellupdate stored sync (List Int → List Int)
+    , borrowed List Int
+    → Int
+updateThenRead r g ys =
+    Ref.update r g
+    l = Ref.get r
+    Io.sleep 20
+    List.length l + 0 * peek ys
+
+
+--| What it keeps is what its function answered.
+pub answerAfter : many (⊤ → List Int), borrowed List Int → Int
+answerAfter k ys =
+    a = k ⊤
+    Io.sleep 20
+    List.length a + 0 * peek ys
+
+
+--| Hands what it read to a lambda of its own that sleeps, then reads it.
+pub lambdaParks : cellread Ref (List Int), borrowed List Int → Int
+lambdaParks r ys =
+    l0 = Ref.get r
+    f =
+        λxs →
+            Io.sleep 20
+            List.length xs + 0 * peek ys
+    f l0
+
+
+--| Hands what it read to a local function that sleeps, then reads it.
+pub localParks : cellread Ref (List Int), borrowed List Int → Int
+localParks r ys =
+    g xs =
+        Io.sleep 20
+        List.length xs + 0 * peek ys
+    g (Ref.get r)
+
+
+--| Hands a lambda that keeps what it read to `Task.scope`, which runs it.
+pub scopeKeeps : cellread Ref (List Int), borrowed List Int → Int
+scopeKeeps r ys =
+    l0 = Ref.get r
+    Task.scope λs →
+        Io.sleep 20
+        List.length l0 + 0 * peek ys
+
+
+--| Keeps what `Js.finally` answered of a lambda that read the cell.
+pub finallyKeeps : cellread Ref (List Int) → Int
+finallyKeeps r =
+    l0 = Js.finally (λ⊤ → Ref.get r) λ⊤ → ⊤
+    Io.sleep 20
+    List.length l0
+
+
+--| JavaScript: runs the function from a timer, after the call.
+foreign impure later : (⊤ → ⊤) → ⊤
+
+
+--| JavaScript: records a number.
+foreign impure note : Int → ⊤
+
+
+--| JavaScript: the number recorded.
+foreign impure noted : ⊤ → Int
+
+
+--| Hands a `foreign` with no words a lambda that keeps what it read; the
+--| foreign keeps the lambda and runs it after the park.
+pub laterKeeps : cellread Ref (List Int), borrowed List Int → Int
+laterKeeps r ys =
+    l0 = Ref.get r
+    later λ⊤ → note (List.length l0)
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys

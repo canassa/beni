@@ -1,5 +1,7 @@
 # The ownership checker v2 — design and implementation plan
 
+> **Status, 2026-12-22: superseded, and its code is deleted.** The ownership checker of [`ownership-kernel.md`](ownership-kernel.md) (`src/own/`) is beni's only ownership checker. Its contract is [`ownership-kernel.md`](ownership-kernel.md), and [research report 166](research/166-ownership-v3-enforcement.md) is the plan that retired v1 and v2. The checker v2 that it specifies (`src/own2/`) is deleted; the parts of it that the checker reads moved into `src/own/`. This document is kept for its history and for the `§` references into it. Where the kernel or another contract cites one of its sections for the meaning of a word or a row, that section still gives that meaning; nothing else in it binds code.
+
 *Normative design and implementation plan. Part of #1006. The WHAT is
 [`ownership-requirements.md`](ownership-requirements.md) (R-n.m below); this document is the HOW. Where they
 disagree, the requirements win. End state: lists and records enforced on every platform; no copy fallback,
@@ -6495,12 +6497,14 @@ are identical and nothing is written (R-7.11).
 
    - A plain array's `length` is non-configurable, so it cannot trap on its own. As built (#1547) the
      poisoned array takes the written list's length, the number an in-place write leaves there, so a
-     read through a foreign sibling still answers as the in-place run does. Since #2347 every length
-     read a module lowers (`List.length`, a pattern's `[]` or `[ _, …_ ]` test, a loop's offset) goes
+     read through a platform's sibling still answers as the in-place run does. Every other length read goes
      through `_sanitize.len`, which traps on a poisoned plain array, so a stale length-only read traps
-     too, and one the write leaves unchanged (`List.set`) as well. Indexed reads/methods trap. A length
-     read inside JavaScript a platform or core writes is not lowered and still answers only. Do not
-     claim complete stale-read detection from a green run.
+     too, and one the write leaves unchanged (`List.set`) as well: every `.length` a module lowers
+     (#2347), in every module, core and the platforms included, whatever reaches the reader (#3136), and
+     every one in core's own JavaScript (`List.length` as a function value, `_derived.mjs`'s list
+     `==` and `compare`). Indexed reads/methods trap. A length read inside a platform's hand-written
+     JavaScript is not rewritten and still answers only. Do not claim complete stale-read detection from
+     a green run.
    - Persistent `Dict` writes have no v1 demand to justify poisoning. Add Dict storage poisoning with
      #961 at S8; until then it is outside this instrument's coverage.
    - v1's clean table covers application modules, not core/platform bodies. Writers escaping sight inside

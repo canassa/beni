@@ -1,0 +1,78 @@
+-- The accepted twin of JoinWriterHeldLive: the same joins of writer
+-- functions that no use met (an identity's argument, the answer of
+-- `(hold (if …)) ⊤`) are handed to a function parameter (`apW`,
+-- `Ref.update`), which is a use, not a value position: each writer is
+-- judged where it runs, the list is not read after, and each write is
+-- accepted and prints what the copying program prints (ownership-kernel.md
+-- §6 rule 2, *No function reaches a value unmet*, added 2026-12-21; #3052).
+-- The live twin's shapes with the list not read after are refused, as a
+-- single closure in the same place is: a writer that meets `top` writes a
+-- parameter that no holder judges.
+import Io
+import List
+import Node exposing (Program)
+import Ref
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+hold : a → (⊤ → a)
+hold x = λ⊤ → x
+
+
+myId : a → a
+myId x = x
+
+
+sel : Int, a → (⊤ → a)
+sel n x = if n > 0 then λ⊤ → x else λ⊤ → x
+
+
+firstW : List (List Int → List Int), List Int → List Int
+firstW ks y =
+    case ks of
+        [ k, …_ ] →
+            k y
+        [] →
+            y
+
+
+apW : (List Int → List Int), List Int → List Int
+apW f x = f x
+
+
+viaId : Int → String
+viaId n =
+    y = [ 1, 2 ]
+    z = apW (myId (if n > 0 then λq → List.push q 191 else λq → List.push q 192)) y
+    ints z
+
+
+whole : Int → String
+whole n =
+    y = [ 1, 2 ]
+    z = apW ((hold (if n > 0 then λq → List.push q 191 else λq → List.push q 192)) ⊤) y
+    ints z
+
+
+set : Int → String
+set n =
+    y = [ 1, 2 ]
+    z = apW (myId (if n > 0 then λq → List.set q 0 191 else λq → List.set q 0 192)) y
+    ints z
+
+
+cell : Int → String
+cell n =
+    c = Ref.make [ 1, 2 ]
+    Ref.update c (myId (if n > 0 then λq → List.push q 191 else λq → List.push q 192))
+    ints (Ref.get c)
+
+
+main : Program
+main = Io.run λ⊤ →
+    n = List.length [ 1 ]
+    Node.printLines [ viaId n, whole n, set n, cell n ]

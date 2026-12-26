@@ -1,0 +1,65 @@
+-- A command sends a shallow copy of the model's list: the copy is new, but
+-- its rows are the model's records, so a row is not update's own and
+-- update's write of its field in place is refused (ownership-kernel.md
+-- §6 rule 13, *A message a command builds*, fact 2, amended 2026-12-13;
+-- the review of #2985).
+import Cmd
+import Html exposing (Html)
+import List
+import String
+import Sub
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+type alias Model =
+    r : R
+    s : R
+    t : Int
+    rs : List R
+
+
+type Msg
+    = Start
+    | GotL (List R)
+
+
+firstOr : List R → R
+firstOr rs =
+    case rs of
+        [ r, …_ ] →
+            r
+
+        _ →
+            { n = 0 }
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Start →
+            ( model, Cmd.perform λsend → send (GotL (List.copy model.rs)) )
+
+        GotL xs →
+            x = firstOr xs
+            ( { model | s = { x | n = x.n + 10 } }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="start" onClick={Start}>start</button><p>{String.fromInt (firstOr model.rs).n} {String.fromInt model.s.n}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { r = { n = 1 }, s = { n = 0 }, t = 0, rs = [ { n = 1 } ] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

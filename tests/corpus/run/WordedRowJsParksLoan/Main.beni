@@ -1,0 +1,43 @@
+-- Platform rows with true ownership words whose beni bodies call
+-- JavaScript and keep a value of a cell's contents, or what their function
+-- answered, across a point of their own where another fiber runs: a
+-- sleep, a yield, a wait, a join, `Task.callback`, a park in a callback,
+-- in a wordless helper or in a row of another module, a stored value, the
+-- value read after an update, with JavaScript reading another list, the
+-- kept one before the park, or after it, a lambda or local function of
+-- the row that parks, a lambda `Task.scope` runs, what `Js.finally`
+-- answered, and a lambda a `foreign` with no words keeps. What a row keeps is its own, across a park at a call of
+-- JavaScript too (`callsBack`), so the rows' own parts keep the mark of
+-- the handle or the park of no handle (ownership-kernel.md §13 items 11
+-- and 12), which no word states, and
+-- the platform's build refuses each (§6 rule 10, *What a worded body
+-- that reaches JavaScript does itself*, amended 2026-12-25; #3174).
+-- Before, each was accepted, and the writer fiber below pushed onto the
+-- list that `sleeps` kept: this printed `4;1,2,3,9` where a copying build
+-- prints `3;1,2,3,9`.
+import Io
+import List
+import Node exposing (Program)
+import P
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → String
+go ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = P.sleeps r [ 5 ]
+    Task.join w
+    String.fromInt n ++ ";" ++ ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ go ⊤ ]

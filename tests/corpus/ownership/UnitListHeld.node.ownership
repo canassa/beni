@@ -1,0 +1,25 @@
+module UnitListHeld
+  71:10 List.push xs: rejected escaped: it escaped before the write
+  78:10 List.push xs: rejected escaped: it escaped before the write
+  85:10 List.push xs: rejected escaped: it escaped before the write
+  92:10 List.push xs: rejected escaped: it escaped before the write
+  99:10 List.push xs: rejected escaped: it escaped before the write
+  106:10 List.push xs: rejected escaped: it escaped before the write
+  113:10 List.push xs: accepted call
+  summary fns: answers1@6 answers1@7 answers1@8 answers1@9 answers1@10 answers1@11; res [.f= fresh3] [.fi= fresh4] [.fm= fresh5] [.fn= fresh6] [.fr= fresh7] [.ft= fresh8] [.f] [.fi] [.fm] [.fn] [.fr] [.ft]
+  summary mkBox: π1 ; res [#Box.0 π1@0]
+  summary mkMaybe: π1 ; res [#BoxM.0#Just.0 π1@0]
+  summary mkNested: π1 ; res [#BoxN.0 fresh0] [#BoxN.0[*] π1@0]
+  summary mkInt: π1 ; res [#BoxI.0 π1@0]
+  summary mkRecord: π1 ; res [.k= fresh1] [.xs= fresh2] [.xs π1@0]
+  summary mkTuple: π1 ; res [.0 π1@0]
+  summary pushBox: runs-on; res [.0#Box.0 outside fresh9!] [.1 fresh9!]
+  summary pushMaybe: runs-on; res [.0#BoxM.0#Just.0 outside fresh10!] [.1 fresh10!]
+  summary pushNested: runs-on; res [.0#BoxN.0 outside fresh11!] [.0#BoxN.0[*] outside fresh11!] [.1 fresh11!]
+  summary pushInt: runs-on; res [.0#BoxI.0 outside fresh12!] [.1 fresh12!]
+  summary pushRecord: runs-on; res [.0.k= outside fresh13!] [.0.xs= outside fresh13!] [.0.xs outside fresh13!] [.1 fresh13!]
+  summary pushTuple: runs-on; res [.0.0 outside fresh14!] [.1 fresh14!]
+  summary pushOther: runs-on; res [.0#Box.0 outside fresh15!] [.1 fresh16]
+  demands 7: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+total 7: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+cause escaped 6

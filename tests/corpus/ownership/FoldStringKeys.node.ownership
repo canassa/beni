@@ -1,0 +1,13 @@
+module FoldStringKeys
+  10:17 call List.update rows[*].1: accepted param
+  10:17 call List.update rows: accepted param
+  10:64 List.push values: accepted callback-param
+  12:17 List.insertAt rows: accepted param
+  15:13 List.push rows: accepted param
+  20:12 call List.foldl <literal>: accepted fresh
+  20:50 call FoldStringKeys.put acc: accepted callback-param
+  20:50 call FoldStringKeys.put acc[*].1: accepted callback-param
+  summary put: π1 W π1[*].1 W; res [ π1@0] [[*].1 fresh0 fresh1 π1@1]
+  summary main:; res [ outside fresh4]
+  demands 8: accepted 8 (fresh 1, call 0, param 4, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 8: accepted 8 (fresh 1, call 0, param 4, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 0

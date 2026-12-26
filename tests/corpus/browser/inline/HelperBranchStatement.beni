@@ -3,10 +3,10 @@
 -- statements*): was `build/bad/inline/HelperBranchStatement`. The arm's `let`s
 -- run in the choice of the arm, so `unused`'s `Debug.todo` runs: choosing
 -- `Just` stops the page, as it does on `browser-tea` (checked against it for
--- the same source, the same DOM, dev and release). One difference, of order:
--- `loud`, which a hole and the button's message read, is evaluated with the
--- arm's values, after the choice, so the throw comes before its log line,
--- which `browser-tea` writes first.
+-- the same source, the same DOM, dev and release). `loud`, which a hole and
+-- the button's message read, logs, so the arm's root does not take it
+-- (§8.2, amended 2026-12-26): the choice evaluates it before `unused`, and
+-- its log line comes before the throw, as `browser-tea` writes it.
 import Html exposing (Html)
 import Tea
 

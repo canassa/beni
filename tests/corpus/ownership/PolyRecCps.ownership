@@ -1,14 +1,15 @@
 module PolyRecCps
-  29:13 call PolyRecCps.cps xs: rejected disjoint: another operand of the same operation reaches it (<lambda> writes what PolyRecCps.cps supplies it)
-  29:13 call PolyRecCps.cps xs[*]: rejected disjoint: another operand of the same operation reaches it (<lambda> writes what PolyRecCps.cps supplies it)
-  32:26 List.push ys: rejected exclusive: it needs what PolyRecCps.cps supplies it not to share, and it may (approx)
-  summary h: π2 R, π3 R; π3 calls many, supply 1#Leaf.0 π2 owned{excl π2}r{excl π2}, supply 1⟨T⟩⁺#Leaf.0 fresh owned{shared}r{lost}, supply 1⟨T⟩⁺#Leaf.0[*] fresh owned{shared}r{lost}, supply 1⟨T⟩⁺#Leaf.0[*] π2 owned{shared}r{lost}, supply 1⟨T⟩⁺#Leaf.0[*]⋆ fresh owned{shared}r{lost}, supply 1⟨T⟩⁺#Leaf.0[*]⋆ π2 owned{shared}r{lost}
-  summary cps: π2 R, π3 R; res cb3{excl cb3}r{excl cb3}; π3 calls many, supply 1#Leaf.0 π2 owned{excl π2}r{excl π2}, supply 1⟨T⟩⁺#Leaf.0 fresh owned{shared}r{lost}, supply 1⟨T⟩⁺#Leaf.0[*] fresh owned{shared}r{lost}, supply 1⟨T⟩⁺#Leaf.0[*] π2 owned{shared}r{lost}, supply 1⟨T⟩⁺#Leaf.0[*]⋆ fresh owned{shared}r{lost}, supply 1⟨T⟩⁺#Leaf.0[*]⋆ π2 owned{shared}r{lost}
-  summary useCps: π1 RW[storage], π1[*] W[storage]
-  summary g2: π2 RA; res λ?r{lost} λr{lost}, ◇ π2, ◇⟨◇⟩◇ fresh1{excl π2}r{excl π2} fresh2{excl π2}r{excl π2} fresh3{excl π2}r{excl π2} ~fresh4{excl π2} ~fresh5{excl π2}, ◇⟨◇⟩◇[*] fresh2{excl π2}r{excl π2} ~fresh3{excl π2}r{excl π2} ~fresh4{excl π2} ~fresh5{excl π2} π2, ◇⟨◇⟩◇[*]⋆ ~fresh3{excl π2}r{excl π2} ~fresh5{excl π2} ~π2
-  summary local: π2 RA; res #Leaf.0 π2, ⟨T⟩⁺#Leaf.0 ~fresh1{excl π2} ~fresh2{excl π2} ~fresh3{excl π2}, ⟨T⟩⁺#Leaf.0[*] ~fresh1{excl π2} ~fresh2{excl π2} ~π2, ⟨T⟩⁺#Leaf.0[*]⋆ ~fresh1{excl π2} ~π2
-  summary local2: π2 RA; res #Leaf.0 π2, ⟨T⟩⁺#Leaf.0 ~fresh1{excl π2} ~fresh2{excl π2} ~fresh3{excl π2}, ⟨T⟩⁺#Leaf.0[*] ~fresh1{excl π2} ~fresh2{excl π2} ~π2, ⟨T⟩⁺#Leaf.0[*]⋆ ~fresh1{excl π2} ~π2
+  29:13 value <call PolyRecCps.cps>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own
+  29:13 call PolyRecCps.cps xs: rejected disjoint: another operand of the same operation reaches it
+  32:26 List.push ys: rejected unknown: the checker has no claim on this value
+  summary h: π2  π3  π3 fn called after-call (1#Leaf.0 π2@0 π2@0) (1#Leaf.0 held outside fresh0 π2@0 π3@0); res
+  summary cps: π2  π3  π3 fn called after-call (1#Leaf.0 π2@0 π2@0) (1#Leaf.0 held outside fresh1 π2@0 π3@0); res [ answer3@0]
+  summary useCps: π1 WE; res
+  summary g2:; res []
+  summary local: π2 E; res [#Leaf.0 π2@0] [#Leaf.0 fresh6! fresh7! π2@0 twice]
+  summary local2: π2 E; res [#Leaf.0 π2@0] [#Leaf.0 fresh11! fresh12! π2@0 twice]
   demands 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 total 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-cause disjoint 2
-cause exclusive 1
+cause unknown 1
+cause disjoint 1
+cause supply 1

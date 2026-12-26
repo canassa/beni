@@ -1,0 +1,2 @@
+# The live twin of CellOldInOtherArm, a page: the pushing arm stores nothing back and the other arm renews the cell; the later park of the call made the live name old from the other arm's time, and the push was accepted; it is refused (ownership-kernel.md §5.3, amended 2026-12-18; #3022).
+40:13 list_still_used List.push

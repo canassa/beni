@@ -1,0 +1,70 @@
+-- A closure calls a captured local generic function (an identity, annotated
+-- or not, a named lambda, a local partial of a top-level generic) at a list
+-- and at a cell. The closure is a lambda, a local function, a fiber's body
+-- and a `List.map` callback; one reads the cell through the call, one reads
+-- a list and a cell's contents through two calls, and the others write the
+-- cell through the call's answer with a push onto a copy. The draft of the
+-- captured function is made at the function's own type, so each call reads
+-- its argument and its answer at that type: the program is accepted under
+-- the checker and prints what the copying program prints (ownership-kernel.md §6
+-- rule 2, *A draft is made at one type*, added 2026-12-19; #3030). Before,
+-- the draft was made at the type of the first call, and a safe beni
+-- stopped. Its live twin is PolyLocalInClosureLive.
+import Io
+import List
+import Node exposing (Program)
+import Ref
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pick : a, Int → a
+pick x _ = x
+
+
+lambda : ⊤ → String
+lambda ⊤ =
+    idL x = x
+    c = Ref.make [ 1 ]
+    rd = λ⊤ → idL (Ref.get (idL c))
+    ints (rd ⊤)
+
+
+local : ⊤ → String
+local ⊤ =
+    idL : a → a
+    idL x = x
+    rd u = List.length (idL [ u ]) + Ref.get (idL (Ref.make 2))
+    String.fromInt (rd 1)
+
+
+fiber : ⊤ → String
+fiber ⊤ =
+    idL = λx → x
+    f1 = Task.spawn λ⊤ →
+        c = Ref.make [ 1 ]
+        _ = idL [ 0 ]
+        l = Ref.get c
+        Ref.update (idL c) λv → List.push (List.copy v) 9
+        ints l
+    Task.join f1
+
+
+mapped : ⊤ → String
+mapped ⊤ =
+    idL = pick _ 0
+    out = List.map [ 1 ] λk →
+        c = Ref.make [ k ]
+        _ = idL [ 0 ]
+        l = Ref.get c
+        Ref.update (idL c) λv → List.push (List.copy v) 9
+        ints l
+    String.join out ""
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ lambda ⊤, local ⊤, fiber ⊤, mapped ⊤ ]

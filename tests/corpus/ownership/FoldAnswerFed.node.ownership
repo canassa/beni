@@ -1,0 +1,59 @@
+module FoldAnswerFed
+  13:16 call List.foldl <literal>: accepted fresh
+  13:16 call List.foldl <literal>[*]: accepted fresh
+  13:56 call List.update acc[*]: accepted callback-param
+  13:56 call List.update acc: accepted callback-param
+  13:79 List.push l: accepted callback-param
+  17:13 call List.foldl <literal>[*]: accepted fresh
+  17:53 call List.map acc[*]: accepted callback-param
+  17:71 List.push l: accepted callback-param
+  21:13 call List.update acc[*]: accepted param
+  21:13 call List.update acc: accepted param
+  21:36 List.push l: accepted callback-param
+  25:16 call List.foldl <literal>: accepted fresh
+  25:16 call List.foldl <literal>[*]: accepted fresh
+  25:56 call FoldAnswerFed.upd acc: accepted callback-param
+  25:56 call FoldAnswerFed.upd acc[*]: accepted callback-param
+  29:15 call List.foldr <literal>: accepted fresh
+  29:15 call List.foldr <literal>[*]: accepted fresh
+  29:55 call List.update acc[*]: accepted callback-param
+  29:55 call List.update acc: accepted callback-param
+  29:78 List.push l: accepted callback-param
+  43:14 call FoldAnswerFed.myFold <literal>: accepted fresh
+  43:14 call FoldAnswerFed.myFold <literal>[*]: accepted fresh
+  43:50 call List.update acc[*]: accepted callback-param
+  43:50 call List.update acc: accepted callback-param
+  43:73 List.push l: accepted callback-param
+  48:9 call List.update <literal>[*]: accepted fresh
+  48:9 call List.update <literal>: accepted fresh
+  48:45 List.push i: accepted callback-param
+  49:5 call List.update x[*]: accepted call
+  49:5 call List.update x: accepted call
+  49:26 List.push i: accepted callback-param
+  59:13 call FoldAnswerFed.recur <call List.update>: accepted param
+  59:13 call FoldAnswerFed.recur <call List.update>[*]: accepted param
+  59:25 call List.update acc[*]: accepted param
+  59:25 call List.update acc: accepted param
+  59:48 List.push l: accepted callback-param
+  63:15 call FoldAnswerFed.recur <literal>: accepted fresh
+  63:15 call FoldAnswerFed.recur <literal>[*]: accepted fresh
+  68:12 call List.foldl <literal>: accepted fresh
+  68:38 List.push acc: accepted callback-param
+  69:5 call List.foldl rows: accepted call
+  69:5 call List.foldl rows[*]: accepted call
+  69:36 call List.update acc[*]: accepted callback-param
+  69:36 call List.update acc: accepted callback-param
+  69:59 List.push l: accepted callback-param
+  summary viaUpdate: π1 ; res [ fresh0] [[*] fresh1 fresh2]
+  summary viaMap: π1 ; res [ fresh4 fresh5] [[*] fresh6 fresh7]
+  summary upd: π1 W π1[*] W; res [ π1@0] [[*] π1@1]
+  summary viaHelper: π1 ; res [ fresh8] [[*] fresh9 fresh10]
+  summary viaRight: π1 ; res [ fresh11] [[*] fresh12 fresh13]
+  summary myFold: π1  π1[*]  ‖park !3: answer3@0 pre0 pre7 π2  π3  π3 fn called after-call (1 π1@1) (2 π2@0 answer3@0); res [ π2@0 answer3@0]
+  summary viaUser: π1 ; res [ fresh14] [[*] fresh15 fresh16]
+  summary chain:; res [ fresh17] [[*] fresh18 fresh19]
+  summary recur: π1  π2 W π2[*] W; res [ π2@0] [[*] π2@1]
+  summary recurred: π1 ; res [ fresh20] [[*] fresh21]
+  summary folded: π1 ; res [ fresh23] [[*] fresh24]
+  demands 45: accepted 45 (fresh 14, call 4, param 6, callback-param 21, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 45: accepted 45 (fresh 14, call 4, param 6, callback-param 21, once 0, entry 0; assumed 0), pending 0, rejected 0

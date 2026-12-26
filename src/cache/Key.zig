@@ -269,6 +269,75 @@ pub fn finish(
     return iface_bytes.hash(bytes.items);
 }
 
+/// One edge's walk digest (`ownership-kernel.md` §7.1 rule 1; `own/Surface.zig`).
+pub const WalkImport = struct {
+    package: SourceStore.Package,
+    name: []const u8,
+    walk: [16]u8,
+};
+
+/// `m`'s key in a run that checks ownership (`ownership-kernel.md` §7.1
+/// rule 1): the cutoff recipe's byte string, then `walk_core` (over the walk
+/// digest of each implicit core module; `none` for a core module), then the
+/// walk digest of each edge, sorted and deduplicated as `imports` is. The
+/// option string of such a run has an ownership term, so no key of this
+/// recipe equals one of `finish`'s, and the marker says so again.
+pub fn finishWalked(
+    scratch: Allocator,
+    own: []const u8,
+    core_surface: Key,
+    imports: []const ImportPair,
+    walk_core: Key,
+    walks: []const WalkImport,
+) Allocator.Error!Key {
+    var bytes: std.ArrayList(u8) = .empty;
+    defer bytes.deinit(scratch);
+    try bytes.appendSlice(scratch, magic);
+    try appendInt(scratch, &bytes, u32, key_version);
+    try bytes.appendSlice(scratch, own);
+    try bytes.appendSlice(scratch, &core_surface);
+    try appendInt(scratch, &bytes, u32, @intCast(imports.len));
+    for (imports) |i| {
+        try bytes.append(scratch, @backingInt(i.package));
+        try appendInt(scratch, &bytes, u32, @intCast(i.name.len));
+        try bytes.appendSlice(scratch, i.name);
+        try bytes.appendSlice(scratch, &i.iface_hash);
+        try bytes.appendSlice(scratch, &i.digest);
+    }
+    try bytes.appendSlice(scratch, "WALK");
+    try appendInt(scratch, &bytes, u32, walk_key_version);
+    try bytes.appendSlice(scratch, &walk_core);
+    try appendInt(scratch, &bytes, u32, @intCast(walks.len));
+    for (walks) |w| {
+        try bytes.append(scratch, @backingInt(w.package));
+        try appendInt(scratch, &bytes, u32, @intCast(w.name.len));
+        try bytes.appendSlice(scratch, w.name);
+        try bytes.appendSlice(scratch, &w.walk);
+    }
+    return iface_bytes.hash(bytes.items);
+}
+
+/// Bumped when the meaning of a byte of `finishWalked`'s walk term changes.
+pub const walk_key_version: u32 = 1;
+
+pub fn sortWalks(walks: *std.ArrayList(WalkImport)) void {
+    const Less = struct {
+        fn f(_: void, a: WalkImport, b: WalkImport) bool {
+            if (a.package != b.package) return @backingInt(a.package) < @backingInt(b.package);
+            return std.mem.lessThan(u8, a.name, b.name);
+        }
+    };
+    std.mem.sort(WalkImport, walks.items, {}, Less.f);
+    var unique: usize = 0;
+    for (walks.items, 0..) |i, at| {
+        if (at != 0 and walks.items[unique - 1].package == i.package and
+            std.mem.eql(u8, walks.items[unique - 1].name, i.name)) continue;
+        walks.items[unique] = i;
+        unique += 1;
+    }
+    walks.shrinkRetainingCapacity(unique);
+}
+
 pub fn sortPairs(imports: *std.ArrayList(ImportPair)) void {
     const Less = struct {
         fn f(_: void, a: ImportPair, b: ImportPair) bool {
@@ -419,12 +488,18 @@ pub const Keys = struct {
     /// pass while the recipe is `core_epoch` over core's KEYS, which a serial
     /// pass can still see because a core module imports nothing outside core.
     core_epoch: Key = none,
+    /// Owned, per module: whether its key names the chain's markup settings
+    /// (`ownTermsOf`, `reads_markup`): a walk of a module that it does not
+    /// name reads none of them, which a safe build asserts
+    /// (`own/Check.Options.markup_reached`).
+    reads_markup: []bool = &.{},
 
     pub const empty: Keys = .{ .keys = &.{}, .uncacheable = &.{} };
 
     pub fn deinit(k: *Keys, gpa: Allocator) void {
         gpa.free(k.keys);
         gpa.free(k.uncacheable);
+        gpa.free(k.reads_markup);
         for (k.own) |blob| gpa.free(blob);
         gpa.free(k.own);
         k.* = empty;
@@ -483,6 +558,22 @@ pub const Options = struct {
     reported: []const bool,
     embedded: []const Asset,
     io: Io,
+    /// The run checks ownership (`ownership-kernel.md` §7.1):
+    /// each module's option string names the checker and what its walk
+    /// reads of the run. Null for every other run, whose option strings do
+    /// not change.
+    ownership_context: ?Ownership3 = null,
+};
+
+/// What a walk of the ownership checker reads of the run and not of a
+/// source (`own/Enforce.checkModule`) and that every walk reads: whether
+/// the run enforces. The build's markup type and lowering are the graph's.
+/// Whether the run enforces record demands and whether host JavaScript
+/// calls what a module of the root package exports are read by some walks
+/// only, and the block says which (`own/Block.Module.records_read`,
+/// `library_read`; kernel §7.1 rule 2, amended 2026-12-23).
+pub const Ownership3 = struct {
+    enforce: bool,
 };
 
 /// Every module's `own_terms` blob and cacheability bit — everything about a
@@ -511,17 +602,28 @@ pub fn build(
         .keys = try gpa.alloc(Key, n),
         .uncacheable = try gpa.alloc(bool, n),
         .own = try gpa.alloc([]u8, n),
+        .reads_markup = try gpa.alloc(bool, n),
     };
     errdefer out.deinit(gpa);
+    @memset(out.reads_markup, false);
     @memset(out.keys, none);
     @memset(out.uncacheable, true);
     @memset(out.own, &.{});
 
+    // Whether each module imports a module of a platform at some depth
+    // (`ownTermsOf`'s ownership term), along the same order.
+    const platform_reach = try scratch.alloc(bool, n);
+    @memset(platform_reach, false);
     // Every module's own terms, and its cacheability. Uncacheability
     // propagates along import edges and needs no key at all, so it stays
     // serial: `graph.order` visits an import before its importer.
     for (graph.order) |m| {
-        out.own[m.int()] = try ownTermsOf(gpa, scratch, graph, store, artifacts, interner, options, m);
+        for (graph.dependencies(m)) |dep| {
+            if (dep == m) continue;
+            if (graph.modulePackage(dep) == .platform or platform_reach[dep.int()]) platform_reach[m.int()] = true;
+        }
+        out.own[m.int()] = try ownTermsOf(gpa, scratch, graph, store, artifacts, interner, options, m, platform_reach);
+        out.reads_markup[m.int()] = readsMarkup(graph, artifacts, interner, m, platform_reach);
         var cacheable = !graph.isPoisoned(m) and
             !(m.int() < options.reported.len and options.reported[m.int()]);
         for (graph.dependencies(m)) |dep| {
@@ -553,6 +655,29 @@ fn coreEntryLessThan(_: void, a: CoreEntry, b: CoreEntry) bool {
     return std.mem.lessThan(u8, a.name, b.name);
 }
 
+/// Whether a walk of `m` can read the chain's markup settings (`ownTermsOf`).
+fn readsMarkup(graph: *const Graph, artifacts: *const Artifacts, interner: *const InternPool.Global, m: Graph.Index, platform_reach: []const bool) bool {
+    const bir = artifacts.bir(graph.moduleFile(m));
+    return graph.modulePackage(m) == .platform or bir.uses_markup or graph.markup.vocabulary == m or
+        (m.int() < platform_reach.len and platform_reach[m.int()]) or hasViewField(bir, interner);
+}
+
+/// Whether module `bir` builds a record with a field named `view`. A
+/// lowering that keeps a program's `view` slots finds the program by its
+/// shape alone (`MarkupTree.viewLetSlots`: a call whose one argument is
+/// such a record), in a module that need reach no platform, so the walk of
+/// such a module reads the chain's lowering. A superset.
+fn hasViewField(bir: *const Bir, interner: *const InternPool.Global) bool {
+    for (0..bir.insts.len) |i| {
+        const at: Bir.Inst.Index = @fromBackingInt(@intCast(i));
+        if (bir.instTag(at) != .record) continue;
+        for (bir.extraSlice(Bir.inlineRange(bir.instData(at)), Bir.Field)) |field| {
+            if (std.mem.eql(u8, interner.slice(bir.symbol(field.name)), "view")) return true;
+        }
+    }
+    return false;
+}
+
 fn ownTermsOf(
     gpa: Allocator,
     scratch: Allocator,
@@ -562,6 +687,7 @@ fn ownTermsOf(
     interner: *const InternPool.Global,
     options: Options,
     m: Graph.Index,
+    platform_reach: []const bool,
 ) Allocator.Error![]u8 {
     const file = graph.moduleFile(m);
     const module = graph.module(m);
@@ -608,6 +734,53 @@ fn ownTermsOf(
             if (markup.lowering.unwrap()) |s| interner.slice(s) else "",
         });
     } else markup_text;
+    // The ownership checker's term (`ownership-kernel.md` §7.1), only
+    // when ownership is checked: an entry then holds the checker's block, which no
+    // other run reads, and a walk reads these of the run. Every module has
+    // the chain's markup settings (its status, its vocabulary module, its
+    // markup type and its lowering): a value of the markup type goes
+    // through modules that write no markup, and the `let`s that a lowering
+    // keeps are read off the vocabulary (`own/Enforce.keptLets`).
+    // `--library` changes the walk of a module of the root package only,
+    // and the block says whether it did (below).
+    // Whether another module imports a module of the root package changes
+    // its walk's message facts (`Graph.readsAsImported`, kernel §6 rule
+    // 13, fact 1); a module of core or of a platform reads as imported.
+    //
+    // *Amended 2026-12-23 (kernel §7.1 rule 2):* the term names only what the
+    // walk reads. The chain's markup settings are read where a value can be
+    // of a platform's type or the module writes markup: a module of a
+    // platform, one that imports one at some depth (`platform_reach`), the
+    // vocabulary module, one that writes markup, or one that builds a record
+    // with a `view` field (`hasViewField`). A type is declared in a
+    // module of the import closure, and the walk reads the settings only of
+    // such a value (`Check.Mod.isMarkup`, its program's `view` slots, its
+    // markup roots), so a module of core or of an application that reaches
+    // no platform walks the same under every chain and has one key for all.
+    // Whether the run enforces record demands is read only by a verdict
+    // with a refused record line or a limit that it makes an error, and
+    // `--library` by a walk of an export that host JavaScript calls, a view
+    // root, a constant read once or a message no other module builds: the
+    // block says so and holds the value it read (`Block.Module.records_read`,
+    // `library_read`), and no key holds either.
+    const reads_markup = readsMarkup(graph, artifacts, interner, m, platform_reach);
+    const final_text = if (options.ownership_context) |o| (if (!reads_markup)
+        try std.fmt.allocPrint(scratch, "{s};ownership,enforce={d},imported={d}", .{
+            option_text,
+            @intFromBool(o.enforce),
+            @intFromBool(graph.readsAsImported(m)),
+        })
+    else
+        try std.fmt.allocPrint(scratch, "{s};ownership,enforce={d},imported={d},markup={t},{s},{s}.{s},lowering={s}", .{
+            option_text,
+            @intFromBool(o.enforce),
+            @intFromBool(graph.readsAsImported(m)),
+            markup.status,
+            if (markup.vocabulary) |v| interner.slice(graph.moduleName(v)) else "",
+            if (markup.type_module.unwrap()) |s| interner.slice(s) else "",
+            if (markup.type_name.unwrap()) |s| interner.slice(s) else "",
+            if (markup.lowering.unwrap()) |s| interner.slice(s) else "",
+        })) else option_text;
 
     var bytes: std.ArrayList(u8) = .empty;
     errdefer bytes.deinit(gpa);
@@ -615,7 +788,7 @@ fn ownTermsOf(
         .build_id = options.build_id,
         .package = module.package,
         .name = interner.slice(module.name),
-        .options = option_text,
+        .options = final_text,
         .source_hash = try textSourceHash(scratch, store.bytes(file), artifacts.bir(file)),
         .sibling_hash = try siblingHash(scratch, store, artifacts, options, file),
     });

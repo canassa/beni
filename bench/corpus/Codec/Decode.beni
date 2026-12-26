@@ -46,10 +46,10 @@ errorToStringHelp : Error, List String → String
 errorToStringHelp error context =
     case error of
         Field name inner →
-            errorToStringHelp inner [ ".${name}", …context ]
+            errorToStringHelp inner [ …context, ".${name}" ]
 
         Index i inner →
-            errorToStringHelp inner [ "[${i}]", …context ]
+            errorToStringHelp inner [ …context, "[${i}]" ]
 
         OneOf errors →
             case errors of
@@ -87,7 +87,7 @@ atPath context =
             ""
 
         _ →
-            " at json" ++ String.concat (List.reverse context)
+            " at json" ++ String.concat context
 
 
 indent : String → String

@@ -156,21 +156,8 @@ pub const Phase = enum {
     /// for it, after checking: its cost is a number beside `check`. A build
     /// for a lowering that compiles programs whole runs it inside `emit`.
     writes,
-    /// The ownership report (`ownership-checker.md` §9), once per run of
-    /// `dump --stage=ownership`, after checking; in `check` and `build`,
-    /// once per checked module on its worker before publication (§16.9).
-    ownership,
-    /// Inside `ownership`: one reported module's walk (§28.3), and the
-    /// summary blocks read for its imports, summed (§28.4). A build names
-    /// the checked module's file; the serial dump sums reads for its run.
+    /// The ownership checker's walk of one module (`ownership-kernel.md` §7), on the module's worker.
     ownership_module,
-    ownership_blocks,
-    /// The checker v2's walk of one module (`ownership-v2.md` §8): in the
-    /// check, on the module's worker, and in `dump --stage=ownership` only for a
-    /// module the check did not walk (#1193).
-    ownership2_module,
-    /// The step 0 prototype's walk of one module (research report 111), on the module's worker.
-    ownership3_module,
 };
 
 pub const Counter = enum {

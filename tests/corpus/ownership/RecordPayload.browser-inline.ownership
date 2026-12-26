@@ -4,12 +4,13 @@ module RecordPayload
   40:31 update saved: accepted param
   43:13 update model: accepted param
   43:30 update t: accepted param
-  57:5 update entry RecordPayload.update model: accepted entry
-  57:5 update entry RecordPayload.update model.saved: rejected payload: a message a view event builds may hold it — a list of the model, or one a handler keeps from one dispatch to the next — and the check does not tell update's arms apart (§20.5, §23.6, P6) (approx) [copy]
-  57:5 update entry RecordPayload.update msg#Edit.0: rejected payload: a message a view event builds may hold it — a list of the model, or one a handler keeps from one dispatch to the next — and the check does not tell update's arms apart (§20.5, §23.6, P6) (approx) [copy]
-  summary update: π1 R, π1#Edit.0 W{count}, π1#Edit.0.count R, π1#Saved.0 R, π2 W{form, saved}, π2.form R, π2.saved RW{name}; res .form π1#Edit.0◦ π2.form, .saved π1#Saved.0 π2.saved π2.saved◦, π2◦
-  summary view: π1.form R; res ⟨events⟩⋆ ~π1.form, ⟨render⟩ fresh1{lost}r{lost}, ⟨render⟩⋆ ~π1.form
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 8: accepted 6, pending 0, rejected 2 (copy 2, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 8: accepted 6, pending 0, rejected 2 (copy 2, restructure 0); hoisted 0, eager reads 0
+  57:5 entry RecordPayload.update msg#Edit.0.count=: rejected unknown: the runtime does not hand this as the function's own
+  57:5 entry RecordPayload.update model.form=: accepted entry
+  57:5 entry RecordPayload.update model.saved=: accepted entry
+  57:5 entry RecordPayload.update model.saved.name=: rejected unknown: the runtime does not hand this as the function's own
+  summary update: π1#Saved.0.count=  π1#Saved.0.name=  π1#Edit.0.count= W π1#Edit.0.name=  π2.form= W π2.saved= W π2.form.count=  π2.form.name=  π2.saved.count=  π2.saved.name= W; res [.form= π2@0] [.saved= π2@1] [.form.count= π1@2 π2@2] [.form.name= π1@3 π2@3] [.saved.count= π1@0 π2@4] [.saved.name= π1@1 π2@5]
+  summary view: π1.form=  π1.saved=  π1.form.count= E π1.form.name= E π1.saved.count=  π1.saved.name= ; res [ outside π1@0 π1@1 π1@2 π1@3 π1@4 π1@5]
+  summary main:; res [ outside]
+  demands 9: accepted 7 (fresh 0, call 0, param 5, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 2
+total 9: accepted 7 (fresh 0, call 0, param 5, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 2
+cause unknown 2

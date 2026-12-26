@@ -1,0 +1,99 @@
+-- The live twin of `CellParkHoldsRunAnswer`: a callee runs the caller's function, which stores a list in the
+-- caller's cell and answers it; the callee keeps the answer across a park and reads it after (its
+-- length, a list of it it concatenates, through a wrapper, after a yield). A writer fiber of the
+-- caller pushes onto what the cell holds at the park, in place (`ownership-kernel.md` §13 item 11,
+-- (C) 3, amended 2026-12-17; #3010). Each call is refused. Before, each was wholly accepted,
+-- and in place the callee read the push: `3` where copying prints `2`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+len : (⊤ → List Int) → Int
+len k =
+    a = k ⊤
+    Io.sleep 5
+    List.length a
+
+
+mapped : (⊤ → List Int) → List Int
+mapped k =
+    a = List.map [ 1 ] λ_ → k ⊤
+    Io.sleep 5
+    List.concat a
+
+
+wrapped : (⊤ → List Int) → List Int
+wrapped k = mapped k
+
+
+yielded : (⊤ → List Int) → List Int
+yielded k =
+    a = List.map [ 1 ] λ_ → k ⊤
+    Task.yieldNow ⊤
+    List.concat a
+
+
+atLen : ⊤ → String
+atLen ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    n = len λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce x
+        x
+    Task.join w
+    String.fromInt n
+
+
+atMapped : ⊤ → String
+atMapped ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    a = mapped λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce x
+        x
+    Task.join w
+    ints a
+
+
+atWrapped : ⊤ → String
+atWrapped ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 1
+        Ref.update ce λl → List.push l 3
+    a = wrapped λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce x
+        x
+    Task.join w
+    ints a
+
+
+atYielded : ⊤ → String
+atYielded ⊤ =
+    ce = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ → Ref.update ce λl → List.push l 3
+    a = yielded λ⊤ →
+        x = [ 1, 2 ]
+        Ref.set ce x
+        x
+    Task.join w
+    ints a
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ atLen ⊤, atMapped ⊤, atWrapped ⊤, atYielded ⊤ ]

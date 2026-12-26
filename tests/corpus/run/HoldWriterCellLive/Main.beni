@@ -1,0 +1,66 @@
+-- A function that writes its parameter in place comes back out of a closure
+-- that answers its capture (`hold x = λ⊤ → x`), and a cell's contents are
+-- handed to it (`Ref.update`, `Ref.modify`, a writer fiber across a park, a
+-- second cell that holds a loan) while a loan of the contents is read after:
+-- each write is refused (ownership-kernel.md §6 rule 2, *A function that
+-- comes back out of its holder*, added 2026-12-20; §13 items 11 and 12;
+-- #3047). Before, each was accepted, and the in-place build printed the loan
+-- with the new element. Its dead twin is HoldWriterCell.
+import Io
+import List
+import Node exposing (Program)
+import Ref
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+hold : a → (⊤ → a)
+hold x = λ⊤ → x
+
+
+updated : ⊤ → String
+updated ⊤ =
+    c = Ref.make [ 1, 2 ]
+    o = Ref.get c
+    k = (hold λl → List.push l 191) ⊤
+    Ref.update c k
+    ints o ++ "/" ++ ints (Ref.get c)
+
+
+modified : ⊤ → String
+modified ⊤ =
+    c = Ref.make [ 1, 2 ]
+    o = Ref.get c
+    k = (hold λl → List.push l 191) ⊤
+    _ = Ref.modify c λl → ( 0, k l )
+    ints o ++ "/" ++ ints (Ref.get c)
+
+
+forked : ⊤ → String
+forked ⊤ =
+    c = Ref.make [ 1, 2 ]
+    o = Ref.get c
+    k = (hold λl → List.push l 191) ⊤
+    fb = Task.spawn λ⊤ → Ref.update c k
+    Task.yieldNow ⊤
+    Task.join fb
+    ints o ++ "/" ++ ints (Ref.get c)
+
+
+stored : ⊤ → String
+stored ⊤ =
+    c = Ref.make [ 1, 2 ]
+    o = Ref.get c
+    k = (hold λl → List.push l 191) ⊤
+    r = Ref.make [ 7 ]
+    Ref.set r o
+    Ref.update r k
+    ints o ++ "/" ++ ints (Ref.get c)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ updated ⊤, modified ⊤, forked ⊤, stored ⊤ ]

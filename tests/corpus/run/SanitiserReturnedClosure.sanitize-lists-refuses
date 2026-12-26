@@ -1,0 +1,16 @@
+# A closure a declaration returns, called by its caller (ownership-v2.md §2.11.3, *a function value in a result*): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit of a list its called contract says is still read; were it to accept one, the sanitised run would show the stale read. (The checker v2's marker until 2026-12-22.)
+124:9 list_still_used List.push
+131:9 list_still_used List.push
+139:9 list_still_used List.push
+147:9 list_still_used List.push
+155:9 list_still_used List.push
+163:9 list_still_used List.push
+170:9 list_still_used List.push
+179:9 list_still_used List.push
+186:9 list_still_used List.push
+194:9 list_still_used List.push
+202:9 list_still_used List.push
+210:17 list_still_used List.push
+221:9 list_still_used List.push
+232:25 list_still_used List.push
+247:17 list_still_used List.push

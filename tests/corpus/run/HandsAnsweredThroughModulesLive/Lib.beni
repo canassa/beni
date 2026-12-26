@@ -1,0 +1,8 @@
+type alias R =
+    a : List Int
+    b : List Int
+    c : List Int
+
+
+pub maker : ⊤ → ((R → R), R → R), R → R
+maker _ = λf r → f (λx → { a = x.a, b = x.b, c = x.a }) r

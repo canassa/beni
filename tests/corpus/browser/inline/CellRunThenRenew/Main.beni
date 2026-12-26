@@ -1,0 +1,63 @@
+-- The page form of a callee that runs a closure that captured a cell and then stores into the
+-- cell (emit, then clear); a command's work writes the stored contents in place and reads what the
+-- closure kept: accepted by the checker and written in place (`ownership-kernel.md` §13 item 11,
+-- amended 2026-12-16; #3002, #3005). Its live twin is `CellRunThenRenewLive`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Sub exposing (Sub)
+import Tea
+
+
+type Msg
+    = Go
+    | Got String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+flush : Ref (List Int), (⊤ → ⊤) → ⊤
+flush c emit =
+    emit ⊤
+    Ref.set c []
+
+
+work : (Msg → ⊤) → ⊤
+work send =
+    buf = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    flush buf λ⊤ → Ref.set out (Ref.get buf)
+    Ref.update buf λl → List.push l 3
+    send (Got (ints (Ref.get buf) ++ " " ++ ints (Ref.get out)))
+
+
+update : Msg, String → String × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( model, Cmd.perform work )
+
+        Got s →
+            ( s, Cmd.none )
+
+
+view : String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{model}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

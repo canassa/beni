@@ -16,7 +16,7 @@
 //! whose evidence crosses modules is one of the two things standing between
 //! that and a wrong program, and a warm build from the cache is the other.
 //!
-//! **Format v3** carries checker-v2.md §13.1's tree record: the `terms` and
+//! **Format version 3** carries checker-v2.md §13.1's tree record: the `terms` and
 //! `args` of every evidence tree, one `site` per instruction, `decls` with
 //! their arity and calling convention (§12.5; byte 10 of the row, which
 //! format v2 did not have), the `lets`,

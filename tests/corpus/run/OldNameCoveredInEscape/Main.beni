@@ -1,0 +1,66 @@
+-- The accepted twin of OldNameCoveredInEscapeLive: each arm of the join stores into a captured cell
+-- and answers its parameter as it is, so no arm writes the list it is handed. Accepted by the checker, and
+-- it prints what the copying program prints (ownership-kernel.md §8, amended 2026-12-22; #3058).
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Result
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+apply : (a → b), a → b
+apply f x = f x
+
+
+comp : (a → b), (b → c) → (a → c)
+comp f g = λx → g (f x)
+
+
+sel : Bool, a, a → a
+sel c x y = if c then x else y
+
+
+twice : (a → a), a → a
+twice f x = f (f x)
+
+
+tapU : a, ⊤ → a
+tapU x _ = x
+
+
+fa : (List Int → List Int) → (List Int → List Int)
+fa g = comp (Maybe.withDefault Nothing g) g
+
+
+go : ⊤ → String
+go ⊤ =
+    c = Ref.make [ 5, 6 ]
+    lo = Ref.get c
+    v = { f = λq → List.copy q }
+    y = [ 268, 269 ]
+    lf pw =
+        _ = fa pw
+        h = pw y
+        _ = v.f h
+        h
+    r =
+        apply
+            lf
+            (apply
+                (if List.length y > 3 then
+                    λq → tapU q (Ref.set c [ 9 ])
+                 else
+                    λq → tapU q (Ref.set c [ 9 ])
+                )
+                _
+            )
+    ints y ++ "/" ++ ints r ++ "/" ++ ints lo ++ "/" ++ ints (Ref.get c)
+
+
+main : Program
+main = Node.printLines [ go ⊤ ]

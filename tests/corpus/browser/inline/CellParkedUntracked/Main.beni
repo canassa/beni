@@ -1,0 +1,73 @@
+-- The page form of a callee that stores a list in a cell, parks, renews the cell and then writes
+-- a copy of the list, where the caller does not follow the cell: a maker answers the handle beside a
+-- fiber that reads it at the park. Accepted by the checker and written in place (`ownership-kernel.md`
+-- §13 item 12, amended 2026-12-14; #2996). Its live twin is `CellParkedUntrackedLive`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Sub exposing (Sub)
+import Task
+import Tea
+
+
+type Msg
+    = Go
+    | Got String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+mkF : ⊤ → Ref (List Int) × Task.Fiber (List Int)
+mkF ⊤ =
+    c = Ref.make [ 0 ]
+    f = Task.spawn λ⊤ → Ref.get c
+    ( c, f )
+
+
+mid : Ref (List Int) → List Int
+mid c =
+    l = [ 1, 2 ]
+    Ref.set c l
+    Task.yieldNow ⊤
+    Ref.set c [ 9 ]
+    List.push (List.copy l) 7
+
+
+work : (Msg → ⊤) → ⊤
+work send =
+    p = mkF ⊤
+    k = mid p.0
+    got = Task.join p.1
+    send (Got (ints got ++ " " ++ ints k))
+
+
+update : Msg, String → String × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( model, Cmd.perform work )
+
+        Got s →
+            ( s, Cmd.none )
+
+
+view : String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{model}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

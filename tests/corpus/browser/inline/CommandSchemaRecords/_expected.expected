@@ -1,0 +1,36 @@
+-- load
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <p></p>
+  </main>
+</body>
+-- click #load
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <p>"1a:o"</p>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <p>"1a:o,2b:o"</p>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="load">"load"</button>
+    <button id="add">"add"</button>
+    <button id="flip">"flip"</button>
+    <p>"1a:x,2b:x"</p>
+  </main>
+</body>

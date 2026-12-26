@@ -64,12 +64,6 @@ pub fn run(gpa: Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Writer, optio
         return fail(stderr, "beni: cannot write '{s}': {t}", .{ f.path, f.err });
     };
     defer if (cache) |*c| c.close();
-    // `--records-in-place` enforces as `--ownership-everywhere` does, so
-    // its entries are that flag's.
-    if (cache) |*c| if (build.common.ownership_everywhere or build.records_in_place) c.into("ownership-everywhere", &cache_failure) catch {
-        const f = cache_failure.?;
-        return fail(stderr, "beni: cannot write '{s}': {t}", .{ f.path, f.err });
-    };
     if (cache) |*c| options.cache = c;
 
     // What lives for the whole build: the platform chain, the reachability
@@ -91,18 +85,26 @@ pub fn run(gpa: Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Writer, optio
     // builds a library and never a program.
     if (!build.library and chain.first("program") == null) return platform.reportNoProgram(stderr, build.platform);
     options.chain = &chain;
-    // `ownership-checker.md` §28.3: the pass runs when the chain edits
-    // lists in place, and not otherwise.
+    // Every build enforces ownership but one on a chain exempt from it
+    // (`Session.enforce_ownership`, `backend.md` §4, amended 2026-12-23).
     options.ownership = true;
     options.records_in_place = build.records_in_place;
+    options.library = build.library;
 
     var session = Session.init(gpa, io, options) catch return fail(stderr, "beni: out of memory", .{});
     defer session.deinit();
     // The list sanitiser judges accepted writes, and only a build that
-    // enforces has them: anywhere else it would pass every program while
-    // checking none (`ownership-v2.md` §7.3).
+    // enforces has them: on a chain exempt from ownership it would pass
+    // every program while checking none (`ownership-v2.md` §7.3).
     if (build.sanitize_lists and !session.enforce_ownership) {
-        return fail(stderr, "beni: --sanitize-lists needs a build that enforces ownership: an in-place platform, --ownership-everywhere or --records-in-place", .{});
+        return fail(stderr, "beni: --sanitize-lists needs a build that enforces ownership, which a chain on browser's dom lowering does only with --records-in-place", .{});
+    }
+    // The sanitiser writes the record updates the checker accepted in place
+    // (`Lower.Input.records_checked`), so it judges records too: on a chain
+    // that copies records, a refused record line stops nothing, and its
+    // update would run in place (`backend.md` §4, amended 2026-12-23).
+    if (build.sanitize_lists and !session.enforce_records) {
+        return fail(stderr, "beni: --sanitize-lists writes records in place, so on a chain that copies records it needs --records-in-place", .{});
     }
 
     const summary = session.run(build.paths, Session.check_phases, stderr) catch |err| switch (err) {

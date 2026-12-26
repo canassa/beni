@@ -26,6 +26,6 @@ same x = x
 main : Node.Program
 main =
     a = same (step { count = 1 } 2)
-    b = same (twice a 3)
-    c = twice b 4
+    b = same (twice (Record.copy a) 3)
+    c = twice (Record.copy b) 4
     Node.printLines [ String.fromInt a.count, String.fromInt b.count, String.fromInt c.count ]

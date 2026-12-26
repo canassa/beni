@@ -1,0 +1,13 @@
+module BesideLiteralHelper
+  7:12 List.push p.0: accepted param
+  17:5 call List.update <call BesideLiteralHelper.lit>[*].0: rejected element: one cell can be at two positions of it
+  17:5 call List.update <call BesideLiteralHelper.lit>: accepted call
+  21:11 call List.update <call BesideLiteralHelper.lit>[*].0: accepted call
+  21:11 call List.update <call BesideLiteralHelper.lit>: accepted call
+  summary grow: π1.0 W; res [.0 π1@0]
+  summary lit: π1.0  π2 ; res [ fresh0] [[*].0 π1@0 π2@0]
+  summary shared:; res [ fresh1] [[*].0 fresh2 twice]
+  summary fresh:; res [ fresh3] [[*].0 fresh4 fresh5]
+  demands 5: accepted 4 (fresh 0, call 3, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 5: accepted 4 (fresh 0, call 3, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause element 1

@@ -1,0 +1,9 @@
+-- A helper of another module: runs the function it is handed, then parks.
+import Io
+
+
+pub g : (⊤ → List Int) → List Int
+g k =
+    a = k ⊤
+    Io.sleep 5
+    a

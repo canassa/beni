@@ -1,4 +1,4 @@
--- A runtime catch for #1530 under `--ownership=v2` and the list stale-read
+-- A runtime catch for #1530 under the checker v2 and the list stale-read
 -- sanitiser (`ownership-v2.md` §7.3). `nested` only tests the shape of the
 -- list inside its argument, and a pattern's test reads the list it tests,
 -- so v2 refuses the push of `inner` while `xs` still holds it for

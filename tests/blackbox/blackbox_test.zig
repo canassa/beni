@@ -758,7 +758,7 @@ test "--self-profile records every phase of every file and every counter, exactl
     // because what they measure is a graph and a constraint tree, not a
     // span of source. Per module and not per run, because "this module was
     // not re-checked" is what the incrementality tests have to see.
-    var per_module_seen: [files.len][15]bool = @splat(@splat(false));
+    var per_module_seen: [files.len][13]bool = @splat(@splat(false));
     var serial: [6]bool = @splat(false);
     const per_file = [_][]const u8{ "read", "lex", "parse", "lower" };
     // `cache_load` and `dep_digest` are per MODULE, not serial
@@ -771,7 +771,10 @@ test "--self-profile records every phase of every file and every counter, exactl
     // (`checker-v2.md` §5), and `effects` the effect solve between P5 and P6
     // (§26), all nested in `check`, and the scenario below pins their
     // nesting.
-    const per_module = [_][]const u8{ "resolve", "check", "constrain", "solve", "exhaustive", "derived", "effects", "elaborate", "publish", "finish", "cache_load", "dep_digest", "ownership", "ownership_module", "ownership_blocks" };
+    // `ownership_module` is the ownership checker's walk of the module,
+    // which a check with no platform runs (`backend.md` §4, amended
+    // 2026-12-23).
+    const per_module = [_][]const u8{ "resolve", "check", "constrain", "solve", "exhaustive", "derived", "effects", "elaborate", "publish", "finish", "cache_load", "dep_digest", "ownership_module" };
     // `types` is serial and once per run (checker.md §5): numbering every
     // declared type and settling equatability. It is in the trace because
     // it can DOMINATE a build — a project of long alias chains spent 1.3 s
@@ -831,7 +834,7 @@ test "--self-profile records every phase of every file and every counter, exactl
         }
     }
     try testing.expectEqual([files.len][4]bool{ @splat(true), @splat(true), @splat(true) }, seen);
-    try testing.expectEqual([files.len][15]bool{ @splat(true), @splat(true), @splat(true) }, per_module_seen);
+    try testing.expectEqual([files.len][13]bool{ @splat(true), @splat(true), @splat(true) }, per_module_seen);
     try testing.expectEqual([6]bool{ true, true, true, true, true, true }, serial);
 
     // `files`, `bytes` and `tokens` are computed above; `nodes` and
@@ -5165,12 +5168,12 @@ test "the ownership report is byte-identical at --jobs=1 and --jobs=8" {
     // The report really does hold both verdicts and both modules.
     try testing.expect(std.mem.indexOf(u8, out[0], "module Lists\n") != null);
     try testing.expect(std.mem.indexOf(u8, out[0], "rejected later-use") != null);
-    try testing.expect(std.mem.indexOf(u8, out[0], "rejected top-level") != null);
+    try testing.expect(std.mem.indexOf(u8, out[0], "construction Main.seed: rejected unknown") != null);
     try testing.expect(std.mem.indexOf(u8, out[0], "accepted param") != null);
-    // Slice 2 (§16.9): `Main`'s call is checked through `Lists.grow`'s
-    // summary, which the report prints, computed in the same single pass.
+    // `Main`'s call is checked through `Lists.grow`'s summary, which the
+    // report prints, computed in the same single pass.
     try testing.expect(std.mem.indexOf(u8, out[0], "call Lists.grow <literal>: accepted fresh") != null);
-    try testing.expect(std.mem.indexOf(u8, out[0], "summary grow: π1 RAW; res π1") != null);
+    try testing.expect(std.mem.indexOf(u8, out[0], "summary grow: π1 W; res [ π1@0]") != null);
 }
 
 test "ownership errors on an in-place platform are byte-identical at --jobs=1 and --jobs=8" {
@@ -5207,8 +5210,11 @@ test "ownership errors on an in-place platform are byte-identical at --jobs=1 an
         slot.* = r.stderr;
     }
     for (out[1..]) |other| try testing.expectEqualStrings(out[0], other);
+    // Both writes are refused: `Lists.grow` writes `xs`, read again, and
+    // the push writes the top-level `Lists.seed`.
     try testing.expect(std.mem.indexOf(u8, out[0], "-- LIST CHANGED WHILE STILL IN USE") != null);
-    try testing.expect(std.mem.indexOf(u8, out[0], "-- TOP-LEVEL LIST CHANGED") != null);
+    try testing.expect(std.mem.indexOf(u8, out[0], "src/Main.beni:6:10") != null);
+    try testing.expect(std.mem.indexOf(u8, out[0], "src/Main.beni:7:10") != null);
 }
 
 test "a constraint that rode out on an inferred interface is reported without --explain, and does not fail the build" {
@@ -5849,7 +5855,7 @@ test "an imported constructor is instantiated from the interface, argument types
     try testing.expect(std.mem.indexOf(u8, raw.stdout, "  param 1 kind=0 equatable=false name=b") != null);
 }
 
-test "interface v3's rows are in the record: record-alias field names, payload parameters and derived contexts" {
+test "interface version 3's rows are in the record: record-alias field names, payload parameters and derived contexts" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
     // └─────────────────────────────────────────┘

@@ -1,0 +1,7 @@
+# Each row's body reaches JavaScript and, by its own code outside its calls of JavaScript, answers or keeps a parameter that its words call `borrowed`: the platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*). Since 2026-12-25 every worded row of a platform whose body reaches JavaScript is refused at its name, its words true or not (`worded_body_calls_javascript`; ownership-kernel.md §6 rule 10, *A worded body of a platform does not reach JavaScript*, #3184).
+16:1 worded_body_calls_javascript same
+23:1 worded_body_calls_javascript sameSeen
+35:1 worded_body_calls_javascript viaId
+49:1 worded_body_calls_javascript viaIdPeek
+54:1 worded_body_calls_javascript viaPure
+61:1 worded_body_calls_javascript put

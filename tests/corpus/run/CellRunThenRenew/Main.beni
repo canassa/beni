@@ -1,0 +1,87 @@
+-- A callee runs a closure that captured a cell, then stores into that cell (emit, then clear;
+-- snapshot, then commit; through a wrapper, `List.map` and a local closure); the caller then
+-- writes the stored contents in place and reads what the closure kept: the closure read the cell
+-- before the store, so each program is accepted by the checker and written in place
+-- (`ownership-kernel.md` §13 item 11, amended 2026-12-16; #3002, #3005). Its live twin,
+-- `CellRunThenRenewLive`, runs the closure after the store.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+flush : Ref (List Int), (⊤ → ⊤) → ⊤
+flush c emit =
+    emit ⊤
+    Ref.set c []
+
+
+commit : Ref (List Int), (⊤ → ⊤), List Int → ⊤
+commit c snap new =
+    snap ⊤
+    Ref.set c new
+
+
+viaFlush : Ref (List Int), (⊤ → ⊤) → ⊤
+viaFlush c emit = flush c emit
+
+
+mapThenClear : Ref (List Int), (⊤ → ⊤) → ⊤
+mapThenClear c emit =
+    _ = List.map [ 1 ] λ_ → emit ⊤
+    Ref.set c [ 0 ]
+
+
+emitClear : ⊤ → String
+emitClear ⊤ =
+    buf = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    flush buf λ⊤ → Ref.set out (Ref.get buf)
+    Ref.update buf λl → List.push l 3
+    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+
+
+snapCommit : ⊤ → String
+snapCommit ⊤ =
+    r = Ref.make [ 4 ]
+    snap = Ref.make [ 0 ]
+    commit r (λ⊤ → Ref.set snap (Ref.get r)) [ 5, 6 ]
+    Ref.update r λl → List.push l 7
+    "${ints (Ref.get r)} ${ints (Ref.get snap)}"
+
+
+wrapped : ⊤ → String
+wrapped ⊤ =
+    buf = Ref.make [ 1 ]
+    out = Ref.make [ 0 ]
+    viaFlush buf λ⊤ → Ref.set out (Ref.get buf)
+    Ref.update buf λl → List.push l 2
+    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+
+
+mapped : ⊤ → String
+mapped ⊤ =
+    buf = Ref.make [ 8 ]
+    out = Ref.make [ 0 ]
+    mapThenClear buf λ⊤ → Ref.set out (Ref.get buf)
+    Ref.update buf λl → List.push l 9
+    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+
+
+local : ⊤ → String
+local ⊤ =
+    buf = Ref.make [ 3 ]
+    out = Ref.make [ 0 ]
+    keep = λ⊤ → Ref.set out (Ref.get buf)
+    flush buf keep
+    Ref.update buf λl → List.push l 4
+    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ emitClear ⊤, snapCommit ⊤, wrapped ⊤, mapped ⊤, local ⊤ ]

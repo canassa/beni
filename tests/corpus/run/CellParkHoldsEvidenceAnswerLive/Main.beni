@@ -1,0 +1,68 @@
+-- A generic function hands its `where` evidence, which runs it, keeps its answer across a park and reads it
+-- after, a lambda over its own function `k`, whose answer a caller's `k` stores in the caller's cell while
+-- a writer fiber of the caller pushes onto it in place at the park (`ownership-kernel.md` §13 item 11,
+-- (C) 7, amended 2026-12-17; blind round II). The evidence is code of the caller that no contract of the
+-- walk describes: `k` goes where no rule follows it, as when the evidence is handed `k` itself, and the
+-- caller's writer fiber is refused. Before, the lambda's run was unjudged and the program wholly accepted:
+-- in place it printed `9,9,8 | 9,9,8` where copying prints `9,9 | 9,9,8`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+hold : (⊤ → List Int) → String
+hold f =
+    a = f ⊤
+    Task.yieldNow ⊤
+    ints a
+
+
+type Tg
+    = Tg Int
+
+
+holdM : Tg, (⊤ → List Int) → String
+holdM _ f = hold f
+
+
+wrapM : Tg, (⊤ → List Int) → String
+wrapM _ k = hold λ⊤ → k ⊤
+
+
+viaEv : a, (⊤ → List Int) → String
+    where a.holdM : a, (⊤ → List Int) → String
+viaEv v k = v.holdM λ⊤ → k ⊤
+
+
+viaEvD : a, (⊤ → List Int) → String
+    where a.holdM : a, (⊤ → List Int) → String
+viaEvD v k = v.holdM k
+
+
+wrapMm : Tg, (⊤ → List Int) → String
+wrapMm t k = t.holdM λ⊤ → k ⊤
+
+
+wrap : (⊤ → List Int) → String
+wrap k = hold λ⊤ → k ⊤
+
+
+main : Program
+main = Io.run λ⊤ →
+    c = Ref.make [ 1, 4 ]
+    w = Task.spawn λ⊤ → Ref.update c λl → List.push l 8
+    k =
+        λ⊤ →
+            l = [ 9, 9 ]
+            Ref.set c l
+            l
+    r = viaEv (Tg 1) k
+    Task.join w
+    Node.print (String.join [ r, ints (Ref.get c) ] " | ")

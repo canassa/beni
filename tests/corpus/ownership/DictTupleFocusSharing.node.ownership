@@ -1,0 +1,9 @@
+module DictTupleFocusSharing
+  10:9 Dict.insert <call Dict.empty>: accepted call
+  11:5 call Dict.update d[*].1: rejected element: one cell can be at two positions of it
+  11:5 call Dict.update d: accepted call
+  13:22 List.append taps: accepted callback-param
+  summary sharedFields:; res [ fresh3] [[*].0 fresh4 fresh5 twice] [[*].1 fresh4 fresh6 fresh7 twice]
+  demands 4: accepted 3 (fresh 0, call 2, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 4: accepted 3 (fresh 0, call 2, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause element 1

@@ -1,0 +1,14 @@
+--! A test platform: a worded row whose effect cannot suspend, which keeps
+--! a value of a cell's contents across `Task.fromHost`.
+
+import List
+import Ref exposing (Ref)
+import Task
+
+
+--| Reads the cell, runs `g` under `Task.fromHost`, and reads what it read.
+pub drains : cellread Ref (List Int), once sync (⊤ → ⊤) → Int
+drains r g =
+    l0 = Ref.get r
+    Task.fromHost g
+    List.length l0

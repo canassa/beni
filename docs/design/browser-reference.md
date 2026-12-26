@@ -42,6 +42,7 @@ The two other ways the plan weighed stay rejected: keeping `browser-tea` as a te
 | Program | `Browser.Program` |
 | Entry host | `"entryHost": "window"`, as `browser-inline`'s, so the realm check allows its host operations |
 | Lists | no `"lists"` key, on purpose: a platform chain without it copies lists and records (`backend.md` §4), never writes them in place, so a miscompiled in-place write on `browser-inline` shows as a difference |
+| Ownership | *Amended 2026-12-23:* `"copyingOracle": true`. The `"lists"` key is gone and every other chain enforces ownership and will edit in place (`backend.md` §4, *Every platform edits in place*, amended 2026-12-23); this key keeps the platform the copying oracle the row above describes: it enforces no ownership demand and copies every write. Only a test platform under `tests/` may carry it |
 | Markup | `{ "lowering": "reference", "module": "Reference" }` |
 | Zig | `zig/root.zig`, the `reference` lowering (§6) |
 
@@ -105,10 +106,10 @@ both.
   analysis facts the tree carries for `inline` (`readsOf`, `pathOf`, `identitySafe`,
   `isConstant`, `everyRender`, `itemOnly`), the template and group helpers (`rowTemplate`,
   `template*`, `groupBuckets`, `keyBuckets`, `rootLetReaders`, `valueReadsLet`, `valueSafe`,
-  `valuePureTotal`, `rowValuesApart`), `program*`, `grouped` and `piece*` — fails the check. The
-  platform slice fixes the list's exact names against `src/markup/Interface.zig`, and a later
-  addition to it needs a reason in the commit. The check also reads every public declaration of
-  `Context`, `Tree` and `Lowering` in `Interface.zig` and fails on one that is on neither the
+  `valuePureTotal`, `rowLetsPureTotal`, `rowValuesApart`), `program*`, `grouped` and `piece*` — fails
+  the check. The platform slice fixes the list's exact names against `src/markup/Interface.zig`, and
+  a later addition to it needs a reason in the commit. The check also reads every public declaration
+  of `Context`, `Tree` and `Lowering` in `Interface.zig` and fails on one that is on neither the
   allow-list nor a written deny-list, so a fact the interface gains later is placed by a person
   before the reference can build. The lowering never reads a write set, a read set,
   a key tree or a piece, and the run never reads `beni dump --stage=writes` but for the message
@@ -234,6 +235,11 @@ The runtime has no render loop and no microtask flush: one dispatch, one view.
   interface module's own functions (`numberText`, so a number constant is printed by the
   runtime's `String`, as a dynamic one is), and a read of a field that carries an analysis fact
   (`reads`, `inputs`, `lets`, `captures`, `selector`, a hole's `call`, `impure`, …).
+  *Amended 2026-12-11 (the merge into the ownership checker's branch, #2585):* that branch's interface fields
+  `keeps_let`, `reads_handler_at_event` and `evaluates_hole_once` (`boundary.md` §9.4.8), and their
+  module-level defaults `keepsEveryLet`, `keepsEveryHandler`, `evaluatesNoHoleOnce` and
+  `keepsNoLet`, are denied too: they are what a grouping lowering tells the ownership checker of the
+  values it keeps, and the reference sets none, so the checker reads it on the side that refuses.
 - **What is shared on purpose, named:** `safeUrl`'s pattern is `backend.md` §15's definition (Elm's
   rule), not a mechanism, so the reference writes that pattern; and a turn of the fiber scheduler
   enters the guard as a `Listen` listener does, running at once inside a dispatch and running

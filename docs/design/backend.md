@@ -404,6 +404,20 @@ by more than case), and a harness invariant that folds the written-file list aft
 black-box suite makes. The second is the one that would have caught this defect on Linux, where the
 file system hides it, and it costs nothing per case (Â§12).
 
+*Amended 2026-12-26 (#3214): **the output tree links**.* A build that writes an ES module whose
+import names an export the imported file does not have ships a page that fails to load, a
+`SyntaxError` before any code runs (`browser-inline`'s piece in one arm, which left the
+declaration out and still called it). So every build checks, as the collision check does, before
+the first byte is written, that each named import of a file it writes names an export of that file
+(`Emit.recordLink`, `checkLinks`): one pass over each module's top-level statements. A safe build
+also asks that every development module's name of another module's top-level binding is declared
+at its top level or bound by an import, the module-qualified counterpart of
+`Emit.developmentUnbound`'s locals. Under `--release` one module's names may be written in
+another (`Spec.nameIn`), and the optimiser meets names it never prints a reference to, so only the
+import check holds there, for now (#3216). A miss is an internal error that
+names the module, the name and the module it came from: a defect of the compiler, never of the
+program. Both checks hold for every lowering, since they read only the emitted code.
+
 ### The page shell, `index.html`
 
 *Added 2026-10-01* (Milestone 1's developer loop, `frontend.md` Â§10). A browser program is a module
@@ -533,7 +547,7 @@ mapping.
 | saturated call at known arity | direct call `f(a, b)` (Â§6) |
 | record | object literal, keys in a canonical sorted order so one hidden class per record type â the sort moves the **keys** and never an initialiser (below) |
 | constructor | `{$: tag, a, b}` padded to a uniform shape per type; tag is a string in dev, an integer in release. *Amended 2026-10-01:* an integer only for a type no JavaScript sees, and never `Order` â Â§9, *Item 4, taken up* |
-| record-alias constructor | the **record literal** it builds, as the record row above: `P 1 "a"` for `type alias P = { x : Int, y : String }` is `{x: 1, y: "a"}`, keys in the canonical sorted order and the arguments evaluated in written order, with no tag â the value IS a `{ x : Int, y : String }` (`language.md` Â§0, Elm's semantics; the owner's decision that a record alias constructor builds the record, `checker-v2.md` Â§21). Unapplied or partially applied it is the same wrapper any constructor gets, `(a, b) => ({x: a, y: b})`. As a **pattern** (`nameOf (P n _) = n`) it is irrefutable â one constructor â and reads argument `i` as the alias's field `i` in declaration order, `.x` then `.y`, with no test (decided 2026-09-24 under rule 7). An **imported** alias's constructor is the same record, built and read by the field names interface v3's `record_alias` constructor row carries (`checker-v2.md` Â§14.2): until 2026-09-25 it was `not_implemented`, because interface v2 had no names |
+| record-alias constructor | the **record literal** it builds, as the record row above: `P 1 "a"` for `type alias P = { x : Int, y : String }` is `{x: 1, y: "a"}`, keys in the canonical sorted order and the arguments evaluated in written order, with no tag â the value IS a `{ x : Int, y : String }` (`language.md` Â§0, Elm's semantics; the owner's decision that a record alias constructor builds the record, `checker-v2.md` Â§21). Unapplied or partially applied it is the same wrapper any constructor gets, `(a, b) => ({x: a, y: b})`. As a **pattern** (`nameOf (P n _) = n`) it is irrefutable â one constructor â and reads argument `i` as the alias's field `i` in declaration order, `.x` then `.y`, with no test (decided 2026-09-24 under rule 7). An **imported** alias's constructor is the same record, built and read by the field names interface version 3's `record_alias` constructor row carries (`checker-v2.md` Â§14.2): until 2026-09-25 it was `not_implemented`, because interface v2 had no names |
 | nullary constructor | the bare tag â or, for a type that also has a constructor with fields, one module-level constant object per constructor (*A nullary constructor is one object*, below; 2026-09-29) |
 | tuple | fixed-shape object per arity, no runtime tag |
 | list | cons cells (`{$:1, a, b}` / the empty singleton), pending a benchmark of a vector trie. A literal of more than 32 elements is ONE array whose cells `reduceRight` builds (*Emitted JavaScript nests only as deep as the source*, below). *Amended 2026-10-01, the owner's decision (W35):* **a list is array-backed** â a plain JavaScript array, a view, or a 32-way trie with a claimable tail; *Lists are arrays*, below, is the contract, and it replaces this row when `plans/list-arrays.md`'s second slice lands. *Amended 2026-10-01 again (W35, E1tp):* the trie has a claimable **head** as well, so prepending is as cheap as appending (*The claimable head: E1tp*, below). *Amended 2026-10-11, the owner:* the head is no longer claimable and a prepend copies; the head survives only as what a prefix removal leaves of the tree's first leaf (the same subsection's amendment) |
@@ -599,6 +613,21 @@ take O(n); iteration, copying and rebuilding an index take O(n). Sorting takes
 O(n log n), plus the callback's work. These are representation costs, not
 measurements or claims about a browser benchmark.
 
+*Amended 2026-12-22 — why `Dict` is `foreign` JavaScript.* `plans/core-in-beni.md` moves core's
+JavaScript into beni over `Js`, and `core/Dict` goes the other way: until 2026-11-19 it was a beni
+tree with nothing `foreign`, and now its storage and primitives are `core/Dict.js`. That is #294,
+"replace `core/Dict.beni`'s left-leaning red-black tree with a `foreign` type backed by a JavaScript
+`Map`", whose representation the owner decided on 2026-10-17 (entries in insertion order and a `Map`
+index), on the precedent of `core/List` (a `foreign type` with its primitives in `core/List.js`). It stays there
+for the ownership checker. The checker reads what each write does from the words on its primitive's `foreign`
+signature (`written`, `returned`, `stored`, `copyof`, `elementof`, `taken`, `hollow`, `position`), which are its trusted rows
+(`ownership-kernel.md` §6 rule 10 and §12), and `keyed foreign type` is what makes the place graph
+read the values as a list's elements and a key as a position (§12 item 1). A `Dict` written in beni
+over `Js` would hold its storage in a `Js` value, and the checker does not follow what a `Js` value holds
+(#2569, #969), so every write would be `unknown` and refused, and none could be made in place. The
+commit that made the change (`ca2ca38cf5`, research report 160) did not record this reason. Whether a
+`Dict` over `Js` can carry the same rows with no loss of size, speed or verdicts is #3068.
+
 Every accepted writer mutates this storage on every platform. Ownership is
 required even when the dynamic operation does nothing. There is one writer,
 with no persistent alternative or silent copy. `copy` allocates a new header,
@@ -641,6 +670,17 @@ Int or String: a type's own comparator can equate distinct representations.
 prefix range used by `cancelAll`. W47's type identities and comparison evidence
 remain unchanged. Dict and Set themselves no longer have `compare` and are
 refused as keys with the reason named in the diagnostic.
+
+*Amended 2026-11-19 (research report 160):* built
+with the pair index below (*amended 2026-12-22:* the earlier checkers v1 and v2 are deleted, and
+the copies below stay until #2569). Until an accepted write is made in
+place in a user's build, every
+public writer of `core/Dict.js` copies (new header, entries, pairs and `Map`) and
+leaves its argument as it was; only a write the checker accepts is made in place, and only
+under its oracle (`--lists-in-place`, `ownership-kernel.md` §12). The one
+writer that edits in place is the private `put`, into storage the loop that calls
+it made. "Every accepted writer mutates this storage on every platform" above is
+the target, not the state.
 
 *Amended 2026-10-25 (the owner, #298; measured in `browser-inline.md` §9.7):* the
 `index` maps each key to **its entry pair**, not to the pair's position. The
@@ -1142,7 +1182,14 @@ no longer the spread `({ ...r, a: x })`:
 - **Hoists** (*revised the same day*, `ownership-checker.md` Â§31.14). A later read of a written field is read
   into a temporary before the write, at the placement the checker's table names, and a closure that captures a
   field path reads it when it is made. The table is in the module's cache entry beside its summary block
-  (`ownership-checker.md` Â§31.10).
+  (`ownership-checker.md` Â§31.10). *Amended 2026-11-27 (#2657):* under the ownership checker
+  (`ownership-kernel.md` §6 rule 3, *A field path a closure captures*, and §11 item 10) the same rows
+  come from the checker's channel (`own/Reads.zig`, with the closure in `capture`): each field path that a closure
+  of an application module captures, read where the closure is made, in every module whether it writes or
+  not, and a read of a field that a call writes, read before the call. The lowering places them as it
+  placed v1's (v1 is deleted). Only a build that writes the checker's accepted writes in place (a run that
+  enforces — a chain with `"lists": "in-place"`, or `--ownership-everywhere` — for its records; `--lists-in-place`; and the sanitiser `--sanitize-lists`) reads the channel, so a build that writes nothing in place does not move by
+  one byte.
 - **A barrier.** A record update is a barrier to Â§9's optimiser, as a list demand is (*`--release`*, above).
   No read of a written field, or of anything that may alias the base, is moved across it. No single-use
   binding of such a read is inlined past it. It is never dropped as unused.
@@ -1154,6 +1201,220 @@ no longer the spread `({ ...r, a: x })`:
 whose table is clean — an application module checked under enforcement, every demand accepted. Core, the
 platforms and any module checked without enforcement keep `({ ...r, a: x })` until O4, so their output did not
 move. `--sanitize-records` (hidden, development only) is the stale-read sanitiser for records.
+
+*Amended 2026-12-23 (#2569, the owner's decision of 2026-12-22; specified, not built):* **how "every
+platform edits in place" is switched on, now that one ownership checker remains** (`src/own/`,
+[`ownership-kernel.md`](ownership-kernel.md)). It replaces the *Builds* of `ownership-checker.md` §30.7
+O4a and O5 where they name flags or keys that no longer exist, and it keeps O4b's split of list
+enforcement from record enforcement. It is built in three slices, in this order; each keeps the gates
+green.
+
+1. **Lists enforced in every build; nothing emitted moves.**
+   - `beni check` and `beni build` judge every **list demand** (a `List`'s, a `Dict`'s or a `Set`'s
+     storage, `ownership-checker.md` §28.5) on every chain and with no platform, `--library` builds and
+     the playground's wasm compiler included: one source has one verdict everywhere. A refused list
+     write, a refused writer value, a false word and a walk's limit are errors (exit 1), with the codes
+     and messages a build on `browser-inline` gives today.
+   - **Record demands** are enforced where records are written in place, and only there (O4b): a chain
+     whose markup lowering takes a key's leaf fields (`Lowering.arm_fields`, §9.4.6 of `boundary.md`;
+     `browser-inline`'s `inline`), or a build with the hidden `--records-in-place`. A `check` reads the
+     same predicate off its chain; with no platform, no record demand is enforced. The predicate also
+     switches the in-place record lowering (`Emit`'s `records_checked_plain`, `Lower.recordWrittenChecked`),
+     which today follows the whole enforcement switch: it must not move to `node` or `browser-tea`
+     with this slice. Records in place on every other chain but `browser` and `browser-tea` is its own
+     later slice (#3114).
+   - **Core's and the platforms' list refusals stop the build** (kernel §7, amended the same day): a
+     refused or limited list line in a module of `core/` or of a platform is an error in every build
+     that loads the module, and the gates hold that `core/` and every shipped platform have none. Their
+     writes are still not authorised: their channels stay empty and their writes copy, so nothing they
+     emit moves.
+   - **What goes.** `"lists"` is read no more (`boundary.md` §5.2, amended the same day): `Manifest`
+     reads it as an unknown key, and `browser-inline`'s manifest drops it. `--ownership-everywhere`
+     goes, with the cache's `ownership-everywhere/` subdirectory; `--records-in-place` becomes a term of
+     the cache key's option string instead, since it changes what a build reports. `build/Command.zig`'s
+     refusal of `--sanitize-lists` and `--lists-in-place` without an enforcing chain goes, since every
+     build enforces. The checked core pack's `none` pass goes: every run walks. The measurement scripts
+     (`bench/ownership-*.mjs`, `bench/ownership-sweeps/`) drop the flag.
+   - **The copying twin is retired** (`ownership-checker.md` §28.10, amended the same day): no chain
+     builds without enforcing, so a `build/bad/` project has no copying build to succeed on. What the
+     twin stood for, that a project is refused for what it writes and not for its platform, is now that
+     it is refused with the same diagnostics on `node` as on `browser-inline` (§30.7 O4's
+     *`Ownership…` projects fail on every platform with the same golden*).
+   - **A fixture that expects a list refusal stops building.** A `run/` fixture or page whose
+     `-refuses` marker names a refused list write is built and expected to exit 1 with exactly those
+     refusals; its run and its `.expected` retire, and its safe twin (`…Dead`, `…Apart`) still runs.
+   - **What it waits for** (the owner's rule: a safe real program is never newly refused), below.
+2. **`Dict` and `Set` in place.** `core/Dict.js`'s writers (`insert`, `remove`, `swap`, `insertAt`
+   and the private `permute`) edit the storage they are given and answer it; `cloned` stays only in
+   `copy`. `Set`'s writers are `Dict`'s through its box, and their write-set rows land first
+   (`write-sets.md`, #3104). The accepted `Dict` and `Set` writes of core's and the platforms' modules
+   are authorised in the same slice (kernel §7): their channels keep those writes, and their record
+   updates stay spreads, so they need no read-first rows and no `record_calls`. A fold of `n` inserts
+   is then O(n). `--lists-in-place`'s path for a dictionary (`inplace_runtime.mjs`'s `settleKeyed`)
+   has nothing left to do and is deleted with it.
+
+   *As built 2026-12-23 (#2569):* `core/Dict.js`'s writers edit in place and `cloned` is `copy`'s
+   alone. One reading of the BIR, `own/InPlaceWriter.zig`, names the writer of `Dict` or `Set` that a
+   call or a reference runs (a direct call, a method call, a local alias, a platform's top-level
+   alias, a `top` inside `Dict` and `Set` themselves, and the private `permute`), and `Lower` and
+   `Reach` both read it. A call that the module's channel accepted is the plain call. Every other
+   call copies its base with the writer module's `copy` before the writer runs
+   (`Lower.inPlaceWritten`), and a writer named as a value that the channel does not accept is
+   `(a, …) => writer(copy(a), …)` (`inPlaceValue`); `Reach` keeps that `copy` exactly where the
+   lowering names it (`inPlaceEdges`, the same channel, packed edge rows included). So a chain that
+   copies, a run with no channel, and a module whose channel publishes nothing (a refused or a
+   limited module of core or of a platform) copy at the call, and core's walked writers
+   (`Dict.update`, `Dict.sortBy`, `Set`'s) copy inside their bodies in the checked core's `none`
+   pass. An accepted write of an application module on an enforcing chain lowers as it did before
+   the slice, so its emitted text did not move. `Enforce` keeps the `Dict` and `Set` writes of a
+   module of core or of a platform in its channel and drops its other writes. Under `--sanitize-lists`
+   each accepted keyed write runs on a fresh copy, as before, and now also core's and the
+   platforms' accepted ones. `inplace_runtime.mjs`'s keyed paths are deleted, and under
+   `--lists-in-place` a keyed write lowers as in the default build. Two checks of kernel §9 hold
+   *No writer call is unjudged* for these writers.
+3. **Lists in place.** *The representation: a plain array* and the in-place lowering of every demand,
+   together, as this section's earlier text and §30.7 O5 specify: `core/List`'s public writers are the
+   in-place writers (`set`, `update`, `swap`, `push`, `pop`, `insertAt`, `removeAt`, `append`), the
+   trie and every reader's test for it go, a view is never written, an accepted construction or `++`
+   chain extends its base, and core's and the platforms' accepted list writes are authorised.
+   `--lists-in-place` and `src/js/inplace_runtime.mjs` are deleted: the default build is what they
+   emulated. `--sanitize-lists` and `--sanitize-records` stay, hidden and development only, as the
+   reference leg (each accepted writer runs on a fresh copy and poisons the old one).
+
+   *As built 2026-12-23 (#2569):* `core/List.beni`'s `set`, `update`, `swap`, `push`, `pop`,
+   `insertAt`, `removeAt` and `append` edit the array they are given and answer it; handed a view,
+   each first makes a plain array of the view's elements (`editable`), so a view is never written.
+   The trie, `fromPlain`, every reader's test for a trie and the thresholds are gone from
+   `core/List.beni`, the sanitiser and every runtime. The view keeps its shape `{ b, o, length, p,
+   $plain }` for now: the rename to `$b`/`$o` and the withdrawal of `$plain()` from the reader
+   protocol are #3131's. `own/InPlaceWriter.zig` (it was `KeyedWriter.zig`) names the writers of
+   `List` as it names those of `Dict` and `Set`, with the private `focus` beside `permute`, and the
+   one rule of item 2 holds for all three: a write the module's channel accepts is the plain call,
+   every other copies its base at the call with the writer module's `copy`, and a writer named as a
+   value or handed as evidence that the channel does not accept is wrapped so that each run copies.
+   A construction or a `++` chain makes one demand, on its base: the call of its first spread is
+   judged by the line of the construction's root (a `List.cons` when items lead), and a later link —
+   a later spread's `List.append`, or a `++` that is the right operand of another — copies its base
+   at the call (`InPlaceWriter.links`). An item in front of the base, `[ x, …xs, y ]`, is still
+   `List.cons`'s, which copies: the base was consumed, so no program can tell that it did not take
+   the item in place. `Enforce` keeps every list write of a module of core or of a platform in its
+   channel, and drops its record updates, which stay spreads. A chain that copies (the `dom`
+   exemption and the copying oracle) has no channel, so every list write there copies at the call,
+   where the trie made a push amortised O(log₃₂ n): a loop that pushes onto a list is O(n²) on those
+   chains until #966. The sanitiser's sweep is `zig build test-sanitize-lists` (it was
+   `test-lists-in-place`); the in-place legs of the corpus are the plain builds.
+
+*Amended 2026-12-23 (the owner's decision of the same date): **`browser-tea` and `browser`'s `dom`
+renderer are exempt until #966 deletes them.*** A chain whose markup lowering is the `dom` lowering of
+the package `browser` (`browser`, `browser-tea`, and a platform layered on either) enforces nothing:
+`check` and `build` there do not run the ownership checker, and every write copies, as every build did
+before slice 1. Slices 2 and 3 keep it so: on such a chain every `Dict`, `Set` and list write still
+copies, so no in-place writer meets a value the checker did not judge. Every other chain, and a build with
+no platform, enforces as the slices say; `--records-in-place` still enforces on such a chain, as a test's
+leg. The exemption is the package's lowering and not a manifest key, so no other platform can take it,
+and it is no fallback (*There is no fallback anywhere*, above). This paragraph, the predicate that reads
+it (`platform.Chain.copiesLists`) and every copy it keeps go with #966. Until then the checked core
+pack keeps its `none` pass, which such a chain reads, so *What goes*'s "the `none` pass goes" waits for #966 too; its `walk` pass also holds the emitted text of a
+chain that enforces list demands and no record demand (`node`), whose emit rows match the walk's keys.
+And the refusal of `--sanitize-lists` and `--lists-in-place` stays for such a chain without
+`--records-in-place`, where nothing enforces and the flags would judge nothing.
+
+*Amended again 2026-12-23 (the manager's reading of the owner's goal, to be confirmed by the owner):
+**a copying oracle is exempt too.*** A test platform whose manifest says `"copyingOracle": true` —
+today only `browser-reference`, the oracle `browser-inline` is compared against (`browser-reference.md`
+§2) — enforces nothing and copies every write, as the chains above do, and for its own reason: an oracle
+that edited in place would no longer be independent of the build it judges. It is a category of its own,
+not part of the `dom` exemption, and it does not go with #966. No shipped platform can take it:
+`build.zig` refuses the key on a platform outside `tests/`, and `platform.zig` refuses it on a platform
+read from a directory whose real path has no `tests/platforms/` (`copying_oracle_outside_tests`). The
+predicate is the same `platform.Chain.copiesLists`.
+
+**No writer call is unjudged.** Once the public writers write in place, a call of one that the checker
+did not judge would write in place unchecked. So:
+
+- **Source.** The walk gives a line to every call of a core writer, every writer named as a value and
+  every construction or `++` of the modules it walks. A safe build of beni checks this where the
+  lowering emits such a call from source: one that the module's channel neither accepts nor refuses is
+  a compiler defect (a row of kernel §9, added with slice 2).
+- **A module the walk skips.** `Enforce.walkModule` skips a module with no kept types, which only a
+  module whose check reported an error has. A safe build asserts that the skipped module carries an
+  error, so it cannot build.
+- **Code the compiler writes.** A derived row, a dispatch edge, the entry protocol, a schema worker or
+  a codec (kernel §6.14's calls that no line covers) never calls a public writer on a value the program
+  holds: each builds what it answers in fresh storage with core's private builders (invariant 1 above).
+  Slice 3 pins it with a search of the emitted runtime, as it pins the trie's absence.
+- **A worded body.** A worded declaration's contract is its words, and where its body reaches
+  JavaScript its walk is not compared with them whole (kernel §6 rule 10; *amended 2026-12-24, the
+  owner's decision:* its words are trusted, and the author makes them true of the whole body,
+  JavaScript included; the refusal here and the comparison of kernel §6 rule 10 are aids that catch
+  false words, not the guarantee; *amended 2026-12-25:* a platform's words are trusted also over a
+  body that reaches no JavaScript, and core's are not on that ground, kernel §6 rule 10). An accepted write in such a body
+  that rests on its callers (a parameter's ground) would never be judged at a call. Such a line is
+  refused (kernel §7, amended the same day), and core's and the platforms' bodies are measured for it
+  before slice 2. *Built and measured 2026-12-24 (#3134):* no worded body of `core/` or of a shipped
+  platform has such a line (no dump of the 3 515 roots of `bench/ownership-dumps.mjs` changed).
+  *Amended 2026-12-25 (the owner's reserve rule, #3184; kernel §6 rule 10, *A worded body of a
+  platform does not reach JavaScript*):* outside core, a worded body that reaches JavaScript is
+  refused (`worded_body_calls_javascript`), so this refusal is reached only by core's mixed rows; a
+  platform writes such a row as a `foreign`, whose words are trusted, or drops its words.
+
+**Slice 1 waits for the real programs.** Measured on `ownership-v2-design-review` at `015e94940e`
+(azathoth; `bench/ownership-ledger.mjs --roots=real`, ReleaseSafe, and `bench/ownership-dumps.mjs`
+over 3 501 roots, ReleaseFast), with lists and records both enforced as `--ownership-everywhere` did:
+
+- **The real roots:** 33 of 1 686 demands refused. `examples/conduit`, on `browser-tea`, 30, of which 3
+  are list demands (the entry: the runtime does not hand `update` the model's lists as its own; #2529,
+  #2508 item 3, and #966 moves it to `browser-inline`). `bench/corpus` `NotesApp` 116:19, 1, a list
+  demand (`disjoint`, #2821). `browser-base` `Http` 1090:23 and 1097:26, 2, list demands (`headersFrom`'s
+  `Dict.update` of a `Js.read`, #969; rewritten with two folds in #3113).
+- **The corpus:** 678 roots have a refused line. 612 carry a `-refuses` marker that expects it, 8 are
+  dump-only `ownership/` goldens (`dump` never enforces), and 58 do not expect it: the three real roots
+  above, 53 fixtures and 2 test platforms (`gpu`, `reference`). 38 of those 58 have a refused list line.
+  Each takes the copy its message names where it shares for real, a precision win, or a move to
+  `check/bad` or `build/bad`. The per-site list is #2569's comment of the same date.
+
+*Amended 2026-12-25 (#3196, blind round OC; #3170 before it):* **a value evaluated away from where
+it is written is evaluated where nothing has written what it reads since.** The checker judges every
+read at its own line, on the clock of `language.md` §6's order (`ownership-kernel.md` §5.3), and
+accepts a write in place when nothing reads the old value after it in that order. A lowering that
+evaluates a value later than its line therefore reads the written value, a wrong answer with no
+trap, unless no code that may write in place runs in between. So every such placement keeps one of
+two things true: the emitted code evaluates the value where the clock reads it, or no demand the
+checker accepted (`Hoists.Table.demands`: a writer, a spread, a `++`, a record update, a call
+whose callee writes what it is handed) can run between the two places. The placements, and how
+each keeps it:
+- **A `let` a markup root takes** (`Root.lets`, `boundary.md` §9.4.6, *Version 1.5*): it is evaluated where the
+  root is, in an arm, a helper's or a row function's root, or a hole's binding function. The tree
+  moves none past a demand of its declaration other than in the later `let`s it takes, which run
+  after it, and in the root's own values, whose writes of what the root or its `let`s read are refused already
+  (`MarkupTree.writtenAfter`, checked again in safe
+  builds by `MarkupTree.checkMoved`; `browser-inline.md` §8.2, amended 2026-12-25, *A `let` moved
+  into a root*). Nothing is copied, and no verdict changes.
+- **A `view`'s statements** (`browser-inline.md` §8.2, *The statements*, amended the same day):
+  their entry evaluates the `let`s and the statements in the order they are written (#3171).
+- **A slot or a memo node** (`programViewLetSlots`, a `let` several holes read): one evaluation
+  kept for later readers, which the checker reads as kept (kernel §5.3, §6.14), so a later write
+  of what it shares is refused, not reordered.
+- **The release optimiser's inlining** (§9 item 1): a binding moves to its one use past
+  statements that write nothing, and any call, `new` or assignment counts as a write
+  (`Opt.findUseAcross`, `writeFree`, `cleanBefore`).
+
+*Amended 2026-12-25 (#3199, #3200, #3201, blind rounds PC and PA):* **a binding is evaluated
+exactly once per run of its scope, and only where everything it reads is bound.** A write in place
+is not idempotent: a lowering that evaluates one binding in two places of one run runs its write
+twice, and the checker, which reads the binding once at its line, accepted that write. And a
+binding moved away from its line must find every name it reads declared where it lands. Each
+placement above keeps both: a markup root evaluates the `let`s it takes, and the branch that
+chooses its arm runs none of them (`browser-inline.md` §8.2, amended 2026-12-25, *Every binding
+evaluated once, its reads bound*, for the four lowerings that broke it); a root binds every `let`
+it took that markup nested in its values reads; a root keeps a `let` only while every read of it
+is evaluated with the root, and where two roots may take it a `let` no code reads holds none;
+markup a `let` holds takes no `let`, since it is evaluated where that `let` is; a slot or a memo
+node is evaluated in one entry; the release optimiser inlines a binding only at its one use. A
+safe build checks it: a branch's choice stops the build when it would run a `let` its root
+evaluates (`Lower.rootEvaluatesMovedLet`), a root's `let`s are read only where it evaluates them
+(`MarkupTree.checkOwned`), and every development module is asked what `--release`'s renamer
+asks (`Emit.developmentUnbound`): no reference names a local that no enclosing scope declares.
 
 #### The representation: E1t
 
@@ -3823,7 +4084,7 @@ The cases, decided:
 | a self-call inside a nested lambda | no | a different function |
 | a self-call through an alias, or `f` passed as a value | no | the callee must be the name itself, in callee position |
 | the function's name shadowed | can't happen | shadowing is an error (`language.md` Â§7); `tests/corpus/parse/bad/ShadowingParam.beni` pins exactly a parameter named like a top-level value. The backend needs no scope test |
-| a function with both tail and non-tail self-calls | yes | only the tail ones become jumps. `core/Dict.beni:128`'s `sizeHelp (sizeHelp (n + 1) right) left` is this shape in core today |
+| a function with both tail and non-tail self-calls | yes | only the tail ones become jumps. `core/Dict.beni:128`'s `sizeHelp (sizeHelp (n + 1) right) left` was this shape in core until 2026-11-19, when the tree it walked was replaced (§4, *Ordered dictionaries*) |
 | a function with no tail self-call | no | its emitted shape is unchanged, byte for byte |
 
 ### The emitted shape
@@ -8211,7 +8472,11 @@ for an effect, and whose initialiser does nothing â `Opt` drops it whole â
 statement `undefined`, so no read of the parameter is left. *Amended 2026-11-15 (#2512):* the
 initialiser node itself is left as it was. Lowering shares a node among the reads of one value (a
 `case`'s subject is its tests' and an `as` binding's), so writing `undefined` over it wrote it over
-the live reads too (`run/ReleaseUnreadAsList`). The pass takes this in every round, but
+the live reads too (`run/ReleaseUnreadAsList`). *Amended 2026-11-17 (#2547):* the rule is general.
+Lowering hands one node to several readers wherever a pattern reads one value twice, so `JsIr` is a
+DAG there, and a rewrite this pass makes in place must hold at every parent of the node: a fold to
+the node's value does, a drop licensed by one reader being dead does not (research report 152 counts
+the sites; `run/ReleaseAsBoundScrutinee`, `run/ReleaseAsListInPlace`). The pass takes this in every round, but
 such a drop asks for no round of its own â what it exposes the next round finds, whichever asks â
 since the extra rounds it asked for cost a `--schema-library` release build a third more analyses.
 The model binding of `mount` (`let e = a.init`) is dead only once its self-assignment is gone and
@@ -11547,7 +11812,7 @@ and the derived-comparison runtime (`_core/_derived.mjs`) were written by no ben
 shell is HTML. A `.mjs.map` is never an ES module, and Â§2's "every emitted file is `.mjs`" reads
 "every emitted file a host loads"; a map is named for the module beside it and never stands alone.
 
-**The format is Source Map v3** (ECMA-426): `version`, `file` (the module's base name), one entry in
+**The format is Source Map version 3** (ECMA-426): `version`, `file` (the module's base name), one entry in
 `sources`, the same one in `sourcesContent`, `names`, `mappings`. No `sourceRoot`, no index maps, no
 `ignoreList`. Columns on both sides are **UTF-16 code units**, which is what the format counts and
 what a browser means by a column; a generated line ends at `\n`, `\r` and U+2028/U+2029, as a
@@ -11652,7 +11917,7 @@ maps and what it leaves unmapped.
 ### 11.2 Release maps (specified and built 2026-10-15)
 
 *Issue #93, M5 (`fast-compiler.md` Â§13).* `beni build --release --source-maps` writes a Source Map
-v3 file for each output file that the release build lowers from beni. `--release` alone writes no
+version 3 file for each output file that the release build lowers from beni. `--release` alone writes no
 map. **The flag does not change one byte of the code.** It adds the map files and one comment line
 at the end of each mapped file, and nothing else. The `emit/release/` goldens and the run hashes
 hold that for every build without the flag, and `build_test` holds it for the builds with it
@@ -12426,7 +12691,7 @@ written in source order, attributes and events interleaved (`language.md` Â§11
 | `For`, `Show` | Â§15.5 | Â§15.5 |
 
 *Amended 2026-12-03 (#2753).* **A number constant is baked as the text of its value**, not as its
-spelling: `numberText` of the spelling (`boundary.md` §9.4.6, version 1.42), which is the text the
+spelling: `numberText` of the spelling (`boundary.md` §9.4.6, version 1.46), which is the text the
 `int`/`float` row above writes, `"" + v`. `tabindex={0x10}` is `tabindex=16` in the template, and
 `{1e21}` is `1e+21` (`language.md` §11.5). A constant that the lowering writes with code, because
 the attribute is a `property`, is a JavaScript literal, and there the spelling stays.
@@ -12796,6 +13061,15 @@ The rules, exactly:
 
 - **Inputs.** `v` is `Root.inputs`, in order; `p` binds each to a name (`cx.bindInputs`) and reads
   every value and path through them. A root with no input is the hoisted block `{ t, v: null }`.
+  *Amended 2026-12-26 (#3215):* the inputs are the locals the values *name*, not only those they
+  read. An argument of a function of the module is read by what that function's summary says, so
+  `Html.map (child model.a) Set` with a `child` that ignores its parameter read nothing of `model`:
+  the root had no input and was hoisted, and its patch still evaluated `child(model.a)` where
+  nothing bound `model` (a `ReferenceError` at load on `browser` and `browser-tea`; `--release`
+  inlined the constant call and ran). Every local a value of the root or a `let` it took names,
+  bound outside them, is now an input (`MarkupTree.rootReads`): one with no read of its own takes
+  no part in a group's test. `browser/dom/MapChildIgnoresArgument`, `…Let`, `…ViewLet`,
+  `MapChildIgnoresOneArgument`, `browser/tea/MapChildIgnoresArgument`.
 - **Groups.** Each write of the kind â an op of Â§15.3's table: a text hole, an attribute, a class or
   style entry, an event, a markup hole, a helper call, a component, a `For`, a `Show` â reads the
   values its operands are made of, a component's children and a `For`'s or `Show`'s row included,
@@ -12882,6 +13156,12 @@ computed from, and otherwise not at all, which is Solid's `createMemo` recovered
 group whose ops read `shown` reads `model.items`, so it runs exactly when `shown` may be another
 list, and reads the one kept. A `let` used anywhere else â in a condition that chooses between two
 roots, in two roots â stays where it is, an input like any other local.
+
+*Amended 2026-11-14* (research report 134): a kept `let` is a value one render makes and a later
+render reads, so the lowering says which `let`s it keeps (`Lowering.keeps_let`, `boundary.md` §9.4.8,
+*What a lowering keeps*): each whose test can be false, that is each that reads no path whose value is
+not identity-safe. The ownership checker refuses every write of a kept `let` in place
+(`ownership-kernel.md` §6.14); what the root emits does not change.
 
 A row's root is not a grouped root: Â§15.5's rows keep their inputs and item tests. A root inside a
 `For` row, a `Show` body or another root's value is grouped as any root: its block is made where it
@@ -13207,7 +13487,7 @@ DOM (research 36 Â§2.12, Â§5.5): the same tree, and the same template split,
   strings exactly as `dom` escapes its template (Â§15.3), raw-text elements included, so both
   lowerings produce the same characters.
 - *Amended 2026-12-03 (#2753).* **A number constant in an attribute is written as the text of its
-  value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.42): the text that
+  value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.46): the text that
   `"${n}"` gives for a dynamic `Int` or `Float` attribute. `tabindex={0x10}` is `tabindex="16"`
   (`language.md` §11.5; `run/MarkupNumberConstants`).
 - **Class and style lists** are written as the attribute's text, in entry order: the runtime's
@@ -14144,10 +14424,10 @@ no type state. Search-only inspection of the other passes is not proof of absenc
 Two results under `--release` follow from JavaScript and not from an optimiser: `compare` answers
 `EQ` for `NaN` in every unchecked path, because `orderOf` (`src/js/Lower.zig:9555`) reads "not less
 and not greater" as equal; and a tail-call loop on a `NaN` counter does not end, where its recursive
-form would overflow the stack. `language.md` §13.7 states both. *The note in §4, *Ordered
-dictionaries*, that SameValueZero agrees with key identity describes a `Map` that is specified, not
-built: `core/Dict.beni` is a red-black tree and an `Int` key that is `NaN` compares `EQ` to every
-key.*
+form would overflow the stack. `language.md` §13.7 states both. *Amended 2026-12-22: the `Map` of §4, "Ordered
+dictionaries", is built (`core/Dict.js`, research report 160), so an `Int` key that is `NaN` is one
+key of its own, as SameValueZero says. This note said that `core/Dict.beni` was a red-black tree in
+which such a key compared `EQ` to every key; that was true until 2026-11-19.*
 
 ### 16.6 `--release-safe` and the optimiser
 

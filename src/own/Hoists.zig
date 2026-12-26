@@ -1,350 +1,206 @@
-//! Ownership's module-local channel to lowering (§31.10). Rows contain only
-//! BIR identities; neither ownership paths nor session interner ids escape.
+//! L11: the lowering channel (`docs/design/ownership-v2.md` §3.7, R-1.12),
+//! its list half: per module a *clean* bit and, per accepted list write, its
+//! instruction and kind. Rows hold only BIR identities (instruction indices
+//! of the module), never a session id, so the table means the same to any
+//! lowering of the same BIR.
+//!
+//! Two readers, two questions. The list sanitiser (§7.3, `--sanitize-lists`)
+//! wraps every write the table lists: it judges verdicts, so it follows each
+//! accepted write, in a module whose other declarations v2 has not built as
+//! well, and says whether the verdict rests on callers v2 did not all check.
+//! S8b's in-place lowering stores a write only when its module and every
+//! module that calls it, directly or not, are `clean` (R-1.12: checked
+//! whole, no limit, every write accepted; §7.3, §8 S8b): a `param` verdict
+//! is a condition on the callers. A refused or exhausted module publishes
+//! no write (§2.8, *Record lowering boundary*).
+//!
+//! A third reader is the markup tree (`js/MarkupTree.zig`, `movedLets`):
+//! `demands`, the instruction of every accepted demand, of any kind. A
+//! `let` that a root takes is evaluated where the root is, so the tree
+//! moves none past code that may write in place (`browser-inline.md` §8.2,
+//! amended 2026-12-25).
+//!
+//! The record half (written fields, hoisted reads) is S5's. The table has
+//! no wire format: the checker rebuilds it from a module's block (`Block.zig`).
+//!
+//! Obligations kept here: none (data).
+
 const std = @import("std");
-const Bir = @import("../bir/Bir.zig");
-const InternPool = @import("../InternPool.zig");
-const Dispatch = @import("../check/Dispatch.zig");
 const Allocator = std.mem.Allocator;
-pub const none = std.math.maxInt(u32);
-pub const format_version: u32 = 2;
-const magic = "BENIHOI\x00";
+const Facts = @import("Facts.zig");
 
-pub const Demand = struct {
-    decl: u32,
+/// The channel's format version (§3.7: versioned, outside the interface
+/// hash). 2: v1's `Hoists` was 1. 3: `Table.demands`.
+pub const format_version: u32 = 3;
+
+/// One accepted list write: the demand's instruction, its kind (a writer
+/// call, a construction's spread, a `++`), and whether its verdict is a
+/// condition on the declaration's callers (every ground but `fresh`; `call`
+/// is a write of a label's answer, which each caller discharges as a need,
+/// §2.11.3): then it is sound only where every caller was checked.
+pub const Write = struct {
     inst: u32,
-    fields_start: u32,
-    fields_len: u32,
+    kind: Facts.DemandKind,
+    callers: bool = false,
 };
 
-pub const Step = struct {
-    /// 0: a field (offset into `names`); 1: a tuple slot.
-    kind: u32,
-    arg: u32,
-};
-
-pub const Read = struct {
-    decl: u32,
-    /// The accepted write, or `none` for an eager capture alone.
-    demand: u32,
-    /// The field-access instruction, or the scrutinee for a pattern read.
-    inst: u32,
-    /// Declaration-local holder and, for a record pattern, its binding.
-    holder: u32,
-    binding: u32 = none,
-    path_start: u32,
-    path_len: u32,
-    /// Prefix through the written field; full path for an eager capture.
-    prefix_len: u32,
-    placement: u32,
-    /// 0: before the instruction; 1: after its operands, before its stores;
-    /// 2: after it, a `let` item (a local function's read, §31.6).
-    phase: u32,
-    /// Closure creation, or `none` for a direct read.
-    capture: u32 = none,
-};
+/// Whether a verdict accepted on ground `a` rests on the callers.
+pub fn reliesOnCallers(a: Facts.Verdict.Accepted) bool {
+    return a != .fresh;
+}
 
 pub const Table = struct {
-    /// An application module whose every demand was accepted. Cached as
-    /// that fact alone: `Emit` adds whether the build enforces, and only
-    /// then may its records be written in place (§31.10).
+    /// R-1.12's clean bit: every declaration checked, no limit, every write
+    /// accepted. What S8b's stores need; the sanitiser does not read it.
     clean: bool = false,
-    demands: []const Demand = &.{},
-    reads: []const Read = &.{},
-    fields: []const u32 = &.{},
-    paths: []const Step = &.{},
-    names: []const u8 = &.{},
+    /// The accepted list writes, by instruction, ascending, each once.
+    writes: []const Write = &.{},
+    /// The instruction of every accepted demand, of any kind — a write
+    /// above, a call whose callee writes what it is handed (`callsite`), a
+    /// record update, a deep demand — ascending, each once: each place
+    /// where the module's code may write a value in place. Empty where
+    /// `writes` is: a refused or limited module writes nothing in place.
+    demands: []const u32 = &.{},
 
     pub const empty: Table = .{};
 
     pub fn deinit(t: *Table, gpa: Allocator) void {
+        gpa.free(t.writes);
         gpa.free(t.demands);
-        gpa.free(t.reads);
-        gpa.free(t.fields);
-        gpa.free(t.paths);
-        gpa.free(t.names);
         t.* = .empty;
     }
 
     pub fn clone(t: Table, gpa: Allocator) Allocator.Error!Table {
-        var out: Table = .{ .clean = t.clean };
-        errdefer out.deinit(gpa);
-        out.demands = try gpa.dupe(Demand, t.demands);
-        out.reads = try gpa.dupe(Read, t.reads);
-        out.fields = try gpa.dupe(u32, t.fields);
-        out.paths = try gpa.dupe(Step, t.paths);
-        out.names = try gpa.dupe(u8, t.names);
-        return out;
+        const writes = try gpa.dupe(Write, t.writes);
+        errdefer gpa.free(writes);
+        return .{ .clean = t.clean, .writes = writes, .demands = try gpa.dupe(u32, t.demands) };
     }
 
-    fn accepted(t: Table, inst: u32) ?Demand {
+    /// Whether the write at instruction `inst` is one the checker accepted.
+    pub fn accepted(t: Table, inst: u32) bool {
+        return t.find(inst) != null;
+    }
+
+    /// The accepted write at instruction `inst`, or null.
+    pub fn find(t: Table, inst: u32) ?Write {
         var lo: usize = 0;
-        var hi = t.demands.len;
+        var hi = t.writes.len;
         while (lo < hi) {
             const mid = lo + (hi - lo) / 2;
-            const d = t.demands[mid];
-            if (d.inst < inst) lo = mid + 1 else hi = mid;
+            if (t.writes[mid].inst < inst) lo = mid + 1 else hi = mid;
         }
-        return if (lo < t.demands.len and t.demands[lo].inst == inst) t.demands[lo] else null;
-    }
-
-    /// Whether the checker accepted a write in place at `inst`: a record
-    /// update, or a call whose callee writes a record argument (§31.7).
-    pub fn writesAt(t: Table, inst: Bir.Inst.Index) bool {
-        return t.accepted(inst.int()) != null;
-    }
-
-    pub fn name(t: Table, offset: u32) []const u8 {
-        return std.mem.sliceTo(t.names[offset..], 0);
-    }
-
-    fn hasName(t: Table, offset: u32) bool {
-        return offset < t.names.len and (offset == 0 or t.names[offset - 1] == 0) and
-            t.names[offset] != 0 and std.mem.indexOfScalar(u8, t.names[offset..], 0) != null;
-    }
-
-    pub fn verifyAgainstBir(t: Table, bir: *const Bir, pool: *const InternPool.Global, dispatch: *const Dispatch) bool {
-        for (t.fields) |f| if (!t.hasName(f)) return false;
-        for (t.paths) |p| if (p.kind == 0 and !t.hasName(p.arg)) return false;
-        for (t.demands) |d| {
-            if (!inDecl(bir, d.decl, d.inst)) return false;
-            switch (bir.instTag(@fromBackingInt(d.inst))) {
-                .record_update, .call, .method_call, .type_dispatch => {},
-                // Validation precedes Nullary.cached's replay: a source dot
-                // is a call only when the cached dispatch says it is.
-                .field_access => {
-                    const site = dispatch.siteOf(@fromBackingInt(d.inst)) orelse return false;
-                    if (site.callee == .none) return false;
-                },
-                else => return false,
-            }
-        }
-        for (t.reads) |r| {
-            if (!inDecl(bir, r.decl, r.inst) or !inDecl(bir, r.decl, r.placement)) return false;
-            const d = bir.decls[r.decl];
-            if (r.holder >= d.locals_end - d.locals_start) return false;
-            if (r.binding != none and r.binding >= d.locals_end - d.locals_start) return false;
-            if (r.capture != none and !inDecl(bir, r.decl, r.capture)) return false;
-            const path = t.paths[r.path_start..][0..r.path_len];
-            var index: Bir.Inst.Index = @fromBackingInt(r.inst);
-            var end = path.len;
-            if (r.binding != none) {
-                if (end == 0) return false;
-                const n = bir.locals[d.locals_start + r.binding].name.unwrap() orelse return false;
-                if (path[end - 1].kind != 0 or !std.mem.eql(u8, t.name(path[end - 1].arg), pool.slice(bir.symbol(@fromBackingInt(n))))) return false;
-                end -= 1;
-            }
-            while (end > 0) {
-                end -= 1;
-                const data = bir.instData(index);
-                const tag = bir.instTag(index);
-                if (tag == .field_access) {
-                    if (path[end].kind != 0 or !std.mem.eql(u8, t.name(path[end].arg), pool.slice(bir.symbol(@fromBackingInt(data.rhs))))) return false;
-                } else if (tag == .tuple_index) {
-                    if (path[end].kind != 1 or path[end].arg != data.rhs) return false;
-                } else return false;
-                if (!inDecl(bir, r.decl, data.lhs)) return false;
-                index = @fromBackingInt(data.lhs);
-            }
-            if (bir.instTag(index) != .local or bir.instData(index).lhs != r.holder) return false;
-            if (r.phase == 1 and (r.placement != r.demand or bir.instTag(@fromBackingInt(r.demand)) != .record_update)) return false;
-        }
-        return true;
-    }
-
-    fn inDecl(bir: *const Bir, decl: u32, inst: u32) bool {
-        if (decl >= bir.decls.len) return false;
-        const d = bir.decls[decl];
-        return inst >= d.inst_start.int() and inst < d.inst_end.int();
-    }
-
-    /// The single guard an in-place record lowering must call. A missing
-    /// table, an unchecked module or a nonaccepted write is a compiler bug.
-    pub fn assertAccepted(t: Table, inst: Bir.Inst.Index) void {
-        if (!std.debug.runtime_safety) return;
-        std.debug.assert(t.clean and t.accepted(inst.int()) != null);
+        return if (lo < t.writes.len and t.writes[lo].inst == inst) t.writes[lo] else null;
     }
 };
 
+/// Whether a demand of kind `k` is a list write the lowering wraps or
+/// stores: a writer call, a spread chain's construction, a `++`. A record
+/// update is S5's, a deep demand (a send, a consumed argument, a focus)
+/// writes nothing at its own instruction.
+pub fn isListWrite(k: Facts.DemandKind) bool {
+    return k == .writer or k == .construction or k == .append;
+}
+
+/// A module's table, built from its verdicts in any order.
 pub const Builder = struct {
-    demands: std.ArrayList(Demand) = .empty,
-    reads: std.ArrayList(Read) = .empty,
-    fields: std.ArrayList(u32) = .empty,
-    paths: std.ArrayList(Step) = .empty,
-    names: std.ArrayList(u8) = .empty,
+    writes: std.ArrayList(Write) = .empty,
+    demands: std.ArrayList(u32) = .empty,
+    refused: bool = false,
+    unchecked: bool = false,
 
-    pub fn table(b: *const Builder) Table {
-        std.mem.sort(Demand, b.demands.items, {}, struct {
-            fn less(_: void, x: Demand, y: Demand) bool {
-                if (x.inst != y.inst) return x.inst < y.inst;
-                return x.fields_start < y.fields_start;
-            }
-        }.less);
-        return .{ .demands = b.demands.items, .reads = b.reads.items, .fields = b.fields.items, .paths = b.paths.items, .names = b.names.items };
+    /// A demand's verdict at instruction `inst`.
+    pub fn add(b: *Builder, scratch: Allocator, inst: u32, kind: Facts.DemandKind, refused: bool, callers: bool) Allocator.Error!void {
+        if (refused) {
+            b.refused = true;
+            return;
+        }
+        try b.demands.append(scratch, inst);
+        // A record update is the checker's oracle's (`Lower.Input.records_checked`): the
+        // lowering reads it only there.
+        if (isListWrite(kind) or kind == .update) try b.writes.append(scratch, .{ .inst = inst, .kind = kind, .callers = callers });
     }
 
-    pub fn append(b: *Builder, a: Allocator, t: Table) Allocator.Error!void {
-        const f: u32 = @intCast(b.fields.items.len);
-        const p: u32 = @intCast(b.paths.items.len);
-        const n: u32 = @intCast(b.names.items.len);
-        for (t.demands) |d| {
-            var row = d;
-            row.fields_start += f;
-            try b.demands.append(a, row);
+    /// The table, in `gpa` (the rows were in `scratch`); `limited` when the
+    /// module reached a limit.
+    /// A refused or limited module publishes no write.
+    pub fn finish(b: *Builder, scratch: Allocator, gpa: Allocator, limited: bool) Allocator.Error!Table {
+        defer b.writes.deinit(scratch);
+        defer b.demands.deinit(scratch);
+        if (b.refused or limited) return .empty;
+        const items = b.writes.items;
+        std.mem.sort(Write, items, {}, struct {
+            fn lessThan(_: void, x: Write, y: Write) bool {
+                return x.inst < y.inst or (x.inst == y.inst and @backingInt(x.kind) < @backingInt(y.kind));
+            }
+        }.lessThan);
+        var n: usize = 0;
+        for (items) |w| {
+            if (n != 0 and items[n - 1].inst == w.inst) {
+                items[n - 1].callers = items[n - 1].callers or w.callers;
+                continue;
+            }
+            items[n] = w;
+            n += 1;
         }
-        for (t.reads) |r| {
-            var row = r;
-            row.path_start += p;
-            try b.reads.append(a, row);
+        const demands = b.demands.items;
+        std.mem.sort(u32, demands, {}, std.sort.asc(u32));
+        var k: usize = 0;
+        for (demands) |d| {
+            if (k != 0 and demands[k - 1] == d) continue;
+            demands[k] = d;
+            k += 1;
         }
-        for (t.fields) |field| try b.fields.append(a, field + n);
-        for (t.paths) |step| try b.paths.append(a, .{ .kind = step.kind, .arg = if (step.kind == 0) step.arg + n else step.arg });
-        try b.names.appendSlice(a, t.names);
+        const writes = try gpa.dupe(Write, items[0..n]);
+        errdefer gpa.free(writes);
+        return .{ .clean = !b.unchecked, .writes = writes, .demands = try gpa.dupe(u32, demands[0..k]) };
     }
 };
 
-/// Header: magic(8), version, clean, and five u32 counts (demands, reads,
-/// fields, paths, name bytes). Then 4-word demands, 11-word reads, fields,
-/// 2-word path steps, and the NUL-terminated name blob, in that order.
-/// A little-endian section with four counted fixed-width columns. Read
-/// checks every range before allocating. Module/BIR checks happen at install.
-pub fn write(gpa: Allocator, t: Table) Allocator.Error![]u8 {
-    const words = 9 + t.demands.len * 4 + t.reads.len * 11 + t.fields.len + t.paths.len * 2;
-    const out = try gpa.alloc(u8, words * 4 + t.names.len);
-    @memcpy(out[0..8], magic);
-    put(out, 2, format_version);
-    put(out, 3, @intFromBool(t.clean));
-    put(out, 4, @intCast(t.demands.len));
-    put(out, 5, @intCast(t.reads.len));
-    put(out, 6, @intCast(t.fields.len));
-    put(out, 7, @intCast(t.paths.len));
-    put(out, 8, @intCast(t.names.len));
-    var at: usize = 9;
-    inline for (.{ t.demands, t.reads }) |rows| for (rows) |row| {
-        inline for (@typeInfo(@TypeOf(row)).@"struct".field_names) |f| {
-            put(out, at, @field(row, f));
-            at += 1;
-        }
-    };
-    for (t.fields) |f| {
-        put(out, at, f);
-        at += 1;
-    }
-    for (t.paths) |p| {
-        put(out, at, p.kind);
-        put(out, at + 1, p.arg);
-        at += 2;
-    }
-    @memcpy(out[at * 4 ..], t.names);
-    return out;
-}
+const testing = std.testing;
 
-pub fn read(gpa: Allocator, bytes: []const u8) (Allocator.Error || error{BadHoists})!Table {
-    if (bytes.len == 0) return .empty;
-    if (bytes.len < 36 or !std.mem.eql(u8, bytes[0..8], magic) or get(bytes, 2) != format_version or get(bytes, 3) > 1) return error.BadHoists;
-    const nd = get(bytes, 4);
-    const nr = get(bytes, 5);
-    const nf = get(bytes, 6);
-    const np = get(bytes, 7);
-    const nn = get(bytes, 8);
-    const words = 9 + @as(u64, nd) * 4 + @as(u64, nr) * 11 + nf + @as(u64, np) * 2;
-    if (words * 4 + nn != bytes.len) return error.BadHoists;
-    var out: Table = .{ .clean = get(bytes, 3) == 1 };
-    errdefer out.deinit(gpa);
-    const ds = try gpa.alloc(Demand, nd);
-    out.demands = ds;
-    const rs = try gpa.alloc(Read, nr);
-    out.reads = rs;
-    const fs = try gpa.alloc(u32, nf);
-    out.fields = fs;
-    const ps = try gpa.alloc(Step, np);
-    out.paths = ps;
-    var at: usize = 9;
-    inline for (.{ ds, rs }) |rows| for (rows) |*row| {
-        inline for (@typeInfo(@TypeOf(row.*)).@"struct".field_names) |f| {
-            @field(row, f) = get(bytes, at);
-            at += 1;
-        }
-    };
-    for (fs) |*f| {
-        f.* = get(bytes, at);
-        at += 1;
-    }
-    for (ps) |*p| {
-        p.* = .{ .kind = get(bytes, at), .arg = get(bytes, at + 1) };
-        at += 2;
-        if (p.kind > 1) return error.BadHoists;
-    }
-    out.names = try gpa.dupe(u8, bytes[at * 4 ..]);
-    for (fs) |f| if (!out.hasName(f)) return error.BadHoists;
-    for (ps) |p| if (p.kind == 0 and !out.hasName(p.arg)) return error.BadHoists;
-    for (ds, 0..) |d, i| {
-        if (@as(u64, d.fields_start) + d.fields_len > nf) return error.BadHoists;
-        if (i > 0 and ds[i - 1].inst > d.inst) return error.BadHoists;
-    }
-    for (rs) |r| {
-        if (@as(u64, r.path_start) + r.path_len > np or r.prefix_len == 0 or r.prefix_len > r.path_len or r.phase > 2) return error.BadHoists;
-        if (r.demand == none) {
-            // An eager read: at its closure's creation, or a local function's
-            // in its block, before an item or after one (§31.6).
-            if (r.capture == none or r.phase == 1) return error.BadHoists;
-        } else {
-            const d = out.accepted(r.demand) orelse return error.BadHoists;
-            if (d.decl != r.decl) return error.BadHoists;
-        }
-    }
-    return out;
-}
+test "a refused or limited module publishes no write; an accepted one its writes, each once, by instruction" {
+    const gpa = testing.allocator;
+    var b: Builder = .{};
+    try b.add(gpa, 9, .writer, false, false);
+    try b.add(gpa, 3, .append, false, true);
+    try b.add(gpa, 9, .writer, false, true);
+    try b.add(gpa, 5, .update, false, false);
+    var t = try b.finish(gpa, gpa, false);
+    defer t.deinit(gpa);
+    try testing.expect(t.clean);
+    // A record update is listed too: the checker's oracle reads it (research report 142).
+    try testing.expectEqual(@as(usize, 3), t.writes.len);
+    try testing.expect(t.accepted(3) and t.accepted(9) and t.find(5).?.kind == .update);
+    try testing.expect(!t.accepted(4));
+    // One instruction twice: it rests on the callers when either verdict does.
+    try testing.expect(t.find(9).?.callers and t.find(3).?.callers);
+    // Every demand's instruction, each once, whatever its kind.
+    try testing.expectEqualSlices(u32, &.{ 3, 5, 9 }, t.demands);
+    var c: Builder = .{};
+    try c.add(gpa, 7, .callsite, false, false);
+    try c.add(gpa, 2, .writer, false, false);
+    try c.add(gpa, 7, .send, false, false);
+    var calls = try c.finish(gpa, gpa, false);
+    defer calls.deinit(gpa);
+    try testing.expectEqualSlices(u32, &.{ 2, 7 }, calls.demands);
+    try testing.expect(calls.writes.len == 1 and !calls.accepted(7));
 
-fn put(bytes: []u8, word: usize, value: u32) void {
-    std.mem.writeInt(u32, bytes[word * 4 ..][0..4], value, .little);
-}
-fn get(bytes: []const u8, word: usize) u32 {
-    return std.mem.readInt(u32, bytes[word * 4 ..][0..4], .little);
-}
+    var r: Builder = .{};
+    try r.add(gpa, 1, .writer, false, false);
+    try r.add(gpa, 2, .writer, true, false);
+    var none = try r.finish(gpa, gpa, false);
+    try testing.expect(!none.clean and none.writes.len == 0 and none.demands.len == 0);
+    none.deinit(gpa);
 
-test "hoist section round trips and refuses malformed ranges and versions" {
-    const a = std.testing.allocator;
-    const t: Table = .{
-        .clean = true,
-        .demands = &.{.{ .decl = 0, .inst = 2, .fields_start = 0, .fields_len = 1 }},
-        .reads = &.{.{ .decl = 0, .demand = 2, .inst = 5, .holder = 0, .path_start = 0, .path_len = 1, .prefix_len = 1, .placement = 2, .phase = 1 }},
-        .fields = &.{0},
-        .names = "x\x00",
-        .paths = &.{.{ .kind = 0, .arg = 0 }},
-    };
-    const bytes = try write(a, t);
-    defer a.free(bytes);
-    var got = try read(a, bytes);
-    defer got.deinit(a);
-    try std.testing.expectEqualDeep(t, got);
-    got.assertAccepted(@fromBackingInt(2));
-    try std.testing.expect(got.accepted(1) == null);
-    try std.testing.expect(got.accepted(3) == null);
+    var u: Builder = .{ .unchecked = true };
+    try u.add(gpa, 1, .construction, false, false);
+    var partial = try u.finish(gpa, gpa, false);
+    defer partial.deinit(gpa);
+    try testing.expect(!partial.clean and partial.accepted(1));
 
-    put(bytes, 2, format_version + 1);
-    try std.testing.expectError(error.BadHoists, read(a, bytes));
-    put(bytes, 2, format_version);
-    put(bytes, 11, 2);
-    try std.testing.expectError(error.BadHoists, read(a, bytes));
-}
-
-test "fuzz: malformed hoist sections never leave their columns" {
-    try @import("../fuzzing.zig").skipUnlessFuzzing();
-    try std.testing.fuzz({}, struct {
-        fn go(_: void, smith: *std.testing.Smith) !void {
-            var buffer: [4096]u8 = undefined;
-            const len = smith.sliceWithHash(&buffer, 0x315);
-            const bytes = buffer[0..len];
-            var t = read(std.testing.allocator, bytes) catch |err| switch (err) {
-                error.BadHoists => return,
-                error.OutOfMemory => return err,
-            };
-            defer t.deinit(std.testing.allocator);
-            const encoded = try write(std.testing.allocator, t);
-            defer std.testing.allocator.free(encoded);
-            var back = try read(std.testing.allocator, encoded);
-            defer back.deinit(std.testing.allocator);
-            try std.testing.expectEqualDeep(t, back);
-        }
-    }.go, .{});
+    var l: Builder = .{};
+    try l.add(gpa, 1, .writer, false, false);
+    var limited = try l.finish(gpa, gpa, true);
+    try testing.expect(limited.writes.len == 0 and limited.demands.len == 0);
+    limited.deinit(gpa);
 }

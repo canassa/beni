@@ -1,0 +1,75 @@
+-- The page form of a callee that renews a cell, then runs a closure that captured the same handle and
+-- stores the contents in another cell; a command's work then writes the contents in place and reads
+-- the other cell (a list the callee made, and the caller's own list the callee stored): each write is
+-- refused (`ownership-kernel.md` §13 item 11, amended 2026-12-14; #3001). Its dead twin is
+-- `CellClosureReadsRenewed`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Sub exposing (Sub)
+import Tea
+
+
+type Msg
+    = Go
+    | Got String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+setRun : Ref (List Int), (⊤ → ⊤) → ⊤
+setRun c k =
+    Ref.set c [ 5, 5 ]
+    k ⊤
+
+
+stash : Ref (List Int), List Int, (⊤ → ⊤) → ⊤
+stash c l k =
+    Ref.set c l
+    k ⊤
+
+
+work : (Msg → ⊤) → ⊤
+work send =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    setRun a λ⊤ → Ref.set b (Ref.get a)
+    Ref.update a λxs → List.push xs 8
+    c = Ref.make [ 0 ]
+    o = Ref.make [ 0 ]
+    l = [ 1, 2 ]
+    stash c l λ⊤ → Ref.set o (Ref.get c)
+    l2 = List.push l 7
+    send (Got (ints (Ref.get b) ++ " " ++ ints l2 ++ " " ++ ints (Ref.get o)))
+
+
+update : Msg, String → String × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( model, Cmd.perform work )
+
+        Got s →
+            ( s, Cmd.none )
+
+
+view : String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{model}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

@@ -2,20 +2,18 @@ module Changed
   16:23 update model: accepted param
   20:22 update model: accepted param
   20:42 construction todos: accepted param
-  24:15 update <record>: accepted param (Changed.changed writes it)
+  24:15 call Changed.changed <record>.todos=: accepted param
   24:23 update model: accepted param
   24:59 ++ model.todos: accepted param
-  28:21 call Changed.logged <++>: rejected disjoint: another operand of the same operation reaches it (Changed.logged writes π2)
-  28:21 update <record>: accepted param (Changed.logged writes it)
+  28:21 call Changed.logged <record>.todos=: accepted param
+  28:21 call Changed.logged <++>: rejected disjoint: another operand of the same operation reaches it
   28:28 update model: accepted param
-  28:64 ++ model.todos: rejected held-operand: the value at 28:28, evaluated before it, holds it until its consumer runs
-  summary changed: π1 W{todos}, π2 RA; res .todos π2, π1◦
-  summary logged: π1 W{todos}, π1.todos R, π2 RAW; res .todos π2, π1◦
-  summary add: π1 W{draft, todos}, π1.todos RAW; res .todos π1.todos, π1◦
-  summary addLogged: π1 W{draft, todos}, π1.todos RAW; res .todos π1.todos, π1◦
-  demands 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-  records 6: accepted 6, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-records 6: accepted 6, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
+  28:64 ++ model.todos: rejected later-use: it is read again at 28:21 (<call Changed.logged>)
+  summary changed: π1.draft=  π1.todos= W π2 ; res [.draft= π1@0] [.todos= π1@1] [.todos π2@0]
+  summary logged: π1.draft=  π1.todos= W π1.todos  π2 W; res [.draft= π1@0] [.todos= π1@1] [.todos π2@0]
+  summary add: π1.draft= W π1.todos= W π1.todos W; res [.draft= π1@0] [.todos= π1@1] [.todos π1@2]
+  summary addLogged: π1.draft= W π1.todos= W π1.todos W; res [.draft= π1@0] [.todos= π1@1] [.todos π1@2]
+  demands 10: accepted 8 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 10: accepted 8 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 cause disjoint 1
-cause held-operand 1
+cause later-use 1

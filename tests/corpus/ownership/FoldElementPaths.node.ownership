@@ -1,0 +1,28 @@
+module FoldElementPaths
+  10:17 call List.update rows[*].1: accepted param
+  10:17 call List.update rows: accepted param
+  10:64 List.push values: accepted callback-param
+  12:17 List.insertAt rows: accepted param
+  15:13 List.push rows: accepted param
+  20:12 call List.foldl <literal>: accepted fresh
+  20:54 call FoldElementPaths.put acc: accepted callback-param
+  20:54 call FoldElementPaths.put acc[*].1: accepted callback-param
+  27:14 call List.foldl <literal>: accepted fresh
+  27:50 call FoldElementPaths.put acc: accepted callback-param
+  27:50 call FoldElementPaths.put acc[*].1: accepted callback-param
+  28:13 call FoldElementPaths.put <literal>: accepted fresh
+  28:13 call FoldElementPaths.put <literal>[*].1: accepted fresh
+  29:15 call FoldElementPaths.put first: accepted call
+  29:15 call FoldElementPaths.put first[*].1: accepted call
+  39:5 call List.foldl rows: rejected disjoint: another operand of the same operation reaches it
+  39:5 call List.foldl rows[*].1: accepted call
+  39:38 call FoldElementPaths.put acc: accepted callback-param
+  39:38 call FoldElementPaths.put acc[*].1: accepted callback-param
+  summary put: π1 W π1[*].0  π1[*].1 W π2 ; res [ π1@0] [[*].0 π1@1 π2@0] [[*].1 fresh0 fresh1 π1@2]
+  summary main:; res [ outside fresh4]
+  summary sharedKeys:; res [.0 fresh7] [.0[*].0 fresh8 twice] [.0[*].1 fresh9 fresh10] [.1 fresh11] [.1[*].0 fresh8 twice] [.1[*].1 fresh12 fresh13 fresh14 fresh15]
+  summary pairRows: π1  π2 ; res [ fresh16] [[*] π1@0 π2@0]
+  summary opaqueSharedKeys:; res [ fresh19] [[*].0 fresh20 twice] [[*].1 fresh21 fresh22 fresh23 fresh24 twice]
+  demands 19: accepted 18 (fresh 4, call 3, param 4, callback-param 7, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 19: accepted 18 (fresh 4, call 3, param 4, callback-param 7, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause disjoint 1

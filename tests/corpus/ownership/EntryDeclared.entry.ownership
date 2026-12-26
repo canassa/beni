@@ -1,0 +1,8 @@
+module EntryDeclared
+  5:30 List.push rows: accepted param
+  11:43 value EntryDeclared.update: rejected call: a function that writes its parameter goes where the checker does not follow it
+  summary update: π2.0 W; res [.0 π2@0]
+  summary main:; res
+  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause call 1

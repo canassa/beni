@@ -82,6 +82,7 @@ const fs_read = @import("../fs_read.zig");
 const Lower = @import("Lower.zig");
 const CheckedTypes = @import("../check/Types.zig");
 const Dispatch = @import("../check/Dispatch.zig");
+const MarkupTree = @import("MarkupTree.zig");
 const Convention = @import("../check/Convention.zig");
 const EntryPlan = @import("../entry/Plan.zig");
 const JsIr = @import("JsIr.zig");
@@ -740,14 +741,13 @@ pub fn run(
     if (e.graph().lookup(.core, InternPool.WellKnown.List.symbol())) |list| e.core_private = Lower.corePrivateDeclared(e.bir(list));
     // Which modules write their record updates in place (§31.10).
     {
-        const hs = e.session.checked.hoists;
-        const clean = try e.scratch.alloc(bool, hs.len);
-        for (clean, hs) |*c, h| c.* = h.clean and e.session.enforce_ownership;
+        const clean = try e.scratch.alloc(bool, e.session.graph.count());
+        for (clean, 0..) |*c, i| c.* = e.recordsInPlaceChecked(i);
         e.clean_modules = clean;
     }
-    // Whether v2 checked every module of the program whole: then every
+    // Whether the checker checked every module of the program whole: then every
     // caller of every write was checked (§7.3, the sanitiser's trap says so).
-    e.v2_whole = for (e.session.checked.channels) |c| {
+    e.callers_checked = for (e.session.checked.channels) |c| {
         if (!c.clean) break false;
     } else true;
     // The write-set pass, for a lowering that compiles programs whole
@@ -1029,6 +1029,11 @@ const DirectLists = struct {
     /// Version 1.9: per edit of the `editsOf` being built, the reads that
     /// make a visit of every row (`Lower.Direct.List.causes`).
     causes: std.ArrayList(std.ArrayList(?[]const Lower.Direct.IndexStep)) = .empty,
+    /// Per hole of `prog`: the holes whose `list` it is, in order. Made
+    /// once by `build`, so that each `For`'s edits read its own holes and
+    /// not every hole of the program: on a page that shows a tree of
+    /// pieces, a scan of thousands of holes per `For` per key (#3236).
+    in_list: []const []const u32 = &.{},
 
     const Index = beni_markup.Program.Index;
     const Edit = beni_markup.Program.Edit;
@@ -1040,6 +1045,19 @@ const DirectLists = struct {
 
     fn build(d: *DirectLists) !void {
         const holes = d.prog.vholes;
+        const counts = try d.arena().alloc(u32, holes.len);
+        @memset(counts, 0);
+        for (holes) |h| if (h.list < holes.len) {
+            counts[h.list] += 1;
+        };
+        const in_list = try d.arena().alloc([]u32, holes.len);
+        for (in_list, counts) |*x, c| x.* = try d.arena().alloc(u32, c);
+        @memset(counts, 0);
+        for (holes, 0..) |h, hi| if (h.list < holes.len) {
+            in_list[h.list][counts[h.list]] = @intCast(hi);
+            counts[h.list] += 1;
+        };
+        d.in_list = in_list;
         for (holes, 0..) |h, li| {
             if (h.kind != .each or (h.form != .for_keyed and h.form != .for_positional)) continue;
             // The `For`s around this one, outermost first, then this one.
@@ -1187,8 +1205,9 @@ const DirectLists = struct {
                 // An element write: its row's groups whose bound reads it
                 // changes, and the key where it may change.
                 var groups: std.ArrayList(u32) = .empty;
-                for (holes, 0..) |h, hi| {
-                    if (h.list != li or h.kind == .each) continue;
+                for (d.in_list[li]) |hi| {
+                    const h = holes[hi];
+                    if (h.kind == .each) continue;
                     for (h.reads, h.bound) |r, b| {
                         if (b < n) continue;
                         if (w.conflicts(r, &.{wr})) {
@@ -1214,8 +1233,9 @@ const DirectLists = struct {
             try d.addEdit(&out, outer, .{ .shape = .{ .tag = .replaced } }, null);
         };
         // Every row, for a row group's read not bound to the row.
-        for (holes, 0..) |h, hi| {
-            if (h.list != li or h.kind == .each) continue;
+        for (d.in_list[li]) |hi| {
+            const h = holes[hi];
+            if (h.kind == .each) continue;
             for (h.reads, h.bound) |r, b| {
                 if (b >= n) continue;
                 for (writes) |wr| {
@@ -1325,12 +1345,12 @@ const DirectLists = struct {
         const list = holes[li];
         if (depth != 1 or list.each_path == none or list.init_rows.len == 0) return null;
         if (!d.static(li)) return null;
-        for (holes, 0..) |h, hi| {
-            if (h.list != li) continue;
-            if (h.kind == .each or h.row_path == none or (h.kind == .child and !h.alone) or !d.static(@intCast(hi))) return null;
+        for (d.in_list[li]) |hi| {
+            const h = holes[hi];
+            if (h.kind == .each or h.row_path == none or (h.kind == .child and !h.alone) or !d.static(hi)) return null;
         }
-        for (holes, 0..) |h, hi| {
-            if (h.list != li) continue;
+        for (d.in_list[li]) |hi| {
+            const h = holes[hi];
             const texts = try d.arena().alloc(?[]const u8, list.init_rows.len);
             for (texts, list.init_rows) |*text, row| {
                 // Into the build's memory: the pass's is freed before lowering.
@@ -1371,7 +1391,7 @@ const Emitter = struct {
     /// `Lower.Input.clean_modules`, the same for every module of the build.
     clean_modules: []const bool = &.{},
     /// `Lower.Input.callers_checked`, the same for every module.
-    v2_whole: bool = false,
+    callers_checked: bool = false,
     /// §9 item 2's whole-program namespace: one table for the BUILD, so that
     /// an `import` specifier in one file and the `export` in another are
     /// given the same short name. Empty and unused in a dev build.
@@ -1994,7 +2014,7 @@ const Emitter = struct {
             .pool = e.pool,
             .core_private = e.core_private,
             .clean_modules = e.clean_modules,
-            .v2_whole = e.v2_whole,
+            .callers_checked = e.callers_checked,
             .forwarding_foreigns = e.forwarding_foreigns,
             .worker_fingerprint = descriptor.fingerprint,
             .worker_kind = descriptor.kind,
@@ -2747,7 +2767,7 @@ const Emitter = struct {
         // A lowering with no run-time value of the markup type refuses
         // every use of a primitive (§9.4.6, version 1.6), so its runtime
         // implements none — unless it has run-time markup values after all
-        // (`Lowering.markup_values`, version 1.43), each primitive then the
+        // (`Lowering.markup_values`, version 1.47), each primitive then the
         // export `Lowering.primitives` names for it.
         if (e.graph().markup.vocabulary) |vocabulary| if (lowering != null and (lowering.?.no_markup_values == null or lowering.?.markup_values)) {
             const b = e.bir(vocabulary);
@@ -4249,7 +4269,7 @@ const Emitter = struct {
         // (`ownership-checker.md` §31.10), for a lowering that holds a root's
         // slice (`browser-inline.md` §8.4, amended 2026-10-22).
         const in_place = try a.alloc(bool, n);
-        for (in_place, 0..) |*x, i| x.* = arm_fields and !e.options.sanitize_records and i < e.session.checked.hoists.len and e.session.checked.hoists[i].clean and e.session.enforce_ownership;
+        for (in_place, 0..) |*x, i| x.* = arm_fields and !e.options.sanitize_records and e.recordsInPlaceChecked(i);
         const w = try Writes.init(.{
             .gpa = e.gpa,
             .graph = e.graph(),
@@ -4274,6 +4294,17 @@ const Emitter = struct {
         e.writes_calls = try w.runCalls();
         e.writes_effects = effects;
         e.writes_birs = birs;
+    }
+
+    /// Whether module `i`'s record updates are all written in place by the
+    /// checker's verdicts (`Check.records_in_place`): a build of a chain
+    /// the checker judges, with no oracle (`Lower.Input.records_checked_plain`), of a
+    /// module whose every update the checker accepted (§31.10).
+    fn recordsInPlaceChecked(e: *const Emitter, i: usize) bool {
+        const s = e.session;
+        if (!s.enforce_records) return false;
+        if (e.options.sanitize_lists or e.options.sanitize_records) return false;
+        return i < s.checked.records_in_place.len and s.checked.records_in_place[i];
     }
 
     /// `browser-inline.md` §7: the pieces program sites lift — every
@@ -5115,7 +5146,7 @@ const Emitter = struct {
                         const oi: Bir.Inst.Index = @fromBackingInt(origin.inst);
                         if (b.instTag(oi) != .call) break :kind .call;
                         const callee: Bir.Inst.Index = @fromBackingInt(b.instData(oi).lhs);
-                        // Version 1.45: a call of a `foreign` value, which no
+                        // Version 1.49: a call of a `foreign` value, which no
                         // pass can see into (`browser-inline.md` §8.7,
                         // amended 2026-12-11).
                         if (e.valueDeclOf(b, origin.module, callee)) |md| {
@@ -5738,8 +5769,14 @@ const Emitter = struct {
                 // which the search above found (so the body is there).
                 var root_body = b.decls[decl].body.unwrap().?;
                 while (b.instTag(root_body) == .let) root_body = @fromBackingInt(b.instData(root_body).rhs);
+                // A root whose call some hole shows where the lowering
+                // shows markup as a value is a component too: that hole
+                // calls the declaration, so it stays code (§8.4, amended
+                // 2026-12-26).
                 const component = values and (!site_.unique or paths > 1 or
                     componentRoot(b, e.dispatchOf(@fromBackingInt(site_.module)), root_body) or
+                    try unreadEffectLet(a, b, e.dispatchOf(@fromBackingInt(site_.module)), b.decls[decl]) or
+                    !try e.shownAsPieces(a, birs[prog.module], prog.inst, site_.module, value) or
                     !try heldArguments(a, w, calls[pi].program.view_params, site_.module, b, b.decls[decl], path orelse &.{}));
                 if (component) continue;
                 const refusal: ?[]const u8 = if (!site_.unique or paths > 1)
@@ -5800,6 +5837,176 @@ const Emitter = struct {
             }
         }.less);
         return out.items;
+    }
+
+    /// Whether declaration `d` has a `let` no code of it reads whose value
+    /// may have an effect, `Debug`'s included (`MarkupTree.effectStatements`):
+    /// a statement, which runs once per call, and which a root written as
+    /// pieces has no place to run (`Lower.viewLets`). Such a root is a component: its declaration stays
+    /// code, and each call runs the statement (`browser-inline.md` §8.4,
+    /// amended 2026-12-26).
+    fn unreadEffectLet(a: std.mem.Allocator, b: *const Bir, dispatch: *const Dispatch, d: Bir.Decl) !bool {
+        const body = d.body.unwrap() orelse return false;
+        return (try MarkupTree.effectStatements(a, b, dispatch, d, body)).set.count() != 0;
+    }
+
+    /// Whether every call of value `value` of module `module` that a
+    /// markup tree of the program's module, `b`, makes (`markupCalls`, the
+    /// walk `holeCallees` reads: a hole's, a prop's, an attribute's, a
+    /// form's value, or an operand of a markup primitive one calls) is the
+    /// value of a hole of the program's page root, the `view`'s body: among its
+    /// elements and fragments, outside any branch arm, helper, `For`, `Show`
+    /// or component. Only there does the lowering write another module's
+    /// root as pieces (`browser-inline.md` §8.4, *A piece is written at the
+    /// page's own level*); anywhere else it shows the call's markup as a
+    /// value, and that calls the declaration, which must then stay code.
+    /// `prog_inst` is the program constructor's call. A view whose page root
+    /// this cannot find has none here: every such hole counts as a value's,
+    /// which is always correct, only slower.
+    fn shownAsPieces(e: *Emitter, a: std.mem.Allocator, b: *const Bir, prog_inst: u32, module: u32, value: u32) !bool {
+        const tags = b.insts.items(.tag);
+        const data = b.insts.items(.data);
+        // The values of the page root's holes: the one place a call of the
+        // root's function is written as its pieces.
+        var page: std.ArrayList(Bir.ExtraIndex) = .empty;
+        if (e.pageRoot(b, prog_inst)) |root| try pageRootHoles(b, a, @fromBackingInt(data[root.int()].lhs), &page);
+        const page_values = try a.alloc(u32, page.items.len);
+        for (page.items, page_values) |h, *v| v.* = b.extraData(h, Bir.MarkupHole).value.int();
+        std.mem.sort(u32, page_values, {}, std.sort.asc(u32));
+        var calls: std.ArrayList(MarkupCall) = .empty;
+        for (tags, 0..) |tag, j| {
+            if (tag != .markup) continue;
+            calls.clearRetainingCapacity();
+            try e.markupCalls(a, b, @intCast(j), &calls);
+            for (calls.items) |c| {
+                if (tags[c.callee] != .ext_value or data[c.callee].lhs != module or data[c.callee].rhs != value) continue;
+                if (std.sort.binarySearch(u32, page_values, c.value, orderU32) == null) return false;
+            }
+        }
+        return true;
+    }
+
+    fn orderU32(x: u32, y: u32) std.math.Order {
+        return std.math.order(x, y);
+    }
+
+    /// A call a markup tree's values make that may show another module's
+    /// root: `callee`, the instruction it calls, and `value`, the value of
+    /// the tree it is — a hole's, an attribute's, a component's callee,
+    /// spread or prop, a `For`'s or a `Show`'s list, key or fallback — or an
+    /// operand of, when that value calls a markup primitive
+    /// (`{Html.map (W.view m) Wrap}`, whose piece the hole writes too).
+    const MarkupCall = struct { value: u32, callee: u32 };
+
+    /// The calls of the tree of markup instruction `j`: each value
+    /// `Bir.markupValues` gives that is a call, and each call that is an
+    /// operand of one of a markup primitive. The one walk both decisions
+    /// about a root written as pieces read — which calls the program writes
+    /// the pieces at (`holeCallees`, for `markConsumed`) and whether each
+    /// of those is at the page's own level (`shownAsPieces`) — so the two
+    /// cannot disagree about a value one of them does not walk.
+    fn markupCalls(e: *Emitter, a: std.mem.Allocator, b: *const Bir, j: u32, out: *std.ArrayList(MarkupCall)) !void {
+        const tags = b.insts.items(.tag);
+        const data = b.insts.items(.data);
+        var values: std.ArrayList(Bir.Inst.Index) = .empty;
+        var operands: std.ArrayList(Bir.Inst.Index) = .empty;
+        try Bir.markupValues(b, a, @fromBackingInt(data[j].lhs), &values);
+        for (values.items) |v| {
+            if (tags[v.int()] != .call) continue;
+            const callee = data[v.int()].lhs;
+            try out.append(a, .{ .value = v.int(), .callee = callee });
+            if (tags[callee] != .ext_value) continue;
+            const module = data[callee].lhs;
+            if (module >= e.session.resolution.interfaces.len) continue;
+            const iface = &e.session.resolution.interfaces[module];
+            if (data[callee].rhs >= iface.values.len or !iface.values[data[callee].rhs].is_markup_primitive) continue;
+            operands.clearRetainingCapacity();
+            try Bir.operands(b, a, v, &operands);
+            for (operands.items) |o| if (tags[o.int()] == .call) try out.append(a, .{ .value = v.int(), .callee = data[o.int()].lhs });
+        }
+    }
+
+    /// The `markup` instruction that is the page root of the program whose
+    /// constructor `prog_inst` calls: its record's `view`, a top-level
+    /// function or a lambda, whose body past its `let`s is markup — or, for
+    /// a document, a record whose `body` is (`Lower.programShape`). Null for
+    /// any other `view`.
+    fn pageRoot(e: *Emitter, b: *const Bir, prog_inst: u32) ?Bir.Inst.Index {
+        const call: Bir.Inst.Index = @fromBackingInt(prog_inst);
+        if (b.instTag(call) != .call) return null;
+        const args = b.extraSlice(b.subRange(@fromBackingInt(@intCast(b.instData(call).rhs))), Bir.Inst.Index);
+        if (args.len != 1) return null;
+        var record = args[0];
+        if (b.instTag(record) == .top) {
+            const target = b.instData(record).lhs;
+            if (target >= b.decls.len) return null;
+            const d = b.decls[target];
+            if (d.kind != .value or d.params != 0) return null;
+            record = d.body.unwrap() orelse return null;
+        }
+        if (b.instTag(record) != .record) return null;
+        const view = for (b.extraSlice(Bir.inlineRange(b.instData(record)), Bir.Field)) |field| {
+            if (std.mem.eql(u8, e.session.interner.slice(b.symbol(field.name)), "view")) break field.value;
+        } else return null;
+        var at: Bir.Inst.Index = switch (b.instTag(view)) {
+            .lambda => @fromBackingInt(@intCast(b.instData(view).rhs)),
+            .top => blk: {
+                const target = b.instData(view).lhs;
+                if (target >= b.decls.len) return null;
+                const d = b.decls[target];
+                if (d.kind != .value or d.params == 0) return null;
+                break :blk d.body.unwrap() orelse return null;
+            },
+            else => return null,
+        };
+        while (b.instTag(at) == .let) at = @fromBackingInt(@intCast(b.instData(at).rhs));
+        if (b.instTag(at) == .record) {
+            at = for (b.extraSlice(Bir.inlineRange(b.instData(at)), Bir.Field)) |field| {
+                if (std.mem.eql(u8, e.session.interner.slice(b.symbol(field.name)), "body")) break field.value;
+            } else return null;
+        }
+        return if (b.instTag(at) == .markup) at else null;
+    }
+
+    /// `pageHoles` of a page root, `node`. A root that is a fragment of
+    /// several nodes past its nested fragments is a `view` of several
+    /// top-level nodes, and the lowering writes no pieces at a hole among
+    /// those (`topLevel`, which refuses one): such a hole is a value's, as
+    /// any hole off the page's own level is, and only the elements' holes
+    /// count (`browser-inline.md` §8.4, amended 2026-12-26).
+    fn pageRootHoles(b: *const Bir, a: std.mem.Allocator, node: Bir.ExtraIndex, out: *std.ArrayList(Bir.ExtraIndex)) !void {
+        if (b.markupKind(node) != .fragment) return pageHoles(b, a, node, out);
+        var nodes: std.ArrayList(Bir.ExtraIndex) = .empty;
+        try flattenFragment(b, a, node, &nodes);
+        if (nodes.items.len == 1) return pageHoles(b, a, node, out);
+        for (nodes.items) |n| if (b.markupKind(n) == .element) try pageHoles(b, a, n, out);
+    }
+
+    /// The nodes of fragment `node`, each nested fragment's in its place
+    /// (`inline.zig`'s `flatten`).
+    fn flattenFragment(b: *const Bir, a: std.mem.Allocator, node: Bir.ExtraIndex, out: *std.ArrayList(Bir.ExtraIndex)) !void {
+        const f = b.extraData(node, Bir.MarkupFragment);
+        for (b.extraSlice(.{ .start = f.children_start, .end = f.children_end }, Bir.ExtraIndex)) |c| {
+            if (b.markupKind(c) == .fragment) try flattenFragment(b, a, c, out) else try out.append(a, c);
+        }
+    }
+
+    /// The holes among the elements and fragments of the markup node at
+    /// `node`: what the lowering writes at the level of the page that node
+    /// is the top of, past no `For`, `Show` or component.
+    fn pageHoles(b: *const Bir, a: std.mem.Allocator, node: Bir.ExtraIndex, out: *std.ArrayList(Bir.ExtraIndex)) !void {
+        switch (b.markupKind(node)) {
+            .element => {
+                const el = b.extraData(node, Bir.MarkupElement);
+                for (b.extraSlice(.{ .start = el.children_start, .end = el.children_end }, Bir.ExtraIndex)) |c| try pageHoles(b, a, c, out);
+            },
+            .fragment => {
+                const f = b.extraData(node, Bir.MarkupFragment);
+                for (b.extraSlice(.{ .start = f.children_start, .end = f.children_end }, Bir.ExtraIndex)) |c| try pageHoles(b, a, c, out);
+            },
+            .hole => try out.append(a, node),
+            .text, .component, .@"for", .show => {},
+        }
     }
 
     /// Whether every argument the program hands the function of another
@@ -5976,34 +6183,17 @@ const Emitter = struct {
         for (pieces, named_elsewhere) |*vp, named| vp.consumed = !named;
     }
 
-    /// The instructions of declaration `d` that are the callee of a call
-    /// that is a value of one of `d`'s markup roots — a hole's call — or the
-    /// callee of an argument of such a call of a markup primitive —
-    /// `{Html.map (W.view m) Wrap}`, whose piece the hole writes too — sorted:
-    /// computed once per declaration.
+    /// The callees of the calls of `d`'s markup trees (`markupCalls`),
+    /// sorted: computed once per declaration.
     fn holeCallees(e: *Emitter, a: std.mem.Allocator, b: *const Bir, d: Bir.Decl) ![]const u32 {
         const tags = b.insts.items(.tag);
-        const data = b.insts.items(.data);
         var out: std.ArrayList(u32) = .empty;
-        var values: std.ArrayList(Bir.Inst.Index) = .empty;
-        var operands: std.ArrayList(Bir.Inst.Index) = .empty;
+        var calls: std.ArrayList(MarkupCall) = .empty;
         for (d.inst_start.int()..d.inst_end.int()) |j| {
             if (tags[j] != .markup) continue;
-            values.clearRetainingCapacity();
-            try Bir.markupValues(b, a, @fromBackingInt(data[j].lhs), &values);
-            for (values.items) |v| {
-                if (tags[v.int()] != .call) continue;
-                const callee = data[v.int()].lhs;
-                try out.append(a, callee);
-                if (tags[callee] != .ext_value) continue;
-                const module = data[callee].lhs;
-                if (module >= e.session.resolution.interfaces.len) continue;
-                const iface = &e.session.resolution.interfaces[module];
-                if (data[callee].rhs >= iface.values.len or !iface.values[data[callee].rhs].is_markup_primitive) continue;
-                operands.clearRetainingCapacity();
-                try Bir.operands(b, a, v, &operands);
-                for (operands.items) |o| if (tags[o.int()] == .call) try out.append(a, data[o.int()].lhs);
-            }
+            calls.clearRetainingCapacity();
+            try e.markupCalls(a, b, @intCast(j), &calls);
+            for (calls.items) |c| try out.append(a, c.callee);
         }
         std.mem.sort(u32, out.items, {}, std.sort.asc(u32));
         return out.items;
@@ -6622,6 +6812,7 @@ const Emitter = struct {
             .forwarding_foreigns = e.forwarding_foreigns,
             .cuts = e.cuts,
             .pinned = e.lift_roots,
+            .channels = if (e.session.options.ownership_walk and e.session.enforce_ownership) e.session.checked.channels else &.{},
         };
         // What each lifted piece reaches (`browser-inline.md` §7).
         if (e.lifts.len != 0) {
@@ -7181,7 +7372,7 @@ const Emitter = struct {
             // keep, so a build that is one file before it is one after.
             var one_scope = false;
             if (!e.options.library and lowered_clean) if (entry) |at| {
-                one_scope = try e.planHoist(slots, todo.items, paths, at, uses_runtime) != null;
+                one_scope = try e.planHoist(slots, todo.items, paths, at, uses_runtime, uses_sanitizer) != null;
                 try e.specialise(slots, todo.items, at, one_scope);
             };
             // A library is a whole program too, but for its surface: what
@@ -7198,7 +7389,7 @@ const Emitter = struct {
             // is written as one file, and its names are numbered in that
             // file's order. Anything else is the multi-file layout.
             if (!e.options.library and lowered_clean) if (entry) |at| {
-                hoist = try e.planHoist(slots, todo.items, paths, at, uses_runtime);
+                hoist = try e.planHoist(slots, todo.items, paths, at, uses_runtime, uses_sanitizer);
             };
             if (one_scope and hoist == null) @panic("a build that is one file before specialisation is one after it");
             if (hoist) |*h| {
@@ -7230,6 +7421,8 @@ const Emitter = struct {
             }
         }
 
+        try checkLinks(e.scratch, slots, todo.items, paths);
+
         // Diagnostics and files in module order, whatever order the workers
         // finished in.
         for (todo.items) |i| {
@@ -7258,6 +7451,45 @@ const Emitter = struct {
                 continue;
             };
             if (slot.rename_failure) |failure| try e.reportRenameFailure(&slot.lowered.?.ir, &slot.overlay, file, failure);
+            if (slot.unbound_name) |name| try e.report(
+                .internal,
+                file,
+                0,
+                \\this development build names `{s}` where no enclosing scope declares it,
+                \\which throws a `ReferenceError` when that code runs.
+                \\
+                \\Every binding a lowering evaluates is evaluated where everything it reads is
+                \\bound (`docs/design/backend.md` §4, amended 2026-12-25). That is a compiler
+                \\bug, not a mistake in this program. Please report it.
+            ,
+                .{name},
+            );
+            if (slot.missing_import) |miss| try e.report(
+                .internal,
+                file,
+                0,
+                \\this build's module imports `{s}` from `{s}`, which that module does not
+                \\export, so the page fails to load.
+                \\
+                \\Every name a module imports from another one the build writes is one that
+                \\module exports (`docs/design/backend.md` §2, amended 2026-12-26). That is a
+                \\compiler bug, not a mistake in this program. Please report it.
+            ,
+                .{ miss.name, miss.from },
+            );
+            if (slot.undeclared_global) |name| try e.report(
+                .internal,
+                file,
+                0,
+                \\this build's module names `{s}`, which neither its top level declares nor an
+                \\import binds, so that code throws a `ReferenceError` when it runs.
+                \\
+                \\Every module-qualified name a module mentions is declared at its top level or
+                \\imported (`docs/design/backend.md` §2, amended 2026-12-26). That is a compiler
+                \\bug, not a mistake in this program. Please report it.
+            ,
+                .{name},
+            );
             // A hoisted module's bytes are a piece of the one file, joined
             // below; the slot keeps them until then.
             if (hoist != null) continue;
@@ -7272,9 +7504,10 @@ const Emitter = struct {
         if (hoist) |*h| {
             if (!e.hasErrors()) try e.linkHoisted(slots, h);
         } else if (uses_runtime) try e.emitDerivedRuntime();
-        // `--sanitize-lists` is refused with `--release` (`Cli`), so its
-        // build is never one hoisted file.
-        if (uses_sanitizer) try e.produce(sanitize_runtime_path, sanitize_runtime_source, sanitize_runtime_path);
+        // Only a development build is sanitised, and it is never hoisted.
+        // Core's siblings and `_derived.mjs` import it too, whatever the
+        // modules do.
+        if ((e.options.sanitize_lists or uses_sanitizer) and hoist == null) try e.produce(sanitize_runtime_path, sanitize_runtime_source, sanitize_runtime_path);
     }
 
     /// One module's way from `Bir` to bytes. Written by the one worker that
@@ -7334,6 +7567,20 @@ const Emitter = struct {
         /// The module's bytes, gpa-owned until `produceOwned` takes them.
         text: ?[]u8 = null,
         rename_failure: ?Rename.Failure = null,
+        /// A safety build's development module: the name of a reference
+        /// that no enclosing scope declares (`developmentUnbound`).
+        unbound_name: ?[]const u8 = null,
+        /// What the module exports and what its `import`s of another written
+        /// module take, each as a `module$base#tag` key (`recordLink`), in
+        /// the printing worker's `kept` arena; null until it is printed.
+        link: ?Link = null,
+        /// `checkLinks`: a name the module imports from another written
+        /// module that the other does not export.
+        missing_import: ?struct { name: []const u8, from: []const u8 } = null,
+        /// A safety build's `recordLink`, of a development module: a
+        /// module-qualified name the module mentions that neither its top
+        /// level declares nor an import binds.
+        undeclared_global: ?[]const u8 = null,
         /// §11, in a build with maps: the map's path in the output tree
         /// (empty for no map), the line that names it at the end of the
         /// module, and the source's URL relative to it. Scratch-owned.
@@ -7610,8 +7857,13 @@ const Emitter = struct {
             // compare trees, so it reads no row either: its units are fresh
             // and must compare with the first lowering's.
             // A guarded module must be lowered for this entry, not from the unknown-realm pack.
+            // Under the sanitiser a module's `Js.same` is its trap, which no pack row holds.
+            // A run that enforces record demands lowers with its record facts,
+            // which no row holds: the maker writes rows only from a run that
+            // does not (`core_pack_main`), and a module's key no longer names
+            // the setting (kernel §7.1 rule 2, amended 2026-12-23).
             const realm_sensitive = JsIntrinsic.entryWindow(e.options.platform.entry_host, e.options.library) != null and JsIntrinsic.hasEntryWindow(e.graph(), e.session.resolution.interfaces, e.bir(m), &e.session.interner);
-            if (!realm_sensitive and read_rows and event_constructors.items.len == 0 and e.worker_wire_direct_module != m and e.workerHostModule() != m and (e.workerHostClient()) != m and !t.lower_only and !e.options.release and !e.options.test_hooks and e.session.packCovers(file) and e.session.keys.isCacheable(m)) {
+            if (!realm_sensitive and !e.options.sanitize_lists and !e.session.enforce_records and read_rows and event_constructors.items.len == 0 and e.worker_wire_direct_module != m and e.workerHostModule() != m and (e.workerHostClient()) != m and !t.lower_only and !e.options.release and !e.options.test_hooks and e.session.packCovers(file) and e.session.keys.isCacheable(m)) {
                 const key = EmitPack.key(e.session.keys.of(m), .{});
                 if (e.session.pack.find(.emit, key)) |bytes| {
                     if (try EmitPack.decode(scratch, bytes)) |decoded| {
@@ -7643,20 +7895,13 @@ const Emitter = struct {
                 .interfaces = e.session.resolution.interfaces,
                 .dispatch = e.dispatchOf(m),
                 .dispatches = e.session.checked.dispatch,
-                // The table says its demands were all accepted; the records are
-                // written in place only when this build enforces (§31.10).
-                .ownership = own: {
-                    var table = e.session.checked.hoists[m.int()];
-                    table.clean = table.clean and e.session.enforce_ownership;
-                    break :own table;
-                },
-                // v2's channel (`own2/Hoists.zig`): the list writes v2
+                // The checker's channel (`own/Hoists.zig`): the list writes the checker
                 // accepted, in a build that enforces, for the sanitiser.
-                .list_writes = if ((e.session.options.ownership_v2 or e.session.options.ownership_v3) and e.session.enforce_ownership and m.int() < e.session.checked.channels.len)
+                .list_writes = if (e.session.options.ownership_walk and e.session.enforce_ownership and m.int() < e.session.checked.channels.len)
                     &e.session.checked.channels[m.int()]
                 else
                     null,
-                .callers_checked = e.v2_whole,
+                .callers_checked = e.callers_checked,
                 .types = &e.session.checked.types,
                 .specifiers = slot.specifiers,
                 .sibling = slot.sibling,
@@ -7672,6 +7917,12 @@ const Emitter = struct {
                 .test_hooks = e.options.test_hooks,
                 .sanitize_records = e.options.sanitize_records,
                 .sanitize_lists = e.options.sanitize_lists,
+                .identity_trap = e.options.sanitize_lists,
+                .records_checked = e.session.options.ownership_walk and (e.options.sanitize_lists or (e.session.enforce_records)),
+                .records_checked_plain = e.session.enforce_records and !e.options.sanitize_lists,
+                .records_clean = e.recordsInPlaceChecked(m.int()),
+                .checked_record_calls = if (e.session.enforce_records and !e.options.sanitize_lists and m.int() < e.session.checked.record_calls.len) e.session.checked.record_calls[m.int()] else &.{},
+                .checked_reads = if (e.session.options.ownership_walk and e.session.enforce_ownership and m.int() < e.session.checked.hoist_reads.len) e.session.checked.hoist_reads[m.int()] else &.{},
                 .sanitize_runtime = slot.sanitize_runtime,
                 .clean_modules = e.clean_modules,
                 .boundary = if (e.boundary) |*b| b else null,
@@ -7727,6 +7978,21 @@ const Emitter = struct {
             }
             const body = context.bodyLen();
             pieces.appendAssumeCapacity(try context.printRange(body - tail_len, body));
+            // A safety build asks of what this lowering printed what
+            // `--release` asks of every build: that each reference names a
+            // local some enclosing scope declares (`browser-inline.md` §8.2
+            // and `backend.md` §4, amended 2026-12-25, *Every binding
+            // evaluated once, its reads bound*). A unit taken from a row was
+            // asked when it was made.
+            if (std.debug.runtime_safety) {
+                var ranges: std.ArrayList([2]u32) = .empty;
+                try ranges.append(scratch, .{ 0, head_len });
+                for (units) |unit| if (unit.row == null) try ranges.append(scratch, .{ unit.start, unit.end });
+                try ranges.append(scratch, .{ body - tail_len, body });
+                if (try developmentUnbound(scratch, &lowered.ir, ranges.items)) |failure| {
+                    slot.unbound_name = if (failure.name.unwrap()) |n| try w.kept.allocator().dupe(u8, slot.overlay.slice(lowered.ir.names[n].base)) else "a name";
+                }
+            }
             const joined = try Join.join(e.gpa, scratch, pieces.items, slot.map_footer);
             slot.text = joined.text;
             // §11: the map, from the bytes just printed and the marks
@@ -7744,6 +8010,10 @@ const Emitter = struct {
                     .name_text = names.forMap(),
                 });
             }
+            const whole = for (units) |unit| {
+                if (unit.row != null) break false;
+            } else true;
+            try recordLink(w.kept.allocator(), slot, &lowered.ir, &slot.plan, whole);
             // Nothing after this reads the tree or the overlay: the bytes
             // are what is left of the module.
             lowered.deinit(e.gpa);
@@ -7782,6 +8052,7 @@ const Emitter = struct {
             defer e.session.profile.end(w.tid, token, .emit_module, e.graph().moduleFile(@fromBackingInt(@intCast(i))).int(), 0);
             const lowered = &(slot.lowered orelse return);
             if (lowered.diagnostics.len != 0) return;
+            try recordLink(w.kept.allocator(), slot, &lowered.ir, &slot.plan, false);
             const scratch = w.module.allocator();
             var renamer = try Rename.begin(scratch, &lowered.ir, &e.globals);
             const names: Print.Names = .fromOverlay(&slot.overlay);
@@ -8746,7 +9017,7 @@ const Emitter = struct {
     /// build is one scope-hoisted file. Null keeps the multi-file layout:
     /// a file that cannot be read exactly, or one that must keep a module
     /// of its own and might do something when it is evaluated.
-    fn planHoist(e: *Emitter, slots: []ModuleSlot, todo: []const u32, paths: []const []const u8, entry: Entry, uses_runtime: bool) !?Hoist {
+    fn planHoist(e: *Emitter, slots: []ModuleSlot, todo: []const u32, paths: []const []const u8, entry: Entry, uses_runtime: bool, uses_sanitizer: bool) !?Hoist {
         // Worker bindings are inside the bootstrap try block; none may
         // be exported by the module-level footer after its finally.
         if (e.worker_runtime != null and
@@ -8801,6 +9072,9 @@ const Emitter = struct {
             derived_index = @intCast(files.items.len);
             try files.append(scratch, .{ .out = derived_runtime_path, .origin = derived_runtime_path, .bytes = derived_runtime_compact, .mapped = false });
         }
+        // `--sanitize-lists` is refused with `--release` (`Cli`), so no
+        // module of a hoisted build imports the sanitiser.
+        std.debug.assert(!uses_sanitizer);
 
         var module_at: std.StringHashMapUnmanaged(u32) = .empty;
         for (todo) |i| try module_at.put(scratch, paths[i], i);
@@ -9919,8 +10193,19 @@ const Emitter = struct {
     /// fixed names (`import { deep as _derived$deep }`), as they name a
     /// sibling's, so renaming touches only the local side.
     fn emitDerivedRuntime(e: *Emitter) !void {
-        const text = if (e.options.release) derived_runtime_compact else derived_runtime_source;
+        var text: []const u8 = if (e.options.release) derived_runtime_compact else derived_runtime_source;
+        if (e.options.sanitize_lists) text = try e.trapLengthReads(derived_runtime_path, text);
         try e.produce(derived_runtime_path, text, derived_runtime_path);
+    }
+
+    /// `source`, a hand-written file of the compiler's own, with every
+    /// `x.length` it reads through the list sanitiser's `len`
+    /// (`Lower.trapLengthReads` does the same for what it lowers). `out` is
+    /// the file's output path, which the import is relative to.
+    fn trapLengthReads(e: *Emitter, out: []const u8, source: []const u8) ![]const u8 {
+        const rewritten = (try lengthsThroughLen(e.scratch, source)) orelse return source;
+        const specifier = try relativeSpecifier(e.scratch, out, sanitize_runtime_path);
+        return std.fmt.allocPrint(e.scratch, "import {{ len as _sanitize$len }} from \"{s}\";\n{s}", .{ specifier, rewritten });
     }
 
     /// §9 item 2's self-check, in the spirit of `Lower`'s `requireLive`: in a
@@ -9976,7 +10261,14 @@ const Emitter = struct {
             const sibling_source = try e.siblingPath(source_path);
             const bytes = e.readAsset(sibling_source) orelse continue;
             const out = try e.siblingOutputPath(m);
-            try e.produceHandWritten(out, .{ .text = bytes }, sibling_source, surviving.items);
+            // Core's siblings read lengths of their own (`List.length` as a
+            // function value, `Dict.permute`'s keys); the sanitiser's
+            // `len` is what traps on a stale list.
+            const text = if (e.options.sanitize_lists and e.graph().modulePackage(m) == .core)
+                try e.trapLengthReads(out, bytes)
+            else
+                bytes;
+            try e.produceHandWritten(out, .{ .text = text }, sibling_source, surviving.items);
         }
         try e.copyMarkupRuntime();
         // The platform's runtime (§5.2). It is not a sibling of any module,
@@ -11307,6 +11599,66 @@ const Emitter = struct {
 /// generated module of the same name and says which half of the module it is.
 pub const foreign_extension = ".foreign.mjs";
 
+/// `source` with each `a.b.length` written `_sanitize$len(a.b)`, or null
+/// where it reads none. It takes no other shape, and `source` is core's own
+/// JavaScript: the test below reads every one of those files and fails on a
+/// read or a store this does not take.
+fn lengthsThroughLen(gpa: Allocator, source: []const u8) Allocator.Error!?[]const u8 {
+    const needle = ".length";
+    var out: std.ArrayList(u8) = .empty;
+    var done: usize = 0;
+    var at: usize = 0;
+    while (std.mem.findPos(u8, source, at, needle)) |dot| {
+        at = dot + needle.len;
+        if (at < source.len and isIdentifierByte(source[at])) continue;
+        var start = dot;
+        while (start > done and (isIdentifierByte(source[start - 1]) or source[start - 1] == '.')) start -= 1;
+        if (start == dot or (start > 0 and (source[start - 1] == ')' or source[start - 1] == ']'))) continue;
+        try out.appendSlice(gpa, source[done..start]);
+        try out.appendSlice(gpa, "_sanitize$len(");
+        try out.appendSlice(gpa, source[start..dot]);
+        try out.append(gpa, ')');
+        done = at;
+    }
+    if (done == 0) return null;
+    try out.appendSlice(gpa, source[done..]);
+    return out.items;
+}
+
+fn isIdentifierByte(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or c == '_' or c == '$';
+}
+
+test "the length rewrite takes a read of a name or a chain of them" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const got = (try lengthsThroughLen(arena.allocator(), "const n = xs.length;\nf(d.entries.length, a.lengthy);")).?;
+    try std.testing.expectEqualStrings("const n = _sanitize$len(xs);\nf(_sanitize$len(d.entries), a.lengthy);", got);
+}
+
+test "every length read of core's JavaScript goes through the sanitiser's len" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var sources: std.ArrayList([]const u8) = .empty;
+    try sources.append(arena.allocator(), derived_runtime_source);
+    for (@import("core_package").assets) |asset| try sources.append(arena.allocator(), asset.bytes);
+    for (sources.items) |source| {
+        const got = (try lengthsThroughLen(arena.allocator(), source)) orelse source;
+        // No read left, and no store turned into a call.
+        var at: usize = 0;
+        while (std.mem.findPos(u8, got, at, ".length")) |dot| {
+            at = dot + ".length".len;
+            try std.testing.expect(at < got.len and isIdentifierByte(got[at]));
+        }
+        at = 0;
+        while (std.mem.findPos(u8, got, at, "_sanitize$len(")) |call| {
+            at = std.mem.findScalarPos(u8, got, call, ')').? + 1;
+            const rest = std.mem.trimStart(u8, got[at..], " ");
+            try std.testing.expect(!std.mem.startsWith(u8, rest, "=") or std.mem.startsWith(u8, rest, "=="));
+        }
+    }
+}
+
 /// `Bir` instructions one emit worker is worth spawning for (`wanted`).
 /// Lowering and printing get through about ten thousand instructions a millisecond,
 /// so this is some 1.5 ms of work per thread, against a spawn and a
@@ -11583,6 +11935,136 @@ fn specifierTable(
     for (table, paths) |*slot, to| slot.* = try relativeSpecifier(arena, from, to);
     by_depth.items[depth] = table;
     return table;
+}
+
+/// What one written module exports, and what its `import`s of another
+/// written module take (`recordLink`, `checkLinks`).
+const Link = struct {
+    exports: []const []const u8,
+    imports: []const Import,
+
+    /// An import of `key` from the module written at `path`, a path of
+    /// the output tree.
+    const Import = struct { path: []const u8, key: []const u8 };
+};
+
+/// The key a name of `ir` is matched by across modules: its module, base
+/// and tag as text, since each module's names are its own overlay's.
+fn linkKey(a: Allocator, slot: *Emitter.ModuleSlot, ir: *const JsIr, n: JsIr.NameIndex) Allocator.Error![]const u8 {
+    const name = ir.name(n);
+    const module = if (name.module.unwrap()) |m| slot.overlay.slice(m) else "";
+    return std.fmt.allocPrint(a, "{s}${s}#{d}", .{ module, slot.overlay.slice(name.base), name.tag });
+}
+
+/// Record what module `slot`'s lowering `ir` exports and imports, before
+/// the lowering is freed: its `export` statement's names, and each name
+/// an `import` takes from another emitted module under its own name — not
+/// a sibling's export, which a hand-written file supplies under its bare
+/// name, nor a namespace import (`JsIr.Specifier`).
+fn recordLink(a: Allocator, slot: *Emitter.ModuleSlot, ir: *const JsIr, plan: *const Opt.Plan, whole: bool) Allocator.Error!void {
+    var exports: std.ArrayList([]const u8) = .empty;
+    var imports: std.ArrayList(Link.Import) = .empty;
+    for (ir.extraSlice(ir.body, JsIr.Node.Index)) |stmt| switch (ir.tag(stmt)) {
+        .export_stmt => for (ir.extraSlice(JsIr.inlineRange(ir.data(stmt)), JsIr.NameIndex)) |n| {
+            try exports.append(a, try linkKey(a, slot, ir, n));
+        },
+        .import_stmt => {
+            const imp = ir.extraData(@fromBackingInt(@intCast(ir.data(stmt).lhs)), JsIr.Import);
+            // The path in the output tree: a specifier is `./` or the `../`s
+            // that climb to the root, then the path (`relativeSpecifier`).
+            var path = ir.string_bytes[imp.source_start..][0..imp.source_len];
+            if (std.mem.startsWith(u8, path, "./")) path = path[2..];
+            while (std.mem.startsWith(u8, path, "../")) path = path[3..];
+            for (ir.extraSlice(imp.specs(), JsIr.Specifier)) |spec| {
+                if (spec.imported == .none or spec.imported != spec.local) continue;
+                try imports.append(a, .{ .path = try a.dupe(u8, path), .key = try linkKey(a, slot, ir, spec.local) });
+            }
+        },
+        else => {},
+    };
+    slot.link = .{ .exports = exports.items, .imports = imports.items };
+    // A safety build asks one thing more of a development module: that
+    // every module-qualified name it mentions is declared at its top level
+    // or bound by one of its imports, which `developmentUnbound` leaves to
+    // this, as a whole-program name. Asked only of a lowering that holds
+    // every statement printed (`whole`): a unit spliced from an emit row is
+    // not in it. A `--release` module is not asked: a name of one module
+    // may be written in another (`Spec.nameIn`), and the optimiser meets
+    // names it then prints no reference to (#3216).
+    if (!std.debug.runtime_safety or !whole) return;
+    var declared = try std.DynamicBitSetUnmanaged.initEmpty(a, ir.names.len);
+    for (ir.extraSlice(ir.body, JsIr.Node.Index)) |stmt| {
+        if (plan.isDropped(stmt)) continue;
+        const d = ir.data(stmt);
+        switch (ir.tag(stmt)) {
+            .import_stmt => {
+                const imp = ir.extraData(@fromBackingInt(@intCast(d.lhs)), JsIr.Import);
+                for (ir.extraSlice(imp.specs(), JsIr.Specifier)) |spec| declared.set(spec.local.int());
+            },
+            .const_decl, .let_decl, .func_decl, .gen_decl => declared.set(d.lhs),
+            else => {},
+        }
+    }
+    for (try Rename.collectGlobals(a, ir, plan)) |n| {
+        if (ir.name(n).module == .none or declared.isSet(n.int())) continue;
+        const key = try linkKey(a, slot, ir, n);
+        slot.undeclared_global = key[0 .. std.mem.lastIndexOfScalar(u8, key, '#') orelse key.len];
+        return;
+    }
+}
+
+/// The link check (`backend.md` §2, amended 2026-12-26): every name a
+/// written module imports from another written module is one that module
+/// exports. A development build would fail to load with a `SyntaxError`, a
+/// hoisted `--release` file throw a `ReferenceError`, as a lowering that
+/// called another module's declaration its module did not write once did
+/// (`browser-inline.md` §8.4, amended 2026-12-26). A module this build
+/// printed nothing of — a hand-written file, a module whose lowering
+/// failed — has no record and is not asked. The first miss of each module
+/// is kept for its report.
+fn checkLinks(a: Allocator, slots: []Emitter.ModuleSlot, todo: []const u32, paths: []const []const u8) Allocator.Error!void {
+    var written: std.StringHashMapUnmanaged(void) = .empty;
+    var exported: std.StringHashMapUnmanaged(void) = .empty;
+    for (todo) |i| {
+        const link = slots[i].link orelse continue;
+        try written.put(a, paths[i], {});
+        for (link.exports) |key| try exported.put(a, try std.fmt.allocPrint(a, "{s}\x00{s}", .{ paths[i], key }), {});
+    }
+    for (todo) |i| {
+        const link = slots[i].link orelse continue;
+        for (link.imports) |imp| {
+            if (!written.contains(imp.path)) continue;
+            if (exported.contains(try std.fmt.allocPrint(a, "{s}\x00{s}", .{ imp.path, imp.key }))) continue;
+            const end = std.mem.lastIndexOfScalar(u8, imp.key, '#') orelse imp.key.len;
+            slots[i].missing_import = .{ .name = imp.key[0..end], .from = imp.path };
+            break;
+        }
+    }
+}
+
+/// The first reference in `ranges` of `ir`'s body that names a local no
+/// enclosing scope declares, as `--release`'s renamer finds it (`Rename`'s
+/// `enter`, its safety-build `verifyBound`), or null. A development build
+/// prints such a name as written, and it throws a `ReferenceError` when the
+/// code runs; this is how a safety build stops it at build time
+/// (`backend.md` §4 and `browser-inline.md` §8.2, amended 2026-12-25,
+/// *Every binding evaluated once, its reads bound*). The renamer's other
+/// findings are about short spellings, which a development build has none
+/// of, so each is cleared and the walk goes on.
+fn developmentUnbound(scratch: Allocator, ir: *const JsIr, ranges: []const [2]u32) Allocator.Error!?Rename.Failure {
+    const met = try Rename.collectGlobals(scratch, ir, &.{});
+    var globals: Rename.Globals = .{};
+    for (met) |n| _ = try globals.intern(scratch, ir.name(n));
+    var m = try Rename.begin(scratch, ir, &globals);
+    const body = ir.extraSlice(ir.body, JsIr.Node.Index);
+    for (ranges) |r| for (body[r[0]..r[1]]) |stmt| {
+        try m.enter(stmt);
+        if (m.failure) |f| {
+            if (f.kind == .unbound) return f;
+            m.failure = null;
+        }
+    };
+    return null;
 }
 
 fn relativeSpecifier(arena: Allocator, from: []const u8, to: []const u8) Allocator.Error![]const u8 {

@@ -1,0 +1,36 @@
+-- A closure takes an element out of a list it captured and writes it: run
+-- twice, or while another capture holds the element. A capture's cells are
+-- the outer frame's, and a closure may run more than once, so the element
+-- holds all its list's element held and each write is refused
+-- (ownership-kernel.md §6 rule 10, *A taken element holds what its
+-- list's element held*). Before, the push was done in place: `twice` saw
+-- the first push in its second run, and `held` saw it in `l`. The twin
+-- whose closures run once and read nothing after is
+-- `TakenCapturedWrittenDead`.
+import Node exposing (Program)
+import Taken
+
+
+twice : (⊤ → Int) → String
+twice f = "${String.fromInt (f ⊤)} ${String.fromInt (f ⊤)}"
+
+
+run : (⊤ → String) → String
+run f = f ⊤
+
+
+again : List (List Int) → String
+again b = twice λ⊤ → List.length (List.push (Taken.takeAt b 0) 5)
+
+
+held : List Int → String
+held l =
+    b = [ l ]
+    run λ⊤ →
+        t = Taken.takeAt b 0
+        y = List.push t 5
+        "${String.fromInt (List.length y)} ${String.fromInt (List.length l)}"
+
+
+main : Program
+main = Node.print "${again [ [ 1, 2 ] ]} ${held [ 1, 2 ]}"

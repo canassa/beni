@@ -1,0 +1,8 @@
+--! The `Int32` side of `JsonBesideUnimportedInt32`: it puts core's `Int32`
+--! in the build.
+
+import Int32
+
+
+pub label : String
+label = String.fromInt (Int32.toInt (Int32.mul (Int32.fromInt 6) (Int32.fromInt 7)))

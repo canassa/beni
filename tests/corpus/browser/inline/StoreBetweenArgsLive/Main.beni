@@ -1,0 +1,50 @@
+-- The live twin of `StoreBetweenArgs`, as a page: a frame calls its own
+-- function parameter with a cell and a list it made, the function stores
+-- the list in the cell, and the frame writes the list in place and reads
+-- the cell. The function keeps what it stores, as one that lets it escape
+-- does, so the write is refused (`ownership-kernel.md` §6 rule 2, *A
+-- store between two of the holder's values*, added 2026-12-19; #3035).
+-- Before, the write was accepted, and the page built as shipped showed
+-- `1,2,9/1,2,9` where the copying page shows `1,2,9/1,2`.
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Tea
+
+
+type Msg
+    = Go
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+setT : Ref (List Int), List Int → ⊤
+setT c x = Ref.set c x
+
+
+probe : (Ref (List Int), List Int → ⊤) → String
+probe g =
+    c = Ref.make [ 0 ]
+    v = [ 1, 2 ]
+    g c v
+    w = List.push v 9
+    ints w ++ "/" ++ ints (Ref.get c)
+
+
+update : Msg, List String → List String
+update _ model = List.push model (probe setT)
+
+
+view : List String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{String.join model ";"}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → [], update = update, view = view }

@@ -50,7 +50,7 @@ type alias State =
 deep : Worker.Definition
 deep =
     Object.define "Deep" inner (λ_ → { depth = 0 })
-        { Object.none | request = serve, received = received }
+        { Object.none ⊤ | request = serve, received = received }
 
 
 serve : Object.Context Inner, State, Request → State × Response

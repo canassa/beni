@@ -11,23 +11,28 @@ module EntryPayload
   79:15 update model: accepted param
   82:15 update model: accepted param
   82:32 List.push model.rows: accepted param
-  110:10 entry EntryPayload.pins model.pinned: rejected payload: a message a view event builds may hold it — a list of the model, or one a handler keeps from one dispatch to the next — and the check does not tell update's arms apart (§20.5, §23.6, P6) (approx)
-  110:10 update entry EntryPayload.pins model: accepted entry
-  115:5 entry EntryPayload.stores model.rows: accepted entry
-  115:5 update entry EntryPayload.stores model: accepted entry
-  125:5 entry EntryPayload.edits msg#Loaded.0: accepted entry
-  125:5 update entry EntryPayload.edits model: accepted entry
+  110:10 entry EntryPayload.pins model.pinned=: accepted entry
+  110:10 entry EntryPayload.pins model.rows=: accepted entry
+  110:10 entry EntryPayload.pins model.pinned: rejected unknown: the runtime does not hand this as the function's own
+  115:5 entry EntryPayload.stores model.rows=: accepted entry
+  115:5 entry EntryPayload.stores model.rows: rejected unknown: the runtime does not hand this as the function's own
+  125:5 entry EntryPayload.edits msg#Loaded.0: rejected unknown: the runtime does not hand this as the function's own
+  125:5 entry EntryPayload.edits model.total=: accepted entry
+  135:5 entry EntryPayload.counts model.rows=: accepted entry
+  135:5 entry EntryPayload.counts model.total=: accepted entry
   135:5 entry EntryPayload.counts model.rows: accepted entry
-  135:5 update entry EntryPayload.counts model: accepted entry
-  summary pins: π1 R, π1#Pin.0 RA, π2 RAW{pinned, rows}, π2.pinned RAW[storage], π2.pinned[*] A, π2.rows RA; res .pinned condition(fresh2) π1#Pin.0 π2.pinned, .pinned[*] ~condition(fresh4) ~π2.pinned[*], .rows condition(fresh1) fresh1 ~condition(fresh3) π2.rows, π2 π2◦
-  summary stores: π1 R, π1#Loaded.0 RA, π2 RAW{rows}, π2.pinned RA, π2.rows RAW[storage], π2.rows[*] A; res .0 ~condition(fresh7) π2 π2◦, .0.pinned condition(fresh2) ~condition(fresh3) π2.pinned, .0.rows condition(fresh1) π1#Loaded.0 π2.rows, .0.rows[*] ~condition(fresh4) ~π2.rows[*], .1#Cmd.0 fresh5{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh9) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh8) ~⊤{lost}r{lost}, condition(fresh6){lost}r{lost}
-  summary edits: π1 R, π1#Loaded.0 RW[storage], π2 RAW{total}, π2.pinned RA, π2.rows RA; res .0 ~condition(fresh3) π2 π2◦, .0.pinned π2.pinned, .0.rows π2.rows, .1#Cmd.0 fresh1{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh5) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh4) ~⊤{lost}r{lost}, condition(fresh2){lost}r{lost}
-  summary counts: π1 R, π1#Loaded.0 R, π2 RAW{rows, total}, π2.pinned RA, π2.rows RAW[storage], π2.rows[*] A; res .0 ~condition(fresh6) π2 π2◦, .0.pinned ~condition(fresh2) π2.pinned, .0.rows condition(fresh1) π2.rows, .0.rows[*] ~condition(fresh3) ~π2.rows[*], .1#Cmd.0 fresh4{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh8) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh7) ~⊤{lost}r{lost}, condition(fresh5){lost}r{lost}
-  summary view: π1.rows RA, π1.total R; res ⟨events⟩⋆ ~π1.rows, ⟨render⟩ fresh1{lost}r{lost}, ⟨render⟩⋆ ~π1.rows
-  summary plain: π1.total R; res ⟨render⟩ fresh1{lost}r{lost}
-  summary initial: res .pinned fresh2, .rows fresh1, fresh501◦
-  demands 8: accepted 7 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 3; assumed 0), pending 0, rejected 1
-  records 12: accepted 12, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 8: accepted 7 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 3; assumed 0), pending 0, rejected 1
-records 12: accepted 12, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-cause payload 1
+  summary pins: π1#Pin.0  π2.pinned= W π2.rows= W π2.total=  π2.pinned W π2.rows ; res [.pinned= π2@0] [.rows= π2@1] [.total= π2@2] [.pinned π1@0 π2@3] [.rows fresh0 π2@4]
+  summary stores: π1#Loaded.0  π2.pinned=  π2.rows= W π2.total=  π2.pinned  π2.rows W; res [.0.pinned= π2@0] [.0.rows= π2@1] [.0.total= π2@2] [.0.pinned π2@3] [.0.rows π1@1 π2@4] [.1#Cmd.0 outside fresh2 fresh3] [.1#Cmd.0[*]#Perform.0 outside] [.1#Cmd.0[*]#Now.0 outside] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary edits: π1#Loaded.0 W π2.pinned=  π2.rows=  π2.total= W π2.pinned  π2.rows ; res [.0.pinned= π2@0] [.0.rows= π2@1] [.0.total= π2@2] [.0.pinned π2@3] [.0.rows π2@4] [.1#Cmd.0 outside fresh5 fresh6] [.1#Cmd.0[*]#Perform.0 outside] [.1#Cmd.0[*]#Now.0 outside] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary counts: π1#Loaded.0  π2.pinned=  π2.rows= W π2.total= W π2.pinned  π2.rows W; res [.0.pinned= π2@0] [.0.rows= π2@1] [.0.total= π2@2] [.0.pinned π2@3] [.0.rows π2@4] [.1#Cmd.0 outside fresh8 fresh9] [.1#Cmd.0[*]#Perform.0 outside] [.1#Cmd.0[*]#Now.0 outside] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary view: π1.pinned=  π1.rows=  π1.total=  π1.pinned  π1.rows E; res [ outside π1@0 π1@1 π1@2 π1@3 π1@4]
+  summary plain: π1.pinned=  π1.rows=  π1.total=  π1.pinned  π1.rows ; res [ outside π1@0 π1@1 π1@2 π1@3 π1@4]
+  summary initial:; res [.pinned= fresh10] [.rows= fresh11] [.total= fresh12] [.pinned fresh13] [.rows fresh14]
+  summary pinned:; res [ outside]
+  summary stored:; res [ outside]
+  summary edited:; res [ outside]
+  summary counted:; res [ outside]
+  summary main:; res [ outside]
+  demands 22: accepted 19 (fresh 0, call 0, param 12, callback-param 0, once 0, entry 7; assumed 0), pending 0, rejected 3
+total 22: accepted 19 (fresh 0, call 0, param 12, callback-param 0, once 0, entry 7; assumed 0), pending 0, rejected 3
+cause unknown 3

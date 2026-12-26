@@ -1,4 +1,4 @@
--- A runtime catch for #1523 under `--ownership=v2` and the list stale-read
+-- A runtime catch for #1523 under the checker v2 and the list stale-read
 -- sanitiser (`ownership-v2.md` §7.3). `size` and `sizeList` read every
 -- level of a tree, the lists below `⟲` included. In `rebuild` the two
 -- shallow lists are new and the deep one is `k`, which `w` still holds

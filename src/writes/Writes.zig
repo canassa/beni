@@ -957,6 +957,18 @@ vhole_index: std.HashMapUnmanaged(VHoleKey, u32, std.hash_map.AutoContext(VHoleK
 /// whose token is its value's instruction (`Program.vlets`).
 vlets: std.ArrayList(HoleAcc) = .empty,
 vlet_index: std.HashMapUnmanaged(VHoleKey, u32, std.hash_map.AutoContext(VHoleKey), std.hash_map.default_max_load_percentage) = .empty,
+/// The reads of every effect the view walk has run since the innermost
+/// `evalCounted` began (`countCall`, `countChoice`): what a value's
+/// evaluation reads that its term may drop — an unread binding, a field
+/// projected away, `Debug.log`'s message, in the value or in a function it
+/// calls — and that the lowering runs all the same (`browser-inline.md`
+/// §8.2, amended 2026-12-26).
+let_reads: u32 = 0,
+/// How many `evalCounted`s are open: outside every one, no site reads
+/// `let_reads`, and nothing is counted.
+let_depth: u32 = 0,
+/// `mayHaveEffect` per instruction, by `(module << 32) | inst`.
+effect_memo: std.AutoHashMapUnmanaged(u64, bool) = .empty,
 call_paths: std.ArrayList([]const u64) = .empty,
 call_path_next: std.HashMapUnmanaged(PathStep, u32, std.hash_map.AutoContext(PathStep), std.hash_map.default_max_load_percentage) = .empty,
 /// The S0 stats (browser-direct.md §11): the markup roots the view walk
@@ -1000,6 +1012,9 @@ ctor_just: u32 = none,
 ctor_nothing: u32 = none,
 ctor_true: u32 = none,
 ctor_false: u32 = none,
+/// `core/Set`'s one constructor, `Set (Dict t ⊤)`, which the `Set` rows see
+/// through.
+ctor_set: u32 = none,
 
 /// The program being analysed: its model type, for §3.4's full-record row.
 model_type: ?TyRef = null,
@@ -1062,6 +1077,7 @@ pub fn init(in: Input) Allocator.Error!*Writes {
     a.ctor_nothing = a.findCtor("Maybe", "Nothing");
     a.ctor_true = a.findCtor("Basics", "True");
     a.ctor_false = a.findCtor("Basics", "False");
+    a.ctor_set = a.findCtor("Set", "Set");
     return a;
 }
 
@@ -1095,6 +1111,7 @@ pub fn deinit(a: *Writes) void {
     a.active.deinit(gpa);
     a.split_ctors.deinit(gpa);
     a.diff_memo.deinit(gpa);
+    a.effect_memo.deinit(gpa);
     a.subst_memo.deinit(gpa);
     a.gamma_list.deinit(gpa);
     a.gamma_join_list.deinit(gpa);
@@ -2533,7 +2550,10 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
             const args = b.extraSlice(.{ .start = md.args_start, .end = md.args_end }, Inst.Index);
             var d: u32 = 0;
             for (args) |arg| d = try a.depsUnion(d, try a.deps(try a.eval(f, arg, g)));
-            return a.mkFresh(d);
+            const t = try a.mkFresh(d);
+            // The walk does not enter the method it dispatches to (`countCall`).
+            try a.countCall(f.m, inst, &.{t});
+            return t;
         },
         .lambda => return a.mkFun(.lambda, f.m, f.decl, inst.int(), f.env),
         .let => {
@@ -2544,22 +2564,23 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
                     .let_def => {
                         const ld = b.extraData(@fromBackingInt(idata.lhs), Bir.LetDef);
                         if (ld.params_start == ld.params_end) {
-                            f.env[ld.local] = try a.eval(f, @fromBackingInt(idata.rhs), g);
-                            try a.recordLet(f, @fromBackingInt(idata.rhs), f.env[ld.local]);
+                            const r = try a.evalCounted(f, @fromBackingInt(idata.rhs), g);
+                            f.env[ld.local] = r.term;
+                            try a.recordLet(f, @fromBackingInt(idata.rhs), r.term, r.lets);
                         } else {
                             f.env[ld.local] = try a.mkFun(.letdef, f.m, f.decl, item.int(), f.env);
                         }
                     },
                     .let_pattern => {
-                        const v = try a.eval(f, @fromBackingInt(idata.rhs), g);
-                        try a.bind(f, @fromBackingInt(idata.lhs), v);
+                        const r = try a.evalCounted(f, @fromBackingInt(idata.rhs), g);
+                        try a.bind(f, @fromBackingInt(idata.lhs), r.term);
                         // A `view`'s statement `_ = e` too: its reads, as a
                         // `let`'s (`browser-inline.md` §8.2, amended 2026-11-23).
-                        try a.recordLet(f, @fromBackingInt(idata.rhs), v);
+                        try a.recordLet(f, @fromBackingInt(idata.rhs), r.term, r.lets);
                     },
                     .let_stmt => {
-                        const v = try a.eval(f, @fromBackingInt(idata.rhs), g);
-                        try a.recordLet(f, @fromBackingInt(idata.rhs), v);
+                        const r = try a.evalCounted(f, @fromBackingInt(idata.rhs), g);
+                        try a.recordLet(f, @fromBackingInt(idata.rhs), r.term, r.lets);
                     },
                     else => {},
                 }
@@ -2569,10 +2590,23 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
         .case => {
             const s = try a.eval(f, @fromBackingInt(data.lhs), g);
             const branches = b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index);
+            // Whether an effect under the `case` runs is the arms' choice,
+            // which a term may drop: what their patterns read (`countChoice`).
+            if (try a.choiceCounts(f.m, inst)) {
+                var reads: u32 = 0;
+                for (branches) |br| try a.patReads(f, @fromBackingInt(b.instData(br).lhs), s, &reads);
+                a.let_reads = try a.depsUnion(a.let_reads, reads);
+            }
             return a.caseOn(f, s, branches, g);
         },
         .@"try" => {
             const s = try a.eval(f, @fromBackingInt(data.lhs), g);
+            // Whether what follows runs is the operand's choice.
+            // The `?` may sit in a local function, so every function the
+            // declaration makes is looked into.
+            if (a.ctx.mode == .view and a.let_depth > 0) if (b.decls[f.decl].body.unwrap()) |body| {
+                if (try a.mayHaveEffectDeep(f.m, body)) a.let_reads = try a.depsUnion(a.let_reads, try a.deps(s));
+            };
             f.try_deps = try a.depsUnion(f.try_deps, try a.deps(s));
             return a.mkFresh(try a.deps(s));
         },
@@ -2806,6 +2840,14 @@ fn evalCall(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
     }
     if (a.ctorTarget(f.m, callee)) |c| return a.mkCon(c, args);
     const fun = try a.eval(f, callee, g);
+    // A function the walk does not enter — a value of the model or the
+    // message, a choice of functions, another package's or core's function
+    // handed as a value — is an effect whose reads are its arguments' and,
+    // for a choice, the callee's own (`countCall`).
+    if (!a.entersFun(fun, args.len)) {
+        try a.countCall(f.m, inst, args);
+        try a.countCall(f.m, inst, &.{fun});
+    }
     return a.apply(fun, args, g);
 }
 
@@ -2827,6 +2869,11 @@ fn evalMethod(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
     const dt = a.dispatchOf(f.m) orelse return a.freshCall(all);
     const site = dt.siteOf(inst) orelse return a.freshCall(all);
     const ci = site.callee.unwrap() orelse return a.freshCall(all);
+    // A method the walk does not enter (`callTop` counts the others).
+    switch (dt.term(ci)) {
+        .top, .ext => {},
+        else => try a.countCall(f.m, inst, all),
+    }
     if (a.in.effects != null and a.ctx.mode == .closed and all.len == 2) {
         const primitive = switch (dt.term(ci)) {
             .primitive => |p| p == .num_compare or p == .strict_eq,
@@ -2876,7 +2923,21 @@ fn indexGuard(a: *Writes, f: *Frame, iota: u32, other: u32, other_inst: Inst.Ind
 /// `Fresh` of the arguments; in `view`, each function argument is applied
 /// to `Fresh` arguments first so that the holes it holds are seen.
 fn freshCall(a: *Writes, args: []const u32) Error!u32 {
-    var d: u32 = 0;
+    return a.freshCallReading(args, 0);
+}
+
+/// `freshCall` of a call the walk stops entering — a recursion, one past
+/// the depth cap, one whose arity is not the function's — of the closure
+/// `fun`: its answer reads, besides its arguments, all `fun` captures,
+/// since the body it does not walk may read any of them (write-sets.md
+/// §6.1: a cut yields the top, never less). `fun` is not applied again:
+/// it is the call that is not entered.
+fn freshUnentered(a: *Writes, fun: u32, args: []const u32) Error!u32 {
+    return a.freshCallReading(args, try a.deps(fun));
+}
+
+fn freshCallReading(a: *Writes, args: []const u32, extra: u32) Error!u32 {
+    var d: u32 = extra;
     for (args) |x| d = try a.depsUnion(d, try a.deps(x));
     if (a.ctx.mode == .key) for (args) |x| try a.noteMu(x);
     if (a.ctx.mode == .view) {
@@ -3424,6 +3485,20 @@ fn effectIntegerCall(a: *Writes, name: []const u8, args: []const u32) Error!?u32
 
 fn callTop(a: *Writes, m: u32, d: u32, args: []const u32, site_m: u32, site: Inst.Index, g: u32) Error!u32 {
     const decl = a.bir(m).decls[d];
+    // A call the view walk does not enter — a core row, a platform's or a
+    // `foreign` function, another package's summary — is an effect whose
+    // reads are its arguments' (`countCall`). One it enters counts the
+    // effects of the body it walks.
+    const entered = a.entersTop(m, d, args.len);
+    if (!entered) try a.countCall(site_m, site, args);
+    // `&&` and `||`: whether the right operand runs is the left one's
+    // choice (`countChoice`).
+    if (a.ctx.mode == .view and args.len == 2 and a.in.packages[m] == .core and std.mem.eql(u8, a.in.module_names[m], "Basics") and
+        a.isOwn(site_m) and site.int() < a.bir(site_m).insts.len)
+    {
+        const name = a.declName(m, d);
+        if (std.mem.eql(u8, name, "and") or std.mem.eql(u8, name, "or")) try a.countChoice(site_m, site, args[0]);
+    }
     if (a.in.effects != null and a.ctx.mode == .closed and a.in.packages[m] == .core and std.mem.eql(u8, a.in.module_names[m], "Basics")) {
         if (try a.effectIntegerCall(a.declName(m, d), args)) |constant| return constant;
     }
@@ -3694,8 +3769,12 @@ fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
     const key: u64 = (@as(u64, m) << 32) | inst.int();
     if (std.mem.indexOfScalar(u64, a.active.items, key) != null or a.inst_depth >= cap_inst_depth) {
         if (a.command_probe) |probe| probe.suspends = true;
+        // A call the walk does not enter again: its effects' reads are its
+        // arguments', as `callTop`'s for a call it does not enter.
+        try a.countUnentered(m, @fromBackingInt(b.instData(inst).rhs), args);
+        try a.countUnentered(m, @fromBackingInt(b.instData(inst).rhs), &.{fun});
         if (a.inst_depth >= cap_inst_depth) a.ctx.caps.d = true else try a.noteRecursive(key);
-        return a.freshCall(args);
+        return a.freshUnentered(fun, args);
     }
     try a.active.append(a.gpa, key);
     defer _ = a.active.pop();
@@ -3719,7 +3798,11 @@ fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
         body = @fromBackingInt(data.rhs);
         f.env[ld.local] = fun;
     }
-    if (params.len != args.len) return a.freshCall(args);
+    if (params.len != args.len) {
+        try a.countUnentered(m, body, args);
+        try a.countUnentered(m, body, &.{fun});
+        return a.freshUnentered(fun, args);
+    }
     for (params, args) |p, v| {
         // A caller's choice still controls an argument after passing it
         // through a producer (write-sets.md, 2026-10-15 amendment).
@@ -3753,6 +3836,7 @@ fn direct(a: *Writes, m: u32, d: u32, args: []const u32, g: u32) Error!u32 {
     const key = directKey(m, d);
     if (std.mem.indexOfScalar(u64, a.active.items, key) != null or a.inst_depth >= cap_inst_depth) {
         if (a.command_probe) |probe| probe.suspends = true;
+        if (a.bir(m).decls[d].body.unwrap()) |body| try a.countUnentered(m, body, args);
         if (a.inst_depth >= cap_inst_depth) a.ctx.caps.d = true else try a.noteRecursive(key);
         return a.freshCall(args);
     }
@@ -3766,7 +3850,10 @@ fn direct(a: *Writes, m: u32, d: u32, args: []const u32, g: u32) Error!u32 {
     const decl = b.decls[d];
     var f = try a.newFrame(m, d, if (a.ctx.mode == .summary) 0 else try a.depsOfPath(rho_path));
     const params = b.extraSlice(.{ .start = decl.params_start, .end = decl.params_end }, Inst.Index);
-    if (params.len != args.len) return a.freshCall(args);
+    if (params.len != args.len) {
+        if (decl.body.unwrap()) |body| try a.countUnentered(m, body, args);
+        return a.freshCall(args);
+    }
     for (params, args) |p, v| {
         // A caller's choice still controls an argument after passing it
         // through a producer (write-sets.md, 2026-10-15 amendment).
@@ -4690,6 +4777,40 @@ fn applyDictRow(a: *Writes, row: Core.Row, m: u32, site: Inst.Index, args: []con
     }
 }
 
+/// A `Set` writer: its `Dict` row through the wrapper (write-sets.md, amended
+/// 2026-12-23). The storage is the set's `Set#0` — `Same(p.Set#0)` of a set
+/// at `p`, or the storage an edit before this one in the arm made — and the
+/// answer is `Set` of the `Dict` row's answer, so a write of a model set is
+/// `node p; node p.Set#0 ⟨tag⟩`, as a `Dict`'s is with one step more (§2.6).
+/// The argument positions of the call site are the `Dict` call's: the value
+/// is the key, at 1 (and the second key of `swap` at 2).
+fn applySetRow(a: *Writes, row: Core.Row, m: u32, site: Inst.Index, args: []const u32, g: u32) Error!u32 {
+    if (a.ctor_set == none or args.len == 0) return a.freshCall(args);
+    const want: usize = switch (row) {
+        .set_insert, .set_remove, .set_sort_by => 2,
+        .set_swap, .set_insert_at => 3,
+        else => unreachable,
+    };
+    if (args.len != want) return a.freshCall(args);
+    const inner = try a.proj(args[0], .ctor, a.ctor_set, 0);
+    const b = a.dictBase(inner) orelse return a.freshCall(args);
+    const unit = try a.mkLit(lit_unit, 0, 0);
+    const r = switch (row) {
+        .set_insert => try a.applyDictRow(.dict_insert, m, site, &.{ inner, args[1], unit }, g),
+        .set_remove => try a.applyDictRow(.dict_remove, m, site, &.{ inner, args[1] }, g),
+        .set_swap => try a.applyDictRow(.dict_swap, m, site, &.{ inner, args[1], args[2] }, g),
+        .set_insert_at => try a.applyDictRow(.dict_insert_at, m, site, &.{ inner, args[1], args[2], unit }, g),
+        .set_sort_by => blk: {
+            // `Dict.sortBy`'s row with the callback `λkey _ → f key`: what
+            // decides the order is read; the key is no read of the model.
+            const read = if (a.termTag(args[1]) == .fun) try a.apply(args[1], &.{try a.freshEmpty()}, g) else args[1];
+            break :blk try a.dictStep(b, .d_permute, none, none, try a.dictReads(b.path, &.{read}));
+        },
+        else => unreachable,
+    };
+    return a.mkCon(a.ctor_set, &.{r});
+}
+
 /// `List.foldl ℓ acc f` (and `foldr`) whose accumulator is a dictionary path:
 /// the callback's edit of its accumulator, every key made `?`, sequenced
 /// with itself, its writes below the dictionary moved to `{*}`
@@ -4735,6 +4856,7 @@ fn applyRow(a: *Writes, row: Core.Row, m: u32, site: Inst.Index, args: []const u
     switch (row) {
         .fold => return a.applyFold(args, g),
         .dict_insert, .dict_remove, .dict_update, .dict_swap, .dict_insert_at, .dict_sort_by, .dict_filter, .dict_map, .dict_get, .dict_empty => return a.applyDictRow(row, m, site, args, g),
+        .set_insert, .set_remove, .set_swap, .set_insert_at, .set_sort_by => return a.applySetRow(row, m, site, args, g),
         .fresh => return a.freshCall(args),
         .debug_todo => return a.bottom(),
         .task_bracket, .task_on_exit => {
@@ -5611,14 +5733,15 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             for (b.extraSlice(.{ .start = e.items_start, .end = e.items_end }, Bir.ExtraIndex)) |at| {
                 const item = b.extraData(at, Bir.MarkupItem);
                 const v = item.value.unwrap() orelse continue;
-                const t = try a.eval(f, v, g);
+                const r = try a.evalCounted(f, v, g);
+                const t = r.term;
                 d.* = try a.depsUnion(d.*, try a.deps(t));
                 // A handler is no hole, but markup that is a value holds
                 // it: what it reads is the markup's (write-sets.md, *a
                 // handler's reads*), so a `let` or a value slot holding it
                 // is made again when they change.
                 if (a.isEvent(f.m, @backingInt(at))) continue;
-                try a.recordHole(f, item.token, .attribute, v, t, false);
+                try a.recordHole(f, item.token, .attribute, v, t, r.lets, false);
             }
             const children = b.extraSlice(.{ .start = e.children_start, .end = e.children_end }, Bir.ExtraIndex);
             const name = a.in.interner.slice(b.symbol(e.name));
@@ -5637,15 +5760,16 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             if (a.ctx.mode == .view) a.ctx.call_path = try a.extendPath(outer, f.m, h.token);
             const saved_entry = a.entry_call;
             a.entry_call = if (a.ctx.mode == .view and b.instTag(h.value) == .call) .{ .module = f.m, .inst = h.value.int() } else null;
-            const t = a.eval(f, h.value, g) catch |err| {
+            const r = a.evalCounted(f, h.value, g) catch |err| {
                 a.entry_call = saved_entry;
                 a.ctx.call_path = outer;
                 return err;
             };
+            const t = r.term;
             const entry = a.entry_call;
             a.entry_call = saved_entry;
             a.ctx.call_path = outer;
-            if (entry != null) try a.recordEdge(f, h.token, t);
+            if (entry != null) try a.recordEdge(f, h.token, t, r.lets);
             d.* = try a.depsUnion(d.*, try a.deps(t));
             var alone = false;
             if (parent) |par| {
@@ -5658,10 +5782,17 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
                     if (b.markupKind(sib) != .element) alone = false;
                 }
             }
-            try a.recordHole(f, h.token, .child, h.value, t, alone);
+            try a.recordHole(f, h.token, .child, h.value, t, r.lets, alone);
         },
         .component => {
             const c = b.extraData(node, Bir.MarkupComponent);
+            // What the props and the component's body run is the edge's
+            // to watch, as a hole's value's is the hole's (`evalCounted`).
+            const saved_lets = a.let_reads;
+            a.let_reads = 0;
+            a.let_depth += 1;
+            defer a.let_depth -= 1;
+            errdefer a.let_reads = saved_lets;
             const callee = try a.eval(f, c.callee, g);
             var pairs: std.ArrayList([2]u32) = .empty;
             defer pairs.deinit(a.gpa);
@@ -5682,32 +5813,43 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
                 return err;
             };
             a.ctx.call_path = outer;
-            try a.recordEdge(f, c.token, r);
+            const lets = (try a.counted(saved_lets, r)).lets;
+            try a.recordEdge(f, c.token, r, lets);
             d.* = try a.depsUnion(d.*, try a.deps(r));
         },
         .@"for", .show => {
             const fm = b.extraData(node, Bir.MarkupForm);
+            // What the form's list, fallback, key and rows run is its edge's
+            // to watch (`evalCounted`).
+            const saved_lets = a.let_reads;
+            a.let_reads = 0;
+            a.let_depth += 1;
+            defer a.let_depth -= 1;
+            errdefer a.let_reads = saved_lets;
             var entry_deps: u32 = 0;
             var list: u32 = try a.freshEmpty();
             if (fm.list.unwrap()) |l| {
-                list = try a.eval(f, l, g);
+                const r = try a.evalCounted(f, l, g);
+                list = r.term;
                 entry_deps = try a.depsUnion(entry_deps, try a.deps(list));
                 d.* = try a.depsUnion(d.*, try a.deps(list));
-                try a.recordHole(f, fm.token, .each, l, list, false);
+                try a.recordHole(f, fm.token, .each, l, list, r.lets, false);
                 const form: Form = if (b.markupKind(node) == .show) .show else if (fm.mode == .literal_false) .for_positional else .for_keyed;
                 try a.noteEach(f, fm.token, form, list);
             }
             const is_show = b.markupKind(node) == .show;
             if (fm.fallback.unwrap()) |fb| {
-                const ft = try a.eval(f, fb, g);
+                const fr = try a.evalCounted(f, fb, g);
+                const ft = fr.term;
                 entry_deps = try a.depsUnion(entry_deps, try a.deps(ft));
                 d.* = try a.depsUnion(d.*, try a.deps(ft));
                 // A `Show`'s fallback is one of its arms: what it reads is
                 // the `Show`'s too (write-sets.md, *a `Show`'s arms*).
-                if (is_show and fm.list.unwrap() != null) try a.recordHole(f, fm.token, .each, fm.list.unwrap().?, ft, false);
+                if (is_show and fm.list.unwrap() != null) try a.recordHole(f, fm.token, .each, fm.list.unwrap().?, ft, fr.lets, false);
             }
             if (fm.row == Bir.none_extra) {
-                try a.recordEdge(f, fm.token, try a.mkFresh(entry_deps));
+                const t = try a.mkFresh(entry_deps);
+                try a.recordEdge(f, fm.token, t, (try a.counted(saved_lets, t)).lets);
                 return;
             }
             const row = b.extraData(@fromBackingInt(fm.row), Bir.MarkupRow);
@@ -5771,7 +5913,8 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             defer if (is_for) {
                 a.ctx.in_row -= 1;
             };
-            const r = try a.apply(fun, args[0..@min(arity, 2)], g);
+            const body = try a.applyCounted(fun, args[0..@min(arity, 2)], g);
+            const r = body.term;
             entry_deps = try a.depsUnion(entry_deps, try a.deps(r));
             // The entry belongs to the enclosing row, never its own rows.
             a.ctx.veach = saved_veach;
@@ -5779,11 +5922,18 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             {
                 defer a.ctx.in_row = inner_depth;
                 if (is_for) a.ctx.in_row -= 1;
-                try a.recordEdge(f, fm.token, try a.mkFresh(entry_deps));
+                const t = try a.mkFresh(entry_deps);
+                try a.recordEdge(f, fm.token, t, (try a.counted(saved_lets, t)).lets);
+                // A `Show` keyed by identity: what its value's identity reads
+                // alone, the `Just`'s payload, as the edge's selector. A key
+                // whose writes conflict with it may make the payload another
+                // object (§1.3), so its body is a new one (write-sets.md,
+                // amended 2026-11-27, *a `Show` keyed by identity*).
+                if (is_show and fm.mode == .literal_true) try a.recordEdgeSelector(f, fm.token, item);
             }
             d.* = try a.depsUnion(d.*, try a.deps(r));
             // A `Show`'s body is its other arm (*a `Show`'s arms*).
-            if (is_show and fm.list.unwrap() != null) try a.recordHole(f, fm.token, .each, fm.list.unwrap().?, r, false);
+            if (is_show and fm.list.unwrap() != null) try a.recordHole(f, fm.token, .each, fm.list.unwrap().?, r, body.lets, false);
         },
     }
 }
@@ -5898,7 +6048,7 @@ fn isPathExpr(a: *Writes, m: u32, inst: Inst.Index) bool {
     };
 }
 
-fn recordEdge(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
+fn recordEdge(a: *Writes, f: *Frame, token: u32, t: u32, lets: u32) Error!void {
     if (a.ctx.mode != .view or !a.isOwn(f.m)) return;
     const gop = try a.vedge_index.getOrPut(a.gpa, .{ .module = f.m, .token = token, .path = a.ctx.call_path });
     if (!gop.found_existing) {
@@ -5912,6 +6062,23 @@ fn recordEdge(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
     defer bounds.deinit(a.gpa);
     try a.anchorsBound(t, &reads, &bounds);
     for (reads.items, bounds.items) |r, bound| try a.addBound(&edge.reads, &edge.bound, r, bound);
+    try a.accumulateLets(edge, lets);
+}
+
+/// The selector of the edge `recordEdge` recorded at `token` on this call
+/// path: the anchored reads of `t` alone (`Hole.selector`), apart from the
+/// edge's own reads.
+fn recordEdgeSelector(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
+    if (a.ctx.mode != .view or !a.isOwn(f.m)) return;
+    const at = a.vedge_index.get(.{ .module = f.m, .token = token, .path = a.ctx.call_path }) orelse return;
+    const edge = &a.vedges.items[at];
+    edge.sel = .branch;
+    var reads: std.ArrayList(u32) = .empty;
+    defer reads.deinit(a.gpa);
+    var bounds: std.ArrayList(u8) = .empty;
+    defer bounds.deinit(a.gpa);
+    try a.anchorsBound(t, &reads, &bounds);
+    for (reads.items, bounds.items) |r, bound| try a.addBound(&edge.sel_reads, &edge.sel_bound, r, bound);
 }
 
 fn recordArgument(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
@@ -5930,7 +6097,7 @@ fn recordArgument(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
     for (reads.items, bounds.items) |r, bound| try a.addBound(&edge.reads, &edge.bound, r, bound);
 }
 
-fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Index, t: u32, alone: bool) Error!void {
+fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Index, t: u32, lets: u32, alone: bool) Error!void {
     if (a.ctx.mode != .view) return;
     if (!a.isOwn(f.m)) return;
     const gop = try a.hole_index.getOrPut(a.gpa, .{ .module = f.m, .token = token });
@@ -5939,6 +6106,7 @@ fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Inde
         try a.holes.append(a.gpa, .{ .module = f.m, .token = token, .kind = kind, .alone = alone, .site = a.cur_site });
     }
     try a.accumulate(&a.holes.items[gop.value_ptr.*], f, kind, inst, t, a.ctx.each, false);
+    try a.accumulateLets(&a.holes.items[gop.value_ptr.*], lets);
     // Once per call path too (write-sets.md, *a hole's facts per call*).
     const vgop = try a.vhole_index.getOrPut(a.gpa, .{ .module = f.m, .token = token, .path = a.ctx.call_path });
     if (!vgop.found_existing) {
@@ -5946,11 +6114,13 @@ fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Inde
         try a.vholes.append(a.gpa, .{ .module = f.m, .token = token, .kind = kind, .alone = alone, .site = a.cur_site, .path = a.ctx.call_path });
     }
     try a.accumulate(&a.vholes.items[vgop.value_ptr.*], f, kind, inst, t, a.ctx.veach, true);
+    try a.accumulateLets(&a.vholes.items[vgop.value_ptr.*], lets);
 }
 
 /// A constant `let` of the view walk, its value `t` at value instruction
-/// `inst`: its reads, once per call path, as a hole's are (`Program.vlets`).
-fn recordLet(a: *Writes, f: *Frame, inst: Inst.Index, t: u32) Error!void {
+/// `inst`: its reads, once per call path, as a hole's are (`Program.vlets`),
+/// and `lets`, those of the bindings its value's evaluation ran.
+fn recordLet(a: *Writes, f: *Frame, inst: Inst.Index, t: u32, lets: u32) Error!void {
     if (a.ctx.mode != .view) return;
     if (!a.isOwn(f.m)) return;
     const gop = try a.vlet_index.getOrPut(a.gpa, .{ .module = f.m, .token = inst.int(), .path = a.ctx.call_path });
@@ -5959,6 +6129,157 @@ fn recordLet(a: *Writes, f: *Frame, inst: Inst.Index, t: u32) Error!void {
         try a.vlets.append(a.gpa, .{ .module = f.m, .token = inst.int(), .kind = .child, .alone = false, .site = a.cur_site, .path = a.ctx.call_path });
     }
     try a.accumulate(&a.vlets.items[gop.value_ptr.*], f, .child, inst, t, a.ctx.veach, true);
+    try a.accumulateLets(&a.vlets.items[gop.value_ptr.*], lets);
+}
+
+/// A value's term and the reads of the effects its evaluation ran
+/// (`let_reads`): an effect is run where the value is even when the term
+/// drops it, so what it reads is the value's site's to watch, or the site
+/// runs it at the first pass alone (`browser-inline.md` §8.2, amended
+/// 2026-12-26). The enclosing count keeps them too.
+const Counted = struct { term: u32, lets: u32 };
+
+fn evalCounted(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!Counted {
+    const saved = a.let_reads;
+    a.let_reads = 0;
+    a.let_depth += 1;
+    defer a.let_depth -= 1;
+    errdefer a.let_reads = saved;
+    const t = try a.eval(f, inst, g);
+    return a.counted(saved, t);
+}
+
+/// `evalCounted` of an application: a `Show`'s body.
+fn applyCounted(a: *Writes, fun: u32, args: []const u32, g: u32) Error!Counted {
+    const saved = a.let_reads;
+    a.let_reads = 0;
+    a.let_depth += 1;
+    defer a.let_depth -= 1;
+    errdefer a.let_reads = saved;
+    const t = try a.apply(fun, args, g);
+    return a.counted(saved, t);
+}
+
+/// The end of an `evalCounted` whose value is `t`: what it counted, kept
+/// in the enclosing one's count too when there is one.
+fn counted(a: *Writes, saved: u32, t: u32) Error!Counted {
+    const lets = a.let_reads;
+    a.let_reads = if (a.let_depth > 1) try a.depsUnion(saved, lets) else 0;
+    return .{ .term = t, .lets = lets };
+}
+
+/// A call at `site` of module `site_m` whose callee the view walk does
+/// not enter, its arguments `args`: counted when the checker marks the
+/// call impure or suspending, `Debug`'s included. What the effect reads is
+/// what it is handed, and a term may drop it — `Debug.log`'s message, an
+/// argument a callee ignores. A pure call adds nothing: a site watches no
+/// more than it did where nothing it runs has an effect.
+fn entersTop(a: *Writes, m: u32, d: u32, n_args: usize) bool {
+    const decl = a.bir(m).decls[d];
+    return a.ctx.mode == .view and a.isOwn(m) and decl.kind.isValue() and decl.kind != .foreign_value and decl.params > 0 and n_args == decl.params;
+}
+
+/// Whether `apply` walks function term `fun` applied to `n_args`
+/// arguments: a lambda or a local function (`applyClosure` counts the
+/// calls it stops at), a constructor, or a function `callTop` enters.
+fn entersFun(a: *Writes, fun: u32, n_args: usize) bool {
+    if (a.termTag(fun) != .fun) return false;
+    const kind: FunKind = @fromBackingInt(a.termWord(fun, 1));
+    return switch (kind) {
+        .lambda, .letdef, .ctor => true,
+        .top => a.entersTop(a.termWord(fun, 2), a.termWord(fun, 3), n_args),
+    };
+}
+
+fn countCall(a: *Writes, site_m: u32, site: Inst.Index, args: []const u32) Error!void {
+    if (a.ctx.mode != .view or a.let_depth == 0) return;
+    const dispatch = a.dispatchOf(site_m) orelse return;
+    const at = dispatch.effectAt(site);
+    if (!at.impure and at.own == .no) return;
+    for (args) |t| a.let_reads = try a.depsUnion(a.let_reads, try a.deps(t));
+}
+
+/// A call the view walk stops entering — a recursive one, one past the
+/// depth cap, one whose arity is not the function's — of a function whose
+/// body, `body` of module `m`, may have an effect: its arguments' reads,
+/// as `countCall` counts them.
+fn countUnentered(a: *Writes, m: u32, body: Inst.Index, args: []const u32) Error!void {
+    if (a.ctx.mode != .view or a.let_depth == 0) return;
+    if (!try a.mayHaveEffect(m, body)) return;
+    for (args) |t| a.let_reads = try a.depsUnion(a.let_reads, try a.deps(t));
+}
+
+/// The choice `s` of a construct at `inst` of module `m` — a `?`'s
+/// operand, the left of `&&` or `||`; a `case` counts what its patterns
+/// read — counted when what it chooses may have an effect: whether the
+/// effect runs is read there, and a term may drop it.
+fn countChoice(a: *Writes, m: u32, inst: Inst.Index, s: u32) Error!void {
+    if (!try a.choiceCounts(m, inst)) return;
+    a.let_reads = try a.depsUnion(a.let_reads, try a.deps(s));
+}
+
+/// Whether a choice at `inst` of module `m` counts: in a site's count,
+/// with an effect under it.
+fn choiceCounts(a: *Writes, m: u32, inst: Inst.Index) Error!bool {
+    if (a.ctx.mode != .view or a.let_depth == 0) return false;
+    return a.mayHaveEffect(m, inst);
+}
+
+/// Whether evaluating `inst` of module `m` may have an effect: a call
+/// under it, outside any function it makes, that the checker marks impure
+/// or suspending, `Debug`'s included (`MarkupTree.impure`'s question).
+fn mayHaveEffect(a: *Writes, m: u32, inst: Inst.Index) Allocator.Error!bool {
+    return a.effectUnder(m, inst, 0, false);
+}
+
+/// `mayHaveEffect` including the functions `inst` makes: for a `?`, which
+/// may sit in a local function the declaration hands back uncalled.
+fn mayHaveEffectDeep(a: *Writes, m: u32, inst: Inst.Index) Allocator.Error!bool {
+    return a.effectUnder(m, inst, 0, true);
+}
+
+fn effectUnder(a: *Writes, m: u32, inst: Inst.Index, depth: u32, deep: bool) Allocator.Error!bool {
+    const key = (@as(u64, @intFromBool(deep)) << 63) | (@as(u64, m) << 32) | inst.int();
+    if (a.effect_memo.get(key)) |known| return known;
+    // Too deep to walk: may, which counts more reads, never fewer.
+    if (depth > 256) return true;
+    const dispatch = a.dispatchOf(m) orelse return true;
+    const b = a.bir(m);
+    const found = found: switch (b.instTag(inst)) {
+        .lambda => if (deep) try a.operandsEffect(m, inst, depth, deep) else false,
+        .let_def => {
+            const def = b.extraData(@fromBackingInt(b.instData(inst).lhs), Bir.LetDef);
+            if (!deep and def.params_end != def.params_start) break :found false;
+            break :found try a.operandsEffect(m, inst, depth, deep);
+        },
+        .call, .method_call, .type_dispatch => {
+            const site = dispatch.effectAt(inst);
+            if (site.impure or site.own != .no) break :found true;
+            break :found try a.operandsEffect(m, inst, depth, deep);
+        },
+        else => try a.operandsEffect(m, inst, depth, deep),
+    };
+    try a.effect_memo.put(a.gpa, key, found);
+    return found;
+}
+
+fn operandsEffect(a: *Writes, m: u32, inst: Inst.Index, depth: u32, deep: bool) Allocator.Error!bool {
+    var ops: std.ArrayList(Inst.Index) = .empty;
+    defer ops.deinit(a.gpa);
+    try Bir.operands(a.bir(m), a.gpa, inst, &ops);
+    for (ops.items) |o| if (try a.effectUnder(m, o, depth + 1, deep)) return true;
+    return false;
+}
+
+/// The reads of deps `d` into hole `h`'s, as `accumulate` adds a term's.
+fn accumulateLets(a: *Writes, h: *HoleAcc, d: u32) Error!void {
+    if (a.deps_t.len(d) == 0) return;
+    var reads: std.ArrayList(u32) = .empty;
+    defer reads.deinit(a.gpa);
+    var bounds: std.ArrayList(u8) = .empty;
+    defer bounds.deinit(a.gpa);
+    for (0..a.deps_t.len(d)) |i| try a.anchorPathBound(a.deps_t.word(d, i), &reads, &bounds, 0, 0);
+    for (reads.items, bounds.items) |r, bd| try a.addBound(&h.reads, &h.bound, r, bd);
 }
 
 /// One visit's facts into a hole's: its reads and their bound depths, its

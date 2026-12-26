@@ -1,0 +1,84 @@
+--! probe
+
+import List
+
+
+type alias T0 =
+    a : List Int
+    b : List Int
+
+
+type alias T1 =
+    a : T0
+    b : T0
+
+
+type alias T2 =
+    a : T1
+    b : T1
+
+
+type alias T3 =
+    a : T2
+    b : T2
+
+
+type alias T4 =
+    a : T3
+    b : T3
+
+
+type alias T5 =
+    a : T4
+    b : T4
+
+
+type alias T6 =
+    a : T5
+    b : T5
+
+
+type alias T7 =
+    a : T6
+    b : T6
+
+
+type alias T8 =
+    a : T7
+    b : T7
+
+
+type alias T9 =
+    a : T8
+    b : T8
+
+
+type alias T10 =
+    a : T9
+    b : T9
+
+
+type alias T11 =
+    a : T10
+    b : T10
+
+
+type alias T12 =
+    a : T11
+    b : T11
+
+
+type alias T13 =
+    a : T12
+    b : T12
+
+
+--| A reader of a record of 2¹³ lists: past the limit of a layout, so the
+--| module publishes no contract.
+pub big : borrowed T13 → Int
+big t = List.length t.a.a.a.a.a.a.a.a.a.a.a.a.a.a
+
+
+--| Answers its first parameter; reads nothing of its second.
+pub same3 : returned List Int, borrowed List Int → List Int
+same3 xs ys = xs

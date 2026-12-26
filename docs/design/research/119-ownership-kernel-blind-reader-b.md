@@ -1,7 +1,7 @@
 # 119. A blind test of the ownership kernel: reader B
 
 *2026-11-13. Commit tested: `ca2fc63410` (branch `ownership-v2-design-review`, pull request #2451), with
-`--ownership=v3`. This is the second of two independent blind readings of `ownership-v3-kernel.md`. It
+`--ownership=v3`. This is the second of two independent blind readings of `ownership-kernel.md`. It
 did not read the earlier testers' reports, generators or fault folders, the other reader's work, or
 the black-box tests of v3.*
 

@@ -1,0 +1,37 @@
+-- Platform rows with ownership words whose beni bodies reach JavaScript and
+-- hand their function parameter a parameter that the words call
+-- `borrowed`, where the words say that the function is handed what the
+-- row owns (`cellupdate`: the cell's contents; `taken`: an element). What
+-- the body does itself, outside its calls of JavaScript, is compared with
+-- the words (ownership-kernel.md §6 rule 10, *What a worded body that
+-- reaches JavaScript does itself*), and each row is refused in the
+-- platform's build. Before, the caller's lambda read the words and pushed
+-- in place onto what it was handed: the caller's own list, which printed
+-- `1,2,3,9` for a list that is `1,2,3`.
+import List
+import Node exposing (Program)
+import Ref
+import String
+import Wp
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+handed : ⊤ → String
+handed ⊤ =
+    xs = List.range 1 3
+    m = Wp.upd (Ref.make [ 7 ]) (λl → List.push l 9) xs
+    String.fromInt m ++ ";" ++ ints xs
+
+
+focus : ⊤ → String
+focus ⊤ =
+    xs = [ 1, 2, 3 ]
+    k = Wp.foc [ [ 0 ] ] 0 (λl → List.push l 9) xs
+    String.fromInt (List.length k) ++ ";" ++ ints xs
+
+
+main : Program
+main = Node.printLines [ handed ⊤, focus ⊤ ]

@@ -2,7 +2,7 @@
 
 *Research report, 2026-11-11. The owner asked for it on pull request #2451 (`plans/ownership-v3-round2-prompt.md`,
 issue #2497). It is not normative. It continues [report 111](111-ownership-step0-prototype.md): the prototype
-is `src/own3/`, behind the hidden flag `--ownership=v3`. It does not change v1 or v2.*
+is `src/own/`, behind the hidden flag `--ownership=v3`. It does not change v1 or v2.*
 
 ---
 
@@ -185,7 +185,7 @@ The rule has one invariant, in two halves (amended after report 113, which found
    holds no cell of the frame.
 
 The places where the walk can lose the code of a known function are a finite list, and each is a `flow` to
-`top` in `src/own3/Frame.zig`:
+`top` in `src/own/Frame.zig`:
 
 - an expression that is evaluated for its value (`mention`);
 - a callee that is not one known function (`call`);
@@ -328,14 +328,14 @@ with the two classes of §3.2. Report 111's prototype accepts each write of that
 
 ### 4.1 What changed
 
-All changes are in `src/own3/`. `src/own/` and `src/own2/` did not change.
+All changes are in `src/own/`. `src/own/` and `src/own2/` did not change.
 
 | | Report 111 | This round |
 |---|---:|---:|
 | `Frame.zig` | 3 073 lines | 3 885 |
 | `Check.zig` | 921 | 971 |
 | `Loc.zig` | 621 | 658 |
-| `src/own3/`, all | 5 162 | 6 067 |
+| `src/own/`, all | 5 162 | 6 067 |
 
 **Removed** (each was a rule for one way that a function value travels):
 
@@ -425,7 +425,7 @@ The gates of the repository (`zig build gates`) are green on the same tree.
 | `callbacks-keep.mjs` | 720 | 108 | 612 | 0 | 0 | 0 | 0 |
 | `handed-back.mjs` | 2 592 | 0 | 2 592 | 0 | 0 | 0 | 0 |
 
-Each of the 153 programs of `traps-v3-1692066993.txt` is `REFUSED`.
+Each of the 153 programs of `traps-1692066993.txt` is `REFUSED`.
 
 **Precision against v2.** A program with the twin `dead` or `none` reads nothing after the write, so it is
 safe, and `SAME` is the right verdict. `kept` programs keep a value: some are safe (each run of the callback
@@ -490,7 +490,7 @@ The 63 losses by the prototype's cause (a fixture counts once for each cause tha
 
 ### 5.4 Real code and speed
 
-`bench/ownership-v2-review.mjs` on the 32 real roots of report 110, five runs, the best time of each phase,
+`bench/ownership-ledger.mjs` on the 32 real roots of report 110, five runs, the best time of each phase,
 `--jobs=1`.
 
 | | Report 111 | This round |
@@ -950,7 +950,7 @@ All from the repository root. `TMPDIR` and `--tmp` must point to a directory on 
 4. **The sanitiser corpus (§5.3).**
    `node bench/ownership-step0-sanitiser.mjs --beni=zig-out/perf/bin/beni --jobs=4 --list`.
 5. **Real writes and speed (§5.4).**
-   `node bench/ownership-v2-review.mjs --checkers=v1,v2,v3 --roots=real --runs=5 --jobs=1`.
+   `node bench/ownership-ledger.mjs --checkers=v1,v2,v3 --roots=real --runs=5 --jobs=1`.
 6. **One module.** `beni dump --stage=ownership --ownership=v3 --ownership-everywhere --platform=node M.beni`
    prints each verdict and each declaration's contract. A `summary` line has `fn` after a function parameter:
    `called`, `lost` (the parameter goes to `top`), `answer-escapes`, `rewrites`, and what each parameter of

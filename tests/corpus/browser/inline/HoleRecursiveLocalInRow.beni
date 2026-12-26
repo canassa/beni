@@ -1,0 +1,48 @@
+-- A recursive local function in a `For` row, capturing the model: each row
+-- refreshes when `b` changes (browser-inline.md §8.2, §6).
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+        IncB →
+            { model | b = model.b + 1 }
+
+
+rowText : Model, Int → String
+rowText m i =
+    go mb =
+        case mb of
+            Nothing →
+                String.fromInt (i + m.b)
+            Just _ →
+                go Nothing
+
+    go (Just 1)
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="a" onClick={IncA}>a</button><button id="b" onClick={IncB}>b</button><ul><For each={[ 1, 2 ]} keyed={False}>{λi → <li>{rowText model i}</li>}</For></ul>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 45 },
+    .targets = .{ .major = 1, .minor = 52 },
     // A project under Trusted Types gets its templates built and its
     // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
     .trusted_types = true,
@@ -110,6 +110,10 @@ pub const lowering: m.Lowering = .{
         // which remounts its body when the key changes (§8.2, amended
         // 2026-11-23, *A `Show`*).
         .{ .name = "keyShown", .arity = 5 },
+        // `(state)`: the body a `Show` keyed by identity shows made a new
+        // one at its next `armShown`, the shown arm's node removed then
+        // (§8.2, amended 2026-11-27, *A `Show` keyed by identity*).
+        .{ .name = "renew", .arity = 1 },
         // A row whose top is a branch (§9, amended 2026-11-24): `()` a row
         // whose node is an empty comment, which `(row, k, make, set)` makes
         // the node of arm `k`, the old one replaced in the page, and sets.
@@ -238,6 +242,19 @@ pub const lowering: m.Lowering = .{
     .module = module,
     .root = root,
     .groups = true,
+    // A `let` of a root is a `const` of each binding function that reads it,
+    // made again whenever that function runs (`bindLets`, D-d), except a
+    // memo node of the program's `view`, kept in a slot from one pass to the
+    // next (`memos`): every `let` that may be one is said to be kept
+    // (`keepsSharedLet`; `boundary.md` §9.4.8, *What a lowering keeps*,
+    // amended 2026-12-12).
+    .keeps_let = keepsSharedLet,
+    // A handler of an element of a `view`'s own markup, reached through
+    // elements alone, is read at the event (`readsHandlerAtEvent`).
+    .reads_handler_at_event = readsHandlerAtEvent,
+    // A hole of a root's own markup, reached through elements alone, is
+    // evaluated once in each evaluation of its function (`evaluatesHoleOnce`).
+    .evaluates_hole_once = evaluatesHoleOnce,
     .programs = &.{
         .{ .module = "Tea", .name = "sandbox" },
         .{ .module = "Tea", .name = "element" },
@@ -309,6 +326,147 @@ const no_markup_values =
     \\code reads it as a value, which it does not compile yet (`docs/design/browser-inline.md`
     \\§8.2; §5, class 1). Show this markup in a hole, or bind it to a `let` that code reads.
 ;
+
+/// `Lowering.reads_handler_at_event` (`boundary.md` §9.4.8, *A handler read
+/// at the event*): an event of an element that the root's markup reaches
+/// through elements and fragments alone, in a root with no `let`. Such a
+/// root, of a function named only as a program's `view`, is written in two
+/// places: as the page of that program (`program`), and as pieces of
+/// another module's program (`piece`), which stand where no `if`, `case`,
+/// row or helper's call is around them (`pieceHole`; `RowBuild.namedRow`
+/// and `helper` take no other module's function). The element is then in
+/// the page's or the piece's own context, with no helper's call around it,
+/// so its listener keeps no argument (`Event.captures` is empty), and no
+/// arm, row, region or `Show` holds it, so no closure of a render is kept
+/// for it (`RowBuild.item`'s `$row.h…`). Its listener evaluates the handler
+/// value where the event fires, from the model the page holds then or the
+/// piece's holders (`plan`, `pieceMake`, Q1), and the root has no `let` for
+/// a memo node to keep (`memos`).
+fn readsHandlerAtEvent(tree: *const m.Tree, index: m.Root.Index, item: u32) bool {
+    const r = tree.root(index);
+    if (r.kind != .expression or r.lets.len != 0) return false;
+    return elementsReach(tree, r.node, item);
+}
+
+/// `Lowering.evaluates_hole_once` (`boundary.md` §9.4.8, *A hole evaluated
+/// once*): a hole that the root's markup reaches through elements and
+/// fragments alone, in a root with no `let`. Each binding function
+/// evaluates the values of its group once in each run, after the `let`s and
+/// the helpers' arguments they read, which it evaluates again in that run
+/// (`bindLets`, `argsOnce`, §8.2 *Evaluation order*); a branch's arm is a
+/// root of its own, whose values run when the branch takes the arm, or for
+/// an eager arm only when each is proven pure and total; and no value of a
+/// pass is kept to evaluate a hole from at a later one (`keeps_let` is
+/// `keepsNoLet`). A `For` row, a `Show` body, a component and its children
+/// are not reached: a row keeps what it captured from the render that made it.
+fn evaluatesHoleOnce(tree: *const m.Tree, index: m.Root.Index, node: m.Node.Index) bool {
+    const r = tree.root(index);
+    if (r.kind != .expression or r.lets.len != 0) return false;
+    return holeReached(tree, r.node, node);
+}
+
+/// `Lowering.keeps_let` (`boundary.md` §9.4.8, *What a lowering keeps*,
+/// amended 2026-12-12): whether `let` `k` of root `index` may be a memo
+/// node (`memos`), kept in a slot of the mount from the pass that computed
+/// it to every later one. A memo node is read by several binding functions,
+/// directly or through another `let`, or by an event's handler (or a
+/// helper's argument the event is in), or by a branch region: so a `let`
+/// whose readers (`Tree.letReaders`) are all values of one plain write
+/// (`plainSite`) is written by one function in one context and is none;
+/// and only the program's own `view` root (`Tree.mayBeProgramView`) has
+/// memo nodes. Every other `let` is said to be kept. A safe build checks
+/// each memo node against this (`memos`).
+fn keepsSharedLet(tree: *const m.Tree, index: m.Root.Index, k: u32) bool {
+    const r = tree.root(index);
+    if (k >= r.lets.len) return true;
+    // Only the program's own `view` root has memo nodes (`memoOf`): every
+    // other root's `let`s are `const`s of the functions that read them.
+    if (!tree.mayBeProgramView(index)) return false;
+    if (r.kind != .expression) return true;
+    const readers = tree.letReaders(r.lets.at(k)) orelse return true;
+    if (readers.len == 0) return true;
+    // Every reader is a value of one plain write.
+    const site = plainSite(tree, r.node, readers[0]) orelse return true;
+    for (readers[1..]) |v| if (plainSite(tree, r.node, v) != site) return true;
+    return false;
+}
+
+/// The one write of the page that reads value `v`, in the context of the
+/// root's own markup, when no event, region or helper's markup reads it:
+/// a dynamic attribute (its item), a text hole, an `html` hole that holds
+/// no branch and no lambda (a value written whole, never a region), or a
+/// hole's call of another module's function (a piece or a value, never a
+/// context of the page), whose callee and arguments are read by that one
+/// write — of
+/// a node `n` reaches through elements and fragments alone. Null: none.
+fn plainSite(tree: *const m.Tree, n: m.Node.Index, v: m.Value.Index) ?u64 {
+    switch (tree.kind(n)) {
+        .element => {
+            const e = tree.element(n);
+            for (tree.itemsOf(e.items), 0..) |it, i| {
+                if (it.kind == .attribute and it.value.kind == .dynamic and it.value.dynamic == v) return (@as(u64, 1) << 32) | @as(u64, e.items.start + i);
+            }
+            for (tree.childrenOf(e.children)) |c| if (plainSite(tree, c, v)) |site| return site;
+            return null;
+        },
+        .fragment => {
+            for (tree.childrenOf(tree.fragment(n).children)) |c| if (plainSite(tree, c, v)) |site| return site;
+            return null;
+        },
+        .hole => {
+            const h = tree.hole(n);
+            const site: u64 = @backingInt(n);
+            if (h.call) |call| {
+                if (tree.valueShape(h.value).own_call) return null;
+                if (call.callee == v) return site;
+                for (0..call.args.len) |i| if (call.args.at(@intCast(i)) == v) return site;
+                return null;
+            }
+            if (h.value != v) return null;
+            return switch (h.kind) {
+                .text_string, .text_number, .text_char, .text_bool => site,
+                .html, .maybe_html, .list_html => if (!tree.valueShape(v).branch and !tree.valueShape(v).lambda) site else null,
+                _ => null,
+            };
+        },
+        else => return null,
+    }
+}
+
+/// Whether hole `hole` is a child that `n` reaches through elements and
+/// fragments alone.
+fn holeReached(tree: *const m.Tree, n: m.Node.Index, hole: m.Node.Index) bool {
+    const children = switch (tree.kind(n)) {
+        .element => tree.element(n).children,
+        .fragment => tree.fragment(n).children,
+        else => return false,
+    };
+    for (tree.childrenOf(children)) |c| {
+        if (c == hole and tree.kind(c) == .hole) return true;
+        if (holeReached(tree, c, hole)) return true;
+    }
+    return false;
+}
+
+/// Whether item `item` is on an element that `n` reaches through elements
+/// and fragments alone.
+fn elementsReach(tree: *const m.Tree, n: m.Node.Index, item: u32) bool {
+    switch (tree.kind(n)) {
+        .element => {
+            const e = tree.element(n);
+            if (item >= e.items.start and item < e.items.start + e.items.len) return true;
+            for (tree.childrenOf(e.children)) |c| if (elementsReach(tree, c, item)) return true;
+            return false;
+        },
+        .fragment => {
+            for (tree.childrenOf(tree.fragment(n).children)) |c| if (elementsReach(tree, c, item)) return true;
+            return false;
+        },
+        // A hole (an arm, a helper's call, another module's pieces), a
+        // `For`, a `Show`, a component: the handlers below it are kept.
+        else => return false,
+    }
+}
 
 fn module(cx: *m.Context, tree: *const m.Tree) m.Error!void {
     _ = cx;
@@ -1243,10 +1401,11 @@ const Function = struct {
     writes: std.ArrayList(u32) = .empty,
     /// An entry with no write (§8.2, amended 2026-11-23): the `view`'s
     /// statements, or the memo node of the view root's `let` `memo`, which
-    /// evaluates it into its slot.
+    /// evaluates it into its slot, or the renewal of the `Show` of region
+    /// `memo` (§8.2, amended 2026-11-27).
     /// Or, for a `view` whose body is a branch, its `let`s computed into
     /// their slots (`view_lets`).
-    kind: enum { writes, statements, memo, view_lets } = .writes,
+    kind: enum { writes, statements, memo, renew, view_lets } = .writes,
     memo: u32 = 0,
 };
 
@@ -1309,6 +1468,12 @@ const RegionUse = struct {
     marker: ?u32 = null,
     /// The name of its state, made at the mount.
     state: m.Name = undefined,
+    /// A `Show` keyed by identity over a value that is not primitive-`eq`
+    /// (§8.2, amended 2026-11-27, *A `Show` keyed by identity*): the read
+    /// set of its payload's identity, whose renewal entry (`renew`) runs
+    /// before the `Show`'s at a key whose writes conflict with it. Null for
+    /// any other region.
+    renew: ?u32 = null,
 
     /// An arm's unit and the root its values are of: the arm's markup, or
     /// the body of the function it calls.
@@ -1640,6 +1805,18 @@ const RowBuild = struct {
         const tree = pg.tree;
         const cx = pg.cx;
         const f = tree.for_(n);
+        // By reference, the rows are matched by the items' identity, which
+        // keeps each item from one pass to the next; an item written in
+        // place keeps its identity where a copy makes another (§9, amended
+        // 2026-11-27 and 2026-12-03; `boundary.md` §9.4.8). The checker
+        // refuses a `For` keyed by reference over any item that is not
+        // primitive-`eq` (`unkeyed_for`, `for_keyed_by_reference`;
+        // `language.md` §11.9), so it never reaches a lowering. A `For` the
+        // checker left no decision for is `reference` with no primitive item
+        // (`MarkupTree`): it stops the compiler in every build mode, since
+        // lowering it would match rows by identity.
+        if (f.mode == .reference and !f.item_is_primitive)
+            @panic("browser-inline: a `For` keyed by reference over items that are not primitive-`eq` reached the lowering");
         const row = tree.row(f.row);
         if (row.kind == .lambda) if (cx.programBranch(n)) |br| return if (inPlaceRoot(br) == null) valueRow(pg, n) else branchRow(pg, n, br, scope);
         if (row.kind == .function) return namedRow(pg, n, scope, "a `For`", true);
@@ -4391,7 +4568,13 @@ const Page = struct {
             pg.row_events = pg.row_events or arm.plan.events;
         };
         const facts = try pg.known(n, cx.programHole(.{ .node = n }));
-        try pg.regions.append(pg.a(), .{ .node = n, .arms = arms, .parent = place.parent, .at_mount = place.at_mount, .end = if (place.next) pg.count else null, .marker = if (place.marker) try pg.wantMarker(place.parent) else null });
+        // By identity over a value that may hold a record or a list (not
+        // primitive-`eq`, not identity-safe), the runtime keeps no key
+        // (`boundary.md` §9.4.8): the body is a new one when a key's writes
+        // may make the payload another object, its selector's read set —
+        // all of the `Show`'s where the pass has none.
+        const renew: ?u32 = if (s.mode == .identity and !s.value_is_primitive and !tree.identitySafe(s.when)) facts.selector_group orelse facts.group else null;
+        try pg.regions.append(pg.a(), .{ .node = n, .arms = arms, .parent = place.parent, .at_mount = place.at_mount, .end = if (place.next) pg.count else null, .marker = if (place.marker) try pg.wantMarker(place.parent) else null, .renew = renew });
         try pg.writes.append(pg.a(), .{ .target = place.parent, .ctx = ctx, .groups = try pg.withStatements(facts.group, statements_from), .what = .{ .region = @intCast(pg.regions.items.len - 1) } });
     }
 
@@ -4466,9 +4649,16 @@ const Page = struct {
         const then = try js.block();
         const payload = try cx.fresh("item");
         try js.constant(then, payload, try cx.maybe(try js.name(chosen)));
-        const key = if (s.mode == .key) try cx.call(try cx.value(s.key.?), &.{try js.name(payload)}) else try js.name(payload);
+        // By identity over a value that is not primitive-`eq`, no key: the
+        // region is `armShown`'s, and its renewal entry, which ran before
+        // this one at a key whose writes may make `v` another object, made
+        // the body a new one (§8.2, amended 2026-11-27).
+        const renewed = u.renew != null;
         const key_name = try cx.fresh("key");
-        try js.constant(then, key_name, key);
+        if (!renewed) {
+            const key = if (s.mode == .key) try cx.call(try cx.value(s.key.?), &.{try js.name(payload)}) else try js.name(payload);
+            try js.constant(then, key_name, key);
+        }
         const body = u.arms[1].?;
         const body_shown: [2]m.Expr = if (body.plan.branch) |arms| shown: {
             // A body whose top is a branch (§8.2, amended 2026-11-24): `v`
@@ -4517,13 +4707,17 @@ const Page = struct {
             } else _ = try cx.rowValues(then, s.body, payload, null, captures);
             break :shown try pg.showArm(body);
         };
-        try js.expression(then, try js.call(try js.name(try cx.runtime("keyShown")), &.{ try js.name(u.state), try pg.num(1), try js.name(key_name), body_shown[0], body_shown[1] }));
+        if (renewed) {
+            try js.expression(then, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.state), try pg.num(1), body_shown[0], body_shown[1] }));
+        } else try js.expression(then, try js.call(try js.name(try cx.runtime("keyShown")), &.{ try js.name(u.state), try pg.num(1), try js.name(key_name), body_shown[0], body_shown[1] }));
         // On `Nothing`: the fallback, or nothing, its values evaluated only
         // then, as a `For`'s are (`language.md` §11.18, amended 2026-11-24;
         // #459's rule for an arm).
         const otherwise = try js.block();
         const fb_shown: [2]m.Expr = if (u.arms[0]) |fb| try pg.fallbackShown(otherwise, u.node, fb) else .{ try js.literal(.null), try js.literal(.null) };
-        try js.expression(otherwise, try js.call(try js.name(try cx.runtime("keyShown")), &.{ try js.name(u.state), try pg.num(0), try js.literal(.undefined), fb_shown[0], fb_shown[1] }));
+        if (renewed) {
+            try js.expression(otherwise, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.state), try pg.num(0), fb_shown[0], fb_shown[1] }));
+        } else try js.expression(otherwise, try js.call(try js.name(try cx.runtime("keyShown")), &.{ try js.name(u.state), try pg.num(0), try js.literal(.undefined), fb_shown[0], fb_shown[1] }));
         try js.@"if"(blk, try cx.isJust(try js.name(chosen)), then, otherwise);
         pg.leave(entered);
     }
@@ -6133,6 +6327,12 @@ const Page = struct {
             // A retained event binding exists only in its selected arm,
             // including an arm inside the helper that supplied its values.
             if (w.what == .event) pg.unsafe_ctx[w.ctx] = true;
+            // So are the rows of a `For` in an eager arm unless the work
+            // they do is all proven pure and total: a row's values are not
+            // the `For`'s, and a hidden arm makes no row that may log,
+            // throw or not end (§8.2, *An eager `when`*, amended
+            // 2026-12-26).
+            if (w.what == .rows and pg.inArm(w.ctx) and !try pg.rowsEager(pg.fors.items[w.what.rows].node, pg.fors.items[w.what.rows].plan)) pg.unsafe_ctx[w.ctx] = true;
             try pg.unsafeLets(w.ctx, reads.items);
         }
         for (pg.ctxs.items, 0..) |c, ci| {
@@ -6170,6 +6370,9 @@ const Page = struct {
             var groups: std.ArrayList(u32) = .empty;
             if (selector_group) |g| {
                 try groups.append(pg.a(), g);
+                // A `For`'s rows keep their own groups too: what a row's
+                // `set` reads of an item is the `For`'s hole's to say.
+                if (w.what == .rows) try groups.appendSlice(pg.a(), w.groups);
             } else try groups.appendSlice(pg.a(), w.groups);
             // Complete argument reads belong to every binding that enters
             // an effectful helper call, including a guarded descendant.
@@ -6263,6 +6466,9 @@ const Page = struct {
             // A branch region is a binding function alone (§8.2, amended
             // 2026-11-23): it evaluates its branch once and writes its arm.
             if (w.what == .region or w.what == .value) {
+                // A `Show`'s renewal entry stands just before it, so a pass
+                // that runs both runs it first (§8.2, amended 2026-11-27).
+                if (w.what == .region) if (pg.regions.items[w.what.region].renew) |g| try pg.functions.append(pg.a(), .{ .groups = try sorted(pg.a(), &.{g}), .kind = .renew, .memo = w.what.region });
                 try pg.functions.append(pg.a(), .{ .groups = w.groups });
                 try pg.functions.items[pg.functions.items.len - 1].writes.append(pg.a(), @intCast(i));
                 if (effect) last_effect = @intCast(pg.functions.items.len - 1);
@@ -6787,6 +6993,8 @@ const Page = struct {
         for (mask, 0..) |is, k| if (is) {
             const facts = cx.programLet(r, @intCast(k));
             if (facts.group == std.math.maxInt(u32)) return limit(cx, pg.tree.root(r).node, "the write-set pass gave no read set for a `let` of this `view` that several binding functions read, and `browser-inline` computes such a `let` again when what it reads is written");
+            // `keeps_let` says so of it: the checker reads it as kept.
+            if (std.debug.runtime_safety) std.debug.assert(keepsSharedLet(pg.tree, r, @intCast(k)));
             const slot = try cx.fresh("memo");
             try js.let(pg.body, slot, null);
             pg.memo[k] = slot;
@@ -6876,6 +7084,8 @@ const Page = struct {
                 for (0..call.args.len) |i| try vals.append(pg.a(), call.args.at(@intCast(i)));
             }
             if (!pg.ctxs.items[ctx].bare) try pg.bindLets(into, r, vals.items);
+            // The `For`s of this context, made once its other values are.
+            var rows: std.ArrayList(u32) = .empty;
             // A context and a child can interleave in the document. Prepare
             // each write and each child's first write at its original place.
             for (p.f.writes.items) |wi| {
@@ -6948,7 +7158,20 @@ const Page = struct {
                         break :value try cx.value(x.value);
                     },
                     .event => |ei| try pg.capturedArguments(ei, p.call_args.items),
-                    .rows => |i| return later(cx, pg.fors.items[i].node, "a `For` whose binding prepares a guarded arm or a helper argument that may fail"),
+                    // A `For`'s own values are prepared where it stands;
+                    // its rows, which evaluate the rows' own values as they
+                    // are made, are made in the arm's selected block once
+                    // the context's other values are (§8.2, *An eager
+                    // `when`*, amended 2026-12-26).
+                    .rows => |i| {
+                        if (std.debug.runtime_safety and selected == null) pg.checkRowsUnguarded(w, i);
+                        var own: std.ArrayList(m.Value.Index) = .empty;
+                        try pg.forValues(pg.fors.items[i].node, &own);
+                        try cx.rootValues(into, r, own.items);
+                        try rows.append(pg.a(), wi);
+                        p.writes[wi] = .{ .value = try js.literal(.undefined), .selected = null };
+                        continue;
+                    },
                     .observe => |n| try p.branch(into, ctx, n),
                     .region => |i| return pg.regionLater(pg.regions.items[i].node, "a branch region whose binding prepares a guarded arm or a helper argument that may fail"),
                     .value => |i| return later(pg.cx, pg.values.items[i].node, "markup held as a value whose binding prepares a guarded arm or a helper argument that may fail"),
@@ -6962,6 +7185,13 @@ const Page = struct {
                 const n = try p.temporary("value");
                 try js.assign(into, try js.name(n), value);
                 p.writes[wi] = .{ .value = try js.name(n), .selected = selected };
+            }
+            // The rows, after the context's other values and its child
+            // contexts (§8.2, *An eager `when`*, amended 2026-12-26): a
+            // value of it that throws stops the pass before them.
+            for (rows.items) |wi| {
+                const w = pg.writes.items[wi];
+                try pg.rowsWrite(into, try pg.writeNode(w), w.what.rows);
             }
         }
     };
@@ -7031,9 +7261,12 @@ const Page = struct {
         cx.programViewLeave();
         try js.nested(blk, body);
         // All selected values succeeded. Only now may visibility or text
-        // change, including writes in earlier sibling contexts.
+        // change, including writes in earlier sibling contexts. Rows are
+        // made in their arm's selected block, after its other values.
         for (f.writes.items) |wi| {
             const w = pg.writes.items[wi];
+            // Made already, in their arm's selected block.
+            if (w.what == .rows) continue;
             const ready = prepared[wi].?;
             const into = if (ready.selected != null) try js.block() else blk;
             const node = try pg.writeNode(w);
@@ -7075,11 +7308,13 @@ const Page = struct {
         switch (f.kind) {
             .writes => {},
             // The view's statements, evaluated for what they do (§8.2,
-            // amended 2026-11-23).
+            // amended 2026-11-23), each among the `let`s in the order they
+            // are written (amended 2026-12-25): bound first, a `let` that
+            // writes a value in place would run before a statement written
+            // above it that reads that value.
             .statements => {
-                const arms = try pg.enter(blk, 0, null, &.{});
-                _ = try cx.programViewStatements(blk);
-                pg.leave(arms);
+                try cx.programViewStatementsEnter(blk, try pg.modelRef());
+                cx.programViewLeave();
                 return;
             },
             // A memo node: the `let`, the `let`s its value reads first,
@@ -7090,6 +7325,11 @@ const Page = struct {
                 try cx.rootValues(blk, pg.index, &.{lv});
                 try js.assign(blk, try js.name(pg.memo[f.memo].?), try cx.value(lv));
                 pg.leave(arms);
+                return;
+            },
+            // A `Show` keyed by identity renewed: it evaluates nothing.
+            .renew => {
+                try js.expression(blk, try js.call(try js.name(try cx.runtime("renew")), &.{try js.name(pg.regions.items[f.memo].state)}));
                 return;
             },
             // A branch's `view`'s `let`s, each computed into its slot
@@ -7178,20 +7418,10 @@ const Page = struct {
                     .event, .region, .value => unreachable,
                     .entry => |x| try js.expression(blk, try entryCall(cx, node, x, try cx.value(x.value))),
                     .rows => |i| {
-                        const u = &pg.fors.items[i];
-                        const each = try pg.writeRows(blk, node, if (u.marker) |k| try js.name(pg.markers.items[k].name) else if (u.end) |t| try pg.ref(t) else try js.literal(.null), u.node, u.plan);
-                        // The fallback, shown while the list is empty, its
-                        // values evaluated only then, as `browser-tea`
-                        // evaluates them (§9, amended 2026-11-24; #459).
-                        if (u.fallback) |fb| {
-                            const empty = try js.binary(.strict_eq, try js.member(each, "length"), try js.number("0"));
-                            const then = try js.block();
-                            const shown = try pg.fallbackShown(then, u.node, fb);
-                            try js.expression(then, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.fallback_state), try pg.num(0), shown[0], shown[1] }));
-                            const otherwise = try js.block();
-                            try js.expression(otherwise, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.fallback_state), try pg.num(1), try js.literal(.null), try js.literal(.null) }));
-                            try js.@"if"(blk, empty, then, otherwise);
-                        }
+                        // An unguarded arm makes only rows proven pure and
+                        // total (`guardGroups`); any other is prepared.
+                        if (std.debug.runtime_safety) pg.checkRowsUnguarded(w, i);
+                        try pg.rowsWrite(blk, node, i);
                     },
                     .text => |parts| {
                         const value = if (parts.len == 1 and parts[0] == .value)
@@ -7252,6 +7482,85 @@ const Page = struct {
             }
             pg.leave(arms);
         }
+    }
+
+    /// `For` `i`'s rows synced into `node`, its values already evaluated
+    /// into `blk`, and its fallback, shown while the list is empty, its
+    /// values evaluated only then, as `browser-tea` evaluates them (§9,
+    /// amended 2026-11-24; #459).
+    fn rowsWrite(pg: *Page, blk: m.Block, node: m.Expr, i: u32) m.Error!void {
+        const cx = pg.cx;
+        const js = cx.js;
+        const u = &pg.fors.items[i];
+        const each = try pg.writeRows(blk, node, if (u.marker) |k| try js.name(pg.markers.items[k].name) else if (u.end) |t| try pg.ref(t) else try js.literal(.null), u.node, u.plan);
+        if (u.fallback) |fb| {
+            const empty = try js.binary(.strict_eq, try js.member(each, "length"), try js.number("0"));
+            const then = try js.block();
+            const shown = try pg.fallbackShown(then, u.node, fb);
+            try js.expression(then, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.fallback_state), try pg.num(0), shown[0], shown[1] }));
+            const otherwise = try js.block();
+            try js.expression(otherwise, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.fallback_state), try pg.num(1), try js.literal(.null), try js.literal(.null) }));
+            try js.@"if"(blk, empty, then, otherwise);
+        }
+    }
+
+    /// Whether context `ctx` is in an eager arm: an arm context is on its
+    /// path, a helper's call in one included.
+    fn inArm(pg: *const Page, ctx: u32) bool {
+        var at: ?u32 = ctx;
+        while (at) |c| : (at = pg.ctxs.items[c].parent) {
+            if (pg.ctxs.items[c].kind == .arm and pg.ctxs.items[c].parent != null) return true;
+        }
+        return false;
+    }
+
+    /// Whether the rows of `For` `n`, planned as `p`, evaluate only work
+    /// proven pure and total (§8.2, *An eager `when`*, corrected
+    /// 2026-10-19, and amended 2026-12-26): they may then be made while
+    /// the arm they stand in is hidden, as its other values are. A row is
+    /// code the `For`'s own values (`forValues`) do not show — its
+    /// markup's values, its `let`s and statements, a helper it calls, a
+    /// branch in it, a fallback, another `For`'s rows — so the answer is
+    /// yes only for a row of markup written in place whose every `let`,
+    /// statement and value, the root's own and its writes', is proven pure
+    /// and total, whose `For`s in turn answer yes, and which has no
+    /// fallback, region or held markup.
+    fn rowsEager(pg: *Page, n: m.Node.Index, p: *const RowPlan) m.Error!bool {
+        const tree = pg.tree;
+        const f = tree.for_(n);
+        if (f.fallback != null) return false;
+        const row = tree.row(f.row);
+        if (row.kind != .markup) return false;
+        if (p.named != null or p.value_row or p.branch != null) return false;
+        // A `let` or statement runs though no value reads it, and a value
+        // that reads it reads a local, which proves nothing of the `let`.
+        if (!pg.cx.rowLetsPureTotal(f.row)) return false;
+        const values = tree.root(row.body).values;
+        for (0..values.len) |k| if (!pg.cx.valuePureTotal(values.at(@intCast(k)))) return false;
+        var own: std.ArrayList(m.Value.Index) = .empty;
+        try pg.unitValues(p, &own);
+        for (own.items) |v| if (!pg.cx.valuePureTotal(v)) return false;
+        for (p.ops) |op| switch (op.what) {
+            .rows => |x| if (!try pg.rowsEager(x.node, x.plan)) return false,
+            .region, .value => return false,
+            .text, .prop, .entry, .child_text, .event => {},
+        };
+        return true;
+    }
+
+    /// Safe builds: a `For` whose rows are made with no selection test is
+    /// in no eager arm, or its rows are proven pure and total — a hidden
+    /// arm never makes a row that may log, throw or not end (§8.2, *An
+    /// eager `when`*, amended 2026-12-26). Asked where the rows are
+    /// written, of what `guardGroups` decided.
+    fn checkRowsUnguarded(pg: *Page, w: Write, i: u32) void {
+        if (!pg.inArm(w.ctx)) return;
+        var at: ?u32 = w.ctx;
+        while (at) |c| : (at = pg.ctxs.items[c].parent) if (pg.guarded_ctx[c]) {
+            @panic("browser-inline: the rows of a `For` in a guarded arm were written with no selection test");
+        };
+        const eager = pg.rowsEager(pg.fors.items[i].node, pg.fors.items[i].plan) catch |e| @panic(@errorName(e));
+        if (!eager) @panic("browser-inline: the rows of a `For` in an eager arm, not proven pure and total, were written with no selection test");
     }
 
     // ---- Listeners ----------------------------------------------------

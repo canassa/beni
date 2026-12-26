@@ -1,8 +1,10 @@
 module RefOwnsContents
-  18:58 construction members: accepted callback-param (Ref.update supplies it owned)
-  summary join: π1.members R, π1.members#Ref.0 RE
-  summary leave: π1.members R, π1.members#Ref.0 RE
-  summary tellOthers: π1.members R, π1.members#Ref.0 RE
-  summary tellEach: π1 R
-  demands 1: accepted 1 (fresh 0, call 0, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 1: accepted 1 (fresh 0, call 0, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0
+  18:21 call Ref.update room.members◆: accepted
+  18:58 construction members: accepted callback-param
+  summary join: π1.members=  π1.members M π1.members◆ WE π1.members◆ := outside π1@2 π1.members ‖park 2: π1@2; res
+  summary leave: π1.members=  π1.members M π1.members◆ E π1.members◆ := outside π1@2 π1.members ‖park 2: π1@2; res
+  summary tellOthers: π1.members=  π1.members M π1.members◆  π1.members ‖park 2: π1@2 pre0; res
+  summary tellEach: π1 ; res
+  demands 2: accepted 1 (fresh 0, call 0, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 2: accepted 1 (fresh 0, call 0, param 0, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause later-use 1

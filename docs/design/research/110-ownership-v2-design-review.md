@@ -81,7 +81,7 @@ real contracts says "few" (§3.8, §6.9). Step 0 measures it before anything is 
   and the records stack #2426 to #2444 with #2443.
 
 **Measured.** A ReleaseFast LLVM compiler, one thread, the best of five runs. Appendix A has each command.
-The script is `bench/ownership-v2-review.mjs`, added with this report.
+The script is `bench/ownership-ledger.mjs`, added with this report.
 
 **Not available.** The owner's prompt names files on another machine: the manager's log
 `TRACKING-ownership-v2.md`, and the audits and generators under `~/.cache/beni-agents/`. This review did not
@@ -895,7 +895,7 @@ to a directory on disk.
 1. **The compiler.** `zig build test-perf "-Dtest-filter=generated module of §7.6"`. It installs the
    compiler and times the generated modules (14 lines, all green, 0.7 to 24.7 ms).
 2. **Cost and verdicts on real code (§3.8, §4.1, §4.2).**
-   `node bench/ownership-v2-review.mjs --roots=real --runs=5 --jobs=1`. It runs
+   `node bench/ownership-ledger.mjs --roots=real --runs=5 --jobs=1`. It runs
    `beni dump --stage=ownership --ownership-everywhere --ownership=v1|v2 --jobs=1 --self-profile=<file>` on
    each root of `bench/ownership-roots.mjs` that is not a test fixture. The times are sums of the `check`,
    `ownership` and `ownership2_module` events. With `--mode=check` it times `beni check --no-cache` on the

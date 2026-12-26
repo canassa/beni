@@ -438,7 +438,7 @@ pub fn instantiateCtorWith(
     for (words, args) |word, *v| v.* = try reader.read(@fromBackingInt(@intCast(word)));
 
     // The result: the owning type applied to its own parameters — or, for
-    // a record alias's constructor (interface v3), the alias of the
+    // a record alias's constructor (interface version 3), the alias of the
     // RECORD its fields make, argument `i` being field `i` of the row's
     // declaration-order names. That is exactly what the declaring module's
     // own check builds for it (`Types.Builder.apply` on the alias), so a

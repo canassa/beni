@@ -1,0 +1,66 @@
+import Debug
+import Html exposing (Html)
+import List
+import M6
+import Maybe
+import String
+import Types exposing (Model, Msg, IncA, IncB, PushX, SetX, Set)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+h0 : Int, List Int → Html Msg
+h0 k zs =
+    v2x0 = List.map zs λq → q + k
+    v3x2 = List.map zs λq → q + k
+
+    if k > 2 then
+        v4x109 = List.length v3x2 + k
+
+        <div class="M5-h0">
+            <ul><For each={v2x0} keyed={False}>{λq → <li>{M6.p0 q v2x0}</li>}</For></ul><section>{M6.p0 v4x109 v3x2}</section>{M6.p1
+                                                                                                                                  k
+                                                                                                                                  v3x2
+                                                                                                                              }
+        </div>
+    else
+        <div class="M5-h0">
+            <ul><For each={v2x0} keyed={False}>{λq → <li>{M6.p1 q v2x0}</li>}</For></ul><i>{ints v2x0}</i>
+        </div>
+
+
+pub p0 : Int, List Int → Html Msg
+p0 k zs =
+    if k > 2 then
+        if k > 0 then
+            <div class="M5-p0"><i>{ints zs}</i>{h0 k zs}</div>
+        else
+            <div class="M5-p0">{M6.p0 k zs}{h0 k zs}<i>{ints zs}</i></div>
+    else
+        v2x111 = List.push (List.copy zs) k
+        v3x111 = List.set [ k, 2, 3 ] 0 (k + 1)
+
+        <div class="M5-p0">
+            <section>{M6.p2 k v2x111}</section><ul><For each={v3x111}>{λq → <li>{M6.p2 (q + 1) zs}</li>}</For></ul><section>{M6.p1 k v2x111}</section>{if
+                                                                                                                                                          k
+                                                                                                                                                              > 2
+                                                                                                                                                       then
+                                                                                                                                                          <span>
+                                                                                                                                                              <section>
+                                                                                                                                                                  {M6.p1
+                                                                                                                                                                      k
+                                                                                                                                                                      v2x111
+                                                                                                                                                                  }
+                                                                                                                                                              </section>
+                                                                                                                                                          </span>
+                                                                                                                                                       else
+                                                                                                                                                          <span>
+                                                                                                                                                              {M6.p2
+                                                                                                                                                                  k
+                                                                                                                                                                  v3x111
+                                                                                                                                                              }
+                                                                                                                                                          </span>
+                                                                                                                                                      }
+        </div>

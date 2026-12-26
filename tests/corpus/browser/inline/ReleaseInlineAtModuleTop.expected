@@ -1,0 +1,15 @@
+-- load
+console.info: inner
+<body>
+  <main>
+    <button id="a">"0"</button>
+    <b id="in">"7"</b>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"1"</button>
+    <b id="in">"7"</b>
+  </main>
+</body>

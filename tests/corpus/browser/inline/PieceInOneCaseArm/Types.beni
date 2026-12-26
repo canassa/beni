@@ -1,0 +1,7 @@
+pub type Msg
+    = IncA
+
+
+pub type alias Model =
+    a : Int
+    k : Int

@@ -1,0 +1,13 @@
+# A worded body that reaches JavaScript is not trusted for a write: each write of a parameter that the words call `borrowed`, accepted on the parameter's ground (in a local function, on what it captured or a function parameter answers), is refused in the platform's build, and so are the words that call the parameter `borrowed`: the body writes it itself (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*; ownership-kernel.md §7, *A worded body is not trusted for a write*; backend.md §4, *No writer call is unjudged*). Since 2026-12-25 every worded row of a platform whose body reaches JavaScript is refused at its name, its words true or not (`worded_body_calls_javascript`; ownership-kernel.md §6 rule 10, *A worded body of a platform does not reach JavaScript*, #3184).
+14:1 worded_body_calls_javascript bump
+16:18 list_still_used List.push
+25:1 worded_body_calls_javascript viaHelper
+27:18 list_still_used call
+32:1 worded_body_calls_javascript spread
+34:19 list_still_used construction
+39:1 worded_body_calls_javascript field
+41:18 list_still_used List.push
+46:1 worded_body_calls_javascript elements
+48:18 list_still_used call
+54:1 worded_body_calls_javascript thunk
+56:11 list_still_used List.push

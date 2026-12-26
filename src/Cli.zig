@@ -178,44 +178,7 @@ pub const Common = struct {
     /// Makes `check` print one `<package>:<Module> <32 hex digits>` line per
     /// module, `core` and the platform included, sorted by that key.
     iface_hash: bool = false,
-    /// `--ownership-everywhere` — **hidden**, test-only and temporary
-    /// (`ownership-checker.md` §30.7, slice O0): run the ownership checker
-    /// as if every platform edited lists in place. Every chain enforces, as
-    /// one that says `"lists": "in-place"` does; every platform module is in
-    /// place for §20.2's entry rows; and the name table also gives the
-    /// direct row to `browser-tea`'s `Tea.*`, `browser`'s `Browser.program`
-    /// and the test platform `page`'s `Page.sandbox`. It is §30.2's
-    /// measurement patch, whole, so that the measurement is a script
-    /// (`bench/ownership-everywhere.mjs`) and not a patch. The checked core
-    /// is read as built, its blocks made under the ordinary rows, as the
-    /// patch read it; a cache's entries go to its `ownership-everywhere/`
-    /// subdirectory (`cache/Dir.zig`'s `into`).
-    ///
-    /// On `Common` for `--roundtrip-dispatch`'s reason: `check` and `build`
-    /// enforce with it, and `dump --stage=ownership` must report under the
-    /// same rows. Absent from `usage`, for `--allow-debug`'s reason. It is
-    /// deleted when enforcement becomes the language's (§30.7, O4).
-    ownership_everywhere: bool = false,
-    /// `--ownership-records-lost` — **hidden** and test-only
-    /// (`ownership-checker.md` §31.4 item 6): every record condition fails
-    /// approximately, so that a test can show no list's verdict reads one —
-    /// its list lines byte for byte those of the ordinary run. On `Common`
-    /// for `--ownership-everywhere`'s reason; absent from `usage`.
-    ownership_records_lost: bool = false,
-    /// `--ownership=v1|v2` — **hidden** and test-only (`ownership-v2.md`
-    /// §7.2, §8): which ownership checker `check`, `build` and `dump` run.
-    /// `v1` is `src/own/`, frozen, and the default; `v2` is the checker
-    /// `ownership-v2.md` specifies, which is not built yet, so a command
-    /// given it says so and exits 2 (`main.zig`). On `Common` for
-    /// `--ownership-everywhere`'s reason: the whole-corpus diff dumps every
-    /// root under both. Absent from `usage`. Deleted with v1 (§8.3).
-    /// `v3` is the step 0 prototype of research report 110 (`src/own3/`,
-    /// research report 111): lists only, hidden and test-only as `v2` is.
-    ownership: OwnershipChecker = .v1,
 };
-
-/// The ownership checkers (`Common.ownership`).
-pub const OwnershipChecker = enum { v1, v2, v3 };
 
 /// The persistent cache's flags (`frontend.md` §1, `fast-compiler.md` §8).
 ///
@@ -308,6 +271,9 @@ pub const Check = struct {
     /// made it useless on every program that imports its platform for
     /// `Program`.
     platform: ?[]const u8 = null,
+    /// `--records-in-place` — **hidden**: as `Build.records_in_place`, so
+    /// that a check judges what the build it stands for judges.
+    records_in_place: bool = false,
     paths: []const []const u8,
 };
 
@@ -367,16 +333,16 @@ pub const Build = struct {
     /// stale-read sanitiser for lists (`ownership-v2.md` §7.3,
     /// `Lower.Input.sanitize_lists`): each accepted list write runs on a
     /// copy and poisons the list it wrote. Development builds only, and
-    /// only a build that enforces ownership (`build/Command.zig`).
+    /// only a build that enforces ownership (`build/Command.zig`). It also
+    /// traps an identity compare (`Js.same`) whose answer an in-place write
+    /// would change (research report 140).
     sanitize_lists: bool = false,
     /// `--records-in-place` — **hidden**, for `--allow-debug`'s reason:
-    /// the build enforces the ownership check, as an in-place platform's
-    /// does, and so writes the records of every module whose demands were
-    /// all accepted in place (`ownership-checker.md` §30.7, *O4a*; R-8.5).
-    /// It is the records differential's switch, which needs neither
-    /// `--ownership-everywhere`'s other rows nor an in-place platform.
-    /// Until record enforcement is apart from list enforcement (O4a), it
-    /// enforces both.
+    /// the build enforces record demands as well as list demands, on any
+    /// chain, and so writes the records of every module whose demands were
+    /// all accepted in place (`ownership-checker.md` §30.7, *O4a*; R-8.5;
+    /// `Session.enforce_records`). It is the records differential's switch,
+    /// which needs no chain whose lowering writes records in place.
     records_in_place: bool = false,
     /// `--schema-shapes=always|never` — **hidden**, for `--allow-debug`'s
     /// reason: every validator run with a shape takes it, or none does,
@@ -541,34 +507,6 @@ pub const Dump = struct {
     /// `--stage=ownership`, print only the `total`, `cause` and `pending`
     /// lines, for scripts (`ownership-checker.md` §16.11).
     ownership_totals: bool = false,
-    /// `--ownership-flips=<flip>|<flip>…` — hidden, test-only: with
-    /// `--stage=ownership`, run the pass once as written and once per flip
-    /// of an ownership word, and print whether each flip changes the report
-    /// (`ownership-checker.md` §24.6). A flip is
-    /// `Module.name:<slot>:<from>><to>[+…]`, `<slot>` a parameter from 1 or
-    /// `res`, a word or `-`.
-    /// `--ownership-skew-sites` — hidden, test-only: with
-    /// `--stage=ownership`, forget what the module check observed of each
-    /// target before the report is compared with it, so a test sees the
-    /// dump refuse to print verdicts the check did not compute.
-    ownership_skew_sites: bool = false,
-    /// `--ownership-both` — hidden, test-only: with `--stage=ownership`,
-    /// print v1's report, then the line `== ownership v2`, then v2's, from
-    /// one check of the program (`ownership-v2.md` §7.2: the corpus
-    /// harness's parity, one process per program).
-    ownership_both: bool = false,
-    ownership_flips: ?[]const u8 = null,
-    /// `--ownership-below` — hidden, test-only: with `--stage=ownership
-    /// --ownership=v2`, each summary's parameters' object slots written out
-    /// (`ownership-v2.md` §2.9.1, *One spelling of a subtree*), so a
-    /// script compares a deep occurrence with its written-out spelling.
-    ownership_below: bool = false,
-    /// `--ownership-short-candidates` — hidden, test-only: with
-    /// `--stage=ownership --ownership=v2`, each recursive group skips its
-    /// inference rounds and is validated from ⊥, so every candidate is short
-    /// on purpose and §2.12's validation round must find each defect, join it
-    /// and validate again (`ownership-v2.md` §2.12 step 3, §8 S4).
-    ownership_short_candidates: bool = false,
     file: []const u8,
 };
 
@@ -759,24 +697,6 @@ fn applyCommon(common: *Common, name: []const u8, value: ?[]const u8) Allocator.
         common.iface_hash = true;
         return null;
     }
-    // Hidden and test-only (see `Common.ownership_everywhere`).
-    if (std.mem.eql(u8, name, "--ownership-everywhere")) {
-        if (value != null) return noValue(name);
-        common.ownership_everywhere = true;
-        return null;
-    }
-    // Hidden and test-only (see `Common.ownership_records_lost`).
-    if (std.mem.eql(u8, name, "--ownership-records-lost")) {
-        if (value != null) return noValue(name);
-        common.ownership_records_lost = true;
-        return null;
-    }
-    // Hidden and test-only (see `Common.ownership`).
-    if (std.mem.eql(u8, name, "--ownership")) {
-        const v = value orelse return needsValue(name, "v1|v2|v3");
-        common.ownership = std.meta.stringToEnum(OwnershipChecker, v) orelse return needsValue(name, "v1|v2|v3");
-        return null;
-    }
     if (std.mem.eql(u8, name, "--core-root")) {
         const v = value orelse return needsValue(name, "<dir>");
         if (v.len == 0) return needsValue(name, "<dir>");
@@ -837,11 +757,19 @@ fn applyCache(cache: *Cache, consumed: *bool, name: []const u8, value: ?[]const 
 const CheckSpecific = struct {
     consumed: bool = false,
     platform: ?[]const u8 = null,
+    records_in_place: bool = false,
     cache: Cache = .{},
 
     fn apply(self: *CheckSpecific, name: []const u8, value: ?[]const u8) Allocator.Error!?Usage {
         if (std.mem.eql(u8, name, "--platform")) {
             if (applyPlatform(&self.platform, &self.consumed, value)) |u| return u;
+            return null;
+        }
+        // A hidden flag (see `Check.records_in_place`).
+        if (std.mem.eql(u8, name, "--records-in-place")) {
+            if (value != null) return noValue(name);
+            self.records_in_place = true;
+            self.consumed = true;
             return null;
         }
         // `check`'s alone: a `build` that printed keys on stdout would put
@@ -901,6 +829,7 @@ fn parseCheck(gpa: Allocator, args: []const [:0]const u8) Allocator.Error!Result
         .common = s.common,
         .cache = s.specific.cache,
         .platform = s.specific.platform,
+        .records_in_place = s.specific.records_in_place,
         .paths = try s.positionals.toOwnedSlice(gpa),
     } } };
 }
@@ -1357,11 +1286,6 @@ const DumpSpecific = struct {
     writes_work: ?u64 = null,
     msg_types: bool = false,
     ownership_totals: bool = false,
-    ownership_both: bool = false,
-    ownership_skew_sites: bool = false,
-    ownership_flips: ?[]const u8 = null,
-    ownership_below: bool = false,
-    ownership_short_candidates: bool = false,
 
     fn apply(self: *DumpSpecific, name: []const u8, value: ?[]const u8) Allocator.Error!?Usage {
         if (std.mem.eql(u8, name, "--platform")) {
@@ -1398,33 +1322,6 @@ const DumpSpecific = struct {
             if (value != null) return noValue(name);
             self.ownership_totals = true;
             self.consumed = true;
-        } else if (std.mem.eql(u8, name, "--ownership-skew-sites")) {
-            // Hidden and test-only: the cross-check of the report against
-            // the module check, shown to fire.
-            if (value != null) return noValue(name);
-            self.ownership_skew_sites = true;
-            self.consumed = true;
-        } else if (std.mem.eql(u8, name, "--ownership-both")) {
-            // Hidden and test-only (ownership-v2.md §7.2): both checkers'
-            // reports from one process, for the corpus harness's parity.
-            if (value != null) return noValue(name);
-            self.ownership_both = true;
-            self.consumed = true;
-        } else if (std.mem.eql(u8, name, "--ownership-below")) {
-            // Hidden and test-only: v2's parameters' slots, for scripts.
-            if (value != null) return noValue(name);
-            self.ownership_below = true;
-            self.consumed = true;
-        } else if (std.mem.eql(u8, name, "--ownership-short-candidates")) {
-            // Hidden and test-only: v2's groups validated from ⊥.
-            if (value != null) return noValue(name);
-            self.ownership_short_candidates = true;
-            self.consumed = true;
-        } else if (std.mem.eql(u8, name, "--ownership-flips")) {
-            // Hidden and test-only (ownership-checker.md §24.6): what the
-            // trusted-surface tests flip a word with, to see a pin fail.
-            self.ownership_flips = value orelse return needsValue(name, "<flips>");
-            self.consumed = true;
         }
         return null;
     }
@@ -1453,13 +1350,6 @@ fn parseDump(gpa: Allocator, args: []const [:0]const u8) Allocator.Error!Result 
     if (s.specific.writes_work != null and stage != .writes) return .{ .usage = .init("beni: --writes-work applies to --stage=writes only", .{}) };
     if (s.specific.msg_types and stage != .writes) return .{ .usage = .init("beni: --msg-types applies to --stage=writes only", .{}) };
     if (s.specific.ownership_totals and stage != .ownership) return .{ .usage = .init("beni: --ownership-totals applies to --stage=ownership only", .{}) };
-    if (s.specific.ownership_flips != null and stage != .ownership) return .{ .usage = .init("beni: --ownership-flips applies to --stage=ownership only", .{}) };
-    if (s.specific.ownership_skew_sites and stage != .ownership) return .{ .usage = .init("beni: --ownership-skew-sites applies to --stage=ownership only", .{}) };
-    if (s.specific.ownership_below and stage != .ownership) return .{ .usage = .init("beni: --ownership-below applies to --stage=ownership only", .{}) };
-    if (s.specific.ownership_short_candidates and (stage != .ownership or s.common.ownership != .v2)) return .{ .usage = .init("beni: --ownership-short-candidates applies to --stage=ownership --ownership=v2 only", .{}) };
-    if (s.specific.ownership_both and stage != .ownership) return .{ .usage = .init("beni: --ownership-both applies to --stage=ownership only", .{}) };
-    if (s.specific.ownership_both and (s.specific.ownership_flips != null or s.common.ownership != .v1)) return .{ .usage = .init("beni: --ownership-both prints both checkers' reports; it takes neither --ownership-flips nor --ownership=v2 or v3", .{}) };
-    if (s.common.ownership == .v3 and (s.specific.ownership_flips != null or s.specific.ownership_skew_sites or s.specific.ownership_below)) return .{ .usage = .init("beni: --ownership=v3 takes --ownership-totals only", .{}) };
     return .{ .command = .{ .dump = .{
         .common = s.common,
         .stage = stage,
@@ -1468,11 +1358,6 @@ fn parseDump(gpa: Allocator, args: []const [:0]const u8) Allocator.Error!Result 
         .writes_work = s.specific.writes_work,
         .msg_types = s.specific.msg_types,
         .ownership_totals = s.specific.ownership_totals,
-        .ownership_both = s.specific.ownership_both,
-        .ownership_skew_sites = s.specific.ownership_skew_sites,
-        .ownership_flips = s.specific.ownership_flips,
-        .ownership_below = s.specific.ownership_below,
-        .ownership_short_candidates = s.specific.ownership_short_candidates,
         .file = s.positionals.items[0],
     } } };
 }
@@ -1603,15 +1488,6 @@ test "dump: stage, positions, exactly one file" {
     // Hidden too (§16.11): the totals alone, and only for that stage.
     try expectCommand(.{ .dump = .{ .stage = .ownership, .ownership_totals = true, .file = "src" } }, &.{ "dump", "--stage=ownership", "--ownership-totals", "src" });
     try expectUsage("beni: --ownership-totals applies to --stage=ownership only", &.{ "dump", "--stage=types", "--ownership-totals", "M.beni" });
-    try expectCommand(.{ .dump = .{ .stage = .ownership, .ownership_both = true, .file = "src" } }, &.{ "dump", "--stage=ownership", "--ownership-both", "src" });
-    try expectUsage("beni: --ownership-both applies to --stage=ownership only", &.{ "dump", "--stage=types", "--ownership-both", "M.beni" });
-    try expectCommand(.{ .dump = .{ .stage = .ownership, .ownership_skew_sites = true, .file = "src" } }, &.{ "dump", "--stage=ownership", "--ownership-skew-sites", "src" });
-    try expectUsage("beni: --ownership-skew-sites applies to --stage=ownership only", &.{ "dump", "--stage=types", "--ownership-skew-sites", "M.beni" });
-    try expectCommand(.{ .dump = .{ .stage = .ownership, .ownership_below = true, .file = "src" } }, &.{ "dump", "--stage=ownership", "--ownership-below", "src" });
-    try expectUsage("beni: --ownership-below applies to --stage=ownership only", &.{ "dump", "--stage=types", "--ownership-below", "M.beni" });
-    try expectCommand(.{ .dump = .{ .common = .{ .ownership = .v2 }, .stage = .ownership, .ownership_short_candidates = true, .file = "M.beni" } }, &.{ "dump", "--stage=ownership", "--ownership=v2", "--ownership-short-candidates", "M.beni" });
-    try expectUsage("beni: --ownership-short-candidates applies to --stage=ownership --ownership=v2 only", &.{ "dump", "--stage=ownership", "--ownership-short-candidates", "M.beni" });
-    try expectUsage("beni: --ownership-both prints both checkers' reports; it takes neither --ownership-flips nor --ownership=v2 or v3", &.{ "dump", "--stage=ownership", "--ownership-both", "--ownership=v2", "M.beni" });
     try expectCommand(.{ .dump = .{ .stage = .interface, .file = "M.beni" } }, &.{ "dump", "--stage=interface", "M.beni" });
     try expectCommand(.{ .dump = .{ .stage = .types, .file = "M.beni" } }, &.{ "dump", "--stage=types", "M.beni" });
     try expectCommand(.{ .dump = .{ .stage = .graph, .file = "src" } }, &.{ "dump", "--stage=graph", "src" });
@@ -1845,40 +1721,21 @@ test "the hidden flags parse, take no value, and are absent from the usage text"
     try expectUsage("beni: unknown option '--msg-types'; run 'beni help' for usage", &.{ "check", "--msg-types", "src" });
     try testing.expect(std.mem.indexOf(u8, usage, "msg-types") == null);
 
-    // `--ownership-everywhere` (ownership-checker.md §30.7): `check` and
-    // `build` enforce with it, and `dump --stage=ownership` reports under
-    // the same rows, so it is on `Common`.
+    // `--ownership-everywhere` is gone: every build but one on `browser`'s
+    // `dom` lowering enforces (`backend.md` §4, *Every platform edits in
+    // place*, amended 2026-12-23).
+    try expectUsage("beni: unknown option '--ownership-everywhere'; run 'beni help' for usage", &.{ "check", "--ownership-everywhere", "src" });
+    // `check` takes `--records-in-place` too, to judge as the build does.
     try expectCommand(
-        .{ .check = .{ .common = .{ .ownership_everywhere = true }, .platform = "node", .paths = &.{"src"} } },
-        &.{ "check", "--ownership-everywhere", "--platform=node", "src" },
-    );
-    try expectCommand(
-        .{ .dump = .{ .common = .{ .ownership_everywhere = true }, .stage = .ownership, .file = "M.beni" } },
-        &.{ "dump", "--stage=ownership", "--ownership-everywhere", "M.beni" },
-    );
-    try expectUsage(
-        "beni: option '--ownership-everywhere' does not take a value",
-        &.{ "check", "--ownership-everywhere=1", "src" },
+        .{ .check = .{ .platform = "node", .records_in_place = true, .paths = &.{"src"} } },
+        &.{ "check", "--records-in-place", "--platform=node", "src" },
     );
     try testing.expect(std.mem.indexOf(u8, usage, "everywhere") == null);
 
-    // `--ownership=v1|v2` (ownership-v2.md §7.2): on `Common`, so the diff
-    // can dump every root under both.
-    try expectCommand(
-        .{ .dump = .{ .common = .{ .ownership = .v2 }, .stage = .ownership, .file = "M.beni" } },
-        &.{ "dump", "--stage=ownership", "--ownership=v2", "M.beni" },
-    );
-    try expectCommand(
-        .{ .check = .{ .common = .{ .ownership = .v1 }, .platform = "node", .paths = &.{"src"} } },
-        &.{ "check", "--ownership=v1", "--platform=node", "src" },
-    );
-    try expectCommand(
-        .{ .dump = .{ .common = .{ .ownership = .v3 }, .stage = .ownership, .file = "M.beni" } },
-        &.{ "dump", "--stage=ownership", "--ownership=v3", "M.beni" },
-    );
-    try expectUsage("beni: --ownership=v3 takes --ownership-totals only", &.{ "dump", "--stage=ownership", "--ownership=v3", "--ownership-below", "M.beni" });
-    try expectUsage("beni: option '--ownership' needs a value: --ownership=v1|v2|v3", &.{ "check", "--ownership=v4", "src" });
-    try expectUsage("beni: option '--ownership' needs a value: --ownership=v1|v2|v3", &.{ "check", "--ownership", "src" });
+    // One ownership checker, so no flag picks one: `--ownership` is an
+    // unknown option, as are the checker v1's dump flags.
+    try expectUsage("beni: unknown option '--ownership'; run 'beni help' for usage", &.{ "check", "--ownership=on", "src" });
+    try expectUsage("beni: unknown option '--ownership-flips'; run 'beni help' for usage", &.{ "dump", "--stage=ownership", "--ownership-flips=x", "M.beni" });
     try testing.expect(std.mem.indexOf(u8, usage, "--ownership") == null);
 
     // The two differential switches of a build (ownership-v2.md §7.3),
@@ -1892,6 +1749,9 @@ test "the hidden flags parse, take no value, and are absent from the usage text"
     try expectUsage("beni: unknown option '--sanitize-lists'; run 'beni help' for usage", &.{ "check", "--sanitize-lists", "src" });
     try testing.expect(std.mem.indexOf(u8, usage, "sanitize-lists") == null);
     try testing.expect(std.mem.indexOf(u8, usage, "records-in-place") == null);
+    // The in-place oracle went when lists were written in place in every
+    // build (`backend.md` §4, amended 2026-12-23, item 3).
+    try expectUsage("beni: unknown option '--lists-in-place'; run 'beni help' for usage", &.{ "build", "--platform=node", "--lists-in-place", "src" });
 }
 
 test "--cache-build-id is check's and build's, hidden, and nobody else's" {

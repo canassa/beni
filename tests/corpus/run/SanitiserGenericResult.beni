@@ -1,4 +1,4 @@
--- A runtime catch for #1516 under `--ownership=v2` and the list stale-read
+-- A runtime catch for #1516 under the checker v2 and the list stale-read
 -- sanitiser (`ownership-v2.md` §7.3). A local bound to a generic call's
 -- result (`wrap b`) is read after a push of it, so v2 refuses the push.
 -- When v2 accepted it (#1516: two cells for the one fresh object), the

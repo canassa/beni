@@ -1,0 +1,18 @@
+-- The twin of `build/bad/KeptComparerWritten`: the function kept by a row
+-- like `Hosted.register` (`escaped`, #3195) reads `xs`, and the push is of
+-- a copy, so the kept function reads the list as it was: `2 3`.
+import Comparers
+import List
+import Node exposing (Program)
+import String
+
+
+go : List Int → String
+go xs =
+    t = Comparers.register "t" λ_ → List.length xs
+    ys = List.push (List.copy xs) 3
+    "${String.fromInt (Comparers.run t)} ${String.fromInt (List.length ys)}"
+
+
+main : Program
+main = Node.print (go [ 1, 2 ])

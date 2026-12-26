@@ -1,0 +1,1 @@
+A function writes one part of what its function parameter answers, and another part has another holder: the caller judges only the parts the write reaches, so each write is accepted and edits in place (ownership-kernel.md §6 rule 8, *The entries the write reaches*; #2821).

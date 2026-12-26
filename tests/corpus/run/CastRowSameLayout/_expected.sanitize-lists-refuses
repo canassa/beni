@@ -1,0 +1,2 @@
+# The checker refuses the push: the row `wrap : returned a → b` casts, so the list escapes at the call (ownership-kernel.md §3.4; research report 151).
+19:22 list_still_used List.push

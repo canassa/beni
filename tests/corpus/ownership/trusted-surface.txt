@@ -15,13 +15,14 @@
 #
 # package  declaration          fixture                         flips
 core       Debug.log             ownership/JsPure.beni           2:returned>-+res:->fresh
-# toString, fromList, printLines, render: one argument, so a read at the call is no later use; unused is unobservable
+# toString, fromList, render: one argument, so a read at the call is no later use; unused is unobservable
 core       Debug.toString        ownership/JsPure.beni           -
 core       Js.from               ownership/core/JsWords.beni     1:returned>-+res:->fresh
 core       Js.to                 ownership/core/JsWords.beni     1:returned>-+res:->fresh
+# same reads both operands: in place, a list kept from before a write is === to the written one
+core       Js.same               ownership/core/JsWords.beni     1:borrowed>unused|2:borrowed>unused
 # unused is the bottom of the order: no word claims less
 core       Js.entryWindow        browser/managed/Network/Main.beni - Http.get
-core       Js.same               ownership/core/JsWords.beni     -
 core       Js.isNull             ownership/core/JsWords.beni     -
 core       Js.isUndefined        ownership/core/JsWords.beni     -
 core       Js.isNullish          ownership/core/JsWords.beni     -
@@ -60,10 +61,6 @@ core       String.indexes        ownership/Words.beni            -
 # crossing is the unsafe end already: taking it away claims less
 html       Html.Event            ownership/WordsBrowser.beni     -
 html       Html.Pointer          ownership/WordsBrowser.beni     -
-# a fresh Program holds no list; fresh is the top for a result that holds none
-node       Node.print            ownership/Words.beni            -
-node       Node.printLines       ownership/Words.beni            -
-node       Node.exitWith         ownership/Words.beni            -
 node       Ssr.render            ownership/Words.beni            -
 # entry declares a privileged runtime protocol; removing it leaves callback writers pending.
 browser    Browser.program       ownership/EntryInitProgram.beni  1:entry>-
@@ -79,5 +76,13 @@ browser-inline Tea.application    ownership/EntryUrlTaggers.beni   1:entry>-
 # document delegates to element with the same protocol; no further ownership promise.
 browser-inline Tea.document       browser/inline/DocumentTitle.beni     -
 page       Page.sandbox           browser/Counter.beni             1:entry>-
+# Dict's rows that v1 reads (ownership-kernel.md §12): a new dictionary, and reads that borrow. v1 judges
+# no write of a dictionary (the writers' words are v2's and the checker's), so no flip of these changes a v1 verdict.
+core       Dict.empty            ownership/core/DictWords.beni   -
+core       Dict.size             ownership/core/DictWords.beni   -
+core       Dict.has              ownership/core/DictWords.beni   -        Dict.member
+core       Dict.keyIndex         ownership/core/DictWords.beni   -        Dict.keyAt
+core       Dict.isIndex          ownership/core/DictWords.beni   -        Dict.keyAt
+core       Dict.keySame          ownership/core/DictWords.beni   -        Dict.eq
 # the sibling returns `splice(0)`, an array nothing else holds; fresh is the top for a result, and the ⊤ argument carries no list
 gpu-test   GpuHost.notes          browser/gpu/DiagnosticsLease/Main.beni -

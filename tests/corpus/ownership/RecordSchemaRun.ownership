@@ -1,0 +1,13 @@
+module RecordSchemaRun
+  23:15 call List.map rows[*].on=: accepted param
+  23:34 update r: accepted callback-param
+  30:13 call RecordSchemaRun.toggle rows[*].on=: accepted call
+  40:13 call RecordSchemaRun.toggle <literal>[*].on=: accepted call
+  50:13 call List.map rows[*].on=: accepted call
+  50:32 update r: accepted callback-param
+  summary toggle: π1  π1[*].id=  π1[*].on= W; res [ fresh0] [[*].id= π1@1] [[*].on= π1@2]
+  summary viaList: π1 E runs-on; res [ fresh1 fresh2] [[*].id= fresh3] [[*].on= fresh4]
+  summary viaOne: π1 E runs-on; res [ fresh5 fresh6] [[*].id= fresh7] [[*].on= fresh8]
+  summary fromJson: π1 E; res [ fresh9 fresh10] [[*].id= fresh11 twice] [[*].on= fresh12 twice]
+  demands 6: accepted 6 (fresh 0, call 3, param 1, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 6: accepted 6 (fresh 0, call 3, param 1, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 0

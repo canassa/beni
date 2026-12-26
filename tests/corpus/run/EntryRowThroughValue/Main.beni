@@ -1,0 +1,57 @@
+-- The accepted twin of `build/bad/EntryRowThroughValue`: an `entry` row
+-- called through a function value, or a row of two parameters, keeps its
+-- record, and the program writes a copy of what the record's functions
+-- captured, never the list itself. Each line prints `3 4`: the kept
+-- `init` still answers the three items, and the copy holds four.
+import Ep
+import List
+import Node exposing (Program)
+import String
+
+
+apply : (r → Int), r → Int
+apply f x = f x
+
+
+report : Int, List Int → String
+report k ys = String.fromInt (List.length (Ep.peek ⊤) + k) ++ " " ++ String.fromInt (List.length ys)
+
+
+direct : ⊤ → String
+direct ⊤ =
+    xs = List.range 1 3
+    k = Ep.keep { init = λ⊤ → xs, update = λm s → s }
+    report k (List.push (List.copy xs) 9)
+
+
+viaApply : ⊤ → String
+viaApply ⊤ =
+    xs = List.range 1 3
+    k = apply Ep.keep { init = λ⊤ → xs, update = λm s → s }
+    report k (List.push (List.copy xs) 9)
+
+
+viaMap : ⊤ → String
+viaMap ⊤ =
+    xs = List.range 1 3
+    ks = List.map [ { init = λ⊤ → xs, update = λm s → s } ] Ep.keep
+    report (List.sum ks) (List.push (List.copy xs) 9)
+
+
+viaPartial : ⊤ → String
+viaPartial ⊤ =
+    xs = List.range 1 3
+    g = Ep.keep2 _ 0
+    k = g { init = λ⊤ → xs, update = λm s → s }
+    report k (List.push (List.copy xs) 9)
+
+
+twoParamsBeni : ⊤ → String
+twoParamsBeni ⊤ =
+    xs = List.range 1 3
+    k = Ep.keepVia { init = λ⊤ → xs, update = λm s → s } 0
+    report k (List.push (List.copy xs) 9)
+
+
+main : Program
+main = Node.printLines [ direct ⊤, viaApply ⊤, viaMap ⊤, viaPartial ⊤, twoParamsBeni ⊤ ]

@@ -1,0 +1,18 @@
+-- load
+<body>
+  <main>
+    <p>"1 / 0"</p>
+  </main>
+</body>
+-- advance 150
+<body>
+  <main>
+    <p>"2 / 1"</p>
+  </main>
+</body>
+-- advance 100
+<body>
+  <main>
+    <p>"3 / 2"</p>
+  </main>
+</body>

@@ -50,6 +50,7 @@ const allowlist = [_]Allowed{
     .{ .path = "check/Schema.zig", .needle = "var memo: std.AutoHashMapUnmanaged(Var, Var)", .why = "a schema endpoint's copy, once per schema declaration; the store's own copy memo is the instantiator's while this runs" },
     .{ .path = "check/Generalize.zig", .needle = "var keys: std.HashMapUnmanaged(Var, void, Ctx,", .why = "hash-consing (`share`, checker-v2.md §38): the key is a node's head and child roots, hashed by `Ctx`, not the `Var` id, so no column indexed by the id can find an equal node" },
     .{ .path = "check/Publish.zig", .needle = "var seen: std.AutoHashMapUnmanaged(Types.TypeId, void)", .why = "once per module, over the few types its interface names" },
+    .{ .path = "js/Reach.zig", .needle = "var seen: std.AutoHashMapUnmanaged(u32, void)", .why = "the evidence terms one declaration's sites reach, a few of the module's whole term table: a column would be that table per declaration" },
     .{ .path = "check/Publish.zig", .needle = "slots: InternPool.Symbol.Map(u32)", .why = "a constructor's payload fields by name, once per published constructor" },
     .{ .path = "check/Schemes.zig", .needle = "ref_index: int_hash.Map(TypeStore.TypeId, u32)", .why = "an interface's type references, few per module, from a session-wide id space; measured in place" },
     .{ .path = "check/Render.zig", .needle = "by_var: std.AutoHashMapUnmanaged(Var, []const u8)", .why = "the error path: a message's variable names" },
@@ -57,6 +58,7 @@ const allowlist = [_]Allowed{
     .{ .path = "check/Render.zig", .needle = "var seen: std.AutoHashMapUnmanaged(Var, void)", .why = "the error path: one message's variables" },
     .{ .path = "check/Render.zig", .needle = "var by_name: std.AutoHashMapUnmanaged(Symbol, TypeStore.TypeId)", .why = "the error path: one message's type names" },
     .{ .path = "check/Producers.zig", .needle = "var seen: std.AutoHashMapUnmanaged(u32, void)", .why = "the error path: the producers one message names" },
+    .{ .path = "own/Frame.zig", .needle = "return std.HashMapUnmanaged(u32, V, RunSlots,", .why = "a table of a run's atoms by their places (`RunSlots`): the key is the atom at the place, hashed by its words, not the place, so no column indexed by the place can find an equal atom" },
     .{ .path = "writes/Writes.zig", .needle = "at: std.AutoHashMapUnmanaged(u32, u32) = .empty,", .why = "a write set being built, path to its write: builders nest as `diff` recurses, each with its own map, so one column of the path table cannot hold them" },
     .{ .path = "bir/Lower.zig", .needle = "values: Symbol.Map(NameEntry)", .why = lowering_names },
     .{ .path = "bir/Lower.zig", .needle = "ctor_names: Symbol.Map(NameEntry)", .why = lowering_names },
@@ -71,25 +73,13 @@ const allowlist = [_]Allowed{
     .{ .path = "bir/Lower.zig", .needle = "set: U32Set", .why = "a record's field names, only past 16 fields" },
     .{ .path = "u32_set.zig", .needle = "var set: U32Set = .{};", .why = "the set's own test" },
     .{ .path = "check/Edges.zig", .needle = "var seen: U32Set", .why = "the evidence terms one edge walk reaches, a few of the session's" },
+    .{ .path = "own/Source.zig", .needle = "var done: std.AutoHashMapUnmanaged(u32, u32) = .empty;", .why = "the instructions of one type term read: terms nest as aliases expand, each with its own table, and a column as long as the module, made for each, cost a chain of types its arguments times its size (research report 131)" },
+    .{ .path = "own/Family.zig", .needle = "var done: std.AutoHashMapUnmanaged(u32, u32) = .empty;", .why = "the instructions of one type term scanned: terms nest as aliases expand, each with its own table, and a column as long as the module, made for each, cost a chain of types its arguments times its size (research report 131)" },
     .{ .path = "check/Report.zig", .needle = "error_regions: U32Set", .why = "the error path: the instructions already reported" },
     .{ .path = "js/Lower.zig", .needle = "calls: U32Set", .why = "the calls one derived body makes" },
     .{ .path = "js/Lower.zig", .needle = "requests: U32Set", .why = "the derived rows one module requests" },
     .{ .path = "js/Spec.zig", .needle = "name_index: std.AutoHashMapUnmanaged(JsIr.Name, u32)", .why = "`Copy.property`'s first index of a name in one destination module (#608): a composite key (module, base, tag), not a dense id, over the few of the session's symbols one module's copies ask for, kept and extended for the whole pass; a column over the symbols would be pool-sized per destination module" },
-    .{ .path = "own/summary_bytes.zig", .needle = "path_index: std.AutoHashMapUnmanaged(u32, u32)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "module_index: std.AutoHashMapUnmanaged(u32, u32)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "string_index: std.AutoHashMapUnmanaged(u32, u32)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "var seen_path: std.AutoHashMapUnmanaged(u32, void)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "var seen_module: std.AutoHashMapUnmanaged(u32, void)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "var seen_string: std.AutoHashMapUnmanaged(u32, void)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "var key_of: std.AutoHashMapUnmanaged(u32, []const u8)", .why = own_block },
-    .{ .path = "own/summary_bytes.zig", .needle = "key_of: *const std.AutoHashMapUnmanaged(u32, []const u8)", .why = own_block },
 };
-
-/// `own/summary_bytes.zig` writes one block per sealed declaration
-/// (`ownership-checker.md` §28.3): the handful of paths, modules and field
-/// names one summary names, out of session-wide id spaces a column would
-/// have to span on every write.
-const own_block = "a summary block's few paths, modules and field names, from session-wide id spaces, once per block written";
 
 /// The spellings of a hash map type whose first argument is its key.
 const keyed = [_][]const u8{ "HashMapUnmanaged(", "HashMap(", "int_hash.Map(" };

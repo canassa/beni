@@ -1,0 +1,86 @@
+-- The callees of `CellRunThenRenew` with the store first and the closure after it: the closure keeps
+-- what the store put in the cell, and the caller writes that in place and reads what the closure
+-- kept: each write is refused (`ownership-kernel.md` §13 item 11, amended 2026-12-16; #3001,
+-- #3005). Its dead twin is `CellRunThenRenew`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+flush : Ref (List Int), (⊤ → ⊤) → ⊤
+flush c emit =
+    Ref.set c [ 0 ]
+    emit ⊤
+
+
+commit : Ref (List Int), (⊤ → ⊤), List Int → ⊤
+commit c snap new =
+    Ref.set c new
+    snap ⊤
+
+
+viaFlush : Ref (List Int), (⊤ → ⊤) → ⊤
+viaFlush c emit = flush c emit
+
+
+mapThenClear : Ref (List Int), (⊤ → ⊤) → ⊤
+mapThenClear c emit =
+    Ref.set c [ 0 ]
+    _ = List.map [ 1 ] λ_ → emit ⊤
+    ⊤
+
+
+emitClear : ⊤ → String
+emitClear ⊤ =
+    buf = Ref.make [ 1, 2 ]
+    out = Ref.make [ 0 ]
+    flush buf λ⊤ → Ref.set out (Ref.get buf)
+    Ref.update buf λl → List.push l 3
+    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+
+
+snapCommit : ⊤ → String
+snapCommit ⊤ =
+    r = Ref.make [ 4 ]
+    snap = Ref.make [ 0 ]
+    commit r (λ⊤ → Ref.set snap (Ref.get r)) [ 5, 6 ]
+    Ref.update r λl → List.push l 7
+    "${ints (Ref.get r)} ${ints (Ref.get snap)}"
+
+
+wrapped : ⊤ → String
+wrapped ⊤ =
+    buf = Ref.make [ 1 ]
+    out = Ref.make [ 0 ]
+    viaFlush buf λ⊤ → Ref.set out (Ref.get buf)
+    Ref.update buf λl → List.push l 2
+    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+
+
+mapped : ⊤ → String
+mapped ⊤ =
+    buf = Ref.make [ 8 ]
+    out = Ref.make [ 0 ]
+    mapThenClear buf λ⊤ → Ref.set out (Ref.get buf)
+    Ref.update buf λl → List.push l 9
+    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+
+
+local : ⊤ → String
+local ⊤ =
+    buf = Ref.make [ 3 ]
+    out = Ref.make [ 0 ]
+    keep = λ⊤ → Ref.set out (Ref.get buf)
+    flush buf keep
+    Ref.update buf λl → List.push l 4
+    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ emitClear ⊤, snapCommit ⊤, wrapped ⊤, mapped ⊤, local ⊤ ]

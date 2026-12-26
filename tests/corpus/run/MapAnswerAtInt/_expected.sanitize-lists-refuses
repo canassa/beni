@@ -1,0 +1,2 @@
+# The checker refuses the push: `List.map`'s elements hold what `cast` answers, `x0`, and the caller reads them at `Int`, so they escape at the call (ownership-kernel.md §3.4).
+20:22 list_still_used List.push

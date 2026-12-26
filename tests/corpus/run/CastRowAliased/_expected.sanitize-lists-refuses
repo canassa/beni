@@ -1,0 +1,2 @@
+# The checker refuses the push: the row `keep : aliased a → b` casts (ownership-kernel.md §3.4; research report 151).
+15:22 list_still_used List.push

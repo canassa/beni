@@ -1,0 +1,435 @@
+--! A test platform: worded rows whose words are true, whose beni bodies
+--! hand a function of their own to a row of core's `Js` that runs it
+--! within the call, or call it, and that function hands a `foreign` with
+--! no words a lambda that keeps a value of a cell's contents.
+
+import Io
+import Js
+import List
+import Maybe
+import Ref exposing (Ref)
+
+
+--| JavaScript `(l) => l.length`.
+foreign pure peek : List Int → Int
+
+
+--| JavaScript: runs the function from a timer, after the call.
+foreign impure later : (⊤ → ⊤) → ⊤
+
+
+--| JavaScript: records a number.
+foreign impure note : Int → ⊤
+
+
+--| JavaScript: the number recorded.
+foreign impure noted : ⊤ → Int
+
+
+--| `Js.finally` runs a lambda that hands `later` a lambda that keeps what
+--| the row read; `later` runs it after the park.
+pub finallyLater : cellread Ref (List Int), borrowed List Int → Int
+finallyLater r ys =
+    l0 = Ref.get r
+    Js.finally (λ⊤ → later λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The same, and the row does not park: the caller writes the cell
+--| before `later` runs the lambda.
+pub finallyLaterNoPark : cellread Ref (List Int), borrowed List Int → Int
+finallyLaterNoPark r ys =
+    l0 = Ref.get r
+    Js.finally (λ⊤ → later λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    peek ys
+
+
+--| The cleanup lambda of `Js.finally` does it.
+pub cleanupLater : cellread Ref (List Int), borrowed List Int → Int
+cleanupLater r ys =
+    l0 = Ref.get r
+    Js.finally (λ⊤ → ⊤) λ⊤ → later λ⊤ → note (List.length l0)
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| `Js.pure` runs the lambda.
+pub pureLater : cellread Ref (List Int), borrowed List Int → Int
+pureLater r ys =
+    l0 = Ref.get r
+    Js.pure λ⊤ → later λ⊤ → note (List.length l0)
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| `Js.each` runs the lambda.
+pub eachLater : cellread Ref (List Int), borrowed List Int → Int
+eachLater r ys =
+    l0 = Ref.get r
+    Js.each (Js.from [ 1 ]) λx → later λ⊤ → note (List.length l0)
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| `Js.finally` runs a local function that does it.
+pub localLater : cellread Ref (List Int), borrowed List Int → Int
+localLater r ys =
+    l0 = Ref.get r
+    g ⊤ = later λ⊤ → note (List.length l0)
+    Js.finally g λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The row calls a local function that does it.
+pub localCalls : cellread Ref (List Int), borrowed List Int → Int
+localCalls r ys =
+    l0 = Ref.get r
+    g ⊤ = later λ⊤ → note (List.length l0)
+    g ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| Two calls of `Js.finally` deep.
+pub deepLater : cellread Ref (List Int), borrowed List Int → Int
+deepLater r ys =
+    l0 = Ref.get r
+    Js.finally (λ⊤ → Js.finally (λ⊤ → later λ⊤ → note (List.length l0)) λ⊤ → ⊤) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The lambda `later` keeps is one the row made, which the lambda
+--| captured.
+pub heldLater : cellread Ref (List Int), borrowed List Int → Int
+heldLater r ys =
+    l0 = Ref.get r
+    h = λ⊤ → note (List.length l0)
+    Js.finally (λ⊤ → later h) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The lambda `later` keeps captured a lambda that keeps what the row read.
+pub wrappedLater : cellread Ref (List Int), borrowed List Int → Int
+wrappedLater r ys =
+    l0 = Ref.get r
+    run ⊤ =
+        h = λ⊤ → List.length l0
+        later λ⊤ → note (h ⊤)
+    Js.finally (λ⊤ → run ⊤) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A wordless function of the platform does it.
+pub helperLater : cellread Ref (List Int), borrowed List Int → Int
+helperLater r ys =
+    l0 = Ref.get r
+    keepLater l0
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+keepLater : List Int → ⊤
+keepLater xs = later λ⊤ → note (List.length xs)
+
+
+--| `Js.pure` runs a lambda that calls a local function that does it.
+pub pureLocal : cellread Ref (List Int), borrowed List Int → Int
+pureLocal r ys =
+    l0 = Ref.get r
+    g ⊤ = later λ⊤ → note (List.length l0)
+    Js.pure λ⊤ → g ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A local function of the lambda `Js.finally` runs does it.
+pub localInside : cellread Ref (List Int), borrowed List Int → Int
+localInside r ys =
+    l0 = Ref.get r
+    Js.finally
+        (λ⊤ →
+            g ⊤ = later λ⊤ → note (List.length l0)
+            g ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The lambda `later` keeps is a field of a record the lambda captured.
+pub fieldLater : cellread Ref (List Int), borrowed List Int → Int
+fieldLater r ys =
+    l0 = Ref.get r
+    rec = { g = λ⊤ → note (List.length l0) }
+    Js.finally (λ⊤ → later rec.g) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| It is an element of a list the lambda captured.
+pub elementLater : cellread Ref (List Int), borrowed List Int → Int
+elementLater r ys =
+    l0 = Ref.get r
+    fs = [ λ⊤ → note (List.length l0) ]
+    Js.finally
+        (λ⊤ →
+            case List.head fs of
+                Just g →
+                    later g
+                Nothing →
+                    ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| It is what a local function answers.
+pub answerLater : cellread Ref (List Int), borrowed List Int → Int
+answerLater r ys =
+    l0 = Ref.get r
+    mk u = λ⊤ → note (List.length l0)
+    Js.finally (λ⊤ → later (mk ⊤)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| It is what a call of core answers.
+pub coreAnswerLater : cellread Ref (List Int), borrowed List Int → Int
+coreAnswerLater r ys =
+    l0 = Ref.get r
+    Js.finally (λ⊤ → later (Maybe.withDefault (Just λ⊤ → note (List.length l0)) λ⊤ → ⊤)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A wordless function of the platform hands `later` a field of the record
+--| the lambda hands it.
+pub fieldHelperLater : cellread Ref (List Int), borrowed List Int → Int
+fieldHelperLater r ys =
+    l0 = Ref.get r
+    Js.finally (λ⊤ → keepField { g = λ⊤ → note (List.length l0) }) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+keepField : { g : ⊤ → ⊤ } → ⊤
+keepField rec = later rec.g
+
+
+--| The lambda calls `later` through a name the row gave it.
+pub aliasLater : cellread Ref (List Int), borrowed List Int → Int
+aliasLater r ys =
+    l0 = Ref.get r
+    k = later
+    Js.finally (λ⊤ → k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The name is a join of two arms.
+pub aliasJoinLater : cellread Ref (List Int), borrowed List Int → Int
+aliasJoinLater r ys =
+    l0 = Ref.get r
+    k = if peek ys > 0 then later else later
+    Js.finally (λ⊤ → k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The name is what a call of core answers.
+pub aliasAnswerLater : cellread Ref (List Int), borrowed List Int → Int
+aliasAnswerLater r ys =
+    l0 = Ref.get r
+    k = Maybe.withDefault (Just later) later
+    Js.finally (λ⊤ → k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The lambda hands the name to a wordless function of the platform that
+--| calls it.
+pub aliasHelperLater : cellread Ref (List Int), borrowed List Int → Int
+aliasHelperLater r ys =
+    l0 = Ref.get r
+    k = later
+    Js.finally (λ⊤ → callWith k l0) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+callWith : ((⊤ → ⊤) → ⊤), List Int → ⊤
+callWith k xs = k λ⊤ → note (List.length xs)
+
+
+--| The lambda hands `later` to a local function of the row that calls it.
+pub localRunLater : cellread Ref (List Int), borrowed List Int → Int
+localRunLater r ys =
+    l0 = Ref.get r
+    run k h = k h
+    Js.finally (λ⊤ → run later λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The local function makes the lambda that keeps the list itself.
+pub localMakesLater : cellread Ref (List Int), borrowed List Int → Int
+localMakesLater r ys =
+    l0 = Ref.get r
+    run k = k λ⊤ → note (List.length l0)
+    Js.finally (λ⊤ → run later) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The lambda hands the local function `later` under a name the row gave
+--| it.
+pub localRunAlias : cellread Ref (List Int), borrowed List Int → Int
+localRunAlias r ys =
+    l0 = Ref.get r
+    run kk h = kk h
+    k = later
+    Js.finally (λ⊤ → run k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The same as `localMakesLater`, run by `Js.each`.
+pub eachMakesLater : cellread Ref (List Int), borrowed List Int → Int
+eachMakesLater r ys =
+    l0 = Ref.get r
+    run k = k λ⊤ → note (List.length l0)
+    Js.each (Js.from [ 1 ]) λx → run later
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A core function hands the lambda's parameter `later`, read out of a
+--| value the lambda built.
+pub mapLater : cellread Ref (List Int), borrowed List Int → Int
+mapLater r ys =
+    l0 = Ref.get r
+    Js.finally
+        (λ⊤ →
+            _ = Maybe.map (Just later) λk → k λ⊤ → note (List.length l0)
+            ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The same, out of a list.
+pub listMapLater : cellread Ref (List Int), borrowed List Int → Int
+listMapLater r ys =
+    l0 = Ref.get r
+    Js.finally
+        (λ⊤ →
+            _ = List.map [ later ] λk → k λ⊤ → note (List.length l0)
+            ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A local function of the row reads `later` out of a value the row built
+--| and hands it to the lambda's lambda.
+pub openLater : cellread Ref (List Int), borrowed List Int → Int
+openLater r ys =
+    l0 = Ref.get r
+    m = Just later
+    open f =
+        case m of
+            Just k →
+                f k
+
+            Nothing →
+                ⊤
+    Js.finally (λ⊤ → open λk → k λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A core function hands a lambda of the lambda's own the list, and that
+--| lambda hands `later` a lambda that keeps it.
+pub dataLater : cellread Ref (List Int), borrowed List Int → Int
+dataLater r ys =
+    l0 = Ref.get r
+    Js.finally
+        (λ⊤ →
+            _ = List.map [ l0 ] λxs → later λ⊤ → note (List.length xs)
+            ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A local function of the row hands a lambda that keeps the list to a
+--| lambda of the lambda's own that hands it to `later`.
+pub wrapLater : cellread Ref (List Int), borrowed List Int → Int
+wrapLater r ys =
+    l0 = Ref.get r
+    run k = k λ⊤ → note (List.length l0)
+    Js.finally (λ⊤ → run λf → later f) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A local function of the row hands the list to a lambda of the lambda's
+--| own that hands `later` a lambda that keeps it.
+pub localDataLater : cellread Ref (List Int), borrowed List Int → Int
+localDataLater r ys =
+    l0 = Ref.get r
+    app x f = f x
+    Js.finally (λ⊤ → app l0 λxs → later λ⊤ → note (List.length xs)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| The same as `wrapLater`, with `later` partly applied.
+pub partialLater : cellread Ref (List Int), borrowed List Int → Int
+partialLater r ys =
+    l0 = Ref.get r
+    run k = k λ⊤ → note (List.length l0)
+    Js.finally (λ⊤ → run (later _)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| A core function hands a lambda of the lambda's own a lambda that hands
+--| what it is handed to `later`.
+pub wrapMapLater : cellread Ref (List Int), borrowed List Int → Int
+wrapMapLater r ys =
+    l0 = Ref.get r
+    Js.finally
+        (λ⊤ →
+            _ = Maybe.map (Just λf → later f) λk → k λ⊤ → note (List.length l0)
+            ⊤
+        )
+        λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys
+
+
+--| At its top level, with no park after it, the row hands `later` a lambda
+--| that keeps what it read of the cell (#3183).
+pub top3n : cellread Ref (List Int), borrowed List Int → Int
+top3n r ys =
+    l0 = Ref.get r
+    later λ⊤ → note (List.length l0)
+    peek ys
+
+
+--| At its top level, with no park after it, the row hands `later` a lambda
+--| that keeps the list its words call `borrowed` (#3183).
+pub bor0 : borrowed List Int → Int
+bor0 ys =
+    later λ⊤ → note (List.length ys)
+    peek ys

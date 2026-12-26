@@ -1,0 +1,63 @@
+-- A closure that a holder can run many times stores the old contents of a second cell in a first
+-- one, parks, and renews both, in a frame whose own parameters or captures the cells are; a fiber
+-- of the caller reads the first cell at the park, and the frame writes a copy of a loan of the
+-- second cell's old contents. Accepted by the checker and written in place (`ownership-kernel.md` §13
+-- item 12 (a), amended 2026-12-14; #2995). Its live twin is `CellParkedClosedFirstLive`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+inner : Ref (List Int), Ref (List Int), List Int → List Int
+inner r1 r2 ns =
+    old = Ref.get r2
+    _ = List.map ns λ_ →
+        o2 = Ref.get r2
+        Ref.set r1 o2
+        Task.yieldNow ⊤
+        Ref.set r1 [ 9 ]
+        Ref.set r2 [ 8 ]
+    Ref.set r2 [ 5 ]
+    List.push (List.copy old) 7
+
+
+ofParams : List Int → String
+ofParams ns =
+    r1 = Ref.make [ 0 ]
+    r2 = Ref.make [ 1, 2 ]
+    fib = Task.spawn λ⊤ → Ref.get r1
+    k = inner r1 r2 ns
+    got = Task.join fib
+    "${ints got} ${ints k}"
+
+
+ofCaptures : List Int → String
+ofCaptures ns =
+    r1 = Ref.make [ 0 ]
+    r2 = Ref.make [ 1, 2 ]
+    fib = Task.spawn λ⊤ → Ref.get r1
+    go =
+        λxs →
+            old = Ref.get r2
+            _ = List.map xs λ_ →
+                o2 = Ref.get r2
+                Ref.set r1 o2
+                Task.yieldNow ⊤
+                Ref.set r1 [ 9 ]
+                Ref.set r2 [ 8 ]
+            Ref.set r2 [ 5 ]
+            List.push (List.copy old) 7
+    k = go ns
+    got = Task.join fib
+    "${ints got} ${ints k}"
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ ofParams [ 1 ], ofCaptures [ 1 ] ]

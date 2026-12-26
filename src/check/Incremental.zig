@@ -69,6 +69,23 @@ pub fn closeCoreSurface(d: *Driver, scratch: *Arena) Error!void {
     std.mem.sort(Digest.CoreEntry, entries.items, {}, coreEntryLessThan);
     cutoff.core_surface = try Digest.coreSurface(scratch.allocator(), entries.items);
 
+    // `walk_core` (`ownership-kernel.md` §7.1 rule 1, (f)): the walk digest
+    // of each implicit core module, which a walk reads with no edge.
+    if (cutoff.walks) {
+        entries.clearRetainingCapacity();
+        for (0..d.graph.count()) |i| {
+            const m: Graph.Index = @fromBackingInt(@intCast(i));
+            if (!d.graph.isImplicitCore(m)) continue;
+            try entries.append(scratch.allocator(), .{
+                .name = d.interner.slice(d.graph.moduleName(m)),
+                .iface_hash = Digest.none,
+                .digest = cutoff.walk[i],
+            });
+        }
+        std.mem.sort(Digest.CoreEntry, entries.items, {}, coreEntryLessThan);
+        cutoff.walk_core = try Digest.coreSurface(scratch.allocator(), entries.items);
+    }
+
     if (cutoff.compare.len == 0) return;
     var old: std.ArrayList(Key.CoreEntry) = .empty;
     defer old.deinit(scratch.allocator());
@@ -109,12 +126,37 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
     // A CORE module's own core term is `none` by definition: core is not a
     // dependency of itself, exactly as `core_epoch` was not.
     const surface = if (d.graph.modulePackage(m) == .core) Digest.none else cutoff.core_surface;
-    cutoff.keys.set(m, try Key.finish(
-        scratch.allocator(),
-        cutoff.keys.ownTerms(m),
-        surface,
-        pairs.items,
-    ));
+    if (cutoff.walks) {
+        // A run that checks ownership (`ownership-kernel.md` §7.1 rule 1):
+        // the cutoff key, then the walk digest of each edge and `walk_core`.
+        var walks: std.ArrayList(Key.WalkImport) = .empty;
+        defer walks.deinit(scratch.allocator());
+        for (d.graph.dependencies(m)) |dep| {
+            if (dep == m) continue;
+            try walks.append(scratch.allocator(), .{
+                .package = d.graph.modulePackage(dep),
+                .name = d.interner.slice(d.graph.moduleName(dep)),
+                .walk = cutoff.walk[dep.int()],
+            });
+        }
+        Key.sortWalks(&walks);
+        const walk_core = if (d.graph.modulePackage(m) == .core) Digest.none else cutoff.walk_core;
+        cutoff.keys.set(m, try Key.finishWalked(
+            scratch.allocator(),
+            cutoff.keys.ownTerms(m),
+            surface,
+            pairs.items,
+            walk_core,
+            walks.items,
+        ));
+    } else {
+        cutoff.keys.set(m, try Key.finish(
+            scratch.allocator(),
+            cutoff.keys.ownTerms(m),
+            surface,
+            pairs.items,
+        ));
+    }
     try d.compareKey(m, scratch);
     if (!cutoff.keys.isCacheable(m)) return;
     if (m.int() >= d.options.cached.len) return;
@@ -130,7 +172,6 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
                 cutoff.interner,
                 &d.interfaces[m.int()],
             );
-            dropWithoutBlock(d, cutoff, m);
             if (d.options.cached[m.int()] != null) {
                 cutoff.hit[m.int()] = true;
                 if (m.int() < cutoff.embedded.len) cutoff.embedded[m.int()] = true;
@@ -146,20 +187,7 @@ pub fn claim(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void {
         cutoff.interner,
         &d.interfaces[m.int()],
     );
-    dropWithoutBlock(d, cutoff, m);
     cutoff.hit[m.int()] = d.options.cached[m.int()] != null;
-}
-
-/// An enforcing run may reuse a report from another platform only when
-/// every list demand was accepted. A report-only run can cache a rejected
-/// module; installing it silently under enforcement would miss its error.
-fn dropWithoutBlock(d: *Driver, cutoff: *Check.Cutoff, m: Graph.Index) void {
-    if (!cutoff.ownership) return;
-    if (d.options.cached[m.int()]) |*loaded| {
-        if (@import("../own/summary_bytes.zig").clean(loaded.ownership)) return;
-        loaded.deinit(d.gpa);
-        d.options.cached[m.int()] = null;
-    }
 }
 
 /// `--cutoff-compare`: `m`'s key under the older TRANSITIVE recipe, beside
@@ -235,6 +263,13 @@ pub fn publish(d: *Driver, m: Graph.Index, scratch: *Arena, tid: u32) Error!void
         .plans = d.plans,
         .interner = d.interner,
     }, m, imports.items);
+
+    // The walk digest (`ownership-kernel.md` §7.1 rule 1), from what the
+    // walk or the restore left: after `checkModule` or `restore`, which
+    // run before this.
+    if (cutoff.walks) if (d.options.ownership_context) |ctx| {
+        cutoff.walk[m.int()] = try @import("../own/Enforce.zig").walkDigest(ctx, d, m, cutoff.walk, cutoff.keys.of(m));
+    };
 }
 
 /// The covered-read self-check (`reads.zig`, `plans/m4-3.md` §9).
@@ -297,11 +332,6 @@ pub fn install(d: *Driver, m: Graph.Index, loaded: *CacheEntry.Loaded) Error!voi
     d.interfaces[m.int()].deinit(gpa);
     d.interfaces[m.int()] = loaded.record;
     loaded.record = .empty;
-
-    if (d.options.ownership) |ctx| ctx.ins.blocks[m.int()] = d.interfaces[m.int()].ownership;
-    // The interface keeps v1's block, so its hash and every key stay v1's;
-    // a v2 importer reads the pack's own v2 block (ownership-v2.md §3.6).
-    if (d.options.ownership2) |ctx| ctx.ins.from_pack[m.int()] = @import("../own2/Enforce.zig").packedBlock(ctx.session, m);
 
     // 2. The dispatch table, once its two reference tables are this
     //    session's ids, and the schema plan.

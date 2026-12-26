@@ -16,7 +16,7 @@
 // of it makes the program that it made before the second family was there.
 //
 // Each program is built and run as the oracle (a plain build: no list is
-// edited in place), and then under each checker with `--ownership-everywhere
+// edited in place), and then under each checker with `--records-in-place
 // --sanitize-lists`: each accepted write runs on a copy and poisons the list
 // it wrote. For each checker a program is one of:
 //
@@ -28,7 +28,7 @@
 // A `trap` or a `differs` is an accepted program that the copying program
 // does not agree with: a hole of the checker (or of the sanitiser's harness).
 //
-//     TMPDIR=<a directory on disk> node bench/ownership-step0-generator.mjs [--beni=zig-out/bin/beni] [--count=500] [--seed=1] [--jobs=4] [--checkers=v1,v2,v3] [--family=first|higher] [--bias=0.85] [--keep=<dir>] [--print=<n>]
+//     TMPDIR=<a directory on disk> node bench/ownership-step0-generator.mjs [--beni=zig-out/bin/beni] [--count=500] [--seed=1] [--jobs=4] [--checkers=checker] [--family=first|higher] [--bias=0.85] [--keep=<dir>] [--print=<n>]
 
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -47,7 +47,7 @@ const beni = resolve(repo, args.beni ?? "zig-out/bin/beni");
 const total = Number(args.count ?? 500);
 const seed0 = Number(args.seed ?? 1);
 const jobs = Number(args.jobs ?? 4);
-const checkers = String(args.checkers ?? "v1,v2,v3").split(",");
+const checkers = String(args.checkers ?? "checker").split(",");
 // How often a binding takes the newest value of a type (a lower number makes more stale reads).
 const bias = Number(args.bias ?? 0.85);
 const higher = (args.family ?? "first") === "higher";
@@ -332,7 +332,7 @@ function run(cmd, argv, timeoutMs = 60000) {
   });
 }
 
-const flagsOf = { v1: ["--ownership-everywhere", "--sanitize-lists"], v2: ["--ownership=v2", "--ownership-everywhere", "--sanitize-lists"], v3: ["--ownership=v3", "--ownership-everywhere", "--sanitize-lists"] };
+const flagsOf = { checker: ["--records-in-place", "--sanitize-lists"] };
 
 async function one(i) {
   const seed = seed0 + i;
@@ -392,11 +392,11 @@ for (const c of checkers) {
   const n = (s) => valid.filter((r) => r[c]?.status === s).length;
   console.log(`| ${c} | ${n("same")} | ${n("refused")} | ${n("trap")} | ${n("differs")} | ${n("crash")} |`);
 }
-if (checkers.includes("v3")) {
-  for (const o of checkers.filter((c) => c !== "v3")) {
-    const lost = valid.filter((r) => r[o]?.status === "same" && r.v3?.status === "refused").length;
-    const won = valid.filter((r) => r[o]?.status === "refused" && r.v3?.status === "same").length;
-    console.log(`\n${o} accepts and v3 refuses: ${lost}; ${o} refuses and v3 accepts: ${won}`);
+if (checkers.includes("checker")) {
+  for (const o of checkers.filter((c) => c !== "checker")) {
+    const lost = valid.filter((r) => r[o]?.status === "same" && r.checker?.status === "refused").length;
+    const won = valid.filter((r) => r[o]?.status === "refused" && r.checker?.status === "same").length;
+    console.log(`\n${o} accepts and the checker refuses: ${lost}; ${o} refuses and the checker accepts: ${won}`);
   }
 }
 const invalid = results.filter((r) => r.invalid);
