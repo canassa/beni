@@ -796,6 +796,23 @@ beni over `Js` in `Inline.beni`:
   keeps the whole value's group. A hole the pass has no selector for — a value that is not a `case`
   on every visit, or a view past a cap — keeps its whole group (`emit/release/inline/WhenSelector`,
   `browser/inline/WhenSelector`, whose transcript was made with the compiler before this change).
+  *Amended 2026-12-26 (#3235): the rows of a `For` in an eager arm.* A `For` in an eager arm —
+  written in it, in a helper it calls, at any depth — is a write whose own values (its list, its key
+  function, its row's captures) are what the guard above reads, but its rows evaluate code those
+  values do not show: each row's values and `let`s, a named row function, a branch of the row,
+  another module's piece, a `For` in a row, a fallback. So the rows are proven pure and total only
+  when the row is markup written in place, with no fallback, branch region or markup held as a
+  value, every value of its root and of its writes proven pure and total, and each `For` in it
+  proven the same way. Any other `For` makes its arm a guarded one: its rows are made only while
+  the arm is selected, in the arm's preparation, at their place in document order, and they keep
+  their own group beside the branch's. A hidden arm then makes no row that may log, throw or not
+  end, in development and in release (`browser/inline/HiddenArmRows`, `HiddenArmRowsPiece`,
+  `HiddenArmRowsSpin`, `HiddenArmRowsTodo`). Rows are made as they are prepared, as rows are
+  everywhere: a row's value that throws, or a later value of the same preparation, leaves the rows
+  made before it. This lifts the class-1 limit "a `For` whose binding prepares a guarded arm or a
+  helper argument that may fail". A safe build stops the compiler where a `For` in an eager arm
+  whose rows are not proven pure and total, or one in a guarded arm, is written with no selection
+  test.
 - **A `view` `let`** read by one hole is that hole's value, substituted (D-d); one read by several
   holes is a memo node, S3's, and refused as a limit of the compiler until then.
   *As built 2026-10-18 (S1, #351 and its correction):* the `let` is evaluated in the binding function

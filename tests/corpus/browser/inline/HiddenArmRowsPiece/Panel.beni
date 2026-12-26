@@ -1,0 +1,10 @@
+import Debug
+import Html exposing (Html)
+import String
+
+
+pub cell : Int, Int → Html msg
+cell a q =
+    _ = Debug.log "piece" (q + a)
+
+    <li>{String.fromInt q}</li>

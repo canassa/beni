@@ -1,0 +1,134 @@
+-- The rows of a `For` in the hidden arm of an eager `when` were made while the arm was hidden, and
+-- made again at every write of their list: each row below logs, and a hidden one logged (#3235;
+-- browser-inline.md §8.2, *An eager `when`*, amended 2026-12-26). A lambda, `keyed={False}`, a key
+-- function, a named row function, a row of a branch, a `For` in a row, a `For` a helper's body is,
+-- and a `case` arm; `HiddenArmRowsPiece` has another module's piece and a fallback. The arms are
+-- hidden at load, the list is pushed and set in place while they are, and each row logs only once
+-- its arm is shown.
+
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Show
+    | Hide
+    | Push
+    | Set
+
+
+type alias Model =
+    on : Int
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Show →
+            { model | on = 1 }
+
+        Hide →
+            { model | on = 0 }
+
+        Push →
+            { model | xs = List.push model.xs (List.length model.xs + 1) }
+
+        Set →
+            { model | xs = List.set model.xs 0 50 }
+
+
+row : String, Int → Html msg
+row label q = <li>{String.fromInt (Debug.log label q)}</li>
+
+
+rows : List Int → Html msg
+rows xs = <ol><For each={xs}>{λq → <li>{String.fromInt (Debug.log "helper" q)}</li>}</For></ol>
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <nav>
+            <button id="show" onClick={Show}>show</button>
+            <button id="hide" onClick={Hide}>hide</button>
+            <button id="push" onClick={Push}>push</button>
+            <button id="set" onClick={Set}>set</button>
+        </nav>
+        {if model.on > 0 then
+            <ul id="lambda">
+                <For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "lambda" q)}</li>}</For>
+            </ul>
+         else
+            <i>none</i>
+        }
+        {if model.on > 0 then
+            <ul id="positional">
+                <For each={model.xs} keyed={False}>
+                    {λq → <li>{String.fromInt (Debug.log "positional" q)}</li>}
+                </For>
+            </ul>
+         else
+            <i>none</i>
+        }
+        {if model.on > 0 then
+            <ul id="key">
+                <For each={model.xs} keyed={λq → q * 2}>
+                    {λq → <li>{String.fromInt (Debug.log "key" q)}</li>}
+                </For>
+            </ul>
+         else
+            <i>none</i>
+        }
+        {if model.on > 0 then
+            <ul id="named"><For each={model.xs}>{row "named" _}</For></ul>
+         else
+            <i>none</i>
+        }
+        {if model.on > 0 then
+            <ul id="branch">
+                <For each={model.xs}>
+                    {λq →
+                        if q > 1 then
+                            <li>{String.fromInt (Debug.log "branch" q)}</li>
+                        else
+                            <li>one</li>
+                    }
+                </For>
+            </ul>
+         else
+            <i>none</i>
+        }
+        {if model.on > 0 then
+            <ul id="nested">
+                <For each={model.xs}>
+                    {λq →
+                        <li>
+                            <For each={[ q ]}>
+                                {λr → <b>{String.fromInt (Debug.log "nested" r)}</b>}
+                            </For>
+                        </li>
+                    }
+                </For>
+            </ul>
+         else
+            <i>none</i>
+        }
+        {if model.on > 0 then <div id="helper">{rows model.xs}</div> else <i>none</i>}
+        {case model.on of
+            0 →
+                <i>none</i>
+
+            _ →
+                <ul id="case">
+                    <For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "case" q)}</li>}</For>
+                </ul>
+        }
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { on = 0, xs = [ 1, 2 ] }, update = update, view = view }
