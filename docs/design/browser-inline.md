@@ -948,7 +948,9 @@ beni over `Js` in `Inline.beni`:
     #3224): before, the arm entered the helper's root in place and ran none of its statements,
     nor bound a `let` a statement kept where it is written, which a safe build reports as an
     INTERNAL ERROR and a fast one wrote as a `ReferenceError` (`HelperStatementShownTwice`, red
-    before; `HelperUnreadLetShownTwice`). An unread `let` of an effect other than `Debug`'s at the top of
+    before; `HelperUnreadLetShownTwice`). A `Show` has no value form for its body, so a `Show`
+    whose branch has such an arm is refused (class 1), as one over such a named helper was
+    already (#3225). An unread `let` of an effect other than `Debug`'s at the top of
     a `view`, refused before (class 1), is a statement, so it runs as `_ =` does: in the read set
     of what it reads.
     `browser/inline/UnreadDebugTodoLet`, `UnreadDebugLogLet`, `UnreadDebugTodoLetInHelper`,
