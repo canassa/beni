@@ -30,7 +30,8 @@
 //   ORACLETIMEOUT  only the reference's run reached its time limit (no verdict on the checker)
 //   PLAINFAIL      the plain build fails, or reaches its time limit
 //   ORACLEFAIL     the reference's build fails or reaches its time limit (no verdict on the checker)
-//   NOORACLE       a page, and no --ref
+//   NOORACLE       a page, and no --ref; or no page, with a platform of its own (`PLATFORM`) or `PRERENDER`:
+//                  the oracle has no copying build of those
 // Last, on standard error, a tally by verdict of the lines and the distinct programs (`distinct.mjs`).
 //
 // The builds stay under --tmp, which the caller removes; with --clean (a runner's disk,
@@ -57,6 +58,12 @@ const beni = path.resolve(opt.beni);
 const ref = opt.ref ? path.resolve(opt.ref) : null;
 const jobs = Number(opt.jobs ?? Math.max(1, os.cpus().length >> 1));
 const tmpRoot = path.resolve(opt.tmp ?? os.tmpdir());
+for (const k of ['budget', 'huge-budget']) {
+  if (opt[k] !== undefined && !(Number(opt[k]) > 0)) {
+    console.error(`--${k} is seconds, more than 0`);
+    process.exit(2);
+  }
+}
 fs.mkdirSync(tmpRoot, { recursive: true });
 // Only a test platform may say `copyingOracle`: one under a `tests/platforms/` directory.
 const copynode = path.join(fs.mkdtempSync(path.join(tmpRoot, 'copynode-')), 'tests/platforms/copynode');
@@ -112,6 +119,9 @@ async function judge(prog, tmp) {
   const platform = fs.existsSync(pf) ? path.join(root, fs.readFileSync(pf, 'utf8').trim()) : 'node';
   const page = fs.existsSync(path.join(prog, 'steps'));
   if (page && !ref) return 'NOORACLE';
+  // A program that is no page and has a platform of its own, or that prerenders, has no copying twin here:
+  // `copynode` layers on `node` only, and a prerendering build's output is the pages it writes.
+  if (!page && (fs.existsSync(pf) || fs.existsSync(path.join(prog, 'PRERENDER')))) return 'NOORACLE';
   const [oracle, oracleBeni] = page ? [path.join(root, 'tests/platforms/reference'), ref] : [copynode, beni];
   // A program its generator marks as huge on purpose (`run.mjs`'s `HUGE`) gets that file's generous limit here too.
   // Else the stop limit of `run.mjs`'s builds: 120 s, or its `--budget` when that is larger.

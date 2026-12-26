@@ -10,13 +10,36 @@
 // included, so a page that logged less than the reference seemed to log a stale value, #3237.)
 //
 // The DOM's normal form: comments and empty texts dropped, adjacent texts joined, attributes sorted, a
-// `class` a sorted set and a `style` sorted declarations, each left out when empty. A control's live state
+// `class` a sorted set and a `style` the declarations the host parsed (below), each left out when empty. A control's live state
 // (`.value`, `.checked`, `.selection`) and `:focus` are kept as the driver prints them: they are the page.
 
 // Whether a log entry of a step is a console line of the page.
 export const isConsole = (entry) => /^console\.[a-z]+: /.test(entry);
 
-// The elements the driver prints with no end tag when they have no child (`serialise`'s `voids`).
+// A `style` is compared as the declaration the host parsed from it (`browser-reference.md` §7.3, amended
+// 2026-12-11): happy-dom, the DOM the driver runs pages in, parses the attribute's text, and each property it
+// lists is kept with the value and priority it gives, sorted by name, as the driver's own `hostStyle` reads it. So
+// `margin: 0 auto` written as text and `margin: 0px auto` set with `setProperty` are one value, and of two
+// declarations of one property the last is kept.
+const { GlobalWindow } = await import(new URL('../../tests/browser/happy-dom.mjs', import.meta.url).href);
+let hostDocument = null;
+function hostStyle(text) {
+  hostDocument ??= new GlobalWindow({
+    url: 'http://127.0.0.1/',
+    settings: { disableJavaScriptFileLoading: true, disableCSSFileLoading: true },
+  }).document;
+  const el = hostDocument.createElement('div');
+  el.setAttribute('style', text);
+  const decl = el.style;
+  const names = [];
+  for (let i = 0; i < decl.length; i++) names.push(decl[i]);
+  return [...new Set(names)].sort().map((name) => {
+    const priority = decl.getPropertyPriority(name);
+    return `${name}: ${decl.getPropertyValue(name)}${priority === '' ? '' : ` !${priority}`}`;
+  });
+}
+
+// The elements the driver prints when they have no child (`serialise`'s `voids`).
 const voids = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 
 // One token of an element's opening line, as `serialise` prints it: an attribute `name="<JSON string>"`, a
@@ -40,7 +63,7 @@ function openTag(line) {
       const v = raw === undefined ? '' : raw.startsWith('"') ? JSON.parse(raw) : raw;
       const parts = k === 'class'
         ? [...new Set(v.split(/\s+/).filter(Boolean))].sort()
-        : v.split(';').map((x) => x.trim().replace(/\s*:\s*/, ':')).filter(Boolean).sort();
+        : hostStyle(v);
       if (parts.length) at.push(`${k}=${JSON.stringify(parts.join(k === 'class' ? ' ' : '; '))}`);
     } else at.push(raw === undefined ? k : `${k}=${raw}`);
   }
