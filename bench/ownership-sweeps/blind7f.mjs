@@ -259,7 +259,7 @@ pass v =
 `;
 
 function chainProgram(seed) {
-  const r = rng(seed * 2654435761);
+  const r = rng(Math.imul(seed, 2654435761));
   showers.clear();
   const steps = 2 + Math.floor(r() * 3);
   let t = T.L();

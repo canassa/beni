@@ -104,26 +104,98 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
 6. **Delete the branch** when the run is done: `git push origin --delete sweep/<lane>`. Never force-push.
 
 Do not time anything on these runners: their speed varies from job to job (4 times in the proof run of #3060).
-They are for verdicts. Judge a `TIMEOUT` again on a local machine.
+They are for verdicts. Judge a `TIMEOUT` or a `SLOW` again on a local machine.
 
 ## Verdicts
 
-| Verdict | Meaning |
-|---|---|
-| `SAME` | the checker accepts, and the output is the plain build's |
-| `REFUSED` | the checker refuses (its first code and position follow) |
-| `… norec` | (any verdict, `node` only) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses, so the plain run is judged against a copying build's run (`copynode`, as `oracle.mjs` makes it) |
-| `LIMIT` | the checker stops at a limit (an `OWNERSHIP CHECK TOO LARGE` line) |
-| **`TRAP`** | the checker accepts, and the in-place build throws: a stale read. **A soundness hole** |
-| **`DIFF`** | the checker accepts, and the output differs. **A soundness hole** |
-| **`IPTRAP`**, **`IPDIFF`** | (`--mode=both`) the sanitised run is `SAME`, and the in-place run throws or prints another output. **A soundness hole** |
-| **`RIPTRAP`**, **`RIPDIFF`** | (`--mode=both`) every other leg is `SAME`, and the in-place release run throws or prints another output than the plain release run. **A soundness hole** |
-| **`SHTRAP`**, **`SHDIFF`**, **`SHWTRAP`**, **`SHWDIFF`**, **`RSHTRAP`**, **`RSHDIFF`** | (`--mode=both`, a platform whose chain names the checker) every other leg is `SAME`, and the build users get (the real `platforms/<name>`, never a copy; no flag; with a cache cold (`SH`) and warm (`SHW`), and under `--release` with the cache and without (`RSH`)) throws or prints another output than the copying plain build of its mode. `SHFAIL`, `SHWFAIL`, `RSHFAIL`: that build fails where the checked ones passed. **A soundness hole** |
-| `TIMEOUT` | the checked build's run passed its 20 s |
-| `CRASH` | the compiler fails |
-| `PLAINFAIL` | the generated program does not build: a fault of the generator, not of the checker |
-| `BOTHFAIL` | both runs fail |
-| `TIMEOUT` | a build or a run reached its time limit (what follows says which); judge it again on a quiet machine |
+A sweep has three judges. `run.mjs` compares the builds of one compiler with each other. `oracle.mjs`
+compares the plain build with a build that copies every value it writes. `judge.mjs` reads the pages that
+`oracle.mjs` judged `DIFF` again, by their console. A program has a fault when any of the three gives it a
+verdict in bold.
+
+### `run.mjs`
+
+| Verdict | Meaning | A fault? |
+|---|---|---|
+| `SAME` | the checker accepts, and every leg prints what the plain build prints | no; `oracle.mjs` judges it again |
+| `REFUSED` | the checker refuses (its first code and position follow) | no; a refusal of a `dead` twin is a precision loss |
+| `… norec` | (any verdict, `node` only) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses, so the plain run is judged against a copying build's run (`copynode`, as `oracle.mjs` makes it) | as the verdict it follows |
+| `LIMIT` | the checker stops at a limit (an `OWNERSHIP CHECK TOO LARGE` line) | no |
+| `PLAINFAIL` | the generated program does not build | no: a fault of the generator, not of the checker |
+| `BOTHFAIL` | both runs fail on the program's own defect (`Debug.todo`, a defect's crash screen), the same way, after the same output | no; `oracle.mjs` judges it again: the reference must fail the same way |
+| `TIMEOUT <leg>` | a run reached its 20 s (what follows says which) | no; `oracle.mjs` judges it again. Judge it again on a quiet machine |
+| **`SLOW <leg>-build <ms>ms`** | a build took longer than its budget, and was stopped there (below) | **yes**: a build-time fault, though no output is wrong |
+| **`TRAP`** | the checker accepts, and the sanitised build throws: a stale read | **yes, a soundness hole** |
+| **`DIFF`** | the checker accepts, and the output differs | **yes, a soundness hole** |
+| **`RIPTRAP`**, **`RIPDIFF`** | (`--mode=both`) every other leg passes, and the release run throws or prints another output than the plain development run | **yes, a soundness hole** |
+| **`SHTRAP`**, **`SHDIFF`**, **`SHWTRAP`**, **`SHWDIFF`**, **`RSHTRAP`**, **`RSHDIFF`** | (`--mode=both`, a platform whose chain writes records in place) every other leg passes, and the build users get (the real `platforms/<name>`, never a copy; no flag; with a cache cold (`SH`) and warm (`SHW`), and under `--release` with the cache and without (`RSH`)) throws or prints another output than the plain build of its mode. `SHFAIL`, `SHWFAIL`, `RSHFAIL`: that build fails where the checked ones passed | **yes, a soundness hole** |
+| **`CRASH`** | the compiler fails (`CRASH plain <code>`, `CRASH <code>`), or a run of an accepted program stops on an error JavaScript raises itself (`CRASH run <leg> <error>`: a `ReferenceError`, `TypeError`, `SyntaxError`); `RIPCRASH`: the release build stops with `INTERNAL ERROR` | **yes** |
+| `… rip=<v>`, `… sh=TIMEOUT`, … | a later leg could not be judged: its build fails where the plain one passed (`rip=PLAINFAIL`), or its run reached its time limit | `rip=CRASH-<code>` **yes**; the others no |
+
+`IPTRAP` and `IPDIFF` were the verdicts of `--mode=inplace`, which went on 2026-12-23.
+
+**Build time.** Every build has a budget: `--budget` seconds (10 by default, set for the ReleaseSafe beni the
+sweeps use; give a smaller one to a ReleaseFast beni). A build is stopped at its budget, and the program is
+`SLOW`, whatever its other legs would say. A program that its generator makes huge on purpose (thousands of
+lines, a scale series) has a file `HUGE` in its directory, and its budget is `--huge-budget` (300 s by default).
+Nothing else tells the two apart: a page of 500 lines is not huge, and a minute to build it is a fault. The
+slowest build of each program goes to `<results>.ms` (`<program> <ms> <leg>`). Times on GitHub's runners vary,
+so judge a `SLOW` again on a quiet machine before you report it.
+
+### `oracle.mjs`
+
+```sh
+node bench/ownership-sweeps/oracle.mjs --beni=<beni> --ref=<beni built with -Dplatform=tests/platforms/reference> \
+  --jobs=16 --tmp=<dir> <outdir> <outdir>.both.txt > oracle.txt
+```
+
+It judges each program whose `run.mjs` verdict is `SAME`, `BOTHFAIL`, `TIMEOUT` or `SLOW`. A node program is
+built on `copynode`, the `node` platform with `"copyingOracle": true`; a page on `tests/platforms/reference`
+(`browser-reference`, only in a beni built with that toy platform: `--ref`). Pages are compared in the normal
+form of `browser-reference.md` §7.3 (`normal-form.mjs`): each step keeps its own console lines, and a DOM that
+did not change is the DOM printed last. A failed run is compared by what it printed, the step it failed in and
+its error (class and message), without where it failed in its own build.
+
+| Verdict | Meaning | A fault? |
+|---|---|---|
+| `SAME` | both runs end with exit 0 and print the same | no |
+| `BOTHFAIL` | both runs fail with the same exit code, after the same output, in the same step, with the same error | no |
+| **`DIFF output`** | both runs end, and print differently (the two outputs are in `<tmp>/<name>.diff`) | **yes**, unless `judge.mjs` says `CONSOLEONLY` |
+| **`DIFF exit`** | one run fails and the other does not, or they end with other exit codes | **yes** |
+| **`DIFF failure`** | both fail, and differently: another step, another error, or other output before it | **yes** |
+| **`DIFF timeout`** | the plain run reached its 20 s, and the reference's did not | **yes** (judge it again on a quiet machine) |
+| `TIMEOUT` | both runs reached their time limit | no |
+| `ORACLETIMEOUT`, `ORACLEFAIL` | the reference's run reached its time limit, or its build fails | no: no verdict on the checker |
+| `PLAINFAIL`, `TIMEOUT build` | the plain build fails, or reaches its time limit (120 s; `--huge-budget` for a `HUGE` program) | no; `run.mjs` judged that build |
+| `NOORACLE` | a page, and no `--ref` | no |
+
+### `judge.mjs`
+
+```sh
+node bench/ownership-sweeps/judge.mjs <tmp of oracle.mjs> > judge.txt
+```
+
+It reads each `.diff` that `oracle.mjs` wrote. The in-place build may run a statement or a `Debug.log` fewer
+times than the copying reference (the rule is "at most once per pass"), so most `DIFF output` pages differ
+in their console only.
+
+| Verdict | Meaning | A fault? |
+|---|---|---|
+| `CONSOLEONLY` | the pages are the same, and at each step the plain run logs a part of what the reference logs in that step (lines counted with their repeats) | no |
+| **`SUBSET-FAIL step <k>`** | at step k (0 is the first heading) the plain run logs a line that the reference does not log in that step: a stale or an invented value | **yes** |
+| **`PAGEDIFF`** | the pages differ with the console set aside | **yes** |
+| `EXIT plain=<a> oracle=<b>`, `NODE` | a `DIFF` of another kind, or of a node program: read the `.diff` | as `oracle.mjs` says |
+| `… fresh-missed step <k>` | at step k the reference logs a line that it did not log at step k-1 (a new value), and the plain run does not log it | no, a lead: a statement whose markup did not refresh need not run again |
+
+Until 2026-12-26 the normal form printed a step that logged nothing and changed nothing as the whole step
+before it, console included. A page that logged less than the reference then seemed to log stale values, so a
+reader of that form gave false `SUBSET-FAIL`s (#3237).
+
+### Tallies
+
+Each judge ends with a tally by verdict (`run.mjs`: also by verdict and twin) that gives two counts: the lines,
+and the distinct programs among them. Two programs are one when every file of their directories is the same
+(`distinct.mjs`). Report the distinct count: a generator can write one program under two names.
 
 The last part of a program's name is its twin kind:
 
@@ -136,6 +208,7 @@ The last part of a program's name is its twin kind:
 
 | File | Programs | Corner |
 |---|---:|---|
+| `gen/` | by count and seed | the seeded random generators of the blind rounds that later rounds run again, kept here with one random source, `gen/prng.mjs` (mulberry32 on `Math.imul`): `gen-sa.mjs` (pages over a chain of modules, on `browser-inline`, `browser`, `browser-tea` or `ssr`), `gen-eager.mjs` (eager arms holding `For` rows), `gen-mw.mjs` (in-place writes of the model read through view lets), `gen-ra.mjs` (markup whose scopes reuse names), `gen-node.mjs` (node programs whose scopes reuse names), `gen-nest3.mjs` (lets in nested arms), `gen-upd.mjs` (random `update` arms), `vs3.mjs` (view-level lets and statements), `rf.mjs` and `rf3.mjs` (node programs over every holder), `rp.mjs` and `rp2.mjs` (pages of chains of writes). Each takes `<out> [count] [seed]`, then its own knobs (its header). Their earlier copies stepped a float LCG whose product passed 2⁵³, so they cycled: a seed of 300 programs gave as few as 141 distinct ones (#3237) |
 | `recursive-levels.mjs` | 16 131 | reads across recursive types: shape (one type, a cycle with a middle type, two or three types, a generic instantiated recursively, list, tuple and record holders inside the cycle) × holder (local, parameter, call result, capture, fold accumulator, field) × reader (point, deep, walker, call that returns a part, rest view) × live/dead |
 | `folds-callbacks.mjs` | 30 300 | folds and callbacks: fold kind (`List.foldl`/`foldr`, hand-written tail and non-tail folds and loops, `Dict` folds, nested folds, `List.map`/`indexedMap`/`filter`, `Maybe.map`/`andThen`) × accumulator shape and edit × what the callback does (push, keep in `Task.soon`/`spawn`, a view, a `Ref`, hand it on, capture it) × callback origin (lambda, top-level, partial application, a generic call, a composition) × live/kept/dead |
 | `callbacks-keep.mjs` | 720 | a function hands a value to a callback that its caller gives, then edits the value in place, while the callback kept it |
