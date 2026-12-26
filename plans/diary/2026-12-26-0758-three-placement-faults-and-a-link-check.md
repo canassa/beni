@@ -20,7 +20,9 @@
   development and, I found, under `--release --allow-debug` too. `movedLets` now keeps such a `let`
   where it is written when nothing reads it or when the root is an arm's; an unread one at the top
   of a markup `view` is a statement (`Lower.viewLets`), of a branch's `view` a slot, of another
-  module's view helper a reason to be a component. No program is newly refused.
+  module's view helper a reason to be a component; so is a `let` read only by such unread
+  `let`s (`MarkupTree.effectStatements`), which the first review found. No program is newly
+  refused. Two cases of the class stay open, on the base too (#3218).
 - A link check, for every lowering: before a byte is written, each named import of a written file
   must be an export of it, and a safe development build asks that every module-qualified name is
   declared at its top level or imported. With the #3214 fix turned off the import check stops the

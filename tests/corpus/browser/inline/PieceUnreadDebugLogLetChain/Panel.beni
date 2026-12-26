@@ -1,0 +1,11 @@
+import Debug
+import Html exposing (Html)
+import String
+import Types exposing (Msg)
+
+
+pub panel : Int → Html Msg
+panel k =
+    x = Debug.log "x" k
+    y = x + 1
+    <div class="panel"><b>{String.fromInt k}</b></div>
