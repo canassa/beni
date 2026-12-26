@@ -1,0 +1,26 @@
+-- load
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <i>"0"</i>
+  </div>
+</body>
+-- click #b
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <i>"1"</i>
+  </div>
+</body>
+-- click #a
+(the DOM did not change)
+-- click #b
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <i>"2"</i>
+  </div>
+</body>
