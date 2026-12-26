@@ -1,0 +1,37 @@
+-- A `Show` whose body logs, then a later text hole that throws (#3243): a
+-- body is made after the values of its markup, as rows are. Red before.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ] }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="add" onClick={Add}>add</button>
+        <Show when={List.head model.xs} keyed>
+            {λq → <i>{String.fromInt (Debug.log "show" q)}</i>}
+        </Show>
+        <b>{String.fromInt (if List.length model.xs > 3 then Debug.todo "boom" else 0)}</b>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ] }, update = update, view = view }

@@ -1,0 +1,43 @@
+-- A view helper whose `For`'s rows log, then a later hole of the `view` that
+-- throws (#3243): the helper's call is made after the `view`'s other values
+-- (`language.md` §6), so its rows are too. Red before.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ] }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="add" onClick={Add}>add</button>
+        {items model}
+        <b>{String.fromInt (if List.length model.xs > 3 then Debug.todo "boom" else 0)}</b>
+    </div>
+
+
+items : Model → Html Msg
+items model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "row" q)}</li>}</For></ul>
+    </section>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ] }, update = update, view = view }

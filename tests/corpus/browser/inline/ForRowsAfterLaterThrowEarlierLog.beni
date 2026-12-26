@@ -1,0 +1,38 @@
+-- `ForRowsAfterLaterThrow`, with a value before the `For` that logs (#3243):
+-- the rows move after the later throw, and that value keeps its place
+-- before it. The twin, right before as now.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+    n : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ], n = model.n + 1 }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="add" onClick={Add}>add</button>
+        <p>{String.fromInt (Debug.log "p" (List.length model.xs))}</p>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "row" q)}</li>}</For></ul>
+        <b>{String.fromInt (if model.n > 1 then Debug.todo "boom" else 0)}</b>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ], n = 0 }, update = update, view = view }
