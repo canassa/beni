@@ -2602,7 +2602,11 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
         .@"try" => {
             const s = try a.eval(f, @fromBackingInt(data.lhs), g);
             // Whether what follows runs is the operand's choice.
-            if (b.decls[f.decl].body.unwrap()) |body| try a.countChoice(f.m, body, s);
+            // The `?` may sit in a local function, so every function the
+            // declaration makes is looked into.
+            if (a.ctx.mode == .view and a.let_depth > 0) if (b.decls[f.decl].body.unwrap()) |body| {
+                if (try a.mayHaveEffectDeep(f.m, body)) a.let_reads = try a.depsUnion(a.let_reads, try a.deps(s));
+            };
             f.try_deps = try a.depsUnion(f.try_deps, try a.deps(s));
             return a.mkFresh(try a.deps(s));
         },
@@ -6211,39 +6215,45 @@ fn choiceCounts(a: *Writes, m: u32, inst: Inst.Index) Error!bool {
 /// under it, outside any function it makes, that the checker marks impure
 /// or suspending, `Debug`'s included (`MarkupTree.impure`'s question).
 fn mayHaveEffect(a: *Writes, m: u32, inst: Inst.Index) Allocator.Error!bool {
-    return a.effectUnder(m, inst, 0);
+    return a.effectUnder(m, inst, 0, false);
 }
 
-fn effectUnder(a: *Writes, m: u32, inst: Inst.Index, depth: u32) Allocator.Error!bool {
-    const key = (@as(u64, m) << 32) | inst.int();
+/// `mayHaveEffect` including the functions `inst` makes: for a `?`, which
+/// may sit in a local function the declaration hands back uncalled.
+fn mayHaveEffectDeep(a: *Writes, m: u32, inst: Inst.Index) Allocator.Error!bool {
+    return a.effectUnder(m, inst, 0, true);
+}
+
+fn effectUnder(a: *Writes, m: u32, inst: Inst.Index, depth: u32, deep: bool) Allocator.Error!bool {
+    const key = (@as(u64, @intFromBool(deep)) << 63) | (@as(u64, m) << 32) | inst.int();
     if (a.effect_memo.get(key)) |known| return known;
     // Too deep to walk: may, which counts more reads, never fewer.
     if (depth > 256) return true;
     const dispatch = a.dispatchOf(m) orelse return true;
     const b = a.bir(m);
     const found = found: switch (b.instTag(inst)) {
-        .lambda => false,
+        .lambda => if (deep) try a.operandsEffect(m, inst, depth, deep) else false,
         .let_def => {
             const def = b.extraData(@fromBackingInt(b.instData(inst).lhs), Bir.LetDef);
-            if (def.params_end != def.params_start) break :found false;
-            break :found try a.operandsEffect(m, inst, depth);
+            if (!deep and def.params_end != def.params_start) break :found false;
+            break :found try a.operandsEffect(m, inst, depth, deep);
         },
         .call, .method_call, .type_dispatch => {
             const site = dispatch.effectAt(inst);
             if (site.impure or site.own != .no) break :found true;
-            break :found try a.operandsEffect(m, inst, depth);
+            break :found try a.operandsEffect(m, inst, depth, deep);
         },
-        else => try a.operandsEffect(m, inst, depth),
+        else => try a.operandsEffect(m, inst, depth, deep),
     };
     try a.effect_memo.put(a.gpa, key, found);
     return found;
 }
 
-fn operandsEffect(a: *Writes, m: u32, inst: Inst.Index, depth: u32) Allocator.Error!bool {
+fn operandsEffect(a: *Writes, m: u32, inst: Inst.Index, depth: u32, deep: bool) Allocator.Error!bool {
     var ops: std.ArrayList(Inst.Index) = .empty;
     defer ops.deinit(a.gpa);
     try Bir.operands(a.bir(m), a.gpa, inst, &ops);
-    for (ops.items) |o| if (try a.effectUnder(m, o, depth + 1)) return true;
+    for (ops.items) |o| if (try a.effectUnder(m, o, depth + 1, deep)) return true;
     return false;
 }
 

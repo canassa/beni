@@ -2737,7 +2737,8 @@ since own functions are inlined in `view` (§4.2). Two rules make them:
   count.
 - **What decides whether an effect runs** (`countChoice`): a `case`'s scrutinee, a `?`'s
   operand and the left operand of `&&` and `||`, when the code they choose between may have an
-  effect.
+  effect. For a `?`, that code is the whole declaration, its local functions included, since the
+  `?` may sit in a local function the declaration hands back uncalled.
 
 A site nested in another's value counts for both. The reads join the site's reads, never its
 term, so they decide no write, as `D` never does (§3.6); and pure code adds nothing, so a
