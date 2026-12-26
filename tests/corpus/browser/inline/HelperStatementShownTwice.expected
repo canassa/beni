@@ -1,0 +1,124 @@
+-- load
+console.log: z0: 0
+console.log: n1: 0
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      <button id="b">"b"</button>
+      <p id="e2">"5,2"</p>
+      <button id="s">"s"</button>
+    </div>
+    <!---->
+    <i>"x"</i>
+  </main>
+</body>
+-- click #a
+console.log: z0: 0
+console.log: n1: 0
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      <button id="b">"b"</button>
+      <p id="e2">"6,2"</p>
+      <button id="s">"s"</button>
+    </div>
+    <!---->
+    <i>"x"</i>
+  </main>
+</body>
+-- click #b
+console.log: z0: 0
+console.log: n1: 0
+(the DOM did not change)
+-- click #a
+console.log: z0: 0
+console.log: n1: 0
+console.log: z0: 0
+console.log: n1: 0
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      <button id="b">"b"</button>
+      <p id="e2">"7,2"</p>
+      <button id="s">"s"</button>
+    </div>
+    <!---->
+    <div>
+      <button id="a">"a"</button>
+      <button id="b">"b"</button>
+      <p id="e2">"7,2"</p>
+      <button id="s">"s"</button>
+    </div>
+  </main>
+</body>
+-- click #s
+console.log: z0: 0
+console.log: n1: 0
+console.log: z0: 0
+console.log: n1: 0
+(the DOM did not change)
+-- click #b
+console.log: z0: 0
+console.log: n1: 0
+console.log: z0: 0
+console.log: n1: 0
+(the DOM did not change)
+-- click #a
+console.log: z0: 0
+console.log: n1: 0
+console.log: z0: 0
+console.log: n1: 0
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      <button id="b">"b"</button>
+      <p id="e2">"8,2"</p>
+      <button id="s">"s"</button>
+    </div>
+    <!---->
+    <div>
+      <button id="a">"a"</button>
+      <button id="b">"b"</button>
+      <p id="e2">"8,2"</p>
+      <button id="s">"s"</button>
+    </div>
+  </main>
+</body>
+-- click #b
+console.log: z0: 0
+console.log: n1: 0
+console.log: z0: 0
+console.log: n1: 0
+(the DOM did not change)
+-- click #s
+console.log: z0: 0
+console.log: n1: 0
+console.log: z0: 0
+console.log: n1: 0
+(the DOM did not change)
+-- click #a
+console.log: z0: 0
+console.log: n1: 0
+console.log: z0: 0
+console.log: n1: 0
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      <button id="b">"b"</button>
+      <p id="e2">"9,2"</p>
+      <button id="s">"s"</button>
+    </div>
+    <!---->
+    <div>
+      <button id="a">"a"</button>
+      <button id="b">"b"</button>
+      <p id="e2">"9,2"</p>
+      <button id="s">"s"</button>
+    </div>
+  </main>
+</body>
