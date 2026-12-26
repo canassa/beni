@@ -1394,10 +1394,11 @@ placement above keeps both: a markup root evaluates the `let`s it takes, and the
 chooses its arm runs none of them (`browser-inline.md` §8.2, amended 2026-12-25, *Every binding
 evaluated once, its reads bound*, for the four lowerings that broke it); a root binds every `let`
 it took that markup nested in its values reads; a root keeps a `let` only while every read of it
-is evaluated with the root, and a `let` no code reads holds none; markup a `let` holds takes no
-`let`, since it is evaluated where that `let` is; a slot or a memo node is evaluated in one entry; the release optimiser inlines a binding only at its one use. A safe build checks it: a
-branch's choice stops the build when it would run a `let` its root evaluates
-(`Lower.rootEvaluatesMovedLet`), a root's `let`s are read only where it evaluates them
+is evaluated with the root, and where two roots may take it a `let` no code reads holds none;
+markup a `let` holds takes no `let`, since it is evaluated where that `let` is; a slot or a memo
+node is evaluated in one entry; the release optimiser inlines a binding only at its one use. A
+safe build checks it: a branch's choice stops the build when it would run a `let` its root
+evaluates (`Lower.rootEvaluatesMovedLet`), a root's `let`s are read only where it evaluates them
 (`MarkupTree.checkOwned`), and every development module is asked what `--release`'s renamer
 asks (`Emit.developmentUnbound`): no reference names a local that no enclosing scope declares.
 

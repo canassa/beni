@@ -889,7 +889,8 @@ beni over `Js` in `Inline.beni`:
       in another `let` it keeps (`movedLets`); a `let` nothing reads, it can always keep, and
       every sibling arm's root may. When a sibling's root took that `let` first, a `let` it reads
       stayed with this root, bound only here, and the sibling read it unbound
-      (`NestedBranchHelperOperand`). A `let` no code reads now holds nothing: a root evaluates it
+      (`NestedBranchHelperOperand`). Where two roots of the declaration may take `let`s (a helper or
+      a `view` whose body is a branch), a `let` no code reads now holds nothing: a root evaluates it
       nowhere, so a `let` it alone reads stays where it is written. The rule asks of each root
       alone, as before, so the checker's tree, built with no demand, still moves a superset of what
       the emitted tree moves.
