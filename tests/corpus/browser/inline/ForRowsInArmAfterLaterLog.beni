@@ -1,0 +1,47 @@
+-- A `For` in the `view`, a `For` in a branch's arm, and a value after the
+-- branch that logs (#3243, review). The arm's markup is a value of the
+-- branch, so the reference makes its rows with the branch, before that
+-- value; the `view`'s `For` makes its rows after both. Red before: the
+-- `view`'s rows came first.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ] }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="add" onClick={Add}>add</button>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "a" q)}</li>}</For></ul>
+        {if List.length model.xs > 1 then
+            <section>
+                <ol>
+                    <For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "b" q)}</li>}</For>
+                </ol><b>{String.fromInt (List.length model.xs)}</b>
+            </section>
+         else
+            <i>few</i>
+        }
+        <em>{String.fromInt (Debug.log "after" (List.length model.xs))}</em>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ] }, update = update, view = view }

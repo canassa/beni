@@ -1414,9 +1414,6 @@ const Function = struct {
     /// their slots (`view_lets`).
     kind: enum { writes, statements, memo, renew, view_lets } = .writes,
     memo: u32 = 0,
-    /// Placed after a later function by `rowsLast`, which never moves it
-    /// again.
-    deferred: bool = false,
 };
 
 /// Another module's root the page shows as pieces: its hole, its top
@@ -6546,7 +6543,9 @@ const Page = struct {
     /// amended 2026-12-26, #3243). The markup is the root's of the context
     /// they are written in, or, for a helper's markup written in place, that
     /// of the context the call is in, out to the first that is no call's
-    /// (`valuesScope`); a value of another helper's call does not count.
+    /// (`valuesScope`); a value of another helper's call does not count. An
+    /// arm's rows are made with the arm's value, so rows around the branch
+    /// come after them too (`armRows`).
     /// Inside one binding function the values that may throw already come
     /// before every write; across functions, a function that makes rows or
     /// shows a `Show` is placed after the last later function that
@@ -6554,42 +6553,84 @@ const Page = struct {
     /// not proved pure and total, so that value throws (or logs) first. The
     /// function moves whole, so each `let` and argument it evaluates is
     /// still evaluated once; a `Show`'s region is a function alone, and
-    /// moves with its renewal entry; moved functions keep their document
-    /// order. A function whose other values — a `For`'s list, a `Show`'s
+    /// moves with its renewal entry. None is placed past the place of a
+    /// later one, so rows and bodies keep their document order and none
+    /// passes rows that stay. A function whose other values — a `For`'s list, a `Show`'s
     /// `when`, a fallback, a `let` — are not all proved pure and total
     /// stays, since the reference evaluates those in place (#3244). A page
     /// with no such later value keeps its order, byte for byte.
     fn rowsLast(pg: *Page) m.Error!void {
-        var i: usize = 0;
-        while (i < pg.functions.items.len) {
-            const f = pg.functions.items[i];
-            if (f.kind != .writes or f.deferred) {
-                i += 1;
-                continue;
-            }
-            const last = try pg.rowsAfter(i) orelse {
-                i += 1;
-                continue;
-            };
-            // A `Show`'s renewal entry stands just before it (`group`).
-            var start = i;
-            if (i > 0 and f.writes.items.len == 1) {
-                const w = pg.writes.items[f.writes.items[0]];
-                const before = pg.functions.items[i - 1];
-                if (w.what == .region and before.kind == .renew and before.memo == w.what.region) start = i - 1;
-            }
-            const n = i + 1 - start;
-            const moving = try pg.a().dupe(Function, pg.functions.items[start .. i + 1]);
-            for (moving) |*x| x.deferred = true;
-            try pg.functions.replaceRange(pg.a(), start, n, &.{});
-            // `last` is `n` less once they are out: right after it, and
-            // after the functions moved there before, which stood before
-            // it, so that rows and bodies keep their document order.
-            var at = last + 1 - n;
-            while (at < pg.functions.items.len and pg.functions.items[at].deferred) at += 1;
-            try pg.functions.insertSlice(pg.a(), at, moving);
-            i = start;
+        const fs = pg.functions.items;
+        // Each function that makes rows or a body, in document order, and
+        // the function it is placed after: itself when it stays.
+        var makers: std.ArrayList(usize) = .empty;
+        var after: std.ArrayList(usize) = .empty;
+        for (fs, 0..) |f, i| {
+            if (f.kind != .writes) continue;
+            const makes = for (f.writes.items) |wi| {
+                if (pg.madeAfter(pg.writes.items[wi])) break true;
+            } else false;
+            if (!makes) continue;
+            try makers.append(pg.a(), i);
+            try after.append(pg.a(), try pg.rowsAfter(i) orelse i);
         }
+        if (makers.items.len == 0) return;
+        // From the last one back, none passes the place of the next one of
+        // its markup (`valuesScope`), so rows and bodies keep their
+        // document order and none passes rows that stay. Where that holds
+        // one short of a later value, the value still comes after it, as it
+        // did before. An arm's rows are made with the arm's value, so they
+        // set no place for the rows around the branch (`rowsAfter`).
+        const next_of = try pg.a().alloc(?usize, pg.ctxs.items.len);
+        @memset(next_of, null);
+        var k = makers.items.len;
+        while (k > 0) {
+            k -= 1;
+            const s = pg.makerScope(makers.items[k]);
+            if (next_of[s]) |j| {
+                const next = makers.items[j];
+                const cap = if (after.items[j] != next) after.items[j] else if (pg.renewOf(next)) next - 2 else next - 1;
+                after.items[k] = @max(makers.items[k], @min(after.items[k], cap));
+            }
+            next_of[s] = k;
+        }
+        // A `Show`'s renewal entry stands just before it (`group`) and
+        // moves with it.
+        var moved = try pg.a().alloc(bool, fs.len);
+        @memset(moved, false);
+        for (makers.items, after.items) |i, at| if (at != i) {
+            moved[i] = true;
+            if (pg.renewOf(i)) moved[i - 1] = true;
+        };
+        var out: std.ArrayList(Function) = .empty;
+        for (fs, 0..) |f, x| {
+            if (!moved[x]) try out.append(pg.a(), f);
+            for (makers.items, after.items) |i, at| if (at != i and at == x) {
+                if (pg.renewOf(i)) try out.append(pg.a(), fs[i - 1]);
+                try out.append(pg.a(), fs[i]);
+            };
+        }
+        pg.functions = out;
+    }
+
+    /// The markup whose values the rows, or `Show`, that function `i` makes
+    /// come after (`valuesScope`, `rowsLast`).
+    fn makerScope(pg: *const Page, i: usize) u32 {
+        for (pg.functions.items[i].writes.items) |wi| {
+            const w = pg.writes.items[wi];
+            if (pg.madeAfter(w)) return pg.valuesScope(w.ctx);
+        }
+        unreachable;
+    }
+
+    /// Whether function `i` is a `Show`'s region whose renewal entry stands
+    /// just before it (`group`, `rowsLast`).
+    fn renewOf(pg: *const Page, i: usize) bool {
+        const f = pg.functions.items[i];
+        if (i == 0 or f.writes.items.len != 1) return false;
+        const w = pg.writes.items[f.writes.items[0]];
+        const before = pg.functions.items[i - 1];
+        return w.what == .region and before.kind == .renew and before.memo == w.what.region;
     }
 
     /// The values of the fallback written in place that write `w` shows, a
@@ -6622,9 +6663,11 @@ const Page = struct {
         };
     }
 
-    /// The context whose markup's values a write of context `c` made after
-    /// its markup's values follows (`rowsLast`): `c`, or, while it is a
-    /// helper's call written in place, the context the call is in.
+    /// The context whose markup's values the rows, or `Show`, of a write of
+    /// context `c` come after (`rowsLast`): `c`, or, while it is a helper's
+    /// call written in place, the context the call is in, whose tree the
+    /// reference builds with the call. An arm's markup is a value of its
+    /// branch: its rows come after the arm's values, made with the branch.
     fn valuesScope(pg: *const Page, c: u32) u32 {
         var u = c;
         while (u != 0 and pg.ctxs.items[u].kind == .call) u = pg.ctxs.items[u].parent.?;
@@ -6633,7 +6676,9 @@ const Page = struct {
 
     /// The last function after function `i` that evaluates a value not
     /// proved pure and total of the markup whose rows, or `Show`, `i` makes
-    /// (`valuesScope`); null when none does (`rowsLast`).
+    /// (`valuesScope`), or makes an arm's rows within it (`armRows`); null
+    /// when none does, or when `i`'s own other values are not all proved
+    /// pure and total (`rowsLast`).
     fn rowsAfter(pg: *Page, i: usize) m.Error!?usize {
         // Moving the function moves its other values too: a `For`'s list,
         // a `Show`'s `when`, a fallback, which the reference evaluates in
@@ -6650,10 +6695,28 @@ const Page = struct {
             if (!pg.madeAfter(w)) continue;
             for (pg.functions.items[i + 1 ..], i + 1..) |g, gi| {
                 if (g.kind != .writes) continue;
-                if (try pg.anyUnsafe(g.writes.items, pg.valuesScope(w.ctx), w.ctx)) last = @max(last orelse 0, gi);
+                if (try pg.anyUnsafe(g.writes.items, pg.valuesScope(w.ctx), w.ctx) or pg.armRows(g.writes.items, pg.valuesScope(w.ctx), w.ctx)) last = @max(last orelse 0, gi);
             }
         }
         return last;
+    }
+
+    /// Whether any of `writes` makes rows, or a `Show`, in an arm within
+    /// context `under`, and not in a helper's call that is not around
+    /// context `mine`: the reference makes those with the arm's value, so
+    /// before the rows around the branch, whatever their own values are
+    /// (`rowsAfter`).
+    fn armRows(pg: *Page, writes: []const u32, under: u32, mine: u32) bool {
+        for (writes) |wi| {
+            const w = pg.writes.items[wi];
+            if (!pg.madeAfter(w) or !pg.within(w.ctx, under) or pg.valuesScope(w.ctx) == under) continue;
+            var path = w.ctx;
+            const other = while (path != under) : (path = pg.ctxs.items[path].parent.?) {
+                if (pg.ctxs.items[path].kind == .call and !pg.within(mine, path)) break true;
+            } else false;
+            if (!other) return true;
+        }
+        return false;
     }
 
     /// Whether any of `writes` evaluates a value not proved pure and total:
