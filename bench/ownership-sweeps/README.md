@@ -119,9 +119,9 @@ verdict in bold.
 |---|---|---|
 | `SAME` | the checker accepts, and every leg prints what the plain build prints | no; `oracle.mjs` judges it again |
 | `REFUSED` | the checker refuses (its first code and position follow) | no; a refusal of a `dead` twin is a precision loss |
-| `REFUSED <code> plain=accepted` | (a platform other than `node`) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses: the plain run is not compared here, and `oracle.mjs` judges it | no; `oracle.mjs` judges it |
+| `REFUSED <code> plain=accepted` | (a platform other than `node`) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses: the plain run is not compared here, and `oracle.mjs` judges it; the release and shipped legs are still judged against it | no; `oracle.mjs` judges it |
 | `… norec` | (any verdict, `node` only) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses, so the plain run is judged against a copying build's run (`copynode`, as `oracle.mjs` makes it) | as the verdict it follows |
-| `LIMIT` | the checker stops at a limit (an `OWNERSHIP CHECK TOO LARGE` line) | no |
+| `LIMIT` | the checker stops at a limit (an `OWNERSHIP CHECK TOO LARGE` line). When only the sanitised build stops, the release and shipped legs are still judged against the plain run, and `oracle.mjs` judges the plain run | no |
 | `PLAINFAIL` | the generated program does not build | no: a fault of the generator, not of the checker |
 | `BOTHFAIL` | both runs fail on the program's own defect (`Debug.todo`, a defect's crash screen), the same way, after the same output | no; `oracle.mjs` judges it again: the reference must fail the same way |
 | `TIMEOUT <leg>` | a run reached its 20 s: `plain`, `checked` (the sanitised run) or `copy` | no; `oracle.mjs` judges it again. Judge it again on a quiet machine |
@@ -163,7 +163,9 @@ built on `copynode`, the `node` platform with `"copyingOracle": true`; a page on
 (`browser-reference`, only in a beni built with that toy platform: `--ref`). Pages are compared in the normal
 form of `browser-reference.md` §7.3 (`normal-form.mjs`): each step keeps its own console lines, a DOM that did
 not change is the DOM printed last, a control's `.value`, `.checked` and `.selection` and the focus are kept,
-and a `style` is the declaration happy-dom parses from it (`margin:0 auto` and `margin: 0px auto` are one). A
+a `style` is the declaration happy-dom parses from it (`margin:0 auto` and `margin: 0px auto` are one), and from
+the step at which the page threw on, the body is not compared, only the `(threw: …)` line (§7.4: the crash
+screen is each side's own). A
 console message that holds a newline is one entry with the lines after it, unless such a line itself starts
 with `console.<level>: ` or is a whole `(…)`: the transcript cannot tell that line from a console line or a
 note of the driver, so a page that logs such a message fewer times than the reference can be `PAGEDIFF`. A
@@ -181,7 +183,7 @@ its error (class and message), without where it failed in its own build.
 | `TIMEOUT` | both runs reached their time limit | no |
 | `ORACLETIMEOUT`, `ORACLEFAIL` | the reference's run reached its time limit, or its build fails | no: no verdict on the checker |
 | `PLAINFAIL` | the plain build fails, or reaches its time limit (120 s; `--huge-budget` for a `HUGE` program) | no; `run.mjs` judged that build |
-| `NOORACLE` | a page, and no `--ref`; or no page, with a `PLATFORM` of its own or `PRERENDER` (no copying build of those here) | no |
+| `NOORACLE` | a page, and no `--ref`; a corpus page `tests/corpus/browser/inline/no-oracle.txt` leaves out (`corpus.mjs` writes its reason to `NOORACLE`, and the log patterns of the file to `ORACLE-LOG`, whose lines the oracle leaves out); or no page, with a `PLATFORM` of its own or `PRERENDER` (no copying build of those here) | no |
 
 ### `judge.mjs`
 

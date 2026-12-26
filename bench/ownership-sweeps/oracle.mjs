@@ -30,7 +30,8 @@
 //   ORACLETIMEOUT  only the reference's run reached its time limit (no verdict on the checker)
 //   PLAINFAIL      the plain build fails, or reaches its time limit
 //   ORACLEFAIL     the reference's build fails or reaches its time limit (no verdict on the checker)
-//   NOORACLE       a page, and no --ref; or no page, with a platform of its own (`PLATFORM`) or `PRERENDER`:
+//   NOORACLE       a page, and no --ref; a corpus page `no-oracle.txt` leaves out; or no page, with a platform of
+//                  its own (`PLATFORM`) or `PRERENDER`:
 //                  the oracle has no copying build of those
 // Last, on standard error, a tally by verdict of the lines and the distinct programs (`distinct.mjs`).
 //
@@ -124,6 +125,11 @@ async function judge(prog, tmp) {
   const platform = fs.existsSync(pf) ? path.join(root, fs.readFileSync(pf, 'utf8').trim()) : 'node';
   const page = fs.existsSync(path.join(prog, 'steps'));
   if (page && !ref) return 'NOORACLE';
+  // A corpus page the differential run leaves out (`corpus.mjs`, `no-oracle.txt`), and the log lines it leaves out.
+  if (fs.existsSync(path.join(prog, 'NOORACLE'))) return 'NOORACLE no-oracle.txt';
+  const logPath = path.join(prog, 'ORACLE-LOG');
+  const drop = fs.existsSync(logPath)
+    ? fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean).map((p) => new RegExp(p)) : [];
   // A program that is no page and has a platform of its own, or that prerenders, has no copying twin here:
   // `copynode` layers on `node` only, and a prerendering build's output is the pages it writes.
   if (!page && (fs.existsSync(pf) || fs.existsSync(path.join(prog, 'PRERENDER')))) return 'NOORACLE';
@@ -151,7 +157,7 @@ async function judge(prog, tmp) {
     const clean = (s) => unclocked(s.split(path.join(tmp, out)).join('<out>'));
     const [o, e] = [clean(r.out), clean(r.err).replace(/^\s*at .*\n?/gm, '')];
     const failed = r.code !== 0;
-    const text = page ? `${normalize(o)}\n==== stderr\n${e}` : `${o}\n==== stderr\n${e}`;
+    const text = page ? `${normalize(o, { drop })}\n==== stderr\n${e}` : `${o}\n==== stderr\n${e}`;
     return failed ? located(text) : text;
   };
   const [x, y] = [view(ra, 'p'), view(rb, 'c')];

@@ -160,14 +160,19 @@ export function steps(text) {
   return out;
 }
 
-// The normal form. With `{ console: false }` the console lines are left out (the page alone).
-export function normalize(text, { console: withConsole = true } = {}) {
+// The normal form. With `{ console: false }` the console lines are left out (the page alone); `drop` is a list
+// of regular expressions, and a log entry one of them matches is left out.
+export function normalize(text, { console: withConsole = true, drop = [] } = {}) {
   const out = [];
   let last = '';
+  let threw = false;
   for (const s of steps(text)) {
     if (s.title !== null) out.push(s.title);
-    for (const l of s.log) if (withConsole || !isConsole(l)) out.push(l);
-    if (s.dom === null) continue;
+    for (const l of s.log) if ((withConsole || !isConsole(l)) && !drop.some((p) => p.test(l))) out.push(l);
+    // From the step at which the page threw on, the body is each side's own crash screen or none, and is not
+    // compared (`browser-reference.md` §7.4, `fuzz.mjs`'s `differs`); the error itself is the `(threw: …)` line.
+    if (s.log.some((l) => l.startsWith('(threw: '))) threw = true;
+    if (s.dom === null || threw) continue;
     if (s.dom.length === 1 && s.dom[0] === '(the DOM did not change)') out.push(last);
     else out.push(last = body(s.dom));
   }
