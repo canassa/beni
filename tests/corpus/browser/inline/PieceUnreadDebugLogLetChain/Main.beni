@@ -1,0 +1,22 @@
+-- `UnreadDebugLogLetChain` in another module's root: the root is a component,
+-- so each call logs (browser-inline.md §8.4, amended 2026-12-26). Before, its
+-- pieces evaluated neither `let`.
+import Html exposing (Html)
+import Panel
+import Tea
+import Types exposing (IncA, Model, Msg)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+
+view : Model → Html Msg
+view model = <div><button id="a" onClick={IncA}>a</button>{Panel.panel model.a}</div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

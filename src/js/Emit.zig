@@ -82,6 +82,7 @@ const fs_read = @import("../fs_read.zig");
 const Lower = @import("Lower.zig");
 const CheckedTypes = @import("../check/Types.zig");
 const Dispatch = @import("../check/Dispatch.zig");
+const MarkupTree = @import("MarkupTree.zig");
 const Convention = @import("../check/Convention.zig");
 const EntryPlan = @import("../entry/Plan.zig");
 const JsIr = @import("JsIr.zig");
@@ -5818,49 +5819,14 @@ const Emitter = struct {
         return out.items;
     }
 
-    /// Whether declaration `d`'s body has a `let` no code of it reads whose
-    /// value may have an effect, `Debug`'s included: a statement, which runs
-    /// once per call, and which a root written as pieces has no place to run
-    /// (`Lower.viewLets`). Such a root is a component: its declaration stays
+    /// Whether declaration `d` has a `let` no code of it reads whose value
+    /// may have an effect, `Debug`'s included (`MarkupTree.effectStatements`):
+    /// a statement, which runs once per call, and which a root written as
+    /// pieces has no place to run (`Lower.viewLets`). Such a root is a component: its declaration stays
     /// code, and each call runs the statement (`browser-inline.md` §8.4,
     /// amended 2026-12-26).
     fn unreadEffectLet(a: std.mem.Allocator, b: *const Bir, dispatch: *const Dispatch, d: Bir.Decl) !bool {
-        const tags = b.insts.items(.tag);
-        const data = b.insts.items(.data);
-        var at = d.body.unwrap() orelse return false;
-        var stack: std.ArrayList(Bir.Inst.Index) = .empty;
-        var found: std.ArrayList(Bir.Inst.Index) = .empty;
-        while (b.instTag(at) == .let) : (at = @fromBackingInt(b.instData(at).rhs)) {
-            for (b.extraSlice(b.subRange(@fromBackingInt(b.instData(at).lhs)), Bir.Inst.Index)) |def| {
-                if (b.instTag(def) != .let_def) continue;
-                const payload = b.extraData(@fromBackingInt(b.instData(def).lhs), Bir.LetDef);
-                if (payload.params_end != payload.params_start) continue;
-                const rhs: Bir.Inst.Index = @fromBackingInt(b.instData(def).rhs);
-                if (b.instTag(rhs) == .lambda or b.instTag(rhs) == .markup) continue;
-                const read = for (d.inst_start.int()..d.inst_end.int()) |i| {
-                    if (tags[i] == .local and data[i].lhs == payload.local) break true;
-                } else false;
-                if (read) continue;
-                // An effect: a call under the value, outside any function it
-                // makes, that the checker says may be impure or suspend.
-                stack.clearRetainingCapacity();
-                try stack.append(a, rhs);
-                while (stack.pop()) |i| {
-                    switch (b.instTag(i)) {
-                        .lambda => continue,
-                        .call, .method_call, .type_dispatch => {
-                            const site = dispatch.effectAt(i);
-                            if (site.impure or site.own != .no) return true;
-                        },
-                        else => {},
-                    }
-                    found.clearRetainingCapacity();
-                    try Bir.operands(b, a, i, &found);
-                    try stack.appendSlice(a, found.items);
-                }
-            }
-        }
-        return false;
+        return (try MarkupTree.effectStatements(a, b, dispatch, d)).count() != 0;
     }
 
     /// Whether every hole of the program's module, `b`, that calls value

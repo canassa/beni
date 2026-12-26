@@ -920,8 +920,9 @@ beni over `Js` in `Inline.beni`:
     read such a `let` took it, so a pass that showed the other arm skipped it. `browser-tea`
     evaluates each where it is written. Now a `let` whose value may have an effect — a call the
     checker marks impure or suspending, `Debug`'s included (`MarkupTree.impure`), outside any
-    function the value makes — stays where it is written when no code reads it, and when the
-    root is an arm's (`movedLets`). Where it lands follows from the rest of this section: an unread
+    function the value makes — stays where it is written when no code reads it but another
+    such `let` no code reads, with each `let` that reads it (`MarkupTree.effectStatements`), and
+    when the root is an arm's (`movedLets`). Where it lands follows from the rest of this section: an unread
     one at the top of a `view` whose body is markup is a statement (`Lower.viewLets`,
     `unreadEffectLet`), evaluated in order by the statements' entry, in the read set of what it
     reads, as `_ =` is; one of a branch's `view` is computed once per pass in its slot (A
@@ -934,9 +935,15 @@ beni over `Js` in `Inline.beni`:
     `browser/inline/LetInMarkupDom` now log their two `let`s in the order written, and
     `HelperBranchStatement` logs `loud` before its arm's throw: each as `browser-tea` writes it.
     Nothing newly refused: every program of the issue's pairs built before and builds now.
+    Two cases of the class are open (#3218): a `let` only a call reads whose callee ignores it is
+    still taken by the root and evaluated nowhere, and a view helper's `let` read in an inner arm
+    is evaluated twice per render. An unread `let` of an effect other than `Debug`'s at the top of
+    a `view`, refused before (class 1), is a statement, so it runs as `_ =` does: in the read set
+    of what it reads.
     `browser/inline/UnreadDebugTodoLet`, `UnreadDebugLogLet`, `UnreadDebugTodoLetInHelper`,
-    `DebugTodoLetOneArmReads`, `DebugTodoLetHelperArmReads` and `PieceUnreadDebugLogLet` (refused
-    before, class 1), each red before in development and `--release`; the twins
+    `DebugTodoLetOneArmReads`, `DebugTodoLetHelperArmReads`, `UnreadDebugLogLetChain`,
+    `UnreadDebugTodoLetChain`, `UnreadDebugLogLetChainInHelper`, `PieceUnreadDebugLogLetChain` and
+    `PieceUnreadDebugLogLet` (refused before, class 1), each red before in development and `--release`; the twins
     `UnreadDebugTodoLetRead`, `DebugTodoLetBothArmsRead` and `DebugTodoLetHoleArmReads`, which
     threw before as now.
   - **A `let` several binding functions read**, directly or through another `let`, is a **memo

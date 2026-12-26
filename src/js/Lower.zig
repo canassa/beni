@@ -16386,6 +16386,7 @@ pub const Lowerer = struct {
         // so only one whose value is pure and total is accepted — evaluated
         // once or n times, it cannot be told apart. A `let` the root takes
         // and a statement are the lowering's to place.
+        const statements = try l.effectStatementsOf(function.body);
         var at = function.body;
         while (l.bir.instTag(at) == .let) : (at = @fromBackingInt(@intCast(l.bir.instData(at).rhs))) {
             for (l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(at).lhs))), Inst.Index)) |def| {
@@ -16395,7 +16396,7 @@ pub const Lowerer = struct {
                         if (l.markupMovedLet(def)) continue;
                         // A `let` nothing reads that may have an effect is a
                         // statement (`viewLets`).
-                        if (l.unreadEffectLet(def)) continue;
+                        if (statements) |s| if (l.unreadEffectLet(s, def)) continue;
                         const payload = l.bir.extraData(@fromBackingInt(@intCast(l.bir.instData(def).lhs)), Bir.LetDef);
                         if (payload.params_end != payload.params_start or l.bir.instTag(rhs) == .lambda) continue;
                     },
@@ -21238,6 +21239,7 @@ pub const Lowerer = struct {
         var result = body;
         while (l.bir.instTag(result) == .let) result = @fromBackingInt(@intCast(l.bir.instData(result).rhs));
         const branch = l.bir.instTag(result) == .case;
+        const effect_statements = if (branch) null else try l.effectStatementsOf(body);
         var statements: std.ArrayList(Inst.Index) = .empty;
         var others: std.ArrayList(Inst.Index) = .empty;
         var at = body;
@@ -21248,7 +21250,7 @@ pub const Lowerer = struct {
                 const statement = switch (l.bir.instTag(def)) {
                     .let_stmt => true,
                     .let_pattern => l.bir.instTag(@fromBackingInt(@intCast(l.bir.instData(def).lhs))) == .pat_wild,
-                    .let_def => !branch and l.unreadEffectLet(def),
+                    .let_def => if (effect_statements) |s| l.unreadEffectLet(s, def) else false,
                     else => false,
                 };
                 try (if (statement) &statements else &others).append(l.scratch, def);
@@ -21258,25 +21260,21 @@ pub const Lowerer = struct {
         return .{ .groups = groups.items, .statements = statements.items, .others = others.items };
     }
 
-    /// Whether `def`, a `let_def`, binds a value — no parameters, no lambda,
-    /// no markup — that may have an effect, `Debug`'s included
-    /// (`mayHaveEffect`, the checker's answer), and that no code of its
-    /// declaration reads, which no markup root took (`MarkupTree.movedLets`
-    /// keeps such a `let` where it is written).
-    fn unreadEffectLet(l: *Lowerer, def: Inst.Index) bool {
-        if (l.markupMovedLet(def)) return false;
-        const payload = l.bir.extraData(@fromBackingInt(@intCast(l.bir.instData(def).lhs)), Bir.LetDef);
-        if (payload.params_end != payload.params_start) return false;
-        const rhs: Inst.Index = @fromBackingInt(@intCast(l.bir.instData(def).rhs));
-        if (l.bir.instTag(rhs) == .lambda or l.bir.instTag(rhs) == .markup) return false;
-        if (!l.mayHaveEffect(rhs)) return false;
+    /// `MarkupTree.effectStatements` of the declaration that holds `body`.
+    fn effectStatementsOf(l: *Lowerer, body: Inst.Index) Allocator.Error!?MarkupTree.Statements {
         const decl = for (l.bir.decls) |d| {
-            if (def.int() >= d.inst_start.int() and def.int() < d.inst_end.int()) break d;
-        } else return false;
-        for (decl.inst_start.int()..decl.inst_end.int()) |i| {
-            if (l.bir.insts.items(.tag)[i] == .local and l.bir.insts.items(.data)[i].lhs == payload.local) return false;
-        }
-        return true;
+            if (body.int() >= d.inst_start.int() and body.int() < d.inst_end.int()) break d;
+        } else return null;
+        return .{ .start = decl.inst_start.int(), .set = try MarkupTree.effectStatements(l.scratch, l.bir, l.in.dispatch, decl) };
+    }
+
+    /// Whether `def`, a `let_def`, is one of `statements` — a `let` no code
+    /// reads but another such `let`, whose value may have an effect,
+    /// `Debug`'s included, or reads one that does — that no markup root
+    /// took (`MarkupTree.movedLets` keeps such a `let` where it is written).
+    fn unreadEffectLet(l: *Lowerer, statements: MarkupTree.Statements, def: Inst.Index) bool {
+        if (l.markupMovedLet(def)) return false;
+        return statements.has(def);
     }
 
     /// `cx.programViewStatements`.

@@ -424,6 +424,135 @@ pub fn viewLetSlots(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch
     return out.items;
 }
 
+/// The `let`s of declaration `d` that run where they are written because no
+/// code reads them, though their value may have an effect: each `let` that
+/// binds a value (no parameters, no lambda, no markup) and that no code
+/// reads but the expression of another such `let` no code reads, whose
+/// value may have an effect, `Debug`'s included — a call outside any
+/// function it makes that the checker says may be impure or suspend — or
+/// reads one that does (`browser-inline.md` §8.2, amended 2026-12-26).
+/// `x = Debug.log "x" n` is one, and so is `y = x + 1` beside it when
+/// nothing reads `y`. A root takes none of them (`movedLets`); at the top
+/// of a `view` each is a statement (`Lower.viewLets`), in another module's
+/// view helper a reason to be a component (`Emit.findViewPieces`). Bits
+/// over the declaration's instructions, from `d.inst_start`.
+/// `effectStatements`, with the instruction its bits count from.
+pub const Statements = struct {
+    start: u32,
+    set: std.DynamicBitSetUnmanaged,
+
+    pub fn has(s: Statements, def: Inst.Index) bool {
+        const i = def.int();
+        return i >= s.start and i - s.start < s.set.bit_length and s.set.isSet(i - s.start);
+    }
+};
+
+pub fn effectStatements(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch, d: Bir.Decl) Allocator.Error!std.DynamicBitSetUnmanaged {
+    const tags = bir.insts.items(.tag);
+    const datas = bir.insts.items(.data);
+    const start = d.inst_start.int();
+    const len = d.inst_end.int() - start;
+    var out = try std.DynamicBitSetUnmanaged.initEmpty(arena, len);
+    var defs: std.ArrayList(u32) = .empty;
+    var max_local: u32 = 0;
+    for (start..d.inst_end.int()) |i| {
+        if (tags[i] != .let_def) continue;
+        const payload = bir.extraData(@fromBackingInt(@intCast(datas[i].lhs)), Bir.LetDef);
+        const rhs = datas[i].rhs;
+        if (payload.params_end != payload.params_start or tags[rhs] == .lambda or tags[rhs] == .markup) continue;
+        try defs.append(arena, @intCast(i));
+        max_local = @max(max_local, payload.local + 1);
+    }
+    if (defs.items.len == 0) return out;
+    const none = std.math.maxInt(u32);
+    const of_local = try arena.alloc(u32, max_local);
+    @memset(of_local, none);
+    for (defs.items, 0..) |def, k| {
+        of_local[bir.extraData(@fromBackingInt(@intCast(datas[def].lhs)), Bir.LetDef).local] = @intCast(k);
+    }
+    // Per instruction, the innermost such `let` whose expression holds it:
+    // an inner `let`'s instructions come before the outer's definition.
+    const holder = try arena.alloc(u32, len);
+    @memset(holder, none);
+    const effect = try arena.alloc(bool, defs.items.len);
+    var stack: std.ArrayList(Inst.Index) = .empty;
+    var found: std.ArrayList(Inst.Index) = .empty;
+    for (defs.items, 0..) |def, k| {
+        stack.clearRetainingCapacity();
+        try stack.append(arena, @fromBackingInt(@intCast(datas[def].rhs)));
+        while (stack.pop()) |at| {
+            const i = at.int();
+            if (i < start or i >= d.inst_end.int()) continue;
+            if (holder[i - start] == none) holder[i - start] = @intCast(k);
+            found.clearRetainingCapacity();
+            try Bir.operands(bir, arena, at, &found);
+            try stack.appendSlice(arena, found.items);
+        }
+    }
+    // An effect under a lambda the value makes is not the value's.
+    for (defs.items, 0..) |def, k| {
+        effect[k] = false;
+        stack.clearRetainingCapacity();
+        try stack.append(arena, @fromBackingInt(@intCast(datas[def].rhs)));
+        while (stack.pop()) |at| {
+            const i = at.int();
+            if (tags[i] == .lambda) continue;
+            switch (tags[i]) {
+                .call, .method_call, .type_dispatch => {
+                    const site = dispatch.effectAt(at);
+                    if (site.impure or site.own != .no) {
+                        effect[k] = true;
+                        break;
+                    }
+                },
+                else => {},
+            }
+            found.clearRetainingCapacity();
+            try Bir.operands(bir, arena, at, &found);
+            try stack.appendSlice(arena, found.items);
+        }
+    }
+    // Unread: every read is in the expression of another unread one (the
+    // largest such set).
+    const unread = try arena.alloc(bool, defs.items.len);
+    @memset(unread, true);
+    var changed = true;
+    while (changed) {
+        changed = false;
+        for (start..d.inst_end.int()) |i| {
+            if (tags[i] != .local) continue;
+            const local = datas[i].lhs;
+            if (local >= of_local.len or of_local[local] == none) continue;
+            const k = of_local[local];
+            if (!unread[k]) continue;
+            const h = holder[i - start];
+            if (h == none or h == k or !unread[h]) {
+                unread[k] = false;
+                changed = true;
+            }
+        }
+    }
+    // Statements: unread, and with an effect or a read of a statement (the
+    // smallest such set).
+    const statement = try arena.alloc(bool, defs.items.len);
+    for (statement, unread, effect) |*s, u, e| s.* = u and e;
+    changed = true;
+    while (changed) {
+        changed = false;
+        for (start..d.inst_end.int()) |i| {
+            if (tags[i] != .local) continue;
+            const local = datas[i].lhs;
+            if (local >= of_local.len or of_local[local] == none) continue;
+            const h = holder[i - start];
+            if (h == none or statement[h] or !unread[h] or !statement[of_local[local]]) continue;
+            statement[h] = true;
+            changed = true;
+        }
+    }
+    for (defs.items, statement) |def, s| if (s) out.set(def - start);
+    return out;
+}
+
 /// The `markup` instructions that may be the root of a program's `view`
 /// (`Lower.programShape`'s root, which `browser-inline` makes a page of and
 /// keeps memo nodes for): of each function `viewBodies` names, the markup
@@ -652,6 +781,8 @@ const Builder = struct {
     /// Per declaration, once the selector search walked it, each
     /// instruction's parent (`parentsOf`); empty until the first.
     parent_maps: []?[]const Parent = &.{},
+    /// `effectStatements` of each declaration, made on first use.
+    statement_maps: []?std.DynamicBitSetUnmanaged = &.{},
     /// Per declaration, `declEffectful`'s answer: 0 not asked, 1 being
     /// asked, 2 no, 3 yes; empty until the first.
     decl_effects: []u8 = &.{},
@@ -1222,6 +1353,16 @@ const Builder = struct {
 
     /// Every instruction's parent in declaration `decl`, and the operand
     /// position it has there.
+    /// `effectStatements` of declaration `decl`, once.
+    fn statementsOf(b: *Builder, decl: u32) Allocator.Error!*const std.DynamicBitSetUnmanaged {
+        if (b.statement_maps.len == 0) {
+            b.statement_maps = try b.arena.alloc(?std.DynamicBitSetUnmanaged, b.bir().decls.len);
+            @memset(b.statement_maps, null);
+        }
+        if (b.statement_maps[decl] == null) b.statement_maps[decl] = try effectStatements(b.arena, b.bir(), b.in.dispatch, b.bir().decls[decl]);
+        return &b.statement_maps[decl].?;
+    }
+
     fn parentsOf(b: *Builder, decl: u32) Allocator.Error![]const Parent {
         if (b.parent_maps.len == 0) {
             b.parent_maps = try b.arena.alloc(?[]const Parent, b.bir().decls.len);
@@ -1902,6 +2043,7 @@ const Builder = struct {
         for (found.items, 0..) |mv, k| of_local[mv.local] = @intCast(k);
         const kept = try b.arena.alloc(bool, found.items.len);
         @memset(kept, true);
+        const statements = try b.statementsOf(decl);
         // Every use of each candidate, in one walk.
         var uses: std.ArrayList(std.ArrayList(u32)) = .empty;
         try uses.resize(b.arena, found.items.len);
@@ -1927,13 +2069,14 @@ const Builder = struct {
             }
             // A `let` whose only effect is `Debug`'s — the others are no
             // candidates — is evaluated where it is written when no code
-            // reads it, or when the root is an arm's: a root evaluates the
-            // `let`s it took only with a value that reads them, which an
-            // unread `let`, or an arm not shown, never is, and the language
-            // evaluates it in every run of its scope (language.md §6, *What
+            // reads it but another such `let` (`effectStatements`), or when
+            // the root is an arm's: a root evaluates the `let`s it took only
+            // with a value that reads them, which an unread `let`, or an arm
+            // not shown, never is, and the language evaluates it in every run
+            // of its scope (language.md §6, *What
             // an optimiser may assume*; browser-inline.md §8.2, amended
             // 2026-12-26). It is the view's statement, or its slot.
-            if ((in_arm or uses.items[k].items.len == 0) and b.impure(found.items[k].inst)) {
+            if ((in_arm and b.impure(found.items[k].inst)) or statements.isSet(found.items[k].def - start)) {
                 kept[k] = false;
                 continue;
             }

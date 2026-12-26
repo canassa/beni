@@ -1,0 +1,24 @@
+-- load
+console.log: x: 0
+<body>
+  <div>
+    <button id="a">"a"</button>
+    "0"
+  </div>
+</body>
+-- click #a
+console.log: x: 1
+<body>
+  <div>
+    <button id="a">"a"</button>
+    "1"
+  </div>
+</body>
+-- click #a
+console.log: x: 2
+<body>
+  <div>
+    <button id="a">"a"</button>
+    "2"
+  </div>
+</body>
