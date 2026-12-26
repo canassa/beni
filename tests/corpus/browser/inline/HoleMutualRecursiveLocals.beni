@@ -1,0 +1,55 @@
+-- Two local functions that call each other, the second reading the model
+-- through what it captures: the hole refreshes when `b` changes
+-- (browser-inline.md §8.2). The walk stops at the call that recurs; what the
+-- function it stops at captures is the hole's to watch.
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+        IncB →
+            { model | b = model.b + 1 }
+
+
+gate : Model → Int
+gate m =
+    ping n =
+        if n == 0 then
+            pong 1
+        else
+            n
+
+    pong n =
+        if n == 1 then
+            ping 0 + m.b
+        else
+            ping n
+
+    pong 2
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="a" onClick={IncA}>a</button><button id="b" onClick={IncB}>b</button><i>{String.fromInt (gate model)}</i>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }
