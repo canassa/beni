@@ -404,6 +404,20 @@ by more than case), and a harness invariant that folds the written-file list aft
 black-box suite makes. The second is the one that would have caught this defect on Linux, where the
 file system hides it, and it costs nothing per case (Â§12).
 
+*Amended 2026-12-26 (#3214): **the output tree links**.* A build that writes an ES module whose
+import names an export the imported file does not have ships a page that fails to load, a
+`SyntaxError` before any code runs (`browser-inline`'s piece in one arm, which left the
+declaration out and still called it). So every build checks, as the collision check does, before
+the first byte is written, that each named import of a file it writes names an export of that file
+(`Emit.recordLink`, `checkLinks`): one pass over each module's top-level statements. A safe build
+also asks that every development module's name of another module's top-level binding is declared
+at its top level or bound by an import, the module-qualified counterpart of
+`Emit.developmentUnbound`'s locals. Under `--release` one module's names may be written in
+another (`Spec.nameIn`), and the optimiser meets names it never prints a reference to, so only the
+import check holds there, for now (#3216). A miss is an internal error that
+names the module, the name and the module it came from: a defect of the compiler, never of the
+program. Both checks hold for every lowering, since they read only the emitted code.
+
 ### The page shell, `index.html`
 
 *Added 2026-10-01* (Milestone 1's developer loop, `frontend.md` Â§10). A browser program is a module
@@ -13047,6 +13061,15 @@ The rules, exactly:
 
 - **Inputs.** `v` is `Root.inputs`, in order; `p` binds each to a name (`cx.bindInputs`) and reads
   every value and path through them. A root with no input is the hoisted block `{ t, v: null }`.
+  *Amended 2026-12-26 (#3215):* the inputs are the locals the values *name*, not only those they
+  read. An argument of a function of the module is read by what that function's summary says, so
+  `Html.map (child model.a) Set` with a `child` that ignores its parameter read nothing of `model`:
+  the root had no input and was hoisted, and its patch still evaluated `child(model.a)` where
+  nothing bound `model` (a `ReferenceError` at load on `browser` and `browser-tea`; `--release`
+  inlined the constant call and ran). Every local a value of the root or a `let` it took names,
+  bound outside them, is now an input (`MarkupTree.rootReads`): one with no read of its own takes
+  no part in a group's test. `browser/dom/MapChildIgnoresArgument`, `…Let`, `…ViewLet`,
+  `MapChildIgnoresOneArgument`, `browser/tea/MapChildIgnoresArgument`.
 - **Groups.** Each write of the kind â an op of Â§15.3's table: a text hole, an attribute, a class or
   style entry, an event, a markup hole, a helper call, a component, a `For`, a `Show` â reads the
   values its operands are made of, a component's children and a `For`'s or `Show`'s row included,

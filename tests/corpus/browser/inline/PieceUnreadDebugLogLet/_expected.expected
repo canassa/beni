@@ -1,0 +1,32 @@
+-- load
+console.log: t: 0
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <p id="n">"0"</p>
+  </main>
+</body>
+-- click #a
+console.log: t: 1
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <p id="n">"1"</p>
+  </main>
+</body>
+-- click #a
+console.log: t: 2
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <p id="n">"2"</p>
+  </main>
+</body>
+-- click #a
+console.log: t: 3
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <p id="n">"3"</p>
+  </main>
+</body>

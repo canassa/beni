@@ -1,0 +1,31 @@
+-- The twin of `UnreadDebugTodoLet`: a hole reads the `let`, so the root
+-- takes it and evaluates it with the hole, and the second click throws, as it
+-- did before (browser-inline.md §8.2, amended 2026-12-26).
+import Debug
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Inc →
+            n + 1
+
+
+view : Int → Html Msg
+view n =
+    t = if n > 1 then Debug.todo "boom" else 0
+
+    <main>
+        <button id="a" onClick={Inc}>a</button>
+        <p id="n">{String.fromInt (n + t)}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

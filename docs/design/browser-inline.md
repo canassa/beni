@@ -913,6 +913,32 @@ beni over `Js` in `Inline.beni`:
     `ArmLetOperandUnbound` and `…Statement`; `NestedBranchLet`, `…ArmLet`, `…Depth`, `…Case`,
     `…HelperOperand` and `…ReleaseOnly`: each red before the change, in development or
     `--release`.
+
+    *Amended 2026-12-26 (#3210):* "evaluated nowhere" broke `language.md` §6 for a `let` whose
+    value may have an effect: an unread `t = if n > 1 then Debug.todo "boom" else 0` at the top
+    of the `view` never threw, an unread `Debug.log` never logged, and a branch's arm that alone
+    read such a `let` took it, so a pass that showed the other arm skipped it. `browser-tea`
+    evaluates each where it is written. Now a `let` whose value may have an effect — a call the
+    checker marks impure or suspending, `Debug`'s included (`MarkupTree.impure`), outside any
+    function the value makes — stays where it is written when no code reads it, and when the
+    root is an arm's (`movedLets`). Where it lands follows from the rest of this section: an unread
+    one at the top of a `view` whose body is markup is a statement (`Lower.viewLets`,
+    `unreadEffectLet`), evaluated in order by the statements' entry, in the read set of what it
+    reads, as `_ =` is; one of a branch's `view` is computed once per pass in its slot (A
+    branch's `view`, above); one of a view helper's body makes the helper a component (§8.4,
+    *amended 2026-12-26*), so each call runs it. `--release --allow-debug` left them out too; both
+    builds now evaluate them. A `let` read by the root that takes it is
+    evaluated with that root, as before: the language's "once per run of its scope" is the
+    root's entry (`MarkupValueLetTwice` evaluates its `let` once per copy, as `browser-tea` does).
+    The `dom` lowering shares `movedLets`, so `browser/dom/LetInMarkup` and its port
+    `browser/inline/LetInMarkupDom` now log their two `let`s in the order written, and
+    `HelperBranchStatement` logs `loud` before its arm's throw: each as `browser-tea` writes it.
+    Nothing newly refused: every program of the issue's pairs built before and builds now.
+    `browser/inline/UnreadDebugTodoLet`, `UnreadDebugLogLet`, `UnreadDebugTodoLetInHelper`,
+    `DebugTodoLetOneArmReads`, `DebugTodoLetHelperArmReads` and `PieceUnreadDebugLogLet` (refused
+    before, class 1), each red before in development and `--release`; the twins
+    `UnreadDebugTodoLetRead`, `DebugTodoLetBothArmsRead` and `DebugTodoLetHoleArmReads`, which
+    threw before as now.
   - **A `let` several binding functions read**, directly or through another `let`, is a **memo
     node**: one binding entry of its own, in the `let`'s read set (`programLet`), which evaluates
     the `let` into a slot of the mount, and the functions that read it read the slot. A `let` binds
@@ -3155,6 +3181,20 @@ compiler. Now:
   component pays a value hole's costs (below). A component node in another module's markup leaves
   the root pieces, which refuse it (class 1): a component node in a block's markup is not compiled
   either (below).
+
+  *Amended 2026-12-26 (#3214, #3210):* two more roots are components. **A root a hole calls
+  anywhere but the page's own level** — in an arm of a branch, a row, a `Show`'s body, a helper's
+  markup — because the lowering writes pieces only for a hole of the page's markup (`pieceHole`,
+  `ctx 0`) and every other hole is a unit's, which shows the call's markup as a value and so calls
+  the declaration (`Emit.shownAsPieces`). Before, such a root was written as pieces and its
+  declaration left out, and the page failed to load: development's import of the function named
+  nothing `Panel` exported (`SyntaxError`), and release called a name no code declared
+  (`browser/inline/PieceInOneArm`, `PieceInOneCaseArm`, `PieceInNestedArm`,
+  `PieceInHelperInArm`). **A root whose declaration has a `let` nothing reads whose value may have
+  an effect** (`Debug`'s included): a statement of the body, which runs once per call, as §8.2
+  says, and which the binding functions of pieces have no place to run — each runs when what it
+  reads changes. As a component each call of the declaration runs it (`Emit.unreadEffectLet`).
+  The backstop for the first is the link check of `backend.md` §2 (*amended 2026-12-26*).
 - **A component node** (`<Card title={…} />`, `language.md` §11.8) of the page's markup or a row's
   is a value hole whose value is the component's call (`cx.componentCall`), its props evaluated
   where the node stands, in `language.md` §6's order. Children written between its tags that are

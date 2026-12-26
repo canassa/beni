@@ -5748,8 +5748,14 @@ const Emitter = struct {
                 // which the search above found (so the body is there).
                 var root_body = b.decls[decl].body.unwrap().?;
                 while (b.instTag(root_body) == .let) root_body = @fromBackingInt(b.instData(root_body).rhs);
+                // A root whose call some hole shows where the lowering
+                // shows markup as a value is a component too: that hole
+                // calls the declaration, so it stays code (§8.4, amended
+                // 2026-12-26).
                 const component = values and (!site_.unique or paths > 1 or
                     componentRoot(b, e.dispatchOf(@fromBackingInt(site_.module)), root_body) or
+                    try unreadEffectLet(a, b, e.dispatchOf(@fromBackingInt(site_.module)), b.decls[decl]) or
+                    !try e.shownAsPieces(a, birs[prog.module], prog.inst, site_.module, value) or
                     !try heldArguments(a, w, calls[pi].program.view_params, site_.module, b, b.decls[decl], path orelse &.{}));
                 if (component) continue;
                 const refusal: ?[]const u8 = if (!site_.unique or paths > 1)
@@ -5810,6 +5816,181 @@ const Emitter = struct {
             }
         }.less);
         return out.items;
+    }
+
+    /// Whether declaration `d`'s body has a `let` no code of it reads whose
+    /// value may have an effect, `Debug`'s included: a statement, which runs
+    /// once per call, and which a root written as pieces has no place to run
+    /// (`Lower.viewLets`). Such a root is a component: its declaration stays
+    /// code, and each call runs the statement (`browser-inline.md` §8.4,
+    /// amended 2026-12-26).
+    fn unreadEffectLet(a: std.mem.Allocator, b: *const Bir, dispatch: *const Dispatch, d: Bir.Decl) !bool {
+        const tags = b.insts.items(.tag);
+        const data = b.insts.items(.data);
+        var at = d.body.unwrap() orelse return false;
+        var stack: std.ArrayList(Bir.Inst.Index) = .empty;
+        var found: std.ArrayList(Bir.Inst.Index) = .empty;
+        while (b.instTag(at) == .let) : (at = @fromBackingInt(b.instData(at).rhs)) {
+            for (b.extraSlice(b.subRange(@fromBackingInt(b.instData(at).lhs)), Bir.Inst.Index)) |def| {
+                if (b.instTag(def) != .let_def) continue;
+                const payload = b.extraData(@fromBackingInt(b.instData(def).lhs), Bir.LetDef);
+                if (payload.params_end != payload.params_start) continue;
+                const rhs: Bir.Inst.Index = @fromBackingInt(b.instData(def).rhs);
+                if (b.instTag(rhs) == .lambda or b.instTag(rhs) == .markup) continue;
+                const read = for (d.inst_start.int()..d.inst_end.int()) |i| {
+                    if (tags[i] == .local and data[i].lhs == payload.local) break true;
+                } else false;
+                if (read) continue;
+                // An effect: a call under the value, outside any function it
+                // makes, that the checker says may be impure or suspend.
+                stack.clearRetainingCapacity();
+                try stack.append(a, rhs);
+                while (stack.pop()) |i| {
+                    switch (b.instTag(i)) {
+                        .lambda => continue,
+                        .call, .method_call, .type_dispatch => {
+                            const site = dispatch.effectAt(i);
+                            if (site.impure or site.own != .no) return true;
+                        },
+                        else => {},
+                    }
+                    found.clearRetainingCapacity();
+                    try Bir.operands(b, a, i, &found);
+                    try stack.appendSlice(a, found.items);
+                }
+            }
+        }
+        return false;
+    }
+
+    /// Whether every hole of the program's module, `b`, that calls value
+    /// `value` of module `module` — as its value, or as an operand of a
+    /// markup primitive its value calls, as `holeCallees` reads a hole — is
+    /// a hole of the program's page root, the `view`'s body: among its
+    /// elements and fragments, outside any branch arm, helper, `For`, `Show`
+    /// or component. Only there does the lowering write another module's
+    /// root as pieces (`browser-inline.md` §8.4, *A piece is written at the
+    /// page's own level*); anywhere else it shows the call's markup as a
+    /// value, and that calls the declaration, which must then stay code.
+    /// `prog_inst` is the program constructor's call. A view whose page root
+    /// this cannot find has none here: every such hole counts as a value's,
+    /// which is always correct, only slower.
+    fn shownAsPieces(e: *Emitter, a: std.mem.Allocator, b: *const Bir, prog_inst: u32, module: u32, value: u32) !bool {
+        const tags = b.insts.items(.tag);
+        const data = b.insts.items(.data);
+        var page: std.ArrayList(Bir.ExtraIndex) = .empty;
+        if (e.pageRoot(b, prog_inst)) |root| try pageHoles(b, a, @fromBackingInt(data[root.int()].lhs), &page);
+        var holes: std.ArrayList(Bir.ExtraIndex) = .empty;
+        var operands: std.ArrayList(Bir.Inst.Index) = .empty;
+        for (tags, 0..) |tag, j| {
+            if (tag != .markup) continue;
+            holes.clearRetainingCapacity();
+            try allHoles(b, a, @fromBackingInt(data[j].lhs), &holes);
+            for (holes.items) |h| {
+                const v = b.extraData(h, Bir.MarkupHole).value;
+                if (tags[v.int()] != .call) continue;
+                const callee = data[v.int()].lhs;
+                var calls = tags[callee] == .ext_value and data[callee].lhs == module and data[callee].rhs == value;
+                if (!calls and tags[callee] == .ext_value) {
+                    const m = data[callee].lhs;
+                    if (m < e.session.resolution.interfaces.len) {
+                        const iface = &e.session.resolution.interfaces[m];
+                        if (data[callee].rhs < iface.values.len and iface.values[data[callee].rhs].is_markup_primitive) {
+                            operands.clearRetainingCapacity();
+                            try Bir.operands(b, a, v, &operands);
+                            for (operands.items) |o| {
+                                if (tags[o.int()] != .call) continue;
+                                const c = data[o.int()].lhs;
+                                if (tags[c] == .ext_value and data[c].lhs == module and data[c].rhs == value) calls = true;
+                            }
+                        }
+                    }
+                }
+                if (calls and std.mem.indexOfScalar(Bir.ExtraIndex, page.items, h) == null) return false;
+            }
+        }
+        return true;
+    }
+
+    /// The `markup` instruction that is the page root of the program whose
+    /// constructor `prog_inst` calls: its record's `view`, a top-level
+    /// function or a lambda, whose body past its `let`s is markup — or, for
+    /// a document, a record whose `body` is (`Lower.programShape`). Null for
+    /// any other `view`.
+    fn pageRoot(e: *Emitter, b: *const Bir, prog_inst: u32) ?Bir.Inst.Index {
+        const call: Bir.Inst.Index = @fromBackingInt(prog_inst);
+        if (b.instTag(call) != .call) return null;
+        const args = b.extraSlice(b.subRange(@fromBackingInt(@intCast(b.instData(call).rhs))), Bir.Inst.Index);
+        if (args.len != 1) return null;
+        var record = args[0];
+        if (b.instTag(record) == .top) {
+            const target = b.instData(record).lhs;
+            if (target >= b.decls.len) return null;
+            const d = b.decls[target];
+            if (d.kind != .value or d.params != 0) return null;
+            record = d.body.unwrap() orelse return null;
+        }
+        if (b.instTag(record) != .record) return null;
+        const view = for (b.extraSlice(Bir.inlineRange(b.instData(record)), Bir.Field)) |field| {
+            if (std.mem.eql(u8, e.session.interner.slice(b.symbol(field.name)), "view")) break field.value;
+        } else return null;
+        var at: Bir.Inst.Index = switch (b.instTag(view)) {
+            .lambda => @fromBackingInt(@intCast(b.instData(view).rhs)),
+            .top => blk: {
+                const target = b.instData(view).lhs;
+                if (target >= b.decls.len) return null;
+                const d = b.decls[target];
+                if (d.kind != .value or d.params == 0) return null;
+                break :blk d.body.unwrap() orelse return null;
+            },
+            else => return null,
+        };
+        while (b.instTag(at) == .let) at = @fromBackingInt(@intCast(b.instData(at).rhs));
+        if (b.instTag(at) == .record) {
+            at = for (b.extraSlice(Bir.inlineRange(b.instData(at)), Bir.Field)) |field| {
+                if (std.mem.eql(u8, e.session.interner.slice(b.symbol(field.name)), "body")) break field.value;
+            } else return null;
+        }
+        return if (b.instTag(at) == .markup) at else null;
+    }
+
+    /// The holes among the elements and fragments of the markup node at
+    /// `node`: what the lowering writes at the level of the page that node
+    /// is the top of, past no `For`, `Show` or component.
+    fn pageHoles(b: *const Bir, a: std.mem.Allocator, node: Bir.ExtraIndex, out: *std.ArrayList(Bir.ExtraIndex)) !void {
+        switch (b.markupKind(node)) {
+            .element => {
+                const el = b.extraData(node, Bir.MarkupElement);
+                for (b.extraSlice(.{ .start = el.children_start, .end = el.children_end }, Bir.ExtraIndex)) |c| try pageHoles(b, a, c, out);
+            },
+            .fragment => {
+                const f = b.extraData(node, Bir.MarkupFragment);
+                for (b.extraSlice(.{ .start = f.children_start, .end = f.children_end }, Bir.ExtraIndex)) |c| try pageHoles(b, a, c, out);
+            },
+            .hole => try out.append(a, node),
+            .text, .component, .@"for", .show => {},
+        }
+    }
+
+    /// Every hole of the markup node at `node`, a component's children's
+    /// too. A `For`'s or a `Show`'s row is markup of its own, met as such.
+    fn allHoles(b: *const Bir, a: std.mem.Allocator, node: Bir.ExtraIndex, out: *std.ArrayList(Bir.ExtraIndex)) !void {
+        switch (b.markupKind(node)) {
+            .element => {
+                const el = b.extraData(node, Bir.MarkupElement);
+                for (b.extraSlice(.{ .start = el.children_start, .end = el.children_end }, Bir.ExtraIndex)) |c| try allHoles(b, a, c, out);
+            },
+            .fragment => {
+                const f = b.extraData(node, Bir.MarkupFragment);
+                for (b.extraSlice(.{ .start = f.children_start, .end = f.children_end }, Bir.ExtraIndex)) |c| try allHoles(b, a, c, out);
+            },
+            .component => {
+                const c = b.extraData(node, Bir.MarkupComponent);
+                for (b.extraSlice(.{ .start = c.children_start, .end = c.children_end }, Bir.ExtraIndex)) |ch| try allHoles(b, a, ch, out);
+            },
+            .hole => try out.append(a, node),
+            .text, .@"for", .show => {},
+        }
     }
 
     /// Whether every argument the program hands the function of another
@@ -7241,6 +7422,8 @@ const Emitter = struct {
             }
         }
 
+        try checkLinks(e.scratch, slots, todo.items, paths);
+
         // Diagnostics and files in module order, whatever order the workers
         // finished in.
         for (todo.items) |i| {
@@ -7278,6 +7461,32 @@ const Emitter = struct {
                 \\
                 \\Every binding a lowering evaluates is evaluated where everything it reads is
                 \\bound (`docs/design/backend.md` §4, amended 2026-12-25). That is a compiler
+                \\bug, not a mistake in this program. Please report it.
+            ,
+                .{name},
+            );
+            if (slot.missing_import) |miss| try e.report(
+                .internal,
+                file,
+                0,
+                \\this build's module imports `{s}` from `{s}`, which that module does not
+                \\export, so the page fails to load.
+                \\
+                \\Every name a module imports from another one the build writes is one that
+                \\module exports (`docs/design/backend.md` §2, amended 2026-12-26). That is a
+                \\compiler bug, not a mistake in this program. Please report it.
+            ,
+                .{ miss.name, miss.from },
+            );
+            if (slot.undeclared_global) |name| try e.report(
+                .internal,
+                file,
+                0,
+                \\this build's module names `{s}`, which neither its top level declares nor an
+                \\import binds, so that code throws a `ReferenceError` when it runs.
+                \\
+                \\Every module-qualified name a module mentions is declared at its top level or
+                \\imported (`docs/design/backend.md` §2, amended 2026-12-26). That is a compiler
                 \\bug, not a mistake in this program. Please report it.
             ,
                 .{name},
@@ -7362,6 +7571,17 @@ const Emitter = struct {
         /// A safety build's development module: the name of a reference
         /// that no enclosing scope declares (`developmentUnbound`).
         unbound_name: ?[]const u8 = null,
+        /// What the module exports and what its `import`s of another written
+        /// module take, each as a `module$base#tag` key (`recordLink`), in
+        /// the printing worker's `kept` arena; null until it is printed.
+        link: ?Link = null,
+        /// `checkLinks`: a name the module imports from another written
+        /// module that the other does not export.
+        missing_import: ?struct { name: []const u8, from: []const u8 } = null,
+        /// A safety build's `recordLink`, of a development module: a
+        /// module-qualified name the module mentions that neither its top
+        /// level declares nor an import binds.
+        undeclared_global: ?[]const u8 = null,
         /// §11, in a build with maps: the map's path in the output tree
         /// (empty for no map), the line that names it at the end of the
         /// module, and the source's URL relative to it. Scratch-owned.
@@ -7791,6 +8011,10 @@ const Emitter = struct {
                     .name_text = names.forMap(),
                 });
             }
+            const whole = for (units) |unit| {
+                if (unit.row != null) break false;
+            } else true;
+            try recordLink(w.kept.allocator(), slot, &lowered.ir, &slot.plan, whole);
             // Nothing after this reads the tree or the overlay: the bytes
             // are what is left of the module.
             lowered.deinit(e.gpa);
@@ -7829,6 +8053,7 @@ const Emitter = struct {
             defer e.session.profile.end(w.tid, token, .emit_module, e.graph().moduleFile(@fromBackingInt(@intCast(i))).int(), 0);
             const lowered = &(slot.lowered orelse return);
             if (lowered.diagnostics.len != 0) return;
+            try recordLink(w.kept.allocator(), slot, &lowered.ir, &slot.plan, false);
             const scratch = w.module.allocator();
             var renamer = try Rename.begin(scratch, &lowered.ir, &e.globals);
             const names: Print.Names = .fromOverlay(&slot.overlay);
@@ -11711,6 +11936,111 @@ fn specifierTable(
     for (table, paths) |*slot, to| slot.* = try relativeSpecifier(arena, from, to);
     by_depth.items[depth] = table;
     return table;
+}
+
+/// What one written module exports, and what its `import`s of another
+/// written module take (`recordLink`, `checkLinks`).
+const Link = struct {
+    exports: []const []const u8,
+    imports: []const Import,
+
+    /// An import of `key` from the module written at `path`, a path of
+    /// the output tree.
+    const Import = struct { path: []const u8, key: []const u8 };
+};
+
+/// The key a name of `ir` is matched by across modules: its module, base
+/// and tag as text, since each module's names are its own overlay's.
+fn linkKey(a: Allocator, slot: *Emitter.ModuleSlot, ir: *const JsIr, n: JsIr.NameIndex) Allocator.Error![]const u8 {
+    const name = ir.name(n);
+    const module = if (name.module.unwrap()) |m| slot.overlay.slice(m) else "";
+    return std.fmt.allocPrint(a, "{s}${s}#{d}", .{ module, slot.overlay.slice(name.base), name.tag });
+}
+
+/// Record what module `slot`'s lowering `ir` exports and imports, before
+/// the lowering is freed: its `export` statement's names, and each name
+/// an `import` takes from another emitted module under its own name — not
+/// a sibling's export, which a hand-written file supplies under its bare
+/// name, nor a namespace import (`JsIr.Specifier`).
+fn recordLink(a: Allocator, slot: *Emitter.ModuleSlot, ir: *const JsIr, plan: *const Opt.Plan, whole: bool) Allocator.Error!void {
+    var exports: std.ArrayList([]const u8) = .empty;
+    var imports: std.ArrayList(Link.Import) = .empty;
+    for (ir.extraSlice(ir.body, JsIr.Node.Index)) |stmt| switch (ir.tag(stmt)) {
+        .export_stmt => for (ir.extraSlice(JsIr.inlineRange(ir.data(stmt)), JsIr.NameIndex)) |n| {
+            try exports.append(a, try linkKey(a, slot, ir, n));
+        },
+        .import_stmt => {
+            const imp = ir.extraData(@fromBackingInt(@intCast(ir.data(stmt).lhs)), JsIr.Import);
+            // The path in the output tree: a specifier is `./` or the `../`s
+            // that climb to the root, then the path (`relativeSpecifier`).
+            var path = ir.string_bytes[imp.source_start..][0..imp.source_len];
+            if (std.mem.startsWith(u8, path, "./")) path = path[2..];
+            while (std.mem.startsWith(u8, path, "../")) path = path[3..];
+            for (ir.extraSlice(imp.specs(), JsIr.Specifier)) |spec| {
+                if (spec.imported == .none or spec.imported != spec.local) continue;
+                try imports.append(a, .{ .path = try a.dupe(u8, path), .key = try linkKey(a, slot, ir, spec.local) });
+            }
+        },
+        else => {},
+    };
+    slot.link = .{ .exports = exports.items, .imports = imports.items };
+    // A safety build asks one thing more of a development module: that
+    // every module-qualified name it mentions is declared at its top level
+    // or bound by one of its imports, which `developmentUnbound` leaves to
+    // this, as a whole-program name. Asked only of a lowering that holds
+    // every statement printed (`whole`): a unit spliced from an emit row is
+    // not in it. A `--release` module is not asked: a name of one module
+    // may be written in another (`Spec.nameIn`), and the optimiser meets
+    // names it then prints no reference to (#3216).
+    if (!std.debug.runtime_safety or !whole) return;
+    var declared = try std.DynamicBitSetUnmanaged.initEmpty(a, ir.names.len);
+    for (ir.extraSlice(ir.body, JsIr.Node.Index)) |stmt| {
+        if (plan.isDropped(stmt)) continue;
+        const d = ir.data(stmt);
+        switch (ir.tag(stmt)) {
+            .import_stmt => {
+                const imp = ir.extraData(@fromBackingInt(@intCast(d.lhs)), JsIr.Import);
+                for (ir.extraSlice(imp.specs(), JsIr.Specifier)) |spec| declared.set(spec.local.int());
+            },
+            .const_decl, .let_decl, .func_decl, .gen_decl => declared.set(d.lhs),
+            else => {},
+        }
+    }
+    for (try Rename.collectGlobals(a, ir, plan)) |n| {
+        if (ir.name(n).module == .none or declared.isSet(n.int())) continue;
+        const key = try linkKey(a, slot, ir, n);
+        slot.undeclared_global = key[0 .. std.mem.lastIndexOfScalar(u8, key, '#') orelse key.len];
+        return;
+    }
+}
+
+/// The link check (`backend.md` §2, amended 2026-12-26): every name a
+/// written module imports from another written module is one that module
+/// exports. A development build would fail to load with a `SyntaxError`, a
+/// hoisted `--release` file throw a `ReferenceError`, as a lowering that
+/// called another module's declaration its module did not write once did
+/// (`browser-inline.md` §8.4, amended 2026-12-26). A module this build
+/// printed nothing of — a hand-written file, a module whose lowering
+/// failed — has no record and is not asked. The first miss of each module
+/// is kept for its report.
+fn checkLinks(a: Allocator, slots: []Emitter.ModuleSlot, todo: []const u32, paths: []const []const u8) Allocator.Error!void {
+    var written: std.StringHashMapUnmanaged(void) = .empty;
+    var exported: std.StringHashMapUnmanaged(void) = .empty;
+    for (todo) |i| {
+        const link = slots[i].link orelse continue;
+        try written.put(a, paths[i], {});
+        for (link.exports) |key| try exported.put(a, try std.fmt.allocPrint(a, "{s}\x00{s}", .{ paths[i], key }), {});
+    }
+    for (todo) |i| {
+        const link = slots[i].link orelse continue;
+        for (link.imports) |imp| {
+            if (!written.contains(imp.path)) continue;
+            if (exported.contains(try std.fmt.allocPrint(a, "{s}\x00{s}", .{ imp.path, imp.key }))) continue;
+            const end = std.mem.lastIndexOfScalar(u8, imp.key, '#') orelse imp.key.len;
+            slots[i].missing_import = .{ .name = imp.key[0..end], .from = imp.path };
+            break;
+        }
+    }
 }
 
 /// The first reference in `ranges` of `ir`'s body that names a local no
