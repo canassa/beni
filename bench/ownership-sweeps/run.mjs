@@ -67,6 +67,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { clock, unclocked } from './clock.mjs';
 import { programHash, Tally } from './distinct.mjs';
+import { normalize } from './normal-form.mjs';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
   const [k, v] = a.slice(2).split('=');
@@ -321,6 +322,10 @@ async function judgeLegs(prog, state) {
     };
     // The error a failed run ended with: its class and message, the stack and the location set aside.
     const errorOf = (text) => text.match(/^(?:Uncaught )?([A-Za-z]*Error): (.*)$/m)?.slice(1).join(': ') ?? null;
+    // A release page against the development run: from the step that threw on, the development build draws its
+    // crash screen and the release build does not (`browser-inline.md` §6), so the two are compared in the
+    // normal form, which leaves that body out (`normal-form.mjs`).
+    const released = (out) => page && (out === 'pr' || out === 'rsh' || out === 'rshc');
     const verdict = async (out, oracle = plainRun) => {
       const r = await exec(out);
       if (r.timedOut) return 'TIMEOUT';
@@ -336,6 +341,7 @@ async function judgeLegs(prog, state) {
         return norm(r.out) === norm(oracle.out) ? 'BOTHFAIL' : 'DIFF';
       }
       if (r.code !== 0) return `TRAP ${r.out.split('\n').find((l) => /stale|sanit|identity|Error/.test(l))?.slice(0, 100) ?? ''}`.trim();
+      if (released(out)) return normalize(unclocked(r.out)) === normalize(unclocked(oracle.out)) ? 'SAME' : 'DIFF';
       return unclocked(r.out) === unclocked(oracle.out) ? 'SAME' : 'DIFF';
     };
     // Against the copying run no sanitiser is in play: a plain run that fails where the copy does not is a
