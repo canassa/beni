@@ -806,10 +806,11 @@ beni over `Js` in `Inline.beni`:
   version 1.52) and every value of its root and of its writes proven pure and total, and each `For`
   in it proven the same way. Any other `For` makes its arm a guarded one: its own values are
   prepared at their place in document order, and its rows are made only while the arm is selected,
-  in the arm's preparation, once the other values of the arm (of the context the `For` is written
-  in: the arm, or a helper's call in it) are, as a page's rows are made after their function's
-  values (*Evaluation order*). They keep their own group beside the branch's. A hidden arm then
-  makes no row that may log, throw or not end, in development and in release
+  in the arm's preparation, at the end of the block of the context the `For` is written in (the
+  arm, or a helper's call in it): after that context's other values and after the values and rows
+  of its child contexts. So the rows of two `For`s can be made out of document order, though each
+  is placed where its `For` stands. They keep their own group beside the branch's. A hidden arm
+  then makes no row that may log, throw or not end, in development and in release
   (`browser/inline/HiddenArmRows`, `HiddenArmRowsPiece`, `HiddenArmRowsSpin`, `HiddenArmRowsTodo`).
   This amends the #459 correction of *Evaluation order*, that a guarded function makes no DOM write
   before every value is prepared: a context's rows are made before the values of a context after it,
@@ -1653,9 +1654,10 @@ beni over `Js` in `Inline.beni`:
   An argument is evaluated once per call site, before that helper's body; sibling calls keep separate
   bindings. Only invocation-local temporaries cross the preparation and write phases. Functions whose
   work is all proven pure and total keep their existing eager code.
-  *Amended 2026-12-26 (#3235):* in such a function, a `For`'s rows are made in the selected block
-  of the context it is written in, once that context's values are prepared and before the values
-  of a context after it (§8.2, *An eager `when`*, amended 2026-12-26).
+  *Amended 2026-12-26 (#3235):* in such a function, a `For`'s rows are made at the end of the block
+  of the context it is written in (the selected block in a guarded arm), once that context's values
+  and its child contexts are prepared, and before the values of a context after it (§8.2, *An eager
+  `when`*, amended 2026-12-26).
   *Amended 2026-10-23 (#618):* "proven pure and total" (`Context.valuePureTotal`) includes a
   saturated call, with no hidden evidence, of a declaration the checker proved total
   (`checker-v2.md` §26) when every argument is pure and total too, so `bump (String.length s)` is
