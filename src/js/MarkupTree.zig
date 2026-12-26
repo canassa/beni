@@ -1483,7 +1483,9 @@ const Builder = struct {
         }
         var owned = try std.DynamicBitSetUnmanaged.initEmpty(b.arena, bir_.insts.len);
         // Per declaration, how many of its roots may take `let`s: with two,
-        // a `let` no code reads may go to either (`movedLets`). Asked of
+        // a `let` no code reads may go to either (`movedLets`). A root in a
+        // branch's arm has the choice beside it, which runs such a `let` as
+        // a statement (`Lower.armStatements`), however many arms are roots. Asked of
         // the code alone, never of the demands, so the checker's tree, built
         // with none, counts the same.
         const takers = try b.arena.alloc(u32, bir_.decls.len);
@@ -1498,7 +1500,8 @@ const Builder = struct {
             if (root.kind != .expression or root_decls[ri] == none) continue;
             const inst = b.root_insts.items[ri];
             if (in_value.isSet(inst)) continue;
-            const all = try b.movedLets(&summaries, root_decls[ri], root, inst, takers[root_decls[ri]] > 1);
+            const siblings = takers[root_decls[ri]] > 1 or try b.inArm(root_decls[ri], inst);
+            const all = try b.movedLets(&summaries, root_decls[ri], root, inst, siblings);
             var mine: std.ArrayList(Moved) = .empty;
             for (all) |mv| {
                 if (owned.isSet(mv.def)) continue;
@@ -1921,6 +1924,32 @@ const Builder = struct {
             try substitute(b.arena, out.items[0..k], &mv.reads);
         }
         return out.items;
+    }
+
+    /// Whether the root at `root_inst` of declaration `decl` is evaluated
+    /// in an arm of a branch of its scope (a function's body is a scope of
+    /// its own).
+    fn inArm(b: *Builder, decl: u32, root_inst: u32) Allocator.Error!bool {
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        const start = bir_.decls[decl].inst_start.int();
+        const parents = try b.parentsOf(decl);
+        var cur = root_inst;
+        while (true) {
+            const p = parents[cur - start];
+            if (p.inst == none) return false;
+            switch (tags[p.inst]) {
+                .lambda => return false,
+                .branch, .case => return true,
+                .let_def => {
+                    const pd = bir_.extraData(@fromBackingInt(@intCast(datas[p.inst].lhs)), Bir.LetDef);
+                    if (pd.params_end != pd.params_start) return false;
+                },
+                else => {},
+            }
+            cur = p.inst;
+        }
     }
 
     /// Whether the root at `root_inst` of declaration `decl` may take
