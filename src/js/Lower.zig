@@ -17550,7 +17550,9 @@ pub const Lowerer = struct {
     /// `cx.rowLetsPureTotal`: each item of the `let`s that `markupRowValues`
     /// binds before the row's values (a definition, a pattern or a
     /// statement) evaluates an expression proven pure and total. A local
-    /// function, or an item this does not know, is not proven.
+    /// function's body is asked as such an expression, which is
+    /// conservative: defining it evaluates nothing, and a value that calls
+    /// a local is not proven. An item this does not know is not proven.
     fn markupRowLetsPureTotal(l: *Lowerer, row: beni_markup.Row.Index) bool {
         const st = l.mk orelse return false;
         const source = st.built.rows[@backingInt(row)];

@@ -106,10 +106,10 @@ both.
   analysis facts the tree carries for `inline` (`readsOf`, `pathOf`, `identitySafe`,
   `isConstant`, `everyRender`, `itemOnly`), the template and group helpers (`rowTemplate`,
   `template*`, `groupBuckets`, `keyBuckets`, `rootLetReaders`, `valueReadsLet`, `valueSafe`,
-  `valuePureTotal`, `rowValuesApart`), `program*`, `grouped` and `piece*` — fails the check. The
-  platform slice fixes the list's exact names against `src/markup/Interface.zig`, and a later
-  addition to it needs a reason in the commit. The check also reads every public declaration of
-  `Context`, `Tree` and `Lowering` in `Interface.zig` and fails on one that is on neither the
+  `valuePureTotal`, `rowLetsPureTotal`, `rowValuesApart`), `program*`, `grouped` and `piece*` — fails
+  the check. The platform slice fixes the list's exact names against `src/markup/Interface.zig`, and
+  a later addition to it needs a reason in the commit. The check also reads every public declaration
+  of `Context`, `Tree` and `Lowering` in `Interface.zig` and fails on one that is on neither the
   allow-list nor a written deny-list, so a fact the interface gains later is placed by a person
   before the reference can build. The lowering never reads a write set, a read set,
   a key tree or a piece, and the run never reads `beni dump --stage=writes` but for the message
