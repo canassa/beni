@@ -1,8 +1,9 @@
 -- Two local functions that call each other, the second reading the model
 -- through what it captures: the hole refreshes when `b` changes
--- (browser-inline.md §8.2). A cycle of local functions always calls one
--- bound after the caller, which the walk reads as all the caller captures;
--- this page keeps that so when the walk stops at the call that recurs.
+-- (browser-inline.md §8.2). A guard, green before #3234's fix too: a cycle
+-- of local functions always calls one bound after its caller, whose slot the
+-- caller's captures do not hold yet, and the walk reads that call as all the
+-- caller captures.
 import Html exposing (Html)
 import List
 import String
