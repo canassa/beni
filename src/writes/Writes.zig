@@ -2923,7 +2923,21 @@ fn indexGuard(a: *Writes, f: *Frame, iota: u32, other: u32, other_inst: Inst.Ind
 /// `Fresh` of the arguments; in `view`, each function argument is applied
 /// to `Fresh` arguments first so that the holes it holds are seen.
 fn freshCall(a: *Writes, args: []const u32) Error!u32 {
-    var d: u32 = 0;
+    return a.freshCallReading(args, 0);
+}
+
+/// `freshCall` of a call the walk stops entering — a recursion, one past
+/// the depth cap, one whose arity is not the function's — of the closure
+/// `fun`: its answer reads, besides its arguments, all `fun` captures,
+/// since the body it does not walk may read any of them (write-sets.md
+/// §6.1: a cut yields the top, never less). `fun` is not applied again:
+/// it is the call that is not entered.
+fn freshUnentered(a: *Writes, fun: u32, args: []const u32) Error!u32 {
+    return a.freshCallReading(args, try a.deps(fun));
+}
+
+fn freshCallReading(a: *Writes, args: []const u32, extra: u32) Error!u32 {
+    var d: u32 = extra;
     for (args) |x| d = try a.depsUnion(d, try a.deps(x));
     if (a.ctx.mode == .key) for (args) |x| try a.noteMu(x);
     if (a.ctx.mode == .view) {
@@ -3760,7 +3774,7 @@ fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
         try a.countUnentered(m, @fromBackingInt(b.instData(inst).rhs), args);
         try a.countUnentered(m, @fromBackingInt(b.instData(inst).rhs), &.{fun});
         if (a.inst_depth >= cap_inst_depth) a.ctx.caps.d = true else try a.noteRecursive(key);
-        return a.freshCall(args);
+        return a.freshUnentered(fun, args);
     }
     try a.active.append(a.gpa, key);
     defer _ = a.active.pop();
@@ -3787,7 +3801,7 @@ fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
     if (params.len != args.len) {
         try a.countUnentered(m, body, args);
         try a.countUnentered(m, body, &.{fun});
-        return a.freshCall(args);
+        return a.freshUnentered(fun, args);
     }
     for (params, args) |p, v| {
         // A caller's choice still controls an argument after passing it
