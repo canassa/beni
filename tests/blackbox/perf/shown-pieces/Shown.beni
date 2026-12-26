@@ -1,0 +1,68 @@
+import Debug
+import Html exposing (Html)
+import List
+import M1
+import M2
+import M3
+import M4
+import M5
+import M6
+import Maybe
+import String
+import Types exposing (Model, Msg, IncA, IncB, PushX, SetX, Set)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pub update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+        PushX →
+            { model | xs = List.push model.xs model.a }
+
+        SetX →
+            { model | xs = List.set model.xs 0 (model.a + 10) }
+
+        Set n →
+            { model | a = n }
+
+
+pub mh0 : Int, List Int → Html Msg
+mh0 k zs =
+    if k > 2 then
+        v2x133 = List.set [ k, 2, 3 ] 0 (k + 1)
+
+        <div class="Main-mh0">{M1.p2 k zs}</div>
+    else
+        v2x133 = List.push (List.copy zs) k
+
+        <div class="Main-mh0">
+            <section>{M1.p1 k v2x133}</section><ul><For each={zs} keyed={False}>{λq → <li>{M1.p1 q zs}</li>}</For></ul>
+        </div>
+
+
+mh1 : Int, List Int → Html Msg
+mh1 k zs =
+    <div class="Main-mh1">
+        <ul><For each={zs}>{λq → <li>{M3.p1 (q + 1) zs}</li>}</For></ul>{if k > 0 then
+                                                                            <span>
+                                                                                <b>
+                                                                                    {String.fromInt
+                                                                                        k
+                                                                                    }
+                                                                                </b>
+                                                                            </span>
+                                                                         else
+                                                                            <span>
+                                                                                <i>{ints zs}</i>
+                                                                            </span>
+                                                                        }
+    </div>
