@@ -1,0 +1,65 @@
+-- An arm's `let` reads a view record that a later arm `let`, which no code reads, updates in
+-- place. The arm's root took the unread `let`, so the earlier one moved past its write into the
+-- root, and the branch's choice ran the write first as a statement: the page showed 50 where the
+-- language shows 1, in release too (browser-inline.md §8.2, amended 2026-12-25, *Every binding
+-- evaluated once, its reads bound*).
+
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+    | IncC
+
+
+type alias Model =
+    a : Int
+    b : Int
+    c : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = 1 - model.a }
+
+        IncB →
+            { model | b = 1 - model.b }
+
+        IncC →
+            { model | c = model.c + 1 }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0, c = 0 }, update = update, view = view }
+
+
+btns : Html Msg
+btns =
+    <div>
+        <button id="a" onClick={IncA}>a</button>
+        <button id="b" onClick={IncB}>b</button>
+        <button id="c" onClick={IncC}>c</button>
+    </div>
+
+
+view : Model → Html Msg
+view model =
+    r = { x = 1, y = model.c }
+
+    if model.c > 1 then
+        btns
+    else
+        n = r.x + 0
+        r2 = { r | x = 50 }
+
+        <main>{btns}<p id="x">{String.fromInt n}</p></main>

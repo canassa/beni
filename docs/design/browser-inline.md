@@ -891,7 +891,10 @@ beni over `Js` in `Inline.beni`:
       stayed with this root, bound only here, and the sibling read it unbound
       (`NestedBranchHelperOperand`). Where two roots of the declaration may take `let`s (a helper or
       a `view` whose body is a branch), a `let` no code reads now holds nothing: a root evaluates it
-      nowhere, so a `let` it alone reads stays where it is written. The rule asks of each root
+      nowhere, so a `let` it alone reads stays where it is written. In an arm, the root does not take one
+      at all: the choice runs it as a statement before the root's `let`s, so taken it let an earlier
+      `let` move past the write it makes in place (`ArmUnreadWriteAfterRead`, `…UpdateAfterRead`).
+      A root in an arm counts as having a sibling, the choice (`ArmUnreadLetLoneRoot`). The rule asks of each root
       alone, as before, so the checker's tree, built with no demand, still moves a superset of what
       the emitted tree moves.
     A safe build checks each half. A branch's choice stops the build when a statement it runs is

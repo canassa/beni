@@ -1500,8 +1500,8 @@ const Builder = struct {
             if (root.kind != .expression or root_decls[ri] == none) continue;
             const inst = b.root_insts.items[ri];
             if (in_value.isSet(inst)) continue;
-            const siblings = takers[root_decls[ri]] > 1 or try b.inArm(root_decls[ri], inst);
-            const all = try b.movedLets(&summaries, root_decls[ri], root, inst, siblings);
+            const in_arm = try b.inArm(root_decls[ri], inst);
+            const all = try b.movedLets(&summaries, root_decls[ri], root, inst, takers[root_decls[ri]] > 1 or in_arm, in_arm);
             var mine: std.ArrayList(Moved) = .empty;
             for (all) |mv| {
                 if (owned.isSet(mv.def)) continue;
@@ -1784,7 +1784,7 @@ const Builder = struct {
     /// `let` it uses replaced by what that one reads. Linear in the
     /// declaration: a `let` reads only earlier ones, so whether one is kept
     /// is decided after every later one, in one pass from the last.
-    fn movedLets(b: *Builder, summaries: *Summaries, decl: u32, root: m.Root, root_inst: u32, siblings: bool) Allocator.Error![]Moved {
+    fn movedLets(b: *Builder, summaries: *Summaries, decl: u32, root: m.Root, root_inst: u32, siblings: bool, in_arm: bool) Allocator.Error![]Moved {
         const bir_ = b.bir();
         const tags = bir_.insts.items(.tag);
         const datas = bir_.insts.items(.data);
@@ -1884,6 +1884,15 @@ const Builder = struct {
         while (j > 0) {
             j -= 1;
             const k = order[j];
+            // In an arm, the branch's choice runs a `let` no code reads as
+            // a statement (`Lower.armStatements`), before the root's `let`s
+            // are evaluated; taken, it would let an earlier `let` move past
+            // a write it makes in place (`writtenAfter`). It stays where it
+            // is written (`browser-inline.md` §8.2, amended 2026-12-25).
+            if (in_arm and uses.items[k].items.len == 0) {
+                kept[k] = false;
+                continue;
+            }
             for (uses.items[k].items) |u| {
                 if (mine.isSet(u - start)) continue;
                 const h = holder[u - start];
