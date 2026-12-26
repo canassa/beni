@@ -1,10 +1,12 @@
 // gen/gen-rec.mjs <out> [count] [seed]: browser-inline pages whose holes call local functions the
-// write-set walk does not enter all the way: a function that recurs on itself, two that call each other
-// (the second bound after the first, with a binding between them), one that recurs through a top-level
-// helper it hands itself to, and a chain of local functions deeper than the walk's depth cap. The model
-// reaches the function through what it captures, never through its arguments, so a walk that counts only
-// the arguments of the call it stops at shows a stale value. The value is shown in a hole, an attribute,
-// a `let` of the view, a `For` row or a branch of an `if`.
+// write-set walk does not enter all the way: a function that recurs on itself (on a `Maybe`, or on an
+// `Int` the walk takes both ways), two that call each other, one that recurs through a top-level helper
+// it hands itself to, and a chain of local functions deeper than the walk's depth cap. The model reaches
+// the function through what it captures, never through its arguments, so a walk that counts only the
+// arguments of the call it stops at shows a stale value. Two of the kinds cannot show it and are guards:
+// a cycle of local functions calls one bound after its caller, which the walk reads as all the caller
+// captures, and an `Int` recursion's `if` reads the model before the cut. The value is shown in a hole,
+// an attribute, a `let` of the view, a `For` row or a branch of an `if`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { prng, below } from './prng.mjs';
