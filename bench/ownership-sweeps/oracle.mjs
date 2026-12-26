@@ -1,15 +1,16 @@
 // oracle.mjs: the copying oracle, an independent judge of the programs `run.mjs` passed, failed alike or could not
 // finish.
 //
-//   node bench/ownership-sweeps/oracle.mjs --beni=<beni> [--ref=<beni with browser-reference>] [--jobs=N] [--tmp=<dir>] [--clean] <outdir> <verdicts.txt>
+//   node bench/ownership-sweeps/oracle.mjs --beni=<beni> [--ref=<beni with browser-reference>] [--jobs=N] [--tmp=<dir>] [--clean] [--huge-budget=<s>] <outdir> <verdicts.txt>
 //
 // `run.mjs` compares builds of one compiler with each other; this compares the plain build, which writes in
 // place where the checker accepted, with a build that copies every value it writes: a node program on
 // `copynode` (the `node` platform with `"copyingOracle": true`, written under --tmp), a page on
 // `tests/platforms/reference` (`browser-reference`, which only a beni built with the toy platforms carries:
 // `--ref`; without it a page is NOORACLE). It judges every program whose `run.mjs` verdict is SAME, BOTHFAIL,
-// TIMEOUT or SLOW: a program both of `run.mjs`'s builds fail alike must still fail as the reference does, and
-// one whose build or run `run.mjs` could not finish must still print what the reference prints (#3237).
+// TIMEOUT, SLOW or LIMIT: a program both of `run.mjs`'s builds fail alike must still fail as the reference does,
+// one whose build or run `run.mjs` could not finish must still print what the reference prints, and one whose
+// checked build stopped at a limit while its plain build was accepted must run as the reference does (#3237).
 //
 // Pages are compared in the normal form of `browser-reference.md` §7.3 (`normal-form.mjs`), how a lowering
 // writes a page set aside. Both outputs are compared with the clock's fields set aside (`clock.mjs`): a
@@ -156,7 +157,7 @@ const judged = async (prog) => {
   return verdict;
 };
 // The programs to judge: each line of <verdicts.txt> whose verdict (its second word) is one of these.
-const judgedVerdicts = new Set(['SAME', 'BOTHFAIL', 'TIMEOUT', 'SLOW']);
+const judgedVerdicts = new Set(['SAME', 'BOTHFAIL', 'TIMEOUT', 'SLOW', 'LIMIT']);
 const progs = fs.readFileSync(verdicts, 'utf8').split('\n').filter(Boolean)
   .map((l) => l.split(' ')).filter(([, v]) => judgedVerdicts.has(v)).map(([p]) => path.resolve(p));
 const tally = new Tally();

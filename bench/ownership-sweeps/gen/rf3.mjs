@@ -2,7 +2,8 @@
 // state, with writes in place, aliases, views, writer values and stale reads planted at random.
 //
 // Kept from the _generators/ of the blind round blindSC (its rf3big.mjs), with `prng.mjs` as its random source
-// in place of a float LCG that cycled (#3237).
+// in place of a float LCG that cycled (#3237). Its size knobs are environment variables (STEPS); with `HUGE=1`
+// each program has a `HUGE` file, for knobs that make it huge on purpose (`run.mjs`, *Build time*).
 import fs from 'node:fs';
 import path from 'node:path';
 import { prng, unit } from './prng.mjs';
@@ -229,6 +230,8 @@ for (let i = 0; i < N; i++) {
   const d = path.join(out, `rg${process.argv[4] ?? 1}-${String(i).padStart(5, '0')}`);
   fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'Main.beni'), gen(i));
+  // `HUGE=1`: the programs are huge on purpose (large knobs), so `run.mjs` gives their builds `--huge-budget`.
+  if (process.env.HUGE) fs.writeFileSync(path.join(d, 'HUGE'), '');
   list.push(d);
 }
 fs.writeFileSync(path.join(out, 'LIST'), list.join('\n') + '\n');
