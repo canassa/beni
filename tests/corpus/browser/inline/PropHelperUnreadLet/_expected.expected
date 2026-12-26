@@ -1,0 +1,42 @@
+-- load
+console.log: w: 0
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <i>"0"</i>
+    <section>
+      <p>"w"</p>
+    </section>
+  </div>
+</body>
+-- click #a
+console.log: w: 1
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <i>"1"</i>
+    <section>
+      <p>"w"</p>
+    </section>
+  </div>
+</body>
+-- click #b
+console.log: w: 2
+(the DOM did not change)
+-- click #a
+console.log: w: 3
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <i>"2"</i>
+    <section>
+      <p>"w"</p>
+    </section>
+  </div>
+</body>
+-- click #b
+console.log: w: 4
+(the DOM did not change)

@@ -1,0 +1,29 @@
+-- Another module's markup at the top level of a `view` of several top-level nodes
+-- (#3226's class): the lowering writes no pieces there, so the root is a component and
+-- the hole shows its call as a value (browser-inline.md §8.4, amended 2026-12-26).
+-- Before, `shownAsPieces` counted the hole as the page's own level and the build was
+-- refused (a limit, class 1), in development and release.
+import Html exposing (Html)
+import List
+import Mid
+import Panel
+import String
+import Tea
+import Types exposing (IncA, Model, Msg, Set)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+        Set n →
+            { model | k = n }
+
+
+view : Model → Html Msg
+view model = <><button id="a" onClick={IncA}>a</button>{Panel.panel model.a}</>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

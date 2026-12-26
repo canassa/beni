@@ -2708,3 +2708,26 @@ model set is therefore `node p; node p.Set#0 ⟨tag⟩`, and a hole that reads t
 (`union`, `filter`, `map`, `partition`, the folds, `copy`). Pinned: `writes/SetEdits` (every
 row's dump), `browser/inline/SetHoleRefreshes` (a hole over a model set after each writer, also
 in place).
+
+### *Amended 2026-12-26 (#3227):* a site watches the effects it runs
+
+§3.6 anchors each site of the view walk — a hole, an attribute, a `For`'s or a `Show`'s list,
+fallback and body, a component node (its edge), a `let` or a statement of the `view` — to the
+reads of its value's term. A term may drop what its evaluation read: a `let`'s value is its
+body's, so a binding the body does not read is gone; a `case` whose arms ignore the scrutinee,
+a call of a function that ignores an argument, a method that ignores its receiver and a
+component that ignores a prop drop theirs. Where the dropped expression is pure, nothing the
+program shows depends on it. Where its evaluation may have an effect (a call the checker marks
+impure or suspending, `Debug`'s included), the lowering runs the effect again only when what
+the site reads changes, so the effect's reads must be the site's: a statement
+`x = (y = if model.a > 1 then Debug.todo "boom" else 0; 3)` had no reads and never threw
+(`browser-inline.md` §8.2, amended 2026-12-26).
+
+The view walk now keeps, while it evaluates a site's value (`Writes.evalCounted`), the deps of
+each such expression it evaluates (`countEffect`): in the value and in every function the walk
+enters for it, since own functions are inlined in `view` (§4.2). A site nested in another's value
+counts for both. They join the site's reads, never its term, so they decide no write, as `D`
+never does (§3.6); and a pure binding adds nothing, so a helper's `{ a, b } = model` does not make
+the hole that calls it read the whole model. A function the walk does not enter — a summary, a
+core row — is a call whose argument it counts. Pinned: `browser/inline/StatementNestedUnreadLet`
+and the fixtures that amendment lists.

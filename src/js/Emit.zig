@@ -5849,7 +5849,7 @@ const Emitter = struct {
         // The values of the page root's holes: the one place a call of the
         // root's function is written as its pieces.
         var page: std.ArrayList(Bir.ExtraIndex) = .empty;
-        if (e.pageRoot(b, prog_inst)) |root| try pageHoles(b, a, @fromBackingInt(data[root.int()].lhs), &page);
+        if (e.pageRoot(b, prog_inst)) |root| try pageRootHoles(b, a, @fromBackingInt(data[root.int()].lhs), &page);
         const page_values = try a.alloc(u32, page.items.len);
         for (page.items, page_values) |h, *v| v.* = b.extraData(h, Bir.MarkupHole).value.int();
         std.mem.sort(u32, page_values, {}, std.sort.asc(u32));
@@ -5946,6 +5946,29 @@ const Emitter = struct {
             } else return null;
         }
         return if (b.instTag(at) == .markup) at else null;
+    }
+
+    /// `pageHoles` of a page root, `node`. A root that is a fragment of
+    /// several nodes past its nested fragments is a `view` of several
+    /// top-level nodes, and the lowering writes no pieces at a hole among
+    /// those (`topLevel`, which refuses one): such a hole is a value's, as
+    /// any hole off the page's own level is, and only the elements' holes
+    /// count (`browser-inline.md` §8.4, amended 2026-12-26).
+    fn pageRootHoles(b: *const Bir, a: std.mem.Allocator, node: Bir.ExtraIndex, out: *std.ArrayList(Bir.ExtraIndex)) !void {
+        if (b.markupKind(node) != .fragment) return pageHoles(b, a, node, out);
+        var nodes: std.ArrayList(Bir.ExtraIndex) = .empty;
+        try flattenFragment(b, a, node, &nodes);
+        if (nodes.items.len == 1) return pageHoles(b, a, node, out);
+        for (nodes.items) |n| if (b.markupKind(n) == .element) try pageHoles(b, a, n, out);
+    }
+
+    /// The nodes of fragment `node`, each nested fragment's in its place
+    /// (`inline.zig`'s `flatten`).
+    fn flattenFragment(b: *const Bir, a: std.mem.Allocator, node: Bir.ExtraIndex, out: *std.ArrayList(Bir.ExtraIndex)) !void {
+        const f = b.extraData(node, Bir.MarkupFragment);
+        for (b.extraSlice(.{ .start = f.children_start, .end = f.children_end }, Bir.ExtraIndex)) |c| {
+            if (b.markupKind(c) == .fragment) try flattenFragment(b, a, c, out) else try out.append(a, c);
+        }
     }
 
     /// The holes among the elements and fragments of the markup node at
