@@ -168,7 +168,11 @@ const std = @import("std");
 /// with the `view`'s statements evaluated among its `let`s, in the order
 /// they are written (`boundary.md` §9.4.6, `browser-inline.md` §8.2, both
 /// amended 2026-12-25).
-pub const version: Version = .{ .major = 1, .minor = 51 };
+/// Version 1.52 adds `Context.rowLetsPureTotal`: whether every `let` and
+/// statement of a row's body is proven pure and total, so that a lowering
+/// may make the row in an eager arm while the arm is hidden (`boundary.md`
+/// §9.4.6, `browser-inline.md` §8.2, both amended 2026-12-26).
+pub const version: Version = .{ .major = 1, .minor = 52 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -2042,6 +2046,14 @@ pub const Context = struct {
         return cx.vtable.value_pure_total(cx.impl, v);
     }
 
+    /// 1.52: every `let` and statement that the body of row `row` evaluates
+    /// before its values is proven pure and total, as `valuePureTotal`
+    /// proves a value. Each is evaluated whether or not a value reads it.
+    /// A row with none answers true.
+    pub fn rowLetsPureTotal(cx: *Context, row: Row.Index) bool {
+        return cx.vtable.row_lets_pure_total(cx.impl, row);
+    }
+
     /// 1.15, inside `Lowering.piece` only: a top-level constant of the
     /// module named `<Module>$<base>`, exported, of `value`.
     pub fn pieceExport(cx: *Context, base: []const u8, init: Expr) Error!void {
@@ -2617,6 +2629,7 @@ pub const VTable = struct {
     value_reads_let: *const fn (impl: *anyopaque, r: Root.Index, k: u32, v: Value.Index) bool,
     value_safe: *const fn (impl: *anyopaque, v: Value.Index) bool,
     value_pure_total: *const fn (impl: *anyopaque, v: Value.Index) bool,
+    row_lets_pure_total: *const fn (impl: *anyopaque, row: Row.Index) bool,
     piece_export: *const fn (impl: *anyopaque, base: []const u8, value: Expr) Error!void,
     program_piece: *const fn (impl: *anyopaque, node: Node.Index) Error!?*const PieceFacts,
     program_piece_name: *const fn (impl: *anyopaque, node: Node.Index, base: []const u8) Error!Name,

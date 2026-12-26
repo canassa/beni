@@ -2,9 +2,9 @@
 -- made again at every write of their list: each row below logs, and a hidden one logged (#3235;
 -- browser-inline.md §8.2, *An eager `when`*, amended 2026-12-26). A lambda, `keyed={False}`, a key
 -- function, a named row function, a row of a branch, a `For` in a row, a `For` a helper's body is,
--- and a `case` arm; `HiddenArmRowsPiece` has another module's piece and a fallback. The arms are
--- hidden at load, the list is pushed and set in place while they are, and each row logs only once
--- its arm is shown.
+-- a row's `let`, a row's statement and a `case` arm; `HiddenArmRowsPiece` has another module's
+-- piece and a fallback. The arms are hidden at load, the list is pushed and set in place while they
+-- are, and each row logs only once its arm is shown.
 
 import Debug
 import Html exposing (Html)
@@ -118,6 +118,32 @@ view model =
             <i>none</i>
         }
         {if model.on > 0 then <div id="helper">{rows model.xs}</div> else <i>none</i>}
+        {if model.on > 0 then
+            <ul id="let">
+                <For each={model.xs}>
+                    {λq →
+                        y = Debug.log "let" q
+
+                        <li>{String.fromInt y}</li>
+                    }
+                </For>
+            </ul>
+         else
+            <i>none</i>
+        }
+        {if model.on > 0 then
+            <ul id="statement">
+                <For each={model.xs}>
+                    {λq →
+                        _ = Debug.log "statement" q
+
+                        <li>{String.fromInt q}</li>
+                    }
+                </For>
+            </ul>
+         else
+            <i>none</i>
+        }
         {case model.on of
             0 →
                 <i>none</i>

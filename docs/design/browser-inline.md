@@ -799,13 +799,14 @@ beni over `Js` in `Inline.beni`:
   *Amended 2026-12-26 (#3235): the rows of a `For` in an eager arm.* A `For` in an eager arm —
   written in it, in a helper it calls, at any depth — is a write whose own values (its list, its key
   function, its row's captures) are what the guard above reads, but its rows evaluate code those
-  values do not show: each row's values and `let`s, a named row function, a branch of the row,
-  another module's piece, a `For` in a row, a fallback. So the rows are proven pure and total only
-  when the row is markup written in place, with no fallback, branch region or markup held as a
-  value, every value of its root and of its writes proven pure and total, and each `For` in it
-  proven the same way. Any other `For` makes its arm a guarded one: its rows are made only while
-  the arm is selected, in the arm's preparation, at their place in document order, and they keep
-  their own group beside the branch's. A hidden arm then makes no row that may log, throw or not
+  values do not show: each row's values, `let`s and statements, a named row function, a branch of
+  the row, another module's piece, a `For` in a row, a fallback. So the rows are proven pure and
+  total only when the row is markup written in place, with no fallback, branch region or markup held
+  as a value, every `let` and statement of its body (`cx.rowLetsPureTotal`, `boundary.md` §9.4.6
+  version 1.52) and every value of its root and of its writes proven pure and total, and each `For`
+  in it proven the same way. Any other `For` makes its arm a guarded one: its rows are made only
+  while the arm is selected, in the arm's preparation, at their place in document order, and they
+  keep their own group beside the branch's. A hidden arm then makes no row that may log, throw or not
   end, in development and in release (`browser/inline/HiddenArmRows`, `HiddenArmRowsPiece`,
   `HiddenArmRowsSpin`, `HiddenArmRowsTodo`). Rows are made as they are prepared, as rows are
   everywhere: a row's value that throws, or a later value of the same preparation, leaves the rows

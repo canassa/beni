@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 51 },
+    .targets = .{ .major = 1, .minor = 52 },
     // A project under Trusted Types gets its templates built and its
     // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
     .trusted_types = true,
@@ -7252,7 +7252,8 @@ const Page = struct {
         cx.programViewLeave();
         try js.nested(blk, body);
         // All selected values succeeded. Only now may visibility or text
-        // change, including writes in earlier sibling contexts.
+        // change, including writes in earlier sibling contexts. Rows are
+        // made in their arm's selected block, as they are prepared.
         for (f.writes.items) |wi| {
             const w = pg.writes.items[wi];
             // Made already, in their arm's selected block.
@@ -7509,11 +7510,12 @@ const Page = struct {
     /// 2026-10-19, and amended 2026-12-26): they may then be made while
     /// the arm they stand in is hidden, as its other values are. A row is
     /// code the `For`'s own values (`forValues`) do not show — its
-    /// markup's values and `let`s, a helper it calls, a branch in it, a
-    /// fallback, another `For`'s rows — so the answer is yes only for a
-    /// row of markup written in place whose every value, the root's own
-    /// and its writes', is proven pure and total, whose `For`s in turn
-    /// answer yes, and which has no fallback, region or held markup.
+    /// markup's values, its `let`s and statements, a helper it calls, a
+    /// branch in it, a fallback, another `For`'s rows — so the answer is
+    /// yes only for a row of markup written in place whose every `let`,
+    /// statement and value, the root's own and its writes', is proven pure
+    /// and total, whose `For`s in turn answer yes, and which has no
+    /// fallback, region or held markup.
     fn rowsEager(pg: *Page, n: m.Node.Index, p: *const RowPlan) m.Error!bool {
         const tree = pg.tree;
         const f = tree.for_(n);
@@ -7521,6 +7523,9 @@ const Page = struct {
         const row = tree.row(f.row);
         if (row.kind != .markup) return false;
         if (p.named != null or p.value_row or p.branch != null) return false;
+        // A `let` or statement runs though no value reads it, and a value
+        // that reads it reads a local, which proves nothing of the `let`.
+        if (!pg.cx.rowLetsPureTotal(f.row)) return false;
         const values = tree.root(row.body).values;
         for (0..values.len) |k| if (!pg.cx.valuePureTotal(values.at(@intCast(k)))) return false;
         var own: std.ArrayList(m.Value.Index) = .empty;
@@ -7545,7 +7550,7 @@ const Page = struct {
         while (at) |c| : (at = pg.ctxs.items[c].parent) if (pg.guarded_ctx[c]) {
             @panic("browser-inline: the rows of a `For` in a guarded arm were written with no selection test");
         };
-        const eager = pg.rowsEager(pg.fors.items[i].node, pg.fors.items[i].plan) catch return;
+        const eager = pg.rowsEager(pg.fors.items[i].node, pg.fors.items[i].plan) catch |e| @panic(@errorName(e));
         if (!eager) @panic("browser-inline: the rows of a `For` in an eager arm, not proven pure and total, were written with no selection test");
     }
 
