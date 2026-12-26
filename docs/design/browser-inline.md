@@ -943,7 +943,12 @@ beni over `Js` in `Inline.beni`:
     reads is evaluated at the first pass only, an unread `let` whose value is markup is evaluated
     nowhere, and an unread one in a hole whose markup reads nothing else of the model at the first pass
     only. A statement that reads a `let` the markup reads too is refused (class 1), as `_ =` was
-    already (#3219); before, the statement never ran. An unread `let` of an effect other than `Debug`'s at the top of
+    already (#3219); before, the statement never ran. An arm whose value calls a view helper of
+    the same module that has statements is a value, as such a call at a hole is (`Lower.armWhat`,
+    #3224): before, the arm entered the helper's root in place and ran none of its statements,
+    nor bound a `let` a statement kept where it is written, which a safe build reports as an
+    INTERNAL ERROR and a fast one wrote as a `ReferenceError` (`HelperStatementShownTwice`, red
+    before; `HelperUnreadLetShownTwice`). An unread `let` of an effect other than `Debug`'s at the top of
     a `view`, refused before (class 1), is a statement, so it runs as `_ =` does: in the read set
     of what it reads.
     `browser/inline/UnreadDebugTodoLet`, `UnreadDebugLogLet`, `UnreadDebugTodoLetInHelper`,

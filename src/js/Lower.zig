@@ -19702,6 +19702,10 @@ pub const Lowerer = struct {
         const chain = l.chainOfExpr(r, &.{}, true) orelse return .value;
         const root = chain.root orelse return .value;
         if (chain.refusal != .none or chain.decl == null or chain.maps.len != 0 or chain.component != null) return .value;
+        // A callee with statements is a value, as at a hole (`helper`): its
+        // root entered in place would run none of them, nor bind a `let`
+        // the root reads that a statement keeps where it is written (#3224).
+        if (chain.statements) return .value;
         if (!l.markupGrouped(root)) return .value;
         return .{ .call = root };
     }
@@ -19744,11 +19748,9 @@ pub const Lowerer = struct {
         };
         const out = l.scratch.alloc(beni_markup.Program.Arm, arms.bodies.len) catch return null;
         for (out, arms.bodies, arms.results) |*o, b, r| {
+            // A call whose callee has statements is a value (`armWhat`).
             const what = l.armWhat(r);
-            // A call's callee may have statements of its own, as one
-            // written in place may (version 1.9's `Callee.statements`).
-            const callee = what == .call and (l.chainOfExpr(r, &.{}, true) orelse Chain{}).statements;
-            o.* = .{ .what = what, .dead = l.deadArm(b) or l.directArmDead(node, b, arms.helper), .statements = callee or l.armStatements(b).len != 0, .eager = what == .markup and l.eagerArm(arms.value, what.markup), .never = what == .value and l.armNever(r) };
+            o.* = .{ .what = what, .dead = l.deadArm(b) or l.directArmDead(node, b, arms.helper), .statements = l.armStatements(b).len != 0, .eager = what == .markup and l.eagerArm(arms.value, what.markup), .never = what == .value and l.armNever(r) };
         }
         return .{ .arms = out, .debug = l.instReachesDebug(arms.value), .effect = l.mayHaveEffect(arms.value), .selector_effect = l.selectorEffect(arms.value) };
     }
