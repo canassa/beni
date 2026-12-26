@@ -2729,9 +2729,11 @@ each effect that evaluation runs, in the value and in every function the walk en
 since own functions are inlined in `view` (§4.2). Two rules make them:
 
 - **What an effect is handed** (`countCall`): a call the walk does not enter — a core row, a
-  platform's or a `foreign` function, a summary, a function value of the model, a recursive
-  call or one past the depth cap — that the checker marks impure or suspending counts the deps of
-  every argument. A call the walk enters counts nothing itself: the effects in the body it walks
+  platform's or a `foreign` function, a summary, a function value of the model, a core function
+  handed as a value, a return-type dispatch, a recursive call or one past the depth cap — that the checker marks impure
+  or suspending counts the deps of every argument. A call of a choice of functions counts the
+  callee's deps too, which hold the choice; a local function the walk stops entering counts what
+  it captures. A call the walk enters counts nothing itself: the effects in the body it walks
   count.
 - **What decides whether an effect runs** (`countChoice`): a `case`'s scrutinee, a `?`'s
   operand and the left operand of `&&` and `||`, when the code they choose between may have an

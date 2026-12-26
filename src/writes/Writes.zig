@@ -2550,7 +2550,10 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
             const args = b.extraSlice(.{ .start = md.args_start, .end = md.args_end }, Inst.Index);
             var d: u32 = 0;
             for (args) |arg| d = try a.depsUnion(d, try a.deps(try a.eval(f, arg, g)));
-            return a.mkFresh(d);
+            const t = try a.mkFresh(d);
+            // The walk does not enter the method it dispatches to (`countCall`).
+            try a.countCall(f.m, inst, &.{t});
+            return t;
         },
         .lambda => return a.mkFun(.lambda, f.m, f.decl, inst.int(), f.env),
         .let => {
@@ -2586,10 +2589,14 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
         },
         .case => {
             const s = try a.eval(f, @fromBackingInt(data.lhs), g);
-            // Whether an effect under the `case` runs is the scrutinee's
-            // choice, which a term may drop (`countChoice`).
-            try a.countChoice(f.m, inst, s);
             const branches = b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index);
+            // Whether an effect under the `case` runs is the arms' choice,
+            // which a term may drop: what their patterns read (`countChoice`).
+            if (try a.choiceCounts(f.m, inst)) {
+                var reads: u32 = 0;
+                for (branches) |br| try a.patReads(f, @fromBackingInt(b.instData(br).lhs), s, &reads);
+                a.let_reads = try a.depsUnion(a.let_reads, reads);
+            }
             return a.caseOn(f, s, branches, g);
         },
         .@"try" => {
@@ -2829,9 +2836,14 @@ fn evalCall(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
     }
     if (a.ctorTarget(f.m, callee)) |c| return a.mkCon(c, args);
     const fun = try a.eval(f, callee, g);
-    // A function the walk cannot enter: a value of the model, the message
-    // or a call.
-    if (a.termTag(fun) != .fun and a.termTag(fun) != .alt) try a.countCall(f.m, inst, args);
+    // A function the walk does not enter — a value of the model or the
+    // message, a choice of functions, another package's or core's function
+    // handed as a value — is an effect whose reads are its arguments' and,
+    // for a choice, the callee's own (`countCall`).
+    if (!a.entersFun(fun, args.len)) {
+        try a.countCall(f.m, inst, args);
+        try a.countCall(f.m, inst, &.{fun});
+    }
     return a.apply(fun, args, g);
 }
 
@@ -3459,7 +3471,7 @@ fn callTop(a: *Writes, m: u32, d: u32, args: []const u32, site_m: u32, site: Ins
     // `foreign` function, another package's summary — is an effect whose
     // reads are its arguments' (`countCall`). One it enters counts the
     // effects of the body it walks.
-    const entered = a.ctx.mode == .view and a.isOwn(m) and decl.kind.isValue() and decl.kind != .foreign_value and decl.params > 0 and args.len == decl.params;
+    const entered = a.entersTop(m, d, args.len);
     if (!entered) try a.countCall(site_m, site, args);
     // `&&` and `||`: whether the right operand runs is the left one's
     // choice (`countChoice`).
@@ -3742,6 +3754,7 @@ fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
         // A call the walk does not enter again: its effects' reads are its
         // arguments', as `callTop`'s for a call it does not enter.
         try a.countUnentered(m, @fromBackingInt(b.instData(inst).rhs), args);
+        try a.countUnentered(m, @fromBackingInt(b.instData(inst).rhs), &.{fun});
         if (a.inst_depth >= cap_inst_depth) a.ctx.caps.d = true else try a.noteRecursive(key);
         return a.freshCall(args);
     }
@@ -3769,6 +3782,7 @@ fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
     }
     if (params.len != args.len) {
         try a.countUnentered(m, body, args);
+        try a.countUnentered(m, body, &.{fun});
         return a.freshCall(args);
     }
     for (params, args) |p, v| {
@@ -6142,6 +6156,23 @@ fn counted(a: *Writes, saved: u32, t: u32) Error!Counted {
 /// what it is handed, and a term may drop it — `Debug.log`'s message, an
 /// argument a callee ignores. A pure call adds nothing: a site watches no
 /// more than it did where nothing it runs has an effect.
+fn entersTop(a: *Writes, m: u32, d: u32, n_args: usize) bool {
+    const decl = a.bir(m).decls[d];
+    return a.ctx.mode == .view and a.isOwn(m) and decl.kind.isValue() and decl.kind != .foreign_value and decl.params > 0 and n_args == decl.params;
+}
+
+/// Whether `apply` walks function term `fun` applied to `n_args`
+/// arguments: a lambda or a local function (`applyClosure` counts the
+/// calls it stops at), a constructor, or a function `callTop` enters.
+fn entersFun(a: *Writes, fun: u32, n_args: usize) bool {
+    if (a.termTag(fun) != .fun) return false;
+    const kind: FunKind = @fromBackingInt(a.termWord(fun, 1));
+    return switch (kind) {
+        .lambda, .letdef, .ctor => true,
+        .top => a.entersTop(a.termWord(fun, 2), a.termWord(fun, 3), n_args),
+    };
+}
+
 fn countCall(a: *Writes, site_m: u32, site: Inst.Index, args: []const u32) Error!void {
     if (a.ctx.mode != .view or a.let_depth == 0) return;
     const dispatch = a.dispatchOf(site_m) orelse return;
@@ -6160,14 +6191,20 @@ fn countUnentered(a: *Writes, m: u32, body: Inst.Index, args: []const u32) Error
     for (args) |t| a.let_reads = try a.depsUnion(a.let_reads, try a.deps(t));
 }
 
-/// The choice `s` of a construct at `inst` of module `m` — a `case`'s
-/// scrutinee, a `?`'s operand — counted when what it chooses may have an
-/// effect: whether the effect runs is read there, and a term may drop it
-/// (a `case` whose arms ignore it, a record field projected away).
+/// The choice `s` of a construct at `inst` of module `m` — a `?`'s
+/// operand, the left of `&&` or `||`; a `case` counts what its patterns
+/// read — counted when what it chooses may have an effect: whether the
+/// effect runs is read there, and a term may drop it.
 fn countChoice(a: *Writes, m: u32, inst: Inst.Index, s: u32) Error!void {
-    if (a.ctx.mode != .view or a.let_depth == 0) return;
-    if (!try a.mayHaveEffect(m, inst)) return;
+    if (!try a.choiceCounts(m, inst)) return;
     a.let_reads = try a.depsUnion(a.let_reads, try a.deps(s));
+}
+
+/// Whether a choice at `inst` of module `m` counts: in a site's count,
+/// with an effect under it.
+fn choiceCounts(a: *Writes, m: u32, inst: Inst.Index) Error!bool {
+    if (a.ctx.mode != .view or a.let_depth == 0) return false;
+    return a.mayHaveEffect(m, inst);
 }
 
 /// Whether evaluating `inst` of module `m` may have an effect: a call

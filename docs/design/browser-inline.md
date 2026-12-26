@@ -979,8 +979,9 @@ beni over `Js` in `Inline.beni`:
     `StatementCallsUnreadLet`, `StatementCaseScrutinee`, `HoleHelperUnreadLet`,
     `HoleHelperStatementOtherRead`, `ForRowUnreadLet`, `AttributeHelperUnreadLet`,
     `PropHelperUnreadLet`, `StatementProjectedField`, `StatementLogMessage`,
-    `StatementAndOperand`, `StatementTryStopsLog` and `ForKeyUnreadLet`, each red before in
-    development and `--release`.
+    `StatementAndOperand`, `StatementTryStopsLog`, `ForKeyUnreadLet`,
+    `StatementCallsChosenFunction`, `StatementLogAsValue`, `StatementRecursiveLocalLog` and `HoleTypeDispatchDropped`, each
+    red before in development and `--release`.
   - **A `let` several binding functions read**, directly or through another `let`, is a **memo
     node**: one binding entry of its own, in the `let`'s read set (`programLet`), which evaluates
     the `let` into a slot of the mount, and the functions that read it read the slot. A `let` binds
