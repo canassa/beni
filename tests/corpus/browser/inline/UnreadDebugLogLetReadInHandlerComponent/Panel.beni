@@ -1,0 +1,11 @@
+import Debug
+import Html exposing (Html)
+import String
+
+
+pub panel : Int, (Int → msg) → Html msg
+panel n pick =
+    x = Debug.log "x" n
+    <div>
+        <button id="a" onClick={pick x}>a</button>{String.fromInt n}
+    </div>

@@ -1,0 +1,48 @@
+-- load
+console.log: row: 0
+console.log: row: 1
+<body>
+  <div>
+    <button id="add">"add"</button>
+    <section>
+      <ul>
+        <li>"0"</li>
+        <li>"1"</li>
+      </ul>
+      <b>"0"</b>
+    </section>
+  </div>
+</body>
+-- click #add
+console.log: row: 0
+console.log: row: 1
+console.log: row: 2
+<body>
+  <div>
+    <button id="add">"add"</button>
+    <section>
+      <ul>
+        <li>"0"</li>
+        <li>"1"</li>
+        <li>"2"</li>
+      </ul>
+      <b>"0"</b>
+    </section>
+  </div>
+</body>
+-- throws click #add
+(threw: Error: TODO: boom)
+<body>
+  <div>
+    <button id="add">"add"</button>
+    <section>
+      <ul>
+        <li>"0"</li>
+        <li>"1"</li>
+        <li>"2"</li>
+      </ul>
+      <b>"0"</b>
+    </section>
+  </div>
+  <div style="position:fixed;inset:0;z-index:2147483647;overflow:auto;margin:0;padding:24px;background:#fff;color:#a00;font:14px/1.5 monospace;white-space:pre-wrap">"This program has stopped.\n\nSomething it ran threw an exception, so its state can no longer be trusted and nothing more of it runs. The exception is below, and in the console with its stack.\n\nError: TODO: boom"</div>
+</body>

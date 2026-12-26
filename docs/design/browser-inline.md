@@ -1732,6 +1732,57 @@ beni over `Js` in `Inline.beni`:
   helper after it — and it is `browser-tea` that draws the helper first (its order of first
   writes), so that page moves with `browser-inline`'s transcript, its two draws `browser-tea`'s
   swapped.
+  *Amended 2026-12-26 (#3238): a helper's `let` that a handler reads is the binding's.* The
+  correction of #466 above kept a helper's arguments for a handler and evaluated the helper's own
+  `let`s at the event: `make` entered the call again (§8.3) and bound each `let` the handler
+  value reads. For a `let` proven pure and total that cannot be seen. For one that logs or may
+  throw it broke `language.md` §6, which evaluates a handler value with the markup: a helper's
+  `x = Debug.log "x" model.a`, read only by its handler, logged nothing at a render and, at the
+  click, the value of the render before; a `Debug.todo` in it never threw at the render that
+  makes it throw. The `view`'s own `let`s were right, as memo nodes (*A `let` several binding
+  functions read*, above), and so were an arm's and a row's, whose message the render keeps. Now
+  each `let` of a helper's root that a handler value reads — or an argument of a deeper call the
+  event is in reads — and that is not proven pure and total is kept with the call's arguments
+  (`Event.kept`, `handlerLets`): the binding of the event evaluates it with the context's other
+  `let`s, once per call (each copy of a helper shown twice its own), and `make` reads it from the
+  binding and evaluates nothing of it. Its call's arguments are kept with it, so the event is
+  one of those whose captures make one cohort of the call's writes (`guardGroups`), and a `let`
+  that a hole of the helper reads too is evaluated once per pass. A `let` proven pure and total
+  is evaluated at the event as before, and a page with no such `let` builds to the same bytes.
+  Another module's markup keeps its refusal (§8.4, `PieceEventLet/`). Pages:
+  `browser/inline/UnreadDebugLogLetReadInHandlerHelper`, `…HelperTwice`, `…Nested`,
+  `UnreadDebugTodoLetReadInHandlerHelper` and `UnreadDebugLogLetReadInHandlerHelperArm`, red
+  before; the twins `…Map`, `…Arm`, `…Row`, `…Show` and `…Component`, right before as now.
+  *Amended 2026-12-26 (#3243): rows and a `Show`'s body after the values of their markup.* A
+  pass's work ran in document order across binding functions, so a `For` whose rows log, followed
+  by a hole that throws in another function, logged its rows and then threw; `browser-reference`
+  throws first, since a value lowering is handed every value of a root evaluated and makes rows
+  and bodies as it builds the tree. The reference is changed only where a normative document says
+  it is wrong (`browser-reference.md` §7.4), and none does: the language makes a call in markup
+  after the markup's other values (`language.md` §6, amended the same day to say so of a row
+  function and a `Show`'s body too), §11.11 lets a render evaluate its values in another order than
+  the source's, and #3235's amendment above already made a guarded function's rows at the end of
+  their context. So browser-inline moves, and
+  a `For`'s rows and a `Show`'s body are made after every value of their markup that is not
+  proven pure and total: the root's of the context they are written in, or, for a helper's
+  markup written in place, that of the context the call is in, out to the first that is no call's
+  (`valuesScope`), but for the values of another helper's call, which are evaluated where that
+  call is made. Inside one function the values that may throw came first already; across
+  functions, a function that makes rows or shows a `Show` is placed after the last later function
+  that evaluates such a value (`rowsLast`). The function moves whole, so each `let` and argument
+  it evaluates is still evaluated once; a value moves with the rows only when it shares their read
+  sets — their statements' included — or their cohort (`guardGroups`). A `Show`'s region is a
+  function alone, and moves with its renewal entry. Moved functions keep their document order. A
+  function whose own other values — a `For`'s list, a `Show`'s `when`, a fallback, a `let` it
+  evaluates — are not all proven pure and total does not move, since the reference evaluates those
+  in place and moving them would trade one difference for another; its rows still come before a
+  later throw there, and so do a helper's own values, evaluated where its call stands, not after
+  the `view`'s other values as the language says and the reference does (#3244). Values proven pure and total are not looked at: where they run cannot be seen,
+  and a page with no other value after its rows builds to the same bytes. A value whose only
+  effect is `Debug`'s is such a value, so its line now comes before the rows' lines, as on the
+  reference. Pages: `browser/inline/ForRowsAfterLaterThrow`, `…Helper`, `…Outer`,
+  `ForRowsAfterLaterLog` and `ShowBodyAfterLaterThrow`, each red before; the twin
+  `ForRowsAfterLaterThrowEarlierLog`, whose earlier value keeps its place.
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
