@@ -40,9 +40,7 @@ gate m =
 
 view : Model → Html Msg
 view model =
-    let
-        n = gate model
-    in
+    n = gate model
     <div>
         <button id="a" onClick={IncA}>a</button><button id="b" onClick={IncB}>b</button><i>{String.fromInt n}</i>
     </div>
