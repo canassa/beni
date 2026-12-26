@@ -957,6 +957,15 @@ vhole_index: std.HashMapUnmanaged(VHoleKey, u32, std.hash_map.AutoContext(VHoleK
 /// whose token is its value's instruction (`Program.vlets`).
 vlets: std.ArrayList(HoleAcc) = .empty,
 vlet_index: std.HashMapUnmanaged(VHoleKey, u32, std.hash_map.AutoContext(VHoleKey), std.hash_map.default_max_load_percentage) = .empty,
+/// The deps of every `let` binding the view walk has evaluated since the
+/// innermost `evalCounted` began: what a value's evaluation reads that its
+/// term may drop — a binding its body does not read, in the value or in a
+/// function it calls — and that the lowering evaluates all the same
+/// (`browser-inline.md` §8.2, amended 2026-12-26).
+let_reads: u32 = 0,
+/// How many `evalCounted`s are open: outside every one, no site reads
+/// `let_reads`, and nothing is counted.
+let_depth: u32 = 0,
 call_paths: std.ArrayList([]const u64) = .empty,
 call_path_next: std.HashMapUnmanaged(PathStep, u32, std.hash_map.AutoContext(PathStep), std.hash_map.default_max_load_percentage) = .empty,
 /// The S0 stats (browser-direct.md §11): the markup roots the view walk
@@ -2548,22 +2557,26 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
                     .let_def => {
                         const ld = b.extraData(@fromBackingInt(idata.lhs), Bir.LetDef);
                         if (ld.params_start == ld.params_end) {
-                            f.env[ld.local] = try a.eval(f, @fromBackingInt(idata.rhs), g);
-                            try a.recordLet(f, @fromBackingInt(idata.rhs), f.env[ld.local]);
+                            const r = try a.evalCounted(f, @fromBackingInt(idata.rhs), g);
+                            f.env[ld.local] = r.term;
+                            try a.recordLet(f, @fromBackingInt(idata.rhs), r.term, r.lets);
+                            try a.countEffect(f.m, @fromBackingInt(idata.rhs), r.term);
                         } else {
                             f.env[ld.local] = try a.mkFun(.letdef, f.m, f.decl, item.int(), f.env);
                         }
                     },
                     .let_pattern => {
-                        const v = try a.eval(f, @fromBackingInt(idata.rhs), g);
-                        try a.bind(f, @fromBackingInt(idata.lhs), v);
+                        const r = try a.evalCounted(f, @fromBackingInt(idata.rhs), g);
+                        try a.bind(f, @fromBackingInt(idata.lhs), r.term);
                         // A `view`'s statement `_ = e` too: its reads, as a
                         // `let`'s (`browser-inline.md` §8.2, amended 2026-11-23).
-                        try a.recordLet(f, @fromBackingInt(idata.rhs), v);
+                        try a.recordLet(f, @fromBackingInt(idata.rhs), r.term, r.lets);
+                        try a.countEffect(f.m, @fromBackingInt(idata.rhs), r.term);
                     },
                     .let_stmt => {
-                        const v = try a.eval(f, @fromBackingInt(idata.rhs), g);
-                        try a.recordLet(f, @fromBackingInt(idata.rhs), v);
+                        const r = try a.evalCounted(f, @fromBackingInt(idata.rhs), g);
+                        try a.recordLet(f, @fromBackingInt(idata.rhs), r.term, r.lets);
+                        try a.countEffect(f.m, @fromBackingInt(idata.rhs), r.term);
                     },
                     else => {},
                 }
@@ -2572,6 +2585,8 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
         },
         .case => {
             const s = try a.eval(f, @fromBackingInt(data.lhs), g);
+            // A `case` whose arms ignore the scrutinee drops its reads.
+            try a.countEffect(f.m, @fromBackingInt(data.lhs), s);
             const branches = b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index);
             return a.caseOn(f, s, branches, g);
         },
@@ -2777,7 +2792,11 @@ fn topValue(a: *Writes, m: u32, d: u32, g: u32) Error!u32 {
 
 fn evalArgs(a: *Writes, f: *Frame, args: []const Inst.Index, g: u32) Error![]u32 {
     const vals = try a.arena().alloc(u32, args.len);
-    for (args, vals) |arg, *v| v.* = try a.eval(f, arg, g);
+    for (args, vals) |arg, *v| {
+        v.* = try a.eval(f, arg, g);
+        // A callee that ignores an argument drops its reads.
+        try a.countEffect(f.m, arg, v.*);
+    }
     return vals;
 }
 
@@ -2818,6 +2837,7 @@ fn evalMethod(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
     const data = b.instData(inst);
     const mc = b.extraData(@fromBackingInt(data.rhs), Bir.MethodCall);
     const recv = try a.eval(f, @fromBackingInt(data.lhs), g);
+    try a.countEffect(f.m, @fromBackingInt(data.lhs), recv);
     const arg_insts = b.extraSlice(.{ .start = mc.args_start, .end = mc.args_end }, Inst.Index);
     const rest = try a.evalArgs(f, arg_insts, g);
     // A guard on an index: `ι == e` with `e` handler-evaluable (§3.3).
@@ -5650,14 +5670,15 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             for (b.extraSlice(.{ .start = e.items_start, .end = e.items_end }, Bir.ExtraIndex)) |at| {
                 const item = b.extraData(at, Bir.MarkupItem);
                 const v = item.value.unwrap() orelse continue;
-                const t = try a.eval(f, v, g);
+                const r = try a.evalCounted(f, v, g);
+                const t = r.term;
                 d.* = try a.depsUnion(d.*, try a.deps(t));
                 // A handler is no hole, but markup that is a value holds
                 // it: what it reads is the markup's (write-sets.md, *a
                 // handler's reads*), so a `let` or a value slot holding it
                 // is made again when they change.
                 if (a.isEvent(f.m, @backingInt(at))) continue;
-                try a.recordHole(f, item.token, .attribute, v, t, false);
+                try a.recordHole(f, item.token, .attribute, v, t, r.lets, false);
             }
             const children = b.extraSlice(.{ .start = e.children_start, .end = e.children_end }, Bir.ExtraIndex);
             const name = a.in.interner.slice(b.symbol(e.name));
@@ -5676,15 +5697,16 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             if (a.ctx.mode == .view) a.ctx.call_path = try a.extendPath(outer, f.m, h.token);
             const saved_entry = a.entry_call;
             a.entry_call = if (a.ctx.mode == .view and b.instTag(h.value) == .call) .{ .module = f.m, .inst = h.value.int() } else null;
-            const t = a.eval(f, h.value, g) catch |err| {
+            const r = a.evalCounted(f, h.value, g) catch |err| {
                 a.entry_call = saved_entry;
                 a.ctx.call_path = outer;
                 return err;
             };
+            const t = r.term;
             const entry = a.entry_call;
             a.entry_call = saved_entry;
             a.ctx.call_path = outer;
-            if (entry != null) try a.recordEdge(f, h.token, t);
+            if (entry != null) try a.recordEdge(f, h.token, t, r.lets);
             d.* = try a.depsUnion(d.*, try a.deps(t));
             var alone = false;
             if (parent) |par| {
@@ -5697,16 +5719,25 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
                     if (b.markupKind(sib) != .element) alone = false;
                 }
             }
-            try a.recordHole(f, h.token, .child, h.value, t, alone);
+            try a.recordHole(f, h.token, .child, h.value, t, r.lets, alone);
         },
         .component => {
             const c = b.extraData(node, Bir.MarkupComponent);
+            // What the props and the component's body run is the edge's
+            // to watch, as a hole's value's is the hole's (`evalCounted`).
+            const saved_lets = a.let_reads;
+            a.let_reads = 0;
+            a.let_depth += 1;
+            defer a.let_depth -= 1;
+            errdefer a.let_reads = saved_lets;
             const callee = try a.eval(f, c.callee, g);
             var pairs: std.ArrayList([2]u32) = .empty;
             defer pairs.deinit(a.gpa);
             for (b.extraSlice(.{ .start = c.props_start, .end = c.props_end }, Bir.ExtraIndex)) |at| {
                 const item = b.extraData(at, Bir.MarkupItem);
                 const v = if (item.value.unwrap()) |vi| try a.eval(f, vi, g) else try a.freshEmpty();
+                // A component that ignores a prop drops its reads.
+                if (item.value.unwrap()) |vi| try a.countEffect(f.m, vi, v);
                 if (item.name.unwrap() != null) try pairs.append(a.gpa, .{ @backingInt(b.symbol(item.name)), v });
             }
             var cd: u32 = 0;
@@ -5721,7 +5752,8 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
                 return err;
             };
             a.ctx.call_path = outer;
-            try a.recordEdge(f, c.token, r);
+            const lets = (try a.counted(saved_lets, r)).lets;
+            try a.recordEdge(f, c.token, r, lets);
             d.* = try a.depsUnion(d.*, try a.deps(r));
         },
         .@"for", .show => {
@@ -5729,24 +5761,26 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             var entry_deps: u32 = 0;
             var list: u32 = try a.freshEmpty();
             if (fm.list.unwrap()) |l| {
-                list = try a.eval(f, l, g);
-                entry_deps = try a.depsUnion(entry_deps, try a.deps(list));
+                const r = try a.evalCounted(f, l, g);
+                list = r.term;
+                entry_deps = try a.depsUnion(entry_deps, try a.depsUnion(try a.deps(list), r.lets));
                 d.* = try a.depsUnion(d.*, try a.deps(list));
-                try a.recordHole(f, fm.token, .each, l, list, false);
+                try a.recordHole(f, fm.token, .each, l, list, r.lets, false);
                 const form: Form = if (b.markupKind(node) == .show) .show else if (fm.mode == .literal_false) .for_positional else .for_keyed;
                 try a.noteEach(f, fm.token, form, list);
             }
             const is_show = b.markupKind(node) == .show;
             if (fm.fallback.unwrap()) |fb| {
-                const ft = try a.eval(f, fb, g);
-                entry_deps = try a.depsUnion(entry_deps, try a.deps(ft));
+                const fr = try a.evalCounted(f, fb, g);
+                const ft = fr.term;
+                entry_deps = try a.depsUnion(entry_deps, try a.depsUnion(try a.deps(ft), fr.lets));
                 d.* = try a.depsUnion(d.*, try a.deps(ft));
                 // A `Show`'s fallback is one of its arms: what it reads is
                 // the `Show`'s too (write-sets.md, *a `Show`'s arms*).
-                if (is_show and fm.list.unwrap() != null) try a.recordHole(f, fm.token, .each, fm.list.unwrap().?, ft, false);
+                if (is_show and fm.list.unwrap() != null) try a.recordHole(f, fm.token, .each, fm.list.unwrap().?, ft, fr.lets, false);
             }
             if (fm.row == Bir.none_extra) {
-                try a.recordEdge(f, fm.token, try a.mkFresh(entry_deps));
+                try a.recordEdge(f, fm.token, try a.mkFresh(entry_deps), 0);
                 return;
             }
             const row = b.extraData(@fromBackingInt(fm.row), Bir.MarkupRow);
@@ -5810,15 +5844,16 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             defer if (is_for) {
                 a.ctx.in_row -= 1;
             };
-            const r = try a.apply(fun, args[0..@min(arity, 2)], g);
-            entry_deps = try a.depsUnion(entry_deps, try a.deps(r));
+            const body = try a.applyCounted(fun, args[0..@min(arity, 2)], g);
+            const r = body.term;
+            entry_deps = try a.depsUnion(entry_deps, try a.depsUnion(try a.deps(r), body.lets));
             // The entry belongs to the enclosing row, never its own rows.
             a.ctx.veach = saved_veach;
             const inner_depth = a.ctx.in_row;
             {
                 defer a.ctx.in_row = inner_depth;
                 if (is_for) a.ctx.in_row -= 1;
-                try a.recordEdge(f, fm.token, try a.mkFresh(entry_deps));
+                try a.recordEdge(f, fm.token, try a.mkFresh(entry_deps), 0);
                 // A `Show` keyed by identity: what its value's identity reads
                 // alone, the `Just`'s payload, as the edge's selector. A key
                 // whose writes conflict with it may make the payload another
@@ -5828,7 +5863,7 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             }
             d.* = try a.depsUnion(d.*, try a.deps(r));
             // A `Show`'s body is its other arm (*a `Show`'s arms*).
-            if (is_show and fm.list.unwrap() != null) try a.recordHole(f, fm.token, .each, fm.list.unwrap().?, r, false);
+            if (is_show and fm.list.unwrap() != null) try a.recordHole(f, fm.token, .each, fm.list.unwrap().?, r, body.lets, false);
         },
     }
 }
@@ -5943,7 +5978,7 @@ fn isPathExpr(a: *Writes, m: u32, inst: Inst.Index) bool {
     };
 }
 
-fn recordEdge(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
+fn recordEdge(a: *Writes, f: *Frame, token: u32, t: u32, lets: u32) Error!void {
     if (a.ctx.mode != .view or !a.isOwn(f.m)) return;
     const gop = try a.vedge_index.getOrPut(a.gpa, .{ .module = f.m, .token = token, .path = a.ctx.call_path });
     if (!gop.found_existing) {
@@ -5957,6 +5992,7 @@ fn recordEdge(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
     defer bounds.deinit(a.gpa);
     try a.anchorsBound(t, &reads, &bounds);
     for (reads.items, bounds.items) |r, bound| try a.addBound(&edge.reads, &edge.bound, r, bound);
+    try a.accumulateLets(edge, lets);
 }
 
 /// The selector of the edge `recordEdge` recorded at `token` on this call
@@ -5991,7 +6027,7 @@ fn recordArgument(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
     for (reads.items, bounds.items) |r, bound| try a.addBound(&edge.reads, &edge.bound, r, bound);
 }
 
-fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Index, t: u32, alone: bool) Error!void {
+fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Index, t: u32, lets: u32, alone: bool) Error!void {
     if (a.ctx.mode != .view) return;
     if (!a.isOwn(f.m)) return;
     const gop = try a.hole_index.getOrPut(a.gpa, .{ .module = f.m, .token = token });
@@ -6000,6 +6036,7 @@ fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Inde
         try a.holes.append(a.gpa, .{ .module = f.m, .token = token, .kind = kind, .alone = alone, .site = a.cur_site });
     }
     try a.accumulate(&a.holes.items[gop.value_ptr.*], f, kind, inst, t, a.ctx.each, false);
+    try a.accumulateLets(&a.holes.items[gop.value_ptr.*], lets);
     // Once per call path too (write-sets.md, *a hole's facts per call*).
     const vgop = try a.vhole_index.getOrPut(a.gpa, .{ .module = f.m, .token = token, .path = a.ctx.call_path });
     if (!vgop.found_existing) {
@@ -6007,11 +6044,13 @@ fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Inde
         try a.vholes.append(a.gpa, .{ .module = f.m, .token = token, .kind = kind, .alone = alone, .site = a.cur_site, .path = a.ctx.call_path });
     }
     try a.accumulate(&a.vholes.items[vgop.value_ptr.*], f, kind, inst, t, a.ctx.veach, true);
+    try a.accumulateLets(&a.vholes.items[vgop.value_ptr.*], lets);
 }
 
 /// A constant `let` of the view walk, its value `t` at value instruction
-/// `inst`: its reads, once per call path, as a hole's are (`Program.vlets`).
-fn recordLet(a: *Writes, f: *Frame, inst: Inst.Index, t: u32) Error!void {
+/// `inst`: its reads, once per call path, as a hole's are (`Program.vlets`),
+/// and `lets`, those of the bindings its value's evaluation ran.
+fn recordLet(a: *Writes, f: *Frame, inst: Inst.Index, t: u32, lets: u32) Error!void {
     if (a.ctx.mode != .view) return;
     if (!a.isOwn(f.m)) return;
     const gop = try a.vlet_index.getOrPut(a.gpa, .{ .module = f.m, .token = inst.int(), .path = a.ctx.call_path });
@@ -6020,6 +6059,93 @@ fn recordLet(a: *Writes, f: *Frame, inst: Inst.Index, t: u32) Error!void {
         try a.vlets.append(a.gpa, .{ .module = f.m, .token = inst.int(), .kind = .child, .alone = false, .site = a.cur_site, .path = a.ctx.call_path });
     }
     try a.accumulate(&a.vlets.items[gop.value_ptr.*], f, .child, inst, t, a.ctx.veach, true);
+    try a.accumulateLets(&a.vlets.items[gop.value_ptr.*], lets);
+}
+
+/// A value's term and the deps of the `let` bindings its evaluation ran
+/// (`let_reads`): a binding no code reads is still evaluated where the
+/// value is, so what it reads is the value's site's to watch, or the site
+/// runs it at the first pass alone (`browser-inline.md` §8.2, amended
+/// 2026-12-26). The enclosing count keeps them too.
+const Counted = struct { term: u32, lets: u32 };
+
+fn evalCounted(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!Counted {
+    const saved = a.let_reads;
+    a.let_reads = 0;
+    a.let_depth += 1;
+    defer a.let_depth -= 1;
+    errdefer a.let_reads = saved;
+    const t = try a.eval(f, inst, g);
+    return a.counted(saved, t);
+}
+
+/// `evalCounted` of an application: a `Show`'s body.
+fn applyCounted(a: *Writes, fun: u32, args: []const u32, g: u32) Error!Counted {
+    const saved = a.let_reads;
+    a.let_reads = 0;
+    a.let_depth += 1;
+    defer a.let_depth -= 1;
+    errdefer a.let_reads = saved;
+    const t = try a.apply(fun, args, g);
+    return a.counted(saved, t);
+}
+
+/// The end of an `evalCounted` whose value is `t`: what it counted, kept
+/// in the enclosing one's count too when there is one.
+fn counted(a: *Writes, saved: u32, t: u32) Error!Counted {
+    const lets = a.let_reads;
+    a.let_reads = if (a.let_depth > 1) try a.depsUnion(saved, lets) else 0;
+    return .{ .term = t, .lets = lets };
+}
+
+/// An expression of module `m` at `inst` the view walk evaluated, its
+/// value `t`, whose term what holds it may drop — a `let`'s binding, a
+/// `case`'s scrutinee, a call's argument: counted when its evaluation may
+/// have an effect, `Debug`'s included. A pure one's reads change nothing
+/// the program shows when its term drops them, and counting them would
+/// make a site watch what it does not read.
+fn countEffect(a: *Writes, m: u32, inst: Inst.Index, t: u32) Error!void {
+    if (a.ctx.mode != .view or a.let_depth == 0) return;
+    if (!try a.mayHaveEffect(m, inst)) return;
+    a.let_reads = try a.depsUnion(a.let_reads, try a.deps(t));
+}
+
+/// Whether evaluating `inst` of module `m` may have an effect: a call
+/// under it, outside any function it makes, that the checker marks impure
+/// or suspending, `Debug`'s included (`MarkupTree.impure`'s question).
+fn mayHaveEffect(a: *Writes, m: u32, inst: Inst.Index) Allocator.Error!bool {
+    const dispatch = a.dispatchOf(m) orelse return true;
+    const b = a.bir(m);
+    var stack: std.ArrayList(Inst.Index) = .empty;
+    defer stack.deinit(a.gpa);
+    try stack.append(a.gpa, inst);
+    while (stack.pop()) |at| {
+        switch (b.instTag(at)) {
+            .lambda => continue,
+            .let_def => {
+                const def = b.extraData(@fromBackingInt(b.instData(at).lhs), Bir.LetDef);
+                if (def.params_end != def.params_start) continue;
+            },
+            .call, .method_call, .type_dispatch => {
+                const site = dispatch.effectAt(at);
+                if (site.impure or site.own != .no) return true;
+            },
+            else => {},
+        }
+        try Bir.operands(b, a.gpa, at, &stack);
+    }
+    return false;
+}
+
+/// The reads of deps `d` into hole `h`'s, as `accumulate` adds a term's.
+fn accumulateLets(a: *Writes, h: *HoleAcc, d: u32) Error!void {
+    if (a.deps_t.len(d) == 0) return;
+    var reads: std.ArrayList(u32) = .empty;
+    defer reads.deinit(a.gpa);
+    var bounds: std.ArrayList(u8) = .empty;
+    defer bounds.deinit(a.gpa);
+    for (0..a.deps_t.len(d)) |i| try a.anchorPathBound(a.deps_t.word(d, i), &reads, &bounds, 0, 0);
+    for (reads.items, bounds.items) |r, bd| try a.addBound(&h.reads, &h.bound, r, bd);
 }
 
 /// One visit's facts into a hole's: its reads and their bound depths, its
