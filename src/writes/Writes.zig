@@ -957,15 +957,18 @@ vhole_index: std.HashMapUnmanaged(VHoleKey, u32, std.hash_map.AutoContext(VHoleK
 /// whose token is its value's instruction (`Program.vlets`).
 vlets: std.ArrayList(HoleAcc) = .empty,
 vlet_index: std.HashMapUnmanaged(VHoleKey, u32, std.hash_map.AutoContext(VHoleKey), std.hash_map.default_max_load_percentage) = .empty,
-/// The deps of every `let` binding the view walk has evaluated since the
-/// innermost `evalCounted` began: what a value's evaluation reads that its
-/// term may drop — a binding its body does not read, in the value or in a
-/// function it calls — and that the lowering evaluates all the same
-/// (`browser-inline.md` §8.2, amended 2026-12-26).
+/// The reads of every effect the view walk has run since the innermost
+/// `evalCounted` began (`countCall`, `countChoice`): what a value's
+/// evaluation reads that its term may drop — an unread binding, a field
+/// projected away, `Debug.log`'s message, in the value or in a function it
+/// calls — and that the lowering runs all the same (`browser-inline.md`
+/// §8.2, amended 2026-12-26).
 let_reads: u32 = 0,
 /// How many `evalCounted`s are open: outside every one, no site reads
 /// `let_reads`, and nothing is counted.
 let_depth: u32 = 0,
+/// `mayHaveEffect` per instruction, by `(module << 32) | inst`.
+effect_memo: std.AutoHashMapUnmanaged(u64, bool) = .empty,
 call_paths: std.ArrayList([]const u64) = .empty,
 call_path_next: std.HashMapUnmanaged(PathStep, u32, std.hash_map.AutoContext(PathStep), std.hash_map.default_max_load_percentage) = .empty,
 /// The S0 stats (browser-direct.md §11): the markup roots the view walk
@@ -1108,6 +1111,7 @@ pub fn deinit(a: *Writes) void {
     a.active.deinit(gpa);
     a.split_ctors.deinit(gpa);
     a.diff_memo.deinit(gpa);
+    a.effect_memo.deinit(gpa);
     a.subst_memo.deinit(gpa);
     a.gamma_list.deinit(gpa);
     a.gamma_join_list.deinit(gpa);
@@ -2560,7 +2564,6 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
                             const r = try a.evalCounted(f, @fromBackingInt(idata.rhs), g);
                             f.env[ld.local] = r.term;
                             try a.recordLet(f, @fromBackingInt(idata.rhs), r.term, r.lets);
-                            try a.countEffect(f.m, @fromBackingInt(idata.rhs), r.term);
                         } else {
                             f.env[ld.local] = try a.mkFun(.letdef, f.m, f.decl, item.int(), f.env);
                         }
@@ -2571,12 +2574,10 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
                         // A `view`'s statement `_ = e` too: its reads, as a
                         // `let`'s (`browser-inline.md` §8.2, amended 2026-11-23).
                         try a.recordLet(f, @fromBackingInt(idata.rhs), r.term, r.lets);
-                        try a.countEffect(f.m, @fromBackingInt(idata.rhs), r.term);
                     },
                     .let_stmt => {
                         const r = try a.evalCounted(f, @fromBackingInt(idata.rhs), g);
                         try a.recordLet(f, @fromBackingInt(idata.rhs), r.term, r.lets);
-                        try a.countEffect(f.m, @fromBackingInt(idata.rhs), r.term);
                     },
                     else => {},
                 }
@@ -2585,13 +2586,16 @@ fn eval(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
         },
         .case => {
             const s = try a.eval(f, @fromBackingInt(data.lhs), g);
-            // A `case` whose arms ignore the scrutinee drops its reads.
-            try a.countEffect(f.m, @fromBackingInt(data.lhs), s);
+            // Whether an effect under the `case` runs is the scrutinee's
+            // choice, which a term may drop (`countChoice`).
+            try a.countChoice(f.m, inst, s);
             const branches = b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index);
             return a.caseOn(f, s, branches, g);
         },
         .@"try" => {
             const s = try a.eval(f, @fromBackingInt(data.lhs), g);
+            // Whether what follows runs is the operand's choice.
+            if (b.decls[f.decl].body.unwrap()) |body| try a.countChoice(f.m, body, s);
             f.try_deps = try a.depsUnion(f.try_deps, try a.deps(s));
             return a.mkFresh(try a.deps(s));
         },
@@ -2792,11 +2796,7 @@ fn topValue(a: *Writes, m: u32, d: u32, g: u32) Error!u32 {
 
 fn evalArgs(a: *Writes, f: *Frame, args: []const Inst.Index, g: u32) Error![]u32 {
     const vals = try a.arena().alloc(u32, args.len);
-    for (args, vals) |arg, *v| {
-        v.* = try a.eval(f, arg, g);
-        // A callee that ignores an argument drops its reads.
-        try a.countEffect(f.m, arg, v.*);
-    }
+    for (args, vals) |arg, *v| v.* = try a.eval(f, arg, g);
     return vals;
 }
 
@@ -2829,6 +2829,9 @@ fn evalCall(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
     }
     if (a.ctorTarget(f.m, callee)) |c| return a.mkCon(c, args);
     const fun = try a.eval(f, callee, g);
+    // A function the walk cannot enter: a value of the model, the message
+    // or a call.
+    if (a.termTag(fun) != .fun and a.termTag(fun) != .alt) try a.countCall(f.m, inst, args);
     return a.apply(fun, args, g);
 }
 
@@ -2837,7 +2840,6 @@ fn evalMethod(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
     const data = b.instData(inst);
     const mc = b.extraData(@fromBackingInt(data.rhs), Bir.MethodCall);
     const recv = try a.eval(f, @fromBackingInt(data.lhs), g);
-    try a.countEffect(f.m, @fromBackingInt(data.lhs), recv);
     const arg_insts = b.extraSlice(.{ .start = mc.args_start, .end = mc.args_end }, Inst.Index);
     const rest = try a.evalArgs(f, arg_insts, g);
     // A guard on an index: `ι == e` with `e` handler-evaluable (§3.3).
@@ -2851,6 +2853,11 @@ fn evalMethod(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
     const dt = a.dispatchOf(f.m) orelse return a.freshCall(all);
     const site = dt.siteOf(inst) orelse return a.freshCall(all);
     const ci = site.callee.unwrap() orelse return a.freshCall(all);
+    // A method the walk does not enter (`callTop` counts the others).
+    switch (dt.term(ci)) {
+        .top, .ext => {},
+        else => try a.countCall(f.m, inst, all),
+    }
     if (a.in.effects != null and a.ctx.mode == .closed and all.len == 2) {
         const primitive = switch (dt.term(ci)) {
             .primitive => |p| p == .num_compare or p == .strict_eq,
@@ -3448,6 +3455,20 @@ fn effectIntegerCall(a: *Writes, name: []const u8, args: []const u32) Error!?u32
 
 fn callTop(a: *Writes, m: u32, d: u32, args: []const u32, site_m: u32, site: Inst.Index, g: u32) Error!u32 {
     const decl = a.bir(m).decls[d];
+    // A call the view walk does not enter — a core row, a platform's or a
+    // `foreign` function, another package's summary — is an effect whose
+    // reads are its arguments' (`countCall`). One it enters counts the
+    // effects of the body it walks.
+    const entered = a.ctx.mode == .view and a.isOwn(m) and decl.kind.isValue() and decl.kind != .foreign_value and decl.params > 0 and args.len == decl.params;
+    if (!entered) try a.countCall(site_m, site, args);
+    // `&&` and `||`: whether the right operand runs is the left one's
+    // choice (`countChoice`).
+    if (a.ctx.mode == .view and args.len == 2 and a.in.packages[m] == .core and std.mem.eql(u8, a.in.module_names[m], "Basics") and
+        a.isOwn(site_m) and site.int() < a.bir(site_m).insts.len)
+    {
+        const name = a.declName(m, d);
+        if (std.mem.eql(u8, name, "and") or std.mem.eql(u8, name, "or")) try a.countChoice(site_m, site, args[0]);
+    }
     if (a.in.effects != null and a.ctx.mode == .closed and a.in.packages[m] == .core and std.mem.eql(u8, a.in.module_names[m], "Basics")) {
         if (try a.effectIntegerCall(a.declName(m, d), args)) |constant| return constant;
     }
@@ -3718,6 +3739,9 @@ fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
     const key: u64 = (@as(u64, m) << 32) | inst.int();
     if (std.mem.indexOfScalar(u64, a.active.items, key) != null or a.inst_depth >= cap_inst_depth) {
         if (a.command_probe) |probe| probe.suspends = true;
+        // A call the walk does not enter again: its effects' reads are its
+        // arguments', as `callTop`'s for a call it does not enter.
+        try a.countUnentered(m, @fromBackingInt(b.instData(inst).rhs), args);
         if (a.inst_depth >= cap_inst_depth) a.ctx.caps.d = true else try a.noteRecursive(key);
         return a.freshCall(args);
     }
@@ -3743,7 +3767,10 @@ fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
         body = @fromBackingInt(data.rhs);
         f.env[ld.local] = fun;
     }
-    if (params.len != args.len) return a.freshCall(args);
+    if (params.len != args.len) {
+        try a.countUnentered(m, body, args);
+        return a.freshCall(args);
+    }
     for (params, args) |p, v| {
         // A caller's choice still controls an argument after passing it
         // through a producer (write-sets.md, 2026-10-15 amendment).
@@ -3777,6 +3804,7 @@ fn direct(a: *Writes, m: u32, d: u32, args: []const u32, g: u32) Error!u32 {
     const key = directKey(m, d);
     if (std.mem.indexOfScalar(u64, a.active.items, key) != null or a.inst_depth >= cap_inst_depth) {
         if (a.command_probe) |probe| probe.suspends = true;
+        if (a.bir(m).decls[d].body.unwrap()) |body| try a.countUnentered(m, body, args);
         if (a.inst_depth >= cap_inst_depth) a.ctx.caps.d = true else try a.noteRecursive(key);
         return a.freshCall(args);
     }
@@ -3790,7 +3818,10 @@ fn direct(a: *Writes, m: u32, d: u32, args: []const u32, g: u32) Error!u32 {
     const decl = b.decls[d];
     var f = try a.newFrame(m, d, if (a.ctx.mode == .summary) 0 else try a.depsOfPath(rho_path));
     const params = b.extraSlice(.{ .start = decl.params_start, .end = decl.params_end }, Inst.Index);
-    if (params.len != args.len) return a.freshCall(args);
+    if (params.len != args.len) {
+        if (decl.body.unwrap()) |body| try a.countUnentered(m, body, args);
+        return a.freshCall(args);
+    }
     for (params, args) |p, v| {
         // A caller's choice still controls an argument after passing it
         // through a producer (write-sets.md, 2026-10-15 amendment).
@@ -5736,8 +5767,6 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             for (b.extraSlice(.{ .start = c.props_start, .end = c.props_end }, Bir.ExtraIndex)) |at| {
                 const item = b.extraData(at, Bir.MarkupItem);
                 const v = if (item.value.unwrap()) |vi| try a.eval(f, vi, g) else try a.freshEmpty();
-                // A component that ignores a prop drops its reads.
-                if (item.value.unwrap()) |vi| try a.countEffect(f.m, vi, v);
                 if (item.name.unwrap() != null) try pairs.append(a.gpa, .{ @backingInt(b.symbol(item.name)), v });
             }
             var cd: u32 = 0;
@@ -5758,12 +5787,19 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
         },
         .@"for", .show => {
             const fm = b.extraData(node, Bir.MarkupForm);
+            // What the form's list, fallback, key and rows run is its edge's
+            // to watch (`evalCounted`).
+            const saved_lets = a.let_reads;
+            a.let_reads = 0;
+            a.let_depth += 1;
+            defer a.let_depth -= 1;
+            errdefer a.let_reads = saved_lets;
             var entry_deps: u32 = 0;
             var list: u32 = try a.freshEmpty();
             if (fm.list.unwrap()) |l| {
                 const r = try a.evalCounted(f, l, g);
                 list = r.term;
-                entry_deps = try a.depsUnion(entry_deps, try a.depsUnion(try a.deps(list), r.lets));
+                entry_deps = try a.depsUnion(entry_deps, try a.deps(list));
                 d.* = try a.depsUnion(d.*, try a.deps(list));
                 try a.recordHole(f, fm.token, .each, l, list, r.lets, false);
                 const form: Form = if (b.markupKind(node) == .show) .show else if (fm.mode == .literal_false) .for_positional else .for_keyed;
@@ -5773,14 +5809,15 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             if (fm.fallback.unwrap()) |fb| {
                 const fr = try a.evalCounted(f, fb, g);
                 const ft = fr.term;
-                entry_deps = try a.depsUnion(entry_deps, try a.depsUnion(try a.deps(ft), fr.lets));
+                entry_deps = try a.depsUnion(entry_deps, try a.deps(ft));
                 d.* = try a.depsUnion(d.*, try a.deps(ft));
                 // A `Show`'s fallback is one of its arms: what it reads is
                 // the `Show`'s too (write-sets.md, *a `Show`'s arms*).
                 if (is_show and fm.list.unwrap() != null) try a.recordHole(f, fm.token, .each, fm.list.unwrap().?, ft, fr.lets, false);
             }
             if (fm.row == Bir.none_extra) {
-                try a.recordEdge(f, fm.token, try a.mkFresh(entry_deps), 0);
+                const t = try a.mkFresh(entry_deps);
+                try a.recordEdge(f, fm.token, t, (try a.counted(saved_lets, t)).lets);
                 return;
             }
             const row = b.extraData(@fromBackingInt(fm.row), Bir.MarkupRow);
@@ -5846,14 +5883,15 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             };
             const body = try a.applyCounted(fun, args[0..@min(arity, 2)], g);
             const r = body.term;
-            entry_deps = try a.depsUnion(entry_deps, try a.depsUnion(try a.deps(r), body.lets));
+            entry_deps = try a.depsUnion(entry_deps, try a.deps(r));
             // The entry belongs to the enclosing row, never its own rows.
             a.ctx.veach = saved_veach;
             const inner_depth = a.ctx.in_row;
             {
                 defer a.ctx.in_row = inner_depth;
                 if (is_for) a.ctx.in_row -= 1;
-                try a.recordEdge(f, fm.token, try a.mkFresh(entry_deps), 0);
+                const t = try a.mkFresh(entry_deps);
+                try a.recordEdge(f, fm.token, t, (try a.counted(saved_lets, t)).lets);
                 // A `Show` keyed by identity: what its value's identity reads
                 // alone, the `Just`'s payload, as the edge's selector. A key
                 // whose writes conflict with it may make the payload another
@@ -6062,9 +6100,9 @@ fn recordLet(a: *Writes, f: *Frame, inst: Inst.Index, t: u32, lets: u32) Error!v
     try a.accumulateLets(&a.vlets.items[gop.value_ptr.*], lets);
 }
 
-/// A value's term and the deps of the `let` bindings its evaluation ran
-/// (`let_reads`): a binding no code reads is still evaluated where the
-/// value is, so what it reads is the value's site's to watch, or the site
+/// A value's term and the reads of the effects its evaluation ran
+/// (`let_reads`): an effect is run where the value is even when the term
+/// drops it, so what it reads is the value's site's to watch, or the site
 /// runs it at the first pass alone (`browser-inline.md` §8.2, amended
 /// 2026-12-26). The enclosing count keeps them too.
 const Counted = struct { term: u32, lets: u32 };
@@ -6098,42 +6136,77 @@ fn counted(a: *Writes, saved: u32, t: u32) Error!Counted {
     return .{ .term = t, .lets = lets };
 }
 
-/// An expression of module `m` at `inst` the view walk evaluated, its
-/// value `t`, whose term what holds it may drop — a `let`'s binding, a
-/// `case`'s scrutinee, a call's argument: counted when its evaluation may
-/// have an effect, `Debug`'s included. A pure one's reads change nothing
-/// the program shows when its term drops them, and counting them would
-/// make a site watch what it does not read.
-fn countEffect(a: *Writes, m: u32, inst: Inst.Index, t: u32) Error!void {
+/// A call at `site` of module `site_m` whose callee the view walk does
+/// not enter, its arguments `args`: counted when the checker marks the
+/// call impure or suspending, `Debug`'s included. What the effect reads is
+/// what it is handed, and a term may drop it — `Debug.log`'s message, an
+/// argument a callee ignores. A pure call adds nothing: a site watches no
+/// more than it did where nothing it runs has an effect.
+fn countCall(a: *Writes, site_m: u32, site: Inst.Index, args: []const u32) Error!void {
+    if (a.ctx.mode != .view or a.let_depth == 0) return;
+    const dispatch = a.dispatchOf(site_m) orelse return;
+    const at = dispatch.effectAt(site);
+    if (!at.impure and at.own == .no) return;
+    for (args) |t| a.let_reads = try a.depsUnion(a.let_reads, try a.deps(t));
+}
+
+/// A call the view walk stops entering — a recursive one, one past the
+/// depth cap, one whose arity is not the function's — of a function whose
+/// body, `body` of module `m`, may have an effect: its arguments' reads,
+/// as `countCall` counts them.
+fn countUnentered(a: *Writes, m: u32, body: Inst.Index, args: []const u32) Error!void {
+    if (a.ctx.mode != .view or a.let_depth == 0) return;
+    if (!try a.mayHaveEffect(m, body)) return;
+    for (args) |t| a.let_reads = try a.depsUnion(a.let_reads, try a.deps(t));
+}
+
+/// The choice `s` of a construct at `inst` of module `m` — a `case`'s
+/// scrutinee, a `?`'s operand — counted when what it chooses may have an
+/// effect: whether the effect runs is read there, and a term may drop it
+/// (a `case` whose arms ignore it, a record field projected away).
+fn countChoice(a: *Writes, m: u32, inst: Inst.Index, s: u32) Error!void {
     if (a.ctx.mode != .view or a.let_depth == 0) return;
     if (!try a.mayHaveEffect(m, inst)) return;
-    a.let_reads = try a.depsUnion(a.let_reads, try a.deps(t));
+    a.let_reads = try a.depsUnion(a.let_reads, try a.deps(s));
 }
 
 /// Whether evaluating `inst` of module `m` may have an effect: a call
 /// under it, outside any function it makes, that the checker marks impure
 /// or suspending, `Debug`'s included (`MarkupTree.impure`'s question).
 fn mayHaveEffect(a: *Writes, m: u32, inst: Inst.Index) Allocator.Error!bool {
+    return a.effectUnder(m, inst, 0);
+}
+
+fn effectUnder(a: *Writes, m: u32, inst: Inst.Index, depth: u32) Allocator.Error!bool {
+    const key = (@as(u64, m) << 32) | inst.int();
+    if (a.effect_memo.get(key)) |known| return known;
+    // Too deep to walk: may, which counts more reads, never fewer.
+    if (depth > 256) return true;
     const dispatch = a.dispatchOf(m) orelse return true;
     const b = a.bir(m);
-    var stack: std.ArrayList(Inst.Index) = .empty;
-    defer stack.deinit(a.gpa);
-    try stack.append(a.gpa, inst);
-    while (stack.pop()) |at| {
-        switch (b.instTag(at)) {
-            .lambda => continue,
-            .let_def => {
-                const def = b.extraData(@fromBackingInt(b.instData(at).lhs), Bir.LetDef);
-                if (def.params_end != def.params_start) continue;
-            },
-            .call, .method_call, .type_dispatch => {
-                const site = dispatch.effectAt(at);
-                if (site.impure or site.own != .no) return true;
-            },
-            else => {},
-        }
-        try Bir.operands(b, a.gpa, at, &stack);
-    }
+    const found = found: switch (b.instTag(inst)) {
+        .lambda => false,
+        .let_def => {
+            const def = b.extraData(@fromBackingInt(b.instData(inst).lhs), Bir.LetDef);
+            if (def.params_end != def.params_start) break :found false;
+            break :found try a.operandsEffect(m, inst, depth);
+        },
+        .call, .method_call, .type_dispatch => {
+            const site = dispatch.effectAt(inst);
+            if (site.impure or site.own != .no) break :found true;
+            break :found try a.operandsEffect(m, inst, depth);
+        },
+        else => try a.operandsEffect(m, inst, depth),
+    };
+    try a.effect_memo.put(a.gpa, key, found);
+    return found;
+}
+
+fn operandsEffect(a: *Writes, m: u32, inst: Inst.Index, depth: u32) Allocator.Error!bool {
+    var ops: std.ArrayList(Inst.Index) = .empty;
+    defer ops.deinit(a.gpa);
+    try Bir.operands(a.bir(m), a.gpa, inst, &ops);
+    for (ops.items) |o| if (try a.effectUnder(m, o, depth + 1)) return true;
     return false;
 }
 

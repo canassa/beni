@@ -2715,19 +2715,29 @@ in place).
 fallback and body, a component node (its edge), a `let` or a statement of the `view` — to the
 reads of its value's term. A term may drop what its evaluation read: a `let`'s value is its
 body's, so a binding the body does not read is gone; a `case` whose arms ignore the scrutinee,
-a call of a function that ignores an argument, a method that ignores its receiver and a
-component that ignores a prop drop theirs. Where the dropped expression is pure, nothing the
+a call of a function that ignores an argument, a method that ignores its receiver, a component
+that ignores a prop and a projection of one field of a record drop theirs; `Debug.log`'s term
+is its value, not its message. Where the dropped expression is pure, nothing the
 program shows depends on it. Where its evaluation may have an effect (a call the checker marks
 impure or suspending, `Debug`'s included), the lowering runs the effect again only when what
 the site reads changes, so the effect's reads must be the site's: a statement
 `x = (y = if model.a > 1 then Debug.todo "boom" else 0; 3)` had no reads and never threw
 (`browser-inline.md` §8.2, amended 2026-12-26).
 
-The view walk now keeps, while it evaluates a site's value (`Writes.evalCounted`), the deps of
-each such expression it evaluates (`countEffect`): in the value and in every function the walk
-enters for it, since own functions are inlined in `view` (§4.2). A site nested in another's value
-counts for both. They join the site's reads, never its term, so they decide no write, as `D`
-never does (§3.6); and a pure binding adds nothing, so a helper's `{ a, b } = model` does not make
-the hole that calls it read the whole model. A function the walk does not enter — a summary, a
-core row — is a call whose argument it counts. Pinned: `browser/inline/StatementNestedUnreadLet`
-and the fixtures that amendment lists.
+The view walk now keeps, while it evaluates a site's value (`Writes.evalCounted`), the reads of
+each effect that evaluation runs, in the value and in every function the walk enters for it,
+since own functions are inlined in `view` (§4.2). Two rules make them:
+
+- **What an effect is handed** (`countCall`): a call the walk does not enter — a core row, a
+  platform's or a `foreign` function, a summary, a function value of the model, a recursive
+  call or one past the depth cap — that the checker marks impure or suspending counts the deps of
+  every argument. A call the walk enters counts nothing itself: the effects in the body it walks
+  count.
+- **What decides whether an effect runs** (`countChoice`): a `case`'s scrutinee, a `?`'s
+  operand and the left operand of `&&` and `||`, when the code they choose between may have an
+  effect.
+
+A site nested in another's value counts for both. The reads join the site's reads, never its
+term, so they decide no write, as `D` never does (§3.6); and pure code adds nothing, so a
+helper's `{ a, b } = model` does not make the hole that calls it read the whole model. Pinned:
+`browser/inline/StatementNestedUnreadLet` and the fixtures that amendment lists.

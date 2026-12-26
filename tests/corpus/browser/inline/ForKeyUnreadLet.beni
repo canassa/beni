@@ -1,0 +1,48 @@
+-- A keyed `For` whose key function holds an unread `let` that may throw: the
+-- `For` watches what the key's evaluation reads, so the second click throws
+-- (browser-inline.md §8.2, amended 2026-12-26). Before, the key was applied
+-- outside the `For`'s count and never ran again.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | Set Int
+
+
+type alias Model =
+    a : Int
+    k : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+        Set n →
+            { model | k = n }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="a" onClick={IncA}>a</button><b>{String.fromInt model.k}</b><For
+            each={[ 1, 2 ]}
+            keyed={λr →
+                      y = if model.a > 1 then Debug.todo "boom" else 0
+
+                      r
+                  }
+        >
+            {λn → <p>{String.fromInt n}</p>}
+        </For>
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

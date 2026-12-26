@@ -966,17 +966,21 @@ beni over `Js` in `Inline.beni`:
     `x = (y = if model.a > 1 then Debug.todo "boom" else 0; 3)` — or the same under `_ =` — had an
     empty read set and ran at the mount alone, and never threw. The same held for a `case` whose
     arms ignore its scrutinee and for a call of a function that ignores an argument, in the
-    statement or in a function it calls. A site's read set now holds the reads of every expression
-    its evaluation runs whose term may drop them and whose evaluation may have an effect, `Debug`'s
-    included (`write-sets.md`, *amended 2026-12-26*): each statement, `let`, hole, attribute,
-    `For` and `Show`, and component node. A pure one adds nothing, so a site reads no more than it
-    did where nothing it runs has an effect. That closes two of #3218's cases: an unread `let` in a
+    statement or in a function it calls; for a record field projected away; for `Debug.log`, whose
+    term is its value and not its message; and for a `For`'s key. A site's read set now holds,
+    for each effect its evaluation runs, `Debug`'s included, what the effect is handed and what
+    decides whether it runs: a `case`'s scrutinee, a `?`'s operand, the left of `&&` or `||`
+    (`write-sets.md`, *amended 2026-12-26*). The sites are each statement, `let`, hole,
+    attribute, `For` and `Show`, and component node. Pure code adds nothing, so a site reads no
+    more than it did where nothing it runs has an effect. That closes two of #3218's cases: an unread `let` in a
     hole whose markup reads nothing of the model, and a helper's statement that reads what its
     markup does not, each ran when the hole's markup reads changed and now runs when the
     statement's do. `browser/inline/StatementNestedUnreadLet`, `…Wild` and `…Deep`,
     `StatementCallsUnreadLet`, `StatementCaseScrutinee`, `HoleHelperUnreadLet`,
-    `HoleHelperStatementOtherRead`, `ForRowUnreadLet`, `AttributeHelperUnreadLet` and
-    `PropHelperUnreadLet`, each red before in development and `--release`.
+    `HoleHelperStatementOtherRead`, `ForRowUnreadLet`, `AttributeHelperUnreadLet`,
+    `PropHelperUnreadLet`, `StatementProjectedField`, `StatementLogMessage`,
+    `StatementAndOperand`, `StatementTryStopsLog` and `ForKeyUnreadLet`, each red before in
+    development and `--release`.
   - **A `let` several binding functions read**, directly or through another `let`, is a **memo
     node**: one binding entry of its own, in the `let`'s read set (`programLet`), which evaluates
     the `let` into a slot of the mount, and the functions that read it read the slot. A `let` binds
