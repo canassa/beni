@@ -437,18 +437,19 @@ pub const Statements = struct {
 
 /// The `let`s of declaration `d` that run where they are written because no
 /// code reads them, though their value may have an effect. Each is one of
-/// the `let`s at the top of `body`, a body of `d`'s, that binds a value (no parameters, no
-/// lambda, no markup), that no code reads but the value of another such
-/// `let` no code reads, and whose value may have an effect, `Debug`'s
-/// included — a call outside any function it makes that the checker says
-/// may be impure or suspend — or reads one that does (`browser-inline.md`
-/// §8.2, amended 2026-12-26). `x = Debug.log "x" n` is one, and so is
-/// `y = x + 1` beside it when nothing reads `y`. A read anywhere else counts,
-/// a function's body and a nested `let` included: such code may run where a
-/// root takes it, and there a statement is not bound. A root takes none of
-/// them (`movedLets`); at the top of a `view` each is a statement
-/// (`Lower.viewLets`), in another module's view helper a reason to be a
-/// component (`Emit.findViewPieces`). Linear in `d`'s instructions.
+/// the `let`s at the top of `body`, a body of `d`'s (past its lambdas),
+/// that binds a value (no parameters, no lambda, no markup), that no code
+/// reads but the value of another such `let` no code reads, and whose
+/// value may have an effect, `Debug`'s included — a call outside any
+/// function it makes that the checker says may be impure or suspend — or
+/// reads one that does (`browser-inline.md` §8.2, amended 2026-12-26).
+/// `x = Debug.log "x" n` is one, and so is `y = x + 1` beside it when
+/// nothing reads `y`. A read anywhere else counts, a function's body and a
+/// nested `let` included: such code may run where a root takes it, and
+/// there a statement is not bound. A root takes none of them (`movedLets`);
+/// at the top of a `view` each is a statement (`Lower.viewLets`), in another
+/// module's view helper a reason to be a component (`Emit.findViewPieces`).
+/// Linear in `d`'s instructions.
 pub fn effectStatements(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch, d: Bir.Decl, body: Inst.Index) Allocator.Error!Statements {
     const tags = bir.insts.items(.tag);
     const datas = bir.insts.items(.data);
@@ -457,7 +458,9 @@ pub fn effectStatements(arena: Allocator, bir: *const Bir, dispatch: *const Disp
     var out: Statements = .{ .start = start, .set = try std.DynamicBitSetUnmanaged.initEmpty(arena, end - start) };
     var defs: std.ArrayList(u32) = .empty;
     var max_local: u32 = 0;
+    // `helper = λm → …` is written as `helper m = …` is.
     var at = body;
+    while (tags[at.int()] == .lambda) at = @fromBackingInt(@intCast(datas[at.int()].rhs));
     while (tags[at.int()] == .let) : (at = @fromBackingInt(@intCast(datas[at.int()].rhs))) {
         for (bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(datas[at.int()].lhs))), Inst.Index)) |def| {
             const i = def.int();

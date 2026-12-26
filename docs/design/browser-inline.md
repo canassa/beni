@@ -937,16 +937,19 @@ beni over `Js` in `Inline.beni`:
     `browser/inline/LetInMarkupDom` now log their two `let`s in the order written, and
     `HelperBranchStatement` logs `loud` before its arm's throw: each as `browser-tea` writes it.
     Nothing newly refused: every program of the issue's pairs built before and builds now.
-    Three cases of the class are open (#3218): a `let` only a call reads whose callee ignores it is
+    Five cases of the class are open, each on the base too (#3218): a `let` only a call reads whose callee ignores it is
     still taken by the root and evaluated nowhere, a view helper's `let` read in an inner arm is
-    evaluated twice per render, and a `let` read only in an unread `let` nested in a value the
-    markup reads is evaluated at the first pass only. A statement that reads a `let` the markup
-    reads too, whose value is a list, is refused (class 1), as `_ =` was already (#3219). An unread `let` of an effect other than `Debug`'s at the top of
+    evaluated twice per render, a `let` read only in an unread `let` nested in a value the markup
+    reads is evaluated at the first pass only, an unread `let` whose value is markup is evaluated
+    nowhere, and an unread one in a hole whose markup reads nothing else of the model at the first pass
+    only. A statement that reads a `let` the markup reads too is refused (class 1), as `_ =` was
+    already (#3219); before, the statement never ran. An unread `let` of an effect other than `Debug`'s at the top of
     a `view`, refused before (class 1), is a statement, so it runs as `_ =` does: in the read set
     of what it reads.
     `browser/inline/UnreadDebugTodoLet`, `UnreadDebugLogLet`, `UnreadDebugTodoLetInHelper`,
     `DebugTodoLetOneArmReads`, `DebugTodoLetHelperArmReads`, `UnreadDebugLogLetChain`,
-    `UnreadDebugTodoLetChain`, `UnreadDebugLogLetChainInHelper`, `PieceUnreadDebugLogLetChain` and
+    `UnreadDebugTodoLetChain`, `UnreadDebugLogLetChainInHelper`, `UnreadDebugLogLetChainInLambdaHelper`,
+    `PieceUnreadDebugLogLetChain` and
     `PieceUnreadDebugLogLet` (refused before, class 1), each red before in development and `--release`; the twins
     `UnreadDebugTodoLetRead`, `DebugTodoLetBothArmsRead` and `DebugTodoLetHoleArmReads`, which
     threw before as now, and `UnreadDebugLogLetReadInHandler`, which logged before as now.
