@@ -6327,6 +6327,12 @@ const Page = struct {
             // A retained event binding exists only in its selected arm,
             // including an arm inside the helper that supplied its values.
             if (w.what == .event) pg.unsafe_ctx[w.ctx] = true;
+            // So are the rows of a `For` in an eager arm unless the work
+            // they do is all proven pure and total: a row's values are not
+            // the `For`'s, and a hidden arm makes no row that may log,
+            // throw or not end (§8.2, *An eager `when`*, amended
+            // 2026-12-26).
+            if (w.what == .rows and pg.inArm(w.ctx) and !try pg.rowsEager(pg.fors.items[w.what.rows].node, pg.fors.items[w.what.rows].plan)) pg.unsafe_ctx[w.ctx] = true;
             try pg.unsafeLets(w.ctx, reads.items);
         }
         for (pg.ctxs.items, 0..) |c, ci| {
@@ -6364,6 +6370,9 @@ const Page = struct {
             var groups: std.ArrayList(u32) = .empty;
             if (selector_group) |g| {
                 try groups.append(pg.a(), g);
+                // A `For`'s rows keep their own groups too: what a row's
+                // `set` reads of an item is the `For`'s hole's to say.
+                if (w.what == .rows) try groups.appendSlice(pg.a(), w.groups);
             } else try groups.appendSlice(pg.a(), w.groups);
             // Complete argument reads belong to every binding that enters
             // an effectful helper call, including a guarded descendant.
@@ -7147,7 +7156,20 @@ const Page = struct {
                         break :value try cx.value(x.value);
                     },
                     .event => |ei| try pg.capturedArguments(ei, p.call_args.items),
-                    .rows => |i| return later(cx, pg.fors.items[i].node, "a `For` whose binding prepares a guarded arm or a helper argument that may fail"),
+                    // A `For`'s rows are made where it stands, in the arm's
+                    // selected block: what a row evaluates is the rows'
+                    // own, evaluated as they are made, at any write as at
+                    // the page's (§8.2, *An eager `when`*, amended
+                    // 2026-12-26). Its own values first, as elsewhere.
+                    .rows => |i| {
+                        if (std.debug.runtime_safety and selected == null) pg.checkRowsUnguarded(w, i);
+                        var own: std.ArrayList(m.Value.Index) = .empty;
+                        try pg.forValues(pg.fors.items[i].node, &own);
+                        try cx.rootValues(into, r, own.items);
+                        try pg.rowsWrite(into, try pg.writeNode(w), i);
+                        p.writes[wi] = .{ .value = try js.literal(.undefined), .selected = null };
+                        continue;
+                    },
                     .observe => |n| try p.branch(into, ctx, n),
                     .region => |i| return pg.regionLater(pg.regions.items[i].node, "a branch region whose binding prepares a guarded arm or a helper argument that may fail"),
                     .value => |i| return later(pg.cx, pg.values.items[i].node, "markup held as a value whose binding prepares a guarded arm or a helper argument that may fail"),
@@ -7233,6 +7255,8 @@ const Page = struct {
         // change, including writes in earlier sibling contexts.
         for (f.writes.items) |wi| {
             const w = pg.writes.items[wi];
+            // Made already, in their arm's selected block.
+            if (w.what == .rows) continue;
             const ready = prepared[wi].?;
             const into = if (ready.selected != null) try js.block() else blk;
             const node = try pg.writeNode(w);
@@ -7384,20 +7408,10 @@ const Page = struct {
                     .event, .region, .value => unreachable,
                     .entry => |x| try js.expression(blk, try entryCall(cx, node, x, try cx.value(x.value))),
                     .rows => |i| {
-                        const u = &pg.fors.items[i];
-                        const each = try pg.writeRows(blk, node, if (u.marker) |k| try js.name(pg.markers.items[k].name) else if (u.end) |t| try pg.ref(t) else try js.literal(.null), u.node, u.plan);
-                        // The fallback, shown while the list is empty, its
-                        // values evaluated only then, as `browser-tea`
-                        // evaluates them (§9, amended 2026-11-24; #459).
-                        if (u.fallback) |fb| {
-                            const empty = try js.binary(.strict_eq, try js.member(each, "length"), try js.number("0"));
-                            const then = try js.block();
-                            const shown = try pg.fallbackShown(then, u.node, fb);
-                            try js.expression(then, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.fallback_state), try pg.num(0), shown[0], shown[1] }));
-                            const otherwise = try js.block();
-                            try js.expression(otherwise, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.fallback_state), try pg.num(1), try js.literal(.null), try js.literal(.null) }));
-                            try js.@"if"(blk, empty, then, otherwise);
-                        }
+                        // An unguarded arm makes only rows proven pure and
+                        // total (`guardGroups`); any other is prepared.
+                        if (std.debug.runtime_safety) pg.checkRowsUnguarded(w, i);
+                        try pg.rowsWrite(blk, node, i);
                     },
                     .text => |parts| {
                         const value = if (parts.len == 1 and parts[0] == .value)
@@ -7458,6 +7472,81 @@ const Page = struct {
             }
             pg.leave(arms);
         }
+    }
+
+    /// `For` `i`'s rows synced into `node`, its values already evaluated
+    /// into `blk`, and its fallback, shown while the list is empty, its
+    /// values evaluated only then, as `browser-tea` evaluates them (§9,
+    /// amended 2026-11-24; #459).
+    fn rowsWrite(pg: *Page, blk: m.Block, node: m.Expr, i: u32) m.Error!void {
+        const cx = pg.cx;
+        const js = cx.js;
+        const u = &pg.fors.items[i];
+        const each = try pg.writeRows(blk, node, if (u.marker) |k| try js.name(pg.markers.items[k].name) else if (u.end) |t| try pg.ref(t) else try js.literal(.null), u.node, u.plan);
+        if (u.fallback) |fb| {
+            const empty = try js.binary(.strict_eq, try js.member(each, "length"), try js.number("0"));
+            const then = try js.block();
+            const shown = try pg.fallbackShown(then, u.node, fb);
+            try js.expression(then, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.fallback_state), try pg.num(0), shown[0], shown[1] }));
+            const otherwise = try js.block();
+            try js.expression(otherwise, try js.call(try js.name(try cx.runtime("armShown")), &.{ try js.name(u.fallback_state), try pg.num(1), try js.literal(.null), try js.literal(.null) }));
+            try js.@"if"(blk, empty, then, otherwise);
+        }
+    }
+
+    /// Whether context `ctx` is in an eager arm: an arm context is on its
+    /// path, a helper's call in one included.
+    fn inArm(pg: *const Page, ctx: u32) bool {
+        var at: ?u32 = ctx;
+        while (at) |c| : (at = pg.ctxs.items[c].parent) {
+            if (pg.ctxs.items[c].kind == .arm and pg.ctxs.items[c].parent != null) return true;
+        }
+        return false;
+    }
+
+    /// Whether the rows of `For` `n`, planned as `p`, evaluate only work
+    /// proven pure and total (§8.2, *An eager `when`*, corrected
+    /// 2026-10-19, and amended 2026-12-26): they may then be made while
+    /// the arm they stand in is hidden, as its other values are. A row is
+    /// code the `For`'s own values (`forValues`) do not show — its
+    /// markup's values and `let`s, a helper it calls, a branch in it, a
+    /// fallback, another `For`'s rows — so the answer is yes only for a
+    /// row of markup written in place whose every value, the root's own
+    /// and its writes', is proven pure and total, whose `For`s in turn
+    /// answer yes, and which has no fallback, region or held markup.
+    fn rowsEager(pg: *Page, n: m.Node.Index, p: *const RowPlan) m.Error!bool {
+        const tree = pg.tree;
+        const f = tree.for_(n);
+        if (f.fallback != null) return false;
+        const row = tree.row(f.row);
+        if (row.kind != .markup) return false;
+        if (p.named != null or p.value_row or p.branch != null) return false;
+        const values = tree.root(row.body).values;
+        for (0..values.len) |k| if (!pg.cx.valuePureTotal(values.at(@intCast(k)))) return false;
+        var own: std.ArrayList(m.Value.Index) = .empty;
+        try pg.unitValues(p, &own);
+        for (own.items) |v| if (!pg.cx.valuePureTotal(v)) return false;
+        for (p.ops) |op| switch (op.what) {
+            .rows => |x| if (!try pg.rowsEager(x.node, x.plan)) return false,
+            .region, .value => return false,
+            .text, .prop, .entry, .child_text, .event => {},
+        };
+        return true;
+    }
+
+    /// Safe builds: a `For` whose rows are made with no selection test is
+    /// in no eager arm, or its rows are proven pure and total — a hidden
+    /// arm never makes a row that may log, throw or not end (§8.2, *An
+    /// eager `when`*, amended 2026-12-26). Asked where the rows are
+    /// written, of what `guardGroups` decided.
+    fn checkRowsUnguarded(pg: *Page, w: Write, i: u32) void {
+        if (!pg.inArm(w.ctx)) return;
+        var at: ?u32 = w.ctx;
+        while (at) |c| : (at = pg.ctxs.items[c].parent) if (pg.guarded_ctx[c]) {
+            @panic("browser-inline: the rows of a `For` in a guarded arm were written with no selection test");
+        };
+        const eager = pg.rowsEager(pg.fors.items[i].node, pg.fors.items[i].plan) catch return;
+        if (!eager) @panic("browser-inline: the rows of a `For` in an eager arm, not proven pure and total, were written with no selection test");
     }
 
     // ---- Listeners ----------------------------------------------------

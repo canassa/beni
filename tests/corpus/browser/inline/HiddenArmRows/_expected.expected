@@ -1,0 +1,369 @@
+-- load
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    <i>"none"</i>
+    ""
+  </main>
+</body>
+-- click #push
+(the DOM did not change)
+-- click #set
+(the DOM did not change)
+-- click #show
+console.log: lambda: 50
+console.log: lambda: 2
+console.log: lambda: 3
+console.log: positional: 50
+console.log: positional: 2
+console.log: positional: 3
+console.log: key: 50
+console.log: key: 2
+console.log: key: 3
+console.log: named: 50
+console.log: named: 2
+console.log: named: 3
+console.log: branch: 50
+console.log: branch: 2
+console.log: branch: 3
+console.log: nested: 50
+console.log: nested: 2
+console.log: nested: 3
+console.log: helper: 50
+console.log: helper: 2
+console.log: helper: 3
+console.log: case: 50
+console.log: case: 2
+console.log: case: 3
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    <ul id="lambda">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    ""
+    <ul id="positional">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    ""
+    <ul id="key">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    ""
+    <ul id="named">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    ""
+    <ul id="branch">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    ""
+    <ul id="nested">
+      <li>
+        <b>"50"</b>
+      </li>
+      <li>
+        <b>"2"</b>
+      </li>
+      <li>
+        <b>"3"</b>
+      </li>
+    </ul>
+    ""
+    <div id="helper">
+      <ol>
+        <li>"50"</li>
+        <li>"2"</li>
+        <li>"3"</li>
+      </ol>
+    </div>
+    ""
+    ""
+    <ul id="case">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+  </main>
+</body>
+-- click #push
+console.log: lambda: 50
+console.log: lambda: 2
+console.log: lambda: 3
+console.log: lambda: 4
+console.log: positional: 50
+console.log: positional: 2
+console.log: positional: 3
+console.log: positional: 4
+console.log: key: 50
+console.log: key: 2
+console.log: key: 3
+console.log: key: 4
+console.log: named: 50
+console.log: named: 2
+console.log: named: 3
+console.log: named: 4
+console.log: branch: 50
+console.log: branch: 2
+console.log: branch: 3
+console.log: branch: 4
+console.log: nested: 50
+console.log: nested: 2
+console.log: nested: 3
+console.log: nested: 4
+console.log: helper: 50
+console.log: helper: 2
+console.log: helper: 3
+console.log: helper: 4
+console.log: case: 50
+console.log: case: 2
+console.log: case: 3
+console.log: case: 4
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    <ul id="lambda">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="positional">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="key">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="named">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="branch">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="nested">
+      <li>
+        <b>"50"</b>
+      </li>
+      <li>
+        <b>"2"</b>
+      </li>
+      <li>
+        <b>"3"</b>
+      </li>
+      <li>
+        <b>"4"</b>
+      </li>
+    </ul>
+    ""
+    <div id="helper">
+      <ol>
+        <li>"50"</li>
+        <li>"2"</li>
+        <li>"3"</li>
+        <li>"4"</li>
+      </ol>
+    </div>
+    ""
+    ""
+    <ul id="case">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+  </main>
+</body>
+-- click #hide
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+    <i>"none"</i>
+    ""
+  </main>
+</body>
+-- click #set
+(the DOM did not change)
+-- click #show
+console.log: lambda: 50
+console.log: lambda: 2
+console.log: lambda: 3
+console.log: lambda: 4
+console.log: positional: 50
+console.log: positional: 2
+console.log: positional: 3
+console.log: positional: 4
+console.log: key: 50
+console.log: key: 2
+console.log: key: 3
+console.log: key: 4
+console.log: named: 50
+console.log: named: 2
+console.log: named: 3
+console.log: named: 4
+console.log: branch: 50
+console.log: branch: 2
+console.log: branch: 3
+console.log: branch: 4
+console.log: nested: 50
+console.log: nested: 2
+console.log: nested: 3
+console.log: nested: 4
+console.log: helper: 50
+console.log: helper: 2
+console.log: helper: 3
+console.log: helper: 4
+console.log: case: 50
+console.log: case: 2
+console.log: case: 3
+console.log: case: 4
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    <ul id="lambda">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="positional">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="key">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="named">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="branch">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="nested">
+      <li>
+        <b>"50"</b>
+      </li>
+      <li>
+        <b>"2"</b>
+      </li>
+      <li>
+        <b>"3"</b>
+      </li>
+      <li>
+        <b>"4"</b>
+      </li>
+    </ul>
+    ""
+    <div id="helper">
+      <ol>
+        <li>"50"</li>
+        <li>"2"</li>
+        <li>"3"</li>
+        <li>"4"</li>
+      </ol>
+    </div>
+    ""
+    ""
+    <ul id="case">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+  </main>
+</body>
