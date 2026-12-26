@@ -102,6 +102,24 @@ function collect(group, rel, platform, { page = false, prerender = false } = {})
 collect('run', 'run', null);
 collect('page', 'browser', 'tests/platforms/page', { page: true });
 collect('inline', 'browser/inline', 'platforms/browser-inline', { page: true });
+// The inline pages the differential run against browser-reference leaves out, or whose log lines it leaves out
+// (`tests/corpus/browser/inline/no-oracle.txt`): `oracle.mjs` reads `NOORACLE` (the reason) and `ORACLE-LOG`
+// (a pattern a line) in the program's directory and does the same.
+{
+  const list = path.join(corpus, 'browser/inline/no-oracle.txt');
+  const lines = fs.existsSync(list) ? fs.readFileSync(list, 'utf8').split('\n') : [];
+  const logs = new Map();
+  for (const line of lines) {
+    if (line.trim() === '' || line.startsWith('#')) continue;
+    const m = line.match(/^(\S+?)(?: \(log (\^.*?)\))?: (.+)$/);
+    if (!m) throw new Error(`${list}: cannot read the line ${JSON.stringify(line)}`);
+    const dir = path.join(out, 'inline', m[1]);
+    if (!fs.existsSync(dir)) continue;
+    if (m[2] === undefined) fs.writeFileSync(path.join(dir, 'NOORACLE'), `${m[3]}\n`);
+    else logs.set(dir, [...(logs.get(dir) ?? []), m[2]]);
+  }
+  for (const [dir, patterns] of logs) fs.writeFileSync(path.join(dir, 'ORACLE-LOG'), `${patterns.join('\n')}\n`);
+}
 collect('prerender', 'browser/prerender', 'platforms/browser-inline', { page: true, prerender: true });
 collect('dom', 'browser/dom', 'platforms/browser', { page: true });
 collect('managed', 'browser/managed', 'platforms/browser', { page: true });

@@ -1,22 +1,49 @@
-// oracle.mjs: the copying oracle, an independent judge of the programs `run.mjs` judged SAME.
+// oracle.mjs: the copying oracle, an independent judge of the programs `run.mjs` passed, failed alike or could not
+// finish.
 //
-//   node bench/ownership-sweeps/oracle.mjs --beni=<beni> [--ref=<beni with browser-reference>] [--jobs=N] [--tmp=<dir>] [--clean] <outdir> <verdicts.txt>
+//   node bench/ownership-sweeps/oracle.mjs --beni=<beni> [--ref=<beni with browser-reference>] [--jobs=N] [--tmp=<dir>] [--clean] [--budget=<s>] [--huge-budget=<s>] <outdir> <verdicts.txt>
 //
 // `run.mjs` compares builds of one compiler with each other; this compares the plain build, which writes in
 // place where the checker accepted, with a build that copies every value it writes: a node program on
 // `copynode` (the `node` platform with `"copyingOracle": true`, written under --tmp), a page on
 // `tests/platforms/reference` (`browser-reference`, which only a beni built with the toy platforms carries:
-// `--ref`; without it a page is NOORACLE). Pages are compared in the normal form of `browser-reference.md`
-// §7.3, how a lowering writes a page set aside. Both outputs are compared with the clock's fields set aside
-// (`clock.mjs`): a `logfmt` line's `timestamp=` and spans differ between any two runs. One line per program:
-// SAME, DIFF (the two outputs, in <tmp>/<name>.diff), PLAINFAIL, ORACLEFAIL or NOORACLE. The builds stay under
-// --tmp, which the caller removes; with --clean (a runner's disk, `.github/workflows/sweep.yml`) each program's
-// builds are removed once it is judged.
+// `--ref`; without it a page is NOORACLE). It judges every program whose `run.mjs` verdict is SAME, BOTHFAIL,
+// TIMEOUT, SLOW or LIMIT, or `REFUSED … plain=accepted`: a program both of `run.mjs`'s builds fail alike must still fail as the reference does,
+// one whose build or run `run.mjs` could not finish must still print what the reference prints, and one whose
+// checked build stopped at a limit while its plain build was accepted must run as the reference does (#3237).
+//
+// Pages are compared in the normal form of `browser-reference.md` §7.3 (`normal-form.mjs`), how a lowering
+// writes a page set aside. Both outputs are compared with the clock's fields set aside (`clock.mjs`): a
+// `logfmt` line's `timestamp=` and spans differ between any two runs. A run that fails is compared without
+// where it failed in its own build (a location, the source line there and a caret, the stack): what it printed
+// before, the step it failed in (a page's driver names it) and the error it failed with, its class and message.
+//
+// One line per program, `<name> <verdict>`:
+//   SAME           both runs end with exit 0 and print the same
+//   BOTHFAIL       both runs fail, with the same exit code, after the same output, in the same step and with
+//                  the same error
+//   DIFF <why>     a fault: `output` (both end, and print differently), `exit` (one fails and the other does
+//                  not, or with another exit code), `failure` (both fail, differently) or `timeout` (the plain
+//                  run reached its time limit and the reference's did not). The two outputs are in
+//                  <tmp>/<name>.diff
+//   TIMEOUT        both runs reached their time limit
+//   ORACLETIMEOUT  only the reference's run reached its time limit (no verdict on the checker)
+//   PLAINFAIL      the plain build fails, or reaches its time limit
+//   ORACLEFAIL     the reference's build fails or reaches its time limit (no verdict on the checker)
+//   NOORACLE       a page, and no --ref; a corpus page `no-oracle.txt` leaves out; or no page, with a platform of
+//                  its own (`PLATFORM`) or `PRERENDER`:
+//                  the oracle has no copying build of those
+// Last, on standard error, a tally by verdict of the lines and the distinct programs (`distinct.mjs`).
+//
+// The builds stay under --tmp, which the caller removes; with --clean (a runner's disk,
+// `.github/workflows/sweep.yml`) each program's builds are removed once it is judged.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { unclocked } from './clock.mjs';
+import { programHash, Tally } from './distinct.mjs';
+import { normalize } from './normal-form.mjs';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
   const [k, v] = a.slice(2).split('=');
@@ -32,7 +59,18 @@ const beni = path.resolve(opt.beni);
 const ref = opt.ref ? path.resolve(opt.ref) : null;
 const jobs = Number(opt.jobs ?? Math.max(1, os.cpus().length >> 1));
 const tmpRoot = path.resolve(opt.tmp ?? os.tmpdir());
+for (const k of ['budget', 'huge-budget']) {
+  if (opt[k] !== undefined && !(Number(opt[k]) > 0)) {
+    console.error(`--${k} is seconds, more than 0`);
+    process.exit(2);
+  }
+}
 fs.mkdirSync(tmpRoot, { recursive: true });
+// A `.diff` of an earlier run would be read by `judge.mjs` as this run's: start from a --tmp that holds none.
+if (fs.readdirSync(tmpRoot).some((f) => f.endsWith('.diff'))) {
+  console.error(`${tmpRoot} holds the .diff files of an earlier run: give another --tmp`);
+  process.exit(2);
+}
 // Only a test platform may say `copyingOracle`: one under a `tests/platforms/` directory.
 const copynode = path.join(fs.mkdtempSync(path.join(tmpRoot, 'copynode-')), 'tests/platforms/copynode');
 fs.mkdirSync(copynode, { recursive: true });
@@ -45,82 +83,33 @@ fs.writeFileSync(path.join(copynode, 'beni.json'), `${JSON.stringify({
   reexports: ['Html', 'Html.Markdown', 'Node', 'Io', 'Random', 'ChildProcess', 'WebSocket', 'Http.Server', 'Ssr', 'Prerender'],
 }, null, 2)}\n`);
 
+// The two streams apart: their interleaving is the scheduler's, not the program's (as `run.mjs` reads them).
 function run(cmd, args, cwd, ms) {
   return new Promise((resolve) => {
     const p = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     p.stdout.setEncoding('utf8');
     p.stderr.setEncoding('utf8');
     let out = '';
+    let err = '';
     p.stdout.on('data', (d) => { out += d; });
-    p.stderr.on('data', (d) => { out += d; });
-    const t = setTimeout(() => p.kill('SIGKILL'), ms);
-    p.on('close', (code, signal) => { clearTimeout(t); resolve({ code: signal ? -1 : code, out }); });
+    p.stderr.on('data', (d) => { err += d; });
+    let timedOut = false;
+    const t = setTimeout(() => { timedOut = true; p.kill('SIGKILL'); }, ms);
+    p.on('close', (code, signal) => { clearTimeout(t); resolve({ code: signal ? -1 : code, out, err, timedOut }); });
   });
 }
 
-// `browser-reference.md` §7.3's normal form of a driver transcript: each step's whole body (a step that
-// changed nothing prints the last one), comments and empty texts dropped, adjacent texts joined, attributes
-// sorted, a `class` a sorted set and a `style` sorted declarations, each left out when empty.
-function normalize(text) {
-  const attrs = (s) => [...s.matchAll(/\s([\w:-]+)(?:="([^"]*)")?/g)].flatMap(([, k, v]) => {
-    if (k === 'class') {
-      const names = [...new Set((v ?? '').split(/\s+/).filter(Boolean))].sort();
-      return names.length ? [`class="${names.join(' ')}"`] : [];
-    }
-    if (k === 'style') {
-      const ds = (v ?? '').split(';').map((x) => x.trim().replace(/\s*:\s*/, ':')).filter(Boolean).sort();
-      return ds.length ? [`style="${ds.join('; ')}"`] : [];
-    }
-    return [v === undefined ? k : `${k}="${v}"`];
-  }).sort().join(' ');
-  const body = (lines) => {
-    const top = { kids: [] };
-    const stack = [top];
-    for (const raw of lines) {
-      const l = raw.trim();
-      let m;
-      if (!l || l === '<!---->') continue;
-      if ((m = l.match(/^<([\w-]+)([^>]*)>(.*)<\/\1>$/))) {
-        const el = { tag: m[1], at: attrs(m[2]), kids: [] };
-        if (m[3].startsWith('"')) el.kids.push({ text: m[3].slice(1, -1) });
-        stack.at(-1).kids.push(el);
-      } else if (/^<\/[\w-]+>$/.test(l)) stack.pop();
-      else if ((m = l.match(/^<([\w-]+)([^>]*)>$/))) {
-        const el = { tag: m[1], at: attrs(m[2]), kids: [] };
-        stack.at(-1).kids.push(el);
-        if (!/^(input|br|img|hr|meta|link)$/.test(m[1])) stack.push(el);
-      } else if (l.startsWith('"') && l.endsWith('"')) stack.at(-1).kids.push({ text: l.slice(1, -1) });
-      else stack.at(-1).kids.push({ raw: l });
-    }
-    const print = (n, d) => {
-      const kids = [];
-      for (const k of n.kids) {
-        if (k.text === undefined) kids.push(k);
-        else if (k.text !== '') {
-          if (kids.length && kids.at(-1).text !== undefined) kids.at(-1).text += k.text;
-          else kids.push({ text: k.text });
-        }
-      }
-      const pad = '  '.repeat(d);
-      return kids.map((k) => k.text !== undefined ? `${pad}"${k.text}"` : k.raw !== undefined ? `${pad}${k.raw}`
-        : `${pad}<${k.tag}${k.at ? ` ${k.at}` : ''}>\n${print(k, d + 1)}\n${pad}</${k.tag}>`).join('\n');
-    };
-    return print(top, 0);
-  };
-  const out = [];
-  let last = '';
-  let section = [];
-  const flush = () => {
-    if (!section.length) return;
-    if (section.length === 1 && section[0].trim() === '(the DOM did not change)') out.push(last);
-    else out.push(last = body(section));
-    section = [];
-  };
-  for (const line of text.split('\n')) {
-    if (line.startsWith('-- ')) { flush(); out.push(line); } else section.push(line);
+// The lines of a failed run's output that say where it failed in its own build, which differs between two
+// builds: a location (`file://…:12`), the source line there and its caret, the stack, and node's version line.
+function located(text) {
+  const lines = text.split('\n');
+  const kept = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (/^file:\/\/\S+:\d+$/.test(lines[i])) { i += 2; continue; }
+    if (/^\s*at /.test(lines[i]) || /^Node\.js v/.test(lines[i]) || lines[i].trim() === '') continue;
+    kept.push(lines[i]);
   }
-  flush();
-  return out.join('\n');
+  return kept.join('\n');
 }
 
 async function judge(prog, tmp) {
@@ -135,35 +124,77 @@ async function judge(prog, tmp) {
   const pf = path.join(prog, 'PLATFORM');
   const platform = fs.existsSync(pf) ? path.join(root, fs.readFileSync(pf, 'utf8').trim()) : 'node';
   const page = fs.existsSync(path.join(prog, 'steps'));
-  if (page && !ref) return `${name} NOORACLE`;
+  if (page && !ref) return 'NOORACLE';
+  // A corpus page the differential run leaves out (`corpus.mjs`, `no-oracle.txt`), and the log lines it leaves out.
+  if (fs.existsSync(path.join(prog, 'NOORACLE'))) return 'NOORACLE no-oracle.txt';
+  const logPath = path.join(prog, 'ORACLE-LOG');
+  const drop = fs.existsSync(logPath)
+    ? fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean).map((p) => new RegExp(p)) : [];
+  // A program that is no page and has a platform of its own, or that prerenders, has no copying twin here:
+  // `copynode` layers on `node` only, and a prerendering build's output is the pages it writes.
+  if (!page && (fs.existsSync(pf) || fs.existsSync(path.join(prog, 'PRERENDER')))) return 'NOORACLE';
   const [oracle, oracleBeni] = page ? [path.join(root, 'tests/platforms/reference'), ref] : [copynode, beni];
-  const build = (b, on, out) => run(b, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, `--out=${path.join(tmp, out)}`, ...rooted], prog, 120_000);
+  // A program its generator marks as huge on purpose (`run.mjs`'s `HUGE`) gets that file's generous limit here too.
+  // Else the stop limit of `run.mjs`'s builds: 120 s, or its `--budget` when that is larger.
+  const buildMs = fs.existsSync(path.join(prog, 'HUGE')) ? Number(opt['huge-budget'] ?? 300) * 1000
+    : Math.max(120_000, Number(opt.budget ?? 0) * 1000);
+  const build = (b, on, out) => run(b, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, `--out=${path.join(tmp, out)}`, ...rooted], prog, buildMs);
   const exec = (out) => page
     ? run('node', [path.join(root, 'tests/browser/driver.mjs'), `--dom=${path.join(root, 'tests/browser/happy-dom.mjs')}`, `--parser=${path.join(root, 'tests/browser/parse5.mjs')}`, path.join(tmp, out, '_main.mjs'), path.join(prog, 'steps')], prog, 20_000)
     : run('node', [path.join(tmp, out, '_main.mjs')], prog, 20_000);
-  if ((await build(beni, platform, 'p')).code !== 0) return `${name} PLAINFAIL`;
+  const plain = await build(beni, platform, 'p');
+  if (plain.timedOut) return 'PLAINFAIL the build reached its time limit';
+  if (plain.code !== 0) return 'PLAINFAIL';
   const b = await build(oracleBeni, oracle, 'c');
-  if (b.code !== 0) return `${name} ORACLEFAIL ${b.out.split('\n')[0].slice(0, 100)}`;
-  const clean = (r, out) => {
-    const text = unclocked(r.out.split(path.join(tmp, out)).join('<out>').replace(/^\s*at .*\n/gm, ''));
-    return page ? normalize(text) : text;
-  };
+  if (b.timedOut) return 'ORACLEFAIL the build reached its time limit';
+  if (b.code !== 0) return `ORACLEFAIL ${`${b.out}${b.err}`.split('\n')[0].slice(0, 100)}`;
   const [ra, rb] = [await exec('p'), await exec('c')];
-  const [x, y] = [clean(ra, 'p'), clean(rb, 'c')];
-  if (ra.code === rb.code && x === y) return `${name} SAME`;
-  fs.writeFileSync(path.join(tmpRoot, `${name.replace(/\//g, '_')}.diff`), `plain ${ra.code}\n${x}\n---- oracle ${rb.code}\n${y}\n`);
-  return `${name} DIFF`;
+  // What a run printed, its build's directory and its stack set aside: a page's transcript (standard output) in
+  // its normal form, then what the driver said on standard error (the step that failed and the error); a node
+  // program's two streams. Of a failed run, `located` sets aside where it failed.
+  const view = (r, out) => {
+    // A stack frame is set aside from standard error only: a program may print a line that starts with `at`.
+    const clean = (s) => unclocked(s.split(path.join(tmp, out)).join('<out>'));
+    const [o, e] = [clean(r.out), clean(r.err).replace(/^\s*at .*\n?/gm, '')];
+    const failed = r.code !== 0;
+    const text = page ? `${normalize(o, { drop })}\n==== stderr\n${e}` : `${o}\n==== stderr\n${e}`;
+    return failed ? located(text) : text;
+  };
+  const [x, y] = [view(ra, 'p'), view(rb, 'c')];
+  let verdict;
+  if (ra.timedOut && rb.timedOut) verdict = 'TIMEOUT';
+  else if (rb.timedOut) verdict = 'ORACLETIMEOUT';
+  else if (ra.timedOut) verdict = 'DIFF timeout';
+  else if (ra.code !== rb.code) verdict = 'DIFF exit';
+  else if (x !== y) verdict = ra.code === 0 ? 'DIFF output' : 'DIFF failure';
+  else return ra.code === 0 ? 'SAME' : 'BOTHFAIL';
+  fs.writeFileSync(path.join(tmpRoot, `${name.replace(/\//g, '_')}.diff`),
+    `plain ${ra.code} sha256=${programHash(prog)}\n${x}\n---- oracle ${rb.code}\n${y}\n`);
+  return verdict;
 }
 
 const clean = opt.clean === 'true';
 const judged = async (prog) => {
   const tmp = fs.mkdtempSync(path.join(tmpRoot, 'oracle-'));
-  const line = await judge(prog, tmp);
+  const verdict = await judge(prog, tmp);
   if (clean) fs.rmSync(tmp, { recursive: true, force: true });
-  return line;
+  return verdict;
 };
-const same = fs.readFileSync(verdicts, 'utf8').split('\n').filter((l) => / SAME$/.test(l)).map((l) => path.resolve(l.split(' ')[0]));
+// The programs to judge: each line of <verdicts.txt> whose verdict (its second word) is one of these, and each
+// refusal of the sanitised build alone on a platform other than `node` (`REFUSED <code> plain=accepted`).
+const judgedVerdicts = new Set(['SAME', 'BOTHFAIL', 'TIMEOUT', 'SLOW', 'LIMIT']);
+const progs = fs.readFileSync(verdicts, 'utf8').split('\n').filter(Boolean)
+  .map((l) => l.split(' '))
+  .filter(([, v, ...rest]) => judgedVerdicts.has(v) || (v === 'REFUSED' && rest.includes('plain=accepted')))
+  .map(([p]) => path.resolve(p));
+const tally = new Tally();
 let next = 0;
 await Promise.all(Array.from({ length: jobs }, async () => {
-  while (next < same.length) console.log(await judged(same[next++]));
+  while (next < progs.length) {
+    const prog = progs[next++];
+    const verdict = await judged(prog);
+    console.log(`${path.relative(path.resolve(progdir), prog)} ${verdict}`);
+    tally.add(verdict.split(' ')[0], programHash(prog));
+  }
 }));
+tally.print(`oracle.mjs ${verdicts}`, (l) => console.error(l));
