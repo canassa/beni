@@ -140,7 +140,11 @@ sweeps use; give a smaller one to a ReleaseFast beni). A build is stopped at its
 lines, a scale series) has a file `HUGE` in its directory, and its budget is `--huge-budget` (300 s by default).
 Nothing else tells the two apart: a page of 500 lines is not huge, and a minute to build it is a fault. The
 slowest build of each program goes to `<results>.ms` (`<program> <ms> <leg>`). Times on GitHub's runners vary,
-so judge a `SLOW` again on a quiet machine before you report it.
+so judge a `SLOW` again on a quiet machine before you report it: a rerun skips a program that has a line, so
+write the `SLOW` programs to the `LIST` of a new directory (a `LIST` may hold absolute paths) and judge that one.
+On the proof sweep of #3237 (1 590 programs), the median slowest build was 0.35 s and the 99th percentile 3.2 s;
+the three `SLOW` pages took 7 s, 20 s and 25 s to build on azathoth (ReleaseSafe), and the slowest spends 10.9 s of
+its 11 s ReleaseFast build in `emit` (`--self-profile`): blindSA's FAULT 2, the slow emit of pages that show many pieces.
 
 ### `oracle.mjs`
 
@@ -166,7 +170,7 @@ its error (class and message), without where it failed in its own build.
 | **`DIFF timeout`** | the plain run reached its 20 s, and the reference's did not | **yes** (judge it again on a quiet machine) |
 | `TIMEOUT` | both runs reached their time limit | no |
 | `ORACLETIMEOUT`, `ORACLEFAIL` | the reference's run reached its time limit, or its build fails | no: no verdict on the checker |
-| `PLAINFAIL`, `TIMEOUT build` | the plain build fails, or reaches its time limit (120 s; `--huge-budget` for a `HUGE` program) | no; `run.mjs` judged that build |
+| `PLAINFAIL` | the plain build fails, or reaches its time limit (120 s; `--huge-budget` for a `HUGE` program) | no; `run.mjs` judged that build |
 | `NOORACLE` | a page, and no `--ref` | no |
 
 ### `judge.mjs`
@@ -208,7 +212,7 @@ The last part of a program's name is its twin kind:
 
 | File | Programs | Corner |
 |---|---:|---|
-| `gen/` | by count and seed | the seeded random generators of the blind rounds that later rounds run again, kept here with one random source, `gen/prng.mjs` (mulberry32 on `Math.imul`): `gen-sa.mjs` (pages over a chain of modules, on `browser-inline`, `browser`, `browser-tea` or `ssr`), `gen-eager.mjs` (eager arms holding `For` rows), `gen-mw.mjs` (in-place writes of the model read through view lets), `gen-ra.mjs` (markup whose scopes reuse names), `gen-node.mjs` (node programs whose scopes reuse names), `gen-nest3.mjs` (lets in nested arms), `gen-upd.mjs` (random `update` arms), `vs3.mjs` (view-level lets and statements), `rf.mjs` and `rf3.mjs` (node programs over every holder), `rp.mjs` and `rp2.mjs` (pages of chains of writes). Each takes `<out> [count] [seed]`, then its own knobs (its header). Their earlier copies stepped a float LCG whose product passed 2⁵³, so they cycled: a seed of 300 programs gave as few as 141 distinct ones (#3237) |
+| `gen/` | by count and seed | the seeded random generators of the blind rounds that later rounds run again, kept here with one random source, `gen/prng.mjs` (mulberry32 on `Math.imul`): `gen-sa.mjs` (pages over a chain of modules, on `browser-inline`, `browser`, `browser-tea` or `ssr`), `gen-eager.mjs` (eager arms holding `For` rows), `gen-mw.mjs` (in-place writes of the model read through view lets), `gen-ra.mjs` (markup whose scopes reuse names), `gen-node.mjs` (node programs whose scopes reuse names), `gen-nest3.mjs` (lets in nested arms), `gen-upd.mjs` (random `update` arms), `vs3.mjs` (view-level lets and statements), `rf.mjs` and `rf3.mjs` (node programs over every holder), `rp.mjs` and `rp2.mjs` (pages of chains of writes). Each takes `<out> [count] [seed]`, then its own knobs (its header). Most of their earlier copies stepped a float LCG whose product passed 2⁵³, so they cycled: for one seed, 300 programs of gen-mw were 141 distinct ones (#3237) |
 | `recursive-levels.mjs` | 16 131 | reads across recursive types: shape (one type, a cycle with a middle type, two or three types, a generic instantiated recursively, list, tuple and record holders inside the cycle) × holder (local, parameter, call result, capture, fold accumulator, field) × reader (point, deep, walker, call that returns a part, rest view) × live/dead |
 | `folds-callbacks.mjs` | 30 300 | folds and callbacks: fold kind (`List.foldl`/`foldr`, hand-written tail and non-tail folds and loops, `Dict` folds, nested folds, `List.map`/`indexedMap`/`filter`, `Maybe.map`/`andThen`) × accumulator shape and edit × what the callback does (push, keep in `Task.soon`/`spawn`, a view, a `Ref`, hand it on, capture it) × callback origin (lambda, top-level, partial application, a generic call, a composition) × live/kept/dead |
 | `callbacks-keep.mjs` | 720 | a function hands a value to a callback that its caller gives, then edits the value in place, while the callback kept it |

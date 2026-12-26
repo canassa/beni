@@ -10,42 +10,69 @@
 // included, so a page that logged less than the reference seemed to log a stale value, #3237.)
 //
 // The DOM's normal form: comments and empty texts dropped, adjacent texts joined, attributes sorted, a
-// `class` a sorted set and a `style` sorted declarations, each left out when empty.
+// `class` a sorted set and a `style` sorted declarations, each left out when empty. A control's live state
+// (`.value`, `.checked`, `.selection`) and `:focus` are kept as the driver prints them: they are the page.
 
 // Whether a line of a step is a console line of the page.
 export const isConsole = (line) => /^console\.[a-z]+: /.test(line);
 
-function attrs(s) {
-  return [...s.matchAll(/\s([\w:-]+)(?:="([^"]*)")?/g)].flatMap(([, k, v]) => {
-    if (k === 'class') {
-      const names = [...new Set((v ?? '').split(/\s+/).filter(Boolean))].sort();
-      return names.length ? [`class="${names.join(' ')}"`] : [];
-    }
-    if (k === 'style') {
-      const ds = (v ?? '').split(';').map((x) => x.trim().replace(/\s*:\s*/, ':')).filter(Boolean).sort();
-      return ds.length ? [`style="${ds.join('; ')}"`] : [];
-    }
-    return [v === undefined ? k : `${k}="${v}"`];
-  }).sort().join(' ');
+// The elements the driver prints with no end tag when they have no child (`serialise`'s `voids`).
+const voids = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+
+// One token of an element's opening line, as `serialise` prints it: an attribute `name="<JSON string>"`, a
+// control's live state `.value="<JSON string>"`, `.checked=true` or `.selection=1-2`, or `:focus`.
+const token = /\s+(:focus|\.?[\w:-]+)(?:=("(?:[^"\\]|\\.)*"|[^\s">]+))?/y;
+
+// An element's opening line: `{ tag, at, rest }`, `at` its tokens in their normal form (sorted; a `class` a sorted
+// set and a `style` sorted declarations, each left out when empty), `rest` what follows its `>`; or null.
+function openTag(line) {
+  const m = /^<([\w:-]+)/.exec(line);
+  if (!m) return null;
+  const at = [];
+  let i = m[0].length;
+  for (;;) {
+    token.lastIndex = i;
+    const t = token.exec(line);
+    if (!t) break;
+    i = token.lastIndex;
+    const [, k, raw] = t;
+    if (k === 'class' || k === 'style') {
+      const v = raw === undefined ? '' : raw.startsWith('"') ? JSON.parse(raw) : raw;
+      const parts = k === 'class'
+        ? [...new Set(v.split(/\s+/).filter(Boolean))].sort()
+        : v.split(';').map((x) => x.trim().replace(/\s*:\s*/, ':')).filter(Boolean).sort();
+      if (parts.length) at.push(`${k}=${JSON.stringify(parts.join(k === 'class' ? ' ' : '; '))}`);
+    } else at.push(raw === undefined ? k : `${k}=${raw}`);
+  }
+  if (line[i] !== '>') return null;
+  return { tag: m[1], at: at.sort().join(' '), rest: line.slice(i + 1) };
 }
+
+// A text line's text, its JSON string's inside (escapes kept, so two texts join as one).
+const textOf = (quoted) => quoted.slice(1, -1);
 
 function body(lines) {
   const top = { kids: [] };
   const stack = [top];
   for (const raw of lines) {
     const l = raw.trim();
-    let m;
     if (!l || l === '<!---->') continue;
-    if ((m = l.match(/^<([\w-]+)([^>]*)>(.*)<\/\1>$/))) {
-      const el = { tag: m[1], at: attrs(m[2]), kids: [] };
-      if (m[3].startsWith('"')) el.kids.push({ text: m[3].slice(1, -1) });
+    const o = openTag(l);
+    const close = o ? `</${o.tag}>` : null;
+    if (o && o.rest !== '' && o.rest.endsWith(close)) {
+      // An element on one line: its only child is a text, or it has none.
+      const el = { tag: o.tag, at: o.at, kids: [] };
+      const inner = o.rest.slice(0, -close.length);
+      if (inner.startsWith('"') && inner.endsWith('"') && inner.length >= 2) el.kids.push({ text: textOf(inner) });
+      else if (inner !== '') el.kids.push({ raw: inner });
       stack.at(-1).kids.push(el);
-    } else if (/^<\/[\w-]+>$/.test(l)) stack.pop();
-    else if ((m = l.match(/^<([\w-]+)([^>]*)>$/))) {
-      const el = { tag: m[1], at: attrs(m[2]), kids: [] };
+    } else if (o && o.rest === '') {
+      const el = { tag: o.tag, at: o.at, kids: [] };
       stack.at(-1).kids.push(el);
-      if (!/^(input|br|img|hr|meta|link)$/.test(m[1])) stack.push(el);
-    } else if (l.startsWith('"') && l.endsWith('"')) stack.at(-1).kids.push({ text: l.slice(1, -1) });
+      if (!voids.has(o.tag.replace(/^\w+:/, ''))) stack.push(el);
+    } else if (/^<\/[\w:-]+>$/.test(l)) {
+      if (stack.length > 1) stack.pop();
+    } else if (l.startsWith('"') && l.endsWith('"') && l.length >= 2) stack.at(-1).kids.push({ text: textOf(l) });
     else stack.at(-1).kids.push({ raw: l });
   }
   const print = (n, d) => {
@@ -59,6 +86,7 @@ function body(lines) {
     }
     const pad = '  '.repeat(d);
     return kids.map((k) => k.text !== undefined ? `${pad}"${k.text}"` : k.raw !== undefined ? `${pad}${k.raw}`
+      : k.kids.length === 0 ? `${pad}<${k.tag}${k.at ? ` ${k.at}` : ''}>`
       : `${pad}<${k.tag}${k.at ? ` ${k.at}` : ''}>\n${print(k, d + 1)}\n${pad}</${k.tag}>`).join('\n');
   };
   return print(top, 0);
@@ -78,7 +106,8 @@ export function steps(text) {
       if (/^<body[\s>]/.test(cur.lines[i]) || cur.lines[i] === '(the DOM did not change)') { at = i; break; }
     }
     const log = (at < 0 ? cur.lines : cur.lines.slice(0, at)).filter((l) => l.trim() !== '');
-    out.push({ title: cur.title, log, dom: at < 0 ? null : cur.lines.slice(at) });
+    // The driver's output ends with a newline, so the last step ends with an empty line: not part of its DOM.
+    out.push({ title: cur.title, log, dom: at < 0 ? null : cur.lines.slice(at).filter((l) => l.trim() !== '') });
   };
   for (const line of text.split('\n')) {
     if (line.startsWith('-- ')) {

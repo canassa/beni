@@ -1,10 +1,10 @@
 // prng.mjs: the seeded random source of this folder's generators, a 32-bit integer generator (mulberry32) on
 // `Math.imul`, so no step rounds.
 //
-// The generators of the blind rounds had a linear congruential step on floats, `seed * 1103515245 + 12345`.
-// The product passes 2⁵³, so its low bits were rounded away, and the sequence fell into short cycles: of 300
-// programs of one seed, gen-sa wrote 19 to 69 distinct ones (#3237). Every step here is exact, and its period
-// is 2³².
+// Most generators of the blind rounds had a linear congruential step on floats, `seed * 1103515245 + 12345`.
+// The product passes 2⁵³, so its low bits were rounded away, and the sequence fell into short cycles: for one
+// seed, gen-mw wrote 141 distinct programs of 300, gen-upd 153, rf 166, and gen-ra 264 of 600 (#3237). Every step
+// here is exact, and its period is 2³².
 //
 // `prng(seed)` answers a function that answers the next number, an integer in [0, 2³²). `below(next, n)` is
 // one in [0, n), and `unit(next)` one in [0, 1).
