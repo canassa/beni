@@ -2763,7 +2763,7 @@ function (`callTop`'s `direct`), on the call path the hole extends, is the unit:
   (`alphaTerm` with no floor), and the walk's context is equal: the row, list and key it is in,
   its `each` holes, its markup site, its innermost holder, whether a count is open, the arms
   of each `case` on an `Alt` and each application of an `Alt` of functions it is inside (the
-  loop, and the alternative it is at), and the depth cap and recursion checks the walk made
+  loop, and the arm or function it is at), and the depth cap and recursion checks the walk made
   (each answered as it was for the first call).
 - **What is shared.** The later call records no fact on its path. `Program.path_aliases`
   names the path and the path whose facts it has; a path that extends a shared one has the
@@ -2774,15 +2774,18 @@ function (`callTop`'s `direct`), on the call path the hole extends, is the unit:
 - **Calls made again.** A `case` on an `Alt` walks its arms once per alternative, and the
   application of an `Alt` of functions applies each, so a path can have several calls. A path
   that shares another's shares each call: its k-th call must be the same as the other path's
-  k-th, and both paths have the same number of calls. Since the alternative a call is at is
-  part of what must agree, two paths in the same loops are called in step.
+  k-th, and both paths have the same number of calls, each call renaming the roots as the
+  others do. The arm or function each loop is at is part of what must agree, so two paths in
+  the same loops are mostly called in step; the checks below, not that part of the key, are
+  what makes it so.
 - **The work cap.** A shared call adds the work its walk counted. Where that would pass the
   cap, the call is walked, so the cap cuts the walk at the same point as before.
 - **What is checked.** A call whose walk records a fact by position that names one of its own
   roots is not shared, since another call's walk would name another root. When the walk is
   done, each shared root pair must anchor to the same reads, now that every control root's
   base is final. A path that changed after another shared its facts, a call that is not the
-  other path's, or a pair that does not anchor the same, makes the walk run again, and the
+  other path's, a pair that does not anchor the same, or a root that one call of a path
+  renames otherwise than another call of it, makes the walk run again, and the
   paths involved, and every call with the same arguments as one of them, are never shared
   again. After 16 such rounds the walk shares nothing. A walk the work cap cut short that fails
   a check runs again sharing nothing: a path can have fewer calls than the path it shares only

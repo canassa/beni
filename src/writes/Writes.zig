@@ -7153,6 +7153,28 @@ fn memoCheck(a: *Writes) Error!bool {
         try a.poison(to);
         try a.poison(@intCast(from));
     };
+    // A path with several calls renames its roots the same way at each:
+    // the walk compares a path's roots between its calls (a witness that
+    // varied, the joins of a hole's paths), so two calls renamed apart
+    // would compare otherwise than the other path's.
+    {
+        var there: std.AutoHashMapUnmanaged(u64, u32) = .empty;
+        defer there.deinit(a.gpa);
+        var back: std.AutoHashMapUnmanaged(u64, u32) = .empty;
+        defer back.deinit(a.gpa);
+        for (a.alias_recs.items) |rec| for (a.alias_pairs.items[rec.pairs_start..rec.pairs_end]) |p| {
+            const x = try there.getOrPut(a.gpa, (@as(u64, rec.from) << 32) | p[0]);
+            const y = try back.getOrPut(a.gpa, (@as(u64, rec.from) << 32) | p[1]);
+            if (x.found_existing and x.value_ptr.* != p[1] or y.found_existing and y.value_ptr.* != p[0]) {
+                ok = false;
+                try a.poison(rec.to);
+                try a.poison(rec.from);
+                break;
+            }
+            x.value_ptr.* = p[1];
+            y.value_ptr.* = p[0];
+        };
+    }
     const saved = a.resolve_view_controls;
     a.resolve_view_controls = true;
     defer a.resolve_view_controls = saved;

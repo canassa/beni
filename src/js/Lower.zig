@@ -17535,7 +17535,9 @@ pub const Lowerer = struct {
 
     fn templatePath(l: *Lowerer) Allocator.Error![]const u8 {
         var out: std.Io.Writer.Allocating = .init(l.scratch);
-        if (!l.template_scope) for (l.inline_path.items) |part| {
+        // The plan is keyed by the paths the pass recorded facts on.
+        const path = if (l.program_now) |pc| if (pc.direct) |d| try d.aliases.canonical(l.scratch, l.inline_path.items) else l.inline_path.items else l.inline_path.items;
+        if (!l.template_scope) for (path) |part| {
             out.writer.print("/{d}:{d}", .{ part >> 32, @as(u32, @truncate(part)) }) catch return error.OutOfMemory;
         };
         return out.toOwnedSlice();
