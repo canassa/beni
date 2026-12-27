@@ -7910,7 +7910,7 @@ const Page = struct {
             // Asked of each rows write and, through the rows after rows that
             // move, of every earlier one: once each, or the recursion is
             // exponential in the helpers of one guarded function.
-            if (p.defers.get(wi)) |known| return known;
+            if (p.defers.get(wi)) |cached| return cached;
             const yes = try p.defersRowsOnce(wi);
             try p.defers.put(p.pg.a(), wi, yes);
             return yes;
