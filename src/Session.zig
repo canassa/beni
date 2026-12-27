@@ -2458,9 +2458,12 @@ fn entryBytes(session: *Session, gpa: Allocator, m: Graph.Index) Allocator.Error
     defer gpa.free(sidecar);
     const plan = try schema_plan_bytes.write(gpa, &session.checked.plans[m.int()], &session.interner);
     defer gpa.free(plan);
-    // An artifact with no key at all is an empty section (checker-v2.md §36).
+    // An artifact with no key at all is an empty section (checker-v2.md §36),
+    // unless it says the module has a generic `?`: a module of `core` or a
+    // platform keys nothing and still says that.
     const artifact = &session.checked.type_keys[m.int()];
-    const keys: []u8 = if (artifact.locals.len == 0 and artifact.insts.len == 0 and artifact.nodes.len == 0)
+    const keys: []u8 = if (artifact.locals.len == 0 and artifact.insts.len == 0 and artifact.nodes.len == 0 and
+        !artifact.generic_tries.maybe and !artifact.generic_tries.result)
         &.{}
     else
         try type_keys_bytes.write(gpa, artifact, &session.checked.types, &session.interner);
