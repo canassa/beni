@@ -27,7 +27,10 @@
 //! `Js.to` of this module is instantiated at, every closed type it
 //! instantiates a crossing quantifier at, and the parts of both; and the
 //! subject type of every `?`. The merge closes the set through named types'
-//! bodies and across modules.
+//! bodies and across modules. A `?` whose subject holds a type variable has
+//! no closed type to add: the artifact names its shape instead
+//! (`generic_tries`), for every module checked aloud, keyed or not, and the
+//! merge makes every application of that shape's type wild.
 //!
 //! **Crossing quantifiers.** A quantifier of a declaration crosses when its
 //! body instantiates `Js.from` at a type that mentions it, or instantiates a
@@ -91,6 +94,12 @@ pub const KeyNode = struct {
 
 pub const Range = struct { start: u32 = 0, len: u32 = 0 };
 
+/// `Artifact.generic_tries`.
+pub const GenericTries = struct {
+    maybe: bool = false,
+    result: bool = false,
+};
+
 /// The keys of an allocating instruction: a record literal or update, a
 /// constructor application, a tuple, a list literal or a lambda.
 pub const InstKey = struct {
@@ -127,6 +136,13 @@ pub const Artifact = struct {
     insts: []const InstKey = &.{},
     /// What the module adds to fact 3's wild set, ascending, no key twice.
     wild: []const TypeKey = &.{},
+    /// The shapes of the module's `?`s whose subject type holds a type
+    /// variable. Such a `?` returns a failure made at the type a caller
+    /// instantiates it at, unchanged, at another type, and no key of this
+    /// module names that closed type: every application of the shape's type
+    /// (`Maybe`, `Result`) is wild in the build (`backend.md` §9,
+    /// *Declared-type filtering of fact 3*, amended 2026-12-27).
+    generic_tries: GenericTries = .{},
 
     pub const empty: Artifact = .{};
 
@@ -281,6 +297,38 @@ fn sortedBySymbol(row: []const InternPool.Symbol) bool {
     return true;
 }
 
+/// Whether `root` holds a type variable, or a poisoned part, anywhere: a
+/// type no key closes. A record's open row is a variable too.
+fn holdsVariable(store: *TypeStore, scratch: Allocator, root: Var) Error!bool {
+    const seen = store.nextMark();
+    var todo: std.ArrayList(Var) = .empty;
+    defer todo.deinit(scratch);
+    try todo.append(scratch, root);
+    while (todo.pop()) |next| {
+        const r = store.find(next);
+        if (store.mark(r) == seen) continue;
+        store.setMark(r, seen);
+        switch (store.content(r)) {
+            .flex, .rigid, .err => return true,
+            .alias => |a| try todo.append(scratch, a.actual),
+            .structure => |st| switch (st) {
+                .unit, .empty_record => {},
+                .func => |f| {
+                    try todo.appendSlice(scratch, store.vars(f.params));
+                    try todo.append(scratch, f.result);
+                },
+                .app => |a| try todo.appendSlice(scratch, store.vars(a.args)),
+                .tuple => |t| try todo.appendSlice(scratch, store.vars(t)),
+                .record => |rec| {
+                    for (store.fields(rec.fields)) |f| try todo.append(scratch, f.value);
+                    try todo.append(scratch, rec.ext);
+                },
+            },
+        }
+    }
+    return false;
+}
+
 /// The scheme quantifiers an annotated body's rigid variables stand for.
 /// Wire uses the same mapping as JavaScript crossing, without running another
 /// analysis for programs that have no entry-role obligations.
@@ -356,6 +404,19 @@ pub fn build(in: Input) Error!Output {
     var c: Crossing = .{ .in = in, .b = &b };
     defer c.deinit();
     try c.run();
+
+    // A `?` whose subject is generic: its failure, made at a type only a
+    // caller's instantiation closes, is returned at another type.
+    for (in.dispatch.tries) |t| {
+        const subject = in.bir.instData(t.inst).lhs;
+        if (subject >= in.inst_type.len) continue;
+        const v = in.inst_type[subject].unwrap() orelse continue;
+        if (!try holdsVariable(in.store, in.scratch, v)) continue;
+        switch (t.shape) {
+            .maybe => artifact.generic_tries.maybe = true,
+            .result => artifact.generic_tries.result = true,
+        }
+    }
 
     if (in.keyed) {
         // The subject of every `?`: its failure is returned unchanged at the

@@ -127,6 +127,10 @@ scratch_children: std.ArrayList(u32) = .empty,
 /// Per named type: how many of its applications the wild set closed
 /// through (`max_closed_applications`).
 closed: []u32 = &.{},
+/// Whether some module's `?` on a `Maybe` or a `Result` has a generic
+/// subject (`TypeKeys.Artifact.generic_tries`), which makes every
+/// application of that type wild.
+generic_tries: TypeKeys.GenericTries = .{},
 
 const unset: u32 = std.math.maxInt(u32) - 1;
 const pending: u32 = std.math.maxInt(u32) - 2;
@@ -266,6 +270,10 @@ pub fn build(in: Input) Allocator.Error!RepKeys {
     r.results = results;
 
     // The wild set: each module's own half, in module order.
+    for (in.artifacts) |*a| {
+        r.generic_tries.maybe = r.generic_tries.maybe or a.generic_tries.maybe;
+        r.generic_tries.result = r.generic_tries.result or a.generic_tries.result;
+    }
     for (in.artifacts, terms) |*a, of| {
         for (a.wild) |k| {
             if (k == .wild or k.int() >= of.len) continue;
@@ -294,7 +302,7 @@ pub fn build(in: Input) Allocator.Error!RepKeys {
         if (scanned < r.nodes.items.len) {
             const t: u32 = @intCast(scanned);
             scanned += 1;
-            if (r.inBoundary(t)) try r.markWild(t);
+            if (r.inBoundary(t) or r.genericTry(t)) try r.markWild(t);
             continue;
         }
         break;
@@ -634,6 +642,19 @@ fn inBoundary(r: *RepKeys, t: u32) bool {
     if (e.kind != .adt or r.noSite(t)) return false;
     const b = r.in.boundary orelse return true;
     return !b.integerTags(id);
+}
+
+/// An application of `Maybe` or `Result` where some `?` on that type has a
+/// generic subject: such a `?` returns a failure made at any closed
+/// application, at another one (`backend.md` §9, *Declared-type filtering
+/// of fact 3*, amended 2026-12-27).
+fn genericTry(r: *const RepKeys, t: u32) bool {
+    const n = r.nodes.items[t];
+    if (n.kind != .named) return false;
+    const id: TypeId = @fromBackingInt(@intCast(n.value));
+    const known = &r.in.types.well_known;
+    return (r.generic_tries.maybe and id == known.maybe and id != .none) or
+        (r.generic_tries.result and id == known.result and id != .none);
 }
 
 /// What a wild key makes wild: its parts, and a named type's constructors'

@@ -1,0 +1,6 @@
+err s
+ok s
+err bad
+ok s,w
+err not positive: -1 2
+ok 1p
