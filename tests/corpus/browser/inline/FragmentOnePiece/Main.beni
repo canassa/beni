@@ -1,0 +1,27 @@
+-- A fragment of one hole that is another module's root, written as pieces
+-- (#3248): its top element is numbered as every element at the top level of
+-- a unit at the mount node is, and its own elements after it, so the piece
+-- is handed the elements below its top element. It stopped at load with a
+-- `TypeError`; written in a `<div>` it worked.
+import Html exposing (Html)
+import Panel
+import Tea
+
+
+type Msg
+    = Set Int
+
+
+update : Msg, Int → Int
+update msg _ =
+    case msg of
+        Set n →
+            n
+
+
+view : Int → Html Msg
+view n = <>{Panel.boxed n Set}</>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

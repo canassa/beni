@@ -663,19 +663,29 @@ fn program(cx: *m.Context, tree: *const m.Tree, p: *const m.Program) m.Error!m.E
     }
     var page: Page = .{ .cx = cx, .tree = tree, .p = p, .index = index };
     try page.ctxs.append(cx.arena, .{ .parent = null, .node = .none, .arm = 0, .root = index });
-    // A `view` of several top-level nodes, or of one `For` or `Show` (§8.2,
-    // amended 2026-12-10, *A unit of several nodes*).
-    if (tree.kind(r.node) == .fragment or tree.kind(r.node) == .for_ or tree.kind(r.node) == .show) {
-        var nodes: std.ArrayList(m.Node.Index) = .empty;
-        if (tree.kind(r.node) == .fragment) try flatten(cx.arena, tree, r.node, &nodes) else try nodes.append(cx.arena, r.node);
-        const several = nodes.items.len > 1 or (nodes.items.len == 1 and (tree.kind(nodes.items[0]) == .for_ or tree.kind(nodes.items[0]) == .show));
-        if (several) {
-            if (cx.build.prerender != .none) return later(cx, r.node, "a `view` of several top-level nodes on a page that prerenders");
+    // A `view` of several top-level nodes, of one `For` or `Show`, or of
+    // one hole that puts markup in place — a helper's elements or another
+    // module's root — is a unit at the mount node, as an arm's or a row's is
+    // (`unitTop`; §8.2, amended 2026-12-10, *A unit of several nodes*, and
+    // 2026-12-27): the page's node is the view's own top element or the
+    // mount node, never an element a hole puts there, so every element the
+    // walk numbers is one the mount's `querySelectorAll("*")` lists. Any
+    // other one node numbers nothing at the top, and mounts as before.
+    const view_top: ?UnitTop = if (tree.kind(r.node) == .show) .{ .nodes = try cx.arena.dupe(m.Node.Index, &.{r.node}) } else try unitTop(cx.arena, tree, r.node);
+    if (view_top) |top| if (top == .nodes) {
+        const nodes = top.nodes;
+        const several = nodes.len > 1 or tree.kind(nodes[0]) == .for_ or tree.kind(nodes[0]) == .show;
+        const in_place = !several and try writtenInPlace(cx, tree, nodes[0]);
+        // A page that prerenders refuses one hole where it refuses an arm:
+        // its node is not an element of its own (`render`, `mount`).
+        if (cx.build.prerender != .none) {
+            if (several) return later(cx, r.node, "a `view` of several top-level nodes on a page that prerenders");
+        } else if (several or in_place) {
             page.multi_top = true;
-            page.top_nodes = try page.topLevel(nodes.items, .{});
+            page.top_nodes = try page.topLevel(nodes, .{});
             return page.mount(r.node);
         }
-    }
+    };
     page.top_nodes = try page.markup(r.node, .{}, 0, true);
     if (cx.build.prerender == .tree) return page.render(r.node);
     return page.mount(r.node);
@@ -818,9 +828,13 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
     // a root of its declaration's namespace (boundary.md §9.9 (d)).
     const piece_scope: parser.Scope = if (tree.kind(r.node) == .element) parser.Scope.root(namespaceOf(tree.elementFacts(tree.element(r.node).row).namespace)) else .{};
     pg.top_nodes = try pg.markup(r.node, piece_scope, 0, true);
-    if (pg.top_nodes.len != 1 or pg.top_nodes[0].kind != .element) return limit(cx, r.node, "`browser-inline` writes another module's markup as pieces when it is one element, and this is not");
+    // One element of its own: an element a hole of the body puts at its top
+    // (`<>{helper x}</>`) has a place of its own, and the piece's elements
+    // are numbered below its top element (`checkNumbering`).
+    if (pg.top_nodes.len != 1 or pg.top_nodes[0].kind != .element or pg.top_nodes[0].target != null) return limit(cx, r.node, "`browser-inline` writes another module's markup as pieces when it is one element, and this is not");
     for (pg.writes.items) |w| if (w.target == null) return later(cx, r.node, "a binding of the top element of another module's markup");
     for (pg.events.items) |ev| if (ev.target == null) return later(cx, ev.node, "an event on the top element of another module's markup");
+    pg.checkNumbering();
     // D-d: a `let` of the view read by one hole is that hole's value; one
     // several read is a memo node, S3's (§8.2).
     for (0..r.lets.len) |k| if (cx.rootLetReaders(req.root, @intCast(k)) > 1) return limit(cx, r.node, "a `let` of this `view` is read by several holes, and `browser-inline` computes a `let` in the binding of the one hole that reads it (D-d); one several holes read is a memo node, which slice S3 brings");
@@ -1733,6 +1747,23 @@ fn unitTop(a: std.mem.Allocator, tree: *const m.Tree, n: m.Node.Index) m.Error!?
     }
 }
 
+/// Whether hole `n` of a `view`'s top level puts elements in place there:
+/// another module's root written as pieces, or a call of a helper whose body
+/// the walk writes in place (`Page.helper`). A branch is not: at the mount
+/// node it is a region (`Page.when`).
+fn writtenInPlace(cx: *m.Context, tree: *const m.Tree, n: m.Node.Index) m.Error!bool {
+    if (tree.kind(n) != .hole or tree.hole(n).kind != .html) return false;
+    if (try cx.programPiece(n)) |facts| {
+        // Refused, and reported once, where it stands.
+        if (!facts.written) return error.Reported;
+        return true;
+    }
+    const callee = cx.programCallee(n) orelse return false;
+    const r = callee.root orelse return false;
+    if (callee.maps != 0 or callee.statements) return false;
+    return !try fragmentNeedsUnit(cx.arena, tree, tree.root(r).node);
+}
+
 /// The children of fragment `n`, each fragment among them read as its own.
 fn flatten(a: std.mem.Allocator, tree: *const m.Tree, n: m.Node.Index, out: *std.ArrayList(m.Node.Index)) m.Error!void {
     for (tree.childrenOf(tree.fragment(n).children)) |child| {
@@ -2593,6 +2624,28 @@ fn placesOf(nodes: []const Html, parent: ?u32, count: *u32, pieces: []const Piec
             if (u.target != count.*) return false;
             places[n.piece] = .{ .parent = parent, .at = at };
             at += 1;
+            count.* += 1 + u.data.count;
+        },
+    };
+    return true;
+}
+
+/// Whether the elements and pieces among `nodes` are numbered in the
+/// document order the parser makes them in, from `count.*` on: an element
+/// the next place, then its descendants; a piece's top element the next
+/// place, then its own elements (`pieceHole`). `Page.checkNumbering`'s
+/// walk.
+fn numbered(nodes: []const Html, count: *u32, pieces: []const PieceUse) bool {
+    for (nodes) |n| switch (n.kind) {
+        .text, .marker => {},
+        .element => {
+            if (n.target != count.*) return false;
+            count.* += 1;
+            if (!numbered(n.children, count, pieces)) return false;
+        },
+        .piece => {
+            const u = pieces[n.piece];
+            if (u.target != count.*) return false;
             count.* += 1 + u.data.count;
         },
     };
@@ -3906,8 +3959,10 @@ const Page = struct {
                         try pg.valueHole(child, 0, place);
                     } else if (h.kind != .html) {
                         return later(cx, child, "a hole that is not text of a `String`, a `Char`, a number or a `Bool`, or markup");
-                    } else if ((try cx.programPiece(child)) != null) {
-                        return later(cx, child, "another module's markup written as pieces at the top level of a `view` of several top-level nodes");
+                    } else if (try cx.programPiece(child)) |piece_facts| {
+                        // Another module's root, its top element numbered
+                        // as each element of the view's top level is.
+                        try out.append(pg.a(), try pg.pieceHole(child, piece_facts, 0, scope));
                     } else if (!try pg.helper(child, scope, 0, &out, place)) {
                         try pg.when(child, scope, 0, &out, place, null);
                     }
@@ -3929,6 +3984,7 @@ const Page = struct {
             const next = out.items[x.at];
             switch (next.kind) {
                 .element => pg.texts.items[x.text].anchor = next.target,
+                .piece => pg.texts.items[x.text].anchor = pg.pieces.items[next.piece].target,
                 .marker => pg.texts.items[x.text].anchor_marker = next.piece,
                 else => return later(cx, nodes[0], "a text hole beside markup that is not an element written in place"),
             }
@@ -4355,8 +4411,10 @@ const Page = struct {
         }
         if (shown.items.len == 0 and !removed) return pg.valueHole(n, pg.valueOuter(n, ctx), where);
         // At the mount node, eager arms would be several top-level nodes:
-        // the branch is a region there (§8.2, amended 2026-11-23).
-        if (shown.items.len > 1 and where == .at and where.at.at_mount) return pg.region(n, br, ctx, where, scope, known_facts);
+        // the branch is a region there (§8.2, amended 2026-11-23). So is one
+        // eager arm where the view is one node: its element would be the
+        // page's node, and comes and goes (amended 2026-12-27, #3248).
+        if ((shown.items.len > 1 or !pg.multi_top) and where == .at and where.at.at_mount) return pg.region(n, br, ctx, where, scope, known_facts);
         const facts = known_facts orelse try pg.known(n, cx.programHole(.{ .node = n }));
         if (shown.items.len == 0) {
             // Retain selector and helper-argument effects and throws.
@@ -5211,6 +5269,7 @@ const Page = struct {
             try js.expression(undo, try js.call(try js.member(try js.name(pg.node.?), "remove"), &.{}));
             try js.expression(body, try js.call(try js.name(try cx.runtime("own")), &.{try js.arrow(&.{}, undo)}));
         }
+        pg.checkNumbering();
         // The runs of roots mounted through one table (§8.4, amended
         // 2026-10-24), and whether a piece is reached other than as a child
         // of its run's parent. The hydrating mount has none: a run reads
@@ -6093,6 +6152,33 @@ const Page = struct {
         const u = pg.pieces.items[i];
         if (u.data.root == null or !u.data.own_row or u.data.handlers.len != 0 or u.data.send) return null;
         return pg.cx.programRootRow(u.node);
+    }
+
+    /// The one rule of which nodes count (§8.2): the place the walk gives
+    /// each element is its index in what the mount finds with
+    /// `querySelectorAll("*")` — the top element's descendants on a page
+    /// of one element of its own, whose own place is null; every element of
+    /// the top level and below on a unit at the mount node (`multi_top`);
+    /// none on a page of one text — and every place code refers to is one
+    /// of them. A safe build checks
+    /// it: a place off by one reads another element, or none (#3248).
+    fn checkNumbering(pg: *const Page) void {
+        if (!std.debug.runtime_safety) return;
+        var count: u32 = 0;
+        const ok = if (pg.multi_top)
+            numbered(pg.top_nodes, &count, pg.pieces.items)
+        else if (pg.top_nodes.len == 0 or (pg.top_nodes.len == 1 and pg.top_nodes[0].kind == .text))
+            true
+        else
+            pg.top_nodes.len == 1 and pg.top_nodes[0].kind == .element and pg.top_nodes[0].target == null and numbered(pg.top_nodes[0].children, &count, pg.pieces.items);
+        std.debug.assert(ok and count == pg.count);
+        for (pg.writes.items) |w| if (w.target) |t| std.debug.assert(t < pg.count);
+        for (pg.events.items) |ev| if (ev.target) |t| std.debug.assert(t < pg.count);
+        for (pg.fors.items) |f| for ([_]?u32{ f.parent, f.end }) |at| if (at) |t| std.debug.assert(t < pg.count);
+        for (pg.regions.items) |u| for ([_]?u32{ u.parent, u.end }) |at| if (at) |t| std.debug.assert(t < pg.count);
+        for (pg.values.items) |u| for ([_]?u32{ u.parent, u.end }) |at| if (at) |t| std.debug.assert(t < pg.count);
+        for (pg.texts.items) |x| for ([_]?u32{ x.parent, x.anchor }) |at| if (at) |t| std.debug.assert(t < pg.count);
+        for (pg.markers.items) |x| if (x.parent) |t| std.debug.assert(t < pg.count);
     }
 
     /// The one descendant the page's code refers to, when it is one.
