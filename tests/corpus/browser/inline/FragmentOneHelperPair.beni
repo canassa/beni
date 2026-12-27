@@ -1,0 +1,39 @@
+-- A fragment of one hole calling a helper whose body is two elements: a unit
+-- of the two at the mount node. It was refused as a `view` of more than one
+-- top-level node, though `<>{h}{h}</>` compiled.
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = Set Int
+    | Flip
+
+
+type alias Model =
+    n : Int
+    on : Bool
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Set k →
+            { model | n = k, xs = List.push model.xs k }
+
+        Flip →
+            { model | on = not model.on }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, on = True, xs = [ 1 ] }, update = update, view = view }
+
+
+view : Model → Html Msg
+view model = <>{pair model.n Set}</>
+
+
+pair : Int, (Int → msg) → Html msg
+pair n f = <><b>{String.fromInt n}</b><button class="bb" onClick={f (n + 1)}>+</button></>
