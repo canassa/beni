@@ -9499,8 +9499,8 @@ only to test its tag and read its fields. The rule:
   `inlineBatch` does for slice 5). Batches repeat until one writes nothing or the program reaches
   the pass's `copyLimit`. The pass counted the whole program again after each function it wrote,
   and asked again every function it had declined: n independent copies of one program of two `?`s
-  took 5.4 s and 3.9 GB under `--release` at n = 90 and 24.7 s and 12.4 GB at 120; now 0.05 s and
-  0.07 s (ReleaseFast), the output byte for byte the same.
+  took 5.4 s and 3.9 GB under `--release` at n = 90 and 24.7 s and 12.4 GB at 120 (#3254's
+  figures; 2.75 s at 90 on another machine); now 0.05 s and 0.07 s (ReleaseFast), the output byte for byte the same.
 
 **A `switch` on a literal is the case it takes**, wherever it stands (`chosenCase`, the facts'
 `if` folding extended): its discriminant a literal, every case test a literal, the first test
@@ -10395,7 +10395,7 @@ where the JavaScript does not follow the types, and each is made wild:
 | a hand-written sibling, a host call, an escaped function | a host call's arguments escape and its result is `top`; an escaped function's parameters are `top`; a host value is `top`, which is no site and passes every filter. The types a `foreign` names are in the boundary set |
 | `Js.Value`, `Js.Ref`, every `foreign type`, the schema `Value` | wild keys |
 | type variables and row variables: generic code, extensible records, a polymorphic `let` | wild keys |
-| `?` returns its subject at another type | the subject's type is in the wild set; when it holds a type variable, every application of `Maybe` or `Result`, as the `?` is on one (amended 2026-12-27) |
+| `?` returns its subject at another type | the subject's type is in the wild set; when it holds a type variable, or the `?` is in `core` or a platform, every application of `Maybe` or `Result`, as the `?` is on one (amended 2026-12-27) |
 | a nullary constructor of a parameterised type is one object | its site is wild |
 | a type of one constructor with one field is its field | the representation key |
 | records are structural and aliases transparent | the canonical key |

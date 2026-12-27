@@ -2808,8 +2808,9 @@ fn callChains(arena: std.mem.Allocator, count: usize) ![]const u8 {
 // The program was counted again after each function it wrote, and every
 // function it had declined was asked again each time: n copies of one small
 // program of two `?`s, independent of each other, took time and memory
-// growing with n³ (issue #3254: 0.19 s and 0.9 GB at 60 copies, 5.4 s and
-// 3.9 GB at 90, 24.7 s and 12.4 GB at 120; the development build 0.03 s).
+// growing with n³ (issue #3254's machine: 0.19 s and 0.9 GB at 60 copies,
+// 5.4 s and 3.9 GB at 90, 24.7 s and 12.4 GB at 120; the development build
+// 0.03 s).
 // A count now writes every function it still holds for (`fuseBatch`). The
 // whole `--release` build of the application. Calibration (ReleaseFast,
 // azathoth, wall): before, 0.21 s / 2.75 s at 60 / 90 copies. n = 40.
