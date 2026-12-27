@@ -55,7 +55,8 @@ function verdict(text) {
   const b = part(text.slice(sep.index + sep[0].length + 1));
   const page = /^-- /m.test(a.out) || /^-- /m.test(b.out);
   // Both failed alike: the same exit code, and on a page the same step and error (standard error).
-  const failedAlike = codeA === codeB && page && a.err.trim() === b.err.trim();
+  // A run killed at its timeout has code -1 and is never alike: a hang stays EXIT.
+  const failedAlike = codeA === codeB && codeA > 0 && page && a.err.trim() === b.err.trim();
   if ((codeA !== 0 || codeB !== 0) && !failedAlike) return `EXIT plain=${codeA} oracle=${codeB}`;
   if (!page) return 'NODE';
   // The page alone: the normal form again (it is stable), its console left out.
