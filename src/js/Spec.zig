@@ -14253,6 +14253,12 @@ const Pts = struct {
     ///   each hold the same m sites — `browser-inline`'s n regions, whose
     ///   `r` each `armShown` sets to any of the page's m rows — the sources'
     ///   summaries folded n·m sites, where the target's folds m (#3268).
+    ///   The trade: such a var no longer takes its one source's summary
+    ///   (`aliasSummary` asks this), so n of them that copy one source of m
+    ///   sites, each asked for a summary, fold n·m where they shared one.
+    ///   No program measured has that shape: the examples, and generated
+    ///   chains and fan-outs of copies of one model, made as many edges or
+    ///   fewer.
     inline fn linksAcross(p: *const Pts, from: VarId, to: VarId) bool {
         const f = p.links_of.items[from];
         const t = p.links_of.items[to];
