@@ -619,9 +619,13 @@ test "a browser-inline page whose calls the write-set pass shares builds as when
     // other. Here pieces are called several times alike (`Cell.cell`), with
     // arguments of other roots (`model.a`, `model.b`), inside a `For`
     // row, and in the arms of a `case` on a value of two alternatives,
-    // which the walk walks once per alternative. Each build must be the one
-    // that shares nothing (`--writes-no-share`), byte for byte, in
-    // development and in release.
+    // which the walk walks once per alternative. `Cell`'s pieces are shown
+    // at several places, so they are components; `Main`'s own helpers are
+    // inlined, so the lowering looks their calls up through the shared
+    // paths: `block` twice, under an `if` on the model, and `pick` twice,
+    // a `case` with a `_` arm on a value of two alternatives. Each build
+    // must be the one that shares nothing (`--writes-no-share`), byte for
+    // byte, in development and in release.
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try w.write("Cell.beni",
@@ -653,6 +657,7 @@ test "a browser-inline page whose calls the write-set pass shares builds as when
         \\import Cell
         \\import Html exposing (Html)
         \\import List
+        \\import String
         \\import Tea
         \\
         \\
@@ -681,6 +686,29 @@ test "a browser-inline page whose calls the write-set pass shares builds as when
         \\            { model | xs = List.push model.xs model.a }
         \\
         \\
+        \\row : Int → Html Msg
+        \\row x =
+        \\    <em>{String.fromInt x}</em>
+        \\
+        \\
+        \\block : Model → Html Msg
+        \\block model =
+        \\    if model.a > 1 then
+        \\        <div>{row model.a}{row model.b}{row model.a}</div>
+        \\    else
+        \\        <span>{row model.b}{row model.b}</span>
+        \\
+        \\
+        \\pick : Maybe Int, Model → Html Msg
+        \\pick m model =
+        \\    case m of
+        \\        Just v →
+        \\            <b>{row v}{row model.a}</b>
+        \\
+        \\        _ →
+        \\            <i>{row model.a}{row model.b}</i>
+        \\
+        \\
         \\view : Model → Html Msg
         \\view model =
         \\    m = if model.a > 2 then Just model.b else Nothing
@@ -693,6 +721,10 @@ test "a browser-inline page whose calls the write-set pass shares builds as when
         \\        {Cell.pair model.a model.a}
         \\        {Cell.pick m model.a}
         \\        {Cell.pick m model.b}
+        \\        {block model}
+        \\        {block model}
+        \\        {pick m model}
+        \\        {pick m model}
         \\        <ul><For each={model.xs} keyed={False}>{λx → <li>{Cell.pair x model.a}{Cell.pair x model.b}</li>}</For></ul>
         \\    </div>
         \\
