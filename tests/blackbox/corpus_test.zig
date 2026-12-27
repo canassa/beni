@@ -4946,8 +4946,8 @@ const Case = struct {
     /// the stderr of both runs, so that neither side of a disagreement is
     /// hidden (#3262: a `--no-cache` check that exited 2 was read as a
     /// refusal, and its stderr was not shown).
-    fn cachedDisagreement(arena: std.mem.Allocator, pass: []const u8, reference: world.Result, run: world.Result) std.mem.Allocator.Error!?[]const u8 {
-        if (run.exit_code == reference.exit_code and std.mem.eql(u8, run.stderr, reference.stderr)) return null;
+    fn cachedDisagreement(arena: std.mem.Allocator, pass: []const u8, reference: world.Result, cached: world.Result) std.mem.Allocator.Error!?[]const u8 {
+        if (cached.exit_code == reference.exit_code and std.mem.eql(u8, cached.stderr, reference.stderr)) return null;
         return try std.fmt.allocPrint(arena,
             \\the check that {s} the cache exits {d}, the --no-cache check exits {d}
             \\--- stderr of the check that {s} the cache ---
@@ -4955,7 +4955,7 @@ const Case = struct {
             \\--- stderr of the --no-cache check ---
             \\{s}
             \\
-        , .{ pass, run.exit_code, reference.exit_code, pass, run.stderr, reference.stderr });
+        , .{ pass, cached.exit_code, reference.exit_code, pass, cached.stderr, reference.stderr });
     }
 
     /// The write sets of a program (`write-sets.md` §8.1): the fixture must
@@ -5547,16 +5547,16 @@ test "cached ownership check: a disagreement shows the stderr of both runs" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const run = struct {
+    const result = struct {
         fn of(code: u8, stderr: []const u8) world.Result {
             return .{ .exit_code = code, .term = .{ .exited = code }, .stdout = "", .stderr = stderr, .diagnostics = &.{} };
         }
     }.of;
-    try testing.expectEqual(@as(?[]const u8, null), try Case.cachedDisagreement(arena, "writes", run(1, "[x]"), run(1, "[x]")));
+    try testing.expectEqual(@as(?[]const u8, null), try Case.cachedDisagreement(arena, "writes", result(1, "[x]"), result(1, "[x]")));
     // #3262: the `--no-cache` check exited 2 and the message showed only the
     // empty stderr of the cached run, so a failed run read as a refusal.
-    const text = (try Case.cachedDisagreement(arena, "writes", run(2, "beni: OutOfMemory\n"), run(0, ""))).?;
+    const text = (try Case.cachedDisagreement(arena, "writes", result(2, "beni: OutOfMemory\n"), result(0, ""))).?;
     try testing.expect(std.mem.indexOf(u8, text, "beni: OutOfMemory") != null);
     try testing.expect(std.mem.indexOf(u8, text, "exits 0, the --no-cache check exits 2") != null);
-    try testing.expect((try Case.cachedDisagreement(arena, "reads", run(1, "[a]"), run(1, "[b]"))) != null);
+    try testing.expect((try Case.cachedDisagreement(arena, "reads", result(1, "[a]"), result(1, "[b]"))) != null);
 }
