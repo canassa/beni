@@ -590,3 +590,23 @@ test "an empty artifact round-trips, and a child that is not earlier is a miss" 
     const twice: TypeKeys.Artifact = .{ .nodes = &nodes, .args = &good_args, .wild = &.{ @fromBackingInt(1), @fromBackingInt(1) } };
     try testing.expect(!verify(&twice));
 }
+
+test "the generic-try bits round-trip, and a bit no shape has is a miss" {
+    var pool = try InternPool.Global.init(testing.allocator);
+    defer pool.deinit(testing.allocator);
+    const types: Types = .empty;
+    for ([_]TypeKeys.GenericTries{ .{}, .{ .maybe = true }, .{ .result = true }, .{ .maybe = true, .result = true } }) |bits| {
+        const a: TypeKeys.Artifact = .{ .generic_tries = bits };
+        const bytes = try write(testing.allocator, &a, &types, &pool);
+        defer testing.allocator.free(bytes);
+        var loaded = try read(testing.allocator, bytes, &pool);
+        defer loaded.deinit(testing.allocator);
+        try testing.expectEqual(bits, loaded.artifact.generic_tries);
+    }
+    const a: TypeKeys.Artifact = .{ .generic_tries = .{ .result = true } };
+    const bytes = try write(testing.allocator, &a, &types, &pool);
+    defer testing.allocator.free(bytes);
+    const at = std.mem.readInt(u32, bytes[header_bytes + @backingInt(Column.generic_tries) * 8 ..][0..4], .little);
+    std.mem.writeInt(u32, bytes[at..][0..4], 4, .little);
+    try testing.expectError(error.BadSection, read(testing.allocator, bytes, &pool));
+}

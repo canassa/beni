@@ -1,0 +1,32 @@
+-- run: the generic `?` is a platform's (`Trying.keep`). A platform's module
+-- has no keys of its own, and its type-key artifact still says it has such
+-- a `?` (`backend.md` §9, *Declared-type filtering of fact 3*, amended
+-- 2026-12-27), so the failure `chkS` makes at `Result String Int` stays in
+-- `viaKeep`'s binding of `Result String (List String)`. The artifact keeps
+-- that bit in the cache too: a module that keys nothing used to be written
+-- as an empty section. Both builds print the same.
+import Node exposing (Program)
+import String
+import Trying
+
+
+chkS : Int → Result String Int
+chkS k =
+    if k > 0 then Ok k else Err "bad"
+
+
+viaKeep : Int → String
+viaKeep k =
+    v = [ "s" ]
+    r0 = Trying.keep v (chkS k)
+    case r0 of
+        Err _ →
+            "err " ++ String.join v ","
+
+        Ok nb →
+            "ok " ++ String.join nb ","
+
+
+main : Program
+main =
+    Node.printLines (List.map [ -1, 2 ] viaKeep)
