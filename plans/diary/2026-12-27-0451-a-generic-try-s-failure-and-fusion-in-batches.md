@@ -18,6 +18,10 @@
   success type, `Maybe`, a generic calling a generic, `Result.andThen`) was green before and is coverage.
   `run/GenericTryInPlatform` (the `?` in a test platform), `repkeys/GenericTry` (the wild set), and a
   `cache_test.zig` case for the warm build.
+- The second reviewer found one more hole of the same kind: only a keyed (application) module puts a
+  closed `?` subject in the wild set, so a platform's `conv : Result String Int → Result String (List
+  String)` still lost the failure. In a module that is not keyed every `?` now sets its bit
+  (`run/ClosedTryInPlatform`). The third reviewer found nothing.
 - #3254 was `Spec.fuseCalls`: it counted the whole program again after each function it wrote, and asked
   again every function it had declined. It now writes in batches, one count each (`fuseBatch`), with
   `inlineBatch`'s rule for what waits. 120 copies of the two-`?` program: 24.7 s and 12.4 GB → 0.07 s and
@@ -26,12 +30,17 @@
   ReleaseSafe beni), not in `fuseCalls`.
 - `bench/ownership-sweeps/generic-tries.mjs`: random generic `Result`/`Maybe` functions under `?` and
   `case` in four places, five routes and five callers. Locally, 80 programs: 22 RIPCRASH or RIPDIFF on
-  the base, 80 SAME after.
+  the base, 80 SAME after. On GitHub's runners, 5 800 programs (generic-tries, t7, t8, t7 pages) and then
+  4 500 generic-tries programs: no RIPDIFF, RIPCRASH or SLOW, and ReleaseSafe and ReleaseFast agree on
+  every verdict. The first sweep's 154 PLAINFAIL were the generator's: its `Lib` named an alias it did
+  not declare.
 
 **What I learned**
 
 - A wild-set rule that names "the subject's type" silently assumes the type is closed. Anything that
   returns a value at another type than the one it was made at needs the closed types of both sides, and
   a type variable has none in the module that holds it.
+- A module that keys nothing cannot name even a closed type, so a rule that keys a subject must say
+  what it does in `core` and the platforms.
 - `--self-profile` has one `specialise` event; timing each step of `Spec.run` with a throwaway clock found
   the pass at once where `perf` could not run (the host forbids it).
