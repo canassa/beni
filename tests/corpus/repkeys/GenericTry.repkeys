@@ -1,0 +1,17 @@
+key #0 Basics.Int wild
+key #1 List.List #0 wild
+key #2 { items : #1 }
+key #3 String.String wild
+key #4 Result.Result #3 #1 wild
+key #5 Result.Result #3 #0 wild
+key #6 #0 → #5
+key #7 #0 → #0
+module GenericTry
+  name box$2 #2
+  name r0$3 #4
+  name xs$4 #1
+  node object 22:23 #5
+  node object 22:33 #5
+  node arrow 22:9 #5
+  node array 27:21 #1
+  node object 27:11 #2

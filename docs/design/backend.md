@@ -9491,6 +9491,16 @@ only to test its tag and read its fields. The rule:
   smaller, stays shared, so a kind's shared code (`browser-inline.md`, S5's sharing by kind) is
   never undone for a gain smaller than the function. Slice 5's single-call rule, which runs first,
   is unchanged: a body of one `return` called once is written there without being priced.
+- **In batches** (*amended 2026-12-27*, #3254). One count of the program's functions and sites
+  serves a batch: every function the count found is asked in name order, and each one written
+  changes the top-level statements it was written into and its own declaration, and the counts of
+  every whole-program name those hold. A function whose site stands in such a statement, whose
+  declaration is one, or that one names waits for the next batch's count (`Spec.fuseBatch`, as
+  `inlineBatch` does for slice 5). Batches repeat until one writes nothing or the program reaches
+  the pass's `copyLimit`. The pass counted the whole program again after each function it wrote,
+  and asked again every function it had declined: n independent copies of one program of two `?`s
+  took 5.4 s and 3.9 GB under `--release` at n = 90 and 24.7 s and 12.4 GB at 120 (#3254's
+  figures; 2.75 s at 90 on another machine); now 0.05 s and 0.07 s (ReleaseFast), the output byte for byte the same.
 
 **A `switch` on a literal is the case it takes**, wherever it stands (`chosenCase`, the facts'
 `if` folding extended): its discriminant a literal, every case test a literal, the first test
@@ -10310,7 +10320,18 @@ in it is wild wherever it occurs, as a site's key or as a var's filter:
   closed type lists that type, and the types it holds transitively, in its artifact. `core` and the
   platforms compute and publish the bit although their own keys are wild;
 - **the subject type of every `?`** (Â§4, *`?` is a test and a `return`*), whose failure is returned
-  unchanged at the enclosing function's result type;
+  unchanged at the enclosing function's result type. *Amended 2026-12-27 (#3253, #2596):* a
+  subject whose type holds a type variable — a generic top-level function's, a generalised `let`
+  function's — has no closed type to add: the failure it returns was made at whatever type the
+  caller instantiates it at, and is returned at another one, and neither is a key the `?`'s module
+  can name. The module's artifact says instead that it has such a `?` on a `Maybe` or a `Result`
+  (`TypeKeys.Artifact.generic_tries`, made for every module checked aloud, `core` and the platforms
+  included; in `core` and the platforms, whose keys are all wild, every `?` sets it, closed subject
+  or not, as no key of theirs names the program's type), and the merge puts **every application of that type** in the wild set, each closed
+  through its parts like any wild key. Before, `--release` filtered the failure out of the caller's
+  binding of closed type: its `Err` arm read a local as `undefined`, or the `Ok` lost its tag and
+  the caller's `case` went (`run/GenericTryErrorType`, `run/LocalTryAnswerType`,
+  `run/GenericTryAcrossModules`, `run/GenericTryInPlatform`, `run/ClosedTryInPlatform`);
 - and, as sites rather than keys, **the one constant object of a nullary constructor of a type with
   parameters** (Â§4, *A nullary constructor is one object*), which is the same object at every
   instantiation.
@@ -10374,7 +10395,7 @@ where the JavaScript does not follow the types, and each is made wild:
 | a hand-written sibling, a host call, an escaped function | a host call's arguments escape and its result is `top`; an escaped function's parameters are `top`; a host value is `top`, which is no site and passes every filter. The types a `foreign` names are in the boundary set |
 | `Js.Value`, `Js.Ref`, every `foreign type`, the schema `Value` | wild keys |
 | type variables and row variables: generic code, extensible records, a polymorphic `let` | wild keys |
-| `?` returns its subject at another type | the subject's type is in the wild set |
+| `?` returns its subject at another type | the subject's type is in the wild set; when it holds a type variable, or the `?` is in `core` or a platform, every application of `Maybe` or `Result`, as the `?` is on one (amended 2026-12-27) |
 | a nullary constructor of a parameterised type is one object | its site is wild |
 | a type of one constructor with one field is its field | the representation key |
 | records are structural and aliases transparent | the canonical key |

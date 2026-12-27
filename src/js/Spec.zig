@@ -1346,7 +1346,7 @@ const Spec = struct {
     /// `isRootCached`'s table.
     io_root: []const bool = &.{},
     /// The memory of `io_refs` and `io_assigned`, and the per-name scratch
-    /// of `inlineOne` and `fuseOne`, kept across their calls and grown with
+    /// of `inlineOne` and `fuseBatch`, kept across their calls and grown with
     /// the program's names (`scratchOf`, #574): each of those calls used to
     /// take arrays as long as the whole program's names anew.
     io_refs_keep: []u32 = &.{},
@@ -1372,7 +1372,7 @@ const Spec = struct {
     first_epoch: u32 = 0,
     /// `scanOf`'s answers, per function, with the `Mod.version` each is of.
     body_scans: KeyMap(NodeRef, KeptScan) = .empty,
-    /// `returnsMade` of a function, kept while its module stands (`fuseOne`).
+    /// `returnsMade` of a function, kept while its module stands (`fuseBatch`).
     fuse_made: KeyMap(NodeRef, struct { version: u32, made: bool }) = .empty,
     /// The rewrite's own walks' dependencies (`rewrite`, `stale`), which the
     /// combined solver leaves (`solve`): every top-level statement in order;
@@ -8930,9 +8930,9 @@ const Spec = struct {
     };
 
     /// `placeOf` through a walk of the call's statement kept while the
-    /// statement stands (`Mod.kept`): `fuseOne` asks every site of every
-    /// candidate again after each function it writes, and most statements
-    /// are as they were. (`placeIndexed`'s index holds within `inlineOnce`
+    /// statement stands (`Mod.kept`): `fuseBatch` asks the sites of every
+    /// candidate of a batch, and of the next batch, and most statements are
+    /// as they were. (`placeIndexed`'s index holds within `inlineOnce`
     /// by what `inlineAt` moves; this one by what changed at all.)
     fn placeKept(s: *Spec, m: *Mod, site: CallSite) Allocator.Error!?Place {
         const at = site.call.int();
@@ -9592,24 +9592,37 @@ const Spec = struct {
     /// only cases on `x`, written into every site with each of its `return
     /// P` the rest of that list knowing `x` is `P` — when the copies are
     /// smaller than the function and its calls by `stmtSize`, a node count
-    /// standing in for bytes (not bytes). One function at a time, the
-    /// program counted again after each, until none is left or the program
-    /// has grown to the pass's `copyLimit`.
+    /// standing in for bytes (not bytes). The program is counted once per
+    /// batch, and a batch writes every function its count still holds for
+    /// (`fuseBatch`); batches repeat until one writes nothing or the
+    /// program has grown to the pass's `copyLimit`. Counting again after
+    /// each function was quadratic in the functions a module holds, and
+    /// asked every declined function again each time (#3254).
     fn fuseCalls(s: *Spec) Allocator.Error!bool {
         if (s.in.fresh == .none) return false;
         var any = false;
         const limit = s.copyLimit();
-        while (try s.fuseOne()) {
-            any = true;
-            if (s.programNodes() >= limit) {
+        while (true) {
+            const b = try s.fuseBatch(limit);
+            if (b.wrote) any = true;
+            if (b.capped) {
                 s.stats.inline_capped += 1;
                 break;
             }
+            if (!b.wrote) break;
         }
         return any;
     }
 
-    fn fuseOne(s: *Spec) Allocator.Error!bool {
+    /// One count of the program, then every function it found that fits,
+    /// in name order, written where it is called (`fuseAt`). A write
+    /// changes the top-level statements it wrote into and the function's
+    /// own, and the mentions of every name those statements hold: a
+    /// function whose call stands in such a statement, whose declaration is
+    /// one, or that one mentions waits for the next batch's count, as
+    /// `inlineBatch`'s candidates do.
+    fn fuseBatch(s: *Spec, limit: u64) Allocator.Error!Batch {
+        var out: Batch = .{};
         try s.inlineScan();
         const n = s.globals;
         const refs = s.io_refs[0..n];
@@ -9636,7 +9649,7 @@ const Spec = struct {
             wanted[gi] = true;
             any_wanted = true;
         }
-        if (!any_wanted) return false;
+        if (!any_wanted) return out;
         // Every call of one, in module and statement order, then grouped by
         // callee (a stable sort keeps that order within each).
         const Found = struct { g: u32, at: u32, site: CallSite };
@@ -9661,6 +9674,10 @@ const Spec = struct {
                 return a.g < b.g or (a.g == b.g and a.at < b.at);
             }
         }.less);
+        // What this batch's writes changed (see above).
+        var touched: std.AutoHashMapUnmanaged(NodeRef, void) = .empty;
+        const named = try s.arena.alloc(bool, n);
+        @memset(named, false);
         var i: usize = 0;
         while (i < found.items.len) {
             const g = found.items[i].g;
@@ -9670,9 +9687,38 @@ const Spec = struct {
             for (found.items[i..j], sites) |f, *site| site.* = f.site;
             i = j;
             if (g >= refs.len or refs[g] != sites.len) continue;
-            if (try s.fuseAt(g, sites, assigned)) return true;
+            const decl = s.decl[g] orelse continue;
+            const waits = named[g] or touched.contains(.{ .module = decl.module, .node = decl.stmt.int() }) or for (sites) |site| {
+                if (touched.contains(.{ .module = site.module, .node = site.top.int() })) break true;
+            } else false;
+            if (waits) {
+                s.stats.inline_waits += 1;
+                continue;
+            }
+            if (s.programNodes() >= limit) {
+                out.capped = true;
+                return out;
+            }
+            if (!try s.fuseAt(g, sites, assigned)) continue;
+            out.wrote = true;
+            named[g] = true;
+            try s.touchTop(&touched, named, decl.module, decl.stmt);
+            for (sites) |site| try s.touchTop(&touched, named, site.module, site.top);
         }
-        return false;
+        return out;
+    }
+
+    /// `fuseBatch`: top-level statement `top` of module `mi` changed, and
+    /// so did the mentions of every whole-program name it holds.
+    fn touchTop(s: *Spec, touched: *std.AutoHashMapUnmanaged(NodeRef, void), named: []bool, mi: u32, top: Index) Allocator.Error!void {
+        const gop = try touched.getOrPut(s.arena, .{ .module = mi, .node = top.int() });
+        if (gop.found_existing) return;
+        // The names `inlineScan` counts of it.
+        const m = &s.mods[mi];
+        for ((try s.nameScan(m, top)).uses.items) |*u| {
+            const h = m.globalOf(@fromBackingInt(@intCast(u.name))) orelse continue;
+            if (h < named.len) named[h] = true;
+        }
     }
 
     /// Whether some `return` of `stmts` — outside the functions in them —

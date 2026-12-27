@@ -1,0 +1,99 @@
+-- run: the `?`'s subject is generic in its success type instead
+-- (`Result String a`), in `Maybe` (`Maybe a`), one generic function calls
+-- another, and a generic `?` is reached through `Result.andThen`: in each,
+-- the failure the caller made leaves at another closed type, and the
+-- caller's binding of that type holds it (`backend.md` §9, *Declared-type
+-- filtering of fact 3*, amended 2026-12-27). Both builds print the same.
+import List
+import Maybe
+import Node exposing (Program)
+import Result
+import String
+
+
+chkS : Int → Result String Int
+chkS k = if k > 0 then Ok k else Err "bad ${String.fromInt k}"
+
+
+half : Int → Maybe Int
+half k = if Int.mod k 2 == 0 then Just (k // 2) else Nothing
+
+
+wrap : Result String a → Result String (List a)
+wrap r =
+    x = r?
+    Ok [ x, x ]
+
+
+twice : Maybe a → Maybe (a × a)
+twice m =
+    x = m?
+    Just ( x, x )
+
+
+inner : Result e Int → Result e String
+inner r =
+    n = r?
+    Ok (String.fromInt (n * 10))
+
+
+outer : Result e Int → Result e (List String)
+outer r =
+    s = inner r?
+    Ok [ s, "!" ]
+
+
+bySuccess : Int → String
+bySuccess k =
+    r0 = wrap (chkS k)
+    case r0 of
+        Ok xs →
+            String.join (List.map xs String.fromInt) "+"
+
+        Err why →
+            why
+
+
+byMaybe : Int → String
+byMaybe k =
+    m0 = twice (half k)
+    case m0 of
+        Just ( a, b ) →
+            String.fromInt (a + b)
+
+        Nothing →
+            "none"
+
+
+nested : Int → String
+nested k =
+    r0 = outer (chkS k)
+    case r0 of
+        Ok xs →
+            String.join xs ""
+
+        Err why →
+            why
+
+
+chained : Int → String
+chained k =
+    r0 = Result.andThen (chkS k) λn → inner (chkS (n - 2))
+    case r0 of
+        Ok s →
+            s
+
+        Err why →
+            why
+
+
+main : Program
+main =
+    Node.printLines
+        (List.concat
+            [ List.map [ -1, 3 ] bySuccess
+            , List.map [ 3, 4 ] byMaybe
+            , List.map [ -2, 2 ] nested
+            , List.map [ -1, 1, 5 ] chained
+            ]
+        )

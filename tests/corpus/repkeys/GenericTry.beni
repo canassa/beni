@@ -1,0 +1,38 @@
+-- repkeys: a `?` whose subject's type holds a type variable (`keep`'s
+-- `Result e Int`) returns a failure made at a closed type the caller
+-- chose, at another closed type, so every application of `Result` is in
+-- the wild set (`backend.md` §9, *Declared-type filtering of fact 3*,
+-- amended 2026-12-27), closed through its parts: `Result String Int`, which
+-- `chk` makes, and `Result String (List Int)`, which `use` binds. `Box`,
+-- which no `?` returns, keeps its key.
+import Node
+
+
+type alias Box =
+    items : List Int
+
+
+keep : a, Result e Int → Result e a
+keep x r =
+    _ = r?
+    Ok x
+
+
+chk : Int → Result String Int
+chk k = if k > 0 then Ok k else Err "bad"
+
+
+use : Int → Int
+use k =
+    box = { items = [ k ] }
+    r0 = keep box.items (chk k)
+    case r0 of
+        Ok xs →
+            List.length xs + List.length box.items
+
+        Err _ →
+            0
+
+
+main : Node.Program
+main = Node.print (String.fromInt (use 1))

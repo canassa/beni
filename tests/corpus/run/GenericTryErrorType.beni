@@ -1,0 +1,80 @@
+-- run: a `?` in a top-level function whose error type is a type variable
+-- returns the failure it tested unchanged, at the function's own result
+-- type, so a failure made at `Result String Int` by the caller leaves at
+-- `Result String (List String)` (`backend.md` §9, *Declared-type filtering
+-- of fact 3*, amended 2026-12-27). No key of `applyG`'s module names that
+-- closed type, so every application of `Result` is wild once some `?` on
+-- one has a generic subject. Before, `--release` dropped the failure from
+-- the caller's binding: the `Err` arm read `undefined` (`plain`), the `Ok`
+-- lost its tag and the `case` went (`tagged`), and the error's record was
+-- never read (`detail`). Both builds print the same.
+import List
+import Node exposing (Program)
+import String
+
+
+type alias Problem =
+    detail : String
+    code : Int
+
+
+chkS : Int → Result String Int
+chkS k = if k > 0 then Ok k else Err "bad"
+
+
+chkP : Int → Result Problem Int
+chkP k = if k > 0 then Ok k else Err { detail = "not positive: ${String.fromInt k}", code = 2 }
+
+
+applyG : a, Result e Int → Result e a
+applyG x r =
+    _ = r?
+    Ok x
+
+
+applyF : a, Result e Int, (a → a) → Result e a
+applyF x r f =
+    n = r?
+    Ok (if n > 100 then x else f x)
+
+
+plain : Int → String
+plain k =
+    v = [ "s" ]
+    r0 = applyG v (chkS k)
+    case r0 of
+        Err _ →
+            "err " ++ String.join v ","
+
+        Ok nb →
+            "ok " ++ String.join nb ","
+
+
+tagged : Int → String
+tagged k =
+    r0 = applyF [ "s" ] (chkS k) λxs → List.push xs "w"
+    case r0 of
+        Err why →
+            "err " ++ why
+
+        Ok nb →
+            "ok " ++ String.join nb ","
+
+
+detail : Int → String
+detail k =
+    r0 = applyG ( k, "p" ) (chkP k)
+    case r0 of
+        Err problem →
+            "err " ++ problem.detail ++ " " ++ String.fromInt problem.code
+
+        Ok ( n, s ) →
+            "ok " ++ String.fromInt n ++ s
+
+
+main : Program
+main =
+    Node.printLines
+        (List.concat
+            [ List.map [ -1, 1 ] plain, List.map [ -1, 1 ] tagged, List.map [ -1, 1 ] detail ]
+        )
