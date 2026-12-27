@@ -9491,6 +9491,16 @@ only to test its tag and read its fields. The rule:
   smaller, stays shared, so a kind's shared code (`browser-inline.md`, S5's sharing by kind) is
   never undone for a gain smaller than the function. Slice 5's single-call rule, which runs first,
   is unchanged: a body of one `return` called once is written there without being priced.
+- **In batches** (*amended 2026-12-27*, #3254). One count of the program's functions and sites
+  serves a batch: every function the count found is asked in name order, and each one written
+  changes the top-level statements it was written into and its own declaration, and the counts of
+  every whole-program name those hold. A function whose site stands in such a statement, whose
+  declaration is one, or that one names waits for the next batch's count (`Spec.fuseBatch`, as
+  `inlineBatch` does for slice 5). Batches repeat until one writes nothing or the program reaches
+  the pass's `copyLimit`. The pass counted the whole program again after each function it wrote,
+  and asked again every function it had declined: n independent copies of one program of two `?`s
+  took 5.4 s and 3.9 GB under `--release` at n = 90 and 24.7 s and 12.4 GB at 120; now 0.05 s and
+  0.07 s (ReleaseFast), the output byte for byte the same.
 
 **A `switch` on a literal is the case it takes**, wherever it stands (`chosenCase`, the facts'
 `if` folding extended): its discriminant a literal, every case test a literal, the first test
