@@ -1,0 +1,36 @@
+-- A view `let` that one hole's call of another module's helper alone reads
+-- (#3256, review): the tree's readers name the call's argument, not the
+-- call, so the binding of that hole must still bind the `let`.
+import Card
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = Inc
+
+
+type alias Model =
+    n : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | n = model.n + 1 }
+
+
+view : Model → Html Msg
+view model =
+    t = "n=${String.fromInt model.n}"
+
+    <main>
+        <p>{Card.label t}</p>
+        <button id="inc" onClick={Inc}>inc</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0 }, update = update, view = view }

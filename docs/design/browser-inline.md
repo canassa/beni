@@ -1161,15 +1161,18 @@ beni over `Js` in `Inline.beni`:
     11, 12, 13, and a safe build stopped at `memos`' check. Now both come from one function,
     `letUse`: `shared`, `one_site` (every reader is a value of one plain write) or `not_view`.
     `keepsSharedLet` is `letUse == .shared`; `memos` marks only a `shared` `let`; and the lowering
-    reads a `one_site` `let` as read by exactly the values the tree names (`Page.readsLet`). Every
-    use of a moved `let` is in a value of its root (`movedLets`), and a value of an arm or a row
-    that reads it makes its branch's hole a reader too, which is no plain write, so a `one_site`
-    `let` has no other reader. A `let` that one binding function alone reads is still no memo node;
-    one that several read and `letUse` does not call `shared` is never a memo node, and `letsOnce`
-    refuses the page instead (class 1), so the lowering can no longer keep what it says it does not.
-    Pages: `browser/inline/MemoLetArmForRecord`, `…ForList`, `…ForScalar`, `MemoLetCaseArmFor`,
+    reads a `one_site` `let` as read, of its root's own values, by exactly the values the tree
+    names and a hole's call whose argument is one of them (`Page.readsLet`); a later `let` reads it
+    as the compiler says. Every use of a moved `let` is in a value of its root (`movedLets`), and a
+    value of an arm or a row that reads it makes its branch's hole a reader too, which is no plain
+    write, so a value of another root never reads a `one_site` `let`. A `let` that one binding
+    function alone reads is still no memo node; one that several read and `letUse` does not call
+    `shared` is never a memo node, and `letsOnce` refuses the page instead (class 1), so the
+    lowering can no longer keep what it says it does not. Pages:
+    `browser/inline/MemoLetArmForRecord`, `…ForList`, `…ForScalar`, `MemoLetCaseArmFor`,
     `MemoLetNestedArmFor` and `MemoLetArmKeyedFor`, each a crash of the safe build before;
-    `MemoLetArmHelperFor`, whose `For` is a helper's, right before as now; and
+    `MemoLetArmHelperFor`, whose `For` is a helper's, and `ViewLetOtherModuleText`, whose `let`
+    another module's helper reads, right before as now; and
     `MemoLetArmForRowReadsLet`, whose rows read the `let`, which is then a memo node, and whose
     update in place stays refused.
   - **What stays refused** (class 1, at the hole or the `view`): a branch whose choice of arm may
@@ -1835,9 +1838,11 @@ beni over `Js` in `Inline.beni`:
   of the context the call is in, the call entered again with the arguments and `let`s it had
   (`Preparation.defersRows`). Each moves only rows whose own values (a `For`'s list, its key and
   captures, a fallback, the `let`s and arguments on its path) are all proven pure and total, and
-  only when such a later value exists, so no effect moves and every other page builds to the same
+  only when such a later value exists. None passes a hole a call computes, nor another helper's
+  call's value that may throw or log, so no effect moves and every other page builds to the same
   bytes. Pages: `browser/inline/ForRowsAfterLaterThrowHelperTwice` and
-  `ForRowsAfterLaterThrowArm`, red before.
+  `ForRowsAfterLaterThrowArm`, red before; `ForRowsBeforeOtherHelperArm`, right before, whose
+  rows stay before another helper's call that logs.
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as

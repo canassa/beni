@@ -6759,9 +6759,12 @@ const Page = struct {
                 // evaluates (#3257). Another helper's call later in the
                 // markup is made after these rows, and its values with it:
                 // past such a function, the rows do not pass one that may
-                // throw or log.
+                // throw or log. A hole whose markup a call computes is made
+                // where the tree holds it, as rows are, so the rows never pass
+                // a function that holds one (`ForRowsBeforeLaterHelperValue`).
+                if (pg.callValue(g.writes.items, under)) break;
                 if (try pg.anyUnsafe(g.writes.items, under, w.ctx) or pg.armRows(g.writes.items, under, w.ctx)) last = @max(last orelse 0, gi);
-                if (try pg.anyUnsafeOf(g.writes.items, under, w.ctx, true) or pg.callValue(g.writes.items, under)) break;
+                if (try pg.anyUnsafeOf(g.writes.items, under, w.ctx, true)) break;
             }
         }
         return last;
@@ -7215,19 +7218,30 @@ const Page = struct {
 
     /// Whether value `v`, of any root of the page, reads `let` `k` of root
     /// `r`. A `let` of the `view`'s root that one plain write alone reads
-    /// (`letUse`'s `one_site`) is read by exactly the values the tree names
-    /// (`Tree.letReaders`), whose markup holds every value of the `view`'s
-    /// declaration that could read it: so no other binding function reads
-    /// it, it is no memo node, and `keeps_let` says it is not kept. Every
-    /// other `let` is asked of the compiler (`valueReadsLet`), which may
-    /// answer yes for a value it cannot see into — a row's capture, a path
-    /// (#3256).
+    /// (`letUse`'s `one_site`) is read, of the root's own values (a row's
+    /// captures and inputs among them), by exactly the values the tree names
+    /// (`Tree.letReaders`), and by a hole's call whose argument is one of
+    /// them, which the tree's readers leave out for its arguments; a `let`
+    /// of the root reads it as the compiler says (`valueReadsLet`, exact for
+    /// a `let`); and a value of another root never does, since a read there
+    /// makes a value of the root at a site that is not plain read it
+    /// (`movedLets`). So no other binding function reads it, it is no memo
+    /// node, and `keeps_let` says it is not kept. Every other `let` is asked
+    /// of the compiler, which may answer yes for a value it cannot see into,
+    /// a row's capture or a path (#3256).
     fn readsLet(pg: *Page, r: m.Root.Index, k: u32, v: m.Value.Index) bool {
-        if (pg.memoRoot(r) and letUse(pg.tree, r, k) == .one_site) {
-            const readers = pg.tree.letReaders(pg.tree.root(r).lets.at(k)).?;
-            return std.mem.indexOfScalar(m.Value.Index, readers, v) != null;
-        }
-        return pg.cx.valueReadsLet(r, k, v);
+        if (!pg.memoRoot(r) or letUse(pg.tree, r, k) != .one_site) return pg.cx.valueReadsLet(r, k, v);
+        const root_ = pg.tree.root(r);
+        const at = @backingInt(v);
+        if (at >= root_.lets.start and at < root_.lets.start + root_.lets.len) return pg.cx.valueReadsLet(r, k, v);
+        const own = at >= root_.values.start and at < root_.values.start + root_.values.len;
+        if (!own) return false;
+        const readers = pg.tree.letReaders(root_.lets.at(k)).?;
+        if (std.mem.indexOfScalar(m.Value.Index, readers, v) != null) return true;
+        for (pg.tree.holes) |h| if (h.value == v) if (h.call) |call| {
+            for (0..call.args.len) |i| if (std.mem.indexOfScalar(m.Value.Index, readers, call.args.at(@intCast(i))) != null) return true;
+        };
+        return false;
     }
 
     /// Whether root `r` is the one whose `let`s may be memo nodes: the
@@ -7744,6 +7758,10 @@ const Page = struct {
             const at = std.mem.indexOfScalar(u32, p.f.writes.items, wi).?;
             const rest = p.f.writes.items[at + 1 ..];
             const under = pg.valuesScope(w.ctx);
+            // The rows are made at the end of the context, so never past a
+            // hole a call computes or another helper's call's value that may
+            // throw or log (`rowsAfter`).
+            if (pg.callValue(rest, under) or try pg.anyUnsafeOf(rest, under, w.ctx, true)) return false;
             return try pg.anyUnsafe(rest, under, w.ctx) or pg.armRows(rest, under, w.ctx);
         }
     };
@@ -7901,8 +7919,10 @@ const Page = struct {
             for (order.items[i + 1 ..], i + 1..) |d, j| {
                 if (!pg.within(d, under)) continue;
                 const writes = in_ctx[j].items;
+                // As in `rowsAfter`: never past a hole a call computes.
+                if (pg.callValue(writes, under)) break;
                 if (try pg.anyUnsafe(writes, under, c) or pg.armRows(writes, under, c)) after[i] = j;
-                if (try pg.anyUnsafeOf(writes, under, c, true) or pg.callValue(writes, under)) break;
+                if (try pg.anyUnsafeOf(writes, under, c, true)) break;
             }
             if (after[i] != i) moves = true;
         }

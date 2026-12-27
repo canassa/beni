@@ -1,0 +1,60 @@
+-- `ForRowsAfterLaterThrowArm` with a second helper between the rows and
+-- the value that throws (#3257, review): the reference makes `other`'s
+-- call after `items`' rows, so its log comes after the rows in each pass,
+-- and the rows stay before it rather than at the end of the arm.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ] }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        {if Basics.not (model == model) then
+            <div>
+                <button id="add" onClick={Add}>add</button>
+                {items model}
+                {other model}
+                <b>{String.fromInt (if List.length model.xs > 3 then Debug.todo "boom" else 0)}</b>
+            </div>
+         else
+            <div>
+                <button id="add" onClick={Add}>add</button>
+                {items model}
+                {other model}
+                <b>{String.fromInt (if List.length model.xs > 3 then Debug.todo "boom" else 0)}</b>
+            </div>
+        }
+    </div>
+
+
+items : Model → Html Msg
+items model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "row" q)}</li>}</For></ul>
+    </section>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ] }, update = update, view = view }
+
+
+other : Model → Html Msg
+other model = <p>{String.fromInt (Debug.log "other" (List.length model.xs))}</p>
