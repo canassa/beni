@@ -1,0 +1,52 @@
+-- A fixed set, one that reads nothing of the model, beside `init`'s
+-- command: the command's fiber is spawned before the clock's at the mount
+-- (browser-inline.md §4, amended 2026-12-27; browser-reference.md §5), so
+-- at 30 ms, where both timers fall due, `d` comes before `t`, and the
+-- clock ticks again at 60 ms.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+type Msg
+    = Done
+    | Tick
+
+
+update : Msg, String → String × Cmd Msg
+update msg log =
+    case msg of
+        Done →
+            ( log ++ "d", Cmd.none )
+
+        Tick →
+            ( log ++ "t", Cmd.none )
+
+
+subscriptions : String → Sub Msg
+subscriptions _ = Time.every (Time.millis 30) λ_ → Tick
+
+
+view : String → Html Msg
+view log = <p id="log">{log}</p>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init =
+            λ⊤ →
+                ( ""
+                , Cmd.task
+                    (λ⊤ →
+                        Time.sleep (Time.millis 30)
+                        ⊤
+                    )
+                    λ_ → Done
+                )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

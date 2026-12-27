@@ -1,0 +1,93 @@
+-- Every kind of body that may wait, in one command, beside a clock the
+-- same update turns on: all five timers fall due at 30 ms. The fibers of
+-- one dispatch are spawned in this order, so their timers are set and
+-- their messages come in it (browser-inline.md §4, amended 2026-12-27;
+-- browser-reference.md §5): the command's bodies in item order — a
+-- `perform`, a keyed `Restart` body, a `task`, a keyed `Queue` body —
+-- then the keys the set starts. The clock is two declarations of one
+-- key, one resource, whose tick goes through each tagger in declaration
+-- order (§3). It stays on, so it ticks again at 60 ms.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+type Key
+    = First
+    | Second
+
+
+type Msg
+    = Go
+    | Note String
+
+
+type alias Model =
+    on : Bool
+    log : List String
+
+
+wait : String → Cmd Msg
+wait tag = Cmd.perform λsend →
+    Time.sleep (Time.millis 30)
+    send (Note tag)
+
+
+four : String → Cmd Msg
+four at =
+    Cmd.batch
+        [ wait "${at}perform"
+        , Cmd.keyed First Cmd.Restart λsend →
+            Time.sleep (Time.millis 30)
+            send (Note "${at}restart")
+        , Cmd.task
+            (λ⊤ →
+                Time.sleep (Time.millis 30)
+                ⊤
+            )
+            λ_ → Note "${at}task"
+        , Cmd.keyed Second Cmd.Queue λsend →
+            Time.sleep (Time.millis 30)
+            send (Note "${at}queue")
+        ]
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( { model | on = True }, four "go:" )
+
+        Note s →
+            ( { model | log = List.push model.log s }, Cmd.none )
+
+
+subscriptions : Model → Sub Msg
+subscriptions model =
+    if model.on then
+        Sub.batch
+            [ Time.every (Time.millis 30) λ_ → Note "a"
+            , Time.every (Time.millis 30) λ_ → Note "b"
+            ]
+    else
+        Sub.none
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <ol><For each={model.log} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+        <button id="go" onClick={Go}>go</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { on = False, log = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

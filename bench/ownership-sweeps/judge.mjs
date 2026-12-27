@@ -6,8 +6,8 @@
 // DIFFs are console only: an in-place build may run a statement or a `Debug.log` fewer times than the copying
 // reference (the rule is "at most once per pass"), while the page itself is the same. This reads each `.diff` of a
 // page and says which it is, one line per file:
-//   EXIT plain=<a> oracle=<b>  the runs end differently, or both fail (read the .diff: `oracle.mjs`'s
-//                              `DIFF exit`, `failure` or `timeout`)
+//   EXIT plain=<a> oracle=<b>  the runs end differently, or both fail with another error or in another
+//                              step (read the .diff: `oracle.mjs`'s `DIFF exit`, `failure` or `timeout`)
 //   NODE                       not a page: a node program's output differs (read the .diff)
 //   PAGEDIFF                   the pages differ, the console set aside: a fault
 //   SUBSET-FAIL step <k>       at step k (0 is the first heading) the plain run logs a line the reference
@@ -15,6 +15,9 @@
 //                              a fault
 //   CONSOLEONLY                the pages are the same, and at each step the plain run logs a part of what the
 //                              reference logs
+// A page's `DIFF failure` (both runs fail, with one exit code) is read as a `DIFF output` is when both runs
+// failed in the same step with the same error (the driver's standard error, where it failed set aside by
+// `oracle.mjs`): the pages up to that step and their consoles decide it.
 // A SUBSET-FAIL or CONSOLEONLY line ends with ` fresh-missed step <k>` when at step k the reference logs a line it
 // did not log at step k-1 (a new value) and the plain run does not log it at step k. That is a lead, not a fault:
 // a statement whose scope's markup did not refresh need not run again.
@@ -50,11 +53,15 @@ function verdict(text) {
   const codeB = Number(sep[1]);
   const a = part(text.slice(head.length + 1, sep.index));
   const b = part(text.slice(sep.index + sep[0].length + 1));
-  if (codeA !== 0 || codeB !== 0) return `EXIT plain=${codeA} oracle=${codeB}`;
-  if (!/^-- /m.test(a.out) && !/^-- /m.test(b.out)) return 'NODE';
+  const page = /^-- /m.test(a.out) || /^-- /m.test(b.out);
+  // Both failed alike: the same exit code, and on a page the same step and error (standard error).
+  // A run killed at its timeout has code -1 and is never alike: a hang stays EXIT.
+  const failedAlike = codeA === codeB && codeA > 0 && page && a.err.trim() === b.err.trim();
+  if ((codeA !== 0 || codeB !== 0) && !failedAlike) return `EXIT plain=${codeA} oracle=${codeB}`;
+  if (!page) return 'NODE';
   // The page alone: the normal form again (it is stable), its console left out.
-  const page = (t) => normalize(t, { console: false });
-  if (page(a.out) !== page(b.out) || a.err.trim() !== b.err.trim()) return 'PAGEDIFF';
+  const dom = (t) => normalize(t, { console: false });
+  if (dom(a.out) !== dom(b.out) || a.err.trim() !== b.err.trim()) return 'PAGEDIFF';
   const [ca, cb] = [consoleOf(a.out), consoleOf(b.out)];
   let v = 'CONSOLEONLY';
   for (let k = 0; k < ca.length && v === 'CONSOLEONLY'; k++) {

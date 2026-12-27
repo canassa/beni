@@ -128,6 +128,8 @@ the set reads ρ (`Program.Subscriptions.model`), the lowering compiles `subscri
   the set (`CLAUDE.md` rule 8): a write the program makes in place changes no reference. A read
   the pass cannot anchor reads ρ, so every key makes the set again. `browser-tea` makes it once
   per render; here every dispatch renders, so that is once per dispatch that writes what it reads.
+  *(Amended 2026-12-27, #3255: after the key's command, and at the mount after `init`'s command;
+  §4, the amendment of that date.)*
 - **The diff.** A declaration's identity is its key — the key's type and that type's `compare`
   (`Hosted.compare`, `boundary.md` §9.8.3) — and two declarations of one key are one resource,
   as for a fixed set. A key that left is stopped at once: what it sends from then on is dropped,
@@ -136,7 +138,8 @@ the set reads ρ (`Program.Subscriptions.model`), the lowering compiles `subscri
   takes the taggers of its current declarations, in declaration order. A key that arrived starts,
   with its first declaration's body or listener; keys arrive in the order of their first
   declarations (`browser-tea` starts them in key order). A body's fiber is spawned in the diff and
-  first runs at the scheduler's next turn; a listener is added in a microtask the diff queues,
+  first runs at the scheduler's next turn *(amended 2026-12-27, #3255: the spawn is queued behind
+  the dispatch, after the command's; §4)*; a listener is added in a microtask the diff queues,
   inside the dispatch guard, so it never hears the native event whose message made the set (a
   keydown that turns on a keydown subscription; `browser/inline/SubscriptionSameEvent`), and a
   key that left before then never adds it. A start that throws is a defect, as in a handler.
@@ -328,6 +331,69 @@ superseded. A program may use `Cmd.keyed`, `Cmd.cancel`, `Cmd.cancelAll` and `Cm
   any other (`browser/inline/DefectReleaseRunning`); §6.)*
 - A prerendered `init` (`prerender.md`) that returns a keyed command is still refused: the staged
   command reads `Cmd.none`, `batch`, `perform` and `afterRender` only.
+
+*Amended 2026-12-27 (#3255): the order in which a dispatch spawns its fibers.* A dispatch spawns
+the fibers of its command before the fibers of the subscription keys its set starts. Then the
+command's bodies first run before those keys, at the scheduler's next turn, and when a command's
+timer and a key's timer fall due at the same instant, the command's message comes first. This is
+the order of `browser-tea` and of `browser-reference` (`browser-reference.md` §5, amended
+2026-12-27). There, `update` returns the command and its bodies are spawned at once, before the
+view and the subscription diff. Before this amendment, `browser-inline` spawned a key's fiber in
+the diff, which ran before the command, and queued the command's bodies behind the dispatch. A
+command's sleep of 30 ms and a 30 ms `Time.every` turned on by the same `update` then gave the
+tick first. The rules, in the order of a dispatch:
+
+- **The handler** writes the model, runs its write pass, sets the title, queues its command
+  (`commands`), and then makes the set again (§3). Before, the set was made before the command.
+  No step of `commands` runs a body or sends a message: it queues each body, changes the key
+  table and closes outlets. Thus the order changes no value that the page shows. It changes only
+  the order in which fibers are spawned.
+- **The mount** queues `init`'s command after the first pass and the title, and before the
+  subscriptions start, the fixed set and the set that depends on the model alike. On a hydrating
+  application it is thus queued before `arrived` too (`prerender.md` §6.5, §7.3, amended the same
+  day): a body of `init`'s command that never waits runs before the `onUrlChange` message's
+  `update`, where it ran after it before.
+- **Every fiber spawn is queued behind the dispatch, in the order of the dispatch's steps.** A
+  command's bodies are queued in item order, as before (above, *The table*). A key's fiber, and
+  the fiber that cancels a key that left, are queued too, where the diff reaches the key. Before,
+  they were spawned in the diff itself. A fixed set's body (`startWork`) is queued at the mount.
+  So the spawns of one dispatch are the command's, then the set's. A message that was queued
+  before them, such as a message from a second tagger of one value, is dispatched before them,
+  and its own spawns come after them: the order of the spawns is the reference's. Its `update`
+  runs before them, where the reference runs it after them; a fiber not yet run has done nothing,
+  so a program cannot see that.
+- **A key that leaves before its turn comes**, in a message queued before its spawn, is still
+  spawned, and the canceller its leaving queued behind the spawn cancels it, as on the reference:
+  the body runs to its first wait, and what it sends is dropped, since its cell is closed at once.
+- **A listener the diff adds** is added in a microtask (§3), in the same place against the
+  fibers as before. A key's fiber spawned in the diff queued the scheduler's turn there, so a
+  listener of a later key was added after that fiber first ran, and a listener with no such
+  fiber before it, before the turn a command's spawns queue. So the runtime counts the spawns of
+  subscription fibers queued behind the dispatch and not yet run: with one ahead, the listener's
+  microtask is queued behind it too, and with none, at once in the diff. A body that fires an
+  event before its first wait does not reach the listener of a later key, as on the reference
+  (`browser/inline/TieListenerAfterFiber`), and a tracked command's first `Sending` still finds
+  a `track` the same `update` declares, as `boundary.md` §9.8.19 (c) asks
+  (`browser/inline/HttpTrack`, `HttpTrackInit`). The reference queues every such microtask after
+  the command's turn and loses that value. Which order the documents mean there is #2926's open
+  question; this amendment does not decide it.
+- **What this does not change.** The rules above are about spawns. The order of a body that never
+  waits against a message queued before it, from a second tagger of one value, is #2925's, and is
+  as before.
+- **The program's scope is reached where it was** (`taskScope`, at the diff and at `startWork`),
+  and only the spawn waits. So the mount registers the scope's closing in the same order as
+  before, and `stop` runs the same undo steps in the same order.
+- **Pages:** `browser/inline/TieCommandBeforeSubscription` (the pair a sweep of random pages found,
+  #3255), `TieInitCommandBeforeSubscription` and `TieFixedSetInit` (the mount, with a set that reads
+  the model and with a fixed set), `TieAfterRender` (an after-render body, a body that waits for the
+  page and then sleeps, and one that sleeps), `TieCommandKinds` (a `perform`, a keyed `Restart`
+  body, a `task` and a keyed `Queue` body beside one clock key of two declarations: item order, then
+  the key, then its taggers in declaration order), and `TieHttpCommands` (two requests of one
+  command, in item order, which was already right), and `TieTwoTaggers` (one tick through two
+  taggers: a key that leaves before its turn runs to its first wait, and a key started by the first
+  message is spawned before the second message's command), each run against the reference too,
+  and `TieListenerAfterFiber` (a body that fires an event before its first wait, and a later key
+  that listens for it; its platform is the page's own, so it has no reference run).
 
 ## 5. What the lowering refuses
 

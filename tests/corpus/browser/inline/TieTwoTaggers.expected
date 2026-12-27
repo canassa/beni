@@ -1,0 +1,17 @@
+-- load
+<body>
+  <main>
+    <ol></ol>
+  </main>
+</body>
+-- advance 50
+console.log: watch starts: ⊤
+console.log: watch released: ⊤
+<body>
+  <main>
+    <ol>
+      <li>"kept"</li>
+      <li>"asked"</li>
+    </ol>
+  </main>
+</body>

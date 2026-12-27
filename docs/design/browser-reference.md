@@ -141,7 +141,9 @@ each point, never from `Inline.beni`.
 - **A dispatch** is `boundary.md` §9.8.4's, as `browser-inline.md` §4 and §6 decide it: `update`;
   the view built again and put in place; the title (`Tea.document`, `application`); the
   subscription set made again and diffed (§5); then the command, its bodies that never wait run
-  in this dispatch in item order, and those that may wait spawned as fibers. A send made while a
+  in this dispatch in item order, and those that may wait spawned as fibers *(amended 2026-12-27,
+  #3255: those are spawned at `update`, before the view and the diff; §5's amendment of that
+  day)*. A send made while a
   dispatch runs is queued behind it. The whole dispatch runs inside a guard of `try … finally`
   with no `catch`: a throw stops the page (`boundary.md` §9.8.14) and the program's scope is
   closed. `init` is the first dispatch.
@@ -291,7 +293,8 @@ nothing else of the table changes:
 2. **`Cmd.cancelAll` takes only the paths longer than its prefix**, not the parent's key equal to
    the segment (#2627 point 2; same sections).
 3. **A body that never waits runs in the dispatch**, after the view is put in place, in item
-   order, and a body that may wait is spawned there and first runs at the scheduler's next turn
+   order, and a body that may wait is spawned there *(amended 2026-12-27, #3255: at `update`,
+   below)* and first runs at the scheduler's next turn
    (`browser-inline.md` §4, `boundary.md` §9.8.4, amended 2026-10-17). `Cmd.afterRender`'s body
    runs as a body that never waits: the page is in place when the dispatch reaches it
    (`browser-inline.md` §4, amended 2026-11-10).
@@ -303,6 +306,15 @@ nothing else of the table changes:
    diff queues, inside the guard; keys arrive in the order of their first declarations, not in key
    order (`browser-inline.md` §3, amended 2026-11-23, *Where `browser-inline` differs from
    `browser-tea`*).
+
+*Amended 2026-12-27 (#3255): the order in which a dispatch spawns its fibers.* The copy keeps
+`browser-tea`'s order, which the points above did not name. `update` returns the command, and its
+bodies that may wait are spawned at once, in item order, before the view and the subscription
+diff. The diff then spawns the fibers of the keys it starts. So within a dispatch the command's
+bodies first run before the new keys' bodies. When a command's timer and a key's timer fall due at
+the same instant, the command's message comes first. Point 4's "before the command" is about when
+the set is made and a key that left is stopped, not about this order. `browser-inline` follows
+the same order (`browser-inline.md` §4, amended 2026-12-27).
 
 Where the documents are silent, the copy does what `browser-tea` does, and a difference the run
 finds there is a question for a reader, not a reason to change either side (§7.4). Once

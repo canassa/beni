@@ -1,0 +1,90 @@
+-- One tick of a clock of two declarations is two messages, both queued
+-- inside the scheduler's turn (browser-inline.md §3, §4 amended
+-- 2026-12-27). The first turns on two keys of `Sub.listen`; the second
+-- turns the first key off again, stops the clock and asks for a command.
+-- The key that left before its turn is still spawned, then cancelled, as
+-- on the reference: its body runs to its first wait, inside a bracket, so
+-- it logs `watch starts` once, and the cancel runs the bracket's release,
+-- which logs `watch released` at once, long before the sleep could end.
+-- The second key's fiber is spawned
+-- before the command's, since its message was dispatched first, so at
+-- 40 ms, where both timers fall due, `kept` comes before `asked`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Task
+import Tea
+import Time
+
+
+type Msg
+    = First
+    | Second
+    | Note String
+
+
+type alias Model =
+    ticks : Int
+    watch : Bool
+    kept : Bool
+    log : List String
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        First →
+            ( { model | watch = True, kept = True }, Cmd.none )
+
+        Second →
+            ( { model | watch = False, ticks = model.ticks + 1 }
+            , Cmd.perform λsend →
+                Time.sleep (Time.millis 30)
+                send (Note "asked")
+            )
+
+        Note s →
+            ( { model | log = List.push model.log s }, Cmd.none )
+
+
+watching : (String → ⊤) → ⊤
+watching send =
+    Task.bracket (λ⊤ → Debug.log "watch starts" ⊤) (λ_ _ → Debug.log "watch released" ⊤) λ_ →
+        Time.sleep (Time.millis 1000)
+        send "watched"
+
+
+keeping : (String → ⊤) → ⊤
+keeping send =
+    Time.sleep (Time.millis 30)
+    send "kept"
+
+
+subscriptions : Model → Sub Msg
+subscriptions model =
+    Sub.batch
+        [ if model.ticks < 1 then
+            Sub.batch
+                [ Time.every (Time.millis 10) λ_ → First, Time.every (Time.millis 10) λ_ → Second ]
+          else
+            Sub.none
+        , if model.watch then Sub.listen "watch" watching Note else Sub.none
+        , if model.kept then Sub.listen "kept" keeping Note else Sub.none
+        ]
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <ol><For each={model.log} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { ticks = 0, watch = False, kept = False, log = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

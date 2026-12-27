@@ -1,0 +1,9 @@
+-- url "/about?from=feed"
+-- load
+console.log: init body: ⊤
+<body>
+  <p>"/about"</p>
+</body>
+-- location
+(location: /about?from=feed)
+(the DOM did not change)

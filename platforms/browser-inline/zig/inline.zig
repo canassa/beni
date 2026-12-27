@@ -5792,10 +5792,17 @@ const Page = struct {
             try js.expression(blk, try js.call(try js.name(try cx.programPieceName(u.node, factory)), args.items));
         }
         if (pg.pieces.items.len != 0) cx.programViewLeave();
-        // Every root has made its entries: the first pass, before the
-        // subscriptions start and `init`'s command runs.
+        // Every root has made its entries: the first pass, before
+        // `init`'s command is queued and the subscriptions start.
         if (pg.functions.items.len != 0 or pg.pieces.items.len != 0) try js.expression(body, try js.call(try js.name(try cx.runtime("first")), &.{}));
         if (pg.retitle) |r| try js.expression(body, try js.call(try js.name(r), &.{}));
+        // `init`'s command, after the mount's writes and before the
+        // subscriptions start: a dispatch spawns its command's fibers
+        // before those of the keys its set starts (§4, amended
+        // 2026-12-27).
+        if (element_ and (cx.programCommand(null) == .runs or cx.programCommand(null) == .suspends)) {
+            try js.expression(body, try js.call(try js.name(try cx.runtime("commands")), &.{ try js.member(init, "b"), try js.name(pg.dispatch.?) }));
+        }
 
         // Each subscription started: the first declaration of each key
         // starts it, and each value goes through every declaration of that
@@ -5868,10 +5875,6 @@ const Page = struct {
         // sent when it is not the route `init` was handed (`prerender.md`
         // §7.3).
         if (pg.route_url) |u| try js.expression(body, try js.call(try js.name(try cx.runtime("arrived")), &.{try js.name(u)}));
-        // `init`'s command, after the mount's writes.
-        if (element_ and (cx.programCommand(null) == .runs or cx.programCommand(null) == .suspends)) {
-            try js.expression(body, try js.call(try js.name(try cx.runtime("commands")), &.{ try js.member(init, "b"), try js.name(pg.dispatch.?) }));
-        }
         // The input made before the takeover, handed to its listeners last
         // (`prerender.md` §6.5, amended 2026-10-29).
         if (pg.taking) try js.expression(body, try js.call(try js.name(try cx.runtime("deliver")), &.{
@@ -8636,11 +8639,14 @@ const Page = struct {
         try pg.writePass(blk, pass);
         try pg.writeConstantControls(blk, k);
         try pg.retitleAfter(blk, k);
-        try pg.settleAfter(blk, k);
+        // The command before the set: a dispatch spawns its command's
+        // fibers before those of the keys its set starts (§4, amended
+        // 2026-12-27).
         if (element_) switch (cx.programCommand(k)) {
             .runs, .suspends => try js.expression(blk, try js.call(try js.name(try cx.runtime("commands")), &.{ try js.member(result, "b"), try js.name(pg.dispatch.?) })),
             else => {},
         };
+        try pg.settleAfter(blk, k);
     }
 
     /// Key `k`'s write pass (§8.3, §8.4 amended 2026-10-22): the buckets
