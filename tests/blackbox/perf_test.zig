@@ -473,6 +473,35 @@ test "building a page that shows a helper with a handler-read logging let is lin
     try s.finish("building a page of helpers with a kept let", try s.ratioOf(inline_build, "Panels.beni", "Panels2.beni", 250, &.{}));
 }
 
+// A `browser-inline` page of n arms, each `{if model.on > 0 then plain
+// (model.a + i) else <i>i</i>}` with `plain k = <span>{String.fromInt k}</span>`,
+// BUILT under `--release` (#3268, found by blind round U). Each arm makes a
+// row function `() => { const n = t.cloneNode(true); const row = { n: n };
+// return row; }` in `main`, one top-level statement, and the specialiser's
+// constructor folding writes each `return row` as `return { n: … }`. After
+// each list it folded, the statement's name scan was thrown away and the
+// next fold walked the whole statement again, and each fold made two tables
+// as long as the module's names, which every fold grows: time and memory
+// grew with n² (blind round U: 3.3 GB at n = 400, 11.8 GB and 41 s at 800).
+// The scan is now brought up to date by the statements a fold replaced, as
+// scalar replacement's is (`Spec.retract`, `extend`), the fold's tables are
+// one pool (`Spec.foldTables`), and a summary of a summary's var folds the
+// sites it holds rather than linking one summary per site's field
+// (`Pts.linksAcross`). Both instructions and peak memory are judged.
+// Calibration (ReleaseFast, azathoth, 2026-12-27): before, 815 M instructions
+// at n = 100 and the 2n run killed at 1 s of wall time on 3 of 3 runs (blind
+// round U's page: 228 MB and 856 MB of peak memory at 100 and 200); after,
+// 242 M / 429 M instructions, a ratio of 1.76, and 35 / 53 MB, 1.49.
+test "a release page of arms that call a helper builds in time and memory linear in its arms" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Helper.beni", try inlineSites(s.arena(), .helper_arms, 100));
+    try s.w.write("Helper2.beni", try inlineSites(s.arena(), .helper_arms, 200));
+    const release = inline_build ++ [_][]const u8{"--release"};
+    try s.finish("a release page of arms that call a helper", try s.ratioOf(release, "Helper.beni", "Helper2.beni", 100, &.{}));
+    try s.finish("the memory of a release page of arms that call a helper", try s.memoryRatio(release, "Helper.beni", "Helper2.beni", 100));
+}
+
 // `browser-inline` pages that show a tree of pieces: module `S{i}`'s
 // piece shows `S{i+1}`'s `b` times with the same arguments, in one markup
 // (`.tree`) or in each arm of an `if` whose other arm holds a `For`
@@ -574,7 +603,7 @@ const inline_build: []const []const u8 = &.{ "build", "--no-cache", "--jobs=1", 
 
 /// A `browser-inline` page whose `view` is a `<main>` of `n` sites of
 /// one kind, after one button.
-fn inlineSites(arena: std.mem.Allocator, kind: enum { arms, hidden, handler }, n: usize) ![]const u8 {
+fn inlineSites(arena: std.mem.Allocator, kind: enum { arms, hidden, handler, helper_arms }, n: usize) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(arena,
         \\import Debug
@@ -630,8 +659,10 @@ fn inlineSites(arena: std.mem.Allocator, kind: enum { arms, hidden, handler }, n
         .arms => try out.print(arena, "        {{if model.a > {d} then <ul><li>{{String.fromInt (Debug.log \"r{d}\" model.a)}}</li></ul> else <i>{{String.fromInt (Debug.log \"e{d}\" model.b)}}</i>}}\n", .{ i % 3, i, i }),
         .hidden => try out.print(arena, "        {{if model.on > 0 then <ul><For each={{model.xs}}>{{λq → <li>{{String.fromInt (if model.on == 0 then Debug.todo \"hidden\" else q)}}</li>}}</For></ul> else <i>{d}</i>}}\n", .{i}),
         .handler => try out.print(arena, "        {{panel model {d}}}\n", .{i}),
+        .helper_arms => try out.print(arena, "        {{if model.on > 0 then plain (model.a + {d}) else <i>{d}</i>}}\n", .{ i, i }),
     };
     try out.appendSlice(arena, "    </main>\n");
+    if (kind == .helper_arms) try out.appendSlice(arena, "\n\nplain : Int → Html Msg\nplain k =\n    <span>{String.fromInt k}</span>\n");
     return out.items;
 }
 
@@ -1185,6 +1216,27 @@ const Perf = struct {
         return .{
             .green = large_cost <= bound,
             .detail = try std.fmt.allocPrint(s.arena(), "n={d}: {s}; 2n: {s}; ratio {d}.{d:0>2}", .{ n, try s.show(small_cost, unit), try s.show(large_cost, unit), hundredths / 100, hundredths % 100 }),
+        };
+    }
+
+    /// The peak memory of a run of `args` and `large` against one of
+    /// `small`, the program at 2n against n: at most 2.5 times. Peak memory
+    /// is the process's own, whatever runs beside it, and repeats, so one
+    /// run each. Green where the platform reports none.
+    fn memoryRatio(s: *Perf, args: []const []const u8, small: []const u8, large: []const u8, n: usize) !Verdict {
+        var kb: [2]u64 = undefined;
+        for ([_][]const u8{ small, large }, &kb) |file, *slot| {
+            var argv: std.ArrayList([]const u8) = .empty;
+            try argv.appendSlice(s.arena(), args);
+            try argv.append(s.arena(), file);
+            const run = try s.timed(argv.items, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+            try s.expectAnswered(run.result);
+            slot.* = run.result.max_rss_kb orelse return .{ .green = true, .detail = "no peak memory on this platform" };
+        }
+        const hundredths = kb[1] * 100 / @max(kb[0], 1);
+        return .{
+            .green = kb[1] * 2 <= kb[0] * 5,
+            .detail = try std.fmt.allocPrint(s.arena(), "n={d}: {d} MB at its peak; 2n: {d} MB; ratio {d}.{d:0>2}", .{ n, kb[0] / 1024, kb[1] / 1024, hundredths / 100, hundredths % 100 }),
         };
     }
 
