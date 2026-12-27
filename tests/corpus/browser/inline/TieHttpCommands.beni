@@ -1,0 +1,58 @@
+-- Two requests in one command, an unkeyed `perform` first, then a keyed
+-- body: each body's fiber is spawned in its item's order, so the
+-- `perform`'s request is the page's first fetch and the keyed one its
+-- second (browser-inline.md §4, amended 2026-12-27; browser-reference.md
+-- §5). The answers are given in the other order, and each lands under its
+-- own name.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Http
+import Sub
+import Tea
+
+
+type Key
+    = Search
+
+
+type Msg
+    = Go
+    | Got String (Result Http.Error String)
+
+
+update : Msg, List String → List String × Cmd Msg
+update msg lines =
+    case msg of
+        Go →
+            ( lines
+            , Cmd.batch
+                [ Cmd.perform λsend →
+                    send (Got "plain" (Http.get { url = "/plain", expect = Http.expectString }))
+                , Cmd.keyed Search Cmd.Restart λsend →
+                    send (Got "keyed" (Http.get { url = "/keyed", expect = Http.expectString }))
+                ]
+            )
+
+        Got name (Ok text) →
+            ( List.push lines "${name}: ${text}", Cmd.none )
+
+        Got name (Err _) →
+            ( List.push lines "${name}: failed", Cmd.none )
+
+
+view : List String → Html Msg
+view lines =
+    <main>
+        <button id="go" onClick={Go}>go</button>
+        <ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [], Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
