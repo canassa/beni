@@ -844,7 +844,7 @@ address is not the route's `Url`, dispatches `Browser.Navigation`'s own announce
 the subscriptions start, so before this announcement, as `browser-inline.md` §4 amended that day
 puts it. A body of that command that never waits runs before the `onUrlChange` message's `update`,
 as a body that never waits has run when the next message comes (`boundary.md` §9.8.4); before, it
-ran after that update. The messages keep their order.)* An address that is not a `Url` — a page
+ran after that update. The messages keep their order. Page: `browser/prerender/InitBodyBeforeArrived`.)* An address that is not a `Url` — a page
 opened from a file — is announced too
 and sends nothing, as `onUrlChange` sends nothing for one: the page shows its route, and does not
 stop. `"build"."origin"` is `http://` or `https://`, a host and at most a port (`frontend.md`
