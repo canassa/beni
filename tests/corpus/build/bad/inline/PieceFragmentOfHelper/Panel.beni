@@ -1,0 +1,11 @@
+import Html exposing (Html)
+import String
+
+
+pub wrapped : Int, (Int → msg) → Html msg
+wrapped n f = <>{inner n f}</>
+
+
+inner : Int, (Int → msg) → Html msg
+inner n f =
+    <span class="in"><button class="bb" onClick={f (n + 1)}>{String.fromInt n}</button></span>

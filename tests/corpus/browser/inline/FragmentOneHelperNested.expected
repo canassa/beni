@@ -1,0 +1,30 @@
+-- load
+<body>
+  <!---->
+  <span class="sp">
+    <b>"0"</b>
+    <button class="bb">"+"</button>
+  </span>
+  <!---->
+</body>
+-- click .bb
+<body>
+  <!---->
+  <span class="sp">
+    <b>"1"</b>
+    <button class="bb">"+"</button>
+  </span>
+  <!---->
+</body>
+-- click .bb
+<body>
+  <!---->
+  <span class="sp">
+    <b>"2"</b>
+    <button class="bb">"+"</button>
+  </span>
+  <!---->
+</body>
+-- stop
+(stopped)
+<body></body>

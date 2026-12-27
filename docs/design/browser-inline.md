@@ -1528,6 +1528,25 @@ beni over `Js` in `Inline.beni`:
     get comments as above. Before, such a `view` was refused (*a `view` of more than one top-level
     node*), and a `For` at its top level too. A `view` whose body is one node, or a branch, builds
     to the same bytes.
+    *Amended 2026-12-27 (#3248):* a `view` that is one element **of its own** — written in the
+    `view`, not put there by a hole — is the page's node, and the walk numbers its descendants;
+    a `view` of one hole that puts elements in place — a call of a helper written in place, or
+    another module's root — is a unit at the mount node as `unitTop` reads an arm or a row. Its
+    top-level elements are numbered too, so the element a helper puts at the top is the first the
+    fragment's `querySelectorAll("*")` lists. One eager `when` alone at the mount node is a branch
+    region, as two are: its element would be the page's node and comes and goes. Any other `view`
+    of one node — a region, a value, a text, a component — numbers nothing at its top and mounts as
+    it did. Before, such
+    a `view` mounted as one element whose own place the walk had counted and the list had not,
+    and every element it named was the next one: the page stopped at load. That is the one rule
+    of which nodes count, and a safe build checks it (`Page.checkNumbering`): each place the walk
+    gives is the element's index in document order in that list, and every place code refers to
+    is one of them. Another module's root at a unit's top level is placed as an element is.
+    Another module's root whose own top element a hole puts there (`<>{helper x}</>`) is not one
+    element of its own, and stays refused (*writes another module's markup as pieces when it is
+    one element*). A page that prerenders still refuses a `view` of one node that is not an
+    element of its own. Pages: `browser/inline/FragmentOne*`; refusal:
+    `build/bad/inline/PieceFragmentOfHelper`.
   - **Measured** (rule 8). A unit of one node runs the code it ran, but that each move, removal
     and replacement reads its `x` first. A page with none pays for those four small functions and for
     `parentOf`, the parent read above: 29 to 125 bytes of brotli on the twelve
