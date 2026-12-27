@@ -7431,6 +7431,22 @@ const Page = struct {
             };
         };
         if (twice.count() == 0) return;
+        // Nor one that reads such a `let`, directly or through another:
+        // the event's binding would evaluate that one for it.
+        var changed = true;
+        while (changed) {
+            changed = false;
+            for (pg.events.items) |ev| for (ev.captures, ev.kept) |c, lets| for (lets) |k| {
+                if (twice.contains((@as(u64, c) << 32) | k)) continue;
+                const r = pg.ctxs.items[c].root;
+                const needed = try pg.neededLets(r, &.{pg.tree.root(r).lets.at(k)});
+                for (needed, 0..) |yes, j| if (yes and twice.contains((@as(u64, c) << 32) | j)) {
+                    try twice.put(pg.a(), (@as(u64, c) << 32) | k, {});
+                    changed = true;
+                    break;
+                };
+            };
+        }
         for (pg.events.items) |*ev| {
             const out = try pg.a().alloc([]const u32, ev.kept.len);
             for (ev.captures, ev.kept, out) |c, lets, *o| {

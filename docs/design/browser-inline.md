@@ -1750,8 +1750,8 @@ beni over `Js` in `Inline.beni`:
   one of those whose captures make one cohort of the call's writes (`guardGroups`), and a `let`
   that a hole of the helper reads too is evaluated once per pass. A binding function of its own
   that reads it too (a hole whose markup is computed, `group`) evaluates it at the render already.
-  Keeping it as well would evaluate it twice, so it is not kept there, and the listener evaluates it
-  at the event as before (`letsOnce`). A `Debug.todo` then throws at the render that makes it throw
+  Keeping it as well would evaluate it twice, so it is not kept there, nor is a kept `let` that
+  reads it, and the listener evaluates them at the event as before (`letsOnce`). A `Debug.todo` then throws at the render that makes it throw
   (`UnreadDebugTodoLetReadInHandlerHelperValue`). A `Debug.log` still logs at the click as well,
   until such a `let` can be a memo node (#3246). Any other `let` is pure, and when it runs cannot
   be seen: it is evaluated at the event as before, and a page with no such `let` builds to the same
