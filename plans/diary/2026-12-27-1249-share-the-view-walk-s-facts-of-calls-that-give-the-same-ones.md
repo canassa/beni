@@ -13,29 +13,32 @@
   through it (`Lower.Direct.Aliases`). The walk adds again what a call adds
   outside its path: site visits, facts by position, the work count, the caps.
 - The checks that keep it exact: a path that changes after another shares
-  it, a revisit that is not the other path's, or a root pair that does not
-  anchor the same, makes the walk run again without sharing those calls. The
-  arms of a `case` on an `Alt` and the alternatives of an applied `Alt` of
-  functions are part of the key, so sharers are called in step. A shared
-  call that would pass the work cap is walked, so the cap cuts at the same
-  point. A capped walk that fails a check runs again sharing nothing.
-- `DirectLists.editsOf` asks `Writes.conflicts` once per read and write.
-- Two `test-perf` scenarios: a tree of pieces and pieces that branch, b = 3
-  against b = 6 calls per level. Before: ratios 19.98 and 7.29 (red). After:
-  1.01 and 1.02.
+  it, a revisit that is not the other path's, a root pair that does not
+  anchor the same, or a path whose calls rename its roots apart, makes the
+  walk run again without sharing those calls. The arms of a `case` on an
+  `Alt` and the alternatives of an applied `Alt` of functions are part of the
+  key. A shared call that would pass the work cap is walked. A capped walk
+  that fails a check runs again sharing nothing. Where few calls are alike,
+  the walk stops framing calls.
+- A hidden `--writes-no-share` makes a build share nothing. A black-box test
+  builds a page both ways and compares every byte. Two `test-perf`
+  scenarios: before, ratios 19.98 and 7.29 (red); after, 1.01 and 1.02.
+- Three adversarial reviews. The first found that a path's calls could
+  rename roots apart; the second that template plans needed every spelling
+  and that nothing tested the byte identity. Both are fixed.
 
 **What I learned**
 
-- Every evidence page builds to byte-identical output. ReleaseFast on
-  azathoth: slow.live 1309 → 227 ms, build-slow.live 355 → 78 ms,
-  8701.0014 836 → 319 ms, scale-v-sib-4 440 → 106 ms, slow2.live
-  1206 → 758 ms, 8701.0212 786 → 596 ms.
-- slow3.live is slower: 836 → 1133 ms. Its walk reaches the work cap, a
-  check fails, and the second walk shares nothing.
-- The under-100 ms target is not met on the largest pages. A `For` row's
-  `each` holes are part of the key, so calls in different rows are not
-  shared. `memoCheck`'s anchors and the emitter's `DirectLists` are the
-  remaining cost.
+- Every evidence page and every page of a 3 900-program sweep builds to
+  the same bytes. ReleaseFast on azathoth: slow.live 1548 → 301 ms,
+  build-slow.live 476 → 95 ms, scale-v-sib-4 612 → 146 ms, slow2.live
+  1426 → 993 ms.
+- A walk the work cap cuts is slower: slow3.live 1071 → 1382 ms. The
+  check fails because the cut can fall between a path's call and the call of
+  the path that shares it, and the second walk shares nothing (#3266).
+- The first sweep found a page that took twice as long (SLOW, 11 s
+  ReleaseSafe): 49 000 framed revisits for 277 shared calls. The stop rule
+  fixed it.
 - The depth cap is 8, so a perf scenario cannot double the depth of a tree
   of pieces. It doubles the width.
 - #3265 (800 lets passed to helpers) is not this cause: on a page I built,
