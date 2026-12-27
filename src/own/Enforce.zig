@@ -915,7 +915,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .provenance = session.resolution.provenance,
         .interner = &session.interner,
     };
-    const lowered = try keptByLowering(arena, session, d, m, bir);
+    const lowered = try keptByLowering(arena, session, d, m, bir, &guard);
     // The key of a module that cannot reach the markup type's module names
     // no markup setting (kernel §7.1 rule 2, amended 2026-12-23): its walk
     // reads none, and its lowering keeps nothing of it.
@@ -1223,7 +1223,7 @@ fn notTotalCalls(arena: Allocator, d: *const Driver, m: Graph.Index, bir: *const
     return out.items;
 }
 
-fn keptByLowering(arena: Allocator, session: *const Session, d: *const Driver, m: Graph.Index, bir: *const Bir) Allocator.Error!Lowered {
+fn keptByLowering(arena: Allocator, session: *const Session, d: *const Driver, m: Graph.Index, bir: *const Bir, guard: *const Surface.Guard) Allocator.Error!Lowered {
     const mk = session.graph.markup;
     const name = mk.lowering.unwrap() orelse return .{};
     const lowering = for (markup_lowerings) |*l| {
@@ -1245,8 +1245,19 @@ fn keptByLowering(arena: Allocator, session: *const Session, d: *const Driver, m
     // it, and a root made of one is a root all the same. The tree finds
     // the roots as the emitter does, from the `markup` instructions.
     if (mi >= d.dispatch.len) return .{ .kept_lets = slots };
+    // A module with no `markup` instruction has no root, and the tree
+    // `build` would make is none. Such a module need not import the
+    // vocabulary module (`Graph`: a module that writes markup does), so its
+    // walk can run while that module is checked on another worker, and its
+    // interface must not be read here: a read of it raced the worker that
+    // wrote it, and its lengths read as garbage (#3262).
+    if (!bir.uses_markup) return .{ .kept_lets = slots };
     const vocabulary = mk.vocabulary orelse return .{ .kept_lets = slots };
     if (vocabulary.int() >= d.interfaces.len) return .{ .kept_lets = slots };
+    // The vocabulary module's interface is read below, and only a module
+    // that the walk's key holds is finished when the walk runs (kernel §7.1
+    // rule 1).
+    if (Surface.guarded) guard.module(vocabulary.int());
     const live = try arena.alloc(u32, bir.decls.len);
     for (live, 0..) |*x, i| x.* = @intCast(i);
     const built = try MarkupTree.build(arena, .{
