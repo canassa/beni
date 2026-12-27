@@ -4800,8 +4800,11 @@ const Case = struct {
                 const checked = try c.compiler(try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json" }, flags, &.{path} }));
                 const r = try c.compiler(try std.mem.concat(c.arena, []const u8, &.{ &.{ "dump", "--stage=ownership" }, flags, &.{path} }));
                 try expectExit(0, r);
-                try c.ownershipCached(flags, path, checked);
+                // The `--no-cache` check is held to the report first, so the
+                // cached runs are compared with a verdict and never with a
+                // run that gave none (exit 2, #3262).
                 try c.expectCheckAgrees(name, try chainEnforces(c.arena, name), r.stdout, checked);
+                try c.ownershipCached(name, flags, path, checked);
                 // A test platform is named by its directory
                 // (`tests/platforms/page`); its golden by the last part.
                 try c.expectGolden(try std.fmt.allocPrint(c.arena, "{s}.ownership", .{std.fs.path.basename(name)}), r.stdout);
@@ -4815,6 +4818,7 @@ const Case = struct {
         // With no platform, every list demand is enforced and no record
         // demand is (`Session.enforce_records`).
         try c.expectCheckAgrees("no platform", .lists, r.stdout, checked);
+        try c.ownershipCached("no-platform", &.{}, path, checked);
         try c.expectGolden("ownership", r.stdout);
     }
 
@@ -4896,19 +4900,21 @@ const Case = struct {
     /// entry and its summary block (`ownership-checker.md` §28.4), the second
     /// installs them. Each must agree with the `--no-cache` check, exit code
     /// and diagnostics. The `.cached` file holds why the fixture needs it.
-    fn ownershipCached(c: Case, flags: []const []const u8, path: []const u8, checked: world.Result) !void {
+    /// `checked` has agreed with the report already (`expectCheckAgrees`):
+    /// it is a verdict. `label` is the platform, or `no-platform`.
+    fn ownershipCached(c: Case, label: []const u8, flags: []const []const u8, path: []const u8, checked: world.Result) !void {
         if (!c.goldenExists("cached")) return;
         const project = try c.w.projectPath();
-        // The platform flag's last part: one directory per `.platform` token.
-        const name = std.fs.path.basename(flags[0]);
+        // The platform's last part: one directory per `.platform` token.
+        const name = std.fs.path.basename(label);
         const dir = try std.fmt.allocPrint(c.arena, "--cache-dir={s}/ownership-cache-{s}", .{ project, name });
         const trace = try std.fmt.allocPrint(c.arena, "ownership-trace-{s}.json", .{name});
         const profile = try std.fmt.allocPrint(c.arena, "--self-profile={s}/{s}", .{ project, trace });
         for ([_][]const u8{ "writes", "reads" }) |pass| {
             const cmd = try std.mem.concat(c.arena, []const u8, &.{ &.{ "check", "--diagnostics=json" }, flags, if (c.fixture.core) &.{"--core"} else &.{}, &.{ dir, profile, path } });
             const r = try c.w.runWith(cmd, .{ .raw_diagnostics = true, .cwd = .inherit, .timeout_ms = c.cfg.timeout_ms });
-            if (r.exit_code != checked.exit_code or !std.mem.eql(u8, r.stderr, checked.stderr)) {
-                detail("{s}: the check that {s} the cache disagrees with --no-cache (exit {d}, not {d})\n--- stderr ---\n{s}\n", .{ c.fixture.name, pass, r.exit_code, checked.exit_code, r.stderr });
+            if (try cachedDisagreement(c.arena, pass, checked, r)) |text| {
+                detail("{s} [{s}]: {s}", .{ c.fixture.name, label, text });
                 return error.CachedCheckDisagrees;
             }
         }
@@ -4933,6 +4939,23 @@ const Case = struct {
             detail("{s}: the check that reads the cache installed {d} entries and missed {d}, not the {d} modules with an error\n", .{ c.fixture.name, hits, misses, failing });
             return error.CachedCheckMissed;
         }
+    }
+
+    /// Null when `run`, the check that `pass` the cache, gave the
+    /// `--no-cache` check's exit code and stderr; else the message, with
+    /// the stderr of both runs, so that neither side of a disagreement is
+    /// hidden (#3262: a `--no-cache` check that exited 2 was read as a
+    /// refusal, and its stderr was not shown).
+    fn cachedDisagreement(arena: std.mem.Allocator, pass: []const u8, reference: world.Result, run: world.Result) std.mem.Allocator.Error!?[]const u8 {
+        if (run.exit_code == reference.exit_code and std.mem.eql(u8, run.stderr, reference.stderr)) return null;
+        return try std.fmt.allocPrint(arena,
+            \\the check that {s} the cache exits {d}, the --no-cache check exits {d}
+            \\--- stderr of the check that {s} the cache ---
+            \\{s}
+            \\--- stderr of the --no-cache check ---
+            \\{s}
+            \\
+        , .{ pass, run.exit_code, reference.exit_code, pass, run.stderr, reference.stderr });
     }
 
     /// The write sets of a program (`write-sets.md` §8.1): the fixture must
@@ -5518,4 +5541,22 @@ test "cached ownership check: one allowed miss per file with an error, warnings 
     try testing.expectEqual(@as(usize, 1), try Case.filesWithAnError(arena, "[" ++ e ++ "," ++ e ++ "]"));
     try testing.expectEqual(@as(usize, 2), try Case.filesWithAnError(arena, "[" ++ e ++ "," ++ e2 ++ "," ++ w ++ "]"));
     try testing.expectEqual(@as(usize, 0), try Case.filesWithAnError(arena, "[" ++ w ++ "]"));
+}
+
+test "cached ownership check: a disagreement shows the stderr of both runs" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const run = struct {
+        fn of(code: u8, stderr: []const u8) world.Result {
+            return .{ .exit_code = code, .term = .{ .exited = code }, .stdout = "", .stderr = stderr, .diagnostics = &.{} };
+        }
+    }.of;
+    try testing.expectEqual(@as(?[]const u8, null), try Case.cachedDisagreement(arena, "writes", run(1, "[x]"), run(1, "[x]")));
+    // #3262: the `--no-cache` check exited 2 and the message showed only the
+    // empty stderr of the cached run, so a failed run read as a refusal.
+    const text = (try Case.cachedDisagreement(arena, "writes", run(2, "beni: OutOfMemory\n"), run(0, ""))).?;
+    try testing.expect(std.mem.indexOf(u8, text, "beni: OutOfMemory") != null);
+    try testing.expect(std.mem.indexOf(u8, text, "exits 0, the --no-cache check exits 2") != null);
+    try testing.expect((try Case.cachedDisagreement(arena, "reads", run(1, "[a]"), run(1, "[b]"))) != null);
 }
