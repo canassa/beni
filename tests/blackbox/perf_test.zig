@@ -445,7 +445,10 @@ test "building a page that shows a tree of pieces is linear in the copies it sho
 // load whose rows may throw (`hiddenArmRowsPage`), and a helper whose
 // handler reads a `Debug.log` `let`, shown n times (`handlerLetPage`).
 // Each site's facts are its own, so the emitter's work is linear in the
-// sites. Calibration (ReleaseFast, wall, azathoth): see each generator.
+// sites. Calibration (ReleaseFast, instructions, azathoth, 2026-12-27):
+// before the fix the ratios were 6.82 (arms, 1 446 M at n=200), 5.61
+// (hidden rows, 716 M at n=200) and 5.45 (handler lets, 491 M at n=250);
+// after it 1.81, 1.79 and 1.91 at 240 M, 259 M and 197 M.
 test "building a page of eager arms that log is linear in its arms" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
