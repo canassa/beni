@@ -733,7 +733,7 @@ test "a browser-inline page whose calls the write-set pass shares builds as when
         \\main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0, xs = [ 1, 2 ] }, update = update, view = view }
         \\
     );
-    const shared = try w.runWith(&.{ "build", "--platform=browser-inline", "--out=shared", "Cell.beni", "Main.beni" }, .{ .raw_diagnostics = true });
+    const shared = try w.runWith(&.{ "build", "--platform=browser-inline", "--out=shared", "--self-profile=shared.json", "Cell.beni", "Main.beni" }, .{ .raw_diagnostics = true });
     const walked = try w.runWith(&.{ "build", "--platform=browser-inline", "--writes-no-share", "--out=walked", "Cell.beni", "Main.beni" }, .{ .raw_diagnostics = true });
     const shared_r = try w.runWith(&.{ "build", "--platform=browser-inline", "--release", "--out=shared-rel", "Cell.beni", "Main.beni" }, .{ .raw_diagnostics = true });
     const walked_r = try w.runWith(&.{ "build", "--platform=browser-inline", "--release", "--writes-no-share", "--out=walked-rel", "Cell.beni", "Main.beni" }, .{ .raw_diagnostics = true });
@@ -743,6 +743,16 @@ test "a browser-inline page whose calls the write-set pass shares builds as when
     try expectBuilt(walked_r);
     try expectSameTree(&w, "shared", "walked");
     try expectSameTree(&w, "shared-rel", "walked-rel");
+    // The comparison means something only if the walk shared calls: the
+    // trace's `writes_shared` counter says how many paths it shared.
+    const Event = struct { ph: []const u8, args: struct { writes_shared: ?u64 = null } = .{} };
+    const parsed = try std.json.parseFromSlice(struct { traceEvents: []Event }, testing.allocator, try w.read("shared.json"), .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    var shared_paths: u64 = 0;
+    for (parsed.value.traceEvents) |e| if (std.mem.eql(u8, e.ph, "C")) if (e.args.writes_shared) |v| {
+        shared_paths = v;
+    };
+    try testing.expect(shared_paths > 0);
 }
 
 test "a --fuzz build of a browser-inline page hands the fuzzer its dispatcher, in release too, and a plain build ships none of it" {
