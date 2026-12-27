@@ -440,6 +440,104 @@ test "building a page that shows a tree of pieces is linear in the copies it sho
     try s.finish("building a page that shows a tree of pieces", try s.ratioOf(build, "One.beni", "Two.beni", 1, files.items));
 }
 
+// `browser-inline` pages of n sites of one kind, BUILT (#3250, #3251): n
+// eager `if`s whose arms log (`armsPage`), n `For`s in arms hidden at
+// load whose rows may throw (`hiddenArmRowsPage`), and a helper whose
+// handler reads a `Debug.log` `let`, shown n times (`handlerLetPage`).
+// Each site's facts are its own, so the emitter's work is linear in the
+// sites. Calibration (ReleaseFast, instructions, azathoth, 2026-12-27):
+// before the fix the ratios were 6.82 (arms, 1 446 M at n=200), 5.61
+// (hidden rows, 716 M at n=200) and 5.45 (handler lets, 491 M at n=250);
+// after it 1.81, 1.79 and 1.91 at 240 M, 259 M and 197 M.
+test "building a page of eager arms that log is linear in its arms" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Arms.beni", try inlineSites(s.arena(), .arms, 200));
+    try s.w.write("Arms2.beni", try inlineSites(s.arena(), .arms, 400));
+    try s.finish("building a page of eager arms that log", try s.ratioOf(inline_build, "Arms.beni", "Arms2.beni", 200, &.{}));
+}
+
+test "building a page of Fors in hidden arms whose rows may throw is linear in its Fors" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Hidden.beni", try inlineSites(s.arena(), .hidden, 200));
+    try s.w.write("Hidden2.beni", try inlineSites(s.arena(), .hidden, 400));
+    try s.finish("building a page of Fors in hidden arms", try s.ratioOf(inline_build, "Hidden.beni", "Hidden2.beni", 200, &.{}));
+}
+
+test "building a page that shows a helper with a handler-read logging let is linear in its calls" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Panels.beni", try inlineSites(s.arena(), .handler, 250));
+    try s.w.write("Panels2.beni", try inlineSites(s.arena(), .handler, 500));
+    try s.finish("building a page of helpers with a kept let", try s.ratioOf(inline_build, "Panels.beni", "Panels2.beni", 250, &.{}));
+}
+
+const inline_build: []const []const u8 = &.{ "build", "--no-cache", "--jobs=1", "--diagnostics=json", "--platform=browser-inline", "--out=out" };
+
+/// A `browser-inline` page whose `view` is a `<main>` of `n` sites of
+/// one kind, after one button.
+fn inlineSites(arena: std.mem.Allocator, kind: enum { arms, hidden, handler }, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena,
+        \\import Debug
+        \\import Html exposing (Html)
+        \\import List
+        \\import String
+        \\import Tea
+        \\
+        \\
+        \\type Msg
+        \\    = IncA
+        \\    | Push
+        \\
+        \\
+        \\type alias Model =
+        \\    a : Int
+        \\    b : Int
+        \\    on : Int
+        \\    xs : List Int
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        IncA →
+        \\            { model | a = model.a + 1, on = 1 }
+        \\
+        \\        Push →
+        \\            { model | xs = List.push model.xs (List.length model.xs + 1) }
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0, on = 0, xs = [ 1, 2 ] }, update = update, view = view }
+        \\
+        \\
+        \\panel : Model, Int → Html Msg
+        \\panel model k =
+        \\    x = Debug.log "x" (model.a + k)
+        \\    <div><button onClick={pick x}>b</button>{String.fromInt k}</div>
+        \\
+        \\
+        \\pick : Int → Msg
+        \\pick v = IncA
+        \\
+        \\
+        \\view : Model → Html Msg
+        \\view model =
+        \\    <main>
+        \\        <button id="a" onClick={IncA}>a</button>
+        \\
+    );
+    for (0..n) |i| switch (kind) {
+        .arms => try out.print(arena, "        {{if model.a > {d} then <ul><li>{{String.fromInt (Debug.log \"r{d}\" model.a)}}</li></ul> else <i>{{String.fromInt (Debug.log \"e{d}\" model.b)}}</i>}}\n", .{ i % 3, i, i }),
+        .hidden => try out.print(arena, "        {{if model.on > 0 then <ul><For each={{model.xs}}>{{λq → <li>{{String.fromInt (if model.on == 0 then Debug.todo \"hidden\" else q)}}</li>}}</For></ul> else <i>{d}</i>}}\n", .{i}),
+        .handler => try out.print(arena, "        {{panel model {d}}}\n", .{i}),
+    };
+    try out.appendSlice(arena, "    </main>\n");
+    return out.items;
+}
+
 /// The entry of `perf/shown-pieces/`: a `view` that shows `Shown.mh0`
 /// `copies` times.
 fn shownPiecesEntry(arena: std.mem.Allocator, copies: usize) ![]const u8 {

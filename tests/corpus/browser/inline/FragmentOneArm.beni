@@ -1,0 +1,43 @@
+-- A fragment of one eager `if` whose shown arm is one element and whose
+-- other arm is `<></>` (#3248): the element comes and goes at the mount
+-- node, so it is never the page's node; its handler and text are bound to it
+-- while it is shown.
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = Set Int
+    | Flip
+
+
+type alias Model =
+    n : Int
+    on : Bool
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Set k →
+            { model | n = k, xs = List.push model.xs k }
+
+        Flip →
+            { model | on = not model.on }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, on = True, xs = [ 1 ] }, update = update, view = view }
+
+
+view : Model → Html Msg
+view model =
+    <>
+        {if model.n < 2 then
+            <button class="bb" onClick={Set (model.n + 1)}>{String.fromInt model.n}</button>
+         else
+            <></>
+        }
+    </>

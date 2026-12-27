@@ -1,0 +1,5 @@
+# The handler, the text and the attribute are the button's.
+click .bb
+click .bb
+# The unit goes, and nothing else of the body.
+stop

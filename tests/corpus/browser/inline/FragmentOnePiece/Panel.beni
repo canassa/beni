@@ -1,0 +1,7 @@
+import Html exposing (Html)
+import String
+
+
+pub boxed : Int, (Int → msg) → Html msg
+boxed n f =
+    <span class="bx"><button class="bb" onClick={f (n + 1)}>{String.fromInt n}</button></span>

@@ -1,0 +1,3 @@
+# The arm is shown, then hidden when `n` reaches 2.
+click .bb
+click .bb
