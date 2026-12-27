@@ -14,7 +14,7 @@
   set's body (`startWork`) behind the dispatch, like the command's bodies.
   Both alone were not enough: a binary with only the runtime change still
   gave `dtdt`.
-- Two adversarial reviews. The first found that the mount order moved
+- Five adversarial reviews. The first found that the mount order moved
   `init`'s command before `arrived` on a hydrating application, which
   `prerender.md` §6.5 and §7.3 said the other way (amended now: a body
   that never waits now runs before the `onUrlChange` update); that the
@@ -28,9 +28,13 @@
   the gates showed what that costs: `HttpTrack` and `HttpTrackInit` lost
   their first `Sending`, which `boundary.md` §9.8.19 (c) promises, and
   matched the reference. That order is #2926's open question, so I took
-  the change out and the amendment says so. The third found that the hydration order had no
-  page: `browser/prerender/InitBodyBeforeArrived`, red on the base, where
-  the `onUrlChange` update ran before `init`'s body.
+  the change out and the amendment says so. The third found that the
+  hydration order had no page: `browser/prerender/InitBodyBeforeArrived`,
+  red on the base, where the `onUrlChange` update ran before `init`'s
+  body. The fourth found that `judge.mjs` took two runs killed at their
+  timeout for runs that failed alike. The fifth found that
+  `TieTwoTaggers` claimed a cancel its golden could not show: the key's
+  body is in a bracket now, whose release the golden shows.
 - Pages `browser/inline/Tie*`: the reported pair, the mount with a set that
   reads the model and with a fixed set, every command kind beside a clock
   of two declarations, an after-render body with `Dom.rendered`, and two
