@@ -2705,6 +2705,73 @@ fn callChains(arena: std.mem.Allocator, count: usize) ![]const u8 {
     return out.items;
 }
 
+// `--release` writes a function whose every call is cased on into each of
+// its calls (`backend.md` §9, *Slice 9 across a call*, `Spec.fuseCalls`).
+// The program was counted again after each function it wrote, and every
+// function it had declined was asked again each time: n copies of one small
+// program of two `?`s, independent of each other, took time and memory
+// growing with n³ (issue #3254: 0.19 s and 0.9 GB at 60 copies, 5.4 s and
+// 3.9 GB at 90, 24.7 s and 12.4 GB at 120; the development build 0.03 s).
+// A count now writes every function it still holds for (`fuseBatch`). The
+// whole `--release` build of the application. Calibration (ReleaseFast,
+// azathoth, wall): before, 0.21 s / 2.75 s at 60 / 90 copies. n = 40.
+test "copies of a function of two ?s build under --release in time linear in their number" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Tries.beni", try twoTriesCopies(s.arena(), 40));
+    try s.w.write("Tries2.beni", try twoTriesCopies(s.arena(), 80));
+    const build = [_][]const u8{ "build", "--release", "--no-cache", "--jobs=1", "--platform=node", "--out=out", "--diagnostics=json" };
+    try s.finish("copies of a function of two ?s", try s.ratioOf(&build, "Tries.beni", "Tries2.beni", 40, &.{}));
+}
+
+/// `count` copies of one program, each name suffixed by its copy: `subRead`
+/// reads a field of its record before its `?` answers, `apply` makes two
+/// `?`s, the first on `subRead`, and `step` cases on what `apply` answers;
+/// `main` prints every copy's answers.
+fn twoTriesCopies(arena: std.mem.Allocator, count: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import List\nimport Node exposing (Program)\nimport String\n\n\n");
+    for (0..count) |i| try out.print(arena,
+        \\type alias Bank{d} =
+        \\    {{ log : List String, n : Int }}
+        \\
+        \\
+        \\chk{d} : Int → Result String Int
+        \\chk{d} k =
+        \\    if k > 0 then Ok k else Err "bad"
+        \\
+        \\
+        \\subRead{d} : Bank{d}, Int → Result String Int
+        \\subRead{d} b k =
+        \\    a = (chk{d} k)?
+        \\    Ok (List.length b.log + a)
+        \\
+        \\
+        \\apply{d} : Bank{d}, Int → Result String Bank{d}
+        \\apply{d} bank k =
+        \\    a0 = (subRead{d} bank (k - 6))?
+        \\    a1 = (chk{d} (k - 2))?
+        \\    Ok {{ log = [ "t" ], n = a0 + a1 }}
+        \\
+        \\
+        \\step{d} : Bank{d}, Int → String
+        \\step{d} bank k =
+        \\    case apply{d} bank k of
+        \\        Ok nb →
+        \\            String.fromInt nb.n
+        \\
+        \\        Err _ →
+        \\            String.join bank.log ","
+        \\
+        \\
+        \\
+    , .{ i, i, i, i, i, i, i, i, i, i, i, i, i, i, i });
+    try out.appendSlice(arena, "main : Program\nmain =\n    Node.printLines\n        [ step0 { log = [ \"s\" ], n = 0 } 9\n");
+    for (1..count) |i| try out.print(arena, "        , step{d} {{ log = [ \"s\" ], n = 0 }} {d}\n", .{ i, i % 12 });
+    try out.appendSlice(arena, "        ]\n");
+    return out.items;
+}
+
 /// Optional performance instrumentation, used only by test-perf.
 const InstructionCounter = struct {
     fd: i32,
