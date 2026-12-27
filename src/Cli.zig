@@ -317,6 +317,12 @@ pub const Build = struct {
     /// a test-only entry point — would move the assertion off the thing
     /// that ships.
     allow_debug: bool = false,
+    /// `--writes-no-share` — **hidden**, for `--allow-debug`'s reason:
+    /// the write-set pass walks every call and shares no call's facts with
+    /// another's (`write-sets.md`, amended 2026-12-27, *two calls that give
+    /// the same facts*). The output is the same byte for byte; a test builds
+    /// a page both ways to show it.
+    writes_no_share: bool = false,
     /// `--test-hooks` — **hidden**, for `--allow-debug`'s reason: test-only
     /// surface. `Js.testHooks ()` is `true`, so a platform's test hooks —
     /// the paths a corpus fixture drives a Durable Object's `tick` and
@@ -846,6 +852,7 @@ const BuildSpecific = struct {
     release: bool = false,
     library: bool = false,
     allow_debug: bool = false,
+    writes_no_share: bool = false,
     test_hooks: bool = false,
     sanitize_records: bool = false,
     sanitize_lists: bool = false,
@@ -889,6 +896,12 @@ const BuildSpecific = struct {
             // `--library`, absent from `usage`.
             if (value != null) return noValue(name);
             self.allow_debug = true;
+            self.consumed = true;
+        } else if (std.mem.eql(u8, name, "--writes-no-share")) {
+            // A hidden flag (see `Build.writes_no_share`), accepted like
+            // `--allow-debug`.
+            if (value != null) return noValue(name);
+            self.writes_no_share = true;
             self.consumed = true;
         } else if (std.mem.eql(u8, name, "--test-hooks")) {
             // A hidden flag (see `Build.test_hooks`), accepted like
@@ -1009,6 +1022,7 @@ fn finishBuild(gpa: Allocator, s: *Scanner(BuildSpecific), defaults: Defaults, c
         .library = s.specific.library,
         .release = s.specific.release,
         .allow_debug = s.specific.allow_debug,
+        .writes_no_share = s.specific.writes_no_share,
         .test_hooks = s.specific.test_hooks,
         .sanitize_records = s.specific.sanitize_records,
         .sanitize_lists = s.specific.sanitize_lists,

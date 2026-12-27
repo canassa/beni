@@ -488,6 +488,9 @@ pub const Options = struct {
     /// that the corpus's `--release` second pass can keep running the
     /// fixtures whose instrument is `Debug.log`.
     allow_debug: bool = false,
+    /// `--writes-no-share`, hidden and test-only (`src/Cli.zig`): the
+    /// write-set pass shares no call's facts (`Writes.Input.share`).
+    writes_no_share: bool = false,
     /// `--test-hooks`, the hidden test-only flag (`src/Cli.zig`): what
     /// `Js.testHooks ()` is (`backend.md` §4, *`Js.testHooks` is the
     /// build's test hooks*); a platform's test hooks are in the build only
@@ -4292,6 +4295,7 @@ const Emitter = struct {
             .packages = packages,
             .own = try e.ownCode(a, names),
             .targets = targets,
+            .share = !e.options.writes_no_share,
             .effects = effects,
             // `browser-inline` refuses a capped key, so the caps that only
             // bound precision are lifted for it (`write-sets.md`, *The caps*);
@@ -6264,7 +6268,7 @@ const Emitter = struct {
             };
             const plan_keys = try e.scratch.alloc(PlanKey, program_.keys.len);
             for (program_.keys, plan_keys) |k, *pk| pk.* = .{ .name = k.name, .params = k.params, .star = k.star };
-            to.* = .{ .module = program_.module, .inst = program_.inst, .keys = plan_keys, .holes = program_.holes, .producer_edges = program_.edges, .groups = program_.groups, .conflicts = dense, .sites = sites };
+            to.* = .{ .module = program_.module, .inst = program_.inst, .keys = plan_keys, .holes = try program_.spelled(e.scratch, program_.holes), .producer_edges = try program_.spelled(e.scratch, program_.edges), .groups = program_.groups, .conflicts = dense, .sites = sites };
         }
         const text = try std.json.Stringify.valueAlloc(e.gpa, .{ .format = @as(u32, 1), .unbound_values_fallback = "Each placement gates entry by its slot read mask; entered unbound values visit every dynamic group. Bound uses retain parameter substitution.", .programs = programs }, .{ .whitespace = .indent_2 });
         try e.produceOwned("_direct-plan.json", text, try e.manifestPath());

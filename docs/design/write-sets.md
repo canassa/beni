@@ -2780,6 +2780,10 @@ function (`callTop`'s `direct`), on the call path the hole extends, is the unit:
   what makes it so.
 - **The work cap.** A shared call adds the work its walk counted. Where that would pass the
   cap, the call is walked, so the cap cuts the walk at the same point as before.
+- **Where calls are seldom alike.** A call's key and the frame of its walk cost more than
+  sharing saves when few calls are alike. Past 4 096 framed walks, while fewer than one call
+  in four was shared, a call that no path shares is walked and kept for none. Any call may be
+  walked rather than shared, so this changes no fact.
 - **What is checked.** A call whose walk records a fact by position that names one of its own
   roots is not shared, since another call's walk would name another root. When the walk is
   done, each shared root pair must anchor to the same reads, now that every control root's
@@ -2790,6 +2794,11 @@ function (`callTop`'s `direct`), on the call path the hole extends, is the unit:
   again. After 16 such rounds the walk shares nothing. A walk the work cap cut short that fails
   a check runs again sharing nothing: a path can have fewer calls than the path it shares only
   because the cut came between them, and each round that shares less finds other such paths.
+
+A template plan (`parameterised_templates`) and `_direct-plan.json` list each hole once per
+path that has its facts, in place order, as the walk that shares nothing records them. The
+hidden, test-only `--writes-no-share` makes a build share nothing; a black-box test builds a
+page both ways and compares every byte.
 
 The rule never makes a fact less precise and never drops a refresh. Two calls are shared only
 where the walk of the later one would have given the same facts with its roots renamed. The

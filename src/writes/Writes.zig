@@ -92,6 +92,10 @@ pub const Input = struct {
     /// Per module index: whether its `main` is a program the dump prints.
     targets: []const bool,
     work_cap: u64 = default_work,
+    /// Whether the view walk shares the facts of two calls that give the
+    /// same ones (write-sets.md, amended 2026-12-27); false walks every
+    /// call, with the same result (`--writes-no-share`).
+    share: bool = true,
     /// `browser-inline.md` §3–§4: the platform values a program's
     /// subscriptions and commands are read through, for a lowering that
     /// compiles them away; null for every other build, whose results do
@@ -1112,6 +1116,10 @@ loop_sig: u64 = 0,
 alt_loop: u32 = none,
 alt_loops: u32 = 0,
 memo_off: bool = false,
+/// The calls of this round's walk `memoCall` shared, and the walks it
+/// framed to share.
+memo_hits: u32 = 0,
+memo_misses: u32 = 0,
 /// `memoHash`'s per-id caches: a term's, a path's, a deps set's and a
 /// gamma's shape.
 shape_terms: std.ArrayList(?u64) = .empty,
@@ -6949,7 +6957,9 @@ fn memoMatches(a: *Writes, e: *const MemoEntry, k: MemoKey, pairs: *std.ArrayLis
     if (!try a.alphaGamma(&al, e.g, k.g)) return false;
     for (e.args, k.args) |x, y| if (!try a.alphaTerm(&al, x, y)) return false;
     pairs.clearRetainingCapacity();
-    for (al.pairs.items) |p| if (p[0] != p[1]) try pairs.append(a.gpa, p);
+    // A root renamed to itself is kept: the renaming must be one at every
+    // call of the path (`memoCheck`).
+    try pairs.appendSlice(a.gpa, al.pairs.items);
     return true;
 }
 
@@ -6962,6 +6972,17 @@ fn memoCall(a: *Writes, f: *Frame, inst: Inst.Index, m: u32, d: u32, args: []con
     if (a.memo_off or node == 0 or node >= a.node_used.items.len) return a.plainCall(f, inst, m, d, args, g);
     const k = a.node_visits.items[node];
     a.node_visits.items[node] += 1;
+    // Where calls are seldom alike, a call's key and the frame of its walk
+    // cost more than sharing saves: past `memo_probe` framed walks, while
+    // fewer than one in `memo_yield` calls was shared, a call no path
+    // shares is walked, and kept for none. A call that is walked is the
+    // walk's own, so this changes no fact.
+    if (a.memo_misses >= memo_probe and a.memo_hits * memo_yield < a.memo_misses and
+        a.node_alias.items[node] == none and a.node_shared.items[node] == 0)
+    {
+        a.unregister(node);
+        return a.plainCall(f, inst, m, d, args, g);
+    }
     const key = try a.memoKey(m, d, args, g);
     var pairs: std.ArrayList([2]u32) = .empty;
     defer pairs.deinit(a.gpa);
@@ -6972,6 +6993,7 @@ fn memoCall(a: *Writes, f: *Frame, inst: Inst.Index, m: u32, d: u32, args: []con
             if (a.visit_entries.get((@as(u64, to) << 32) | k)) |ei| {
                 if (try a.memoMatches(&a.memo.items[ei], key, &pairs) and a.ctx.work + a.memo.items[ei].ticks <= a.in.work_cap) {
                     try a.aliasRecord(node, to, pairs.items);
+                    a.memo_hits += 1;
                     return a.memoReplay(ei);
                 }
             }
@@ -6983,6 +7005,7 @@ fn memoCall(a: *Writes, f: *Frame, inst: Inst.Index, m: u32, d: u32, args: []con
         }
         // A path another may share: its k-th call is kept for the sharers.
         if (a.node_memo.items[node] != none or a.node_shared.items[node] != 0) {
+            a.memo_misses += 1;
             const w = try a.memoWalk(f, inst, m, d, args, g, node);
             if (!w.impure) {
                 a.memo.items[w.entry].node = node;
@@ -7007,10 +7030,12 @@ fn memoCall(a: *Writes, f: *Frame, inst: Inst.Index, m: u32, d: u32, args: []con
         if (a.ctx.work + e.ticks > a.in.work_cap) break;
         a.node_alias.items[node] = e.node;
         a.node_shared.items[e.node] += 1;
+        a.memo_hits += 1;
         try a.aliasRecord(node, e.node, pairs.items);
         return a.memoReplay(ei);
     };
     // Walked, and kept for the calls to come.
+    a.memo_misses += 1;
     const w = try a.memoWalk(f, inst, m, d, args, g, node);
     if (!w.impure and a.node_memo.items[node] == none) {
         a.memo.items[w.entry].node = node;
@@ -7187,6 +7212,7 @@ fn memoCheck(a: *Writes) Error!bool {
     var b2: std.ArrayList(u8) = .empty;
     defer b2.deinit(a.gpa);
     for (a.alias_recs.items) |rec| for (a.alias_pairs.items[rec.pairs_start..rec.pairs_end]) |p| {
+        if (p[0] == p[1]) continue;
         r1.clearRetainingCapacity();
         b1.clearRetainingCapacity();
         r2.clearRetainingCapacity();
@@ -7821,7 +7847,7 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
     a.memo_poison.clearRetainingCapacity();
     a.memo_poison_keys.clearRetainingCapacity();
     a.node_key.clearRetainingCapacity();
-    a.memo_off = false;
+    a.memo_off = !a.in.share;
     while (true) : (round += 1) {
         if (round >= memo_rounds) a.memo_off = true;
         try a.resetView();
@@ -7830,6 +7856,8 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
         prog.view_capped = false;
         prog.view_reads = &.{rho_path};
         prog.title_reads = &.{rho_path};
+        a.memo_hits = 0;
+        a.memo_misses = 0;
         try a.viewWalk(&prog, kind, view_fields, &view_complete);
         if (a.memo_off) break;
         if (!a.memo_bad and try a.memoCheck()) break;
@@ -7860,6 +7888,11 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
     }
     return a.finishProgram(&prog, kind);
 }
+
+/// `memoCall` stops sharing past this many framed walks when fewer than
+/// one in `memo_yield` calls was shared.
+const memo_probe: u32 = 4096;
+const memo_yield: u32 = 4;
 
 /// The most rounds `analyseProgram` makes the view walk in sharing calls.
 const memo_rounds: u32 = 16;
