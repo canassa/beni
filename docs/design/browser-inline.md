@@ -1860,8 +1860,9 @@ beni over `Js` in `Inline.beni`:
   only when such a later value exists. None passes a hole a call computes, nor another helper's
   call's value that may throw or log, so no effect moves and every other page builds to the same
   bytes. Pages: `browser/inline/ForRowsAfterLaterThrowHelperTwice` and
-  `ForRowsAfterLaterThrowArm`, red before; `ForRowsBeforeOtherHelperArm`, right before, whose
-  rows stay before another helper's call that logs.
+  `ForRowsAfterLaterThrowArm`, red before. Where another helper's call that logs follows the
+  rows in a guarded function, the rows stay where they were; that call's value is still evaluated
+  before the arm's later values (#3244).
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
