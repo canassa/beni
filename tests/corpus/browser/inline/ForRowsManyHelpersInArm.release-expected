@@ -1,0 +1,378 @@
+-- load
+console.log: r1: 0
+console.log: r1: 1
+console.log: r2: 0
+console.log: r2: 1
+console.log: r3: 0
+console.log: r3: 1
+console.log: r4: 0
+console.log: r4: 1
+console.log: r5: 0
+console.log: r5: 1
+console.log: r6: 0
+console.log: r6: 1
+console.log: r7: 0
+console.log: r7: 1
+console.log: r8: 0
+console.log: r8: 1
+console.log: r9: 0
+console.log: r9: 1
+console.log: r10: 0
+console.log: r10: 1
+console.log: r11: 0
+console.log: r11: 1
+console.log: r12: 0
+console.log: r12: 1
+console.log: r13: 0
+console.log: r13: 1
+console.log: r14: 0
+console.log: r14: 1
+console.log: r15: 0
+console.log: r15: 1
+console.log: r16: 0
+console.log: r16: 1
+console.log: r17: 0
+console.log: r17: 1
+console.log: r18: 0
+console.log: r18: 1
+console.log: r19: 0
+console.log: r19: 1
+console.log: r20: 0
+console.log: r20: 1
+<body>
+  <div>
+    ""
+    <div>
+      <button id="add">"add"</button>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</body>
+-- click #add
+console.log: r1: 0
+console.log: r1: 1
+console.log: r1: 2
+console.log: r2: 0
+console.log: r2: 1
+console.log: r2: 2
+console.log: r3: 0
+console.log: r3: 1
+console.log: r3: 2
+console.log: r4: 0
+console.log: r4: 1
+console.log: r4: 2
+console.log: r5: 0
+console.log: r5: 1
+console.log: r5: 2
+console.log: r6: 0
+console.log: r6: 1
+console.log: r6: 2
+console.log: r7: 0
+console.log: r7: 1
+console.log: r7: 2
+console.log: r8: 0
+console.log: r8: 1
+console.log: r8: 2
+console.log: r9: 0
+console.log: r9: 1
+console.log: r9: 2
+console.log: r10: 0
+console.log: r10: 1
+console.log: r10: 2
+console.log: r11: 0
+console.log: r11: 1
+console.log: r11: 2
+console.log: r12: 0
+console.log: r12: 1
+console.log: r12: 2
+console.log: r13: 0
+console.log: r13: 1
+console.log: r13: 2
+console.log: r14: 0
+console.log: r14: 1
+console.log: r14: 2
+console.log: r15: 0
+console.log: r15: 1
+console.log: r15: 2
+console.log: r16: 0
+console.log: r16: 1
+console.log: r16: 2
+console.log: r17: 0
+console.log: r17: 1
+console.log: r17: 2
+console.log: r18: 0
+console.log: r18: 1
+console.log: r18: 2
+console.log: r19: 0
+console.log: r19: 1
+console.log: r19: 2
+console.log: r20: 0
+console.log: r20: 1
+console.log: r20: 2
+<body>
+  <div>
+    ""
+    <div>
+      <button id="add">"add"</button>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+      <section>
+        <ul>
+          <li>"0"</li>
+          <li>"1"</li>
+          <li>"2"</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</body>

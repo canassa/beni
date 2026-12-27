@@ -374,21 +374,43 @@ fn evaluatesHoleOnce(tree: *const m.Tree, index: m.Root.Index, node: m.Node.Inde
 /// whose readers (`Tree.letReaders`) are all values of one plain write
 /// (`plainSite`) is written by one function in one context and is none;
 /// and only the program's own `view` root (`Tree.mayBeProgramView`) has
-/// memo nodes. Every other `let` is said to be kept. A safe build checks
-/// each memo node against this (`memos`).
+/// memo nodes. Every other `let` is said to be kept. It is `letUse`'s
+/// answer, which `memos` decides its memo nodes from, so the two cannot
+/// disagree (#3256).
 fn keepsSharedLet(tree: *const m.Tree, index: m.Root.Index, k: u32) bool {
+    return letUse(tree, index, k) == .shared;
+}
+
+/// What `let` `k` of root `index` may be to the lowering, from the tree
+/// alone — the one answer both `keeps_let` (`keepsSharedLet`) and the
+/// lowering's memo nodes (`memos`) and reads of it (`Page.readsLet`) come
+/// from (#3256).
+const LetUse = enum {
+    /// Not a `let` of a root that may be a program's `view`: a `const` of
+    /// each binding function that reads it, never a memo node.
+    not_view,
+    /// Every value that reads it (`Tree.letReaders`) is a value of one
+    /// plain write (`plainSite`): one binding function, in one context,
+    /// evaluates it, and no other value of the page reads it. Never a memo
+    /// node.
+    one_site,
+    /// Anything else: it may be a memo node.
+    shared,
+};
+
+fn letUse(tree: *const m.Tree, index: m.Root.Index, k: u32) LetUse {
     const r = tree.root(index);
-    if (k >= r.lets.len) return true;
+    if (k >= r.lets.len) return .shared;
     // Only the program's own `view` root has memo nodes (`memoOf`): every
     // other root's `let`s are `const`s of the functions that read them.
-    if (!tree.mayBeProgramView(index)) return false;
-    if (r.kind != .expression) return true;
-    const readers = tree.letReaders(r.lets.at(k)) orelse return true;
-    if (readers.len == 0) return true;
+    if (!tree.mayBeProgramView(index)) return .not_view;
+    if (r.kind != .expression) return .shared;
+    const readers = tree.letReaders(r.lets.at(k)) orelse return .shared;
+    if (readers.len == 0) return .shared;
     // Every reader is a value of one plain write.
-    const site = plainSite(tree, r.node, readers[0]) orelse return true;
-    for (readers[1..]) |v| if (plainSite(tree, r.node, v) != site) return true;
-    return false;
+    const site = plainSite(tree, r.node, readers[0]) orelse return .shared;
+    for (readers[1..]) |v| if (plainSite(tree, r.node, v) != site) return .shared;
+    return .one_site;
 }
 
 /// The one write of the page that reads value `v`, in the context of the
@@ -2658,6 +2680,10 @@ const Page = struct {
     tree: *const m.Tree,
     p: *const m.Program,
     index: m.Root.Index,
+    /// `letUseOf` and `readsLet`, worked out once for each `let` of the
+    /// view's root (#3256).
+    view_let_use: []const LetUse = &.{},
+    view_let_readers: []?std.AutoHashMapUnmanaged(m.Value.Index, void) = &.{},
     /// The view's static markup, as nodes.
     top_nodes: []const Html = &.{},
     /// How many descendants of the top element are numbered.
@@ -6819,11 +6845,19 @@ const Page = struct {
             const under = pg.valuesScope(w.ctx);
             for (pg.functions.items[i + 1 ..], i + 1..) |g, gi| {
                 if (g.kind != .writes) continue;
-                // Another helper's call later in the markup is made after
-                // these rows, and its values with it: the rows do not pass
-                // one that may throw or log.
-                if (try pg.anyUnsafeOf(g.writes.items, under, w.ctx, true) or pg.callValue(g.writes.items, under)) break;
+                // A value of this markup that may throw or log comes before
+                // the rows, even in a function that evaluates another
+                // helper's call's values too — the markup a helper shown
+                // twice writes, whose two copies' values one function
+                // evaluates (#3257). Another helper's call later in the
+                // markup is made after these rows, and its values with it:
+                // past such a function, the rows do not pass one that may
+                // throw or log. A hole whose markup a call computes is made
+                // where the tree holds it, as rows are, so the rows never pass
+                // a function that holds one (`ForRowsBeforeLaterHelperValue`).
+                if (pg.callValue(g.writes.items, under)) break;
                 if (try pg.anyUnsafe(g.writes.items, under, w.ctx) or pg.armRows(g.writes.items, under, w.ctx)) last = @max(last orelse 0, gi);
+                if (try pg.anyUnsafeOf(g.writes.items, under, w.ctx, true)) break;
             }
         }
         return last;
@@ -6843,6 +6877,22 @@ const Page = struct {
                 .component => return true,
                 .hole => if (pg.tree.hole(n).call != null) return true,
                 else => {},
+            }
+        }
+        return false;
+    }
+
+    /// Whether any of `writes` makes rows, or a `Show`, in a helper's call
+    /// within context `under` that is not around context `mine`: that call
+    /// makes them at its end, so rows moved later than it would pass them
+    /// (`contextOrder`, `defersRows`).
+    fn otherCallRows(pg: *Page, writes: []const u32, under: u32, mine: u32) bool {
+        for (writes) |wi| {
+            const w = pg.writes.items[wi];
+            if (!pg.madeAfter(w) or !pg.within(w.ctx, under)) continue;
+            var path = w.ctx;
+            while (path != under) : (path = pg.ctxs.items[path].parent.?) {
+                if (pg.ctxs.items[path].kind == .call and !pg.within(mine, path)) return true;
             }
         }
         return false;
@@ -7259,7 +7309,7 @@ const Page = struct {
         while (k > 0) {
             k -= 1;
             if (needed[k]) continue;
-            for (values) |v| if (cx.valueReadsLet(r, @intCast(k), v)) {
+            for (values) |v| if (try pg.readsLet(r, @intCast(k), v)) {
                 needed[k] = true;
                 break;
             };
@@ -7273,6 +7323,66 @@ const Page = struct {
             };
         }
         return needed;
+    }
+
+    /// Whether value `v`, of any root of the page, reads `let` `k` of root
+    /// `r`. A `let` of the `view`'s root that one plain write alone reads
+    /// (`letUse`'s `one_site`) is read, of the root's own values (a row's
+    /// captures and inputs among them), by exactly the values the tree names
+    /// (`Tree.letReaders`), and by a hole's call whose argument is one of
+    /// them, which the tree's readers leave out for its arguments; a `let`
+    /// of the root reads it as the compiler says (`valueReadsLet`, exact for
+    /// a `let`); and a value of another root never does, since a read there
+    /// makes a value of the root at a site that is not plain read it
+    /// (`movedLets`). So no other binding function reads it, it is no memo
+    /// node, and `keeps_let` says it is not kept. Every other `let` is asked
+    /// of the compiler, which may answer yes for a value it cannot see into,
+    /// a row's capture or a path (#3256).
+    fn readsLet(pg: *Page, r: m.Root.Index, k: u32, v: m.Value.Index) m.Error!bool {
+        if (!pg.memoRoot(r) or try pg.letUseOf(r, k) != .one_site) return pg.cx.valueReadsLet(r, k, v);
+        const root_ = pg.tree.root(r);
+        const at = @backingInt(v);
+        if (at >= root_.lets.start and at < root_.lets.start + root_.lets.len) return pg.cx.valueReadsLet(r, k, v);
+        const own = at >= root_.values.start and at < root_.values.start + root_.values.len;
+        if (!own) return false;
+        if (pg.view_let_readers[k] == null) {
+            // The tree's readers, and each hole's call one of them is an
+            // argument of: worked out once for each `let`.
+            var set: std.AutoHashMapUnmanaged(m.Value.Index, void) = .empty;
+            const readers = pg.tree.letReaders(root_.lets.at(k)).?;
+            for (readers) |x| try set.put(pg.a(), x, {});
+            for (pg.tree.holes) |h| if (h.call) |call| {
+                for (0..call.args.len) |i| if (set.contains(call.args.at(@intCast(i)))) {
+                    try set.put(pg.a(), h.value, {});
+                    break;
+                };
+            };
+            pg.view_let_readers[k] = set;
+        }
+        return pg.view_let_readers[k].?.contains(v);
+    }
+
+    /// `letUse` of `let` `k` of root `r`, worked out once for each `let`
+    /// of the view's root: `letUse` walks the root's markup, and
+    /// `readsLet` and `memos` ask it of every value.
+    fn letUseOf(pg: *Page, r: m.Root.Index, k: u32) m.Error!LetUse {
+        if (!pg.memoRoot(r)) return letUse(pg.tree, r, k);
+        if (pg.view_let_use.len == 0) {
+            const n = pg.tree.root(r).lets.len;
+            const uses = try pg.a().alloc(LetUse, n);
+            for (uses, 0..) |*u, i| u.* = letUse(pg.tree, r, @intCast(i));
+            pg.view_let_use = uses;
+            pg.view_let_readers = try pg.a().alloc(?std.AutoHashMapUnmanaged(m.Value.Index, void), n);
+            @memset(pg.view_let_readers, null);
+        }
+        if (k >= pg.view_let_use.len) return letUse(pg.tree, r, k);
+        return pg.view_let_use[k];
+    }
+
+    /// Whether root `r` is the one whose `let`s may be memo nodes: the
+    /// program's own `view` root (`memoOf`).
+    fn memoRoot(pg: *const Page, r: m.Root.Index) bool {
+        return !pg.piece and !pg.rootless and r == pg.index;
     }
 
     /// What binding function `f` reads in context `ctx`: each `when`'s
@@ -7404,7 +7514,7 @@ const Page = struct {
             if (ev.item.value.kind != .dynamic) continue;
             const vals = try pg.levelValues(ev.ctx, &.{ev.item.value.dynamic.?}, 0);
             for (mask, 0..) |*is, k| {
-                for (vals) |v| if (cx.valueReadsLet(r, @intCast(k), v)) {
+                for (vals) |v| if (try pg.letUseOf(r, @intCast(k)) == .shared and try pg.readsLet(r, @intCast(k), v)) {
                     is.* = true;
                 };
             }
@@ -7419,7 +7529,7 @@ const Page = struct {
             try pg.regionReads(u.node, u.arms, &region_reads);
             const vals = try pg.levelValues(w.ctx, region_reads.items, 0);
             for (mask, 0..) |*is, k| {
-                for (vals) |v| if (cx.valueReadsLet(r, @intCast(k), v)) {
+                for (vals) |v| if (try pg.letUseOf(r, @intCast(k)) == .shared and try pg.readsLet(r, @intCast(k), v)) {
                     is.* = true;
                 };
             }
@@ -7446,7 +7556,7 @@ const Page = struct {
                 for (try pg.neededLets(r, &.{lets.at(@intCast(k))}), readers) |yes, *n| n.* += @intFromBool(yes);
             };
             var grew = false;
-            for (mask, readers) |*is, n| if (!is.* and n > 1) {
+            for (mask, readers, 0..) |*is, n, k| if (!is.* and n > 1 and try pg.letUseOf(r, @intCast(k)) == .shared) {
                 is.* = true;
                 grew = true;
             };
@@ -7457,7 +7567,9 @@ const Page = struct {
         for (mask, 0..) |is, k| if (is) {
             const facts = cx.programLet(r, @intCast(k));
             if (facts.group == std.math.maxInt(u32)) return limit(cx, pg.tree.root(r).node, "the write-set pass gave no read set for a `let` of this `view` that several binding functions read, and `browser-inline` computes such a `let` again when what it reads is written");
-            // `keeps_let` says so of it: the checker reads it as kept.
+            // `keeps_let` says so of it: the checker reads it as kept. Only
+            // a `let` `letUse` calls `shared` is ever marked, so this holds
+            // by construction (#3256).
             if (std.debug.runtime_safety) std.debug.assert(keepsSharedLet(pg.tree, r, @intCast(k)));
             const slot = try cx.fresh("memo");
             try js.let(pg.body, slot, null);
@@ -7573,6 +7685,8 @@ const Page = struct {
         steps: std.AutoHashMapUnmanaged(u32, std.ArrayList(Step)) = .empty,
         decl_values: std.AutoHashMapUnmanaged(u32, std.ArrayList(m.Value.Index)) = .empty,
         forced: std.AutoHashMapUnmanaged(u32, std.ArrayList(u32)) = .empty,
+        /// `defersRows`' answer for each rows write it was asked of.
+        defers: std.AutoHashMapUnmanaged(u32, bool) = .empty,
 
         /// A step of a context, in document order: the first write of a
         /// child context, which prepares that context, or a write of its own.
@@ -7640,7 +7754,7 @@ const Page = struct {
             return pg.cx.js.name(n);
         }
 
-        fn context(p: *Preparation, ctx: u32, into: m.Block, selected: ?m.Name) m.Error!void {
+        fn context(p: *Preparation, ctx: u32, into: m.Block, selected: ?m.Name, outer: ?*std.ArrayList(u32)) m.Error!void {
             const pg = p.pg;
             const cx = pg.cx;
             const js = cx.js;
@@ -7652,6 +7766,11 @@ const Page = struct {
             const vals: []const m.Value.Index = if (p.decl_values.get(declKey(pg.declOf(ctx)))) |v| v.items else &.{};
             const force: []const u32 = if (p.forced.get(ctx)) |v| v.items else &.{};
             if (!pg.ctxs.items[ctx].bare) try pg.bindLetsWith(into, r, vals, .{ .force = force, .out = &p.bound, .ctx = ctx });
+            // The rows of a helper's call written in place in this context,
+            // made at its end with the context's other values before them
+            // (`defersRows`, #3257); a call passes its own on to its context.
+            const scope = pg.valuesScope(ctx) == ctx;
+            var deferred: std.ArrayList(u32) = .empty;
             // The `For`s of this context, made once its other values are.
             var rows: std.ArrayList(u32) = .empty;
             // A context and a child can interleave in the document. Prepare
@@ -7675,7 +7794,7 @@ const Page = struct {
                             }
                             try cx.programBranchEager(child.node, child.arm);
                             defer cx.programInlineLeave();
-                            try p.context(@intCast(ci), body, active);
+                            try p.context(@intCast(ci), body, active, null);
                             if (pg.guarded_ctx[ci]) try js.@"if"(into, try js.name(active.?), body, null);
                         },
                         .call => {
@@ -7688,7 +7807,7 @@ const Page = struct {
                             try p.call_args.append(pg.a(), .{ .ctx = @intCast(ci), .args = args });
                             try cx.programInlineEnter(into, child.node, args, false);
                             defer cx.programInlineLeave();
-                            try p.context(@intCast(ci), into, selected);
+                            try p.context(@intCast(ci), into, selected, if (scope) &deferred else outer);
                         },
                     }
                     continue;
@@ -7760,11 +7879,105 @@ const Page = struct {
             }
             // The rows, after the context's other values and its child
             // contexts (§8.2, *An eager `when`*, amended 2026-12-26): a
-            // value of it that throws stops the pass before them.
+            // value of it that throws stops the pass before them. A helper's
+            // call written in place hands its rows to its context when a
+            // later value of that context's markup may throw or log
+            // (`defersRows`); the context makes them with its own, in
+            // document order, the call entered again (amended 2026-12-27,
+            // #3257).
+            if (!scope) if (outer) |up| {
+                var kept: std.ArrayList(u32) = .empty;
+                for (rows.items) |wi| {
+                    if (try p.defersRows(wi)) try up.append(pg.a(), wi) else try kept.append(pg.a(), wi);
+                }
+                rows = kept;
+            };
+            try rows.appendSlice(pg.a(), deferred.items);
+            std.mem.sort(u32, rows.items, {}, std.sort.asc(u32));
             for (rows.items) |wi| {
                 const w = pg.writes.items[wi];
+                if (w.ctx == ctx) {
+                    try pg.rowsWrite(into, try pg.writeNode(w), w.what.rows);
+                    continue;
+                }
+                // The calls from this context down to the rows' own, entered
+                // again with the arguments and `let`s they were entered with.
+                var chain: std.ArrayList(u32) = .empty;
+                var at = w.ctx;
+                while (at != ctx) : (at = pg.ctxs.items[at].parent.?) try chain.insert(pg.a(), 0, at);
+                for (chain.items) |c| {
+                    std.debug.assert(pg.ctxs.items[c].kind == .call);
+                    const args = for (p.call_args.items) |e| {
+                        if (e.ctx == c) break e.args;
+                    } else unreachable;
+                    try cx.programInlineEnter(into, pg.ctxs.items[c].node, args, false);
+                    for (p.bound.items) |b| if (b.ctx == c) try cx.bindLet(pg.ctxs.items[c].root, b.k, b.name);
+                }
+                var own: std.ArrayList(m.Value.Index) = .empty;
+                try pg.forValues(pg.fors.items[w.what.rows].node, &own);
+                try cx.rootValues(into, pg.ctxs.items[w.ctx].root, own.items);
                 try pg.rowsWrite(into, try pg.writeNode(w), w.what.rows);
+                for (chain.items) |_| cx.programInlineLeave();
             }
+        }
+
+        /// Whether the rows of write `wi`, a `For` of a helper's call
+        /// written in place, are made at the end of the context the call is
+        /// in (`valuesScope`) rather than of the call's own: when a later
+        /// write of the function within that context, not in another
+        /// helper's call, evaluates a value not proved pure and total or
+        /// makes an arm's rows (`anyUnsafe`, `armRows`), and the rows' own
+        /// values — the `For`'s list, its key, its captures, a fallback, the
+        /// `let`s and arguments on its path — are all proved pure and total,
+        /// so that making them later moves no effect (#3257). The markup of
+        /// a helper written in place is the call's context's, as the
+        /// reference builds it (`rowsLast`). Never past a hole a call
+        /// computes, another helper's call's value that may throw or log, or
+        /// rows of another helper's call that cannot move; and rows after
+        /// rows that move move too, so that the scope makes them all in the
+        /// order they are written.
+        fn defersRows(p: *Preparation, wi: u32) m.Error!bool {
+            // Asked of each rows write and, through the rows after rows that
+            // move, of every earlier one: once each, or the recursion is
+            // exponential in the helpers of one guarded function.
+            if (p.defers.get(wi)) |cached| return cached;
+            const yes = try p.defersRowsOnce(wi);
+            try p.defers.put(p.pg.a(), wi, yes);
+            return yes;
+        }
+
+        fn defersRowsOnce(p: *Preparation, wi: u32) m.Error!bool {
+            const pg = p.pg;
+            const w = pg.writes.items[wi];
+            if (!try p.movable(wi)) return false;
+            const at = std.mem.indexOfScalar(u32, p.f.writes.items, wi).?;
+            const rest = p.f.writes.items[at + 1 ..];
+            const under = pg.valuesScope(w.ctx);
+            if (pg.callValue(rest, under) or try pg.anyUnsafeOf(rest, under, w.ctx, true)) return false;
+            for (rest) |x| {
+                const later_w = pg.writes.items[x];
+                if (!pg.madeAfter(later_w) or later_w.ctx == under or pg.valuesScope(later_w.ctx) != under) continue;
+                if (later_w.what != .rows or !try p.movable(x)) return false;
+            }
+            if (try pg.anyUnsafe(rest, under, w.ctx) or pg.armRows(rest, under, w.ctx)) return true;
+            for (p.f.writes.items[0..at]) |x| {
+                const before = pg.writes.items[x];
+                if (before.what != .rows or pg.valuesScope(before.ctx) != under or before.ctx == under) continue;
+                if (try p.defersRows(x)) return true;
+            }
+            return false;
+        }
+
+        /// Whether the rows of write `wi` evaluate only values proved pure
+        /// and total: the `For`'s own and those on its path, and its fallback.
+        fn movable(p: *Preparation, wi: u32) m.Error!bool {
+            const pg = p.pg;
+            const w = pg.writes.items[wi];
+            if (try pg.anyUnsafe(&.{wi}, 0, w.ctx)) return false;
+            var fallback: std.ArrayList(m.Value.Index) = .empty;
+            try pg.fallbackValues(w, &fallback);
+            for (fallback.items) |v| if (!pg.cx.valuePureTotal(v)) return false;
+            return true;
         }
     };
 
@@ -7830,7 +8043,7 @@ const Page = struct {
         if (pg.piece) {
             try cx.pieceViewEnter(body, try pg.viewArgs());
         } else try cx.programViewEnter(body, try pg.modelRef());
-        try p.context(0, body, null);
+        try p.context(0, body, null, null);
         cx.programViewLeave();
         try js.nested(blk, body);
         // All selected values succeeded. Only now may visibility or text
@@ -7869,6 +8082,96 @@ const Page = struct {
             }
             if (ready.selected) |n| try js.@"if"(blk, try js.name(n), into, null);
         }
+    }
+
+    /// The contexts binding function `f` writes in, in the order its body
+    /// enters them: of their first writes, except that a context that makes
+    /// rows or shows a `Show` (`madeAfter`) is entered after the last later
+    /// context of the function that evaluates a value of the same markup
+    /// (`valuesScope`) not proved pure and total, or makes an arm's rows
+    /// within it (`armRows`) — so that value throws (or logs) first, as
+    /// `rowsLast` places a function after a later one (§8.2, *Evaluation
+    /// order*, amended 2026-12-27; #3257). The markup of an eager arm and of
+    /// a helper's call in it are one function's contexts, entered one after
+    /// the other. A context that moves has every value proved pure and total
+    /// — its own, a `For`'s list, a fallback, a `let` and a call's argument
+    /// on its path — so moving it moves no effect; it does not pass another
+    /// helper's call's context that evaluates such a value, which the
+    /// reference makes after these rows. Contexts that move after one keep
+    /// their order. A function with no such later value keeps its order.
+    fn contextOrder(pg: *Page, f: *const Function) m.Error![]const u32 {
+        var order: std.ArrayList(u32) = .empty;
+        for (f.writes.items) |wi| {
+            const ctx = pg.writes.items[wi].ctx;
+            if (std.mem.indexOfScalar(u32, order.items, ctx) == null) try order.append(pg.a(), ctx);
+        }
+        if (order.items.len < 2) return order.items;
+        // Per context, the function's writes in it.
+        const in_ctx = try pg.a().alloc(std.ArrayList(u32), order.items.len);
+        @memset(in_ctx, .empty);
+        for (f.writes.items) |wi| {
+            const at = std.mem.indexOfScalar(u32, order.items, pg.writes.items[wi].ctx).?;
+            try in_ctx[at].append(pg.a(), wi);
+        }
+        // Per context, the one it is entered after: itself when it stays.
+        const after = try pg.a().alloc(usize, order.items.len);
+        var moves = false;
+        for (order.items, 0..) |c, i| {
+            after[i] = i;
+            const makes = for (in_ctx[i].items) |wi| {
+                if (pg.madeAfter(pg.writes.items[wi])) break true;
+            } else false;
+            if (!makes) continue;
+            const stays = for (in_ctx[i].items) |wi| {
+                if (try pg.anyUnsafe(&.{wi}, 0, c)) break true;
+                var fallback: std.ArrayList(m.Value.Index) = .empty;
+                try pg.fallbackValues(pg.writes.items[wi], &fallback);
+                if (for (fallback.items) |v| {
+                    if (!pg.cx.valuePureTotal(v)) break true;
+                } else false) break true;
+            } else false;
+            if (stays) continue;
+            const under = pg.valuesScope(c);
+            for (order.items[i + 1 ..], i + 1..) |d, j| {
+                if (!pg.within(d, under)) continue;
+                const writes = in_ctx[j].items;
+                // As in `rowsAfter`: never past a hole a call computes.
+                if (pg.callValue(writes, under) or pg.otherCallRows(writes, under, c)) break;
+                if (try pg.anyUnsafe(writes, under, c) or pg.armRows(writes, under, c)) after[i] = j;
+                if (try pg.anyUnsafeOf(writes, under, c, true)) break;
+            }
+            if (after[i] != i) moves = true;
+        }
+        if (!moves) return order.items;
+        // One placed after a context that moves goes where it goes: it
+        // waited for that context's rows (`armRows`).
+        var i = after.len;
+        while (i > 0) {
+            i -= 1;
+            if (after[i] != i) after[i] = after[after[i]];
+        }
+        // Those placed after one context: an arm's first, as the reference
+        // makes them with the branch, then in their order (`deeperFirst`).
+        var out: std.ArrayList(u32) = .empty;
+        var here: std.ArrayList(usize) = .empty;
+        for (order.items, 0..) |c, j| {
+            if (after[j] == j) try out.append(pg.a(), c);
+            here.clearRetainingCapacity();
+            for (after, 0..) |at, x| if (at == j and x != j) try here.append(pg.a(), x);
+            const Deeper = struct {
+                pg: *Page,
+                order: []const u32,
+                fn first(s: @This(), x: usize, y: usize) bool {
+                    const dx = s.pg.armDepth(s.pg.valuesScope(s.order[x]));
+                    const dy = s.pg.armDepth(s.pg.valuesScope(s.order[y]));
+                    return if (dx != dy) dx > dy else x < y;
+                }
+            };
+            std.mem.sort(usize, here.items, Deeper{ .pg = pg, .order = order.items }, Deeper.first);
+            for (here.items) |x| try out.append(pg.a(), order.items[x]);
+        }
+        std.debug.assert(out.items.len == order.items.len);
+        return out.items;
     }
 
     /// A binding function's body: per context its writes are in, the
@@ -7916,12 +8219,8 @@ const Page = struct {
         if (pg.writes.items[f.writes.items[0]].what == .region) return pg.writeRegion(blk, f.writes.items[0]);
         if (pg.writes.items[f.writes.items[0]].what == .value) return pg.writeValueHole(blk, f.writes.items[0]);
         if (pg.prepares(f)) return pg.writePrepared(blk, f);
-        var done: std.ArrayList(u32) = .empty;
         var call_args: std.ArrayList(CallArgs) = .empty;
-        for (f.writes.items) |first| {
-            const ctx = pg.writes.items[first].ctx;
-            if (std.mem.indexOfScalar(u32, done.items, ctx) != null) continue;
-            try done.append(pg.a(), ctx);
+        for (try pg.contextOrder(f)) |ctx| {
             var takens: std.ArrayList(struct { node: m.Node.Index, name: m.Name }) = .empty;
             var values: std.ArrayList(m.Value.Index) = .empty;
             const reads = try pg.functionReads(f, ctx, &values);
