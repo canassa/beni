@@ -6827,6 +6827,13 @@ closed part of either; the subject type of every `?`; and every schema declarati
 parts, which compiled code parses and prints and which no other part of the build can name. The merge adds unboxing's boundary set
 and closes the set through named types' bodies (`backend.md` §9).
 
+*Amended 2026-12-27 (#3253):* **`generic_tries`**, two bits, says whether the module has a `?` on a
+`Maybe` or on a `Result` whose subject type holds a type variable. Such a subject is no closed type,
+and the failure it returns was made at a caller's instantiation of it, so the merge makes every
+application of that type wild instead (`backend.md` §9, *Declared-type filtering of fact 3*). The
+bits are made for every module checked aloud, keyed or not: a `?` of `core` or a platform returns
+a program's failure as well. The cache section's format is 4 (`type_keys_bytes.zig`).
+
 **Crossing quantifiers.** A quantifier of a declaration crosses when the body instantiates
 `Js.from` at a type in whose representation it occurs, or instantiates a crossing quantifier of a
 callee at one (`backend.md` §9, *amended 2026-10-20*: a named type's arguments are walked only

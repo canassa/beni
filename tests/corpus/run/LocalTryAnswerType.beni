@@ -1,0 +1,55 @@
+-- run: a `?` in a local function whose answer type differs from its
+-- operand's. The local function is generalised, so its subject's type holds
+-- a type variable, and the failure it returns was made at the caller's
+-- closed type (`backend.md` §9, *Declared-type filtering of fact 3*,
+-- amended 2026-12-27). Before, `--release` wrote the `Ok` with no tag and
+-- the caller read every answer as an `Ok`, the failed `?`'s `Err`
+-- included. Both builds print the same.
+import List
+import Node exposing (Program)
+import String
+
+
+f : Result String Int → Result String (List Int)
+f op =
+    loc z =
+        x = z?
+        Ok [ x ]
+    loc op
+
+
+g : Result String Int → Result String String
+g op =
+    outer z =
+        deeper w =
+            n = w?
+            Ok (n + 1)
+        m = deeper z?
+        Ok (String.fromInt m)
+    outer op
+
+
+show : Result String (List Int) → String
+show r =
+    case r of
+        Ok xs →
+            String.join (List.map xs String.fromInt) ","
+
+        Err er →
+            "E" ++ er
+
+
+showS : Result String String → String
+showS r =
+    case r of
+        Ok s →
+            s
+
+        Err er →
+            "E" ++ er
+
+
+main : Program
+main =
+    Node.printLines
+        [ show (f (Ok 1)), show (f (Err "no")), showS (g (Ok 4)), showS (g (Err "deep")) ]
