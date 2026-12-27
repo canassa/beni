@@ -1,0 +1,67 @@
+-- One update answers a command that sleeps 30 ms and turns a 30 ms clock
+-- back on, so the two timers fall due at the same instant. The command's
+-- fiber is spawned before the fiber of a subscription key the same
+-- dispatch's set starts, so its timer is set first and its message comes
+-- first (browser-inline.md §4, amended 2026-12-27; browser-reference.md
+-- §5): at 35 ms the two `Done` come before the tick, then the tick at 65
+-- ms. The set is on at the load (`n` is 0), off after the first click and
+-- on after the second, both at 5 ms.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+type Msg
+    = Go
+    | Done
+    | Tick
+
+
+type alias Model =
+    n : Int
+    log : String
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( { model | n = model.n + 1 }
+            , Cmd.task
+                (λ⊤ →
+                    Time.sleep (Time.millis 30)
+                    ⊤
+                )
+                λ_ → Done
+            )
+
+        Done →
+            ( { model | log = model.log ++ "d" }, Cmd.none )
+
+        Tick →
+            ( { model | log = model.log ++ "t" }, Cmd.none )
+
+
+subscriptions : Model → Sub Msg
+subscriptions model =
+    if Int.mod model.n 2 == 0 then Time.every (Time.millis 30) λ_ → Tick else Sub.none
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p id="log">{model.log}</p>
+        <button id="go" onClick={Go}>go</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { n = 0, log = "" }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

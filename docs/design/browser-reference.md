@@ -304,6 +304,15 @@ nothing else of the table changes:
    order (`browser-inline.md` §3, amended 2026-11-23, *Where `browser-inline` differs from
    `browser-tea`*).
 
+*Amended 2026-12-27 (#3255): the order in which a dispatch spawns its fibers.* The copy keeps
+`browser-tea`'s order, which the points above did not name. `update` returns the command, and its
+bodies that may wait are spawned at once, in item order, before the view and the subscription
+diff. The diff then spawns the fibers of the keys it starts. So within a dispatch the command's
+bodies first run before the new keys' bodies. When a command's timer and a key's timer fall due at
+the same instant, the command's message comes first. Point 4's "before the command" is about when
+the set is made and a key that left is stopped, not about this order. `browser-inline` follows
+the same order (`browser-inline.md` §4, amended 2026-12-27).
+
 Where the documents are silent, the copy does what `browser-tea` does, and a difference the run
 finds there is a question for a reader, not a reason to change either side (§7.4). Once
 `browser-tea` is deleted (F2), the copy is the only record of what it did on those points: from

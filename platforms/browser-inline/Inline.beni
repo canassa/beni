@@ -764,10 +764,18 @@ taskScope dispatch =
 
 --| Start a statically declared subscription body in its program's scope.
 --| The mount closes this scope when its fixed set ends, after stopping
---| message delivery. A set that depends on the model is `settle`'s.
+--| message delivery. A set that depends on the model is `settle`'s. The
+--| fiber is spawned behind the mount, after the fibers of `init`'s
+--| command (`browser-inline.md` §4, amended 2026-12-27).
 pub startWork : V, V → V
 startWork dispatch body =
-    _ = Task.spawnIn (taskScope dispatch) λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [])
+    send
+        (Js.from λ_ →
+            _ = Task.spawnIn (taskScope dispatch) λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [])
+            ⊤
+        )
+        Js.null
+        Js.undefined
     Js.from nothing
 
 
@@ -911,16 +919,24 @@ keepFrom live wanted dispatch i =
 
 -- A key that left: its cell is closed, so nothing it sends lands from now
 -- on, and its listener removed, or its fiber cancelled from a fiber of the
--- program's scope.
+-- program's scope, spawned behind the dispatch as the key's own fiber is
+-- (`begin`). A key whose fiber was never spawned, because it left before
+-- its turn came, has none to cancel.
 leave : V, V → ⊤
 leave dispatch row =
     cell = Js.at row 1
     Js.set cell "o" (Js.from False)
     case Js.to (Js.at row 2) of
         Hosted.Waits →
-            fiber = Js.get cell "x"
-            _ = Task.spawnIn (taskScope dispatch) λ⊤ → Task.cancel (Js.to fiber)
-            ⊤
+            send
+                (Js.from λ_ →
+                    fiber = Js.get cell "x"
+                    if not (Js.isNull fiber) then
+                        _ = Task.spawnIn (taskScope dispatch) λ⊤ → Task.cancel (Js.to fiber)
+                        ⊤
+                )
+                Js.null
+                Js.undefined
 
         Hosted.Hears →
             unhear cell
@@ -952,10 +968,20 @@ begin dispatch cell kind =
     body = Js.at (Js.at (Js.get cell "t") 0) 0
     values = Js.from λvalue → passOn cell dispatch value
     case kind of
+        -- The fiber is spawned behind the dispatch, after the fibers of the
+        -- command the handler queued before it made the set
+        -- (`browser-inline.md` §4, amended 2026-12-27). A key that left
+        -- before then never spawns it.
         Hosted.Waits →
-            fiber = Task.spawnIn (taskScope dispatch) λ⊤ →
-                Js.suspending λ⊤ → Js.to (Js.apply body [ values ])
-            Js.set cell "x" (Js.from fiber)
+            send
+                (Js.from λ_ →
+                    if Js.to (Js.get cell "o") then
+                        fiber = Task.spawnIn (taskScope dispatch) λ⊤ →
+                            Js.suspending λ⊤ → Js.to (Js.apply body [ values ])
+                        Js.set cell "x" (Js.from fiber)
+                )
+                Js.null
+                Js.undefined
 
         -- The listener is added where a fiber spawned now would first run,
         -- in a microtask, through the guard: after the native event being

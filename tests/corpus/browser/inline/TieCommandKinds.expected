@@ -1,0 +1,25 @@
+-- load
+<body>
+  <main>
+    <ol></ol>
+    <button id="go">"go"</button>
+  </main>
+</body>
+-- click #go
+(the DOM did not change)
+-- advance 70
+<body>
+  <main>
+    <ol>
+      <li>"go:perform"</li>
+      <li>"go:restart"</li>
+      <li>"go:task"</li>
+      <li>"go:queue"</li>
+      <li>"a"</li>
+      <li>"b"</li>
+      <li>"a"</li>
+      <li>"b"</li>
+    </ol>
+    <button id="go">"go"</button>
+  </main>
+</body>
