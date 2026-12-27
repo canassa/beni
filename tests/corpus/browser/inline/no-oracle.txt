@@ -169,7 +169,7 @@ DisabledGuarded: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler
 DisabledHandlers: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
 PointerButtonsDom: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
 PointerNestedDom: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
-DefectReleaseRunning: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
+DefectReleaseRunning: boundary.md §9.8.14 (d), #2616: the teardown on a defect lets the release already running in a keyed body's bracket go on to its end, and browser-reference does not carry that rule (its `timers` probe after the throw differs)
 DefectReleaseSuspends: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
 DefectRemoverThrows: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
 LogBareBodyAfterReportedThrow: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
