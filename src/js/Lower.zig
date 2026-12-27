@@ -763,10 +763,10 @@ pub const Direct = struct {
         /// Per read set, the keys whose write sets conflict with it, in key
         /// order: what a consumer that writes a matrix per hole reads.
         /// `holes` (the program's holes or edges), once per call path that
-        /// has its facts (`aliases`), in place order: what the walk that
-        /// shares no call records.
+        /// has its facts (`aliases`), in place order, with or without
+        /// sharing: the walk records edges in the order its calls return,
+        /// which sharing changes.
         pub fn spelled(p: *const Program, a: std.mem.Allocator, holes: []const Hole) Allocator.Error![]const Hole {
-            if (p.aliases.from.count() == 0) return holes;
             var out: std.ArrayList(Hole) = .empty;
             const Cx = struct {
                 a: std.mem.Allocator,
