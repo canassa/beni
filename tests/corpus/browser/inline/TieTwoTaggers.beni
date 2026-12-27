@@ -3,13 +3,16 @@
 -- 2026-12-27). The first turns on two keys of `Sub.listen`; the second
 -- turns the first key off again, stops the clock and asks for a command.
 -- The key that left before its turn is still spawned, then cancelled, as
--- on the reference: its body runs to its first wait, so it logs `watch
--- starts` once, and sends nothing. The second key's fiber is spawned
+-- on the reference: its body runs to its first wait, inside a bracket, so
+-- it logs `watch starts` once, and the cancel runs the bracket's release,
+-- which logs `watch released` at once, long before the sleep could end.
+-- The second key's fiber is spawned
 -- before the command's, since its message was dispatched first, so at
 -- 40 ms, where both timers fall due, `kept` comes before `asked`.
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import Sub exposing (Sub)
+import Task
 import Tea
 import Time
 
@@ -46,9 +49,9 @@ update msg model =
 
 watching : (String → ⊤) → ⊤
 watching send =
-    _ = Debug.log "watch starts" 0
-    Time.sleep (Time.millis 1000)
-    send "watched"
+    Task.bracket (λ⊤ → Debug.log "watch starts" ⊤) (λ_ _ → Debug.log "watch released" ⊤) λ_ →
+        Time.sleep (Time.millis 1000)
+        send "watched"
 
 
 keeping : (String → ⊤) → ⊤

@@ -5,7 +5,8 @@
   </main>
 </body>
 -- advance 50
-console.log: watch starts: 0
+console.log: watch starts: ⊤
+console.log: watch released: ⊤
 <body>
   <main>
     <ol>
