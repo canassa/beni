@@ -1,0 +1,62 @@
+-- A click turns on a set of two keys (browser-inline.md §3, §4 amended
+-- 2026-12-27). The first is a body that fires `rr-ping` synchronously
+-- before its first wait; the second listens for `rr-ping`. A fiber's
+-- first run and a listener's addition keep the order of the keys, as on
+-- the reference: the body runs before the listener is added, so the ping
+-- finds no listener (`fired, heard: False`) and `heard` is never logged.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Ping
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+type Msg
+    = On
+    | Heard Bool
+    | Note String
+
+
+type Key
+    = Pings
+
+
+update : Msg, Bool → Bool × Cmd Msg
+update msg on =
+    case msg of
+        On →
+            ( True, Cmd.none )
+
+        Heard live →
+            _ = Debug.log "heard" live
+            ( on, Cmd.none )
+
+        Note s →
+            Debug.log s ⊤
+            ( on, Cmd.none )
+
+
+firing : (String → ⊤) → ⊤
+firing send =
+    cancelled = Ping.fire ⊤
+    send (if cancelled then "fired, heard: True" else "fired, heard: False")
+    Time.sleep (Time.millis 1000)
+
+
+subscriptions : Bool → Sub Msg
+subscriptions on =
+    if on then
+        Sub.batch [ Sub.listen "fire" firing Note, Sub.on Pings Ping.pings Heard ]
+    else
+        Sub.none
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( False, Cmd.none )
+        , update = update
+        , view = λ_ → <button id="on" onClick={On}>on</button>
+        , subscriptions = subscriptions
+        }

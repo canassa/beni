@@ -39,6 +39,27 @@ queue : Js.Ref V
 queue = Js.ref Js.null
 
 
+-- The spawns of subscription fibers (`startWork`, `begin`, `leave`)
+-- queued behind the dispatch and not yet run. A listener a diff adds waits
+-- behind them while there are any (`begin`).
+spawnsAhead : Js.Ref Int
+spawnsAhead = Js.ref 0
+
+
+-- Queue a subscription fiber's spawn behind the dispatch, counted in
+-- `spawnsAhead` until it runs.
+queueSpawn : sync (⊤ → ⊤) → ⊤
+queueSpawn spawn =
+    Js.write spawnsAhead (Js.read spawnsAhead + 1)
+    send
+        (Js.from λ_ →
+            Js.write spawnsAhead (Js.read spawnsAhead - 1)
+            spawn ⊤
+        )
+        Js.null
+        Js.undefined
+
+
 --| Install a subscription with this program's synchronous event entry.
 --| The listener captures the entry; nested registrations restore it.
 pub subscribe : sync (⊤ → a) → a
@@ -771,13 +792,9 @@ taskScope dispatch =
 pub startWork : V, V → V
 startWork dispatch body =
     scope = taskScope dispatch
-    send
-        (Js.from λ_ →
-            _ = Task.spawnIn scope λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [])
-            ⊤
-        )
-        Js.null
-        Js.undefined
+    queueSpawn λ⊤ →
+        _ = Task.spawnIn scope λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [])
+        ⊤
     Js.from nothing
 
 
@@ -931,15 +948,11 @@ leave dispatch row =
     case Js.to (Js.at row 2) of
         Hosted.Waits →
             scope = taskScope dispatch
-            send
-                (Js.from λ_ →
-                    fiber = Js.get cell "x"
-                    if not (Js.isNull fiber) then
-                        _ = Task.spawnIn scope λ⊤ → Task.cancel (Js.to fiber)
-                        ⊤
-                )
-                Js.null
-                Js.undefined
+            queueSpawn λ⊤ →
+                fiber = Js.get cell "x"
+                if not (Js.isNull fiber) then
+                    _ = Task.spawnIn scope λ⊤ → Task.cancel (Js.to fiber)
+                    ⊤
 
         Hosted.Hears →
             unhear cell
@@ -980,32 +993,43 @@ begin dispatch cell kind =
         -- here, so the mount registers its closing where it did before.
         Hosted.Waits →
             scope = taskScope dispatch
-            send
-                (Js.from λ_ →
-                    fiber = Task.spawnIn scope λ⊤ →
-                        Js.suspending λ⊤ → Js.to (Js.apply body [ values ])
-                    Js.set cell "x" (Js.from fiber)
-                )
-                Js.null
-                Js.undefined
+            queueSpawn λ⊤ →
+                fiber = Task.spawnIn scope λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [ values ])
+                Js.set cell "x" (Js.from fiber)
 
         -- The listener is added where a fiber spawned now would first run,
         -- in a microtask, through the guard: after the native event being
         -- dispatched, which therefore never reaches it (`boundary.md`
-        -- §9.8.5, point 1). A key that left before then never adds it.
+        -- §9.8.5, point 1). A key that left before then never adds it. A
+        -- fiber whose spawn is queued ahead of it first runs before it, as
+        -- the fiber of an earlier key did when keys spawned in the diff: the
+        -- microtask waits behind that spawn. With none ahead it is queued
+        -- now, before the scheduler's turn that a command's spawns queue, so
+        -- a tracked command's first value finds it (`boundary.md` §9.8.19
+        -- (c); `browser-inline.md` §4, amended 2026-12-27).
         Hosted.Hears →
-            Js.to
-                (Js.apply (Js.global "queueMicrotask")
-                    [ Js.from λ_ →
-                        send
-                            (Js.from λ_ →
-                                if Js.to (Js.get cell "o") then
-                                    Js.set cell "x" (subscribe λ⊤ → Js.apply body [ values ])
-                            )
-                            Js.null
-                            Js.undefined
-                    ]
-                )
+            if Js.read spawnsAhead > 0 then
+                send (Js.from λ_ → hear cell body values) Js.null Js.undefined
+            else
+                hear cell body values
+
+
+-- Add a key's listener in a microtask, through the guard, unless the key
+-- has left by then.
+hear : V, V, V → ⊤
+hear cell body values =
+    Js.to
+        (Js.apply (Js.global "queueMicrotask")
+            [ Js.from λ_ →
+                send
+                    (Js.from λ_ →
+                        if Js.to (Js.get cell "o") then
+                            Js.set cell "x" (subscribe λ⊤ → Js.apply body [ values ])
+                    )
+                    Js.null
+                    Js.undefined
+            ]
+        )
 
 
 -- One value a key's body or listener sent, while the key is live: through

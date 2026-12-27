@@ -141,7 +141,9 @@ each point, never from `Inline.beni`.
 - **A dispatch** is `boundary.md` §9.8.4's, as `browser-inline.md` §4 and §6 decide it: `update`;
   the view built again and put in place; the title (`Tea.document`, `application`); the
   subscription set made again and diffed (§5); then the command, its bodies that never wait run
-  in this dispatch in item order, and those that may wait spawned as fibers. A send made while a
+  in this dispatch in item order, and those that may wait spawned as fibers *(amended 2026-12-27,
+  #3255: those are spawned at `update`, before the view and the diff; §5's amendment of that
+  day)*. A send made while a
   dispatch runs is queued behind it. The whole dispatch runs inside a guard of `try … finally`
   with no `catch`: a throw stops the page (`boundary.md` §9.8.14) and the program's scope is
   closed. `init` is the first dispatch.
@@ -291,7 +293,8 @@ nothing else of the table changes:
 2. **`Cmd.cancelAll` takes only the paths longer than its prefix**, not the parent's key equal to
    the segment (#2627 point 2; same sections).
 3. **A body that never waits runs in the dispatch**, after the view is put in place, in item
-   order, and a body that may wait is spawned there and first runs at the scheduler's next turn
+   order, and a body that may wait is spawned there *(amended 2026-12-27, #3255: at `update`,
+   below)* and first runs at the scheduler's next turn
    (`browser-inline.md` §4, `boundary.md` §9.8.4, amended 2026-10-17). `Cmd.afterRender`'s body
    runs as a body that never waits: the page is in place when the dispatch reaches it
    (`browser-inline.md` §4, amended 2026-11-10).

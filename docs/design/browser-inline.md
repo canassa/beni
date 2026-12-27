@@ -365,12 +365,18 @@ tick first. The rules, in the order of a dispatch:
 - **A key that leaves before its turn comes**, in a message queued before its spawn, is still
   spawned, and the canceller its leaving queued behind the spawn cancels it, as on the reference:
   the body runs to its first wait, and what it sends is dropped, since its cell is closed at once.
-- **A listener the diff adds** is still added in a microtask the diff queues at once (§3), not
-  behind the dispatch. So it is added before the scheduler's turn that first runs the dispatch's
-  fibers, and a tracked command's first `Sending` finds it, as `boundary.md` §9.8.19 (c) asks
-  (`browser/inline/HttpTrack`, `HttpTrackInit`). The reference queues that microtask after the
-  fibers' turn, and loses that value. Which order the documents mean is #2926's open question;
-  this amendment does not decide it.
+- **A listener the diff adds** is added in a microtask (§3), in the same place against the
+  fibers as before. A key's fiber spawned in the diff queued the scheduler's turn there, so a
+  listener of a later key was added after that fiber first ran, and a listener with no such
+  fiber before it, before the turn a command's spawns queue. So the runtime counts the spawns of
+  subscription fibers queued behind the dispatch and not yet run: with one ahead, the listener's
+  microtask is queued behind it too, and with none, at once in the diff. A body that fires an
+  event before its first wait does not reach the listener of a later key, as on the reference
+  (`browser/inline/TieListenerAfterFiber`), and a tracked command's first `Sending` still finds
+  a `track` the same `update` declares, as `boundary.md` §9.8.19 (c) asks
+  (`browser/inline/HttpTrack`, `HttpTrackInit`). The reference queues every such microtask after
+  the command's turn and loses that value. Which order the documents mean there is #2926's open
+  question; this amendment does not decide it.
 - **What this does not change.** The rules above are about spawns. The order of a body that never
   waits against a message queued before it, from a second tagger of one value, is #2925's, and is
   as before.
@@ -385,7 +391,9 @@ tick first. The rules, in the order of a dispatch:
   the key, then its taggers in declaration order), and `TieHttpCommands` (two requests of one
   command, in item order, which was already right), and `TieTwoTaggers` (one tick through two
   taggers: a key that leaves before its turn runs to its first wait, and a key started by the first
-  message is spawned before the second message's command). Each is run against the reference too.
+  message is spawned before the second message's command), each run against the reference too,
+  and `TieListenerAfterFiber` (a body that fires an event before its first wait, and a later key
+  that listens for it; its platform is the page's own, so it has no reference run).
 
 ## 5. What the lowering refuses
 
