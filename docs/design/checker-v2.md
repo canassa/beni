@@ -6832,7 +6832,8 @@ and closes the set through named types' bodies (`backend.md` §9).
 and the failure it returns was made at a caller's instantiation of it, so the merge makes every
 application of that type wild instead (`backend.md` §9, *Declared-type filtering of fact 3*). The
 bits are made for every module checked aloud, keyed or not: a `?` of `core` or a platform returns
-a program's failure as well. The cache section's format is 4 (`type_keys_bytes.zig`).
+a program's failure as well, and in such a module, which keys nothing, every `?` sets its bit,
+as the closed rule above adds a subject only in a module that is keyed. The cache section's format is 4 (`type_keys_bytes.zig`).
 
 **Crossing quantifiers.** A quantifier of a declaration crosses when the body instantiates
 `Js.from` at a type in whose representation it occurs, or instantiates a crossing quantifier of a

@@ -10326,11 +10326,12 @@ in it is wild wherever it occurs, as a site's key or as a var's filter:
   caller instantiates it at, and is returned at another one, and neither is a key the `?`'s module
   can name. The module's artifact says instead that it has such a `?` on a `Maybe` or a `Result`
   (`TypeKeys.Artifact.generic_tries`, made for every module checked aloud, `core` and the platforms
-  included), and the merge puts **every application of that type** in the wild set, each closed
+  included; in `core` and the platforms, whose keys are all wild, every `?` sets it, closed subject
+  or not, as no key of theirs names the program's type), and the merge puts **every application of that type** in the wild set, each closed
   through its parts like any wild key. Before, `--release` filtered the failure out of the caller's
   binding of closed type: its `Err` arm read a local as `undefined`, or the `Ok` lost its tag and
   the caller's `case` went (`run/GenericTryErrorType`, `run/LocalTryAnswerType`,
-  `run/GenericTryAcrossModules`);
+  `run/GenericTryAcrossModules`, `run/GenericTryInPlatform`, `run/ClosedTryInPlatform`);
 - and, as sites rather than keys, **the one constant object of a nullary constructor of a type with
   parameters** (Â§4, *A nullary constructor is one object*), which is the same object at every
   instantiation.

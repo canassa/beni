@@ -1346,7 +1346,7 @@ const Spec = struct {
     /// `isRootCached`'s table.
     io_root: []const bool = &.{},
     /// The memory of `io_refs` and `io_assigned`, and the per-name scratch
-    /// of `inlineOne` and `fuseOne`, kept across their calls and grown with
+    /// of `inlineOne` and `fuseBatch`, kept across their calls and grown with
     /// the program's names (`scratchOf`, #574): each of those calls used to
     /// take arrays as long as the whole program's names anew.
     io_refs_keep: []u32 = &.{},
@@ -1372,7 +1372,7 @@ const Spec = struct {
     first_epoch: u32 = 0,
     /// `scanOf`'s answers, per function, with the `Mod.version` each is of.
     body_scans: KeyMap(NodeRef, KeptScan) = .empty,
-    /// `returnsMade` of a function, kept while its module stands (`fuseOne`).
+    /// `returnsMade` of a function, kept while its module stands (`fuseBatch`).
     fuse_made: KeyMap(NodeRef, struct { version: u32, made: bool }) = .empty,
     /// The rewrite's own walks' dependencies (`rewrite`, `stale`), which the
     /// combined solver leaves (`solve`): every top-level statement in order;
@@ -8930,9 +8930,9 @@ const Spec = struct {
     };
 
     /// `placeOf` through a walk of the call's statement kept while the
-    /// statement stands (`Mod.kept`): `fuseOne` asks every site of every
-    /// candidate again after each function it writes, and most statements
-    /// are as they were. (`placeIndexed`'s index holds within `inlineOnce`
+    /// statement stands (`Mod.kept`): `fuseBatch` asks the sites of every
+    /// candidate of a batch, and of the next batch, and most statements are
+    /// as they were. (`placeIndexed`'s index holds within `inlineOnce`
     /// by what `inlineAt` moves; this one by what changed at all.)
     fn placeKept(s: *Spec, m: *Mod, site: CallSite) Allocator.Error!?Place {
         const at = site.call.int();
