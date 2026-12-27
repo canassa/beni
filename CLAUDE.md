@@ -225,15 +225,18 @@ testers and one code reader on one head, was met on 2026-12-22
 'fallbacks', i want a proper implementation."**
 
 - **Every build enforces** (`backend.md` §4, *Every platform edits in place*, amended
-  2026-12-23): `check` and `build` on every chain and with no platform. An accepted list, `Dict`
-  or `Set` write edits in place. A refused one is a build error (exit 1) whose message names a
-  `List.copy`, `Dict.copy` or `Record.copy` fix. There is no copying fallback and no `"lists"`
-  manifest key. Records are written in place where the markup lowering takes a key's leaf fields
-  (`browser-inline`); elsewhere a record update is a spread until #3114.
-- **Two exemptions** (`platform.Chain.copiesLists`): `browser` and `browser-tea` (the `dom`
-  lowering) run no checker and copy every write until #966 deletes them (the owner, 2026-12-23),
-  so a loop that pushes is O(n²) there; and a test platform whose manifest says
-  `"copyingOracle"` (`browser-reference`), which only `tests/platforms/` may hold.
+  2026-12-23): `check` and `build` judge every list, `Dict` and `Set` write on every chain that
+  is not exempt, and with no platform. An accepted one edits in place. A refused one is a build
+  error (exit 1) whose message names a `List.copy`, `Dict.copy`, `Set.copy` or `Record.copy`
+  fix. There is no copying fallback and no `"lists"` manifest key. Record writes are judged, and
+  written in place, only where the markup lowering takes a key's leaf fields (`browser-inline`)
+  or under the hidden `--records-in-place`; elsewhere a record update is a spread until #3114.
+- **Two exemptions** (`platform.Chain.copiesLists`): a chain whose markup lowering is
+  `browser`'s `dom` (`browser`, `browser-tea`, or a platform layered on either) runs no checker
+  and copies every write until #966 deletes them (the owner, 2026-12-23), so a loop that pushes
+  is O(n²) there; and a test platform whose manifest says `"copyingOracle"`
+  (`browser-reference`), which only `tests/platforms/` may hold. The test-only
+  `--records-in-place` enforces on either.
 - **Core is checked.** Core and the shipped platforms are walked when beni is built, into the
   checked core (kernel §7.1). A refused or limited list line there stops every build that loads
   the module; their accepted list, `Dict` and `Set` writes are in place, their record updates
