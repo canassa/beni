@@ -2796,8 +2796,9 @@ function (`callTop`'s `direct`), on the call path the hole extends, is the unit:
   because the cut came between them, and each round that shares less finds other such paths.
 
 A template plan (`parameterised_templates`) and `_direct-plan.json` list each hole once per
-path that has its facts, in place order, as the walk that shares nothing records them. The
-hidden, test-only `--writes-no-share` makes a build share nothing; a black-box test builds a
+path that has its facts, in place order: the walk that shares nothing records holes in that
+order, and its edges in the order its calls return, so both lists are sorted, with sharing or
+without. No in-tree lowering sets `parameterised_templates`. The hidden, test-only `--writes-no-share` makes a build share nothing; a black-box test builds a
 page both ways and compares every byte.
 
 The rule never makes a fact less precise and never drops a refresh. Two calls are shared only
