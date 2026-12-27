@@ -11,8 +11,7 @@ import Trying
 
 
 chkS : Int → Result String Int
-chkS k =
-    if k > 0 then Ok k else Err "bad"
+chkS k = if k > 0 then Ok k else Err "bad"
 
 
 viaKeep : Int → String
@@ -28,5 +27,4 @@ viaKeep k =
 
 
 main : Program
-main =
-    Node.printLines (List.map [ -1, 2 ] viaKeep)
+main = Node.printLines (List.map [ -1, 2 ] viaKeep)
