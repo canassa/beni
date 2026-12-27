@@ -1,0 +1,67 @@
+-- load
+<body>
+  <main>
+    <button id="t">"t"</button>
+    <button id="p">"p"</button>
+    <i>"1"</i>
+    <ul>
+      <li>"1"</li>
+      <li>"2"</li>
+    </ul>
+    ""
+  </main>
+</body>
+-- click #t
+<body>
+  <main>
+    <button id="t">"t"</button>
+    <button id="p">"p"</button>
+    <i>"2"</i>
+    <ul>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    ""
+  </main>
+</body>
+-- click #p
+<body>
+  <main>
+    <button id="t">"t"</button>
+    <button id="p">"p"</button>
+    <i>"2"</i>
+    <ul>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"6"</li>
+    </ul>
+    ""
+  </main>
+</body>
+-- click #t
+<body>
+  <main>
+    <button id="t">"t"</button>
+    <button id="p">"p"</button>
+    <i>"3"</i>
+    ""
+    <i>"off"</i>
+  </main>
+</body>
+-- click #p
+(the DOM did not change)
+-- click #t
+<body>
+  <main>
+    <button id="t">"t"</button>
+    <button id="p">"p"</button>
+    <i>"1"</i>
+    <ul>
+      <li>"1"</li>
+      <li>"2"</li>
+      <li>"5"</li>
+      <li>"5"</li>
+    </ul>
+    ""
+  </main>
+</body>

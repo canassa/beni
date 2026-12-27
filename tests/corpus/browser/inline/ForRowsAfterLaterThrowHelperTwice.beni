@@ -1,0 +1,42 @@
+-- ForRowsAfterLaterThrow's markup in a helper shown twice (#3257): one
+-- function evaluates both copies' later values, and the rows of the first
+-- copy stopped at the second copy's value before they looked at their own,
+-- so the pass that throws logged both copies' rows. Now they come after
+-- the function, and the pass logs no row.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ] }
+
+
+panel9 : Model → Html Msg
+panel9 model =
+    <div>
+        <button id="add" onClick={Add}>add</button>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "row" q)}</li>}</For></ul>
+        <b>{String.fromInt (if List.length model.xs > 3 then Debug.todo "boom" else 0)}</b>
+    </div>
+
+
+view : Model → Html Msg
+view model = <main>{panel9 model}<hr />{panel9 model}</main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ] }, update = update, view = view }

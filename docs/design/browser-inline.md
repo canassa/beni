@@ -1150,6 +1150,28 @@ beni over `Js` in `Inline.beni`:
     pairs `MemoNodeRecordLive`/`Dead`, `MemoNodeListLive`/`Dead`, `MemoNodeForCaptureLive`/`Dead`,
     `MemoNodeShowCaptureLive`/`Dead`, `ViewLetSlotRecordLive`/`Dead`,
     `ViewLetSlotListLive`/`Dead` and `ViewLetSlotStatementLive`/`Dead`.
+    *Amended 2026-12-27 (#3256, round set T): one answer for a memo node and for `keeps_let`.*
+    `memos` counted a `let`'s readers by the binding functions that might read it, asked of the
+    compiler (`valueReadsLet`). The compiler answers yes for a value it cannot see into: a row's
+    capture, a path. So the rows of a `For` in an eager arm, which capture the model, counted as a
+    second reader of a `let` that one text hole alone reads, and that `let` became a memo node.
+    `keepsSharedLet` read the tree's exact readers (`Tree.letReaders`), found one plain write, and
+    said the `let` was not kept. The checker then accepted `zs = { ys | n = … }` in place, and each
+    pass wrote the kept `ys` again: the shipped build showed 11, 13, 16 where the copying one shows
+    11, 12, 13, and a safe build stopped at `memos`' check. Now both come from one function,
+    `letUse`: `shared`, `one_site` (every reader is a value of one plain write) or `not_view`.
+    `keepsSharedLet` is `letUse == .shared`; `memos` marks only a `shared` `let`; and the lowering
+    reads a `one_site` `let` as read by exactly the values the tree names (`Page.readsLet`). Every
+    use of a moved `let` is in a value of its root (`movedLets`), and a value of an arm or a row
+    that reads it makes its branch's hole a reader too, which is no plain write, so a `one_site`
+    `let` has no other reader. A `let` that one binding function alone reads is still no memo node;
+    one that several read and `letUse` does not call `shared` is never a memo node, and `letsOnce`
+    refuses the page instead (class 1), so the lowering can no longer keep what it says it does not.
+    Pages: `browser/inline/MemoLetArmForRecord`, `…ForList`, `…ForScalar`, `MemoLetCaseArmFor`,
+    `MemoLetNestedArmFor` and `MemoLetArmKeyedFor`, each a crash of the safe build before;
+    `MemoLetArmHelperFor`, whose `For` is a helper's, right before as now; and
+    `MemoLetArmForRowReadsLet`, whose rows read the `let`, which is then a memo node, and whose
+    update in place stays refused.
   - **What stays refused** (class 1, at the hole or the `view`): a branch whose choice of arm may
     have an effect (`Branch.selector_effect`, version 1.31), which `browser-tea` evaluates at
     every render and the region at a pass of its read set; an arm that is any other markup value
@@ -1799,6 +1821,23 @@ beni over `Js` in `Inline.beni`:
   `ForRowsAfterLaterLog`, `ForRowsInArmAfterLaterLog` and `ShowBodyAfterLaterThrow`, each red
   before. The twins `ForRowsAfterLaterThrowEarlierLog`, whose earlier value keeps its place, and
   `ShowBodiesBeforeRowsThatStay`, whose bodies do not pass rows that stay.
+  *Amended 2026-12-27 (#3257, round set T): the rule in two more placements.* A helper shown twice
+  writes its markup twice, and one function evaluates both copies' values when they share their
+  read sets. `rowsAfter` stopped at the first later function that evaluated another helper's call's
+  value that may throw, before it looked for one of the rows' own markup in the same function, so
+  the first copy's rows were made before its own later value threw. Now a function with a value of
+  the rows' markup places them after it first, and only then stops; past that function, the rows
+  still pass no other call's value. Inside one function, the markup of an eager arm and of a
+  helper's call in it are contexts entered one after the other, each with its own values first,
+  so the rows of the call were made before a later value of the arm. Now a context that makes
+  rows or shows a `Show` is entered after the last later context of its markup that evaluates such
+  a value (`contextOrder`), and a guarded function's preparation makes a call's rows at the end
+  of the context the call is in, the call entered again with the arguments and `let`s it had
+  (`Preparation.defersRows`). Each moves only rows whose own values (a `For`'s list, its key and
+  captures, a fallback, the `let`s and arguments on its path) are all proven pure and total, and
+  only when such a later value exists, so no effect moves and every other page builds to the same
+  bytes. Pages: `browser/inline/ForRowsAfterLaterThrowHelperTwice` and
+  `ForRowsAfterLaterThrowArm`, red before.
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as

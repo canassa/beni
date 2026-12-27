@@ -3159,6 +3159,16 @@ so no `keeps_let` is asked of it, and the checker reads every such slot that a l
 `ViewLetSlotStatementLive`/`ViewLetSlotStatementDead`: each live page is refused, and each dead twin
 shows the same page in every build.
 
+*Amended 2026-12-27 (#3256): what `inline` keeps is decided once.* `inline`'s memo nodes were
+decided from the compiler's answer to whether a value reads a `let` (`valueReadsLet`), which says
+yes for a value it cannot see into, and `keepsSharedLet` from the tree's exact readers: a `let`
+that a text hole alone read, beside an eager arm whose rows capture the model, was a memo node
+that `keeps_let` called not kept, and the checker accepted an update of it in place. Both now
+come from one function of the tree (`letUse`, `browser-inline.md` §8.2, amended the same day):
+a `let` it does not call shared is never a memo node, so `keeps_let` is true of every `let` the
+lowering keeps by construction, and the safe build's check at each memo node stays. Pages:
+`browser/inline/MemoLetArmFor*` and their twins.
+
 **A handler read at the event** (*added 2026-11-27*, #2657). The rule above lets a runtime keep an
 event's function and call it after `update` ran; then what the function captured is read late, and the
 checker counts it as escaped where the markup is made. A lowering that evaluates the handler where the

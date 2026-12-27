@@ -1,0 +1,57 @@
+-- MemoLetArmForRecord with a list: `List.push` of a view `let` that one
+-- text hole alone reads, beside an `if` arm whose `For` rows read the
+-- model (#3256).
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Tog
+    | IncA
+    | IncB
+
+
+type alias Model =
+    on : Int
+    a : Int
+    b : Int
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Tog →
+            { model | on = if model.on >= 2 then 0 else model.on + 1 }
+
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    ys = List.range 0 model.b
+    zs = List.push ys model.a
+
+    <main>
+        <button id="t" onClick={Tog}>t</button>
+        <button id="a" onClick={IncA}>a</button>
+        <button id="b" onClick={IncB}>b</button>
+        <i>{String.join (List.map zs String.fromInt) ","}</i>
+        {if model.on < 2 then
+            <ul><For each={model.xs}>{λq → <li>{String.fromInt (q + model.on)}</li>}</For></ul>
+         else
+            <i>off</i>
+        }
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { on = 0, a = 0, b = 0, xs = [ 1, 2 ] }, update = update, view = view }
