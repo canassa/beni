@@ -43,3 +43,7 @@
   a hole whose markup a helper's call computes. The reference makes both where the tree holds
   them.
 - A refusal is the wrong tool for a page the base got right, even when its twin is wrong.
+- A fifth review found that a kept `let` reading a dropped one made the event's binding evaluate
+  the dropped one again, so `letsOnce` now drops such lets as well, until no more change. A sixth
+  review found no regression. It found two old divergences, #3247 and a helper call's arguments
+  on #3244. The sweep at the last head moved 50 programs DIFF→SAME and none the other way.
