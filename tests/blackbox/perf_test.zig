@@ -2863,7 +2863,7 @@ fn twoTriesCopies(arena: std.mem.Allocator, count: usize) ![]const u8 {
         \\
         \\
         \\
-    , .{ i, i, i, i, i, i, i, i, i, i, i, i, i, i, i });
+    , .{ i, i, i, i, i, i, i, i, i, i, i, i, i, i, i, i, i });
     try out.appendSlice(arena, "main : Program\nmain =\n    Node.printLines\n        [ step0 { log = [ \"s\" ], n = 0 } 9\n");
     for (1..count) |i| try out.print(arena, "        , step{d} {{ log = [ \"s\" ], n = 0 }} {d}\n", .{ i, i % 12 });
     try out.appendSlice(arena, "        ]\n");
