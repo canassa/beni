@@ -202,6 +202,11 @@ pub const Counter = enum {
     /// makes a fresh column per call over a growing table shows here as calls
     /// × table size, where its records count only the nodes it visits.
     scratch_slots,
+    /// The call paths whose facts the write-set pass's view walk shared
+    /// with another's (`Writes.Program.path_aliases`, write-sets.md,
+    /// amended 2026-12-27): the witness that a page's calls were shared,
+    /// which its output alone cannot show.
+    writes_shared,
     /// The persistent cache (`fast-compiler.md` §8). Modules whose entry was
     /// loaded and installed, modules whose entry was absent or unusable, and
     /// modules whose own check actually ran — which is what a warm-rebuild

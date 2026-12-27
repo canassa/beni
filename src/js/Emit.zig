@@ -5053,6 +5053,7 @@ const Emitter = struct {
             var groups: GroupNumbers = .{ .a = a };
             // The call paths whose facts are another's (`Writes.PathAlias`).
             for (prog.path_aliases) |pa| try out.aliases.add(a, try a.dupe(u64, pa.from), try a.dupe(u64, pa.to));
+            e.session.profile.addCounter(.writes_shared, prog.path_aliases.len);
             // Producer entry sets participate in row edits as consumer facts,
             // while the public S0 dump continues to count only leaf holes.
             var consumers = prog.*;
