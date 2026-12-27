@@ -718,7 +718,9 @@ amendment here before it is built, measured in bytes and in time to interactive.
   to the delivery only, and only on a page whose script recorded something; the lowering of a
   program that does not prerender is unchanged.
 - **The delivery.** `Inline.deliver(E[0])`, the hydrating mount's last statement — after the first
-  pass, the title, the subscriptions' start, `arrived` (§7.3) and `init`'s command queued. A record
+  pass, the title, the subscriptions' start, `arrived` (§7.3) and `init`'s command queued *(amended
+  2026-12-27, #3255: `init`'s command is queued before the subscriptions start and before `arrived`;
+  `browser-inline.md` §4, the amendment of that date)*. A record
   is *heard* when the map holds a listener of its event's type on its target or, when the event
   bubbles, on an ancestor. A record no listener hears changes nothing. For each record heard, in
   order: the recorded `value`, `checked` and `selectedIndex` written back to the target, each one
@@ -838,7 +840,12 @@ alike. The hydrating client reads the route from the page's `[data-beni]` before
 `init`'s command — the mount replaces a file-name address and then, when `Url.fromString` of the
 address is not the route's `Url`, dispatches `Browser.Navigation`'s own announcement,
 `"beni:navigate"`, which `onUrlChange`'s listener answers with the address, as it answers a push
-(`Inline.arrived`). An address that is not a `Url` — a page opened from a file — is announced too
+(`Inline.arrived`). *(Amended 2026-12-27, #3255: `init`'s command is now queued before
+the subscriptions start, so before this announcement, as `browser-inline.md` §4 amended that day
+puts it. A body of that command that never waits runs before the `onUrlChange` message's `update`,
+as a body that never waits has run when the next message comes (`boundary.md` §9.8.4); before, it
+ran after that update. The messages keep their order.)* An address that is not a `Url` — a page
+opened from a file — is announced too
 and sends nothing, as `onUrlChange` sends nothing for one: the page shows its route, and does not
 stop. `"build"."origin"` is `http://` or `https://`, a host and at most a port (`frontend.md`
 §10.1); any other value fails the build with exit 2.

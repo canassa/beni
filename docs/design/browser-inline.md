@@ -349,7 +349,10 @@ tick first. The rules, in the order of a dispatch:
   table and closes outlets. Thus the order changes no value that the page shows. It changes only
   the order in which fibers are spawned.
 - **The mount** queues `init`'s command after the first pass and the title, and before the
-  subscriptions start, the fixed set and the set that depends on the model alike.
+  subscriptions start, the fixed set and the set that depends on the model alike. On a hydrating
+  application it is thus queued before `arrived` too (`prerender.md` §6.5, §7.3, amended the same
+  day): a body of `init`'s command that never waits runs before the `onUrlChange` message's
+  `update`, where it ran after it before.
 - **Every fiber spawn is queued behind the dispatch, in the order of the dispatch's steps.** A
   command's bodies are queued in item order, as before (above, *The table*). A key's fiber, and
   the fiber that cancels a key that left, are queued too, where the diff reaches the key. Before,
@@ -357,8 +360,12 @@ tick first. The rules, in the order of a dispatch:
   So the spawns of one dispatch are the command's, then the set's. A message that was queued
   before them, such as a message from a second tagger of one value, is dispatched before them,
   and its own spawns come after them, as on the reference.
-- **A key that leaves before its turn comes** never spawns its fiber. Its cell is closed at once,
-  as before, and the canceller finds no fiber to cancel.
+- **A key that leaves before its turn comes**, in a message queued before its spawn, is still
+  spawned, and the canceller its leaving queued behind the spawn cancels it, as on the reference:
+  the body runs to its first wait, and what it sends is dropped, since its cell is closed at once.
+- **The program's scope is reached where it was** (`taskScope`, at the diff and at `startWork`),
+  and only the spawn waits. So the mount registers the scope's closing in the same order as
+  before, and `stop` runs the same undo steps in the same order.
 - **Pages:** `browser/inline/TieCommandBeforeSubscription` (the pair a sweep of random pages found,
   #3255), `TieInitCommandBeforeSubscription` and `TieFixedSetInit` (the mount, with a set that reads
   the model and with a fixed set), `TieAfterRender` (an after-render body, a body that waits for the

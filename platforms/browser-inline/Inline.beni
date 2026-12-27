@@ -766,12 +766,14 @@ taskScope dispatch =
 --| The mount closes this scope when its fixed set ends, after stopping
 --| message delivery. A set that depends on the model is `settle`'s. The
 --| fiber is spawned behind the mount, after the fibers of `init`'s
---| command (`browser-inline.md` §4, amended 2026-12-27).
+--| command (`browser-inline.md` §4, amended 2026-12-27); the scope is
+--| reached here, so the mount registers its closing where it did before.
 pub startWork : V, V → V
 startWork dispatch body =
+    scope = taskScope dispatch
     send
         (Js.from λ_ →
-            _ = Task.spawnIn (taskScope dispatch) λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [])
+            _ = Task.spawnIn scope λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [])
             ⊤
         )
         Js.null
@@ -920,19 +922,20 @@ keepFrom live wanted dispatch i =
 -- A key that left: its cell is closed, so nothing it sends lands from now
 -- on, and its listener removed, or its fiber cancelled from a fiber of the
 -- program's scope, spawned behind the dispatch as the key's own fiber is
--- (`begin`). A key whose fiber was never spawned, because it left before
--- its turn came, has none to cancel.
+-- (`begin`). The key's own spawn was queued before this one, so the fiber
+-- is there; a page stopped in between spawns neither.
 leave : V, V → ⊤
 leave dispatch row =
     cell = Js.at row 1
     Js.set cell "o" (Js.from False)
     case Js.to (Js.at row 2) of
         Hosted.Waits →
+            scope = taskScope dispatch
             send
                 (Js.from λ_ →
                     fiber = Js.get cell "x"
                     if not (Js.isNull fiber) then
-                        _ = Task.spawnIn (taskScope dispatch) λ⊤ → Task.cancel (Js.to fiber)
+                        _ = Task.spawnIn scope λ⊤ → Task.cancel (Js.to fiber)
                         ⊤
                 )
                 Js.null
@@ -971,14 +974,17 @@ begin dispatch cell kind =
         -- The fiber is spawned behind the dispatch, after the fibers of the
         -- command the handler queued before it made the set
         -- (`browser-inline.md` §4, amended 2026-12-27). A key that left
-        -- before then never spawns it.
+        -- before then is spawned too, and the canceller `leave` queued
+        -- behind it cancels it, as on the reference: the body runs to its
+        -- first wait, and what it sends is dropped. The scope is reached
+        -- here, so the mount registers its closing where it did before.
         Hosted.Waits →
+            scope = taskScope dispatch
             send
                 (Js.from λ_ →
-                    if Js.to (Js.get cell "o") then
-                        fiber = Task.spawnIn (taskScope dispatch) λ⊤ →
-                            Js.suspending λ⊤ → Js.to (Js.apply body [ values ])
-                        Js.set cell "x" (Js.from fiber)
+                    fiber = Task.spawnIn scope λ⊤ →
+                        Js.suspending λ⊤ → Js.to (Js.apply body [ values ])
+                    Js.set cell "x" (Js.from fiber)
                 )
                 Js.null
                 Js.undefined
