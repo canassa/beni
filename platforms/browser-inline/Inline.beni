@@ -992,28 +992,20 @@ begin dispatch cell kind =
         -- The listener is added where a fiber spawned now would first run,
         -- in a microtask, through the guard: after the native event being
         -- dispatched, which therefore never reaches it (`boundary.md`
-        -- §9.8.5, point 1). A key that left before then never adds it. The
-        -- microtask is queued behind the dispatch, where the fibers are
-        -- spawned, so it keeps its place among them, as on the reference
-        -- (`browser-inline.md` §4, amended 2026-12-27).
+        -- §9.8.5, point 1). A key that left before then never adds it.
         Hosted.Hears →
-            send
-                (Js.from λ_ →
-                    Js.to
-                        (Js.apply (Js.global "queueMicrotask")
-                            [ Js.from λ_ →
-                                send
-                                    (Js.from λ_ →
-                                        if Js.to (Js.get cell "o") then
-                                            Js.set cell "x" (subscribe λ⊤ → Js.apply body [ values ])
-                                    )
-                                    Js.null
-                                    Js.undefined
-                            ]
-                        )
+            Js.to
+                (Js.apply (Js.global "queueMicrotask")
+                    [ Js.from λ_ →
+                        send
+                            (Js.from λ_ →
+                                if Js.to (Js.get cell "o") then
+                                    Js.set cell "x" (subscribe λ⊤ → Js.apply body [ values ])
+                            )
+                            Js.null
+                            Js.undefined
+                    ]
                 )
-                Js.null
-                Js.undefined
 
 
 -- One value a key's body or listener sent, while the key is live: through

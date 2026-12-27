@@ -11,9 +11,9 @@
 - Fixed it in two places. The lowering now emits `commands` before `settle`
   in a handler, and `init`'s command before the subscriptions at the mount.
   The runtime queues a key's fiber, a leaving key's canceller and a fixed
-  set's body (`startWork`) behind the dispatch, like the command's bodies,
-  and the microtask that adds a new key's listener too. Both alone were
-  not enough: a binary with only the runtime change still gave `dtdt`.
+  set's body (`startWork`) behind the dispatch, like the command's bodies.
+  Both alone were not enough: a binary with only the runtime change still
+  gave `dtdt`.
 - Two adversarial reviews. The first found that the mount order moved
   `init`'s command before `arrived` on a hydrating application, which
   `prerender.md` §6.5 and §7.3 said the other way (amended now: a body
@@ -22,9 +22,13 @@
   another order (the scope is reached where it was now); and that a key
   that left before its spawn never ran to its first wait, which the
   reference does (it is spawned and cancelled now). The second found that
-  a new key's listener microtask now came before a waiting key's first run
-  (queued behind the dispatch now), and asked for pages of the two-tagger
-  cases (`TieTwoTaggers`). The third found that the hydration order had no
+  a new key's listener microtask comes before a waiting key's first run,
+  the other way from the reference, and asked for pages of the two-tagger
+  cases (`TieTwoTaggers`). I queued the microtask behind the dispatch, and
+  the gates showed what that costs: `HttpTrack` and `HttpTrackInit` lost
+  their first `Sending`, which `boundary.md` §9.8.19 (c) promises, and
+  matched the reference. That order is #2926's open question, so I took
+  the change out and the amendment says so. The third found that the hydration order had no
   page: `browser/prerender/InitBodyBeforeArrived`, red on the base, where
   the `onUrlChange` update ran before `init`'s body.
 - Pages `browser/inline/Tie*`: the reported pair, the mount with a set that
@@ -57,3 +61,7 @@
 - A toy beni built while I synced sources into its worktree carried the new
   runtime and the old lowering. Check the emitted code of a binary before
   you use it as a base.
+- Matching the reference is not always the goal. Where the reference and a
+  normative section disagree and an issue holds the question, a fix that
+  moves one shape to the reference can break the other's promise. Run the
+  pages the exemption list names before and after.

@@ -365,10 +365,12 @@ tick first. The rules, in the order of a dispatch:
 - **A key that leaves before its turn comes**, in a message queued before its spawn, is still
   spawned, and the canceller its leaving queued behind the spawn cancels it, as on the reference:
   the body runs to its first wait, and what it sends is dropped, since its cell is closed at once.
-- **A listener the diff adds** is added in a microtask, as before (§3), and that microtask is
-  queued behind the dispatch too, where the diff reaches its key. So the listener's microtask and
-  the scheduler's turn that the dispatch's first spawn queues come in the order the reference
-  queues them: a body spawned before the listener's key first runs before the listener is added.
+- **A listener the diff adds** is still added in a microtask the diff queues at once (§3), not
+  behind the dispatch. So it is added before the scheduler's turn that first runs the dispatch's
+  fibers, and a tracked command's first `Sending` finds it, as `boundary.md` §9.8.19 (c) asks
+  (`browser/inline/HttpTrack`, `HttpTrackInit`). The reference queues that microtask after the
+  fibers' turn, and loses that value. Which order the documents mean is #2926's open question;
+  this amendment does not decide it.
 - **What this does not change.** The rules above are about spawns. The order of a body that never
   waits against a message queued before it, from a second tagger of one value, is #2925's, and is
   as before.
