@@ -6875,6 +6875,22 @@ const Page = struct {
         return false;
     }
 
+    /// Whether any of `writes` makes rows, or a `Show`, in a helper's call
+    /// within context `under` that is not around context `mine`: that call
+    /// makes them at its end, so rows moved later than it would pass them
+    /// (`contextOrder`, `defersRows`).
+    fn otherCallRows(pg: *Page, writes: []const u32, under: u32, mine: u32) bool {
+        for (writes) |wi| {
+            const w = pg.writes.items[wi];
+            if (!pg.madeAfter(w) or !pg.within(w.ctx, under)) continue;
+            var path = w.ctx;
+            while (path != under) : (path = pg.ctxs.items[path].parent.?) {
+                if (pg.ctxs.items[path].kind == .call and !pg.within(mine, path)) return true;
+            }
+        }
+        return false;
+    }
+
     /// Whether any of `writes` makes rows, or a `Show`, in an arm within
     /// context `under`, and not in a helper's call that is not around
     /// context `mine`: the reference makes those with the arm's value, so
@@ -7880,22 +7896,43 @@ const Page = struct {
         /// `let`s and arguments on its path — are all proved pure and total,
         /// so that making them later moves no effect (#3257). The markup of
         /// a helper written in place is the call's context's, as the
-        /// reference builds it (`rowsLast`).
+        /// reference builds it (`rowsLast`). Never past a hole a call
+        /// computes, another helper's call's value that may throw or log, or
+        /// rows of another helper's call that cannot move; and rows after
+        /// rows that move move too, so that the scope makes them all in the
+        /// order they are written.
         fn defersRows(p: *Preparation, wi: u32) m.Error!bool {
+            const pg = p.pg;
+            const w = pg.writes.items[wi];
+            if (!try p.movable(wi)) return false;
+            const at = std.mem.indexOfScalar(u32, p.f.writes.items, wi).?;
+            const rest = p.f.writes.items[at + 1 ..];
+            const under = pg.valuesScope(w.ctx);
+            if (pg.callValue(rest, under) or try pg.anyUnsafeOf(rest, under, w.ctx, true)) return false;
+            for (rest) |x| {
+                const later_w = pg.writes.items[x];
+                if (!pg.madeAfter(later_w) or later_w.ctx == under or pg.valuesScope(later_w.ctx) != under) continue;
+                if (later_w.what != .rows or !try p.movable(x)) return false;
+            }
+            if (try pg.anyUnsafe(rest, under, w.ctx) or pg.armRows(rest, under, w.ctx)) return true;
+            for (p.f.writes.items[0..at]) |x| {
+                const before = pg.writes.items[x];
+                if (before.what != .rows or pg.valuesScope(before.ctx) != under or before.ctx == under) continue;
+                if (try p.defersRows(x)) return true;
+            }
+            return false;
+        }
+
+        /// Whether the rows of write `wi` evaluate only values proved pure
+        /// and total: the `For`'s own and those on its path, and its fallback.
+        fn movable(p: *Preparation, wi: u32) m.Error!bool {
             const pg = p.pg;
             const w = pg.writes.items[wi];
             if (try pg.anyUnsafe(&.{wi}, 0, w.ctx)) return false;
             var fallback: std.ArrayList(m.Value.Index) = .empty;
             try pg.fallbackValues(w, &fallback);
             for (fallback.items) |v| if (!pg.cx.valuePureTotal(v)) return false;
-            const at = std.mem.indexOfScalar(u32, p.f.writes.items, wi).?;
-            const rest = p.f.writes.items[at + 1 ..];
-            const under = pg.valuesScope(w.ctx);
-            // The rows are made at the end of the context, so never past a
-            // hole a call computes or another helper's call's value that may
-            // throw or log (`rowsAfter`).
-            if (pg.callValue(rest, under) or try pg.anyUnsafeOf(rest, under, w.ctx, true)) return false;
-            return try pg.anyUnsafe(rest, under, w.ctx) or pg.armRows(rest, under, w.ctx);
+            return true;
         }
     };
 
@@ -8054,7 +8091,7 @@ const Page = struct {
                 if (!pg.within(d, under)) continue;
                 const writes = in_ctx[j].items;
                 // As in `rowsAfter`: never past a hole a call computes.
-                if (pg.callValue(writes, under)) break;
+                if (pg.callValue(writes, under) or pg.otherCallRows(writes, under, c)) break;
                 if (try pg.anyUnsafe(writes, under, c) or pg.armRows(writes, under, c)) after[i] = j;
                 if (try pg.anyUnsafeOf(writes, under, c, true)) break;
             }

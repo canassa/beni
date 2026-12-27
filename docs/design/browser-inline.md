@@ -1857,12 +1857,17 @@ beni over `Js` in `Inline.beni`:
   of the context the call is in, the call entered again with the arguments and `let`s it had
   (`Preparation.defersRows`). Each moves only rows whose own values (a `For`'s list, its key and
   captures, a fallback, the `let`s and arguments on its path) are all proven pure and total, and
-  only when such a later value exists. None passes a hole a call computes, nor another helper's
-  call's value that may throw or log, so no effect moves and every other page builds to the same
-  bytes. Pages: `browser/inline/ForRowsAfterLaterThrowHelperTwice` and
-  `ForRowsAfterLaterThrowArm`, red before. Where another helper's call that logs follows the
-  rows in a guarded function, the rows stay where they were; that call's value is still evaluated
-  before the arm's later values (#3244).
+  only when such a later value exists. None passes a hole a call computes, or rows of another
+  helper's call that cannot move; a guarded function's preparation passes no other helper's call's
+  value that may throw or log, and rows after rows it moves move too, made in the order they are
+  written. One case moves rows past another call's values: a helper shown twice, whose two copies'
+  values one function evaluates before either copy's rows, makes the first copy's rows after the
+  second copy's values, which that function evaluates first (#3244); a value whose effect is
+  `Debug`'s may log in another order there, and every other page builds to the same bytes. Pages:
+  `browser/inline/ForRowsAfterLaterThrowHelperTwice` and `ForRowsAfterLaterThrowArm`, red before,
+  and `ForRowsAfterLaterThrowArmTwoHelpers`, whose second helper's rows wait with the first's.
+  Where another helper's call that logs follows the rows in a guarded function, the rows stay where
+  they were; that call's value is still evaluated before the arm's later values (#3244).
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
