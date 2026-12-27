@@ -11,14 +11,28 @@
 - Fixed it in two places. The lowering now emits `commands` before `settle`
   in a handler, and `init`'s command before the subscriptions at the mount.
   The runtime queues a key's fiber, a leaving key's canceller and a fixed
-  set's body (`startWork`) behind the dispatch, like the command's bodies.
-  A key that leaves before its turn never spawns. Both alone were not
-  enough: a binary with only the runtime change still gave `dtdt`.
+  set's body (`startWork`) behind the dispatch, like the command's bodies,
+  and the microtask that adds a new key's listener too. Both alone were
+  not enough: a binary with only the runtime change still gave `dtdt`.
+- Two adversarial reviews. The first found that the mount order moved
+  `init`'s command before `arrived` on a hydrating application, which
+  `prerender.md` §6.5 and §7.3 said the other way (amended now: a body
+  that never waits now runs before the `onUrlChange` update); that the
+  queued spawns reached the program's scope later, so `stop` closed it in
+  another order (the scope is reached where it was now); and that a key
+  that left before its spawn never ran to its first wait, which the
+  reference does (it is spawned and cancelled now). The second found that
+  a new key's listener microtask now came before a waiting key's first run
+  (queued behind the dispatch now), and asked for pages of the two-tagger
+  cases (`TieTwoTaggers`).
 - Pages `browser/inline/Tie*`: the reported pair, the mount with a set that
   reads the model and with a fixed set, every command kind beside a clock
   of two declarations, an after-render body with `Dom.rendered`, and two
-  requests. Five were red before. All are SAME against the reference.
-- Amendments: `browser-inline.md` §3 and §4, `browser-reference.md` §5.
+  requests, and one tick through two taggers. Five were red before. The
+  last guards what the reviews found and matched the base already. All
+  are SAME against the reference.
+- Amendments: `browser-inline.md` §3 and §4, `browser-reference.md` §5,
+  `prerender.md` §6.5 and §7.3.
 - Harness: `DefectReleaseRunning` in `no-oracle.txt`; `judge.mjs` reads a
   `DIFF failure` whose runs fail in the same step with the same error as a
   `DIFF output` (blindTC's two `vs4` pages, regenerated with a failing
