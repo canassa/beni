@@ -1,0 +1,47 @@
+-- The same unit reached through nested fragments and a helper of a helper
+-- (#3248): `<><>{outer …}</></>`, where `outer` is a fragment of one hole
+-- calling `nested`, whose element holds the text and the button. Each
+-- element is numbered once, in document order, from the top element on.
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = Set Int
+    | Flip
+
+
+type alias Model =
+    n : Int
+    on : Bool
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Set k →
+            { model | n = k, xs = List.push model.xs k }
+
+        Flip →
+            { model | on = not model.on }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, on = True, xs = [ 1 ] }, update = update, view = view }
+
+
+view : Model → Html Msg
+view model = <><>{outer model.n Set}</></>
+
+
+outer : Int, (Int → msg) → Html msg
+outer n f = <>{nested n f}</>
+
+
+nested : Int, (Int → msg) → Html msg
+nested n f =
+    <span class="sp">
+        <b>{String.fromInt n}</b><button class="bb" onClick={f (n + 1)}>+</button>
+    </span>
