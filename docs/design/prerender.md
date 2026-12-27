@@ -497,7 +497,8 @@ element with `data-beni`:
 - **found** — it takes that element as the unit's top node, instead of inserting the string, and
   builds the element table (§6.2). Then everything is as today: the bindings are made, the events
   wired, and the first pass runs (`Inline.first`), writing only what differs (§3.2); then
-  subscriptions start and `init`'s command runs.
+  `init`'s command is queued and the subscriptions start *(amended 2026-12-27, #3255: the command
+  came after the subscriptions; `browser-inline.md` §4)*.
 - **not found** — a page the build did not prerender, such as `index.html` when the route list does
   not hold `/` (§7.4): it mounts fresh, as today.
 
@@ -836,8 +837,8 @@ question 2, 2026-10-29).
 the base less its last `/`, and the route (`Inline.routeUrl`), in the build and in the browser
 alike. The hydrating client reads the route from the page's `[data-beni]` before `init` runs
 (`Inline.pageUrl`), so a page whose unit is then mounted fresh, because the host changed it
-(§6.4), still starts from its route. Once `onUrlChange` listens — after the first pass, before
-`init`'s command — the mount replaces a file-name address and then, when `Url.fromString` of the
+(§6.4), still starts from its route. Once `onUrlChange` listens — after the first pass, and *(amended 2026-12-27,
+#3255)* after `init`'s command is queued — the mount replaces a file-name address and then, when `Url.fromString` of the
 address is not the route's `Url`, dispatches `Browser.Navigation`'s own announcement,
 `"beni:navigate"`, which `onUrlChange`'s listener answers with the address, as it answers a push
 (`Inline.arrived`). *(Amended 2026-12-27, #3255: `init`'s command is now queued before
