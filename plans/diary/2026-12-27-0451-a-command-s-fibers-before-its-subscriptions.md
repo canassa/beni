@@ -24,7 +24,9 @@
   reference does (it is spawned and cancelled now). The second found that
   a new key's listener microtask now came before a waiting key's first run
   (queued behind the dispatch now), and asked for pages of the two-tagger
-  cases (`TieTwoTaggers`).
+  cases (`TieTwoTaggers`). The third found that the hydration order had no
+  page: `browser/prerender/InitBodyBeforeArrived`, red on the base, where
+  the `onUrlChange` update ran before `init`'s body.
 - Pages `browser/inline/Tie*`: the reported pair, the mount with a set that
   reads the model and with a fixed set, every command kind beside a clock
   of two declarations, an after-render body with `Dom.rendered`, and two

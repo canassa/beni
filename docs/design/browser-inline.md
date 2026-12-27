@@ -359,7 +359,9 @@ tick first. The rules, in the order of a dispatch:
   they were spawned in the diff itself. A fixed set's body (`startWork`) is queued at the mount.
   So the spawns of one dispatch are the command's, then the set's. A message that was queued
   before them, such as a message from a second tagger of one value, is dispatched before them,
-  and its own spawns come after them, as on the reference.
+  and its own spawns come after them: the order of the spawns is the reference's. Its `update`
+  runs before them, where the reference runs it after them; a fiber not yet run has done nothing,
+  so a program cannot see that.
 - **A key that leaves before its turn comes**, in a message queued before its spawn, is still
   spawned, and the canceller its leaving queued behind the spawn cancels it, as on the reference:
   the body runs to its first wait, and what it sends is dropped, since its cell is closed at once.
