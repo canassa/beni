@@ -1096,12 +1096,12 @@ alias_pairs: std.ArrayList([2]u32) = .empty,
 /// Call paths no call may share: one whose facts changed after another
 /// shared them, or whose sharers' roots turned out to mean otherwise. The
 /// walk is made again without them (`viewWalk`).
-memo_poison: std.AutoHashMapUnmanaged(u32, void) = .empty,
+memo_poison: std.ArrayList(bool) = .empty,
 /// The calls (`MemoKey.hash`) of the paths in `memo_poison`: no call
 /// like them is shared either, since its walk may well fail the same way.
 memo_poison_keys: std.AutoHashMapUnmanaged(u64, void) = .empty,
 /// Per call path a hole's call was made on: the call's `MemoKey.hash`.
-node_key: std.AutoHashMapUnmanaged(u32, u64) = .empty,
+node_key: std.ArrayList(?u64) = .empty,
 memo_bad: bool = false,
 /// The arms of `case`s on an `Alt` the walk is in, each walked once per
 /// alternative: a hash of each such `case` and arm, outermost first. Two
@@ -1114,10 +1114,10 @@ alt_loops: u32 = 0,
 memo_off: bool = false,
 /// `memoHash`'s per-id caches: a term's, a path's, a deps set's and a
 /// gamma's shape.
-shape_terms: std.AutoHashMapUnmanaged(u32, u64) = .empty,
-shape_paths: std.AutoHashMapUnmanaged(u32, u64) = .empty,
-shape_deps: std.AutoHashMapUnmanaged(u32, u64) = .empty,
-shape_gammas: std.AutoHashMapUnmanaged(u32, u64) = .empty,
+shape_terms: std.ArrayList(?u64) = .empty,
+shape_paths: std.ArrayList(?u64) = .empty,
+shape_deps: std.ArrayList(?u64) = .empty,
+shape_gammas: std.ArrayList(?u64) = .empty,
 /// The S0 stats (browser-direct.md §11): the markup roots the view walk
 /// visits and the one it is in, the functions it is in (`active` keys) and
 /// those that re-entered themselves.
@@ -6728,8 +6728,26 @@ fn touch(a: *Writes) Allocator.Error!void {
 
 /// Path `n` is never shared again, nor any call like its own.
 fn poison(a: *Writes, n: u32) Allocator.Error!void {
-    try a.memo_poison.put(a.gpa, n, {});
-    if (a.node_key.get(n)) |h| try a.memo_poison_keys.put(a.gpa, h, {});
+    (try column(bool, a.gpa, &a.memo_poison, n, false)).* = true;
+    if (columnGet(?u64, a.node_key.items, n, null)) |h| try a.memo_poison_keys.put(a.gpa, h, {});
+}
+
+fn poisoned(a: *const Writes, n: u32) bool {
+    return columnGet(bool, a.memo_poison.items, n, false);
+}
+
+/// Slot `i` of a column indexed by a dense id, grown with `fill` to hold it.
+fn column(comptime T: type, gpa: Allocator, list: *std.ArrayList(T), i: u32, fill: T) Allocator.Error!*T {
+    if (i >= list.items.len) {
+        const old = list.items.len;
+        try list.resize(gpa, @as(usize, i) + 1);
+        @memset(list.items[old..], fill);
+    }
+    return &list.items[i];
+}
+
+fn columnGet(comptime T: type, items: []const T, i: u32, fill: T) T {
+    return if (i < items.len) items[i] else fill;
 }
 
 fn holderTop(a: *const Writes) u64 {
@@ -6777,7 +6795,7 @@ fn noteDepth(a: *Writes) void {
 /// and `ι` renamable): equal when `alphaTerm` says the terms are.
 fn shapePath(a: *Writes, p: u32) Allocator.Error!u64 {
     if (p == none) return 0x9e37_79b9;
-    if (a.shape_paths.get(p)) |h| return h;
+    if (columnGet(?u64, a.shape_paths.items, p, null)) |h| return h;
     var h = std.hash.Wyhash.init(1);
     const tag = a.isTagRead(p);
     const q = if (tag) a.pathParent(p) else p;
@@ -6804,7 +6822,7 @@ fn shapePath(a: *Writes, p: u32) Allocator.Error!u64 {
         if (a.pathKind(s) == .index) std.hash.autoHash(&h, try a.shapeSym(a.pathA(s))) else std.hash.autoHash(&h, a.pathA(s));
     }
     const r = h.final();
-    try a.shape_paths.put(a.gpa, p, r);
+    (try column(?u64, a.gpa, &a.shape_paths, p, null)).* = r;
     return r;
 }
 
@@ -6818,16 +6836,16 @@ fn shapeSym(a: *Writes, s: u32) Allocator.Error!u64 {
 
 fn shapeDeps(a: *Writes, d: u32) Allocator.Error!u64 {
     if (d == none) return 0x9999;
-    if (a.shape_deps.get(d)) |h| return h;
+    if (columnGet(?u64, a.shape_deps.items, d, null)) |h| return h;
     // Order-free: renaming roots may reorder a sorted set.
     var sum: u64 = a.deps_t.len(d);
     for (a.deps_t.get(d)) |p| sum +%= try a.shapePath(p);
-    try a.shape_deps.put(a.gpa, d, sum);
+    (try column(?u64, a.gpa, &a.shape_deps, d, null)).* = sum;
     return sum;
 }
 
 fn shapeGamma(a: *Writes, g: u32) Allocator.Error!u64 {
-    if (a.shape_gammas.get(g)) |h| return h;
+    if (columnGet(?u64, a.shape_gammas.items, g, null)) |h| return h;
     const x = a.gammaFacts(g);
     var sum: u64 = x.len;
     var i: usize = 0;
@@ -6841,13 +6859,13 @@ fn shapeGamma(a: *Writes, g: u32) Allocator.Error!u64 {
         std.hash.autoHash(&h, .{ x[i], try a.shapePath(x[i + 1]), v });
         sum +%= h.final();
     }
-    try a.shape_gammas.put(a.gpa, g, sum);
+    (try column(?u64, a.gpa, &a.shape_gammas, g, null)).* = sum;
     return sum;
 }
 
 fn shapeTerm(a: *Writes, t: u32) Allocator.Error!u64 {
     if (t == none) return 0x7777;
-    if (a.shape_terms.get(t)) |h| return h;
+    if (columnGet(?u64, a.shape_terms.items, t, null)) |h| return h;
     var h = std.hash.Wyhash.init(2);
     const tag = a.termTag(t);
     const n = a.termLen(t);
@@ -6890,7 +6908,7 @@ fn shapeTerm(a: *Writes, t: u32) Allocator.Error!u64 {
         .ixeq => std.hash.autoHash(&h, .{ try a.shapePath(w(a, t, 1)), try a.shapeSym(w(a, t, 2)), try a.shapeDeps(w(a, t, 3)) }),
     }
     const r = h.final();
-    try a.shape_terms.put(a.gpa, t, r);
+    (try column(?u64, a.gpa, &a.shape_terms, t, null)).* = r;
     return r;
 }
 
@@ -6977,12 +6995,12 @@ fn memoCall(a: *Writes, f: *Frame, inst: Inst.Index, m: u32, d: u32, args: []con
         }
         return a.plainCall(f, inst, m, d, args, g);
     }
-    try a.node_key.put(a.gpa, node, key.hash);
-    const fresh = !a.node_used.items[node] and !a.memo_poison.contains(node) and !a.memo_poison_keys.contains(key.hash);
+    (try column(?u64, a.gpa, &a.node_key, node, null)).* = key.hash;
+    const fresh = !a.node_used.items[node] and !a.poisoned(node) and !a.memo_poison_keys.contains(key.hash);
     if (!fresh) return a.plainCall(f, inst, m, d, args, g);
     if (a.memo_index.get(key.hash)) |list| for (list.items) |ei| {
         const e = &a.memo.items[ei];
-        if (e.node == none or a.memo_poison.contains(e.node)) continue;
+        if (e.node == none or a.poisoned(e.node)) continue;
         if (!try a.memoMatches(e, key, &pairs)) continue;
         // A walk the work cap would cut short inside the call is cut where
         // the call's own walk would cut it: walked.

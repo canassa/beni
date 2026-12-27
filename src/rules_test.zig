@@ -60,6 +60,8 @@ const allowlist = [_]Allowed{
     .{ .path = "check/Producers.zig", .needle = "var seen: std.AutoHashMapUnmanaged(u32, void)", .why = "the error path: the producers one message names" },
     .{ .path = "own/Frame.zig", .needle = "return std.HashMapUnmanaged(u32, V, RunSlots,", .why = "a table of a run's atoms by their places (`RunSlots`): the key is the atom at the place, hashed by its words, not the place, so no column indexed by the place can find an equal atom" },
     .{ .path = "writes/Writes.zig", .needle = "at: std.AutoHashMapUnmanaged(u32, u32) = .empty,", .why = "a write set being built, path to its write: builders nest as `diff` recurses, each with its own map, so one column of the path table cannot hold them" },
+    .{ .path = "writes/Writes.zig", .needle = "sites: std.AutoArrayHashMapUnmanaged(u32, u32) = .empty,", .why = "the sites one call's walk visited (`MemoFrame`): frames nest as shared calls do, each with its own few sites, so one column of the site table cannot hold them" },
+    .{ .path = "writes/Writes.zig", .needle = "holes: std.AutoArrayHashMapUnmanaged(u32, HoleAcc) = .empty,", .why = "the holes by position one call's walk recorded (`MemoFrame`): frames nest as shared calls do, each with its own few holes, so one column of the hole table cannot hold them" },
     .{ .path = "bir/Lower.zig", .needle = "values: Symbol.Map(NameEntry)", .why = lowering_names },
     .{ .path = "bir/Lower.zig", .needle = "ctor_names: Symbol.Map(NameEntry)", .why = lowering_names },
     .{ .path = "bir/Lower.zig", .needle = "types: Symbol.Map(NameEntry)", .why = lowering_names },
