@@ -762,6 +762,32 @@ pub const Direct = struct {
 
         /// Per read set, the keys whose write sets conflict with it, in key
         /// order: what a consumer that writes a matrix per hole reads.
+        /// `holes` (the program's holes or edges), once per call path that
+        /// has its facts (`aliases`), in place order: what the walk that
+        /// shares no call records.
+        pub fn spelled(p: *const Program, a: std.mem.Allocator, holes: []const Hole) Allocator.Error![]const Hole {
+            if (p.aliases.from.count() == 0) return holes;
+            var out: std.ArrayList(Hole) = .empty;
+            const Cx = struct {
+                a: std.mem.Allocator,
+                out: *std.ArrayList(Hole),
+                h: Hole,
+                fn visit(cx: @This(), path: []const u64) Allocator.Error!bool {
+                    var h = cx.h;
+                    h.path = path;
+                    try cx.out.append(cx.a, h);
+                    return true;
+                }
+            };
+            for (holes) |h| try p.aliases.spellings(a, h.path, Cx{ .a = a, .out = &out, .h = h }, Cx.visit);
+            std.mem.sort(Hole, out.items, {}, struct {
+                fn less(_: void, x: Hole, y: Hole) bool {
+                    return placeLess(x.module, x.token, x.path, y.module, y.token, y.path);
+                }
+            }.less);
+            return out.items;
+        }
+
         pub fn groupKeys(p: *const Program, a: std.mem.Allocator) Allocator.Error![]const []const u32 {
             const lists = try a.alloc(std.ArrayList(u32), p.groups);
             @memset(lists, .empty);
@@ -17535,9 +17561,7 @@ pub const Lowerer = struct {
 
     fn templatePath(l: *Lowerer) Allocator.Error![]const u8 {
         var out: std.Io.Writer.Allocating = .init(l.scratch);
-        // The plan is keyed by the paths the pass recorded facts on.
-        const path = if (l.program_now) |pc| if (pc.direct) |d| try d.aliases.canonical(l.scratch, l.inline_path.items) else l.inline_path.items else l.inline_path.items;
-        if (!l.template_scope) for (path) |part| {
+        if (!l.template_scope) for (l.inline_path.items) |part| {
             out.writer.print("/{d}:{d}", .{ part >> 32, @as(u32, @truncate(part)) }) catch return error.OutOfMemory;
         };
         return out.toOwnedSlice();
@@ -17560,9 +17584,12 @@ pub const Lowerer = struct {
         const group_keys = try d.groupKeys(l.scratch);
         var entries: std.ArrayList(Entry) = .empty;
         var by_key: std.StringHashMapUnmanaged(u32) = .empty;
-        for (0..d.holes.len + d.edges.len) |hi| {
-            const producer = hi >= d.holes.len;
-            const h = if (producer) d.edges[hi - d.holes.len] else d.holes[hi];
+        // Every call path that has a hole's facts has its own keys.
+        const holes = try d.spelled(l.scratch, d.holes);
+        const edges = try d.spelled(l.scratch, d.edges);
+        for (0..holes.len + edges.len) |hi| {
+            const producer = hi >= holes.len;
+            const h = if (producer) edges[hi - holes.len] else holes[hi];
             var path: std.Io.Writer.Allocating = .init(l.scratch);
             var keys: std.ArrayList([]const u8) = .empty;
             for (h.path) |part| {

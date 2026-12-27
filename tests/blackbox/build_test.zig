@@ -612,6 +612,107 @@ test "a --fuzz build of a browser-tea page installs the fuzz hook and keeps stri
     try testing.expect(std.mem.indexOfScalar(u8, rest[0..arm_end], ':') != null);
 }
 
+test "a browser-inline page whose calls the write-set pass shares builds as when it walks every call" {
+    // write-sets.md, amended 2026-12-27, *two calls that give the same
+    // facts*: the view walk walks one of two calls of a piece with the same
+    // arguments, up to their roots' names, and shares its facts with the
+    // other. Here pieces are called several times alike (`Cell.cell`), with
+    // arguments of other roots (`model.a`, `model.b`), inside a `For`
+    // row, and in the arms of a `case` on a value of two alternatives,
+    // which the walk walks once per alternative. Each build must be the one
+    // that shares nothing (`--writes-no-share`), byte for byte, in
+    // development and in release.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Cell.beni",
+        \\import Html exposing (Html)
+        \\import String
+        \\
+        \\
+        \\pub cell : Int, String → Html msg
+        \\cell n label =
+        \\    <span class={label}>{String.fromInt n}</span>
+        \\
+        \\
+        \\pub pair : Int, Int → Html msg
+        \\pair x y =
+        \\    <p>{cell x "x"}{cell y "y"}{cell x "x"}</p>
+        \\
+        \\
+        \\pub pick : Maybe Int, Int → Html msg
+        \\pick m k =
+        \\    case m of
+        \\        Just v →
+        \\            <b>{pair v k}{cell k "k"}</b>
+        \\
+        \\        Nothing →
+        \\            <i>{pair k k}{cell k "k"}</i>
+        \\
+    );
+    try w.write("Main.beni",
+        \\import Cell
+        \\import Html exposing (Html)
+        \\import List
+        \\import Tea
+        \\
+        \\
+        \\type Msg
+        \\    = IncA
+        \\    | IncB
+        \\    | Push
+        \\
+        \\
+        \\type alias Model =
+        \\    a : Int
+        \\    b : Int
+        \\    xs : List Int
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        IncA →
+        \\            { model | a = model.a + 1 }
+        \\
+        \\        IncB →
+        \\            { model | b = model.b + 1 }
+        \\
+        \\        Push →
+        \\            { model | xs = List.push model.xs model.a }
+        \\
+        \\
+        \\view : Model → Html Msg
+        \\view model =
+        \\    m = if model.a > 2 then Just model.b else Nothing
+        \\    <div>
+        \\        <button onClick={IncA}>a</button>
+        \\        <button onClick={IncB}>b</button>
+        \\        <button onClick={Push}>p</button>
+        \\        {Cell.pair model.a model.b}
+        \\        {Cell.pair model.b model.a}
+        \\        {Cell.pair model.a model.a}
+        \\        {Cell.pick m model.a}
+        \\        {Cell.pick m model.b}
+        \\        <ul><For each={model.xs} keyed={False}>{λx → <li>{Cell.pair x model.a}{Cell.pair x model.b}</li>}</For></ul>
+        \\    </div>
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0, xs = [ 1, 2 ] }, update = update, view = view }
+        \\
+    );
+    const shared = try w.runWith(&.{ "build", "--platform=browser-inline", "--out=shared", "Cell.beni", "Main.beni" }, .{ .raw_diagnostics = true });
+    const walked = try w.runWith(&.{ "build", "--platform=browser-inline", "--writes-no-share", "--out=walked", "Cell.beni", "Main.beni" }, .{ .raw_diagnostics = true });
+    const shared_r = try w.runWith(&.{ "build", "--platform=browser-inline", "--release", "--out=shared-rel", "Cell.beni", "Main.beni" }, .{ .raw_diagnostics = true });
+    const walked_r = try w.runWith(&.{ "build", "--platform=browser-inline", "--release", "--writes-no-share", "--out=walked-rel", "Cell.beni", "Main.beni" }, .{ .raw_diagnostics = true });
+    try expectBuilt(shared);
+    try expectBuilt(walked);
+    try expectBuilt(shared_r);
+    try expectBuilt(walked_r);
+    try expectSameTree(&w, "shared", "walked");
+    try expectSameTree(&w, "shared-rel", "walked-rel");
+}
+
 test "a --fuzz build of a browser-inline page hands the fuzzer its dispatcher, in release too, and a plain build ships none of it" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
