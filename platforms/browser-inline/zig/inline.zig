@@ -5711,8 +5711,8 @@ const Page = struct {
             try js.expression(blk, try js.call(try js.name(try cx.programPieceName(u.node, factory)), args.items));
         }
         if (pg.pieces.items.len != 0) cx.programViewLeave();
-        // Every root has made its entries: the first pass, before the
-        // subscriptions start and `init`'s command runs.
+        // Every root has made its entries: the first pass, before
+        // `init`'s command is queued and the subscriptions start.
         if (pg.functions.items.len != 0 or pg.pieces.items.len != 0) try js.expression(body, try js.call(try js.name(try cx.runtime("first")), &.{}));
         if (pg.retitle) |r| try js.expression(body, try js.call(try js.name(r), &.{}));
         // `init`'s command, after the mount's writes and before the

@@ -14,7 +14,7 @@
   set's body (`startWork`) behind the dispatch, like the command's bodies.
   Both alone were not enough: a binary with only the runtime change still
   gave `dtdt`.
-- Five adversarial reviews. The first found that the mount order moved
+- Seven adversarial reviews. The first found that the mount order moved
   `init`'s command before `arrived` on a hydrating application, which
   `prerender.md` §6.5 and §7.3 said the other way (amended now: a body
   that never waits now runs before the `onUrlChange` update); that the
@@ -34,13 +34,21 @@
   body. The fourth found that `judge.mjs` took two runs killed at their
   timeout for runs that failed alike. The fifth found that
   `TieTwoTaggers` claimed a cancel its golden could not show: the key's
-  body is in a bracket now, whose release the golden shows.
+  body is in a bracket now, whose release the golden shows. The sixth
+  found two older `prerender.md` sentences with the old order. The
+  seventh found that queuing a key's spawn moved a later key's listener
+  ahead of that fiber's first run, the other way from the base and the
+  reference, in a dispatch with no command: a body that fired an event
+  before its first wait reached the listener now. The runtime counts the
+  subscription spawns queued and not yet run, and a listener waits behind
+  them while there are any (`TieListenerAfterFiber`, red before that).
 - Pages `browser/inline/Tie*`: the reported pair, the mount with a set that
   reads the model and with a fixed set, every command kind beside a clock
   of two declarations, an after-render body with `Dom.rendered`, and two
-  requests, and one tick through two taggers. Five were red before. The
-  last guards what the reviews found and matched the base already. All
-  are SAME against the reference.
+  requests, one tick through two taggers, and a listener after a fiber
+  that fires an event. Five were red on the base. The last two guard what
+  the reviews found and match the base. All are SAME against the
+  reference but `TieListenerAfterFiber`, whose platform is its own.
 - Amendments: `browser-inline.md` §3 and §4, `browser-reference.md` §5,
   `prerender.md` §6.5 and §7.3.
 - Harness: `DefectReleaseRunning` in `no-oracle.txt`; `judge.mjs` reads a

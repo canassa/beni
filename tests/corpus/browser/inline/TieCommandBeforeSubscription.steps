@@ -1,4 +1,5 @@
 advance 5
 click #go
 click #go
-advance 80
+advance 30
+advance 50
