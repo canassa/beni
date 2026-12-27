@@ -17,6 +17,8 @@
 //!
 //! Version 2 adds `records` (12 bytes: label start, count, open-row bit)
 //! and `record_labels` (string offsets), independent of closed type keys.
+//! Version 4 adds `generic_tries`: one 4-byte row, bit 0 a generic `Maybe`
+//! `?`, bit 1 a generic `Result` one (`TypeKeys.Artifact.generic_tries`).
 //!
 //! **Nothing session-assigned reaches the bytes**, `dispatch_bytes.zig`'s
 //! rule: a `TypeId` becomes its `(package, module, name)` row and a field's
@@ -40,7 +42,7 @@ const Symbol = InternPool.Symbol;
 const TypeKey = TypeKeys.TypeKey;
 
 pub const magic = "BENITKY\x00";
-pub const format_version: u32 = 3;
+pub const format_version: u32 = 4;
 
 const Column = enum(u32) {
     nodes,
@@ -58,6 +60,7 @@ const Column = enum(u32) {
     wire_roots,
     wire_roles,
     wire_types,
+    generic_tries,
     strings,
 
     const count: u32 = @typeInfo(Column).@"enum".field_names.len;
@@ -69,7 +72,7 @@ const Column = enum(u32) {
             .insts, .type_refs, .records => 12,
             .wire_nodes, .wire_roots => 12,
             .wire_edges, .wire_roles => 8,
-            .wire_types => 4,
+            .wire_types, .generic_tries => 4,
             .strings => 1,
         };
     }
@@ -238,7 +241,9 @@ pub fn write(gpa: Allocator, a: *const TypeKeys.Artifact, types: *const Types, i
         std.mem.writeInt(u32, row[4..8], r.fields.len, .little);
         std.mem.writeInt(u32, row[8..12], @intFromBool(r.open), .little);
     }
-    const columns = [Column.count][]const u8{ nodes, args, labels, locals, decls, insts, wild, type_refs, records, record_labels, wire_nodes, wire_edges, wire_roots, wire_roles, wire_types, strings.items };
+    var generic_tries: [4]u8 = undefined;
+    std.mem.writeInt(u32, &generic_tries, @as(u32, @intFromBool(a.generic_tries.maybe)) | @as(u32, @intFromBool(a.generic_tries.result)) << 1, .little);
+    const columns = [Column.count][]const u8{ nodes, args, labels, locals, decls, insts, wild, type_refs, records, record_labels, wire_nodes, wire_edges, wire_roots, wire_roles, wire_types, &generic_tries, strings.items };
 
     const lengths = [Column.count]u32{
         @intCast(a.nodes.len),
@@ -256,6 +261,7 @@ pub fn write(gpa: Allocator, a: *const TypeKeys.Artifact, types: *const Types, i
         @intCast(a.wire.roots.len),
         @intCast(a.wire.roles.len),
         @intCast(a.wire.types.len),
+        1,
         @intCast(strings.items.len),
     };
     var offsets: [Column.count]u32 = undefined;
@@ -389,6 +395,12 @@ fn decode(gpa: Allocator, bytes: []const u8, in: *Interning) ReadError!Loaded {
     out.artifact.locals = try readKeys(gpa, col(bytes, offsets, .locals), lengths[@backingInt(Column.locals)]);
     out.artifact.decls = try readKeys(gpa, col(bytes, offsets, .decls), lengths[@backingInt(Column.decls)]);
     out.artifact.wild = try readKeys(gpa, col(bytes, offsets, .wild), lengths[@backingInt(Column.wild)]);
+    {
+        if (lengths[@backingInt(Column.generic_tries)] != 1) return error.BadSection;
+        const bits = std.mem.readInt(u32, col(bytes, offsets, .generic_tries)[0..4], .little);
+        if (bits > 3) return error.BadSection;
+        out.artifact.generic_tries = .{ .maybe = bits & 1 != 0, .result = bits & 2 != 0 };
+    }
     {
         const in_bytes = col(bytes, offsets, .insts);
         const rows = try gpa.alloc(TypeKeys.InstKey, lengths[@backingInt(Column.insts)]);
@@ -577,4 +589,24 @@ test "an empty artifact round-trips, and a child that is not earlier is a miss" 
     try testing.expect(verify(&good));
     const twice: TypeKeys.Artifact = .{ .nodes = &nodes, .args = &good_args, .wild = &.{ @fromBackingInt(1), @fromBackingInt(1) } };
     try testing.expect(!verify(&twice));
+}
+
+test "the generic-try bits round-trip, and a bit no shape has is a miss" {
+    var pool = try InternPool.Global.init(testing.allocator);
+    defer pool.deinit(testing.allocator);
+    const types: Types = .empty;
+    for ([_]TypeKeys.GenericTries{ .{}, .{ .maybe = true }, .{ .result = true }, .{ .maybe = true, .result = true } }) |bits| {
+        const a: TypeKeys.Artifact = .{ .generic_tries = bits };
+        const bytes = try write(testing.allocator, &a, &types, &pool);
+        defer testing.allocator.free(bytes);
+        var loaded = try read(testing.allocator, bytes, &pool);
+        defer loaded.deinit(testing.allocator);
+        try testing.expectEqual(bits, loaded.artifact.generic_tries);
+    }
+    const a: TypeKeys.Artifact = .{ .generic_tries = .{ .result = true } };
+    const bytes = try write(testing.allocator, &a, &types, &pool);
+    defer testing.allocator.free(bytes);
+    const at = std.mem.readInt(u32, bytes[header_bytes + @backingInt(Column.generic_tries) * 8 ..][0..4], .little);
+    std.mem.writeInt(u32, bytes[at..][0..4], 4, .little);
+    try testing.expectError(error.BadSection, read(testing.allocator, bytes, &pool));
 }

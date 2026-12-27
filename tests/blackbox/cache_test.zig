@@ -5604,6 +5604,84 @@ test "a release build lowers the representation keys a cold check gives from a w
     try testing.expectEqual(@as(u64, 1), edited.counters.checked);
 }
 
+test "a platform's generic ? keeps the caller's failure in a warm release build" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // A module of a platform keys no type, and its type-key artifact still
+    // says it has a `?` whose subject is generic (`generic_tries`,
+    // checker-v2.md §36, amended 2026-12-27), which makes every `Result`
+    // wild in the release build. An artifact with no key was written as an
+    // empty section, so the warm build lost the bit: the failure `chkS`
+    // makes was filtered out of `viaKeep`'s binding and its `case` read
+    // `undefined`. The warm build must write what the cold build writes.
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("platform/beni.json", "{ \"platform\": true, \"name\": \"trying\", \"platforms\": [\"node\"], \"reexports\": [\"Node\"] }\n");
+    try w.write("platform/Trying.beni",
+        \\pub keep : a, Result e Int → Result e a
+        \\keep x r =
+        \\    _ = r?
+        \\    Ok x
+        \\
+    );
+    try w.write("Main.beni",
+        \\import Node exposing (Program)
+        \\import String
+        \\import Trying
+        \\
+        \\
+        \\chkS : Int → Result String Int
+        \\chkS k =
+        \\    if k > 0 then Ok k else Err "bad"
+        \\
+        \\
+        \\viaKeep : Int → String
+        \\viaKeep k =
+        \\    v = [ "s" ]
+        \\    r0 = Trying.keep v (chkS k)
+        \\    case r0 of
+        \\        Err _ →
+        \\            "err " ++ String.join v ","
+        \\
+        \\        Ok nb →
+        \\            "ok " ++ String.join nb ","
+        \\
+        \\
+        \\main : Program
+        \\main =
+        \\    Node.printLines (List.map [ -1, 2 ] viaKeep)
+        \\
+    );
+    const build_args = [_][]const u8{ "build", "--platform=platform", "--release", "--jobs=1", "--out=out" };
+    const no_cache = build_args ++ [_][]const u8{ "--no-cache", "Main.beni" };
+    const cached = build_args ++ [_][]const u8{ "--cache-dir=cache", "Main.beni" };
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const oracle = try runCounted(&w, arena, &no_cache, "oracle.json");
+    const oracle_js = try w.read("out/_main.mjs");
+    const warm = try coldThenWarm(&w, arena, &cached, &cached);
+    const warm_js = try w.read("out/_main.mjs");
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 0), oracle.result.exit_code);
+    try testing.expectEqualStrings(oracle_js, warm_js);
+    // The cold build keeps the failure's arm: it reads `v`, not `undefined`.
+    try testing.expect(std.mem.indexOf(u8, oracle_js, "undefined") == null);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    // The warm run installed the platform's module from the cache.
+    try testing.expectEqual(@as(u64, 0), warm.counters.checked);
+}
 // The hoist table is a cache-entry section, outside the interface hash.
 // Records still spread: these tests pin the channel before stores exist.
 /// A record update the ownership checker accepts: `p` is fresh and read

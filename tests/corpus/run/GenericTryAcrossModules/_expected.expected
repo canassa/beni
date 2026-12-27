@@ -1,0 +1,5 @@
+err s
+ok s
+err stuck negative -3
+ok stuck small
+ok done 18

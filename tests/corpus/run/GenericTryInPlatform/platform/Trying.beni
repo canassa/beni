@@ -1,0 +1,6 @@
+-- See Main.beni. A platform's module keys no type, and still says that it
+-- has a `?` whose subject is generic.
+pub keep : a, Result e Int → Result e a
+keep x r =
+    _ = r?
+    Ok x

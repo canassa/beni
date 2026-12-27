@@ -1,0 +1,23 @@
+-- See Main.beni. Generic `?`s, and a sum type with a type parameter.
+import String
+
+
+pub type Step a
+    = Done a
+    | Stuck String
+
+
+pub keep : a, Result e Int → Result e a
+keep x r =
+    _ = r?
+    Ok x
+
+
+pub check : Int → Result (Step Int) Int
+check k = if k > 0 then Ok k else Err (Stuck "negative ${String.fromInt k}")
+
+
+pub run : Result (Step b) Int, b → Result (Step b) (Step b)
+run r x =
+    n = r?
+    Ok (if n > 5 then Done x else Stuck "small")
