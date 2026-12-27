@@ -2680,6 +2680,10 @@ const Page = struct {
     tree: *const m.Tree,
     p: *const m.Program,
     index: m.Root.Index,
+    /// `letUseOf` and `readsLet`, worked out once for each `let` of the
+    /// view's root (#3256).
+    view_let_use: []const LetUse = &.{},
+    view_let_readers: []?std.AutoHashMapUnmanaged(m.Value.Index, void) = &.{},
     /// The view's static markup, as nodes.
     top_nodes: []const Html = &.{},
     /// How many descendants of the top element are numbered.
@@ -7305,7 +7309,7 @@ const Page = struct {
         while (k > 0) {
             k -= 1;
             if (needed[k]) continue;
-            for (values) |v| if (pg.readsLet(r, @intCast(k), v)) {
+            for (values) |v| if (try pg.readsLet(r, @intCast(k), v)) {
                 needed[k] = true;
                 break;
             };
@@ -7334,19 +7338,45 @@ const Page = struct {
     /// node, and `keeps_let` says it is not kept. Every other `let` is asked
     /// of the compiler, which may answer yes for a value it cannot see into,
     /// a row's capture or a path (#3256).
-    fn readsLet(pg: *Page, r: m.Root.Index, k: u32, v: m.Value.Index) bool {
-        if (!pg.memoRoot(r) or letUse(pg.tree, r, k) != .one_site) return pg.cx.valueReadsLet(r, k, v);
+    fn readsLet(pg: *Page, r: m.Root.Index, k: u32, v: m.Value.Index) m.Error!bool {
+        if (!pg.memoRoot(r) or try pg.letUseOf(r, k) != .one_site) return pg.cx.valueReadsLet(r, k, v);
         const root_ = pg.tree.root(r);
         const at = @backingInt(v);
         if (at >= root_.lets.start and at < root_.lets.start + root_.lets.len) return pg.cx.valueReadsLet(r, k, v);
         const own = at >= root_.values.start and at < root_.values.start + root_.values.len;
         if (!own) return false;
-        const readers = pg.tree.letReaders(root_.lets.at(k)).?;
-        if (std.mem.indexOfScalar(m.Value.Index, readers, v) != null) return true;
-        for (pg.tree.holes) |h| if (h.value == v) if (h.call) |call| {
-            for (0..call.args.len) |i| if (std.mem.indexOfScalar(m.Value.Index, readers, call.args.at(@intCast(i))) != null) return true;
-        };
-        return false;
+        if (pg.view_let_readers[k] == null) {
+            // The tree's readers, and each hole's call one of them is an
+            // argument of: worked out once for each `let`.
+            var set: std.AutoHashMapUnmanaged(m.Value.Index, void) = .empty;
+            const readers = pg.tree.letReaders(root_.lets.at(k)).?;
+            for (readers) |x| try set.put(pg.a(), x, {});
+            for (pg.tree.holes) |h| if (h.call) |call| {
+                for (0..call.args.len) |i| if (set.contains(call.args.at(@intCast(i)))) {
+                    try set.put(pg.a(), h.value, {});
+                    break;
+                };
+            };
+            pg.view_let_readers[k] = set;
+        }
+        return pg.view_let_readers[k].?.contains(v);
+    }
+
+    /// `letUse` of `let` `k` of root `r`, worked out once for each `let`
+    /// of the view's root: `letUse` walks the root's markup, and
+    /// `readsLet` and `memos` ask it of every value.
+    fn letUseOf(pg: *Page, r: m.Root.Index, k: u32) m.Error!LetUse {
+        if (!pg.memoRoot(r)) return letUse(pg.tree, r, k);
+        if (pg.view_let_use.len == 0) {
+            const n = pg.tree.root(r).lets.len;
+            const uses = try pg.a().alloc(LetUse, n);
+            for (uses, 0..) |*u, i| u.* = letUse(pg.tree, r, @intCast(i));
+            pg.view_let_use = uses;
+            pg.view_let_readers = try pg.a().alloc(?std.AutoHashMapUnmanaged(m.Value.Index, void), n);
+            @memset(pg.view_let_readers, null);
+        }
+        if (k >= pg.view_let_use.len) return letUse(pg.tree, r, k);
+        return pg.view_let_use[k];
     }
 
     /// Whether root `r` is the one whose `let`s may be memo nodes: the
@@ -7484,7 +7514,7 @@ const Page = struct {
             if (ev.item.value.kind != .dynamic) continue;
             const vals = try pg.levelValues(ev.ctx, &.{ev.item.value.dynamic.?}, 0);
             for (mask, 0..) |*is, k| {
-                for (vals) |v| if (pg.readsLet(r, @intCast(k), v) and letUse(pg.tree, r, @intCast(k)) == .shared) {
+                for (vals) |v| if (try pg.letUseOf(r, @intCast(k)) == .shared and try pg.readsLet(r, @intCast(k), v)) {
                     is.* = true;
                 };
             }
@@ -7499,7 +7529,7 @@ const Page = struct {
             try pg.regionReads(u.node, u.arms, &region_reads);
             const vals = try pg.levelValues(w.ctx, region_reads.items, 0);
             for (mask, 0..) |*is, k| {
-                for (vals) |v| if (pg.readsLet(r, @intCast(k), v) and letUse(pg.tree, r, @intCast(k)) == .shared) {
+                for (vals) |v| if (try pg.letUseOf(r, @intCast(k)) == .shared and try pg.readsLet(r, @intCast(k), v)) {
                     is.* = true;
                 };
             }
@@ -7526,7 +7556,7 @@ const Page = struct {
                 for (try pg.neededLets(r, &.{lets.at(@intCast(k))}), readers) |yes, *n| n.* += @intFromBool(yes);
             };
             var grew = false;
-            for (mask, readers, 0..) |*is, n, k| if (!is.* and n > 1 and letUse(pg.tree, r, @intCast(k)) == .shared) {
+            for (mask, readers, 0..) |*is, n, k| if (!is.* and n > 1 and try pg.letUseOf(r, @intCast(k)) == .shared) {
                 is.* = true;
                 grew = true;
             };
