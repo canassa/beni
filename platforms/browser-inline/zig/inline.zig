@@ -7652,6 +7652,8 @@ const Page = struct {
         steps: std.AutoHashMapUnmanaged(u32, std.ArrayList(Step)) = .empty,
         decl_values: std.AutoHashMapUnmanaged(u32, std.ArrayList(m.Value.Index)) = .empty,
         forced: std.AutoHashMapUnmanaged(u32, std.ArrayList(u32)) = .empty,
+        /// `defersRows`' answer for each rows write it was asked of.
+        defers: std.AutoHashMapUnmanaged(u32, bool) = .empty,
 
         /// A step of a context, in document order: the first write of a
         /// child context, which prepares that context, or a write of its own.
@@ -7902,6 +7904,16 @@ const Page = struct {
         /// rows that move move too, so that the scope makes them all in the
         /// order they are written.
         fn defersRows(p: *Preparation, wi: u32) m.Error!bool {
+            // Asked of each rows write and, through the rows after rows that
+            // move, of every earlier one: once each, or the recursion is
+            // exponential in the helpers of one guarded function.
+            if (p.defers.get(wi)) |known| return known;
+            const yes = try p.defersRowsOnce(wi);
+            try p.defers.put(p.pg.a(), wi, yes);
+            return yes;
+        }
+
+        fn defersRowsOnce(p: *Preparation, wi: u32) m.Error!bool {
             const pg = p.pg;
             const w = pg.writes.items[wi];
             if (!try p.movable(wi)) return false;

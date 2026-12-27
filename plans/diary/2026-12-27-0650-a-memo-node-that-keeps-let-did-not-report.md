@@ -27,5 +27,9 @@
   a hole evaluated once); everything else defaults to kept, so the audit is short. A helper's
   event-kept `let` is reported as not kept, and is safe because its root has `let`s, so its
   handler is never read at the event and the checker keeps the whole closure.
-- A judge of console lines must compare each step's lines as a multiset against the reference,
-  never the order: `inline` may log a `Debug`-only value in another order or number.
+- The reviews found three more holes, each now a page: the tree's readers name a call's
+  arguments and not the call (`ViewLetOtherModuleText`); moving rows past a hole a call computes
+  broke `ForRowsBeforeLaterHelperValue`; and rows made at the end of an arm passed a later
+  helper's rows (`ForRowsAfterLaterThrowArmTwoHelpers`). Rows after rows that move now move too.
+- A page cannot pin what #3244 leaves: with an in-place helper's values evaluated early, a page
+  whose rows sit between two calls that log differs from the reference whatever the rows do.
