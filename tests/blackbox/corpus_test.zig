@@ -4941,7 +4941,7 @@ const Case = struct {
         }
     }
 
-    /// Null when `run`, the check that `pass` the cache, gave the
+    /// Null when `cached`, the check that `pass` the cache, gave the
     /// `--no-cache` check's exit code and stderr; else the message, with
     /// the stderr of both runs, so that neither side of a disagreement is
     /// hidden (#3262: a `--no-cache` check that exited 2 was read as a
