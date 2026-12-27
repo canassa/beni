@@ -363,6 +363,13 @@ tick first. The rules, in the order of a dispatch:
 - **A key that leaves before its turn comes**, in a message queued before its spawn, is still
   spawned, and the canceller its leaving queued behind the spawn cancels it, as on the reference:
   the body runs to its first wait, and what it sends is dropped, since its cell is closed at once.
+- **A listener the diff adds** is added in a microtask, as before (§3), and that microtask is
+  queued behind the dispatch too, where the diff reaches its key. So the listener's microtask and
+  the scheduler's turn that the dispatch's first spawn queues come in the order the reference
+  queues them: a body spawned before the listener's key first runs before the listener is added.
+- **What this does not change.** The rules above are about spawns. The order of a body that never
+  waits against a message queued before it, from a second tagger of one value, is #2925's, and is
+  as before.
 - **The program's scope is reached where it was** (`taskScope`, at the diff and at `startWork`),
   and only the spawn waits. So the mount registers the scope's closing in the same order as
   before, and `stop` runs the same undo steps in the same order.
@@ -372,7 +379,9 @@ tick first. The rules, in the order of a dispatch:
   page and then sleeps, and one that sleeps), `TieCommandKinds` (a `perform`, a keyed `Restart`
   body, a `task` and a keyed `Queue` body beside one clock key of two declarations: item order, then
   the key, then its taggers in declaration order), and `TieHttpCommands` (two requests of one
-  command, in item order, which was already right). Each is run against the reference too.
+  command, in item order, which was already right), and `TieTwoTaggers` (one tick through two
+  taggers: a key that leaves before its turn runs to its first wait, and a key started by the first
+  message is spawned before the second message's command). Each is run against the reference too.
 
 ## 5. What the lowering refuses
 
