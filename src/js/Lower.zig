@@ -706,6 +706,9 @@ pub const Direct = struct {
         edges: []const Hole = &.{},
         arguments: []const Hole = &.{},
         arms: []const ViewArm = &.{},
+        /// The call paths whose facts are another's: every lookup by call
+        /// path is of `aliases.canonical` of it.
+        aliases: Aliases = .{},
         /// The number of distinct read sets.
         groups: u32,
         /// Per key, the read sets its write set conflicts with, sorted,
@@ -872,6 +875,85 @@ pub const Direct = struct {
         /// Version 1.19: the group of choosing a branch hole's arm
         /// (`Writes.Hole.selector`), or `maxInt` when it has none.
         selector_group: u32 = std.math.maxInt(u32),
+    };
+
+    /// The call paths whose facts are another's (`Writes.Program.path_aliases`,
+    /// write-sets.md, amended 2026-12-27, *two calls that give the same
+    /// facts*): by the path that shares, the path shared.
+    pub const Aliases = struct {
+        from: std.HashMapUnmanaged([]const u64, []const u64, PathContext, std.hash_map.default_max_load_percentage) = .empty,
+        /// By shared path, the paths that share it.
+        by_to: std.HashMapUnmanaged([]const u64, std.ArrayList([]const u64), PathContext, std.hash_map.default_max_load_percentage) = .empty,
+
+        pub const PathContext = struct {
+            pub fn hash(_: PathContext, p: []const u64) u64 {
+                return std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(p));
+            }
+            pub fn eql(_: PathContext, x: []const u64, y: []const u64) bool {
+                return std.mem.eql(u64, x, y);
+            }
+        };
+
+        pub fn add(al: *Aliases, a: std.mem.Allocator, from: []const u64, to: []const u64) std.mem.Allocator.Error!void {
+            try al.from.put(a, from, to);
+            const gop = try al.by_to.getOrPut(a, to);
+            if (!gop.found_existing) gop.value_ptr.* = .empty;
+            try gop.value_ptr.append(a, from);
+        }
+
+        /// The call path whose facts the pass recorded for `path`: each
+        /// prefix that shares another path's facts replaced by that path,
+        /// outermost first. `path` itself when none does.
+        pub fn canonical(al: *const Aliases, a: std.mem.Allocator, path: []const u64) std.mem.Allocator.Error![]const u64 {
+            if (al.from.count() == 0) return path;
+            var out: std.ArrayList(u64) = .empty;
+            var changed = false;
+            for (path) |entry| {
+                try out.append(a, entry);
+                if (al.from.get(out.items)) |to| {
+                    out.clearRetainingCapacity();
+                    try out.appendSlice(a, to);
+                    changed = true;
+                }
+            }
+            return if (changed) out.items else path;
+        }
+
+        /// Each call path whose facts are those the pass recorded for
+        /// `path` (a path it recorded facts on), `path` first, handed to
+        /// `visit` until it says to stop.
+        pub fn spellings(al: *const Aliases, a: std.mem.Allocator, path: []const u64, cx: anytype, comptime visit: fn (@TypeOf(cx), []const u64) std.mem.Allocator.Error!bool) std.mem.Allocator.Error!void {
+            if (!try visit(cx, path) or al.from.count() == 0) return;
+            var work: std.ArrayList([]const u64) = .empty;
+            var seen: std.HashMapUnmanaged([]const u64, void, PathContext, std.hash_map.default_max_load_percentage) = .empty;
+            try seen.put(a, path, {});
+            try work.append(a, path);
+            while (work.pop()) |p| {
+                for (0..p.len + 1) |n| {
+                    const froms = al.by_to.get(p[0..n]) orelse continue;
+                    for (froms.items) |from| {
+                        const q = try std.mem.concat(a, u64, &.{ from, p[n..] });
+                        if ((try seen.getOrPut(a, q)).found_existing) continue;
+                        if (!try visit(cx, q)) return;
+                        try work.append(a, q);
+                    }
+                }
+            }
+        }
+
+        /// How many call paths have the facts the pass recorded for `path`,
+        /// counted up to `limit`.
+        pub fn count(al: *const Aliases, a: std.mem.Allocator, path: []const u64, limit: u32) std.mem.Allocator.Error!u32 {
+            var n: u32 = 0;
+            const Cx = struct { n: *u32, limit: u32 };
+            try al.spellings(a, path, Cx{ .n = &n, .limit = limit }, struct {
+                fn f(cx: Cx, _: []const u64) std.mem.Allocator.Error!bool {
+                    cx.n.* += 1;
+                    return cx.n.* < cx.limit;
+                }
+            }.f);
+            return n;
+        }
     };
 
     /// The order of holes and lists: module, token, then call path.
@@ -17585,8 +17667,9 @@ pub const Lowerer = struct {
             .hole => st.built.tree.hole(ref.node).kind == .html and st.built.tree.hole(ref.node).call != null,
             else => false,
         };
+        const here = d.aliases.canonical(l.scratch, l.inline_path.items) catch return unknown;
         const h = if (producer) found: {
-            for (d.edges) |*edge| if (edge.module == l.in.module.int() and edge.token == token and std.mem.eql(u64, edge.path, l.inline_path.items)) break :found edge;
+            for (d.edges) |*edge| if (edge.module == l.in.module.int() and edge.token == token and std.mem.eql(u64, edge.path, here)) break :found edge;
             return unknown;
         } else l.directHoleAt(d, token) orelse return unknown;
         var entry_groups: std.ArrayList(u32) = .empty;
@@ -17595,10 +17678,11 @@ pub const Lowerer = struct {
             const path = l.scratch.alloc(u64, l.inline_path.items.len + 1) catch return unknown;
             @memcpy(path[0..l.inline_path.items.len], l.inline_path.items);
             path[path.len - 1] = (@as(u64, l.in.module.int()) << 32) | token;
+            const at = d.aliases.canonical(l.scratch, path) catch return unknown;
             for (0..invocation.args.len) |i| {
                 if (l.markupValuePureTotal(invocation.args.at(@intCast(i)))) continue;
                 const arg = for (d.arguments) |arg| {
-                    if (arg.module == l.in.module.int() and arg.token == i and std.mem.eql(u64, arg.path, path)) break arg;
+                    if (arg.module == l.in.module.int() and arg.token == i and std.mem.eql(u64, arg.path, at)) break arg;
                 } else return unknown;
                 entry_groups.append(l.scratch, arg.group) catch return unknown;
             }
@@ -17615,7 +17699,7 @@ pub const Lowerer = struct {
     /// (version 1.9, `inline_path`), or null.
     fn directHoleAt(l: *Lowerer, d: *const Direct.Program, token: u32) ?*const Direct.Hole {
         const module = l.in.module.int();
-        const path = l.inline_path.items;
+        const path = d.aliases.canonical(l.scratch, l.inline_path.items) catch return null;
         var lo: usize = 0;
         var hi: usize = d.holes.len;
         while (lo < hi) {
@@ -17707,7 +17791,8 @@ pub const Lowerer = struct {
         const st = l.mk orelse return null;
         const token = st.built.node_tokens[@backingInt(n)];
         const module = l.in.module.int();
-        for (d.lists) |*list| if (list.module == module and list.token == token and std.mem.eql(u64, list.path, l.inline_path.items)) return list;
+        const path = d.aliases.canonical(l.scratch, l.inline_path.items) catch return null;
+        for (d.lists) |*list| if (list.module == module and list.token == token and std.mem.eql(u64, list.path, path)) return list;
         return null;
     }
 
@@ -19742,9 +19827,10 @@ pub const Lowerer = struct {
         const extra: usize = if (node == .none or helper) 0 else 1;
         const token: u64 = if (node == .none) 0 else (@as(u64, module) << 32) | st.built.node_tokens[@backingInt(node)];
         // Match the current branch's path without changing its caller state.
-        const full = l.scratch.alloc(u64, path.len + extra) catch return false;
-        @memcpy(full[0..path.len], path);
-        if (extra != 0) full[path.len] = token;
+        const spelled = l.scratch.alloc(u64, path.len + extra) catch return false;
+        @memcpy(spelled[0..path.len], path);
+        if (extra != 0) spelled[path.len] = token;
+        const full = d.aliases.canonical(l.scratch, spelled) catch return false;
         var lo: usize = 0;
         var hi = d.arms.len;
         while (lo < hi) {
@@ -21326,7 +21412,7 @@ pub const Lowerer = struct {
         if (k >= root.lets.len) return unknown;
         const inst = st.built.values[root.lets.start + k].let_value.inst;
         const module = l.in.module.int();
-        const path = l.inline_path.items;
+        const path = d.aliases.canonical(l.scratch, l.inline_path.items) catch return unknown;
         for (d.lets) |*x| {
             if (x.module != module or x.inst != inst.int() or !std.mem.eql(u64, x.path, path)) continue;
             return .{ .group = x.group, .static = x.group < d.written.len and !d.written[x.group], .bake = null };
@@ -21345,7 +21431,7 @@ pub const Lowerer = struct {
         const lets = l.viewLets(function.body) catch return null;
         const out = l.scratch.alloc(u32, lets.statements.len) catch return null;
         const module = l.in.module.int();
-        const path = l.inline_path.items;
+        const path = d.aliases.canonical(l.scratch, l.inline_path.items) catch return null;
         for (lets.statements, out) |def, *g| {
             const value: u32 = l.bir.instData(def).rhs;
             g.* = for (d.lets) |*x| {
@@ -21372,10 +21458,11 @@ pub const Lowerer = struct {
         path.appendSlice(l.scratch, l.inline_path.items) catch return null;
         const row = node != .none and (l.mk.?.built.tree.kind(node) == .for_ or l.mk.?.built.tree.kind(node) == .show);
         if (node != .none and !arms.helper and !row) path.append(l.scratch, (@as(u64, module) << 32) | l.mk.?.built.node_tokens[@backingInt(node)]) catch return null;
+        const at = d.aliases.canonical(l.scratch, path.items) catch return null;
         for (arms.bodies) |body| for (l.armStatements(body)) |def| {
             const value: u32 = l.bir.instData(def).rhs;
             const g = for (d.lets) |*x| {
-                if (x.module == module and x.inst == value and std.mem.eql(u64, x.path, path.items)) break x.group;
+                if (x.module == module and x.inst == value and std.mem.eql(u64, x.path, at)) break x.group;
             } else return null;
             out.append(l.scratch, g) catch return null;
         };

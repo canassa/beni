@@ -2744,3 +2744,51 @@ A site nested in another's value counts for both. The reads join the site's read
 term, so they decide no write, as `D` never does (§3.6); and pure code adds nothing, so a
 helper's `{ a, b } = model` does not make the hole that calls it read the whole model. Pinned:
 `browser/inline/StatementNestedUnreadLet` and the fixtures that amendment lists.
+
+### *Amended 2026-12-27 (#3240):* two calls that give the same facts
+
+*A hole's facts per call* (S3) keeps a hole's facts once per call path, and the view walk
+inlines every call of an own function. A page whose pieces show other pieces therefore walks
+every path of its call tree: a 489-line generated page made 104 011 call paths and about
+380 000 per-path facts, and the emitter read each one. Many of those paths walk the same
+call: a call of the same function, with arguments of the same shape, in the same context.
+Such paths give the same facts, except for the names of the roots the arguments carry.
+
+The view walk now walks such a call once and shares its facts with the other calls
+(`Writes.memoCall`). The pass is exactly as precise as before. A hole's call of an own
+function (`callTop`'s `direct`), on the call path the hole extends, is the unit:
+
+- **What must agree.** Two calls are the same when they call the same function, their
+  arguments, path facts and row item are the same with each `ε` and `ι` root renamed
+  (`alphaTerm` with no floor), and the walk's context is equal: the row, list and key it is in,
+  its `each` holes, its markup site, its innermost holder, whether a count is open, the arms
+  of each `case` on an `Alt` and each application of an `Alt` of functions it is inside (the
+  loop, and the alternative it is at), and the depth cap and recursion checks the walk made
+  (each answered as it was for the first call).
+- **What is shared.** The later call records no fact on its path. `Program.path_aliases`
+  names the path and the path whose facts it has; a path that extends a shared one has the
+  facts of the same extension of the other. The emitter and the lowering look up a path's facts
+  through it (`Lower.Direct.Aliases`), and the consumers that count calls count every path
+  that has the facts. What the walk adds outside the path (site visits, the facts of holes by
+  position, the work count, the caps, a count's reads) is added again for the later call.
+- **Calls made again.** A `case` on an `Alt` walks its arms once per alternative, and the
+  application of an `Alt` of functions applies each, so a path can have several calls. A path
+  that shares another's shares each call: its k-th call must be the same as the other path's
+  k-th, and both paths have the same number of calls. Since the alternative a call is at is
+  part of what must agree, two paths in the same loops are called in step.
+- **The work cap.** A shared call adds the work its walk counted. Where that would pass the
+  cap, the call is walked, so the cap cuts the walk at the same point as before.
+- **What is checked.** A call whose walk records a fact by position that names one of its own
+  roots is not shared, since another call's walk would name another root. When the walk is
+  done, each shared root pair must anchor to the same reads, now that every control root's
+  base is final. A path that changed after another shared its facts, a call that is not the
+  other path's, or a pair that does not anchor the same, makes the walk run again, and the
+  paths involved, and every call with the same arguments as one of them, are never shared
+  again. After 16 such rounds the walk shares nothing. A walk the work cap cut short that fails
+  a check runs again sharing nothing: a path can have fewer calls than the path it shares only
+  because the cut came between them, and each round that shares less finds other such paths.
+
+The rule never makes a fact less precise and never drops a refresh. Two calls are shared only
+where the walk of the later one would have given the same facts with its roots renamed. The
+emitted JavaScript is byte-for-byte the same. Pinned: `test-perf`'s *a tree of pieces is linear
+in its width* and *pieces that branch to other pieces*.
