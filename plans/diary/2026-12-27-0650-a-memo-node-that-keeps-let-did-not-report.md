@@ -33,3 +33,6 @@
   helper's rows (`ForRowsAfterLaterThrowArmTwoHelpers`). Rows after rows that move now move too.
 - A page cannot pin what #3244 leaves: with an in-place helper's values evaluated early, a page
   whose rows sit between two calls that log differs from the reference whatever the rows do.
+- A memo-less recursion over earlier rows made a guarded function with n helpers cost 2^n: a
+  reviewer measured twenty helpers running out of memory. Each answer is now asked once
+  (`ForRowsManyHelpersInArm`, 330 ms in a Debug build).

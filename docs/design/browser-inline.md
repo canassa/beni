@@ -1931,7 +1931,8 @@ beni over `Js` in `Inline.beni`:
   second copy's values, which that function evaluates first (#3244); a value whose effect is
   `Debug`'s may log in another order there, and every other page builds to the same bytes. Pages:
   `browser/inline/ForRowsAfterLaterThrowHelperTwice` and `ForRowsAfterLaterThrowArm`, red before,
-  and `ForRowsAfterLaterThrowArmTwoHelpers`, whose second helper's rows wait with the first's.
+  `ForRowsAfterLaterThrowArmTwoHelpers`, whose second helper's rows wait with the first's, and
+  `ForRowsManyHelpersInArm`, twenty helpers whose answer is asked once each.
   Where another helper's call that logs follows the rows in a guarded function, the rows stay where
   they were; that call's value is still evaluated before the arm's later values (#3244).
 

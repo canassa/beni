@@ -1,0 +1,224 @@
+-- Twenty helpers whose rows are written in an eager arm with nothing
+-- after them that may throw (#3257, review): whether a helper's rows wait
+-- for the end of the arm is asked once of each, as rows after rows that
+-- wait wait too. Asked again through every earlier one, it took time and
+-- memory that doubled with each helper: these twenty ran out of memory.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ] }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ] }, update = update, view = view }
+
+
+h1 : Model → Html Msg
+h1 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r1" q)}</li>}</For></ul>
+    </section>
+
+
+h2 : Model → Html Msg
+h2 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r2" q)}</li>}</For></ul>
+    </section>
+
+
+h3 : Model → Html Msg
+h3 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r3" q)}</li>}</For></ul>
+    </section>
+
+
+h4 : Model → Html Msg
+h4 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r4" q)}</li>}</For></ul>
+    </section>
+
+
+h5 : Model → Html Msg
+h5 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r5" q)}</li>}</For></ul>
+    </section>
+
+
+h6 : Model → Html Msg
+h6 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r6" q)}</li>}</For></ul>
+    </section>
+
+
+h7 : Model → Html Msg
+h7 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r7" q)}</li>}</For></ul>
+    </section>
+
+
+h8 : Model → Html Msg
+h8 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r8" q)}</li>}</For></ul>
+    </section>
+
+
+h9 : Model → Html Msg
+h9 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r9" q)}</li>}</For></ul>
+    </section>
+
+
+h10 : Model → Html Msg
+h10 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r10" q)}</li>}</For></ul>
+    </section>
+
+
+h11 : Model → Html Msg
+h11 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r11" q)}</li>}</For></ul>
+    </section>
+
+
+h12 : Model → Html Msg
+h12 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r12" q)}</li>}</For></ul>
+    </section>
+
+
+h13 : Model → Html Msg
+h13 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r13" q)}</li>}</For></ul>
+    </section>
+
+
+h14 : Model → Html Msg
+h14 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r14" q)}</li>}</For></ul>
+    </section>
+
+
+h15 : Model → Html Msg
+h15 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r15" q)}</li>}</For></ul>
+    </section>
+
+
+h16 : Model → Html Msg
+h16 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r16" q)}</li>}</For></ul>
+    </section>
+
+
+h17 : Model → Html Msg
+h17 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r17" q)}</li>}</For></ul>
+    </section>
+
+
+h18 : Model → Html Msg
+h18 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r18" q)}</li>}</For></ul>
+    </section>
+
+
+h19 : Model → Html Msg
+h19 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r19" q)}</li>}</For></ul>
+    </section>
+
+
+h20 : Model → Html Msg
+h20 model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "r20" q)}</li>}</For></ul>
+    </section>
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        {if Basics.not (model == model) then
+            <div>
+                <button id="add" onClick={Add}>add</button>
+                {h1 model}
+                {h2 model}
+                {h3 model}
+                {h4 model}
+                {h5 model}
+                {h6 model}
+                {h7 model}
+                {h8 model}
+                {h9 model}
+                {h10 model}
+                {h11 model}
+                {h12 model}
+                {h13 model}
+                {h14 model}
+                {h15 model}
+                {h16 model}
+                {h17 model}
+                {h18 model}
+                {h19 model}
+                {h20 model}
+            </div>
+         else
+            <div>
+                <button id="add" onClick={Add}>add</button>
+                {h1 model}
+                {h2 model}
+                {h3 model}
+                {h4 model}
+                {h5 model}
+                {h6 model}
+                {h7 model}
+                {h8 model}
+                {h9 model}
+                {h10 model}
+                {h11 model}
+                {h12 model}
+                {h13 model}
+                {h14 model}
+                {h15 model}
+                {h16 model}
+                {h17 model}
+                {h18 model}
+                {h19 model}
+                {h20 model}
+            </div>
+        }
+    </div>
