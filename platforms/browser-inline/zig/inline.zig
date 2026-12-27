@@ -6295,8 +6295,8 @@ const Page = struct {
     /// markup, and the listener evaluates it again at the event (Q1): a
     /// `let` it reads that may log or throw must run with the binding, as
     /// the call's arguments do; any other is pure, and when it runs cannot
-    /// be seen. Another function that reads it too is refused, as two that
-    /// read any `let` are (`letsOnce`; §8.2, *Evaluation order*, corrected
+    /// be seen. One that another function reads too is not kept after all
+    /// (`letsOnce`; §8.2, *Evaluation order*, corrected
     /// 2026-10-19, #466; amended 2026-12-26, #3238). The view's own `let`s are memo nodes
     /// instead (`memos`); a piece keeps nothing (`pieceMake`).
     fn handlerLets(pg: *Page, ctx: u32, it: m.Item, c: u32) m.Error![]const u32 {
@@ -6733,11 +6733,30 @@ const Page = struct {
                 // Another helper's call later in the markup is made after
                 // these rows, and its values with it: the rows do not pass
                 // one that may throw or log.
-                if (try pg.anyUnsafeOf(g.writes.items, under, w.ctx, true)) break;
+                if (try pg.anyUnsafeOf(g.writes.items, under, w.ctx, true) or pg.callValue(g.writes.items, under)) break;
                 if (try pg.anyUnsafe(g.writes.items, under, w.ctx) or pg.armRows(g.writes.items, under, w.ctx)) last = @max(last orelse 0, gi);
             }
         }
         return last;
+    }
+
+    /// Whether any of `writes` is a hole within context `under` whose markup
+    /// a call computes, a helper's not written in place or a component's:
+    /// the reference makes that call where the tree holds it, as it makes
+    /// rows, so rows before it do not pass it (`rowsAfter`).
+    fn callValue(pg: *Page, writes: []const u32, under: u32) bool {
+        for (writes) |wi| {
+            const w = pg.writes.items[wi];
+            if (w.what != .value or !pg.within(w.ctx, under)) continue;
+            const n = pg.values.items[w.what.value].node;
+            if (n == .none) continue;
+            switch (pg.tree.kind(n)) {
+                .component => return true,
+                .hole => if (pg.tree.hole(n).call != null) return true,
+                else => {},
+            }
+        }
+        return false;
     }
 
     /// Whether any of `writes` makes rows, or a `Show`, in an arm within
@@ -7394,7 +7413,11 @@ const Page = struct {
                 }
             }
         }
+        // A kept `let` that another function reads too, or that two
+        // functions keep, would run twice per render: it is not kept, and
+        // the listener evaluates it at the event, as before (#3246).
         var kept: std.AutoHashMapUnmanaged(u64, u32) = .empty;
+        var twice: std.AutoHashMapUnmanaged(u64, void) = .empty;
         for (pg.functions.items, 0..) |f, fi| for (f.writes.items) |wi| {
             const w = pg.writes.items[wi];
             if (w.what != .event) continue;
@@ -7403,10 +7426,20 @@ const Page = struct {
                 const key = (@as(u64, c) << 32) | k;
                 const other = if (at_ctx.get(key)) |g| g != fi else false;
                 const gop = try kept.getOrPut(pg.a(), key);
-                if (other or (gop.found_existing and gop.value_ptr.* != fi)) return limit(pg.cx, pg.tree.root(pg.ctxs.items[c].root).node, "a `let` of this function that may call `Debug` is read by a handler and by another binding function, and `browser-inline` evaluates it in each (D-d, §8.2, amended 2026-12-26); one several read is a memo node, which slice S3 brings");
+                if (other or (gop.found_existing and gop.value_ptr.* != fi)) try twice.put(pg.a(), key, {});
                 gop.value_ptr.* = @intCast(fi);
             };
         };
+        if (twice.count() == 0) return;
+        for (pg.events.items) |*ev| {
+            const out = try pg.a().alloc([]const u32, ev.kept.len);
+            for (ev.captures, ev.kept, out) |c, lets, *o| {
+                var keep: std.ArrayList(u32) = .empty;
+                for (lets) |k| if (!twice.contains((@as(u64, c) << 32) | k)) try keep.append(pg.a(), k);
+                o.* = keep.items;
+            }
+            ev.kept = out;
+        }
     }
 
     const PreparedWrite = struct { value: m.Expr, selected: ?m.Name };

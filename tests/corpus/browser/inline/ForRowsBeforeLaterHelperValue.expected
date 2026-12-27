@@ -1,0 +1,48 @@
+-- load
+console.log: row: 0
+console.log: row: 1
+console.log: note: "2"
+<body>
+  <div>
+    <button id="add">"add"</button>
+    <ul>
+      <li>"0"</li>
+      <li>"1"</li>
+    </ul>
+    "2"
+  </div>
+</body>
+-- click #add
+console.log: row: 0
+console.log: row: 1
+console.log: row: 2
+console.log: note: "3"
+<body>
+  <div>
+    <button id="add">"add"</button>
+    <ul>
+      <li>"0"</li>
+      <li>"1"</li>
+      <li>"2"</li>
+    </ul>
+    "3"
+  </div>
+</body>
+-- click #add
+console.log: row: 0
+console.log: row: 1
+console.log: row: 2
+console.log: row: 3
+console.log: note: "4"
+<body>
+  <div>
+    <button id="add">"add"</button>
+    <ul>
+      <li>"0"</li>
+      <li>"1"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    "4"
+  </div>
+</body>
