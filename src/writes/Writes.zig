@@ -643,6 +643,12 @@ pub const Program = struct {
     /// what a derived value reads (browser-direct.md §5.4). The consumer's;
     /// no dump prints it.
     vlets: []Hole = &.{},
+    /// Each call path whose facts are another's (write-sets.md, amended
+    /// 2026-12-27, *two calls that give the same facts*): no hole, edge,
+    /// argument, `let`, arm, parameter or map is recorded on it or on a path
+    /// that extends it. A path `from ++ s` has the facts of `to ++ s`, which
+    /// may in turn be another's. The consumer's; no dump prints it.
+    path_aliases: []const PathAlias = &.{},
     vedges: []Hole = &.{},
     /// Argument evaluation reads, keyed by argument index on its call path.
     vargs: []Hole = &.{},
@@ -823,7 +829,86 @@ const Ctx = struct {
     /// innermost `For`'s `each` hole among the holes per path.
     call_path: u32 = 0,
     veach: u32 = none,
+    /// View mode: `call_path` or a path it extends is shared (*two calls
+    /// that give the same facts*): a fact recorded on it is checked
+    /// (`touch`).
+    guarded: bool = false,
 };
+
+/// A call of the view walk whose facts another call shares (write-sets.md,
+/// amended 2026-12-27, *two calls that give the same facts*): what it was
+/// handed, what its walk asked of the walk around it, and what it gave.
+const MemoEntry = struct {
+    m: u32,
+    d: u32,
+    args: []const u32,
+    g: u32,
+    row_item: u32,
+    in_row: u32,
+    in_list: u32,
+    row_key: u32,
+    each: u32,
+    veach: u32,
+    cur_site: u32,
+    let_live: bool,
+    /// The innermost holder (`holders`) and `walk_platform`.
+    holder: u64,
+    loop_sig: u64,
+    walk_platform: bool,
+    /// `inst_depth` at the call, and the deepest check of the depth cap its
+    /// walk made, relative to it (`none`: none).
+    depth: u32,
+    rmax: u32,
+    /// The functions whose being entered its walk asked, and whether each
+    /// was entered around the call.
+    queries: []const Query,
+    /// The call path its facts are on; `none` once a later fact changed
+    /// them.
+    node: u32,
+    result: u32,
+    lets: u32,
+    ticks: u64,
+    caps: Caps,
+    /// Per markup root, its visits.
+    sites: []const [2]u32,
+    /// What the call's walk added to the holes by position (`holes`), per
+    /// hole: the visits' facts, as `mergeHole` adds them.
+    holes: []const HoleSum,
+
+    const Query = struct { key: u64, outside: bool };
+};
+
+/// A walk being recorded as a `MemoEntry`.
+const MemoFrame = struct {
+    node: u32,
+    active_len: usize,
+    depth: u32,
+    rmax: u32 = none,
+    queries: std.AutoArrayHashMapUnmanaged(u64, void) = .empty,
+    sites: std.AutoArrayHashMapUnmanaged(u32, u32) = .empty,
+    holes: std.AutoArrayHashMapUnmanaged(u32, HoleAcc) = .empty,
+    /// The walk recorded a fact by position that names a root of its own
+    /// or of its arguments: another call's would name another root, so no
+    /// call shares this one's facts.
+    impure: bool = false,
+
+    fn deinit(fr: *MemoFrame, gpa: Allocator) void {
+        fr.queries.deinit(gpa);
+        fr.sites.deinit(gpa);
+        for (fr.holes.values()) |*h| h.deinit(gpa);
+        fr.holes.deinit(gpa);
+    }
+};
+
+const HoleSum = struct { hole: u32, acc: HoleAcc };
+
+/// A call path that shares another's facts, and the roots its call was
+/// handed that stand for the other's (`AliasRec.pairs`), whose meanings must
+/// agree once the walk is done.
+const AliasRec = struct { from: u32, to: u32, pairs_start: u32, pairs_end: u32 };
+
+/// `Program.path_aliases`: a call path, and the call path whose facts it has.
+pub const PathAlias = struct { from: []const u64, to: []const u64 };
 
 const SiteAcc = struct {
     module: u32,
@@ -875,6 +960,19 @@ const HoleAcc = struct {
 
     const unvisited: u32 = none - 2;
     const string_literal: u32 = none;
+
+    /// No visit yet, of the hole `h` is.
+    fn blank(h: *const HoleAcc) HoleAcc {
+        return .{ .module = h.module, .token = h.token, .kind = h.kind, .alone = h.alone, .site = h.site, .path = h.path };
+    }
+
+    fn deinit(h: *HoleAcc, gpa: Allocator) void {
+        h.reads.deinit(gpa);
+        h.key_paths.deinit(gpa);
+        h.bound.deinit(gpa);
+        h.sel_reads.deinit(gpa);
+        h.sel_bound.deinit(gpa);
+    }
 };
 
 gpa: Allocator,
@@ -971,6 +1069,55 @@ let_depth: u32 = 0,
 effect_memo: std.AutoHashMapUnmanaged(u64, bool) = .empty,
 call_paths: std.ArrayList([]const u64) = .empty,
 call_path_next: std.HashMapUnmanaged(PathStep, u32, std.hash_map.AutoContext(PathStep), std.hash_map.default_max_load_percentage) = .empty,
+/// Per call path: the one it extends (`none` for the empty path).
+call_path_parent: std.ArrayList(u32) = .empty,
+/// The view walk's shared calls (write-sets.md, amended 2026-12-27, *two
+/// calls that give the same facts*). Per call path: a fact is recorded on
+/// it; the entry whose facts it holds; the path whose facts it shares; how
+/// many paths share its facts.
+node_used: std.ArrayList(bool) = .empty,
+node_memo: std.ArrayList(u32) = .empty,
+node_alias: std.ArrayList(u32) = .empty,
+node_shared: std.ArrayList(u32) = .empty,
+/// Per call path: how many calls the walk made on it (a `case` on an
+/// `Alt` walks its arms once per alternative), and how many of them are
+/// being walked in a frame now.
+node_visits: std.ArrayList(u32) = .empty,
+node_open: std.ArrayList(u32) = .empty,
+/// By `path << 32 | k`: the entry of the k-th call (from 0) on a path
+/// another path may share, for k > 0.
+visit_entries: std.AutoHashMapUnmanaged(u64, u32) = .empty,
+memo: std.ArrayList(MemoEntry) = .empty,
+/// Entries by `memoHash`.
+memo_index: std.AutoHashMapUnmanaged(u64, std.ArrayList(u32)) = .empty,
+memo_frames: std.ArrayList(MemoFrame) = .empty,
+alias_recs: std.ArrayList(AliasRec) = .empty,
+alias_pairs: std.ArrayList([2]u32) = .empty,
+/// Call paths no call may share: one whose facts changed after another
+/// shared them, or whose sharers' roots turned out to mean otherwise. The
+/// walk is made again without them (`viewWalk`).
+memo_poison: std.AutoHashMapUnmanaged(u32, void) = .empty,
+/// The calls (`MemoKey.hash`) of the paths in `memo_poison`: no call
+/// like them is shared either, since its walk may well fail the same way.
+memo_poison_keys: std.AutoHashMapUnmanaged(u64, void) = .empty,
+/// Per call path a hole's call was made on: the call's `MemoKey.hash`.
+node_key: std.AutoHashMapUnmanaged(u32, u64) = .empty,
+memo_bad: bool = false,
+/// The arms of `case`s on an `Alt` the walk is in, each walked once per
+/// alternative: a hash of each such `case` and arm, outermost first. Two
+/// calls share facts only under the same arms, so a path's calls and the
+/// calls of the path that shares its facts are made again together.
+loop_sig: u64 = 0,
+/// The `case` on an `Alt` whose alternative `caseOn` is about to match.
+alt_loop: u32 = none,
+alt_loops: u32 = 0,
+memo_off: bool = false,
+/// `memoHash`'s per-id caches: a term's, a path's, a deps set's and a
+/// gamma's shape.
+shape_terms: std.AutoHashMapUnmanaged(u32, u64) = .empty,
+shape_paths: std.AutoHashMapUnmanaged(u32, u64) = .empty,
+shape_deps: std.AutoHashMapUnmanaged(u32, u64) = .empty,
+shape_gammas: std.AutoHashMapUnmanaged(u32, u64) = .empty,
 /// The S0 stats (browser-direct.md §11): the markup roots the view walk
 /// visits and the one it is in, the functions it is in (`active` keys) and
 /// those that re-entered themselves.
@@ -1164,6 +1311,27 @@ pub fn deinit(a: *Writes) void {
     for (a.call_paths.items) |p| gpa.free(p);
     a.call_paths.deinit(gpa);
     a.call_path_next.deinit(gpa);
+    a.call_path_parent.deinit(gpa);
+    a.node_used.deinit(gpa);
+    a.node_memo.deinit(gpa);
+    a.node_alias.deinit(gpa);
+    a.node_shared.deinit(gpa);
+    a.node_visits.deinit(gpa);
+    a.node_open.deinit(gpa);
+    a.memoClear();
+    a.visit_entries.deinit(gpa);
+    a.memo.deinit(gpa);
+    a.memo_index.deinit(gpa);
+    a.memo_frames.deinit(gpa);
+    a.alias_recs.deinit(gpa);
+    a.alias_pairs.deinit(gpa);
+    a.memo_poison.deinit(gpa);
+    a.memo_poison_keys.deinit(gpa);
+    a.node_key.deinit(gpa);
+    a.shape_terms.deinit(gpa);
+    a.shape_paths.deinit(gpa);
+    a.shape_deps.deinit(gpa);
+    a.shape_gammas.deinit(gpa);
     for (a.sites.items) |*st| st.holders.deinit(gpa);
     a.sites.deinit(gpa);
     a.site_index.deinit(gpa);
@@ -1736,6 +1904,7 @@ fn viewArgument(a: *Writes, frame: *Frame, param: Inst.Index, arg: u32, g: u32) 
     var paths: std.ArrayList(u32) = .empty;
     defer paths.deinit(a.gpa);
     if (same) try a.anchorPath(a.termWord(arg, 1), &paths, 0);
+    try a.touch();
     const entry = try a.view_args.getOrPut(a.gpa, .{ .module = frame.m, .token = param.int(), .path = a.ctx.call_path });
     if (!entry.found_existing) entry.value_ptr.* = .{
         .paths = if (same) try a.arena().dupe(u32, paths.items) else null,
@@ -2659,9 +2828,12 @@ fn caseOn(a: *Writes, f: *Frame, s: u32, branches: []const Inst.Index, g: u32) E
         var items: std.ArrayList(AltItem) = .empty;
         defer items.deinit(a.gpa);
         const n = a.altLen(s);
+        const loop = a.alt_loops;
+        a.alt_loops += 1;
         for (0..n) |i| {
             const it = a.altItem(s, @intCast(i));
             const g2 = (try a.gammaJoin(g, it.gamma)) orelse continue;
+            a.alt_loop = loop;
             try items.append(a.gpa, .{ .gamma = it.gamma, .term = try a.caseOn(f, it.term, branches, g2) });
         }
         // Plain: a keyed `Alt` is a `case` on a path (§3.1); this one is a join
@@ -2674,6 +2846,11 @@ fn caseOn(a: *Writes, f: *Frame, s: u32, branches: []const Inst.Index, g: u32) E
     defer negs.deinit(a.gpa);
     var keyed = false;
     const ixeq = a.termTag(s) == .ixeq;
+    const loop = a.alt_loop;
+    a.alt_loop = none;
+    const saved_sig = a.loop_sig;
+    defer a.loop_sig = saved_sig;
+    if (a.ctx.mode == .view) try a.touch();
     if (a.ctx.mode == .view) for (branches) |br| {
         const entry = try a.view_arms.getOrPut(a.gpa, .{ .module = f.m, .token = b.instData(br).rhs, .path = a.ctx.call_path });
         if (!entry.found_existing) entry.value_ptr.* = false;
@@ -2694,7 +2871,9 @@ fn caseOn(a: *Writes, f: *Frame, s: u32, branches: []const Inst.Index, g: u32) E
         if (a.ctx.mode == .key) try a.noteSplit(m.facts.items, g);
         if (a.ctx.mode == .view) a.view_arms.getPtr(.{ .module = f.m, .token = body.int(), .path = a.ctx.call_path }).?.* = true;
         try a.bind(f, pat, s);
+        if (loop != none) a.loop_sig = std.hash.Wyhash.hash(saved_sig, std.mem.asBytes(&[2]u32{ loop, body.int() }));
         const r = try a.eval(f, body, gi);
+        a.loop_sig = saved_sig;
         // The alternative's own facts: the negations so far and the arm's.
         var own: std.ArrayList(Fact) = .empty;
         defer own.deinit(a.gpa);
@@ -2786,6 +2965,7 @@ fn topValue(a: *Writes, m: u32, d: u32, g: u32) Error!u32 {
     }
     const body = a.bir(m).decls[d].body.unwrap() orelse return a.freshEmpty();
     const key: u64 = (@as(u64, 1) << 63) | (@as(u64, m) << 32) | d;
+    try a.noteActive(key);
     if (std.mem.indexOfScalar(u64, a.active.items, key) != null) return a.freshEmpty();
     try a.active.append(a.gpa, key);
     defer _ = a.active.pop();
@@ -2811,12 +2991,23 @@ fn evalArgs(a: *Writes, f: *Frame, args: []const Inst.Index, g: u32) Error![]u32
     return vals;
 }
 
+/// `evalCall`'s hole call, walked: its arguments' reads, then the call.
+fn plainCall(a: *Writes, f: *Frame, inst: Inst.Index, m: u32, d: u32, args: []const u32, g: u32) Error!u32 {
+    for (args, 0..) |arg, i| try a.recordArgument(f, @intCast(i), arg);
+    return a.callTop(m, d, args, f.m, inst, g);
+}
+
 fn evalCall(a: *Writes, f: *Frame, inst: Inst.Index, g: u32) Error!u32 {
     const b = a.bir(f.m);
     const data = b.instData(inst);
     const callee: Inst.Index = @fromBackingInt(data.lhs);
     const args = try a.evalArgs(f, b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index), g);
     if (a.entry_call) |*entry| if (entry.module == f.m and entry.inst == inst.int()) {
+        // A hole's call of a function of the program the walk enters: its
+        // facts may be another call's (`memoCall`).
+        if (a.valueTarget(f.m, callee)) |t| if (a.ctx.mode == .view and a.isOwn(f.m) and a.isOwn(t.m) and a.command_probe == null and
+            a.entersTop(t.m, t.d, args.len) and !(if (a.dispatchOf(f.m)) |dt| dt.isListAppend(inst) or dt.isListAppend(callee) else false))
+            return a.memoCall(f, inst, t.m, t.d, args, g);
         for (args, 0..) |arg, i| try a.recordArgument(f, @intCast(i), arg);
     };
     if (a.valueTarget(f.m, callee)) |t| {
@@ -3549,6 +3740,7 @@ fn callTop(a: *Writes, m: u32, d: u32, args: []const u32, site_m: u32, site: Ins
                 std.mem.eql(u8, a.declName(m, d), "map") and a.termTag(args[1]) == .fun and
                 @as(FunKind, @fromBackingInt(a.termWord(args[1], 1))) == .ctor)
             {
+                try a.touch();
                 try a.map_ctor_acc.append(a.gpa, .{ a.ctx.call_path, a.termWord(args[1], 3) });
             }
             // While the subscription set is read (`Input.effects`), a platform
@@ -3639,10 +3831,19 @@ fn apply(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
         .alt => {
             var items: std.ArrayList(AltItem) = .empty;
             defer items.deinit(a.gpa);
+            // Each alternative may walk the same function again: under its
+            // own signature (`loop_sig`), as a `case` on an `Alt`'s arms.
+            const loop = a.alt_loops;
+            a.alt_loops += 1;
+            const saved_sig = a.loop_sig;
+            defer a.loop_sig = saved_sig;
             for (0..a.altLen(fun)) |i| {
                 const it = a.altItem(fun, @intCast(i));
                 const g2 = (try a.gammaJoin(g, it.gamma)) orelse continue;
+                const code: [4]u32 = if (a.termTag(it.term) == .fun) .{ a.termWord(it.term, 1), a.termWord(it.term, 2), a.termWord(it.term, 3), a.termWord(it.term, 4) } else .{ none, none, none, it.term };
+                a.loop_sig = std.hash.Wyhash.hash(saved_sig, std.mem.asBytes(&[5]u32{ loop, code[0], code[1], code[2], code[3] }));
                 try items.append(a.gpa, .{ .gamma = it.gamma, .term = try a.apply(it.term, args, g2) });
+                a.loop_sig = saved_sig;
             }
             return a.mkAlt(a.termWord(fun, 1), a.termWord(fun, 2) == 1, a.termWord(fun, 3), items.items);
         },
@@ -3767,6 +3968,8 @@ fn applyClosure(a: *Writes, fun: u32, args: []const u32, g: u32) Error!u32 {
     const inst: Inst.Index = @fromBackingInt(a.termWord(fun, 4));
     const b = a.bir(m);
     const key: u64 = (@as(u64, m) << 32) | inst.int();
+    try a.noteActive(key);
+    a.noteDepth();
     if (std.mem.indexOfScalar(u64, a.active.items, key) != null or a.inst_depth >= cap_inst_depth) {
         if (a.command_probe) |probe| probe.suspends = true;
         // A call the walk does not enter again: its effects' reads are its
@@ -3834,6 +4037,8 @@ fn noteRecursive(a: *Writes, key: u64) Allocator.Error!void {
 /// view's inlining, `init`.
 fn direct(a: *Writes, m: u32, d: u32, args: []const u32, g: u32) Error!u32 {
     const key = directKey(m, d);
+    try a.noteActive(key);
+    a.noteDepth();
     if (std.mem.indexOfScalar(u64, a.active.items, key) != null or a.inst_depth >= cap_inst_depth) {
         if (a.command_probe) |probe| probe.suspends = true;
         if (a.bir(m).decls[d].body.unwrap()) |body| try a.countUnentered(m, body, args);
@@ -3986,6 +4191,7 @@ const Subst = struct {
 };
 
 fn instantiate(a: *Writes, s: u32, fn_id: u32, args: []const u32, g: u32) Error!u32 {
+    a.noteDepth();
     if (a.inst_depth >= cap_inst_depth) {
         a.ctx.caps.d = true;
         return a.freshCall(args);
@@ -5704,6 +5910,7 @@ fn visitSite(a: *Writes, f: *Frame, token: u32) Allocator.Error!void {
     }
     const s = &a.sites.items[gop.value_ptr.*];
     s.visits += 1;
+    if (a.memo_frames.items.len != 0) (try a.memo_frames.items[a.memo_frames.items.len - 1].sites.getOrPutValue(a.gpa, gop.value_ptr.*, 0)).value_ptr.* += 1;
     if (a.ctx.in_row > 0) s.row = true;
     if (a.ctx.in_list > 0) s.list = true;
     const top = directKey(f.m, f.decl);
@@ -5757,7 +5964,9 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             // What the hole's value calls is walked on the call path this
             // hole extends (write-sets.md, *a hole's facts per call*).
             const outer = a.ctx.call_path;
-            if (a.ctx.mode == .view) a.ctx.call_path = try a.extendPath(outer, f.m, h.token);
+            const outer_guarded = a.ctx.guarded;
+            defer a.ctx.guarded = outer_guarded;
+            if (a.ctx.mode == .view) a.enterPath(try a.extendPath(outer, f.m, h.token));
             const saved_entry = a.entry_call;
             a.entry_call = if (a.ctx.mode == .view and b.instTag(h.value) == .call) .{ .module = f.m, .inst = h.value.int() } else null;
             const r = a.evalCounted(f, h.value, g) catch |err| {
@@ -5807,7 +6016,9 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             // The component's markup is walked on the call path this node
             // extends (write-sets.md, *a hole's facts per call*).
             const outer = a.ctx.call_path;
-            if (a.ctx.mode == .view) a.ctx.call_path = try a.extendPath(outer, f.m, c.token);
+            const outer_guarded = a.ctx.guarded;
+            defer a.ctx.guarded = outer_guarded;
+            if (a.ctx.mode == .view) a.enterPath(try a.extendPath(outer, f.m, c.token));
             const r = a.apply(callee, &.{props}, g) catch |err| {
                 a.ctx.call_path = outer;
                 return err;
@@ -5893,10 +6104,13 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
                 a.ctx.veach = if (fm.list.unwrap() != null) (a.vhole_index.get(.{ .module = f.m, .token = fm.token, .path = a.ctx.call_path }) orelse none) else none;
                 a.ctx.row_item = item_root;
                 if (a.ctx.each != none and a.ctx.mode == .view) {
-                    const eh = &a.holes.items[a.ctx.each];
-                    if (eh.key_path == HoleAcc.unvisited) eh.key_path = key_path else if (eh.key_path != key_path) eh.key_path = none;
+                    var ev = a.holes.items[a.ctx.each].blank();
+                    defer ev.deinit(a.gpa);
+                    ev.key_path = key_path;
+                    try a.positionVisit(a.ctx.each, &ev);
                 }
                 if (a.ctx.veach != none and a.ctx.mode == .view) {
+                    try a.touch();
                     const eh = &a.vholes.items[a.ctx.veach];
                     if (eh.key_path == HoleAcc.unvisited) eh.key_path = key_path else if (eh.key_path != key_path) eh.key_path = none;
                 }
@@ -6050,6 +6264,7 @@ fn isPathExpr(a: *Writes, m: u32, inst: Inst.Index) bool {
 
 fn recordEdge(a: *Writes, f: *Frame, token: u32, t: u32, lets: u32) Error!void {
     if (a.ctx.mode != .view or !a.isOwn(f.m)) return;
+    try a.touch();
     const gop = try a.vedge_index.getOrPut(a.gpa, .{ .module = f.m, .token = token, .path = a.ctx.call_path });
     if (!gop.found_existing) {
         gop.value_ptr.* = @intCast(a.vedges.items.len);
@@ -6070,6 +6285,7 @@ fn recordEdge(a: *Writes, f: *Frame, token: u32, t: u32, lets: u32) Error!void {
 /// edge's own reads.
 fn recordEdgeSelector(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
     if (a.ctx.mode != .view or !a.isOwn(f.m)) return;
+    try a.touch();
     const at = a.vedge_index.get(.{ .module = f.m, .token = token, .path = a.ctx.call_path }) orelse return;
     const edge = &a.vedges.items[at];
     edge.sel = .branch;
@@ -6083,6 +6299,7 @@ fn recordEdgeSelector(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
 
 fn recordArgument(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
     if (a.ctx.mode != .view or !a.isOwn(f.m)) return;
+    try a.touch();
     const gop = try a.varg_index.getOrPut(a.gpa, .{ .module = f.m, .token = token, .path = a.ctx.call_path });
     if (!gop.found_existing) {
         gop.value_ptr.* = @intCast(a.vargs.items.len);
@@ -6100,13 +6317,21 @@ fn recordArgument(a: *Writes, f: *Frame, token: u32, t: u32) Error!void {
 fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Index, t: u32, lets: u32, alone: bool) Error!void {
     if (a.ctx.mode != .view) return;
     if (!a.isOwn(f.m)) return;
+    try a.touch();
     const gop = try a.hole_index.getOrPut(a.gpa, .{ .module = f.m, .token = token });
     if (!gop.found_existing) {
         gop.value_ptr.* = @intCast(a.holes.items.len);
         try a.holes.append(a.gpa, .{ .module = f.m, .token = token, .kind = kind, .alone = alone, .site = a.cur_site });
     }
-    try a.accumulate(&a.holes.items[gop.value_ptr.*], f, kind, inst, t, a.ctx.each, false);
-    try a.accumulateLets(&a.holes.items[gop.value_ptr.*], lets);
+    {
+        // One visit's facts, then added to the hole's (`mergeHole`): what a
+        // shared call adds again (`memoReplay`).
+        var ev = a.holes.items[gop.value_ptr.*].blank();
+        defer ev.deinit(a.gpa);
+        try a.accumulate(&ev, f, kind, inst, t, a.ctx.each, false);
+        try a.accumulateLets(&ev, lets);
+        try a.positionVisit(gop.value_ptr.*, &ev);
+    }
     // Once per call path too (write-sets.md, *a hole's facts per call*).
     const vgop = try a.vhole_index.getOrPut(a.gpa, .{ .module = f.m, .token = token, .path = a.ctx.call_path });
     if (!vgop.found_existing) {
@@ -6123,6 +6348,7 @@ fn recordHole(a: *Writes, f: *Frame, token: u32, kind: HoleKind, inst: Inst.Inde
 fn recordLet(a: *Writes, f: *Frame, inst: Inst.Index, t: u32, lets: u32) Error!void {
     if (a.ctx.mode != .view) return;
     if (!a.isOwn(f.m)) return;
+    try a.touch();
     const gop = try a.vlet_index.getOrPut(a.gpa, .{ .module = f.m, .token = inst.int(), .path = a.ctx.call_path });
     if (!gop.found_existing) {
         gop.value_ptr.* = @intCast(a.vlets.items.len);
@@ -6271,6 +6497,59 @@ fn operandsEffect(a: *Writes, m: u32, inst: Inst.Index, depth: u32, deep: bool) 
     return false;
 }
 
+/// Visit `ev` (a `HoleAcc.blank` one visit made) of hole `hi` by position:
+/// into the hole's facts, and into the shared call being walked.
+fn positionVisit(a: *Writes, hi: u32, ev: *const HoleAcc) Allocator.Error!void {
+    try a.mergeHole(&a.holes.items[hi], ev);
+    if (a.memo_frames.items.len == 0) return;
+    // A path another call's walk would name with a root of its own.
+    for ([_]u32{ ev.row_path, ev.each_path, ev.key_path }) |p| {
+        if (p == none or p == HoleAcc.unvisited) continue;
+        const k = a.pathKind(a.rootOf(p));
+        if (k == .eps or k == .iota) for (a.memo_frames.items) |*fr| {
+            fr.impure = true;
+        };
+    }
+    try a.frameHole(hi, ev);
+}
+
+fn frameHole(a: *Writes, hi: u32, ev: *const HoleAcc) Allocator.Error!void {
+    if (a.memo_frames.items.len == 0) return;
+    const fr = &a.memo_frames.items[a.memo_frames.items.len - 1];
+    const gop = try fr.holes.getOrPut(a.gpa, hi);
+    if (!gop.found_existing) gop.value_ptr.* = a.holes.items[hi].blank();
+    try a.mergeHole(gop.value_ptr, ev);
+}
+
+/// Add `s`, the facts of visits made in order from none (`HoleAcc.blank`),
+/// to `h`'s: what those visits would have made of `h` one by one.
+fn mergeHole(a: *Writes, h: *HoleAcc, s: *const HoleAcc) Allocator.Error!void {
+    for (s.reads.items, s.bound.items) |r, bd| try a.addBound(&h.reads, &h.bound, r, bd);
+    if (s.sel != .unvisited and h.sel != .other) {
+        for (s.sel_reads.items, s.sel_bound.items) |r, bd| try a.addBound(&h.sel_reads, &h.sel_bound, r, bd);
+        h.sel = s.sel;
+    }
+    const join = struct {
+        fn of(x: u32, y: u32) u32 {
+            if (y == HoleAcc.unvisited) return x;
+            if (x == HoleAcc.unvisited) return y;
+            return if (x == y) x else none;
+        }
+    }.of;
+    h.list = join(h.list, s.list);
+    h.row_path = join(h.row_path, s.row_path);
+    h.each_path = join(h.each_path, s.each_path);
+    h.key_path = join(h.key_path, s.key_path);
+    if (s.literal_path != HoleAcc.unvisited) {
+        if (!s.literal_ok or (h.literal_path != HoleAcc.unvisited and h.literal_path != s.literal_path)) h.literal_ok = false;
+        if (h.literal_path == HoleAcc.unvisited) h.literal_path = s.literal_path;
+    } else if (!s.literal_ok) h.literal_ok = false;
+    if (s.lit_term != none) h.lit_term = s.lit_term;
+    if (!s.in_row) h.in_row = false;
+    for (s.key_paths.items) |k| if (std.mem.indexOfScalar(u32, h.key_paths.items, k) == null) try h.key_paths.append(a.gpa, k);
+    if (s.form != .none) h.form = s.form;
+}
+
 /// The reads of deps `d` into hole `h`'s, as `accumulate` adds a term's.
 fn accumulateLets(a: *Writes, h: *HoleAcc, d: u32) Error!void {
     if (a.deps_t.len(d) == 0) return;
@@ -6371,7 +6650,7 @@ fn selectorDeps(a: *Writes, t: u32, depth: u32) Allocator.Error!u32 {
 /// Call path `from` with one more entry, the node at `token` of module `m`
 /// (write-sets.md, *a hole's facts per call*), interned.
 fn extendPath(a: *Writes, from: u32, m: u32, token: u32) Allocator.Error!u32 {
-    if (a.call_paths.items.len == 0) try a.call_paths.append(a.gpa, try a.gpa.dupe(u64, &.{}));
+    try a.rootCallPath();
     const entry = (@as(u64, m) << 32) | token;
     const gop = try a.call_path_next.getOrPut(a.gpa, .{ .from = from, .entry = entry });
     if (gop.found_existing) return gop.value_ptr.*;
@@ -6381,7 +6660,516 @@ fn extendPath(a: *Writes, from: u32, m: u32, token: u32) Allocator.Error!u32 {
     full[base.len] = entry;
     gop.value_ptr.* = @intCast(a.call_paths.items.len);
     try a.call_paths.append(a.gpa, full);
+    try a.call_path_parent.append(a.gpa, from);
+    try a.node_visits.append(a.gpa, 0);
+    try a.node_open.append(a.gpa, 0);
+    try a.node_used.append(a.gpa, false);
+    try a.node_memo.append(a.gpa, none);
+    try a.node_alias.append(a.gpa, none);
+    try a.node_shared.append(a.gpa, 0);
     return gop.value_ptr.*;
+}
+
+/// The empty call path, `view`'s own markup's: path 0.
+fn rootCallPath(a: *Writes) Allocator.Error!void {
+    if (a.call_paths.items.len != 0) return;
+    try a.call_paths.append(a.gpa, try a.gpa.dupe(u64, &.{}));
+    try a.call_path_parent.append(a.gpa, none);
+    try a.node_visits.append(a.gpa, 0);
+    try a.node_open.append(a.gpa, 0);
+    try a.node_used.append(a.gpa, false);
+    try a.node_memo.append(a.gpa, none);
+    try a.node_alias.append(a.gpa, none);
+    try a.node_shared.append(a.gpa, 0);
+}
+
+// ---------------------------------------------------------------------------
+// Shared calls (write-sets.md, amended 2026-12-27, *two calls that give the
+// same facts*)
+// ---------------------------------------------------------------------------
+
+/// Whether a fact recorded on call path `n` must be checked: `n` or a path
+/// it extends holds an entry's facts, shares another's, or is shared.
+fn nodeGuards(a: *const Writes, n: u32) bool {
+    return a.node_memo.items[n] != none or a.node_alias.items[n] != none or a.node_shared.items[n] != 0;
+}
+
+/// The view walk enters call path `n` (a hole's or a component's).
+fn enterPath(a: *Writes, n: u32) void {
+    a.ctx.call_path = n;
+    if (!a.ctx.guarded and a.ctx.mode == .view) a.ctx.guarded = a.nodeGuards(n);
+}
+
+/// A fact is about to be recorded on the current call path. A path whose
+/// facts an entry holds no longer holds them: the entry is dropped. A path
+/// whose facts another shares, or that shares another's, cannot change: the
+/// walk is made again with that path never shared (`viewWalk`).
+fn touch(a: *Writes) Allocator.Error!void {
+    if (a.memo_off) return;
+    const n = a.ctx.call_path;
+    a.node_used.items[n] = true;
+    if (!a.ctx.guarded) return;
+    var at = n;
+    while (at != none) : (at = a.call_path_parent.items[at]) {
+        // A call on the path being walked: its facts are the call's entry's.
+        if (a.node_open.items[at] != 0) continue;
+        if (a.node_shared.items[at] != 0) {
+            a.memo_bad = true;
+            try a.poison(at);
+        }
+        if (a.node_alias.items[at] != none) {
+            a.memo_bad = true;
+            try a.poison(a.node_alias.items[at]);
+            try a.poison(at);
+        }
+        a.unregister(at);
+    }
+}
+
+/// Path `n` is never shared again, nor any call like its own.
+fn poison(a: *Writes, n: u32) Allocator.Error!void {
+    try a.memo_poison.put(a.gpa, n, {});
+    if (a.node_key.get(n)) |h| try a.memo_poison_keys.put(a.gpa, h, {});
+}
+
+fn holderTop(a: *const Writes) u64 {
+    return if (a.holders.items.len == 0) std.math.maxInt(u64) else a.holders.items[a.holders.items.len - 1];
+}
+
+fn memoClear(a: *Writes) void {
+    for (a.memo.items) |e| {
+        a.gpa.free(e.args);
+        a.gpa.free(e.queries);
+        a.gpa.free(e.sites);
+        for (e.holes) |hs| {
+            var acc = hs.acc;
+            acc.deinit(a.gpa);
+        }
+        a.gpa.free(e.holes);
+    }
+    a.memo.clearRetainingCapacity();
+    var it = a.memo_index.valueIterator();
+    while (it.next()) |l| l.deinit(a.gpa);
+    a.memo_index.clearRetainingCapacity();
+    for (a.memo_frames.items) |*fr| fr.deinit(a.gpa);
+    a.memo_frames.clearRetainingCapacity();
+    a.alias_recs.clearRetainingCapacity();
+    a.alias_pairs.clearRetainingCapacity();
+    a.visit_entries.clearRetainingCapacity();
+}
+
+/// The walk asked whether function `key` is being entered (`active`).
+fn noteActive(a: *Writes, key: u64) Allocator.Error!void {
+    if (a.memo_frames.items.len == 0 or a.ctx.mode != .view) return;
+    try a.memo_frames.items[a.memo_frames.items.len - 1].queries.put(a.gpa, key, {});
+}
+
+/// The walk asked whether `inst_depth` reached `cap_inst_depth`.
+fn noteDepth(a: *Writes) void {
+    if (a.memo_frames.items.len == 0 or a.ctx.mode != .view) return;
+    const fr = &a.memo_frames.items[a.memo_frames.items.len - 1];
+    const r = a.inst_depth -| fr.depth;
+    if (fr.rmax == none or r > fr.rmax) fr.rmax = r;
+}
+
+/// A shape of a term, a path, a deps set and a gamma that names no root
+/// that two calls may each have their own of (`alphaRoot` with every `ε`
+/// and `ι` renamable): equal when `alphaTerm` says the terms are.
+fn shapePath(a: *Writes, p: u32) Allocator.Error!u64 {
+    if (p == none) return 0x9e37_79b9;
+    if (a.shape_paths.get(p)) |h| return h;
+    var h = std.hash.Wyhash.init(1);
+    const tag = a.isTagRead(p);
+    const q = if (tag) a.pathParent(p) else p;
+    std.hash.autoHash(&h, tag);
+    const root = a.rootOf(q);
+    const k = a.pathKind(root);
+    std.hash.autoHash(&h, @backingInt(k));
+    switch (k) {
+        .eps, .iota => {
+            const id = a.pathA(root);
+            std.hash.autoHash(&h, .{ a.root_row.items[id], a.root_control.items[id], a.root_base_is_deps.items[id] });
+            // A control root's base may still change: `alphaRoot` compares
+            // it, and `viewWalk` again once the walk is done.
+            if (!a.root_control.items[id]) {
+                const b = a.root_base.items[id];
+                std.hash.autoHash(&h, if (a.root_base_is_deps.items[id]) try a.shapeDeps(b) else try a.shapePath(b));
+            }
+        },
+        else => std.hash.autoHash(&h, root),
+    }
+    var buf: [k_limit + 1]u32 = undefined;
+    for (a.steps(q, &buf)) |s| {
+        std.hash.autoHash(&h, .{ @backingInt(a.pathKind(s)), a.pathB(s) });
+        if (a.pathKind(s) == .index) std.hash.autoHash(&h, try a.shapeSym(a.pathA(s))) else std.hash.autoHash(&h, a.pathA(s));
+    }
+    const r = h.final();
+    try a.shape_paths.put(a.gpa, p, r);
+    return r;
+}
+
+fn shapeSym(a: *Writes, s: u32) Allocator.Error!u64 {
+    if (s == none) return 0x5555;
+    if (a.symKind(s) != .expr) return s;
+    var h = std.hash.Wyhash.init(9);
+    std.hash.autoHash(&h, .{ a.symWord(s, 1), a.symWord(s, 2), try a.shapeTerm(a.symWord(s, 3)) });
+    return h.final();
+}
+
+fn shapeDeps(a: *Writes, d: u32) Allocator.Error!u64 {
+    if (d == none) return 0x9999;
+    if (a.shape_deps.get(d)) |h| return h;
+    // Order-free: renaming roots may reorder a sorted set.
+    var sum: u64 = a.deps_t.len(d);
+    for (a.deps_t.get(d)) |p| sum +%= try a.shapePath(p);
+    try a.shape_deps.put(a.gpa, d, sum);
+    return sum;
+}
+
+fn shapeGamma(a: *Writes, g: u32) Allocator.Error!u64 {
+    if (a.shape_gammas.get(g)) |h| return h;
+    const x = a.gammaFacts(g);
+    var sum: u64 = x.len;
+    var i: usize = 0;
+    while (i < x.len) : (i += 3) {
+        const kind: FactKind = @fromBackingInt(x[i]);
+        const v: u64 = switch (kind) {
+            .pos, .neg => x[i + 2],
+            .ieq, .ineq => try a.shapeSym(x[i + 2]),
+        };
+        var h = std.hash.Wyhash.init(3);
+        std.hash.autoHash(&h, .{ x[i], try a.shapePath(x[i + 1]), v });
+        sum +%= h.final();
+    }
+    try a.shape_gammas.put(a.gpa, g, sum);
+    return sum;
+}
+
+fn shapeTerm(a: *Writes, t: u32) Allocator.Error!u64 {
+    if (t == none) return 0x7777;
+    if (a.shape_terms.get(t)) |h| return h;
+    var h = std.hash.Wyhash.init(2);
+    const tag = a.termTag(t);
+    const n = a.termLen(t);
+    std.hash.autoHash(&h, .{ @backingInt(tag), n });
+    const w = struct {
+        fn at(aa: *const Writes, tt: u32, k: usize) u32 {
+            return aa.termWord(tt, k);
+        }
+    }.at;
+    switch (tag) {
+        .same => std.hash.autoHash(&h, .{ try a.shapePath(w(a, t, 1)), try a.shapeDeps(w(a, t, 2)) }),
+        .lit => for (1..n) |k| std.hash.autoHash(&h, w(a, t, k)),
+        .rec => {
+            std.hash.autoHash(&h, try a.shapePath(w(a, t, 1)));
+            const r = w(a, t, 2);
+            std.hash.autoHash(&h, if (r < 2) r else try a.shapeDeps(r - 2));
+            var k: usize = 3;
+            while (k < n) : (k += 2) std.hash.autoHash(&h, .{ w(a, t, k), try a.shapeTerm(w(a, t, k + 1)) });
+        },
+        .con => {
+            std.hash.autoHash(&h, w(a, t, 1));
+            for (2..n) |k| std.hash.autoHash(&h, try a.shapeTerm(w(a, t, k)));
+        },
+        .tup, .lst_lit, .app => for (1..n) |k| std.hash.autoHash(&h, try a.shapeTerm(w(a, t, k))),
+        .lst => {
+            std.hash.autoHash(&h, .{ try a.shapePath(w(a, t, 1)), w(a, t, 2), try a.shapeSym(w(a, t, 3)), try a.shapeSym(w(a, t, 4)) });
+            var k: usize = 5;
+            while (k < n) : (k += 3) std.hash.autoHash(&h, .{ try a.shapeSym(w(a, t, k)), try a.shapePath(w(a, t, k + 1)), try a.shapeTerm(w(a, t, k + 2)) });
+        },
+        .fresh => std.hash.autoHash(&h, try a.shapeDeps(w(a, t, 1))),
+        .fun => {
+            for (1..5) |k| std.hash.autoHash(&h, w(a, t, k));
+            for (5..n) |k| std.hash.autoHash(&h, try a.shapeTerm(w(a, t, k)));
+        },
+        .alt => {
+            std.hash.autoHash(&h, .{ try a.shapeTerm(w(a, t, 1)), w(a, t, 2), try a.shapeDeps(w(a, t, 3)) });
+            var k: usize = 4;
+            while (k < n) : (k += 2) std.hash.autoHash(&h, .{ try a.shapeGamma(w(a, t, k)), try a.shapeTerm(w(a, t, k + 1)) });
+        },
+        .ixeq => std.hash.autoHash(&h, .{ try a.shapePath(w(a, t, 1)), try a.shapeSym(w(a, t, 2)), try a.shapeDeps(w(a, t, 3)) }),
+    }
+    const r = h.final();
+    try a.shape_terms.put(a.gpa, t, r);
+    return r;
+}
+
+/// What a call's facts may depend on, as `MemoEntry` keeps it, before the
+/// call is matched against an entry.
+const MemoKey = struct {
+    m: u32,
+    d: u32,
+    args: []const u32,
+    g: u32,
+    hash: u64,
+};
+
+fn memoKey(a: *Writes, m: u32, d: u32, args: []const u32, g: u32) Allocator.Error!MemoKey {
+    var h = std.hash.Wyhash.init(0);
+    std.hash.autoHash(&h, .{ m, d, args.len, try a.shapeGamma(g), try a.shapePath(a.ctx.row_item) });
+    std.hash.autoHash(&h, .{ a.ctx.in_row, a.ctx.in_list, a.ctx.row_key, a.ctx.each, a.ctx.veach, a.cur_site, a.let_depth > 0, a.holderTop(), a.walk_platform, a.loop_sig });
+    for (args) |x| std.hash.autoHash(&h, try a.shapeTerm(x));
+    return .{ .m = m, .d = d, .args = args, .g = g, .hash = h.final() };
+}
+
+/// Whether entry `e` was made by a call this one is, but for the names of
+/// its roots: its walk would ask and record the same, the roots renamed. The
+/// renaming, into `pairs`.
+fn memoMatches(a: *Writes, e: *const MemoEntry, k: MemoKey, pairs: *std.ArrayList([2]u32)) Allocator.Error!bool {
+    if (e.node == none or e.m != k.m or e.d != k.d or e.args.len != k.args.len) return false;
+    if (e.in_row != a.ctx.in_row or e.in_list != a.ctx.in_list or e.row_key != a.ctx.row_key or e.each != a.ctx.each or
+        e.veach != a.ctx.veach or e.cur_site != a.cur_site or e.let_live != (a.let_depth > 0) or
+        e.holder != a.holderTop() or e.walk_platform != a.walk_platform or e.loop_sig != a.loop_sig) return false;
+    // The depth cap: every check it made comes out the same.
+    if (e.rmax != none and e.depth != a.inst_depth and
+        (e.depth + e.rmax >= cap_inst_depth or a.inst_depth + e.rmax >= cap_inst_depth)) return false;
+    for (e.queries) |q| if ((std.mem.indexOfScalar(u64, a.active.items, q.key) != null) != q.outside) return false;
+    var al: Alpha = .{ .floor = 0 };
+    defer al.deinit(a.gpa);
+    if ((e.row_item == none) != (a.ctx.row_item == none)) return false;
+    if (e.row_item != none and !try a.alphaPath(&al, e.row_item, a.ctx.row_item)) return false;
+    if (!try a.alphaGamma(&al, e.g, k.g)) return false;
+    for (e.args, k.args) |x, y| if (!try a.alphaTerm(&al, x, y)) return false;
+    pairs.clearRetainingCapacity();
+    for (al.pairs.items) |p| if (p[0] != p[1]) try pairs.append(a.gpa, p);
+    return true;
+}
+
+/// A hole's call of a function of the program the view walk enters
+/// (`callTop`'s `direct`), on the call path the hole extends: its facts
+/// shared with an earlier call it is, but for the names of its roots, and
+/// otherwise walked (write-sets.md, amended 2026-12-27).
+fn memoCall(a: *Writes, f: *Frame, inst: Inst.Index, m: u32, d: u32, args: []const u32, g: u32) Error!u32 {
+    const node = a.ctx.call_path;
+    if (a.memo_off or node == 0 or node >= a.node_used.items.len) return a.plainCall(f, inst, m, d, args, g);
+    const k = a.node_visits.items[node];
+    a.node_visits.items[node] += 1;
+    const key = try a.memoKey(m, d, args, g);
+    var pairs: std.ArrayList([2]u32) = .empty;
+    defer pairs.deinit(a.gpa);
+    if (k > 0) {
+        // A path that shares another's: its k-th call must be the other's.
+        const to = a.node_alias.items[node];
+        if (to != none) {
+            if (a.visit_entries.get((@as(u64, to) << 32) | k)) |ei| {
+                if (try a.memoMatches(&a.memo.items[ei], key, &pairs) and a.ctx.work + a.memo.items[ei].ticks <= a.in.work_cap) {
+                    try a.aliasRecord(node, to, pairs.items);
+                    return a.memoReplay(ei);
+                }
+            }
+            // Not called as the other was: walked, and shared no more.
+            a.memo_bad = true;
+            try a.poison(to);
+            try a.poison(node);
+            return a.plainCall(f, inst, m, d, args, g);
+        }
+        // A path another may share: its k-th call is kept for the sharers.
+        if (a.node_memo.items[node] != none or a.node_shared.items[node] != 0) {
+            const w = try a.memoWalk(f, inst, m, d, args, g, node);
+            if (!w.impure) {
+                a.memo.items[w.entry].node = node;
+                try a.visit_entries.put(a.gpa, (@as(u64, node) << 32) | k, w.entry);
+            } else if (a.node_shared.items[node] != 0) {
+                a.memo_bad = true;
+                try a.poison(node);
+            } else a.unregister(node);
+            return w.result;
+        }
+        return a.plainCall(f, inst, m, d, args, g);
+    }
+    try a.node_key.put(a.gpa, node, key.hash);
+    const fresh = !a.node_used.items[node] and !a.memo_poison.contains(node) and !a.memo_poison_keys.contains(key.hash);
+    if (!fresh) return a.plainCall(f, inst, m, d, args, g);
+    if (a.memo_index.get(key.hash)) |list| for (list.items) |ei| {
+        const e = &a.memo.items[ei];
+        if (e.node == none or a.memo_poison.contains(e.node)) continue;
+        if (!try a.memoMatches(e, key, &pairs)) continue;
+        // A walk the work cap would cut short inside the call is cut where
+        // the call's own walk would cut it: walked.
+        if (a.ctx.work + e.ticks > a.in.work_cap) break;
+        a.node_alias.items[node] = e.node;
+        a.node_shared.items[e.node] += 1;
+        try a.aliasRecord(node, e.node, pairs.items);
+        return a.memoReplay(ei);
+    };
+    // Walked, and kept for the calls to come.
+    const w = try a.memoWalk(f, inst, m, d, args, g, node);
+    if (!w.impure and a.node_memo.items[node] == none) {
+        a.memo.items[w.entry].node = node;
+        a.node_memo.items[node] = w.entry;
+        const gop = try a.memo_index.getOrPut(a.gpa, key.hash);
+        if (!gop.found_existing) gop.value_ptr.* = .empty;
+        try gop.value_ptr.append(a.gpa, w.entry);
+    }
+    return w.result;
+}
+
+fn aliasRecord(a: *Writes, from: u32, to: u32, pairs: []const [2]u32) Allocator.Error!void {
+    const start: u32 = @intCast(a.alias_pairs.items.len);
+    try a.alias_pairs.appendSlice(a.gpa, pairs);
+    try a.alias_recs.append(a.gpa, .{ .from = from, .to = to, .pairs_start = start, .pairs_end = @intCast(a.alias_pairs.items.len) });
+}
+
+/// Path `n` holds no entry's facts any more.
+fn unregister(a: *Writes, n: u32) void {
+    const e = a.node_memo.items[n];
+    if (e == none) return;
+    a.memo.items[e].node = none;
+    a.node_memo.items[n] = none;
+}
+
+/// `plainCall` in a frame, which makes it an entry (`MemoEntry`, its
+/// `node` none): what the walk recorded outside the path, and asked.
+fn memoWalk(a: *Writes, f: *Frame, inst: Inst.Index, m: u32, d: u32, args: []const u32, g: u32, node: u32) Error!struct { result: u32, entry: u32, impure: bool } {
+    const saved_caps = a.ctx.caps;
+    const saved_lets = a.let_reads;
+    const work = a.ctx.work;
+    a.ctx.caps = .{};
+    a.let_reads = 0;
+    try a.memo_frames.append(a.gpa, .{ .node = node, .active_len = a.active.items.len, .depth = a.inst_depth });
+    a.node_open.items[node] += 1;
+    const result = a.plainCall(f, inst, m, d, args, g) catch |err| {
+        a.node_open.items[node] -= 1;
+        var fr = a.memo_frames.pop().?;
+        fr.deinit(a.gpa);
+        a.ctx.caps = saved_caps.join(a.ctx.caps);
+        a.let_reads = saved_lets;
+        return err;
+    };
+    a.node_open.items[node] -= 1;
+    var fr = a.memo_frames.pop().?;
+    defer fr.deinit(a.gpa);
+    const caps = a.ctx.caps;
+    const lets = a.let_reads;
+    a.ctx.caps = saved_caps.join(caps);
+    a.let_reads = try a.depsUnion(saved_lets, lets);
+    // What the walk asked and visited is the enclosing walk's too.
+    if (a.memo_frames.items.len != 0) {
+        const outer = &a.memo_frames.items[a.memo_frames.items.len - 1];
+        for (fr.queries.keys()) |q| try outer.queries.put(a.gpa, q, {});
+        if (fr.rmax != none) {
+            const r = fr.rmax + (fr.depth - outer.depth);
+            if (outer.rmax == none or r > outer.rmax) outer.rmax = r;
+        }
+        var it = fr.sites.iterator();
+        while (it.next()) |s| (try outer.sites.getOrPutValue(a.gpa, s.key_ptr.*, 0)).value_ptr.* += s.value_ptr.*;
+        for (fr.holes.keys(), fr.holes.values()) |hi, *acc| try a.frameHole(hi, acc);
+    }
+    const queries = try a.gpa.alloc(MemoEntry.Query, fr.queries.count());
+    for (fr.queries.keys(), queries) |q, *o| o.* = .{ .key = q, .outside = std.mem.indexOfScalar(u64, a.active.items[0..fr.active_len], q) != null };
+    const sites = try a.gpa.alloc([2]u32, fr.sites.count());
+    {
+        var it = fr.sites.iterator();
+        var i: usize = 0;
+        while (it.next()) |s| : (i += 1) sites[i] = .{ s.key_ptr.*, s.value_ptr.* };
+    }
+    const holes = try a.gpa.alloc(HoleSum, fr.holes.count());
+    for (fr.holes.keys(), fr.holes.values(), holes) |hi, acc, *o| o.* = .{ .hole = hi, .acc = acc };
+    // The entry owns them now.
+    fr.holes.clearRetainingCapacity();
+    const ei: u32 = @intCast(a.memo.items.len);
+    try a.memo.append(a.gpa, .{
+        .m = m,
+        .d = d,
+        .args = try a.gpa.dupe(u32, args),
+        .g = g,
+        .row_item = a.ctx.row_item,
+        .in_row = a.ctx.in_row,
+        .in_list = a.ctx.in_list,
+        .row_key = a.ctx.row_key,
+        .each = a.ctx.each,
+        .veach = a.ctx.veach,
+        .cur_site = a.cur_site,
+        .let_live = a.let_depth > 0,
+        .holder = a.holderTop(),
+        .loop_sig = a.loop_sig,
+        .walk_platform = a.walk_platform,
+        .depth = a.inst_depth,
+        .rmax = fr.rmax,
+        .queries = queries,
+        .node = none,
+        .result = result,
+        .lets = lets,
+        .ticks = a.ctx.work - work,
+        .caps = caps,
+        .sites = sites,
+        .holes = holes,
+    });
+    return .{ .result = result, .entry = ei, .impure = fr.impure };
+}
+
+/// What a call that shares entry `ei`'s facts adds besides them: its
+/// work, caps and counted reads, its markup roots' visits, and what it asked
+/// for the enclosing entry being recorded.
+fn memoReplay(a: *Writes, ei: u32) Error!u32 {
+    const e = a.memo.items[ei];
+    a.ctx.work += e.ticks;
+    if (a.ctx.work > a.in.work_cap) return error.WorkCap;
+    a.ctx.caps = a.ctx.caps.join(e.caps);
+    if (a.let_depth > 0) a.let_reads = try a.depsUnion(a.let_reads, e.lets);
+    for (e.sites) |s| a.sites.items[s[0]].visits += s[1];
+    for (e.holes) |hs| {
+        try a.mergeHole(&a.holes.items[hs.hole], &hs.acc);
+        try a.frameHole(hs.hole, &hs.acc);
+    }
+    if (a.memo_frames.items.len != 0) {
+        const outer = &a.memo_frames.items[a.memo_frames.items.len - 1];
+        for (e.queries) |q| try outer.queries.put(a.gpa, q.key, {});
+        if (e.rmax != none) {
+            const r = e.rmax + (a.inst_depth -| outer.depth);
+            if (outer.rmax == none or r > outer.rmax) outer.rmax = r;
+        }
+        for (e.sites) |s| (try outer.sites.getOrPutValue(a.gpa, s[0], 0)).value_ptr.* += s[1];
+    }
+    return e.result;
+}
+
+/// Whether every shared call's roots mean what the roots of the call it
+/// shares meant, now that every control root's base is final: their
+/// anchors agree. A call whose do not is never shared again.
+fn memoCheck(a: *Writes) Error!bool {
+    var ok = true;
+    // A path that shares another's was called as often.
+    for (a.node_alias.items, 0..) |to, from| if (to != none and a.node_visits.items[from] != a.node_visits.items[to]) {
+        ok = false;
+        try a.poison(to);
+        try a.poison(@intCast(from));
+    };
+    const saved = a.resolve_view_controls;
+    a.resolve_view_controls = true;
+    defer a.resolve_view_controls = saved;
+    var r1: std.ArrayList(u32) = .empty;
+    defer r1.deinit(a.gpa);
+    var b1: std.ArrayList(u8) = .empty;
+    defer b1.deinit(a.gpa);
+    var r2: std.ArrayList(u32) = .empty;
+    defer r2.deinit(a.gpa);
+    var b2: std.ArrayList(u8) = .empty;
+    defer b2.deinit(a.gpa);
+    for (a.alias_recs.items) |rec| for (a.alias_pairs.items[rec.pairs_start..rec.pairs_end]) |p| {
+        r1.clearRetainingCapacity();
+        b1.clearRetainingCapacity();
+        r2.clearRetainingCapacity();
+        b2.clearRetainingCapacity();
+        try a.anchorPathBound(p[0], &r1, &b1, 0, 0);
+        try a.anchorPathBound(p[1], &r2, &b2, 0, 0);
+        if (!sameAnchors(r1.items, b1.items, r2.items, b2.items)) {
+            ok = false;
+            try a.poison(rec.to);
+            try a.poison(rec.from);
+            break;
+        }
+    };
+    return ok;
+}
+
+fn sameAnchors(r1: []const u32, b1: []const u8, r2: []const u32, b2: []const u8) bool {
+    if (r1.len != r2.len) return false;
+    for (r1, b1) |r, b| {
+        const i = std.mem.indexOfScalar(u32, r2, r) orelse return false;
+        if (b2[i] != b) return false;
+    }
+    return true;
 }
 
 /// An `each` hole's form, and the one model path its value is on every
@@ -6390,6 +7178,7 @@ fn extendPath(a: *Writes, from: u32, m: u32, token: u32) Allocator.Error!u32 {
 fn noteEach(a: *Writes, f: *Frame, token: u32, form: Form, t: u32) Error!void {
     if (a.ctx.mode != .view) return;
     if (!a.isOwn(f.m)) return;
+    try a.touch();
     var p: u32 = none;
     if (a.termTag(t) == .same) {
         var reads: std.ArrayList(u32) = .empty;
@@ -6400,9 +7189,11 @@ fn noteEach(a: *Writes, f: *Frame, token: u32, form: Form, t: u32) Error!void {
         if (reads.items.len == 1) p = reads.items[0];
     }
     if (a.hole_index.get(.{ .module = f.m, .token = token })) |i| {
-        const h = &a.holes.items[i];
-        h.form = form;
-        if (h.each_path == HoleAcc.unvisited) h.each_path = p else if (h.each_path != p) h.each_path = none;
+        var ev = a.holes.items[i].blank();
+        defer ev.deinit(a.gpa);
+        ev.form = form;
+        ev.each_path = p;
+        try a.positionVisit(i, &ev);
     }
     if (a.vhole_index.get(.{ .module = f.m, .token = token, .path = a.ctx.call_path })) |i| {
         const h = &a.vholes.items[i];
@@ -6981,33 +7772,36 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
     };
     // The view (§3.6).
     var view_complete = false;
-    if (view_fields) |fs| if (fs.view) |vi| if (a.isFunctionField(fs.m, vi)) {
-        var frame = try a.newFrame(fs.m, fs.frame_decl, 0);
-        a.ctx = .{ .mode = .view };
-        const view_fun = try a.eval(&frame, vi, 0);
-        const result = a.applyDirect(view_fun, &.{try a.mkSame(rho_path)}, 0) catch |err| switch (err) {
-            error.WorkCap => cap: {
-                prog.view_capped = true;
-                break :cap none;
-            },
-            else => |e| return e,
-        };
-        view_complete = result != none and !a.ctx.caps.any();
-        a.resolve_view_controls = true;
-        if (result != none) {
-            var reads: std.ArrayList(u32) = .empty;
-            defer reads.deinit(a.gpa);
-            try a.anchors(result, &reads);
-            prog.view_reads = try a.arena().dupe(u32, reads.items);
-            if (view_complete and (kind == .document or kind == .application)) {
-                reads.clearRetainingCapacity();
-                try a.anchors(a.titleOf(result), &reads);
-                prog.title_reads = try a.arena().dupe(u32, reads.items);
-            }
-        }
-    };
+    // A walk that shared a call it may not is made again, never sharing
+    // that call (write-sets.md, amended 2026-12-27, *two calls that give the
+    // same facts*): each round never shares one more call path, and past
+    // `memo_rounds` it shares none.
+    const spread_before = a.spread_seen;
+    var round: u32 = 0;
+    a.memo_poison.clearRetainingCapacity();
+    a.memo_poison_keys.clearRetainingCapacity();
+    a.node_key.clearRetainingCapacity();
+    a.memo_off = false;
+    while (true) : (round += 1) {
+        if (round >= memo_rounds) a.memo_off = true;
+        try a.resetView();
+        a.spread_seen = spread_before;
+        view_complete = false;
+        prog.view_capped = false;
+        prog.view_reads = &.{rho_path};
+        prog.title_reads = &.{rho_path};
+        try a.viewWalk(&prog, kind, view_fields, &view_complete);
+        if (a.memo_off) break;
+        if (!a.memo_bad and try a.memoCheck()) break;
+        // A walk the work cap cut short stops at another call each time a
+        // round shares less, and a path that shares another's may have been
+        // called fewer times than the other only because the cut came
+        // between them: the next round shares nothing.
+        if (prog.view_capped) a.memo_off = true;
+    }
     a.ctx = .{ .mode = .closed };
     a.resolve_view_controls = true;
+    prog.path_aliases = try a.finishAliases();
     prog.holes = try a.finishHoles(a.holes.items, init_model, false);
     prog.vholes = try a.finishHoles(a.vholes.items, init_model, true);
     prog.vedges = try a.finishHoles(a.vedges.items, init_model, true);
@@ -7024,6 +7818,99 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
         }
         prog.varms = arms;
     }
+    return a.finishProgram(&prog, kind);
+}
+
+/// The most rounds `analyseProgram` makes the view walk in sharing calls.
+const memo_rounds: u32 = 16;
+
+/// Each call path that shares another's facts, both spelled.
+fn finishAliases(a: *Writes) Error![]const PathAlias {
+    var out: std.ArrayList(PathAlias) = .empty;
+    for (a.node_alias.items, 0..) |to, from| if (to != none) try out.append(a.arena(), .{
+        .from = try a.arena().dupe(u64, a.call_paths.items[from]),
+        .to = try a.arena().dupe(u64, a.call_paths.items[to]),
+    });
+    return out.items;
+}
+
+fn clearHoles(a: *Writes, list: *std.ArrayList(HoleAcc)) void {
+    for (list.items) |*h| h.deinit(a.gpa);
+    list.clearRetainingCapacity();
+}
+
+/// Everything a view walk records, empty again.
+fn resetView(a: *Writes) Allocator.Error!void {
+    a.clearHoles(&a.holes);
+    a.hole_index.clearRetainingCapacity();
+    a.clearHoles(&a.vholes);
+    a.vhole_index.clearRetainingCapacity();
+    a.clearHoles(&a.vedges);
+    a.vedge_index.clearRetainingCapacity();
+    a.clearHoles(&a.vargs);
+    a.varg_index.clearRetainingCapacity();
+    a.clearHoles(&a.vlets);
+    a.vlet_index.clearRetainingCapacity();
+    for (a.sites.items) |*st| st.holders.deinit(a.gpa);
+    a.sites.clearRetainingCapacity();
+    a.site_index.clearRetainingCapacity();
+    a.cur_site = none;
+    a.recursive.clearRetainingCapacity();
+    a.map_sites.clearRetainingCapacity();
+    a.view_args.clearRetainingCapacity();
+    a.map_ctor_acc.clearRetainingCapacity();
+    a.view_arms.clearRetainingCapacity();
+    a.resolve_view_controls = false;
+    a.entry_call = null;
+    a.let_reads = 0;
+    a.let_depth = 0;
+    a.inst_depth = 0;
+    a.loop_sig = 0;
+    a.alt_loop = none;
+    a.alt_loops = 0;
+    a.memoClear();
+    a.memo_bad = false;
+    try a.rootCallPath();
+    @memset(a.node_used.items, false);
+    @memset(a.node_memo.items, none);
+    @memset(a.node_alias.items, none);
+    @memset(a.node_shared.items, 0);
+    @memset(a.node_visits.items, 0);
+    @memset(a.node_open.items, 0);
+}
+
+/// One walk of the view (§3.6).
+fn viewWalk(a: *Writes, prog: *Program, kind: ProgramKind, view_fields: ?Fields, view_complete: *bool) Error!void {
+    if (view_fields) |fs| if (fs.view) |vi| if (a.isFunctionField(fs.m, vi)) {
+        var frame = try a.newFrame(fs.m, fs.frame_decl, 0);
+        a.ctx = .{ .mode = .view };
+        const view_fun = try a.eval(&frame, vi, 0);
+        const result = a.applyDirect(view_fun, &.{try a.mkSame(rho_path)}, 0) catch |err| switch (err) {
+            error.WorkCap => cap: {
+                prog.view_capped = true;
+                break :cap none;
+            },
+            else => |e| return e,
+        };
+        view_complete.* = result != none and !a.ctx.caps.any();
+        a.resolve_view_controls = true;
+        if (result != none) {
+            var reads: std.ArrayList(u32) = .empty;
+            defer reads.deinit(a.gpa);
+            try a.anchors(result, &reads);
+            prog.view_reads = try a.arena().dupe(u32, reads.items);
+            if (view_complete.* and (kind == .document or kind == .application)) {
+                reads.clearRetainingCapacity();
+                try a.anchors(a.titleOf(result), &reads);
+                prog.title_reads = try a.arena().dupe(u32, reads.items);
+            }
+        }
+    };
+}
+
+/// The rest of a program's facts, once its view walk is done.
+fn finishProgram(a: *Writes, prog_: *Program, kind: ProgramKind) Error!Program {
+    var prog = prog_.*;
     // A view cut short says so, and every hole it met reads ρ: the top,
     // never a partial read set (§6.1).
     if (prog.view_capped) for ([_][]Hole{ prog.holes, prog.vholes, prog.vlets }) |list| for (list) |*h| {

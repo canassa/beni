@@ -1034,6 +1034,8 @@ const DirectLists = struct {
     /// not every hole of the program: on a page that shows a tree of
     /// pieces, a scan of thousands of holes per `For` per key (#3236).
     in_list: []const []const u32 = &.{},
+    /// `meets`'s answers, by read, key and write.
+    met: std.AutoHashMapUnmanaged([3]u32, bool) = .empty,
 
     const Index = beni_markup.Program.Index;
     const Edit = beni_markup.Program.Edit;
@@ -1169,7 +1171,7 @@ const DirectLists = struct {
         const keyed = list.form == .for_keyed;
         d.causes = .empty;
         // The list's own shape, and its elements' writes.
-        if (addressed) for (writes) |wr| {
+        if (addressed) for (writes, 0..) |wr, j| {
             var outer: std.ArrayList(Index) = .empty;
             var inside = true;
             var set_above = false;
@@ -1210,7 +1212,7 @@ const DirectLists = struct {
                     if (h.kind == .each) continue;
                     for (h.reads, h.bound) |r, b| {
                         if (b < n) continue;
-                        if (w.conflicts(r, &.{wr})) {
+                        if (try d.meets(r, k, j, wr)) {
                             try addGroup(d.arena(), &groups, d.group_of[hi]);
                             break;
                         }
@@ -1227,8 +1229,8 @@ const DirectLists = struct {
         };
         // A derived list, or one under a derived `For`: replaced whenever a
         // write meets what its `each` reads.
-        if (!addressed) for (list.reads, list.bound) |r, b| for (writes) |wr| {
-            if (!w.conflicts(r, &.{wr})) continue;
+        if (!addressed) for (list.reads, list.bound) |r, b| for (writes, 0..) |wr, j| {
+            if (!try d.meets(r, k, j, wr)) continue;
             const outer = try d.outerOf(chain, wr, b) orelse continue;
             try d.addEdit(&out, outer, .{ .shape = .{ .tag = .replaced } }, null);
         };
@@ -1238,8 +1240,8 @@ const DirectLists = struct {
             if (h.kind == .each) continue;
             for (h.reads, h.bound) |r, b| {
                 if (b >= n) continue;
-                for (writes) |wr| {
-                    if (!w.conflicts(r, &.{wr})) continue;
+                for (writes, 0..) |wr, j| {
+                    if (!try d.meets(r, k, j, wr)) continue;
                     const outer = try d.outerOf(chain, wr, b) orelse continue;
                     var groups: std.ArrayList(u32) = .empty;
                     try groups.append(d.arena(), d.group_of[hi]);
@@ -1248,6 +1250,15 @@ const DirectLists = struct {
             }
         }
         return out.items;
+    }
+
+    /// Whether key `k`'s write `j`, `wr`, meets read `r`
+    /// (`Writes.conflicts`), asked once per pair: a page that shows many
+    /// `For`s reads the same paths in each.
+    fn meets(d: *DirectLists, r: u32, k: usize, j: usize, wr: Writes.Write) !bool {
+        const gop = try d.met.getOrPut(d.arena(), .{ r, @intCast(k), @intCast(j) });
+        if (!gop.found_existing) gop.value_ptr.* = d.w.conflicts(r, &.{wr});
+        return gop.value_ptr.*;
     }
 
     /// The enclosing `For`s' rows a write that meets a read bound `b` deep
@@ -5036,6 +5047,8 @@ const Emitter = struct {
             // whole list's are two groups). Numbered by a hash of the set,
             // so a hole costs one lookup and not a scan of every group.
             var groups: GroupNumbers = .{ .a = a };
+            // The call paths whose facts are another's (`Writes.PathAlias`).
+            for (prog.path_aliases) |pa| try out.aliases.add(a, try a.dupe(u64, pa.from), try a.dupe(u64, pa.to));
             // Producer entry sets participate in row edits as consumer facts,
             // while the public S0 dump continues to count only leaf holes.
             var consumers = prog.*;
@@ -5281,7 +5294,7 @@ const Emitter = struct {
                     var seen: u32 = 0;
                     for (prog.view_params) |x| if (x.module == vp.module and x.param == params[0].int()) {
                         found = x.path;
-                        seen += 1;
+                        seen += try out.aliases.count(a, x.path, 2);
                     };
                     if (seen == 1) vp.path = try a.dupe(u64, found.?);
                 }
@@ -5749,15 +5762,30 @@ const Emitter = struct {
                 }
                 var path: ?[]const u64 = null;
                 var paths: u32 = 0;
+                const Into = struct {
+                    module: u32,
+                    path: *?[]const u64,
+                    paths: *u32,
+                    /// Only whether there are two calls is read: past two,
+                    /// the rest are not counted.
+                    early: bool,
+                    /// The call into the root: the path up to its first entry
+                    /// of the root's own module, a branch of its markup entered.
+                    fn visit(cx: @This(), p: []const u64) std.mem.Allocator.Error!bool {
+                        const into = for (p, 0..) |entry, k| {
+                            if (entry >> 32 == cx.module) break p[0..k];
+                        } else p;
+                        if (cx.path.* == null or !std.mem.eql(u64, cx.path.*.?, into)) cx.paths.* += 1;
+                        cx.path.* = into;
+                        return !cx.early or cx.paths.* < 2;
+                    }
+                };
                 for (prog.holes[lo..]) |h| {
                     if (h.module != site_.module) break;
-                    // The call into the root: the path up to its first entry
-                    // of the root's own module, a branch of its markup entered.
-                    const into = for (h.path, 0..) |entry, k| {
-                        if (entry >> 32 == site_.module) break h.path[0..k];
-                    } else h.path;
-                    if (path == null or !std.mem.eql(u64, path.?, into)) paths += 1;
-                    path = into;
+                    // Each path that has the hole's facts is a call of its own
+                    // (`Lower.Direct.Aliases`).
+                    try prog.aliases.spellings(a, h.path, Into{ .module = site_.module, .path = &path, .paths = &paths, .early = values }, Into.visit);
+                    if (values and paths > 1) break;
                 }
                 // A root shown at more than one place, or one that holds
                 // what pieces do not write, is a component: its own kind,
@@ -5777,7 +5805,7 @@ const Emitter = struct {
                     componentRoot(b, e.dispatchOf(@fromBackingInt(site_.module)), root_body) or
                     try unreadEffectLet(a, b, e.dispatchOf(@fromBackingInt(site_.module)), b.decls[decl]) or
                     !try e.shownAsPieces(a, birs[prog.module], prog.inst, site_.module, value) or
-                    !try heldArguments(a, w, calls[pi].program.view_params, site_.module, b, b.decls[decl], path orelse &.{}));
+                    !try heldArguments(a, w, calls[pi].program.view_params, &prog.aliases, site_.module, b, b.decls[decl], path orelse &.{}));
                 if (component) continue;
                 const refusal: ?[]const u8 = if (!site_.unique or paths > 1)
                     \\A limit of the compiler: this program shows another module's markup at more than one
@@ -6015,7 +6043,7 @@ const Emitter = struct {
     /// (`buildPlans`). One that is neither — a value a call computes, such
     /// as the time — makes the root a component (`browser-inline.md` §8.4,
     /// amended 2026-12-10, A3).
-    fn heldArguments(a: std.mem.Allocator, w: *const Writes, view_params: []const Writes.ViewParam, module: u32, b: *const Bir, d: Bir.Decl, path: []const u64) !bool {
+    fn heldArguments(a: std.mem.Allocator, w: *const Writes, view_params: []const Writes.ViewParam, aliases: *const Lower.Direct.Aliases, module: u32, b: *const Bir, d: Bir.Decl, path: []const u64) !bool {
         const params = b.extraSlice(.{ .start = d.params_start, .end = d.params_end }, Bir.Inst.Index);
         var at = path;
         // A root with no hole has no call path from its holes: the view
@@ -6024,7 +6052,7 @@ const Emitter = struct {
             var seen: u32 = 0;
             for (view_params) |x| if (x.module == module and x.param == params[0].int()) {
                 at = x.path;
-                seen += 1;
+                seen += try aliases.count(a, x.path, 2);
             };
             // Not one call: the holes' path stays, and a parameter with no
             // fact there makes the root a component below, which is always

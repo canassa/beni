@@ -473,6 +473,103 @@ test "building a page that shows a helper with a handler-read logging let is lin
     try s.finish("building a page of helpers with a kept let", try s.ratioOf(inline_build, "Panels.beni", "Panels2.beni", 250, &.{}));
 }
 
+// `browser-inline` pages that show a tree of pieces: module `S{i}`'s
+// piece shows `S{i+1}`'s `b` times with the same arguments, in one markup
+// (`.tree`) or in each arm of an `if` whose other arm holds a `For`
+// (`.branch`), seven or five levels deep (under the depth cap D = 8 and the
+// work cap W), so the view walks b^7 or b^5 calls of pieces. The write-set
+// pass walked each call, and everything after it read the facts of each
+// (#3240): about 380 000 hole facts for a 489-line generated page. Two calls
+// with the same arguments, but for the names of their roots, give the same
+// facts, and the pass now walks one and shares its facts with the others
+// (write-sets.md, amended 2026-12-27, *two calls that give the same facts*),
+// so the walk is linear in b. Both builds hold both trees (b = 3 and b = 6),
+// so they check the same code. Calibration (ReleaseFast, instructions,
+// azathoth, 2026-12-27): before the change, the tree's ratio was 19.98 and
+// the branches' 7.29; after it, 1.01 and 1.02.
+test "building a page that shows a tree of pieces is linear in its width" {
+    try pieceTree(.tree, "building a page that shows a tree of pieces, by width");
+}
+
+test "building a page whose pieces branch to other pieces is linear in its width" {
+    try pieceTree(.branch, "building a page whose pieces branch to other pieces, by width");
+}
+
+fn pieceTree(comptime shape: enum { tree, branch }, id: []const u8) !void {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    const levels = if (shape == .tree) 7 else 5;
+    const n = 3;
+    var files: std.ArrayList([]const u8) = .empty;
+    try s.w.write("Types.beni",
+        \\import List
+        \\
+        \\
+        \\pub type Msg
+        \\    = IncA
+        \\    | PushX
+        \\
+        \\
+        \\pub type alias Model =
+        \\    a : Int
+        \\    xs : List Int
+        \\
+        \\
+        \\pub update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        IncA →
+        \\            { model | a = model.a + 1 }
+        \\
+        \\        PushX →
+        \\            { model | xs = List.push model.xs (List.length model.xs) }
+        \\
+    );
+    try files.append(s.arena(), "Types.beni");
+    for ([_][]const u8{ "S", "L" }, [_]usize{ n, 2 * n }) |tree, b| for (1..levels + 1) |i| {
+        var out: std.ArrayList(u8) = .empty;
+        try out.appendSlice(s.arena(), "import Html exposing (Html)\nimport String\nimport Types exposing (Msg)\n");
+        if (i < levels) try out.print(s.arena(), "import {s}{d}\n", .{ tree, i + 1 });
+        try out.print(s.arena(), "\n\npub p : Int, List Int → Html Msg\np k zs =\n", .{});
+        var calls: std.ArrayList(u8) = .empty;
+        for (0..b) |_| try calls.print(s.arena(), "<i>{{{s}{d}.p k zs}}</i>", .{ tree, i + 1 });
+        if (i == levels) {
+            try out.print(s.arena(), "    <b class=\"{s}{d}\">{{String.fromInt k}}</b>\n", .{ tree, i });
+        } else switch (shape) {
+            .tree => try out.print(s.arena(), "    <div class=\"{s}{d}\">{s}</div>\n", .{ tree, i, calls.items }),
+            .branch => try out.print(s.arena(),
+                \\    if k > 2 then
+                \\        <div class="{s}{d}"><b>{{String.fromInt k}}</b>{s}</div>
+                \\    else
+                \\        <div class="{s}{d}"><ul><For each={{zs}} keyed={{False}}>{{λq → <li>{{String.fromInt q}}</li>}}</For></ul>{s}</div>
+                \\
+            , .{ tree, i, calls.items, tree, i, calls.items }),
+        }
+        const name = try std.fmt.allocPrint(s.arena(), "{s}{d}.beni", .{ tree, i });
+        try s.w.write(name, out.items);
+        try files.append(s.arena(), name);
+    };
+    for ([_][]const u8{ "Small", "Large" }, [_][]const u8{ "S", "L" }) |name, tree| {
+        try s.w.write(try std.fmt.allocPrint(s.arena(), "{s}.beni", .{name}), try std.fmt.allocPrint(s.arena(),
+            \\import Html exposing (Html)
+            \\import Tea
+            \\import {s}1
+            \\import Types exposing (Model, Msg, IncA, PushX)
+            \\
+            \\
+            \\view : Model → Html Msg
+            \\view model =
+            \\    <div><button onClick={{IncA}}>a</button><button onClick={{PushX}}>p</button>{{{s}1.p model.a model.xs}}</div>
+            \\
+            \\
+            \\main : Tea.Program
+            \\main = Tea.sandbox {{ init = λ⊤ → {{ a = 0, xs = [ 1, 2, 3 ] }}, update = Types.update, view = view }}
+            \\
+        , .{ tree, tree }));
+    }
+    try s.finish(id, try s.ratioOf(inline_build, "Small.beni", "Large.beni", n, files.items));
+}
+
 const inline_build: []const []const u8 = &.{ "build", "--no-cache", "--jobs=1", "--diagnostics=json", "--platform=browser-inline", "--out=out" };
 
 /// A `browser-inline` page whose `view` is a `<main>` of `n` sites of
