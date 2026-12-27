@@ -60,6 +60,7 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
    | `SHARD`, `SHARDS` | this shard (0 to `SHARDS`-1) and the number of shards |
    | `BENI_SAFE` | the self-hosted ReleaseSafe beni of the commit, as the gates install it |
    | `BENI_FAST` | the LLVM ReleaseFast beni of the commit (only with `-f fast=true`, else empty) |
+   | `BENI_REF` | a ReleaseSafe beni of the commit that carries `browser-reference`, for `oracle.mjs --ref` (only with `-f reference=true`, else empty) |
    | `BENI_SRC` | a checkout of the commit: its `bench/`, `core/`, `tests/browser/` and the rest |
    | `OUT` | an empty directory; everything in it is uploaded |
    | `RUNNER_TEMP` | a scratch directory on the runner's disk |
@@ -74,6 +75,12 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
    sed "s#^$RUNNER_TEMP/progs/##" "$RUNNER_TEMP/progs.txt" | sort > "$OUT/verdicts.txt"
    ```
 
+   Do not build a beni in the script: the build job has made each of them once. To build one by hand under
+   a prefix of its own, use `zig build -Doptimize=ReleaseSafe -Dplatform=tests/platforms/reference -p <dir>`
+   (it installs `<dir>/bin/beni`). `zig build beni-fmt-check -p <dir>` fails with `FileNotFound`: its
+   format check runs `zig-out/safe/bin/beni` of the source tree, and only `-Dharness-prefix=<dir>` (the
+   same absolute path) moves it there.
+
    A `run.mjs` older than `--shard` cuts the LIST itself by the same rule:
    `awk -v k="$SHARD" -v n="$SHARDS" '(NR - 1) % n == k'`. The script stops after 330 minutes.
 
@@ -83,7 +90,7 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
 
    ```sh
    gh workflow run sweep.yml --ref sweep/<lane> -f commit=$(git rev-parse <commit>) \
-     -f script=sweep/run.sh -f shards=20 -f args="" -f fast=false
+     -f script=sweep/run.sh -f shards=20 -f args="" -f fast=false -f reference=false
    ```
 
 4. **Find and watch the run.**

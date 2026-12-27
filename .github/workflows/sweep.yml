@@ -8,16 +8,20 @@
 #   build   checks out `commit` and builds two beni from it: the
 #           self-hosted ReleaseSafe one that the gates install
 #           (`zig build beni-fmt-check`, zig-out/safe/bin/beni) and, with
-#           `fast`, the LLVM ReleaseFast one (`-Doptimize=ReleaseFast`).
+#           `fast`, the LLVM ReleaseFast one (`-Doptimize=ReleaseFast`) and,
+#           with `reference`, a ReleaseSafe one that carries the test
+#           platform `browser-reference` (`-Dplatform=tests/platforms/reference`),
+#           the page oracle of `oracle.mjs --ref`.
 #   shard   one job per shard. Each checks out the dispatched ref (the
 #           script) and `commit` (the beni sources, bench/ and core/),
 #           and runs the script once with SHARD (0 to SHARDS-1), SHARDS,
-#           BENI_SAFE, BENI_FAST (empty without `fast`), BENI_SRC (the
-#           checkout of `commit`) and OUT (an empty directory) set.
+#           BENI_SAFE, BENI_FAST (empty without `fast`), BENI_REF (empty
+#           without `reference`), BENI_SRC (the checkout of `commit`) and
+#           OUT (an empty directory) set.
 #   merge   one artifact, `sweep`, that holds every shard's OUT and the
 #           shard's exit code and wall time.
 #
-# Both beni are built for the baseline x86-64 CPU (`-Dcpu=baseline`): a
+# Every beni is built for the baseline x86-64 CPU (`-Dcpu=baseline`): a
 # hosted runner's CPU is not the same in every job, and a beni built for
 # the CPU of the build job can stop with an illegal instruction on another.
 # Nix comes from .github/actions/nix (the hosted runners have none), and
@@ -50,6 +54,10 @@ on:
         default: ""
       fast:
         description: Also build the LLVM ReleaseFast beni (BENI_FAST)
+        type: boolean
+        default: false
+      reference:
+        description: Also build the ReleaseSafe beni that carries browser-reference (BENI_REF, for oracle.mjs --ref)
         type: boolean
         default: false
 
@@ -125,6 +133,22 @@ jobs:
           mkdir -p ../bin/fast
           cp zig-out/bin/beni ../bin/fast/beni
 
+      # A beni with the test platform compiled in, installed under a prefix
+      # of its own. Not `beni-fmt-check`: that step runs the
+      # zig-out/safe/bin/beni of the source tree, which `-p` does not
+      # move (only `-Dharness-prefix` does), and it checks the format
+      # again, which the step above did.
+      - name: the ReleaseSafe beni with browser-reference (-Dplatform=tests/platforms/reference)
+        if: ${{ inputs.reference }}
+        timeout-minutes: 40
+        working-directory: src
+        run: |
+          start=$(date +%s)
+          nix develop --command zig build -Doptimize=ReleaseSafe -Dplatform=tests/platforms/reference -Dcpu=baseline -p "$RUNNER_TEMP/ref"
+          echo "browser-reference beni built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p ../bin/ref
+          cp "$RUNNER_TEMP/ref/bin/beni" ../bin/ref/beni
+
       - name: beni version
         run: |
           for b in bin/*/beni; do echo "$b: $("$b" version)" | tee -a "$GITHUB_STEP_SUMMARY"; done
@@ -180,8 +204,9 @@ jobs:
           ulimit -c 0
           chmod +x bin/*/beni
           export SHARD SHARDS
-          export BENI_SRC="$PWD/src" BENI_SAFE="$PWD/bin/safe/beni" BENI_FAST=""
+          export BENI_SRC="$PWD/src" BENI_SAFE="$PWD/bin/safe/beni" BENI_FAST="" BENI_REF=""
           if [ -x bin/fast/beni ]; then BENI_FAST="$PWD/bin/fast/beni"; fi
+          if [ -x bin/ref/beni ]; then BENI_REF="$PWD/bin/ref/beni"; fi
           export OUT="$RUNNER_TEMP/up/out"
           mkdir -p "$OUT"
           set -f
