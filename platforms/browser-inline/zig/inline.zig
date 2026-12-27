@@ -7562,6 +7562,64 @@ const Page = struct {
         /// Each `let` a context bound, by context: what an event's binding
         /// keeps of them (`Event.kept`).
         bound: std.ArrayList(BoundLet) = .empty,
+        /// What `context` reads of the function, gathered once
+        /// (`index`): each context's steps in document order, the values
+        /// written in each declaration, and the `let`s an event keeps of
+        /// each context. Asked of every write for each context, it made the
+        /// preparation cubic in the arms a function's writes are in (#3250).
+        steps: std.AutoHashMapUnmanaged(u32, std.ArrayList(Step)) = .empty,
+        decl_values: std.AutoHashMapUnmanaged(u32, std.ArrayList(m.Value.Index)) = .empty,
+        forced: std.AutoHashMapUnmanaged(u32, std.ArrayList(u32)) = .empty,
+
+        /// A step of a context, in document order: the first write of a
+        /// child context, which prepares that context, or a write of its own.
+        const Step = union(enum) { child: u32, write: u32 };
+
+        /// The key of a declaration in `decl_values`: the view's own is
+        /// `declOf`'s null.
+        fn declKey(decl: ?u32) u32 {
+            return decl orelse std.math.maxInt(u32);
+        }
+
+        fn appendTo(p: *Preparation, comptime T: type, map: *std.AutoHashMapUnmanaged(u32, std.ArrayList(T)), key: u32, items: []const T) m.Error!void {
+            const arena = p.pg.a();
+            const slot = try map.getOrPut(arena, key);
+            if (!slot.found_existing) slot.value_ptr.* = .empty;
+            try slot.value_ptr.appendSlice(arena, items);
+        }
+
+        /// `steps`, `decl_values` and `forced`, from `first`: what each
+        /// context's preparation walked every write and every context for.
+        fn index(p: *Preparation) m.Error!void {
+            const pg = p.pg;
+            // The child contexts whose first write is each write, in context
+            // order: a context and a child interleave in the document.
+            var at_first: std.AutoHashMapUnmanaged(u32, std.ArrayList(u32)) = .empty;
+            for (pg.ctxs.items, 0..) |x, ci| {
+                if (ci == 0 or x.parent == null or p.first[ci] == std.math.maxInt(u32)) continue;
+                try p.appendTo(u32, &at_first, p.first[ci], &.{@intCast(ci)});
+            }
+            for (p.f.writes.items) |wi| {
+                if (at_first.get(wi)) |children| for (children.items) |ci| {
+                    try p.appendTo(Step, &p.steps, pg.ctxs.items[ci].parent.?, &.{.{ .child = ci }});
+                };
+                const w = pg.writes.items[wi];
+                try p.appendTo(Step, &p.steps, w.ctx, &.{.{ .write = wi }});
+                var reads: std.ArrayList(m.Value.Index) = .empty;
+                try pg.writeReads(w, &reads);
+                try p.appendTo(m.Value.Index, &p.decl_values, declKey(pg.declOf(w.ctx)), reads.items);
+                if (w.what == .event) {
+                    const ev = pg.events.items[w.what.event];
+                    for (ev.captures, ev.kept) |c, lets| try p.appendTo(u32, &p.forced, c, lets);
+                }
+            }
+            for (pg.ctxs.items, 0..) |x, ci| {
+                if (ci == 0 or x.kind != .call or p.first[ci] == std.math.maxInt(u32)) continue;
+                const call = pg.tree.hole(x.node).call orelse continue;
+                const key = declKey(pg.declOf(x.parent.?));
+                for (0..call.args.len) |i| try p.appendTo(m.Value.Index, &p.decl_values, key, &.{call.args.at(@intCast(i))});
+            }
+        }
 
         fn temporary(p: *Preparation, hint: []const u8) m.Error!m.Name {
             const n = try p.pg.cx.fresh(hint);
@@ -7585,34 +7643,21 @@ const Page = struct {
             const js = cx.js;
             const r = pg.ctxs.items[ctx].root;
             // Only the values written in this context's declaration read its
-            // root's `let`s (`levelValues`).
-            const decl = pg.declOf(ctx);
-            var vals: std.ArrayList(m.Value.Index) = .empty;
-            for (p.f.writes.items) |wi| {
-                if (pg.declOf(pg.writes.items[wi].ctx) == decl) try pg.writeReads(pg.writes.items[wi], &vals);
-            }
-            for (pg.ctxs.items, 0..) |x, ci| {
-                if (ci == 0 or x.kind != .call or p.first[ci] == std.math.maxInt(u32) or pg.declOf(x.parent.?) != decl) continue;
-                const call = pg.tree.hole(x.node).call orelse continue;
-                for (0..call.args.len) |i| try vals.append(pg.a(), call.args.at(@intCast(i)));
-            }
-            // And those an event of this function keeps of this context's
-            // root, which its handler reads (`Event.kept`).
-            var force: std.ArrayList(u32) = .empty;
-            for (p.f.writes.items) |wi| {
-                const w = pg.writes.items[wi];
-                if (w.what != .event) continue;
-                const ev = pg.events.items[w.what.event];
-                for (ev.captures, ev.kept) |c, lets| if (c == ctx) try force.appendSlice(pg.a(), lets);
-            }
-            if (!pg.ctxs.items[ctx].bare) try pg.bindLetsWith(into, r, vals.items, .{ .force = force.items, .out = &p.bound, .ctx = ctx });
+            // root's `let`s (`levelValues`), and those an event of this
+            // function keeps of this context's root, which its handler reads
+            // (`Event.kept`).
+            const vals: []const m.Value.Index = if (p.decl_values.get(declKey(pg.declOf(ctx)))) |v| v.items else &.{};
+            const force: []const u32 = if (p.forced.get(ctx)) |v| v.items else &.{};
+            if (!pg.ctxs.items[ctx].bare) try pg.bindLetsWith(into, r, vals, .{ .force = force, .out = &p.bound, .ctx = ctx });
             // The `For`s of this context, made once its other values are.
             var rows: std.ArrayList(u32) = .empty;
             // A context and a child can interleave in the document. Prepare
             // each write and each child's first write at its original place.
-            for (p.f.writes.items) |wi| {
-                for (pg.ctxs.items, 0..) |child, ci| {
-                    if (child.parent != ctx or p.first[ci] != wi) continue;
+            const steps: []const Step = if (p.steps.get(ctx)) |v| v.items else &.{};
+            for (steps) |step| {
+                if (step == .child) {
+                    const ci = step.child;
+                    const child = pg.ctxs.items[ci];
                     switch (child.kind) {
                         .arm => {
                             var body = into;
@@ -7643,9 +7688,11 @@ const Page = struct {
                             try p.context(@intCast(ci), into, selected);
                         },
                     }
+                    continue;
                 }
+                const wi = step.write;
                 const w = pg.writes.items[wi];
-                if (w.ctx != ctx) continue;
+                std.debug.assert(w.ctx == ctx);
                 const value = switch (w.what) {
                     .text => |parts| value: {
                         var values: std.ArrayList(m.Value.Index) = .empty;
@@ -7775,6 +7822,7 @@ const Page = struct {
                 for (0..call.args.len) |i| try p.reads.append(pg.a(), call.args.at(@intCast(i)));
             }
         }
+        try p.index();
         const body = try js.block();
         if (pg.piece) {
             try cx.pieceViewEnter(body, try pg.viewArgs());
