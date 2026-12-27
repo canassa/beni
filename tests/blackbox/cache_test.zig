@@ -5604,7 +5604,6 @@ test "a release build lowers the representation keys a cold check gives from a w
     try testing.expectEqual(@as(u64, 1), edited.counters.checked);
 }
 
-
 test "a platform's generic ? keeps the caller's failure in a warm release build" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │

@@ -30,7 +30,9 @@
 //! bodies and across modules. A `?` whose subject holds a type variable has
 //! no closed type to add: the artifact names its shape instead
 //! (`generic_tries`), for every module checked aloud, keyed or not, and the
-//! merge makes every application of that shape's type wild.
+//! merge makes every application of that shape's type wild. In a module that
+//! is not keyed (`core`, a platform) every `?` names its shape, as no key of
+//! the module names even a closed subject.
 //!
 //! **Crossing quantifiers.** A quantifier of a declaration crosses when its
 //! body instantiates `Js.from` at a type that mentions it, or instantiates a
@@ -137,7 +139,8 @@ pub const Artifact = struct {
     /// What the module adds to fact 3's wild set, ascending, no key twice.
     wild: []const TypeKey = &.{},
     /// The shapes of the module's `?`s whose subject type holds a type
-    /// variable. Such a `?` returns a failure made at the type a caller
+    /// variable, and in a module that is not keyed the shapes of all its
+    /// `?`s. Such a `?` returns a failure made at the type a caller
     /// instantiates it at, unchanged, at another type, and no key of this
     /// module names that closed type: every application of the shape's type
     /// (`Maybe`, `Result`) is wild in the build (`backend.md` §9,
@@ -406,12 +409,15 @@ pub fn build(in: Input) Error!Output {
     try c.run();
 
     // A `?` whose subject is generic: its failure, made at a type only a
-    // caller's instantiation closes, is returned at another type.
+    // caller's instantiation closes, is returned at another type. In a
+    // module that keys nothing (`core`, a platform) every `?` counts: its
+    // subject may be a program's failure at a closed type, and the rule
+    // below keys a closed subject only in a module that is keyed.
     for (in.dispatch.tries) |t| {
         const subject = in.bir.instData(t.inst).lhs;
         if (subject >= in.inst_type.len) continue;
         const v = in.inst_type[subject].unwrap() orelse continue;
-        if (!try holdsVariable(in.store, in.scratch, v)) continue;
+        if (in.keyed and !try holdsVariable(in.store, in.scratch, v)) continue;
         switch (t.shape) {
             .maybe => artifact.generic_tries.maybe = true,
             .result => artifact.generic_tries.result = true,
