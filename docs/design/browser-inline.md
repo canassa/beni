@@ -1748,12 +1748,14 @@ beni over `Js` in `Inline.beni`:
   `let`s, once per call (each copy of a helper shown twice its own), and `make` reads it from the
   binding and evaluates nothing of it. Its call's arguments are kept with it, so the event is
   one of those whose captures make one cohort of the call's writes (`guardGroups`), and a `let`
-  that a hole of the helper reads too is evaluated once per pass. A binding function of its own,
-  as a `Show`'s region or a branch's is (`group`), that reads it too would evaluate it a second
-  time, so that page is refused, as two functions that read any `let` are (`letsOnce`, D-d), until
-  such a `let` can be a memo node (#3246; `build/bad/inline/HandlerDebugLetReadByValue/`, which
-  built before and logged the render before's value at the click). Any other `let` is pure, and when it runs cannot be seen: it is
-  evaluated at the event as before, and a page with no such `let` builds to the same bytes.
+  that a hole of the helper reads too is evaluated once per pass. A binding function of its own
+  that reads it too (a hole whose markup is computed, `group`) evaluates it at the render already.
+  Keeping it as well would evaluate it twice, so it is not kept there, and the listener evaluates it
+  at the event as before (`letsOnce`). A `Debug.todo` then throws at the render that makes it throw
+  (`UnreadDebugTodoLetReadInHandlerHelperValue`). A `Debug.log` still logs at the click as well,
+  until such a `let` can be a memo node (#3246). Any other `let` is pure, and when it runs cannot
+  be seen: it is evaluated at the event as before, and a page with no such `let` builds to the same
+  bytes.
   Another module's markup keeps its refusal (§8.4, `PieceEventLet/`). Pages:
   `browser/inline/UnreadDebugLogLetReadInHandlerHelper`, `…HelperTwice`, `…Nested`,
   `…HelperBranch`, `UnreadDebugTodoLetReadInHandlerHelper` and
@@ -1772,7 +1774,10 @@ beni over `Js` in `Inline.beni`:
   proven pure and total. Their markup is the root's of the context they are written in. For a
   helper's markup written in place, it is that of the context the call is in, out to the first
   that is no call's (`valuesScope`), because the reference builds a helper's tree with the call.
-  The values of another helper's call are left out: they are evaluated where that call is made. An
+  The values of another helper's call are left out: they are evaluated where that call is made.
+  Rows never pass such a call when its values are not proven pure and total, nor a hole whose
+  markup a helper's call or a component computes, because the reference makes those where the
+  tree holds them, as it makes rows (`ForRowsBeforeLaterHelperValue`). An
   arm's markup is a value of its branch, so the reference makes an arm's rows with the branch,
   before the rows around it, and those wait for them too (`armRows`). Inside one function the
   values that may throw came first already. Across functions, a function that makes rows or shows

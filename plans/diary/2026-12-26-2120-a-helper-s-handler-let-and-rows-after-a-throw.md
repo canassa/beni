@@ -35,8 +35,11 @@
   branch, so the reference makes its rows with the branch, before every later value. So a
   `For` around the branch waits for the arm's rows (`armRows`).
 - A second review found two more. A kept `let` that a binding function of its own also reads
-  (a hole whose markup is computed) ran twice per render. That page is now refused, as two
-  functions that read any `let` are, until a helper's `let` can be a memo node (#3246). It built
-  before, and logged a stale value. Only a `let` that may call `Debug` is kept now; a pure one
-  runs at the event, where nobody can see when it runs. Rows also no longer move past another
-  helper's call whose values may log or throw, which the reference makes after them.
+  (a hole whose markup is computed) ran twice per render. I first refused that page. The fourth
+  review showed that the refusal also hit a `Debug.todo` page that the base got right. So such a
+  `let` is now simply not kept, as before (#3246 owes the `Debug.log` case). Only a `let` that
+  may call `Debug` is kept now; a pure one runs at the event, where nobody can see when it runs.
+  Rows also no longer move past another helper's call whose values may log or throw, nor past
+  a hole whose markup a helper's call computes. The reference makes both where the tree holds
+  them.
+- A refusal is the wrong tool for a page the base got right, even when its twin is wrong.

@@ -1,0 +1,41 @@
+-- `ForRowsAfterLaterLog` with the later hole a call of a helper whose body
+-- is not markup (#3243, review): the reference makes that call where the
+-- tree holds it, as it makes rows, so the rows come first. Right before as
+-- now.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ] }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="add" onClick={Add}>add</button>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "row" q)}</li>}</For></ul>
+        {note model}
+    </div>
+
+
+note : Model → Html Msg
+note model = Html.text (Debug.log "note" (String.fromInt (List.length model.xs)))
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ] }, update = update, view = view }
