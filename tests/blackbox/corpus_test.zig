@@ -4818,7 +4818,10 @@ const Case = struct {
         // With no platform, every list demand is enforced and no record
         // demand is (`Session.enforce_records`).
         try c.expectCheckAgrees("no platform", .lists, r.stdout, checked);
-        try c.ownershipCached("no-platform", &.{}, path, checked);
+        // The flag `argv` gave the check of a markup fixture, given to the
+        // cached runs as well.
+        const html: []const []const u8 = &.{"--platform=html"};
+        try c.ownershipCached("no-platform", if (c.fixture.markup) html else &.{}, path, checked);
         try c.expectGolden("ownership", r.stdout);
     }
 
