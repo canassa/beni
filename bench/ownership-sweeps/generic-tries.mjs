@@ -115,7 +115,7 @@ for (let i = 0; i < count; i++) {
   const d = path.resolve(out, name);
   fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'Main.beni'), src);
-  if (place === 'module') fs.writeFileSync(path.join(d, 'Lib.beni'), `import String\n\n\n${fwd}\n\nkeepFirst : a, b → a\nkeepFirst p _ =\n    p\n\n\npub ${gtext}`);
+  if (place === 'module') fs.writeFileSync(path.join(d, 'Lib.beni'), `import String\n\n\n${sn === 'alias' ? 'type alias Res e a =\n    Result e a\n\n\n' : ''}${fwd}\n\nkeepFirst : a, b → a\nkeepFirst p _ =\n    p\n\n\npub ${gtext}`);
   list.push(d);
 }
 fs.writeFileSync(path.join(out, 'LIST'), list.join('\n') + '\n');
