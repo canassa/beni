@@ -6009,8 +6009,9 @@ const floor_bytes = @sizeOf(Floor) + 16;
 
 /// The floor of root `root` (`Floor`): the root itself, every atom of the
 /// runs of each of its entries, and the base of each answer among them,
-/// which `atomsReach` reads beside the answer's own atom. Kept for the
-/// frame (`root_floors`). Each atom read is a unit.
+/// which `atomsReach` reads beside the answer's own atom; of an answer
+/// root, its base and the base of each answer in it. Kept for the frame
+/// (`root_floors`). Each atom read is a unit.
 fn rootFloor(f: *Frame, root: u32) Error!*const Floor {
     if (f.root_floors.get(root)) |hit| return hit;
     const r = f.roots.items[root];
@@ -6021,7 +6022,13 @@ fn rootFloor(f: *Frame, root: u32) Error!*const Floor {
     if (root != 0) fl.any = root;
     switch (r.kind) {
         .outside, .param, .capture, .fresh, .decoded => {},
-        .answer => try f.addBase(fl, root),
+        // `rootReach` reads the base, and `atomsReach` the base of each
+        // answer in it: two levels.
+        .answer => {
+            try f.addBase(fl, root);
+            const base = f.answers.items[r.ent].base.items;
+            for (base) |b| if (f.roots.items[b.root].kind == .answer) try f.addBase(fl, b.root);
+        },
         .local => {
             const len = f.m.loc.layouts.items[r.layout].len;
             _ = f.charge(len);
@@ -6384,12 +6391,19 @@ fn runReaches(f: *Frame, root: u32, re: u32, ent: REntry, w: []const Atom) Error
 /// `dead` (`RunFact.old`), found once for the entry: a scan of the run, a
 /// step for each atom (kernel §8).
 fn runOld(f: *Frame, root: u32, re: u32, run: []const Atom) Error!bool {
-    // A check that counts no work builds no column of the frame (kernel
-    // §9): where no step made the facts of the run, it scans the run as the
-    // step that makes them does, and keeps nothing.
-    const kept = f.quiet_n == 0 or f.roots.items[root].ent + re < f.run_facts.items.len;
+    // A check that counts no work builds nothing that a later step reads
+    // (kernel §9): where no step found the run's fact, it scans the run as
+    // the step that finds it does, and keeps nothing; a step after it
+    // counts the scan as a release build, which runs no check, does.
+    const i = f.roots.items[root].ent + re;
     var scratch: RunFact = .{};
-    const rf = if (kept) try f.runFact(.{ .root = root, .path = 0, .e = re }) else &scratch;
+    const rf = if (f.quiet_n == 0)
+        try f.runFact(.{ .root = root, .path = 0, .e = re })
+    else if (i < f.run_facts.items.len and f.run_facts.items[i].old != 0)
+        &f.run_facts.items[i]
+    else
+        &scratch;
+    const kept = rf != &scratch;
     if (rf.old == 0) {
         // A scan of the run, once for each entry (kernel §8).
         _ = f.charge(run.len);
