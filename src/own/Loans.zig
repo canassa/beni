@@ -119,7 +119,9 @@ const Body = struct {
     bound_level: []u32,
     levels: std.ArrayList(Level) = .empty,
     exempt_local: []bool,
-    exempt_make: std.AutoHashMapUnmanaged(u32, void) = .empty,
+    /// Per instruction of the declaration: a `Ref.make` of a cell with no
+    /// other holder (rule 4).
+    exempt_make: []bool = &.{},
     param_of_local: []u32,
     /// The decl's own summary, as this analysis finds it.
     out: Summary = .{},
@@ -129,7 +131,8 @@ const Body = struct {
     seen: std.AutoHashMapUnmanaged([2]u64, void) = .empty,
     /// The evidence terms judged in this body (`judgeTerm`): a tree of
     /// evidence is a DAG, and each node is judged once.
-    judged: std.AutoHashMapUnmanaged(u32, void) = .empty,
+    /// By term index, allocated at the first evidence judged.
+    judged: []bool = &.{},
     steps: u64 = 0,
     over: bool = false,
 
@@ -137,9 +140,7 @@ const Body = struct {
         b.tokens.deinit(b.gpa);
         for (b.levels.items) |*l| l.caps.deinit(b.gpa);
         b.levels.deinit(b.gpa);
-        b.exempt_make.deinit(b.gpa);
         b.seen.deinit(b.gpa);
-        b.judged.deinit(b.gpa);
     }
 };
 
@@ -568,7 +569,11 @@ fn exemptCells(b: *Body) Allocator.Error!void {
         if (l >= nl or !b.exempt_local[l]) continue;
         if (!ok_pos[i - lo] or level[i - lo] != bind_level[l]) b.exempt_local[l] = false;
     }
-    for (make_of, 0..) |mk, l| if (mk != none and b.exempt_local[l]) try b.exempt_make.put(b.gpa, mk, {});
+    b.exempt_make = try b.arena.alloc(bool, hi - lo);
+    @memset(b.exempt_make, false);
+    for (make_of, 0..) |mk, l| if (mk != none and b.exempt_local[l] and mk >= lo and mk < hi) {
+        b.exempt_make[mk - lo] = true;
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -663,7 +668,12 @@ fn judgeEvidence(b: *Body, inst: u32) Allocator.Error!void {
 fn judgeTerm(b: *Body, inst: u32, ti: Dispatch.TermIndex, depth: u32) Allocator.Error!void {
     const m = b.m;
     const dt = m.in.dispatch.?;
-    if ((try b.judged.getOrPut(b.gpa, ti.int())).found_existing) return;
+    if (b.judged.len == 0) {
+        b.judged = try b.arena.alloc(bool, dt.terms.len);
+        @memset(b.judged, false);
+    }
+    if (ti.int() >= b.judged.len or b.judged[ti.int()]) return;
+    b.judged[ti.int()] = true;
     if (depth > 64) return refuse(b, inst, "the evidence this call binds is too deep to judge");
     const t: ?[2]u32 = switch (dt.term(ti)) {
         .top => |u| .{ m.in.module, u.decl.int() },
@@ -1060,7 +1070,8 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
         },
         .make => {
             const v = if (args.len > 0) try ev(b, args[0].int()) else &.{};
-            const exempt = b.exempt_make.contains(inst);
+            const lo = b.d.inst_start.int();
+            const exempt = inst >= lo and inst - lo < b.exempt_make.len and b.exempt_make[inst - lo];
             if (args.len > 0 and try writableInst(b, args[0].int())) try store(b, v, .{}, exempt, none, inst) else try checkStale(b, v, inst);
             return &.{};
         },
