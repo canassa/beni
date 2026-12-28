@@ -1,0 +1,19 @@
+--! A page whose command's work answers a list it was handed: the message
+--! the bare constructor builds holds a list another holder has.
+
+import Cmd exposing (Cmd)
+
+
+pub type Msg
+    = Loaded (List String)
+
+
+pub reload : List String → Cmd Msg
+reload names = Cmd.task (λ⊤ → names) Loaded
+
+
+pub count : Msg → Int
+count msg =
+    case msg of
+        Loaded names →
+            List.length (List.push names "c")

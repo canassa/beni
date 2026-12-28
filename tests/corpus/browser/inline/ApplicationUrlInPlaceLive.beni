@@ -1,0 +1,34 @@
+-- `init` owns the `Url` it is handed (boundary.md §9.4.8, *What a program
+-- hook hands*), and still may not write it in place while it keeps the
+-- record and reads it after the write: the model holds the `Url` and the
+-- record made from it, so the write is refused.
+import Browser
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+import Url exposing (Url)
+
+
+type Msg
+    = ChangedUrl Url
+    | ClickedLink Browser.UrlRequest
+
+
+type alias Model =
+    url : Url
+    trimmed : Url
+
+
+main : Tea.Program
+main =
+    Tea.application
+        { init = λurl _ → ( { url = url, trimmed = { url | query = Nothing } }, Cmd.none )
+        , update = λ_ model → ( model, Cmd.none )
+        , view =
+            λmodel →
+                { title = "t", body = <p>{Url.toString model.url} {Url.toString model.trimmed}</p> }
+        , subscriptions = λ_ → Sub.none
+        , onUrlRequest = ClickedLink
+        , onUrlChange = ChangedUrl
+        }

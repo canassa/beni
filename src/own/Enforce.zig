@@ -980,6 +980,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .kept_lets = lowered.kept_lets,
         .handlers_at_event = lowered.handlers_at_event,
         .holes_once = lowered.holes_once,
+        .hands_own = handsOwn(session),
         .not_total_calls = if (lowered.holes_once.len != 0) try notTotalCalls(arena, d, m, bir) else &.{},
         .library = libraryOf(session, m),
         .rows = session.graph.modulePackage(m) != .app,
@@ -1366,6 +1367,17 @@ fn keptByLowering(arena: Allocator, session: *const Session, d: *const Driver, m
         .handlers_at_event = try MarkupTree.handlersAtEvent(arena, &built, lowering),
         .holes_once = try MarkupTree.holesOnce(arena, &built, lowering),
     };
+}
+
+/// The fields of a program's record that the build's markup lowering calls
+/// only with arguments it makes for the call (`Lowering.hands_own`; kernel
+/// §6 rule 13, *What the runtime hands*). A build with no lowering names none.
+fn handsOwn(session: *const Session) []const []const u8 {
+    const name = session.graph.markup.lowering.unwrap() orelse return &.{};
+    for (markup_lowerings) |*l| {
+        if (std.mem.eql(u8, l.name, session.interner.slice(name))) return l.hands_own;
+    }
+    return &.{};
 }
 
 /// The ascending union of two ascending lists.

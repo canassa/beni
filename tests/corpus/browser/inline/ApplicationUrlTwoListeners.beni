@@ -1,0 +1,61 @@
+-- An application whose own subscriptions follow the address too: the
+-- runtime subscribes `onUrlChange` under a key of its own, so `Seen` and
+-- `ChangedUrl` are handed a `Url` each, and `update`'s write of
+-- `ChangedUrl`'s in place leaves the one the model keeps as it was
+-- (boundary.md §9.4.8, *What a program hook hands*, amended 2026-12-28).
+-- Before, one listener handed both the same `Url`, and the model showed
+-- the written path.
+import Browser
+import Browser.Navigation
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Tea
+import Url exposing (Url)
+
+
+type Msg
+    = ChangedUrl Url
+    | Seen Url
+    | ClickedLink Browser.UrlRequest
+
+
+type alias Model =
+    seen : Maybe Url
+    path : String
+
+
+shownPath : Maybe Url → String
+shownPath u =
+    case u of
+        Just x →
+            x.path
+
+        Nothing →
+            "-"
+
+
+main : Tea.Program
+main =
+    Tea.application
+        { init = λ_ _ → ( { seen = Nothing, path = "" }, Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    ChangedUrl url →
+                        written = { url | path = "/written" }
+                        ( { model | path = written.path }, Cmd.none )
+
+                    Seen url →
+                        ( { model | seen = Just url }, Cmd.none )
+
+                    ClickedLink _ →
+                        ( model, Cmd.none )
+        , view =
+            λmodel →
+                { title = "t"
+                , body = <p id="p">{shownPath model.seen} {model.path}</p>
+                }
+        , subscriptions = λ_ → Browser.Navigation.onUrlChange Seen
+        , onUrlRequest = ClickedLink
+        , onUrlChange = ChangedUrl
+        }

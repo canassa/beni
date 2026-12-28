@@ -1,0 +1,33 @@
+-- Another module's view WITH a handler read at the event, shown through a
+-- helper of this module and not as a piece of its `view`: the helper's
+-- markup is kept by the runtime with the closure it made, so the view
+-- stays refused (ownership-kernel.md §6 rule 12, *A handler read at the
+-- event*, fact 1 (b)); only a view with no such handler is no longer
+-- published.
+import Badge
+import Cmd
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type Msg
+    = Add
+
+
+page : List String → Html Msg
+page names = <p>{Badge.badge names}{Badge.button Add}</p>
+
+
+view : List String → Html Msg
+view names = <main>{page names}</main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [ "ada" ], Cmd.none )
+        , update = λ_ names → ( List.push names "bob", Cmd.none )
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

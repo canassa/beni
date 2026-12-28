@@ -1,0 +1,19 @@
+--! A page whose command's work builds its message, tagged by the bare
+--! constructor, and whose `update` pushes onto the list in place.
+
+import Cmd exposing (Cmd)
+
+
+pub type Msg
+    = Loaded (List String)
+
+
+pub load : ⊤ → Cmd Msg
+load ⊤ = Cmd.task (λ⊤ → [ "a", "b" ]) Loaded
+
+
+pub update : Msg → List String
+update msg =
+    case msg of
+        Loaded names →
+            List.push names "c"

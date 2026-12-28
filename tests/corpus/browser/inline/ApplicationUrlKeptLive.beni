@@ -1,0 +1,54 @@
+-- The live twin of `ApplicationUrlKept`: `init` keeps the `Url` it is
+-- handed twice, so the model holds one record at two places, and
+-- `update`'s write of one would change the other. The write is
+-- refused.
+import Browser
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+import Url exposing (Url)
+
+
+type Msg
+    = Trim
+    | ClickedLink Browser.UrlRequest
+    | ChangedUrl Url
+
+
+type alias Model =
+    url : Url
+    first : Url
+    trims : Int
+
+
+main : Tea.Program
+main =
+    Tea.application
+        { init = λurl _ → ( { url = url, first = url, trims = 0 }, Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Trim →
+                        url = model.url
+                        ( { model | url = { url | query = Nothing }, trims = model.trims + 1 }
+                        , Cmd.none
+                        )
+
+                    ClickedLink _ →
+                        ( model, Cmd.none )
+
+                    ChangedUrl _ →
+                        ( model, Cmd.none )
+        , view =
+            λmodel →
+                { title = Url.toString model.url
+                , body =
+                    <main>
+                        <button id="trim" onClick={Trim}>trim</button><p>{Url.toString model.url} {Url.toString model.first} {model.trims}</p>
+                    </main>
+                }
+        , subscriptions = λ_ → Sub.none
+        , onUrlRequest = ClickedLink
+        , onUrlChange = ChangedUrl
+        }

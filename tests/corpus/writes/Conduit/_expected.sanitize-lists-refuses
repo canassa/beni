@@ -1,21 +1,2 @@
-# examples/conduit is a browser-tea program, exempt from ownership until #966 moves it to browser-inline (backend.md §4, amended 2026-12-23); read here on browser-inline, which refuses what browser-tea's shape shares. dump --stage=writes never enforces, so its write sets are dumped all the same.
-233:34 list_still_used This
-234:34 list_still_used This
-255:44 list_still_used This
-263:52 list_still_used This
-336:13 list_still_used This
-367:22 list_still_used This
-388:18 list_still_used This
-98:14 list_still_used This
-103:18 list_still_used This
-121:10 list_still_used This
-184:33 list_still_used This
-201:37 list_still_used This
-257:5 list_still_used Tea.application
+# examples/conduit is a browser-tea program, exempt from ownership until #966 moves it to browser-inline (backend.md §4, amended 2026-12-23); read here on browser-inline, which refuses what browser-tea's shape shares. dump --stage=writes never enforces, so its write sets are dumped all the same. The refusals left are #2987 (the Home and Profile feeds) and #3299 (Editor.updateForm).
 257:5 list_still_used update
-257:5 list_still_used update
-58:38 list_still_used This
-212:17 list_still_used This
-225:26 list_still_used This
-270:29 list_still_used This
-252:41 list_still_used This
