@@ -17,6 +17,13 @@
 - Fixtures: `run/SignalCopySharesList` (refused on master, accepted with the oracle's answer),
   `run/SignalCopySharesListLive` and `run/SignalHoldsBallLive` (refused). Generator
   `bench/ownership-sweeps/part-apart.mjs`, 576 programs. Skill: `list-folds.md`.
+- Review (one Opus reviewer): no soundness hole; one cost defect, fixed: the closure was remade for
+  every question with uncounted scans (a record of 800 lists: 13 s against 0.6 s). Each entry now
+  knows whether a named entry is above it, and each scan is counted. `partApart` moves four
+  ownership goldens (three lose a `twice`).
+- Sweep of 51 357 programs (part-apart, arg-places, 15 other generators and the corpus) against
+  master 249d939e0b: 102 newly accepted, all oracle SAME; none newly refused; the faults are
+  master's, unchanged.
 
 **What I learned**
 
@@ -27,3 +34,6 @@
   the port, so the ball record itself is in a signal.
 - The build lock on azathoth was the bottleneck: each build waited 15 to 25 minutes for other
   lanes' gates. A detached remote build with a done-file is easier to wait for than a long ssh.
+- Do not key a memo on a pointer. A memo of the closure keyed on the contract's address passed the
+  gates on azathoth and gave another verdict in CI, most likely because an arena gives a freed
+  address to the next thing it makes. Without the memo, CI and azathoth agree.
