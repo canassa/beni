@@ -2,5 +2,5 @@
 43:7 list_still_used List.push
 49:7 list_still_used List.push
 57:7 list_still_used List.push
-68:55 list_still_used call
-68:79 list_still_used call
+68:55 list_still_used viaReader
+68:79 list_still_used viaLocal

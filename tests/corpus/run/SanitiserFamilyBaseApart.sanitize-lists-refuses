@@ -2,6 +2,6 @@
 25:26 list_still_used List.push
 40:26 list_still_used List.push
 55:26 list_still_used List.push
-64:27 list_still_used call
-65:27 list_still_used call
-66:27 list_still_used call
+64:27 list_still_used byWord
+65:27 list_still_used byElem
+66:27 list_still_used byField

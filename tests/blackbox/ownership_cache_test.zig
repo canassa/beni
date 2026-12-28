@@ -244,7 +244,7 @@ test "an import whose body changes its contract and not its type: the importer i
         try testing.expect(before_oracle.result.exit_code != oracle.result.exit_code);
         const refused: Run = if (round == 0) oracle else before_oracle;
         try testing.expectEqual(@as(u8, 1), refused.result.exit_code);
-        try testing.expect(std.mem.indexOf(u8, refused.result.stderr, "is refused") != null);
+        try testing.expect(refusal(refused.result.stderr));
         // `Util` and `Main` are checked again; core is installed.
         try testing.expectEqual(@as(u64, 2), after.counters.checked);
         try testing.expect(after.counters.hits + after.counters.embedded > 0);
@@ -419,7 +419,7 @@ test "a refusal that a type error in another module hid is shown when the error 
     );
     const broken = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-broken" });
     try testing.expectEqual(@as(u8, 1), broken.result.exit_code);
-    try testing.expect(std.mem.indexOf(u8, broken.result.stderr, "is refused") == null);
+    try testing.expect(!refusal(broken.result.stderr));
 
     try w.write("src/Other.beni",
         \\pub n : Int
@@ -429,7 +429,7 @@ test "a refusal that a type error in another module hid is shown when the error 
     const oracle = try run(&w, arena, &enforced, &.{ "--no-cache", "--out=out-oracle" });
     const fixed = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-fixed" });
     try testing.expectEqual(@as(u8, 1), oracle.result.exit_code);
-    try testing.expect(std.mem.indexOf(u8, oracle.result.stderr, "is refused") != null);
+    try testing.expect(refusal(oracle.result.stderr));
     try expectSame(&w, arena, oracle, "out-oracle", fixed, "out-fixed");
     // And every later build: the module with the refusal is never stored.
     const again = try run(&w, arena, &enforced, &.{ "--cache-dir=cache", "--out=out-again" });
@@ -530,7 +530,7 @@ test "one cache directory: a check on node, then a page that keeps a `let` of a 
     const oracle = try run(&w, arena, &page, &.{ "--no-cache", "--out=out-oracle" });
     // The page keeps `xs`, so its write is refused there; `node` keeps none.
     try testing.expectEqual(@as(u8, 1), oracle.result.exit_code);
-    try testing.expect(std.mem.indexOf(u8, oracle.result.stderr, "List.push xs is refused") != null);
+    try testing.expect(std.mem.indexOf(u8, oracle.result.stderr, "`List.push` changes `xs` in place") != null);
     const node = try run(&w, arena, &.{ "check", "--platform=node" }, &.{ "--cache-dir=cache", "src/Helper.beni" });
     try testing.expectEqual(@as(u8, 0), node.result.exit_code);
     const got = try run(&w, arena, &page, &.{ "--cache-dir=cache", "--out=out-got" });
@@ -1211,4 +1211,10 @@ test "the checked core under the ownership checker: a cold build installs core a
         try testing.expectEqual(@as(u64, 2), packed_run.counters.checked);
         try testing.expectEqual(packed_run.counters.modules - 2, packed_run.counters.embedded);
     }
+}
+
+/// Whether a build's text diagnostics hold an ownership refusal: the title
+/// of `list_still_used` and of `record_still_used`.
+fn refusal(stderr: []const u8) bool {
+    return std.mem.indexOf(u8, stderr, "CHANGED WHILE STILL IN USE") != null;
 }
