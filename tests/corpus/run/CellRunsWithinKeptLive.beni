@@ -1,0 +1,259 @@
+-- The live twins of CellRunsWithinKept: each frame writes the cell in place
+-- through a fiber it started, then calls a helper that runs a function which
+-- parks the fiber masked or lends it to another scheduler, and also starts
+-- it, keeps it or answers it. The call can park the frame's fiber as a
+-- direct call of the function does: a throw of the writer while the frame
+-- is parked leaves the frame reading a half-written cell. On Node no throw
+-- happens here; each writer is refused at its start. Before, the call was
+-- not one that can park the fiber, since the helper did not run the
+-- function within the call only, and every write was accepted
+-- (ownership-kernel.md §13 item 12, *A defect*, (d), *In the frame*,
+-- amended 2026-12-23; #3108).
+
+import Duration
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+-- Runs its function parameter, then starts it in a fiber.
+callSpawn : (⊤ → ⊤) → ⊤
+callSpawn g =
+    g ⊤
+    _ = Task.spawn g
+    ⊤
+
+
+-- Starts it, then runs it.
+spawnCall : (⊤ → ⊤) → ⊤
+spawnCall g =
+    _ = Task.spawn g
+    g ⊤
+
+
+-- Runs it, then puts it in a list that a fiber runs.
+callList : (⊤ → ⊤) → ⊤
+callList g =
+    g ⊤
+    fs = [ g ]
+    _ = Task.spawn λ⊤ → List.foldl fs ⊤ λh _ → h ⊤
+    ⊤
+
+
+-- Runs it and answers it.
+callAnswer : (⊤ → ⊤) → (⊤ → ⊤)
+callAnswer g =
+    g ⊤
+    g
+
+
+type alias Box =
+    f : ⊤ → ⊤
+
+
+-- Runs a function held in a record, then starts it.
+callRec : Box → ⊤
+callRec b =
+    b.f ⊤
+    _ = Task.spawn b.f
+    ⊤
+
+
+-- `apply2` hands `f` the value `x`.
+apply2 : (a → b), a → b
+apply2 f x = f x
+
+
+-- `callSpawn` through a second helper.
+callTwice : (⊤ → ⊤) → ⊤
+callTwice g = callSpawn g
+
+
+-- A caller of `callSpawn`: the call parks its fiber masked, so its
+-- contract says so to its own caller.
+parkVia : ⊤ → ⊤
+parkVia ⊤ = callSpawn masker
+
+
+masker : ⊤ → ⊤
+masker ⊤ = Task.uninterruptible λ⊤ → Task.sleep (Duration.millis 1)
+
+
+lender : ⊤ → ⊤
+lender ⊤ =
+    sc = Task.scheduler λ⊤ → ⊤
+    Task.withScheduler sc λ⊤ → Task.sleep (Duration.millis 1)
+
+
+-- A helper runs a function that masks, then starts it.
+spawnMask : ⊤ → String
+spawnMask ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    callSpawn masker
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- The same with a function that lends the fiber to another scheduler.
+spawnLend : ⊤ → String
+spawnLend ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    callSpawn lender
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- A helper starts it, then runs it.
+spawnFirst : ⊤ → String
+spawnFirst ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    spawnCall masker
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- A helper runs it, then keeps it in a list a fiber runs.
+listMask : ⊤ → String
+listMask ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    callList masker
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- A helper runs it and answers it.
+answerMask : ⊤ → String
+answerMask ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    _ = callAnswer masker
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- A helper runs a function held in a record, then starts it.
+recordMask : ⊤ → String
+recordMask ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    callRec { f = masker }
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- Through a second helper.
+twiceMask : ⊤ → String
+twiceMask ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    callTwice masker
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- The helper is handed a closure that runs a function that masks.
+closureMask : ⊤ → String
+closureMask ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    callSpawn λ⊤ → masker ⊤
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- The same, answered.
+closureAnswer : ⊤ → String
+closureAnswer ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    _ = callAnswer λ⊤ → masker ⊤
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- A function that only hands it to the helper, handed it by `apply2`.
+handMask : ⊤ → String
+handMask ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    apply2 (λq → callSpawn q) masker
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+-- A function that makes such a call: its contract says so.
+viaCaller : ⊤ → String
+viaCaller ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λl → List.push l 5
+    parkVia ⊤
+    s = ints (Ref.get r)
+    Task.join t
+    s
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ fiber spawnMask
+        , fiber spawnLend
+        , fiber spawnFirst
+        , fiber listMask
+        , fiber answerMask
+        , fiber recordMask
+        , fiber twiceMask
+        , fiber closureMask
+        , fiber closureAnswer
+        , fiber handMask
+        , fiber viaCaller
+        ]
+
+
+-- Each shape runs in a fiber of its own.
+fiber : (⊤ → String) → String
+fiber g =
+    t = Task.spawn g
+    Task.join t

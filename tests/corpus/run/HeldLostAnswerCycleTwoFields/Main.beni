@@ -1,0 +1,30 @@
+-- HeldLostAnswerCycle with a record of two fields holding the function: the
+-- same walk of a lost answer inside itself, which never ended
+-- (ownership-kernel.md §8, *The lost answer of a held function is walked
+-- once at a time*, added 2026-12-21; #3054).
+import Dict exposing (Dict)
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+f : (List Int → List Int), { run : (List Int → List Int), n : Int } → List Int
+f g o =
+    y = g (g [])
+    _ = o.run y
+    y
+
+
+h : { run : (List Int → List Int), n : Int }, (List Int → List Int) → List Int
+h o g = f g o
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.join
+            (List.map (h { run = λl → l, n = 0 } λl → List.push (List.copy l) 1) String.fromInt)
+            ","
+        ]

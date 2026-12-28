@@ -1,8 +1,9 @@
 -- emit: a record update keeps the key that holds a record field's lambda
 -- (`backend.md` §9, *Slice 8*, amended 2026-10-15, *A record field's
 -- lambda*). `app.step n` is the one call of `step`'s lambda, but
--- `{ app | tag = 2 }` spreads `app`, which reads every key of it, so the
--- lambda stays in the record. Written at the call, its body would be in
+-- `{ Record.copy app | tag = 2 }` spreads a copy of `app`, which reads every
+-- key of it, so the lambda stays in the record (the copy, since `show app`
+-- reads `app` after the update). Written at the call, its body would be in
 -- the output two times: the size model is asked, and the call stays.
 import Node exposing (Program)
 
@@ -24,7 +25,7 @@ show a = String.fromInt a.tag
 
 run : App, Int → List String
 run app n =
-    copy = { app | tag = 2 }
+    copy = { Record.copy app | tag = 2 }
     v = app.step n
     [ String.fromInt v.count, v.label, String.fromInt v.twice, show copy, show app ]
 

@@ -1,13 +1,15 @@
 module CapturedParam
-  17:14 call CapturedParam.sumBy <literal>: accepted fresh (<lambda> writes what CapturedParam.sumBy supplies it)
-  17:37 construction acc: accepted callback-param (CapturedParam.sumBy supplies it owned)
-  21:17 call Set.foldl <literal>: accepted fresh (<lambda> writes what Set.foldl supplies it)
-  21:59 construction acc: accepted callback-param (Set.foldl supplies it owned)
-  29:34 construction acc: pending: CapturedParam.stored loses sight of what calls it
-  summary sumBy: π1 R, π2 RA, π3 R; res ~cb3{excl cb3}r{excl cb3} ~π2; π3 calls many, supply 2 cb3 owned{excl cb3, excl π2}r{excl cb3}, supply 2 π2 owned{excl cb3, excl π2}r{excl cb3}
-  summary collect: π1 R; res ~fresh1
-  summary collectSet: π1 R, π1[*] R; res ~fresh1
-  summary stored: π1 RA; res .run λr{lost}, .run◇ π1, fresh501◦; π1 calls 0, unseen
-  summary usesStored: res .run λ?r{lost}, fresh501◦
-  demands 5: accepted 4 (fresh 2, call 0, param 0, callback-param 2, once 0, entry 0; assumed 0), pending 1, rejected 0
-total 5: accepted 4 (fresh 2, call 0, param 0, callback-param 2, once 0, entry 0; assumed 0), pending 1, rejected 0
+  17:14 call CapturedParam.sumBy <literal>: accepted fresh
+  17:37 construction acc: accepted callback-param
+  21:17 call Set.foldl <literal>: accepted fresh
+  21:59 construction acc: accepted callback-param
+  29:16 value <call CapturedParam.stored>: rejected supply: the callee hands the function a value that it does not own
+  29:34 construction acc: accepted callback-param
+  summary sumBy: π1  ‖park !2: answer3@0 pre0 pre5 π2  π3  π3 fn called (2 π2@0 answer3@0); res [ π2@0 answer3@0]
+  summary collect: π1 ; res [ fresh0]
+  summary collectSet: π1 ; res [ fresh1]
+  summary stored: π1  π1 fn called kept-out (2 outside) answers1@1; res [.run= fresh2] [.run π1@0]
+  summary usesStored:; res [.run= fresh3] [.run]
+  demands 6: accepted 5 (fresh 2, call 0, param 0, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 6: accepted 5 (fresh 2, call 0, param 0, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause supply 1

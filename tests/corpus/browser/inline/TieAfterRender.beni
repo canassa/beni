@@ -1,0 +1,67 @@
+-- One update asks for work of each phase and turns a 30 ms clock on: an
+-- after-render body, a body that waits for the page and then sleeps 30 ms,
+-- and a body that only sleeps 30 ms. The after-render body runs in the
+-- dispatch, before any fiber. The fibers are spawned in the command's
+-- item order, then the clock's (browser-inline.md §4, amended
+-- 2026-12-27; browser-reference.md §5). The body that waits for the page
+-- sets its timer one turn later than the others, so at 30 ms its message
+-- comes after the tick.
+import Cmd exposing (Cmd)
+import Dom
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+type Msg
+    = Go
+    | Note String
+
+
+type alias Model =
+    on : Bool
+    log : List String
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( { model | on = True }
+            , Cmd.batch
+                [ Cmd.perform λsend →
+                    Dom.rendered ⊤
+                    Time.sleep (Time.millis 30)
+                    send (Note "rendered")
+                , Cmd.afterRender λsend → send (Note "after")
+                , Cmd.perform λsend →
+                    Time.sleep (Time.millis 30)
+                    send (Note "slept")
+                ]
+            )
+
+        Note s →
+            ( { model | log = List.push model.log s }, Cmd.none )
+
+
+subscriptions : Model → Sub Msg
+subscriptions model = if model.on then Time.every (Time.millis 30) λ_ → Note "tick" else Sub.none
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <ol><For each={model.log} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+        <button id="go" onClick={Go}>go</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { on = False, log = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

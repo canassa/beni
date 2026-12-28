@@ -1,0 +1,36 @@
+-- load
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <ol id="lines">
+      <li>"alpha"</li>
+      <li>"beta"</li>
+      <li></li>
+    </ol>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <ol id="lines">
+      <li>"alpha"</li>
+      <li>"beta"</li>
+      <li></li>
+      <li>"alpha\nbeta"</li>
+    </ol>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <button id="add">"add"</button>
+    <ol id="lines">
+      <li>"alpha"</li>
+      <li>"beta"</li>
+      <li></li>
+      <li>"alpha\nbeta"</li>
+      <li>"alpha\nbeta"</li>
+    </ol>
+  </main>
+</body>

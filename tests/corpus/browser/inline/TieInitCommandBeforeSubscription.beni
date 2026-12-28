@@ -1,0 +1,52 @@
+-- `init`'s command and its set at the load, in the order of a dispatch
+-- (browser-inline.md §4, amended 2026-12-27; browser-reference.md §5): the
+-- command's fiber is spawned before the fiber of the clock the set
+-- starts, so at 30 ms, where both timers fall due, `d` comes before `t`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+type Msg
+    = Done
+    | Tick
+
+
+update : Msg, String → String × Cmd Msg
+update msg log =
+    case msg of
+        Done →
+            ( log ++ "d", Cmd.none )
+
+        Tick →
+            ( log ++ "t", Cmd.none )
+
+
+subscriptions : String → Sub Msg
+subscriptions log =
+    if String.length log < 3 then Time.every (Time.millis 30) λ_ → Tick else Sub.none
+
+
+view : String → Html Msg
+view log = <p id="log">{log}</p>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init =
+            λ⊤ →
+                ( ""
+                , Cmd.task
+                    (λ⊤ →
+                        Time.sleep (Time.millis 30)
+                        ⊤
+                    )
+                    λ_ → Done
+                )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

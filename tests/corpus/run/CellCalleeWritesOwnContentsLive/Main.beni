@@ -1,0 +1,291 @@
+-- A callee or a closure writes the contents of a cell in place without storing them back, reaches a
+-- switch point, then stores another value in the cell, while a reader (or writer) fiber of the caller
+-- that was spawned before the call reads the cell at that switch point: each call is refused
+-- (`ownership-kernel.md` §13 item 12, *A write the callee parks after*, amended 2026-12-13; #2989).
+-- Copying, each fiber reads the cell as it was before the write. Its dead twin is
+-- `CellCalleeWritesOwnContents`.
+import Dict exposing (Dict)
+import Io
+import List
+import Node exposing (Program)
+import Own
+import Ref exposing (Ref)
+import Set exposing (Set)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+type alias Rec =
+    a : List Int
+    n : Int
+
+
+showR : Rec → String
+showR q = ints q.a ++ "/" ++ String.fromInt q.n
+
+
+showS : Set Int → String
+showS s = ints (Set.toList s)
+
+
+showD : Dict Int Int → String
+showD d = ints (Dict.keys d)
+
+
+nap : ⊤ → ⊤
+nap ⊤ = Task.yieldNow ⊤
+
+
+fw : Ref (List Int) → ⊤
+fw c =
+    _ = List.push (Ref.get c) 3
+    Task.yieldNow ⊤
+    Ref.set c [ 5 ]
+    ⊤
+
+
+via : Ref (List Int) → ⊤
+via c = fw c
+
+
+fwBound : Ref (List Int) → ⊤
+fwBound c =
+    w = List.push (Ref.get c) 3
+    Io.sleep 1
+    Ref.set c [ 5 ]
+    ⊤
+
+
+fwView : Ref (List Int) → ⊤
+fwView c =
+    case Ref.get c of
+        [ _, …rest ] →
+            _ = List.set rest 0 9
+            ⊤
+
+        [] →
+            ⊤
+    nap ⊤
+    Ref.set c [ 5 ]
+
+
+fwCopy : Ref (List Int) → ⊤
+fwCopy c =
+    _ = List.set (Ref.get c) 0 9
+    Task.join (Task.spawn λ⊤ → Io.sleep 1)
+    Ref.set c (List.copy [ 5, 6 ])
+
+
+fwOtherCell : Ref (List Int) → ⊤
+fwOtherCell c =
+    d = Ref.make [ 5 ]
+    _ = List.push (Ref.get c) 3
+    Task.yieldNow ⊤
+    Ref.set c (Ref.get d)
+
+
+push1 : Ref (List Int) → ⊤
+push1 c = Ref.set c (List.push (Ref.get c) 1)
+
+
+fwRec : Ref Rec → ⊤
+fwRec c =
+    _ = List.push (Ref.get c).a 3
+    Task.yieldNow ⊤
+    Ref.set c { a = [ 5 ], n = 5 }
+
+
+fwSet : Ref (Set Int) → ⊤
+fwSet c =
+    _ = Set.insert (Ref.get c) 3
+    Task.yieldNow ⊤
+    Ref.set c (Set.fromList [ 5 ])
+
+
+fwDict : Ref (Dict Int Int) → ⊤
+fwDict c =
+    _ = Dict.insert (Ref.get c) 3 3
+    Task.yieldNow ⊤
+    Ref.set c (Dict.fromList [ ( 5, 5 ) ])
+
+
+updWrite : Ref (List Int) → ⊤
+updWrite c =
+    Ref.update c λl → List.push l 3
+    _ = List.push (Ref.get c) 8
+    Task.yieldNow ⊤
+    Ref.set c [ 5 ]
+
+
+updPark : Ref (List Int) → ⊤
+updPark c =
+    Ref.update c λl → List.push l 3
+    Task.yieldNow ⊤
+    Ref.set c [ 5 ]
+
+
+-- A helper writes the list, yields, then stores a fresh list.
+helper : ⊤ → String
+helper ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    fw r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- A helper reaches the first through a second helper.
+nested : ⊤ → String
+nested ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    via r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- A helper of another module.
+other : ⊤ → String
+other ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    Own.fw r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- A local closure called directly.
+closure : ⊤ → String
+closure ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    k =
+        λ⊤ →
+            _ = List.push (Ref.get r) 3
+            Task.yieldNow ⊤
+            Ref.set r [ 5 ]
+    k ⊤
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- The answer bound and never stored; the park a sleep.
+bound : ⊤ → String
+bound ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    fwBound r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- A write through a view of the contents; the park a helper that yields.
+view : ⊤ → String
+view ⊤ =
+    r = Ref.make ([ 4, 6 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    fwView r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- The store a copy of another list; the park a join.
+copy : ⊤ → String
+copy ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    fwCopy r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- The store another cell's contents.
+otherCell : ⊤ → String
+otherCell ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    fwOtherCell r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- The store the written list's own answer: the store is the switch point.
+setOwn : ⊤ → String
+setOwn ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    push1 r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- A field of a record in the cell.
+record : ⊤ → String
+record ⊤ =
+    r = Ref.make ({ a = [ 4 ], n = 4 })
+    f = Task.spawn λ⊤ → showR (Ref.get r)
+    fwRec r
+    Task.join f ++ " " ++ showR (Ref.get r)
+
+
+-- A `Set` in the cell.
+set : ⊤ → String
+set ⊤ =
+    r = Ref.make (Set.fromList [ 4 ])
+    f = Task.spawn λ⊤ → showS (Ref.get r)
+    fwSet r
+    Task.join f ++ " " ++ showS (Ref.get r)
+
+
+-- A `Dict` in the cell.
+dict : ⊤ → String
+dict ⊤ =
+    r = Ref.make (Dict.fromList [ ( 4, 4 ) ])
+    f = Task.spawn λ⊤ → showD (Ref.get r)
+    fwDict r
+    Task.join f ++ " " ++ showD (Ref.get r)
+
+
+-- A type of another module in the cell, written by its method; the park a method that yields.
+method : ⊤ → String
+method ⊤ =
+    r = Ref.make (Own.make 4)
+    f = Task.spawn λ⊤ → Own.show (Ref.get r)
+    Own.fwBag r
+    Task.join f ++ " " ++ Own.show (Ref.get r)
+
+
+-- The contents stored back by `Ref.update`, then written again in place before the park.
+updThenWrite : ⊤ → String
+updThenWrite ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ → ints (Ref.get r)
+    updWrite r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+-- A writer fiber in place of the reader.
+writer : ⊤ → String
+writer ⊤ =
+    r = Ref.make ([ 4 ])
+    f = Task.spawn λ⊤ →
+        Ref.update r λq → List.push q 7
+        ints (Ref.get r)
+    fw r
+    Task.join f ++ " " ++ ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ helper ⊤
+        , nested ⊤
+        , other ⊤
+        , closure ⊤
+        , bound ⊤
+        , view ⊤
+        , copy ⊤
+        , otherCell ⊤
+        , setOwn ⊤
+        , record ⊤
+        , set ⊤
+        , dict ⊤
+        , method ⊤
+        , updThenWrite ⊤
+        , writer ⊤
+        ]

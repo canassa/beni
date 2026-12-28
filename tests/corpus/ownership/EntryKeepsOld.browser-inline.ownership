@@ -5,15 +5,18 @@ module EntryKeepsOld
   41:13 update model: accepted param
   41:31 List.push model.items: accepted param
   44:13 update model: accepted param
-  57:8 entry EntryKeepsOld.keepOld model.items: rejected disjoint: another path of the model may hold it after some message: update's arms are joined, so the entry cannot tell them apart (§20.4) (approx)
-  57:8 update entry EntryKeepsOld.keepOld model: accepted entry
+  57:8 entry EntryKeepsOld.keepOld model.items=: accepted entry
+  57:8 entry EntryKeepsOld.keepOld model.saved=: accepted entry
+  57:8 entry EntryKeepsOld.keepOld model.items: rejected unknown: the runtime does not hand this as the function's own
+  61:10 entry EntryKeepsOld.saveCopy model.items=: accepted entry
+  61:10 entry EntryKeepsOld.saveCopy model.saved=: accepted entry
   61:10 entry EntryKeepsOld.saveCopy model.items: accepted entry
-  61:10 update entry EntryKeepsOld.saveCopy model: accepted entry
-  summary keepOld: π2 W{items, saved}, π2.items RAW[storage], π2.items[*] A, π2.saved RA; res .items condition(fresh1) π2.items, .items[*] ~condition(fresh2) ~π2.items[*], .saved condition(fresh4) ~condition(fresh3) π2.items π2.saved, π2◦
-  summary saveCopy: π2 W{items, saved}, π2.items RAW[storage], π2.items[*] RA, π2.saved RA; res .items condition(fresh1) π2.items, .items[*] ~condition(fresh2) ~π2.items[*], .saved fresh4{lost} ~condition(fresh3) π2.saved, .saved[*] condition(fresh5) π2.items[*], π2◦
-  summary view: π1.items R, π1.saved R; res ⟨render⟩ fresh1{lost}r{lost}
-  demands 4: accepted 3 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
-  records 6: accepted 6, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 4: accepted 3 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
-records 6: accepted 6, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-cause disjoint 1
+  summary keepOld: π2.items= W π2.saved= W π2.items W π2.saved ; res [.items= π2@0] [.saved= π2@1] [.items π2@2] [.saved π2@2 π2@3]
+  summary saveCopy: π2.items= W π2.saved= W π2.items W π2.saved ; res [.items= π2@0] [.saved= π2@1] [.items π2@2] [.saved fresh0 π2@3]
+  summary view: π1.items=  π1.saved=  π1.items  π1.saved ; res [ outside π1@0 π1@1 π1@2 π1@3]
+  summary kept:; res [ outside]
+  summary copied:; res [ outside]
+  summary main:; res [ outside]
+  demands 12: accepted 11 (fresh 0, call 0, param 6, callback-param 0, once 0, entry 5; assumed 0), pending 0, rejected 1
+total 12: accepted 11 (fresh 0, call 0, param 6, callback-param 0, once 0, entry 5; assumed 0), pending 0, rejected 1
+cause unknown 1

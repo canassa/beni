@@ -1,0 +1,22 @@
+--! The platform of WriteThenHostLive: `install` writes a field of the record it
+--! is handed, and then hands the record to the host, as `Worker.program`
+--! did; `call` runs the function the host holds.
+
+import Js
+
+
+pub type alias Def =
+    step : Int → Int
+    count : Int
+
+
+pub install : Def, Int → Int
+install def n =
+    s = def.step
+    hooked = { def | step = λk → s (s k) }
+    Js.set (Js.global "globalThis") "hooked" (Js.from hooked)
+    hooked.step n + hooked.count
+
+
+pub call : Int → Int
+call n = Js.to (Js.call (Js.get (Js.global "globalThis") "hooked") "step" [ Js.from n ])

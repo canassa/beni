@@ -1,36 +1,37 @@
 module ApartPathsBound
   24:13 List.push xs: accepted param
-  38:15 call ApartPathsBound.kidsBox r#Box.0: accepted param (ApartPathsBound.kidsBox writes π1#Box.0)
-  45:18 call ApartPathsBound.rightLeft <Pair …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it (ApartPathsBound.rightLeft writes π1#Pair.1#Box.0)
-  51:8 call ApartPathsBound.g <Pair …>#Pair.1#Box.0: accepted fresh (ApartPathsBound.g writes π1#Pair.1#Box.0)
-  58:18 call ApartPathsBound.rightLeft <Pair …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it (ApartPathsBound.rightLeft writes π1#Pair.1#Box.0)
-  67:18 call ApartPathsBound.rightLeft <Pair …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it (ApartPathsBound.rightLeft writes π1#Pair.1#Box.0)
-  79:18 call ApartPathsBound.rightLeft <Pair …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it (ApartPathsBound.rightLeft writes π1#Pair.1#Box.0)
-  88:18 call ApartPathsBound.rightLeft <Pair …>#Pair.1#Box.0: accepted param (ApartPathsBound.rightLeft writes π1#Pair.1#Box.0)
-  94:9 call ApartPathsBound.rightLeft q#Pair.1#Box.0: accepted param (ApartPathsBound.rightLeft writes π1#Pair.1#Box.0)
-  101:18 call ApartPathsBound.mid <Pair …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it (ApartPathsBound.mid writes π1#Pair.1#Box.0)
+  38:15 call ApartPathsBound.kidsBox r#Box.0: accepted param
+  45:18 call ApartPathsBound.rightLeft <constructor …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it
+  51:8 call ApartPathsBound.g <constructor …>#Pair.1#Box.0: accepted fresh
+  58:18 call ApartPathsBound.rightLeft <constructor …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it
+  67:18 call ApartPathsBound.rightLeft <constructor …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it
+  79:18 call ApartPathsBound.rightLeft <constructor …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it
+  88:18 call ApartPathsBound.rightLeft <constructor …>#Pair.1#Box.0: accepted param
+  94:9 call ApartPathsBound.rightLeft q#Pair.1#Box.0: accepted param
+  101:18 call ApartPathsBound.mid <constructor …>#Pair.1#Box.0: rejected disjoint: another operand of the same operation reaches it
   115:13 List.push xs: accepted param
-  135:15 call ApartPathsBound.kids r#Br.1: accepted param (ApartPathsBound.kids writes π1#Br.1)
-  145:18 call ApartPathsBound.rightLeftT <Br …>#Br.2⟨Tree⟩#Br.1: rejected disjoint: another operand of the same operation reaches it (ApartPathsBound.rightLeftT writes π1#Br.2⟨Tree⟩#Br.1)
-  157:18 call ApartPathsBound.rightLeftT <Br …>#Br.2⟨Tree⟩#Br.1: rejected disjoint: another operand of the same operation reaches it (ApartPathsBound.rightLeftT writes π1#Br.2⟨Tree⟩#Br.1)
-  169:18 call ApartPathsBound.rightLeftT <Br …>#Br.2⟨Tree⟩#Br.1: accepted param (ApartPathsBound.rightLeftT writes π1#Br.2⟨Tree⟩#Br.1)
-  summary kidsBox: π1 R, π1#Box.0 RAW[storage], π1#Box.0[*] A; res [*] ~π1#Box.0[*], π1#Box.0
-  summary sizeBox: π1 R, π1#Box.0 R
-  summary rightLeft: π1 R, π1#Pair.0 RA, π1#Pair.1 R, π1#Pair.1#Box.0 RAW[storage], π1#Pair.1#Box.0[*] RA; res .0 condition(fresh2) π1#Pair.1#Box.0, .0[*] ~condition(fresh3) ~π1#Pair.1#Box.0[*], .1 ~condition(fresh4) π1#Pair.0, condition(fresh1){sep π1#Pair.0 π1#Pair.1#Box.0, sep π1#Pair.0 π1#Pair.1#Box.0[*]}r{sep π1#Pair.0 π1#Pair.1#Box.0, sep π1#Pair.0 π1#Pair.1#Box.0[*]}
-  summary g: π1 R, π1#Pair.1 R, π1#Pair.1#Box.0 RW[storage], π1#Pair.1#Box.0[*] R
-  summary g0: unused
-  summary gLeft: π1 R, π1#Pair.0 R, π1#Pair.0#Box.0 RW[storage], π1#Pair.0#Box.0[*] R
-  summary fromMaybe: π1 R, π1#Just.0 R, π1#Just.0#Box.0 RW[storage], π1#Just.0#Box.0[*] R
-  summary fromTuple: π1 R, π1.0 R, π1.0#Box.0 RW[storage], π1.0#Box.0[*] R
-  summary gDistinct: π1 R, π1#Pair.0 R, π1#Pair.0#Box.0 R, π1#Pair.1 R, π1#Pair.1#Box.0 RW[storage], π1#Pair.1#Box.0[*] R
-  summary mid: π1 R, π1#Pair.0 RA, π1#Pair.1 R, π1#Pair.1#Box.0 RAW[storage], π1#Pair.1#Box.0[*] RA; res .0 condition(fresh2) π1#Pair.1#Box.0, .0[*] ~condition(fresh3) ~π1#Pair.1#Box.0[*], .1 ~condition(fresh4) π1#Pair.0, condition(fresh1){sep π1#Pair.0 π1#Pair.1#Box.0, sep π1#Pair.0 π1#Pair.1#Box.0[*]}r{sep π1#Pair.0 π1#Pair.1#Box.0, sep π1#Pair.0 π1#Pair.1#Box.0[*]}
-  summary gMid: π1 R, π1#Pair.1 R, π1#Pair.1#Box.0 RW[storage], π1#Pair.1#Box.0[*] R
-  summary kids: π1 R, π1#Br.1 RAW[storage], π1#Br.1[*] A; res [*] ~π1#Br.1[*], fresh1 π1#Br.1
-  summary size: π1 R, π1#Br.1 R
-  summary rightLeftT: π1 R, π1#Br.0 RA, π1#Br.2 R, π1#Br.2⟨Tree⟩#Br.1 RAW[storage], π1#Br.2⟨Tree⟩#Br.1[*] RA; res .0 fresh5 ~condition(fresh1) ~fresh1 ~π1#Br.2⟨Tree⟩#Br.1, .0[*] ~condition(fresh3) ~π1#Br.2⟨Tree⟩#Br.1[*], .1 ~condition(fresh4) π1#Br.0, condition(fresh2){sep π1#Br.0 π1#Br.2⟨Tree⟩#Br.1, sep π1#Br.0 π1#Br.2⟨Tree⟩#Br.1[*]}r{sep π1#Br.0 π1#Br.2⟨Tree⟩#Br.1, sep π1#Br.0 π1#Br.2⟨Tree⟩#Br.1[*]}
-  summary b7: π1 R, π1#Br.2 R, π1#Br.2⟨Tree⟩#Br.1 RW[storage], π1#Br.2⟨Tree⟩#Br.1[*] R; xreq excl π1#Br.2
-  summary a7: π1 R, π1#Br.2 R, π1#Br.2⟨Tree⟩#Br.1 RW[storage], π1#Br.2⟨Tree⟩#Br.1[*] R; xreq excl π1#Br.2
-  summary b7Distinct: π1 R, π1#Br.0 R, π1#Br.0⟨Tree⟩#Br.1 R, π1#Br.2 R, π1#Br.2⟨Tree⟩#Br.1 RW[storage], π1#Br.2⟨Tree⟩#Br.1[*] R; xreq excl π1#Br.2
+  135:15 call ApartPathsBound.kids r#Br.1: accepted param
+  145:18 call ApartPathsBound.rightLeftT <constructor …>#Br.1: rejected element: one cell can be at two positions of it
+  157:18 call ApartPathsBound.rightLeftT <constructor …>#Br.1: rejected element: one cell can be at two positions of it
+  169:18 call ApartPathsBound.rightLeftT <constructor …>#Br.1: accepted param
+  summary kidsBox: π1#Box.0 W; res [ π1@0]
+  summary sizeBox: π1#Box.0 ; res
+  summary rightLeft: π1#Pair.0#Box.0  π1#Pair.1#Box.0 W; res [.0 π1@1] [.1#Box.0 π1@0]
+  summary g: π1#Pair.1#Box.0 W; res
+  summary g0:; res
+  summary gLeft: π1#Pair.0#Box.0 W; res
+  summary fromMaybe: π1#Just.0#Box.0 W; res
+  summary fromTuple: π1.0#Box.0 W; res
+  summary gDistinct: π1#Pair.0#Box.0  π1#Pair.1#Box.0 W; res
+  summary mid: π1#Pair.0#Box.0  π1#Pair.1#Box.0 W; res [.0 π1@1] [.1#Box.0 π1@0]
+  summary gMid: π1#Pair.1#Box.0 W; res
+  summary kids: π1#Br.1 W; res [ fresh0 π1@1]
+  summary size: π1#Br.1 ; res
+  summary rightLeftT: π1#Br.1 W; res [.0 fresh1 fresh2 π1@0] [.1#Br.1 π1@0] [.1#Br.1 π1@0]
+  summary b7: π1#Br.1 W; res
+  summary a7: π1#Br.1 W; res
+  summary b7Distinct: π1#Br.1 W; res
   demands 15: accepted 8 (fresh 1, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
 total 15: accepted 8 (fresh 1, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
-cause disjoint 7
+cause disjoint 5
+cause element 2

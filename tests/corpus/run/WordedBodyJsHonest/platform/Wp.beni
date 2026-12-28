@@ -1,0 +1,119 @@
+--! Platform rows with ownership words whose beni bodies reach JavaScript
+--! (a foreign with no words, handed a list), whose words say what the body
+--! answers, keeps and hands its function parameter.
+
+import List
+import Ref exposing (Ref)
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| The first parameter as the answer.
+pub same : returned List Int, borrowed List Int → List Int
+same xs ys =
+    _ = peek ys
+    xs
+
+
+-- Its parameter as it is, after JavaScript read it.
+idPeek : List Int → List Int
+idPeek x =
+    _ = peek x
+    x
+
+
+--| The parameter as the answer, through a helper that reaches JavaScript.
+pub viaIdPeek : returned List Int → List Int
+viaIdPeek xs = idPeek xs
+
+
+--| The parameter kept in a cell.
+pub put : cellwrite Ref (List Int), consumed cellstored List Int, borrowed List Int → Int
+put r xs ys =
+    Ref.set r xs
+    peek ys
+
+
+--| The function handed the cell's contents, and its answer kept there.
+pub upd :
+      cellwrite Ref (List Int)
+    , cellupdate stored sync (List Int → List Int)
+    , borrowed List Int
+    → Int
+upd r f ys =
+    Ref.set r (f (Ref.get r))
+    peek ys
+
+
+--| A new list made by a function that JavaScript reads a parameter in.
+pub mapPeek : borrowed List Int, borrowed List Int → fresh List Int
+mapPeek xs ys = List.map xs λx →
+    _ = peek ys
+    x + 1
+
+
+-- A list every caller shares.
+shared : List Int
+shared = [ 4 ]
+
+
+-- Runs a function on the shared list, after JavaScript read a list.
+runShared : (List Int → Int), List Int → Int
+runShared g z =
+    _ = peek z
+    g shared
+
+
+--| The length of a parameter, from a lambda that a helper hands a shared list.
+pub lengthWith : borrowed List Int, borrowed List Int → Int
+lengthWith xs ys = runShared (λl → List.length xs + List.length l) ys
+
+
+-- Runs a function on what another function answers, after JavaScript read a list.
+runOnAnswer : (List Int → Int), (⊤ → List Int), List Int → Int
+runOnAnswer g h z =
+    _ = peek z
+    g (h ⊤)
+
+
+--| The length of the shared list, from a lambda that a helper hands what another lambda answers.
+pub lengthOfShared : borrowed List Int → Int
+lengthOfShared ys = runOnAnswer (λl → List.length l) (λ⊤ → shared) ys
+
+
+-- Runs a function on a nested list, after JavaScript read a list.
+runNested : (List (List Int) → Int), List (List Int), List Int → Int
+runNested g xss z =
+    _ = peek z
+    g xss
+
+
+--| The length of a nested list, from a lambda that a helper hands it.
+pub lengthOfNested : borrowed List (List Int), borrowed List Int → Int
+lengthOfNested xss ys = runNested (λl → List.length l) xss ys
+
+
+-- Runs a function on a list, after JavaScript read a list.
+runList : (List Int → Int), List Int, List Int → Int
+runList g x z =
+    _ = peek z
+    g x
+
+
+--| What JavaScript reads in a new list, from a lambda that a helper hands it.
+pub peekNew : borrowed List Int → Int
+peekNew ys = runList (λw → peek w) [ 1, 2 ] ys
+
+
+-- Runs a function on a pair of two lists, after JavaScript read a list.
+runZip : (List Int × List Int → Int), List Int, List Int, List Int → Int
+runZip g x y z =
+    _ = peek z
+    g ( x, y )
+
+
+--| The lengths of two parameters, from a lambda that a helper hands them in a pair.
+pub lengths : borrowed List Int, borrowed List Int → Int
+lengths xs ys = runZip (λ( a, b ) → List.length a + List.length b) xs ys ys

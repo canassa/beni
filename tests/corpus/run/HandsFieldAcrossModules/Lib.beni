@@ -1,0 +1,11 @@
+-- A holder that hands the function it runs a function it knows itself, which
+-- answers a record whose field `c` holds the list of its field `a`, so its
+-- contract names that function (`Fn.hands`).
+pub runRec :
+      (({ a : List Int, b : List Int, c : List Int } → { a : List Int, b : List Int, c : List Int })
+       , { a : List Int, b : List Int, c : List Int }
+       → { a : List Int, b : List Int, c : List Int }
+      )
+    , { a : List Int, b : List Int, c : List Int }
+    → { a : List Int, b : List Int, c : List Int }
+runRec f r = f (λx → { a = x.a, b = x.b, c = x.a }) r

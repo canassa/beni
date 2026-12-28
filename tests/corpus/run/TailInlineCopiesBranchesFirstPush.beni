@@ -1,0 +1,79 @@
+-- `TailInlineCopiesBranchesFirst`'s defect at another size: `g` writes a fresh
+-- copy of its cell's list in place and then logs, and its inlined copy at the
+-- call statement read its tail `if`'s `then` list through a slice into the
+-- module's `extra` after a copied statement had moved it (#3011).
+import Dict exposing (Dict)
+import Duration
+import Io
+import List
+import Log
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+showD : Dict Int (List Int) → String
+showD m = String.join (List.map (Dict.toList m) λ( k, v ) → "${String.fromInt k}:${ints v}") ";"
+
+
+type Tg
+    = Tg Int
+
+
+callG : Tg, Ref (List Int), List Int, (⊤ → ⊤), (⊤ → ⊤) → ⊤
+callG _ c p k1 k2 = g c p k1 k2
+
+
+g : Ref (List Int), List Int, (⊤ → ⊤), (⊤ → ⊤) → ⊤
+g c p k1 k2 =
+    Ref.update c λl → List.push (List.copy l) 7
+    Log.info "l"
+
+
+h : Ref (List Int), List Int, (⊤ → ⊤), (⊤ → ⊤) → ⊤
+h c p k1 k2 = g c p k1 k2
+
+
+h2 : Ref (List Int), List Int, (⊤ → ⊤), (⊤ → ⊤) → ⊤
+h2 c p k1 k2 =
+    h c p k1 k2
+    ⊤
+
+
+go : ⊤ → String
+go ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    n = Ref.make 0
+    d = Ref.make (Dict.fromList [ ( 0, [ 0 ] ) ])
+    nn = Ref.make [ [ 0 ] ]
+    p = [ 2 ]
+    tg = Tg 1
+    fr = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.get a
+    k1 = λ⊤ → Ref.set b (Ref.get a)
+    k2 = λ⊤ → Ref.set b (Ref.get a)
+    lg = λc q j1 j2 → g c q j1 j2
+    gp = g a p k1 _
+    g a p k1 k2
+    rr = Task.join fr
+    String.join
+        [ ints (Ref.get a)
+        , ints (Ref.get b)
+        , String.fromInt (Ref.get n)
+        , showD (Ref.get d)
+        , String.join (List.map (Ref.get nn) ints) ";"
+        , ints p
+        , ints rr
+        ]
+        " | "
+
+
+main : Program
+main = Io.run λ⊤ → Node.print (go ⊤)

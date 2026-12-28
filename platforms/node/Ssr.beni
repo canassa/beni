@@ -6,7 +6,6 @@
 --! writes no markup does not check the `html` vocabulary to print a line.
 
 import Html exposing (Html)
-import Js
 
 
 --| The HTML a view renders to.
@@ -14,9 +13,9 @@ import Js
 --|     main : Node.Program
 --|     main =
 --|         Node.print (Ssr.render (view model))
-pub render : borrowed Html msg → String
-render html =
-    -- Markup under `ssr` is `{ t: string }`, its HTML already escaped
-    -- (`backend.md` §15.6), which this platform may read because it names
-    -- that lowering (`boundary.md` §9.3). Reading a field changes nothing.
-    Js.pure λ⊤ → Js.to (Js.get (Js.from html) "t")
+--|
+--| A `foreign` (`Ssr.js`): its words say that it keeps nothing of the view,
+--| and the ownership words of a platform's beni body that reaches
+--| JavaScript are refused (`ownership-kernel.md` §6 rule 10, *A worded body
+--| of a platform does not reach JavaScript*).
+pub foreign pure render : borrowed Html msg → String

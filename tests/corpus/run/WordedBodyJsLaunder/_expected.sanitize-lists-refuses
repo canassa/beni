@@ -1,0 +1,10 @@
+# Each row's body reaches JavaScript and, by its own code, answers a value that its words call `fresh`: through a function it read back from a cell, one a top-level value, a runner of `Js` or a helper computed or read out of a shared value, one `Js.pure` runs that is no lambda, or a shared list held by a top-level `Js.Value`. The platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*). Since 2026-12-25 every worded row of a platform whose body reaches JavaScript is refused at its name, its words true or not (`worded_body_calls_javascript`; ownership-kernel.md §6 rule 10, *A worded body of a platform does not reach JavaScript*, #3184).
+19:1 worded_body_calls_javascript viaCellFn
+28:1 worded_body_calls_javascript viaCellId
+47:1 worded_body_calls_javascript viaTopFn
+64:1 worded_body_calls_javascript viaMaybe
+76:1 worded_body_calls_javascript viaPure
+93:1 worded_body_calls_javascript viaWrap
+107:1 worded_body_calls_javascript viaPickJ
+124:1 worded_body_calls_javascript viaJsValue
+134:1 worded_body_calls_javascript viaThunk

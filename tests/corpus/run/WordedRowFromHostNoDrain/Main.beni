@@ -1,0 +1,55 @@
+-- A worded row whose effect cannot suspend keeps a value of a cell's
+-- contents across `Task.fromHost`, whose function resumes a fiber that
+-- pushes onto the cell. The row's park and mark are not compared with its
+-- words (ownership-kernel.md §6 rule 10, *Below*, *the points inside the
+-- call*), because no other fiber runs inside a call that cannot suspend:
+-- a fiber of the program's scheduler runs inside its drain, which keeps
+-- `scheduled` set until its queue is empty, so `Task.fromHost` called in
+-- one runs its function and drains nothing (`core/Task.beni`; elsewhere,
+-- #3175). The writer runs when this fiber next parks, and the row's answer
+-- is the copying one in every build. A scheduler that drained there would
+-- let the writer push onto the list the row kept, and print `4;1,2,3,9`
+-- (#3174).
+--
+-- Since 2026-12-25 every one of these rows is refused at its name, its
+-- words true or not, `worded_body_calls_javascript` (ownership-kernel.md
+-- §6 rule 10, *A worded body of a platform does not reach JavaScript*,
+-- the owner's reserve rule, #3184): a platform writes such a row as a
+-- `foreign`, or drops its words. The fixture pins that the build stops,
+-- and no longer runs: the readings it ran are core's alone.
+import Io
+import List
+import Node exposing (Program)
+import P
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → String
+go ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    gate = Ref.make Nothing
+    w = Task.spawn λ⊤ →
+        k = Task.callback λres →
+            Ref.set gate (Just res)
+            λ⊤ → ⊤
+        Ref.update r λl → List.push l k
+    Io.sleep 5
+    n = P.drains r λ⊤ →
+        case Ref.get gate of
+            Just res →
+                Task.resume res 9
+
+            Nothing →
+                ⊤
+    Task.join w
+    String.fromInt n ++ ";" ++ ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ go ⊤ ]

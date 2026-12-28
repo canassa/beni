@@ -1,0 +1,60 @@
+-- A function writes one part of what its function parameter answers, and
+-- another part of that answer has another holder. The caller judges only the
+-- parts the write reaches: the written one and each above it (#2821). Here
+-- `push` writes the `items` of the box `f` answers, and `bump` its `n`;
+-- each `f` answers a new box, or a copy, whose `tags` the caller still
+-- holds and reads after the call, as `bench/corpus`'s `NotesApp.editNote`
+-- writes the `updatedAt` of a note whose `tags` the history holds. Neither
+-- write reaches `tags`, so each is accepted and edits in place
+-- (ownership-kernel.md §6 rule 8, *The entries the write reaches*).
+import List
+import Node exposing (Program)
+import Record
+import String
+
+
+type alias Box =
+    items : List Int
+    tags : List Int
+    n : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+push : Box, (Box → Box) → List Int
+push b f =
+    out = f b
+    List.push out.items 9
+
+
+bump : Box, (Box → Box) → Box
+bump b f =
+    out = f (Record.copy b)
+    { out | n = out.n + 1 }
+
+
+fresh : ⊤ → String
+fresh _ =
+    tags = [ 1, 2 ]
+    box = { items = [ 3 ], tags = tags, n = 0 }
+    pushed = push box λx → { items = List.copy x.items, tags = x.tags, n = x.n }
+    "${ints tags} ${ints box.items} ${ints pushed}"
+
+
+-- The call is the answer of the function that makes it: a read of the
+-- call's answer after it, in the same body, is refused today (#2820).
+bumped : List Int → Box
+bumped tags = bump { items = [], tags = tags, n = 1 } λx → { x | n = x.n * 10 }
+
+
+copied : ⊤ → String
+copied _ =
+    tags = [ 4 ]
+    out = bumped tags
+    "${ints tags} ${String.fromInt out.n} ${ints out.tags}"
+
+
+main : Program
+main = Node.printLines [ fresh ⊤, copied ⊤ ]

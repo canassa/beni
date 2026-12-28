@@ -1,0 +1,48 @@
+--! A test platform: worded rows whose words are true and whose beni bodies
+--! reach no JavaScript, park, and keep no value of a cell's contents
+--! across the park; and one that keeps one across a call that cannot park.
+
+import Io
+import List
+import Ref exposing (Ref)
+
+
+--| Sleeps, then reads the cell.
+pub rereads : cellread Ref (List Int) → Int
+rereads r =
+    Io.sleep 20
+    List.length (Ref.get r)
+
+
+--| Keeps a copy of the contents across the sleep.
+pub copies : cellread Ref (List Int) → Int
+copies r =
+    l0 = List.copy (Ref.get r)
+    Io.sleep 20
+    List.length l0
+
+
+--| Sleeps, then updates the cell with `g`.
+pub updatesLater : cellwrite Ref (List Int), cellupdate stored sync (List Int → List Int) → ⊤
+updatesLater r g =
+    Io.sleep 20
+    Ref.update r g
+
+
+--| Keeps the contents across a second read, which is impure and cannot
+--| park: no other fiber runs inside the call.
+pub peeksTwice : cellread Ref (List Int) → Int
+peeksTwice r =
+    l0 = Ref.get r
+    n = List.length (Ref.get r)
+    List.length l0 * 10 + n
+
+
+--| `run/WordedRowParksLoan`'s `sleeps` with no words: a caller reads its
+--| walk, which marks the handle, so a caller beside a fiber that writes
+--| the cell in place is refused, and one whose fiber writes a copy stays.
+pub sleepsNoWords : Ref (List Int) → Int
+sleepsNoWords r =
+    l0 = Ref.get r
+    Io.sleep 20
+    List.length l0

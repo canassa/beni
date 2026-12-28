@@ -1,0 +1,80 @@
+-- The holders, the runners and a step of `CellSharedInEarlierRunLive`, in a
+-- module of their own: what a run does reaches `Main` through the interface.
+import Duration
+import List
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+pub ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pub type alias Holder =
+    h : Ref (List Int)
+
+
+pub gs : Ref String
+gs = Ref.make "-"
+
+
+pub hold : Ref (List Int) → ⊤
+hold c =
+    l = Ref.get c
+    Task.sleep (Duration.millis 3)
+    Ref.set gs (ints l)
+
+
+pub takeHold : Queue (Ref (List Int)) → ⊤
+takeHold q =
+    case Queue.take q of
+        Just c →
+            hold c
+
+        Nothing →
+            ⊤
+
+
+pub after : Ref (List Int) → String
+after r =
+    Task.sleep (Duration.millis 8)
+    Ref.get gs ++ " " ++ ints (Ref.get r)
+
+
+pub twiceRun : (Int → Int) → ⊤
+twiceRun g =
+    _ = g 1
+    _ = g 2
+    ⊤
+
+
+pub loopRun : Int, (Int → Int) → ⊤
+loopRun n g =
+    if n > 2 then
+        ⊤
+    else
+        _ = g n
+        loopRun (n + 1) g
+
+
+pub both : (Int → Ref (List Int)), (Ref (List Int) → ⊤) → ⊤
+both g k =
+    x = g 1
+    k x
+    _ = g 2
+    ⊤
+
+
+pub step : Queue (Ref (List Int)), Ref (List Int), Int → Int
+step q c i =
+    if i == 1 then
+        _ = Queue.offer q c
+        0
+    else
+        l3 = [ 7 ]
+        Ref.set c l3
+        Task.yieldNow ⊤
+        Ref.update c λl → List.push l 9
+        1

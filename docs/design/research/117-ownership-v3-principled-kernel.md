@@ -3,7 +3,7 @@
 *Research report, 2026-11-12. The owner ordered it on pull request #2451 after report 116: "Write the rules
 and do a principled fix on the core. Delete the other patches if possible. This is still a prototype, so feel
 free to do whatever you think is best. The core must have soundness." It is not normative:
-`docs/design/ownership-v3-kernel.md` is. It compares the branch head `8c63889ffc` (before) with this work
+`docs/design/ownership-kernel.md` is. It compares the branch head `8c63889ffc` (before) with this work
 (after) on the same programs, with ReleaseSafe compilers of each.*
 
 ---
@@ -119,7 +119,7 @@ capture bound after the closure is made is the value bound there), `twice` (§4.
 
 | | before | after |
 |---|---:|---:|
-| `src/own3/` | 6 800 | 7 036 |
+| `src/own/` | 6 800 | 7 036 |
 
 The deletions are about 450 lines; the additions are the exhaustive `evalInner` (every BIR tag named), the
 three-valued `linear`, the fresh roots, and a doc comment on each rule naming its kernel section.
@@ -192,7 +192,7 @@ Four fixtures v2 accepts moved from accepted to refused; none moved the other wa
 
 ## 4. Real writes
 
-`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`, the 32 real roots of report 110, the 308 list
+`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`, the 32 real roots of report 110, the 308 list
 writes v1 judges.
 
 | | before (`8c63889ffc`) | after |
@@ -240,7 +240,7 @@ whether a platform may declare that its runtime reads a hole's value only where 
 
 ## 6. Speed
 
-ReleaseFast LLVM compiler, `bench/ownership-v2-review.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`,
+ReleaseFast LLVM compiler, `bench/ownership-ledger.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`,
 best of three, one machine.
 
 | | lines | ms | lines per second | report 116 (before) |
@@ -258,7 +258,7 @@ records. The compiler timed is the final commit.
 
 ## 7. The review
 
-One fresh Opus reviewer read the kernel document and `src/own3/` with the fault folders, no conclusions, and
+One fresh Opus reviewer read the kernel document and `src/own/` with the fault folders, no conclusions, and
 was asked for a state that reads "unknown" as "empty" or a rule whose argument does not hold. It wrote about
 30 probe programs on the node platform and proved two traps end to end; a third finding it could not run.
 
@@ -320,7 +320,7 @@ handed escaped. Without this, conduit's four `errors` stayed refused (288 of 308
 
 ### 9.2 Real writes
 
-`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`: **279 → 292** of 308. Entry writes are
+`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`: **279 → 292** of 308. Entry writes are
 16 of 16. The contract agent's +7 (`Js.get`, `Dict.focus`) had not landed on the branch. The 13 are
 §4's: every TEA `update` that writes a model list. Nothing else moved.
 
@@ -364,7 +364,7 @@ refused, 0 traps, differences or crashes, before and after. `zig build gates` is
 
 ### 9.5 The tests
 
-One fixture for each platform that renders markup, with a `.sanitize-lists-v3` file. Each is built
+One fixture for each platform that renders markup, with a `.sanitize-lists` file. Each is built
 under `--ownership=v3 --ownership-everywhere --sanitize-lists` and must show its golden:
 `run/SsrHolesInPlace`, `browser/dom/HolesInPlace`, `browser/tea/HolesInPlace` (with `Html.map` and
 subscriptions) and `browser/inline/HolesInPlace`. In a second worktree, each runtime was broken on
@@ -503,7 +503,7 @@ All from the worktree root, `ZIG_GLOBAL_CACHE_DIR` as `flake.nix` sets it.
    `node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v3 --tag=<tag> --jobs=10 --tmp=<disk> <out>/<generator>`;
    the three fault folders are run the same way.
 3. The sanitiser corpus: `node bench/ownership-step0-sanitiser.mjs --beni=<beni> --jobs=6`.
-4. Real writes and speed: `node bench/ownership-v2-review.mjs --beni=<beni> --checkers=v1,v3 --roots=real --runs=1`
+4. Real writes and speed: `node bench/ownership-ledger.mjs --beni=<beni> --checkers=v1,v3 --roots=real --runs=1`
    (verdicts, any compiler) and `--checkers=v1,v2,v3 --runs=3 --jobs=1` with the ReleaseFast compiler (speed).
 5. The markup cost: the same real-writes run twice, the second with `evalInner .markup` answering
    `unknownOf(place, &.{})` in place of `unknownOf(place, held.items)`, a one-line local edit that was not committed.

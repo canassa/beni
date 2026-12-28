@@ -1,0 +1,26 @@
+--! A platform module whose beni bodies call a `taken` row and meet its
+--! obligation (ownership-kernel.md §6 rule 10, *The obligation of a taken
+--! row's caller is checked*): their writes run in place.
+
+import P
+
+
+--| Takes positions 0 and 1, and pushes onto the first.
+pub firstTwo : List (List Int) → Int
+firstTwo b =
+    t1 = P.takeAt b 0
+    t2 = P.takeAt b 1
+    List.length (List.push t1 5) * 10 + List.length t2
+
+
+--| Pushes onto each element, front to back, and sums the lengths.
+pub pushEach : List (List Int) → Int
+pushEach b = pushFrom b 0
+
+
+pushFrom : List (List Int), Int → Int
+pushFrom b i =
+    if i < List.length b then
+        List.length (List.push (P.takeAt b i) 5) + pushFrom b (i + 1)
+    else
+        0

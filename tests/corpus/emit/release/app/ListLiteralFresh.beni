@@ -1,0 +1,24 @@
+-- emit: a list literal is a fresh array at every evaluation (`backend.md`
+-- §4, *Every platform edits in place*, invariant 7). `start` answers `[]`
+-- and `pair` answers `[ 0, n ]`; each call's answer is pushed in place, so
+-- the release optimiser must not hoist either literal to one constant
+-- array: `[]` and `[ 0, n ]` stay inside the functions that answer them.
+-- `run/ListLiteralFresh` runs the same shapes.
+import Node
+
+
+start : Int → List Int
+start n = if n > 100 then [ n ] else []
+
+
+pair : Int → List Int
+pair n = [ 0, n ]
+
+
+main : Node.Program
+main =
+    a = List.push (start 1) 1
+    b = List.push (start 2) 2
+    c = List.push (pair 3) 4
+    d = List.push (pair 5) 6
+    Node.printLines (List.map [ a, b, c, d ] λxs → String.join (List.map xs String.fromInt) ",")

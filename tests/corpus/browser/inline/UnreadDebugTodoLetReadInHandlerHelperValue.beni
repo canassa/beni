@@ -1,0 +1,41 @@
+-- A view helper's `let` that may throw (`Debug.todo`), read by its handler
+-- and by a hole whose markup is computed, a binding function of its own
+-- (#3238, review): that function evaluates it at each render, so the render
+-- that makes it throw throws. It is not kept for the event too, which would
+-- evaluate it twice per render (#3246). Right before as now.
+import Debug
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = Pick Int
+
+
+type alias Model =
+    a : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Pick n →
+            { model | a = model.a + n + 1 }
+
+
+panel : Model → Html Msg
+panel model =
+    x = if model.a > 1 then Debug.todo "boom" else model.a
+    <div>
+        <button id="a" onClick={Pick x}>a</button>
+        {if x < 9 then Html.text "a" else Html.text "b"}
+    </div>
+
+
+view : Model → Html Msg
+view model = <main>{panel model}</main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0 }, update = update, view = view }

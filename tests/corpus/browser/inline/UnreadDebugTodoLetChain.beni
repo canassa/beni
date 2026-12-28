@@ -1,0 +1,35 @@
+-- `UnreadDebugLogLetChain` with `Debug.todo`: the first click throws
+-- (browser-inline.md §8.2, amended 2026-12-26). Before, no click threw.
+import Debug
+import Html exposing (Html)
+import List
+import Log
+import String
+import Tea
+
+
+type Msg
+    = IncA
+
+
+type alias Model =
+    a : Int
+    k : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+
+view : Model → Html Msg
+view model =
+    x = if model.a > 0 then Debug.todo "boom" else 0
+    y = x + 1
+    <div><button id="a" onClick={IncA}>a</button>{String.fromInt model.a}</div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

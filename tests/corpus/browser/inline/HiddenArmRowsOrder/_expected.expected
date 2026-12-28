@@ -1,0 +1,114 @@
+-- load
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    ""
+    <i>"none"</i>
+  </main>
+</body>
+-- click #push
+(the DOM did not change)
+-- click #set
+(the DOM did not change)
+-- click #show
+console.log: before: 3
+console.log: after: 3
+console.log: row: 50
+console.log: row: 2
+console.log: row: 3
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    <div>
+      <p>"3"</p>
+      <ul>
+        <li>"50"</li>
+        <li>"2"</li>
+        <li>"3"</li>
+      </ul>
+      <p>"3"</p>
+    </div>
+    ""
+  </main>
+</body>
+-- click #push
+console.log: before: 4
+console.log: after: 4
+console.log: row: 50
+console.log: row: 2
+console.log: row: 3
+console.log: row: 4
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    <div>
+      <p>"4"</p>
+      <ul>
+        <li>"50"</li>
+        <li>"2"</li>
+        <li>"3"</li>
+        <li>"4"</li>
+      </ul>
+      <p>"4"</p>
+    </div>
+    ""
+  </main>
+</body>
+-- click #hide
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    ""
+    <i>"none"</i>
+  </main>
+</body>
+-- click #set
+(the DOM did not change)
+-- click #show
+console.log: before: 4
+console.log: after: 4
+console.log: row: 50
+console.log: row: 2
+console.log: row: 3
+console.log: row: 4
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    <div>
+      <p>"4"</p>
+      <ul>
+        <li>"50"</li>
+        <li>"2"</li>
+        <li>"3"</li>
+        <li>"4"</li>
+      </ul>
+      <p>"4"</p>
+    </div>
+    ""
+  </main>
+</body>

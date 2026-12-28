@@ -544,11 +544,23 @@ pub const Code = enum {
     /// §5.5): a text import whose file is missing, unreadable or not valid
     /// UTF-8. The session's, at the import's path.
     text_import_failed,
+    /// A worded declaration of core or a platform whose body reaches no
+    /// JavaScript, and whose words claim less than the ownership checker
+    /// finds in its body (`ownership-kernel.md` §6 rule 10). The
+    /// checker's, at the declaration's name, in the package that declares
+    /// it. Appended 2026-11-19 (#2573).
+    false_ownership_word,
     /// Appended 2026-12-03 (#2504): a `For` whose items are not simple
     /// values and that is keyed by reference, `keyed` or `keyed={True}`
     /// (`language.md` §11.9). Its sibling `unkeyed_for`, a warning until
     /// then, is the same refusal for a `For` with no `keyed`.
     for_keyed_by_reference,
+    /// Appended 2026-12-25 (#3184, the owner's reserve rule): a
+    /// declaration outside core with ownership words whose beni body
+    /// reaches JavaScript (`ownership-kernel.md` §6 rule 10, *A worded body
+    /// of a platform does not reach JavaScript*). The checker's, at the
+    /// declaration's name, in the package that declares it.
+    worded_body_calls_javascript,
 };
 
 /// Every code has exactly one title (frontend.md §1.1). Titles are SHOUTING
@@ -657,6 +669,8 @@ pub fn title(code: Code) []const u8 {
         .worker_message_not_serializable => "WORKER MESSAGE NOT SERIALIZABLE",
         .worker_realm_violation => "WORKER REALM VIOLATION",
         .trusted_types_sink => "TRUSTED TYPES SINK",
+        .false_ownership_word => "OWNERSHIP WORD NOT TRUE",
+        .worded_body_calls_javascript => "WORDED BODY CALLS JAVASCRIPT",
         .module_worker_import_scripts => "IMPORTSCRIPTS IN A MODULE WORKER",
         .invalid_native_binding => "INVALID NATIVE BINDING",
         .obsolete_host_promise => "OBSOLETE HOST PROMISE",

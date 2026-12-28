@@ -1,0 +1,8 @@
+--! The shape of a row, a schema declared in a module of its own: a module
+--! that declares a schema has a decoder, so the entry's module may not.
+
+--| A row.
+pub schema Todo =
+    id : Int
+    title : String
+    done : Bool

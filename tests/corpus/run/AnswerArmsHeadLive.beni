@@ -1,0 +1,35 @@
+-- The live twin of `AnswerArmsHead`: the helper pushes onto the list
+-- before its `case`, and an arm that answers `Nothing` comes after, so a
+-- run that answers `Nothing` wrote it and the caller's `Nothing` arm reads
+-- the written list. The write is refused (`ownership-kernel.md` §6 rule
+-- 7, *A callee's answers*): in place the length would count the push.
+import Node exposing (Program)
+
+
+type alias Heap =
+    items : List Int
+
+
+pop : Heap → Maybe (Int × Heap)
+pop h =
+    h2 = { h | items = List.push h.items 0 }
+    case List.head h.items of
+        Nothing →
+            Nothing
+
+        Just top →
+            if top > 100 then Nothing else Just ( top, { h2 | items = List.drop h2.items 1 } )
+
+
+drain : Heap, List Int → List Int
+drain h acc =
+    case pop h of
+        Nothing →
+            List.push acc (List.length h.items)
+
+        Just ( x, rest ) →
+            drain rest (List.push acc x)
+
+
+main : Program
+main = Node.printLines (List.map (drain { items = [ 3, 1, 200 ] } []) String.fromInt)

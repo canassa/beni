@@ -1,0 +1,9 @@
+-- See Main.beni. The subject of this `?` is a closed type, which a module
+-- of a platform cannot key.
+import String
+
+
+pub conv : Result String Int → Result String (List String)
+conv r =
+    n = r?
+    Ok [ String.fromInt n ]

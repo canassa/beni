@@ -1,0 +1,17 @@
+-- load
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <section>
+      <div class="panel">
+        <b>"7"</b>
+      </div>
+    </section>
+  </div>
+</body>
+-- click #a
+(the DOM did not change)
+-- click #a
+(the DOM did not change)
+-- click #a
+(the DOM did not change)

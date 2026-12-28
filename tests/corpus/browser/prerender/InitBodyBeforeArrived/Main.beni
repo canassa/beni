@@ -1,0 +1,49 @@
+-- A prerendered application opened at `/about?from=feed`
+-- (docs/design/prerender.md §7.3, amended 2026-12-27): `init` is handed
+-- the route `/about`, and its command's body, which never waits, logs
+-- `init body`. The address, with its query, differs from the route, so
+-- the mount announces it and an `onUrlChange` message follows, whose
+-- `update` logs `changed` and shows the query. The body runs before that
+-- `update`: `init`'s command is queued before the subscriptions start and
+-- before the announcement (browser-inline.md §4, amended 2026-12-27).
+-- The build that does not prerender hands `init` the address as it is
+-- and has no message to log, so its transcript is the shared golden and
+-- each prerendering build has its own.
+import Browser
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+import Url exposing (Url)
+
+
+type Msg
+    = Requested Browser.UrlRequest
+    | Changed Url
+
+
+main : Tea.Program
+main =
+    Browser.prerender
+        (Tea.application
+            { init =
+                λurl _ →
+                    ( { path = url.path }
+                    , Cmd.perform λ_ → Debug.log "init body" ⊤
+                    )
+            , update =
+                λmsg m →
+                    case msg of
+                        Changed url →
+                            Debug.log "changed" ⊤
+                            ( { m | path = url.path ++ Maybe.withDefault url.query "" }, Cmd.none )
+
+                        Requested _ →
+                            ( m, Cmd.none )
+            , view = λmodel → { title = "About", body = <p>{model.path}</p> }
+            , subscriptions = λ_ → Sub.none
+            , onUrlRequest = Requested
+            , onUrlChange = Changed
+            }
+        )
+        [ "/", "/about" ]

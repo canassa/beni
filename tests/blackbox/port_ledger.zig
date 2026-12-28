@@ -150,9 +150,14 @@ fn movedProblem(io: Io, arena: std.mem.Allocator, parent: []const u8, key: []con
     const prerender = page and std.mem.indexOf(u8, target, "/prerender/") != null;
     if (!inline_dir and !prerender) return "is not under an `inline` directory";
     if (page) {
-        // A page is a transcript: the target needs its golden.
-        const golden = if (isDir(io, arena, parent, target)) try std.fmt.allocPrint(arena, "{s}/_expected.expected", .{target}) else try std.fmt.allocPrint(arena, "{s}.expected", .{target});
-        if (!fileExists(io, arena, parent, golden)) return "has no `.expected` golden";
+        // A page is a transcript: the target needs its golden, or, where
+        // its build is refused, the refusals that stand for it
+        // (`backend.md` §4, amended 2026-12-23: a refused fixture's
+        // `.expected` retires).
+        const stem = if (isDir(io, arena, parent, target)) try std.fmt.allocPrint(arena, "{s}/_expected", .{target}) else target;
+        const golden = try std.fmt.allocPrint(arena, "{s}.expected", .{stem});
+        const refuses = try std.fmt.allocPrint(arena, "{s}.sanitize-lists-refuses", .{stem});
+        if (!fileExists(io, arena, parent, golden) and !fileExists(io, arena, parent, refuses)) return "has no `.expected` golden";
     }
     return null;
 }

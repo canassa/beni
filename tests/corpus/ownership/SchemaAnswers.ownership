@@ -1,32 +1,34 @@
 module SchemaAnswers
-  64:13 List.push item.tags: accepted call
+  64:13 List.push item.tags: rejected unknown: the checker has no claim on this value
   74:13 List.push items: accepted call
-  84:13 List.push page.items: accepted call
-  94:13 List.push s.text: accepted call
-  104:13 List.push f.text: rejected top-level: SchemaAnswers.kept is a top-level value
-  116:15 List.push ws: rejected call: held may hold it through the call at 114:24, and is read at 116:13 (approx)
-  132:13 List.push xs: rejected unknown: a schema answered it whose functions the checker does not follow — one built at run time, or a conversion it cannot place (approx)
+  84:13 List.push page.items: rejected unknown: the checker has no claim on this value
+  94:13 List.push s.text: rejected unknown: the checker has no claim on this value
+  104:13 List.push f.text: rejected unknown: the checker has no claim on this value
+  116:15 List.push ws: rejected unknown: the checker has no claim on this value
+  132:13 List.push xs: rejected unknown: the checker has no claim on this value
   144:13 List.push point.tags: accepted call
-  157:15 List.push box.items: accepted call
-  168:15 List.push out.items: rejected call: box⋆ may hold it through the call at 166:10, and is read at 168:13 (approx)
-  178:13 List.push out.items: accepted param
-  190:13 List.push vs: accepted param
+  157:15 List.push box.items: rejected unknown: the checker has no claim on this value
+  168:15 List.push out.items: rejected unknown: the checker has no claim on this value
+  178:13 List.push out.items: rejected unknown: the checker has no claim on this value
+  190:13 List.push vs: accepted call
   201:15 List.push xs: accepted call
-  summary declared: res [*] ~fresh2{lost}, fresh1{lost}
-  summary composed: res [*] ~fresh2{lost}r{lost} ~fresh501◦, [*].tags ~fresh3, fresh1{lost}r{lost}
-  summary generic: res [*] ~fresh2{lost}r{lost} ~fresh501◦, [*].tags ~fresh3, fresh1{lost}r{lost}
-  summary built: res [*] ~fresh2{lost}, fresh1{lost}
-  summary topLevel: res [*] ~fresh2{lost}r{lost}, [*]⋆ ~shared(SchemaAnswers.kept) ~shared(SchemaAnswers.kept)⋆, fresh1{lost}, ⋆ ~shared(SchemaAnswers.kept) ~shared(SchemaAnswers.kept)⋆
-  summary captured: π1 RAw[storage], π1⋆ RAw[storage]; res .0 fresh1{lost}, .0[*] ~fresh2{lost}r{lost}, .0[*]⋆ ~condition(fresh5) ~π1 ~π1⋆, .0⋆ ~condition(fresh4) ~π1 ~π1⋆, .1 ~condition(fresh6) π1, condition(fresh3){lost}
-  summary runtimeBuilt: res [*] ~condition(fresh2) ~fresh2{lost}r{lost}, [*]⋆ ~condition(fresh4) ~⊤schema{lost}r{lost}, fresh1{lost}, ⋆ ~condition(fresh3) ~⊤schema{lost}r{lost}
-  summary derived: res [*] ~fresh2{lost}, fresh1{lost}
-  summary decoded: π1 RA; res .0 fresh1{lost}, .0[*] ~fresh2{lost}r{lost}, .1 π1
-  summary encodedKept: π1 RA, π1⋆ RAw[storage]; res .0 fresh1{lost}, .0[*] ~fresh2{lost}r{lost}, .0[*]⋆ ~condition(fresh5) ~π1 ~π1⋆, .0⋆ ~condition(fresh4) ~π1 ~π1⋆, .1 ~condition(fresh6) π1, condition(fresh3){lost}r{lost}
-  summary encodedAlone: π1 RA, π1⋆ RAw[storage]; res [*] ~fresh2{lost}r{lost}, [*]⋆ ~π1 ~π1⋆, fresh1{lost}, ⋆ ~π1 ~π1⋆
-  summary values: π1 RA, π1⋆ RAw[storage], π2 RA; res [*] ~condition(fresh2) ~fresh2{lost}r{lost} ~π2, [*]⋆ ~condition(fresh4) ~π1 ~π1⋆, fresh1{lost}r{lost}, ⋆ ~condition(fresh3) ~π1 ~π1⋆
-  summary numbers: π1 RA; res .0 fresh1{lost}, .0[*] ~fresh2{lost}r{lost}, .1 π1
-  demands 13: accepted 9 (fresh 0, call 7, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-total 13: accepted 9 (fresh 0, call 7, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-cause unknown 1
-cause top-level 1
-cause call 2
+  summary words:; res [ fresh1 fresh2]
+  summary kept:; res [ fresh3]
+  summary fixed:; res [ fresh4 fresh5]
+  summary same:; res [ fresh6 fresh7]
+  summary declared: runs-on; res [ outside fresh8]
+  summary composed: runs-on; res [ fresh9 fresh10] [[*].id= fresh11 fresh12 twice] [[*].tags= fresh13 fresh14 twice] [[*].tags fresh15 fresh16 twice]
+  summary generic: runs-on; res [ outside fresh17! fresh18! fresh19! fresh20! fresh21! fresh22! fresh23! fresh24! fresh25! fresh26! fresh27! fresh28! fresh29! fresh30! fresh31! fresh32! fresh33! fresh34] [[*].id= outside fresh17! fresh18! fresh19! fresh20! fresh21! fresh22! fresh23! fresh24! fresh25! fresh26! fresh27! fresh28! fresh29! fresh30! fresh31! fresh32! fresh33! fresh35 twice] [[*].tags= outside fresh17! fresh18! fresh19! fresh20! fresh21! fresh22! fresh23! fresh24! fresh25! fresh26! fresh27! fresh28! fresh29! fresh30! fresh31! fresh32! fresh33! fresh36 twice] [[*].tags outside fresh17! fresh18! fresh19! fresh20! fresh21! fresh22! fresh23! fresh24! fresh25! fresh26! fresh27! fresh28! fresh29! fresh30! fresh31! fresh32! fresh33! fresh37 twice]
+  summary built: runs-on; res [ outside fresh38]
+  summary topLevel: runs-on; res [ outside fresh39]
+  summary captured: π1 WE; res [.0 outside fresh40! fresh41! fresh42! fresh43! fresh44! fresh45! fresh46! fresh47! fresh48! fresh49! fresh50! fresh51! fresh52! fresh53! fresh54! fresh55! fresh56! fresh57! fresh58! fresh59! fresh60! fresh61! fresh62! fresh63! fresh64! fresh65! fresh66! fresh67 π1@0] [.1 π1@0]
+  summary runtimeBuilt:; res [ outside fresh69! fresh70! fresh71! fresh72! fresh73! fresh74! fresh75! fresh76! fresh77! fresh78! fresh79! fresh80! fresh81! fresh82! fresh83! fresh84! fresh85! fresh86! fresh87! fresh88! fresh89! fresh90! fresh91! fresh92! fresh93! fresh94! fresh95! fresh96! fresh97! fresh98! fresh99! fresh100! fresh101! fresh102! fresh103! fresh104! fresh105! fresh106! fresh107! fresh108! fresh109! fresh110! fresh111! fresh112! fresh113! fresh114! fresh115! fresh116! fresh117! fresh118! fresh119! fresh120! fresh121! fresh122! fresh123! fresh124! fresh125! fresh126! fresh127! fresh128! fresh129! fresh130! fresh131! fresh132! fresh133! fresh134! fresh135! fresh136! fresh137! fresh138! fresh139! fresh140! fresh141! fresh142! fresh143! fresh144! fresh145! fresh146! fresh147! fresh148! fresh149! fresh150! fresh151! fresh152! fresh153]
+  summary derived:; res [ fresh154 fresh155]
+  summary decoded: π1.items= E π1.items WE runs-on; res [.0 outside fresh156! fresh157! fresh158! fresh159! fresh160! fresh161! fresh162! fresh163! fresh164! fresh165! fresh166! fresh167! fresh168! fresh169! fresh170! fresh171! fresh172! fresh173 π1@1] [.1.items= π1@0] [.1.items π1@1]
+  summary encodedKept: π1.items= E π1.items WE runs-on; res [.0 outside fresh174! fresh175! fresh176! fresh177! fresh178! fresh179! fresh180! fresh181! fresh182! fresh183! fresh184! fresh185! fresh186! fresh187! fresh188! fresh189! fresh190! fresh191 π1@1] [.1.items= π1@0] [.1.items π1@1]
+  summary encodedAlone: π1.items= E π1.items WE runs-on; res [ outside fresh192! fresh193! fresh194! fresh195! fresh196! fresh197! fresh198! fresh199! fresh200! fresh201! fresh202! fresh203! fresh204! fresh205! fresh206! fresh207! fresh208! fresh209 π1@1]
+  summary values: π1 E π2 ; res [ fresh210 fresh211] [[*] π1@0 π2@0 twice]
+  summary numbers: π1 E; res [.0 fresh212 fresh213] [.1 π1@0]
+  demands 13: accepted 4 (fresh 0, call 4, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 9
+total 13: accepted 4 (fresh 0, call 4, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 9
+cause unknown 9

@@ -1,0 +1,1 @@
+[{"code":"ownership_limit","severity":"error","span":{"file":"platform/P2.beni","start":{"line":10,"col":1},"end":{"line":10,"col":3}},"title":"OWNERSHIP CHECK TOO LARGE","message":"limit go: the walk gave up"}]

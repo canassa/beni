@@ -56,10 +56,9 @@
 //!   2026-10-01: a template file relative to the package root in which
 //!   `{{entry}}` stands for the entry file, written as `index.html`. Inherited
 //!   down the chain like every output key; an APP manifest's replaces it.
-//! - `lists` — `"in-place"`, since 2026-10-13 (`boundary.md` §5.2,
-//!   `ownership-checker.md` §28.2): the chain's code may write a list's
-//!   array in place, so `check` and `build` run the ownership checker and
-//!   its rejections are errors. No other value; inherited first-found.
+//! - `lists` is read no more (`boundary.md` §5.2, amended 2026-12-23): every
+//!   chain enforces ownership, so a manifest that still writes it has an
+//!   unknown key, ignored like any other.
 //! - `entryHost` — the top entry realm (`workers.md` §4), inherited first-found.
 //!   `entryKinds` give worker entries their own realm. The old `host: page`
 //!   promise is diagnosed as obsolete before output.
@@ -89,6 +88,13 @@ pub const max_bytes = 64 * 1024;
 
 /// Owned by the arena the caller passed to `parse`.
 platform: bool = false,
+/// `"copyingOracle": true`: a test platform that copies every write and
+/// enforces no ownership demand, the oracle an enforcing build is compared
+/// against (`backend.md` §4, *Every platform edits in place*, amended
+/// 2026-12-23; `browser-reference.md` §2). `build.zig` refuses it on a
+/// platform outside `tests/`, and `platform.zig` on one read from a
+/// directory not under a `tests/platforms/`.
+copyingOracle: bool = false,
 name: ?[]const u8 = null,
 program: ?[]const u8 = null,
 runtime: ?[]const u8 = null,
@@ -101,7 +107,6 @@ platforms: []const []const u8 = &.{},
 reexports: []const []const u8 = &.{},
 markup: Markup = .{},
 html: ?[]const u8 = null,
-lists: ?Lists = null,
 host: ?Host = null,
 entryHost: ?EntryHost = null,
 build: Build = .{},
@@ -145,10 +150,6 @@ pub const Build = struct {
         inputs: []const []const u8 = &.{},
     };
 };
-
-/// `"lists"` (`boundary.md` §5.2): what the chain's code may do with a
-/// list's array. One value; any other is a malformed manifest.
-pub const Lists = enum { @"in-place" };
 
 /// `"host"` (`boundary.md` §5.2, added 2026-10-24): where the chain's code
 /// always runs. One value, `"page"`; any other is a malformed manifest.
@@ -198,6 +199,7 @@ pub const ParseError = error{
 pub fn parse(arena: Allocator, bytes: []const u8) ParseError!Manifest {
     const Schema = struct {
         platform: ?bool = null,
+        copyingOracle: ?bool = null,
         name: ?[]const u8 = null,
         program: ?[]const u8 = null,
         runtime: ?[]const u8 = null,
@@ -208,7 +210,6 @@ pub fn parse(arena: Allocator, bytes: []const u8) ParseError!Manifest {
         reexports: ?[]const []const u8 = null,
         markup: ?Markup = null,
         html: ?[]const u8 = null,
-        lists: ?Lists = null,
         host: ?Host = null,
         entryHost: ?EntryHost = null,
         build: ?Build = null,
@@ -239,6 +240,7 @@ pub fn parse(arena: Allocator, bytes: []const u8) ParseError!Manifest {
     if (parsed.build) |b| if (b.data) |d| if (d.paths.len == 0) return error.Malformed;
     return .{
         .platform = parsed.platform orelse false,
+        .copyingOracle = parsed.copyingOracle orelse false,
         .name = parsed.name,
         .program = parsed.program,
         .runtime = parsed.runtime,
@@ -249,7 +251,6 @@ pub fn parse(arena: Allocator, bytes: []const u8) ParseError!Manifest {
         .reexports = parsed.reexports orelse &.{},
         .markup = parsed.markup orelse .{},
         .html = parsed.html,
-        .lists = parsed.lists,
         .host = parsed.host,
         .entryHost = parsed.entryHost,
         .build = parsed.build orelse .{},
@@ -415,20 +416,17 @@ test "exports: a mode on a platform, a list of names on an app" {
     ));
 }
 
-test "a platform that edits lists in place says so, in one word" {
+test "\"lists\" is an unknown key, ignored whatever its value" {
+    // `boundary.md` §5.2, amended 2026-12-23: every chain enforces, so a
+    // manifest has nothing to say about it.
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    const m = try parse(arena.allocator(),
+    _ = try parse(arena.allocator(),
         \\{ "platform": true, "name": "direct", "lists": "in-place" }
     );
-    try testing.expectEqual(Lists.@"in-place", m.lists.?);
-    try testing.expectEqual(@as(?Lists, null), (try parse(arena.allocator(), "{}")).lists);
-    try testing.expectError(error.Malformed, parse(arena.allocator(),
-        \\{ "lists": "values" }
-    ));
-    try testing.expectError(error.Malformed, parse(arena.allocator(),
+    _ = try parse(arena.allocator(),
         \\{ "lists": true }
-    ));
+    );
 }
 
 test "a platform that always runs in a page says so, in one word" {

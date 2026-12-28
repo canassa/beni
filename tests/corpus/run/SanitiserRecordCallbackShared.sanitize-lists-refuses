@@ -1,0 +1,5 @@
+# A callback whose record update writes a list the record also holds elsewhere (ownership-v2.md §2.10, Read-off): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit; with the record's other objects not asked apart, each sanitised run showed the stale read. (The checker v2's marker until 2026-12-22.)
+47:9 list_still_used call
+49:10 list_still_used call
+52:9 list_still_used call
+57:9 list_still_used call

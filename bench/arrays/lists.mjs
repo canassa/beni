@@ -17,7 +17,7 @@
 //   §17 (array-first) adds: `alone [core] [candidate…]` (one process per op and size), `stack`
 //   (every op once at 100 000 on Node's default stack), `size-first` (each design's whole sequence
 //   surface), `tables-first [file] [cands] [memfile]` (its tables; ALONE=1 for the `alone` rows),
-//   and `node lists/claim-test.mjs` (the persistence test of E1t's claimable tail).
+//   and `lists/claim-test.mjs`, the persistence test of E1t's claimable tail, retired with the trie (2026-12-23).
 //
 // Candidates. Every one runs the SAME beni source; what differs is the list syntax's lowering and
 // the runtime module it calls:

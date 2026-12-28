@@ -1,0 +1,63 @@
+-- An arm's `let` no code reads, holding an arm `let` that pushes onto `ys` in place, in a `view`
+-- whose other arm is a call and not markup, so the arm's root is the declaration's only one. The
+-- root took both `let`s and the branch's choice ran the unread one as a statement, where the
+-- pushed list was unbound: a development build named `z0` where no scope declares it
+-- (browser-inline.md §8.2, amended 2026-12-25, *Every binding evaluated once, its reads bound*).
+
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }
+
+
+other : Model → Html Msg
+other model =
+    <main>
+        <button id="a" onClick={IncA}>a</button>
+        <button id="b" onClick={IncB}>b</button>
+    </main>
+
+
+view : Model → Html Msg
+view model =
+    ys = [ 1, 2 ]
+
+    if model.b > 0 then
+        z0 = List.push ys 9
+        u = Debug.log "u" (ints z0)
+
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="m">{String.fromInt model.a}</p>
+        </main>
+    else
+        other model

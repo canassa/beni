@@ -1,0 +1,3 @@
+# A safe program that the checker refuses, a precision gap: v2 accepts every write of the joined closure: its calls are mutually exclusive, so it runs at most once. The accepted twin of JoinedClosureSequential and JoinedClosureAlias, built again under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+20:24 list_still_used List.push
+20:48 list_still_used List.push

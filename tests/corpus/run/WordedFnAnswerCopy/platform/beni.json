@@ -1,0 +1,1 @@
+{ "platform": true, "name": "fnanswercopy", "platforms": ["node"], "reexports": ["Node"] }

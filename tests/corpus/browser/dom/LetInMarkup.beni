@@ -1,7 +1,9 @@
 -- A `let` read only by markup is one of its values (language.md §11.11,
--- the `let` rule; backend.md §15.4). `shown`, the items sorted, is used
--- only inside the root. It is recomputed on every render because it reads
--- a List (backend.md §15.5, O3): a tick logs "sorted" as does an added item.
+-- the `let` rule; backend.md §15.4), but not one whose value may have an
+-- effect, `Debug.log`'s included: `shown`, the items sorted, is read only
+-- inside one arm's root, and is evaluated where it is written, before
+-- `label` (language.md §6; browser-inline.md §8.2, amended 2026-12-26).
+-- A tick logs "sorted" as does an added item.
 -- `label` is used to choose between
 -- two roots, outside either, so it is computed on every render, as
 -- before. `Debug.log` shows each computation; it is written in the `let`

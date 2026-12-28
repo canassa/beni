@@ -1,0 +1,57 @@
+-- The list form of `ViewLetSlotRecordLive`, with a statement: `ys = Debug.log …` is a slot of the
+-- pass, and `List.push ys model.a`, evaluated in the statements' entry and in the region's, would
+-- push onto it twice a pass. Refused, and every build copies (ownership-kernel.md §6.14,
+-- amended 2026-12-12; #2975). Its dead twin is `ViewLetSlotListDead`.
+
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    ys = Debug.log "ys" [ 1, 2 ]
+    zs = List.push ys model.a
+    _ = Debug.log "zs" (ints zs)
+
+    if model.b > 2 then
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="many">{ints zs}</p>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="few">{ints zs}</p>
+        </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

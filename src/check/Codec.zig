@@ -71,8 +71,6 @@ pub const State = struct {
     unknown: std.ArrayList(Bir.Inst.Index) = .empty,
     /// After P4, per definition its place in key order: the plan's index.
     order: []u32 = &.{},
-    /// `core`'s `Int32`, found once.
-    int32: ?Types.TypeId = null,
 
     pub fn deinit(c: *State, gpa: Allocator) void {
         c.pending.deinit(gpa);
@@ -588,17 +586,24 @@ const Derivation = struct {
         return type_id == wk.int or type_id == wk.float or type_id == wk.bool or type_id == wk.string or
             type_id == wk.char or type_id == wk.value or type_id == wk.never or type_id == wk.list or
             type_id == wk.maybe or type_id == wk.nullable or type_id == wk.presence or
-            type_id == d.int32();
+            d.isInt32(type_id);
     }
 
-    fn int32(d: *Derivation) Types.TypeId {
-        const c = &d.s.codecs;
-        if (c.int32) |id| return id;
+    /// Whether `type_id` is core's `Int32`, read from the type's own entry,
+    /// as `Wire.zig` and `MutableTypes.zig` read it.
+    ///
+    /// It used to look `Int32` up by name (`Types.find`). That lookup reads
+    /// the module `Int32` whenever the build has it, also when no import of
+    /// the module being checked reaches it, and so it read a fact the
+    /// module's cache key does not cover (`reads.zig`, `types_find`). The
+    /// entry of a type the derivation was given belongs to a module its
+    /// key covers already. An id with no entry (`.none`) is not `Int32`.
+    fn isInt32(d: *Derivation, type_id: Types.TypeId) bool {
         const cx = d.s.cx;
-        const name = cx.interner.find("Int32");
-        const id = if (name) |n| cx.types.find(cx.graph, .core, n, n) else .none;
-        c.int32 = id;
-        return id;
+        const entry = cx.types.entry(type_id);
+        return entry.package == .core and
+            std.mem.eql(u8, cx.interner.slice(entry.module_name), "Int32") and
+            std.mem.eql(u8, cx.interner.slice(entry.name), "Int32");
     }
 
     fn add(d: *Derivation, n: Node) Error!u32 {
@@ -735,7 +740,7 @@ const Derivation = struct {
             .value
         else if (a.type == wk.never)
             .never
-        else if (a.type == d.int32())
+        else if (d.isInt32(a.type))
             .int32
         else
             null;

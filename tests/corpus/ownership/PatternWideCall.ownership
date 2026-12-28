@@ -1,19 +1,19 @@
 module PatternWideCall
   12:13 List.push x: accepted param
   1177:13 List.push x: accepted call
-  1187:13 List.push x: rejected exclusive: the elements of the list it was taken from may share one list
-  1194:16 call PatternWideCall.headPush <call PatternWideCall.rows40>[*]: accepted call (PatternWideCall.headPush writes π1[*])
-  1198:17 call PatternWideCall.headPush <call PatternWideCall.rows100>[*]: accepted call (PatternWideCall.headPush writes π1[*])
-  1202:20 call PatternWideCall.headPush <call PatternWideCall.sharedRows1000>[*]: rejected exclusive: the callee needs the list's elements not to share, and they may (PatternWideCall.headPush writes π1[*])
-  summary headPush: π1 R, π1[*] RAW[storage], π1[*][*] A; res [*] ~π1[*][*]{excl π1}, fresh1 π1[*]{excl π1}; xreq excl π1
-  summary rows40: res [*] fresh1, fresh2
-  summary rows100: res [*] fresh1, fresh2
-  summary sharedRows1000: π1 RA; res [*] condition(fresh2) π1, fresh1{shared}
-  summary returned40: res [*] ~condition(fresh1) ~fresh, fresh fresh2
-  summary returnedShared: res [*] ~fresh{shared}, condition(fresh1) fresh1 fresh{shared}
-  summary supplied40: res [*] ~fresh1, ~fresh2
-  summary supplied100: res [*] ~fresh1, ~fresh2
-  summary suppliedShared: res [*] ~fresh2{shared}, ~fresh1{shared}
-  demands 6: accepted 4 (fresh 0, call 3, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-total 6: accepted 4 (fresh 0, call 3, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-cause exclusive 2
+  1187:13 List.push x: accepted call
+  1194:16 call PatternWideCall.headPush <call PatternWideCall.rows40>[*]: accepted call
+  1198:17 call PatternWideCall.headPush <call PatternWideCall.rows100>[*]: accepted call
+  1202:20 call PatternWideCall.headPush <call PatternWideCall.sharedRows1000>[*]: rejected element: one cell can be at two positions of it
+  summary headPush: π1  π1[*] W; res [ fresh0 π1@1]
+  summary rows40:; res [ fresh1] [[*] fresh2 fresh3 fresh4 fresh5 fresh6 fresh7 fresh8 fresh9 fresh10 fresh11 fresh12 fresh13 fresh14 fresh15 fresh16 fresh17 fresh18 fresh19 fresh20 fresh21 fresh22 fresh23 fresh24 fresh25 fresh26 fresh27 fresh28 fresh29 fresh30 fresh31 fresh32 fresh33 fresh34 fresh35 fresh36 fresh37 fresh38 fresh39 fresh40 fresh41]
+  summary rows100:; res [ fresh42] [[*] fresh43 fresh44 fresh45 fresh46 fresh47 fresh48 fresh49 fresh50 fresh51 fresh52 fresh53 fresh54 fresh55 fresh56 fresh57 fresh58 fresh59 fresh60 fresh61 fresh62 fresh63 fresh64 fresh65 fresh66 fresh67 fresh68 fresh69 fresh70 fresh71 fresh72 fresh73 fresh74 fresh75 fresh76 fresh77 fresh78 fresh79 fresh80 fresh81 fresh82 fresh83 fresh84 fresh85 fresh86 fresh87 fresh88 fresh89 fresh90 fresh91 fresh92 fresh93 fresh94 fresh95 fresh96 fresh97 fresh98 fresh99 fresh100 fresh101 fresh102 fresh103 fresh104 fresh105 fresh106 fresh107 fresh108 fresh109 fresh110 fresh111 fresh112 fresh113 fresh114 fresh115 fresh116 fresh117 fresh118 fresh119 fresh120 fresh121 fresh122 fresh123 fresh124 fresh125 fresh126 fresh127 fresh128 fresh129 fresh130 fresh131 fresh132 fresh133 fresh134 fresh135 fresh136 fresh137 fresh138 fresh139 fresh140 fresh141 fresh142]
+  summary sharedRows1000: π1 ; res [ fresh143] [[*] π1@0 twice]
+  summary returned40:; res [ fresh144 fresh145 fresh146 fresh147 fresh148 fresh149 fresh150 fresh151 fresh152 fresh153 fresh154 fresh155 fresh156 fresh157 fresh158 fresh159 fresh160 fresh161 fresh162 fresh163 fresh164 fresh165 fresh166 fresh167 fresh168 fresh169 fresh170 fresh171 fresh172 fresh173 fresh174 fresh175 fresh176 fresh177 fresh178 fresh179 fresh180 fresh181 fresh182 fresh183 fresh184]
+  summary returnedShared:; res [ fresh185 fresh186]
+  summary supplied40:; res [ fresh187 fresh188 fresh189 fresh190 fresh191 fresh192 fresh193 fresh194 fresh195 fresh196 fresh197 fresh198 fresh199 fresh200 fresh201 fresh202 fresh203 fresh204 fresh205 fresh206 fresh207 fresh208 fresh209 fresh210 fresh211 fresh212 fresh213 fresh214 fresh215 fresh216 fresh217 fresh218 fresh219 fresh220 fresh221 fresh222 fresh223 fresh224 fresh225 fresh226 fresh227]
+  summary supplied100:; res [ fresh228 fresh229 fresh230 fresh231 fresh232 fresh233 fresh234 fresh235 fresh236 fresh237 fresh238 fresh239 fresh240 fresh241 fresh242 fresh243 fresh244 fresh245 fresh246 fresh247 fresh248 fresh249 fresh250 fresh251 fresh252 fresh253 fresh254 fresh255 fresh256 fresh257 fresh258 fresh259 fresh260 fresh261 fresh262 fresh263 fresh264 fresh265 fresh266 fresh267 fresh268 fresh269 fresh270 fresh271 fresh272 fresh273 fresh274 fresh275 fresh276 fresh277 fresh278 fresh279 fresh280 fresh281 fresh282 fresh283 fresh284 fresh285 fresh286 fresh287 fresh288 fresh289 fresh290 fresh291 fresh292 fresh293 fresh294 fresh295 fresh296 fresh297 fresh298 fresh299 fresh300 fresh301 fresh302 fresh303 fresh304 fresh305 fresh306 fresh307 fresh308 fresh309 fresh310 fresh311 fresh312 fresh313 fresh314 fresh315 fresh316 fresh317 fresh318 fresh319 fresh320 fresh321 fresh322 fresh323 fresh324 fresh325 fresh326 fresh327 fresh328]
+  summary suppliedShared:; res [ fresh329 fresh330]
+  demands 6: accepted 5 (fresh 0, call 4, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 6: accepted 5 (fresh 0, call 4, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause element 1

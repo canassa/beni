@@ -1,0 +1,11 @@
+import Lib
+
+
+type alias R =
+    a : List Int
+    b : List Int
+    c : List Int
+
+
+pub pass : ⊤ → ((R → R), R → R), R → R
+pass u = Lib.maker u

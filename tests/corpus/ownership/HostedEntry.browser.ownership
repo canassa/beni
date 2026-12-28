@@ -1,0 +1,9 @@
+module HostedEntry
+  7:20 List.push state: accepted param
+  12:5 entry HostedEntry.update model: accepted entry
+  12:5 entry <lambda> model: accepted entry
+  15:31 List.push state: accepted callback-param
+  summary update: π3 W; res [ π3@0]
+  summary main:; res [ outside]
+  demands 4: accepted 4 (fresh 0, call 0, param 1, callback-param 1, once 0, entry 2; assumed 0), pending 0, rejected 0
+total 4: accepted 4 (fresh 0, call 0, param 1, callback-param 1, once 0, entry 2; assumed 0), pending 0, rejected 0

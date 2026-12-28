@@ -1,28 +1,27 @@
 module CastHolds
-  14:12 construction xs: rejected alias: a⟨as 1:List::List(32:1:List::List(15:1:Basics::Int()))⟩[*] holds it and is read at 15:5
-  22:12 construction xs: rejected call: a⋆ may hold it through the call at 21:9, and is read at 23:14 (approx)
-  29:12 construction xs: rejected call: a⋆ may hold it through the call at 28:9, and is read at 30:14 (approx)
-  36:12 construction xs: rejected alias: a⟨as record(1:k=32:1:List::List(15:1:Basics::Int())|2:{})⟩.k holds it and is read at 37:14
+  14:12 construction xs: rejected later-use: it is read again at 15:5 (<tuple>)
+  22:12 construction xs: rejected later-use: it is read again at 23:5 (<call Js.array>)
+  29:12 construction xs: rejected later-use: it is read again at 30:5 (<call Js.array>)
+  36:12 construction xs: rejected later-use: it is read again at 37:5 (<call Js.array>)
   42:20 construction vs: accepted param
-  43:12 construction xs: rejected call: a⋆ may hold it through the call at 42:9, and is read at 44:14 (approx)
-  50:12 construction xs: rejected call: a⋆ may hold it through the call at 49:9, and is read at 51:14 (approx)
-  57:12 construction xs: rejected call: a⋆ may hold it through the call at 56:9, and is read at 58:14 (approx)
-  64:12 construction xs: rejected call: a⋆ may hold it through the call at 63:9, and is read at 65:14 (approx)
-  71:12 construction xs: rejected alias: a⟨as tuple(20:var(0:CastHolds:8:0)32:1:List::List(15:1:Basics::Int()))⟩.1 holds it and is read at 72:14
-  78:12 construction xs: rejected alias: a⟨as 1:Maybe::Maybe(32:1:List::List(15:1:Basics::Int()))⟩#Just.0 holds it and is read at 79:14
-  85:12 construction xs: rejected call: a⟨as record(1:v=13:1:Js::Value()|2:{})⟩.v⋆ may hold it through the call at 84:23, and is read at 86:14 (approx)
-  summary fromList: π1 RAW; res .0 fresh1{excl π1}, .0⟨as 1:List::List(32:1:List::List(15:1:Basics::Int()))⟩[*] condition(fresh3) π1, .1 condition(fresh4) π1, condition(fresh2){shared}
-  summary arrayOfLocal: π1 RAW; res fresh2{lost}r{lost}, ⋆ ~fresh1{lost}r{lost} ~π1
-  summary arrayOfTuple: π1 RAW; res fresh2{lost}r{lost}, ⋆ ~fresh1{lost}r{lost} ~π1
-  summary fromRecord: π1 RAW; res fresh2{lost}r{lost}, ⋆ ~condition(fresh1) ~fresh1{shared} ~fresh501◦ ~π1
-  summary spreadFirst: π1 RAW, π2 RAW; res fresh2{lost}r{lost}, ⋆ ~condition(fresh1) ~fresh1{lost}r{lost} ~π1 ~π2{excl π1, sep π1 π2[*]}
-  summary spreadLast: π1 RAW, π2 RA, π2[*] RA; res fresh2{lost}r{lost}, ⋆ ~condition(fresh1) ~fresh1{lost}r{lost} ~π1 ~π2 ~π2[*]
-  summary arrayOfJust: π1 RAW; res fresh2{lost}r{lost}, ⋆ ~fresh1{lost}r{lost} ~π1
-  summary arrayOfRecord: π1 RAW; res fresh2{lost}r{lost}, ⋆ ~fresh1{lost}r{lost} ~fresh501◦ ~π1
-  summary fromTuple: π1 RAW; res fresh2{lost}r{lost}, ⋆ ~condition(fresh1) ~fresh1{shared} ~π1
-  summary fromJust: π1 RAW; res fresh2{lost}r{lost}, ⋆ ~condition(fresh1) ~fresh1{shared} ~π1
-  summary fromNested: π1 RAW; res fresh2{lost}r{lost}, ⋆ ~fresh1{lost}r{lost} ~fresh501◦ ~π1
+  43:12 construction xs: rejected later-use: it is read again at 44:5 (<call Js.array>)
+  50:12 construction xs: rejected later-use: it is read again at 51:5 (<call Js.array>)
+  57:12 construction xs: rejected later-use: it is read again at 58:5 (<call Js.array>)
+  64:12 construction xs: rejected later-use: it is read again at 65:5 (<call Js.array>)
+  71:12 construction xs: rejected later-use: it is read again at 72:5 (<call Js.array>)
+  78:12 construction xs: rejected later-use: it is read again at 79:5 (<call Js.array>)
+  85:12 construction xs: rejected later-use: it is read again at 86:5 (<call Js.array>)
+  summary fromList: π1 W; res [.0 fresh0 π1@0] [.1 π1@0]
+  summary arrayOfLocal: π1 W; res [ outside fresh1 fresh2 fresh3 π1@0]
+  summary arrayOfTuple: π1 W; res [ outside fresh4 fresh5 π1@0]
+  summary fromRecord: π1 W; res [ outside fresh6 fresh7 π1@0]
+  summary spreadFirst: π1 W π2 W π2[*] ; res [ outside fresh8 fresh9 π1@0 π2@0 π2@1]
+  summary spreadLast: π1 W π2  π2[*] ; res [ outside fresh10 fresh11 fresh12 π1@0 π2@0 π2@1]
+  summary arrayOfJust: π1 W; res [ outside fresh13 fresh14 π1@0]
+  summary arrayOfRecord: π1 W; res [ outside fresh15 fresh16 fresh17 π1@0]
+  summary fromTuple: π1 W; res [ outside fresh18 π1@0]
+  summary fromJust: π1 W; res [ outside fresh19 π1@0]
+  summary fromNested: π1 W; res [ outside fresh20 fresh21 fresh22 π1@0]
   demands 12: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 11
 total 12: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 11
-cause alias 4
-cause call 7
+cause later-use 11

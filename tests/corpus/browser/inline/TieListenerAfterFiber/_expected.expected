@@ -1,0 +1,9 @@
+-- load
+<body>
+  <button id="on">"on"</button>
+</body>
+-- click #on
+console.log: fired, heard: False: ⊤
+(the DOM did not change)
+-- advance 0
+(the DOM did not change)

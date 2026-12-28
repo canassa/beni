@@ -1,0 +1,10 @@
+-- load
+<body>
+  <button class="bb">"0"</button>
+</body>
+-- click .bb
+<body>
+  <button class="bb">"1"</button>
+</body>
+-- click .bb
+<body></body>

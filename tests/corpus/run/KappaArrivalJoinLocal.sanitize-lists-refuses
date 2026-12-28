@@ -1,0 +1,2 @@
+# v2 refuses the write of zs's elements, which join the local `s` and a fresh arrival (the kappa join, no top-level list); ys's write is accepted. The edit would change what the program prints. (The checker v2's marker until 2026-12-22.)
+25:55 list_still_used call

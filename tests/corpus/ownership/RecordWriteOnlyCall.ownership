@@ -1,24 +1,25 @@
 module RecordWriteOnlyCall
   21:23 update model: accepted param
-  25:16 update model: accepted param (RecordWriteOnlyCall.changed writes it)
-  25:31 update model.todos[*]: accepted param (List.map writes it)
-  25:57 update t: accepted callback-param (List.map supplies it owned)
+  25:16 call RecordWriteOnlyCall.changed model.todos=: accepted param
+  25:31 call List.map model.todos[*].done=: accepted param
+  25:57 update t: accepted callback-param
   29:20 update model: accepted param
-  33:20 update model: accepted param (RecordWriteOnlyCall.both writes it)
-  33:32 update model.todos[*]: rejected later-use: model.todos[*] is read again at 33:20 (List.map writes it) [copy]
-  33:58 update t: accepted callback-param (List.map supplies it owned)
+  33:20 call RecordWriteOnlyCall.both model.count=: accepted param
+  33:20 call RecordWriteOnlyCall.both model.todos=: accepted param
+  33:32 call List.map model.todos[*].done=: accepted param
+  33:58 update t: accepted callback-param
   40:13 update model: accepted param
   42:13 update model: accepted param
-  46:21 update model: accepted param (RecordWriteOnlyCall.firstDone writes it)
-  46:38 update model.todos[*]: rejected later-use: model.todos[*] is read again at 46:21 (List.map writes it) [copy]
-  46:64 update t: accepted callback-param (List.map supplies it owned)
-  summary changed: π1 W{todos}, π2 RA; res .todos π2, π1◦
-  summary toggle: π1 W{todos}, π1.todos R, π1.todos[*] W{done}; res .todos fresh2r{excl π1.todos}, .todos[*] ~condition(fresh1) ~fresh1r{excl π1.todos} ~π1.todos[*]◦, π1◦; rxreq excl π1.todos
-  summary both: π1 W{count, todos}, π1.todos R, π2 RA; res .todos π2, π1◦
-  summary toggleBoth: π1 W{count, todos}, π1.todos R, π1.todos[*] W{done}; res .todos fresh2r{excl π1.todos}, .todos[*] ~condition(fresh1) ~fresh1r{excl π1.todos} ~π1.todos[*]◦, π1◦; rxreq excl π1.todos
-  summary firstDone: π1 W{count, todos}, π1.todos R, π1.todos[*].done R, π2 RA; res .todos π2, π1◦
-  summary toggleFirst: π1 W{count, todos}, π1.todos R, π1.todos[*] W{done}, π1.todos[*].done R; res .todos fresh2r{excl π1.todos}, .todos[*] ~condition(fresh1) ~fresh1r{excl π1.todos} ~π1.todos[*]◦, π1◦; rxreq excl π1.todos
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 13: accepted 11, pending 0, rejected 2 (copy 2, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 13: accepted 11, pending 0, rejected 2 (copy 2, restructure 0); hoisted 0, eager reads 0
+  46:21 call RecordWriteOnlyCall.firstDone model.count=: accepted param
+  46:21 call RecordWriteOnlyCall.firstDone model.todos=: accepted param
+  46:38 call List.map model.todos[*].done=: rejected later-use: it is read again at 46:21 (<call RecordWriteOnlyCall.firstDone>)
+  46:64 update t: accepted callback-param
+  summary changed: π1.count=  π1.draft=  π1.todos= W π2  π2[*].done=  π2[*].id= ; res [.count= π1@0] [.draft= π1@1] [.todos= π1@2] [.todos π2@0] [.todos[*].done= π2@1] [.todos[*].id= π2@2]
+  summary toggle: π1.count=  π1.draft=  π1.todos= W π1.todos  π1.todos[*].done= W π1.todos[*].id= ; res [.count= π1@0] [.draft= π1@1] [.todos= π1@2] [.todos fresh0] [.todos[*].done= π1@4] [.todos[*].id= π1@5]
+  summary both: π1.count= W π1.draft=  π1.todos= W π1.todos  π2  π2[*].done=  π2[*].id= ; res [.count= π1@0] [.draft= π1@1] [.todos= π1@2] [.todos π2@0] [.todos[*].done= π2@1] [.todos[*].id= π2@2]
+  summary toggleBoth: π1.count= W π1.draft=  π1.todos= W π1.todos  π1.todos[*].done= W π1.todos[*].id= ; res [.count= π1@0] [.draft= π1@1] [.todos= π1@2] [.todos fresh1] [.todos[*].done= π1@4] [.todos[*].id= π1@5]
+  summary firstDone: π1.count= W π1.draft=  π1.todos= W π1.todos  π1.todos[*].done=  π2  π2[*].done=  π2[*].id= ; res [.count= π1@0] [.draft= π1@1] [.todos= π1@2] [.todos π2@0] [.todos[*].done= π2@1] [.todos[*].id= π2@2]
+  summary toggleFirst: π1.count= W π1.draft=  π1.todos= W π1.todos  π1.todos[*].done= W π1.todos[*].id= ; res [.count= π1@0] [.draft= π1@1] [.todos= π1@2] [.todos fresh2] [.todos[*].done= π1@4] [.todos[*].id= π1@5]
+  demands 15: accepted 14 (fresh 0, call 0, param 11, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 15: accepted 14 (fresh 0, call 0, param 11, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause later-use 1

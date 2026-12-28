@@ -199,10 +199,6 @@ fn sessionOptions(common: Cli.Common) Session.Options {
         .roundtrip_interfaces = common.roundtrip_interfaces,
         .roundtrip_dispatch = common.roundtrip_dispatch,
         .roundtrip_frontend = common.roundtrip_frontend,
-        .ownership_everywhere = common.ownership_everywhere,
-        .ownership_records_lost = common.ownership_records_lost,
-        .ownership_v2 = common.ownership == .v2,
-        .ownership_v3 = common.ownership == .v3,
     };
 }
 
@@ -266,19 +262,11 @@ fn runDump(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Write
     // nothing once its store is gone (checker.md §5).
     // `--msg-types` reads the checker's scheme of each program's `update`.
     options.keep_type_stores = dump.stage == .types or dump.stage == .ownership or dump.msg_types;
-    // `--stage=ownership --ownership=v2`: the check's run of the checker v2
-    // keeps what the dump prints, so v2 runs once (#1193).
-    if (dump.stage == .ownership and dump.common.ownership == .v2) options.ownership_v2_dump = .{ .summaries = !dump.ownership_totals, .below = dump.ownership_below, .short_candidates = dump.ownership_short_candidates };
-    if (dump.stage == .ownership and dump.common.ownership == .v3) options.ownership_v3_dump = .{ .summaries = !dump.ownership_totals };
-    // A summary is read off solved types, which only a module this run
-    // checks keeps (§16.9). A module the report prints is checked here;
-    // every other one installed from the checked core keeps its ownership
-    // block, read as `check` reads it (#1106). A flip of a word changes the
-    // facts of the module that declares it, so `--ownership-flips` checks
-    // core from source.
-    options.no_pack = dump.stage == .ownership and dump.ownership_flips != null;
-    // The step 0 prototype has no block in the checked core: it checks core from source.
-    if (dump.common.ownership == .v3) options.no_pack = true;
+    // The ownership report is the checker's walk of each module the path
+    // names (`walksForDump`); every other module's block comes from the
+    // checked core, as it does to `check` (`ownership-kernel.md` §7.1).
+    var target_buffer: [SourceStore.max_path_bytes]u8 = undefined;
+    if (dump.stage == .ownership) options.ownership_dump = .{ .summaries = !dump.ownership_totals, .target = storePath(&target_buffer, dump.file) };
     // The chain is read before any source, as `check` and `build` read it
     // (platform.zig): a `--platform` that names nothing is the same exit 2
     // and the same line.
@@ -683,112 +671,6 @@ fn dumpWrites(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, std
     return 0;
 }
 
-/// The ownership report over every module whose file is the path or under
-/// it (ownership-checker.md §9.1). An embedded core or platform module is
-/// included when the path names its directory, and never under `.`.
-fn dumpOwnership(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, stderr: *Io.Writer, dump: Cli.Dump) u8 {
-    if (dump.common.ownership != .v1) return dumpOwnershipV2(gpa, session, stdout, stderr, dump);
-    const Ownership = beni.own.Ownership;
-    var buffer: [SourceStore.max_path_bytes]u8 = undefined;
-    const target = storePath(&buffer, dump.file);
-    // The per-module tables `check` and `build` hand the pass, from the same
-    // function (ownership-checker.md §28.3): the dump reads nothing from the
-    // checked core, so no module has a block.
-    var ins = beni.own.Enforce.inputs(gpa, session, &.{}) catch return fail(stderr, "beni: out of memory", .{});
-    defer ins.deinit(gpa);
-    const names = ins.names;
-    // Every module's facts as an importer reads them, the public block of
-    // its interface (#1106): a module installed from the checked core has
-    // no solved types here, and `check` reads the same block for it.
-    for (ins.blocks, 0..) |*b, i| {
-        if (i >= session.resolution.interfaces.len) break;
-        if (!session.packCovers(session.graph.moduleFile(@fromBackingInt(@intCast(i))))) continue;
-        const public = session.resolution.interfaces[i].ownership;
-        if (public.len != 0) b.* = public;
-    }
-    // The targets, in path order (fast-compiler.md §10).
-    var targets: std.ArrayList(u32) = .empty;
-    defer targets.deinit(gpa);
-    for (session.store.byPath()) |f| {
-        const p = session.store.path(f);
-        if (!(std.mem.eql(u8, p, target) or underDir(p, target))) continue;
-        if (session.store.isEmbedded(f) and std.mem.eql(u8, target, ".")) continue;
-        const m = moduleOf(session, f) orelse continue;
-        targets.append(gpa, @intCast(m.int())) catch return fail(stderr, "beni: out of memory", .{});
-    }
-    if (targets.items.len == 0) return fail(stderr, "beni: dump needs at least one module", .{});
-    var input: Ownership.Input = ins.input(gpa, session);
-    input.format_hoists = true;
-    // `--ownership-skew-sites`: the module check's observations of each
-    // target forgotten, as a check that computed other verdicts would leave
-    // them, so `checkVerdicts` must stop the dump (test-only).
-    if (dump.ownership_skew_sites) for (targets.items) |m| {
-        if (m >= session.ownership_sites.len) continue;
-        if (session.ownership_sites[m]) |sites| gpa.free(sites);
-        session.ownership_sites[m] = gpa.alloc([6]u64, 0) catch return fail(stderr, "beni: out of memory", .{});
-    };
-    input.expected_sites = session.ownership_sites;
-    // A totals-only report prints no summary line (#684); a flip compares
-    // whole reports.
-    input.format_summaries = !dump.ownership_totals or dump.ownership_flips != null;
-    const Run = struct {
-        fn go(own: *Ownership, ts: []const u32) std.mem.Allocator.Error![]const Ownership.ModuleReport {
-            const reports = try own.run(ts);
-            if (std.debug.runtime_safety and own.in.flip == null) {
-                for (reports) |report| try own.checkVerdicts(report);
-            }
-            return reports;
-        }
-    };
-    // `--ownership-flips` (ownership-checker.md §24.6): the report as written,
-    // then once per flip, and only whether each flip changed it.
-    if (dump.ownership_flips) |flips| {
-        var arena: std.heap.ArenaAllocator = .init(gpa);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const text = struct {
-            fn of(alloc: std.mem.Allocator, in: Ownership.Input, ts: []const u32, ns: []const []const u8, applied: *bool) ?[]const u8 {
-                var o = Ownership.init(in);
-                defer o.deinit();
-                const reports = onBigStackResult(Run.go, .{ &o, ts }) catch return null;
-                applied.* = o.flip_applied;
-                var buf: Io.Writer.Allocating = .init(alloc);
-                beni.dump.ownership.write(&buf.writer, reports, ns, .{}) catch return null;
-                return buf.written();
-            }
-        }.of;
-        var ignored = false;
-        const base = text(a, input, targets.items, names, &ignored) orelse return fail(stderr, "beni: out of memory", .{});
-        var it = std.mem.splitScalar(u8, flips, '|');
-        while (it.next()) |spec| {
-            const flip = (Ownership.Flip.parse(a, spec) catch return fail(stderr, "beni: out of memory", .{})) orelse
-                return fail(stderr, "beni: invalid flip '{s}'", .{spec});
-            var with = input;
-            with.flip = flip;
-            var applied = false;
-            const changed = text(a, with, targets.items, names, &applied) orelse return fail(stderr, "beni: out of memory", .{});
-            const verdict = if (!applied) "not applicable" else if (std.mem.eql(u8, base, changed)) "no change" else "changes";
-            stdout.print("flip {s}: {s}\n", .{ spec, verdict }) catch return 2;
-        }
-        return 0;
-    }
-    const token = session.profile.begin();
-    var o = Ownership.init(input);
-    defer o.deinit();
-    const reports = onBigStackResult(Run.go, .{ &o, targets.items }) catch
-        return fail(stderr, "beni: out of memory", .{});
-    session.profile.end(0, token, .ownership, beni.Profile.Event.no_file, 0);
-    beni.dump.ownership.write(stdout, reports, names, .{ .totals_only = dump.ownership_totals }) catch return 2;
-    // `--ownership-both`: v2's report on the same check (§7.2).
-    if (dump.ownership_both) {
-        stdout.writeAll("== ownership v2\n") catch return 2;
-        const code = dumpOwnershipV2(gpa, session, stdout, stderr, dump);
-        if (code != 0) return code;
-    }
-    if (dump.common.self_profile) |path| session.writeProfile(path) catch {};
-    return 0;
-}
-
 /// `onBigStack` for a function with a result: the pass walks expression
 /// trees by recursion, as every other tree walk does.
 fn onBigStackResult(comptime function: anytype, args: anytype) @typeInfo(@TypeOf(function)).@"fn".return_type.? {
@@ -817,9 +699,11 @@ fn moduleOf(session: *const Session, file: SourceStore.Index) ?beni.resolve.Grap
     return null;
 }
 
-/// `dump --stage=ownership --ownership=v2` (`ownership-v2.md` §8, S3a): the
-/// same targets as v1's report, the checker v2's lines.
-fn dumpOwnershipV2(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, stderr: *Io.Writer, dump: Cli.Dump) u8 {
+/// The ownership report over every module whose file is the path or under
+/// it (ownership-checker.md §9.1), from the reports the session's check
+/// kept. An embedded core or platform module is included when the path
+/// names its directory, and never under `.`.
+fn dumpOwnership(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, stderr: *Io.Writer, dump: Cli.Dump) u8 {
     var buffer: [SourceStore.max_path_bytes]u8 = undefined;
     const target = storePath(&buffer, dump.file);
     var targets: std.ArrayList(u32) = .empty;
@@ -834,11 +718,7 @@ fn dumpOwnershipV2(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer
     if (targets.items.len == 0) return fail(stderr, "beni: dump needs at least one module", .{});
     const Run = struct {
         fn go(g: std.mem.Allocator, s: *Session, ts: []const u32, w: *Io.Writer, totals: bool) bool {
-            if (s.options.ownership_v3) {
-                beni.own3.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
-                return true;
-            }
-            beni.own2.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
+            beni.own.Enforce.dump(g, s, ts, w, .{ .totals_only = totals }) catch return false;
             return true;
         }
     };

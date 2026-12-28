@@ -1,0 +1,25 @@
+-- The in-place build prints nothing: the read answers as the written list does.
+-- A derived `==` of a list in a record reads its length, in `_derived.mjs`.
+import Keeper
+import List
+import Node exposing (Program)
+import String
+
+
+read : List Int → String
+read old = if { items = old } == { items = [ 1 ] } then "same" else "other"
+
+
+go : List Int → List String
+go xs =
+    k = Keeper.keep xs
+    ys = List.push xs 3
+    answer = "${read (Keeper.kept k)} ${String.fromInt (List.length ys)}"
+    if answer == "other 3" then
+        []
+    else
+        [ answer ]
+
+
+main : Program
+main = Node.printLines (go [ 1, 2 ])

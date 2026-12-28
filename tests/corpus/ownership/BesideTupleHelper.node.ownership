@@ -1,0 +1,36 @@
+module BesideTupleHelper
+  9:12 List.push p.0: accepted param
+  13:12 List.push l: accepted param
+  19:9 call BesideTupleHelper.add <call BesideTupleHelper.add>: accepted call
+  19:14 call BesideTupleHelper.add <literal>: accepted fresh
+  20:5 call List.update l[*].0: rejected element: one cell can be at two positions of it
+  20:5 call List.update l: accepted call
+  25:9 call BesideTupleHelper.add <call BesideTupleHelper.add>: accepted call
+  25:14 call BesideTupleHelper.add <literal>: accepted fresh
+  26:5 call List.update l[*].0: accepted call
+  26:5 call List.update l: accepted call
+  30:14 List.push l: accepted param
+  36:9 call BesideTupleHelper.both <call BesideTupleHelper.both>: accepted call
+  36:15 call BesideTupleHelper.both <literal>: accepted fresh
+  37:5 call List.update l[*].0: rejected element: one cell can be at two positions of it
+  37:5 call List.update l: accepted call
+  37:28 List.push p.0: accepted callback-param
+  45:9 call List.foldl <literal>: accepted fresh
+  45:41 List.push acc: accepted callback-param
+  46:5 call List.update l[*].0: rejected element: one cell can be at two positions of it
+  46:5 call List.update l: accepted call
+  51:9 call List.foldl <literal>: accepted fresh
+  51:41 List.push acc: accepted callback-param
+  52:5 call List.update l[*].0: accepted call
+  52:5 call List.update l: accepted call
+  summary grow: π1.0 W; res [.0 π1@0]
+  summary add: π1 W π1[*].0  π2 ; res [ π1@0] [[*].0 π1@1 π2@0]
+  summary shared:; res [ fresh0] [[*].0 fresh1 twice]
+  summary fresh:; res [ fresh2] [[*].0 fresh3 fresh4]
+  summary both: π1 W π1[*].0  π1[*].1  π2  π3 ; res [ π1@0] [[*].0 π1@1 π2@0] [[*].1 π1@2 π3@0]
+  summary otherField:; res [ fresh5] [[*].0 fresh6 fresh7 twice] [[*].1 fresh8 twice]
+  summary folded:; res [ fresh9] [[*].0 fresh10 twice]
+  summary foldedFresh:; res [ fresh12] [[*].0 fresh13]
+  demands 24: accepted 21 (fresh 5, call 10, param 3, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 24: accepted 21 (fresh 5, call 10, param 3, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause element 3

@@ -62,7 +62,7 @@ room =
         "Room"
         message
         (λ_ → { done = 0, released = 0, pending = Nothing, gate = Deferred.make ⊤ })
-        { Object.none | request = serve, received = received }
+        { Object.none ⊤ | request = serve, received = received }
 
 
 who : Object.Context Message → String

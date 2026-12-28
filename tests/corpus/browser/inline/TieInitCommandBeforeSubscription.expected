@@ -1,0 +1,8 @@
+-- load
+<body>
+  <p id="log"></p>
+</body>
+-- advance 100
+<body>
+  <p id="log">"dtt"</p>
+</body>

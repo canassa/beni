@@ -1,0 +1,2 @@
+# The checker refuses the push: the element `takeN` answers is the list the program reads after it (ownership-kernel.md §3.4).
+18:17 list_still_used List.push

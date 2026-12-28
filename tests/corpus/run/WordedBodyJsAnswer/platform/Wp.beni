@@ -1,0 +1,63 @@
+--! Platform rows with ownership words whose beni bodies reach JavaScript
+--! (a foreign with no words, handed a list) and answer or keep, by the
+--! body's own code, a parameter that the words call `borrowed`.
+
+import Js
+import List
+import Ref exposing (Ref)
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| The parameter as the answer, which the words call new.
+pub same : borrowed List Int, borrowed List Int → fresh List Int
+same xs ys =
+    _ = peek ys
+    xs
+
+
+--| The same, where JavaScript is handed the parameter it answers.
+pub sameSeen : borrowed List Int → fresh List Int
+sameSeen xs =
+    _ = peek xs
+    xs
+
+
+-- Its parameter as it is.
+idHelper : List Int → List Int
+idHelper x = x
+
+
+--| The parameter as the answer, through a helper that reaches no JavaScript.
+pub viaId : borrowed List Int, borrowed List Int → fresh List Int
+viaId xs ys =
+    _ = peek ys
+    idHelper xs
+
+
+-- Its parameter as it is, after JavaScript read it.
+idPeek : List Int → List Int
+idPeek x =
+    _ = peek x
+    x
+
+
+--| The parameter as the answer, through a helper that reaches JavaScript.
+pub viaIdPeek : borrowed List Int → fresh List Int
+viaIdPeek xs = idPeek xs
+
+
+--| The parameter as the answer of a lambda that `Js.pure` runs.
+pub viaPure : borrowed List Int, borrowed List Int → fresh List Int
+viaPure xs ys = Js.pure λ⊤ →
+    _ = peek ys
+    xs
+
+
+--| The parameter kept in a cell.
+pub put : borrowed Ref (List Int), borrowed List Int, borrowed List Int → Int
+put r xs ys =
+    Ref.set r xs
+    peek ys

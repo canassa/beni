@@ -27,7 +27,7 @@ run program =
 -- ---- The markup runtime (backend.md §15.6) --------------------------------
 
 -- A list's elements, by backend.md §4's protocol: the array itself, or a
--- view's or a trie's plain copy. Read, never written.
+-- view's plain copy. Read, never written.
 elements : Value → Value
 elements xs =
     if Js.to (Js.call (Js.global "Array") "isArray" [ xs ]) then

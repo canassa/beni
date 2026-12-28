@@ -1,18 +1,22 @@
 module RecordOnce
   18:12 update p: accepted param
-  22:29 update p: accepted once
-  26:29 update p: rejected once: it is handed to List.map, which may call it more than once [copy]
-  31:9 update p: rejected later-use: p is read again at 32:23 [copy]
-  37:9 update p: accepted once
-  46:22 update p: rejected later-use: p is read again at 46:33 [copy]
-  summary bump: π1 W{x}, π1.x R; res π1◦
-  summary viaMaybe: π2 RW{x}; res #Just.0 π2◦
-  summary viaList: π1 R, π2 RW{x}; res [*] ~condition(fresh1) ~fresh1r{lost} ~π2◦, fresh2r{lost}
-  summary readsWritten: π2 RW{x}, π2.x R; res .0#Just.0 π2◦
-  summary readsOther: π2 RW{x}, π2.y R; res .0#Just.0 π2◦
-  summary apply: π1 R; res cb1r{excl cb1}; π1 calls ≤1
-  summary readAfter: π1 RW{x}, π1.x R; res π1◦
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 6: accepted 3, pending 0, rejected 3 (copy 3, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 6: accepted 3, pending 0, rejected 3 (copy 3, restructure 0); hoisted 0, eager reads 0
+  22:16 call Maybe.map <value>.x=: accepted param
+  22:29 call RecordOnce.bump p.x=: accepted callback-param
+  26:16 value <call List.map>: rejected call: a function that writes a field of a record it captured can run more than once within the call, or inside another function
+  26:29 call RecordOnce.bump p.x=: accepted callback-param
+  31:9 call RecordOnce.bump p.x=: accepted callback-param
+  32:7 call Maybe.map <value>.x=: accepted param
+  37:9 call RecordOnce.bump p.x=: accepted callback-param
+  38:7 call Maybe.map <value>.x=: accepted param
+  46:15 call RecordOnce.apply <value>.x=: accepted param
+  46:22 call RecordOnce.bump p.x=: accepted callback-param
+  summary bump: π1.x= W π1.y= ; res [.x= π1@0] [.y= π1@1]
+  summary viaMaybe: π2.x= W π2.y= ; res [#Just.0.x= π2@0] [#Just.0.y= π2@1]
+  summary viaList: π1  π2.x=  π2.y= ; res [ fresh0] [[*].x= π2@0 twice] [[*].y= π2@1 twice]
+  summary readsWritten: π2.x= W π2.y= ; res [.0#Just.0.x= π2@0] [.0#Just.0.y= π2@1]
+  summary readsOther: π2.x= W π2.y= ; res [.0#Just.0.x= π2@0] [.0#Just.0.y= π2@1]
+  summary apply: π1  π1 fn called; res [.x= answer1@0] [.y= answer1@1]
+  summary readAfter: π1.x= W π1.y= ; res [.x= π1@0] [.y= π1@1]
+  demands 11: accepted 10 (fresh 0, call 0, param 5, callback-param 5, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 11: accepted 10 (fresh 0, call 0, param 5, callback-param 5, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause call 1

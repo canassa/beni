@@ -1,0 +1,6 @@
+-- A text its caller hands in.
+import Html exposing (Html)
+
+
+pub label : String → Html msg
+label s = Html.text s

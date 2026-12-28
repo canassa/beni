@@ -1,0 +1,1 @@
+A statement of the view reads a value before a later let writes it in place: the sanitised build traps where the statements' entry runs that let first (#3170).

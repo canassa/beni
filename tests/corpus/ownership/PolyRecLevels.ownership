@@ -1,12 +1,12 @@
 module PolyRecLevels
-  28:42 List.push r: rejected level: p[*] may hold it at another level, and is read at 28:60 (approx)
-  46:34 List.push q: rejected level: p may hold it at another level, and is read at 46:52 (approx)
-  66:50 List.push s: rejected level: t#Leaf.0 may hold it at another level, and is read at 66:67 (approx)
-  summary wrap: π2 RA; res #Leaf.0 π2, ⟨T⟩⁺#Leaf.0 fresh1{excl π2}r{excl π2} fresh2{excl π2}r{excl π2} fresh3{excl π2}r{excl π2} ~fresh4{excl π2}r{excl π2} ~fresh5{excl π2}r{excl π2}, ⟨T⟩⁺#Leaf.0[*] fresh2{excl π2}r{excl π2} ~fresh3{excl π2}r{excl π2} ~fresh4{excl π2}r{excl π2} ~fresh5{excl π2}r{excl π2} π2, ⟨T⟩⁺#Leaf.0[*]⋆ ~fresh3{excl π2}r{excl π2} ~fresh5{excl π2}r{excl π2} ~π2
-  summary innerLive: π1 R, π1[*] Rw[storage]; xreq excl π1
-  summary innerLive2: π1 Rw[storage]; xreq excl π1
-  summary deepParam: π1 Rw[storage], π1[*] R, π1[*][*] Rw[storage]; xreq excl π1
-  summary count: π1 R, π1⟨T⟩#Wrap.0 R
+  28:42 List.push r: rejected unknown: the checker has no claim on this value
+  46:34 List.push q: rejected unknown: the checker has no claim on this value
+  66:50 List.push s: rejected unknown: the checker has no claim on this value
+  summary wrap: π2 E; res [#Leaf.0 π2@0 π2@0] [#Leaf.0 fresh0 fresh0! fresh1! π2@0 twice]
+  summary innerLive: π1 WE; res
+  summary innerLive2: π1 WE; res
+  summary deepParam: π1 WE; res
+  summary count:; res
   demands 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 total 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-cause level 3
+cause unknown 3

@@ -1,0 +1,24 @@
+program SetEdits.main : Tea.sandbox
+  model SetEdits.Model
+  init
+    literal ρ.count; ρ.order
+  key Add                                         indexed    node ρ; node ρ.ids; node ρ.ids.Set#0 ⟨at id ins⟩; value ρ.ids.Set#0{id}
+  key Remove                                      indexed    node ρ; node ρ.ids; node ρ.ids.Set#0 ⟨at id del⟩; value ρ.ids.Set#0{id}
+  key Swap                                        indexed    node ρ; node ρ.ids; node ρ.ids.Set#0 ⟨swap a b⟩
+  key Front                                       indexed    node ρ; node ρ.ids; value ρ.ids.Set#0 ⟨replaced⟩
+  key Sort                                        structural node ρ; node ρ.ids; node ρ.ids.Set#0 ⟨permute⟩
+  key Move                                        indexed    node ρ; node ρ.ids; value ρ.ids.Set#0 ⟨replaced⟩
+  key Toggle                                      indexed    node ρ; node ρ.ids; value ρ.ids.Set#0 ⟨replaced⟩; value ρ.ids.Set#0{id}; value ρ.ids.Set#0{id}
+  key Union                                       exact      node ρ; value ρ.ids ≈
+  keys 8: bounded 8 (100%), exact 1, indexed 6, structural 1, * 0; capped 0
+  hole SetEdits.beni:62:12                        dynamic    reads ρ.ids
+  hole SetEdits.beni:63:12                        literal    reads ρ.count
+  holes 2: static 0, literal 1, static-key 0, dynamic 1
+  site SetEdits.beni:61:5                         unique
+  sites 1: unique 1, shared 0, instanced 0, value 0
+  markup_value_roots 0 (0% of 1 sites)
+  carriers no
+  constructors 8: under * 0 (0%)
+  pairs 8 over 8 keys and 2 groups (1.00 per key); every key calls 1 of 2 groups (50%)
+  reconciler 0 of 0 lists
+  patchAll <none>

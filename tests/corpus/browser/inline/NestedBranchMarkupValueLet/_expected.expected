@@ -1,0 +1,50 @@
+-- load
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <div>
+      <p id="l">"1"</p>
+    </div>
+    ""
+    <i>"no"</i>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <div>
+      <p id="l">"2"</p>
+    </div>
+    ""
+    <i>"no"</i>
+  </main>
+</body>
+-- click #b
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <div>
+      <p id="l">"2"</p>
+    </div>
+    <p id="k">"2"</p>
+    ""
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <div>
+      <p id="l">"3"</p>
+    </div>
+    <p id="k">"3"</p>
+    ""
+  </main>
+</body>
+-- click #b
+(the DOM did not change)

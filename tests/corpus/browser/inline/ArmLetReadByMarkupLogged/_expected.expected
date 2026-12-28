@@ -1,0 +1,17 @@
+-- load
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+  </main>
+</body>
+-- click #b
+console.info: 1
+(the DOM did not change)
+-- click #a
+(the DOM did not change)
+-- click #b
+console.info: 1
+(the DOM did not change)
+-- click #a
+(the DOM did not change)

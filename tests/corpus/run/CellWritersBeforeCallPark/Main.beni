@@ -1,0 +1,87 @@
+-- A frame that registered writer fibers of its cells calls `step`, which
+-- renews two of its parameter cells and forks the function it is handed,
+-- twice. At a park before the fork, only the writers made before the call
+-- run (ownership-kernel.md §13 item 11, (C) 5): the walk hid the call's
+-- own by shortening the frame's list of writers, a store whose length the
+-- safe build tests never to fall (kernel §8, §9), and the safe build
+-- panicked where the fast one refused. The bound is now an argument of the
+-- run, and the list keeps its length (#3023). The program is refused, as
+-- the fast build refused it, and prints what the copying program prints.
+import Dict exposing (Dict)
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+sp w =
+    _ = Task.spawn w
+    ⊤
+
+
+both a b =
+    _ = Task.spawn a
+    _ = Task.spawn b
+    ⊤
+
+
+runIt f = f ⊤
+
+
+twice f =
+    f ⊤
+    f ⊤
+
+
+pushC r n = Ref.update r λl → List.push l n
+
+
+step :
+      Ref (List Int)
+    , Ref { xs : List Int, ys : List Int, n : Int }
+    , Ref (List Int × List Int)
+    , Ref (Dict Int (List Int))
+    , Ref (List Int)
+    , (⊤ → ⊤)
+    → String × List Int
+step c d pe m hc w =
+    Ref.update d λo → { o | xs = List.push o.xs 22 }
+    Ref.update c λl → List.push l 23
+    sp w
+    ( String.join [ "" ] ",", Ref.get hc )
+
+
+go ⊤ =
+    c = Ref.make [ 1, 2 ]
+    d = Ref.make { xs = [ 3 ], ys = [ 4 ], n = 0 }
+    pe = Ref.make ( [ 5 ], [ 6 ] )
+    m = Ref.make (Dict.insert (Dict.insert (Dict.empty ⊤) 1 [ 7 ]) 2 [ 8 ])
+    hc = Ref.make [ 0 ]
+    _ = Task.spawn λ⊤ →
+        Ref.update pe λ( a, b ) → ( List.push a 10, b )
+        pushC c 11
+    runIt λ⊤ → Ref.update c λl → List.push l 12
+    h0 = Ref.get pe
+    twice λ⊤ → Ref.update c λl → List.push l 14
+    h1 = { v = Ref.get c, k = 1 }
+    k6 = λ⊤ → Ref.update m λq → Dict.update q 1 λmv → Maybe.map mv λl → List.push l 15
+    both (λ⊤ → Ref.update pe λ( a, b ) → ( List.push a 17, b )) λ⊤ → pushC c 18
+    sp λ⊤ →
+        Ref.update d λo → { o | n = o.n + 1 }
+        Ref.update m λq → Dict.update q 1 λmv → Maybe.map mv λl → List.push l 20
+    sw1 = λ⊤ → Ref.update pe λ( a, b ) → ( List.push a 26, b )
+    st1 = step c d pe m hc sw1
+    h2 = (Ref.get d).ys
+    sw0 = λ⊤ → Ref.update pe λ( a, b ) → ( a, List.push b 25 )
+    st0 = step c d pe m hc sw0
+    "${st1.0} ${String.fromInt (List.length st0.1)} ${String.fromInt (List.length h0.0)} ${String.fromInt h1.k} ${String.fromInt (List.length h2)}"
+
+
+main : Program
+main = Io.run λ⊤ →
+    s = go ⊤
+    Io.sleep 1
+    Node.print s

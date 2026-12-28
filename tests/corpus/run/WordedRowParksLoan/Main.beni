@@ -1,0 +1,38 @@
+-- Platform rows whose words are true and whose beni bodies keep a value of
+-- a cell's contents across a point of their own where another fiber runs:
+-- a sleep, a yield, a wait, a join, a park in a callback, in a wordless
+-- helper or in a row of another module, a stored value and the value read
+-- after an update. A caller reads the row's one switch point at the call,
+-- before all that the row does (ownership-kernel.md §13 item 11 (B)), so
+-- no word states the mark of the handle that the walk finds (item 12), and
+-- the platform's build refuses each (§6 rule 10, *Below*, amended
+-- 2026-12-25; #3172).
+-- Before, each was accepted, and the writer fiber below pushed onto the
+-- list that `sleeps` kept: this printed `4;1,2,3,9` where a copying build
+-- prints `3;1,2,3,9`.
+import Io
+import List
+import Node exposing (Program)
+import P
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → String
+go ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = P.sleeps r
+    Task.join w
+    String.fromInt n ++ ";" ++ ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ go ⊤ ]

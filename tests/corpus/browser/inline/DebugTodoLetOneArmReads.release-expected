@@ -1,0 +1,17 @@
+-- load
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <p id="t">"0"</p>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <p id="n">"1"</p>
+  </main>
+</body>
+-- throws click #a
+(threw: Error: TODO: boom)
+(the DOM did not change)

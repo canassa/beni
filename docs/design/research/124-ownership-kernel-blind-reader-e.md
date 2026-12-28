@@ -1,10 +1,10 @@
 # 124. The ownership kernel, a sixth blind test: reader E
 
-*2026-11-13. A blind soundness test of `src/own3/` (`--ownership=v3`) at commit `5fa471d27d` (branch
+*2026-11-13. A blind soundness test of `src/own/` (`--ownership=v3`) at commit `5fa471d27d` (branch
 `ownership-v2-design-review`, pull request #2451). Reader E worked from the code, the kernel
-(`ownership-v3-kernel.md`) and `boundary.md` §9.4.8, and did not read reports 110 to 123, the other
+(`ownership-kernel.md`) and `boundary.md` §9.4.8, and did not read reports 110 to 123, the other
 blind generators or their fault folders, the v3 black-box tests, or the corpus fixtures with a
-`.sanitize-lists-v3` file. Nothing under `src/` was changed.*
+`.sanitize-lists` file. Nothing under `src/` was changed.*
 
 ## 1. Summary
 
@@ -117,7 +117,7 @@ The same hole is in the producers. In `entry-row-update` (`Browser.hosted`), `up
 **The rule.** Kernel §6.13: a model location is `own` only where each producer's source of it is
 `own`, and "a location they [the consumers] keep is not `own`".
 
-**The code.** `entryCall` (`src/own3/Frame.zig`) matches a model location to a location of a
+**The code.** `entryCall` (`src/own/Frame.zig`) matches a model location to a location of a
 function's contract by its label path only:
 
 - the consumers, `Frame.zig:5115`: `me.loc == pe.loc or (pe.kind.wide() and isPrefix(pe.loc, me.loc))`;

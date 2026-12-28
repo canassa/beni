@@ -1,5 +1,5 @@
 -- w6's result is a tuple 32 levels deep with 2^32 leaves: each level is two
--- copies of one type. ownership v3 names one location per path of a type
+-- copies of one type. ownership the checker names one location per path of a type
 -- (research report 119, fault 2), so it never ends. No list is in it.
 import Node exposing (Program)
 

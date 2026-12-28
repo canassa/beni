@@ -36,6 +36,14 @@
 //! Statements and expressions share one node array and one `Tag` enum, the
 //! way `Ast` and `Bir` do; `Tag.isStatement` separates them, and `verify`
 //! checks that a statement never appears where an expression belongs.
+//!
+//! **A tree of statements, a DAG of expressions.** A statement has one
+//! parent. An expression may have several: lowering hands one node of a
+//! `case` subject to the decision tree's tests, to the patterns' reads and
+//! to an `as` binding or a variable arm, and `Spec`'s copies share leaves.
+//! A pass that rewrites a node in place rewrites it for every parent, so it
+//! may only make a rewrite true at each of them (`backend.md` §9, *Reading
+//! off*, amended for #2547; research report 152).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -1470,6 +1478,18 @@ pub const Builder = struct {
         if (node.int() >= b.nodes.len) unreachable;
         const datas: [*]const Node.Data = @ptrCast(@alignCast(b.cols.ptrs[@backingInt(NodeList.Field.data)]));
         return datas[node.int()];
+    }
+
+    pub fn posOf(b: *const Builder, node: Node.Index) u32 {
+        return b.nodes.items(.pos)[node.int()];
+    }
+
+    /// Make `node` the expression `with` is, so that whatever holds `node`
+    /// holds that. The marks of `with` come with it.
+    pub fn replace(b: *Builder, node: Node.Index, with: Node.Index) void {
+        var copy = b.nodes.get(with.int());
+        copy.pos = b.posOf(node);
+        b.nodes.set(node.int(), copy);
     }
 
     pub fn addNode(b: *Builder, node: Node) Allocator.Error!Node.Index {

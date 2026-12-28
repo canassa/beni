@@ -1,0 +1,1 @@
+A function read out of a cell that writes nothing (§2.13.7): built again under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)

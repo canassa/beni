@@ -1,0 +1,31 @@
+--! The codec side of `JsonBesideUnimportedInt32`. It does not import `Int32`.
+
+import Json
+
+
+type alias Box =
+    n : List Int
+
+
+pub numbers : List Int → String
+numbers xs =
+    case Json.encode xs of
+        Ok text →
+            text
+
+        Err _ →
+            "bad"
+
+
+size : Box → String
+size b = String.fromInt (List.length b.n)
+
+
+pub box : String → String
+box text =
+    case Json.decode text of
+        Ok b →
+            size b
+
+        Err _ →
+            "bad"

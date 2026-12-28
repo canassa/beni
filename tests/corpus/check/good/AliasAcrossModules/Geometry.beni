@@ -7,5 +7,5 @@ pub type alias Point =
     y : Int
 
 
-pub origin : Point
-origin = { x = 0, y = 0 }
+pub origin : ⊤ → Point
+origin ⊤ = { x = 0, y = 0 }

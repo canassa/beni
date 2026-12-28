@@ -1,0 +1,42 @@
+-- Two `Show`s whose bodies log, then a `For` whose list is not proven
+-- total (`List.range`) and whose rows log (#3243, review): the `For`'s
+-- function stays, and the bodies are not placed past its rows, so they
+-- keep the order the reference makes them in: the bodies, then the rows.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Add →
+            n + 1
+
+
+view : Int → Html Msg
+view n =
+    <main>
+        <button id="add" onClick={Add}>add</button>
+        <Show when={if n > 1 then Just n else Nothing} keyed>
+            {λk → <b>{String.fromInt (Debug.log "b" k)}</b>}
+        </Show>
+        <Show when={if n > 2 then Just n else Nothing} keyed>
+            {λk → <i>{String.fromInt (Debug.log "i" k)}</i>}
+        </Show>
+        <p>
+            <For each={List.range 1 n} keyed={λi → i}>
+                {λi → <u>{String.fromInt (Debug.log "u" i)}</u>}
+            </For>
+        </p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 1, update = update, view = view }

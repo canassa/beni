@@ -1,0 +1,71 @@
+-- Platform rows with ownership words whose beni bodies reach JavaScript,
+-- and whose words say what the body does itself: what it answers, what it
+-- keeps in a cell and what it hands its function parameter, and one whose
+-- lambda, run by `List.map`, hands JavaScript a parameter. Each is
+-- checked against the part of its walk that is its own and accepted
+-- (ownership-kernel.md §6 rule 10, *What a worded body that reaches
+-- JavaScript does itself*), and each caller writes in place what the
+-- words give it.
+--
+-- Since 2026-12-25 every one of these rows is refused at its name, its
+-- words true or not, `worded_body_calls_javascript` (ownership-kernel.md
+-- §6 rule 10, *A worded body of a platform does not reach JavaScript*,
+-- the owner's reserve rule, #3184): a platform writes such a row as a
+-- `foreign`, or drops its words. The fixture pins that the build stops,
+-- and no longer runs: the readings it ran are core's alone.
+import List
+import Node exposing (Program)
+import Ref
+import String
+import Wp
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+answer : ⊤ → String
+answer ⊤ =
+    zs = List.push (Wp.same (List.range 1 3) [ 5, 6 ]) 9
+    ints zs
+
+
+viaIdPeek : ⊤ → String
+viaIdPeek ⊤ = ints (List.push (Wp.viaIdPeek (List.range 1 3)) 9)
+
+
+keep : ⊤ → String
+keep ⊤ =
+    r = Ref.make []
+    n = Wp.put r (List.range 1 3) [ 5, 6 ]
+    ints (Ref.get r) ++ ";" ++ String.fromInt n
+
+
+handed : ⊤ → String
+handed ⊤ =
+    r = Ref.make [ 7 ]
+    n = Wp.upd r (λl → List.push l 9) [ 5 ]
+    ints (Ref.get r) ++ ";" ++ String.fromInt n
+
+
+mapped : ⊤ → String
+mapped ⊤ = ints (List.push (Wp.mapPeek (List.range 1 3) [ 5 ]) 9)
+
+
+withShared : ⊤ → String
+withShared ⊤ =
+    xs = List.range 1 3
+    n = Wp.lengthWith xs [ 5 ]
+    ints (List.push xs 9)
+        ++ ";"
+        ++ String.fromInt
+            (n
+                + Wp.lengthOfShared [ 5 ]
+                + Wp.lengthOfNested [ [ 1 ] ] [ 5 ]
+                + Wp.peekNew [ 5 ]
+                + Wp.lengths [ 1 ] [ 2 ]
+            )
+
+
+main : Program
+main = Node.printLines [ answer ⊤, viaIdPeek ⊤, keep ⊤, handed ⊤, mapped ⊤, withShared ⊤ ]

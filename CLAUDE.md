@@ -87,9 +87,9 @@ compiled builder workers and inspection metadata (`schema.md` §5, A.14). **Sinc
 parse and print (`schema.md` §6 *The specialised path*, §16 *As built — S4*): faster than the
 library interpreter on every workload and ahead of Valibot, Zod and Effect, each direction
 reachable on its own; schema `run/` fixtures execute compiled in dev and release against
-independent expected answers. The interpreter and forced-library flag are removed (A.14). A.6 owns interface v2, frontend artifact v3 (now
-v4: a new token and a wider exposed row), cache entry v2 (now v3) and the
-unhashed plan v1. Remaining decisions lead the document; H4 remains open. The
+independent expected answers. The interpreter and forced-library flag are removed (A.14). A.6 owns interface version 2, frontend artifact version 3 (now
+version 4: a new token and a wider exposed row), cache entry version 2 (now version 3) and the
+unhashed plan version 1. Remaining decisions lead the document; H4 remains open. The
 incrementality-first schema work schema.md A.2–A.4 records has landed.
 
 M3a emits JavaScript that runs, against the Node platform; M3b's tail-call loop,
@@ -200,24 +200,63 @@ with `Time`, `Dom`, `Http` and window events (`boundary.md` §9.1, §9.8; pages 
 imports (`backend.md` §9, `src/js/Minify.zig`): the empty mounted page is
 1.4 kB brotli (`bench/size.mjs`'s `page` lines).
 
-**`List` is array-backed** (the owner's decision, 2026-10-01; landed the same day): a plain
-array, an O(1) view for a pattern's `rest`, or a 32-way trie with a claimable tail
-(E1tp), so `length` and indexed reads are O(1) or near it, and `List.push` and `[ …xs, x ]` are
-amortised O(1). **A list grows at its end** (the owner, 2026-10-11): `[ x, …xs ]` copies, and
-prepending onto a loop accumulator is the warning `prepend_in_loop`. Every reader outside `core/List.js` uses three facts — `length`,
-`Array.isArray`, `$plain()`; `++` on lists calls `List.append`. Contract: `backend.md` §4 *Lists
-are arrays*, `language.md` §6.8; order of work and measurements: `plans/list-arrays.md`. Since
-2026-10-02 a loop that walks its list with `[ x, …rest ]` reads it by an offset into its base
-array (scalar views, `backend.md` §8), and `core/List`'s own loops read and write their arrays in
-place; slices 4–5 (markup identity, bytes) are still to come.
-**Specified 2026-10-15, not built — the trie goes and ownership is the language's** (the owner:
-"no 'fallbacks', i want a proper implementation. this is no longer a platform decision, it's
-core to beni"). A `List` becomes a plain array plus a read-only view for a pattern's `rest`
-(readers use `length`, `Array.isArray` and a view's `$b`/`$o`; `$plain()` goes). Every write the
-ownership checker accepts is edited in place, on every platform. Every write it cannot prove
-safe is a compile error with a `List.copy` fix. There is no copying fallback and no `"lists"`
-manifest key. Contract: `backend.md` §4 *The representation: a plain array* and *Every platform
-edits in place*; the measured corpus and the slices O0–O6: `ownership-checker.md` §30.
+**`List` is a plain array** (the owner's decisions of 2026-10-01 and 2026-10-15; the trie went
+on 2026-12-24 with #2585): a plain array, or a read-only O(1) view of a plain array's suffix for
+a pattern's `rest`. `length` and indexed reads are O(1), and `List.push` and `[ …xs, x ]` are
+amortised O(1). A writer handed a view first makes a plain array of it, so a view is never
+written. **A list grows at its end** (the owner, 2026-10-11): `[ x, …xs ]` copies, and
+prepending onto a loop accumulator is the warning `prepend_in_loop`. Every reader outside
+`core/List` uses three facts — `length`, `Array.isArray`, a view's `$plain()` (the rename to
+`$b`/`$o` and the end of `$plain()` are #3131); `++` on lists calls `List.append`. A loop that
+walks its list with `[ x, …rest ]` reads it by an offset into its base array (scalar views,
+`backend.md` §8). Contract: `backend.md` §4 *Lists are arrays*, *The representation: a plain
+array* and *Every platform edits in place* (amended 2026-12-23), `language.md` §6.8; history and
+measurements: `plans/list-arrays.md`, `ownership-checker.md` §30.
+
+**The ownership checker** (`src/own/`; contract
+[`ownership-kernel.md`](docs/design/ownership-kernel.md)) decides, for each write of a list, a
+`Dict`, a `Set`, a record or a `Ref`'s contents, whether a later read can see the old value,
+from named positive facts only. It is beni's only one: #2585 deleted v1 and v2 with their flags,
+and `ownership-checker.md`, `ownership-v2.md` and `ownership-requirements.md` are history where
+the kernel does not point into them. Its bar, two consecutive clean round sets of four blind
+testers and one code reader on one head, was met on 2026-12-22
+([`research/171`](docs/design/research/171-ownership-v3-the-soundness-bar.md)) and again on
+`451ce8439f` (round sets U and V, 2026-12-27 and 28). The owner's rule (2026-10-15): **"no
+'fallbacks', i want a proper implementation."**
+
+- **Every build enforces** (`backend.md` §4, *Every platform edits in place*, amended
+  2026-12-23): `check` and `build` judge every list, `Dict` and `Set` write on every chain that
+  is not exempt, and with no platform. An accepted one edits in place. A refused one is a build
+  error (exit 1) whose message names a `List.copy`, `Dict.copy`, `Set.copy` or `Record.copy`
+  fix. There is no copying fallback and no `"lists"` manifest key. Record writes are judged, and
+  written in place, only where the markup lowering takes a key's leaf fields (`browser-inline`)
+  or under the hidden `--records-in-place`; elsewhere a record update is a spread until #3114.
+- **Two exemptions** (`platform.Chain.copiesLists`): a chain whose markup lowering is
+  `browser`'s `dom` (`browser`, `browser-tea`, or a platform layered on either) runs no checker
+  and copies every write until #966 deletes them (the owner, 2026-12-23), so a loop that pushes
+  is O(n²) there; and a test platform whose manifest says `"copyingOracle"`
+  (`browser-reference`), which only `tests/platforms/` may hold. The test-only
+  `--records-in-place` enforces on either.
+- **Core is checked.** Core and the shipped platforms are walked when beni is built, into the
+  checked core (kernel §7.1). A refused or limited list line there stops every build that loads
+  the module; their accepted list, `Dict` and `Set` writes are in place, their record updates
+  stay spreads (kernel §7).
+- **Platform words are trusted** (the owner, 2026-12-24 and 2026-12-25), as a `foreign` row is:
+  false words are the platform's defect, and the comparisons that refuse some
+  (`false_ownership_word`) are an aid. Core's words are compared with its walk, and a miss is a
+  defect of core. **The reserve rule:** outside core, a worded declaration whose beni body reaches
+  JavaScript is refused, `worded_body_calls_javascript`; write it as a `foreign` with a sibling,
+  or drop its words. A row whose one word is `entry` on its one record parameter is exempt: the
+  program's entry judges it by the protocol (kernel §6 rule 10, *An `entry` row is not refused for
+  it*).
+- **`Dict` and `Set` are ordered**: entries in insertion order and a `Map` index in
+  `core/Dict.js`, `Int` or `String` keys, `Dict.empty ⊤` a call; a fold of `n` inserts is O(n)
+  (`backend.md` §4, *Ordered dictionaries*).
+- **The reference leg.** The hidden `--sanitize-lists` and `--sanitize-records` are stale-read
+  sanitisers: a read of a value that an accepted write made old traps. The gates run the
+  `.sanitize-lists` fixtures; `zig build test-sanitize-lists` and `test-records-in-place` run
+  every `run/` program and `browser/inline/` page so (not gates). Big sweeps:
+  `bench/ownership-sweeps/`.
 
 **Landed inside M3**: static dispatch, whole — `where` clauses, dot-call,
 well-known `eq`/`compare` with derivation, return-type dispatch, and `core/`
@@ -327,7 +366,6 @@ zig build fmt-check       # zig fmt --check
 zig build beni-fmt-check  # .beni formatting is gated: beni fmt --check, exemptions in tests/fmt-exempt.txt
 zig build test-pending    # red fixtures of open findings (tests/pending/); not a gate
 zig build test-perf       # timing scenarios on a ReleaseFast beni; not a gate
-zig build test-own2-mutations  # each rule of ownership v2 broken on purpose (`src/own2/Mutate.zig`): which fixture catches it; not a gate
 zig build test-browser    # the browser/ corpus in headless Chrome (nix develop .#browser); not a gate
 zig build test-workers    # the workers/ corpus under Miniflare (nix develop .#workers); not a gate, CI runs it
 zig build test-webgpu     # the browser/gpu/ corpus and browser/prerender/ pages marked _expected.webgpu, in headless Chrome on a real WebGPU adapter (nix develop .#browser); not a gate
@@ -347,8 +385,7 @@ zig build --list-steps
 Options: `-Dtest-filter=<text>` (tests whose name contains it),
 `-Dcorpus=<text>` (corpus fixtures whose path contains it; matching nothing
 fails), `zig build test-blackbox-<file>` (one black-box file), `-Dllvm` (see
-below). `-Downership-full-cross-check` cross-checks every ownership spine
-condition (slow). `gates` refuses filters and deliberate checker mutations.
+below). `gates` refuses filters.
 
 **Large batch sweeps run on GitHub's hosted runners**, not on the local machines:
 `.github/workflows/sweep.yml`, dispatched from a throwaway `sweep/<lane>` branch, up
@@ -549,7 +586,8 @@ Read the contract for a phase before its code:
 [`frontend.md`](docs/design/frontend.md),
 [`checker.md`](docs/design/checker.md) with [`checker-v2.md`](docs/design/checker-v2.md) (normative for `src/check/` since the rewrite),
 [`backend.md`](docs/design/backend.md),
-[`boundary.md`](docs/design/boundary.md). Static dispatch cuts across all four
+[`boundary.md`](docs/design/boundary.md), and
+[`ownership-kernel.md`](docs/design/ownership-kernel.md) for `src/own/`. Static dispatch cuts across all four
 and has its own:
 [`static-dispatch-spike.md`](docs/design/static-dispatch-spike.md). The four
 point into it at each section it extends; the detail lives there, once.
@@ -652,10 +690,11 @@ Solid's speed is its **compiler**, not its signals, and that half is open to The
 Elm Architecture — `view` compiled to cloned templates with a reference check
 per dynamic hole beats Solid 2 on script on every benchmark operation, while a
 **virtual DOM is the slowest sensible design measured** and is a fallback at
-most, never the architecture. **Field identity is not load-bearing**: lists and
-records the ownership checker proves unshared are written in place (the owner,
-2026-11-15, "like regular js does"; `backend.md` §4), so a changed value can be
-the *same object*. A hole refreshes because the compile-time write set names a
+most, never the architecture. **Field identity is not load-bearing**: a value the
+ownership checker proves unshared is written in place (the owner, 2026-11-15,
+"like regular js does"; `backend.md` §4) — lists, `Dict`s and `Set`s on every chain that
+enforces, records on `browser-inline` (the rest is #3114) — so a changed value can be the
+*same object*. A hole refreshes because the compile-time write set names a
 field it reads (`write-sets.md`), never because `===` says it changed; where the
 write set cannot say, every hole below the path refreshes. No renderer may skip
 work on an identity check of a value a program can write. Signals stay possible

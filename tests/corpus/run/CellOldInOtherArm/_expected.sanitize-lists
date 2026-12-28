@@ -1,0 +1,1 @@
+After an `if` or a `case` whose one arm pushes onto a copy of the cell's contents and whose other renews the cell, a call that parks, forks a closure and parks again: each push is onto a copy, so the program is accepted by the checker and prints what the copying program prints (ownership-kernel.md §5.3, amended 2026-12-18; #3022). Its live twin is CellOldInOtherArmLive.

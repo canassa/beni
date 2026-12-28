@@ -73,13 +73,23 @@ pub const Chain = struct {
         return null;
     }
 
-    /// Whether the chain edits lists in place (`boundary.md` §5.2,
-    /// `ownership-checker.md` §28.2): its first `"lists"`, down the chain.
-    pub fn inPlace(chain: *const Chain) bool {
-        for (chain.layers) |layer| {
-            if (layer.manifest.lists) |l| return l == .@"in-place";
-        }
-        return false;
+    /// Whether the chain is exempt from ownership: its markup lowering is the
+    /// `dom` lowering of the package `browser` (`browser`, `browser-tea` and
+    /// a platform layered on either), which copies every write and enforces
+    /// nothing until #966 deletes the two (`backend.md` §4, *Every platform
+    /// edits in place*, amended 2026-12-23; `boundary.md` §5.2). Every
+    /// other chain enforces. The package's lowering, not a manifest key: no
+    /// other platform can ask for it.
+    ///
+    /// A chain with a layer whose manifest says `"copyingOracle"` is exempt
+    /// too (the same amendment): a test platform, `browser-reference`, the
+    /// copying oracle `browser-inline` is compared against
+    /// (`browser-reference.md` §2). Only a test platform may be one
+    /// (`copying_oracle_outside_tests`).
+    pub fn copiesLists(chain: *const Chain) bool {
+        for (chain.layers) |layer| if (layer.manifest.copyingOracle) return true;
+        const lowering = chain.firstMarkup("lowering") orelse return false;
+        return std.mem.eql(u8, lowering.value, "dom") and std.mem.eql(u8, chain.layers[lowering.layer].name, "browser");
     }
 
     /// Whether the entry runs in a window: the first explicit `entryHost`
@@ -154,6 +164,10 @@ pub const Failure = union(enum) {
     no_manifest: []const u8,
     /// A manifest that does not say `"platform": true`.
     not_a_platform: []const u8,
+    /// A platform whose manifest says `"copyingOracle"` and that is no
+    /// test platform: embedded from outside `tests/` (`build.zig` refuses
+    /// that), or read from a directory not under a `tests/platforms/`.
+    copying_oracle_outside_tests: []const u8,
     /// A manifest that is not a JSON object of the expected shape: its root.
     malformed: []const u8,
     /// A `"platforms"` entry that names nothing.
@@ -338,6 +352,11 @@ const Resolver = struct {
             return r.fail(.{ .no_manifest = spelling });
         };
         if (!manifest.platform) return r.fail(.{ .not_a_platform = spelling });
+        // `build.zig` embeds a copying oracle only from `tests/`; one read
+        // from disk must be in a `tests/platforms/` directory, by its real
+        // path (`key`).
+        if (manifest.copyingOracle and embedded == null and std.mem.indexOf(u8, key, "/tests/platforms/") == null)
+            return r.fail(.{ .copying_oracle_outside_tests = manifest.name orelse spelling });
 
         const index: u32 = @intCast(r.layers.items.len);
         const name = manifest.name orelse spelling;
@@ -412,6 +431,11 @@ pub fn report(stderr: *Io.Writer, f: Failure) u8 {
             stderr,
             "beni: '{s}' is not a platform package; its {s} must say \"platform\": true",
             .{ requested, Manifest.file_name },
+        ),
+        .copying_oracle_outside_tests => |name| fail(
+            stderr,
+            "beni: platform '{s}' says \"copyingOracle\" in its {s}, which only a test platform under tests/platforms/ may say; every other platform's build enforces ownership",
+            .{ name, Manifest.file_name },
         ),
         .malformed => |root| fail(
             stderr,

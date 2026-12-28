@@ -1,6 +1,6 @@
 // The roots of `ownership-checker.md` §30.7 O1's audit, which
 // `ownership-v2.md` §7.2's whole-corpus verdict diff dumps under both
-// checkers (`bench/ownership-everywhere.mjs --diff`). The list is the audit
+// checkers (`bench/ownership-everywhere.mjs --diff`, deleted). The list is the audit
 // driver of #210 (comment 6349617458), the one O1 was accepted on: the
 // positive corpus and its platform variants, the Workers corpus, the
 // development Debug fixtures, every example, the live benchmark apps, core,
@@ -8,12 +8,12 @@
 // platform, the positive depth boundaries, and every ownership fixture whose
 // golden has no refused or pending list line and no limit.
 //
-// Each root is `{ name, argv }`: `beni dump --stage=ownership
-// --ownership-everywhere ...argv` dumps it.
+// Each root is `{ name, argv }`: `beni dump --stage=ownership ...argv`
+// dumps it.
 //
 // A program written for `browser-tea` is read on `browser-inline`
 // (`ownership-checker.md` §28.10, amended 2026-12-10): under
-// `--ownership-everywhere` both chains enforce, and on 2026-12-10 every such
+// `--records-in-place` both chains enforce, and on 2026-12-10 every such
 // root that checks on both gave the same demand lines (390 of 390). `teaOnly`
 // names the ones that use a name of `browser` that `browser-inline` has not.
 
@@ -141,7 +141,7 @@ export function o1Roots(repo, scratch, { allOwnership = false } = {}) {
         const lines = readFileSync(golden, "utf8").split("\n");
         if (!allOwnership && lines.some((l) => { const m = l.match(/^\s+\d+:\d+ (.*): (rejected|pending)(?: |:|$)/); return m && !m[1].startsWith("update "); })) continue;
         if (!allOwnership && lines.some((l) => /ownership limit|limit exceeded/.test(l))) continue;
-        project(p, token.replace(/\+everywhere$/, ""), core ? ["--core"] : [], core, true);
+        project(p, token, core ? ["--core"] : [], core, true);
         programs.at(-1).name += ` [${token}]`;
       }
     }

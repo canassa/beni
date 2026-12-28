@@ -1,0 +1,5 @@
+import Dict exposing (Dict)
+
+
+pub addKey : Dict String Int → Dict String Int
+addKey d = Dict.insert d "k" 1

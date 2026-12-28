@@ -111,8 +111,8 @@ pub const Module = struct {
 
 const Effects = @import("Effects.zig");
 const TypeKeys = @import("TypeKeys.zig");
-const Hoists = @import("../own/Hoists.zig");
-const Channel = @import("../own2/Hoists.zig");
+const Channel = @import("../own/Hoists.zig");
+const Reads = @import("../own/Reads.zig");
 
 /// Owned. The session-wide type table.
 types: Types,
@@ -135,20 +135,43 @@ dispatch: []Dispatch,
 type_keys: []TypeKeys.Artifact,
 /// Resolved immutable schema plan per module.
 plans: []SchemaPlan,
-/// Owned module-local ownership facts, beside dispatch, including cache hits.
-hoists: []Hoists.Table = &.{},
-/// Owned: v2's lowering channel per module (`own2/Hoists.zig`), beside
-/// `hoists`; every slot empty unless the check ran `--ownership=v2`.
+/// Owned: the ownership checker's lowering channel per module
+/// (`own/Hoists.zig`); every slot empty unless the check walked ownership.
 channels: []Channel.Table = &.{},
+/// Owned: the checker's oracle's reads read first, per module (`own/Reads.zig`);
+/// every slot empty unless the ownership checker ran.
+hoist_reads: [][]const Reads.Read = &.{},
+/// Owned: per module, whether the checker accepted every record update
+/// it holds (`own/Enforce.zig`, kernel §11): the checker's counterpart of what
+/// v1's clean table was (`ownership-checker.md` §31.10). Every slot false unless
+/// the ownership checker ran.
+records_in_place: []bool = &.{},
+/// Per module, whether its walk's verdict reads whether the run enforces
+/// record demands (`Block.Module.records_read`), written by the worker that
+/// walked it.
+records_read: []bool = &.{},
+/// Per module, whether its walk read whether host JavaScript calls its
+/// exports (`Block.Module.library_read`), written by the worker that walked it.
+library_read: []bool = &.{},
+/// Owned: per module, ascending, the calls at which the checker accepted
+/// a write of a record argument in place (`own/Enforce.zig`): what v1's
+/// table said of a call (`Hoists.Table.writesAt`). Every slot empty unless
+/// the ownership checker ran.
+record_calls: [][]const u32 = &.{},
 counters: Counters,
 
 pub const empty: Check = .{ .types = .empty, .diagnostics = &.{}, .modules = &.{}, .dispatch = &.{}, .type_keys = &.{}, .plans = &.{}, .counters = .{} };
 
 pub fn deinit(check: *Check, gpa: Allocator) void {
-    for (check.hoists) |*t| t.deinit(gpa);
-    gpa.free(check.hoists);
     for (check.channels) |*t| t.deinit(gpa);
     gpa.free(check.channels);
+    for (check.hoist_reads) |r| gpa.free(r);
+    gpa.free(check.hoist_reads);
+    gpa.free(check.records_in_place);
+    gpa.free(check.records_read);
+    gpa.free(check.library_read);
+    for (check.record_calls) |c| gpa.free(c);
+    gpa.free(check.record_calls);
     check.types.deinit(gpa);
     for (check.diagnostics) |d| gpa.free(d.message);
     gpa.free(check.diagnostics);
@@ -175,12 +198,9 @@ pub const Options = struct {
     /// Keep each module's store and variable tables alive after the check,
     /// for `dump --stage=types`.
     keep_stores: bool = false,
-    ownership: ?*const @import("../own/Enforce.zig").Context = null,
-    /// The ownership checker v2's hook (`ownership-v2.md` §3.7, §8 S3a), in
-    /// place of v1's under the hidden `--ownership=v2`.
-    ownership2: ?*const @import("../own2/Enforce.zig").Context = null,
-    /// The step 0 prototype's hook (research report 111), under the hidden `--ownership=v3`.
-    ownership3: ?*const @import("../own3/Enforce.zig").Context = null,
+    /// The ownership checker's hook (`own/Enforce.zig`): set when the run
+    /// enforces ownership or dumps it.
+    ownership_context: ?*const @import("../own/Enforce.zig").Context = null,
     /// Emit the informational `warning`s of static-dispatch-spike.md §10 —
     /// today only `ambiguous_method_receiver` (§10.9), and then only for a
     /// module of the ROOT package. Set by `check` and `build` (A.83); a
@@ -311,11 +331,18 @@ pub const Cutoff = struct {
     /// keys, computed at the same barrier as `core_surface` so the two recipes
     /// see the same moment.
     core_epoch: Key.Key = Key.none,
-    /// The run enforces ownership (`ownership-checker.md` §28.4): an entry
-    /// without a summary block is a miss, and a module not installed from
-    /// `pack` publishes its interface hash folded with its own key, so an
-    /// importer's key covers every block it can read.
-    ownership: bool = false,
+    /// The run walks ownership (`ownership-kernel.md` §7.1 rule 1): each
+    /// module's key is `Key.finishWalked`, the cutoff key followed by the walk
+    /// digest of each edge and `walk_core`. `walk` then has a slot for each
+    /// module.
+    walks: bool = false,
+    /// One slot per module, written by that module's own worker when it
+    /// publishes (`Incremental.publish`, `Enforce.walkDigest`): its walk
+    /// digest, which its dependents fold into their keys.
+    walk: []Digest.Digest = &.{},
+    /// `walk_core`: one hash over the implicit core modules' sorted
+    /// `(module name, walk digest)` list, made at `core_surface`'s barrier.
+    walk_core: Digest.Digest = Digest.none,
 };
 
 /// Type-check every module of `graph`, filling `interfaces` with schemes.
@@ -367,10 +394,18 @@ pub fn run(
     const dispatch = try gpa.alloc(Dispatch, modules);
     @memset(dispatch, .empty);
     check.dispatch = dispatch;
-    check.hoists = try gpa.alloc(Hoists.Table, modules);
-    @memset(check.hoists, .empty);
     check.channels = try gpa.alloc(Channel.Table, modules);
     @memset(check.channels, .empty);
+    check.hoist_reads = try gpa.alloc([]const Reads.Read, modules);
+    @memset(check.hoist_reads, &.{});
+    check.records_in_place = try gpa.alloc(bool, modules);
+    @memset(check.records_in_place, false);
+    check.records_read = try gpa.alloc(bool, modules);
+    @memset(check.records_read, false);
+    check.library_read = try gpa.alloc(bool, modules);
+    @memset(check.library_read, false);
+    check.record_calls = try gpa.alloc([]const u32, modules);
+    @memset(check.record_calls, &.{});
     const type_keys = try gpa.alloc(TypeKeys.Artifact, modules);
     @memset(type_keys, .empty);
     check.type_keys = type_keys;
@@ -387,7 +422,7 @@ pub fn run(
         for (kept.items) |*m| m.release(gpa);
         kept.deinit(gpa);
     }
-    if (options.keep_stores or options.ownership != null or options.ownership2 != null or options.ownership3 != null) {
+    if (options.keep_stores or options.ownership_context != null) {
         try kept.ensureTotalCapacity(gpa, modules);
         for (0..modules) |_| kept.appendAssumeCapacity(.{
             .store = .init(std.heap.page_allocator),
@@ -422,8 +457,12 @@ pub fn run(
         .per_module = per_module,
         .counters = counters,
         .kept = kept.items,
-        .hoists = check.hoists,
         .channels = check.channels,
+        .hoist_reads = check.hoist_reads,
+        .records_in_place = check.records_in_place,
+        .records_read = check.records_read,
+        .library_read = check.library_read,
+        .record_calls = check.record_calls,
         .dispatch = dispatch,
         .type_keys = type_keys,
         .plans = plans,

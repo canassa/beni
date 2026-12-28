@@ -1,0 +1,8 @@
+import Html exposing (Html)
+import Panel
+import String
+import Types exposing (Msg)
+
+
+pub view : { body : Html Msg } → Html Msg
+view p = <section>{p.body}</section>

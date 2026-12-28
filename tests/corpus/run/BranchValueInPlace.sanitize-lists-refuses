@@ -1,0 +1,4 @@
+# A list read again after a push (as an arm's value): each push would change the list the arm returns, so the checker refuses each write; proven unsafe by building the program with every write accepted under the list sanitiser, which traps.
+13:13 list_still_used List.push
+25:13 list_still_used List.push
+36:13 list_still_used List.push

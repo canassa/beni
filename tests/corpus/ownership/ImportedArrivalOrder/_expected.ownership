@@ -1,26 +1,26 @@
 module Codec.Encode
-  summary encode: π1 R, π1#Array.0 R, π1#Object.0 R
-  summary string: unused
-  summary list: π1 R, π2 R; res #Array.0 fresh2{excl cb2, sep cb2 cb2}r{excl cb2, sep cb2 cb2}, #Array.0[*] ~cb2{excl cb2}r{excl cb2} ~condition(fresh1) ~fresh1{excl cb2, sep cb2 cb2}r{excl cb2, sep cb2 cb2}; π2 calls many, supply 1 π1[*] owned taken{excl π1}r{excl π1}
-  summary object: π1 RA; res #Object.0 π1
+  summary encode: π1#Array.0  π1⟨List⟩  π1#Object.0 ; res
+  summary string:; res [#Array.0] [⟨List⟩] [#Object.0]
+  summary list: π1  π1[*]  ‖park !2: answer2@0 pre0 pre5 π2  π2 fn called (1 π1@1); res [#Array.0 fresh0] [⟨List⟩ answer2@0 answer2@1 answer2@2 twice] [#Object.0]
+  summary object: π1  π1[*].1#Array.0  π1⟨List⟩ ; res [#Array.0] [⟨List⟩ π1@1 π1@2] [#Object.0 π1@0]
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 module Codec.Value
-  summary get: π1 R, π1#Object.0 R, π1#Object.0[*].1 RA; res #Just.0 π1#Object.0[*].1{excl π1#Object.0}r{excl π1#Object.0}
-  summary lookup: π1 R, π1[*].1 RA; res #Just.0 π1[*].1{excl π1}r{excl π1}
-  summary kind: π1 R, π1#Array.0 R, π1#Object.0 R
-  summary print: π1 R, π1#Array.0 R, π1#Object.0 R
-  summary printAt: π1 R, π1#Array.0 R, π1#Object.0 R
-  summary printField: π2 R, π2#Array.0 R, π2#Object.0 R
-  summary block: π1 R
-  summary printNumber: unused
-  summary quote: unused
-  summary escape: unused
-  summary hex: unused
-  summary same: π1 R, π1#Array.0 R, π1#Object.0 R, π2 R, π2#Array.0 R, π2#Object.0 R
+  summary get: π1⟨List⟩  π1#Object.0 ; res [#Just.0#Array.0 π1@1] [#Just.0⟨List⟩ π1@1] [#Just.0#Object.0 π1@1]
+  summary lookup: π1  π1[*].1#Array.0  π1⟨List⟩ ; res [#Just.0#Array.0 π1@1] [#Just.0⟨List⟩ π1@2] [#Just.0#Object.0 π1@2]
+  summary kind: π1#Array.0  π1#Object.0 ; res
+  summary print: π1#Array.0  π1⟨List⟩  π1#Object.0 ; res
+  summary printAt: π1#Array.0  π1⟨List⟩  π1#Object.0 ; res
+  summary printField: π2#Array.0  π2⟨List⟩  π2#Object.0 ; res
+  summary block: π1 ; res
+  summary printNumber:; res
+  summary quote:; res
+  summary escape:; res
+  summary hex:; res
+  summary same: π1#Array.0  π1⟨List⟩  π1#Object.0  π2#Array.0  π2⟨List⟩  π2#Object.0 ; res
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 module Main
   14:40 ++ <literal>: accepted fresh
-  summary pairs: res [*].1#Array.0 fresh3, [*].1#Array.0[*] ~condition(fresh2) ~fresh2, fresh1
-  summary shown: unused
+  summary pairs:; res [ fresh0] [[*].1#Array.0 fresh1] [⟨List⟩ twice]
+  summary shown:; res
   demands 1: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 1: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0

@@ -1,0 +1,72 @@
+-- An `entry` row's record escapes at every call that the runtime's
+-- protocol does not judge (ownership-kernel.md §6 rule 13, *A call the
+-- protocol does not judge*). Only a call that names a row of one
+-- parameter with its record is judged there. Through a function value
+-- (`apply`, `List.map`, a partial application) and at a row of two
+-- parameters, `foreign` or beni, the caller read the row's contract,
+-- which read the record as borrowed: what its functions captured had no
+-- other holder, and `xs`, which the kept `init` answers, was pushed onto
+-- in place after the call. Before, the build was accepted for each of
+-- them and printed `4 4` where the answer is `3 4`. The call through a
+-- record's field was refused before too. Each push is refused.
+import Ep
+import List
+import Node exposing (Program)
+import String
+
+
+apply : (r → Int), r → Int
+apply f x = f x
+
+
+report : Int, List Int → String
+report k ys = String.fromInt (List.length (Ep.peek ⊤) + k) ++ " " ++ String.fromInt (List.length ys)
+
+
+viaApply : ⊤ → String
+viaApply ⊤ =
+    xs = List.range 1 3
+    k = apply Ep.keep { init = λ⊤ → xs, update = λm s → s }
+    report k (List.push xs 9)
+
+
+viaMap : ⊤ → String
+viaMap ⊤ =
+    xs = List.range 1 3
+    ks = List.map [ { init = λ⊤ → xs, update = λm s → s } ] Ep.keep
+    report (List.sum ks) (List.push xs 9)
+
+
+viaField : ⊤ → String
+viaField ⊤ =
+    xs = List.range 1 3
+    h = { run = Ep.keep }
+    k = h.run { init = λ⊤ → xs, update = λm s → s }
+    report k (List.push xs 9)
+
+
+viaPartial : ⊤ → String
+viaPartial ⊤ =
+    xs = List.range 1 3
+    g = Ep.keep2 _ 0
+    k = g { init = λ⊤ → xs, update = λm s → s }
+    report k (List.push xs 9)
+
+
+twoParams : ⊤ → String
+twoParams ⊤ =
+    xs = List.range 1 3
+    k = Ep.keep2 { init = λ⊤ → xs, update = λm s → s } 0
+    report k (List.push xs 9)
+
+
+twoParamsBeni : ⊤ → String
+twoParamsBeni ⊤ =
+    xs = List.range 1 3
+    k = Ep.keepVia { init = λ⊤ → xs, update = λm s → s } 0
+    report k (List.push xs 9)
+
+
+main : Program
+main =
+    Node.printLines [ viaApply ⊤, viaMap ⊤, viaField ⊤, viaPartial ⊤, twoParams ⊤, twoParamsBeni ⊤ ]

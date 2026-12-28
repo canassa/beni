@@ -1,0 +1,66 @@
+--! A test platform: worded rows whose beni bodies reach no JavaScript and
+--! do something with a function parameter, or with the code they call,
+--! that a caller of their words reads and no word says.
+
+import List
+import Ref
+import Task
+
+
+--| `escaped` keeps `g` past the call, and the body runs it within the call
+--| too: a caller that hands a function that parks the fiber masked would
+--| not see that the call can (`Fn.within`, #3108).
+pub runEscaped : escaped (⊤ → Int) → Int
+runEscaped g = g ⊤
+
+
+--| `once`, and the body runs `g` twice.
+pub twice : once (⊤ → Int) → Int
+twice g = g ⊤ + g ⊤
+
+
+--| `many`, and the body runs `g` while the fiber is masked (`Fn.runs_on`).
+pub masked : many (⊤ → Int) → Int
+masked g = Task.uninterruptible g
+
+
+--| The body parks its own fiber masked (`Contract.runs_on`).
+pub hostsMasked : borrowed Int → Int
+hostsMasked n =
+    r = Ref.make n
+    _ = Task.uninterruptible λ⊤ → Ref.set r 1
+    n
+
+
+--| A row whose second parameter has no word: its words hand that list to
+--| code no walk sees. Its body reaches no JavaScript, so no such code is
+--| there, and a caller of it is read by its words (#3160).
+pub same3 : returned List Int, List Int → List Int
+same3 xs ys = xs
+
+
+--| `fresh`, and the body answers its first parameter through `same3`,
+--| whose words keep the second too.
+pub viaSame3 : borrowed List Int, borrowed List Int → fresh List Int
+viaSame3 xs ys = same3 xs ys
+
+
+--| An alias of `same3` under the same words.
+pub aliasSame3 : borrowed List Int, borrowed List Int → fresh List Int
+aliasSame3 = same3
+
+
+--| `entry`, and the body writes its second parameter, which its words call
+--| `borrowed`: only the entry's record is the runtime's protocol, and the
+--| rest of the row is compared as any row's is.
+pub entryWrites : entry { update : Int, Int → Int }, borrowed List Int → Int
+entryWrites app xs = List.length (List.push xs (app.update 1 2))
+
+
+--| `once`, and the body hands `g` to two rows whose words say `once`.
+pub twiceVia : once (⊤ → Int) → Int
+twiceVia g = onceRow g + onceRow g
+
+
+onceRow : once (⊤ → Int) → Int
+onceRow g = g ⊤

@@ -1,0 +1,28 @@
+-- A type whose method `poke` writes the list it is handed in place, sleeps,
+-- then stores the written list in the cell it is handed; and a helper of
+-- this module that does the same.
+import Io
+import List
+import Ref exposing (Ref)
+
+
+pub type Nap
+    = Nap Int
+
+
+pub make : Int → Nap
+make n = Nap n
+
+
+pub poke : Nap, Ref (List Int), List Int → ⊤
+poke _ c x =
+    x2 = List.push x 5
+    Io.sleep 20
+    Ref.set c x2
+
+
+pub pushPark : Ref (List Int), List Int → ⊤
+pushPark c x =
+    x2 = List.push x 5
+    Io.sleep 20
+    Ref.set c x2

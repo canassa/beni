@@ -109,6 +109,9 @@ pub const Result = struct {
     /// on the same machine stretches wall time without adding a microsecond
     /// of the child's own work (`plans/checker-rewrite.md` §2.5).
     cpu_ms: ?i64 = null,
+    /// The child's peak resident memory in KiB, from the same `rusage`;
+    /// null where the platform gives none.
+    max_rss_kb: ?u64 = null,
 };
 
 /// What a scenario asserts about one run of an emitted program under Node
@@ -779,6 +782,8 @@ pub fn spawnAndCaptureIn(
         const us = (@as(i64, ru.utime.sec) + @as(i64, ru.stime.sec)) * 1_000_000 + @as(i64, ru.utime.usec) + @as(i64, ru.stime.usec);
         break :cpu @divTrunc(us, 1000);
     } else null;
+    // Linux reports `maxrss` in KiB, macOS in bytes.
+    const max_rss_kb: ?u64 = if (rusage) |ru| @as(u64, @intCast(@max(ru.maxrss, 0))) / (if (@import("builtin").os.tag.isDarwin()) 1024 else 1) else null;
     const exit_code: u8 = switch (term) {
         .exited => |code| code,
         else => 255,
@@ -786,6 +791,7 @@ pub fn spawnAndCaptureIn(
     if (started) |at| recordChild(argv, cwd, at, rusage, if (term == .exited) exit_code else -1);
     return .{
         .cpu_ms = cpu_ms,
+        .max_rss_kb = max_rss_kb,
         .exit_code = exit_code,
         .term = term,
         .stdout = stdout.items,

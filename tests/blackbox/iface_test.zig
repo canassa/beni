@@ -1300,9 +1300,11 @@ test "declaration totality does not infer an unknown callback to be acyclic" {
     try testing.expectEqual(@as(u8, 0), after.exit_code);
     try testing.expectEqualStrings("", after.stderr);
     try testing.expect(!try helperTotality(&w));
-    // Both remain non-total, while ownership changes the callback from
-    // one possible call to arbitrarily many calls.
-    try testing.expect(!std.mem.eql(u8, try hashOf(before.stdout, "app:Helper"), try hashOf(after.stdout, "app:Helper")));
+    // Both remain non-total, so the interface is the same: the change of the
+    // callback from one possible call to arbitrarily many calls is no
+    // interface fact (until 2026-12-22 the checker v1's ownership block in
+    // the interface moved with it).
+    try testing.expectEqualStrings(try hashOf(before.stdout, "app:Helper"), try hashOf(after.stdout, "app:Helper"));
 }
 
 test "declaration totality leaves unknown local function invocations unproven" {
@@ -1419,8 +1421,9 @@ test "declaration totality still checks formation of a Js.pure argument" {
     try testing.expectEqualStrings("", after.stderr);
     try testing.expect(!try helperTotality(&w));
     // Unknown argument formation and the explicit recursive control both
-    // lack a totality proof. The callback call count changes ownership.
-    try testing.expect(!std.mem.eql(u8, try hashOf(before.stdout, "app:Helper"), try hashOf(after.stdout, "app:Helper")));
+    // lack a totality proof, so the interface is the same (until 2026-12-22
+    // the callback call count moved the checker v1's ownership block in it).
+    try testing.expectEqualStrings(try hashOf(before.stdout, "app:Helper"), try hashOf(after.stdout, "app:Helper"));
 }
 
 test "declaration totality resolves a string primitive to its own declaration" {

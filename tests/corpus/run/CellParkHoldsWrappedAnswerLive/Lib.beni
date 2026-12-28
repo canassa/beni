@@ -1,0 +1,10 @@
+import Io
+import List
+import String
+
+
+pub keep : (⊤ → List Int) → String
+keep k =
+    a = k ⊤
+    Io.sleep 5
+    String.join (List.map a String.fromInt) ","

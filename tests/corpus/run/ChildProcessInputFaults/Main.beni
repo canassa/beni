@@ -28,8 +28,8 @@ import Io
 import Node exposing (Program)
 
 
-child : Command
-child = ChildProcess.command "/bin/sh" [ "-c", "true" ]
+child : ⊤ → Command
+child ⊤ = ChildProcess.command "/bin/sh" [ "-c", "true" ]
 
 
 describe : String, Result RunError Output → String
@@ -70,27 +70,27 @@ noted line = line ++ "; the child noted: " ++ Fault.notes ⊤
 main : Program
 main = Io.run λ⊤ →
     Fault.failInput "EPIPE"
-    none = noted (describe "no input" (ChildProcess.run child))
+    none = noted (describe "no input" (ChildProcess.run (child ⊤)))
     empty =
         noted
             (describe "an empty text, EPIPE"
-                (ChildProcess.run { child | stdin = ChildProcess.Text "" })
+                (ChildProcess.run { child ⊤ | stdin = ChildProcess.Text "" })
             )
     broken =
         noted
             (describe "a text, EPIPE"
-                (ChildProcess.run { child | stdin = ChildProcess.Text "text" })
+                (ChildProcess.run { child ⊤ | stdin = ChildProcess.Text "text" })
             )
     Fault.failStart ⊤
     failed =
         noted
             (describe "a start that failed"
-                (ChildProcess.run { child | stdin = ChildProcess.Text "text" })
+                (ChildProcess.run { child ⊤ | stdin = ChildProcess.Text "text" })
             )
     Fault.neverRead ⊤
     tooLarge =
         noted
             (describe "too large, input not read"
-                (ChildProcess.run { child | stdin = ChildProcess.Text "text", maxOutput = 10 })
+                (ChildProcess.run { child ⊤ | stdin = ChildProcess.Text "text", maxOutput = 10 })
             )
     Node.printLines [ none, empty, broken, failed, tooLarge ]

@@ -1,0 +1,33 @@
+-- The true twins of `run/WordedFnFacts`: each row's words say what its
+-- beni body does with its function parameter and what the code it calls
+-- does, so each is accepted (ownership-kernel.md §6 rule 10, *Below*,
+-- amended 2026-12-24), and a caller reads `viaSame3`'s answer as holding
+-- both its arguments.
+import F
+import List
+import Node exposing (Program)
+import Ref
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → List String
+go ⊤ =
+    xs = List.range 1 3
+    ws = F.viaSame3 xs [ 7 ]
+    r = Ref.make 1
+    F.bump r λn → n + 1
+    F.bumpAlias r λn → n * 5
+    [ ints xs ++ ";" ++ ints ws
+    , String.fromInt (F.runMany (λ⊤ → 2) + F.runOnce λ⊤ → 3)
+    , String.fromInt (F.runOnceAlias (λ⊤ → 4) + F.runOnceVia λ⊤ → 5)
+    , String.fromInt (Ref.get r)
+    , String.fromInt (F.entryReads { update = λa b → a + b } xs)
+    ]
+
+
+main : Program
+main = Node.printLines (go ⊤)

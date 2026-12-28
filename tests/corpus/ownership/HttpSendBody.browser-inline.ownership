@@ -1,12 +1,12 @@
 module HttpSendBody
-  48:15 value Answered: rejected need: Http.send sends what it returns, and it returns what Http.send hands it, which may hold a list the checker cannot place — from JavaScript, or through a call it does not see into (§23.5) (approx)
   61:15 List.push model: accepted param
   64:15 List.push model: accepted param
   66:47 List.push issues: accepted param
+  80:5 entry HttpSendBody.update msg#Answered.0#Err.0#BadRequest.0#UnprintableBody.0: rejected unknown: the runtime does not hand this as the function's own
   80:5 entry HttpSendBody.update model: accepted entry
-  80:5 entry HttpSendBody.update msg#Answered.0#Err.0#BadRequest.0#UnprintableBody.0: accepted entry
-  summary update: π1 R, π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0 RW[storage], π2 RAW[storage], π2[*] A; res .0 ~condition(fresh4) π2, .0[*] ~π2[*], .1#Cmd.0 fresh2{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh6) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh5) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇ ~fresh501◦ ~fresh502◦, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇.body#Unprintable.0 ~fresh8{lost}r{lost}, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇.body#Unprintable.0⋆ ~fresh7, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇.headers ~fresh1, condition(fresh3){lost}
-  summary view: π1 R; res ⟨render⟩ fresh1{lost}r{lost}
-  demands 6: accepted 5 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 1
-total 6: accepted 5 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 1
-cause need 1
+  summary update: π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0 W π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0[*].code=  π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0[*].direction=  π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0[*].endpoint=  π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0[*].input=  π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0[*].message=  π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0[*].path=  π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0[*].input#Just.0  π1#Answered.0#Err.0#BadRequest.0#UnprintableBody.0[*].path  π2 W; res [.0 π2@0] [.1#Cmd.0 outside fresh0 fresh1 fresh2 fresh3] [.1#Cmd.0[*]#Perform.0 outside fresh4! fresh5! fresh6! fresh7! fresh8! fresh9! fresh10! fresh11! fresh12! fresh13! fresh14! fresh15! fresh16! fresh17! fresh18! fresh19! fresh20! fresh21! twice] [.1#Cmd.0[*]#Now.0 outside fresh4! fresh5! fresh6! fresh7! fresh8! fresh9! fresh10! fresh11! fresh12! fresh13! fresh14! fresh15! fresh16! fresh17! fresh18! fresh19! fresh20! fresh21! twice] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary view: π1 ; res [ outside π1@0]
+  summary main:; res [ outside]
+  demands 5: accepted 4 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
+total 5: accepted 4 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
+cause unknown 1

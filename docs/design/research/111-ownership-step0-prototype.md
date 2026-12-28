@@ -2,7 +2,7 @@
 
 *Research report, 2026-11-11. The owner asked for it on pull request #2451. It is not normative. It gives the
 measurements of the step 0 prototype of [report 110](110-ownership-v2-design-review.md) (§6, §7), and one
-verdict. The prototype is `src/own3/`, behind the hidden flag `--ownership=v3`. It does not change v1 or v2.*
+verdict. The prototype is `src/own/`, behind the hidden flag `--ownership=v3`. It does not change v1 or v2.*
 
 ---
 
@@ -31,7 +31,7 @@ the 308 writes are at a program's entry or at a send (§3.4).
 
 | | |
 |---|---|
-| Code | `src/own3/`: 5 files, 5 156 lines. `src/own2/` has 170 files and 38 021 lines |
+| Code | `src/own/`: 5 files, 5 156 lines. `src/own2/` has 170 files and 38 021 lines |
 | Flag | `--ownership=v3` on `check`, `build` and `dump --stage=ownership`; hidden and test-only, as `--ownership=v2` |
 | Domain | lists only; a record update is a copy; a cell's contents are `shared` |
 | Run | the Driver's hook, one module at a time, in the module DAG; the lowering channel of `--sanitize-lists` |
@@ -46,7 +46,7 @@ the 308 writes are at a program's entry or at a send (§3.4).
 - The ownership words of `core/` and the platforms (`Bir.ownSlotsV2`).
 
 **What it does not take.** The walk, the values, liveness, regions and holders of v2 are written over slots
-(paths) and accounts. The prototype has its own walk (`own3/Frame.zig`). §3.3 says why.
+(paths) and accounts. The prototype has its own walk (`own/Frame.zig`). §3.3 says why.
 
 | File | Lines | What it holds |
 |---|---:|---|
@@ -451,7 +451,7 @@ check of §4.1's 23 lines, and no run. The generator has no recursion, no module
 
 ### 4.3 Speed
 
-`bench/ownership-v2-review.mjs`, five runs for each checker, the best time of each phase, `--jobs=1`. The time
+`bench/ownership-ledger.mjs`, five runs for each checker, the best time of each phase, `--jobs=1`. The time
 of a checker is the sum of its `ownership_module`, `ownership2_module` or `ownership3_module` profile events.
 
 | | lines | ms | lines per second |
@@ -584,7 +584,7 @@ All from the repository root. `TMPDIR` must point to a directory on disk.
 1. **The compiler.** `zig build test-perf "-Dtest-filter=generated module of §7.6"` installs the ReleaseFast
    compiler at `zig-out/perf/bin/beni`.
 2. **Real writes and speed (§4.1, §4.3, §4.4).**
-   `node bench/ownership-v2-review.mjs --checkers=v1,v2,v3 --roots=real --runs=5 --jobs=1`. The last part of
+   `node bench/ownership-ledger.mjs --checkers=v1,v2,v3 --roots=real --runs=5 --jobs=1`. The last part of
    its output is the prototype's table, the list of the writes of v1 that the prototype does not accept, and
    the same comparison with v2's lines. About 40 seconds.
 3. **The sanitiser corpus (§4.2).** `node bench/ownership-step0-sanitiser.mjs --beni=zig-out/perf/bin/beni --jobs=4 --list`.

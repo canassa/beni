@@ -1,0 +1,1 @@
+Later reads of a written field through an older name are read before the update's stores, so the checker writes the records in place (ownership-kernel.md §11, item 10).

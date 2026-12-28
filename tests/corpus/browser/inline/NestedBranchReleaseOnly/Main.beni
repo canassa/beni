@@ -1,0 +1,79 @@
+-- From blind round PA's sweep: the steps never show the arm that read the unbound `let`, so only
+-- `--release` failed, with an internal error (#3201).
+
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+bump : List Int, Int → List Int
+bump q v = List.push q v
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    ys = [ 1, 2 ]
+    n0 = Maybe.withDefault (List.head ys) 0
+    n1 = Maybe.withDefault (List.head ys) 0
+    n2 = n0 * 2
+
+    if model.a + model.b > 2 then
+        <div>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="v0">{String.fromInt n2}</p>
+            <p id="v1">{String.fromInt n0}</p>
+            {if model.a + model.b > 2 then
+                <div>
+                    <p id="v2">{String.fromInt n0}</p>
+                    <p id="v3">{String.fromInt n0}</p>
+                </div>
+             else
+                <div>
+                    <p id="v4">{String.fromInt n1}</p>
+                </div>
+            }
+        </div>
+    else if model.b > 0 then
+        <div>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="v5">{String.fromInt n0}</p>
+            <p id="v6">{String.fromInt n0}</p>
+        </div>
+    else
+        <div>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="v7">{String.fromInt n2}</p>
+            <p id="v8">{String.fromInt n0}</p>
+        </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

@@ -1,0 +1,31 @@
+--! A probe platform: `entry` rows whose JavaScript keeps the record, and
+--! two rows over them whose words say `borrowed`.
+
+pub foreign impure keep :
+      entry { init : sync (⊤ → List Int), update : sync (Int, List Int → List Int) }
+    → Int
+
+
+pub foreign impure keep2 :
+      entry { init : sync (⊤ → List Int), update : sync (Int, List Int → List Int) }
+    , Int
+    → Int
+
+
+--| An alias of `keep` whose words say that it keeps nothing of the record.
+pub keepB :
+      borrowed { init : sync (⊤ → List Int), update : sync (Int, List Int → List Int) }
+    → Int
+keepB = keep
+
+
+--| A row of two parameters over `keep2`, with the same word.
+pub keepB2 :
+      borrowed { init : sync (⊤ → List Int), update : sync (Int, List Int → List Int) }
+    , Int
+    → Int
+keepB2 r n = keep2 r n
+
+
+--| What the kept record's `init` answers now.
+pub foreign impure peek : ⊤ → List Int

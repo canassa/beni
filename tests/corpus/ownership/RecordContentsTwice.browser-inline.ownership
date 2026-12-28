@@ -2,16 +2,16 @@ module RecordContentsTwice
   30:15 update model: accepted param
   30:32 List.push model.rows: accepted param
   33:15 update model: accepted param
-  33:32 update model.rows[*]: accepted param (List.map writes it)
-  33:57 update r: accepted callback-param (List.map supplies it owned)
+  33:32 call List.map model.rows[*].done=: accepted param
+  33:57 update r: accepted callback-param
   38:23 update model: accepted param
   38:40 List.push model.rows: accepted param
+  53:5 entry RecordContentsTwice.update model.rows=: accepted entry
   53:5 entry RecordContentsTwice.update model.rows: accepted entry
-  53:5 update entry RecordContentsTwice.update model: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (approx) [copy]
-  53:5 update entry RecordContentsTwice.update model.rows[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (approx) [copy]
-  summary update: π2 RAW{rows}, π2.rows RAW[storage], π2.rows[*] RW{done}; res .0 π2 π2◦, .0.rows fresh2r{excl π2.rows} π2.rows{lost}r{lost}, .0.rows[*] ~condition(fresh1) ~fresh1r{excl π2.rows} ~fresh501◦ ~π2.rows[*] ~π2.rows[*]◦, .1#Cmd.0 shared(Cmd.none)#Cmd.0; rxreq excl π2.rows
-  summary view: res ⟨render⟩ fresh1{lost}r{lost}
-  demands 3: accepted 3 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 0
-  records 7: accepted 5, pending 0, rejected 2 (copy 2, restructure 0); hoisted 0, eager reads 0
-total 3: accepted 3 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 0
-records 7: accepted 5, pending 0, rejected 2 (copy 2, restructure 0); hoisted 0, eager reads 0
+  53:5 entry RecordContentsTwice.update model.rows[*].done=: rejected unknown: the runtime does not hand this as the function's own
+  summary update: π2.rows= W π2.rows W π2.rows[*].done= W π2.rows[*].id= ; res [.0.rows= π2@0] [.0.rows fresh2 π2@1] [.0.rows[*].done= fresh0 π2@2 twice] [.0.rows[*].id= fresh1 π2@3 twice] [.1#Cmd.0 outside] [.1#Cmd.0[*]#Perform.0] [.1#Cmd.0[*]#Now.0] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary view:; res [ outside]
+  summary main:; res [ outside]
+  demands 10: accepted 9 (fresh 0, call 0, param 6, callback-param 1, once 0, entry 2; assumed 0), pending 0, rejected 1
+total 10: accepted 9 (fresh 0, call 0, param 6, callback-param 1, once 0, entry 2; assumed 0), pending 0, rejected 1
+cause unknown 1

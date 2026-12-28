@@ -1,4 +1,4 @@
--- A runtime catch for a polymorphic callback under `--ownership=v2` and the
+-- A runtime catch for a polymorphic callback under the checker v2 and the
 -- list stale-read sanitiser (`ownership-v2.md` §2.11.3, §7.3). `apply`
 -- hands its record to the callback it is given, and `idv : a → a` answers
 -- with it, so `row.values` is `xs`, which each caller returns beside the

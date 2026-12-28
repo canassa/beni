@@ -1,0 +1,52 @@
+module FoldKeepsInner
+  15:5 List.push rows: accepted param
+  20:12 call List.foldl <literal>: accepted fresh
+  20:46 call FoldKeepsInner.put acc: accepted callback-param
+  24:16 call FoldKeepsInner.put <call FoldKeepsInner.put>: accepted call
+  24:21 call FoldKeepsInner.put <literal>: accepted fresh
+  27:15 call List.foldr <literal>: accepted fresh
+  27:49 call FoldKeepsInner.put acc: accepted callback-param
+  30:16 value <call List.foldl>: rejected supply: the function lets a value escape and answers it, and the callee hands it back
+  30:16 call List.foldl <literal>: accepted fresh
+  31:5 call List.foldl outer: accepted callback-param
+  31:42 call FoldKeepsInner.put acc: accepted callback-param
+  34:16 call List.foldl <literal>: accepted fresh
+  37:5 List.push acc: accepted callback-param
+  41:18 call List.foldl <literal>: accepted fresh
+  41:52 List.set <call FoldKeepsInner.put>: accepted callback-param
+  41:62 call FoldKeepsInner.put acc: accepted callback-param
+  45:17 call List.foldl <literal>: accepted fresh
+  48:5 List.push acc: accepted callback-param
+  57:16 call List.foldl <record>.rows=: accepted fresh
+  57:16 call List.foldl <record>.rows: accepted fresh
+  60:5 update t: accepted callback-param
+  60:18 List.push t.rows: accepted callback-param
+  67:5 List.push row: accepted param
+  71:16 call List.map <literal>[*]: accepted fresh
+  71:57 call FoldKeepsInner.grow row: accepted callback-param
+  74:17 call List.indexedMap <literal>[*]: accepted fresh
+  74:67 List.push <call FoldKeepsInner.grow>: accepted callback-param
+  74:78 call FoldKeepsInner.grow row: accepted callback-param
+  79:20 value <call List.foldl>: rejected supply: the function can answer one cell at two places, and the callee hands the answer back
+  79:20 call List.foldl <literal>: accepted fresh
+  79:20 call List.foldl <literal>[*]: accepted fresh
+  82:5 call List.update acc[*]: rejected escaped: it escaped before the write
+  82:5 call List.update acc: accepted callback-param
+  82:32 List.push inner: accepted callback-param
+  summary put: π1 W π1[*] E; res [ π1@0] [[*] fresh0 π1@1]
+  summary main:; res [ outside fresh2]
+  summary direct:; res [ fresh3] [[*] fresh4 fresh5!]
+  summary right:; res [ fresh7!] [[*] fresh8!]
+  summary nested:; res [ fresh11!] [[*] fresh12!]
+  summary inline:; res [ fresh14!] [[*] fresh15!]
+  summary replaced:; res [ fresh18!] [[*] fresh19! fresh20!]
+  summary spawned:; res [ fresh22!] [[*] fresh23!]
+  summary record:; res [.n= fresh25!] [.rows= fresh26!] [.rows fresh27!] [.rows[*] fresh28!]
+  summary grow: π1 W π1[*] E; res [ π1@0] [[*] fresh29 π1@1]
+  summary mapped:; res [ fresh31] [[*] fresh32! fresh33! fresh34! fresh35!] [[*][*] fresh32! fresh33! fresh36]
+  summary indexed:; res [ fresh39] [[*] fresh40! fresh41! fresh42! fresh43!] [[*][*] fresh40! fresh41! fresh44 fresh45]
+  summary grandchild:; res [ fresh48!] [[*] fresh49! fresh50! twice] [[*][*] fresh49! twice]
+  demands 34: accepted 31 (fresh 13, call 1, param 2, callback-param 15, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 34: accepted 31 (fresh 13, call 1, param 2, callback-param 15, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause escaped 1
+cause supply 2

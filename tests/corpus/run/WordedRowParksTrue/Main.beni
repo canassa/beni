@@ -1,0 +1,78 @@
+-- Platform rows whose words are true, which park and keep no value of a
+-- cell's contents across the park, or keep one across a call that cannot
+-- park, stay (ownership-kernel.md §6 rule 10, *Below*, amended 2026-12-25;
+-- #3172): a writer fiber pushes onto the cell while each sleeps, and every
+-- answer is the copying one. Their twins that keep a value across a park
+-- are refused (`run/WordedRowParksLoan`); with no words, a caller reads
+-- the walk, and one whose fiber writes a copy stays.
+import Io
+import List
+import Node exposing (Program)
+import P
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+rereads : ⊤ → String
+rereads ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = P.rereads r
+    Task.join w
+    String.fromInt n ++ ";" ++ ints (Ref.get r)
+
+
+copies : ⊤ → String
+copies ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = P.copies r
+    Task.join w
+    String.fromInt n ++ ";" ++ ints (Ref.get r)
+
+
+peeksTwice : ⊤ → String
+peeksTwice ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = P.peeksTwice r
+    Task.join w
+    String.fromInt n ++ ";" ++ ints (Ref.get r)
+
+
+updatesLater : ⊤ → String
+updatesLater ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    P.updatesLater r λl → List.push l 4
+    Task.join w
+    ints (Ref.get r)
+
+
+sleepsNoWords : ⊤ → String
+sleepsNoWords ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push (List.copy l) 9
+    n = P.sleepsNoWords r
+    Task.join w
+    String.fromInt n ++ ";" ++ ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines [ rereads ⊤, copies ⊤, peeksTwice ⊤, updatesLater ⊤, sleepsNoWords ⊤ ]

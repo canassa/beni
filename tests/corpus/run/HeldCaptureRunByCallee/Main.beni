@@ -1,0 +1,72 @@
+-- A closure captures a value that holds a function (a tuple's half, a
+-- record's field, a `Maybe`), and a lambda it hands to a callee
+-- (`List.map`, `Ref.update`) calls the function and pushes onto a copy of
+-- its answer, while what the function was handed is read after. The code
+-- handed to the callee hands the held function what it hands it, as a direct
+-- call of the code does, so the program is accepted by the checker and prints what
+-- the copying program prints (ownership-kernel.md §6 rule 2, *A function
+-- held below a capture of a code handed on*, added 2026-12-19; #3031). Its
+-- live twin is HeldCaptureRunByCalleeLive.
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Ref
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+flat : List (List Int) → String
+flat xss = String.join (List.map xss ints) ";"
+
+
+tupled : ⊤ → String
+tupled ⊤ =
+    p = ( λx → x, 1 )
+    k = [ 1 ]
+    rd = λ⊤ → List.map [ 0 ] λj → List.push (List.copy (p.0 k)) 9
+    _ = rd ⊤
+    ints k
+
+
+recorded : ⊤ → String
+recorded ⊤ =
+    r = { f = λx → x }
+    k = [ 1 ]
+    rd = λ⊤ → List.map [ 0 ] λj → List.push (List.copy (r.f k)) 9
+    _ = rd ⊤
+    ints k
+
+
+maybe : ⊤ → String
+maybe ⊤ =
+    m = Just λx → x
+    k = [ 1 ]
+    rd =
+        λ⊤ →
+            List.map [ 0 ] λj →
+                case m of
+                    Just g →
+                        List.push (List.copy (g k)) 9
+
+                    Nothing →
+                        []
+    _ = rd ⊤
+    ints k
+
+
+cell : ⊤ → String
+cell ⊤ =
+    p = ( λx → x, 1 )
+    c = Ref.make [ 1 ]
+    l = Ref.get c
+    rd = λ⊤ → Ref.update c λv → List.push (List.copy (p.0 v)) 9
+    rd ⊤
+    ints l
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ tupled ⊤, recorded ⊤, maybe ⊤, cell ⊤ ]

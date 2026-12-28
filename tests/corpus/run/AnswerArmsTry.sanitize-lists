@@ -1,0 +1,1 @@
+Each helper answers a `Result` and writes the record it is handed only on runs that answer `Ok`: after its last `?`, or in a callee whose `?` is the last. A run that answers `Err` wrote nothing, so the caller's `Err` arm may write the record again: every write is accepted and runs in place (ownership-kernel.md §6 rule 7, *A callee's answers*).

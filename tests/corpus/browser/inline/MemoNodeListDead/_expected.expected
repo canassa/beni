@@ -1,0 +1,54 @@
+-- load
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"0,0"</p>
+    <p id="n">"1"</p>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"0,1"</p>
+    <p id="n">"1"</p>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"0,2"</p>
+    <p id="n">"1"</p>
+  </main>
+</body>
+-- click #b
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"1,2"</p>
+    <p id="n">"2"</p>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"1,3"</p>
+    <p id="n">"2"</p>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"1,4"</p>
+    <p id="n">"2"</p>
+  </main>
+</body>

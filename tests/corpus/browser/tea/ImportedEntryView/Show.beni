@@ -1,0 +1,6 @@
+import List
+import String
+
+
+pub ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","

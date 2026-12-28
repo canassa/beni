@@ -24,7 +24,7 @@ parsedTwice xs =
     p = Js.global "parseInt"
     first = Js.to (Js.call (Js.from xs) "map" [ Js.from λs → Js.apply p [ Js.from s ] ])
     second = Js.to (Js.call (Js.from xs) "map" [ Js.from λs → Js.apply p [ Js.from s ] ])
-    List.append first second
+    List.append (List.copy first) second
 
 
 maxFn : Js.Value
@@ -51,7 +51,7 @@ viaLocalAlias xs =
     c = counted
     first = Js.to (Js.call (Js.from xs) "map" [ Js.from λx → c x ])
     second = Js.to (Js.call (Js.from xs) "map" [ Js.from λx → c x ])
-    List.append first second
+    List.append (List.copy first) second
 
 
 forward : Js.Value → (Js.Value → Js.Value)

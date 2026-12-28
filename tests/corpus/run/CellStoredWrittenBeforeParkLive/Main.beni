@@ -1,0 +1,214 @@
+-- The live twin of `CellStoredWrittenBeforePark`: a body stores a value it
+-- made in a cell, writes that value in place, then reaches a switch point,
+-- where another fiber, or the frame after cancelling the body, reads the
+-- cell. The bodies are a spawned closure, a spawned helper over its
+-- parameter's cell, a race branch, a `Task.par` half, a timeout body and
+-- `Task.spawnIn`; the stores `Ref.set`, `Ref.update` and `Ref.modify`; the
+-- writes a list push, a record update, a field's list, `Dict.insert` and
+-- the method `grow`; the switch points a yield, a sleep, `Log.span`,
+-- `Task.scope`, `Semaphore.withPermit` and a method that yields. Each is
+-- refused where the body goes out of sight (`ownership-kernel.md` §13
+-- item 12, *What the body stored*, amended 2026-12-13; #2976). Before,
+-- each was wholly accepted, and in place the reader saw the written value:
+-- `1,2,5` where copying prints `1,2`.
+import Bag exposing (Bag)
+import Clock
+import Dict exposing (Dict)
+import Duration
+import Io
+import List
+import Log
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Semaphore
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+showD : Dict Int (List Int) → String
+showD d = String.join (List.map (Dict.toList d) λ( k, v ) → "${String.fromInt k}:${ints v}") ";"
+
+
+type alias Rec =
+    xs : List Int
+    n : Int
+
+
+-- A spawned closure: `Ref.set`, a push, a yield; the frame reads at its
+-- own yield.
+spawnYield : ⊤ → String
+spawnYield ⊤ =
+    r = Ref.make [ 0 ]
+    f = Task.spawn λ⊤ →
+        l = [ 1, 2 ]
+        Ref.set r l
+        l2 = List.push l 5
+        Task.yieldNow ⊤
+        Ref.set r l2
+    Task.yieldNow ⊤
+    s = ints (Ref.get r)
+    Task.join f
+    s
+
+
+-- A fiber waits, by yields, until a flag cell holds 1.
+waitYield : Ref Int → ⊤
+waitYield flag =
+    if Ref.get flag == 1 then
+        ⊤
+    else
+        Task.yieldNow ⊤
+        waitYield flag
+
+
+-- A fiber waits, by sleeps, until a flag cell holds 1.
+waitSleep : Ref Int → ⊤
+waitSleep flag =
+    if Ref.get flag == 1 then
+        ⊤
+    else
+        Io.sleep 1
+        waitSleep flag
+
+
+-- A helper over its parameter's cell, spawned: `Ref.update`, a record
+-- update, a sleep; a reader fiber reads during the sleep. The order is the
+-- program's, not the clock's: the reader reads once the store is made
+-- (`ready`), and the helper writes the cell again only after the reader
+-- read it (`seen`).
+storeUpdate : Ref Rec, Ref Int, Ref Int → ⊤
+storeUpdate c ready seen =
+    q = { xs = [ 1 ], n = 1 }
+    Ref.update c λ_ → q
+    Ref.set ready 1
+    q2 = { q | n = 2 }
+    Io.sleep 20
+    waitSleep seen
+    Ref.set c q2
+
+
+helperSleep : ⊤ → String
+helperSleep ⊤ =
+    r = Ref.make { xs = [ 0 ], n = 0 }
+    ready = Ref.make 0
+    seen = Ref.make 0
+    f = Task.spawn λ⊤ → storeUpdate r ready seen
+    g = Task.spawn λ⊤ →
+        waitYield ready
+        n = (Ref.get r).n
+        Ref.set seen 1
+        String.fromInt n
+    Task.join f
+    Task.join g
+
+
+-- A race branch: `Ref.modify`, `Dict.insert`, `Log.span` over a sleep;
+-- the branch loses, and the frame reads the cell after the race.
+raceSpan : ⊤ → String
+raceSpan ⊤ =
+    r = Ref.make (Dict.fromList [ ( 0, [ 0 ] ) ])
+    k =
+        Task.race
+            (λ⊤ →
+                d = Dict.fromList [ ( 1, [ 1 ] ) ]
+                _ = Ref.modify r λ_ → ( 0, d )
+                d2 = Dict.insert d 2 [ 2 ]
+                Log.span "s" λ⊤ → Io.sleep 20
+                Ref.set r d2
+                1
+            )
+            λ⊤ →
+                Io.sleep 1
+                2
+    "${String.fromInt k} ${showD (Ref.get r)}"
+
+
+-- A `Task.par` half: a record whose field's list is pushed onto, then
+-- `Semaphore.withPermit` over a yield; the other half reads at the park.
+parPermit : ⊤ → String
+parPermit ⊤ =
+    r = Ref.make { xs = [ 0 ], n = 0 }
+    sem = Semaphore.make 1
+    ( _, b ) =
+        Task.par
+            (λ⊤ →
+                q = { xs = [ 1 ], n = 1 }
+                Ref.set r q
+                q2 = { q | xs = List.push q.xs 5 }
+                Semaphore.withPermit sem λ⊤ → Task.yieldNow ⊤
+                Ref.set r q2
+            )
+            λ⊤ → ints (Ref.get r).xs
+    b
+
+
+-- A timeout body: the method `grow`, then `Task.scope` over a sleep; the
+-- timeout fires and the frame reads the cell.
+timeoutMethod : ⊤ → String
+timeoutMethod ⊤ =
+    r = Ref.make (Bag.make [ 0 ])
+    _ = Task.timeout (Duration.millis 5) λ⊤ →
+        b = Bag.make [ 1, 2 ]
+        Ref.set r b
+        b2 = b.grow 5
+        Task.scope λ_ → Io.sleep 20
+        Ref.set r b2
+    ints (Ref.get r).items
+
+
+-- `Task.spawnIn` a scope: a push, a method that yields; the scope ends
+-- and cancels the fiber at the park, and the frame reads the cell.
+spawnInScope : ⊤ → String
+spawnInScope ⊤ =
+    r = Ref.make [ 0 ]
+    nap = Bag.make [ 7 ]
+    Task.scope λs →
+        _ = Task.spawnIn s λ⊤ →
+            l = [ 1, 2 ]
+            Ref.set r l
+            l2 = List.push l 5
+            nap.nap ⊤
+            Io.sleep 20
+            Ref.set r l2
+        Io.sleep 1
+    ints (Ref.get r)
+
+
+-- The frame cancels the fiber at its park: the second store never runs.
+cancelAtPark : ⊤ → String
+cancelAtPark ⊤ =
+    r = Ref.make [ 0 ]
+    f = Task.spawn λ⊤ →
+        l = [ 1, 2 ]
+        Ref.set r l
+        l2 = List.push l 5
+        Io.sleep 20
+        Ref.set r l2
+    Io.sleep 1
+    Task.cancel f
+    ints (Ref.get r)
+
+
+-- The cases run on a virtual clock: each sleep, and the timer of a
+-- `Task.timeout`, ends in the order of its wake time, so what a case
+-- prints is the program's order and never the host's timers.
+main : Program
+main = Io.run λ⊤ →
+    clock = Clock.virtual 0
+    cases = Task.spawn λ⊤ →
+        Clock.run clock λ⊤ →
+            Node.printLines
+                [ spawnYield ⊤
+                , helperSleep ⊤
+                , raceSpan ⊤
+                , parPermit ⊤
+                , timeoutMethod ⊤
+                , spawnInScope ⊤
+                , cancelAtPark ⊤
+                ]
+    _ = Clock.adjust clock (Duration.millis 600000)
+    Task.join cases

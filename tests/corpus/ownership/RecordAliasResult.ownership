@@ -1,11 +1,10 @@
 module RecordAliasResult
-  23:7 update a: rejected alias: b holds it and is read at 23:5 [copy]
+  23:7 update a: rejected later-use: it is read again at 23:5 (<tuple>)
   29:7 update a: accepted call
-  summary pair: res .0 fresh501◦, .1 fresh501◦, condition(fresh1){shared}r{shared}
-  summary split: res .0 fresh501◦, .1 fresh502◦
-  summary firstOnly: res .0 fresh501◦, .1 fresh501◦, condition(fresh1){shared}r{shared}
-  summary apart: res .0 fresh501◦, .1 fresh502◦
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 2: accepted 1, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 2: accepted 1, pending 0, rejected 1 (copy 1, restructure 0); hoisted 0, eager reads 0
+  summary pair:; res [.0.x= fresh0] [.0.y= fresh1] [.1.x= fresh0] [.1.y= fresh1]
+  summary split:; res [.0.x= fresh2] [.0.y= fresh3] [.1.x= fresh4] [.1.y= fresh5]
+  summary firstOnly:; res [.0.x= fresh6] [.0.y= fresh7] [.1.x= fresh6] [.1.y= fresh7]
+  summary apart:; res [.0.x= fresh8] [.0.y= fresh9] [.1.x= fresh10] [.1.y= fresh11]
+  demands 2: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 2: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause later-use 1

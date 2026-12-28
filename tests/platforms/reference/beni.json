@@ -1,6 +1,7 @@
 {
   "platform": true,
   "name": "browser-reference",
+  "copyingOracle": true,
   "platforms": ["browser-base"],
   "program": "Browser.Program",
   "html": "index.html",

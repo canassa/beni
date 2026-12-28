@@ -3,7 +3,7 @@
 -- a view's holes only while it renders the view (boundary.md §9.4.8). The
 -- model's lists are in a keyed `For`, a positional `For`, a `class`, text,
 -- a helper's argument under `Html.map` and the subscriptions; `update`
--- pushes onto both lists in place (`--ownership=v3`), and each render shows
+-- pushes onto both lists in place, and each render shows
 -- the lists as they are then.
 import Cmd exposing (Cmd)
 import Html exposing (Html)

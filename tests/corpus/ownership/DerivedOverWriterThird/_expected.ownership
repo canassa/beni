@@ -1,13 +1,18 @@
 module Key
   9:29 List.push l: accepted param
   19:26 List.push l: accepted param
-  summary compare: π1 R, π1#Key.0 RW[storage]
-  summary eq: π1 R, π1#Key.0 RW[storage]
+  summary compare: π1#Key.0 W; res
+  summary eq: π1#Key.0 W; res
   demands 2: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 module Main
-  summary derivedLt: π1 RA; res .1 π1
-  summary derivedEq: π1 RA; res .1 π1
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+  9:41 call <derived method> <constructor …>: rejected later-use: it is read again at 9:16 (<tuple>)
+  9:41 call <derived method> <constructor …>: accepted fresh
+  13:41 call <derived method> <constructor …>: rejected later-use: it is read again at 13:16 (<tuple>)
+  13:41 call <derived method> <constructor …>: accepted fresh
+  summary derivedLt: π1 W; res [.1 π1@0]
+  summary derivedEq: π1 W; res [.1 π1@0]
+  demands 4: accepted 2 (fresh 2, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 module Wrap
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 2: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 6: accepted 4 (fresh 2, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause later-use 2

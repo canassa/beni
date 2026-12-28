@@ -1,0 +1,2 @@
+# edit updates the document it stored in place to build a draft, then runs the caller's function, which keeps what the cell holds, then stores the draft: refused (ownership-kernel.md §13 item 11, amended 2026-12-17; #3007).
+42:5 list_still_used value

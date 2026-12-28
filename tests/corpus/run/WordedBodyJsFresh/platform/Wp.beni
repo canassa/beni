@@ -1,0 +1,43 @@
+--! Platform rows with ownership words whose beni bodies reach JavaScript
+--! (a foreign with no words, handed a list) and write only lists that they
+--! make, or that a callee hands a function as its own.
+
+import List
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| A push onto a list the body made.
+pub made : borrowed List Int, borrowed List Int → List Int
+made xs ys =
+    k = peek ys
+    List.push (List.copy xs) k
+
+
+--| A fold whose function pushes onto the accumulator `foldl` hands it.
+pub folded : borrowed List Int, borrowed List Int → List Int
+folded xs ys =
+    k = peek ys
+    List.foldl xs [] λx acc → List.push acc (x + k)
+
+
+--| A local function that writes its parameter, called on a list the body made.
+pub local : borrowed List Int, borrowed List Int → List Int
+local xs ys =
+    k = peek ys
+    grow zs = List.push zs k
+    grow (List.map xs λx → x * 10)
+
+
+--| A function that a send runs.
+pub sender type alias Send msg =
+    msg → ⊤
+
+
+--| A send of the parameter, which the words let escape: no write.
+pub notify : borrowed Send (List Int), escaped List Int, borrowed List Int → Int
+notify send xs ys =
+    send xs
+    peek ys

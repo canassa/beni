@@ -1,0 +1,1 @@
+{ "platform": true, "name": "derivedeqjs", "platforms": ["node"], "reexports": ["Node"] }

@@ -1,10 +1,10 @@
 module Clo
-  34:7 List.push xs: rejected captured: f, a closure holding it, is used at 34:23
+  34:7 List.push xs: rejected escaped: it escaped before the write
   40:7 List.push ys: accepted param
-  summary mk: π2 RA; res λ?r{lost} λr{lost}, ◇ π2, ◇⟨◇⟩◇ π2
-  summary wrapped: π1 RA; res λ?r{lost}, ◇⟨◇⟩◇ π1
-  summary late: π1 RAW[storage], π1[*] A; res .0 π1, .0[*] ~π1[*]
-  summary apart: π1 R, π2 RAW[storage], π2[*] A; res .0 π2, .0[*] ~π2[*]
+  summary mk: π2 ; res [ π2@0]
+  summary wrapped: π1 E; res [ π1@0]
+  summary late: π1 WE runs-on; res [.0 π1@0]
+  summary apart: π1 E π2 W runs-on; res [.0 π2@0]
   demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-cause captured 1
+cause escaped 1

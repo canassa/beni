@@ -1,0 +1,1 @@
+The same copy as `TailInlineCopiesBranchesFirst`, at another size: a callee that pushes onto a fresh copy of its cell's list and logs (#3011).

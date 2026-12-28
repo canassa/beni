@@ -1,0 +1,38 @@
+-- A `let` of a branch's `view` that calls `Debug.todo`, read only by the
+-- arm not shown, is computed in its slot at each pass, not moved into that arm
+-- (browser-inline.md §8.2, amended 2026-12-26): the second click throws, as
+-- `browser-tea`'s render does. Before, the arm took it, and nothing threw.
+import Debug
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Inc →
+            n + 1
+
+
+view : Int → Html Msg
+view n =
+    t = if n > 1 then Debug.todo "boom" else 0
+
+    if n > 0 then
+        <main>
+            <button id="a" onClick={Inc}>a</button>
+            <p id="n">{String.fromInt n}</p>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={Inc}>a</button>
+            <p id="t">{String.fromInt t}</p>
+        </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

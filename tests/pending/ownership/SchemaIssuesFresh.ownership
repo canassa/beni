@@ -1,14 +1,14 @@
 module SchemaIssuesFresh
-  29:26 update found[*]: accepted param (List.map writes it)
-  29:46 update i: accepted callback-param (List.map supplies it owned)
-  33:12 update <call Schema.parseWith>#Err.0[*]: accepted call (SchemaIssuesFresh.issues writes it)
-  37:13 update <call Schema.encodeWith>#Err.0[*]: accepted call (SchemaIssuesFresh.issues writes it)
-  41:13 update <call Schema.printWith>#Err.0[*]: accepted call (SchemaIssuesFresh.issues writes it)
-  summary issues: π1 R, π1#Err.0 R, π1#Err.0[*] W{path}; rxreq excl π1#Err.0
-  summary parsed: unused
-  summary encoded: unused
-  summary printed: unused
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 5: accepted 5, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 5: accepted 5, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
+  29:26 call List.map found[*].path=: accepted param
+  29:46 update i: accepted callback-param
+  33:12 call SchemaIssuesFresh.issues <call Schema.parseWith>#Err.0[*].path=: accepted
+  37:13 call SchemaIssuesFresh.issues <call Schema.encodeWith>#Err.0[*].path=: accepted
+  41:13 call SchemaIssuesFresh.issues <call Schema.printWith>#Err.0[*].path=: accepted
+  summary point:; res [ outside fresh2! fresh3 fresh4 fresh5 fresh6 fresh7 fresh8 fresh9 fresh10 fresh11 fresh12! fresh13 fresh14 fresh15 fresh16 fresh17 fresh18 fresh19 fresh20 fresh21 fresh22! fresh23 fresh24 fresh25 fresh26 fresh27 fresh28 fresh29 fresh30 fresh31 fresh32! fresh33 fresh34 fresh35 fresh36 fresh37 fresh38 fresh39 fresh40 fresh41 fresh42 fresh43 fresh44 fresh45 fresh46! fresh47! fresh48! fresh49! fresh50! fresh51! fresh52! fresh53! fresh54! fresh55! fresh56! fresh57! fresh58! fresh59! fresh60!]
+  summary issues: π1#Err.0  π1#Err.0[*].code=  π1#Err.0[*].direction=  π1#Err.0[*].endpoint=  π1#Err.0[*].input=  π1#Err.0[*].message=  π1#Err.0[*].path= W π1#Err.0[*].input#Just.0  π1#Err.0[*].path ; res
+  summary parsed:; res
+  summary encoded:; res
+  summary printed:; res
+  demands 5: accepted 2 (fresh 0, call 0, param 1, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 5: accepted 2 (fresh 0, call 0, param 1, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause unknown 3

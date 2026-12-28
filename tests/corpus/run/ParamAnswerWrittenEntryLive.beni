@@ -1,0 +1,51 @@
+-- The live twin of `ParamAnswerWrittenEntry`: the write reaches the part of
+-- the answer that has another holder. `push` writes the `items` of the box
+-- `f` answers, and here `f` answers the box's own `items`, which the caller
+-- reads after the call; `bump` writes the `n` of the box `f` answers, and
+-- here `f` answers the box it is handed, which the caller reads after the
+-- call: the written field is below the shared record. In place, each holder
+-- would read the write, so each call is refused (ownership-kernel.md §6
+-- rule 8, *The entries the write reaches*; #2821).
+import List
+import Node exposing (Program)
+import String
+
+
+type alias Box =
+    items : List Int
+    tags : List Int
+    n : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+push : Box, (Box → Box) → List Int
+push b f =
+    out = f b
+    List.push out.items 9
+
+
+bump : Box, (Box → Box) → Box
+bump b f =
+    out = f b
+    { out | n = out.n + 1 }
+
+
+written : ⊤ → String
+written _ =
+    box = { items = [ 3 ], tags = [ 1 ], n = 0 }
+    pushed = push box λx → { items = x.items, tags = List.copy x.tags, n = x.n }
+    "${ints box.items} ${ints pushed}"
+
+
+above : ⊤ → String
+above _ =
+    box = { items = [], tags = [ 4 ], n = 1 }
+    out = bump box λx → x
+    "${String.fromInt box.n} ${String.fromInt out.n}"
+
+
+main : Program
+main = Node.printLines [ written ⊤, above ⊤ ]

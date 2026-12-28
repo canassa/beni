@@ -1,0 +1,9 @@
+module RecordProvenanceCallbackResult
+  16:9 call RecordProvenanceCallbackResult.pick <record>.count=: accepted fresh
+  16:20 update m: accepted callback-param
+  17:5 call RecordProvenanceCallbackResult.pick b.count=: accepted call
+  17:16 update m: accepted callback-param
+  summary pick: π1  ‖park !0: answer1@0 pre0 pre1 π1 fn called after-call (1.count= π2@0 answer1@0) π2.count= ; res [.count= answer1@0]
+  summary run:; res [.count= fresh0]
+  demands 4: accepted 4 (fresh 1, call 1, param 0, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 4: accepted 4 (fresh 1, call 1, param 0, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 0

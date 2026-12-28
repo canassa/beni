@@ -1,18 +1,18 @@
 -- run: one list in each of the forms the array-backed `List` takes
 -- (`backend.md` §4, *Lists are arrays*) — a plain array, a view (a
--- pattern's `rest`), a trie built by `push` (an empty head, its tree at
--- radix 0), a trie built by prepending (a head, its tree left of 0), and
--- the tail of each trie — answers every question the same way. §4: the
--- representation is not canonical, and no result a program can compute
--- depends on which form a list is in.
+-- pattern's `rest`), an array grown by `push` in place, one built by
+-- prepending, and the tail of each — answers every question the same way.
+-- §4: no result a program can compute depends on which form a list is in.
+-- Until lists were written in place (2026-12-23), the pushed and the
+-- prepended lists were tries; they stay as the two lists a writer made.
 --
 -- Every form holds 1 to 40. Each line is one form against all six: `==`
 -- and `compare` with each (all `True` and `EQ`), `compare` with a list one
 -- element longer and one element larger (`LT` both), `++` with each and
 -- `[ ...a, ...b ]` with each (the length and the sum, which pin the order
 -- through the weighted sum), and its `Debug.toString`. Then the other
--- readers: `String.join` and `String.fromList` of a trie and a view,
--- `Dict.fromList` of a trie, and `List.foldr`, `List.reverse`, `List.sort`
+-- readers: `String.join` and `String.fromList` of a pushed list and a
+-- view, `Dict.fromList` of a pushed list, and `List.foldr`, `List.reverse`, `List.sort`
 -- and a pattern with items after its spread on each.
 --
 -- Since ownership holds on every platform (`ownership-checker.md` §30),

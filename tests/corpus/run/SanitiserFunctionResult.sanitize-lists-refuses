@@ -1,0 +1,6 @@
+# A function value that reaches a call through another call's result (ownership-v2.md §2.11.3): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit of a list read again or of a capture run twice; were it to accept one, the sanitised run would show the stale read. (The checker v2's marker until 2026-12-22.)
+67:9 list_still_used value
+69:21 list_still_used value
+71:27 list_still_used List.push
+73:9 list_still_used value
+75:9 list_still_used value

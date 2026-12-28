@@ -1,8 +1,8 @@
 module RoseAlias
-  23:31 List.push subkids: rejected alias: kids[*]⟨Rose⟩#Rose.0 holds it and is read at 23:29
+  23:31 List.push subkids: rejected later-use: it is read again at 23:29 (<tuple>)
   35:23 List.push kids: accepted param
-  summary writeBelow: π1 R, π1#Rose.0 RA, π1#Rose.0[*] R, π1⟨Rose⟩⁺#Rose.0 RAW[storage], π1⟨Rose⟩⁺#Rose.0[*] A; res .0 condition(fresh3) fresh3 π1⟨Rose⟩⁺#Rose.0{excl π1#Rose.0}r{excl π1#Rose.0}, .0[*] ~condition(fresh4) ~π1⟨Rose⟩⁺#Rose.0[*]{excl π1#Rose.0}r{excl π1#Rose.0}, .0[*]#Rose.0 ~fresh1, .1 ~condition(fresh5) π1#Rose.0, condition(fresh2){lost}r{lost}; xreq excl π1#Rose.0
-  summary writeShallow: π1 RA, π1#Rose.0 RAW[storage], π1#Rose.0[*] RA; res .0 condition(fresh3) π1#Rose.0, .0[*] ~condition(fresh4) ~π1#Rose.0[*], .0[*]#Rose.0 ~fresh1, .1 condition(fresh6) ~condition(fresh5) π1 π1#Rose.0[*]{excl π1#Rose.0}r{excl π1#Rose.0}, condition(fresh2){shared}r{shared}
+  summary writeBelow: π1#Rose.0  π1⟨List⟩ W; res [.0 fresh0 π1@1] [.0⟨List⟩ fresh1 π1@1] [.1 π1@0] [.1⟨List⟩ π1@1]
+  summary writeShallow: π1#Rose.0 W π1⟨List⟩ ; res [.0 π1@0] [.0⟨List⟩ fresh2 π1@1] [.1#Rose.0 π1@0 π1@1] [.1⟨List⟩ π1@1]
   demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-cause alias 1
+cause later-use 1

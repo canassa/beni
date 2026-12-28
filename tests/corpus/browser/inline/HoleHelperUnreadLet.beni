@@ -1,0 +1,48 @@
+-- A hole calling a helper whose markup reads nothing of its argument and whose
+-- unread `let` logs (#3218, case 5): the hole watches what the `let` reads, so
+-- it logs on each pass that changes `b`. Before, it logged at the first pass
+-- alone.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1, b = model.b + 1 }
+        IncB →
+            { model | b = model.b + 1 }
+
+
+quiet : Model → Html Msg
+quiet m =
+    x = Debug.log "x" m.b
+
+    <p>hi</p>
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="a" onClick={IncA}>a</button><button id="b" onClick={IncB}>b</button><i>{String.fromInt model.a}</i>{quiet
+                                                                                                                           model
+                                                                                                                       }
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

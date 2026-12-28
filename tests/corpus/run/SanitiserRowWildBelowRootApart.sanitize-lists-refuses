@@ -1,0 +1,2 @@
+# A safe program that the checker refuses, a precision gap: A callback below a parameter's root over a record row (ownership-v2.md §2.1, The row of a record): built again under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+25:48 list_still_used value

@@ -1,21 +1,26 @@
 module LevelPlacesKinds
   15:15 List.push xs: accepted param
-  25:13 call LevelPlacesKinds.keep l#Node.1: accepted param (LevelPlacesKinds.keep writes π1#Node.1)
-  34:5 call LevelPlacesKinds.viaLeftKeep <Node …>#Node.0⟨Tree⟩#Node.1: rejected exclusive: the callee needs the list's elements not to share, and they may (LevelPlacesKinds.viaLeftKeep writes π1#Node.0⟨Tree⟩#Node.1)
+  25:13 call LevelPlacesKinds.keep l#Node.1: accepted param
+  34:5 call LevelPlacesKinds.viaLeftKeep <constructor …>#Node.1: rejected element: one cell can be at two positions of it
   45:15 List.push xs: accepted param
   45:31 List.push ys: accepted param
-  55:13 call LevelPlacesKinds.twoR k⟨Rose⟩#Rose.0: accepted param (LevelPlacesKinds.twoR writes π1⟨Rose⟩#Rose.0)
-  64:5 call LevelPlacesKinds.viaKid <Rose …>⟨Rose⟩⁺#Rose.0: rejected exclusive: the callee needs the list's elements not to share, and they may (LevelPlacesKinds.viaKid writes π1⟨Rose⟩⁺#Rose.0)
+  55:13 call LevelPlacesKinds.twoR k#Rose.0: accepted param
+  55:13 call LevelPlacesKinds.twoR k#Rose.0: accepted param
+  64:5 call LevelPlacesKinds.viaKid <constructor …>#Rose.0: rejected element: one cell can be at two positions of it
   75:15 List.push xs: accepted param
   75:31 List.push ys: accepted param
-  85:13 call LevelPlacesKinds.twoA n⟨A⟩#A.0: accepted param (LevelPlacesKinds.twoA writes π1⟨A⟩#A.0)
-  94:5 call LevelPlacesKinds.viaNext <A …>⟨A⟩⁺#A.0: rejected exclusive: the callee needs the list's elements not to share, and they may (LevelPlacesKinds.viaNext writes π1⟨A⟩⁺#A.0)
-  summary keep: π1 R, π1#Node.0⟨Tree⟩#Node.1 RA, π1#Node.1 RAW[storage], π1#Node.1[*] A; res .0 condition(fresh2) fresh2 π1#Node.1, .0[*] ~condition(fresh3) ~π1#Node.1[*], .1 fresh5 ~condition(fresh4) π1#Node.0⟨Tree⟩#Node.1, condition(fresh1){sep π1#Node.0⟨Tree⟩#Node.1 π1#Node.1, sep π1#Node.0⟨Tree⟩#Node.1 π1#Node.1[*]}
-  summary viaLeftKeep: π1 R, π1#Node.0 R, π1#Node.0⟨Tree⟩#Node.1 RAW[storage], π1#Node.0⟨Tree⟩#Node.1[*] RA; res .0 condition(fresh3) fresh3 ~fresh2 ~π1#Node.0⟨Tree⟩#Node.1, .0[*] ~condition(fresh4) ~π1#Node.0⟨Tree⟩#Node.1[*], .1 fresh6 ~condition(fresh5) ~fresh5 ~π1#Node.0⟨Tree⟩#Node.1, condition(fresh1){lost}; xreq excl π1#Node.0
-  summary twoR: π1 R, π1⟨Rose⟩#Rose.0 RAW[storage], π1⟨Rose⟩#Rose.0[*] A; res .0 fresh6 ~condition(fresh2) π1#Rose.0, .0[*] ~condition(fresh3) ~π1#Rose.0[*], .1 fresh7 ~condition(fresh4) π1⟨Rose⟩⁺#Rose.0{excl π1#Rose.1}, .1[*] ~condition(fresh5) ~π1⟨Rose⟩⁺#Rose.0[*]{excl π1#Rose.1}r{excl π1#Rose.1}, condition(fresh1){sep π1#Rose.0 π1#Rose.1[*]⟨Rose⟩#Rose.0, sep π1#Rose.0 π1#Rose.1[*]⟨Rose⟩#Rose.0[*], sep π1#Rose.0[*] π1#Rose.1[*]⟨Rose⟩#Rose.0, sep π1#Rose.0[*] π1#Rose.1[*]⟨Rose⟩#Rose.0[*]}r{sep π1#Rose.0[*] π1#Rose.1[*]⟨Rose⟩#Rose.0[*]}; xreq excl π1#Rose.1
-  summary viaKid: π1 R, π1#Rose.1[*] R, π1⟨Rose⟩⁺#Rose.0 RAW[storage], π1⟨Rose⟩⁺#Rose.0[*] RA; res .0 fresh6 ~condition(fresh2) ~fresh2 ~π1⟨Rose⟩⁺#Rose.0{excl π1#Rose.1}r{excl π1#Rose.1}, .0[*] ~condition(fresh3) ~π1⟨Rose⟩⁺#Rose.0[*]{excl π1#Rose.1}r{excl π1#Rose.1}, .1 fresh7 ~condition(fresh4) ~fresh4 ~π1⟨Rose⟩⁺#Rose.0{excl π1#Rose.1}r{excl π1#Rose.1}, .1[*] ~condition(fresh5) ~π1⟨Rose⟩⁺#Rose.0[*]{excl π1#Rose.1}r{excl π1#Rose.1}, condition(fresh1){sep π1#Rose.1[*]⟨Rose⟩#Rose.0 π1#Rose.1[*]⟨Rose⟩#Rose.0, sep π1#Rose.1[*]⟨Rose⟩#Rose.0 π1#Rose.1[*]⟨Rose⟩#Rose.0[*], sep π1#Rose.1[*]⟨Rose⟩#Rose.0[*] π1#Rose.1[*]⟨Rose⟩#Rose.0[*]}; xreq excl π1#Rose.1
-  summary twoA: π1 R, π1⟨A⟩#A.0 RAW[storage], π1⟨A⟩#A.0[*] A; res .0 fresh6 ~condition(fresh2) π1#A.0, .0[*] ~condition(fresh3) ~π1#A.0[*], .1 fresh7 ~condition(fresh4) π1⟨A⟩⁺#A.0, .1[*] ~condition(fresh5) ~π1⟨A⟩⁺#A.0[*], condition(fresh1){sep π1#A.0 π1#A.1⟨A⟩#A.0, sep π1#A.0 π1#A.1⟨A⟩#A.0[*], sep π1#A.0[*] π1#A.1⟨A⟩#A.0[*], sep π1#A.1⟨A⟩#A.0 π1#A.0[*]}r{sep π1#A.0[*] π1#A.1⟨A⟩#A.0[*]}
-  summary viaNext: π1 R, π1#A.1#Just.0 R, π1⟨A⟩⁺#A.0 RAW[storage], π1⟨A⟩⁺#A.0[*] RA; res .0 fresh6 ~condition(fresh2) ~fresh2 ~π1⟨A⟩⁺#A.0, .0[*] ~condition(fresh3) ~π1⟨A⟩⁺#A.0[*], .1 fresh7 ~condition(fresh4) ~fresh4 ~π1⟨A⟩⁺#A.0, .1[*] ~condition(fresh5) ~π1⟨A⟩⁺#A.0[*], condition(fresh1){lost}; xreq excl π1#A.1#Just.0
-  demands 11: accepted 8 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-total 11: accepted 8 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-cause exclusive 3
+  85:13 call LevelPlacesKinds.twoA n#A.0: accepted param
+  85:13 call LevelPlacesKinds.twoA n#A.0: accepted param
+  94:5 call LevelPlacesKinds.viaNext <constructor …>#A.0: rejected element: one cell can be at two positions of it
+  summary keep: π1#Node.1  π1#Node.1 W; res [.0 fresh0 π1@1] [.1 fresh1 π1@0]
+  summary viaLeftKeep: π1#Node.1 W; res [.0 fresh2 fresh4 π1@0] [.1 fresh3 fresh5 π1@0]
+  summary demoKeep:; res [.0 fresh6 fresh7 fresh8] [.1 fresh6 fresh9 fresh10]
+  summary twoR: π1#Rose.0 W π1#Rose.1  π1#Rose.0 W π1⟨List⟩ ; res [.0 fresh11 π1@0] [.1 fresh12 π1@2]
+  summary viaKid: π1#Rose.0  π1#Rose.1  π1#Rose.0 W π1⟨List⟩ ; res [.0 fresh13 fresh14 π1@2] [.1 fresh15 fresh16 π1@2]
+  summary demoRose:; res [.0 fresh17 fresh18 fresh19] [.1 fresh17 fresh20 fresh21]
+  summary twoA: π1#A.0 W π1#A.0 W; res [.0 fresh22 π1@0] [.1 fresh23 π1@1]
+  summary viaNext: π1#A.0 W; res [.0 fresh24 fresh25 π1@1] [.1 fresh26 fresh27 π1@1]
+  summary demoA:; res [.0 fresh28 fresh29 fresh30] [.1 fresh28 fresh31 fresh32]
+  demands 13: accepted 10 (fresh 0, call 0, param 10, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 13: accepted 10 (fresh 0, call 0, param 10, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause element 3

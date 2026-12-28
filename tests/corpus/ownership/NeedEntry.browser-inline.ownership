@@ -1,11 +1,13 @@
 module NeedEntry
   21:20 update model: accepted param
-  21:36 List.push <call>: accepted call
-  35:8 update entry NeedEntry.update model: accepted entry
-  summary update: π2 W{out}, π2.get RA; res .get ~condition(fresh1) π2.get, .out cb(π2.get){excl cb(π2.get)} condition(fresh2), .out[*] ~cb(π2.get)[*]{excl cb(π2.get)[*]}r{excl cb(π2.get)[*]} ~condition(fresh3), π2◦; π2.get calls ≤1, need owned
-  summary view: res ⟨render⟩ fresh2{lost}r{lost}, ⟨render⟩⋆ ~fresh1{lost}r{lost}
-  summary shared: res .get λr{lost}, .get◇ fresh1, .out fresh2, fresh501◦
-  demands 1: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 2: accepted 2, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 1: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 2: accepted 2, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
+  21:36 List.push <expression>: accepted param
+  35:8 value <call Tea.sandbox>: rejected supply: the function hands back what a function it is handed answers, and goes where the checker does not follow what it is handed
+  35:8 entry NeedEntry.update model.out=: rejected unknown: the runtime does not hand this as the function's own
+  summary update: π2.get=  π2.out= W π2.get E π2.get held2 called answer-own receiver runs-on; res [.get= π2@0] [.out= π2@1] [.get π2@2] [.out held2@0]
+  summary view:; res [ outside]
+  summary shared:; res [.get= fresh0] [.out= fresh1] [.get fresh2] [.out fresh3]
+  summary main:; res [ outside]
+  demands 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause unknown 1
+cause supply 1

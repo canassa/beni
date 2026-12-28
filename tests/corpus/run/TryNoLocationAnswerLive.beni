@@ -1,0 +1,78 @@
+-- The live twin of TryNoLocationAnswer (#3082): the same functions, a `?`
+-- on a value of a type with no location, but each caller reads the list it
+-- handed in after it pushed onto the answer's list, which is that list. A
+-- push in place would change what the read prints, so each push is refused
+-- (ownership-kernel.md §5, test 4).
+import List
+import Node exposing (Program)
+import String
+
+
+type alias M =
+    xs : List Int
+    n : Int
+
+
+check : Int → Result String Int
+check k = if k > 0 then Ok k else Err "bad"
+
+
+unit : Int → Result String ⊤
+unit k = if k > 0 then Ok ⊤ else Err "neg"
+
+
+small : Int → Maybe Int
+small k = if k < 10 then Just k else Nothing
+
+
+step : M, Int → Result String M
+step m k =
+    _ = check k?
+    Ok m
+
+
+stepUnit : M, Int → Result String M
+stepUnit m k =
+    unit k?
+    Ok m
+
+
+stepMaybe : M, Int → Maybe M
+stepMaybe m k =
+    t = small k?
+    Just { m | n = t }
+
+
+loop : M, Int → Result String M
+loop m k =
+    if k ≤ 0 then
+        Ok m
+    else
+        _ = check k?
+        loop { m | n = m.n + 1 } (k - 1)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+main : Program
+main =
+    m0 = { xs = [ 1 ], n = 0 }
+    a = Result.withDefault (step m0 1) { xs = [], n = 0 }
+    a2 = List.push a.xs 10
+    m1 = { xs = [ 2 ], n = 0 }
+    b = Result.withDefault (stepUnit m1 1) { xs = [], n = 0 }
+    b2 = List.push b.xs 20
+    m2 = { xs = [ 3 ], n = 0 }
+    c = Maybe.withDefault (stepMaybe m2 4) { xs = [], n = 0 }
+    c2 = List.push c.xs 30
+    m3 = { xs = [ 5 ], n = 0 }
+    r5 = Result.withDefault (loop m3 3) { xs = [], n = 0 }
+    e2 = List.push r5.xs 50
+    Node.printLines
+        [ "${ints a2} ${ints m0.xs}"
+        , "${ints b2} ${ints m1.xs}"
+        , "${ints c2} ${ints m2.xs}"
+        , "${ints e2} ${ints m3.xs}"
+        ]

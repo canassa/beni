@@ -1,0 +1,26 @@
+# Writes below a non-regular type's fold (ownership-v2.md §2.1, A step past a fold): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each; with the step read as a scalar, the build copies in silence. (The checker v2's marker until 2026-12-22.)
+25:26 list_still_used List.push
+35:26 list_still_used List.push
+45:28 list_still_used List.push
+55:26 list_still_used List.push
+167:13 list_still_used value
+167:13 list_still_used call
+170:26 list_still_used List.push
+190:15 list_still_used List.push
+194:17 list_still_used List.push
+201:17 list_still_used List.push
+208:17 list_still_used List.push
+212:13 list_still_used call
+216:17 list_still_used List.push
+223:17 list_still_used List.push
+227:16 list_still_used call
+227:16 list_still_used call
+231:17 list_still_used List.push
+238:17 list_still_used List.push
+243:27 list_still_used call
+243:27 list_still_used call
+244:27 list_still_used call
+244:27 list_still_used call
+246:27 list_still_used call
+246:27 list_still_used call
+247:27 list_still_used call

@@ -1,0 +1,8 @@
+type alias R =
+    a : List Int
+    b : List Int
+    c : List Int
+
+
+pub runRec : ((((R → R), R → R), R → R), R → R), R → R
+runRec f r = f (λh x → h (λy → { a = y.a, b = y.b, c = y.a }) x) r

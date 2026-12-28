@@ -1,5 +1,5 @@
 -- Report 122, fault 2. settle is a join, so the entry has no code for it and skips it as a producer (kernel 6.13).
--- live: v3 accepts it and the in-place build reads a stale list. It must be refused.
+-- live: the checker accepts it and the in-place build reads a stale list. It must be refused.
 
 import Browser exposing (Host)
 import Html exposing (Html)

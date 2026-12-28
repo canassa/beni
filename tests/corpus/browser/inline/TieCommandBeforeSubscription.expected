@@ -1,0 +1,27 @@
+-- load
+<body>
+  <main>
+    <p id="log"></p>
+    <button id="go">"go"</button>
+  </main>
+</body>
+-- advance 5
+(the DOM did not change)
+-- click #go
+(the DOM did not change)
+-- click #go
+(the DOM did not change)
+-- advance 30
+<body>
+  <main>
+    <p id="log">"ddt"</p>
+    <button id="go">"go"</button>
+  </main>
+</body>
+-- advance 50
+<body>
+  <main>
+    <p id="log">"ddtt"</p>
+    <button id="go">"go"</button>
+  </main>
+</body>

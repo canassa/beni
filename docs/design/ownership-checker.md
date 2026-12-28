@@ -1,5 +1,7 @@
 # The ownership checker — the in-compiler contract
 
+> **Status, 2026-12-22: superseded, and its code is deleted.** The ownership checker of [`ownership-kernel.md`](ownership-kernel.md) (`src/own/`) is beni's only ownership checker. Its contract is [`ownership-kernel.md`](ownership-kernel.md), and [research report 166](research/166-ownership-v3-enforcement.md) is the plan that retired v1 and v2. The checker v1 that it specifies (`src/own/`) is deleted, and so are its flags. This document is kept for its history and for the `§` references into it. Where the kernel or another contract cites one of its sections for the meaning of a word or a row, that section still gives that meaning; nothing else in it binds code.
+
 > Test policy, 2026-10-22: per-test instruction limits, grants and reference CPU
 > requirements were removed (#740). Each test or corpus case now has a
 > 120-second wall-clock hang guard. Older counts and budget references below
@@ -4212,6 +4214,16 @@ platform with the same code.
 
 ### 24.6 The trusted surface
 
+*Amended 2026-12-23, when v1 was deleted (#3105, part of #2585). This section is history in part.* The
+catalogue tests that the first paragraph and the first amendment describe were deleted with v1: they read
+`trusted-surface.txt` against the `(words)` lines of v1's dump, and flipped each row's words with
+`--ownership-flips`, and the dump of the checker that remains prints no `(words)` line and has no such flag.
+Nothing checks now that every worded declaration is listed, or that a wrong word changes a verdict: that
+check is owed, #3094. The pin of the bodies (the second amendment) still runs, and reads
+`trusted-surface.txt` for the declarations to pin. One check was ported to the checker that remains: every
+`pub` core function that writes a parameter has a write-set row (`check_test.zig`), with `Set`'s five writers
+its known gap (#3104).
+
 §20.9 gains every declaration with words: each is privileged code whose wrong word is a correctness bug, as an
 asserted row is (thesis §6.5). Each word is justified by reading the sibling's export, or the `Js` operations
 the body is compiled to (§24.8), and **each annotated declaration is pinned by a test program** whose verdict
@@ -4271,7 +4283,9 @@ names the fixture that pins each (§24.6).
 | Declaration | Words | Why |
 |---|---|---|
 | `Js.from`, `Js.to` | `returned a → Value`, `returned Value → a` | `Js.js`: `(v) => v`, compiled to nothing |
-| `Js.same`, `isNull`, `isUndefined`, `isNullish` | `unused` arguments, `fresh` result | `a === b`, `v === null`, `v == null`: a reference compared, nothing dereferenced, a boolean made |
+| `Js.same` (amended 2026-11-15, research report 140) | `borrowed` arguments, `fresh` result | `a === b`: nothing dereferenced, but an in-place write keeps its base's object, so what a reference kept from before the write is `===` to changes with the write: the compare reads both operands |
+| `Record.copy` (2026-11-15, research report 142) | `borrowed { r \| } → copyof { r \| }`, read by the current checker alone | `Record.js`: `({ ...r })`, a new object whose fields hold the argument's values; nothing is kept. The current checker applies a direct call as a record the frame makes (`ownership-kernel.md` §11); the deleted v2 read the declaration as the `foreign` with no word it was |
+| `isNull`, `isUndefined`, `isNullish` | `unused` arguments, `fresh` result | `v === null`, `v == null`: a reference compared with a constant, nothing dereferenced, a boolean made |
 | `Js.entryWindow` (private, 2026-11-06; Part of #2120) | no data inputs or writes, `fresh` Boolean result | `Lower.entryWindowValue` returns a Boolean literal per entry, or a library-only `typeof` comparison: no argument or reference is retained. The foreign signature and the generator body are both pinned; there is no sibling export. `browser/managed/Network` exercises the row through Http; no unsafe flip applies to a fresh primitive Boolean. |
 | `Browser.Worker.runDefinition` (P-sync helper pin, 2026-11-06 review) | retains transport listeners and peer state; no borrowed/pure shortcut | Removed only the stored global-self endpoint. Root lifetime, boot, queue/control listeners, cancellation and final close were reread and remain unchanged; `workers.md` records the retention justification. |
 | `Js.lt`, `gt`, `le`, `ge` (2026-10-23, #882) | `unused` arguments, `fresh` result | `a < b` and its three siblings: two values compared, neither kept, a boolean made |
@@ -4295,7 +4309,9 @@ names the fixture that pins each (§24.6).
 | `Node.print`, `Node.exitWith` | `→ fresh Program` | `Node.beni` (2026-10-23, #877): `Js.object [ ( "$c", code ), ( "$o", out ) ]`, a new object of a number and a string |
 | `Node.printLines` | `borrowed List String → fresh Program` | `Node.beni`: `Js.get` of the list's `length`, then `String.join` on it, which keeps nothing |
 | `Ssr.render` | `borrowed Html msg → String` | `Ssr.beni`: `Js.get (Js.from html) "t"`, the markup's text |
-| `List.builder` (re-read 2026-11-05, #990) | `unused Int → fresh exclusive Builder a` | `List.beni`: `new Array(n)`, an array made for the call with no elements. `n` is a number, read as a length and not kept. The body was `new Array(n > 0 ? n : 0)` until #990: every caller now gives a whole number from 0 up, so the test went and the words stay |
+| `List.length` (re-read 2026-12-24, #3136) | `borrowed shallow`, unchanged | `Lower.listPrimitives`: the call is `xs.length`, a member read that keeps and reads nothing else. Under `--sanitize-lists` a later pass over the module (`Lower.trapLengthReads`) puts every such read, this one included, through the sanitiser's `len`, which answers the same `length` or traps |
+| `List.builder` (re-read 2026-11-24, #2657) | `unused Int → fresh exclusive hollow Builder a` | `List.beni`: `new Array(n)`, an array made for the call with no elements. `n` is a number, read as a length and not kept. The body was `new Array(n > 0 ? n : 0)` until #990: every caller now gives a whole number from 0 up, so the test went and the words stay. The current checker's `hollow` (`ownership-kernel.md` §12 item 8): the array has no elements, so it holds no value of `a` |
+| `List.unsafeGet`, `List.set` (re-read 2026-11-18, research report 159) | `borrowed position Int` beside `elementof a`, and beside `written returned List a` and `stored a`, read by the current checker alone (`ownership-kernel.md` §6 rule 10, *A position*) | `List.beni`: `unsafeGet` reads `Js.at v i`, `b[o + i]` of a view, or `trieGet v i`, the element at index `i` of the list and no other. `set` answers `xs` itself out of range or where the element at `i` is already `v`, else a copy of the list (`slice`, or `trieSet`, which copies the path) whose index `i` holds `v` and whose other indices hold the list's elements at them: the element that was at `i` is in no part of the answer. `i` is a number, read as an index and not kept. The other words are as before |
 | `List.rightGrow`, `List.collapse`, `List.twoTo` (re-read 2026-11-05, #1985) | none of their own: helpers pinned beside the trie writers they serve (`push`, `pop`) | `2 ^ (s + 5)` and `2 ^ s` became `twoTo (s + 5)` and `twoTo s`, because `^` gives a `Float` now (`language.md` §6.5). `twoTo` is a private helper that doubles an `Int` with `*` (Cesar's decision, 2026-11-05). It is the same whole number, an `Int` made from `Int`s; it reads no element and keeps nothing, so the writers' words stay |
 
 *Amended 2026-11-03 (#1736):* `Task.spawn`, `spawnIn`, `spawnDetached` (`escaped` work and scope, `cellempty Fiber
@@ -4361,6 +4377,31 @@ the last call and which nothing else holds — the module's `noted` keeps none o
 pushes onto `noted` only. A `List` result that is a fresh array nothing else holds is what `fresh`
 claims (`boundary.md` §4, *What a sibling returns*); the argument is `⊤` and carries no list.
 word-bodies.txt pins the sibling and `trusted-surface.txt` catalogues the row under `gpu-test`.
+
+*Amended 2026-12-23 (#2569):* `core/Dict.js`'s `insert`, `remove`, `swap`, `insertAt` and `permute`
+now write their argument's own storage and return it, where they cloned it first. Read again: each
+writes only `entries` and `index` of argument 1 (`insert` through `put`, which replaces a pair's value
+or appends a new pair; `insertAt` makes its pair new), stores no value but the one it is handed,
+keeps no host reference after the call, and returns `d`. That is the row the words say (§32.2: read
+and `W ε` of argument 1, return root `D`, retain the old values and the supplied one); the clone
+they replace was the words' over-approximation, never a claim of them. A call the checker does not
+authorise copies its base at the call (`Lower.inPlaceCopy`), so no word changes, and word-bodies.txt
+pins the new bodies.
+
+*Amended 2026-12-23 (#2569, `backend.md` §4's slice 3):* `core/List.beni`'s `set`, `push`, `pop`,
+`insertAt`, `removeAt` and `append` now write their first argument's own array and return it, where
+they copied it (a `slice`, a `concat`) or built a trie; `swap` and `focus` are unchanged and run
+`set` twice and once. Read again: a plain argument 1 is the array written, a view is first copied
+to a fresh plain array (`editable`) that is written and returned, so a view's base is never written.
+`set` stores only `v` at index `i`; `push` appends only `v`; `pop` drops the last element;
+`insertAt` splices in only `v`; `removeAt` splices one element out; `append` pushes argument 2's
+elements, read by index up to a length read before the first push, so argument 2 may be argument 1
+itself. None keeps a host reference after the call. Each result is argument 1's array (or the
+view's fresh copy), which is `A(a₁)` with the stored value or argument 2's elements at `[*]`: the
+rows of §3.8 and §22.5 as written. The copy each replaced was an over-approximation of the words,
+never a claim of them, so no word changes. `cons`, `unsafeGet`, `view`, `base` and `offset` lose
+their trie branches only, and `pushFrom` takes its bound as an argument. word-bodies.txt pins the
+new bodies and drops the trie's helpers.
 
 ### 24.9 The decoder in `Expect`
 
@@ -5339,7 +5380,7 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
   *Amended 2026-12-11 (#2784, slice C4):* `TaskWords`' flips and the `html` surface are read on
   `browser-inline`; the test that the renderer mode does not change `Tea`'s row compares `browser-inline`
   with its copying twin, the enforcing and the copying mode of one renderer, on a fixture accepted `entry`
-  and on one refused, whose check passes on the twin and fails on `browser-inline`; the v3 cases `Listen`,
+  and on one refused, whose check passes on the twin and fails on `browser-inline`; the current checker's cases `Listen`,
   `Burst`, `Cached` and `Inputs` and `wasm_test.zig`'s TodoMVC builds run on `browser-inline`. What stays on
   `browser` and `browser-tea` is of two kinds. Tests whose subject is their own modules (the `browser` and
   `browser-tea` surfaces and clean dumps, `Browser`'s constructor and hosted rows, `Tea`'s private key
@@ -5347,7 +5388,7 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
   that name them: each is still printed by its package's dump, which the registry tests require.
   `browser-tea`'s `Tea.sandbox`, `element` and `application` rows lost the ownership fixtures that pinned them,
   which read on `browser-inline` now; until F2 they are pinned, as `Tea.document` was already, by
-  `browser/tea/` pages that name them. The v3 tests that still build blind-round programs on `browser` or
+  `browser/tea/` pages that name them. The current checker's tests that still build blind-round programs on `browser` or
   `browser-tea` (the faults of the review of report 114, of the fifth blind test and its siblings) are
   #2878's, with the rounds they come from.
 - **`build/bad/everywhere/`** projects are built for the copying twin of `browser-inline` with
@@ -5381,9 +5422,9 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
 - **The blind sweeps** (`bench/ownership-sweeps/run.mjs`) judge a checked build (`--ownership-everywhere
   --sanitize-lists`) against a plain build, which must copy. A round that judges `Tea` programs on
   `browser-inline` builds them on the copying twin, which its generator writes beside the programs, as the
-  ownership v3 blind rounds already do. The three older rounds that name `browser-tea` (`blind5c.mjs`,
+  current checker's blind rounds already do. The three older rounds that name `browser-tea` (`blind5c.mjs`,
   `blind5d.mjs`, `blind6e.mjs`, 894 programs, and 7 committed fault programs) stay on it, because they cannot
-  keep their claim on the twin: on 2026-12-10, under `--checker=v3`, 508 of the 894 do not build there (294 hand
+  keep their claim on the twin: on 2026-12-10, under the current checker, 508 of the 894 do not build there (294 hand
   `view` or the program's record over as a value computed at run time, which `browser-inline` refuses as a
   rule, class 3; 184 meet a lowering limit, A1 and A5; 30 use `Browser.Send`, Q3), and 9 programs that trap
   on `browser-tea` give 5 that do not build and 4 that pass. They test the entry rule through code the
@@ -5392,6 +5433,16 @@ whose chain still says `"in-place"`, is an error, never a build that quietly enf
 - **After E5** (research report 166 §4.3) no copying build remains. The twin goes with it, the reference of a
   differential run becomes the `--sanitize-lists` development build, and the default and `--release` builds are
   compared against it. The cross-build's claim is stated again then; until then the twin is the copying build.
+
+  *Amended 2026-12-23 (#2569; `backend.md` §4, the amendment of the same date to *Every platform edits in
+  place*, slice 1; specified, not built):* that slice is the point "after E5" names. Every build enforces list
+  demands, so no chain builds a project without judging it and the copying twin cannot be written (it was the
+  chain's manifest without `"lists"`, which is read no more). `writeCopyingTwin`, `_expected.copying` and the
+  copying cross-build go. The claim is stated again: a `build/bad/` ownership project is refused for what it
+  writes, so it is refused with the same diagnostics on `node` as on `browser-inline` wherever its sources build
+  on both, and the corpus checks that pair for each project with a `node` twin (§30.7 O4). Once slice 3 makes
+  the plain build edit in place, the blind sweeps' reference is the `--sanitize-lists` development build, and the default and `--release` builds are compared
+  against it (research report 166 §4.3).
 
 ### 28.11 Open questions
 
@@ -6483,6 +6534,12 @@ it, because enforcement and the in-place lowering follow one switch, record enfo
 refusal of record writes that are still copies, the spreads, which cannot break the guarantee. Nothing is accepted that an
 in-place write would make unsafe, and no refusal becomes a silent copy: there is no fallback, because a spread is
 how the record is written there, not a substitute for a write the checker could not prove.
+
+*Amended 2026-12-23 (#2569):* with one ownership checker left (`src/own/`, `ownership-kernel.md`), O4a and O5
+are built in the three slices of `backend.md` §4's amendment of the same date to *Every platform edits in
+place*: list demands enforced in every build with core and the platforms judged and the flags and the key
+gone, then `Dict` and `Set` in place, then lists in place. O4b's record predicate stays the lowering's
+`arm_fields`; records enforced and in place on the other chains is its own later slice (#3114).
 
 ### 30.8 Open questions
 

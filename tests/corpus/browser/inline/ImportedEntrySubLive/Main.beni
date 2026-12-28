@@ -1,0 +1,12 @@
+import App exposing (Model, Msg)
+import Sub exposing (Sub)
+import Tea
+import Time
+
+
+subs : Model → Sub Msg
+subs model = Time.every (Time.millis 100) λ_ → App.Got model.a
+
+
+main : Tea.Program
+main = App.program subs

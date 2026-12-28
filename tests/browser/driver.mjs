@@ -2746,6 +2746,12 @@ async function serve() {
       }
     };
     socket.on("data", receive);
+    // Chrome can reset the connection when it closes the page; with no
+    // listener, Node throws that reset and the driver dies (#2527). Only the
+    // reset is expected here: any other error still throws.
+    socket.on("error", (error) => {
+      if (error?.code !== "ECONNRESET") throw error;
+    });
     if (head.length) receive(Buffer.alloc(0));
   });
   await new Promise((listening) => server.listen(0, "127.0.0.1", listening));

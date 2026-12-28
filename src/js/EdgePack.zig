@@ -115,6 +115,9 @@ pub fn input(scratch: Allocator, session: *const Session, options: Options) Allo
         .release = options.release,
         .vocabulary = session.graph.markup.vocabulary,
         .plans = session.checked.plans,
+        // As `Emit` hands them to its walk: a row's edges are of the run
+        // its key names, which enforces or does not (`Reach.Input.channels`).
+        .channels = if (session.options.ownership_walk and session.enforce_ownership) session.checked.channels else &.{},
     };
 }
 

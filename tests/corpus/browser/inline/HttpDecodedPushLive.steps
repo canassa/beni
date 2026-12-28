@@ -1,0 +1,4 @@
+click #load
+respond 1 200 "[\"a\",\"b\"]"
+click #add
+click #add

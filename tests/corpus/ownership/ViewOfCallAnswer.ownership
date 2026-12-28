@@ -1,29 +1,28 @@
 module ViewOfCallAnswer
-  31:23 List.push ks: rejected alias: rest holds it and is read at 31:21
-  43:23 List.push ks: rejected alias: rest holds it and is read at 43:21
-  59:23 List.push ks: rejected alias: rest holds it and is read at 59:21
-  75:23 List.push ks: rejected call: rest may hold it through the call at 71:10, and is read at 75:21 (approx)
+  31:23 List.push ks: rejected later-use: it is read again at 31:21 (<tuple>)
+  43:23 List.push ks: rejected later-use: it is read again at 43:21 (<tuple>)
+  59:23 List.push ks: rejected later-use: it is read again at 59:21 (<tuple>)
+  75:23 List.push ks: rejected later-use: it is read again at 75:21 (<tuple>)
   85:21 List.push ks: accepted param
-  92:15 call ViewOfCallAnswer.pushKids t#Rose.1: rejected alias: rest holds it and is read at 92:13 (ViewOfCallAnswer.pushKids writes π1#Rose.1)
-  114:23 List.push gs2: rejected call: rest⋆ may hold it through the call at 110:10, and is read at 114:21 (approx)
-  131:31 List.push gs2: accepted param
+  92:15 call ViewOfCallAnswer.pushKids t#Rose.1: rejected later-use: it is read again at 92:13 (<tuple>)
+  114:23 List.push gs2: rejected later-use: it is read again at 114:21 (<tuple>)
+  131:31 List.push gs2: rejected later-use: it is read again at 131:29 (<tuple>)
   149:21 List.push ks: accepted param
   161:23 List.push l: accepted param
-  summary kidsOf: π1 R, π1#Rose.1 RA; res π1#Rose.1
-  summary calleeKids: π1 R, π1#Rose.1 RAW[storage], π1#Rose.1[*] A; res .0 condition(fresh4) fresh4 π1#Rose.1, .0[*] ~condition(fresh5) ~π1#Rose.1[*], .0[*]#Rose.0 ~fresh1, .0[*]#Rose.1 ~fresh2, .1 fresh7 ~condition(fresh6) π1#Rose.1, condition(fresh3){shared}r{shared}
-  summary caseKids: π1 R, π1#Rose.1 RAW[storage], π1#Rose.1[*] A; res .0 condition(fresh4) fresh4 π1#Rose.1, .0[*] ~condition(fresh5) ~π1#Rose.1[*], .0[*]#Rose.0 ~fresh1, .0[*]#Rose.1 ~fresh2, .1 fresh7 ~condition(fresh6) π1#Rose.1, condition(fresh3){shared}r{shared}
-  summary ident: π1 RA; res π1
-  summary throughTwo: π1 R, π1#Rose.1 RAW[storage], π1#Rose.1[*] A; res .0 condition(fresh4) fresh4 π1#Rose.1, .0[*] ~condition(fresh5) ~π1#Rose.1[*], .0[*]#Rose.0 ~fresh1, .0[*]#Rose.1 ~fresh2, .1 fresh7 ~condition(fresh6) π1#Rose.1, condition(fresh3){shared}r{shared}
-  summary kidsOrNone: π2 R, π2#Rose.1 RA; res fresh1 π2#Rose.1
-  summary choiceAnswer: π2 R, π2#Rose.1 RAW[storage], π2#Rose.1[*] A; res .0 fresh7 ~condition(fresh5) π2#Rose.1, .0[*] ~condition(fresh6) ~π2#Rose.1[*], .0[*]#Rose.0 ~fresh2, .0[*]#Rose.1 ~fresh3, .1 fresh8 ~condition(fresh1) ~fresh1 ~π2#Rose.1, condition(fresh4){lost}r{lost}
-  summary pushKids: π1 R, π1#Rose.0 RA, π1#Rose.1 RAW[storage], π1#Rose.1[*] A; res #Rose.0 ~condition(fresh4) π1#Rose.0, #Rose.1 condition(fresh5) π1#Rose.1, #Rose.1[*] ~condition(fresh6) ~π1#Rose.1[*], condition(fresh3){sep π1#Rose.0 π1#Rose.1, sep π1#Rose.0 π1#Rose.1[*]}, ⟨Rose⟩⁺#Rose.0 ~fresh1, ⟨Rose⟩⁺#Rose.1 ~fresh2
-  summary callWrites: π1 RA, π1#Rose.0 RA, π1#Rose.1 RAW[storage], π1#Rose.1[*] RA; res .0 condition(fresh3){sep π1#Rose.0 π1#Rose.1, sep π1#Rose.0 π1#Rose.1[*]} π1, .0#Rose.0 condition(fresh9) ~condition(fresh4) π1#Rose.0, .0#Rose.1 condition(fresh5) π1#Rose.1, .0#Rose.1[*] ~condition(fresh6) ~π1#Rose.1[*], .0⟨Rose⟩⁺#Rose.0 ~fresh1, .0⟨Rose⟩⁺#Rose.1 ~fresh2, .1 fresh10 ~condition(fresh8) π1#Rose.1, condition(fresh7){shared}r{shared}
-  summary grandKids: π1 R, π1⟨Rose⟩⁺#Rose.1 RA; res fresh1 π1⟨Rose⟩⁺#Rose.1{excl π1#Rose.1}r{excl π1#Rose.1}
-  summary belowLevel: π1 R, π1⟨Rose⟩⁺#Rose.1 RAW[storage], π1⟨Rose⟩⁺#Rose.1[*] A; res .0 fresh7 ~condition(fresh5) π1⟨Rose⟩⁺#Rose.1{excl π1#Rose.1}r{excl π1#Rose.1}, .0[*] ~condition(fresh6) ~π1⟨Rose⟩⁺#Rose.1[*]{excl π1#Rose.1}r{excl π1#Rose.1}, .0[*]#Rose.0 ~fresh2, .0[*]#Rose.1 ~fresh3, .1 fresh8 ~condition(fresh1) ~fresh1 ~π1⟨Rose⟩⁺#Rose.1{excl π1#Rose.1}r{excl π1#Rose.1}, condition(fresh4){lost}r{lost}; xreq excl π1#Rose.1
-  summary twoLevelMatch: π1 R, π1⟨Rose⟩⁺#Rose.1 RAW[storage], π1⟨Rose⟩⁺#Rose.1[*] A; res .0 condition(fresh4) fresh4 π1⟨Rose⟩⁺#Rose.1{excl π1#Rose.1}r{excl π1#Rose.1}, .0[*] ~condition(fresh5) ~π1⟨Rose⟩⁺#Rose.1[*]{excl π1#Rose.1}r{excl π1#Rose.1}, .0[*]#Rose.0 ~fresh1, .0[*]#Rose.1 ~fresh2, .1 fresh7 ~condition(fresh6) π1⟨Rose⟩⁺#Rose.1{excl π1#Rose.1}r{excl π1#Rose.1}, condition(fresh3){sep π1#Rose.1[*]⟨Rose⟩#Rose.1 π1#Rose.1[*]⟨Rose⟩#Rose.1, sep π1#Rose.1[*]⟨Rose⟩#Rose.1 π1#Rose.1[*]⟨Rose⟩#Rose.1[*]}r{sep π1#Rose.1[*]⟨Rose⟩#Rose.1 π1#Rose.1[*]⟨Rose⟩#Rose.1, sep π1#Rose.1[*]⟨Rose⟩#Rose.1 π1#Rose.1[*]⟨Rose⟩#Rose.1[*]}; xreq excl π1#Rose.1
-  summary deadControl: π1 R, π1#Rose.1 RAW[storage], π1#Rose.1[*] A; res [*] ~π1#Rose.1[*], [*]#Rose.0 ~fresh1, [*]#Rose.1 ~fresh2, fresh3 π1#Rose.1
-  summary labelControl: π1 R, π1#Rose.0 RAW[storage], π1#Rose.0[*] A, π1#Rose.1 RA; res .0 condition(fresh2) fresh2 π1#Rose.0, .0[*] ~condition(fresh3) ~π1#Rose.0[*], .1 fresh5 ~condition(fresh4) π1#Rose.1, condition(fresh1){sep π1#Rose.0 π1#Rose.1, sep π1#Rose.1 π1#Rose.0[*]}r{sep π1#Rose.1 π1#Rose.0[*]}
-  demands 10: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
-total 10: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
-cause alias 4
-cause call 2
+  summary kidsOf: π1#Rose.1  π1#Rose.0  π1⟨List⟩ ; res [ π1@1] [[*]#Rose.0 π1@2] [⟨List⟩ π1@3] [#Rose.0 π1@2]
+  summary calleeKids: π1#Rose.1 W π1#Rose.0  π1⟨List⟩ ; res [.0 fresh0 π1@1] [.0[*]#Rose.0 fresh1 π1@2] [.0⟨List⟩ fresh1 fresh2 π1@2 π1@3] [.0#Rose.0 fresh1 fresh2 π1@2 π1@3] [.1 fresh3 π1@1] [.1[*]#Rose.0 π1@2] [.1⟨List⟩ π1@3] [.1#Rose.0 π1@2]
+  summary caseKids: π1#Rose.1 W π1#Rose.0  π1⟨List⟩ ; res [.0 fresh4 π1@1] [.0[*]#Rose.0 fresh5 π1@2] [.0⟨List⟩ fresh5 fresh6 π1@2 π1@3] [.0#Rose.0 fresh5 fresh6 π1@2 π1@3] [.1 fresh7 π1@1] [.1[*]#Rose.0 π1@2] [.1⟨List⟩ π1@3] [.1#Rose.0 π1@2]
+  summary ident: π1#Rose.0  π1#Rose.1  π1#Rose.0  π1⟨List⟩ ; res [#Rose.0 π1@0] [#Rose.1 π1@1] [#Rose.0 π1@2] [⟨List⟩ π1@3]
+  summary throughTwo: π1#Rose.0  π1#Rose.1 W π1#Rose.0  π1⟨List⟩ ; res [.0 fresh8 π1@1] [.0[*]#Rose.0 fresh9 π1@2] [.0⟨List⟩ fresh9 fresh10 π1@2 π1@3] [.0#Rose.0 fresh9 fresh10 π1@2 π1@3] [.1 fresh11 π1@1] [.1[*]#Rose.0 π1@2] [.1⟨List⟩ π1@3] [.1#Rose.0 π1@2]
+  summary kidsOrNone: π2#Rose.1  π2#Rose.0  π2⟨List⟩ ; res [ fresh12 π2@1] [[*]#Rose.0 π2@2] [⟨List⟩ π2@3] [#Rose.0 π2@2]
+  summary choiceAnswer: π2#Rose.1 W π2#Rose.0  π2⟨List⟩ ; res [.0 fresh13 π2@1] [.0[*]#Rose.0 fresh14 π2@2] [.0⟨List⟩ fresh14 fresh15 π2@2 π2@3] [.0#Rose.0 fresh14 fresh15 π2@2 π2@3] [.1 fresh16 fresh17 π2@1] [.1[*]#Rose.0 π2@2] [.1⟨List⟩ π2@3] [.1#Rose.0 π2@2]
+  summary pushKids: π1#Rose.0  π1#Rose.1 W π1#Rose.0  π1⟨List⟩ ; res [#Rose.0 π1@0] [#Rose.1 π1@1] [#Rose.0 fresh18 fresh19 π1@2 π1@3 twice] [⟨List⟩ fresh18 fresh19 π1@2 π1@3]
+  summary callWrites: π1#Rose.0  π1#Rose.1 W π1#Rose.0  π1⟨List⟩ ; res [.0#Rose.0 π1@0] [.0#Rose.1 π1@1] [.0#Rose.0 fresh20 fresh21 π1@2 π1@3 twice] [.0⟨List⟩ fresh20 fresh21 π1@2 π1@3] [.1 fresh22 π1@1] [.1[*]#Rose.0 π1@2] [.1⟨List⟩ π1@3] [.1#Rose.0 π1@2]
+  summary grandKids: π1#Rose.0  π1#Rose.1  π1#Rose.0  π1⟨List⟩ ; res [ fresh23 π1@3] [[*]#Rose.0 π1@2] [⟨List⟩ π1@3] [#Rose.0 π1@2]
+  summary belowLevel: π1#Rose.0  π1#Rose.1  π1#Rose.0  π1⟨List⟩ W; res [.0 fresh24 fresh25 π1@3] [.0[*]#Rose.0 fresh26 π1@2] [.0⟨List⟩ fresh26 fresh27 π1@2 π1@3] [.0#Rose.0 fresh26 fresh27 π1@2 π1@3] [.1 fresh28 fresh29 fresh30 π1@3] [.1[*]#Rose.0 π1@2] [.1⟨List⟩ π1@3] [.1#Rose.0 π1@2]
+  summary twoLevelMatch: π1#Rose.0  π1#Rose.1  π1#Rose.0  π1⟨List⟩ W; res [.0 fresh31 fresh32 fresh33 π1@3] [.0[*]#Rose.0 fresh34 π1@2] [.0⟨List⟩ fresh34 fresh35 π1@2 π1@3] [.0#Rose.0 fresh34 fresh35 π1@2 π1@3] [.1 fresh36 fresh37 fresh38 π1@3] [.1[*]#Rose.0 π1@2] [.1⟨List⟩ π1@3] [.1#Rose.0 π1@2]
+  summary deadControl: π1#Rose.1 W π1#Rose.0  π1⟨List⟩ ; res [ fresh39 π1@1] [[*]#Rose.0 fresh40 π1@2] [⟨List⟩ fresh40 fresh41 π1@2 π1@3] [#Rose.0 fresh40 fresh41 π1@2 π1@3]
+  summary labelControl: π1#Rose.0 W π1#Rose.1  π1#Rose.0  π1⟨List⟩ ; res [.0 fresh42 π1@0] [.1 fresh43 π1@1] [.1[*]#Rose.0 π1@2] [.1⟨List⟩ π1@3] [.1#Rose.0 π1@2]
+  demands 10: accepted 3 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+total 10: accepted 3 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+cause later-use 7

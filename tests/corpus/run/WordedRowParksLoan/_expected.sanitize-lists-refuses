@@ -1,0 +1,11 @@
+# Each row keeps a value of a cell's contents across a point of its own where another fiber runs, which no word states: the platform's build refuses each (ownership-kernel.md §6 rule 10, *Below*, amended 2026-12-25; #3172).
+15:1 false_ownership_word sleeps
+23:1 false_ownership_word borrowedCell
+31:1 false_ownership_word yields
+39:1 false_ownership_word waits
+47:1 false_ownership_word joins
+58:1 false_ownership_word runs
+66:1 false_ownership_word viaHelper
+78:1 false_ownership_word viaRow
+86:1 false_ownership_word storeThenRead
+94:1 false_ownership_word updateThenRead

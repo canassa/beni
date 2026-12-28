@@ -1,0 +1,59 @@
+-- A `view` whose body is a branch computes its `let` with `Debug`'s effect (`ys`) once per pass
+-- into a slot that every other entry of the pass reads (`programViewLetSlots`), and each entry
+-- evaluates `zs = { ys | … }` again: an update in place would write the slot once per entry. The
+-- checker reads the slot's `let` as kept, refuses the update, and every build copies
+-- (ownership-kernel.md §5.3, §6.14, amended 2026-12-12; #2975). Its dead twin is
+-- `ViewLetSlotRecordDead`.
+
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+type alias Box =
+    n : Int
+    tag : String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    ys = Debug.log "ys" { n = 10, tag = "t" }
+    zs = { ys | n = ys.n + model.a + 1 }
+
+    if model.b > 2 then
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="many">{String.fromInt zs.n}</p>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="few">{String.fromInt zs.n}</p>
+            {if model.a > 1 then <b id="in">{String.fromInt zs.n}</b> else <i id="no">no</i>}
+        </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

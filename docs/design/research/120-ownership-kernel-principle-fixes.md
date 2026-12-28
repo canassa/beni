@@ -1,7 +1,7 @@
 # 120 — Ownership v3: the kernel's principle applied to whole rules
 
-*Research report, 2026-11-13. It answers reports 118 and 119, the fourth blind test of `src/own3/`
-(`--ownership=v3`, pull request #2451). It is not normative: `docs/design/ownership-v3-kernel.md` is, and
+*Research report, 2026-11-13. It answers reports 118 and 119, the fourth blind test of `src/own/`
+(`--ownership=v3`, pull request #2451). It is not normative: `docs/design/ownership-kernel.md` is, and
 this work changed its §6.4, §6.8, §6.11, §6.12, §6.13 and §8. It compares the branch head `c9b784cef3`
 (before) with this work (after), rebased onto `829cc99c03` (the rows of `Js.get` and `Dict.focus`, report
 117 §10), on the same programs, with ReleaseSafe compilers of each.*
@@ -181,7 +181,7 @@ stopped at depth 8. `Edges.termsEdges` visits each term once, so that limit is g
 
 ## 3. The sibling audit
 
-For each rule, every other place in `src/own3/` that reads a negative fact, and its verdict. "Fixed" places
+For each rule, every other place in `src/own/` that reads a negative fact, and its verdict. "Fixed" places
 have a pin in `tests/blackbox/check_test.zig`.
 
 **The entry and the fold (holders of a cell).**
@@ -283,16 +283,16 @@ What moved:
 
 **The sanitiser corpus** (`bench/ownership-step0-sanitiser.mjs`, 347 fixtures): 97 same, 250 refused, 0
 traps, differences or crashes, before and after; the losses against v2 by cause are the same. The
-`.sanitize-lists-v3` markup fixtures (`run/SsrHolesInPlace`, `browser/dom/HolesInPlace`,
+`.sanitize-lists` markup fixtures (`run/SsrHolesInPlace`, `browser/dom/HolesInPlace`,
 `browser/tea/HolesInPlace`, `browser/inline/HolesInPlace`) are corpus cases of `zig build gates`, and pass.
 
-**Real writes** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 list writes v1
+**Real writes** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 list writes v1
 judges, v3 accepts **287** at v1's position (before: 292, on `c9b784cef3` and on `829cc99c03` alike),
 refuses 20 (15) and has no line for 1 (1). By v1's ground: fresh 34 of 36, call 42 of 51, param 181 of 185, entry 11 of 16 (16), callback-param 19 of 20. The
 five lost are all `entry` lines (§6). No module of the real roots reaches the layout limit.
 
 **Speed.** ReleaseFast LLVM compilers (`zig build test-perf`) of `829cc99c03` and of this work,
-`bench/ownership-v2-review.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`, best of three, one
+`bench/ownership-ledger.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`, best of three, one
 machine, one after the other:
 
 | | lines | head ms | after ms | head lines/s | after lines/s |
@@ -404,6 +404,6 @@ From the worktree root, `ZIG_GLOBAL_CACHE_DIR` as `flake.nix` sets it.
    `node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v3 --tag=<before|after> --jobs=14 --tmp=<disk> <out>/<generator>`;
    the five fault folders the same way, from a `LIST` of their programs.
 3. The sanitiser corpus: `node bench/ownership-step0-sanitiser.mjs --beni=<beni> --jobs=8`.
-4. Real writes: `node bench/ownership-v2-review.mjs --beni=<beni> --checkers=v1,v3 --roots=real --runs=1`.
+4. Real writes: `node bench/ownership-ledger.mjs --beni=<beni> --checkers=v1,v3 --roots=real --runs=1`.
 5. Speed: `zig build test-perf "-Dtest-filter=generated module of §7.6"` (a ReleaseFast LLVM compiler), then
-   `node bench/ownership-v2-review.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`.
+   `node bench/ownership-ledger.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`.

@@ -1,0 +1,15 @@
+module RecordProvenanceSameVariant
+  51:21 update model: accepted param
+  51:47 update form: accepted param
+  59:21 update model: accepted param
+  70:21 update model: accepted param
+  75:21 update model: accepted param
+  96:5 entry RecordProvenanceSameVariant.update model.box=: accepted entry
+  96:5 entry RecordProvenanceSameVariant.update model.phase=: accepted entry
+  96:5 entry RecordProvenanceSameVariant.update model.status=: accepted entry
+  96:5 entry RecordProvenanceSameVariant.update model.status#Loaded.0.title=: accepted entry
+  summary update: π2.box= W π2.phase= W π2.status= W π2.status#Loaded.0.body=  π2.status#Loaded.0.title= W; res [.box= π2@0] [.phase= π2@1] [.status= π2@2] [.status#Loaded.0.body= π2@3] [.status#Loaded.0.title= π2@4]
+  summary view: π1.box=  π1.phase=  π1.status=  π1.status#Loaded.0.body=  π1.status#Loaded.0.title= ; res [ outside π1@0 π1@1 π1@2 π1@3 π1@4]
+  summary main:; res [ outside]
+  demands 9: accepted 9 (fresh 0, call 0, param 5, callback-param 0, once 0, entry 4; assumed 0), pending 0, rejected 0
+total 9: accepted 9 (fresh 0, call 0, param 5, callback-param 0, once 0, entry 4; assumed 0), pending 0, rejected 0

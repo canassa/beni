@@ -1,0 +1,46 @@
+-- A helper's statement that reads what its markup does not (#3218, case 6): the
+-- hole watches both, so `panel` logs on each pass that changes `a` or `b`.
+-- Before, a pass that changed `b` alone did not run it.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+        IncB →
+            { model | b = model.b + 1 }
+
+
+panel : Model → Html Msg
+panel model =
+    _ = Debug.log "panel" model.b
+    <p>{String.fromInt model.a}</p>
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <button id="a" onClick={IncA}>a</button><button id="b" onClick={IncB}>b</button><i>{String.fromInt model.a}</i>{panel
+                                                                                                                           model
+                                                                                                                       }
+    </div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

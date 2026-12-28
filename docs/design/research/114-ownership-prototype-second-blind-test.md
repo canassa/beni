@@ -1,9 +1,9 @@
 # 114 — Ownership prototype: a second blind test
 
 *Research report, 2026-11-12. It is not normative. It tests the prototype of research report 111
-(`src/own3/`, `--ownership=v3`) at `e7c695049b` on branch `ownership-v2-design-review` (pull request #2451).
+(`src/own/`, `--ownership=v3`) at `e7c695049b` on branch `ownership-v2-design-review` (pull request #2451).
 The tester did not read reports 111 to 113, `bench/ownership-sweeps/blind.mjs` or
-`bench/ownership-sweeps/blind-faults/`. The tester read `src/own3/` and wrote the probes from that reading.*
+`bench/ownership-sweeps/blind-faults/`. The tester read `src/own/` and wrote the probes from that reading.*
 
 ## 1. Summary
 
@@ -33,7 +33,7 @@ are won back, §9 the faults that a review of the fixes found, and §10 the meas
 
 ## 2. What was probed, and how
 
-**Reading.** The tester read `src/own3/` in full (Loc, Contract, Frame, Check, Enforce). The search looked for
+**Reading.** The tester read `src/own/` in full (Loc, Contract, Frame, Check, Enforce). The search looked for
 two things: places where a value's cells become "no object" or lose a fact, and places where the walk's
 order and the order at run time can differ.
 
@@ -115,10 +115,10 @@ The safe twin reads `[ 4 ]` instead of `q`, and the prototype accepts it.
    callee at 3193). So the read `List.length q` is instruction 12 and the write `List.push q 9` is
    instruction 17 (`beni dump --stage=bir`).
 2. JavaScript evaluates the receiver first: `List.append(List.push(q, 9), [List.length(q)])`. The walk
-   evaluates the receiver first too (`methodCall`, `src/own3/Frame.zig:2376-2380`; `call` evaluates the
+   evaluates the receiver first too (`methodCall`, `src/own/Frame.zig:2376-2380`; `call` evaluates the
    callee before its arguments at 2289).
 3. But the write rule compares instruction numbers, not the walk's order: `finishDemands`,
-   `src/own3/Frame.zig:1151`, skips each read with `u.point <= d.point`. The comment says "an instruction's
+   `src/own/Frame.zig:1151`, skips each read with `u.point <= d.point`. The comment says "an instruction's
    number is after each of its operands'". That is true, but a number is not after everything that runs
    before it. The read at 12 is skipped as "before the write at 17", and the write is accepted.
 
@@ -160,7 +160,7 @@ drops the read of `b`, and the prototype accepts it.
 
 **Why v3 accepts it.**
 
-1. In `f`, `a` and `b` are both at the deep level of `Lst`: one summary location (`src/own3/Loc.zig:6-12`).
+1. In `f`, `a` and `b` are both at the deep level of `Lst`: one summary location (`src/own/Loc.zig:6-12`).
    They are one root with one entry and two paths, `.1.0` and `.1.1.0`. Neither path is a prefix of the other,
    so `overlap` (`Frame.zig:433-435`) says that they are two cells. `f` is accepted, and its contract says that
    it writes and reads the deep entry of its parameter.

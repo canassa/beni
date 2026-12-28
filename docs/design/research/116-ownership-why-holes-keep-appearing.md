@@ -3,7 +3,7 @@
 *Research report, 2026-11-12. The owner asked for it on pull request #2451: "Understand why these holes keep
 appearing. See if the v3 idea still holds or it's another dead end, or we should go back to v2/v1." It is not
 normative. It reads reports 110 to 115, the three fault folders of `bench/ownership-sweeps/`, the issues of
-v1 and v2, `src/own/`, `src/own2/` and all of `src/own3/` at `4bd9066196`, and it ran the measurements of §8.
+v1 and v2, `src/own/`, `src/own2/` and all of `src/own/` at `4bd9066196`, and it ran the measurements of §8.
 Every decision it names is the owner's.*
 
 ---
@@ -28,7 +28,7 @@ left it as "a claim that needs a check". The blind rounds then found their holes
 who wrote the fix find nothing (49 743, 9 792, 1 202 and 417 programs, 0 traps each time); a reader of the code
 who did not write it finds two or three classes a day, and that rate has not moved from report 112 §6.5 to
 report 115 (§4). Meanwhile each fix adds a mechanism that is itself a new reader of the same facts (`twice`,
-`also`, `unknown`, `later`, a clock, groups of local functions: `src/own3/` grew 5 156 → 6 800 lines in five days
+`also`, `unknown`, `later`, a clock, groups of local functions: `src/own/` grew 5 156 → 6 800 lines in five days
 with the same 299 of 308 real writes). The speed held: 1 026 000 lines/s today on v2's modules, 7.4× v2 (§8.4). That is the signature report 110 §5.1 used to say v2 was not converging.
 
 **Verdict: the v3 idea holds for what it claimed, and what it claimed was half the problem.** Locations on
@@ -59,10 +59,10 @@ this verdict: two fresh readers finding a class of hole on the kernel that none 
   generators and `README.md` of `bench/ownership-sweeps/`.
 - `docs/design/ownership-v2.md` §2, §2.14, §7, §8 and the amendments; `docs/design/ownership-checker.md` §0,
   §4, §6, §16; `docs/design/ownership-requirements.md` §3, §4.1, §7.
-- All of `src/own3/` (6 800 lines); `src/own/Ownership.zig`'s use clock and summary; `src/own2/` by its design.
+- All of `src/own/` (6 800 lines); `src/own/Ownership.zig`'s use clock and summary; `src/own2/` by its design.
 - Issues: `gh issue list --search "Ownership v2"`, v1's open soundness and cost issues, and the bodies of
   #2283, #2353, #2354, #2359, #2367, #2393, #2403, #2422, #2424.
-- The branch's history: `git log origin/master..origin/ownership-v2-design-review`, with `--stat` on `src/own3/`.
+- The branch's history: `git log origin/master..origin/ownership-v2-design-review`, with `--stat` on `src/own/`.
 - Runs: the three fault folders under v1, v2 and v3; four cross-module probes; v3 on `core/`; the speed of v1,
   v2 and v3 on the 32 real roots. §8 has each command and each number.
 
@@ -77,7 +77,7 @@ observes `L`'s old contents: no later use, no other operand, no holder a callee 
 view. (a) is a fact about one reference. (b) is a universal statement over every holder in the program.
 
 A checker proves (a) by carrying a positive fact with the reference. v3 does this: a permission `own` per
-location (`src/own3/Frame.zig`, `EKind`, `Contract.flag_w`), and a target that is `shared`, a capture or a
+location (`src/own/Frame.zig`, `EKind`, `Contract.flag_w`), and a target that is `shared`, a capture or a
 function parameter's answer is refused before anything else is asked (`demand`, `Frame.zig:1202–1214`).
 
 A checker proves (b) by enumeration: it computes, for each value the walk meets, the set of cells it can hold
@@ -181,7 +181,7 @@ Report 110 found v2's permissive default in one function (`Forest.kidAt`, line 4
 blesses it. v3's are spread over the walk. Each of these is a place where a value or a fact that can hold cells
 is represented by something that holds none, at `4bd9066196`:
 
-| Site (`src/own3/Frame.zig`) | What it returns | What it means in a verdict |
+| Site (`src/own/Frame.zig`) | What it returns | What it means in a verdict |
 |---|---|---|
 | `evalInner` `else => return v_shared` (1659) | a value with no claim and no cell, for any instruction tag the walk does not name | an unhandled expression holds nothing of the frame |
 | `project` on `.shared, .closure, .fnref` (912) | `v_shared` | a part of a function or of a no-claim value holds nothing |
@@ -220,10 +220,10 @@ holes today; they are the prototype's habit.
 | 111 (first run of the corpus) | — | the sanitiser corpus and two generators | 10 | 453 lines of fixes inside the 5 156 |
 | 112 (rebuild to `flow`) | 49 743 (four sweeps, after the rebuild) | the author's hand search (121 programs), then two reviewers reading the code | 3 (one in five forms) | +920 net (1 505 added, 585 removed) |
 | 113 | 9 792 (blind sweep: 0) | a tester reading `Frame.zig` | 1 (+2 by the fix's reviewer) | +441 net (595, 154) |
-| 114 | 1 202 (blind sweep: 130 traps, after the hand probes found the two classes) | a tester reading `src/own3/`, 43 hand probes | 2 (+3 by the fix's reviewer) | +283 net (414, 131) |
-| 115 | 417 | a tester reading `src/own3/`, about 40 hand probes | 3 | open |
+| 114 | 1 202 (blind sweep: 130 traps, after the hand probes found the two classes) | a tester reading `src/own/`, 43 hand probes | 2 (+3 by the fix's reviewer) | +283 net (414, 131) |
+| 115 | 417 | a tester reading `src/own/`, about 40 hand probes | 3 | open |
 
-(`git diff --shortstat` between the round's end commits, `src/own3/` only: `2cdaac2079`, `3372bd2841`,
+(`git diff --shortstat` between the round's end commits, `src/own/` only: `2cdaac2079`, `3372bd2841`,
 `e7c695049b`, `418b816171`; 5 156 → 6 076 → 6 517 → 6 800 lines.)
 
 The sweep columns say the same thing four times: a generator written by the author of the code under test, or
@@ -243,7 +243,7 @@ without the holder-side principle does; the rate is the rate of readers, not a p
 
 ### 4.3 What each fix costs
 
-`src/own3/` grew 5 156 → 6 800 lines. The concepts added since report 111: `Use` with three kinds and
+`src/own/` grew 5 156 → 6 800 lines. The concepts added since report 111: `Use` with three kinds and
 composition, five sinks, `unknown`, `later` slots and `capVal`, groups of local functions solved to a fixed
 point, a clock, `twice`, `also`, `linear`, `nonlinear`, `old_result`, `hit_all`, `Seen`, `SrcState`. Each is a
 new reader of the atoms, and three of the five rounds' review findings were in the fix of the round before
@@ -282,7 +282,7 @@ The permission principle, stated for holders: **every fact a verdict depends on 
 named, positive facts, and the default for a fact that no rule derives is the pessimistic one.** The negative
 facts of a write are: no other holder, no escape, no duplicate, no later read, no write by a function it is
 handed. The positive facts they must be derived from are: names of cells, recorded reads, recorded escapes,
-recorded supplies. In five concrete forms for `src/own3/`:
+recorded supplies. In five concrete forms for `src/own/`:
 
 1. **A fresh cell has a name.** `Src.fresh` becomes `fresh(k)`, `k` an allocation site of the callee (v1 does this:
    `fresh_k`, "numbered so that two result paths naming one `k` may be one cell", `ownership-checker.md` §16.2).
@@ -365,7 +365,7 @@ None of these needs a sixth form. Each is a new kind of cell for the same five r
 
 ## 6. The alternatives: v2, v1
 
-| | v1 (`src/own/`) | v2 (`src/own2/`) | v3 (`src/own3/`) |
+| | v1 (`src/own/`) | v2 (`src/own2/`) | v3 (`src/own/`) |
 |---|---|---|---|
 | Lines, files | 26 126, 5 (23 025 in `Ownership.zig`) | 38 021, 170 | 6 800, 5 |
 | Soundness issues | ~12 open (#1956, #1982, #2158, #2164, #2349, #2455, #2474, #1990, #1478, #1080; report 113's `P xs xs` and `?`; report 115 §4.4's three) | 86 since 10-25, 40 on the slot domain, 9 open at report 110; #2443 since | 13 classes in five rounds; 3 open (report 115) |
@@ -451,7 +451,7 @@ row 4); the channel exists and nothing reaches it.
 
 ### 8.4 Speed
 
-`bench/ownership-v2-review.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`, ReleaseFast LLVM compiler of
+`bench/ownership-ledger.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`, ReleaseFast LLVM compiler of
 `4bd9066196`, one machine, the best of three runs, the 32 real roots of report 110. The time of a checker is the
 sum of its profile events; v3 walks `core/` and the platform again in each root (no block), so its like-for-like
 figure is its time on the modules v2 walked.
@@ -479,7 +479,7 @@ report 111 §4.4, and the two refusals at a position v1 does not judge are `plat
 ## 9. What would settle what this report cannot
 
 1. **Convergence under the principle.** Land §5.2 as one slice. Then two readers who did not write it read
-   `src/own3/` for one day each and write probes. The claim is "no class that a form of §5.2 does not name".
+   `src/own/` for one day each and write probes. The claim is "no class that a form of §5.2 does not name".
    One such class refutes the verdict of §0; none in two reader-days is the first evidence that the holder side
    converges. The same test on today's code gives two to three classes a day (§4.1), so the experiment has a
    control.
@@ -508,7 +508,7 @@ All from the worktree root, `ZIG_GLOBAL_CACHE_DIR` set as `flake.nix` sets it.
 3. **The cross-module probes.** The four programs of §8 item 2 are listed in the report; each is a directory
    with `Main.beni` and `Helper.beni` and a `LIST`, run with the same command.
 4. **Failed walks in core.** `beni dump --stage=ownership --ownership=v3 --ownership-everywhere --platform=node core | grep '^limit'`.
-5. **Speed.** `node bench/ownership-v2-review.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`.
+5. **Speed.** `node bench/ownership-ledger.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`.
 
 ## Appendix B. The cross-module probes
 

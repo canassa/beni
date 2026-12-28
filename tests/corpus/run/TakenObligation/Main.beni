@@ -1,0 +1,93 @@
+-- The calls of a `taken` row that meet its obligation, in a program and in
+-- a platform module (ownership-kernel.md §6 rule 10, *The obligation of a
+-- taken row's caller is checked*): each write of an element is accepted,
+-- and in place each answer is a copying build's. Two takes at two literal
+-- positions are two cells, through an alias of the list too. A loop that
+-- hands the list only to its next step, at a position that moves one way,
+-- and reads its storage (`List.length`, `Dict.size`), meets the obligation:
+-- forward, backward, from the end (`top - i`), with its next step in two
+-- arms, and over a dictionary's values.
+-- The twins that break it are `TakenObligationBroken`.
+import Dict exposing (Dict)
+import L
+import Node exposing (Program)
+import P
+
+
+twoPositions : List (List Int) → Int
+twoPositions b =
+    t1 = P.takeAt b 0
+    t2 = P.takeAt b 1
+    List.length (List.push t1 5) * 10 + List.length t2
+
+
+aliasPositions : List (List Int) → Int
+aliasPositions b =
+    c = b
+    t1 = P.takeAt c 0
+    t2 = P.takeAt b 1
+    List.length (List.push t1 5) * 10 + List.length t2
+
+
+forward : List (List Int), Int → Int
+forward b i =
+    if i < List.length b then
+        List.length (List.push (P.takeAt b i) 5) + forward b (i + 1)
+    else
+        0
+
+
+backward : List (List Int), Int → Int
+backward b i =
+    if i ≥ 0 then
+        List.length (List.push (P.takeAt b i) 5) * (i + 1) + backward b (i - 1)
+    else
+        0
+
+
+fromEnd : List (List Int), Int, Int, Int → Int
+fromEnd b top i n =
+    if i < n then
+        List.length (List.push (P.takeAt b (top - i)) 5) * (i + 1) + fromEnd b top (i + 1) n
+    else
+        0
+
+
+arms : List (List Int), Int → Int
+arms b i =
+    if i < List.length b then
+        x = List.length (List.push (P.takeAt b i) 5)
+        if x > 2 then
+            x + arms b (i + 1)
+        else
+            arms b (i + 1)
+    else
+        0
+
+
+dictSum : Dict Int (List Int), Int → Int
+dictSum d i =
+    if i < Dict.size d then
+        List.length (List.push (P.dtake d i) 5) + dictSum d (i + 1)
+    else
+        0
+
+
+lists : ⊤ → List (List Int)
+lists ⊤ = [ [ 1, 2 ], [ 3 ], [ 4, 5, 6 ] ]
+
+
+main : Program
+main =
+    out =
+        [ twoPositions (lists ⊤)
+        , aliasPositions (lists ⊤)
+        , forward (lists ⊤) 0
+        , backward (lists ⊤) 2
+        , fromEnd (lists ⊤) 2 0 3
+        , arms (lists ⊤) 0
+        , L.firstTwo (lists ⊤)
+        , L.pushEach (lists ⊤)
+        , dictSum (Dict.fromList [ ( 0, [ 1, 2 ] ), ( 1, [ 3 ] ) ]) 0
+        ]
+    Node.print (String.join (List.map out String.fromInt) " ")

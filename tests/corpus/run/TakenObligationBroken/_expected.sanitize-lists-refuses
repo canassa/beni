@@ -1,0 +1,16 @@
+# Each call of the `taken` row breaks its obligation, so the element's whole run is read and each push is refused: the position is read again after the push, through the row, `elemAt`, `List.head`, `List.map`, an alias, a pattern's rest, `keep`, a `Dict.copy` or a `shallow` row's answer, or a loop comes back to it (ownership-kernel.md §6 rule 10, *The obligation of a taken row's caller is checked*). The last two are in the platform module `L`.
+24:18 list_still_used List.push
+30:18 list_still_used List.push
+37:18 list_still_used List.push
+45:26 list_still_used List.push
+54:18 list_still_used List.push
+60:18 list_still_used List.push
+70:18 list_still_used List.push
+76:22 list_still_used List.push
+84:22 list_still_used List.push
+92:22 list_still_used List.push
+101:22 list_still_used List.push
+114:18 list_still_used List.push
+120:18 list_still_used List.push
+14:18 list_still_used List.push
+25:22 list_still_used List.push

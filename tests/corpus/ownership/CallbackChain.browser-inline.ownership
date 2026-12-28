@@ -1,22 +1,20 @@
 module CallbackChain
-  22:26 List.push <call>: accepted call
-  33:29 List.push <call>: accepted call
-  58:13 call CallbackChain.pushed4 xs: rejected later-use: xs is read again at 58:11 (CallbackChain.pushed4 writes what its callback returns, and the callback returns this argument)
-  68:7 List.push xs: rejected alias: r holds it and is read at 68:5
-  74:7 List.push xs: accepted param
-  summary id: π1 RA; res π1
-  summary pushed4: π1 R, π2 R, π3 R, π4 R, π5 R; res [*] ~cb4[*]{excl cb4[*]}r{excl cb4[*]}, cb4{excl cb4}; π1 calls ≤1, supply 1 π5 owned{excl π5}; π2 calls ≤1, supply 1 cb1 owned{excl cb1}; π3 calls ≤1, supply 1 cb2 owned{excl cb2}; π4 calls ≤1, need owned, supply 1 cb3 owned{excl cb3}
-  summary pushed5: π1 R, π2 R, π3 R, π4 R, π5 R, π6 R; res [*] ~cb5[*]{excl cb5[*]}r{excl cb5[*]}, cb5{excl cb5}; π1 calls ≤1, supply 1 π6 owned{excl π6}; π2 calls ≤1, supply 1 cb1 owned{excl cb1}; π3 calls ≤1, supply 1 cb2 owned{excl cb2}; π4 calls ≤1, supply 1 cb3 owned{excl cb3}; π5 calls ≤1, need owned, supply 1 cb4 owned{excl cb4}
-  summary returned4: π1 R, π2 R, π3 R, π4 R, π5 R; res cb4{excl cb4}; π1 calls ≤1, supply 1 π5 owned{excl π5}; π2 calls ≤1, supply 1 cb1 owned{excl cb1}; π3 calls ≤1, supply 1 cb2 owned{excl cb2}; π4 calls ≤1, supply 1 cb3 owned{excl cb3}
-  summary returned5: π1 R, π2 R, π3 R, π4 R, π5 R, π6 R; res cb5{excl cb5}; π1 calls ≤1, supply 1 π6 owned{excl π6}; π2 calls ≤1, supply 1 cb1 owned{excl cb1}; π3 calls ≤1, supply 1 cb2 owned{excl cb2}; π4 calls ≤1, supply 1 cb3 owned{excl cb3}; π5 calls ≤1, supply 1 cb4 owned{excl cb4}
-  summary four: π1 RAS, π1[*] A; res .0 condition(fresh2) π1, .0[*] ~condition(fresh3) ~π1[*], .1 ~condition(fresh4) π1, condition(fresh1){shared}
-  summary five: π1 RAEwW{}; res ~⊤{lost}r{lost}; limit callbacks 5
-  summary kept4: π1 RAW[storage], π1[*] A; res .0 condition(fresh2) π1, .0[*] ~condition(fresh3) ~π1[*], .1 ~condition(fresh4) π1, condition(fresh1){shared}
-  summary kept5: π1 RAEwW{}; res ~⊤{lost}r{lost}; limit callbacks 5
-  limit five: callbacks 5, over 4
-  limit kept5: callbacks 5, over 4
-  demands 5: accepted 3 (fresh 0, call 2, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-total 5: accepted 3 (fresh 0, call 2, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-limits 2
-cause later-use 1
-cause alias 1
+  22:26 List.push <call>: accepted param
+  33:29 List.push <call>: accepted param
+  58:13 value <call CallbackChain.pushed4>: rejected supply: the callee hands the function the answer of another function
+  62:13 value <call CallbackChain.pushed5>: rejected supply: the callee hands the function the answer of another function
+  68:7 List.push xs: rejected later-use: it is read again at 68:5 (<tuple>)
+  74:7 List.push xs: rejected later-use: it is read again at 74:5 (<tuple>)
+  summary id: π1 ; res [ π1@0]
+  summary pushed4: π1  ‖park !0: answer1@0 !1: answer2@0 !2: answer3@0 pre0 pre1 pre3 pre5 π1 fn called before-π2 before-π3 before-π4 (1 π5@0) π2  π2 fn called after-call before-π3 before-π4 (1 answer1@0) π3  π3 fn called after-call before-π4 (1 answer2@0) π4  π4 fn called answer-own after-call (1 answer3@0) π5 ; res [ answer4@0]
+  summary pushed5: π1  ‖park !0: answer1@0 !1: answer2@0 !2: answer3@0 !3: answer4@0 pre0 pre1 pre3 pre5 pre7 π1 fn called before-π2 before-π3 before-π4 before-π5 (1 π6@0) π2  π2 fn called after-call before-π3 before-π4 before-π5 (1 answer1@0) π3  π3 fn called after-call before-π4 before-π5 (1 answer2@0) π4  π4 fn called after-call before-π5 (1 answer3@0) π5  π5 fn called answer-own after-call (1 answer4@0) π6 ; res [ answer5@0]
+  summary returned4: π1  ‖park !0: answer1@0 !1: answer2@0 !2: answer3@0 pre0 pre1 pre3 pre5 π1 fn called before-π2 before-π3 before-π4 (1 π5@0) π2  π2 fn called after-call before-π3 before-π4 (1 answer1@0) π3  π3 fn called after-call before-π4 (1 answer2@0) π4  π4 fn called after-call (1 answer3@0) π5 ; res [ answer4@0]
+  summary returned5: π1  ‖park !0: answer1@0 !1: answer2@0 !2: answer3@0 !3: answer4@0 pre0 pre1 pre3 pre5 pre7 π1 fn called before-π2 before-π3 before-π4 before-π5 (1 π6@0) π2  π2 fn called after-call before-π3 before-π4 before-π5 (1 answer1@0) π3  π3 fn called after-call before-π4 before-π5 (1 answer2@0) π4  π4 fn called after-call before-π5 (1 answer3@0) π5  π5 fn called after-call (1 answer4@0) π6 ; res [ answer5@0]
+  summary four: π1 ; res [.0 π1@0] [.1 π1@0]
+  summary five: π1 ; res [.0 π1@0] [.1 π1@0]
+  summary kept4: π1 W; res [.0 π1@0] [.1 π1@0]
+  summary kept5: π1 W; res [.0 π1@0] [.1 π1@0]
+  demands 6: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
+total 6: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
+cause later-use 2
+cause supply 2

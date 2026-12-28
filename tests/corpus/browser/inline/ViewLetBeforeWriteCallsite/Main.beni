@@ -1,0 +1,61 @@
+-- The write in place is a helper's, at its call: the call is a demand like a writer's, and the
+-- arm shows the length before it (browser-inline.md §8.2, amended 2026-12-25; #3196).
+
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+    xs : List Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+addOne : List Int, Int → List Int
+addOne xs v = List.push xs v
+
+
+view : Model → Html Msg
+view model =
+    ys = [ 1, 2 ]
+    n = List.length ys
+    zs = addOne ys model.a
+
+    if model.b > 0 then
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="z">{ints zs}</p>
+            <p id="y">{String.fromInt n}</p>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="z">{ints zs}</p>
+        </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0, xs = [ 7, 8 ] }, update = update, view = view }

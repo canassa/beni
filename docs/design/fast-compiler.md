@@ -1233,6 +1233,25 @@ so does the same edit made in a hub. The reason is the persistent cache's key in
 of 634 module keys** and **0 of 634 interface hashes**. The cache is doing almost nothing for the
 one case §2's budgets are about, and this step is the whole of the difference.
 
+*Amended 2026-11-27 (#2549): a run of the ownership checker keeps the first recipe, where an
+import contributes its key (until 2026-12-22 that was a run under a hidden `--ownership=` flag; since
+then it is every run that the checker walks, one that enforces or a dump of its report, the checker being the
+only one). The ownership walk reads the bodies, the ownership words and the
+private types of the modules that a module imports, and the pair below covers none of them
+(`ownership-kernel.md` §7.1).*
+
+*Amended 2026-12-23 (#2718): a run of the ownership checker has the cutoff too.* Its key is the
+cutoff key below, followed by a walk term: the **walk digest** of each edge, and `walk_core` over the
+walk digest of each implicit core module. A walk digest is a second inductive hash beside the
+dependency digest, over the closed list of what a walk reads of a module (the declarations that
+another module can read, with no position, and their contracts, its provenance, its schema plan as a
+walk reads it) and over the walk digest of each of its edges (`ownership-kernel.md` §7.1 rule 1 holds the list, the argument and the guard that holds a
+walk to the list; `own/Surface.zig`, `Key.finishWalked`). So a comment, or a body edit that changes
+no contract, checks no importer of a run that checks ownership either. One edit costs more than in
+a plain build: a value added or removed, even a private one, checks each importer again, because it
+moves the module's contracts (there is one for each value). The dependency digest and the interface hash do not change, and
+`--dependency-digests` prints the same lines.
+
 **An import contributes `(interface hash, dependency digest)`, and that pair replaces its key.** The
 key's recipe is otherwise unchanged and `key_version` bumps to 2:
 
@@ -1613,6 +1632,38 @@ marks is `backend.md` §9, *The embedded modules' printed text, in the pack*.
   row. The numbers that matter — `perf stat`, median of five, on `run/Dictionaries`,
   `browser/tea/ApiItems` and `bench/corpus` as one `--library` build — are recorded when the
   slices land; `backend.md` §9 lists them as the acceptance.
+
+*Amended 2026-12-23 (#2719, #3091):* **the pack holds the entries of the ownership checker too.**
+A run that checks ownership computes other keys (`ownership-kernel.md` §7.1: until #2718 the transitive recipe, since then the cutoff with a walk
+term, and an ownership term in the option string), and until this amendment it read nothing from the pack
+(`Session.Options.no_pack`), so each `--no-cache` build and each first build of a cache directory
+checked and walked core and the platform from source: `browser-inline`, whose chain edits lists in place, paid
+it on every page.
+
+- **The maker** runs the ownership checker after the runs that check no ownership, over core alone and over each chain, as `check` and `build` run
+  it: enforcing on a chain that edits lists in place. Whether a run enforces is a term of the ownership key,
+  and a `dump` (which never enforces) or `--ownership-everywhere` (which enforces on each chain) can
+  give it the other value: such a run finds no row and checks core from source. Each run adds each module's entry, with the checker's block in
+  its `ownership` section, and its edge lists, under the ownership key. It adds no `emit` row
+  under an ownership key: the text of a build that checks ownership is lowered with
+  the checker's channel, which the `emit` rows were not made with. It refuses a pack that lacks an entry or the
+  edge lists of a module of any of its runs, as it does for the runs that check no ownership.
+- **The key** is the key that a run that checks ownership computes, with two changes to that recipe that make
+  it the same in each program that holds the module: the core term is over the implicit core modules
+  (`Graph.implicit_core`) and not over each module of core in the build, as `core_surface` is since the
+  amendment of 2026-10-01; and fact 1 of the checker's message rule reads as imported for each module of core
+  or of a platform (`Graph.readsAsImported`). Every input of the walk is then a term: the build id, the
+  module's sources, the run's options and the chain's markup settings, and the terms of each edge
+  (since #2718 its interface hash, dependency digest and walk digest; before, its key).
+  `ownership-kernel.md` §7.1, *The checked core*, holds the argument.
+- **Which runs read it.** Each run whose core is the embedded one, with or without a cache
+  directory, where its enforcing term is the one the rows were made with.
+  `dump --stage=ownership` never enforces: it reads the rows of a chain that is not in
+  place for each module that it does not report on, and on an in-place chain it finds none.
+- **What it costs, what it saves.** The pack grew from 18.1 MB to 37.8 MB, most of it core's rows,
+  one for each chain markup (issue #3102). Cold `build --no-cache` on a loaded machine, least of 5:
+  `examples/sternhalma` 194 → 48 ms and `examples/todo/page` 203 → 80 ms (v1: 56 and 69 ms), a page of
+  `browser/gpu/` 1 161 → 265 ms, where 108 of its 117 modules now come from the pack.
 
 **Measured** (2026-10-02, master `bec44d00` against the same tree with the checked core; instructions,
 user space, because the machine's load moved wall time by 2× between runs). **Output: not one byte

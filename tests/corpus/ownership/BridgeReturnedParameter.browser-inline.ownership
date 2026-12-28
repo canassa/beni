@@ -1,54 +1,53 @@
 module BridgeReturnedParameter
-  8:5 List.push b: accepted call
-  16:9 call BridgeReturnedParameter.pushReturned xs: rejected later-use: xs is read again at 17:5 (BridgeReturnedParameter.pushReturned writes what its callback returns, and the callback returns this argument)
-  22:5 call BridgeReturnedParameter.pushReturned xs: accepted fresh (BridgeReturnedParameter.pushReturned writes what its callback returns, and the callback returns this argument)
-  32:17 List.push <call>: accepted call
-  37:9 call BridgeReturnedParameter.pushField rec.items: rejected later-use: rec.items is read again at 38:5 (BridgeReturnedParameter.pushField writes what its callback returns, and the callback returns this argument)
-  43:9 call BridgeReturnedParameter.pushField rec.items: accepted fresh (BridgeReturnedParameter.pushField writes what its callback returns, and the callback returns this argument)
-  53:9 call BridgeReturnedParameter.chain xs: rejected later-use: xs is read again at 54:5 (BridgeReturnedParameter.chain writes what its callback returns, and the callback returns this argument)
-  53:32 List.push l: accepted callback-param (BridgeReturnedParameter.chain supplies it owned)
-  59:5 call BridgeReturnedParameter.chain xs: accepted fresh (BridgeReturnedParameter.chain writes what its callback returns, and the callback returns this argument)
-  59:28 List.push l: accepted callback-param (BridgeReturnedParameter.chain supplies it owned)
-  69:9 call BridgeReturnedParameter.chain3 xs: rejected later-use: xs is read again at 70:5 (BridgeReturnedParameter.chain3 writes what its callback returns, and the callback returns this argument)
-  69:42 List.push l: accepted callback-param (BridgeReturnedParameter.chain3 supplies it owned)
-  75:5 call BridgeReturnedParameter.chain3 xs: accepted fresh (BridgeReturnedParameter.chain3 writes what its callback returns, and the callback returns this argument)
-  75:38 List.push l: accepted callback-param (BridgeReturnedParameter.chain3 supplies it owned)
-  84:9 call BridgeReturnedParameter.wrap xs: rejected later-use: xs is read again at 85:5 (BridgeReturnedParameter.wrap writes what its callback returns, and the callback returns this argument)
-  96:13 List.push items: accepted call
-  101:9 call BridgeReturnedParameter.pushBoxed xs: rejected later-use: xs is read again at 102:5 (BridgeReturnedParameter.pushBoxed writes what its callback returns, and the callback returns this argument)
+  8:5 List.push b: accepted param
+  16:9 call BridgeReturnedParameter.pushReturned xs: rejected later-use: it is read again at 17:5 (<record>)
+  22:5 call BridgeReturnedParameter.pushReturned xs: accepted fresh
+  32:17 List.push <call>: accepted param
+  37:9 call BridgeReturnedParameter.pushField rec.items: rejected later-use: it is read again at 38:5 (<record>)
+  43:9 call BridgeReturnedParameter.pushField rec.items: accepted fresh
+  53:9 value <call BridgeReturnedParameter.chain>: rejected supply: the callee hands the function the answer of another function
+  53:32 List.push l: accepted callback-param
+  59:5 value <call BridgeReturnedParameter.chain>: rejected supply: the callee hands the function the answer of another function
+  59:28 List.push l: accepted callback-param
+  69:9 value <call BridgeReturnedParameter.chain3>: rejected supply: the callee hands the function the answer of another function
+  69:42 List.push l: accepted callback-param
+  75:5 value <call BridgeReturnedParameter.chain3>: rejected supply: the callee hands the function the answer of another function
+  75:38 List.push l: accepted callback-param
+  84:9 call BridgeReturnedParameter.wrap xs: rejected later-use: it is read again at 85:5 (<record>)
+  96:13 List.push items: accepted param
+  101:9 call BridgeReturnedParameter.pushBoxed xs: rejected later-use: it is read again at 102:5 (<record>)
   106:26 List.push <call List.foldl>: accepted param
-  111:9 call BridgeReturnedParameter.pushFolded xs: rejected call: xs is read again at 112:5; the callee writes it only through an approximate step (BridgeReturnedParameter.pushFolded writes π2) (approx)
-  111:9 call BridgeReturnedParameter.pushFolded xs: rejected later-use: xs is read again at 112:5 (BridgeReturnedParameter.pushFolded writes what its callback returns, and the callback returns this argument)
-  115:36 call BridgeReturnedParameter.pushFolded <literal>: accepted fresh (BridgeReturnedParameter.pushFolded writes π2)
-  123:13 List.push first: accepted call
-  130:9 call BridgeReturnedParameter.pushFirst rows[*]: rejected later-use: rows[*] is read again at 131:5 (a returned item is transferred to a later written callback result)
-  136:5 call BridgeReturnedParameter.pushFirst rows[*]: accepted fresh (a returned item is transferred to a later written callback result)
-  summary pushReturned: π1 R, π2 R; res [*] ~cb2[*]{excl cb2[*]}r{excl cb2[*]}, cb2{excl cb2}r{excl cb2}; π2 calls ≤1, need owned, supply 1 π1 owned{excl π1}r{excl π1}
-  summary identity: π1 RA; res π1
-  summary returnsParameter: res .grown condition(fresh3) fresh1, .old condition(fresh4) fresh1, condition(fresh2){shared}r{shared} fresh501◦
-  summary returnsParameterDead: res fresh1
-  summary returnsFresh: res .grown fresh2, .grown[*] ~fresh3, .old fresh1, fresh501◦
-  summary pushField: π1 R, π2 R; res [*] ~cb2[*]{excl cb2[*]}r{excl cb2[*]}, cb2{excl cb2}r{excl cb2}; π2 calls ≤1, need owned, supply 1 π1 owned{excl π1}r{excl π1}
-  summary returnsField: res .grown condition(fresh3) fresh1, .old condition(fresh4) fresh1, condition(fresh2){shared}r{shared} fresh501◦
-  summary returnsOtherField: res .grown fresh1, .old fresh2, fresh501◦
-  summary chain: π1 R, π2 R, π3 R; res cb3{excl cb3}r{excl cb3}; π2 calls ≤1, supply 1 π1 owned{excl π1}r{excl π1}; π3 calls ≤1, supply 1 cb2 owned{excl cb2}r{excl cb2}
-  summary nestedCallbacks: res .grown condition(fresh3) fresh1, .old condition(fresh4) fresh1, condition(fresh2){shared}r{shared} fresh501◦
-  summary nestedCallbacksDead: res fresh1
-  summary chain3: π1 R, π2 R, π3 R, π4 R; res cb4{excl cb4}r{excl cb4}; π2 calls ≤1, supply 1 π1 owned{excl π1}r{excl π1}; π3 calls ≤1, supply 1 cb2 owned{excl cb2}r{excl cb2}; π4 calls ≤1, supply 1 cb3 owned{excl cb3}r{excl cb3}
-  summary deeperChain: res .grown condition(fresh3) fresh1, .old condition(fresh4) fresh1, condition(fresh2){shared}r{shared} fresh501◦
-  summary deeperChainDead: res fresh1
-  summary wrap: π1 R, π2 R; res [*] ~cb2[*]{excl cb2[*]}r{excl cb2[*]}, cb2{excl cb2}r{excl cb2}; π2 calls many, need owned, supply 1 π1 owned{excl π1}r{excl π1}
-  summary passedOn: res .grown condition(fresh3) fresh1, .old condition(fresh4) fresh1, condition(fresh2){shared}r{shared} fresh501◦
-  summary pushBoxed: π1 R, π2 R; res [*] ~cb2#Box.0[*]{excl cb2#Box.0[*]}r{excl cb2#Box.0[*]}, cb2#Box.0{excl cb2#Box.0}; π2 calls ≤1, need owned, supply 1 π1 owned{excl π1}r{excl π1}
-  summary tagger: res .grown condition(fresh3) fresh1, .old condition(fresh4) fresh1, condition(fresh2){shared}r{shared} fresh501◦
-  summary pushFolded: π1 R, π2 RAw[storage], π2[*] A, π3 R; res [*] ~cb3[*]{excl cb3[*]}r{excl cb3[*]} ~condition(fresh1) ~π2[*], ~cb3{excl cb3}r{excl cb3} ~π2; π3 calls many, need owned, supply 1 π1[*] owned taken{excl π1}r{excl π1}, supply 2 cb3 owned{excl cb3}r{excl cb3}, supply 2 π2 owned{excl π2}r{excl π2}
-  summary foldReturnsAccumulator: res .grown ~condition(fresh4) ~fresh1, .grown[*] ~condition(fresh2), .old fresh1 ~condition(fresh5), condition(fresh3){lost}r{lost} fresh501◦
-  summary foldReturnsAccumulatorDead: res [*] ~condition(fresh2), ~fresh1
-  summary pushFirst: π1 R, π2 R; res [*] ~cb2[*]{excl cb2, sep cb2 cb2}r{excl cb2, sep cb2 cb2} ~condition(fresh1) ~fresh{excl cb2, sep cb2 cb2}r{excl cb2, sep cb2 cb2}, fresh2 ~cb2{excl cb2, sep cb2 cb2}r{excl cb2, sep cb2 cb2} ~fresh{excl cb2, sep cb2 cb2}r{excl cb2, sep cb2 cb2}; π2 calls many, need owned, supply 1 π1[*] owned taken{excl π1}r{excl π1}; xreq excl cb2, sep cb2 cb2
-  summary mapReturnsElement: res .grown ~condition(fresh5) ~fresh1 ~fresh3 ~fresh5, .grown[*] ~condition(fresh4) ~fresh3, .old fresh2, .old[*] fresh1 ~condition(fresh7), condition(fresh6){lost}r{lost} fresh501◦
-  summary mapReturnsElementDead: res [*] ~condition(fresh3) ~fresh2, ~fresh1 ~fresh2
-  summary mapReturnsFresh: res .grown ~fresh3 ~fresh5, .grown[*] ~condition(fresh4) ~fresh3 ~fresh4, .old fresh2, .old[*] fresh1, fresh501◦
-  demands 24: accepted 15 (fresh 6, call 4, param 1, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 9
-total 24: accepted 15 (fresh 6, call 4, param 1, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 9
-cause later-use 8
-cause call 1
+  111:9 call BridgeReturnedParameter.pushFolded xs: rejected later-use: it is read again at 112:5 (<record>)
+  115:36 call BridgeReturnedParameter.pushFolded <literal>: accepted fresh
+  123:13 List.push first: accepted param
+  130:9 call BridgeReturnedParameter.pushFirst rows[*]: rejected later-use: it is read again at 131:5 (<record>)
+  136:5 call BridgeReturnedParameter.pushFirst rows[*]: accepted fresh
+  summary pushReturned: π1  π2  π2 fn called answer-own (1 π1@0); res [ answer2@0]
+  summary identity: π1 ; res [ π1@0]
+  summary returnsParameter:; res [.grown= fresh0] [.old= fresh1] [.grown fresh2] [.old fresh2]
+  summary returnsParameterDead:; res [ fresh3]
+  summary returnsFresh:; res [.grown= fresh5] [.old= fresh6] [.grown fresh7] [.old fresh8]
+  summary pushField: π1  π2  π2 fn called answer-own (1 π1@0); res [ answer2@0]
+  summary returnsField:; res [.grown= fresh9] [.old= fresh10] [.grown fresh11] [.old fresh11]
+  summary returnsOtherField:; res [.grown= fresh12] [.old= fresh13] [.grown fresh14] [.old fresh15]
+  summary chain: π1  ‖park !1: answer2@0 pre0 pre3 π2  π2 fn called before-π3 (1 π1@0) π3  π3 fn called after-call (1 answer2@0); res [ answer3@0]
+  summary nestedCallbacks:; res [.grown= fresh16] [.old= fresh17] [.grown fresh18] [.old fresh18]
+  summary nestedCallbacksDead:; res [ fresh19]
+  summary chain3: π1  ‖park !1: answer2@0 !2: answer3@0 pre0 pre3 pre5 π2  π2 fn called before-π3 before-π4 (1 π1@0) π3  π3 fn called after-call before-π4 (1 answer2@0) π4  π4 fn called after-call (1 answer3@0); res [ answer4@0]
+  summary deeperChain:; res [.grown= fresh20] [.old= fresh21] [.grown fresh22] [.old fresh22]
+  summary deeperChainDead:; res [ fresh23]
+  summary wrap: π1  π2  π2 fn called answer-own (1 π1@0); res [ answer2@0]
+  summary passedOn:; res [.grown= fresh24] [.old= fresh25] [.grown fresh26] [.old fresh26]
+  summary pushBoxed: π1  π2  π2 fn called answer-own (1 π1@0); res [ answer2@0]
+  summary tagger:; res [.grown= fresh27] [.old= fresh28] [.grown fresh29] [.old fresh29]
+  summary pushFolded: π1  π1[*]  ‖park !3: answer3@0 pre0 pre7 π2 W π3  π3 fn called rewrites answer-own (1 π1@1) (2 π2@0 answer3@0); res [ π2@0 answer3@0]
+  summary foldReturnsAccumulator:; res [.grown= fresh30] [.old= fresh31] [.grown fresh32] [.old fresh32]
+  summary foldReturnsAccumulatorDead:; res [ fresh33]
+  summary pushFirst: π1  π1[*]  ‖park !2: answer2@0 pre0 pre5 π2  π2 fn called answer-own (1 π1@1); res [ fresh34 answer2@0]
+  summary mapReturnsElement:; res [.grown= fresh35] [.old= fresh36] [.grown fresh37 fresh38 fresh39] [.old fresh40] [.old[*] fresh37 fresh38]
+  summary mapReturnsElementDead:; res [ fresh41 fresh42 fresh43]
+  summary mapReturnsFresh:; res [.grown= fresh45] [.old= fresh46] [.grown fresh47 fresh48] [.old fresh49] [.old[*] fresh50 fresh51]
+  demands 23: accepted 13 (fresh 4, call 0, param 5, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 10
+total 23: accepted 13 (fresh 4, call 0, param 5, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 10
+cause later-use 6
+cause supply 4

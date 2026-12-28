@@ -1,0 +1,76 @@
+-- The page form of a closure that stores the cell's own old contents back into it, parks and
+-- renews the cell, run by `List.map []`, and of a closure that `List.map` runs twice to rotate two
+-- cells: a command's work writes the loan of the old contents and the rotated list in place, while
+-- the cells hold them: each write is refused (`ownership-kernel.md` §13 item 12, amended
+-- 2026-12-14; #2995). Its dead twin is `CellParkedSelfMaybe`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Ref exposing (Ref)
+import String
+import Sub exposing (Sub)
+import Task
+import Tea
+
+
+type Msg
+    = Go
+    | Got String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+stash : Ref (List Int), List Int → ⊤
+stash r l =
+    Ref.set r l
+    Task.yieldNow ⊤
+    Ref.set r [ 9 ]
+
+
+work : List Int, List Int, (Msg → ⊤) → ⊤
+work none twice send =
+    r = Ref.make [ 1, 2 ]
+    old = Ref.get r
+    _ = List.map none λ_ → stash r (Ref.get r)
+    l2 = List.push old 7
+    l = [ 5, 6 ]
+    r1 = Ref.make [ 3 ]
+    r2 = Ref.make [ 4 ]
+    _ = List.map twice λ_ →
+        o2 = Ref.get r2
+        Ref.set r1 l
+        Task.yieldNow ⊤
+        Ref.set r1 o2
+        Ref.set r2 l
+    l3 = List.push l 7
+    send (Got (ints (Ref.get r) ++ " " ++ ints l2 ++ " " ++ ints (Ref.get r1) ++ " " ++ ints l3))
+
+
+update : Msg, String → String × Cmd Msg
+update msg model =
+    case msg of
+        Go →
+            ( model, Cmd.perform (work [] [ 1, 2 ] _) )
+
+        Got s →
+            ( s, Cmd.none )
+
+
+view : String → Html Msg
+view model =
+    <main>
+        <button id="go" onClick={Go}>g</button>
+        <p id="o">{model}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

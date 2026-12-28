@@ -1,0 +1,56 @@
+-- A command sends a new list of a record it made: the row is update's own,
+-- and update writes its field in place while the view reads the model's
+-- record (ownership-kernel.md §6 rule 13, *A message a command builds*;
+-- the live twin is SendModelRowLive).
+import Cmd
+import Html exposing (Html)
+import List
+import String
+import Sub
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+type alias Model =
+    r : R
+    s : R
+
+
+type Msg
+    = Start
+    | Got (List R)
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Start →
+            ( model, Cmd.perform λsend → send (Got [ { n = model.r.n } ]) )
+
+        Got xs →
+            case xs of
+                [ x ] →
+                    ( { model | s = { x | n = x.n + 10 } }, Cmd.none )
+
+                _ →
+                    ( model, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="start" onClick={Start}>start</button><p>{String.fromInt model.r.n} {String.fromInt model.s.n}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { r = { n = 1 }, s = { n = 0 } }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

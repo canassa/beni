@@ -1,10 +1,11 @@
 module EntryUrlTaggers
   30:15 List.push paths: accepted param
   33:15 List.push paths: accepted param
-  38:5 entry EntryUrlTaggers.update msg#Changed.0: accepted entry
-  38:5 entry EntryUrlTaggers.update msg#Requested.0: accepted entry
-  38:5 value <lambda>: rejected need: the runtime sends what onUrlRequest returns, which may be a list it does not own (§30.3)
-  summary update: π1 R, π1#Changed.0 RAW[storage], π1#Changed.0[*] A, π1#Requested.0 RAW[storage], π1#Requested.0[*] A; res .0 π1#Changed.0 π1#Requested.0, .0[*] ~π1#Changed.0[*] ~π1#Requested.0[*], .1#Cmd.0 shared(Cmd.none)#Cmd.0
-  demands 5: accepted 4 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 1
-total 5: accepted 4 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 1
-cause need 1
+  38:5 entry EntryUrlTaggers.update msg#Requested.0: rejected unknown: the runtime does not hand this as the function's own
+  38:5 entry EntryUrlTaggers.update msg#Changed.0: rejected unknown: the runtime does not hand this as the function's own
+  summary visited:; res [ fresh0]
+  summary update: π1#Requested.0 W π1#Changed.0 W; res [.0 π1@0 π1@1] [.1#Cmd.0 outside] [.1#Cmd.0[*]#Perform.0] [.1#Cmd.0[*]#Now.0] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary main:; res [ outside]
+  demands 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause unknown 2

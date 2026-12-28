@@ -1,0 +1,1 @@
+Every writer, a construction, a ++ chain and a view's write, accepted by the checker and run under the sanitiser: the in-place build must print what the copying reference prints.

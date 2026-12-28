@@ -1,0 +1,2 @@
+pub pass : a → a
+pass x = x

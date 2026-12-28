@@ -1,4 +1,4 @@
--- `==` calls `eq`, which v3 takes to only read. The check that refuses an `eq` that writes skips one with no annotation.
+-- `==` calls `eq`, which the checker takes to only read. The check that refuses an `eq` that writes skips one with no annotation.
 import List
 import Node exposing (Program)
 import String

@@ -1,0 +1,16 @@
+-- A platform row with true ownership words whose beni body reaches no
+-- JavaScript, runs its function, and keeps the answer across a sleep of its
+-- own. Its walk names the answer on its park of no handle (ownership-
+-- kernel.md §13 item 11, amended 2026-12-17), which a caller plays against
+-- its writers; a caller of the words plays no moment (item 11 (B)), and no
+-- word states one, so the platform's build refuses the row (§6 rule 10,
+-- *Below*, amended 2026-12-25; #3172).
+import Io
+import List
+import Node exposing (Program)
+import P
+import String
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ String.fromInt (P.lengthAfter λ⊤ → List.range 1 3) ]

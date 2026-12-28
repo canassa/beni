@@ -1,0 +1,58 @@
+-- `ArmLetReadByLaterLet` in a `case` arm, with a statement between the two `let`s (#3199).
+
+import Html exposing (Html)
+import List
+import Log
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    case model.b of
+        0 →
+            <main>
+                <button id="a" onClick={IncA}>a</button>
+                <button id="b" onClick={IncB}>b</button>
+            </main>
+
+        _ →
+            ys = [ 1, 2, model.a ]
+            Log.info (ints ys)
+            z0 = List.push ys 9
+            Log.info "mid"
+            z1 = List.push z0 4
+
+            <main>
+                <button id="a" onClick={IncA}>a</button>
+                <button id="b" onClick={IncB}>b</button>
+                <p id="z">{ints z1}</p>
+            </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

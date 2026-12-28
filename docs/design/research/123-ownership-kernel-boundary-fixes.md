@@ -1,7 +1,7 @@
 # 123 — Ownership v3: every call the runtime makes into the program
 
-*Research report, 2026-11-13. It answers reports 121 and 122, the fifth blind test of `src/own3/`
-(`--ownership=v3`, pull request #2451). It is not normative: `docs/design/ownership-v3-kernel.md` is, and
+*Research report, 2026-11-13. It answers reports 121 and 122, the fifth blind test of `src/own/`
+(`--ownership=v3`, pull request #2451). It is not normative: `docs/design/ownership-kernel.md` is, and
 this work changed its §5 (the theorem's argument), §6.12 and §6.13. It compares the branch head
 `125fd0cbc9` (before) with this work (after), on the same programs, with ReleaseSafe compilers of each.*
 
@@ -108,9 +108,9 @@ calls. The kernel's §5 now says so.
 
 The corpus:
 
-- `run/SsrRowKeeps` with `.sanitize-lists-v3-refuses`: report 122's `for-row-keeps` on `node`. Before,
+- `run/SsrRowKeeps` with `.sanitize-lists-refuses`: report 122's `for-row-keeps` on `node`. Before,
   v3 accepts it and the sanitised run traps.
-- `browser/tea/PairModelInPlace` with `.sanitize-lists-v3`: a tuple model, a `view` that is one of two
+- `browser/tea/PairModelInPlace` with `.sanitize-lists`: a tuple model, a `view` that is one of two
   functions, and a `For` with a row and a key function, with `update` pushing in place. It shows that the
   new rules still accept a safe program of these shapes, and that the runtime keeps no list of it.
 
@@ -199,12 +199,12 @@ What moved:
 **The sanitiser corpus** (`bench/ownership-step0-sanitiser.mjs`, 347 fixtures): 97 same, 250 refused, 0
 traps, differences or crashes, before and after.
 
-**Real writes** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 list writes v1
+**Real writes** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 list writes v1
 judges, v3 accepts 287 at v1's position, refuses 20 and has no line for 1, before and after. The list of
 refused writes is the same, line for line. No write is lost or won.
 
 **Speed.** ReleaseFast LLVM compilers (`zig build test-perf`) of `125fd0cbc9` and of this work,
-`bench/ownership-v2-review.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`, best of three, one
+`bench/ownership-ledger.mjs --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`, best of three, one
 machine, one after the other:
 
 | | lines | before ms | after ms | before lines/s | after lines/s |
@@ -255,6 +255,6 @@ From the worktree root, `ZIG_GLOBAL_CACHE_DIR` as `flake.nix` sets it.
    `node bench/ownership-sweeps/run.mjs --beni=<beni> --checker=v3 --tag=<before|after> --jobs=24 --tmp=<disk> <out>/<generator>`;
    the fault folders the same way, from a `LIST` of their programs.
 3. The sanitiser corpus: `node bench/ownership-step0-sanitiser.mjs --beni=<beni> --jobs=14`.
-4. Real writes: `node bench/ownership-v2-review.mjs --beni=<beni> --checkers=v1,v3 --roots=real --runs=1`.
+4. Real writes: `node bench/ownership-ledger.mjs --beni=<beni> --checkers=v1,v3 --roots=real --runs=1`.
 5. Speed: `zig build test-perf "-Dtest-filter=generated module of §7.6"` (a ReleaseFast LLVM compiler), then
-   `node bench/ownership-v2-review.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`.
+   `node bench/ownership-ledger.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1`.

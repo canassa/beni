@@ -1,0 +1,10 @@
+-- load
+<body>
+  <div>
+    <button id="a">"a"</button>
+    "0"
+  </div>
+</body>
+-- throws click #a
+(threw: Error: TODO: boom)
+(the DOM did not change)

@@ -1,0 +1,47 @@
+-- `MemoNodeForCaptureLive` with a keyed `Show`'s body in place of the `For`'s row: its captures
+-- make `ys` a memo node, and the update of it in place is refused (ownership-kernel.md §6.14,
+-- amended 2026-12-12; #2975). Its dead twin is `MemoNodeShowCaptureDead`.
+
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+    items : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+view : Model → Html Msg
+view model =
+    ys = { n = 10 + model.b, tag = "t" }
+    zs = { ys | n = ys.n + model.a + 1 }
+
+    <main>
+        <button id="a" onClick={IncA}>a</button>
+        <button id="b" onClick={IncB}>b</button>
+        <p id="z">{String.fromInt zs.n}</p>
+        <Show when={Just model.a} keyed={λ_ → 0}>
+            {λx → <i id="s">{String.fromInt (x + model.b)}</i>}
+        </Show>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0, items = [ 1, 2 ] }, update = update, view = view }

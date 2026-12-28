@@ -1,6 +1,6 @@
 -- The `ssr` runtime reads the lists in a view's holes only while it renders
 -- the view (boundary.md §9.4.8). A list rendered in a `For`, in a `class`
--- and in text, then pushed in place (`--ownership=v3`), then rendered
+-- and in text, then pushed in place, then rendered
 -- again: each render shows its own list, and the first render keeps none
 -- of them, so the push makes no read of the old list stale.
 import Html exposing (Html)

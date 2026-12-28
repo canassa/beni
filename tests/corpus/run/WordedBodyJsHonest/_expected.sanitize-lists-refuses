@@ -1,0 +1,11 @@
+# Before 2026-12-25: The rows answer a parameter, keep one in a cell and hand a function parameter the cell's contents, as their words say, and each caller writes in place what the words give it; the sanitised run checks that no holder of a list sees a write. Since then every worded row of a platform whose body reaches JavaScript is refused at its name, its words true or not (`worded_body_calls_javascript`; ownership-kernel.md §6 rule 10, *A worded body of a platform does not reach JavaScript*, #3184).
+15:1 worded_body_calls_javascript same
+29:1 worded_body_calls_javascript viaIdPeek
+34:1 worded_body_calls_javascript put
+45:1 worded_body_calls_javascript upd
+52:1 worded_body_calls_javascript mapPeek
+71:1 worded_body_calls_javascript lengthWith
+83:1 worded_body_calls_javascript lengthOfShared
+95:1 worded_body_calls_javascript lengthOfNested
+107:1 worded_body_calls_javascript peekNew
+119:1 worded_body_calls_javascript lengths

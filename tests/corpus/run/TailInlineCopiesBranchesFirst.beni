@@ -1,0 +1,71 @@
+-- The release specialiser inlines `g` at the call statement of `h` as the
+-- body's statements (`copyTail`, `backend.md` §9), and `g`'s tail `if` from
+-- `Log.info` has a `then` list. In one module the source of that copy is the
+-- destination: each statement copied appends to the module's `extra`, which
+-- moved here while the `then` list was still read through a slice into it, so
+-- the copy read freed words and panicked (#3011). The list is copied first.
+-- The trigger rests on sizes: the unused `lg` and `gp` and the in-place
+-- `Dict.insert` (`--lists-in-place`) make the module that size.
+import Dict exposing (Dict)
+import Duration
+import Io
+import List
+import Log
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+showD : Dict Int (List Int) → String
+showD m = String.join (List.map (Dict.toList m) λ( k, v ) → "${String.fromInt k}:${ints v}") ";"
+
+
+g : Ref (List Int), List Int, (⊤ → ⊤), (⊤ → ⊤) → ⊤
+g c p k1 k2 =
+    k2 ⊤
+    Log.info "l"
+
+
+h : Ref (List Int), List Int, (⊤ → ⊤), (⊤ → ⊤) → ⊤
+h c p k1 k2 = g c p k1 k2
+
+
+h2 : Ref (List Int), List Int, (⊤ → ⊤), (⊤ → ⊤) → ⊤
+h2 c p k1 k2 =
+    h c p k1 k2
+    ⊤
+
+
+go : ⊤ → String
+go ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    n = Ref.make 0
+    d = Ref.make (Dict.fromList [ ( 0, [ 0 ] ) ])
+    nn = Ref.make [ [ 0 ] ]
+    p = [ 2 ]
+    fw = Task.spawn λ⊤ → Ref.update a λl → List.push (List.copy l) 8
+    k1 = λ⊤ → Ref.set n 1
+    k2 = λ⊤ → Ref.update d λm → Dict.insert m 1 [ 3 ]
+    lg = λc q j1 j2 → g c q j1 j2
+    gp = g a p k1 _
+    h2 a p k1 k2
+    Task.join fw
+    String.join
+        [ ints (Ref.get a)
+        , ints (Ref.get b)
+        , String.fromInt (Ref.get n)
+        , showD (Ref.get d)
+        , String.join (List.map (Ref.get nn) ints) ";"
+        , ints p
+        ]
+        " | "
+
+
+main : Program
+main = Io.run λ⊤ → Node.print (go ⊤)

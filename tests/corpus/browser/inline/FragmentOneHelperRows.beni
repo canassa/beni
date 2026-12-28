@@ -1,0 +1,39 @@
+-- A fragment of one hole calling a helper whose element holds a `For`
+-- (#3248): the rows are made in the helper's element, which the unit numbers
+-- as its first, where they were looked for one element too far.
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = Set Int
+    | Flip
+
+
+type alias Model =
+    n : Int
+    on : Bool
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Set k →
+            { model | n = k, xs = List.push model.xs k }
+
+        Flip →
+            { model | on = not model.on }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, on = True, xs = [ 1 ] }, update = update, view = view }
+
+
+view : Model → Html Msg
+view model = <>{listed model}</>
+
+
+listed : Model → Html Msg
+listed model = <ul class="ul"><For each={model.xs}>{λx → <li>{String.fromInt x}</li>}</For></ul>

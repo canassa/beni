@@ -1,0 +1,87 @@
+-- `HelperStatementShownTwice` with an unread `n1 = tickI …` in place of the
+-- `_ =`: `n1` is a statement too (`MarkupTree.effectStatements`), and the arm
+-- calls the helper as a value (#3224, #3210). Before, `n1` named `z0` unbound;
+-- on the base, `n1` ran in no pass.
+import Debug
+import Dict exposing (Dict)
+import Html exposing (Html)
+import List
+import Log
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+    | Set Int
+
+
+type alias Model =
+    a : Int
+    b : Int
+    c : Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+bump : List Int, Int → List Int
+bump q v = List.push q v
+
+
+tickI : String, Int → Int
+tickI s n =
+    _ = Debug.log s 0
+    n
+
+
+tickL : String, List Int → List Int
+tickL s xs =
+    _ = Debug.log s 0
+    xs
+
+
+twice : List Int, Int → List Int
+twice q v = List.push (List.push q v) (v + 1)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+        Set n →
+            { model | c = n }
+
+
+panel : Model → Html Msg
+panel model =
+    ys = [ 1, 2 ]
+
+    z0 = tickL "z0" (List.set ys 0 (model.a + 5))
+    n1 = tickI "n1" (List.foldl z0 0 λx s → x + s)
+
+    <div>
+        <button id="a" onClick={IncA}>a</button>
+        <button id="b" onClick={IncB}>b</button>
+        <p id="e2">{ints z0}</p>
+        <button id="s" onClick={Set (List.length z0 + model.a)}>s</button>
+    </div>
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        {panel model}
+        {if model.a > 1 then panel model else <i>x</i>}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0, c = 0 }, update = update, view = view }

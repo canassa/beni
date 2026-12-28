@@ -63,7 +63,7 @@ lobbySchema =
 -- ---- The Scorer ---------------------------------------------------------------
 
 scorer : Worker.Definition
-scorer = Object.define "Scorer" scorerSchema (λ_ → ⊤) { Object.none | received = scored }
+scorer = Object.define "Scorer" scorerSchema (λ_ → ⊤) { Object.none ⊤ | received = scored }
 
 
 scored : Object.Context ScorerMsg, ⊤, ScorerMsg → ⊤
@@ -93,7 +93,7 @@ scored ctx _ msg =
 lobby : Worker.Definition
 lobby =
     Object.define "Lobby" lobbySchema (λ_ → ⊤)
-        { Object.none | request = lobbyRequest, received = greeted }
+        { Object.none ⊤ | request = lobbyRequest, received = greeted }
 
 
 greeted : Object.Context LobbyMsg, ⊤, LobbyMsg → ⊤

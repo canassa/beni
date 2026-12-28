@@ -1,0 +1,10 @@
+import Debug
+import Html exposing (Html)
+import String
+
+
+pub panel : Int → Html msg
+panel n =
+    t = Debug.log "t" n
+
+    <p id="n">{String.fromInt n}</p>

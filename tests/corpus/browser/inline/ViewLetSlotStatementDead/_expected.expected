@@ -1,0 +1,57 @@
+-- load
+console.log: zs: "11"
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="few">"11"</p>
+  </main>
+</body>
+-- click #a
+console.log: zs: "12"
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="few">"12"</p>
+  </main>
+</body>
+-- click #b
+(the DOM did not change)
+-- click #a
+console.log: zs: "13"
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="few">"13"</p>
+  </main>
+</body>
+-- click #b
+(the DOM did not change)
+-- click #a
+console.log: zs: "14"
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="few">"14"</p>
+  </main>
+</body>
+-- click #b
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="many">"14"</p>
+  </main>
+</body>
+-- click #a
+console.log: zs: "15"
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="many">"15"</p>
+  </main>
+</body>

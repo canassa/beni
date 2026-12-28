@@ -202,7 +202,8 @@ main = Worker.program { fetch = route, objects = [ room ] }
 
 
 room : Worker.Definition
-room = Object.define "Room" Schema.string (λ_ → ⊤) { Object.none | request = join, message = heard }
+room =
+    Object.define "Room" Schema.string (λ_ → ⊤) { Object.none ⊤ | request = join, message = heard }
 
 
 join : Object.Context String, ⊤, Request → ⊤ × Response

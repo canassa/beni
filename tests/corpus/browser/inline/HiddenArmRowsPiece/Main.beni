@@ -1,0 +1,73 @@
+-- The rows of a `For` in the hidden arm of an eager `when` were made while the arm was hidden, and
+-- made again at every write of their list: a row that shows another module's piece, whose `let`
+-- logs, and the fallback of an empty list, which logs, both logged while hidden (#3235;
+-- browser-inline.md §8.2, *An eager `when`*, amended 2026-12-26). `HiddenArmRows` has the other
+-- kinds of row.
+
+import Debug
+import Html exposing (Html)
+import List
+import Panel
+import String
+import Tea
+
+
+type Msg
+    = Show
+    | Hide
+    | Push
+    | Set
+
+
+type alias Model =
+    on : Int
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Show →
+            { model | on = 1 }
+
+        Hide →
+            { model | on = 0 }
+
+        Push →
+            { model | xs = List.push model.xs (List.length model.xs + 1) }
+
+        Set →
+            { model | xs = List.set model.xs 0 50 }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <nav>
+            <button id="show" onClick={Show}>show</button>
+            <button id="hide" onClick={Hide}>hide</button>
+            <button id="push" onClick={Push}>push</button>
+            <button id="set" onClick={Set}>set</button>
+        </nav>
+        {if model.on > 0 then
+            <ul id="piece"><For each={model.xs}>{λq → Panel.cell model.on q}</For></ul>
+         else
+            <i>none</i>
+        }
+        {if model.on > 0 then
+            <ul id="fallback">
+                <For
+                    each={List.take model.xs 0}
+                    fallback={<b>{String.fromInt (Debug.log "fallback" model.on)}</b>}
+                >
+                    {λq → <li>{String.fromInt q}</li>}
+                </For>
+            </ul>
+         else
+            <i>none</i>
+        }
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { on = 0, xs = [ 1, 2 ] }, update = update, view = view }

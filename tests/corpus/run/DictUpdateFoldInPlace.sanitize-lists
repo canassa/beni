@@ -1,0 +1,1 @@
+Each write of the fold is accepted by the checker and runs in place: the value Dict.update hands its callback is apart from the values at the other keys (ownership-kernel.md §12 item 8).
