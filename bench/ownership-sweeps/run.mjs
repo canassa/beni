@@ -66,6 +66,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { clock, unclocked } from './clock.mjs';
+import { diagnosticsOf, firstError, internalCodes, limitCodes, refusalCodes, where } from './diagnostics.mjs';
 import { programHash, Tally } from './distinct.mjs';
 import { normalize } from './normal-form.mjs';
 
@@ -186,7 +187,7 @@ function run(cmd, args, cwd, timeoutMs) {
     const t = setTimeout(() => { timedOut = true; p.kill('SIGKILL'); }, timeoutMs);
     p.on('close', (code, signal) => {
       clearTimeout(t);
-      resolve({ code: signal ? -1 : code, out: `${out}${err}`, timedOut, ms: Math.round(performance.now() - start) });
+      resolve({ code: signal ? -1 : code, out: `${out}${err}`, err, timedOut, ms: Math.round(performance.now() - start) });
     });
   });
 }
@@ -244,7 +245,7 @@ async function judgeLegs(prog, state) {
       return r;
     };
     const build = (leg, extra, out, on = platform) => timed(leg,
-      run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, stopMs));
+      run(beni, ['build', '--no-cache', '--jobs=1', '--diagnostics=json', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, stopMs));
     // The plain build, on the program's platform: it writes every list the checker accepted in place, and
     // on a chain whose lowering writes records in place the records the checker accepted, which the
     // sanitised leg, a copy and a poison for each, judges.
@@ -252,11 +253,16 @@ async function judgeLegs(prog, state) {
     const flags = ['--records-in-place', '--sanitize-lists'];
     const refusal = (checked) => {
       if (checked.code !== 1 || checked.out.includes('panic:')) return `CRASH ${checked.code}`;
-      // A limit of either checker: v2's `ownership_summary_size` and every `ownership_limit` line.
-      if (checked.out.includes('ownership_summary_size') || checked.out.includes('OWNERSHIP CHECK TOO LARGE')) return 'LIMIT';
-      const code = checked.out.match(/refused: ([a-z_-]+)/)?.[1] ?? '';
-      const where = checked.out.match(/^-- [A-Z ]+ -+ (\S+:\d+:\d+)/m)?.[1] ?? '';
-      return `REFUSED ${code} ${where}`.trim();
+      // Read from the build's `--diagnostics=json` (`diagnostics.mjs`), never from its prose: a limit of the
+      // checker (`ownership_limit`), else the first refusal of the checker. Any other failure of this build is
+      // the compiler's (an `internal` error; a `prerender_failed` whose run trapped on a sanitised write; an
+      // error the plain build did not give): CRASH, with the code and its position.
+      const diags = diagnosticsOf(checked.err);
+      if (firstError(diags, limitCodes)) return 'LIMIT';
+      const refused = firstError(diags, refusalCodes);
+      if (refused && !firstError(diags, internalCodes)) return `REFUSED ${refused.code} ${where(refused)}`;
+      const other = firstError(diags, internalCodes) ?? firstError(diags);
+      return other ? `CRASH ${other.code} ${where(other)}` : 'CRASH 1 no diagnostic';
     };
     // A build its stop limit stopped is SLOW (the header), never CRASH. A run that its time limit stopped is TIMEOUT,
     // never CRASH or TRAP: a slow machine (a hosted runner, `.github/workflows/sweep.yml`) must not give a false fault.
@@ -266,8 +272,12 @@ async function judgeLegs(prog, state) {
     if (plain.stopped) return plain.stopped;
     if (plain.code !== 0) {
       if (plain.code !== 1 || plain.out.includes('panic:')) return `CRASH plain ${plain.code}`;
-      // A plain build that enforces: a program the checker refuses is REFUSED.
-      if (/refused: [a-z_-]+/.test(plain.out)) {
+      const diags = diagnosticsOf(plain.err);
+      const internal = firstError(diags, internalCodes);
+      if (internal) return `CRASH plain ${internal.code} ${where(internal)}`;
+      // A plain build that enforces: a program the checker refuses (or reaches a limit of) is REFUSED (or LIMIT).
+      // Any other failure of the plain build is the generated program's: PLAINFAIL.
+      if (firstError(diags, refusalCodes) || firstError(diags, limitCodes)) {
         const checked = await build('checked', flags, 's');
         if (checked.stopped) return checked.stopped;
         if (checked.code !== 0) return refusal(checked);
@@ -361,7 +371,8 @@ async function judgeLegs(prog, state) {
     const rel = ['--release', '--allow-debug'];
     const plainRel = await build('release', rel, 'pr', plainOn);
     if (plainRel.stopped) return plainRel.stopped;
-    if (plainRel.code === 1 && plainRel.out.includes('INTERNAL ERROR')) return `RIPCRASH ${plainRel.out.match(/^.*went wrong.*$/m)?.[0].slice(0, 100) ?? 'internal'}`.trim();
+    const relInternal = plainRel.code === 1 ? firstError(diagnosticsOf(plainRel.err), internalCodes) : undefined;
+    if (relInternal) return `RIPCRASH ${relInternal.message.split('\n').find((l) => /went wrong/.test(l))?.slice(0, 100) ?? 'internal'}`.trim();
     // A release build that panics or dies is the compiler's fault, RIPCRASH; one that fails as a build does
     // (code 1, no panic) where the development build passed is noted on the pass.
     if (plainRel.code !== 0) return plainRel.code === 1 && !plainRel.out.includes('panic:') ? `${pass} rip=PLAINFAIL` : `RIPCRASH ${plainRel.code}`;

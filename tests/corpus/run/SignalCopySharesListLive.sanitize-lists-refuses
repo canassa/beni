@@ -1,0 +1,2 @@
+# The signal's copy of the ball is shallow and holds the ball's trail, and the signals are read after the push onto each ball's trail: a push in place would show in them, and it is refused (ownership-kernel.md §4.4, *A part of a root that is not linear*; #3300).
+38:13 list_still_used List.map

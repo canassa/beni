@@ -1,0 +1,2 @@
+# Each signal holds the ball itself, and the signals are read after the write of each ball's `x`: a write in place would show in them, and it is refused (ownership-kernel.md §4.4, *A part of a root that is not linear*; #3300).
+38:13 record_still_used List.map
