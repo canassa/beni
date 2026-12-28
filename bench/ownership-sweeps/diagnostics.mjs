@@ -29,3 +29,6 @@ export const where = (d) => `${d.span.file}:${d.span.start.line}:${d.span.start.
 
 // The first error of the build whose code is in `codes`, or undefined.
 export const firstError = (diags, codes) => diags.find((d) => d.severity === 'error' && (!codes || codes.has(d.code)));
+
+// A fault of the compiler that it reports as a diagnostic (`INTERNAL ERROR`).
+export const internalCodes = new Set(['internal']);
