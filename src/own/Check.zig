@@ -2079,23 +2079,29 @@ pub const Mod = struct {
     /// amended 2026-12-28). `inst`: a lambda; `decl`: a declaration read as
     /// a value.
     pub const KeptSkip = struct { inst: u32 = none, decl: ?[2]u32 = null };
-    pub fn cmdBuilt(m: *Mod, ty_decl: u32, ordinal: u32, rest: ?[]const u64) Allocator.Error!Built {
+    pub fn cmdBuilt(m: *Mod, ty_decl: u32, ordinal: u32, arg: u32, rest: []const u64) Allocator.Error!Built {
         const s = (try m.ctorSites(m.gpa, ty_decl, ordinal)) orelse return .no;
         defer m.gpa.free(s.call_bad);
         defer m.gpa.free(s.bare_bad);
-        return builtAt(s, rest);
+        return builtAt(s, arg, rest);
     }
 
     /// What `ctorSites` found, read at the location `rest` below the
-    /// constructor's argument 0 (null: below another argument).
-    pub fn builtAt(s: Contract.MsgCtor, rest: ?[]const u64) Built {
-        if (s.call_bad.len != 0 and (rest == null or !s.one_arg or meetsAny(s.call_bad, rest.?))) return .no;
-        if (s.bare_any or (s.bare_bad.len != 0 and (rest == null or !s.one_arg or meetsAny(s.bare_bad, rest.?)))) return .wraps;
+    /// constructor's argument `arg`. Each path of `call_bad` and `bare_bad`
+    /// is an argument, then the labels below it (amended 2026-12-28, #2987:
+    /// a send gives a construction up one location at a time, at any
+    /// argument; before, a path was below argument 0 of a constructor of one
+    /// argument, and any other was given up whole).
+    pub fn builtAt(s: Contract.MsgCtor, arg: u32, rest: []const u64) Built {
+        if (meetsAny(s.call_bad, arg, rest)) return .no;
+        if (s.bare_any or meetsAny(s.bare_bad, arg, rest)) return .wraps;
         return .yes;
     }
 
-    fn meetsAny(paths: []const []const u64, r: []const u64) bool {
-        for (paths) |b| {
+    fn meetsAny(paths: []const []const u64, arg: u32, r: []const u64) bool {
+        for (paths) |p| {
+            if (p.len == 0 or p[0] != arg) continue;
+            const b = p[1..];
             const n = @min(b.len, r.len);
             if (std.mem.eql(u64, b[0..n], r[0..n])) return true;
         }
@@ -2118,7 +2124,6 @@ pub const Mod = struct {
         if (td.kind != .type) return null;
         if (ordinal >= td.ctors_end - td.ctors_start) return null;
         const want = td.ctors_start + ordinal;
-        const ct = m.bir.ctors[want];
         // The references that are a pattern's, or a call's callee, are not
         // read as bare ones.
         var not_bare: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
@@ -2136,8 +2141,8 @@ pub const Mod = struct {
             if (!site) continue;
             switch (m.cmd_sites[i]) {
                 1 => {},
-                // Given up but at some locations of the constructor's one
-                // argument: the location asked must be apart from each.
+                // Given up but at some locations below the constructor's
+                // arguments: the location asked must be apart from each.
                 3 => try (if (t == .ctor) &bare_bad else &call_bad).appendSlice(a, m.cmd_bad[i]),
                 else => if (t == .ctor) {
                     bare_any = true;
@@ -2147,7 +2152,6 @@ pub const Mod = struct {
         return .{
             .type = 0,
             .ordinal = ordinal,
-            .one_arg = m.bir.extraSlice(.{ .start = ct.args_start, .end = ct.args_end }, Inst.Index).len == 1,
             .bare_any = bare_any,
             .call_bad = try call_bad.toOwnedSlice(a),
             .bare_bad = try bare_bad.toOwnedSlice(a),

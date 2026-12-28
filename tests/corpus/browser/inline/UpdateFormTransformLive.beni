@@ -1,0 +1,81 @@
+-- A helper puts what a function answers of a form at two fields of the
+-- model, which one model has both of: the form has two holders, so a later
+-- change of its title in place is refused (ownership-kernel.md §4.4, *One
+-- constructor of a value at a time*). In place, the kept copy would change
+-- with it.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type alias Form =
+    title : String
+
+
+type Status
+    = Editing Form
+    | Saving Form
+
+
+type alias Model =
+    status : Status
+    kept : Status
+
+
+type Msg
+    = Keep
+    | Bang
+
+
+updateForm : (Form → Form), Model → Model
+updateForm transform model =
+    case model.status of
+        Editing form →
+            { model | status = Editing (transform form), kept = Saving (transform form) }
+
+        Saving form →
+            { model | status = Saving (transform form) }
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Keep →
+            ( updateForm (λform → form) model, Cmd.none )
+
+        Bang →
+            case model.status of
+                Editing form →
+                    ( { model | status = Editing { form | title = form.title ++ "!" } }, Cmd.none )
+
+                Saving _ →
+                    ( model, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="k" onClick={Keep}>k</button><button id="b" onClick={Bang}>b</button><p>{shown model.status} / {shown model.kept}</p>
+    </main>
+
+
+shown : Status → String
+shown status =
+    case status of
+        Editing form →
+            "editing " ++ form.title
+
+        Saving form →
+            "saving " ++ form.title
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init =
+            λ⊤ → ( { status = Editing { title = "" }, kept = Saving { title = "" } }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
