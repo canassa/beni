@@ -661,11 +661,11 @@ fn program(cx: *m.Context, tree: *const m.Tree, p: *const m.Program) m.Error!m.E
             \\page that prerenders yet (`docs/design/browser-inline.md` §8.2; §5, class 1). Write
             \\the values in the markup.
         ),
-        .other_module => return cx.programReport(.view, .not_implemented,
-            \\A limit of the compiler: `browser-inline` compiles a `view` declared in the module that
-            \\calls the program's constructor, and this one is another module's, which it does not compile yet
-            \\(`docs/design/browser-inline.md` §5, class 1). Declare `view` beside the program.
-        ),
+        // Another module's function, `view = View.view`: compiled as
+        // `view model = View.view model` is, a `view` computed as one
+        // value, its markup that module's blocks (§8.2, amended
+        // 2026-12-28).
+        .other_module => return valueView(cx, tree, p, other_module_prerendered),
         else => return cx.programReport(.view, .view_not_compiled,
             \\This program's `view` is a value computed when the page runs, not a function whose
             \\body the compiler can reach as markup, so `browser-inline` cannot compile it: the
@@ -738,6 +738,12 @@ const computed_view =
     \\`case` or a call — which it does not compile yet (`docs/design/browser-inline.md` §8.2;
     \\§5, class 1). Write the markup in place as the body of `view`, with the choice in a
     \\hole.
+;
+
+const other_module_prerendered =
+    \\A limit of the compiler: `browser-inline` does not compile a `view` that is another
+    \\module's function on a page that prerenders yet (`docs/design/browser-inline.md` §8.2;
+    \\§5, class 1). Declare `view` beside the program, with its markup written in place.
 ;
 
 const branch_no_markup =
@@ -1880,7 +1886,11 @@ const RowBuild = struct {
             @panic("browser-inline: a `For` keyed by reference over items that are not primitive-`eq` reached the lowering");
         const row = tree.row(f.row);
         if (row.kind == .lambda) if (cx.programBranch(n)) |br| return if (inPlaceRoot(br) == null) valueRow(pg, n) else branchRow(pg, n, br, scope);
-        if (row.kind == .function) return namedRow(pg, n, scope, "a `For`", true);
+        // In markup held as a value, a named row function is applied at
+        // each row's `set` and its markup shown as the row's node, as a
+        // lambda that calls it is: the block's `s` enters no function in
+        // place (§9, amended 2026-12-28).
+        if (row.kind == .function) return if (pg.block) valueRow(pg, n) else namedRow(pg, n, scope, "a `For`", true);
         if (row.kind != .markup) return valueRow(pg, n);
         const top = tree.root(row.body).node;
         const ut = try unitTop(pg.a(), tree, top) orelse return later(cx, top, "a `For` row that is `<></>` or not markup");
@@ -3164,9 +3174,10 @@ const Page = struct {
         // handed the dispatcher the block's instance keeps as its `d`.
         if (pg.block) {
             if (pg.in_row != 0) return later(cx, n, "a `For` in a row of a `For`, in markup held as a value");
-            // A row function of the program's module entered in place, which
-            // the block's `s` does not enter (the review of #2787).
-            if (p.named != null) return later(cx, n, "a `For` whose row function is a named function written in place, in markup held as a value");
+            // A named row function is a value row here (`RowBuild.plan`):
+            // the block's `s` enters no function in place (the review of
+            // #2787).
+            std.debug.assert(p.named == null);
             // The block's `s` is hoisted out of the declaration: a row that
             // reads a temporary the declaration bound before it, a record
             // field read early (§8.2, amended 2026-12-11), cannot see it.

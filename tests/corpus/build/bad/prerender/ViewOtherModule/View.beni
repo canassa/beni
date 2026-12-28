@@ -1,0 +1,7 @@
+--! A counter's `view`, in a module of its own.
+
+import Html exposing (Html)
+
+
+pub view : Int → Html ⊤
+view n = <main><output>{n}</output></main>
