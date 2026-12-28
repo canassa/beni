@@ -78,6 +78,9 @@ const Token = struct {
     parent: u32 = none,
     /// The value holds one object at two of its places (`joinParts`).
     dup: bool = false,
+    /// A new object whose fields are the parent's (`Record.copy`): a write
+    /// of its own slots writes no loan.
+    copy: bool = false,
 };
 
 /// A cell named by a local and up to four field accesses below it.
@@ -337,6 +340,7 @@ fn join2(b: *Body, x: Val, y: Val) Allocator.Error!Val {
 const step_tuple: u64 = 1 << 32;
 const step_ctor: u64 = 2 << 32;
 const step_list: u64 = 3 << 32;
+const step_copy: u64 = 4 << 32;
 
 /// The step of a field named `sym`: by its text, since a field access, a
 /// record update and a record pattern do not name one field by one symbol.
@@ -354,6 +358,7 @@ fn sub(b: *Body, t: u32, step: u64) Allocator.Error!u32 {
     var x = b.tokens.items[t];
     x.parent = t;
     x.dup = false;
+    x.copy = false;
     try b.tokens.append(b.gpa, x);
     const id: u32 = @intCast(b.tokens.items.len - 1);
     try b.subs.put(b.gpa, key, id);
@@ -434,12 +439,14 @@ fn cellInUpdate(b: *Body, inst: u32) Allocator.Error!void {
 /// update runs was handed; after that write the function may run nothing
 /// that can throw or run another holder before it answers (`afterOwn`), and
 /// every other loan of a cell is read as stale: its cell can be this one.
-fn writtenInPlace(b: *Body, inst: u32, written: []const Val, trusted: bool) Allocator.Error!void {
+fn writtenInPlace(b: *Body, inst: u32, written: []const Val, trusted: bool, slots: bool) Allocator.Error!void {
     if (inst >= b.sums.writes.len or !b.sums.writes[inst]) return;
     const lvl = ownLevel(b);
     for (written) |v| for (v) |t| {
         const x = b.tokens.items[t];
         if (!x.loan or x.exempt) continue;
+        // `slots`: the write is of the record's own slots, which a copy's are.
+        if (slots and x.copy) continue;
         if (lvl) |l| if (within(b, t, l.own)) {
             if (!trusted) return refuse(b, inst, "the contents a cell's update was handed are written in place by code that can throw or run other code before the update ends");
             if (!l.own_written) {
@@ -986,7 +993,7 @@ fn ev(b: *Body, inst: u32) Allocator.Error!Val {
             var parts: std.ArrayList(Val) = .empty;
             for (fields) |fld| try parts.append(b.arena, try ev(b, fld.value.int()));
             // The write of the base's slots, where the walk writes it in place.
-            try writtenInPlace(b, inst, &.{base}, true);
+            try writtenInPlace(b, inst, &.{base}, true, true);
             var dup = try sharesAcross(b, parts.items);
             // A new field's value that is a part of the base is a second
             // place of it, unless it is the part at a field the update
@@ -1354,6 +1361,23 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
     };
     // The callee's value (a closure holds what it captured), unless it is a
     // declaration called directly.
+    // `Record.copy`: a new object, whose fields are the argument's.
+    if (target) |t| if (m.in.isCore(t[0]) and args.len == 1) if (try m.declContract(t)) |c| if (c.record_copy) {
+        const v = try ev(b, args[0].int());
+        try checkStale(b, v, inst);
+        try afterOwn(b, inst, true);
+        if (!try carrierInst(b, inst)) return &.{};
+        const out = try b.arena.alloc(u32, v.len);
+        for (v, out) |t0, *o| {
+            if (b.tokens.items[t0].dup) {
+                o.* = t0;
+                continue;
+            }
+            o.* = try sub(b, t0, step_copy);
+            b.tokens.items[o.*].copy = true;
+        }
+        return out;
+    };
     const callee_val: Val = if (target == null) try ev(b, callee) else &.{};
     const s: Summary = if (target) |t| (if (m.in.isCore(t[0])) Summary{ .safe0 = true, .known = true } else summaryOf(b, t)) else .{};
     return callWith(b, inst, callee_val, args, s, target, false);
@@ -1390,9 +1414,9 @@ fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: S
         const safe_first = if (target) |t| !m.in.isCore(t[0]) and summaryOf(b, t).safe0 else false;
         var written: std.ArrayList(Val) = .empty;
         for (parts.items[1..], 0..) |part, j| if (j >= 64 or wmask & (@as(u64, 1) << @intCast(j)) != 0) {
-            if (j == 0 and safe_first and !trusted) try writtenInPlace(b, inst, &.{part}, true) else try written.append(b.arena, part);
+            if (j == 0 and safe_first and !trusted) try writtenInPlace(b, inst, &.{part}, true, false) else try written.append(b.arena, part);
         };
-        try writtenInPlace(b, inst, written.items, trusted);
+        try writtenInPlace(b, inst, written.items, trusted, false);
     }
     // What the callee stores in a cell another holder can write.
     for (args, 0..) |a, j| if (j < 64 and s.stores & (@as(u64, 1) << @intCast(j)) != 0) {

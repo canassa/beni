@@ -8281,14 +8281,33 @@ contents of a cell are locations, and that a call can change what a location of 
       whether its answer can be a loan, whether it is safe as a cell's update, and whether it has a
       holder point. A declaration used as a value whose summary says any of the first three is
       refused, and so is `Ref.get`, `Ref.update` or `Ref.modify` used as a value.
+    - **Writes of the contents.** A write in place that the walk accepts writes a loan only as the
+      contents the function of the cell's update was handed, or a part of them. After that write,
+      the function runs nothing that can throw (a call outside core, `Debug`) or run another holder
+      before it answers: a defect hook would read the contents half written. A function of the
+      program's may write the contents it is handed when it is itself safe as a cell's update. In
+      the same function, no word of another cell runs after the write, nor any `set`, `update` or
+      `modify` at all, since two names can be one cell.
+    - **One object at two places.** A value that can hold one object at two of its places (two
+      parts that can share, a call whose contract is `nonlinear`, code with no contract) is not
+      stored in a cell another holder can write: a write in place at one place would show at the
+      other. The pair a `Ref.modify`'s function answers is exempt across its two parts, as its
+      first part leaves the cell.
+    - **A module's constant** is not the body's own: it is not stored in a cell another holder can
+      write.
+    - **Where it runs.** Only in the program's own modules: item 11 stays whole in core and in every
+      platform.
     - **Trust.** The rule trusts the effect checker's answer for impurity (a call it calls pure runs
       no holder), core's words and every platform's declarations, as the rest of the kernel does.
     The refusal is the code of the contents (`list_still_used`, `record_still_used`) with the cause
     `loan`. The fixtures are `tests/cell-loans/`: `Accepted` (closures over a cell kept in a record,
     answered, kept in a list, spawned: refused by item 11 without the flag), `Live` (nine twins
     whose loan is read after a holder point, kept in a record, answered, stored, re-entered, stored
-    in another cell, captured, or read beside a holder handed in: each refused with the flag) and
-    `Sent` (the page that keeps its cell's own record, refused both ways). The measurement and the
+    in another cell, captured, or read beside a holder handed in: each refused with the flag), `Holes`
+    (five twins the first sweep found live: a loan written in place outside its update, a call that
+    can throw after the update wrote, one list at two places of the contents twice over, and a
+    module's constant stored in a cell) and `Sent` (the page that keeps its cell's own record,
+    refused both ways). The measurement and the
     recommendation are in the draft pull request that adds this item.
 
 What it does not cover yet, each a refusal: a reader that the frame joins before the contents leave it
