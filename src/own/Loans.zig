@@ -272,11 +272,10 @@ fn analyse(m: *Mod, sums: *Sums, di: u32, mode: Mode) Allocator.Error!Result {
     try exemptCells(&b);
     try b.levels.append(gpa, .{});
     const params = bir.extraSlice(.{ .start = d.params_start, .end = d.params_end }, Inst.Index);
-    const body_inst = d.body.unwrap().?.int();
     for (params, 0..) |p, j| {
         if (m.tags[p.int()] == .pat_var) b.param_of_local[m.datas[p.int()].lhs] = @intCast(j);
         const tok: u32 = if (mode == .callback and j == 0) blk: {
-            const t = try newToken(&b, .{ .loan = try writableInst(&b, body_inst), .site = p.int() });
+            const t = try newToken(&b, .{ .loan = try writableInst(&b, p.int()), .site = p.int() });
             b.cb_token = t;
             if (b.tokens.items[t].loan) b.levels.items[0].own = t;
             break :blk t;
@@ -299,7 +298,7 @@ fn analyse(m: *Mod, sums: *Sums, di: u32, mode: Mode) Allocator.Error!Result {
     // declaration that hands out, keeps or answers a cell's contents holds no
     // loan: the limit refuses nothing there.
     if (b.over and mode != .callback and cellFree(&b)) {
-        r = .{ .refused = b.refused };
+        r = .{ .runs = true, .dup = true, .refused = b.refused };
     } else if (b.over) {
         r = .{ .cb = std.math.maxInt(u64), .stores = std.math.maxInt(u64), .ans = true, .runs = true, .safe0 = false, .dup = true, .refused = 1 };
         if (mode == .report) try refuse(&b, body, "the loan analysis of this declaration passed its limit");
@@ -396,7 +395,22 @@ fn within(b: *Body, x: u32, y: u32) bool {
 /// Whether the values of `x` and `y` can share an object: one is the other
 /// or a part of it.
 fn related(b: *Body, x: u32, y: u32) bool {
-    return within(b, x, y) or within(b, y, x);
+    if (within(b, x, y) or within(b, y, x)) return true;
+    // Two reads of one cell, or of parts of it.
+    const rx = root(b, x);
+    const ry = root(b, y);
+    // Two parts of one value are apart: `within` said all of it.
+    if (rx == ry) return false;
+    const tx = b.tokens.items[rx];
+    const ty = b.tokens.items[ry];
+    return tx.loan and ty.loan and tx.path.eql(ty.path);
+}
+
+fn root(b: *Body, x: u32) u32 {
+    var u = x;
+    var n: u32 = 0;
+    while (b.tokens.items[u].parent != none and n < 64) : (n += 1) u = b.tokens.items[u].parent;
+    return u;
 }
 
 /// A value made of `parts` (a tuple, a list, a record, a call's answer):
@@ -433,9 +447,8 @@ fn inUpdate(b: *Body) bool {
 /// read there after the function wrote the contents in place, or written
 /// twice. Refused once the contents are written, and an update or a store
 /// anywhere in it.
-fn cellInUpdate(b: *Body, inst: u32) Allocator.Error!void {
+fn cellInUpdate(b: *Body, inst: u32, w: Word) Allocator.Error!void {
     if (!inUpdate(b)) return;
-    const w = word(b, b.m.datas[inst].lhs);
     if (w == .set or w == .update or w == .modify)
         return refuse(b, inst, "a cell is written inside the function another cell's update runs, where both can be one cell");
     if (ownLevel(b)) |lvl| if (lvl.own_written)
@@ -670,7 +683,22 @@ fn store(b: *Body, v: Val, path: Path, exempt: bool, own: u32, inst: u32) Alloca
             return;
         }
     }
-    if (exempt) return;
+    // What is stored, and every part of it made so far, is a loan now: of a
+    // cell with no other holder, it may still not go to one with another.
+    if (exempt) {
+        for (b.tokens.items, 0..) |*x, k| {
+            if (x.loan or x.dup) continue;
+            const of = for (v) |t| {
+                if (within(b, @intCast(k), t)) break true;
+            } else false;
+            if (!of) continue;
+            x.loan = true;
+            x.exempt = true;
+            x.path = path;
+            x.site = inst;
+        }
+        return;
+    }
     // What is stored, and every part of it made so far, is a loan now.
     for (b.tokens.items, 0..) |*x, k| {
         if (x.loan or x.dup) continue;
@@ -806,6 +834,12 @@ fn word(b: *Body, callee: u32) Word {
     if (callee == none or callee >= m.tags.len) return .none;
     if (m.tags[callee] != .top and m.tags[callee] != .ext_value) return .none;
     const t = m.calleeOf(callee) orelse return .none;
+    return wordOf(b, t);
+}
+
+/// The word of a cell that declaration `t` is, if any.
+fn wordOf(b: *Body, t: [2]u32) Word {
+    const m = b.m;
     if (!m.in.isCore(t[0]) or t[0] >= m.names.module_names.len) return .none;
     const mod = m.names.module_names[t[0]];
     const name = m.names.declName(t[0], t[1]);
@@ -990,8 +1024,8 @@ fn ev(b: *Body, inst: u32) Allocator.Error!Val {
             // loan is called by code that does not know it.
             switch (word(b, inst)) {
                 .none, .log, .debug => {},
-                .make, .set => {},
                 .get, .update, .modify => try refuse(b, inst, "a word of a cell that hands out its contents is used as a value"),
+                .make, .set => try refuse(b, inst, "a word of a cell that stores a value is used as a value"),
             }
             if (m.calleeOf(inst)) |t| {
                 if (!m.in.isCore(t[0])) {
@@ -1064,6 +1098,8 @@ fn ev(b: *Body, inst: u32) Allocator.Error!Val {
             const all = try b.arena.alloc(Inst.Index, rest.len + 1);
             all[0] = @fromBackingInt(data.lhs);
             @memcpy(all[1..], rest);
+            // `r.set l`, `r.update f`: the cell's own words, dot-called.
+            if (m.methodTarget(inst)) |t| if (try cellCall(b, inst, wordOf(b, t), all)) |v| return v;
             return callWith(b, inst, &.{}, all, methodSummary(b, inst), m.methodTarget(inst), methodTrusted(b, inst));
         },
         .type_dispatch => {
@@ -1298,6 +1334,11 @@ fn callbackArg(b: *Body, arg: u32, path: Path, exempt: bool) Allocator.Error!str
             if (m.calleeOf(arg)) |t| {
                 const s = summaryOf(b, t);
                 if (!s.safe0 and !exempt) try refuse(b, arg, "a function that can run code of another holder of the cell, or keeps a value, while it holds the cell's contents is handed them");
+                // It can write the contents in place: every other loan of a
+                // cell can be of this one.
+                if (!exempt) for (b.tokens.items) |*y| if (y.loan and !y.exempt and y.stale == none) {
+                    y.stale = arg;
+                };
                 return .{ .v = &.{}, .runs = s.runs };
             }
             try refuse(b, arg, "a function handed the contents of a cell is not known here");
@@ -1321,24 +1362,14 @@ fn callbackArg(b: *Body, arg: u32, path: Path, exempt: bool) Allocator.Error!str
     }
 }
 
-fn call(b: *Body, inst: u32) Allocator.Error!Val {
-    const m = b.m;
-    const data = m.datas[inst];
-    const callee = data.lhs;
-    const args = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(data.rhs)), Inst.Index);
-    switch (m.tags[callee]) {
-        .ctor, .ext_ctor, .import_ctor, .qualified_ctor => {
-            var parts: std.ArrayList(Val) = .empty;
-            for (args) |a| try parts.append(b.arena, try ev(b, a.int()));
-            return joinParts(b, parts.items, inst);
-        },
+/// A call of a word of a cell (`w`) at `inst`, handed `args` (a dot-call's
+/// receiver first); null when `w` is none.
+fn cellCall(b: *Body, inst: u32, w: Word, args: []const Inst.Index) Allocator.Error!?Val {
+    switch (w) {
+        .get, .set, .update, .modify => try cellInUpdate(b, inst, w),
         else => {},
     }
-    switch (word(b, callee)) {
-        .get, .set, .update, .modify => try cellInUpdate(b, inst),
-        else => {},
-    }
-    switch (word(b, callee)) {
+    switch (w) {
         .get => {
             const h = try ev(b, args[0].int());
             _ = h;
@@ -1347,9 +1378,9 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
             if (!try carrierInst(b, inst)) return &.{};
             // The cell's own contents, read in the function its update runs:
             // the object that function was handed.
-            if (ownLevel(b)) |lvl| if (b.tokens.items[lvl.own].path.eql(p)) return one(b, lvl.own);
-            if (!try writableInst(b, inst)) return one(b, try newToken(b, .{ .site = inst }));
-            return one(b, try newToken(b, .{ .loan = true, .exempt = exemptPath(b, p), .path = p, .site = inst }));
+            if (ownLevel(b)) |lvl| if (b.tokens.items[lvl.own].path.eql(p)) return try one(b, lvl.own);
+            if (!try writableInst(b, inst)) return try one(b, try newToken(b, .{ .site = inst }));
+            return try one(b, try newToken(b, .{ .loan = true, .exempt = exemptPath(b, p), .path = p, .site = inst }));
         },
         .set => {
             _ = try ev(b, args[0].int());
@@ -1370,18 +1401,18 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
             const p = pathOf(b, args[0].int());
             const exempt = exemptPath(b, p);
             if (args.len < 2) return &.{};
-            b.pair_next = word(b, callee) == .modify;
+            b.pair_next = w == .modify;
             const r = try callbackArg(b, args[1].int(), p, exempt);
             b.pair_next = false;
             if (r.runs) {
                 try handToHolder(b, r.v, inst);
                 holderPoint(b, inst);
             }
-            if (word(b, callee) == .update or !try carrierInst(b, inst)) return &.{};
-            if (!try writableInst(b, inst)) return one(b, try newToken(b, .{ .site = inst }));
+            if (w == .update or !try carrierInst(b, inst)) return &.{};
+            if (!try writableInst(b, inst)) return try one(b, try newToken(b, .{ .site = inst }));
             // What `Ref.modify` answers is a part of what the function
             // answered, which can be the contents.
-            return one(b, try newToken(b, .{ .loan = true, .exempt = exempt, .path = p, .site = inst }));
+            return try one(b, try newToken(b, .{ .loan = true, .exempt = exempt, .path = p, .site = inst }));
         },
         .log => {
             var last: Val = &.{};
@@ -1390,6 +1421,23 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
         },
         .none, .debug => {},
     }
+    return null;
+}
+
+fn call(b: *Body, inst: u32) Allocator.Error!Val {
+    const m = b.m;
+    const data = m.datas[inst];
+    const callee = data.lhs;
+    const args = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(data.rhs)), Inst.Index);
+    switch (m.tags[callee]) {
+        .ctor, .ext_ctor, .import_ctor, .qualified_ctor => {
+            var parts: std.ArrayList(Val) = .empty;
+            for (args) |a| try parts.append(b.arena, try ev(b, a.int()));
+            return joinParts(b, parts.items, inst);
+        },
+        else => {},
+    }
+    if (try cellCall(b, inst, word(b, callee), args)) |v| return v;
     const target: ?[2]u32 = switch (m.tags[callee]) {
         .top, .ext_value => m.calleeOf(callee),
         else => null,
@@ -1494,6 +1542,11 @@ fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: S
     if ((v.len != 0 and (callee_twice or try sharesAcross(b, parts.items))) or ((made_twice or unknown_twice) and try carrierInst(b, inst)))
         v = try join2(b, v, try one(b, try newToken(b, .{ .dup = true, .site = inst })));
     if (s.ans and try writableInst(b, inst)) v = try join2(b, v, try one(b, try newToken(b, .{ .loan = true, .site = inst })));
+    // An answer that can be a value from outside the call (a module's
+    // constant) is not the body's own.
+    if (target) |t| if (!m.in.isCore(t[0]) and try answersOutside(b, t) and try writableInst(b, inst)) {
+        v = try join2(b, v, try one(b, try newToken(b, .{ .foreign = true, .site = inst })));
+    };
     return v;
 }
 
@@ -1521,6 +1574,15 @@ fn writtenMask(b: *Body, t: [2]u32, n: usize) Allocator.Error!?u64 {
 /// with `n` arguments can hold, by its contract: bit `j` for argument
 /// `j`. Null when the contract cannot say (none, another arity, a cast, the
 /// answer of a function it was handed): every argument.
+fn answersOutside(b: *Body, t: [2]u32) Allocator.Error!bool {
+    const c = (try b.m.declContract(t)) orelse return true;
+    for (c.res) |srcs| for (srcs) |src| switch (src.kind) {
+        .outside, .answer, .held, .twice => return true,
+        else => {},
+    };
+    return false;
+}
+
 fn answerMask(b: *Body, t: [2]u32, args: []const Inst.Index) Allocator.Error!?u64 {
     const n = args.len;
     if (n > 64) return null;

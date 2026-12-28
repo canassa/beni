@@ -1,21 +1,28 @@
 # The loan rule refuses each twin: a loan written in place outside its
-# update (41:13), a call that can throw after the update wrote its contents
-# (55:12), one list at two places of the contents (66:9, 76:53), a module's
-# constant stored in a cell (86:25), and the answer of a function, known
-# or a value, that holds one list twice (102:25, 112:25). The walk refuses
-# the rest.
-40:9 record_still_used
-41:13 list_still_used
-43:9 record_still_used
-44:29 record_still_used
-55:12 list_still_used
-66:9 list_still_used
-68:5 list_still_used
-76:53 list_still_used
-78:5 list_still_used
-86:25 list_still_used
-88:5 list_still_used
-102:25 list_still_used
-104:5 list_still_used
-112:25 list_still_used
-114:5 list_still_used
+# update (42:13), a call that can throw after the update wrote its contents
+# (57:16), one list at two places of the contents (68:9, 78:53), a module's
+# constant stored in a cell (88:25), the answer of a function, known or a
+# value, that holds one list twice (104:25, 114:25), a list stored by a
+# dot-call and read after the cell's writer ran (132:10), `Ref.set` used as
+# a value (145:11), and a helper that writes the contents and then runs a
+# call that can throw (161:45). The walk refuses the rest.
+41:9 record_still_used
+42:13 list_still_used
+44:9 record_still_used
+45:29 record_still_used
+57:16 list_still_used
+68:9 list_still_used
+70:5 list_still_used
+78:53 list_still_used
+80:5 list_still_used
+88:25 list_still_used
+90:5 list_still_used
+104:25 list_still_used
+106:5 list_still_used
+114:25 list_still_used
+116:5 list_still_used
+131:5 list_still_used
+132:10 list_still_used
+145:11 list_still_used
+146:5 list_still_used
+161:45 list_still_used

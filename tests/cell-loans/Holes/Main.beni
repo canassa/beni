@@ -12,7 +12,8 @@ import Task
 
 
 type alias R =
-    { items : List Int, n : Int }
+    items : List Int
+    n : Int
 
 
 ints : List Int → String
@@ -50,9 +51,10 @@ thrown : ⊤ → String
 thrown ⊤ =
     r = Ref.make [ 1, 2 ]
     hook λ⊤ → Debug.log "hook ${ints (Ref.get r)}" ⊤
-    f = Task.spawn λ⊤ → Ref.update r λl →
-        l2 = List.push l 5
-        if deep 0 > 0 then l2 else l2
+    f = Task.spawn λ⊤ →
+        Ref.update r λl →
+            l2 = List.push l 5
+            if deep 0 > 0 then l2 else l2
     Task.join f
     ints (Ref.get r)
 
@@ -115,7 +117,63 @@ madeBy mk =
     ints (Ref.get r).1
 
 
+gate : Ref (List Int) → (⊤ → ⊤)
+gate cell = λ⊤ → Ref.update cell λl → List.push l 9
+
+
+-- 8. A dot-call stores a list in a cell another holder writes.
+dotted : ⊤ → String
+dotted ⊤ =
+    r = Ref.make [ 0 ]
+    open = gate r
+    l = [ 1, 2 ]
+    r.set l
+    open ⊤
+    ints l
+
+
+call2 : (Ref (List Int), List Int → ⊤), Ref (List Int), List Int → ⊤
+call2 f c v = f c v
+
+
+-- 9. `Ref.set` as a value stores a list in such a cell.
+passed : ⊤ → String
+passed ⊤ =
+    r = Ref.make [ 0 ]
+    open = gate r
+    l = [ 1, 2 ]
+    call2 Ref.set r l
+    open ⊤
+    ints l
+
+
+pushThenDeep : List Int → Int
+pushThenDeep l =
+    l2 = List.push l 5
+    if deep 0 > 0 then List.length l2 else 0
+
+
+-- 10. A helper writes the contents, then runs a call that can throw.
+helped : ⊤ → String
+helped ⊤ =
+    r = Ref.make [ 1, 2 ]
+    hook λ⊤ → Debug.log "hook ${ints (Ref.get r)}" ⊤
+    f = Task.spawn λ⊤ → Ref.update r λl → [ pushThenDeep l ]
+    Task.join f
+    ints (Ref.get r)
+
+
 main : Program
-main =
-    Io.run λ⊤ →
-        Node.printLines [ written ⊤, thrown ⊤, pair ⊤, dup ⊤, constant ⊤, made ⊤, madeBy pairOf ]
+main = Io.run λ⊤ →
+    Node.printLines
+        [ written ⊤
+        , thrown ⊤
+        , pair ⊤
+        , dup ⊤
+        , constant ⊤
+        , made ⊤
+        , madeBy pairOf
+        , dotted ⊤
+        , passed ⊤
+        , helped ⊤
+        ]
