@@ -295,7 +295,12 @@ fn analyse(m: *Mod, sums: *Sums, di: u32, mode: Mode) Allocator.Error!Result {
         if (b.tokens.items[t].dup) break true;
     } else false;
     var r: Result = .{ .cb = b.out.cb, .stores = b.out.stores, .ans = b.out.ans, .runs = b.levels.items[0].holder, .dup = dup, .refused = b.refused };
-    if (b.over) {
+    // Past the limit, a body that names no word of a cell and calls no
+    // declaration that hands out, keeps or answers a cell's contents holds no
+    // loan: the limit refuses nothing there.
+    if (b.over and mode != .callback and cellFree(&b)) {
+        r = .{ .refused = b.refused };
+    } else if (b.over) {
         r = .{ .cb = std.math.maxInt(u64), .stores = std.math.maxInt(u64), .ans = true, .runs = true, .safe0 = false, .dup = true, .refused = 1 };
         if (mode == .report) try refuse(&b, body, "the loan analysis of this declaration passed its limit");
     }
@@ -682,6 +687,31 @@ fn store(b: *Body, v: Val, path: Path, exempt: bool, own: u32, inst: u32) Alloca
 
 // ---------------------------------------------------------------------------
 // Cells with no other holder (rule 4)
+
+fn cellFree(b: *Body) bool {
+    const m = b.m;
+    const lo = b.d.inst_start.int();
+    const hi = b.d.inst_end.int();
+    var i = lo;
+    while (i < hi) : (i += 1) switch (m.tags[i]) {
+        .top, .ext_value => {
+            switch (word(b, i)) {
+                .none, .log, .debug => {},
+                else => return false,
+            }
+            if (m.calleeOf(i)) |t| if (!m.in.isCore(t[0])) {
+                const s = summaryOf(b, t);
+                if (s.cb != 0 or s.stores != 0 or s.ans or s.dup) return false;
+            };
+        },
+        .method_call, .type_dispatch => {
+            const s = methodSummary(b, i);
+            if (s.cb != 0 or s.stores != 0 or s.ans or s.dup or !s.known) return false;
+        },
+        else => {},
+    };
+    return true;
+}
 
 fn exemptCells(b: *Body) Allocator.Error!void {
     const m = b.m;
