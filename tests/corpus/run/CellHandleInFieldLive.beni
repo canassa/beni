@@ -103,4 +103,5 @@ stored _ =
 
 main : Program
 main =
-    Node.printLines [ callerLoan ⊤, calleeLoan ⊤, twoFields ⊤, fieldAndBare ⊤, localName ⊤, stored ⊤ ]
+    Node.printLines
+        [ callerLoan ⊤, calleeLoan ⊤, twoFields ⊤, fieldAndBare ⊤, localName ⊤, stored ⊤ ]

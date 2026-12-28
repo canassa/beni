@@ -12868,11 +12868,17 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                     if (cr == Loc.all) {
                         for (ks) |sk| if (p.renewAt(c.off[j] + sk)) |srcs| {
                             any = true;
-                            { const te = f.targetEntry(t, k); try f.expandSrcs(base, srcs, sig, sk, te[0], te[1], &st); }
+                            {
+                                const te = f.targetEntry(t, k);
+                                try f.expandSrcs(base, srcs, sig, sk, te[0], te[1], &st);
+                            }
                         };
                     } else if (p.renewAt(c.off[j] + cr)) |srcs| {
                         any = true;
-                        { const te = f.targetEntry(t, k); try f.expandSrcs(base, srcs, sig, cr, te[0], te[1], &st); }
+                        {
+                            const te = f.targetEntry(t, k);
+                            try f.expandSrcs(base, srcs, sig, cr, te[0], te[1], &st);
+                        }
                     }
                     // A path that leaves the location as it was: its old cells,
                     // read as the union reads its own (a source `param` of the
@@ -12916,14 +12922,20 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                 for (ks) |sk| if (c.renewAt(c.off[j] + sk)) |srcs| {
                     const all = if (closed) try f.closedSrcs(c, base.args, j, sk) else srcs;
                     defer if (closed) f.gpa.free(all);
-                    { const te = f.targetEntry(t, k); try f.expandSrcs(base, all, sig, sk, te[0], te[1], &st); }
+                    {
+                        const te = f.targetEntry(t, k);
+                        try f.expandSrcs(base, all, sig, sk, te[0], te[1], &st);
+                    }
                 };
             } else if (c.renewAt(c.off[j] + cr)) |srcs| {
                 // A code its holder can run any number of times leaves here
                 // what the closure of its renewal names (`closedSrcs`).
                 const all = if (closed) try f.closedSrcs(c, base.args, j, cr) else srcs;
                 defer if (closed) f.gpa.free(all);
-                { const te = f.targetEntry(t, k); try f.expandSrcs(base, all, sig, cr, te[0], te[1], &st); }
+                {
+                    const te = f.targetEntry(t, k);
+                    try f.expandSrcs(base, all, sig, cr, te[0], te[1], &st);
+                }
                 // The answer of a function parameter, which the callee saw as
                 // an opaque root, is tested by its atoms.
                 tested[k] = if (ans_claim) opaque_at[k] else !by_claim or for (srcs) |s| {
@@ -13188,7 +13200,10 @@ fn playState(f: *Frame, base: *const Use, c: *const Contract, mo: CMod.Moment, t
             // At a moment nothing is renamed yet: the cell holds each cell
             // under the name it has (a written one too, under its old name).
             var st: SrcState = .{ .inst = inst, .typed = !casts, .keep_names = true };
-            { const te = f.targetEntry(t, k); try f.expandSrcs(base, &.{x.src}, sig, e, te[0], te[1], &st); }
+            {
+                const te = f.targetEntry(t, k);
+                try f.expandSrcs(base, &.{x.src}, sig, e, te[0], te[1], &st);
+            }
             if (which == 0 and x.stale) try stale.add(f.gpa, j, e, f.atoms.items[s0..]);
             if (which == 0 and x.renamed) try renamed.appendSlice(f.gpa, f.atoms.items[s0..]);
             if (which == 0 and !x.renamed and !x.stale) try plain.appendSlice(f.gpa, f.atoms.items[s0..]);
