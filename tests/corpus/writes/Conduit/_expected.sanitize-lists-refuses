@@ -1,4 +1,4 @@
-# examples/conduit is a browser-tea program, exempt from ownership until #966 moves it to browser-inline (backend.md §4, amended 2026-12-23); read here on browser-inline, which refuses what browser-tea's shape shares. dump --stage=writes never enforces, so its write sets are dumped all the same.
+# examples/conduit builds for browser-inline (#966, B6) and the checker refuses it there, for precision: #3282, #3283, #3284 (and browser/inline/ConduitTour, ConduitReader and ConduitEditor pin the same lines). dump --stage=writes never enforces, so its write sets are dumped all the same.
 233:34 list_still_used value
 234:34 list_still_used value
 255:44 list_still_used value

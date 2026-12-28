@@ -582,7 +582,7 @@ check(
 const machine = await open(`${origin}/#sample=ball-machine`);
 check((await machine.until(built)) !== null && !(await machine.evaluate(status)).includes("(the link"), `a short link builds its sample (${await machine.evaluate(status)})`);
 check(
-  await machine.evaluate(`document.getElementById("sample").value === "ball-machine" && document.getElementById("platform").value === "browser-tea" && location.hash === "#sample=ball-machine"`),
+  await machine.evaluate(`document.getElementById("sample").value === "ball-machine" && document.getElementById("platform").value === "browser-inline" && location.hash === "#sample=ball-machine"`),
   "a short link opens its sample on its platform, and stays in the address",
 );
 const machineTabs = JSON.parse(await machine.evaluate(`JSON.stringify([...document.querySelectorAll('[aria-label="Files"] [role="tab"]')].map((t) => t.textContent))`));

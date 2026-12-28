@@ -1,0 +1,1 @@
+-- Conduit, the RealWorld example (examples/conduit), on browser-inline: the same steps as browser/tea/ConduitEditor, whose transcript it gives but for empty comment markers when built without enforcement; its sources are the example's own.

@@ -39,7 +39,7 @@ for(const [name,flags] of [['dev',[]],['release',['--release']],['gradient',[]]]
  const out=join(root,name);
  const r=spawnSync(beni,['build','--platform=browser-tea','--source-maps',...flags,`--out=${out}`,name==='gradient'?gradient:project],{encoding:'utf8'});
  if(r.status!==0) throw Error(r.stderr);
- cpSync('playground/samples/browser-tea/BallMachine.css',join(out,'style.css'));
+ cpSync('playground/samples/browser-inline/BallMachine.css',join(out,'style.css'));
  writeFileSync(join(out,'index.html'),'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"><script type="module" src="_main.mjs"></script></head><body></body></html>');
  runs.push({name,flags,payload:payload(out)});
 }

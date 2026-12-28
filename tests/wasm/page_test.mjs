@@ -317,7 +317,7 @@ if (mode === "positions") {
     check(Object.hasOwn(files, "Main.beni"), `${sample.name}: has an entry module`);
     check(sample.focus === undefined || Object.hasOwn(files, sample.focus), `${sample.name}: its focused module exists`);
     for (const [path, url] of Object.entries(files)) {
-      const beni = sample.name === "Ball machine" ? `tests/corpus/browser/tea/BallMachine/${path}` : copied[sample.name] ?? `playground/${url}`;
+      const beni = sample.name === "Ball machine" ? `tests/corpus/browser/inline/BallMachine/${path}` : copied[sample.name] ?? `playground/${url}`;
       check(existsSync(beni), `${sample.name}: ${beni} exists`);
     }
     if (sample.css === undefined) continue;
