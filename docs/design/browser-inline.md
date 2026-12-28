@@ -1522,10 +1522,11 @@ beni over `Js` in `Inline.beni`:
     *Amended 2026-12-28 (#3289):* a `view` that is another module's function, `view = View.view`
     (`Program.Shape.other_module`), is the same value hole, as `view model = View.view model` is:
     its value is that call, and its markup that module's blocks. It was class 1, with "Declare
-    `view` beside the program", which the Ball machine's split (model, messages and scene in
-    `View`, the program in `Main`) could not take without a line a reader would not guess. On a
-    page that prerenders it stays class 1, as every `view` that computes its markup does. Page
-    `browser/inline/ViewOtherModule`.
+    `view` beside the program", which the Ball machine's port (#3290) and its split (model,
+    messages and scene in `View`, the program in `Main`) could not take without a line a reader
+    would not guess. On a page that prerenders it stays class 1, as every `view` that computes
+    its markup does (`build/bad/prerender/ViewOtherModule`). Pages `browser/inline/ViewOtherModule`
+    and `DocumentViewOtherModule`.
   - **Events and controls.** A block's events go through the dispatcher with the message `s` last
     kept, as a row's (§9); a page with a value hole has its dispatcher, and every key reaches it.
     The page cannot see which kinds a hole will show, so a value hole, and a value row, is written
@@ -1724,8 +1725,10 @@ beni over `Js` in `Inline.beni`:
     position, and shows the block it returns as the row's node (§9, *A row whose node is a
     value*). Nothing is entered in place, so the block's `s` has nothing to enter. The function
     is called once per row per `set`, where the lambda called it; the page is the same.
-    `build/bad/inline/BlockRowsNamedFunction/` builds and is moved to `browser/inline/`, and the
-    Ball machine's `{viewTrail}` builds.
+    `build/bad/inline/BlockRowsNamedFunction/` builds and is moved to `browser/inline/`. The
+    Ball machine's port to this platform (#3290) has both shapes as written; with the ownership
+    checker's refusals set aside (a build on a copying copy of the platform), it builds and gives
+    `browser/tea/BallMachine`'s transcript but for empty comments and one SVG text node joined.
 - **A markup `let` that code reads** (*amended 2026-12-11, #2800, #966; slice B5 of
   `plans/966-port.md`*). *A markup value* above makes a `let` whose value is markup written in
   place a name for its root, and refused, class 1, every read of it that is not a hole: a `let`
