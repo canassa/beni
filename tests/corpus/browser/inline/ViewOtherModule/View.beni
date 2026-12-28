@@ -1,0 +1,77 @@
+--! The model, the messages and the whole view of `Main`'s program, in a
+--! module of their own, as the Ball machine keeps its scene in `View`.
+
+import Html exposing (Html)
+
+
+pub type alias Item =
+    id : Int
+    name : String
+    done : Bool
+
+
+pub type alias Model =
+    items : List Item
+    count : Int
+
+
+pub type Msg
+    = Inc
+    | Toggle Int
+    | Add
+
+
+pub init : ⊤ → Model
+init ⊤ =
+    { items = [ { id = 1, name = "a", done = False }, { id = 2, name = "b", done = True } ]
+    , count = 0
+    }
+
+
+pub update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | count = model.count + 1 }
+
+        Toggle k →
+            { model
+                | items =
+                    List.map model.items λi → if i.id == k then { i | done = not i.done } else i
+            }
+
+        Add →
+            { model
+                | items =
+                    List.push model.items
+                        { id = List.length model.items + 1, name = "n", done = False }
+            }
+
+
+-- A named row function, of one parameter.
+row : Item → Html Msg
+row i =
+    <li data-id="${i.id}" onClick={Toggle i.id}>
+        {i.name}
+        {if i.done then <b>{Debug.log "done row" i.id}</b> else <></>}
+    </li>
+
+
+-- A named row function, of the item and its position.
+numbered : Item, Int → Html Msg
+numbered i k = <li data-at="${k}" onClick={Toggle i.id}>{k}: {i.name}</li>
+
+
+pub view : Model → Html Msg
+view model =
+    shown = Debug.log "view" model.count
+    <main>
+        <button data-role="inc" onClick={Inc}>{shown}</button>
+        <button data-role="add" onClick={Add}>add</button>
+        <ul>
+            <For each={List.filter model.items λi → i.done} keyed={.id}>{row}</For>
+        </ul>
+        <ol>
+            <For each={model.items} keyed={False}>{numbered}</For>
+        </ol>
+    </main>

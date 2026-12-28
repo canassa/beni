@@ -1,0 +1,25 @@
+-- `List.map2` hands its callback the element at one position of each list,
+-- as `List.map` does: each pair holds the moved ball of its own position,
+-- and no other pair holds it, so the mark of a ball that crossed 2 is
+-- written in place (ownership-kernel.md §6 rule 10, *The obligation of a
+-- taken row's caller is checked*; #3285). `moved` and `balls` are not read
+-- after the marks.
+import Node
+
+
+type alias Ball =
+    x : Int
+    hit : Bool
+
+
+step : List Ball → List Ball
+step balls =
+    moved = List.map balls λb → { x = b.x + 1, hit = b.hit }
+    List.map (List.map2 balls moved λp b → ( p.x, b )) λ( px, b ) →
+        if px < 2 && b.x >= 2 then { b | hit = True } else b
+
+
+main : Node.Program
+main =
+    out = step [ { x = 0, hit = False }, { x = 1, hit = False } ]
+    Node.print (String.join (List.map out λb → if b.hit then "hit" else "miss") " ")

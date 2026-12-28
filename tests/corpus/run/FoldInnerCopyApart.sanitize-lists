@@ -1,0 +1,1 @@
+Each answer of the map holds the trail of the ball at its own position, so each push onto a trail is accepted and written in place (ownership-kernel.md §4.4, *The parts a location's cells come from*; #3287).

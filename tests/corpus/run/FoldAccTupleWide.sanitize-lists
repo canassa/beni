@@ -1,0 +1,1 @@
+The first item of the fold's answer holds only the elements folded, and the sparks of its second only the world's, so the push onto each trail and the burn-down of each spark are accepted and written in place, though the cells the arguments share are too many to name (ownership-kernel.md §4.4, *The parts a location's cells come from*; #3286).
