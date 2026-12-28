@@ -12799,14 +12799,18 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
         const r = f.roots.items[t.o];
         const xl = r.layout;
         const xes = m.loc.layoutEntries(xl);
-        const cov = try m.loc.cover(sig, xl);
+        const cov = try f.targetCover(t, sig);
+        // The root's value now: the argument where it is the root whole, and
+        // the root's latest where it is a part of it (`renewTargetBelow`),
+        // whose other entries the version keeps as they are.
+        const vw = if (t.to_arg == null) v else f.latestOf(t.o) orelse try f.rootVal(t.o);
         var xks: std.ArrayList(u32) = .empty;
         defer xks.deinit(f.gpa);
         try f.contentsAt(xl, t.hx, &xks);
         // A summary location holds the contents of many cells, of which the
         // call renews one: the others keep what they held.
         const strong = xes[t.hx].single;
-        const ver = try f.versionOf(t.o, v, inst);
+        const ver = try f.versionOf(t.o, vw, inst);
         const ent0 = f.roots.items[ver].ent;
         // Per entry of the version: the callee's claim does not cover it
         // (`claimed`), and the wide entry of the callee it shares with
@@ -12864,11 +12868,11 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                     if (cr == Loc.all) {
                         for (ks) |sk| if (p.renewAt(c.off[j] + sk)) |srcs| {
                             any = true;
-                            try f.expandSrcs(base, srcs, sig, sk, xl, k, &st);
+                            { const te = f.targetEntry(t, k); try f.expandSrcs(base, srcs, sig, sk, te[0], te[1], &st); }
                         };
                     } else if (p.renewAt(c.off[j] + cr)) |srcs| {
                         any = true;
-                        try f.expandSrcs(base, srcs, sig, cr, xl, k, &st);
+                        { const te = f.targetEntry(t, k); try f.expandSrcs(base, srcs, sig, cr, te[0], te[1], &st); }
                     }
                     // A path that leaves the location as it was: its old cells,
                     // read as the union reads its own (a source `param` of the
@@ -12879,7 +12883,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                     // expansion for each path cost a chain of calls its budget.
                     if (!any) {
                         const ls = f.atoms.items.len;
-                        _ = try f.leavesAs(v, r.place, k, &f.atoms);
+                        _ = try f.leavesAs(vw, r.place, k, &f.atoms);
                         const written = if (cr == Loc.all) for (ks) |sk| {
                             if (c.flags[c.off[j] + sk] & (flag_w | flag_s) != 0) break true;
                         } else false else c.flags[c.off[j] + cr] & (flag_w | flag_s) != 0;
@@ -12912,14 +12916,14 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                 for (ks) |sk| if (c.renewAt(c.off[j] + sk)) |srcs| {
                     const all = if (closed) try f.closedSrcs(c, base.args, j, sk) else srcs;
                     defer if (closed) f.gpa.free(all);
-                    try f.expandSrcs(base, all, sig, sk, xl, k, &st);
+                    { const te = f.targetEntry(t, k); try f.expandSrcs(base, all, sig, sk, te[0], te[1], &st); }
                 };
             } else if (c.renewAt(c.off[j] + cr)) |srcs| {
                 // A code its holder can run any number of times leaves here
                 // what the closure of its renewal names (`closedSrcs`).
                 const all = if (closed) try f.closedSrcs(c, base.args, j, cr) else srcs;
                 defer if (closed) f.gpa.free(all);
-                try f.expandSrcs(base, all, sig, cr, xl, k, &st);
+                { const te = f.targetEntry(t, k); try f.expandSrcs(base, all, sig, cr, te[0], te[1], &st); }
                 // The answer of a function parameter, which the callee saw as
                 // an opaque root, is tested by its atoms.
                 tested[k] = if (ans_claim) opaque_at[k] else !by_claim or for (srcs) |s| {
@@ -12927,7 +12931,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                 } else false;
             } else {
                 // A location of the contents that the callee leaves as it was.
-                _ = try f.leavesAs(v, r.place, k, &f.atoms);
+                _ = try f.leavesAs(vw, r.place, k, &f.atoms);
                 tested[k] = !by_claim;
             }
             // A cell a played moment's `after` names was written in place by
@@ -12944,12 +12948,12 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                     break;
                 };
             }
-            if (!strong or (maybe and !selfRenew(c, j, cr))) _ = try f.leavesAs(v, r.place, k, &f.atoms);
+            if (!strong or (maybe and !selfRenew(c, j, cr))) _ = try f.leavesAs(vw, r.place, k, &f.atoms);
             // Before the repeats go: a name of a cell that another name of it
             // covers goes too (`nameCovers`), and that one is not old.
             if (st.written) f.checkOldNames(start, &st);
             try f.uniqueThin(&f.atoms, start);
-            f.rents.items[ent0 + k] = .{ .kind = if (st.written) .version else .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xes[k].single and (st.twice or !strong or f.curTwice(v, k)) };
+            f.rents.items[ent0 + k] = .{ .kind = if (st.written) .version else .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xes[k].single and (st.twice or !strong or f.curTwice(vw, k)) };
             f.heldNew(atom_bytes * (f.atoms.items.len - start));
         }
         // Two entries of the version at one wide location of the callee (a
@@ -13154,7 +13158,7 @@ fn playState(f: *Frame, base: *const Use, c: *const Contract, mo: CMod.Moment, t
     const r = f.roots.items[t.o];
     const xl = r.layout;
     const xes = m.loc.layoutEntries(xl);
-    const cov = try m.loc.cover(sig, xl);
+    const cov = try f.targetCover(t, sig);
     var xks: std.ArrayList(u32) = .empty;
     defer xks.deinit(f.gpa);
     try f.contentsAt(xl, t.hx, &xks);
@@ -13184,7 +13188,7 @@ fn playState(f: *Frame, base: *const Use, c: *const Contract, mo: CMod.Moment, t
             // At a moment nothing is renamed yet: the cell holds each cell
             // under the name it has (a written one too, under its old name).
             var st: SrcState = .{ .inst = inst, .typed = !casts, .keep_names = true };
-            try f.expandSrcs(base, &.{x.src}, sig, e, xl, k, &st);
+            { const te = f.targetEntry(t, k); try f.expandSrcs(base, &.{x.src}, sig, e, te[0], te[1], &st); }
             if (which == 0 and x.stale) try stale.add(f.gpa, j, e, f.atoms.items[s0..]);
             if (which == 0 and x.renamed) try renamed.appendSlice(f.gpa, f.atoms.items[s0..]);
             if (which == 0 and !x.renamed and !x.stale) try plain.appendSlice(f.gpa, f.atoms.items[s0..]);
@@ -14222,17 +14226,65 @@ fn addSrc(f: *Frame, out: *std.ArrayList(Src), s: Src) Error!void {
     try out.insert(f.gpa, at, s);
 }
 
-const CellTarget = struct { o: u32, hx: u32 };
+/// Where the argument is not the root whole (`renewTargetBelow`,
+/// `targetInBuilt`): `al`, the argument's own layout, at whose entries the
+/// signature reads it, and `to_arg`, per entry of the root's layout, the
+/// argument's entry that holds it (`none` for an entry of the root that the
+/// argument does not hold). The call map of an entry of the root is the
+/// signature's cover of that argument entry, and a source of the callee is
+/// read at it (`expandSrcs` compares the locations of one type). Null where
+/// the argument is the root whole: its layout is the root's.
+const CellTarget = struct { o: u32, hx: u32, al: u32 = none, to_arg: ?[]const u32 = null };
+
+/// The call map of target `t` at signature `sig`: per entry of the root's
+/// layout, the signature's entry that covers it, `none` for an entry the
+/// argument does not hold.
+fn targetCover(f: *Frame, t: CellTarget, sig: u32) Error![]const u32 {
+    const m = f.m;
+    const xl = f.roots.items[t.o].layout;
+    const ta = t.to_arg orelse return m.loc.cover(sig, xl);
+    const ac = try m.loc.cover(sig, t.al);
+    const out = try m.loc.arena.alloc(u32, ta.len);
+    _ = f.charge(Loc.scanUnits(ta.len));
+    for (out, ta) |*x, a| x.* = if (a == none) none else ac[a];
+    return out;
+}
+
+/// The layout and entry at which a source of the callee is read for entry
+/// `k` of target `t`'s root (`CellTarget`).
+fn targetEntry(f: *const Frame, t: CellTarget, k: u32) [2]u32 {
+    const ta = t.to_arg orelse return .{ f.roots.items[t.o].layout, k };
+    return .{ t.al, ta[k] };
+}
 
 /// The tracked root whose handle an argument `v` is at the signature's
 /// handle entry `h`, with that handle's entry: `v` is the root whole (or one
-/// of its versions, or a join of them), and the call map puts exactly one
-/// entry of the root's layout, a handle, at `h`. Else null.
+/// of its versions, or a join of them), the part of one at a path below it,
+/// or a construction one part of which holds the handle (`targetInBuilt`),
+/// and the call map puts exactly one entry of the root's layout, a handle,
+/// at `h`. Else null.
 fn renewTarget(f: *Frame, v: Val, sig: u32, h: u32) Error!?CellTarget {
     const m = f.m;
     var o: u32 = none;
-    if (!f.wholeTracked(v, &o, 0)) return null;
+    var path: u32 = none;
+    if (f.nodes.items[v].tag == .built) {
+        const al = try m.loc.layoutOf(f.nodes.items[v].place);
+        const n = m.loc.layoutEntries(al).len;
+        const id = try m.loc.arena.alloc(u32, n);
+        for (id, 0..) |*x, i| x.* = @intCast(i);
+        _ = f.charge(Loc.scanUnits(n));
+        return f.targetInBuilt(v, try m.loc.cover(sig, al), al, id, h, 0);
+    }
+    if (!f.trackedAt(v, &o, &path, 0)) return null;
     const r = f.roots.items[o];
+    if (path != r.path) {
+        const al = try m.loc.layoutOf(m.loc.paths.items[path].place);
+        const n = m.loc.layoutEntries(al).len;
+        const id = try m.loc.arena.alloc(u32, n);
+        for (id, 0..) |*x, i| x.* = @intCast(i);
+        _ = f.charge(Loc.scanUnits(n));
+        return f.targetInBuilt(v, try m.loc.cover(sig, al), al, id, h, 0);
+    }
     const cov = try m.loc.cover(sig, r.layout);
     const xes = m.loc.layoutEntries(r.layout);
     var hx: u32 = none;
@@ -14247,19 +14299,99 @@ fn renewTarget(f: *Frame, v: Val, sig: u32, h: u32) Error!?CellTarget {
     return .{ .o = o, .hx = hx };
 }
 
+/// `renewTarget` of a part of an argument that is not a root whole (kernel
+/// §13 item 4, amended 2026-12-28, #2589): `v` is a construction (a record,
+/// a tuple, a constructor's application) or the part of a tracked root at a
+/// path below it (a handle in a field of a tracked parameter or capture,
+/// `m.world`). `map` is the call map of `v`'s own layout (per entry, the
+/// signature's entry), `al` the argument's layout and `to_al` the argument's
+/// entry of each entry of `v`'s layout. The frame names every holder of the
+/// handle there as it does of the root's own: the caller's hand is one
+/// location of the root. The target is the one entry of `v` at `h`, a
+/// handle, in the one part of a construction that holds it, down to a
+/// tracked root, and no handle is read through a wide entry, as for a root.
+/// The maps are made in the location table's arena: they live as long as
+/// the module's walk.
+fn targetInBuilt(f: *Frame, v: Val, map: []const u32, al: u32, to_al: []const u32, h: u32, depth: u32) Error!?CellTarget {
+    const m = f.m;
+    if (depth > 8) return null;
+    const n = f.nodes.items[v];
+    const es = m.loc.layoutEntries(try m.loc.layoutOf(n.place));
+    if (es.len != map.len or to_al.len != map.len) return null;
+    var eh: u32 = none;
+    _ = f.charge(map.len);
+    for (map, 0..) |cr, k| {
+        if (cr == h) {
+            if (eh != none) return null;
+            eh = @intCast(k);
+        } else if (cr == Loc.all and es[k].kind == .cell) return null;
+    }
+    if (eh == none or es[eh].kind != .cell) return null;
+    if (n.tag == .built) {
+        for (f.kids.items[n.a..][0..n.b]) |kid| {
+            const pr = (try m.loc.proj(n.place, @bitCast(kid.step))) orelse continue;
+            if (std.mem.indexOfScalar(u32, pr.up, eh) == null) continue;
+            const sub = try m.loc.arena.alloc(u32, pr.up.len);
+            const sub_al = try m.loc.arena.alloc(u32, pr.up.len);
+            _ = f.charge(Loc.scanUnits(pr.up.len));
+            for (sub, sub_al, pr.up) |*x, *y, u| {
+                x.* = if (u == none) none else map[u];
+                y.* = if (u == none) none else to_al[u];
+            }
+            return f.targetInBuilt(kid.val, sub, al, sub_al, h, depth + 1);
+        }
+        return null;
+    }
+    var o: u32 = none;
+    var path: u32 = none;
+    if (!f.trackedAt(v, &o, &path, 0)) return null;
+    const pth = m.loc.paths.items[path];
+    const xes = m.loc.layoutEntries(f.roots.items[o].layout);
+    if (pth.to_root.len != map.len) return null;
+    // Per entry of the root, the argument's entry: each entry of `v` is one
+    // entry of the root, at most one to each.
+    const ta = try m.loc.arena.alloc(u32, xes.len);
+    @memset(ta, none);
+    _ = f.charge(Loc.scanUnits(xes.len + map.len));
+    for (pth.to_root, to_al) |x, a| {
+        if (x == none or a == none or ta[x] != none) return null;
+        ta[x] = a;
+    }
+    const hx = pth.to_root[eh];
+    if (xes[hx].kind != .cell) return null;
+    // Each entry of the root below the handle is held by the argument.
+    var below: std.ArrayList(u32) = .empty;
+    defer below.deinit(f.gpa);
+    try f.contentsAt(f.roots.items[o].layout, hx, &below);
+    for (below.items) |k| if (ta[k] == none) return null;
+    return .{ .o = o, .hx = hx, .al = al, .to_arg = ta };
+}
+
 fn wholeTracked(f: *const Frame, v: Val, o: *u32, depth: u32) bool {
+    var path: u32 = none;
+    if (!f.trackedAt(v, o, &path, depth)) return false;
+    return path == f.roots.items[o.*].path;
+}
+
+/// Whether `v` is the part at one path of a tracked root, of its versions
+/// or of a join of them (the versions of a root have its place, so a path of
+/// it is a path of each, `reroot`): the root in `o`, the path in `path`. A
+/// list pattern's part below the root, which is at a position, is none.
+fn trackedAt(f: *const Frame, v: Val, o: *u32, path: *u32, depth: u32) bool {
     if (depth > 8) return false;
     const n = f.nodes.items[v];
     switch (n.tag) {
         .ref => {
             const r = f.roots.items[n.a];
-            if (!r.tracked or n.b != r.path) return false;
+            if (!r.tracked) return false;
+            if (n.b != r.path and n.pos != none) return false;
             const x = f.originOf(n.a);
             if (o.* == none) o.* = x else if (o.* != x) return false;
+            if (path.* == none) path.* = n.b else if (path.* != n.b) return false;
             return true;
         },
         .join => {
-            for (0..n.b) |ki| if (!f.wholeTracked(f.lists.items[n.a + 2 * ki], o, depth + 1)) return false;
+            for (0..n.b) |ki| if (!f.trackedAt(f.lists.items[n.a + 2 * ki], o, path, depth + 1)) return false;
             return true;
         },
         .none, .outside, .fnref, .closure, .unknown, .built, .later => return false,

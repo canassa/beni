@@ -1,0 +1,101 @@
+-- A cell's handle is a field of a record: a function takes the record and
+-- writes the contents through the field (`Ref.update m.items f`, a local
+-- name of the field, `Ref.modify`, a closure over the record run by a
+-- direct call), and the caller hands the record whole or builds it at the
+-- call. Nothing reads the old contents after a write, so the checker
+-- follows the handle as it follows a bare `Ref`, accepts each write, and
+-- the program prints what it prints copying (`ownership-kernel.md` §13
+-- item 4, amended 2026-12-28; #2589). Before, a handle below a part was
+-- no root the frame followed, and each write was refused. Its live twin,
+-- `CellHandleInFieldLive`, reads a loan after the write.
+import Node exposing (Program)
+import Ref exposing (Ref)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+type alias M =
+    items : Ref (List Int)
+    n : Int
+
+
+type alias World =
+    entry : Int
+    t : Int
+
+
+type alias Machine =
+    world : Ref World
+    name : String
+
+
+push : M, Int → ⊤
+push m x = Ref.update m.items λl → List.push l x
+
+
+pushVia : M, Int → ⊤
+pushVia m x =
+    c = m.items
+    Ref.update c λl → List.push l x
+
+
+count : M → Int
+count m = Ref.modify m.items λl → ( List.length l, List.push l 6 )
+
+
+apply : (⊤ → ⊤) → ⊤
+apply g = g ⊤
+
+
+closed : M → ⊤
+closed m = apply λ⊤ → Ref.update m.items λl → List.push l 8
+
+
+tick : Machine → ⊤
+tick m = Ref.update m.world λw → { w | t = w.t + 1 }
+
+
+-- The callee writes, then reads the cell again: no loan of the old contents.
+pushTwice : M → List Int
+pushTwice m =
+    push m 7
+    push m 8
+    Ref.get m.items
+
+
+built : ⊤ → String
+built _ =
+    r = Ref.make [ 1, 2 ]
+    push { items = r, n = 0 } 3
+    pushVia { items = r, n = 1 } 4
+    ints (Ref.get r)
+
+
+local : ⊤ → String
+local _ =
+    r = Ref.make [ 1 ]
+    m = { items = r, n = 0 }
+    push m 2
+    k = count m
+    closed m
+    "${String.fromInt k} ${ints (Ref.get m.items)}"
+
+
+again : ⊤ → String
+again _ = ints (pushTwice { items = Ref.make [ 1 ], n = 0 })
+
+
+record : ⊤ → String
+record _ =
+    w = Ref.make { entry = 0, t = 0 }
+    m = { world = w, name = "m" }
+    tick m
+    tick m
+    String.fromInt (Ref.get w).t
+
+
+main : Program
+main =
+    Node.printLines [ built ⊤, local ⊤, again ⊤, record ⊤ ]
