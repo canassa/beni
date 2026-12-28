@@ -34,6 +34,6 @@
   the port, so the ball record itself is in a signal.
 - The build lock on azathoth was the bottleneck: each build waited 15 to 25 minutes for other
   lanes' gates. A detached remote build with a done-file is easier to wait for than a long ssh.
-- Do not key a memo on a pointer. A memo of the closure keyed on the contract's address passed the
-  gates on azathoth and gave another verdict in CI, most likely because an arena gives a freed
-  address to the next thing it makes. Without the memo, CI and azathoth agree.
+- CI tests a pull request merged with master, not the branch. A failure there that azathoth does
+  not show can be master's: here #3302 renamed the refusal writer column, and I first blamed a
+  memo keyed on a contract's address. I removed the memo anyway: it was not needed for the cost.
