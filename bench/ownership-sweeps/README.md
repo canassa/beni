@@ -125,11 +125,11 @@ verdict in bold.
 | Verdict | Meaning | A fault? |
 |---|---|---|
 | `SAME` | the checker accepts, and every leg prints what the plain build prints | no; `oracle.mjs` judges it again |
-| `REFUSED` | the checker refuses (its first code and position follow) | no; a refusal of a `dead` twin is a precision loss |
+| `REFUSED <code> <file:line:col>` | the checker refuses: the code and the start of its first refusal (below, *How a build is read*) | no; a refusal of a `dead` twin is a precision loss |
 | `REFUSED <code> plain=accepted` | (a platform other than `node`) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses: the plain run is not compared here, and `oracle.mjs` judges it; the release and shipped legs are still judged against it | no; `oracle.mjs` judges it |
 | `… norec` | (any verdict, `node` only) the plain build is accepted and only the `--records-in-place --sanitize-lists` build refuses, so the plain run is judged against a copying build's run (`copynode`, as `oracle.mjs` makes it) | as the verdict it follows |
-| `LIMIT` | the checker stops at a limit (an `OWNERSHIP CHECK TOO LARGE` line). When only the sanitised build stops, the release and shipped legs are still judged against the plain run, and `oracle.mjs` judges the plain run | no |
-| `PLAINFAIL` | the generated program does not build | no: a fault of the generator, not of the checker |
+| `LIMIT` | the checker stops at a limit (an `ownership_limit` error). When only the sanitised build stops, the release and shipped legs are still judged against the plain run, and `oracle.mjs` judges the plain run | no |
+| `PLAINFAIL` | the generated program does not build, and no error of the plain build is a refusal or a limit of the checker | no: a fault of the generator, not of the checker |
 | `BOTHFAIL` | both runs fail on the program's own defect (`Debug.todo`, a defect's crash screen), the same way, after the same output | no; `oracle.mjs` judges it again: the reference must fail the same way |
 | `TIMEOUT <leg>` | a run reached its 20 s: `plain`, `checked` (the sanitised run) or `copy` | no; `oracle.mjs` judges it again. Judge it again on a quiet machine |
 | **`SLOW <leg>-build <ms>ms <verdict>`** | a build took longer than its budget (below); what the legs found follows. A fault they found comes first instead: `<fault> slow=<leg>-build <ms>ms`. `SLOW <leg>-build stopped at <ms>ms`: the build reached its stop limit, and nothing after it was judged | **yes**: a build-time fault, though no output is wrong |
@@ -142,6 +142,16 @@ verdict in bold.
 | `… rip=PLAINFAIL`, `… sh=TIMEOUT`, … | a later leg could not be judged: its build fails as a build (exit 1, no panic) where the plain one passed, or its run reached its time limit while the plain run took 10 s or more | no |
 
 `IPTRAP` and `IPDIFF` were the verdicts of `--mode=inplace`, which went on 2026-12-23.
+
+**How a build is read.** Every build of `run.mjs` and `row-words.mjs` has `--diagnostics=json`, and the scripts
+read codes and positions from that array (`diagnostics.mjs`), never from the text of a message, which changes
+when a message is made easier to read (#3302 changed every ownership message, and every refusal was then
+`PLAINFAIL` until #3308). A refusal is an error whose code is one of the checker's (`refusalCodes`:
+`list_still_used`, `record_still_used`, `top_level_list_changed`, `false_ownership_word`, …), a limit an
+`ownership_limit` error. When the plain build fails with a refusal or a limit, the sanitised build is judged,
+and its verdict is `LIMIT` or `REFUSED <code> <file:line:col>` (its first refusal, else its first error); any
+other failure of the plain build is `PLAINFAIL`. A panic is no diagnostic, and is still read from the text
+(`panic:`). A new code of the checker goes into `refusalCodes`.
 
 **Build time.** Every build has a budget: `--budget` seconds (10 by default, set for the ReleaseSafe beni the
 sweeps use; give a smaller one to a ReleaseFast beni). A program with a build over its budget is `SLOW`, unless

@@ -66,6 +66,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { clock, unclocked } from './clock.mjs';
+import { diagnosticsOf, firstError, limitCodes, refusalCodes, where } from './diagnostics.mjs';
 import { programHash, Tally } from './distinct.mjs';
 import { normalize } from './normal-form.mjs';
 
@@ -186,7 +187,7 @@ function run(cmd, args, cwd, timeoutMs) {
     const t = setTimeout(() => { timedOut = true; p.kill('SIGKILL'); }, timeoutMs);
     p.on('close', (code, signal) => {
       clearTimeout(t);
-      resolve({ code: signal ? -1 : code, out: `${out}${err}`, timedOut, ms: Math.round(performance.now() - start) });
+      resolve({ code: signal ? -1 : code, out: `${out}${err}`, err, timedOut, ms: Math.round(performance.now() - start) });
     });
   });
 }
@@ -244,7 +245,7 @@ async function judgeLegs(prog, state) {
       return r;
     };
     const build = (leg, extra, out, on = platform) => timed(leg,
-      run(beni, ['build', '--no-cache', '--jobs=1', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, stopMs));
+      run(beni, ['build', '--no-cache', '--jobs=1', '--diagnostics=json', `--platform=${on}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, stopMs));
     // The plain build, on the program's platform: it writes every list the checker accepted in place, and
     // on a chain whose lowering writes records in place the records the checker accepted, which the
     // sanitised leg, a copy and a poison for each, judges.
@@ -252,11 +253,12 @@ async function judgeLegs(prog, state) {
     const flags = ['--records-in-place', '--sanitize-lists'];
     const refusal = (checked) => {
       if (checked.code !== 1 || checked.out.includes('panic:')) return `CRASH ${checked.code}`;
-      // A limit of either checker: v2's `ownership_summary_size` and every `ownership_limit` line.
-      if (checked.out.includes('ownership_summary_size') || checked.out.includes('OWNERSHIP CHECK TOO LARGE')) return 'LIMIT';
-      const code = checked.out.match(/refused: ([a-z_-]+)/)?.[1] ?? '';
-      const where = checked.out.match(/^-- [A-Z ]+ -+ (\S+:\d+:\d+)/m)?.[1] ?? '';
-      return `REFUSED ${code} ${where}`.trim();
+      // Read from the build's `--diagnostics=json` (`diagnostics.mjs`), never from its prose: a limit of the
+      // checker (`ownership_limit`), else the first refusal of the checker, else the first error of any kind.
+      const diags = diagnosticsOf(checked.err);
+      if (firstError(diags, limitCodes)) return 'LIMIT';
+      const first = firstError(diags, refusalCodes) ?? firstError(diags);
+      return first ? `REFUSED ${first.code} ${where(first)}` : 'REFUSED';
     };
     // A build its stop limit stopped is SLOW (the header), never CRASH. A run that its time limit stopped is TIMEOUT,
     // never CRASH or TRAP: a slow machine (a hosted runner, `.github/workflows/sweep.yml`) must not give a false fault.
@@ -266,8 +268,10 @@ async function judgeLegs(prog, state) {
     if (plain.stopped) return plain.stopped;
     if (plain.code !== 0) {
       if (plain.code !== 1 || plain.out.includes('panic:')) return `CRASH plain ${plain.code}`;
-      // A plain build that enforces: a program the checker refuses is REFUSED.
-      if (/refused: [a-z_-]+/.test(plain.out)) {
+      // A plain build that enforces: a program the checker refuses (or reaches a limit of) is REFUSED (or LIMIT).
+      // Any other failure of the plain build is the generated program's: PLAINFAIL.
+      const diags = diagnosticsOf(plain.err);
+      if (firstError(diags, refusalCodes) || firstError(diags, limitCodes)) {
         const checked = await build('checked', flags, 's');
         if (checked.stopped) return checked.stopped;
         if (checked.code !== 0) return refusal(checked);
