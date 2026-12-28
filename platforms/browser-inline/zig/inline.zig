@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 52 },
+    .targets = .{ .major = 1, .minor = 53 },
     // A project under Trusted Types gets its templates built and its
     // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
     .trusted_types = true,
@@ -255,6 +255,13 @@ pub const lowering: m.Lowering = .{
     // A hole of a root's own markup, reached through elements alone, is
     // evaluated once in each evaluation of its function (`evaluatesHoleOnce`).
     .evaluates_hole_once = evaluatesHoleOnce,
+    // An application's `init` is handed a `Url` and a `Key` made for the
+    // call (`address`, `routeUrl` or `pageUrl`; `navigationKey` holds no cell), the
+    // `Url` a hydrating mount compares the page's address with being one of
+    // its own (`route_url`); `onUrlChange` is handed a `Url` made at each
+    // change of the address, and its message goes to `update` once
+    // (`boundary.md` §9.4.8, *What a program hook hands*).
+    .hands_own = &.{ "init", "onUrlChange" },
     .programs = &.{
         .{ .module = "Tea", .name = "sandbox" },
         .{ .module = "Tea", .name = "element" },
@@ -5242,16 +5249,19 @@ const Page = struct {
         // (`prerender.md` §7.3); one of a page's value, the route its value
         // came with (§8.6), whether the page is taken over or not.
         const init = if (pg.p.constructor == 3) blk: {
+            // The `Url` the mount compares the page's address with after
+            // the first render is one of its own, made apart from `init`'s:
+            // `init` is handed a value it owns (`Lowering.hands_own`).
             const address = if (data) |d| a: {
                 const u = try cx.fresh("url");
                 try js.constant(body, u, try js.call(try js.name(try cx.runtime("routeUrl")), &.{ try js.string(cx.build.address), try js.index(try js.name(d), try js.number("0")) }));
                 pg.route_url = u;
-                break :a try js.name(u);
+                break :a try js.call(try js.name(try cx.runtime("routeUrl")), &.{ try js.string(cx.build.address), try js.index(try js.name(d), try js.number("0")) });
             } else if (pg.hydrating) a: {
                 const u = try cx.fresh("url");
                 try js.constant(body, u, try js.call(try js.name(try cx.runtime("pageUrl")), &.{try js.string(cx.build.address)}));
                 pg.route_url = u;
-                break :a try js.name(u);
+                break :a try js.call(try js.name(try cx.runtime("pageUrl")), &.{try js.string(cx.build.address)});
             } else try js.call(try js.name(try cx.runtime("address")), &.{});
             break :blk try cx.programStart(body, &.{
                 address,
