@@ -28516,8 +28516,10 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
         var starts: std.ArrayList(usize) = .empty;
         defer starts.deinit(f.gpa);
         const own_type = !(es.len == 1 and es[0].kind == .@"var");
-        // The location of each run: a list's or a type variable's, or the
-        // record whose field slots it stands for.
+        // The location of each run: a list's, a type variable's, a function
+        // value's (what it captured) or a foreign value's, or the record whose
+        // field slots it stands for. A cell's handle is not one: its contents
+        // are at locations of their own (kernel §13).
         var at: std.ArrayList(u32) = .empty;
         defer at.deinit(f.gpa);
         // A record's field slots are one object: one slot of each record
@@ -28529,7 +28531,7 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
                 const rec = m.loc.loc_parent.items[ee.loc];
                 if (std.mem.indexOfScalar(u32, records.items, rec) != null) continue;
                 try records.append(f.gpa, rec);
-            } else if (ee.kind != .list and ee.kind != .@"var") continue;
+            } else if (ee.kind == .cell) continue;
             try starts.append(f.gpa, f.atoms.items.len);
             const loc = if (!own_type) none else if (ee.kind == .field) m.loc.loc_parent.items[ee.loc] else ee.loc;
             try at.append(f.gpa, loc);

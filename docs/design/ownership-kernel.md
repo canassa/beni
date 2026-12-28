@@ -3635,13 +3635,16 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
          this of each one by a demand of its own, as it did, asked again at publication (`sendsBuilt`).
          Where one location's cells are not ones this function made and let go nowhere (`base`, a
          top-level record, at `Loaded ys base`), or its demand is refused or rests on the function's
-         parameters, the construction is given up at every other location (`Demand.send_loc`,
+         parameters, the construction is given up at that location and not at the others (`Demand.send_loc`,
          `Frame.noteSendBad`, `Mod.cmd_bad`), as the work below gives one up: a location of the message
          below `C` is `update`'s own only where no such location is at it, below it or above it. Each
          path is now an argument of `C`, then the labels below it (`Mod.builtAt`, own block v19), so the
          rule holds at any argument of a constructor of more arguments. A cell at two locations of the
-         message gives the construction up at neither of the two (a record at each, where its field
-         slots are the cell), and may at the others; a walk that gave up, a location of a deep level,
+         message gives the construction up at the two and not at the others. A location is a list, a type
+         variable, a function value (what it captured), a foreign value, or a record (its field
+         slots stand for it); a cell's handle is not one, because its contents have locations of their
+         own. Before this amendment, a function value of a message was never compared
+         (`browser/inline/SendClosureBesideLive`). Also, a walk that gave up, a location of a deep level,
          and a sender's parameter that is a type variable (which stands for all of the message) still
          give up all of it. A cell at another location cannot be one at this one: this one's cells are
          new in this function and let go nowhere, and a cell that another location holds is one that
