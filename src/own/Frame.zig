@@ -1036,6 +1036,14 @@ reach_no_on: bool = false,
 /// keep what they find under keys of their own while it is on
 /// (`LeafKey.drop`, `JoinKey.at`).
 drop_old: bool = false,
+/// While `finishDemands` judges the later reads (kernel §8, *A later read
+/// that holds no name the write can have is no pair*): the floor of each
+/// value read (`valFloor`) and of each root (`rootFloor`), made once, since
+/// no value and no root changes once the walk is done.
+floors: Loc.FastMap(Val, *const Floor) = .empty,
+root_floors: Loc.FastMap(u32, *const Floor) = .empty,
+/// Safe builds: the pairs that `checkFloor` walked again.
+floor_checked: u32 = 0,
 /// The part of each join that `project` made, by the join and the step:
 /// kept for the frame, since a value never changes once it is made.
 proj_memo: Loc.FastMap([2]u32, Val) = .empty,
@@ -4677,6 +4685,9 @@ fn runEntries(f: *Frame, root: u32, made: *bool) Error!?RunEntries {
     if (r.linear == .undecided) return null;
     const res = f.m.loc.layoutEntries(r.layout);
     if (res.len <= w_index_min) return null;
+    // A check that counts no work builds no list (kernel §9): it scans the
+    // root's entries, which the list stands for.
+    if (f.quiet_n != 0 and (f.run_ents.items.len <= root or f.run_ents.items[root] == null)) return null;
     if (f.run_ents.items.len <= root) try f.run_ents.appendNTimes(f.gpa, null, root + 1 - f.run_ents.items.len);
     const got = &f.run_ents.items[root];
     if (got.* == null) {
@@ -5869,6 +5880,284 @@ fn readBy(f: *Frame, v: Val, point: u32, sig: u32, flags: []const Flags) Error!v
     try f.readCapsNow(now, point);
 }
 
+/// The groups of atoms a floor keeps apart (`Floor`): an atom's group is a
+/// hash of its root and its entry (`floorGroup`), so two atoms that can
+/// overlap (one root, one entry, `overlap`) are in one group.
+const floor_groups = 16;
+
+/// What the atoms of one group of a floor hold in common (`Floor`): the
+/// lowest root of those whose names never became old (`root`); of the
+/// others, the lowest root (`droot`) and the lowest time at which a name
+/// became old (`dead`). `none` where there is no such atom.
+const FloorGroup = struct {
+    root: u32 = none,
+    droot: u32 = none,
+    dead: u32 = none,
+};
+
+/// What every atom that the later-read test can read of a value holds in
+/// common (kernel §8, *A later read that holds no name the write can have
+/// is no pair*), by group (`floorGroup`), and `any`: the lowest root that
+/// a test reads at any entry (`rootDirect` reads a write's atoms of the
+/// read's own root at every entry below its part). `wide`: the floor says
+/// nothing of the value. Atoms of root 0 are left out: such an atom
+/// overlaps nothing (`overlap`).
+const Floor = struct {
+    any: u32 = none,
+    groups: [floor_groups]FloorGroup = @splat(.{}),
+    wide: bool = false,
+
+    fn add(a: *Floor, b: *const Floor) void {
+        a.any = @min(a.any, b.any);
+        for (&a.groups, b.groups) |*x, y| {
+            x.root = @min(x.root, y.root);
+            x.droot = @min(x.droot, y.droot);
+            x.dead = @min(x.dead, y.dead);
+        }
+        a.wide = a.wide or b.wide;
+    }
+};
+
+/// The group of atom `x` in a floor: a hash of its root and its entry
+/// (`floor_groups`).
+fn floorGroup(x: Atom) usize {
+    const r: u32 = x.root;
+    const e: u32 = x.e;
+    return @intCast(((r *% 0x9E3779B1) +% (e *% 0x85EBCA77)) >> 28);
+}
+
+/// Atom `x` into floor `fl`. A name old under a probe (`ren`) is read by
+/// `isOld` too; a floor is never read while a probe is judged
+/// (`floorApart`).
+fn floorAtom(fl: *Floor, x: Atom) void {
+    if (x.root == 0) return;
+    const g = &fl.groups[floorGroup(x)];
+    if (x.dead == none) {
+        g.root = @min(g.root, x.root);
+    } else {
+        g.droot = @min(g.droot, x.root);
+        g.dead = @min(g.dead, x.dead);
+    }
+}
+
+/// The floor of value `v` (`Floor`), over every atom of it that `reach`
+/// or `leaves` can read, of every entry and every arm, kept for the frame
+/// (`floors`). Each node read is a unit, and each atom (`rootFloor`). A
+/// function value's and a value of no claim's are the floor of the atoms
+/// that `leaves` finds of it with no write in judgement, which walks every
+/// arm (`armLive`): each walk of a later read of it reads some of them;
+/// and, as `reach` reads a closure's captures and the values a value of no
+/// claim is made of, the floors of those. A value met again inside its own
+/// floor (a closure that captures itself) has no floor.
+fn valFloor(f: *Frame, v: Val) Error!*const Floor {
+    if (f.floors.get(v)) |hit| return hit;
+    const n = f.nodes.items[v];
+    _ = f.charge(1);
+    try f.floors.put(f.gpa, v, &wide_floor);
+    const fl = try f.gpa.create(Floor);
+    fl.* = .{};
+    switch (n.tag) {
+        .none, .outside, .fnref => {},
+        .ref => {
+            fl.add(try f.rootFloor(n.a));
+            // A location of the part that the root's layout does not name
+            // reaches every write (`entryReaches`): no floor says otherwise.
+            _ = f.charge(1);
+            if (std.mem.indexOfScalar(u32, f.m.loc.paths.items[n.b].to_root, none) != null) fl.wide = true;
+        },
+        .built => for (0..n.b) |ki| {
+            const k = f.kids.items[n.a + ki];
+            if (k.val != v_none) fl.add(try f.valFloor(k.val));
+        },
+        .join => for (0..n.b) |ki| fl.add(try f.valFloor(f.lists.items[n.a + 2 * ki])),
+        .closure, .unknown => {
+            const ctx = f.judge_ctx;
+            const set = f.judge_set;
+            const drop = f.drop_old;
+            f.judge_ctx = none;
+            f.judge_set = &.{};
+            f.drop_old = false;
+            defer {
+                f.judge_ctx = ctx;
+                f.judge_set = set;
+                f.drop_old = drop;
+            }
+            var own: std.ArrayList(Atom) = .empty;
+            defer own.deinit(f.gpa);
+            _ = try f.leaves(v, 0, &own);
+            _ = f.charge(own.items.len);
+            for (own.items) |x| {
+                floorAtom(fl, x);
+                if (f.roots.items[x.root].kind == .answer) try f.addBase(fl, x.root);
+            }
+            if (n.tag == .closure) {
+                const c = f.codes.items[n.a];
+                for (0..c.ncaps) |ki| fl.add(try f.valFloor(try f.capVal(c, ki)));
+            } else {
+                for (0..n.b) |ki| fl.add(try f.valFloor(f.lists.items[n.a + ki]));
+            }
+            // Past the budget the walk found less than it would: every pair
+            // is refused then (`finishDemands`), and the floor says nothing.
+            if (f.m.steps_over) fl.wide = true;
+        },
+        .later => unreachable, // read through `capVal` only
+    }
+    try f.floors.put(f.gpa, v, fl);
+    f.heldNew(floor_bytes);
+    return fl;
+}
+
+/// The floor of a value met inside its own floor (`valFloor`).
+const wide_floor: Floor = .{ .wide = true };
+
+/// The bytes of one floor (`floors`, `root_floors`).
+const floor_bytes = @sizeOf(Floor) + 16;
+
+/// The floor of root `root` (`Floor`): the root itself, every atom of the
+/// runs of each of its entries, and the base of each answer among them,
+/// which `atomsReach` reads beside the answer's own atom. Kept for the
+/// frame (`root_floors`). Each atom read is a unit.
+fn rootFloor(f: *Frame, root: u32) Error!*const Floor {
+    if (f.root_floors.get(root)) |hit| return hit;
+    const r = f.roots.items[root];
+    const fl = try f.gpa.create(Floor);
+    fl.* = .{};
+    // The root itself: `rootDirect` tests the write's atoms of the root
+    // at any of its entries.
+    if (root != 0) fl.any = root;
+    switch (r.kind) {
+        .outside, .param, .capture, .fresh, .decoded => {},
+        .answer => try f.addBase(fl, root),
+        .local => {
+            const len = f.m.loc.layouts.items[r.layout].len;
+            _ = f.charge(len);
+            for (0..len) |i| {
+                const ent = f.rents.items[r.ent + i];
+                if (ent.kind == .own) continue;
+                const run = f.atoms.items[ent.start..][0..ent.len];
+                _ = f.charge(run.len);
+                for (run) |x| {
+                    floorAtom(fl, x);
+                    if (f.roots.items[x.root].kind == .answer) try f.addBase(fl, x.root);
+                }
+            }
+        },
+    }
+    try f.root_floors.put(f.gpa, root, fl);
+    f.heldNew(floor_bytes);
+    return fl;
+}
+
+/// The base of answer root `root` (what the function was handed), into
+/// `fl`: a unit for each atom.
+fn addBase(f: *Frame, fl: *Floor, root: u32) Error!void {
+    const base = f.answers.items[f.roots.items[root].ent].base.items;
+    _ = f.charge(base.len);
+    for (base) |b| floorAtom(fl, b);
+}
+
+/// What `floorApart` reads of the write in judgement: its highest root
+/// (`top`), and the highest root of its atoms of each group (`none` for a
+/// group it has none of).
+const WriteTops = struct {
+    top: u32 = 0,
+    groups: [floor_groups]u32 = @splat(none),
+};
+
+/// `WriteTops` of the write `ws`: a unit for each atom.
+fn writeTops(f: *Frame, ws: []const Atom) WriteTops {
+    var t: WriteTops = .{};
+    _ = f.charge(ws.len);
+    for (ws) |x| {
+        t.top = @max(t.top, x.root);
+        const g = &t.groups[floorGroup(x)];
+        g.* = if (g.* == none) x.root else @max(g.*, x.root);
+    }
+    return t;
+}
+
+/// Whether the later read `u` reaches no cell of the write in judgement by
+/// the floor of its value (kernel §8, *A later read that holds no name the
+/// write can have is no pair*): every atom that the test can read of it is
+/// of a root above every root of the write's atoms of its group (a root made
+/// after each of them, `WriteTops`), or is an old name for the write
+/// (`isOld`). Such an atom is compared with nothing, or overlaps no atom of
+/// the write (`overlap` reads one root and one entry), so the test would
+/// answer that the read reaches nothing. Not while a probe is judged
+/// (`judge_probe`), whose old names read `ren` too, and not inside a check,
+/// which builds no memo (kernel §9).
+fn floorApart(f: *Frame, u: Read, tops: *const WriteTops) Error!bool {
+    if (f.judge_probe or f.quiet_n != 0 or f.m.loc.no_fill != 0) return false;
+    return f.valApart(u.val, tops, 0);
+}
+
+/// How deep `valApart` goes into the arms of joins and the parts of
+/// constructions whose floor is not apart.
+const floor_depth_max = 8;
+
+/// Whether value `v` is apart from the write in judgement by its floor
+/// (`floorApart`), or, where its floor is not, by the floor of each of its
+/// parts: each arm of a join that can be the value while the write runs
+/// (`armLive`, the arms that `reach` and `leaves` walk), each part of a
+/// construction. A unit for each arm or part read.
+fn valApart(f: *Frame, v: Val, tops: *const WriteTops, depth: u32) Error!bool {
+    const fl = try f.valFloor(v);
+    if (fl.wide) return false;
+    if (floorBelow(fl, tops, f.judge_at)) return true;
+    if (depth >= floor_depth_max) return false;
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .join => {
+            _ = f.charge(n.b);
+            for (0..n.b) |ki| {
+                if (!f.armLive(n, ki)) continue;
+                if (!try f.valApart(f.lists.items[n.a + 2 * ki], tops, depth + 1)) return false;
+            }
+            return true;
+        },
+        .built => {
+            _ = f.charge(n.b);
+            for (0..n.b) |ki| {
+                const k = f.kids.items[n.a + ki];
+                if (k.val == v_none) continue;
+                if (!try f.valApart(k.val, tops, depth + 1)) return false;
+            }
+            return true;
+        },
+        else => return false,
+    }
+}
+
+/// Whether every atom a floor stands for is of a root above the write's
+/// roots of its group, or an old name at time `at` (`isOld`); and the
+/// roots it reads at any entry are above every root of the write.
+fn floorBelow(fl: *const Floor, tops: *const WriteTops, at: u32) bool {
+    if (fl.any != none and fl.any <= tops.top) return false;
+    for (fl.groups, tops.groups) |g, t| {
+        if (t == none) continue;
+        if (g.root != none and g.root <= t) return false;
+        if (g.dead != none and g.droot <= t and at != none and at > g.dead) return false;
+    }
+    return true;
+}
+/// The pairs of one frame that a safe build walks again after `floorApart`
+/// settled them (`checkFloor`).
+const floor_checks_max = 1024;
+
+/// In safe builds: a later read that `floorApart` passed over reaches no
+/// cell of the write, as the walk of the pair says (`useReaches`; kernel
+/// §9), for the first `floor_checks_max` such pairs of a frame. The check
+/// counts no work; one that reached the budget tested nothing.
+fn checkFloor(f: *Frame, u: Read, ws: []const Atom) Error!void {
+    if (!safety or f.m.steps_over or f.floor_checked >= floor_checks_max) return;
+    f.floor_checked += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    const reaches = try f.useReaches(u, ws);
+    if (f.m.steps_over) return;
+    if (reaches) std.debug.panic("ownership: a later read that its floor passed over reaches a cell of the write (kernel §8)", .{});
+}
+
 /// What `useSettled` says of a pair of a write and a later read.
 const Settled = enum {
     /// Nothing: the pair is a step, and `useReaches` walks.
@@ -6101,7 +6390,12 @@ fn runReaches(f: *Frame, root: u32, re: u32, ent: REntry, w: []const Atom) Error
 /// `dead` (`RunFact.old`), found once for the entry: a scan of the run, a
 /// step for each atom (kernel §8).
 fn runOld(f: *Frame, root: u32, re: u32, run: []const Atom) Error!bool {
-    const rf = try f.runFact(.{ .root = root, .path = 0, .e = re });
+    // A check that counts no work builds no column of the frame (kernel
+    // §9): where no step made the facts of the run, it scans the run as the
+    // step that makes them does, and keeps nothing.
+    const kept = f.quiet_n == 0 or f.roots.items[root].ent + re < f.run_facts.items.len;
+    var scratch: RunFact = .{};
+    const rf = if (kept) try f.runFact(.{ .root = root, .path = 0, .e = re }) else &scratch;
     if (rf.old == 0) {
         // A scan of the run, once for each entry (kernel §8).
         _ = f.charge(run.len);
@@ -6113,7 +6407,7 @@ fn runOld(f: *Frame, root: u32, re: u32, run: []const Atom) Error!bool {
             low = @min(low, a.dead);
         }
         rf.old = if (never) 1 else low +| 2;
-        f.noteRunOld(root, rf.old);
+        if (kept) f.noteRunOld(root, rf.old);
     }
     if (!f.judge_probe and rf.old != 1 and (f.judge_at == none or f.judge_at <= rf.old - 2)) {
         if (safety and run.len <= 64) for (run) |a| std.debug.assert(f.isOld(a));
@@ -7844,10 +8138,22 @@ fn finishDemands(f: *Frame) Error!void {
             var hoists: std.ArrayList(OwnHoists.Read) = .empty;
             f.ctx_filter = true;
             defer f.ctx_filter = false;
+            // The highest roots of the write's atoms (`floorApart`), found
+            // where the first pair asks: a unit for each atom.
+            var tops: ?WriteTops = null;
             if (d.refused == null) for (f.uses.items) |u| {
                 // A read at a later time: the walk goes in the program's order (`timeOf`).
                 if (u.at <= d.at) continue;
                 if (!f.compatible(u.ctx, d.ctx)) continue;
+                // A read whose atoms are each of a root made after every
+                // atom of the write, or old names for it, reaches none of
+                // them: the read passed over is all its work (kernel §8, *A
+                // later read that holds no name the write can have is no pair*).
+                if (tops == null) tops = f.writeTops(ws);
+                if (try f.floorApart(u, &tops.?)) {
+                    try f.checkFloor(u, ws);
+                    continue;
+                }
                 // The index of the write is made before the first pair is
                 // judged, so that no pair counts it (`checkUseSettled`).
                 _ = f.wIndexed(ws);
