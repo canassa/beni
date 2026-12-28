@@ -996,6 +996,8 @@ seg_shared: u32 = 0,
 seg_checked: u32 = 0,
 /// `joinScope` of each value it was asked of (kernel §8, *A join is walked once*).
 scope_memo: Loc.FastMap(Val, u32) = .empty,
+/// `claimUnder` of each contract and holder that `answerOfCode` asked (kernel §8).
+claim_memo: Loc.FastMap(ClaimKey, ?[]const bool) = .empty,
 /// The atoms that a walk of values found for a join below the value it
 /// started at, kept for the frame (kernel §8, *A join is walked once*): a
 /// join never changes once it is made. Kept only for a walk with no write
@@ -24586,11 +24588,18 @@ fn ownSupply(f: *Frame, level: *const Use, code: Code, k: u32, le: u32, seen: *S
 /// `[ u, v, …_ ]` of a list that holds one cell twice), or from the answer of
 /// a function, which can hold what it was handed. Null: every entry (no
 /// list, a held function, or a parameter handed the answer at another
-/// layout than the result's). The caller frees the slice. `wide`: an entry
-/// filled from a wide location of the parameter above a named entry is named
-/// too, since a wide location holds every cell below it (`answerOfCode`'s
-/// reading of the claims).
-fn fedDups(f: *Frame, level: *const Use, lc: *const Contract, wide: bool) Error!?[]bool {
+/// layout than the result's). The caller frees the slice.
+fn fedDups(f: *Frame, level: *const Use, lc: *const Contract) Error!?[]bool {
+    const r = (try f.fedDupsAt(level, lc)) orelse return null;
+    f.gpa.free(r.under);
+    return r.named;
+}
+
+/// `fedDups`'s entries (`named`), and the entries that one of them is at or
+/// above (`under`): the cell above holds the cells of each entry below it.
+const FedDups = struct { named: []bool, under: []bool };
+
+fn fedDupsAt(f: *Frame, level: *const Use, lc: *const Contract) Error!?FedDups {
     const m = f.m;
     if (lc.dup_at.len == 0 or level.held != none) return null;
     const fnc = level.fnc;
@@ -24610,7 +24619,11 @@ fn fedDups(f: *Frame, level: *const Use, lc: *const Contract, wide: bool) Error!
     const d = try f.gpa.alloc(bool, lay.len);
     errdefer f.gpa.free(d);
     @memcpy(d, lc.dup_at);
-    if (std.mem.indexOfScalar(bool, d, true) == null) return d;
+    const under = try f.gpa.alloc(bool, lay.len);
+    errdefer f.gpa.free(under);
+    @memset(under, false);
+    for (d, 0..) |x, k| if (x) f.markUnder(lay, k, under);
+    if (std.mem.indexOfScalar(bool, d, true) == null) return .{ .named = d, .under = under };
     var changed = true;
     while (changed) {
         changed = false;
@@ -24618,42 +24631,59 @@ fn fedDups(f: *Frame, level: *const Use, lc: *const Contract, wide: bool) Error!
         _ = f.charge(Loc.scanUnits(lay.len));
         for (lc.res, 0..) |srcs, e| {
             if (d[e]) continue;
+            _ = f.charge(Loc.scanUnits(srcs.len));
             for (srcs) |x| {
                 const hit = switch (x.kind) {
-                    .param => x.a < lc.arity and fed[x.a] and x.e < lay.len and for (lay, 0..) |de, k| {
-                        if (d[k] and (m.loc.isPrefix(de.loc, lay[x.e].loc) or (wide and lay[x.e].kind.wide() and m.loc.isPrefix(lay[x.e].loc, de.loc)))) break true;
-                    } else false,
+                    .param => x.a < lc.arity and fed[x.a] and x.e < lay.len and under[x.e],
                     .answer, .held => true,
                     else => false,
                 };
                 if (hit) {
                     d[e] = true;
+                    f.markUnder(lay, e, under);
                     changed = true;
                     break;
                 }
             }
         }
     }
-    return d;
+    return .{ .named = d, .under = under };
 }
 
-/// Whether entry `k` of `lc`'s result can hold a cell at two places where
-/// `ds` (`fedDups`) names the entries at which one can be: a named entry is
-/// `k` or above it (the cell above holds `k`'s cells), or `k` is wide and a
-/// named entry is below it (a wide entry holds every cell below it).
-fn dupReaches(f: *Frame, lc: *const Contract, ds: []const bool, k: usize) bool {
-    const m = f.m;
-    const lay = m.loc.layoutEntries(lc.layouts[lc.arity]);
-    if (k >= lay.len or ds.len != lay.len) return true;
-    // The scan of the layout is work (kernel §8).
+/// Mark in `under` each entry of `lay` that entry `k` is at or above: one
+/// scan of the layout, which is work (kernel §8).
+fn markUnder(f: *Frame, lay: []const Loc.Entry, k: usize, under: []bool) void {
     _ = f.charge(Loc.scanUnits(lay.len));
-    for (lay, ds) |d, named| {
-        if (!named) continue;
-        if (m.loc.isPrefix(d.loc, lay[k].loc)) return true;
-        if (lay[k].kind.wide() and m.loc.isPrefix(lay[k].loc, d.loc)) return true;
-    }
-    return false;
+    for (lay, 0..) |le, e| if (!under[e] and f.m.loc.isPrefix(lay[k].loc, le.loc)) {
+        under[e] = true;
+    };
 }
+
+/// The entries of `lc`'s result that the holder of `use`, which hands the
+/// function its own answer back, reads `twice`: those that an entry of
+/// `fedDups` is at or above (kernel §6 rule 8, *The claims, where the list
+/// names the locations*). Null: every entry. The answer is the contract's
+/// and the holder's facts alone, so it is kept for the frame
+/// (`claim_memo`), outside a check that counts no work (kernel §9).
+fn claimUnder(f: *Frame, use: *const Use, lc: *const Contract) Error!?[]const bool {
+    const key: ClaimKey = .{ .lc = @intFromPtr(lc), .fnc = @intFromPtr(use.fnc), .j = use.j, .held = use.held };
+    if (f.claim_memo.get(key)) |hit| {
+        _ = f.charge(1);
+        return hit;
+    }
+    const got = try f.fedDupsAt(use, lc);
+    const under: ?[]const bool = if (got) |r| r.under else null;
+    if (got) |r| f.gpa.free(r.named);
+    if (f.quiet_n == 0) {
+        try f.claim_memo.put(f.gpa, key, under);
+        f.heldNew(@sizeOf(ClaimKey) + @sizeOf(?[]const bool) + if (under) |u| u.len else 0);
+    }
+    return under;
+}
+
+/// The key of `claim_memo`: the contract, the holder's function type and
+/// the parameter and held location of the use (`fedDups` reads no other fact).
+const ClaimKey = struct { lc: usize, fnc: usize, j: u32, held: u32 };
 
 /// The labels of entry `le` of the function's layout `fl` below entry `fe`
 /// of the use's layout `ul`, then `suffix`. Empty when the use's entry is
@@ -24750,7 +24780,7 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
     if (lc.nonlinear) {
         const lay = m.loc.layoutEntries(lc.layouts[lc.arity]);
         _ = f.charge(Loc.scanUnits(lay.len));
-        const dups = try f.fedDups(level, lc, false);
+        const dups = try f.fedDups(level, lc);
         defer if (dups) |ds| f.gpa.free(ds);
         for (rcov, 0..) |cv, re| {
             if (!try meets.check(f, fnc.layouts[fnc.arity], lc.layouts[lc.arity], re, cv)) continue;
@@ -26158,11 +26188,10 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
     // that `fedDups` closes the list to are `twice`, and the others keep the
     // claims (*The claims, where the list names the locations*). With no such
     // list, every entry is.
-    var claim_dups: ?[]bool = null;
-    defer if (claim_dups) |ds| f.gpa.free(ds);
+    var claim_under: ?[]const bool = null;
     if (lc.nonlinear and handsAnswer(use)) {
-        claim_dups = try f.fedDups(use, lc, true);
-        if (claim_dups == null) st.twice = true;
+        claim_under = try f.claimUnder(use, lc);
+        if (claim_under == null) st.twice = true;
     }
     const cov = try m.loc.cover(fnc.layouts[fnc.arity], lc.layouts[lc.arity]);
     // The known function's result entry at the same part below the answer, when it has one.
@@ -26192,9 +26221,9 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
         }
         // The function's type is wider here than the holder's: no cell is there.
         if (cv >= Loc.all and !try f.anyMeets(fnc.layouts[fnc.arity], lc.layouts[lc.arity], @intCast(k))) continue;
-        // An entry read that a named entry is at or above, or a wide one
-        // above a named entry: its cells can be at two places.
-        if (claim_dups) |ds| if (!st.twice and f.dupReaches(lc, ds, k)) {
+        // An entry read that a named entry is at or above (`claimUnder`):
+        // its cells can be at two places.
+        if (claim_under) |u| if (!st.twice and (k >= u.len or u[k])) {
             st.twice = true;
         };
         // The question is the entry with the part of the holder's answer
