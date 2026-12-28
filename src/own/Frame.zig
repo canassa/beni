@@ -996,8 +996,6 @@ seg_shared: u32 = 0,
 seg_checked: u32 = 0,
 /// `joinScope` of each value it was asked of (kernel §8, *A join is walked once*).
 scope_memo: Loc.FastMap(Val, u32) = .empty,
-/// `claimUnder` of each contract and holder that `answerOfCode` asked (kernel §8).
-claim_memo: Loc.FastMap(ClaimKey, ?[]const bool) = .empty,
 /// The atoms that a walk of values found for a join below the value it
 /// started at, kept for the frame (kernel §8, *A join is walked once*): a
 /// join never changes once it is made. Kept only for a walk with no write
@@ -24662,28 +24660,12 @@ fn markUnder(f: *Frame, lay: []const Loc.Entry, k: usize, under: []bool) void {
 /// The entries of `lc`'s result that the holder of `use`, which hands the
 /// function its own answer back, reads `twice`: those that an entry of
 /// `fedDups` is at or above (kernel §6 rule 8, *The claims, where the list
-/// names the locations*). Null: every entry. The answer is the contract's
-/// and the holder's facts alone, so it is kept for the frame
-/// (`claim_memo`), outside a check that counts no work (kernel §9).
-fn claimUnder(f: *Frame, use: *const Use, lc: *const Contract) Error!?[]const bool {
-    const key: ClaimKey = .{ .lc = @intFromPtr(lc), .fnc = @intFromPtr(use.fnc), .j = use.j, .held = use.held };
-    if (f.claim_memo.get(key)) |hit| {
-        _ = f.charge(1);
-        return hit;
-    }
-    const got = try f.fedDupsAt(use, lc);
-    const under: ?[]const bool = if (got) |r| r.under else null;
-    if (got) |r| f.gpa.free(r.named);
-    if (f.quiet_n == 0) {
-        try f.claim_memo.put(f.gpa, key, under);
-        f.heldNew(@sizeOf(ClaimKey) + @sizeOf(?[]const bool) + if (under) |u| u.len else 0);
-    }
-    return under;
+/// names the locations*). Null: every entry. The caller frees the slice.
+fn claimUnder(f: *Frame, use: *const Use, lc: *const Contract) Error!?[]bool {
+    const r = (try f.fedDupsAt(use, lc)) orelse return null;
+    f.gpa.free(r.named);
+    return r.under;
 }
-
-/// The key of `claim_memo`: the contract, the holder's function type and
-/// the parameter and held location of the use (`fedDups` reads no other fact).
-const ClaimKey = struct { lc: usize, fnc: usize, j: u32, held: u32 };
 
 /// The labels of entry `le` of the function's layout `fl` below entry `fe`
 /// of the use's layout `ul`, then `suffix`. Empty when the use's entry is
@@ -26111,7 +26093,8 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
     // that `fedDups` closes the list to are `twice`, and the others keep the
     // claims (*The claims, where the list names the locations*). With no such
     // list, every entry is.
-    var claim_under: ?[]const bool = null;
+    var claim_under: ?[]bool = null;
+    defer if (claim_under) |u| f.gpa.free(u);
     if (lc.nonlinear and handsAnswer(use)) {
         claim_under = try f.claimUnder(use, lc);
         if (claim_under == null) st.twice = true;
