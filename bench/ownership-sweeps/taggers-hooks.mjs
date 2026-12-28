@@ -18,7 +18,8 @@
 // - `url.<init>.<change>`: an application's `init` and `update` write the `Url` they are handed in place
 //   (`{ url | query = Nothing }`). `init`: writes and drops, keeps the `Url` and writes it (live), keeps
 //   it in the model, which `update` writes later. `change`: `onUrlChange` the bare constructor, a lambda,
-//   a lambda that puts the `Url` at two places (live), a lambda that keeps the `Url` in a cell (live).
+//   a lambda that puts the `Url` at two places (live), a lambda that keeps the `Url` in a cell (live). Each also with the program's own
+//   `Navigation.onUrlChange Seen`, whose `Url` the model keeps (`.listen`).
 // - `init.<form>.<program>`: what `init` answers (made, captured, captured and shown, top-level) for a
 //   sandbox, an element and an application; `update` pushes in place onto the model's list.
 // - `view.<badge>.<shown>`: another module's view with no handler (`plain`), or with a handler read at the
@@ -278,7 +279,8 @@ const changes = {
   dup: 'λu → ChangedTwo u u',
   keep: 'λu → keepUrl u',
 };
-const urlMain = (init, change) => `import Browser
+const urlMain = (init, change, listen) => `import Browser
+import Browser.Navigation
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import Ref
@@ -292,6 +294,7 @@ type Msg
     | ChangedTwo Url Url
     | Requested Browser.UrlRequest
     | Look
+    | Seen Url
 
 
 type alias Model =
@@ -327,6 +330,9 @@ update msg model =
         ChangedTwo a b →
             ( { model | path = "${'${'}(trim a).path} ${'${'}b.path}", n = model.n + 1 }, Cmd.none )
 
+        Seen u →
+            ( { model | url = Just u }, Cmd.none )
+
         Requested _ →
             ( model, Cmd.none )
 
@@ -342,14 +348,15 @@ main =
         { init = ${inits[init]}
         , update = update
         , view = λmodel → { title = "t", body = <main><button id="look" onClick={Look}>look</button><p id="path">{model.path}</p><p>{model.n}</p></main> }
-        , subscriptions = λ_ → Sub.none
+        , subscriptions = λ_ → ${listen ? 'Browser.Navigation.onUrlChange Seen' : 'Sub.none'}
         , onUrlRequest = Requested
         , onUrlChange = ${changes[change]}
         }
 `;
 for (const init of Object.keys(inits))
   for (const change of Object.keys(changes))
-    add(`url.${init}.${change}`, { 'Main.beni': urlMain(init, change), PLATFORM: `${INLINE}\n` }, 'url "/a/b?q=1#f"\nclick #look\nhash "#g"\nclick #look\nhash "#h"\nclick #look\n');
+    for (const listen of [false, true])
+      add(`url.${init}.${change}${listen ? '.listen' : ''}`, { 'Main.beni': urlMain(init, change, listen), PLATFORM: `${INLINE}\n` }, 'url "/a/b?q=1#f"\nclick #look\nhash "#g"\nclick #look\nhash "#h"\nclick #look\n');
 
 // ---- init -----------------------------------------------------------------------------------------------
 
