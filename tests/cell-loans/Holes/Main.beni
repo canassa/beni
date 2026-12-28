@@ -89,7 +89,33 @@ constant ⊤ =
     String.fromInt (Dict.size topD)
 
 
+pairOf : ⊤ → List Int × List Int
+pairOf ⊤ =
+    l = [ 7 ]
+    ( l, l )
+
+
+-- 6. A function answers one list at two places: stored, then written.
+made : ⊤ → String
+made ⊤ =
+    r = Ref.make ( [ 0 ], [ 0 ] )
+    f = Task.spawn λ⊤ → Ref.set r (pairOf ⊤)
+    Task.join f
+    Ref.update r λ( a, b ) → ( List.push a 1, b )
+    ints (Ref.get r).1
+
+
+-- 7. The same, by a function value.
+madeBy : (⊤ → List Int × List Int) → String
+madeBy mk =
+    r = Ref.make ( [ 0 ], [ 0 ] )
+    f = Task.spawn λ⊤ → Ref.set r (mk ⊤)
+    Task.join f
+    Ref.update r λ( a, b ) → ( List.push a 1, b )
+    ints (Ref.get r).1
+
+
 main : Program
 main =
     Io.run λ⊤ →
-        Node.printLines [ written ⊤, thrown ⊤, pair ⊤, dup ⊤, constant ⊤ ]
+        Node.printLines [ written ⊤, thrown ⊤, pair ⊤, dup ⊤, constant ⊤, made ⊤, madeBy pairOf ]

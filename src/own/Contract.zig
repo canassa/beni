@@ -1137,6 +1137,8 @@ pub const LoanSummary = struct {
     /// It may be the function a cell's update runs: with its first parameter
     /// a loan, nothing of it is refused.
     safe0: bool = false,
+    /// Its answer can hold one object at two of its places.
+    dup: bool = false,
     /// The module analysed it.
     known: bool = false,
 };

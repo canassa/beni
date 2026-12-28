@@ -212,14 +212,15 @@ pub fn run(m: *Mod, published: *Contract.Published) Allocator.Error!void {
                 s.stores |= before.stores;
                 s.ans = s.ans or before.ans;
                 s.runs = s.runs or before.runs;
+                s.dup = s.dup or before.dup;
                 if (round != 0) s.safe0 = s.safe0 and before.safe0;
-                sums.of[di] = .{ .cb = s.cb, .stores = s.stores, .ans = s.ans, .runs = s.runs, .safe0 = s.safe0, .known = true };
+                sums.of[di] = .{ .cb = s.cb, .stores = s.stores, .ans = s.ans, .runs = s.runs, .safe0 = s.safe0, .dup = s.dup, .known = true };
                 if (!std.meta.eql(sums.of[di], before)) changed = true;
             }
             if (!changed) break;
         } else {
             // No fixed point within the rounds: every declaration is the worst.
-            for (sums.of) |*s| s.* = .{ .cb = std.math.maxInt(u64), .stores = std.math.maxInt(u64), .ans = true, .runs = true, .safe0 = false, .known = true };
+            for (sums.of) |*s| s.* = .{ .cb = std.math.maxInt(u64), .stores = std.math.maxInt(u64), .ans = true, .runs = true, .safe0 = false, .dup = true, .known = true };
         }
         // The report: each body once, with the module's summaries. Platform
         // bodies are trusted as their words are (the owner, 2026-12-24).
@@ -240,7 +241,7 @@ fn analysed(bir: *const Bir, d: Bir.Decl) bool {
     return true;
 }
 
-const Result = struct { cb: u64 = 0, stores: u64 = 0, ans: bool = false, runs: bool = false, safe0: bool = true, refused: u32 = 0 };
+const Result = struct { cb: u64 = 0, stores: u64 = 0, ans: bool = false, runs: bool = false, safe0: bool = true, dup: bool = false, refused: u32 = 0 };
 
 fn analyse(m: *Mod, sums: *Sums, di: u32, mode: Mode) Allocator.Error!Result {
     const gpa = m.gpa;
@@ -289,9 +290,13 @@ fn analyse(m: *Mod, sums: *Sums, di: u32, mode: Mode) Allocator.Error!Result {
         try checkStale(&b, v, body);
         if (try writableInst(&b, body)) try store(&b, v, .{}, false, b.cb_token, body);
     } else try answer(&b, v, body, true);
-    var r: Result = .{ .cb = b.out.cb, .stores = b.out.stores, .ans = b.out.ans, .runs = b.levels.items[0].holder, .refused = b.refused };
+    // The answer holds one object at two places: its callers' answer does.
+    const dup = for (v) |t| {
+        if (b.tokens.items[t].dup) break true;
+    } else false;
+    var r: Result = .{ .cb = b.out.cb, .stores = b.out.stores, .ans = b.out.ans, .runs = b.levels.items[0].holder, .dup = dup, .refused = b.refused };
     if (b.over) {
-        r = .{ .cb = std.math.maxInt(u64), .stores = std.math.maxInt(u64), .ans = true, .runs = true, .safe0 = false, .refused = 1 };
+        r = .{ .cb = std.math.maxInt(u64), .stores = std.math.maxInt(u64), .ans = true, .runs = true, .safe0 = false, .dup = true, .refused = 1 };
         if (mode == .report) try refuse(&b, body, "the loan analysis of this declaration passed its limit");
     }
     return r;
@@ -802,7 +807,7 @@ fn summaryOf(b: *Body, t: [2]u32) Summary {
     return s;
 }
 
-const worst: Summary = .{ .cb = std.math.maxInt(u64), .stores = std.math.maxInt(u64), .ans = true, .runs = true, .safe0 = false, .known = true };
+const worst: Summary = .{ .cb = std.math.maxInt(u64), .stores = std.math.maxInt(u64), .ans = true, .runs = true, .safe0 = false, .dup = true, .known = true };
 /// A method no dispatch names: it may hand each function a cell's contents,
 /// store each argument, and answer a loan.
 const worst_cb = worst;
@@ -1450,7 +1455,13 @@ fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: S
     // share one, or where the callee can place one twice: its contract says
     // so (`nonlinear`), or it has none and is not core's.
     if (!known_answer and !trusted) callee_twice = true;
-    if (v.len != 0 and (callee_twice or try sharesAcross(b, parts.items)))
+    // A declaration of the program's whose answer holds one object twice,
+    // made by it or not.
+    const made_twice = if (target) |t| !m.in.isCore(t[0]) and summaryOf(b, t).dup else false;
+    // Code the rule does not know can answer an object it made at two
+    // places, whatever it was handed.
+    const unknown_twice = callee_twice and !trusted and !known_answer;
+    if ((v.len != 0 and (callee_twice or try sharesAcross(b, parts.items))) or ((made_twice or unknown_twice) and try carrierInst(b, inst)))
         v = try join2(b, v, try one(b, try newToken(b, .{ .dup = true, .site = inst })));
     if (s.ans and try writableInst(b, inst)) v = try join2(b, v, try one(b, try newToken(b, .{ .loan = true, .site = inst })));
     return v;
