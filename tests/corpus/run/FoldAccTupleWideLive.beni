@@ -1,0 +1,120 @@
+-- The live twin of `FoldAccTupleWide`: the tuple's first item starts as a
+-- copy of the world's list, whose balls hold the trails of the elements
+-- folded, so each of those trails is at two positions of the answer, and a
+-- push in place would push onto it twice. The write is refused, though the
+-- cells the arguments share are too many to name (ownership-kernel.md §4.4,
+-- *The parts a location's cells come from*; #3286).
+import Node
+
+
+type alias Ball =
+    x : Int
+    y : Int
+    vx : Int
+    vy : Int
+    a : Int
+    b : Int
+    c : Int
+    d : Int
+    e : Int
+    g : Int
+    h : Int
+    i : Int
+    j : Int
+    k : Int
+    l : Int
+    m : Int
+    n : Int
+    o : Int
+    p : Int
+    q : Int
+    r : Int
+    s : Int
+    u : Int
+    v : Int
+    w : Int
+    z : Int
+    trail : List Int
+
+
+type alias Spark =
+    life : Int
+    x : Int
+    y : Int
+
+
+type alias World =
+    balls : List Ball
+    sparks : List Spark
+    events : List Int
+    seed : Int
+    t : Int
+    n : Int
+
+
+ball : Int -> Ball
+ball x =
+    { x = x
+    , y = 0
+    , vx = 0
+    , vy = 0
+    , a = 0
+    , b = 0
+    , c = 0
+    , d = 0
+    , e = 0
+    , g = 0
+    , h = 0
+    , i = 0
+    , j = 0
+    , k = 0
+    , l = 0
+    , m = 0
+    , n = 0
+    , o = 0
+    , p = 0
+    , q = 0
+    , r = 0
+    , s = 0
+    , u = 0
+    , v = 0
+    , w = 0
+    , z = 0
+    , trail = [ x ]
+    }
+
+
+shifted : World -> List Ball
+shifted w = List.map w.balls λb → { (Record.copy b) | x = b.x + w.seed }
+
+
+step : World -> World
+step w =
+    ( balls, w2 ) =
+        List.foldl
+            (List.map2 w.balls (shifted w) λp b → ( p.x, b ))
+            ( List.copy w.balls, { w | seed = w.seed + 1 } )
+            λ( px, b ) ( acc, ww ) →
+                ( List.push acc { b | x = b.x + px }, { ww | seed = ww.seed + 1 } )
+    { w2 | balls = balls }
+
+
+show : World -> String
+show w = String.join (List.map w.balls λb → String.join (List.map b.trail String.fromInt) ",") " "
+
+
+main : Node.Program
+main =
+    w0 =
+        { balls = [ ball 1, ball 2 ]
+        , sparks = [ { life = 3, x = 0, y = 0 } ]
+        , events = []
+        , seed = 1
+        , t = 0
+        , n = 0
+        }
+    w1 = step w0
+    w2 = { w1 | balls = List.map w1.balls λb → { b | trail = List.push b.trail b.x } }
+    sparks = List.map w2.sparks λs → { s | life = s.life - 1 }
+    lives = String.join (List.map sparks λs → String.fromInt s.life) ","
+    Node.print "${show w2} ${String.fromInt w2.seed} ${lives}"

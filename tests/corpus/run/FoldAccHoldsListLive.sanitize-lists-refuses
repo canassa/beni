@@ -1,0 +1,2 @@
+# The callback answers the element too, so each spark is at two positions of the answer, and the burn-down is refused (ownership-kernel.md §4.4, *The parts a location's cells come from*; #3286).
+22:21 record_still_used call

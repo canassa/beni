@@ -1519,6 +1519,14 @@ beni over `Js` in `Inline.beni`:
     model` evaluated as code (`programField(.view)`, interface 1.47, master's 1.43). A document's (§10.2) is
     evaluated once per pass: its `body` shown and its `title` written from the one value
     (`programRecordField`), so a `let` of the helper that makes both runs once.
+    *Amended 2026-12-28 (#3289):* a `view` that is another module's function, `view = View.view`
+    (`Program.Shape.other_module`), is the same value hole, as `view model = View.view model` is:
+    its value is that call, and its markup that module's blocks. It was class 1, with "Declare
+    `view` beside the program", which the Ball machine's port (#3290) and its split (model,
+    messages and scene in `View`, the program in `Main`) could not take without a line a reader
+    would not guess. On a page that prerenders it stays class 1, as every `view` that computes
+    its markup does (`build/bad/prerender/ViewOtherModule`). Pages `browser/inline/ViewOtherModule`
+    and `DocumentViewOtherModule`.
   - **Events and controls.** A block's events go through the dispatcher with the message `s` last
     kept, as a row's (§9); a page with a value hole has its dispatcher, and every key reaches it.
     The page cannot see which kinds a hole will show, so a value hole, and a value row, is written
@@ -1711,6 +1719,16 @@ beni over `Js` in `Inline.beni`:
     `BlockRowsNamedFunction/`). A temporary the rows name before the item that binds it is
     lowered (#2658) counts as such a read, wherever it is placed: the check may refuse a row
     that would have built, and never passes one that reads out of scope.
+    *Amended 2026-12-28 (#2637):* the first of the two is compiled. In a block, a named row
+    function of the program's module is a value row, as the lambda `λx → row x` that calls it
+    already was: its `set` applies the function, one of the block's values, to the item and the
+    position, and shows the block it returns as the row's node (§9, *A row whose node is a
+    value*). Nothing is entered in place, so the block's `s` has nothing to enter. The function
+    is called once per row per `set`, where the lambda called it; the page is the same.
+    `build/bad/inline/BlockRowsNamedFunction/` builds and is moved to `browser/inline/`. The
+    Ball machine's port to this platform (#3290) has both shapes as written; with the ownership
+    checker's refusals set aside (a build on a copying copy of the platform), it builds and gives
+    `browser/tea/BallMachine`'s transcript but for empty comments and one SVG text node joined.
 - **A markup `let` that code reads** (*amended 2026-12-11, #2800, #966; slice B5 of
   `plans/966-port.md`*). *A markup value* above makes a `let` whose value is markup written in
   place a name for its root, and refused, class 1, every read of it that is not a hole: a `let`
@@ -1935,6 +1953,22 @@ beni over `Js` in `Inline.beni`:
   `ForRowsManyHelpersInArm`, twenty helpers whose answer is asked once each.
   Where another helper's call that logs follows the rows in a guarded function, the rows stay where
   they were; that call's value is still evaluated before the arm's later values (#3244).
+  *Amended 2026-12-28 (#3279): a binding function too big for one frame is written as pieces.* A
+  development build names each value and each argument of each call a binding function enters,
+  and a JavaScript engine keeps a function's locals in its frame on the stack. One function of a
+  page of 400 calls of a helper tree six deep declared 142 613 of them, and the page threw
+  `RangeError: Maximum call stack size exceeded` at load, where its release build, which writes
+  those values in place, mounted it. A function whose eager code (above, not a prepared one) is
+  bigger than `chunk_size` (`inline.zig`: about 400 locals) is written as pieces: each piece is an
+  arrow called where it stands, holding whole contexts in their order, and a context bigger than
+  a piece has its writes in pieces of their own inside it, which read what entering it bound. An
+  argument a call evaluates once for the function (#436's review, above) is declared with `let` in
+  the function and assigned by the piece that enters the call first, so every later piece reads
+  it. Nothing is evaluated again or in another order: a piece is a block of the function's own
+  statements, and the arm a `when` takes, proven safe, is taken again in a later piece of its
+  context. A function no bigger is one piece, written byte for byte as before. Pages:
+  `browser/inline/HelperArgPieces`; the black-box test `browser_test.zig`'s *a development build
+  of a page of many helper calls mounts on a small stack*.
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
@@ -3985,7 +4019,9 @@ The simple form is S2c's row unit with none of S2d's edits:
   fallbacks included (`Page.namedLets`; the review of this slice found a `let` read only inside
   an arm, or only by a fallback, unbound: a `ReferenceError` in development, a wrong text in
   release). Pages `browser/inline/NamedRows` (checked against `browser-tea` for
-  the same source) and `browser/tea/ApiItems` copied beside it.
+  the same source) and `browser/tea/ApiItems` copied beside it. *Amended 2026-12-28 (#2637):*
+  in markup held as a value (§8.2, *Markup built from data*), a named row function is not
+  entered: the row is a value row, below.
 - **A row whose node is a value** (*amended 2026-12-10, #2786, #2637, #966*; §8.2, *A markup
   value at run time*). A `For` whose row function's result is markup the walk cannot write in
   place — a lambda whose body is a call or a branch with an arm that is a markup value; a named

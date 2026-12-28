@@ -3219,6 +3219,14 @@ binding. The tests are `browser/inline/TotalCallBranchOwnership`, a page written
 sanitiser, and `browser/inline/HoleOnceDispatchLive` and `HoleOnceEagerArmsLive`, whose `Dict` inserts
 are pure and total and stay refused.
 
+*Amended 2026-12-28 (#3280): what the checker asks.* The checker asks `Lowering.evaluates_hole_once`
+only of a hole that the root's markup reaches through elements and fragments alone, and
+`Lowering.reads_handler_at_event` only of an event of an element it so reaches
+(`MarkupTree.holesOnce`, `handlersAtEvent`). A lowering may answer for the root alone: `inline` no
+longer walks the root again for each hole and each event, which made a page's build quadratic in its
+holes, and checks the reach only in a safe build. A caller that asks of another hole or event breaks
+this contract, and the answer it gets is not a fact.
+
 **What a program hook hands** (*added 2026-12-28*, #3283; interface 1.53). A program's runtime calls
 the functions of its record with values of its own: an application's `init` with the page's address
 and a navigation key, its `onUrlChange` with the address after each change. A function that writes

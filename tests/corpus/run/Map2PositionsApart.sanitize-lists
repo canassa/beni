@@ -1,0 +1,1 @@
+Each pair of List.map2 holds the element of one position of each list, so the mark of each ball is accepted and written in place (ownership-kernel.md §6 rule 10, *The obligation of a taken row's caller is checked*; #3285).

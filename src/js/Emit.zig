@@ -5083,8 +5083,8 @@ const Emitter = struct {
                     .path = try a.dupe(u64, h.path),
                 };
             }
-            out.edges = all_holes[prog.vholes.len..][0..prog.vedges.len];
-            out.arguments = all_holes[prog.vholes.len + prog.vedges.len ..];
+            out.edges = try Lower.Direct.byPlace(a, all_holes[prog.vholes.len..][0..prog.vedges.len]);
+            out.arguments = try Lower.Direct.byPlace(a, all_holes[prog.vholes.len + prog.vedges.len ..]);
             // Version 1.10: each `let`'s read set, a group as a hole's is.
             const lets = try a.alloc(Lower.Direct.Let, prog.vlets.len);
             for (prog.vlets, lets) |h, *o| {

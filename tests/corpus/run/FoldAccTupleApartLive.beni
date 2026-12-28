@@ -1,0 +1,44 @@
+-- The live twin of `FoldAccTupleApart`: the tuple's first item starts as a
+-- copy of the world's list, whose balls hold the trails of the elements
+-- folded, so each of those trails is at two positions of the answer, and a
+-- push in place would push onto it twice. The write is refused
+-- (ownership-kernel.md §4.4, *The parts a location's cells come from*;
+-- #3286).
+import Node
+
+
+type alias Ball =
+    x : Int
+    trail : List Int
+
+
+type alias World =
+    balls : List Ball
+    seed : Int
+
+
+shifted : World -> List Ball
+shifted w = List.map w.balls λb → { (Record.copy b) | x = b.x + w.seed }
+
+
+step : World -> World
+step w =
+    ( balls, w2 ) =
+        List.foldl
+            (List.map2 w.balls (shifted w) λp b → ( p.x, b ))
+            ( List.copy w.balls, { w | seed = w.seed + 1 } )
+            λ( px, b ) ( acc, ww ) →
+                ( List.push acc { b | x = b.x + px }, { ww | seed = ww.seed + 1 } )
+    { w2 | balls = balls }
+
+
+show : World -> String
+show w = String.join (List.map w.balls λb → String.join (List.map b.trail String.fromInt) ",") " "
+
+
+main : Node.Program
+main =
+    w0 = { balls = [ { x = 1, trail = [ 0 ] }, { x = 2, trail = [] } ], seed = 1 }
+    w1 = step w0
+    w2 = { w1 | balls = List.map w1.balls λb → { b | trail = List.push b.trail b.x } }
+    Node.print "${show w2} ${String.fromInt w2.seed}"
