@@ -20730,14 +20730,6 @@ pub const Lowerer = struct {
     /// (*A markup value*).
     fn markupArgSlot(l: *Lowerer, v: usize) bool {
         const st = l.mk orelse return false;
-        if (st.arg_slots.get(v)) |cached| return cached;
-        const answer = l.markupArgSlotOnce(v);
-        st.arg_slots.put(l.scratch, v, answer) catch {};
-        return answer;
-    }
-
-    fn markupArgSlotOnce(l: *Lowerer, v: usize) bool {
-        const st = l.mk orelse return false;
         if (st.lowering.no_markup_values == null) return false;
         const inst = switch (st.built.values[v]) {
             .inst => |i| i,
@@ -20745,6 +20737,19 @@ pub const Lowerer = struct {
         };
         if (l.bir.instTag(inst) != .markup and l.bir.instTag(inst) != .top) return false;
         if (l.markupArgChain(inst) == null) return false;
+        // The scan of the holes is the same wherever it is asked; the
+        // chain above reads the calls being inlined, so it is asked each
+        // time (`chainOfRef`'s `.recursive`).
+        if (st.arg_slots.get(v)) |cached| return cached;
+        const answer = l.markupArgSlotScan(v);
+        st.arg_slots.put(l.scratch, v, answer) catch {};
+        return answer;
+    }
+
+    /// The hole scan of `markupArgSlot`: whether `v` is an argument of a
+    /// hole's call to a parameter that only `html` holes of the callee read.
+    fn markupArgSlotScan(l: *Lowerer, v: usize) bool {
+        const st = l.mk orelse return false;
         for (st.built.tree.holes) |h| {
             const hc = h.call orelse continue;
             const start = hc.args.start;
