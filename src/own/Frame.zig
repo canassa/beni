@@ -5982,19 +5982,34 @@ fn valFloor(f: *Frame, v: Val) Error!*const Floor {
                 f.judge_set = set;
                 f.drop_old = drop;
             }
-            var own: std.ArrayList(Atom) = .empty;
-            defer own.deinit(f.gpa);
-            _ = try f.leaves(v, 0, &own);
-            _ = f.charge(own.items.len);
-            for (own.items) |x| {
-                floorAtom(fl, x);
-                if (f.roots.items[x.root].kind == .answer) try f.addBase(fl, x.root);
-            }
             if (n.tag == .closure) {
                 const c = f.codes.items[n.a];
-                for (0..c.ncaps) |ki| fl.add(try f.valFloor(try f.capVal(c, ki)));
+                for (0..c.ncaps) |ki| {
+                    // A capture whose value is not bound in this frame yet
+                    // (`capVal` would walk a lambda or give the frame up):
+                    // the floor reads nothing that a test has not made, and
+                    // says nothing of the closure.
+                    if (!f.capBound(c, ki)) {
+                        fl.wide = true;
+                        continue;
+                    }
+                    fl.add(try f.valFloor(try f.capVal(c, ki)));
+                }
             } else {
                 for (0..n.b) |ki| fl.add(try f.valFloor(f.lists.items[n.a + ki]));
+            }
+            // Its own atoms, once each value it is made of has a floor: the
+            // walk of `leaves` reads those values, and one with no floor
+            // (a capture not bound yet) is not walked here.
+            if (!fl.wide) {
+                var own: std.ArrayList(Atom) = .empty;
+                defer own.deinit(f.gpa);
+                _ = try f.leaves(v, 0, &own);
+                _ = f.charge(own.items.len);
+                for (own.items) |x| {
+                    floorAtom(fl, x);
+                    if (f.roots.items[x.root].kind == .answer) try f.addBase(fl, x.root);
+                }
             }
             // Past the budget the walk found less than it would: every pair
             // is refused then (`finishDemands`), and the floor says nothing.
@@ -6005,6 +6020,16 @@ fn valFloor(f: *Frame, v: Val) Error!*const Floor {
     try f.floors.put(f.gpa, v, fl);
     f.heldNew(floor_bytes);
     return fl;
+}
+
+/// Whether `capVal` reads capture `k` of `code` with no side effect: it
+/// is not a `later` slot, or its local is bound in this frame.
+fn capBound(f: *const Frame, code: Code, k: usize) bool {
+    const n = f.nodes.items[f.lists.items[code.caps + k]];
+    if (n.tag != .later) return true;
+    if (n.b != 0) return false;
+    const l = f.d.locals_start + n.a;
+    return f.m.lframe[l] == f.id;
 }
 
 /// The floor of a value met inside its own floor (`valFloor`).
