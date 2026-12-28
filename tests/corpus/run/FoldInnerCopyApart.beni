@@ -1,0 +1,29 @@
+-- Each ball pushed by every other: a copy of the ball folded over the whole
+-- list, whose callback answers the copy and not the element. Each answer's
+-- `trail` is the trail of the ball at its own position, so the push onto
+-- each trail after it is written in place (ownership-kernel.md §4.4, *The
+-- parts a location's cells come from*; #3287).
+import Node
+
+
+type alias Ball =
+    id : Int
+    x : Int
+    trail : List Int
+
+
+collide : List Ball → List Ball
+collide balls = List.map balls λa →
+    List.foldl balls (Record.copy a) λc acc →
+        if c.id == a.id then acc else { acc | x = acc.x + c.x }
+
+
+frame : List Ball → List Ball
+frame balls = List.map (collide balls) λb → { b | trail = List.push b.trail b.x }
+
+
+main : Node.Program
+main =
+    out = frame [ { id = 1, x = 1, trail = [] }, { id = 2, x = 2, trail = [] } ]
+    Node.print
+        (String.join (List.map out λb → String.join (List.map b.trail String.fromInt) ",") " ")
