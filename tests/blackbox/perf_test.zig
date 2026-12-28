@@ -2108,6 +2108,92 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
     return out.items;
 }
 
+// #3277: sequential `case`s, each on the answer of a helper that writes the
+// record it is handed (`b{i+1} = case apply{i} b{i} k of Ok nb → nb; Err p
+// → { b{i} | log = List.push b{i}.log p }`). Each line's record is a new
+// name whose run holds every older name of its cells, and each later read
+// of a part copied that run for each write before it: n³ units. A run that
+// is old for the write is a unit now (ownership-kernel.md §8, *A later read
+// leaves out the runs that are old for the write*); what is left is
+// quadratic. Four forms: a `Result`, a `Maybe`, helpers of another module,
+// and a page's `update`. Calibration (ReleaseFast, the `ownership_module`
+// event of the file's module): before, each a limit from about 34 lines;
+// after, 60 lines of each form in TODO ms. The bound is 400 ms.
+test "the ownership check of sequential cases on helpers that write is bounded in time" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("R.beni", try sequentialCases(s.arena(), 60, .result));
+    try s.w.write("M.beni", try sequentialCases(s.arena(), 60, .maybe));
+    try s.w.write("C/Main.beni", try sequentialCases(s.arena(), 60, .other_module));
+    try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 60, .helpers));
+    try s.w.write("P.beni", try sequentialCases(s.arena(), 60, .page));
+    const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json" };
+    try s.finish("the checker on 60 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{"R.beni"}), "R.beni", "ownership_module", 400));
+    try s.finish("the checker on 60 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{"M.beni"}), "M.beni", "ownership_module", 400));
+    try s.finish("the checker on 60 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{"C"}), "C/Main.beni", "ownership_module", 400));
+    try s.finish("the checker on 60 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 400));
+}
+
+const CasesForm = enum { result, maybe, other_module, helpers, page };
+
+/// `n` sequential `case`s on the answers of helpers that write the record
+/// they are handed (#3277), in one of four forms; `.helpers` is the other
+/// module of `.other_module`.
+fn sequentialCases(arena: std.mem.Allocator, n: usize, form: CasesForm) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    const bank = "type alias Bank =\n    log : List String\n    n : Int\n\n\n";
+    const chk = "chk : Int → Result String Int\nchk k = if k > 0 then Ok k else Err \"bad\"\n\n\n";
+    switch (form) {
+        .result => try out.print(arena, "import List\nimport Node exposing (Program)\nimport String\n\n\n{s}{s}", .{ bank, chk }),
+        .maybe => try out.print(arena, "import List\nimport Node exposing (Program)\nimport String\n\n\n{s}look : Bank, Int → Maybe Bank\nlook bank k = if k > 0 then Just {{ bank | log = List.push bank.log \"w\", n = k }} else Nothing\n\n\n", .{bank}),
+        .other_module => try out.appendSlice(arena, "import Helpers exposing (Bank)\nimport List\nimport Node exposing (Program)\nimport String\n\n\n"),
+        .helpers => try out.print(arena, "import List\n\n\npub {s}{s}", .{ bank, chk }),
+        .page => try out.print(arena, "import Html exposing (Html)\nimport List\nimport String\nimport Tea\n\n\ntype Msg\n    = Step Int\n\n\n{s}type alias Model =\n    bank : Bank\n    clicks : Int\n\n\n{s}", .{ bank, chk }),
+    }
+    if (form != .helpers) {
+        const ind: usize = if (form == .page) 12 else 4;
+        if (form == .page) {
+            try out.appendSlice(arena, "update : Msg, Model → Model\nupdate msg m =\n    case msg of\n        Step k →\n            b0 = m.bank\n");
+        } else {
+            try out.appendSlice(arena, "step : Bank, Int → Bank\nstep b0 k =\n");
+        }
+        for (0..n) |i| {
+            const callee = switch (form) {
+                .maybe => try std.fmt.allocPrint(arena, "look b{d}", .{i}),
+                .other_module => try std.fmt.allocPrint(arena, "Helpers.apply{d} b{d}", .{ i, i }),
+                else => try std.fmt.allocPrint(arena, "apply{d} b{d}", .{ i, i }),
+            };
+            const maybe = form == .maybe;
+            const ok: []const u8 = if (maybe) "Just" else "Ok";
+            const err: []const u8 = if (maybe) "Nothing" else try std.fmt.allocPrint(arena, "Err p{d}", .{i});
+            const pushed: []const u8 = if (maybe) "\"none\"" else try std.fmt.allocPrint(arena, "p{d}", .{i});
+            try out.appendNTimes(arena, ' ', ind);
+            try out.print(arena, "b{d} =\n", .{i + 1});
+            try out.appendNTimes(arena, ' ', ind + 4);
+            try out.print(arena, "case {s} (k - {d}) of\n", .{ callee, i % 4 });
+            try out.appendNTimes(arena, ' ', ind + 8);
+            try out.print(arena, "{s} nb{d} →\n", .{ ok, i });
+            try out.appendNTimes(arena, ' ', ind + 12);
+            try out.print(arena, "nb{d}\n\n", .{i});
+            try out.appendNTimes(arena, ' ', ind + 8);
+            try out.print(arena, "{s} →\n", .{err});
+            try out.appendNTimes(arena, ' ', ind + 12);
+            try out.print(arena, "{{ b{d} | log = List.push b{d}.log {s} }}\n", .{ i, i, pushed });
+        }
+        try out.appendNTimes(arena, ' ', ind);
+        if (form == .page) {
+            try out.print(arena, "{{ m | bank = b{d}, clicks = m.clicks + 1 }}\n\n\n", .{n});
+            try out.appendSlice(arena, "view : Model → Html Msg\nview m =\n    <main>\n        <button id=\"a\" onClick={Step 1}>a</button>\n        <p id=\"out\">{String.join m.bank.log \",\" ++ \" \" ++ String.fromInt m.clicks}</p>\n    </main>\n\n\nmain : Tea.Program\nmain = Tea.sandbox { init = λ⊤ → { bank = { log = [], n = 0 }, clicks = 0 }, update = update, view = view }\n");
+        } else {
+            try out.print(arena, "b{d}\n\n\n", .{n});
+            try out.appendSlice(arena, "show : Bank → String\nshow b = String.join b.log \",\" ++ \" \" ++ String.fromInt b.n\n\n\nmain : Program\nmain = Node.printLines (List.map [ 1, 3, 5 ] λk → show (step { log = [], n = 0 } k))\n");
+        }
+    }
+    if (form == .maybe or form == .other_module) return out.items;
+    for (0..n) |i| try out.print(arena, "\n\n{s}apply{d} : Bank, Int → Result String Bank\napply{d} bank k =\n    a = (chk (k - {d}))?\n    Ok {{ bank | log = List.push bank.log \"w{d}\", n = a }}\n", .{ if (form == .helpers) "pub " else "", i, i, i % 3, i });
+    return out.items;
+}
+
 // #3039: two chained wide joins. `j0` is a `case` 60 wide nested two deep
 // (3 600 leaves, each a list), `j1` the same with every third leaf `j0`,
 // then a write of `j1`: the run of `j1` is about 1.2 million atoms, each
