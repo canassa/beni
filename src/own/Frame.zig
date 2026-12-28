@@ -20351,7 +20351,10 @@ fn runsApart(f: *const Frame, buf: []const Atom, runs: []const [2]u32) Error!boo
 /// - no object, a function with no captured value, a value outside the
 ///   frame: no cell of the frame;
 /// - a part of a root: one part. A root that the frame made says if its
-///   parts are apart (`linear`); a parameter and a captured local are apart
+///   parts are apart (`linear`); where it is not linear, the part itself
+///   says so for its own entries (`partApart`): a cell that is at two
+///   places of the root, one of them outside the part, is at one place of
+///   it. A parameter and a captured local are apart
 ///   by the rule that this function checks at each call: two parameters,
 ///   and two parts of one, are sources of the frame's result, and the caller
 ///   judges them with its own arguments. The answer of the frame's own
@@ -20388,7 +20391,7 @@ fn partsOf(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2
         },
         .ref => {
             const r = f.roots.items[n.a];
-            if (r.kind == .local and !f.isLinear(n.a)) return false;
+            if (r.kind == .local and !f.isLinear(n.a)) return f.partApart(v, buf, runs, vals);
         },
         .closure => {},
         .unknown => {
@@ -20400,6 +20403,39 @@ fn partsOf(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2
     }
     const start: u32 = @intCast(buf.items.len);
     _ = try f.allLeaves(v, buf);
+    if (buf.items.len != start) {
+        try runs.append(f.gpa, .{ start, @intCast(buf.items.len) });
+        if (vals) |vs| try vs.append(f.gpa, v);
+    }
+    return true;
+}
+
+/// `partsOf` of a part `v` of a root the frame made that is not linear: one
+/// part where no cell is at two places of it (kernel §4.4, *A part of a root
+/// that is not linear*). The root's own test is of all its entries; a cell
+/// at two of them, one outside `v`, is at one place of `v`. So the entries of
+/// `v` are tested on their own: none is `twice` (`leaves`), and no two of
+/// them hold one cell (`runsApart`, by their atoms, which name every cell an
+/// entry can hold). The atoms keep the root as their `via`, which says
+/// nothing apart (`viaApart` reads `linear`), so a later test of `v` against
+/// another part of the root still sees the cell they share.
+fn partApart(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2]u32), vals: ?*std.ArrayList(Val)) Error!bool {
+    const start: u32 = @intCast(buf.items.len);
+    var each: std.ArrayList([2]u32) = .empty;
+    defer each.deinit(f.gpa);
+    const len = try f.layoutLen(f.nodes.items[v].place);
+    for (0..len) |e| {
+        const at: u32 = @intCast(buf.items.len);
+        if (try f.leaves(v, @intCast(e), buf)) {
+            buf.shrinkRetainingCapacity(start);
+            return false;
+        }
+        if (buf.items.len != at) try each.append(f.gpa, .{ at, @intCast(buf.items.len) });
+    }
+    if (!try f.runsApart(buf.items, each.items)) {
+        buf.shrinkRetainingCapacity(start);
+        return false;
+    }
     if (buf.items.len != start) {
         try runs.append(f.gpa, .{ start, @intCast(buf.items.len) });
         if (vals) |vs| try vs.append(f.gpa, v);
@@ -24698,6 +24734,16 @@ fn ownSupply(f: *Frame, level: *const Use, code: Code, k: u32, le: u32, seen: *S
 /// list, a held function, or a parameter handed the answer at another
 /// layout than the result's). The caller frees the slice.
 fn fedDups(f: *Frame, level: *const Use, lc: *const Contract) Error!?[]bool {
+    const r = (try f.fedDupsAt(level, lc)) orelse return null;
+    f.gpa.free(r.under);
+    return r.named;
+}
+
+/// `fedDups`'s entries (`named`), and the entries that one of them is at or
+/// above (`under`): the cell above holds the cells of each entry below it.
+const FedDups = struct { named: []bool, under: []bool };
+
+fn fedDupsAt(f: *Frame, level: *const Use, lc: *const Contract) Error!?FedDups {
     const m = f.m;
     if (lc.dup_at.len == 0 or level.held != none) return null;
     const fnc = level.fnc;
@@ -24717,7 +24763,11 @@ fn fedDups(f: *Frame, level: *const Use, lc: *const Contract) Error!?[]bool {
     const d = try f.gpa.alloc(bool, lay.len);
     errdefer f.gpa.free(d);
     @memcpy(d, lc.dup_at);
-    if (std.mem.indexOfScalar(bool, d, true) == null) return d;
+    const under = try f.gpa.alloc(bool, lay.len);
+    errdefer f.gpa.free(under);
+    @memset(under, false);
+    for (d, 0..) |x, k| if (x) f.markUnder(lay, k, under);
+    if (std.mem.indexOfScalar(bool, d, true) == null) return .{ .named = d, .under = under };
     var changed = true;
     while (changed) {
         changed = false;
@@ -24725,23 +24775,42 @@ fn fedDups(f: *Frame, level: *const Use, lc: *const Contract) Error!?[]bool {
         _ = f.charge(Loc.scanUnits(lay.len));
         for (lc.res, 0..) |srcs, e| {
             if (d[e]) continue;
+            _ = f.charge(Loc.scanUnits(srcs.len));
             for (srcs) |x| {
                 const hit = switch (x.kind) {
-                    .param => x.a < lc.arity and fed[x.a] and x.e < lay.len and for (lay, 0..) |de, k| {
-                        if (d[k] and m.loc.isPrefix(de.loc, lay[x.e].loc)) break true;
-                    } else false,
+                    .param => x.a < lc.arity and fed[x.a] and x.e < lay.len and under[x.e],
                     .answer, .held => true,
                     else => false,
                 };
                 if (hit) {
                     d[e] = true;
+                    f.markUnder(lay, e, under);
                     changed = true;
                     break;
                 }
             }
         }
     }
-    return d;
+    return .{ .named = d, .under = under };
+}
+
+/// Mark in `under` each entry of `lay` that entry `k` is at or above: one
+/// scan of the layout, which is work (kernel §8).
+fn markUnder(f: *Frame, lay: []const Loc.Entry, k: usize, under: []bool) void {
+    _ = f.charge(Loc.scanUnits(lay.len));
+    for (lay, 0..) |le, e| if (!under[e] and f.m.loc.isPrefix(lay[k].loc, le.loc)) {
+        under[e] = true;
+    };
+}
+
+/// The entries of `lc`'s result that the holder of `use`, which hands the
+/// function its own answer back, reads `twice`: those that an entry of
+/// `fedDups` is at or above (kernel §6 rule 8, *The claims, where the list
+/// names the locations*). Null: every entry. The caller frees the slice.
+fn claimUnder(f: *Frame, use: *const Use, lc: *const Contract) Error!?[]bool {
+    const r = (try f.fedDupsAt(use, lc)) orelse return null;
+    f.gpa.free(r.named);
+    return r.under;
 }
 
 /// The labels of entry `le` of the function's layout `fl` below entry `fe`
@@ -26249,8 +26318,19 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
     // apart, so they do not hold, and a cell can be at two places of each
     // location of the answer (kernel §4.4, *The claims of a call whose
     // arguments are not apart*; §6 rule 8, *One cell at two places of the
-    // answer, where the write reaches it*).
-    if (lc.nonlinear and handsAnswer(use)) st.twice = true;
+    // answer, where the write reaches it*). A cell is at two places of an
+    // answer only at the entries `dup_at` names, and a later run can put it
+    // at two places only where it fills a location from one of those, so
+    // where the holder hands the function its own answer back the entries
+    // that `fedDups` closes the list to are `twice`, and the others keep the
+    // claims (*The claims, where the list names the locations*). With no such
+    // list, every entry is.
+    var claim_under: ?[]bool = null;
+    defer if (claim_under) |u| f.gpa.free(u);
+    if (lc.nonlinear and handsAnswer(use)) {
+        claim_under = try f.claimUnder(use, lc);
+        if (claim_under == null) st.twice = true;
+    }
     const cov = try m.loc.cover(fnc.layouts[fnc.arity], lc.layouts[lc.arity]);
     // The known function's result entry at the same part below the answer, when it has one.
     var want: ?u32 = m.loc.layoutEntries(fnc.layouts[fnc.arity])[ae].loc;
@@ -26279,6 +26359,11 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
         }
         // The function's type is wider here than the holder's: no cell is there.
         if (cv >= Loc.all and !try f.anyMeets(fnc.layouts[fnc.arity], lc.layouts[lc.arity], @intCast(k))) continue;
+        // An entry read that a named entry is at or above (`claimUnder`):
+        // its cells can be at two places.
+        if (claim_under) |u| if (!st.twice and (k >= u.len or u[k])) {
+            st.twice = true;
+        };
         // The question is the entry with the part of the holder's answer
         // below it that `answerSrcs` reads (kernel §6 rule 8, *A question in
         // work is one part of the answer*): keyed by the entry alone, a

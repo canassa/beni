@@ -1,0 +1,62 @@
+-- A fold whose callback calls a function that answers a ball, the world and
+-- the signals, where each signal holds a copy of the ball (`Record.copy`).
+-- The copy is shallow, so the ball's trail is at two places of the answer,
+-- one in the ball and one in the signal. The ball's fields are at one place,
+-- and so is each spark of the world: the ball's `x` and every spark's `life`
+-- are written in place after the fold, while the signals are read
+-- (ownership-kernel.md §4.4, *A part of a root that is not linear*; §6 rule
+-- 8, *The claims, where the list names the locations*; #3300).
+import Node
+
+
+type alias Ball =
+    x : Int
+    trail : List Int
+
+
+type alias World =
+    balls : List Ball
+    sparks : List { life : Int }
+
+
+cross : World, List Ball, Ball → Ball × World × List Ball
+cross w sigs b =
+    ball = { b | x = b.x + 1 }
+    ( ball, w, List.push sigs (Record.copy ball) )
+
+
+substep : World → World × List Ball
+substep w =
+    moved = List.map w.balls λb → Record.copy b
+    ( balls, w2, sigs ) = List.foldl moved ( [], w, [] ) λb ( acc, ww, ss ) →
+        ( b2, ww2, ss2 ) = cross ww ss b
+        ( List.push acc b2, ww2, ss2 )
+    ( { w2 | balls = balls }, sigs )
+
+
+step : World → World × List Ball
+step w0 =
+    ( w, sigs ) = substep w0
+    sparks = List.map w.sparks λs → { s | life = s.life - 1 }
+    balls = List.map w.balls λb → { b | x = b.x * 10 }
+    ( { w | sparks = sparks, balls = balls }, sigs )
+
+
+show : List Ball → String
+show bs =
+    sep = ","
+    String.join
+        (List.map bs λb → "${String.fromInt b.x}/${String.fromInt (List.length b.trail)}")
+        sep
+
+
+main : Node.Program
+main =
+    ( w, sigs ) =
+        step
+            { balls = [ { x = 1, trail = [ 7 ] }, { x = 2, trail = [] } ]
+            , sparks = [ { life = 3 }, { life = 5 } ]
+            }
+    sep = ","
+    lives = String.join (List.map w.sparks λs → String.fromInt s.life) sep
+    Node.print "${show w.balls} ${show sigs} ${lives}"

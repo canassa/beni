@@ -19,6 +19,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { diagnosticsOf } from './diagnostics.mjs';
 
 const opt = Object.fromEntries(process.argv.slice(2).map((a) => {
   const [k, v] = a.replace(/^--/, '').split('=');
@@ -130,17 +131,20 @@ function write(dir, rows) {
 
 function build(dir) {
   return new Promise((resolve) => {
-    const p = spawn(beni, ['build', '--no-cache', '--jobs=1', `--platform=${path.join(dir, '_p')}`, '--records-in-place', `--out=${path.join(dir, 'o')}`, 'Main.beni'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(beni, ['build', '--no-cache', '--jobs=1', '--diagnostics=json', `--platform=${path.join(dir, '_p')}`, '--records-in-place', `--out=${path.join(dir, 'o')}`, 'Main.beni'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     let log = '';
+    let err = '';
     p.stdout.on('data', (d) => { log += d; });
-    p.stderr.on('data', (d) => { log += d; });
+    p.stderr.on('data', (d) => { log += d; err += d; });
     const t = setTimeout(() => p.kill('SIGKILL'), 120000);
-    p.on('close', (code, signal) => { clearTimeout(t); resolve({ code: signal ? -1 : code, log }); });
+    p.on('close', (code, signal) => { clearTimeout(t); resolve({ code: signal ? -1 : code, log, diags: diagnosticsOf(err) }); });
   });
 }
 
-// What a checker of ownership reports; any other diagnostic drops its row.
-const checkerTitle = /STILL IN USE|CHANGED WHILE|TOO LARGE|OWNERSHIP LIMIT/;
+// What a checker of ownership reports, by code (`--diagnostics=json`, `diagnostics.mjs`); any other diagnostic drops
+// its row. These are the codes whose titles the text form was read for (`STILL IN USE`, `TOO LARGE`), and the two
+// whose titles it could not read (`TOP-LEVEL …`), which therefore never dropped a row.
+const checkerCodes = new Set(['list_still_used', 'record_still_used', 'ownership_limit', 'top_level_list_changed', 'top_level_record_changed']);
 const results = [];
 const tally = { checked: 0, dropped: 0, crashes: 0, builds: 0 };
 let serial = 0;
@@ -166,17 +170,17 @@ async function judge(rows) {
   }
   const drop = new Set();
   let unplaced = false;
-  for (const m of r.log.matchAll(/^-- ([A-Z][A-Z ]*[A-Z]) -+ (\S+):(\d+):\d+/gm)) {
-    if (checkerTitle.test(m[1])) continue;
-    const file = path.basename(m[2]);
-    const line = Number(m[3]);
+  for (const d of r.diags) {
+    if (checkerCodes.has(d.code)) continue;
+    const file = path.basename(d.span.file);
+    const line = d.span.start.line;
     const i = at.findIndex((a) => file === 'Probe.beni' ? a.probe === line : line >= a.main[0] && line <= a.main[1]);
     if (i < 0) unplaced = true; else drop.add(i);
   }
-  if (r.code === 1 && /^-- /m.test(r.log) === false) unplaced = true;
+  if (r.code === 1 && r.diags.length === 0) unplaced = true;
   if (unplaced) {
     if (rows.length === 1) {
-      results.push(`DROPPED | ${rows[0].sig} | ${(r.log.match(/^-- [A-Z ]+/m) || ['?'])[0]}`);
+      results.push(`DROPPED | ${rows[0].sig} | ${r.diags[0]?.code ?? '?'}`);
       tally.dropped++;
       return;
     }

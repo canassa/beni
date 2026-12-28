@@ -51,5 +51,67 @@ The checker looks at each part of the answer by itself. When the accumulator is 
 through an item of the answer that holds only the elements is accepted, also when another item
 holds a record whose lists the elements share.
 
-Source: `docs/design/ownership-kernel.md` §4.4 and §6 rule 10, amendments of 2026-12-28.
+`Record.copy` is shallow: the copy shares the lists of the record. Here each ball's copy in `seen`
+holds the ball's `trail`. After the fold, a write of each ball's `x` and of each spark is accepted:
+no other value holds them.
 
+```beni platform=browser-inline
+type alias Ball =
+    x : Int
+    trail : List Int
+
+
+type alias World =
+    balls : List Ball
+    sparks : List { life : Int }
+
+
+cross : World, List Ball, Ball → Ball × World × List Ball
+cross w seen b =
+    ball = { b | x = b.x + 1 }
+    ( ball, w, List.push seen (Record.copy ball) )
+
+
+pub step : World → World × List Ball
+step w =
+    moved = List.map w.balls λb → Record.copy b
+    ( balls, w2, seen ) = List.foldl moved ( [], w, [] ) λb ( acc, ww, ss ) →
+        ( b2, ww2, ss2 ) = cross ww ss b
+        ( List.push acc b2, ww2, ss2 )
+    sparks = List.map w2.sparks λs → { s | life = s.life - 1 }
+    ( { w2 | balls = List.map balls λb → { b | x = b.x * 10 }, sparks = sparks }, seen )
+```
+
+A push onto each ball's `trail` is the error `list_still_used`: the copies in `seen` hold the same
+lists. Copy the list too (`{ c | trail = List.copy ball.trail }` with `c = Record.copy ball`).
+
+```beni platform=browser-inline refused=list_still_used
+type alias Ball =
+    x : Int
+    trail : List Int
+
+
+type alias World =
+    balls : List Ball
+    sparks : List { life : Int }
+
+
+cross : World, List Ball, Ball → Ball × World × List Ball
+cross w seen b =
+    ball = { b | x = b.x + 1 }
+    ( ball, w, List.push seen (Record.copy ball) )
+
+
+pub step : World → World × List Ball
+step w =
+    moved = List.map w.balls λb → Record.copy b
+    ( balls, w2, seen ) = List.foldl moved ( [], w, [] ) λb ( acc, ww, ss ) →
+        ( b2, ww2, ss2 ) = cross ww ss b
+        ( List.push acc b2, ww2, ss2 )
+    sparks = List.map w2.sparks λs → { s | life = s.life - 1 }
+    ( { w2 | balls = List.map balls λb → { b | trail = List.push b.trail b.x }, sparks = sparks }
+    , seen
+    )
+```
+
+Source: `docs/design/ownership-kernel.md` §4.4, §6 rule 8 and §6 rule 10, amendments of 2026-12-28.

@@ -832,6 +832,24 @@ the record's balls have so many fields that the shared set is too large to name
 `run/ListGetSetShared` is its own, and the tuple `otherField` updates in
 `ownership/BesideTupleHelper` shares its list only in the item not written.*
 
+**A part of a root that is not linear** (*amended 2026-12-28*, #3300; `Frame.partApart`). A root the
+frame made that is not `linear` holds a cell of another root at two of its places, or does not know that
+it does not; a part of it read as an argument (`partsOf`) took that for the part, and every cell of the
+part was at two places of the arguments. The part holds only its own entries, so the test is made again
+on them: where none of them is `twice` and no two of them can hold one cell (by their atoms, which name
+every cell an entry can hold), no cell is at two places of the part, and it is one part, its parts
+apart, as a part of a linear root is. A cell at two places of the root, one of them in the part and one
+outside it, is at one place of the part. The atoms keep the root as their `via`, and `viaApart` reads
+its `linear`, so the part tested against another part of the root, or against the root, still finds the
+cell they share. *Before, a function that answered a ball, the world and the signals, where a signal held
+`Record.copy ball` and so the ball's list, answered a root that was not linear; a fold's callback that
+pushed the ball onto its accumulator then read every cell of the ball as at two places, the ball's
+fields among them, and a write of each ball's field after the fold was refused `element`
+(`run/SignalCopySharesList`, with §6 rule 8's *The claims, where the list names the locations*). The
+writes that a signal sees stay refused: a push onto the ball's list, which the copy shares
+(`run/SignalCopySharesListLive`), and a write of the ball where the signal holds the ball itself
+(`run/SignalHoldsBallLive`).*
+
 **Two readings through a later root** (research report 159, #2564). An atom records the first root the frame
 made that it was read through (`via`), and two of its readings are two cells where that root holds each cell
 once and they were read through two of its parts. A cell can then go through a second such root: a call's
@@ -2031,6 +2049,21 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    twice below a list the callback writes (Sternhalma's `setupBoard`), were refused `supply`
    (`run/FoldDupBelowWrite`; its live twin `run/FoldDupAtWriteLive`; the claims: `run/FeedbackPrevTwice`'s
    element write is refused `element` now that its fold is accepted).*
+
+   **The claims, where the list names the locations** (*amended 2026-12-28*, #3300; `answerOfCode`,
+   `claimUnder`, `fedDups`). The second item does not need every location. A cell is at two places of
+   one run's answer only at the locations `dup_at` names, and a later run puts it at two places only
+   where it fills a location from one of those: the closure `fedDups` makes for the write (above). So
+   where the contract has the list, a location of the answer read in the holder is `twice` where a
+   location of the closed list is at it or above it (the cell above holds the cells below it). Every
+   other location keeps the claims. Where the contract has no list, or `fedDups` gives none (a held
+   function, a parameter handed the answer at another layout), every location is `twice`, as before.
+   The closure is made once for each question, and each scan of the layout it makes is work (§8).
+   *Before, a fold whose callback answered a ball, the world and the signals, where a signal held
+   `Record.copy ball` and so the ball's list, answered every location `twice`: the world's sparks,
+   which no run put at two places, were refused `element` where a burn-down after the fold wrote
+   them (`run/SignalCopySharesList`; the Ball machine's `Physics.step`). The ball's list, at two
+   places of each answer, stays `twice` (`run/SignalCopySharesListLive`).*
 
    **A question in work is one part of the answer** (*amended 2026-12-06, #2770*; `answerOwn`,
    `ownSupply`, `Seen`). The test that the answer is the function's own follows each source back
