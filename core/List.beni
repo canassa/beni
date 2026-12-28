@@ -940,7 +940,15 @@ map2 xs ys func =
 map2Help : List a, Int, List b, Int, Int, Int, (a, b → result), Builder result → List result
 map2Help ax ox ay oy i n func b =
     if i < n then
-        map2Help ax ox ay oy (i + 1) n func (put b i (func (at ax (ox + i)) (at ay (oy + i))))
+        map2Help
+            ax
+            ox
+            ay
+            oy
+            (i + 1)
+            n
+            func
+            (put b i (func (traverseAt ax (ox + i)) (traverseAt ay (oy + i))))
     else
         done b n
 
@@ -976,7 +984,11 @@ map3Help ax ox ay oy az oz i n func b =
             (i + 1)
             n
             func
-            (put b i (func (at ax (ox + i)) (at ay (oy + i)) (at az (oz + i))))
+            (put
+                b
+                i
+                (func (traverseAt ax (ox + i)) (traverseAt ay (oy + i)) (traverseAt az (oz + i)))
+            )
     else
         done b n
 
@@ -1028,7 +1040,16 @@ map4Help ax ox ay oy az oz aw ow i n func b =
             (i + 1)
             n
             func
-            (put b i (func (at ax (ox + i)) (at ay (oy + i)) (at az (oz + i)) (at aw (ow + i))))
+            (put
+                b
+                i
+                (func
+                    (traverseAt ax (ox + i))
+                    (traverseAt ay (oy + i))
+                    (traverseAt az (oz + i))
+                    (traverseAt aw (ow + i))
+                )
+            )
     else
         done b n
 
@@ -1097,11 +1118,11 @@ map5Help ax ox ay oy az oz aw ow av ov i n func b =
                 b
                 i
                 (func
-                    (at ax (ox + i))
-                    (at ay (oy + i))
-                    (at az (oz + i))
-                    (at aw (ow + i))
-                    (at av (ov + i))
+                    (traverseAt ax (ox + i))
+                    (traverseAt ay (oy + i))
+                    (traverseAt az (oz + i))
+                    (traverseAt aw (ow + i))
+                    (traverseAt av (ov + i))
                 )
             )
     else
