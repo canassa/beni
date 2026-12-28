@@ -3241,7 +3241,10 @@ owns (`ownership-kernel.md` §6.13, *What the runtime hands*). `inline` names `i
 `onUrlChange`: `init` is handed a `Url` made by `address`, `routeUrl` or `pageUrl` for the call (a
 prerendered or hydrating mount keeps a `Url` of its own, made apart, to compare the address with
 after the first render) and a `Key`, a constant with no cell; `onUrlChange` is a subscription whose `Url` is made at
-each change by `currentUrl`, and its message is sent once (`browser-inline.md` §10). The tests are
+each change by `currentUrl`, and its message is sent once (`browser-inline.md` §10). It is subscribed
+under a key of its own (`Navigation.hookUrlChange`): two declarations of one key share one listener,
+which hands each the same `Url`, so a program's own `Navigation.onUrlChange` would otherwise be handed
+the `Url` that the hook writes (*amended the same day*; `browser/inline/ApplicationUrlTwoListeners`). The tests are
 `browser/inline/ApplicationUrlInPlace` (a page written in place under the sanitiser) and
 `browser/inline/ApplicationUrlInPlaceLive` (a `.sanitize-lists-refuses` page: `init` keeps the `Url`
 it writes in the model and reads it after the write).

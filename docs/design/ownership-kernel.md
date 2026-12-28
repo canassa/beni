@@ -3675,12 +3675,16 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     refusal "the runtime calls `init` with a value that the function does not own"), and a bare
     constructor, or a tagger as in fact 2, at such a field is a construction that gives its message
     up, as a send's is. The other facts are asked as before: `update` must give the location up
-    (fact 6), a model location that `init` answers from such an argument, given up there (`paramOwn`),
-    is `own` as one it made,     (fact 6), and a function that keeps what it is handed still holds it (a write of a `Url` that
-    `init` also puts in the model is refused, `browser/inline/ApplicationUrlInPlaceLive`). The
-    `inline` lowering names `init` and `onUrlChange`: a prerendered or hydrating mount compares the
-    page's address after the first render with a `Url` of its own, made apart from `init`'s
-    (`browser-inline.md` §10). Before, no argument was the function's own, and an application's
+    (fact 6); a model location that `init` answers from such an argument, given up there (`paramOwn`),
+    is `own` as one it made, but not one it answers from a capture, which comes after the parameters
+    in a lambda's contract and which the record holds for ever (`build/bad/inline/OwnershipInitCaptured*`);
+    and a function that keeps what it is handed still holds it (a write of a `Url` that `init` also
+    puts in the model twice is refused, `browser/inline/ApplicationUrlKeptLive`). The `inline`
+    lowering names `init` and `onUrlChange`: a prerendered or hydrating mount compares the page's
+    address after the first render with a `Url` of its own, made apart from `init`'s, and
+    `onUrlChange` is subscribed under a key of its own (`Navigation.hookUrlChange`), since the
+    declarations of one key share one listener and one `Url` (`browser-inline.md` §10;
+    `browser/inline/ApplicationUrlTwoListeners`). Before, no argument was the function's own, and an application's
     `init` or `update` that wrote its `Url` in place (`{ url | query = Nothing }`) was refused
     (`browser/inline/ApplicationUrlInPlace`).
 14. **Calls into the program that no walked body makes** (`Check.walkSchema`, `Check.walkExports`,
