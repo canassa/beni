@@ -1,2 +1,2 @@
 # Every answer holds the first ball's trail, so the push onto each trail is refused (ownership-kernel.md §4.4, *The parts a location's cells come from*; #3287).
-26:15 list_still_used call
+26:15 list_still_used List.map
