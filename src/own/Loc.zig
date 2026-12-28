@@ -387,6 +387,31 @@ pub const Table = struct {
         return id;
     }
 
+    /// Whether no value has a cell at both locations `a` and `b` of one
+    /// place: their paths part below one position, one value and not a
+    /// summary, at two constructors of its type (`#Editing.0`, `#Saving.0`),
+    /// and the value there is one of them (kernel §4.4, *One constructor of
+    /// a value at a time*). Two arguments of one constructor, two fields and
+    /// a location above the other are not apart so. The climb is the
+    /// caller's work, at most the depth of the two (kernel §8).
+    pub fn exclusive(t: *const Table, a: u32, b: u32) bool {
+        if (a == b or a >= t.loc_parent.items.len or b >= t.loc_parent.items.len) return false;
+        var x = a;
+        var y = b;
+        while (t.loc_depth.items[x] > t.loc_depth.items[y]) x = t.loc_parent.items[x];
+        while (t.loc_depth.items[y] > t.loc_depth.items[x]) y = t.loc_parent.items[y];
+        if (x == y) return false;
+        while (t.loc_parent.items[x] != t.loc_parent.items[y]) {
+            x = t.loc_parent.items[x];
+            y = t.loc_parent.items[y];
+        }
+        if (t.loc_summary.items[t.loc_parent.items[x]]) return false;
+        const lx: Label = @bitCast(t.loc_label.items[x]);
+        const ly: Label = @bitCast(t.loc_label.items[y]);
+        if (lx.kind != .ctor_arg or ly.kind != .ctor_arg or lx.cyc or ly.cyc or lx.head != ly.head) return false;
+        return lx.payload >> 12 != ly.payload >> 12;
+    }
+
     /// `extend`, when the location exists already.
     pub fn find(t: *const Table, parent: u32, label: u64) ?u32 {
         return t.loc_index.get(.{ .parent = parent, .label = label });

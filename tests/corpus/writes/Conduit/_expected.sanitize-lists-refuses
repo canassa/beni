@@ -1,2 +1,0 @@
-# examples/conduit is a browser-tea program, exempt from ownership until #966 moves it to browser-inline (backend.md §4, amended 2026-12-23); read here on browser-inline, which refuses what browser-tea's shape shares. dump --stage=writes never enforces, so its write sets are dumped all the same. The refusals left are #2987 (the Home and Profile feeds) and #3299 (Editor.updateForm).
-257:5 list_still_used update

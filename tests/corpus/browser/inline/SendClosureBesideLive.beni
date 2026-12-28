@@ -1,0 +1,52 @@
+-- A command sends a list it made beside a function that captured it: the
+-- message holds the list at two locations, so update's push onto it is
+-- refused. In place, the stored function would read the pushed list and show
+-- 3 where the copying answer is 2 (ownership-kernel.md §6 rule 13, *A message
+-- a command builds*, fact 2, amended 2026-12-28).
+import Cmd
+import Html exposing (Html)
+import List
+import String
+import Sub
+import Tea
+
+
+type alias Model =
+    xs : List Int
+    g : ⊤ → Int
+
+
+type Msg
+    = Start
+    | Loaded (List Int) (⊤ → Int)
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Start →
+            ( model
+            , Cmd.perform λsend →
+                ys = [ 1, 2 ]
+                send (Loaded ys λ⊤ → List.length ys)
+            )
+
+        Loaded ys g →
+            ( { xs = List.push ys 3, g = g }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="start" onClick={Start}>start</button><p>{String.fromInt (List.length model.xs)} {String.fromInt (model.g ⊤)}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { xs = [], g = λ⊤ → 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

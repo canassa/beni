@@ -29,9 +29,9 @@
 //! keeps     u8                        `Published.keeps_messages`
 //! views     count: u32, then one byte each (`Published.views`)
 //! msgs      count: u32, then per constructor: the type, ordinal: u32,
-//!           one_arg: u8, bare_any: u8, then two path lists, each a
-//!           count: u32 and per path its labels, count: u32 and `putLabel`
-//!           each (`Published.msg_ctors`); then `msg_kept` and `msg_made`,
+//!           bare_any: u8, then two path lists, each a count: u32 and per
+//!           path the constructor's argument: u32, then its labels, count:
+//!           u32 and `putLabel` each (`Published.msg_ctors`); then `msg_kept` and `msg_made`,
 //!           each a count: u32 and a type each, and `msg_decodes`: u8
 //! channel   clean: u8, writes: u32, then per write: inst: u32, kind: u8,
 //!           callers: u8, then demands: u32, then one u32 each
@@ -100,8 +100,10 @@ pub const magic = "OWN3BLK\x00";
 /// `Fn.runs_once` (kernel §6 rule 10, *Below*, amended 2026-12-24). 17:
 /// the channel's `demands` (`Hoists.Table.demands`). 18: `msg_ctors`,
 /// `msg_kept`, `msg_made` and `msg_decodes` (kernel §6.13, amended
-/// 2026-12-28, #3284).
-pub const version: u32 = 18;
+/// 2026-12-28, #3284). 19: a path of `msg_ctors` starts with the
+/// constructor's argument, and `one_arg` is gone (kernel §6.13, amended
+/// 2026-12-28, #2987).
+pub const version: u32 = 19;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -272,7 +274,7 @@ comptime {
     // The parts that this file writes by hand: a change of their fields is
     // a change of `putPublished`, `getPublished`, `same` and `valid`.
     exactFields(Contract.Published, &.{ "arena", "layouts", "contracts", "derived", "js", "keeps_messages", "views", "msg_ctors", "msg_kept", "msg_made", "msg_decodes" });
-    exactFields(Contract.MsgCtor, &.{ "type", "ordinal", "one_arg", "bare_any", "call_bad", "bare_bad" });
+    exactFields(Contract.MsgCtor, &.{ "type", "ordinal", "bare_any", "call_bad", "bare_bad" });
     exactFields(Contract.Made, &.{ "contract", "inst", "decl", "own_params", "caps" });
     exactFields(Contract.ExEntry, &.{ "labels", "kind" });
     exactFields(Contract.DerivedFact, &.{ "type", "kind", "effect" });
@@ -516,7 +518,6 @@ const Writer = struct {
         for (p.msg_ctors) |c| {
             try w.typeName(c.type);
             try w.int(u32, c.ordinal);
-            try w.put(bool, c.one_arg);
             try w.put(bool, c.bare_any);
             try w.putPaths(c.call_bad);
             try w.putPaths(c.bare_bad);
@@ -528,11 +529,18 @@ const Writer = struct {
         try w.put(bool, p.msg_decodes);
     }
 
+    /// Paths below a constructor: each its argument, then its labels
+    /// (`Check.Mod.builtAt`).
     fn putPaths(w: *Writer, paths: []const []const u64) Allocator.Error!void {
         try w.int(u32, @intCast(paths.len));
         for (paths) |path| {
-            try w.int(u32, @intCast(path.len));
-            for (path) |l| try w.putLabel(l);
+            if (path.len == 0 or path[0] > std.math.maxInt(u32)) {
+                w.bad = true;
+                return;
+            }
+            try w.int(u32, @intCast(path[0]));
+            try w.int(u32, @intCast(path.len - 1));
+            for (path[1..]) |l| try w.putLabel(l);
         }
     }
 };
@@ -878,10 +886,9 @@ const Reader = struct {
         for (mc) |*c| {
             const ty = try r.typeId();
             const ordinal = try r.int(u32);
-            const one_arg = try r.get(bool);
             const bare_any = try r.get(bool);
             const call_bad = try r.getPaths();
-            c.* = .{ .type = ty, .ordinal = ordinal, .one_arg = one_arg, .bare_any = bare_any, .call_bad = call_bad, .bare_bad = try r.getPaths() };
+            c.* = .{ .type = ty, .ordinal = ordinal, .bare_any = bare_any, .call_bad = call_bad, .bare_bad = try r.getPaths() };
         }
         p.msg_ctors = mc;
         p.msg_kept = try r.getTypes();
@@ -892,8 +899,10 @@ const Reader = struct {
     fn getPaths(r: *Reader) Error![]const []const u64 {
         const out = try r.a.alloc([]const u64, try r.count());
         for (out) |*path| {
-            const ls = try r.a.alloc(u64, try r.count());
-            for (ls) |*l| l.* = try r.getLabel();
+            const arg = try r.int(u32);
+            const ls = try r.a.alloc(u64, 1 + try r.count());
+            ls[0] = arg;
+            for (ls[1..]) |*l| l.* = try r.getLabel();
             path.* = ls;
         }
         return out;
