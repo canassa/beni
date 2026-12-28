@@ -2,6 +2,6 @@
 68:17 list_still_used List.push
 81:17 list_still_used List.push
 92:5 list_still_used List.push
-98:23 list_still_used call
-98:42 list_still_used call
-98:63 list_still_used call
+98:23 list_still_used mapped
+98:42 list_still_used constant
+98:63 list_still_used walked

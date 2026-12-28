@@ -752,7 +752,9 @@ pub fn title(code: Code) []const u8 {
         .program_mounted_twice => "PROGRAM MOUNTED TWICE",
         .prepend_in_loop => "PREPEND IN LOOP",
         .misplaced_ownership_word => "MISPLACED OWNERSHIP WORD",
-        .list_still_used => "LIST CHANGED WHILE STILL IN USE",
+        // A value: one code for a list, a `Dict`, a `Set`, and a field slot
+        // that a call writing lists also writes (`ownership-kernel.md` §14).
+        .list_still_used => "VALUE CHANGED WHILE STILL IN USE",
         .top_level_list_changed => "TOP-LEVEL LIST CHANGED",
         .view_changes_model => "VIEW CHANGES THE MODEL",
         .list_may_be_shared => "LIST MAY BE SHARED",

@@ -2840,7 +2840,7 @@ fn reportStatement(session: *Session, file: SourceStore.Index, item: CheckDiagno
 /// literal's opening quote stands for the whole literal: it spans to the
 /// closing quote. So does a multiline literal's first line: it spans to the
 /// end of its last.
-fn tokenSpan(session: *const Session, file: SourceStore.Index, token: u32) struct { diagnostic.Position, diagnostic.Position } {
+pub fn tokenSpan(session: *const Session, file: SourceStore.Index, token: u32) struct { diagnostic.Position, diagnostic.Position } {
     const line_starts = session.store.lineStarts(file);
     if (line_starts.len == 0) return .{ .{ .line = 1, .col = 1 }, .{ .line = 1, .col = 1 } };
     const tokens = session.artifacts.spans(file);

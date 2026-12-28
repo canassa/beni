@@ -1108,7 +1108,21 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
 
 pub const ExEntry = struct { labels: []const u64, kind: Loc.Kind };
 
-/// What a module hands its importers: read-only once it is published.
+/// What the constructions of one constructor give up (kernel §6.13, *A
+/// message a command builds*; `Check.Mod.ctorSites`): the label paths below
+/// its argument where a construction of a call is not given up (`call_bad`)
+/// and where a bare reference's is not (`bare_bad`), whether some bare
+/// reference gives up nothing of its own (`bare_any`: it puts a value it is
+/// handed in the message), and whether the constructor has one argument.
+pub const MsgCtor = struct {
+    type: u32,
+    ordinal: u32,
+    one_arg: bool,
+    bare_any: bool,
+    call_bad: []const []const u64,
+    bare_bad: []const []const u64,
+};
+
 /// What a declaration does with loans of a cell's contents (`Loans.zig`,
 /// under `--ownership-cell-loans`).
 pub const LoanSummary = struct {
@@ -1127,6 +1141,7 @@ pub const LoanSummary = struct {
     known: bool = false,
 };
 
+/// What a module hands its importers: read-only once it is published.
 pub const Published = struct {
     arena: std.heap.ArenaAllocator,
     /// By the module's layout number; a layout that no contract names is not filled.
@@ -1152,6 +1167,24 @@ pub const Published = struct {
     /// handler read at the event*, fact 1 (b)): an importer may name it only
     /// as a piece of a view's markup (`Check.Mod.checkPieces`).
     views: []const bool = &.{},
+    /// Kernel §6.13, *A message a command builds*, across modules (*amended
+    /// 2026-12-28*, #3284): each constructor of a type of the module with no
+    /// type parameter, in a module with no decoder, whose every
+    /// construction the walks saw given up or as a bare reference
+    /// (`Check.Mod.ctorSites`). A constructor that is not here gives up
+    /// nothing.
+    msg_ctors: []const MsgCtor = &.{},
+    /// The nominal types at which a function of the module, or of a module
+    /// it imports, keeps a value it is handed (`Check.Mod.keptTypes`), by
+    /// `TypeId`, sorted.
+    msg_kept: []const u32 = &.{},
+    /// The nominal types of other modules whose constructors the module, or
+    /// a module it imports, writes outside a pattern (`Check.Mod.madeTypes`),
+    /// by `TypeId`, sorted.
+    msg_made: []const u32 = &.{},
+    /// The module, or a module it imports, has a derived codec, which can
+    /// build a value of any type with no construction.
+    msg_decodes: bool = true,
     /// By declaration: what it does with loans of a cell's contents, under
     /// the hidden flag `--ownership-cell-loans` (`Loans.zig`; kernel §13
     /// item 14, proposed). Empty without the flag; never in a block: a run

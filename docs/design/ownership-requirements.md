@@ -882,7 +882,7 @@ requirement or section number.
 
   | Code | Title | Lines | Kind |
   |---|---|---|---|
-  | `list_still_used` | LIST CHANGED WHILE STILL IN USE | exact list refusals | language rule |
+  | `list_still_used` | VALUE CHANGED WHILE STILL IN USE (LIST CHANGED … until 2026-12-28, kernel §14) | exact list refusals | language rule |
   | `record_still_used` | RECORD CHANGED WHILE STILL IN USE | exact record refusals (bbe/RecordStillUsed) | language rule |
   | `top_level_list_changed` | TOP-LEVEL LIST CHANGED | `top-level`, lists and collections | language rule (position) |
   | `top_level_record_changed` | TOP-LEVEL RECORD CHANGED | `top-level`, records | language rule (position) |

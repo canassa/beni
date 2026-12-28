@@ -1,0 +1,22 @@
+-- url "/blog?q=1"
+-- load
+<body>
+  <p id="path">"/blog http://127.0.0.1:8000/blog 0"</p>
+</body>
+-- title
+(title: "/blog http://127.0.0.1:8000/blog")
+(the DOM did not change)
+-- hash "#top"
+<body>
+  <p id="path">"/blog http://127.0.0.1:8000/blog#top 1"</p>
+</body>
+-- title
+(title: "/blog http://127.0.0.1:8000/blog#top")
+(the DOM did not change)
+-- hash "#end"
+<body>
+  <p id="path">"/blog http://127.0.0.1:8000/blog#end 2"</p>
+</body>
+-- title
+(title: "/blog http://127.0.0.1:8000/blog#end")
+(the DOM did not change)

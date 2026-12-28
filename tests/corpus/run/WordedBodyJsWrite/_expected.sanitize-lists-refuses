@@ -2,12 +2,12 @@
 14:1 worded_body_calls_javascript bump
 16:18 list_still_used List.push
 25:1 worded_body_calls_javascript viaHelper
-27:18 list_still_used call
+27:18 list_still_used helper
 32:1 worded_body_calls_javascript spread
-34:19 list_still_used construction
+34:19 list_still_used This
 39:1 worded_body_calls_javascript field
 41:18 list_still_used List.push
 46:1 worded_body_calls_javascript elements
-48:18 list_still_used call
+48:18 list_still_used List.map
 54:1 worded_body_calls_javascript thunk
 56:11 list_still_used List.push

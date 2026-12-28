@@ -1,0 +1,317 @@
+-- 40 sequential `case`s, each on the `Maybe` of a helper that writes the record it is handed
+-- (ownership-kernel.md §8, *A later read leaves out the runs that are old
+-- for the write*; #3277). Each line's record is a new name whose run holds
+-- every older name of its cells, and each later read of a part copied that
+-- run for each write before it: n³ units of work, and from about 34 lines
+-- the build stopped with OWNERSHIP CHECK TOO LARGE. Now each run that is old
+-- for the write is a unit, and the 40 lines are judged and print the
+-- answer of a build that copies.
+import List
+import Node exposing (Program)
+import String
+
+
+type alias Bank =
+    log : List String
+    n : Int
+
+
+chk : Int → Result String Int
+chk k = if k > 0 then Ok k else Err "bad"
+
+
+look : Bank, Int → Maybe Bank
+look bank k = if k > 0 then Just { bank | log = List.push bank.log "w", n = k } else Nothing
+
+
+show : Bank → String
+show b = String.join b.log "," ++ " " ++ String.fromInt b.n
+
+
+step : Bank, Int → Bank
+step b0 k =
+    b1 =
+        case look b0 (k - 0) of
+            Just nb0 →
+                nb0
+
+            Nothing →
+                { b0 | log = List.push b0.log "none" }
+    b2 =
+        case look b1 (k - 1) of
+            Just nb1 →
+                nb1
+
+            Nothing →
+                { b1 | log = List.push b1.log "none" }
+    b3 =
+        case look b2 (k - 2) of
+            Just nb2 →
+                nb2
+
+            Nothing →
+                { b2 | log = List.push b2.log "none" }
+    b4 =
+        case look b3 (k - 3) of
+            Just nb3 →
+                nb3
+
+            Nothing →
+                { b3 | log = List.push b3.log "none" }
+    b5 =
+        case look b4 (k - 0) of
+            Just nb4 →
+                nb4
+
+            Nothing →
+                { b4 | log = List.push b4.log "none" }
+    b6 =
+        case look b5 (k - 1) of
+            Just nb5 →
+                nb5
+
+            Nothing →
+                { b5 | log = List.push b5.log "none" }
+    b7 =
+        case look b6 (k - 2) of
+            Just nb6 →
+                nb6
+
+            Nothing →
+                { b6 | log = List.push b6.log "none" }
+    b8 =
+        case look b7 (k - 3) of
+            Just nb7 →
+                nb7
+
+            Nothing →
+                { b7 | log = List.push b7.log "none" }
+    b9 =
+        case look b8 (k - 0) of
+            Just nb8 →
+                nb8
+
+            Nothing →
+                { b8 | log = List.push b8.log "none" }
+    b10 =
+        case look b9 (k - 1) of
+            Just nb9 →
+                nb9
+
+            Nothing →
+                { b9 | log = List.push b9.log "none" }
+    b11 =
+        case look b10 (k - 2) of
+            Just nb10 →
+                nb10
+
+            Nothing →
+                { b10 | log = List.push b10.log "none" }
+    b12 =
+        case look b11 (k - 3) of
+            Just nb11 →
+                nb11
+
+            Nothing →
+                { b11 | log = List.push b11.log "none" }
+    b13 =
+        case look b12 (k - 0) of
+            Just nb12 →
+                nb12
+
+            Nothing →
+                { b12 | log = List.push b12.log "none" }
+    b14 =
+        case look b13 (k - 1) of
+            Just nb13 →
+                nb13
+
+            Nothing →
+                { b13 | log = List.push b13.log "none" }
+    b15 =
+        case look b14 (k - 2) of
+            Just nb14 →
+                nb14
+
+            Nothing →
+                { b14 | log = List.push b14.log "none" }
+    b16 =
+        case look b15 (k - 3) of
+            Just nb15 →
+                nb15
+
+            Nothing →
+                { b15 | log = List.push b15.log "none" }
+    b17 =
+        case look b16 (k - 0) of
+            Just nb16 →
+                nb16
+
+            Nothing →
+                { b16 | log = List.push b16.log "none" }
+    b18 =
+        case look b17 (k - 1) of
+            Just nb17 →
+                nb17
+
+            Nothing →
+                { b17 | log = List.push b17.log "none" }
+    b19 =
+        case look b18 (k - 2) of
+            Just nb18 →
+                nb18
+
+            Nothing →
+                { b18 | log = List.push b18.log "none" }
+    b20 =
+        case look b19 (k - 3) of
+            Just nb19 →
+                nb19
+
+            Nothing →
+                { b19 | log = List.push b19.log "none" }
+    b21 =
+        case look b20 (k - 0) of
+            Just nb20 →
+                nb20
+
+            Nothing →
+                { b20 | log = List.push b20.log "none" }
+    b22 =
+        case look b21 (k - 1) of
+            Just nb21 →
+                nb21
+
+            Nothing →
+                { b21 | log = List.push b21.log "none" }
+    b23 =
+        case look b22 (k - 2) of
+            Just nb22 →
+                nb22
+
+            Nothing →
+                { b22 | log = List.push b22.log "none" }
+    b24 =
+        case look b23 (k - 3) of
+            Just nb23 →
+                nb23
+
+            Nothing →
+                { b23 | log = List.push b23.log "none" }
+    b25 =
+        case look b24 (k - 0) of
+            Just nb24 →
+                nb24
+
+            Nothing →
+                { b24 | log = List.push b24.log "none" }
+    b26 =
+        case look b25 (k - 1) of
+            Just nb25 →
+                nb25
+
+            Nothing →
+                { b25 | log = List.push b25.log "none" }
+    b27 =
+        case look b26 (k - 2) of
+            Just nb26 →
+                nb26
+
+            Nothing →
+                { b26 | log = List.push b26.log "none" }
+    b28 =
+        case look b27 (k - 3) of
+            Just nb27 →
+                nb27
+
+            Nothing →
+                { b27 | log = List.push b27.log "none" }
+    b29 =
+        case look b28 (k - 0) of
+            Just nb28 →
+                nb28
+
+            Nothing →
+                { b28 | log = List.push b28.log "none" }
+    b30 =
+        case look b29 (k - 1) of
+            Just nb29 →
+                nb29
+
+            Nothing →
+                { b29 | log = List.push b29.log "none" }
+    b31 =
+        case look b30 (k - 2) of
+            Just nb30 →
+                nb30
+
+            Nothing →
+                { b30 | log = List.push b30.log "none" }
+    b32 =
+        case look b31 (k - 3) of
+            Just nb31 →
+                nb31
+
+            Nothing →
+                { b31 | log = List.push b31.log "none" }
+    b33 =
+        case look b32 (k - 0) of
+            Just nb32 →
+                nb32
+
+            Nothing →
+                { b32 | log = List.push b32.log "none" }
+    b34 =
+        case look b33 (k - 1) of
+            Just nb33 →
+                nb33
+
+            Nothing →
+                { b33 | log = List.push b33.log "none" }
+    b35 =
+        case look b34 (k - 2) of
+            Just nb34 →
+                nb34
+
+            Nothing →
+                { b34 | log = List.push b34.log "none" }
+    b36 =
+        case look b35 (k - 3) of
+            Just nb35 →
+                nb35
+
+            Nothing →
+                { b35 | log = List.push b35.log "none" }
+    b37 =
+        case look b36 (k - 0) of
+            Just nb36 →
+                nb36
+
+            Nothing →
+                { b36 | log = List.push b36.log "none" }
+    b38 =
+        case look b37 (k - 1) of
+            Just nb37 →
+                nb37
+
+            Nothing →
+                { b37 | log = List.push b37.log "none" }
+    b39 =
+        case look b38 (k - 2) of
+            Just nb38 →
+                nb38
+
+            Nothing →
+                { b38 | log = List.push b38.log "none" }
+    b40 =
+        case look b39 (k - 3) of
+            Just nb39 →
+                nb39
+
+            Nothing →
+                { b39 | log = List.push b39.log "none" }
+    b40
+
+
+main : Program
+main = Node.printLines (List.map [ 1, 3, 5 ] λk → show (step { log = [], n = 0 } k))

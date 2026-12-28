@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159); §4.3, §6 rule 10 and §7 revised 2026-12-25 (the owner's decision: a platform's ownership words are trusted, whatever its body reaches). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once); §8 and §13 item 5 revised 2026-12-12 (#2965: a run keeps few readings of a name, a join is walked once, the later reads of a write walk each value once; blind round GG: the closures of a value read are read at no depth bound); §5.3, §6 rule 12 and §6.14 the same day (#2975, code reader CR39: a memo node of `inline` and the slot of a branch `view`'s `let` are kept, and the lowering now says so); §13 item 12 again 2026-12-13 (#2976, a write between the store and the switch point; #2977, a write the callee parks after, and §7.1 with it: a contract's flags are 16 bits; #2989, the cell's own contents, written). §6 rule 13 and §11 item 6 the same day (#2985, code reader CR42: a send asks fact 2 of a message's record field slots). §6 rule 2 and §9 revised 2026-12-19 (#3030, #3031; #3035, a store between two of the holder's values; #3034, a use that no entry of the draft reads); §8 and §9 revised 2026-12-19 (#3036: a climb of the arms is a few steps; a join keeps the run of an arm that is a join of arms inside it; a join is walked once for the writes outside its arms); §8 and §9 revised 2026-12-20 (#3039: the meetings of an arm's run are counted; work past the budget is not done; a join may have several settled runs; a copy of a kept run is a moment of the count of bytes; the index of a write is made by placement, where a test first reads it, and counted; a large block of a walk is its own, and a safe build poisons it where it is let go); §8 and §9 revised again the same day (#3040: the tables of a run hold its places and count toward the bytes; a safe build gives a let-go block's pages back and closes them); §3.4 and §6 rule 2 revised again the same day (#3047, #3048: a function that comes back out of its holder; #3033, a function held below a capture flowed within its code's plays); §6 rule 2 and §9 revised 2026-12-21 (#3052, no function reaches a value unmet), and §8 the same day (#3054, the lost answer of a held function is walked once at a time); §8, §9 and §13 item 12 (e) revised 2026-12-22 (#3058, an old name that a covering name took the place of in the entry's own expansion); §0, §8 and §10 revised again the same day (the checker is beni's only ownership checker, the earlier v1 and v2 deleted; #2973; the costs from the ledger and research reports 166 and 171). §6 rule 13 and §7.1 revised 2026-12-23 (#2719: the checked core holds the checker's block of each module that the binary carries; the key's core term is over the implicit core modules); §4.3 and §6 rule 10 revised 2026-12-23 (#3100, a taken element holds what its list's element held); §6 rule 7 and §7.1 the same day (#3084, a callee's answers, and a `case` of the caller on the answer of a call applied by its arms); §7 and §12 item 5 the same day (#2569: core and the platforms are judged like the program once every build enforces, and a worded body is not trusted for a write); §6 rule 8 the same day (#2821, a write of what a function parameter answers asks the entries the write reaches). §7.1 and §13 item 12 the same day (#3108, a function a callee runs within the call and also keeps). §4.3 and §6 rule 10 revised 2026-12-24 (#3107, blind round LA: the obligation of a `taken` row's caller is checked). §7 revised 2026-12-24 (#3134: a worded body's write on its callers' ground is refused, built; #3135, what such a body answers, open). §6 rule 10 and §7 revised again the same day (#3135: a worded body that reaches JavaScript is checked against the part of its walk that is its own). §6 rule 10 and §7 amended 2026-12-24 (the owner's decision: the words of such a body are trusted; the comparisons are an aid). §6 rule 10 and §9 amended again the same day (#3161, #3160: every fact of a function parameter that a caller reads is compared with the walk of a body that reaches no JavaScript; a worded row whose own body reaches none hands nothing to unseen code). §6 rule 10 amended again 2026-12-25 (#3178: what a function that the body runs hands a callee that JavaScript can run past its words is the body's own escape). §6 rule 10 and §7 amended again 2026-12-25 (the owner's reserve rule, #3184: outside core, a worded body that reaches JavaScript is refused, `worded_body_calls_javascript`; the readings of a mixed body serve core only). §6 rules 10 and 13 amended again 2026-12-25 (#3190, #3189: at a call that the protocol does not judge, an `entry` row's record escapes). §4.4 and §6 rule 10 amended 2026-12-28 (#3286, #3287: the parts a location's cells come from; #3285, `List.map2` to `map5` take their elements). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159); §4.3, §6 rule 10 and §7 revised 2026-12-25 (the owner's decision: a platform's ownership words are trusted, whatever its body reaches). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once); §8 and §13 item 5 revised 2026-12-12 (#2965: a run keeps few readings of a name, a join is walked once, the later reads of a write walk each value once; blind round GG: the closures of a value read are read at no depth bound); §5.3, §6 rule 12 and §6.14 the same day (#2975, code reader CR39: a memo node of `inline` and the slot of a branch `view`'s `let` are kept, and the lowering now says so); §13 item 12 again 2026-12-13 (#2976, a write between the store and the switch point; #2977, a write the callee parks after, and §7.1 with it: a contract's flags are 16 bits; #2989, the cell's own contents, written). §6 rule 13 and §11 item 6 the same day (#2985, code reader CR42: a send asks fact 2 of a message's record field slots). §6 rule 2 and §9 revised 2026-12-19 (#3030, #3031; #3035, a store between two of the holder's values; #3034, a use that no entry of the draft reads); §8 and §9 revised 2026-12-19 (#3036: a climb of the arms is a few steps; a join keeps the run of an arm that is a join of arms inside it; a join is walked once for the writes outside its arms); §8 and §9 revised 2026-12-20 (#3039: the meetings of an arm's run are counted; work past the budget is not done; a join may have several settled runs; a copy of a kept run is a moment of the count of bytes; the index of a write is made by placement, where a test first reads it, and counted; a large block of a walk is its own, and a safe build poisons it where it is let go); §8 and §9 revised again the same day (#3040: the tables of a run hold its places and count toward the bytes; a safe build gives a let-go block's pages back and closes them); §3.4 and §6 rule 2 revised again the same day (#3047, #3048: a function that comes back out of its holder; #3033, a function held below a capture flowed within its code's plays); §6 rule 2 and §9 revised 2026-12-21 (#3052, no function reaches a value unmet), and §8 the same day (#3054, the lost answer of a held function is walked once at a time); §8, §9 and §13 item 12 (e) revised 2026-12-22 (#3058, an old name that a covering name took the place of in the entry's own expansion); §0, §8 and §10 revised again the same day (the checker is beni's only ownership checker, the earlier v1 and v2 deleted; #2973; the costs from the ledger and research reports 166 and 171). §6 rule 13 and §7.1 revised 2026-12-23 (#2719: the checked core holds the checker's block of each module that the binary carries; the key's core term is over the implicit core modules); §4.3 and §6 rule 10 revised 2026-12-23 (#3100, a taken element holds what its list's element held); §6 rule 7 and §7.1 the same day (#3084, a callee's answers, and a `case` of the caller on the answer of a call applied by its arms); §7 and §12 item 5 the same day (#2569: core and the platforms are judged like the program once every build enforces, and a worded body is not trusted for a write); §6 rule 8 the same day (#2821, a write of what a function parameter answers asks the entries the write reaches). §7.1 and §13 item 12 the same day (#3108, a function a callee runs within the call and also keeps). §4.3 and §6 rule 10 revised 2026-12-24 (#3107, blind round LA: the obligation of a `taken` row's caller is checked). §7 revised 2026-12-24 (#3134: a worded body's write on its callers' ground is refused, built; #3135, what such a body answers, open). §6 rule 10 and §7 revised again the same day (#3135: a worded body that reaches JavaScript is checked against the part of its walk that is its own). §6 rule 10 and §7 amended 2026-12-24 (the owner's decision: the words of such a body are trusted; the comparisons are an aid). §6 rule 10 and §9 amended again the same day (#3161, #3160: every fact of a function parameter that a caller reads is compared with the walk of a body that reaches no JavaScript; a worded row whose own body reaches none hands nothing to unseen code). §6 rule 10 amended again 2026-12-25 (#3178: what a function that the body runs hands a callee that JavaScript can run past its words is the body's own escape). §6 rule 10 and §7 amended again 2026-12-25 (the owner's reserve rule, #3184: outside core, a worded body that reaches JavaScript is refused, `worded_body_calls_javascript`; the readings of a mixed body serve core only). §6 rules 10 and 13 amended again 2026-12-25 (#3190, #3189: at a call that the protocol does not judge, an `entry` row's record escapes). §4.4 and §6 rule 10 amended 2026-12-28 (#3286, #3287: the parts a location's cells come from; #3285, `List.map2` to `map5` take their elements). §8 revised 2026-12-28 (#3277: a later read leaves out the runs that are old for the write). §6 rules 12 and 13 and §7.1 amended 2026-12-28 (#3282: only a view with a handler read at the event is published; #3284: a tagger, a wrapper and another module's published message facts; #3283: what the runtime hands). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measured this text's first implementation,
@@ -3311,7 +3311,14 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        reader CR15's U2):* before, (b) was the absence of other names alone, and only the
        `inline` lowering's own limits (another module's function stands only as pieces) kept a
        `pub` helper out of a row, an arm or a helper's call that keeps a render's closures
-       (`check/bad/inline/ViewOfAnotherModuleInRow`);
+       (`check/bad/inline/ViewOfAnotherModuleInRow`). *Amended 2026-12-28 (#3282):* (b) names
+       only a declaration whose root markup holds, among its own values, a handler that the
+       lowering reads at the event (fact 2; `Mod.readsHandlerAtEvent`). A view with no such
+       handler reads nothing at an event, so nothing of this rule is asked of it: it is not
+       published, and an importer shows it as any helper's markup, through a helper of its own,
+       in a row or an arm, held as markup holds its holes' values (`browser/inline/ImportedViewNoHandler`).
+       Before, a module with any handler read at the event published every such declaration,
+       and an importer refused every reference to one outside a piece;
     2. the lowering says, of that event, that it reads the handler where the event fires
        wherever it writes such a root (`Lowering.reads_handler_at_event`, `boundary.md` §9.4.8,
        *A handler read at the event*; its default keeps every handler). `inline` says so of an
@@ -3546,6 +3553,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        wrote the record's field slot) in place while the model still held it
        (`browser/inline/ImportedEntrySubLive`, `ImportedEntryRecordLive`,
        `ImportedEntryKeeperLive`, `browser/tea/ImportedEntryViewLive`; code reader CR27).
+       *Amended 2026-12-28 (#3283):* `update`'s field may also be a lambda of the entry's module that
+       captured nothing, which is a declaration in all but its name (`Frame.msgOwn`).
     2. **Every construction of `C`** in the module (`Mod.cmdBuilt`) is one the walk saw as one of
        these, in each walk of its body (`Frame.noteCmdSite`):
        - `send (C a…)`: the whole argument of a call of the function's own parameter of sender
@@ -3589,8 +3598,40 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        A constructor used in any other way (in `view`, in a subscription's or a handler's
        function, partly applied, inside a lambda the send is not the parameter of, in code the
        walk never reached) makes messages that no send gives up, and is not `C` of this rule.
+       *Amended 2026-12-28 (#3284), a tagger:* two more constructions are given up.
+       - `λa → C a…` handed where a bare `C` is (the tag of `Cmd.task`, at the same platform
+         call and under the same test of the work): its contract does not let its parameter
+         escape, write it, leave it in a cell or hand it to a function; its answer holds only that
+         parameter, given up (`paramOwn`), or cells it made and let go nowhere (`freshOwn`); and it
+         has no capture, whose value another holder has (`λ_ → Loaded model.items` stays refused,
+         `browser/inline/CommandTaggedInPlaceLive`). Where the work gives up only some locations,
+         those the lambda's answer holds the parameter's bad locations at are given up too
+         (`Frame.noteTagger`).
+       - **A wrapper**: a bare constructor `W` as a function value that hands what it is given
+         to a constructor — the tag of `Cmd.map` or `Html.map`, or a value handed to a helper
+         that does — is not `C` of this rule by itself (`cmdBuilt` answers `wraps`): it builds a
+         message out of a message `U` another construction made. A location of the message at
+         `W` is `update`'s own where its next label is a constructor argument of a type `U` with
+         no type parameter, of the root package, whose location there is `own` by this same rule:
+         each construction of `U`'s constructor is one of the two above, `U` has no decoder (fact
+         3), no function keeps a `U` (fact 4) and the model does not name `U` (fact 5)
+         (`Frame.msgBuilt`). A `U` that its module builds only in commands exists only fresh from a
+         send, the runtime hands it on once, and `W` is a function the runtime calls with it. Where
+         `U` is a type of another module, its module publishes the facts (`Published.msg_ctors`,
+         one entry per constructor of each such type with the sites' bad paths; `msg_kept`, the
+         types a function of the module or of a module it imports keeps; `msg_made`, the types a
+         derived codec or a schema of either can make; `msg_decodes`, that one of them decodes a
+         value of an unknown type), and the entry's module reads them (`Frame.builtElsewhere`).
+         A `U` of core or of a platform is never so. Before, a page's `Cmd.map (Page.load ⊤) ⊤
+         GotPage` made no location of `GotPage` `update`'s own, and each write of a page's
+         `update` on a message of its own was refused (`browser/inline/CommandTaggedInPlace`).
     3. **No decoder in the module**: no derived codec and no schema declaration, which make a
        message that no construction made.
+       *Amended 2026-12-28 (#3284):* a schema declaration no longer counts (`Mod.ctorSites`). It makes
+       values of the types it declares itself, whose constructors are its own, so `U` declared by a
+       schema has no fact; and of what its `via` conversions answer, code whose constructions are read
+       like any other. It makes no value of a `type`. A derived codec still counts. Before,
+       Conduit's `Api` schemas made no location of any message `update`'s own.
     4. **No function of the program keeps a message** (`Mod.keepsMessages`, published by each
        module for those it imports, `Contract.Published.keeps_messages`): every lambda, and every
        declaration used as a value, whose parameter's type can hold a message — it names `T`, any
@@ -3605,6 +3646,16 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        argument (`save todo = Cmd.task (λ⊤ → … todo.id …) Changed`) stopped the rule for the whole
        module: the todo example's page, ported to `browser-inline`, was refused its push onto a
        list its `Loaded` message carries.
+       *Amended 2026-12-28 (#3284):* the row and key functions of a `For` or a `Show` are not read:
+       the markup runtime hands them an item of a list, or the value in a `Just`, that the markup
+       holds, a value of the program, and the walk applies them there as at a call site (rule 12);
+       no platform hands them a message. Before, a generic row (`λ( label, active, clicked ) → …`
+       of Conduit's `Feed.viewTabs`, whose `clicked` the row's handler keeps) made every module
+       that imported its module keep messages.
+       *Amended again the same day (#3284):* nor is `update` itself (`Mod.KeptSkip`): fact 6 reads its
+       message parameter one location at a time, so a location it keeps is not its own, and the
+       others are. Before, Conduit's `update`, which hands a page's message to the page's `update`,
+       counted as a function that keeps messages, and no location of any message was `own`.
     5. **The model's type does not name `T`** outside a function's parameter: a model that holds a
        message hands it to `view`, whose handler sends it again.
     6. **`update` gives the location up**: its contract does not let it escape, leaves it in no
@@ -3615,6 +3666,27 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     before; what changes is that a write of `update` that rests on the message, and a model
     location answered from it, are `own` where the six facts hold. *Before, the message was never
     `own`, and `browser/inline/OwnedCommandSend` and the four `Conduit*Errors` pages were refused.*
+
+    **What the runtime hands** (*added 2026-12-28, #3283*; `Lowering.hands_own`, `Mod.handsOwn`,
+    `boundary.md` §9.4.8, *What a program hook hands*). The runtime calls `init`, and a function such
+    as `onUrlChange`, with values of its own. Where the build's lowering names the field, it makes
+    each argument for that one call and keeps nothing of it after the call returns, and the message
+    such a field answers goes to `update` once. So each such argument is the function's own (no
+    refusal "the runtime calls `init` with a value that the function does not own"), and a bare
+    constructor, or a tagger as in fact 2, at such a field is a construction that gives its message
+    up, as a send's is. The other facts are asked as before: `update` must give the location up
+    (fact 6); a model location that `init` answers from such an argument, given up there (`paramOwn`),
+    is `own` as one it made, but not one it answers from a capture, which comes after the parameters
+    in a lambda's contract and which the record holds for ever (`build/bad/inline/OwnershipInitCaptured*`);
+    and a function that keeps what it is handed still holds it (a write of a `Url` that `init` also
+    puts in the model twice is refused, `browser/inline/ApplicationUrlKeptLive`). The `inline`
+    lowering names `init` and `onUrlChange`: a prerendered or hydrating mount compares the page's
+    address after the first render with a `Url` of its own, made apart from `init`'s, and
+    `onUrlChange` is subscribed under a key of its own (`Navigation.hookUrlChange`), since the
+    declarations of one key share one listener and one `Url` (`browser-inline.md` §10;
+    `browser/inline/ApplicationUrlTwoListeners`). Before, no argument was the function's own, and an application's
+    `init` or `update` that wrote its `Url` in place (`{ url | query = Nothing }`) was refused
+    (`browser/inline/ApplicationUrlInPlace`).
 14. **Calls into the program that no walked body makes** (`Check.walkSchema`, `Check.walkExports`,
     `Check.checkCovered`). The theorem of §5 needs every call of the program's code to be applied by a
     rule. Code that is not a walked body of the program calls it in the places below, and only there.
@@ -4005,7 +4077,9 @@ it is the same as a new walk makes.** Four rules keep that true.
      declarations of (b) (`Block.reachedHash`): each layout, and per declaration of (b) its index, its
      contract with the functions that it answers, whether its body reaches JavaScript and whether it
      is a view (rule 3); the derived facts, but those of a type of `X` outside (b); and whether a
-     function can keep a message.
+     function can keep a message; *amended 2026-12-28 (#3284):* and the message facts of its
+     types (`Published.msg_ctors`, `msg_kept`, `msg_made`, `msg_decodes`; §6 rule 13, fact 2, *a
+     wrapper*), each named by its type, as an importer reads them.
    - *(b) the declarations that another module can read, with no position* (`Surface.View`,
      `Surface.Reach`): each that declares a value, a schema or a vocabulary row, and each type that
      one of these, a row of `X`'s interface (a type, a constructor, a type its terms name) or such a
@@ -4329,6 +4403,30 @@ paths:
   value met again within one walk is passed over already (`reach_seen`). A walk that found an atom
   keeps nothing, and a check keeps nothing (§9). *In the chain above, each later line's read walked
   every join of the chain again for each write before it: n³ steps.*
+- **A later read leaves out the runs that are old for the write** (*added 2026-12-28*, #3277;
+  `drop_old`, `dropRun`). A read of a part of a value (a masked read) is tested by the atoms that
+  `leaves` finds for each entry read (`useReaches`). Where a run of a root the frame made has every atom
+  an old name for the write in judgement (its earliest `dead` is at or after the write's time, the test
+  of `runReaches`, `runOld`), that walk does not copy the run: it is a unit, not a copy. While a probe
+  is judged (`judge_probe`) no run is dropped, since an old name then also counts a renaming (`ren`),
+  which the run's earliest `dead` does not show. The test that
+  reads the atoms passes over each old name (`atomsReach`), and no name the walk keeps is one that an
+  old name covers, since a name that covers another is old for no write the other is not old for
+  (`nameCovers`); so the run that `uniqueThin` keeps answers as before, and only the work changes. The
+  walk keeps what it finds under keys of its own: a value it walks twice is walked once (`LeafKey.drop`),
+  and a join below it once for each write and its time (`JoinKey.at`); what a walk without the rule kept
+  holds every atom the walk would keep, and old names besides, so it is read where the walk has no copy
+  of its own. A join that the later reads of every write walk alike (`joinJudge` reads no context) is
+  walked without the rule, and kept as such, so that it is still walked once for every write (*A join is
+  walked once*); and so is a value of no claim or a closure, whose atoms are kept for the frame
+  (`whole_at`). *A chain of `case`s on the answers of calls that each write the record they are handed
+  (`b₂ = case apply b₁ k of Ok nb → nb; Err p → { b₁ | log = List.push b₁.log p }`) gives each line's
+  record a new name whose run holds every older name of its cells, about 12 for each line before it: a
+  read of line j copied 12j atoms for each write before it, n³ units, and 34 lines were a limit. Each
+  run of a later line is old for every earlier write, so each read is a few units. What is left is
+  quadratic: each line copies the older names into its record's new name (`meetRun`, `uniqueThin`,
+  `fewIn`), and each write tests each later read, a few hundred units a pair. A chain of about 60 lines
+  is judged in about 0.1 s (ReleaseFast), and one of about 70 is still a limit (#3277).*
 - **A run keeps each name of a cell once** (*added 2026-12-11*, #2962; `uniqueTail`, `nameCovers`).
   Two atoms of a run that differ only in the times at which their names became old (`Atom.dead`, and
   `Atom.ren` while a probe is judged) are one atom for every test but `isOld`, which reads each as a
@@ -5434,6 +5532,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the entries of a part's map that bear a run are the entries of the root's list of runs that the scan of the list tests for the part (the marks of `entriesBelow`), in the same order, for the first 64 such tests of a frame; the check tests no run and counts no work | `Frame.checkPartRuns` | §5, §8 |
 | the duplicate test with the pairs that are apart left out (a selection with no selected run; an atom and the part atoms of its group at other entries of its root) answers what the test of each atom against each atom of its group answers, and counts no more units, for the first 16 sets of more than 64 atoms in two runs or more of a module and each 16th after them; the check counts no work | `Frame.checkShareCuts` | §4.4, §8 |
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
+| a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 entries so read in a frame (each entry of a masked read is one; none while a probe is judged); the check counts no work, and one that reached the budget tested nothing | `Frame.checkDropped` | §5, §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
@@ -8322,3 +8421,44 @@ where the closures go to the runtime); a handle handed to the frame's own functi
 parameter, which shares it (`run/SanitiserCellLoanKeptApart`'s `handed` and `modified`); and a handle at a
 part of a root (a record's field, a tuple's part), which is no tracked root whole and is shared at its
 first renewal.
+
+## 14. What a refusal says
+
+*Added 2026-12-28 (#3220).* A refused line that stops the build (§7) is an error diagnostic whose
+message is built by `src/own/Refusal.zig` from the refused lines, in the shape of `ownership-checker.md`
+§28.6 (a sentence, the places, the consequence, the fix). Before, the message was the report line
+(`call Main.addCard model.board.cards[*].tags= is refused: later-use: …`), with no excerpt, one diagnostic
+for each path the walk judged, and the notation of `dump --stage=ownership`. What a refusal says changes no
+verdict: the lines that the report prints are the same.
+
+The changes from §28.6:
+
+- **One message for each cause.** The refused lines of one write — the same token, the same operation, the
+  same cause and detail, the same later read, the same `Line.record` — are one diagnostic, whatever paths of
+  the value they are. Its code is the code each of the lines had: `record_still_used` for a record's
+  demand, else `list_still_used`. No refusal is added or dropped, and no code changes: the lines
+  `dump --stage=ownership` prints are the same, and so are the positions and codes of the diagnostics.
+- **The kind of value.** `list_still_used` is the code of a list's, a `Dict`'s and a `Set`'s write, and of a
+  field slot that a call which also writes lists writes (`Line.record` is false there, so the line stops on
+  every chain). A code has one title (`frontend.md` §1.1), so its title names no kind:
+  `VALUE CHANGED WHILE STILL IN USE` (it was `LIST CHANGED …`, which a record's write also showed);
+  `record_still_used` keeps `RECORD CHANGED WHILE STILL IN USE`. The message names the kind by the place
+  written: a field slot is a record's, and its fix is `Record.copy`; else the writer's (`Dict.copy` for a
+  `Dict.` writer, `Set.copy`, `List.copy`). A function value whose kind of write the line does not say names
+  each copy.
+- **The parts in words.** What a write changes is said from the base as the source writes it and the steps
+  below it: fields of a name stay code (`model.board.cards`), the items of a list or a dictionary are "each
+  item of …", the value in a cell "the value in the cell …", a constructor's argument "the value inside
+  `C` in …", what a function captured "what … captured". A message of several parts lists them. No label,
+  slot or path notation of the report (`[*]`, `◆`, `=`, `⟨…⟩`, `<call …>`) is printed.
+- **The places** are the write and, for a later read, the read; a read written before the write that runs
+  after it (an argument of the call that reads) says so.
+- **The fix** is code where the base is a name or a field of one and every part is reached by fields: the
+  line with the base replaced by its copy made down to the parts — `List.copy xs`, `Record.copy r`,
+  `{ Record.copy b | cards = List.copy b.cards }`. Elsewhere it is prose that names each level to copy,
+  since a copy is shallow: a copy of `b` alone shares `b.cards` and the records in it.
+- **An entry's lines** (`update` and the model, or a message) are one message at the program's entry for
+  each entry function: the parts of the model, that the runtime hands `update` the model that `init` or the
+  last `update` returned, and that each part must be held by nothing else there.
+- **The verdict line** is replaced by one sentence of the rule: a value of the kind written is changed in
+  place only where nothing else can still see it. The checker's lines do not say whether a refusal is exact.

@@ -172,7 +172,11 @@ const std = @import("std");
 /// statement of a row's body is proven pure and total, so that a lowering
 /// may make the row in an eager arm while the arm is hidden (`boundary.md`
 /// §9.4.6, `browser-inline.md` §8.2, both amended 2026-12-26).
-pub const version: Version = .{ .major = 1, .minor = 52 };
+/// Version 1.53 adds `Lowering.hands_own`: the fields of a program's record
+/// that the lowering's program hook calls only with arguments it makes for
+/// that call and keeps nothing of (`boundary.md` §9.4.8, *What a program hook
+/// hands*).
+pub const version: Version = .{ .major = 1, .minor = 53 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -349,6 +353,17 @@ pub const Lowering = struct {
     /// The checker asks it only of a hole that `root`'s markup reaches
     /// through elements and fragments alone (`MarkupTree.holesOnce`).
     evaluates_hole_once: *const fn (tree: *const Tree, root: Root.Index, node: Node.Index) bool = evaluatesNoHoleOnce,
+    /// 1.53 (`boundary.md` §9.4.8, *What a program hook hands*): the fields
+    /// of a program's record, by name, that the lowering's program hook
+    /// calls only with arguments it makes for that call and keeps nothing
+    /// of after the call returns, and whose answer, where the field's type
+    /// answers a message, it hands `update` once and keeps nothing of. The
+    /// ownership checker reads each such argument as the function's own,
+    /// and a constructor at such a field as one that gives a message up
+    /// (kernel §6 rule 13, *What the runtime hands*). **The default names
+    /// none**: a lowering that says nothing is read on the side that
+    /// refuses.
+    hands_own: []const []const u8 = &.{},
 
     pub const Effects = struct {
         sub: []const u8,
