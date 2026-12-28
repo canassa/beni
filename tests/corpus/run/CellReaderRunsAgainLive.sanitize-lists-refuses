@@ -2,4 +2,4 @@
 32:10 list_still_used List.push
 42:10 list_still_used List.push
 52:20 list_still_used List.push
-64:10 list_still_used call
+64:10 list_still_used push6

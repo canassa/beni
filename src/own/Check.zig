@@ -155,6 +155,16 @@ pub const Shared = struct {
     published: []?*Contract.Published,
 };
 
+/// One step of a written place below its base, as a diagnostic says it:
+/// a field, a tuple item, the items of a list or a dictionary, the value in
+/// a cell, a constructor's argument, what a function captured, or another
+/// part. `name` is the field's, the item's number, the constructor's or the
+/// type's.
+pub const TextStep = struct {
+    kind: Loc.LabelKind,
+    name: []const u8 = "",
+};
+
 pub const Line = struct {
     /// The instruction the lowering channel names, and the token of the position.
     inst: u32,
@@ -171,6 +181,21 @@ pub const Line = struct {
     /// A refusal of a function handed as evidence (`Frame.evidence`), which
     /// every package's build enforces (kernel §6 rule 11).
     evidence: bool = false,
+    /// What the diagnostic of a refused line says (`Refusal.zig`), in the
+    /// source's words: the base as `baseText` names it, the written place
+    /// below it as steps, the base's instruction, and the read after the
+    /// write (`later_use`) with its text. `base` and `detail` are the
+    /// report's (`dump --stage=ownership`).
+    root: []const u8 = "",
+    steps: []const TextStep = &.{},
+    base_inst: u32 = none,
+    read_inst: u32 = none,
+    read_token: u32 = none,
+    read_text: []const u8 = "",
+    /// The type of the value written, where its type says which copy makes
+    /// it anew: `List`, `Dict`, `Set` (its head's name) or `record`; empty
+    /// where the type does not say (`writtenKind`).
+    written: []const u8 = "",
     /// `update`: the later reads the lowering reads before the stores (kernel §11).
     hoists: []const OwnHoists.Read = &.{},
     /// A `callback_param` line of a lambda that rests on what the lambda
@@ -868,6 +893,11 @@ pub const Mod = struct {
     routed: std.DynamicBitSetUnmanaged = .{},
     /// Each refusal line by its instruction, cause and detail: its index in `lines` (`addRefusal`).
     refusals: Loc.FastMap(RefusalKey, u32) = .empty,
+    /// The read that each `later_use` detail names (`useText`), by the
+    /// address of the detail, which a demand keeps as it is: the read the
+    /// diagnostic shows (`Refusal.zig`, kernel §14). One for each such detail
+    /// made, outside every walk's bound: it is the text of a refusal.
+    use_reads: std.AutoHashMapUnmanaged(usize, u32) = .empty,
 
     /// Whether the declaration in work passed its own budget, or the module
     /// passed its own (kernel §8).
@@ -5784,6 +5814,26 @@ pub const Mod = struct {
         return "<expression>";
     }
 
+    /// Location `loc` as the steps a diagnostic says (`TextStep`), outermost first.
+    pub fn locSteps(m: *Mod, loc: u32) Allocator.Error![]const TextStep {
+        if (loc == 0) return &.{};
+        var labels: std.ArrayList(u64) = .empty;
+        defer labels.deinit(m.gpa);
+        try m.loc.labels(loc, &labels, m.gpa);
+        const out = try m.arena.alloc(TextStep, labels.items.len);
+        for (labels.items, out) |lw, *s| {
+            const l: Loc.Label = @bitCast(lw);
+            s.* = .{ .kind = l.kind, .name = switch (l.kind) {
+                .field, .fslot => m.names.field(m.names.ctx, l.payload),
+                .index => try std.fmt.allocPrint(m.arena, "{d}", .{l.payload}),
+                .ctor_arg => m.names.ctor(m.names.ctx, l.head, l.payload >> 12),
+                .member => m.names.type_name(m.names.ctx, l.head),
+                .elem, .contents, .row, .env, .slot => "",
+            } };
+        }
+        return out;
+    }
+
     pub fn locText(m: *Mod, loc: u32) Allocator.Error![]const u8 {
         if (loc == 0) return "";
         var labels: std.ArrayList(u64) = .empty;
@@ -5810,7 +5860,9 @@ pub const Mod = struct {
 
     pub fn useText(m: *Mod, f: *const Frame, point: u32) Allocator.Error![]const u8 {
         const pos = m.names.position(m.names.ctx, m.in.module, m.tokens[point]);
-        return std.fmt.allocPrint(m.arena, "it is read again at {d}:{d} ({s})", .{ pos.line, pos.col, try m.baseText(f, point) });
+        const text = try std.fmt.allocPrint(m.arena, "it is read again at {d}:{d} ({s})", .{ pos.line, pos.col, try m.baseText(f, point) });
+        try m.use_reads.put(m.gpa, @intFromPtr(text.ptr), point);
+        return text;
     }
 
     pub fn addLine(m: *Mod, f: *const Frame, d: anytype, ground: Facts.Verdict.Accepted, captured: bool) Allocator.Error!void {
@@ -5820,22 +5872,51 @@ pub const Mod = struct {
             .update => "update",
             .call, .supply => if (d.kind == .send) "send" else if (d.kind == .callsite) try std.fmt.allocPrint(m.arena, "call {s}", .{try m.opName(f, d.callee_inst)}) else try m.opName(f, d.callee_inst),
         };
-        const base = try std.fmt.allocPrint(m.arena, "{s}{s}", .{ try m.baseText(f, d.base_inst), try m.locText(d.loc) });
+        const base_text = try m.baseText(f, d.base_inst);
+        const base = try std.fmt.allocPrint(m.arena, "{s}{s}", .{ base_text, try m.locText(d.loc) });
         const cause: Facts.Cause = d.refused orelse .unknown;
+        // What the diagnostic says, of a refused line alone: the walk of an
+        // accepted one pays nothing for it.
+        const refused = d.refused != null;
+        const read: u32 = if (refused and cause == .later_use and d.detail.len != 0) m.use_reads.get(@intFromPtr(d.detail.ptr)) orelse none else none;
         try m.lines.append(m.gpa, .{
             .inst = d.point,
             .token = d.token,
             .kind = d.kind,
             .op = op,
             .base = base,
-            .refused = d.refused != null,
+            .refused = refused,
             .accepted = ground,
             .cause = cause,
             .detail = if (d.detail.len != 0) d.detail else causeDetail(cause),
             .record = d.record or d.kind == .update,
             .hoists = if (@hasField(@TypeOf(d), "hoists")) try m.arena.dupe(OwnHoists.Read, d.hoists) else &.{},
             .captured = captured,
+            .root = if (refused) base_text else "",
+            .steps = if (refused) try m.locSteps(d.loc) else &.{},
+            .base_inst = if (refused) d.base_inst else none,
+            .read_inst = if (refused) read else none,
+            .read_token = if (refused and read != none) m.tokens[read] else none,
+            .read_text = if (refused and read != none) try m.baseText(f, read) else "",
+            .written = if (refused) try m.writtenKind(d.base_inst, d.loc) else "",
         });
+    }
+
+    /// The kind of the value at `loc` of the base `base`, by its type, for a
+    /// refusal's message (`Line.written`): the name of an applied type's
+    /// head, `record` for a record, or empty where no type is known.
+    fn writtenKind(m: *Mod, base: u32, loc: u32) Allocator.Error![]const u8 {
+        if (base == none) return "";
+        const v = m.typeOfInst(base).unwrap() orelse return "";
+        const t = (try m.typeAt(v, loc)) orelse return "";
+        return switch (m.in.store.resolvedContent(t)) {
+            .structure => |s| switch (s) {
+                .app => |ap| m.names.type_name(m.names.ctx, ap.type.int()),
+                .record, .empty_record => "record",
+                else => "",
+            },
+            else => "",
+        };
     }
 
     fn causeDetail(c: Facts.Cause) []const u8 {
@@ -5882,7 +5963,8 @@ pub const Mod = struct {
             }
         }
         got.value_ptr.* = @intCast(m.lines.items.len);
-        try m.lines.append(m.gpa, .{ .inst = inst, .token = m.tokens[inst], .kind = .callsite, .op = "value", .base = try m.baseText(f, inst), .refused = true, .cause = cause, .detail = detail, .evidence = evidence, .record = record });
+        const base = try m.baseText(f, inst);
+        try m.lines.append(m.gpa, .{ .inst = inst, .token = m.tokens[inst], .kind = .callsite, .op = "value", .base = base, .root = base, .base_inst = inst, .refused = true, .cause = cause, .detail = detail, .evidence = evidence, .record = record });
     }
 
     pub fn addEntryLine(m: *Mod, f: *const Frame, inst: u32, code: anytype, model: bool, loc: u32, ok: bool) Allocator.Error!void {
@@ -5898,6 +5980,8 @@ pub const Mod = struct {
             .accepted = .entry,
             .cause = .unknown,
             .detail = if (ok) "" else "the runtime does not hand this as the function's own",
+            .root = if (ok) "" else if (model) "model" else "msg",
+            .steps = if (ok) &.{} else try m.locSteps(loc),
         });
     }
 
@@ -6260,6 +6344,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     defer m.loc.deinit();
     defer m.lines.deinit(gpa);
     defer m.refusals.deinit(gpa);
+    defer m.use_reads.deinit(gpa);
     defer m.arm_codes.deinit(gpa);
     defer m.ans_set.deinit(gpa);
     defer m.spread_root.deinit(gpa);

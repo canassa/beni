@@ -8291,3 +8291,44 @@ where the closures go to the runtime); a handle handed to the frame's own functi
 parameter, which shares it (`run/SanitiserCellLoanKeptApart`'s `handed` and `modified`); and a handle at a
 part of a root (a record's field, a tuple's part), which is no tracked root whole and is shared at its
 first renewal.
+
+## 14. What a refusal says
+
+*Added 2026-12-28 (#3220).* A refused line that stops the build (§7) is an error diagnostic whose
+message is built by `src/own/Refusal.zig` from the refused lines, in the shape of `ownership-checker.md`
+§28.6 (a sentence, the places, the consequence, the fix). Before, the message was the report line
+(`call Main.addCard model.board.cards[*].tags= is refused: later-use: …`), with no excerpt, one diagnostic
+for each path the walk judged, and the notation of `dump --stage=ownership`. What a refusal says changes no
+verdict: the lines that the report prints are the same.
+
+The changes from §28.6:
+
+- **One message for each cause.** The refused lines of one write — the same token, the same operation, the
+  same cause and detail, the same later read, the same `Line.record` — are one diagnostic, whatever paths of
+  the value they are. Its code is the code each of the lines had: `record_still_used` for a record's
+  demand, else `list_still_used`. No refusal is added or dropped, and no code changes: the lines
+  `dump --stage=ownership` prints are the same, and so are the positions and codes of the diagnostics.
+- **The kind of value.** `list_still_used` is the code of a list's, a `Dict`'s and a `Set`'s write, and of a
+  field slot that a call which also writes lists writes (`Line.record` is false there, so the line stops on
+  every chain). A code has one title (`frontend.md` §1.1), so its title names no kind:
+  `VALUE CHANGED WHILE STILL IN USE` (it was `LIST CHANGED …`, which a record's write also showed);
+  `record_still_used` keeps `RECORD CHANGED WHILE STILL IN USE`. The message names the kind by the place
+  written: a field slot is a record's, and its fix is `Record.copy`; else the writer's (`Dict.copy` for a
+  `Dict.` writer, `Set.copy`, `List.copy`). A function value whose kind of write the line does not say names
+  each copy.
+- **The parts in words.** What a write changes is said from the base as the source writes it and the steps
+  below it: fields of a name stay code (`model.board.cards`), the items of a list or a dictionary are "each
+  item of …", the value in a cell "the value in the cell …", a constructor's argument "the value inside
+  `C` in …", what a function captured "what … captured". A message of several parts lists them. No label,
+  slot or path notation of the report (`[*]`, `◆`, `=`, `⟨…⟩`, `<call …>`) is printed.
+- **The places** are the write and, for a later read, the read; a read written before the write that runs
+  after it (an argument of the call that reads) says so.
+- **The fix** is code where the base is a name or a field of one and every part is reached by fields: the
+  line with the base replaced by its copy made down to the parts — `List.copy xs`, `Record.copy r`,
+  `{ Record.copy b | cards = List.copy b.cards }`. Elsewhere it is prose that names each level to copy,
+  since a copy is shallow: a copy of `b` alone shares `b.cards` and the records in it.
+- **An entry's lines** (`update` and the model, or a message) are one message at the program's entry for
+  each entry function: the parts of the model, that the runtime hands `update` the model that `init` or the
+  last `update` returned, and that each part must be held by nothing else there.
+- **The verdict line** is replaced by one sentence of the rule: a value of the kind written is changed in
+  place only where nothing else can still see it. The checker's lines do not say whether a refusal is exact.
