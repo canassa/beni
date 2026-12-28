@@ -1,0 +1,2 @@
+# `moved` is read after the marks, so the mark of each pair's ball is refused (ownership-kernel.md §5, test 4; #3285).
+15:11 record_still_used call

@@ -502,6 +502,113 @@ test "a release page of arms that call a helper builds in time and memory linear
     try s.finish("the memory of a release page of arms that call a helper", try s.memoryRatio(release, "Helper.beni", "Helper2.beni", 100));
 }
 
+// `browser-inline` pages of n calls of view helpers, BUILT in development
+// (#3280, found by blind round V): `{cell model i}` n times, and a tree of
+// helpers five deep, each calling the next three times, from n holes. Each
+// call is a context of the page's one binding function, and the build
+// asked of each call, or each hole, something it answered by a scan of all
+// of them: the emitter filtered the function's writes for each context
+// (`functionReads`, `writeFunction`) and a prepared function walked every
+// context of the page (`writePrepared`); `Lower` scanned every hole for a
+// parameter's read and an argument's slot (`markupParamRead`,
+// `markupArgSlot`) and every edge and argument of the pass for a hole's
+// facts (`directHole`); `MarkupTree` asked the lowering of each hole
+// whether it is evaluated once, which walked the root again
+// (`evaluatesHoleOnce`); write sets scanned a hole's siblings for its
+// neighbours (`walkMarkup`). Each is an index, a memo or a neighbour read
+// now. Calibration (ReleaseFast, instructions, azathoth, 2026-12-28):
+// before, 6 915 M / 25 838 M at 4 000 / 8 000 calls of `cell`, a ratio of
+// 3.73, and 869 M / 2 405 M at 30 / 60 calls of the tree, 2.76; after,
+// 909 M / 1 768 M, 1.94, peak memory 102 / 193 MB, 1.88, and 459 M /
+// 839 M, 1.82, peak memory 56 / 96 MB, 1.72.
+test "building a page of n calls of one view helper is linear in n" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Flat.beni", try helperPage(s.arena(), .flat, 4_000));
+    try s.w.write("Flat2.beni", try helperPage(s.arena(), .flat, 8_000));
+    try s.finish("building a page of calls of one view helper", try s.ratioOf(inline_build, "Flat.beni", "Flat2.beni", 4_000, &.{}));
+    try s.finish("the memory of a page of calls of one view helper", try s.memoryRatio(inline_build, "Flat.beni", "Flat2.beni", 4_000));
+}
+
+test "building a page of n calls of a tree of view helpers is linear in n" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Tree.beni", try helperPage(s.arena(), .tree, 30));
+    try s.w.write("Tree2.beni", try helperPage(s.arena(), .tree, 60));
+    try s.finish("building a page of calls of a tree of view helpers", try s.ratioOf(inline_build, "Tree.beni", "Tree2.beni", 30, &.{}));
+    try s.finish("the memory of a page of calls of a tree of view helpers", try s.memoryRatio(inline_build, "Tree.beni", "Tree2.beni", 30));
+}
+
+/// A `browser-inline` page whose `view` shows `n` calls of a view helper:
+/// `cell`, one element, or `h0`, the top of a tree of helpers five deep
+/// in which each calls the next three times.
+fn helperPage(arena: std.mem.Allocator, kind: enum { flat, tree }, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena,
+        \\import Html exposing (Html)
+        \\import Tea
+        \\
+        \\
+        \\type Msg
+        \\    = Inc
+        \\
+        \\
+        \\type alias Sub =
+        \\    p : Int
+        \\    q : Int
+        \\
+        \\
+        \\type alias Model =
+        \\    a : Int
+        \\    sub : Sub
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        Inc →
+        \\            s = model.sub
+        \\            { model | a = model.a + 1, sub = { s | p = s.p + 1 } }
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → { a = 0, sub = { p = 0, q = 1 } }, update = update, view = view }
+        \\
+        \\
+        \\cell : Model, Int → Html Msg
+        \\cell m k =
+        \\    <p>{m.a + k}</p>
+        \\
+        \\
+        \\h4 : Model, Sub, Int → Html Msg
+        \\h4 m s k =
+        \\    <span>{s.q + k}</span>
+        \\
+        \\
+    );
+    for (0..4) |j| try out.print(arena,
+        \\h{d} : Model, Sub, Int → Html Msg
+        \\h{d} m s k =
+        \\    <span>{{s.p + k}}{{h{d} m s (k + 1)}}{{h{d} m m.sub k}}<b>{{h{d} m s 0}}</b></span>
+        \\
+        \\
+        \\
+    , .{ j, j, j + 1, j + 1, j + 1 });
+    try out.appendSlice(arena,
+        \\view : Model → Html Msg
+        \\view model =
+        \\    <main>
+        \\        <button id="inc" onClick={Inc}>inc</button>
+        \\
+    );
+    for (0..n) |i| switch (kind) {
+        .flat => try out.print(arena, "        {{cell model {d}}}\n", .{i}),
+        .tree => try out.print(arena, "        {{h0 model model.sub {d}}}\n", .{i}),
+    };
+    try out.appendSlice(arena, "    </main>\n");
+    return out.items;
+}
+
 // `browser-inline` pages that show a tree of pieces: module `S{i}`'s
 // piece shows `S{i+1}`'s `b` times with the same arguments, in one markup
 // (`.tree`) or in each arm of an `if` whose other arm holds a `For`

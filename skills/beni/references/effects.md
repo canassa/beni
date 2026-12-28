@@ -92,6 +92,9 @@ apart left right =
   (`browser-inline`), the ownership checker refuses such a change while a loan of the old
   contents is still read later. Read the loan before the change, or keep a copy:
   `snapshot = List.copy (Ref.get names)`.
+- A `Ref` can be a field of a record. The checker judges `Ref.update m.world f` as it judges
+  `Ref.update world f` with a bare `Ref`: the same writes in place are accepted, and the same
+  loans read later are refused.
 - A fiber can change a cell that another fiber holds. So a loan must not stay alive across a
   call that can run other fibers while a fiber that writes the cell is waiting: `Task.yieldNow`,
   `Task.sleep`, `Task.join`, `Log.info` and every other impure or suspending call. The checker

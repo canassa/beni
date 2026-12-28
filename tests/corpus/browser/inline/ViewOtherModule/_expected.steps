@@ -1,0 +1,7 @@
+element "root"
+click [data-role=inc]
+click [data-at="0"]
+click [data-role=add]
+click [data-id="2"]
+click [data-at="2"]
+click [data-role=inc]

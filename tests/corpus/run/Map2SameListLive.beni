@@ -1,0 +1,20 @@
+-- `List.map2` over one list twice: each pair holds one ball at both of its
+-- places, so the mark of the first is seen through the second, and the
+-- write is refused (ownership-kernel.md §4.4, *The claims of a call whose
+-- arguments are not apart*; #3285).
+import Node
+
+
+type alias Ball =
+    x : Int
+    hit : Bool
+
+
+step : List Ball → List String
+step balls = List.map (List.map2 balls balls λa b → ( a, b )) λ( a, b ) →
+    c = { a | hit = True }
+    if b.hit then "seen" else if c.hit then "hit" else "miss"
+
+
+main : Node.Program
+main = Node.print (String.join (step [ { x = 0, hit = False }, { x = 1, hit = False } ]) " ")

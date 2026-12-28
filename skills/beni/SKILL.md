@@ -88,13 +88,11 @@ runs a `node` program; `beni serve` serves a page with live reload.
 
 ## References
 
-Open the file your task needs.
-
 - `references/syntax.md` — files and modules, `pub`, imports, comments, strings, layout, blocks, `λ`,
   `⊤` and `⊥`, `if` without `else`, the Unicode notation, records, tuples, `?`.
 - `references/calls.md` — saturated calls, `_`, `▷` and `◁`, `←`, subject first, the renamed Elm functions.
-- `references/lists.md`, `references/dicts.md` — brackets and `…`, patterns, costs, `prepend_in_loop`,
-  `list_still_used`, `List.copy`; `Dict`.
+- `references/lists.md`, `references/list-folds.md`, `references/dicts.md` — brackets and `…`, patterns, costs,
+  `prepend_in_loop`, `list_still_used`, `List.copy`; `Dict`.
 - `references/types-and-dispatch.md` — custom types, `pub opaque`, record aliases, methods and `x.m a`,
   `where`, `eq` and `compare`, return-type dispatch, `Dict` and `Set` keys.
 - `references/effects.md` — the two inferred bits, `Result` and no exceptions, `Task`, `Ref`, `Deferred`,
