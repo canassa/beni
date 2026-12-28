@@ -2997,14 +2997,14 @@ test "ownership: the sanitiser fixtures that the first full run accepted are ref
     const Want = struct { name: []const u8, at: []const u8, cause: []const u8, count: usize };
     const single = [_]Want{
         .{ .name = "SanitiserAnswerLeft", .at = "36:9", .cause = "but before this it was handed on", .count = 2 },
-        .{ .name = "SanitiserCellStaleLength", .at = "27:11", .cause = "where the function goes", .count = 1 },
+        .{ .name = "SanitiserCellStaleLength", .at = "27:11", .cause = "where the function goes: the function lets a value escape and answers it", .count = 1 },
         .{ .name = "SanitiserCellStoredCapture", .at = "28:22", .cause = "after the change", .count = 4 },
         // Four: the two lines of the first, one write for one reason, are one message.
         .{ .name = "SanitiserFoldAlternativesShared", .at = "51:16", .cause = "another part of the same operation also reaches", .count = 4 },
         // Two since kernel §13: `step`'s store of `a` into its parameter's cell, after its write of `acc`, is no escape before that write; the fold still refuses.
-        .{ .name = "SanitiserFoldAnswerFedKept", .at = "30:11", .cause = "where the function goes", .count = 2 },
-        .{ .name = "SanitiserFoldHandsLabelKeeps", .at = "32:29", .cause = "where the function goes", .count = 1 },
-        .{ .name = "SanitiserFoldKeepsAnswer", .at = "28:10", .cause = "where the function goes", .count = 6 },
+        .{ .name = "SanitiserFoldAnswerFedKept", .at = "30:11", .cause = "where the function goes: the function lets a value escape and answers it", .count = 2 },
+        .{ .name = "SanitiserFoldHandsLabelKeeps", .at = "32:29", .cause = "where the function goes: the function keeps a value that the callee changes later", .count = 1 },
+        .{ .name = "SanitiserFoldKeepsAnswer", .at = "28:10", .cause = "where the function goes: the function lets a value escape and answers it", .count = 6 },
         .{ .name = "SanitiserLabelRounds", .at = "26:9", .cause = "after the change", .count = 1 },
         .{ .name = "SanitiserLabelRoundsOrder", .at = "22:9", .cause = "after the change", .count = 1 },
         .{ .name = "SanitiserPairCrossEdgeFold", .at = "24:9", .cause = "after the change", .count = 1 },
@@ -5008,8 +5008,8 @@ test "ownership: the faults of the fourth blind test, reader A, are refused" {
         .{ .name = "entry-fresh-twice.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
         .{ .name = "entry-message.live", .platform = page, .accepted = false, .why = "the message as its own" },
         .{ .name = "entry-message.dead", .platform = page, .accepted = false, .why = "the message as its own" },
-        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "the checker cannot show that this is safe" },
-        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "the checker cannot show that this is safe" },
+        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "where the function goes: the function answers a cell that it made and let go" },
+        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "where the function goes: the function answers a cell that it made and let go" },
     };
     for (cases) |c| {
         var argv: std.ArrayList([]const u8) = .empty;

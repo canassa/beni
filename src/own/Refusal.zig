@@ -46,7 +46,10 @@ pub const Src = struct {
 /// records stay apart, so each message keeps the code its lines had.
 pub fn sameCause(x: *const Line, y: *const Line) bool {
     return x.token == y.token and x.cause == y.cause and x.kind == y.kind and x.record == y.record and
-        x.read_inst == y.read_inst and std.mem.eql(u8, x.op, y.op) and std.mem.eql(u8, x.detail, y.detail);
+        x.read_inst == y.read_inst and std.mem.eql(u8, x.op, y.op) and std.mem.eql(u8, x.detail, y.detail) and
+        // An entry's model and its message are two messages: each says why
+        // the runtime's value is not the function's own.
+        (x.kind != .entry or std.mem.eql(u8, x.root, y.root));
 }
 
 /// Whether line `l` writes a record: a record's demand, a write of a field
@@ -114,7 +117,7 @@ fn isName(root: []const u8) bool {
 /// A base that is no name, as a sentence says it: `<call M.f>` is what `f`
 /// returns.
 fn rootPhrase(a: Allocator, src: Src, root: []const u8) Allocator.Error![]const u8 {
-    if (isName(root)) return std.fmt.allocPrint(a, "`{s}`", .{root});
+    if (isName(root)) return std.fmt.allocPrint(a, "`{s}`", .{local(src, root)});
     if (callee(root)) |name|
         return std.fmt.allocPrint(a, "what `{s}` returns", .{local(src, name)});
     if (std.mem.eql(u8, root, "<lambda>")) return "a function";
@@ -144,7 +147,7 @@ fn walk(a: Allocator, src: Src, root: []const u8, steps: []const Step) Allocator
     var words: []const u8 = "";
     if (isName(root)) {
         code = .empty;
-        try code.?.appendSlice(a, root);
+        try code.?.appendSlice(a, local(src, root));
     } else words = try rootPhrase(a, src, root);
     const current = struct {
         fn of(al: Allocator, c: ?Out, w: []const u8) Allocator.Error![]const u8 {
@@ -288,11 +291,11 @@ fn replaced(a: Allocator, src: Src, first: u32, last: u32, with: []const u8) All
     const hi = diagnostic.codePointOffset(ln, e.col - 1);
     if (lo >= hi or hi > ln.len) return null;
     // The copy's call as an argument: in parentheses, unless the base is
-    // already in them, after a spread, before `++` or a record update's
-    // base, where none is needed.
+    // already in them, after a spread or a record update's base, where none
+    // is needed.
     const before = std.mem.trimEnd(u8, ln[0..lo], " ");
     const after = std.mem.trimStart(u8, ln[hi..], " ");
-    const bare = std.mem.endsWith(u8, ln[0..lo], "…") or std.mem.startsWith(u8, after, "++") or
+    const bare = std.mem.endsWith(u8, ln[0..lo], "…") or
         (std.mem.endsWith(u8, before, "{") and std.mem.startsWith(u8, after, "|")) or
         (lo > 0 and hi < ln.len and ln[lo - 1] == '(' and ln[hi] == ')') or with[0] == '{';
     const call = if (bare) with else try std.fmt.allocPrint(a, "({s})", .{with});
@@ -528,7 +531,11 @@ pub fn message(a: Allocator, src: Src, lines: []const Line) Allocator.Error![]co
         try put(&out, a, "Call the function directly where it changes the value, or hand it straight to the call that runs it, or have it change a copy, made with {s}.\n\n", .{copies});
     } else {
         var wrote = false;
-        if (one_root and d.cause != .top_level) if (src.extent(src.ctx, d)) |ext| {
+        // One base, written once, and a name: `_` is no value to copy.
+        const one_base = for (lines) |*l| {
+            if (l.base_inst != d.base_inst) break false;
+        } else true;
+        if (one_root and one_base and d.cause != .top_level and !std.mem.eql(u8, d.root, "_")) if (src.extent(src.ctx, d)) |ext| {
             const s = src.span(src.ctx, ext[0])[0];
             const e = src.span(src.ctx, ext[1])[1];
             if (s.line != 0 and s.line == e.line) {

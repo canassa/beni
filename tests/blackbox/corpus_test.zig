@@ -4883,7 +4883,8 @@ const Case = struct {
     ///
     /// Lines of one write refused for one reason are one diagnostic, which
     /// names every part they write (`ownership-kernel.md` §14): the lines at
-    /// one position with one operation and one cause and detail count once.
+    /// one position with one operation and one cause and detail count once,
+    /// an entry's model apart from its message.
     /// (A field slot's line, `…f=`, and a list's of one call or one entry
     /// are one message when the checker's `Line.record` is false for both.)
     fn reportStops(arena: std.mem.Allocator, report: []const u8, enforces: Enforces) ![]const []const u8 {
@@ -4902,7 +4903,11 @@ const Case = struct {
             if (record and enforces != .records) continue;
             // A call's or an entry's operation goes on with the function's name.
             const callee = if (std.mem.eql(u8, op, "call") or std.mem.eql(u8, op, "entry")) words.next() orelse "" else "";
-            try keys.append(arena, try std.fmt.allocPrint(arena, "{s}|{s} {s}|{s}", .{ pos, op, callee, line[marker..] }));
+            // An entry's model and its message are two messages: the name
+            // its base starts with (`model`, `msg`).
+            const base = if (std.mem.eql(u8, op, "entry")) words.next() orelse "" else "";
+            const root = base[0 .. std.mem.indexOfNone(u8, base, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") orelse base.len];
+            try keys.append(arena, try std.fmt.allocPrint(arena, "{s}|{s} {s} {s}|{s}", .{ pos, op, callee, root, line[marker..] }));
         }
         std.mem.sort([]const u8, keys.items, {}, lessString);
         for (keys.items, 0..) |k, i| {
