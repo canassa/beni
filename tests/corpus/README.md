@@ -347,6 +347,13 @@ build's refusals, in the order it prints them, must equal those lines exactly,
 so a refusal of another write, or of one more write, fails the case even when
 the named write is accepted.
 
+The same file also pins a safe program that the checker refuses for want of
+precision, until the issue its reason names is fixed (`browser/inline/MarkupValues`,
+`writes/Conduit`, `browser/inline/BallMachine`): its reason says it is safe
+and names the issue, and the case fails, as for a soundness pin, the day the
+checker stops refusing it, so the pull request that wins the precision back
+removes the file and gives the page its golden.
+
 These files hold their reason, are written by hand and never blessed, and their
 passes' digests go to the run-hash cache as every pass's do. `BENI_IN_PLACE=all` (`zig build
 test-records-in-place`) gives every `run/` fixture and every

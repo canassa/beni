@@ -522,7 +522,7 @@ crossOut w sigs px b =
         ball = { b | inBox = False, stage = Done, dropped = False, token = False }
         ( ball
         , { w | events = List.push w.events ( w.t, True ) }
-        , List.push sigs (Exited (Record.copy ball))
+        , List.push sigs (Exited ball)
         )
     else if b.inBox && b.route == Just ToLeft && px > cx - box && b.x <= cx - box then
         ball = { b | inBox = False, stage = Returning, dropped = False, route = Nothing }
