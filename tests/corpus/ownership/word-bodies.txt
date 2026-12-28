@@ -240,6 +240,10 @@ core/Task.beni                Task.requeue        7db618e3c4129eeae5772bfe9463f6
 core/List.beni                List.foldlFrom      f0b148d0d9015b8e667c55e3fc93a70c81af4fe2861a2d5388cc15748c5e5d79
 core/List.beni                List.foldrFrom      6c1acdf587f102ca159cc714c16c615cbe29e3da4a61f6a95b913326749d8926
 core/List.beni                List.mapHelp        68604fb212552a4aa63591248c9e4ebbee794cfc731b6b74a102eb648c7b278e
+core/List.beni                List.map2Help       73f5c5a47df6184759506a5fed2cf1fc64bc38c3c7ad86b883319697a42d8f73
+core/List.beni                List.map3Help       38e2bfc69d7fd66345349eda85492b64c05219db687147fc426a8b550beb62d5
+core/List.beni                List.map4Help       5829754099cb59149a728795c95cc47674bcdfde3406f411d62eea51bdeb770f
+core/List.beni                List.map5Help       bbc7bb121511a8e3b50fad9d2e74bffc9f43519bef39db097cf0875e86985d8f
 core/List.beni                List.indexedMapHelp d60439e211641fd2cd3d2e74adc335786d7359b43e191529a30e3f4c59f690da
 core/List.beni                List.filterHelp     b3c6634ee320ca247cc44ef2cf82e62578064cd9fa17605c88943c9f337e5649
 core/List.beni                List.filterMapHelp  4ad55f3b748451bd6f7db626320a64bfcba66a8ab67dbf3881c130b4e0d70438

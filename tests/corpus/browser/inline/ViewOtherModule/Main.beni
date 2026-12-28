@@ -1,0 +1,19 @@
+-- A program whose `view` is another module's function, `view = View.view`
+-- (#3289; docs/design/browser-inline.md §8.2, amended 2026-12-28, *A
+-- `view` that computes its markup*): compiled as `view model = View.view
+-- model` is, one value hole at the mount node whose value is that call.
+-- `View.view`'s markup is therefore held as a value, and its `For`s name
+-- their row functions (#2637; §8.2, amended 2026-12-28, *Markup built from
+-- data*): each is a value row, the function applied to the item, and to
+-- the position for `numbered`. `view` logs once per pass that writes what
+-- it reads; a row logs only while its `done` arm is shown.
+import Browser
+import Tea
+import View
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = View.init, update = View.update, view = View.view })
+        "root"

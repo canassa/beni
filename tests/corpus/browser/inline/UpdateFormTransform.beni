@@ -1,0 +1,80 @@
+-- A helper takes the change to a form as a function and puts its answer
+-- back into the model under the constructor it was read from: the form is
+-- at one of two constructors of one position, so it has one holder, and
+-- the change runs in place (ownership-kernel.md §4.4, *One constructor of a
+-- value at a time*; the live twins are UpdateFormTransformLive and
+-- UpdateFormListLive).
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type alias Form =
+    title : String
+
+
+type Status
+    = Editing Form
+    | Saving Form
+
+
+type alias Model =
+    status : Status
+
+
+type Msg
+    = Typed String
+    | Save
+
+
+updateForm : (Form → Form), Model → Model
+updateForm transform model =
+    case model.status of
+        Editing form →
+            { model | status = Editing (transform form) }
+
+        Saving form →
+            { model | status = Saving (transform form) }
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Typed t →
+            ( updateForm (λform → { form | title = t }) model, Cmd.none )
+
+        Save →
+            case model.status of
+                Editing form →
+                    ( { model | status = Saving form }, Cmd.none )
+
+                Saving _ →
+                    ( model, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="x" onClick={Typed "x"}>x</button><button id="y" onClick={Typed "y"}>y</button><button id="s" onClick={Save}>s</button><p>{shown model.status}</p>
+    </main>
+
+
+shown : Status → String
+shown status =
+    case status of
+        Editing form →
+            "editing " ++ form.title
+
+        Saving form →
+            "saving " ++ form.title
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { status = Editing { title = "" } }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

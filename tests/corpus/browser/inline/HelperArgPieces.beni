@@ -1,0 +1,57 @@
+-- One binding function writes every hole of this tree of helper calls, five
+-- deep with three calls at each level: each reads `model.a`. It is too big
+-- for one function in a development build, which declares a local per value
+-- and per argument of each call it enters, and JavaScript keeps them on the
+-- stack, so it is written as pieces, each an arrow of its own (#3279). The
+-- `Debug.log` argument of the top call is evaluated once per pass all the
+-- same, by the first piece, and the later pieces, which enter the calls
+-- below it, read it (`HelperArgOnce`).
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    a : Int
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | a = model.a + 1 }
+
+
+h0 : Int, Model → Html Msg
+h0 label m = <div>{label}{h1 label m}{h1 (label + 1) m}{h1 (label + 2) m}</div>
+
+
+h1 : Int, Model → Html Msg
+h1 label m = <p>{label + m.a}{h2 label m}{h2 (label + 1) m}{h2 (label + 2) m}</p>
+
+
+h2 : Int, Model → Html Msg
+h2 label m = <b>{label + m.a}{h3 label m}{h3 (label + 1) m}{h3 (label + 2) m}</b>
+
+
+h3 : Int, Model → Html Msg
+h3 label m = <i>{label + m.a}{h4 label m}{h4 (label + 1) m}{h4 (label + 2) m}</i>
+
+
+h4 : Int, Model → Html Msg
+h4 label m = <u>{label + m.a}</u>
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="inc" onClick={Inc}>inc</button>
+        {h0 (Debug.log "label" model.a) model}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0 }, update = update, view = view }

@@ -342,10 +342,11 @@ being refused fails.
 The `-refuses` file names the refusal it expects. A line that starts with `#`
 is the reason. Every other line is one refusal, `line:col code writer`: the
 position of its diagnostic, the ownership code, and the first word of its
-message, which is the writer (`List.push`, or the function that writes). The
-build's refusals, in the order it prints them, must equal those lines exactly,
-so a refusal of another write, or of one more write, fails the case even when
-the named write is accepted.
+message out of its backticks: the writer (`List.push`, or the function that
+writes) where the message names one, else the word that starts it (`This`,
+`The`). The build's refusals, in the order it prints them, must equal those
+lines exactly, so a refusal of another write, or of one more write, fails the
+case even when the named write is accepted.
 
 The same file also pins a safe program that the checker refuses for want of
 precision, until the issue its reason names is fixed (`browser/inline/MarkupValues`,

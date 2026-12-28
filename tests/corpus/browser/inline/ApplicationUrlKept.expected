@@ -1,0 +1,28 @@
+-- url "/blog?q=1"
+-- load
+<body>
+  <main>
+    <button id="trim">"trim"</button>
+    <p>"http://127.0.0.1:8000/blog?q=1 0"</p>
+  </main>
+</body>
+-- title
+(title: "http://127.0.0.1:8000/blog?q=1")
+(the DOM did not change)
+-- click #trim
+<body>
+  <main>
+    <button id="trim">"trim"</button>
+    <p>"http://127.0.0.1:8000/blog 1"</p>
+  </main>
+</body>
+-- title
+(title: "http://127.0.0.1:8000/blog")
+(the DOM did not change)
+-- click #trim
+<body>
+  <main>
+    <button id="trim">"trim"</button>
+    <p>"http://127.0.0.1:8000/blog 2"</p>
+  </main>
+</body>

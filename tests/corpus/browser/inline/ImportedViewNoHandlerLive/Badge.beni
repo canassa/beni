@@ -1,0 +1,12 @@
+--! View helpers another module shows: one with no handler, one with a
+--! handler the lowering reads at the event.
+
+import Html exposing (Html)
+
+
+pub badge : List String → Html msg
+badge names = <b id="names">{String.join names ","}</b>
+
+
+pub button : msg → Html msg
+button clicked = <button id="add" onClick={clicked}>add</button>

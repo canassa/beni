@@ -1,0 +1,11 @@
+-- url "/a"
+-- load
+<body>
+  <p id="p">"- "</p>
+</body>
+-- hash "#top"
+<body>
+  <p id="p">"/a /written"</p>
+</body>
+-- hash "#end"
+(the DOM did not change)

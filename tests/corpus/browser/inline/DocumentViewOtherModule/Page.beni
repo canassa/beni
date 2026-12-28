@@ -1,0 +1,15 @@
+--! The view of `Main`'s document, in a module of its own.
+
+import Html exposing (Html)
+import Tea
+
+
+pub type Msg
+    = Inc
+
+
+pub view : Int → Tea.Document Msg
+view n =
+    { title = "Even ${String.fromInt (n // 2 * 2)}"
+    , body = <button id="inc" onClick={Inc}>{String.fromInt n}</button>
+    }

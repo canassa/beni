@@ -1,0 +1,61 @@
+-- The messages a command builds through a tagger (ownership-kernel.md §6
+-- rule 13, *A message a command builds*, fact 2, amended 2026-12-28):
+-- a lambda that puts the value it is handed in a constructor and keeps
+-- nothing (`λl → Tagged l`), a bare constructor that wraps another
+-- module's message (`Cmd.map … GotPage`, the other module's `Loaded`
+-- built by its own command), and a lambda that wraps one constructor in
+-- another (`λl → Wrapped (Inner l)`). `update` owns each list and pushes
+-- onto it in place; the sanitiser traps a later read of the old one.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Page
+import Sub
+import Tea
+
+
+type Inner
+    = Inner (List String)
+
+
+type Msg
+    = GotPage Page.Msg
+    | Tagged (List String)
+    | Wrapped Inner
+    | Load
+
+
+update : Msg, List String → List String × Cmd Msg
+update msg names =
+    case msg of
+        GotPage sub →
+            ( Page.update sub, Cmd.none )
+
+        Tagged loaded →
+            ( List.push loaded "t", Cmd.none )
+
+        Wrapped (Inner loaded) →
+            ( List.push loaded "w", Cmd.none )
+
+        Load →
+            ( names
+            , Cmd.batch
+                [ Cmd.map (Page.load ⊤) ⊤ GotPage
+                , Cmd.task (λ⊤ → [ "x" ]) λl → Tagged l
+                , Cmd.task (λ⊤ → [ "y" ]) λl → Wrapped (Inner l)
+                ]
+            )
+
+
+view : List String → Html Msg
+view names =
+    <main><button id="load" onClick={Load}>load</button><p>{String.join names ","}</p></main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [], Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

@@ -1,0 +1,57 @@
+-- A command sends a list it made and a top-level record in one message:
+-- the record's slot is not update's own, and the list is, so update's push
+-- onto the list runs in place (ownership-kernel.md §6 rule 13, *A message a
+-- command builds*, fact 2, amended 2026-12-28; the live twin is
+-- SendSlotNotOwnLive).
+import Cmd
+import Html exposing (Html)
+import List
+import String
+import Sub
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+type alias Model =
+    r : R
+    t : Int
+    xs : List Int
+
+
+type Msg
+    = Start
+    | Loaded (List Int) R
+
+
+base : R
+base = { n = 3 }
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Start →
+            ( model, Cmd.perform λsend → send (Loaded [ 1, 2 ] base) )
+
+        Loaded ys q →
+            ( { model | xs = List.push ys q.n, t = q.n }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="start" onClick={Start}>start</button><p>{String.fromInt base.n} {String.fromInt (List.length model.xs)} {String.fromInt model.t}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { r = { n = 1 }, t = 0, xs = [] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

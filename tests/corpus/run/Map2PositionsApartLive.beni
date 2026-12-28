@@ -1,0 +1,27 @@
+-- The live twin of `Map2PositionsApart`: `moved` is read again after the
+-- marks, so a mark written in place would show in it, and the write is
+-- refused (ownership-kernel.md §5, test 4; #3285).
+import Node
+
+
+type alias Ball =
+    x : Int
+    hit : Bool
+
+
+step : List Ball → List Ball × List Ball
+step balls =
+    moved = List.map balls λb → { x = b.x + 1, hit = b.hit }
+    out = List.map (List.map2 balls moved λp b → ( p.x, b )) λ( px, b ) →
+        if px < 2 && b.x >= 2 then { b | hit = True } else b
+    ( out, moved )
+
+
+show : List Ball → String
+show bs = String.join (List.map bs λb → if b.hit then "hit" else "miss") " "
+
+
+main : Node.Program
+main =
+    ( out, moved ) = step [ { x = 0, hit = False }, { x = 1, hit = False } ]
+    Node.print "${show out} / ${show moved}"

@@ -1307,3 +1307,90 @@ test "a Debug.log in a prerendered view is allowed, and what Node wrote reaches 
     try testing.expectEqualStrings("", json.stderr);
     try testing.expect(!w.exists(".out.prerender") and !w.exists(".json.prerender"));
 }
+
+// A development build declares a local for each value and each argument of
+// each call a binding function enters, and V8 keeps a function's locals in
+// its frame. Every hole of n calls of a helper tree reads the same field,
+// so one binding function writes them all: at n = 400 and six levels it
+// declared 142 613 locals, and the page threw `RangeError: Maximum call
+// stack size exceeded` at load where its release build mounted (#3279). A
+// function bigger than `chunk_size` is written as pieces, each an arrow of
+// its own frame (`browser-inline`'s `writeFunction`). Node's stack is cut
+// to 100 kB here, so 16 calls of a five-level tree, about 9 000 locals in
+// one function before, overflow it as 400 calls did on the default stack.
+test "a development build of a page of many helper calls mounts on a small stack" {
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    var src: std.ArrayList(u8) = .empty;
+    try src.appendSlice(arena,
+        \\import Html exposing (Html)
+        \\import Tea
+        \\
+        \\
+        \\type Msg
+        \\    = Inc
+        \\
+        \\
+        \\type alias Sub =
+        \\    p : Int
+        \\    q : Int
+        \\
+        \\
+        \\type alias Model =
+        \\    sub : Sub
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        Inc →
+        \\            s = model.sub
+        \\            { model | sub = { s | p = s.p + 1 } }
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → { sub = { p = 0, q = 1 } }, update = update, view = view }
+        \\
+        \\
+        \\h4 : Model, Sub, Int → Html Msg
+        \\h4 m s k =
+        \\    <span>{s.q + k}</span>
+        \\
+        \\
+        \\
+    );
+    for (0..4) |j| try src.print(arena,
+        \\h{d} : Model, Sub, Int → Html Msg
+        \\h{d} m s k =
+        \\    <span>{{s.p + k}}{{h{d} m s (k + 1)}}{{h{d} m m.sub k}}<b>{{h{d} m s 0}}</b></span>
+        \\
+        \\
+        \\
+    , .{ j, j, j + 1, j + 1, j + 1 });
+    try src.appendSlice(arena, "view : Model → Html Msg\nview model =\n    <main>\n        <button id=\"inc\" onClick={Inc}>inc</button>\n");
+    for (0..16) |i| try src.print(arena, "        {{h0 model model.sub {d}}}\n", .{i});
+    try src.appendSlice(arena, "    </main>\n");
+    try w.write("Main.beni", src.items);
+    try w.write("page.steps", "click #inc\n");
+    const h = try browser.harness(testing.io);
+    try expectExit(0, try w.run(&.{ "build", "--platform=browser-inline", "--no-cache", "--out=out", "Main.beni" }));
+    const node = w.node_exe orelse return error.NodeNotOnPath;
+    const shown = try world.spawnAndCapture(arena, w.gpa, w.io, &.{
+        node,
+        "--stack-size=100",
+        h.driver,
+        try std.fmt.allocPrint(arena, "--dom={s}", .{h.dom}),
+        try std.fmt.allocPrint(arena, "--parser={s}", .{h.parser}),
+        "out/_main.mjs",
+        "page.steps",
+    }, .{ .dir = w.tmp.dir }, world.default_timeout_ms);
+    if (std.mem.indexOf(u8, shown.stdout, "RangeError") != null) {
+        std.debug.print("{s}\n", .{shown.stdout[0..@min(shown.stdout.len, 600)]});
+        return error.PageOverflowedTheStack;
+    }
+    try expectExit(0, shown);
+    // The first call's text after the click: `s.p + k` with p = 1, k = 0.
+    const clicked = std.mem.indexOf(u8, shown.stdout, "-- click #inc") orelse return error.NoClick;
+    try testing.expect(std.mem.indexOf(u8, shown.stdout[clicked..], "<span>\n      \"1\"\n      <span>\n        \"2\"") != null);
+}

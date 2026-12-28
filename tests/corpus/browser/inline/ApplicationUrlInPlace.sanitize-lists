@@ -1,0 +1,1 @@
+The runtime hands init and onUrlChange a Url made for the call (boundary.md §9.4.8, *What a program hook hands*): init and update write the record in place.

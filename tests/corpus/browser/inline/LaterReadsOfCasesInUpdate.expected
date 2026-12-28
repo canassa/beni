@@ -1,0 +1,32 @@
+-- load
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="out">" 0 0"</p>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="out">"w0,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w12,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w24,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w36,bad,bad,bad 1 1"</p>
+  </main>
+</body>
+-- click #b
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="out">"w0,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w12,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w24,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w36,bad,bad,bad,w0,w1,w2,w3,w4,w5,w6,w7,w8,w9,w10,bad,w12,w13,w14,w15,w16,w17,w18,w19,w20,w21,w22,bad,w24,w25,w26,w27,w28,w29,w30,w31,w32,w33,w34,bad,w36,w37,w38,w39 2 2"</p>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="out">"w0,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w12,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w24,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w36,bad,bad,bad,w0,w1,w2,w3,w4,w5,w6,w7,w8,w9,w10,bad,w12,w13,w14,w15,w16,w17,w18,w19,w20,w21,w22,bad,w24,w25,w26,w27,w28,w29,w30,w31,w32,w33,w34,bad,w36,w37,w38,w39,w0,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w12,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w24,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,bad,w36,bad,bad,bad 1 3"</p>
+  </main>
+</body>

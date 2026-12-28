@@ -28,6 +28,11 @@
 //! js        count: u32, then one byte each
 //! keeps     u8                        `Published.keeps_messages`
 //! views     count: u32, then one byte each (`Published.views`)
+//! msgs      count: u32, then per constructor: the type, ordinal: u32,
+//!           bare_any: u8, then two path lists, each a count: u32 and per
+//!           path the constructor's argument: u32, then its labels, count:
+//!           u32 and `putLabel` each (`Published.msg_ctors`); then `msg_kept` and `msg_made`,
+//!           each a count: u32 and a type each, and `msg_decodes`: u8
 //! channel   clean: u8, writes: u32, then per write: inst: u32, kind: u8,
 //!           callers: u8, then demands: u32, then one u32 each
 //! reads     count: u32, then seven u32 each
@@ -93,8 +98,12 @@ pub const magic = "OWN3BLK\x00";
 /// 2026-12-23), and `unwalked`. 15: a layout's tail, another layout
 /// that its last entries repeat under one label (`Writer.tailOf`). 16:
 /// `Fn.runs_once` (kernel §6 rule 10, *Below*, amended 2026-12-24). 17:
-/// the channel's `demands` (`Hoists.Table.demands`).
-pub const version: u32 = 17;
+/// the channel's `demands` (`Hoists.Table.demands`). 18: `msg_ctors`,
+/// `msg_kept`, `msg_made` and `msg_decodes` (kernel §6.13, amended
+/// 2026-12-28, #3284). 19: a path of `msg_ctors` starts with the
+/// constructor's argument, and `one_arg` is gone (kernel §6.13, amended
+/// 2026-12-28, #2987).
+pub const version: u32 = 19;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -264,7 +273,8 @@ fn checkField(comptime T: type, comptime name: []const u8, comptime F: type) voi
 comptime {
     // The parts that this file writes by hand: a change of their fields is
     // a change of `putPublished`, `getPublished`, `same` and `valid`.
-    exactFields(Contract.Published, &.{ "arena", "layouts", "contracts", "derived", "js", "keeps_messages", "views" });
+    exactFields(Contract.Published, &.{ "arena", "layouts", "contracts", "derived", "js", "keeps_messages", "views", "msg_ctors", "msg_kept", "msg_made", "msg_decodes" });
+    exactFields(Contract.MsgCtor, &.{ "type", "ordinal", "bare_any", "call_bad", "bare_bad" });
     exactFields(Contract.Made, &.{ "contract", "inst", "decl", "own_params", "caps" });
     exactFields(Contract.ExEntry, &.{ "labels", "kind" });
     exactFields(Contract.DerivedFact, &.{ "type", "kind", "effect" });
@@ -499,6 +509,39 @@ const Writer = struct {
         try w.put([]const bool, p.js);
         try w.put(bool, p.keeps_messages);
         try w.put([]const bool, p.views);
+        try w.putMsgs(p);
+    }
+
+    /// `Published.msg_ctors`, `msg_kept`, `msg_made` and `msg_decodes`.
+    fn putMsgs(w: *Writer, p: *const Contract.Published) Allocator.Error!void {
+        try w.int(u32, @intCast(p.msg_ctors.len));
+        for (p.msg_ctors) |c| {
+            try w.typeName(c.type);
+            try w.int(u32, c.ordinal);
+            try w.put(bool, c.bare_any);
+            try w.putPaths(c.call_bad);
+            try w.putPaths(c.bare_bad);
+        }
+        for ([_][]const u32{ p.msg_kept, p.msg_made }) |ts| {
+            try w.int(u32, @intCast(ts.len));
+            for (ts) |t| try w.typeName(t);
+        }
+        try w.put(bool, p.msg_decodes);
+    }
+
+    /// Paths below a constructor: each its argument, then its labels
+    /// (`Check.Mod.builtAt`).
+    fn putPaths(w: *Writer, paths: []const []const u64) Allocator.Error!void {
+        try w.int(u32, @intCast(paths.len));
+        for (paths) |path| {
+            if (path.len == 0 or path[0] > std.math.maxInt(u32)) {
+                w.bad = true;
+                return;
+            }
+            try w.int(u32, @intCast(path[0]));
+            try w.int(u32, @intCast(path.len - 1));
+            for (path[1..]) |l| try w.putLabel(l);
+        }
     }
 };
 
@@ -612,6 +655,7 @@ pub fn reachedHash(gpa: Allocator, p: *const Contract.Published, reached: []cons
     }
     try w.byte(0);
     try w.put(bool, p.keeps_messages);
+    try w.putMsgs(p);
     if (w.bad or w.over()) return null;
     var bytes: std.ArrayList(u8) = .empty;
     defer bytes.deinit(gpa);
@@ -838,6 +882,39 @@ const Reader = struct {
         p.views = try r.get([]const bool);
         // A fact for each declaration, or none (`Check.Mod.viewRoots`).
         if (p.views.len != 0 and p.views.len != p.contracts.len) return error.BadBlock;
+        const mc = try r.a.alloc(Contract.MsgCtor, try r.count());
+        for (mc) |*c| {
+            const ty = try r.typeId();
+            const ordinal = try r.int(u32);
+            const bare_any = try r.get(bool);
+            const call_bad = try r.getPaths();
+            c.* = .{ .type = ty, .ordinal = ordinal, .bare_any = bare_any, .call_bad = call_bad, .bare_bad = try r.getPaths() };
+        }
+        p.msg_ctors = mc;
+        p.msg_kept = try r.getTypes();
+        p.msg_made = try r.getTypes();
+        p.msg_decodes = try r.get(bool);
+    }
+
+    fn getPaths(r: *Reader) Error![]const []const u64 {
+        const out = try r.a.alloc([]const u64, try r.count());
+        for (out) |*path| {
+            const arg = try r.int(u32);
+            const ls = try r.a.alloc(u64, 1 + try r.count());
+            ls[0] = arg;
+            for (ls[1..]) |*l| l.* = try r.getLabel();
+            path.* = ls;
+        }
+        return out;
+    }
+
+    /// A set of types, sorted by this session's ids: the writer's ids of
+    /// the same types need not rise the same way (#2743).
+    fn getTypes(r: *Reader) Error![]const u32 {
+        const out = try r.a.alloc(u32, try r.count());
+        for (out) |*t| t.* = try r.typeId();
+        std.mem.sort(u32, out, {}, std.sort.asc(u32));
+        return out;
     }
 };
 
@@ -1027,6 +1104,10 @@ pub fn valid(p: *const Contract.Published) bool {
         const b = p.derived[i - 1];
         if (b.type > f.type or (b.type == f.type and b.kind >= f.kind)) return false;
     }
+    // Sorted, each once: an importer searches them (`Check.Mod.sortedHas`).
+    for ([_][]const u32{ p.msg_kept, p.msg_made }) |ts| for (ts, 0..) |t, i| {
+        if (i != 0 and ts[i - 1] >= t) return false;
+    };
     return true;
 }
 
@@ -1073,7 +1154,11 @@ pub fn samePublished(a: ?*const Contract.Published, b: ?*const Contract.Publishe
         eq([]const Contract.DerivedFact, x.derived, y.derived) and
         eq([]const bool, x.js, y.js) and
         x.keeps_messages == y.keeps_messages and
-        eq([]const bool, x.views, y.views);
+        eq([]const bool, x.views, y.views) and
+        eq([]const Contract.MsgCtor, x.msg_ctors, y.msg_ctors) and
+        eq([]const u32, x.msg_kept, y.msg_kept) and
+        eq([]const u32, x.msg_made, y.msg_made) and
+        x.msg_decodes == y.msg_decodes;
 }
 
 /// Whether a block read back is what was written (kernel §7.1): the check

@@ -1,0 +1,57 @@
+-- A command sends one record at two places of a message, beside a list it
+-- made: update's write of the record's field in place is refused, since the
+-- message's other place still holds it (ownership-kernel.md §6 rule 13, *A
+-- message a command builds*, fact 2, amended 2026-12-28). In place, the
+-- stored copy would change with it.
+import Cmd
+import Html exposing (Html)
+import List
+import String
+import Sub
+import Tea
+
+
+type alias R =
+    n : Int
+
+
+type alias Model =
+    xs : List Int
+    a : R
+    b : R
+
+
+type Msg
+    = Start
+    | Loaded (List Int) R R
+
+
+update : Msg, Model → Model × Cmd.Cmd Msg
+update msg model =
+    case msg of
+        Start →
+            ( model
+            , Cmd.perform λsend →
+                r = { n = 1 }
+                send (Loaded [ 1, 2 ] r r)
+            )
+
+        Loaded ys a b →
+            ( { model | xs = List.push ys 3, a = { a | n = a.n + 1 }, b = b }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="start" onClick={Start}>start</button><p>{String.fromInt (List.length model.xs)} {String.fromInt model.a.n} {String.fromInt model.b.n}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { xs = [], a = { n = 0 }, b = { n = 0 } }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

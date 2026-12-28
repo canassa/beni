@@ -1,0 +1,19 @@
+-- A `Tea.document` whose `view` is another module's function, `view =
+-- Page.view` (#3289; docs/design/browser-inline.md §8.2, amended
+-- 2026-12-28; §10.2): a `view` that computes its markup, whose `body` is
+-- shown at the mount node and whose `title` is written from the same
+-- value, as `DocumentTitle` does with its `view` beside the program.
+import Cmd exposing (Cmd)
+import Page exposing (Msg, Inc)
+import Sub
+import Tea
+
+
+main : Tea.Program
+main =
+    Tea.document
+        { init = λ⊤ → ( 0, Cmd.none )
+        , update = λInc n → ( n + 1, Cmd.none )
+        , view = Page.view
+        , subscriptions = λ_ → Sub.none
+        }

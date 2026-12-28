@@ -1,0 +1,251 @@
+-- See Main.beni: the helpers, each of which writes the record it is handed.
+import List
+
+
+pub type alias Bank =
+    log : List String
+    n : Int
+
+
+chk : Int → Result String Int
+chk k = if k > 0 then Ok k else Err "bad"
+
+
+pub apply0 : Bank, Int → Result String Bank
+apply0 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w0", n = a }
+
+
+pub apply1 : Bank, Int → Result String Bank
+apply1 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w1", n = a }
+
+
+pub apply2 : Bank, Int → Result String Bank
+apply2 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w2", n = a }
+
+
+pub apply3 : Bank, Int → Result String Bank
+apply3 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w3", n = a }
+
+
+pub apply4 : Bank, Int → Result String Bank
+apply4 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w4", n = a }
+
+
+pub apply5 : Bank, Int → Result String Bank
+apply5 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w5", n = a }
+
+
+pub apply6 : Bank, Int → Result String Bank
+apply6 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w6", n = a }
+
+
+pub apply7 : Bank, Int → Result String Bank
+apply7 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w7", n = a }
+
+
+pub apply8 : Bank, Int → Result String Bank
+apply8 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w8", n = a }
+
+
+pub apply9 : Bank, Int → Result String Bank
+apply9 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w9", n = a }
+
+
+pub apply10 : Bank, Int → Result String Bank
+apply10 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w10", n = a }
+
+
+pub apply11 : Bank, Int → Result String Bank
+apply11 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w11", n = a }
+
+
+pub apply12 : Bank, Int → Result String Bank
+apply12 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w12", n = a }
+
+
+pub apply13 : Bank, Int → Result String Bank
+apply13 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w13", n = a }
+
+
+pub apply14 : Bank, Int → Result String Bank
+apply14 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w14", n = a }
+
+
+pub apply15 : Bank, Int → Result String Bank
+apply15 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w15", n = a }
+
+
+pub apply16 : Bank, Int → Result String Bank
+apply16 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w16", n = a }
+
+
+pub apply17 : Bank, Int → Result String Bank
+apply17 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w17", n = a }
+
+
+pub apply18 : Bank, Int → Result String Bank
+apply18 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w18", n = a }
+
+
+pub apply19 : Bank, Int → Result String Bank
+apply19 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w19", n = a }
+
+
+pub apply20 : Bank, Int → Result String Bank
+apply20 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w20", n = a }
+
+
+pub apply21 : Bank, Int → Result String Bank
+apply21 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w21", n = a }
+
+
+pub apply22 : Bank, Int → Result String Bank
+apply22 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w22", n = a }
+
+
+pub apply23 : Bank, Int → Result String Bank
+apply23 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w23", n = a }
+
+
+pub apply24 : Bank, Int → Result String Bank
+apply24 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w24", n = a }
+
+
+pub apply25 : Bank, Int → Result String Bank
+apply25 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w25", n = a }
+
+
+pub apply26 : Bank, Int → Result String Bank
+apply26 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w26", n = a }
+
+
+pub apply27 : Bank, Int → Result String Bank
+apply27 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w27", n = a }
+
+
+pub apply28 : Bank, Int → Result String Bank
+apply28 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w28", n = a }
+
+
+pub apply29 : Bank, Int → Result String Bank
+apply29 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w29", n = a }
+
+
+pub apply30 : Bank, Int → Result String Bank
+apply30 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w30", n = a }
+
+
+pub apply31 : Bank, Int → Result String Bank
+apply31 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w31", n = a }
+
+
+pub apply32 : Bank, Int → Result String Bank
+apply32 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w32", n = a }
+
+
+pub apply33 : Bank, Int → Result String Bank
+apply33 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w33", n = a }
+
+
+pub apply34 : Bank, Int → Result String Bank
+apply34 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w34", n = a }
+
+
+pub apply35 : Bank, Int → Result String Bank
+apply35 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w35", n = a }
+
+
+pub apply36 : Bank, Int → Result String Bank
+apply36 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w36", n = a }
+
+
+pub apply37 : Bank, Int → Result String Bank
+apply37 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w37", n = a }
+
+
+pub apply38 : Bank, Int → Result String Bank
+apply38 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w38", n = a }
+
+
+pub apply39 : Bank, Int → Result String Bank
+apply39 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w39", n = a }
