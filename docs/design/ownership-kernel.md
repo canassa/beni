@@ -2317,6 +2317,14 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     list's own atoms were left out at every call, so each shape above was accepted and answered wrong in
     place.*
 
+    *Amended 2026-12-28 (#3285).* `List.map2` to `map5` hand their function the element at one
+    position of each list, as `map` does, and now read it with `traverseAt`, one call for each list,
+    each meeting the obligation. Before, they read it with `at`, whose `elementof` states no position
+    (§4.4), so each location of their answer that holds an element was `twice`, and a write of a pair's
+    element was refused `element` though no other pair held it (`run/Map2PositionsApart`; its live
+    twin, whose list is read after the write, `run/Map2PositionsApartLive`; a list paired with itself,
+    whose pairs hold one cell twice and stay refused, `run/Map2SameListLive`).
+
     **A position** (research report 159, #2563). `List.get l i` … `List.set l i v` replaces the
     element that the `get` read, and no word said so: `set : written returned List a, borrowed Int,
     stored a → List a` is as true of `insertAt`, which keeps it, and no rule reads `set` by its name
