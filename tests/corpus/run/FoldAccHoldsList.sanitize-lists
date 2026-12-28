@@ -1,0 +1,1 @@
+The fold's callback answers its accumulator and not the element, so each spark of the answer is at one position, and the burn-down is accepted and written in place (ownership-kernel.md §4.4, *The parts a location's cells come from*; #3286).

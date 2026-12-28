@@ -650,6 +650,8 @@ const Handed = struct {
     suffix: []const u64,
     /// A value that a known function captured: each run hands the same cells.
     captured: bool,
+    /// Each cell below the part `suffix` names too (`argLeaves`' `deep`).
+    deep: bool = false,
 };
 
 /// The parameter locations whose supply is in work, and the answers that
@@ -18771,10 +18773,13 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // apart*).
     var dups: std.ArrayList(Atom) = .empty;
     defer dups.deinit(f.gpa);
-    // A large set is read as every cell, the claims of no entry kept, as
-    // before: the test of each entry against it is work in pairs (kernel §8).
-    // So is a call of one argument that holds a cell: every cell of it can be one.
-    const dups_known = !args_apart and f.cellArgs(args) > 1 and try f.argsDuplicated(args, c, &dups) and dups.items.len <= share_small;
+    // A large set is read as every cell: the test of each entry against it
+    // is work in pairs (kernel §8). So is a call of one argument that holds
+    // a cell: every cell of it can be one. An entry that reads no two parts
+    // of the arguments that can share a cell, and no part that holds one
+    // twice, keeps the claims all the same (`DupArgs`).
+    var dup_args: DupArgs = .{};
+    const dups_known = !args_apart and f.cellArgs(args) > 1 and try f.argsDuplicated(args, c, &dups, &dup_args) and dups.items.len <= share_small;
     // A new cell's handle that the answer holds is the answer's alone only
     // where the answer names it first: not one the call's renewals or flows
     // put in another holder (`cellResult`, kernel §13).
@@ -18803,7 +18808,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     for (0..es.len) |e| {
         const cr = cov[e];
         const start: u32 = @intCast(f.atoms.items.len);
-        var st: SrcState = .{ .inst = inst, .typed = !casts };
+        var st: SrcState = .{ .inst = inst, .typed = !casts, .dups = if (dup_args.known) &dup_args else null, .base_args = args };
         // No entry of the callee's result covers this one (its result type
         // has no object at all, and the caller's has): nothing is known of
         // it, so it is the lost answer, outside and every argument (§3.2).
@@ -18823,7 +18828,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 kept.checked += 1;
                 try f.checkSharedRun(&base, cr, layout, @intCast(e), !casts, inst, sr);
             }
-            const twice = !es[e].single and (sr.twice or (sr.tainted and (sr.sources > 1 or (sr.answers and sr.handed))));
+            const twice = !es[e].single and (sr.twice or sr.taint_twice);
             f.rents.items[ent0 + e] = .{ .kind = .alias, .start = sr.start, .len = sr.len, .twice = twice };
             has_answer[e] = sr.answers or sr.tainted;
             continue;
@@ -18879,15 +18884,21 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         // in its run, or outside the frame; a captured cell is `twice`
         // already) holds no cell of the arguments, so a cell at two places
         // of them is at no two places of it.
+        // Where such a cell can reach the location through one part of the
+        // arguments only (`DupArgs.apartIn`), the location counts it as at a
+        // call whose arguments are apart: by the atoms and the claims
+        // (`st.twice`). That holds of a large set too, whose cells are not
+        // named.
         const tainted = !args_apart and (!dups_known or f.holdsDuplicated(f.atoms.items[start..], dups.items));
-        const twice = !single and (st.twice or (tainted and (sources > 1 or (answers and st.handed))));
+        const taint_twice = tainted and (sources > 1 or (answers and st.handed)) and !dup_args.apartIn(&st);
+        const twice = !single and (st.twice or taint_twice);
         f.rents.items[ent0 + e] = .{ .kind = kind, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = twice, .own_n = own_n };
         f.heldNew(atom_bytes * (f.atoms.items.len - start));
         // An entry that can hold such a cell is tested by its atoms, as an
         // answer's is: the callee's claim does not cover it.
         has_answer[e] = answers or tainted;
         shared = if (!st.entry_read and !st.held_walk and kind == .alias and !m.steps_over)
-            .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .sources = sources, .answers = answers }
+            .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .taint_twice = taint_twice, .answers = answers }
         else
             null;
     }
@@ -19080,9 +19091,9 @@ fn madeAt(f: *Frame, root: u32, inst: u32, c: *const Contract, code: Code, args:
 /// expansion read nothing of the caller's location (`SrcState.entry_read`),
 /// with what the expansion and the tests of the run found: `twice` and
 /// `handed` of the expansion's state, whether the run holds a cell that is
-/// twice in the arguments (`tainted`), the count of the entry's sources that
-/// can hold a cell, and whether one of them is an answer.
-const SharedRun = struct { cr: u32, start: u32, len: u32, twice: bool, handed: bool, tainted: bool, sources: u32, answers: bool, checked: u32 = 0 };
+/// twice in the arguments (`tainted`), whether such a cell can be twice at
+/// the location (`taint_twice`), and whether one of its sources is an answer.
+const SharedRun = struct { cr: u32, start: u32, len: u32, twice: bool, handed: bool, tainted: bool, taint_twice: bool, answers: bool, checked: u32 = 0 };
 
 /// The locations that take one kept run and that a safe build expands again
 /// (`checkSharedRun`). Each expansion is the work that the kept run saves,
@@ -19130,46 +19141,241 @@ fn checkSharedRun(f: *Frame, base: *const Use, cr: u32, layout: u32, e: u32, typ
 /// two parts that can hold one cell (`dupOverlap`). False where the set is
 /// not known (the budget): then every cell can be one. A cell of no other
 /// kind is at one place of the arguments (kernel §4.4, *The claims of a call
-/// whose arguments are not apart*).
-fn argsDuplicated(f: *Frame, args: []const Val, c: *const Contract, out: *std.ArrayList(Atom)) Error!bool {
+/// whose arguments are not apart*). `da`: those parts, and which of them
+/// can share a cell (`DupArgs`).
+fn argsDuplicated(f: *Frame, args: []const Val, c: *const Contract, out: *std.ArrayList(Atom), da: *DupArgs) Error!bool {
     var buf: std.ArrayList(Atom) = .empty;
     defer buf.deinit(f.gpa);
     var runs: std.ArrayList([2]u32) = .empty;
     defer runs.deinit(f.gpa);
     var every: std.ArrayList(bool) = .empty;
     defer every.deinit(f.gpa);
+    // The argument and the value of each run.
+    var run_arg: std.ArrayList(u32) = .empty;
+    defer run_arg.deinit(f.gpa);
+    var run_val: std.ArrayList(Val) = .empty;
+    defer run_val.deinit(f.gpa);
+    var self: std.ArrayList(bool) = .empty;
+    defer self.deinit(f.gpa);
     for (args, 0..) |v, j| {
         const start: u32 = @intCast(buf.items.len);
         const rstart = runs.items.len;
-        var ok = try f.partsOf(v, &buf, &runs, 0);
+        var ok = try f.partsOf(v, &buf, &runs, &run_val, 0);
         if (ok and j < c.arity) ok = !try f.argSplit(v, c, j);
         if (ok) {
             while (every.items.len < runs.items.len) try every.append(f.gpa, false);
+            while (self.items.len < runs.items.len) try self.append(f.gpa, false);
+            while (run_arg.items.len < runs.items.len) try run_arg.append(f.gpa, @intCast(j));
             continue;
         }
-        // Every cell of it can be at two places.
+        // Every cell of it can be at two places, two of its own among them:
+        // one part, the whole argument.
         runs.shrinkRetainingCapacity(rstart);
         every.shrinkRetainingCapacity(rstart);
+        self.shrinkRetainingCapacity(rstart);
+        run_arg.shrinkRetainingCapacity(rstart);
+        run_val.shrinkRetainingCapacity(rstart);
         buf.shrinkRetainingCapacity(start);
         _ = try f.allLeaves(v, &buf);
         try runs.append(f.gpa, .{ start, @intCast(buf.items.len) });
         try every.append(f.gpa, true);
+        try self.append(f.gpa, true);
+        try run_arg.append(f.gpa, @intCast(j));
+        try run_val.append(f.gpa, v);
     }
-    // A large set is not tested in pairs: every cell can be one.
-    if (buf.items.len > share_small) return false;
-    // Each pair of parts is work of its own (kernel §8).
+    const n = runs.items.len;
+    da.* = .{ .known = n <= DupArgs.max_runs };
+    if (da.known) {
+        da.n = @intCast(n);
+        for (0..n) |i| {
+            da.arg[i] = run_arg.items[i];
+            da.val[i] = run_val.items[i];
+            if (self.items[i]) da.self |= DupArgs.bit(i);
+        }
+    }
+    // A large set is not tested in pairs: every cell can be one. Which of
+    // its parts can share a cell is still known, by the linear test of two
+    // runs (`runsShare`), one pair at a time: a location that reads no two
+    // of them keeps the claims (`DupArgs.apartIn`). Past the budget the
+    // pair shares one.
+    if (buf.items.len > share_small) {
+        if (!da.known) return false;
+        for (runs.items, 0..) |x, i| for (runs.items[i + 1 ..], i + 1..) |y, k| {
+            if (f.m.steps_over or try f.runsShare(buf.items, &.{ x, y }, null)) {
+                da.cross[i] |= DupArgs.bit(k);
+                da.cross[k] |= DupArgs.bit(i);
+            }
+        };
+        return false;
+    }
+    // Each pair of parts is work of its own (kernel §8). Past the budget
+    // every cell can be one, and which parts share one is not known.
     for (runs.items, 0..) |x, i| {
-        if (f.charge(runs.items.len - i)) return false;
+        if (f.charge(runs.items.len - i)) {
+            da.known = false;
+            return false;
+        }
         for (runs.items[i + 1 ..], i + 1..) |y, k| {
-            if (every.items[i] and every.items[k]) continue;
-            if (f.dupOverlap(buf.items[x[0]..x[1]], buf.items[y[0]..y[1]])) {
-                every.items[i] = true;
-                every.items[k] = true;
+            // Two runs each of whose cells can be one already are not
+            // tested again: they can share a cell, the pessimistic side
+            // (`DupArgs`).
+            if (!(every.items[i] and every.items[k]) and !f.dupOverlap(buf.items[x[0]..x[1]], buf.items[y[0]..y[1]])) continue;
+            every.items[i] = true;
+            every.items[k] = true;
+            if (da.known) {
+                da.cross[i] |= DupArgs.bit(k);
+                da.cross[k] |= DupArgs.bit(i);
             }
         }
     }
     for (runs.items, every.items) |x, w| if (w) try out.appendSlice(f.gpa, buf.items[x[0]..x[1]]);
     return true;
+}
+
+/// The parts of the arguments of a call that `argsDuplicated` tested, one
+/// bit for each, and which of them can hold one cell at two places (kernel
+/// §4.4, *The parts a location's cells come from*, amended 2026-12-28).
+const DupArgs = struct {
+    const max_runs = 64;
+    /// How many parts; the argument of each and its value (`partsOf`).
+    n: u32 = 0,
+    arg: [max_runs]u32 = undefined,
+    val: [max_runs]Val = undefined,
+    /// The parts that can hold one cell at two places of their own: an
+    /// argument that cannot claim that its parts are apart.
+    self: u64 = 0,
+    /// For each part, the other parts that can hold one of its cells.
+    cross: [max_runs]u64 = @splat(0),
+    /// Every part has a bit: at most `max_runs` of them.
+    known: bool = false,
+
+    fn bit(i: usize) u64 {
+        return @as(u64, 1) << @intCast(i);
+    }
+
+    /// Whether a location whose cells of the arguments are those of the
+    /// parts `from` can hold one cell twice through them: one of them can
+    /// hold a cell at two of its own places, or two of them can share one.
+    fn twiceFrom(d: *const DupArgs, from: u64) bool {
+        if (from & d.self != 0) return true;
+        var rest = from;
+        while (rest != 0) : (rest &= rest - 1) {
+            if (d.cross[@ctz(rest)] & from != 0) return true;
+        }
+        return false;
+    }
+
+    /// Whether the location that the expansion `st` filled can hold a cell
+    /// at two places of the arguments only through one part, at the places
+    /// that part has it: the expansion read the cells of the parts of
+    /// `SrcState.from` and of no other (`from_lost` is false), and
+    /// `twiceFrom` says no. Then the location counts such a cell as at a
+    /// call whose arguments are apart, by its atoms and the callee's claims
+    /// (kernel §4.4, *The parts a location's cells come from*).
+    fn apartIn(d: *const DupArgs, st: *const SrcState) bool {
+        return d.known and !st.from_lost and !d.twiceFrom(st.from);
+    }
+};
+
+/// The expansion `st` read the cells of argument `a` of the use whose
+/// arguments are `args`, at entry `e` of `sig` (`none`: all of it) and the
+/// labels `suffix` below it, each cell below that part too where `deep`:
+/// the read `argLeaves` makes. The parts of `st.dups` that it can reach are
+/// marked in `st.from` (`DupArgs.apartIn`): the entries of the argument's
+/// own layout that the read names (`argEntries`, without `paired_exact`,
+/// which only narrows them), then the parts of a construction below those
+/// entries, as `leavesOwnWalk` walks them. A read of other arguments than
+/// the call's own is `from_lost`.
+fn fromArg(f: *Frame, st: *SrcState, args: []const Val, a: u32, sig: u32, e: u32, suffix: []const u64, deep: bool) Error!void {
+    const d = st.dups orelse return;
+    if (!d.known or st.from_lost) return;
+    if (a >= args.len or args.ptr != st.base_args.ptr or args.len != st.base_args.len) {
+        st.from_lost = true;
+        return;
+    }
+    const v = args[a];
+    if (e == none) return f.reachAll(st, d, a, v, 0);
+    // `argEntries` notes what it found in fields of the frame that the read
+    // itself set: they are kept as the read left them.
+    const saved = .{ f.coarse_hit, f.slot_lost, f.suffix_fallback, f.paired_exact, f.hit_all };
+    defer {
+        f.coarse_hit = saved[0];
+        f.slot_lost = saved[1];
+        f.suffix_fallback = saved[2];
+        f.paired_exact = saved[3];
+        f.hit_all = saved[4];
+    }
+    f.paired_exact = false;
+    var ks: Entries = .{};
+    if (!try f.argEntries(v, sig, e, suffix, deep, &ks)) return f.reachAll(st, d, a, v, 0);
+    try f.reachRead(st, d, a, v, ks.slice(), 0);
+}
+
+/// Whether `v` is the value of a part of argument `a` (`DupArgs`): each such
+/// part is marked in `st.from`.
+fn markPart(st: *SrcState, d: *const DupArgs, a: u32, v: Val) bool {
+    var hit = false;
+    for (0..d.n) |i| if (d.arg[i] == a and d.val[i] == v) {
+        st.from |= DupArgs.bit(i);
+        hit = true;
+    };
+    return hit;
+}
+
+/// `fromArg`'s walk of `v` at the entries `ks` of its own place's layout:
+/// a part met is reached; a construction's kid is walked at its entries
+/// below `ks` (`Loc.proj`), its record object at the record's own slots,
+/// and a kid of no projection, or whose place is another, whole.
+fn reachRead(f: *Frame, st: *SrcState, d: *const DupArgs, a: u32, v: Val, ks: []const u32, depth: u32) Error!void {
+    if (st.from_lost) return;
+    if (f.tick() or depth > 8) {
+        st.from_lost = true;
+        return;
+    }
+    if (markPart(st, d, a, v) or v == v_none or v == v_outside or ks.len == 0) return;
+    const n = f.nodes.items[v];
+    // A value that is no part and no construction holds no cell of a part
+    // (`partsOf` makes a part of every value below a construction that
+    // holds a cell).
+    if (n.tag != .built) return;
+    const m = f.m;
+    const pes = m.loc.layoutEntries(try m.loc.layoutOf(n.place));
+    _ = f.charge(n.b * Loc.lookup_units + ks.len);
+    for (0..n.b) |ki| {
+        const k = f.kids.items[n.a + ki];
+        var js: Entries = .{};
+        if (k.step == slot_kid) {
+            for (ks) |x| if (f.isOwnSlot(pes[x].loc)) try js.add(f.gpa, x);
+            if (js.slice().len == 0) continue;
+            if (k.val != v_none and k.val != v_outside and f.nodes.items[k.val].place != n.place) {
+                try f.reachAll(st, d, a, k.val, depth + 1);
+            } else try f.reachRead(st, d, a, k.val, js.slice(), depth + 1);
+            continue;
+        }
+        const pr = (try m.loc.proj(n.place, Step.fromWord(k.step))) orelse {
+            try f.reachAll(st, d, a, k.val, depth + 1);
+            continue;
+        };
+        for (ks) |x| for (pr.downOf(x)) |j| try js.add(f.gpa, j);
+        if (js.slice().len == 0) continue;
+        if (k.val != v_none and k.val != v_outside and f.nodes.items[k.val].place != pr.child) {
+            try f.reachAll(st, d, a, k.val, depth + 1);
+        } else try f.reachRead(st, d, a, k.val, js.slice(), depth + 1);
+    }
+}
+
+/// Every part of argument `a` at or below `v` is reached.
+fn reachAll(f: *Frame, st: *SrcState, d: *const DupArgs, a: u32, v: Val, depth: u32) Error!void {
+    if (st.from_lost) return;
+    if (f.tick() or depth > 8) {
+        st.from_lost = true;
+        return;
+    }
+    if (markPart(st, d, a, v) or v == v_none or v == v_outside) return;
+    const n = f.nodes.items[v];
+    if (n.tag != .built) return;
+    _ = f.charge(n.b);
+    for (0..n.b) |ki| try f.reachAll(st, d, a, f.kids.items[n.a + ki].val, depth + 1);
 }
 
 /// How many of `args` can hold a cell of the frame.
@@ -19722,7 +19928,7 @@ fn argsApart(f: *Frame, args: []const Val) Error!bool {
     defer buf.deinit(f.gpa);
     var runs: std.ArrayList([2]u32) = .empty;
     defer runs.deinit(f.gpa);
-    for (args) |v| if (!try f.partsOf(v, &buf, &runs, 0)) return false;
+    for (args) |v| if (!try f.partsOf(v, &buf, &runs, null, 0)) return false;
     return try f.runsApart(buf.items, runs.items);
 }
 
@@ -19742,7 +19948,7 @@ fn argsApartAt(f: *Frame, args: []const Val, c: *const Contract, arg_insts: []co
     for (args, 0..) |v, j| {
         const match = if (j < c.arity) if (positionedParam(f.m, c, j)) |q| (if (q < args.len and q < arg_insts.len) try f.posKey(v, arg_insts[q].int()) else none) else none else none;
         if (match == none) {
-            if (!try f.partsOf(v, &buf, &runs, 0)) return false;
+            if (!try f.partsOf(v, &buf, &runs, null, 0)) return false;
             continue;
         }
         // `posKey` read `v` as a part of a root that holds each cell once.
@@ -19750,7 +19956,7 @@ fn argsApartAt(f: *Frame, args: []const Val, c: *const Contract, arg_insts: []co
         const m = f.m;
         const es = m.loc.layoutEntries(try m.loc.layoutOf(n.place));
         const pr = (try m.loc.proj(n.place, Step.elem)) orelse {
-            if (!try f.partsOf(v, &buf, &runs, 0)) return false;
+            if (!try f.partsOf(v, &buf, &runs, null, 0)) return false;
             continue;
         };
         // The scan of the layout is work (kernel §8).
@@ -19847,7 +20053,7 @@ fn valueApart(f: *Frame, v: Val, depth: u32) Error!bool {
     defer buf.deinit(f.gpa);
     var runs: std.ArrayList([2]u32) = .empty;
     defer runs.deinit(f.gpa);
-    if (!try f.partsOf(v, &buf, &runs, depth)) return false;
+    if (!try f.partsOf(v, &buf, &runs, null, depth)) return false;
     return try f.runsApart(buf.items, runs.items);
 }
 
@@ -19889,7 +20095,9 @@ fn runsApart(f: *const Frame, buf: []const Atom, runs: []const [2]u32) Error!boo
 ///   claim on a captured cell, so two captured locals that are one cell need
 ///   no check here;
 /// - a value that the walk cannot follow (`unknown`): one cell can be at two.
-fn partsOf(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2]u32), depth: u32) Error!bool {
+///
+/// `vals`, where given: the value of each part, one for each run.
+fn partsOf(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2]u32), vals: ?*std.ArrayList(Val), depth: u32) Error!bool {
     if (f.tick()) return false;
     if (v == v_none or v == v_outside) return true;
     const n = f.nodes.items[v];
@@ -19897,7 +20105,7 @@ fn partsOf(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2
         .none, .outside, .fnref => return true,
         .built => {
             if (depth >= 8) return false;
-            for (0..n.b) |ki| if (!try f.partsOf(f.kids.items[n.a + ki].val, buf, runs, depth + 1)) return false;
+            for (0..n.b) |ki| if (!try f.partsOf(f.kids.items[n.a + ki].val, buf, runs, vals, depth + 1)) return false;
             return true;
         },
         .join => {
@@ -19921,7 +20129,10 @@ fn partsOf(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2
     }
     const start: u32 = @intCast(buf.items.len);
     _ = try f.allLeaves(v, buf);
-    if (buf.items.len != start) try runs.append(f.gpa, .{ start, @intCast(buf.items.len) });
+    if (buf.items.len != start) {
+        try runs.append(f.gpa, .{ start, @intCast(buf.items.len) });
+        if (vals) |vs| try vs.append(f.gpa, v);
+    }
     return true;
 }
 
@@ -20003,6 +20214,18 @@ const SrcState = struct {
     /// `builtPart`), so a check that counts no work cannot repeat it: such
     /// an expansion is not kept for the next location either.
     held_walk: bool = false,
+    /// The parts of the arguments of the call whose result entry is
+    /// expanded that can share a cell (`applyAt`, `argsDuplicated`), those
+    /// arguments, and the parts whose cells the expansion read, one bit for
+    /// each (`fromArg`). `from_lost`: it read cells that it cannot say the
+    /// part of (a lost answer, the frame's own function's, a function held
+    /// in a value, another use's arguments). Read by `DupArgs.apartIn` only;
+    /// with no `dups`, nothing is marked.
+    dups: ?*const DupArgs = null,
+    base_args: []const Val = &.{},
+    from: u64 = 0,
+    from_lost: bool = false,
+
     /// `part`: the holder's answer location below result entry `k` whose
     /// part of a parameter `answerSrcs` reads (`answerPart`), or `none`.
     fn keyOf(st: *const SrcState, use: *const Use, k: u32, code: Code, part: u32) [7]u64 {
@@ -20122,6 +20345,7 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
                 try f.atoms.append(f.gpa, outside_atom);
             } else {
                 _ = try f.decodedAtom(base.key, base.holder, f.m.isDraft(c), args[s.a], s.e, s.p != 0, st.inst, &f.atoms);
+                try f.fromArg(st, args, s.a, c.layouts[s.a], none, &.{}, false);
             },
             .param => {
                 st.entry_read = true;
@@ -20152,6 +20376,14 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
                     if (c.flags[c.off[s.a] + s.e] & (flag_w | flag_s) != 0) f.oldNames(before, st);
                     // At positions of the argument's list (kernel §6 rule 10, *A position*).
                     if (s.p != 0) try f.atPositions(base, s, before);
+                    // The part `pairedLeavesAt` read: the entry, and below it the
+                    // labels of the caller's entry below the callee's, each cell
+                    // below them where the caller's entry is wide, where both
+                    // entries are wide and the caller's is below the callee's.
+                    const rentry = f.m.loc.layoutEntries(rsig)[cr];
+                    const rown = f.m.loc.layoutEntries(rlayout)[e];
+                    const paired = f.m.loc.layoutEntries(c.layouts[s.a])[s.e].kind.wide() and rentry.kind.wide() and f.m.loc.isPrefix(rentry.loc, rown.loc);
+                    try f.fromArg(st, args, s.a, c.layouts[s.a], s.e, if (paired) st.suffix else &.{}, paired and rown.kind.wide());
                 }
             },
             .twice => st.twice = true,
@@ -23928,7 +24160,7 @@ fn resolve(f: *Frame, use: *const Use, src: Src, suffix: []const u64, deep: bool
             f.paired_exact = false;
             f.handed_exact = exact;
             defer f.handed_exact = false;
-            try sink.atoms(f, .{ .start = start, .dup = dup, .use = use, .a = src.a, .e = src.e, .suffix = suffix, .captured = use.kind == .inner });
+            try sink.atoms(f, .{ .start = start, .dup = dup, .use = use, .a = src.a, .e = src.e, .suffix = suffix, .captured = use.kind == .inner, .deep = deep });
         },
     }
 }
@@ -23949,6 +24181,7 @@ const FlatSink = struct {
         try f.lostAnswer(use, s.st);
     }
     fn atoms(s: *FlatSink, f: *Frame, h: Handed) Error!void {
+        if (h.a != none) try f.fromArg(s.st, h.use.args, h.a, h.use.c.layouts[h.a], h.e, h.suffix, h.deep);
         s.st.handed = true;
         if (h.dup) s.st.twice = true;
         if (h.captured) {
@@ -25081,6 +25314,7 @@ fn ownAnswer(f: *Frame, root: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
 /// `ownAnswer` of the draft `di`: the frame's own function parameter, or
 /// the functions held below a parameter or a capture.
 fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!void {
+    st.from_lost = true;
     st.handed = true;
     const root = f.drafts.items[di].root;
     f.drafts.items[di].used = true;
@@ -25118,6 +25352,7 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
 /// known function on the way captured. A location with no claim keeps what
 /// it can hold (report 111 §3.5).
 fn lostAnswer(f: *Frame, use: *const Use, st: *SrcState) Error!void {
+    st.from_lost = true;
     st.handed = true;
     try f.atoms.append(f.gpa, outside_atom);
     var u: ?*const Use = use;
@@ -25247,6 +25482,7 @@ const HeldLostKey = struct { k: [5]u32, fnc: usize };
 /// captured and what `use` hands it, as unknown code's can; no other
 /// argument of the call.
 fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error!void {
+    st.from_lost = true;
     st.held_walk = true;
     st.handed = true;
     st.twice = true;
@@ -25326,6 +25562,7 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
 /// there, what its contract answers handed what the contract's `held` use
 /// says; of a value the walk cannot name there, the lost answer.
 fn answerOfHeld(f: *Frame, level: *const Use, src: Src, st: *SrcState, depth: u32) Error!void {
+    st.from_lost = true;
     st.held_walk = true;
     const c = level.c;
     const fnc = c.heldAt(src.a) orelse return f.lostAnswer(level, st);
@@ -25852,6 +26089,9 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                     // item 8).
                     if (ls.a - code.own_params < code.ncaps) {
                         const at = f.atoms.items.len;
+                        // Cells of the function value: its own argument at the call, or of
+                        // no argument this expansion can name (`SrcState.fromArg`).
+                        if (use.kind == .call and use.j < use.c.arity) try f.fromArg(st, use.args, use.j, use.c.layouts[use.j], none, &.{}, false) else st.from_lost = true;
                         const cap_dup = try f.argLeaves(try f.capVal(code, ls.a - code.own_params), lc.layouts[ls.a], ls.e, &.{}, false, &f.atoms);
                         // A holder that runs the function at most once within
                         // the call: where the run writes the capture there (a
