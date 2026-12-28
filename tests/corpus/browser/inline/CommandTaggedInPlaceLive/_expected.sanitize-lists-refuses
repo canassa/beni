@@ -1,3 +1,2 @@
 # Two taggers whose message holds a list of the model, a lambda that captures it and a bare constructor that wraps another module's message whose work answers the list it was handed: neither list is update's own (ownership-kernel.md §6 rule 13, *A message a command builds*, fact 2, amended 2026-12-28).
-53:5 list_still_used entry
-53:5 list_still_used entry
+53:5 list_still_used update
