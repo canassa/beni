@@ -345,7 +345,12 @@ const no_markup_values =
 fn readsHandlerAtEvent(tree: *const m.Tree, index: m.Root.Index, item: u32) bool {
     const r = tree.root(index);
     if (r.kind != .expression or r.lets.len != 0) return false;
-    return elementsReach(tree, r.node, item);
+    // Asked only of an event of an element the root reaches through
+    // elements and fragments alone (`Lowering.reads_handler_at_event`):
+    // a walk of the root for each event made a page's build quadratic
+    // in its events (#3280), so it is the safe build's check.
+    if (std.debug.runtime_safety) std.debug.assert(elementsReach(tree, r.node, item));
+    return true;
 }
 
 /// `Lowering.evaluates_hole_once` (`boundary.md` §9.4.8, *A hole evaluated
@@ -362,7 +367,12 @@ fn readsHandlerAtEvent(tree: *const m.Tree, index: m.Root.Index, item: u32) bool
 fn evaluatesHoleOnce(tree: *const m.Tree, index: m.Root.Index, node: m.Node.Index) bool {
     const r = tree.root(index);
     if (r.kind != .expression or r.lets.len != 0) return false;
-    return holeReached(tree, r.node, node);
+    // Asked only of a hole the root reaches through elements and
+    // fragments alone (`Lowering.evaluates_hole_once`): a walk of the
+    // root for each hole made a page's build quadratic in its holes
+    // (#3280), so it is the safe build's check.
+    if (std.debug.runtime_safety) std.debug.assert(holeReached(tree, r.node, node));
+    return true;
 }
 
 /// `Lowering.keeps_let` (`boundary.md` §9.4.8, *What a lowering keeps*,
@@ -879,7 +889,9 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
     const body = try js.block();
     pg.body = body;
     // Each binding entry, made in document order and added to its buckets.
+    pg.writing = true;
     for (pg.functions.items) |*f| try pg.writeEntry(body, f);
+    pg.writing = false;
     // The events: one handler per constructor, in the order of its first
     // event — the root's own when the plan moved its key here (§8.4,
     // amended 2026-10-22), else a parameter the program hands.
@@ -2733,6 +2745,15 @@ const Page = struct {
     /// The binding being written is one of `value_rerun`'s: `valueKept`,
     /// `armKept`.
     keep_value: bool = false,
+    /// The block of the binding function being written in pieces
+    /// (`writeFunction`, `chunk_size`): a call's argument bound once
+    /// (`enter`) is declared there, so every piece sees it.
+    chunk_outer: ?m.Block = null,
+    /// The binding functions are being written: every pass that decides
+    /// their facts has run (`writeUnsafe`).
+    writing: bool = false,
+    /// `writeUnsafe`'s answers while `writing`, by write and `under`.
+    unsafe_memo: std.AutoHashMapUnmanaged(u64, bool) = .empty,
     /// The buckets of the value holes: every message the dispatcher hands a
     /// handler writes them back (§8.2, amended 2026-12-10, A3).
     value_controls: std.ArrayList(m.Program.BucketRef) = .empty,
@@ -5438,7 +5459,9 @@ const Page = struct {
         try pg.memos();
         try pg.letsOnce();
         try pg.argsOnce();
+        pg.writing = true;
         for (pg.functions.items) |*f| try pg.writeEntry(body, f);
+        pg.writing = false;
         // A `For` whose read set some key writes is in a bucket that key's
         // pass runs: an entry of no bucket runs at the first pass alone, and
         // its rows would never follow a write (§9, amended 2026-11-23).
@@ -6930,7 +6953,6 @@ const Page = struct {
     /// `anyUnsafe`, of the writes it skips when `others`: those in a
     /// helper's call within `under` that is not around `mine`.
     fn anyUnsafeOf(pg: *Page, writes: []const u32, under: u32, mine: u32, others: bool) m.Error!bool {
-        const cx = pg.cx;
         for (writes) |wi| {
             const w = pg.writes.items[wi];
             if (!pg.within(w.ctx, under)) continue;
@@ -6939,25 +6961,46 @@ const Page = struct {
                 if (pg.ctxs.items[path].kind == .call and !pg.within(mine, path)) break true;
             } else false;
             if (other != others) continue;
-            var reads: std.ArrayList(m.Value.Index) = .empty;
-            if (w.what == .rows) try pg.forValues(pg.fors.items[w.what.rows].node, &reads) else try pg.writeReads(w, &reads);
-            for (reads.items) |v| if (!cx.valuePureTotal(v)) return true;
-            if (w.what == .event) for (pg.events.items[w.what.event].kept) |lets| if (lets.len != 0) return true;
-            var at: ?u32 = w.ctx;
-            while (at) |level| : (at = pg.ctxs.items[level].parent) {
-                const x = pg.ctxs.items[level];
-                // A value view's page has no root of its own (`valueView`).
-                if (!x.bare and !(pg.value_view and level == 0)) {
-                    const lets = pg.tree.root(x.root).lets;
-                    for (try pg.neededLets(x.root, try pg.levelValues(w.ctx, reads.items, level)), 0..) |needed, k| {
-                        if (needed and !cx.valuePureTotal(lets.at(@intCast(k)))) return true;
-                    }
+            if (try pg.writeUnsafe(wi, under)) return true;
+        }
+        return false;
+    }
+
+    /// `anyUnsafeOf` of one write with its path out to `under`. While the
+    /// binding functions are written (`writing`), whose facts no longer
+    /// change, it is answered once per write and `under`: `contextOrder`
+    /// asks it of every later context of a function for each context that
+    /// makes rows, and each answer walks the write's path and allocates
+    /// (#3280).
+    fn writeUnsafe(pg: *Page, wi: u32, under: u32) m.Error!bool {
+        const key = (@as(u64, wi) << 32) | under;
+        if (pg.writing) if (pg.unsafe_memo.get(key)) |cached| return cached;
+        const unsafe = try pg.writeUnsafeOnce(wi, under);
+        if (pg.writing) try pg.unsafe_memo.put(pg.a(), key, unsafe);
+        return unsafe;
+    }
+
+    fn writeUnsafeOnce(pg: *Page, wi: u32, under: u32) m.Error!bool {
+        const cx = pg.cx;
+        const w = pg.writes.items[wi];
+        var reads: std.ArrayList(m.Value.Index) = .empty;
+        if (w.what == .rows) try pg.forValues(pg.fors.items[w.what.rows].node, &reads) else try pg.writeReads(w, &reads);
+        for (reads.items) |v| if (!cx.valuePureTotal(v)) return true;
+        if (w.what == .event) for (pg.events.items[w.what.event].kept) |lets| if (lets.len != 0) return true;
+        var at: ?u32 = w.ctx;
+        while (at) |level| : (at = pg.ctxs.items[level].parent) {
+            const x = pg.ctxs.items[level];
+            // A value view's page has no root of its own (`valueView`).
+            if (!x.bare and !(pg.value_view and level == 0)) {
+                const lets = pg.tree.root(x.root).lets;
+                for (try pg.neededLets(x.root, try pg.levelValues(w.ctx, reads.items, level)), 0..) |needed, k| {
+                    if (needed and !cx.valuePureTotal(lets.at(@intCast(k)))) return true;
                 }
-                if (level == under) break;
-                if (level != 0 and x.kind == .call) if (pg.tree.hole(x.node).call) |call| {
-                    for (0..call.args.len) |ai| if (!cx.valuePureTotal(call.args.at(@intCast(ai)))) return true;
-                };
             }
+            if (level == under) break;
+            if (level != 0 and x.kind == .call) if (pg.tree.hole(x.node).call) |call| {
+                for (0..call.args.len) |ai| if (!cx.valuePureTotal(call.args.at(@intCast(ai)))) return true;
+            };
         }
         return false;
     }
@@ -7015,7 +7058,10 @@ const Page = struct {
                             const bound = try pg.a().alloc(m.Expr, evaluated.len);
                             for (evaluated, bound) |value, *name| {
                                 const n = try pg.cx.fresh("arg");
-                                try pg.cx.js.constant(blk, n, value);
+                                if (pg.chunk_outer) |outer| {
+                                    try pg.cx.js.let(outer, n, null);
+                                    try pg.cx.js.assign(blk, try pg.cx.js.name(n), value);
+                                } else try pg.cx.js.constant(blk, n, value);
                                 name.* = try pg.cx.js.name(n);
                             }
                             try entries.append(pg.a(), .{ .ctx = c, .args = bound });
@@ -7385,14 +7431,38 @@ const Page = struct {
         return !pg.piece and !pg.rootless and r == pg.index;
     }
 
-    /// What binding function `f` reads in context `ctx`: each `when`'s
-    /// branch value, which picks its arm, then its writes' values, which
-    /// are appended to `values` too.
-    fn functionReads(pg: *Page, f: *const Function, ctx: u32, values: *std.ArrayList(m.Value.Index)) m.Error![]const m.Value.Index {
-        var reads: std.ArrayList(m.Value.Index) = .empty;
+    /// A binding function's writes split by the context each is in: the
+    /// contexts in the order of their first write, and each one's writes
+    /// in the function's order. One pass with a map, so a function of many
+    /// writes in many contexts (a page of many helper calls) costs time
+    /// linear in its writes, not their product (#3280).
+    const ByContext = struct { order: []const u32, writes: []const []const u32 };
+
+    fn byContext(pg: *Page, f: *const Function) m.Error!ByContext {
+        var at: std.AutoHashMapUnmanaged(u32, u32) = .empty;
+        var order: std.ArrayList(u32) = .empty;
+        var lists: std.ArrayList(std.ArrayList(u32)) = .empty;
         for (f.writes.items) |wi| {
+            const gop = try at.getOrPut(pg.a(), pg.writes.items[wi].ctx);
+            if (!gop.found_existing) {
+                gop.value_ptr.* = @intCast(order.items.len);
+                try order.append(pg.a(), pg.writes.items[wi].ctx);
+                try lists.append(pg.a(), .empty);
+            }
+            try lists.items[gop.value_ptr.*].append(pg.a(), wi);
+        }
+        const writes = try pg.a().alloc([]const u32, lists.items.len);
+        for (writes, lists.items) |*w, l| w.* = l.items;
+        return .{ .order = order.items, .writes = writes };
+    }
+
+    /// What a binding function reads in one context, whose writes there are
+    /// `writes` (`byContext`): each `when`'s branch value, which picks its
+    /// arm, then its writes' values, which are appended to `values` too.
+    fn functionReads(pg: *Page, writes: []const u32, values: *std.ArrayList(m.Value.Index)) m.Error![]const m.Value.Index {
+        var reads: std.ArrayList(m.Value.Index) = .empty;
+        for (writes) |wi| {
             const w = pg.writes.items[wi];
-            if (w.ctx != ctx) continue;
             switch (w.what) {
                 .text => |parts| for (parts) |part| switch (part) {
                     .value => |v| try values.append(pg.a(), v),
@@ -7539,16 +7609,16 @@ const Page = struct {
         // writes in two contexts evaluates its `let`s once in each, so two
         // count. Only the values written in the `view`'s own declaration
         // read its `let`s (`levelValues`).
+        const by_context = try pg.a().alloc(ByContext, if (lets.len != 0) pg.functions.items.len else 0);
+        if (lets.len != 0) {
+            for (by_context, pg.functions.items) |*b, *f| b.* = try pg.byContext(f);
+        }
         while (lets.len != 0) {
             @memset(readers, 0);
-            for (pg.functions.items) |*f| {
-                var done: std.ArrayList(u32) = .empty;
-                for (f.writes.items) |first| {
-                    const ctx = pg.writes.items[first].ctx;
-                    if (std.mem.indexOfScalar(u32, done.items, ctx) != null) continue;
-                    try done.append(pg.a(), ctx);
+            for (by_context) |b| {
+                for (b.order, b.writes) |ctx, writes| {
                     var values: std.ArrayList(m.Value.Index) = .empty;
-                    const reads = try pg.functionReads(f, ctx, &values);
+                    const reads = try pg.functionReads(writes, &values);
                     for (try pg.neededLets(r, try pg.levelValues(ctx, reads, 0)), readers) |yes, *n| n.* += @intFromBool(yes);
                 }
             }
@@ -7588,13 +7658,10 @@ const Page = struct {
         // read too, and no other function may read it in that context.
         var at_ctx: std.AutoHashMapUnmanaged(u64, u32) = .empty;
         for (pg.functions.items, 0..) |*f, fi| {
-            var done: std.ArrayList(u32) = .empty;
-            for (f.writes.items) |first| {
-                const ctx = pg.writes.items[first].ctx;
-                if (std.mem.indexOfScalar(u32, done.items, ctx) != null) continue;
-                try done.append(pg.a(), ctx);
+            const b = try pg.byContext(f);
+            for (b.order, b.writes) |ctx, writes| {
                 var values: std.ArrayList(m.Value.Index) = .empty;
-                const reads = try pg.functionReads(f, ctx, &values);
+                const reads = try pg.functionReads(writes, &values);
                 var chain: std.ArrayList(u32) = .empty;
                 var at: ?u32 = ctx;
                 while (at) |c| : (at = pg.ctxs.items[c].parent) try chain.append(pg.a(), c);
@@ -7669,8 +7736,15 @@ const Page = struct {
         pg: *Page,
         f: *const Function,
         declarations: m.Block,
-        first: []u32,
-        writes: []?PreparedWrite,
+        /// Per context of the function's writes, and each one above it,
+        /// its first write in the function (`writePrepared`). A dense
+        /// array per function, and a walk of every context of the page,
+        /// made a page of many prepared functions quadratic in its
+        /// contexts (#3280).
+        first: std.AutoHashMapUnmanaged(u32, u32) = .empty,
+        /// The keys of `first`, ascending.
+        ctxs: []const u32 = &.{},
+        writes: std.AutoHashMapUnmanaged(u32, PreparedWrite) = .empty,
         branches: std.ArrayList(PreparedBranch) = .empty,
         reads: std.ArrayList(m.Value.Index) = .empty,
         call_args: std.ArrayList(CallArgs) = .empty,
@@ -7712,9 +7786,9 @@ const Page = struct {
             // The child contexts whose first write is each write, in context
             // order: a context and a child interleave in the document.
             var at_first: std.AutoHashMapUnmanaged(u32, std.ArrayList(u32)) = .empty;
-            for (pg.ctxs.items, 0..) |x, ci| {
-                if (ci == 0 or x.parent == null or p.first[ci] == std.math.maxInt(u32)) continue;
-                try p.appendTo(u32, &at_first, p.first[ci], &.{@intCast(ci)});
+            for (p.ctxs) |ci| {
+                if (ci == 0 or pg.ctxs.items[ci].parent == null) continue;
+                try p.appendTo(u32, &at_first, p.first.get(ci).?, &.{ci});
             }
             for (p.f.writes.items) |wi| {
                 if (at_first.get(wi)) |children| for (children.items) |ci| {
@@ -7730,8 +7804,9 @@ const Page = struct {
                     for (ev.captures, ev.kept) |c, lets| try p.appendTo(u32, &p.forced, c, lets);
                 }
             }
-            for (pg.ctxs.items, 0..) |x, ci| {
-                if (ci == 0 or x.kind != .call or p.first[ci] == std.math.maxInt(u32)) continue;
+            for (p.ctxs) |ci| {
+                const x = pg.ctxs.items[ci];
+                if (ci == 0 or x.kind != .call) continue;
                 const call = pg.tree.hole(x.node).call orelse continue;
                 const key = declKey(pg.declOf(x.parent.?));
                 for (0..call.args.len) |i| try p.appendTo(m.Value.Index, &p.decl_values, key, &.{call.args.at(@intCast(i))});
@@ -7860,7 +7935,7 @@ const Page = struct {
                         try pg.forValues(pg.fors.items[i].node, &own);
                         try cx.rootValues(into, r, own.items);
                         try rows.append(pg.a(), wi);
-                        p.writes[wi] = .{ .value = try js.literal(.undefined), .selected = null };
+                        try p.writes.put(pg.a(), wi, .{ .value = try js.literal(.undefined), .selected = null });
                         continue;
                     },
                     .observe => |n| try p.branch(into, ctx, n),
@@ -7875,7 +7950,7 @@ const Page = struct {
                 };
                 const n = try p.temporary("value");
                 try js.assign(into, try js.name(n), value);
-                p.writes[wi] = .{ .value = try js.name(n), .selected = selected };
+                try p.writes.put(pg.a(), wi, .{ .value = try js.name(n), .selected = selected });
             }
             // The rows, after the context's other values and its child
             // contexts (§8.2, *An eager `when`*, amended 2026-12-26): a
@@ -8019,22 +8094,30 @@ const Page = struct {
     fn writePrepared(pg: *Page, blk: m.Block, f: *const Function) m.Error!void {
         const cx = pg.cx;
         const js = cx.js;
-        const first = try pg.a().alloc(u32, pg.ctxs.items.len);
-        @memset(first, std.math.maxInt(u32));
-        const prepared = try pg.a().alloc(?PreparedWrite, pg.writes.items.len);
-        @memset(prepared, null);
-        var p: Preparation = .{ .pg = pg, .f = f, .declarations = blk, .first = first, .writes = prepared };
+        var p: Preparation = .{ .pg = pg, .f = f, .declarations = blk };
         for (f.writes.items) |wi| {
             const w = pg.writes.items[wi];
-            first[w.ctx] = @min(first[w.ctx], wi);
+            // Its context and each one above it, until one whose first
+            // write is no later: those above that one are no later either.
+            var at: ?u32 = w.ctx;
+            while (at) |ci| {
+                const slot = try p.first.getOrPut(pg.a(), ci);
+                if (slot.found_existing and slot.value_ptr.* <= wi) break;
+                slot.value_ptr.* = wi;
+                at = pg.ctxs.items[ci].parent;
+            }
             try pg.writeReads(w, &p.reads);
         }
-        var ci = pg.ctxs.items.len;
+        const ctxs = try pg.a().alloc(u32, p.first.count());
+        var keys = p.first.keyIterator();
+        for (ctxs) |*c| c.* = keys.next().?.*;
+        std.mem.sort(u32, ctxs, {}, std.sort.asc(u32));
+        p.ctxs = ctxs;
+        var ci = ctxs.len;
         while (ci > 0) {
             ci -= 1;
-            if (pg.ctxs.items[ci].parent) |parent| first[parent] = @min(first[parent], first[ci]);
-            if (first[ci] == std.math.maxInt(u32) or pg.ctxs.items[ci].kind != .call) continue;
-            if (pg.tree.hole(pg.ctxs.items[ci].node).call) |call| {
+            if (pg.ctxs.items[ctxs[ci]].kind != .call) continue;
+            if (pg.tree.hole(pg.ctxs.items[ctxs[ci]].node).call) |call| {
                 for (0..call.args.len) |i| try p.reads.append(pg.a(), call.args.at(@intCast(i)));
             }
         }
@@ -8053,7 +8136,7 @@ const Page = struct {
             const w = pg.writes.items[wi];
             // Made already, in their arm's selected block.
             if (w.what == .rows) continue;
-            const ready = prepared[wi].?;
+            const ready = p.writes.get(wi).?;
             const into = if (ready.selected != null) try js.block() else blk;
             const node = try pg.writeNode(w);
             switch (w.what) {
@@ -8099,30 +8182,22 @@ const Page = struct {
     /// helper's call's context that evaluates such a value, which the
     /// reference makes after these rows. Contexts that move after one keep
     /// their order. A function with no such later value keeps its order.
-    fn contextOrder(pg: *Page, f: *const Function) m.Error![]const u32 {
-        var order: std.ArrayList(u32) = .empty;
-        for (f.writes.items) |wi| {
-            const ctx = pg.writes.items[wi].ctx;
-            if (std.mem.indexOfScalar(u32, order.items, ctx) == null) try order.append(pg.a(), ctx);
-        }
-        if (order.items.len < 2) return order.items;
-        // Per context, the function's writes in it.
-        const in_ctx = try pg.a().alloc(std.ArrayList(u32), order.items.len);
-        @memset(in_ctx, .empty);
-        for (f.writes.items) |wi| {
-            const at = std.mem.indexOfScalar(u32, order.items, pg.writes.items[wi].ctx).?;
-            try in_ctx[at].append(pg.a(), wi);
-        }
+    fn contextOrder(pg: *Page, b: ByContext) m.Error![]const usize {
+        const order = b.order;
+        const in_ctx = b.writes;
+        const identity = try pg.a().alloc(usize, order.len);
+        for (identity, 0..) |*x, k| x.* = k;
+        if (order.len < 2) return identity;
         // Per context, the one it is entered after: itself when it stays.
-        const after = try pg.a().alloc(usize, order.items.len);
+        const after = try pg.a().alloc(usize, order.len);
         var moves = false;
-        for (order.items, 0..) |c, i| {
+        for (order, 0..) |c, i| {
             after[i] = i;
-            const makes = for (in_ctx[i].items) |wi| {
+            const makes = for (in_ctx[i]) |wi| {
                 if (pg.madeAfter(pg.writes.items[wi])) break true;
             } else false;
             if (!makes) continue;
-            const stays = for (in_ctx[i].items) |wi| {
+            const stays = for (in_ctx[i]) |wi| {
                 if (try pg.anyUnsafe(&.{wi}, 0, c)) break true;
                 var fallback: std.ArrayList(m.Value.Index) = .empty;
                 try pg.fallbackValues(pg.writes.items[wi], &fallback);
@@ -8132,9 +8207,9 @@ const Page = struct {
             } else false;
             if (stays) continue;
             const under = pg.valuesScope(c);
-            for (order.items[i + 1 ..], i + 1..) |d, j| {
+            for (order[i + 1 ..], i + 1..) |d, j| {
                 if (!pg.within(d, under)) continue;
-                const writes = in_ctx[j].items;
+                const writes = in_ctx[j];
                 // As in `rowsAfter`: never past a hole a call computes.
                 if (pg.callValue(writes, under) or pg.otherCallRows(writes, under, c)) break;
                 if (try pg.anyUnsafe(writes, under, c) or pg.armRows(writes, under, c)) after[i] = j;
@@ -8142,7 +8217,7 @@ const Page = struct {
             }
             if (after[i] != i) moves = true;
         }
-        if (!moves) return order.items;
+        if (!moves) return identity;
         // One placed after a context that moves goes where it goes: it
         // waited for that context's rows (`armRows`).
         var i = after.len;
@@ -8150,14 +8225,16 @@ const Page = struct {
             i -= 1;
             if (after[i] != i) after[i] = after[after[i]];
         }
+        // Per context, those placed after it, in their order.
+        const placed = try pg.a().alloc(std.ArrayList(usize), order.len);
+        @memset(placed, .empty);
+        for (after, 0..) |at, x| if (at != x) try placed[at].append(pg.a(), x);
         // Those placed after one context: an arm's first, as the reference
         // makes them with the branch, then in their order (`deeperFirst`).
-        var out: std.ArrayList(u32) = .empty;
-        var here: std.ArrayList(usize) = .empty;
-        for (order.items, 0..) |c, j| {
-            if (after[j] == j) try out.append(pg.a(), c);
-            here.clearRetainingCapacity();
-            for (after, 0..) |at, x| if (at == j and x != j) try here.append(pg.a(), x);
+        var out: std.ArrayList(usize) = .empty;
+        for (0..order.len) |j| {
+            if (after[j] == j) try out.append(pg.a(), j);
+            const here = placed[j].items;
             const Deeper = struct {
                 pg: *Page,
                 order: []const u32,
@@ -8167,11 +8244,50 @@ const Page = struct {
                     return if (dx != dy) dx > dy else x < y;
                 }
             };
-            std.mem.sort(usize, here.items, Deeper{ .pg = pg, .order = order.items }, Deeper.first);
-            for (here.items) |x| try out.append(pg.a(), order.items[x]);
+            std.mem.sort(usize, here, Deeper{ .pg = pg, .order = order }, Deeper.first);
+            try out.appendSlice(pg.a(), here);
         }
-        std.debug.assert(out.items.len == order.items.len);
+        std.debug.assert(out.items.len == order.len);
         return out.items;
+    }
+
+    /// How much of a binding function one piece of it holds at most
+    /// (`writeFunction`), in `contextSize`'s units: about 400 locals, a few
+    /// kilobytes of frame. A JavaScript engine keeps a function's locals in
+    /// its frame on the stack, and a development build declares one per value
+    /// and per argument of each call a binding enters, so the one function of
+    /// a page of 400 calls of a helper tree six deep declared 142 613 of
+    /// them, and V8 threw `RangeError: Maximum call stack size exceeded` when
+    /// the page loaded (#3279), where the release build, which writes those
+    /// values in place, mounted it. A function no bigger is one piece, written
+    /// as before.
+    const chunk_size = 1024;
+
+    /// What a context of a binding function weighs against `chunk_size`:
+    /// entering it binds about three locals per level of its path, and each
+    /// write adds its own (`writeSize`).
+    fn contextSize(pg: *const Page, ctx: u32, writes: []const u32) usize {
+        var size: usize = 0;
+        var at: ?u32 = ctx;
+        while (at) |c| : (at = pg.ctxs.items[c].parent) size += 3;
+        for (writes) |wi| size += writeSize(pg.writes.items[wi]);
+        return size;
+    }
+
+    fn writeSize(w: Write) usize {
+        return 1 + switch (w.what) {
+            .text => |parts| parts.len,
+            .entry => |x| 1 + x.parts.len,
+            .rows => 4,
+            else => 1,
+        };
+    }
+
+    /// A piece of a binding function: an arrow called in place, so its
+    /// locals are its own frame's.
+    fn runChunk(pg: *Page, into: m.Block, body: m.Block) m.Error!void {
+        const js = pg.cx.js;
+        try js.expression(into, try js.call(try js.arrow(&.{}, body), &.{}));
     }
 
     /// A binding function's body: per context its writes are in, the
@@ -8220,10 +8336,33 @@ const Page = struct {
         if (pg.writes.items[f.writes.items[0]].what == .value) return pg.writeValueHole(blk, f.writes.items[0]);
         if (pg.prepares(f)) return pg.writePrepared(blk, f);
         var call_args: std.ArrayList(CallArgs) = .empty;
-        for (try pg.contextOrder(f)) |ctx| {
+        const by_context = try pg.byContext(f);
+        const order = try pg.contextOrder(by_context);
+        // A function too big for one JavaScript frame is written as pieces
+        // (`chunk_size`): each an arrow called in place, of whole contexts,
+        // and a context bigger than one piece has its writes in pieces of
+        // their own inside its piece, which see what entering it bound.
+        var size: usize = 0;
+        for (order) |at| size += pg.contextSize(by_context.order[at], by_context.writes[at]);
+        const chunked = size > chunk_size;
+        const outer = pg.chunk_outer;
+        pg.chunk_outer = if (chunked) blk else null;
+        defer pg.chunk_outer = outer;
+        var cb = if (chunked) try js.block() else blk;
+        var cb_size: usize = 0;
+        for (order) |at| {
+            const ctx = by_context.order[at];
+            const in_ctx = by_context.writes[at];
+            const here = pg.contextSize(ctx, in_ctx);
+            if (chunked and cb_size != 0 and cb_size + here > chunk_size) {
+                try pg.runChunk(blk, cb);
+                cb = try js.block();
+                cb_size = 0;
+            }
+            cb_size += here;
             var takens: std.ArrayList(struct { node: m.Node.Index, name: m.Name }) = .empty;
             var values: std.ArrayList(m.Value.Index) = .empty;
-            const reads = try pg.functionReads(f, ctx, &values);
+            const reads = try pg.functionReads(in_ctx, &values);
             // The `let`s of the view's body its root takes (`Root.lets`, D-d):
             // each the function reads evaluated as `enter` enters its root, in
             // source order, and no other (`letsOnce`: no other function reads
@@ -8231,7 +8370,7 @@ const Page = struct {
             // An arm's root is never the view's own, so their `let`s, bound per
             // root and ordinal, never alias.
             if (ctx != 0) std.debug.assert(pg.ctxs.items[ctx].root != pg.ctxs.items[0].root);
-            const arms = try pg.enter(blk, ctx, &call_args, reads);
+            const arms = try pg.enter(cb, ctx, &call_args, reads);
             // A value that may throw (`cx.valueSafe`: a call other than a basic
             // operator) is evaluated before the function's first write, so a
             // throw leaves the page as it was (§8.2, *Evaluation order*); each
@@ -8240,12 +8379,11 @@ const Page = struct {
             // before this legacy valueSafe path is used.
             var unsafe: std.ArrayList(m.Value.Index) = .empty;
             for (values.items) |v| if (!cx.valueSafe(v)) try unsafe.append(pg.a(), v);
-            try cx.rootValues(blk, pg.ctxs.items[ctx].root, unsafe.items);
+            try cx.rootValues(cb, pg.ctxs.items[ctx].root, unsafe.items);
             // So is the arm a `when` takes, when its value may throw.
             var early: std.ArrayList(struct { node: m.Node.Index, name: m.Name }) = .empty;
-            for (f.writes.items) |wi| {
+            for (in_ctx) |wi| {
                 const w = pg.writes.items[wi];
-                if (w.ctx != ctx) continue;
                 const hn = switch (w.what) {
                     .when => |x| x.node,
                     .observe => |n| n,
@@ -8256,12 +8394,23 @@ const Page = struct {
                     if (e.node == hn) break true;
                 } else false) continue;
                 const t = try cx.fresh("arm");
-                try js.constant(blk, t, try cx.programBranchArm(blk, hn));
+                try js.constant(cb, t, try cx.programBranchArm(cb, hn));
                 try early.append(pg.a(), .{ .node = hn, .name = t });
             }
-            for (f.writes.items) |wi| {
+            const split = chunked and here > chunk_size;
+            var wb = if (split) try js.block() else cb;
+            var wb_size: usize = 0;
+            for (in_ctx) |wi| {
                 const w = pg.writes.items[wi];
-                if (w.ctx != ctx) continue;
+                if (split and wb_size != 0 and wb_size + writeSize(w) > chunk_size) {
+                    try pg.runChunk(cb, wb);
+                    wb = try js.block();
+                    wb_size = 0;
+                    // An arm taken in another piece is out of sight: it is
+                    // taken again, its value safe (`early` holds the rest).
+                    takens.clearRetainingCapacity();
+                }
+                wb_size += writeSize(w);
                 var own: std.ArrayList(m.Value.Index) = .empty;
                 switch (w.what) {
                     .text => |parts| for (parts) |part| switch (part) {
@@ -8284,16 +8433,16 @@ const Page = struct {
                     .when, .event, .observe => {},
                     .region, .value => unreachable,
                 }
-                try cx.rootValues(blk, pg.ctxs.items[ctx].root, own.items);
+                try cx.rootValues(wb, pg.ctxs.items[ctx].root, own.items);
                 const node = try pg.writeNode(w);
                 switch (w.what) {
                     .event, .region, .value => unreachable,
-                    .entry => |x| try js.expression(blk, try entryCall(cx, node, x, try cx.value(x.value))),
+                    .entry => |x| try js.expression(wb, try entryCall(cx, node, x, try cx.value(x.value))),
                     .rows => |i| {
                         // An unguarded arm makes only rows proven pure and
                         // total (`guardGroups`); any other is prepared.
                         if (std.debug.runtime_safety) pg.checkRowsUnguarded(w, i);
-                        try pg.rowsWrite(blk, node, i);
+                        try pg.rowsWrite(wb, node, i);
                     },
                     .text => |parts| {
                         const value = if (parts.len == 1 and parts[0] == .value)
@@ -8309,7 +8458,7 @@ const Page = struct {
                         // `text` takes a string: a lone number is written as
                         // one, by a template (`browser-inline.md` §8.2).
                         const shown = if (w.string) value else try js.template(&.{.{ .expr = value }});
-                        try js.expression(blk, try js.call(try js.name(try cx.runtime("text")), &.{ node, shown }));
+                        try js.expression(wb, try js.call(try js.name(try cx.runtime("text")), &.{ node, shown }));
                     },
                     .prop => |x| {
                         const value = switch (x.value) {
@@ -8318,18 +8467,18 @@ const Page = struct {
                             .literal => |c| try constantValue(pg, c),
                         };
                         if (x.raw) {
-                            try js.expression(blk, try js.call(try js.name(try cx.runtime("rawHtml")), &.{ node, value }));
+                            try js.expression(wb, try js.call(try js.name(try cx.runtime("rawHtml")), &.{ node, value }));
                         } else if (x.attribute_only) {
-                            try pg.writeStringAttribute(blk, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
+                            try pg.writeStringAttribute(wb, node, x.attribute, if (x.number) try js.template(&.{.{ .expr = value }}) else value, x.url, x.namespace);
                         } else if (x.key) |key| {
-                            try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value, try js.string(key) }));
-                        } else try js.expression(blk, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value }));
+                            try js.expression(wb, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value, try js.string(key) }));
+                        } else try js.expression(wb, try js.call(try js.name(try cx.runtime("prop")), &.{ node, value }));
                     },
                     .observe => |n| {
                         const prepared = for (early.items) |e| {
                             if (e.node == n) break true;
                         } else false;
-                        if (!prepared) try js.expression(blk, try cx.programBranchArm(blk, n));
+                        if (!prepared) try js.expression(wb, try cx.programBranchArm(wb, n));
                     },
                     .when => |x| {
                         // The arm taken, once per function for all of a
@@ -8340,7 +8489,7 @@ const Page = struct {
                             if (t.node == x.node) break try js.name(t.name);
                         } else blk: {
                             const t = try cx.fresh("arm");
-                            try js.constant(blk, t, try cx.programBranchArm(blk, x.node));
+                            try js.constant(wb, t, try cx.programBranchArm(wb, x.node));
                             try takens.append(pg.a(), .{ .node = x.node, .name = t });
                             break :blk try js.name(t);
                         };
@@ -8348,12 +8497,14 @@ const Page = struct {
                         // not the shown one — itself when that is the first, else
                         // its negation. Of more, a comparison.
                         const hidden = if (x.arms > 2) try js.binary(.strict_ne, taken, try js.number(try std.fmt.allocPrint(pg.a(), "{d}", .{x.shown}))) else if (x.shown == 0) taken else try js.unary(.not, taken);
-                        try js.expression(blk, try js.call(try js.name(try cx.runtime("when")), &.{ node, hidden }));
+                        try js.expression(wb, try js.call(try js.name(try cx.runtime("when")), &.{ node, hidden }));
                     },
                 }
             }
+            if (split) try pg.runChunk(cb, wb);
             pg.leave(arms);
         }
+        if (chunked) try pg.runChunk(blk, cb);
     }
 
     /// `For` `i`'s rows synced into `node`, its values already evaluated

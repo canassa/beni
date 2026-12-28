@@ -804,6 +804,10 @@ const Builder = struct {
     /// Per declaration, once the selector search walked it, each
     /// instruction's parent (`parentsOf`); empty until the first.
     parent_maps: []?[]const Parent = &.{},
+    /// `runStart` of each instruction asked, `none` until asked: the pass
+    /// asks it of each value several times, and each answer walks the
+    /// value's expression into a list of its own (#3280).
+    run_starts: []u32 = &.{},
     /// `effectStatements` of each declaration, made on first use.
     statement_maps: []?Statements = &.{},
     /// `viewBodies`, made on first use.
@@ -2456,10 +2460,16 @@ const Builder = struct {
     /// The first instruction of the contiguous run that ends at `inst` and
     /// holds every instruction of its expression (`readsOnly`'s run).
     fn runStart(b: *Builder, inst: Inst.Index) Allocator.Error!u32 {
+        if (b.run_starts.len == 0) {
+            b.run_starts = try b.arena.alloc(u32, b.bir().insts.len);
+            @memset(b.run_starts, none);
+        }
+        if (b.run_starts[inst.int()] != none) return b.run_starts[inst.int()];
         var walked: std.ArrayList(u32) = .empty;
         try b.subtree(inst, &walked);
         var lo = inst.int();
         for (walked.items) |i| lo = @min(lo, i);
+        b.run_starts[inst.int()] = lo;
         return lo;
     }
 

@@ -5993,11 +5993,10 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
                 alone = for (allowlist) |n| {
                     if (std.mem.eql(u8, n, par.name)) break true;
                 } else false;
-                for (par.children, 0..) |sib, i| {
-                    if (i == par.index) continue;
-                    if (i + 1 != par.index and i != par.index + 1) continue;
-                    if (b.markupKind(sib) != .element) alone = false;
-                }
+                // Its two neighbours alone, not a scan of every sibling: a
+                // page of n holes in one element was quadratic (#3280).
+                if (par.index > 0 and b.markupKind(par.children[par.index - 1]) != .element) alone = false;
+                if (par.index + 1 < par.children.len and b.markupKind(par.children[par.index + 1]) != .element) alone = false;
             }
             try a.recordHole(f, h.token, .child, h.value, t, r.lets, alone);
         },

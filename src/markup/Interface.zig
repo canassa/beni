@@ -330,6 +330,9 @@ pub const Lowering = struct {
     /// the runtime keeps. **The default is that the lowering keeps every
     /// handler**: a lowering that says nothing is read on the side that
     /// refuses.
+    /// The checker asks it only of an event of an element that `root`'s
+    /// markup reaches through elements and fragments alone
+    /// (`MarkupTree.handlersAtEvent`).
     reads_handler_at_event: *const fn (tree: *const Tree, root: Root.Index, item: u32) bool = keepsEveryHandler,
     /// 1.44 (`boundary.md` §9.4.8, *A hole evaluated once*): whether, for
     /// root `root`, when it is the whole body of a function or the markup of
@@ -343,6 +346,8 @@ pub const Lowering = struct {
     /// own evaluation wrote as read by nothing the markup keeps. **The
     /// default is false**: the lowering may evaluate a hole again, or later,
     /// from the values it read (the `dom` lowering's block of inputs).
+    /// The checker asks it only of a hole that `root`'s markup reaches
+    /// through elements and fragments alone (`MarkupTree.holesOnce`).
     evaluates_hole_once: *const fn (tree: *const Tree, root: Root.Index, node: Node.Index) bool = evaluatesNoHoleOnce,
 
     pub const Effects = struct {
