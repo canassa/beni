@@ -31,6 +31,8 @@ const Reads = @import("Reads.zig");
 const InternPool = @import("../InternPool.zig");
 const MarkupTree = @import("../js/MarkupTree.zig");
 const Check = @import("Check.zig");
+const Refusal = @import("Refusal.zig");
+const Loc = @import("Loc.zig");
 const Contract = @import("Contract.zig");
 const Block = @import("Block.zig");
 const Prepass = @import("Prepass.zig");
@@ -271,15 +273,61 @@ fn isAliasBody(bir: *const Bir, inst: u32) bool {
     return false;
 }
 
-/// The copy that a refused write's message names: of a record, of a
-/// dictionary or a set where the writer is theirs, else of a list.
-fn copyFix(record: bool, op: []const u8, base: []const u8) []const u8 {
-    if (record) return "Record.copy";
-    const writer = if (std.mem.eql(u8, op, "value")) base else if (std.mem.startsWith(u8, op, "call ")) op["call ".len..] else op;
-    if (std.mem.startsWith(u8, writer, "Dict.")) return "Dict.copy";
-    if (std.mem.startsWith(u8, writer, "Set.")) return "Set.copy";
-    return "List.copy";
-}
+/// The source of one module as a refusal's message reads it (`Refusal.Src`).
+const RefusalSrc = struct {
+    session: *const Session,
+    file: SourceStore.Index,
+    bir: *const Bir,
+
+    fn of(ctx: *const anyopaque) *const RefusalSrc {
+        return @ptrCast(@alignCast(ctx));
+    }
+
+    fn span(ctx: *const anyopaque, tok: u32) [2]diagnostic.Position {
+        const c = of(ctx);
+        const zero: diagnostic.Position = .{ .line = 0, .col = 0 };
+        if (tok == Loc.none or c.session.store.lineStarts(c.file).len == 0 or tok >= c.session.artifacts.spans(c.file).len()) return .{ zero, zero };
+        const s, const e = c.session.tokenSpan(c.file, tok);
+        return .{ s, e };
+    }
+
+    fn line(ctx: *const anyopaque, n: u32) []const u8 {
+        const c = of(ctx);
+        const starts = c.session.store.lineStarts(c.file);
+        const bytes = c.session.store.bytes(c.file);
+        if (n == 0 or n > starts.len) return "";
+        const from = starts[n - 1];
+        const to = if (n < starts.len) starts[n] else @as(u32, @intCast(bytes.len));
+        if (from > to or to > bytes.len) return "";
+        return std.mem.trimEnd(u8, bytes[from..to], "\r\n");
+    }
+
+    /// The tokens of a base that is a name or a field of one, written
+    /// `model.board`: a `local`, and each `field_access` or `tuple_index` of
+    /// one (whose token is the field's).
+    fn extent(ctx: *const anyopaque, l: *const Check.Line) ?[2]u32 {
+        const c = of(ctx);
+        const bir = c.bir;
+        var at = l.base_inst;
+        if (at == Loc.none or at >= bir.insts.len) return null;
+        const tokens = bir.insts.items(.main_token);
+        const last = tokens[at];
+        var depth: u32 = 0;
+        while (depth < 64) : (depth += 1) {
+            const inst: Bir.Inst.Index = @fromBackingInt(at);
+            switch (bir.instTag(inst)) {
+                .local => return .{ tokens[at], last },
+                .field_access, .tuple_index => {
+                    const lhs = bir.instData(inst).lhs;
+                    if (lhs >= bir.insts.len) return null;
+                    at = lhs;
+                },
+                else => return null,
+            }
+        }
+        return null;
+    }
+};
 
 fn isOneOf(name: []const u8, names: []const []const u8) bool {
     for (names) |w| if (std.mem.eql(u8, w, name)) return true;
@@ -1101,7 +1149,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     // `Hosted.compare` runs on the program's keys; kernel §6 rules 10 and 11).
     const app = session.graph.modulePackage(m) == .app;
     const dest = &d.per_module[mi_u];
-    const checker: []const u8 = "The ownership checker";
+    var stopping: std.ArrayList(Check.Line) = .empty;
     for (lines, r.lines) |l, rl| {
         if (!l.refused) continue;
         // A line refused because its walk gave up is no write of a list or
@@ -1124,22 +1172,46 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         const alias = !app and std.mem.eql(u8, l.op, "value") and rl.cause == .call and isAliasBody(bir, rl.inst);
         const stops = rl.evidence or (if (rl.record) records and (app or kept_writer) else !alias);
         if (!stops) continue;
-        // A write of a record's field slot is a record's refusal (kernel §11).
-        // A function that writes, as a value, where no rule follows it:
-        // the fix is to call it where it writes, or to hand it straight to
-        // the call that runs it (kernel §12 item 5).
-        const fix: []const u8 = if (std.mem.eql(u8, l.op, "value")) "Call the function directly where it writes, or hand it straight to the call that runs it, or change a copy" else "Change a copy";
-        const message = try std.fmt.allocPrint(gpa, "{s} {s} is refused: {s}{s}{s}\n\n{s} refuses a write that it cannot show to be safe. {s} (`{s}`).", .{
-            l.op,
-            l.base,
-            Facts.causeText(l.cause),
-            if (l.detail.len != 0) ": " else "",
-            l.detail,
-            checker,
-            fix,
-            copyFix(rl.record, l.op, l.base),
-        });
-        try dest.append(gpa, .{ .ownership = true, .code = if (rl.record) .record_still_used else .list_still_used, .module = m, .region = @fromBackingInt(0), .token = l.token, .message = message });
+        try stopping.append(arena, rl);
+    }
+    // One message for each cause (`Refusal.sameCause`): a write refused at
+    // one place for one reason is one diagnostic that names every part of
+    // the value it changes, however many of its paths the walk judged.
+    if (stopping.items.len != 0) {
+        var sc: RefusalSrc = .{ .session = session, .file = session.graph.moduleFile(m), .bir = bir };
+        const src: Refusal.Src = .{ .ctx = &sc, .span = RefusalSrc.span, .line = RefusalSrc.line, .extent = RefusalSrc.extent, .module = session.interner.slice(session.graph.moduleName(m)) };
+        // Lines of one cause share a token: each line is compared with the
+        // lines of its token alone, in the order of the lines.
+        const n = stopping.items.len;
+        const order = try arena.alloc(u32, n);
+        for (order, 0..) |*o, k| o.* = @intCast(k);
+        std.mem.sort(u32, order, stopping.items, struct {
+            fn less(ls: []const Check.Line, x: u32, y: u32) bool {
+                return ls[x].token < ls[y].token or (ls[x].token == ls[y].token and x < y);
+            }
+        }.less);
+        const where = try arena.alloc(u32, n);
+        for (order, 0..) |o, k| where[o] = @intCast(k);
+        const taken = try arena.alloc(bool, n);
+        @memset(taken, false);
+        var group: std.ArrayList(Check.Line) = .empty;
+        for (stopping.items, 0..) |*first, i| {
+            if (taken[i]) continue;
+            group.clearRetainingCapacity();
+            // A line of this token before `i` in the order came first and
+            // was taken, or is of another cause.
+            var k = where[i];
+            while (k < n and stopping.items[order[k]].token == first.token) : (k += 1) {
+                const j = order[k];
+                if (taken[j] or !Refusal.sameCause(first, &stopping.items[j])) continue;
+                taken[j] = true;
+                try group.append(arena, stopping.items[j]);
+            }
+            const text = try Refusal.message(arena, src, group.items);
+            const message = try gpa.dupe(u8, text);
+            errdefer gpa.free(message);
+            try dest.append(gpa, .{ .ownership = true, .code = Refusal.codeOf(group.items), .module = m, .region = @fromBackingInt(0), .token = first.token, .message = message });
+        }
     }
     // A worded declaration whose words claim less than its walk found
     // (kernel §6 rule 10, *A worded body is checked against its walk*, and

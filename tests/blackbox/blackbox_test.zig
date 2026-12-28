@@ -5212,7 +5212,7 @@ test "ownership errors on an in-place platform are byte-identical at --jobs=1 an
     for (out[1..]) |other| try testing.expectEqualStrings(out[0], other);
     // Both writes are refused: `Lists.grow` writes `xs`, read again, and
     // the push writes the top-level `Lists.seed`.
-    try testing.expect(std.mem.indexOf(u8, out[0], "-- LIST CHANGED WHILE STILL IN USE") != null);
+    try testing.expect(std.mem.indexOf(u8, out[0], "-- VALUE CHANGED WHILE STILL IN USE") != null);
     try testing.expect(std.mem.indexOf(u8, out[0], "src/Main.beni:6:10") != null);
     try testing.expect(std.mem.indexOf(u8, out[0], "src/Main.beni:7:10") != null);
 }

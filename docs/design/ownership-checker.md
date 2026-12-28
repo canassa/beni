@@ -5157,7 +5157,7 @@ Four codes, appended to `language.md` §10's catalogue:
 
 | Code | Title | Lines |
 |---|---|---|
-| `list_still_used` | `LIST CHANGED WHILE STILL IN USE` | exact rejections, and `platform` |
+| `list_still_used` | `VALUE CHANGED WHILE STILL IN USE` (`LIST CHANGED …` until 2026-12-28, `ownership-kernel.md` §14) | exact rejections, and `platform` |
 | `top_level_list_changed` | `TOP-LEVEL LIST CHANGED` | `top-level` |
 | `view_changes_model` | `VIEW CHANGES THE MODEL` | `read-only` |
 | `list_may_be_shared` | `LIST MAY BE SHARED` | approximate rejections and pending lines |
@@ -5256,6 +5256,8 @@ To be safe, change a copy:
 This is a limit of the checker, not proof of sharing: rows may hold it through
 the call at 22:14, and is read at 24:24.
 ```
+
+*Amended 2026-12-28 (#3220):* the checker of `ownership-kernel.md` says its refusals in this shape again, one message for each cause; `ownership-kernel.md` §14 is the contract.
 
 ### 28.7 Core and the platforms
 
