@@ -477,12 +477,12 @@ crossIn w sigs px py b =
     near = \wd -> abs (b.x - cx) < wd + 2
     if b.stage == Pool && down gateA && near half && w.entry > 0 then
         ball = { b | stage = Inside, token = True, sensed = False }
-        ( ball, { w | entry = w.entry - 1 }, List.push sigs (Entered (Record.copy ball)) )
+        ( ball, { w | entry = w.entry - 1 }, List.push sigs (Entered (ownBall ball)) )
     else if
         b.stage == Pool && not b.sensed && b.y > gateA - r * 2.4 && abs (b.x - cx) < half + r
     then
         ball = { b | sensed = True }
-        ( ball, w, List.push sigs (AtHopper (Record.copy ball)) )
+        ( ball, w, List.push sigs (AtHopper (ownBall ball)) )
     else if b.stage == Inside && not b.bucketed && not b.dropped && down gateB && near half then
         ball = { b | bucketed = True, landedAt = w.now }
         -- A ball that slips past the gate as it shuts drops with this
@@ -490,7 +490,7 @@ crossIn w sigs px py b =
         if w.bucketDoor > 0 then
             ( ball
             , { w | bucketDoor = w.bucketDoor - 1 }
-            , List.push sigs (Landed (Record.copy ball))
+            , List.push sigs (Landed (ownBall ball))
             )
         else
             ( ball, w, sigs )
@@ -501,14 +501,14 @@ crossIn w sigs px py b =
         if b.red then ( ball, { w | failAt = w.t }, sigs ) else ( ball, { w | passAt = w.t }, sigs )
     else if b.stage == Returning && not b.sensed && b.y < bayBottom + 2 && b.x > cx - 60 then
         ball = { b | sensed = True, waitFrom = w.t, arrivedAt = w.now }
-        ( ball, w, List.push sigs (AtBay (Record.copy ball)) )
+        ( ball, w, List.push sigs (AtBay (ownBall ball)) )
     else if b.stage == Returning && px < cx - half - 3 && b.x >= cx - half - 3 && w.bayDoor > 0 then
         ( chance, seed ) = roll w.seed
         ball =
             { b | stage = Inside, red = chance < flaky, sensed = False, attempts = b.attempts + 1 }
         ( ball
         , { w | bayDoor = w.bayDoor - 1, seed = seed, bayFree = w.t, bayFreeAt = w.now }
-        , List.push sigs (Returned (Record.copy ball))
+        , List.push sigs (Returned (ownBall ball))
         )
     else
         ( b, w, sigs )
@@ -522,7 +522,7 @@ crossOut w sigs px b =
         ball = { b | inBox = False, stage = Done, dropped = False, token = False }
         ( ball
         , { w | events = List.push w.events ( w.t, True ) }
-        , List.push sigs (Exited ball)
+        , List.push sigs (Exited (ownBall ball))
         )
     else if b.inBox && b.route == Just ToLeft && px > cx - box && b.x <= cx - box then
         ball = { b | inBox = False, stage = Returning, dropped = False, route = Nothing }
@@ -564,16 +564,21 @@ pub clock : () -> Int
 clock () = Time.toMillis (Time.now ())
 
 
+-- A copy of a ball that shares nothing with it, its trail included: what
+-- a signal holds while later substeps and frames write the world's ball.
+ownBall : Ball -> Ball
+ownBall b =
+    c = Record.copy b
+    { c | trail = List.copy b.trail }
+
+
 --| A copy of the world that shares nothing with it: what the page keeps
 --| while the machine goes on writing its own.
 pub snapshot : World -> World
 snapshot w =
     c = Record.copy w
     { c
-        | balls =
-            List.map w.balls \b ->
-                bc = Record.copy b
-                { bc | trail = List.copy b.trail }
+        | balls = List.map w.balls ownBall
         , sparks = List.map w.sparks \s -> Record.copy s
         , events = List.copy w.events
     }
