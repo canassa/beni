@@ -323,12 +323,21 @@ view m =
     <main>
         <button id="a" onClick={Step 1}>a</button>
         <button id="b" onClick={Step 5}>b</button>
-        <p id="out">{String.join m.bank.log "," ++ " " ++ String.fromInt m.bank.n ++ " " ++ String.fromInt m.clicks}</p>
+        <p id="out">
+            {String.join m.bank.log ","
+                ++ " "
+                ++ String.fromInt m.bank.n
+                ++ " "
+                ++ String.fromInt m.clicks
+            }
+        </p>
     </main>
 
 
 main : Tea.Program
-main = Tea.sandbox { init = λ⊤ → { bank = { log = [], n = 0 }, clicks = 0 }, update = update, view = view }
+main =
+    Tea.sandbox
+        { init = λ⊤ → { bank = { log = [], n = 0 }, clicks = 0 }, update = update, view = view }
 
 
 apply0 : Bank, Int → Result String Bank

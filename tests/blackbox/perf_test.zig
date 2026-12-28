@@ -2115,10 +2115,11 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
 // of a part copied that run for each write before it: n³ units. A run that
 // is old for the write is a unit now (ownership-kernel.md §8, *A later read
 // leaves out the runs that are old for the write*); what is left is
-// quadratic. Four forms: a `Result`, a `Maybe`, helpers of another module,
+// quadratic (#3298). Four forms: a `Result`, a `Maybe`, helpers of another module,
 // and a page's `update`. Calibration (ReleaseFast, the `ownership_module`
 // event of the file's module): before, each a limit from about 34 lines;
-// after, 60 lines of each form in TODO ms. The bound is 400 ms.
+// after, 60 lines of each form in 87, 78, 80 and 84 ms. The bound
+// is 250 ms.
 test "the ownership check of sequential cases on helpers that write is bounded in time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
@@ -2128,10 +2129,10 @@ test "the ownership check of sequential cases on helpers that write is bounded i
     try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 60, .helpers));
     try s.w.write("P.beni", try sequentialCases(s.arena(), 60, .page));
     const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json" };
-    try s.finish("the checker on 60 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{"R.beni"}), "R.beni", "ownership_module", 400));
-    try s.finish("the checker on 60 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{"M.beni"}), "M.beni", "ownership_module", 400));
-    try s.finish("the checker on 60 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{"C"}), "C/Main.beni", "ownership_module", 400));
-    try s.finish("the checker on 60 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 400));
+    try s.finish("the checker on 60 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 250));
+    try s.finish("the checker on 60 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 250));
+    try s.finish("the checker on 60 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 250));
+    try s.finish("the checker on 60 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 250));
 }
 
 const CasesForm = enum { result, maybe, other_module, helpers, page };
