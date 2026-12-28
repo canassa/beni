@@ -5940,6 +5940,27 @@ contents of a cell are locations, and that a call can change what a location of 
    does; no source form was found that reached it with a stale part, so this is the same rule kept
    where a later path could need it. `run/CellHandleInListLiteral` and its live twin,
    `browser/inline/CellHandleInListLiteral` and its live twin.
+   *Amended 2026-12-28 (#2589, handles in holders).* **A handle below a part is the root's.** A tracked
+   root names every holder of each handle in its layout, not only of a handle at its top: a handle in a
+   field of a tracked parameter or capture (`m.world`, `m : Machine`) is a location of that root, and the
+   caller's hand covers it as it covers the root's own (the apart-arguments rule, item 8, makes two
+   names of it one: `cellsApart` reads two locations of one argument too). So a call that renews the
+   contents of an argument that is the part of a tracked root at a path below it (`Ref.update m.world
+   f`, `c = m.world` then `Ref.update c f`), or a construction one part of which holds the handle at
+   the renewed place, down to such a part (`bump { world = r, n = 0 }`), renews a version of that root
+   (item 5), as a call whose argument is the root whole does (`Frame.renewTarget`, `targetInBuilt`).
+   The call map is the signature's over the argument's own layout, carried to the root's entries by
+   the path (`Path.to_root`) and the projections of the construction (`Proj.up`): one entry of the
+   argument, a handle, is at the renewed place, every entry of the root below it is one entry of the
+   argument, and no handle is read through a wide entry, as for a root whole; each source of the
+   renewal is read at the argument's entry (`targetEntry`), since a source names a location of the
+   callee's type, and the root's other entries keep what the root holds now. The moments of a call
+   are played on the same target (`playTarget`). A part that the maps cannot carry whole is no target:
+   what the call stores escapes and the handle is shared, as before. Before, only a root whole was
+   followed: `Ref.update m.world f` stored `outside` in the contents, the contract said the contents
+   escaped, and every write of them in place was refused (`unknown`, `later-use`), where the same body
+   over a bare `Ref World` was accepted (the Ball machine's frame callback on `browser-inline`, 27
+   refusals, #3290). `run/CellHandleInField` and its live twin.
 5. **A version** (`Frame.renewHandle`, `versionOf`). A call that renews the contents of an argument
    that is a tracked root whole (`ref` of the root, a version of it, or a join of them) makes a new
    root of the same place, a **version**: each location of the renewed contents holds the renewal's

@@ -1,0 +1,106 @@
+-- The live twin of `CellHandleInField`: a cell's handle is a field of a
+-- record, a function writes the contents through the field, and a loan of
+-- the old contents is read after the write — taken by the caller before it
+-- hands the record, by the callee before its write, through a local name
+-- of the field, or kept in another cell; or one handle is at two fields,
+-- or at a field and a parameter of its own, so the callee's write reaches
+-- what it read through the other name. In place the loan would show the
+-- write, so the checker refuses each write (`ownership-kernel.md` §13 item
+-- 4, amended 2026-12-28; #2589).
+import Node exposing (Program)
+import Ref exposing (Ref)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+type alias M =
+    items : Ref (List Int)
+    n : Int
+
+
+type alias P =
+    a : Ref (List Int)
+    b : Ref (List Int)
+
+
+push : M, Int → ⊤
+push m x = Ref.update m.items λl → List.push l x
+
+
+pushVia : M, Int → ⊤
+pushVia m x =
+    c = m.items
+    Ref.update c λl → List.push l x
+
+
+callerLoan : ⊤ → String
+callerLoan _ =
+    r = Ref.make [ 1, 2 ]
+    l = Ref.get r
+    push { items = r, n = 0 } 3
+    ints l
+
+
+keep : M → String
+keep m =
+    l = Ref.get m.items
+    push m 3
+    ints l
+
+
+calleeLoan : ⊤ → String
+calleeLoan _ = keep { items = Ref.make [ 1, 2 ], n = 0 }
+
+
+both : P → String
+both p =
+    x = Ref.get p.b
+    Ref.update p.a λl → List.push l 9
+    ints x
+
+
+twoFields : ⊤ → String
+twoFields _ =
+    r = Ref.make [ 1, 2 ]
+    both { a = r, b = r }
+
+
+mixed : M, Ref (List Int) → String
+mixed m q =
+    x = Ref.get q
+    push m 9
+    ints x
+
+
+fieldAndBare : ⊤ → String
+fieldAndBare _ =
+    r = Ref.make [ 1, 2 ]
+    mixed { items = r, n = 0 } r
+
+
+localName : ⊤ → String
+localName _ =
+    m = { items = Ref.make [ 1, 2 ], n = 0 }
+    l = Ref.get m.items
+    pushVia m 3
+    ints l
+
+
+stash : M, Ref (List Int) → ⊤
+stash m out =
+    Ref.set out (Ref.get m.items)
+    push m 4
+
+
+stored : ⊤ → String
+stored _ =
+    out = Ref.make []
+    stash { items = Ref.make [ 1, 2 ], n = 0 } out
+    ints (Ref.get out)
+
+
+main : Program
+main =
+    Node.printLines [ callerLoan ⊤, calleeLoan ⊤, twoFields ⊤, fieldAndBare ⊤, localName ⊤, stored ⊤ ]
