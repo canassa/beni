@@ -106,3 +106,7 @@ test "cell loans: #2589's gate, a closure over a cell kept in a record" {
 test "cell loans: closures that other rules than item 11 refuse stay refused" {
     try check("Other");
 }
+
+test "cell loans: twins the sweep found, a write in place half seen or of one object at two places" {
+    try check("Holes");
+}

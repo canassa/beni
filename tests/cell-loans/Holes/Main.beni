@@ -1,0 +1,95 @@
+-- Live twins the sweep found: with item 11 lifted, each writes a cell's
+-- contents in place where another holder can see the write half done, or
+-- puts one object at two places of the contents. The loan rule must refuse
+-- each.
+import Dict exposing (Dict)
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+type alias R =
+    { items : List Int, n : Int }
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+deep : Int → Int
+deep n = if n < 0 then 0 else 1 + deep (n + 1)
+
+
+hook : (⊤ → ⊤) → ⊤
+hook f =
+    c = Ref.make f
+    Task.onDefect λ⊤ → (Ref.get c) ⊤
+
+
+topD : Dict Int (List Int)
+topD = Dict.fromList [ ( 1, [ 100 ] ) ]
+
+
+-- 1. A loan written in place outside the cell's update.
+written : ⊤ → String
+written ⊤ =
+    r = Ref.make { items = [ 1 ], n = 0 }
+    f = Task.spawn λ⊤ →
+        w = { (Ref.get r) | n = 1 }
+        String.fromInt w.n
+    a = Task.join f
+    "${a} ${String.fromInt (Ref.get r).n}"
+
+
+-- 2. A call that can throw after the update wrote the contents in place:
+-- the defect hook reads them half written.
+thrown : ⊤ → String
+thrown ⊤ =
+    r = Ref.make [ 1, 2 ]
+    hook λ⊤ → Debug.log "hook ${ints (Ref.get r)}" ⊤
+    f = Task.spawn λ⊤ → Ref.update r λl →
+        l2 = List.push l 5
+        if deep 0 > 0 then l2 else l2
+    Task.join f
+    ints (Ref.get r)
+
+
+-- 3. One list at two places of the contents.
+pair : ⊤ → String
+pair ⊤ =
+    r = Ref.make ( [ 0 ], [ 0 ] )
+    f = Task.spawn λ⊤ →
+        l = [ 7 ]
+        Ref.set r ( l, l )
+    Task.join f
+    Ref.update r λ( a, b ) → ( List.push a 1, b )
+    ints (Ref.get r).1
+
+
+-- 4. The update's own answer holds one of its parts twice.
+dup : ⊤ → String
+dup ⊤ =
+    r = Ref.make ( [ 1 ], [ 2 ], [ 3 ] )
+    f = Task.spawn λ⊤ → Ref.update r λ( a, _, c ) → ( a, a, c )
+    Task.join f
+    Ref.update r λ( a, b, c ) → ( List.push a 1, b, c )
+    ints (Ref.get r).1
+
+
+-- 5. A module's constant stored in a cell, then written in place.
+constant : ⊤ → String
+constant ⊤ =
+    r = Ref.make (Dict.fromList [ ( 1, [ 1 ] ) ])
+    f = Task.spawn λ⊤ → Ref.set r topD
+    Task.join f
+    Ref.update r λd → Dict.insert d 3 [ 30 ]
+    String.fromInt (Dict.size topD)
+
+
+main : Program
+main =
+    Io.run λ⊤ →
+        Node.printLines [ written ⊤, thrown ⊤, pair ⊤, dup ⊤, constant ⊤ ]

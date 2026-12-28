@@ -6237,7 +6237,9 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         .platform = options.platform,
         .imported = options.imported,
         .eager_ok = !options.rows,
-        .cell_loans = options.cell_loans,
+        // Item 11 is lifted only where the loan rule judges the bodies: a
+        // module of the program's own, not core's or a platform's.
+        .cell_loans = options.cell_loans and !in.isCore(in.module) and !(in.module < options.platform.len and options.platform[in.module]),
     };
     defer m.walk_arena.deinit();
     m.cmd_sites = try gpa.alloc(u8, bir.insts.len);

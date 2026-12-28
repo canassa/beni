@@ -73,6 +73,11 @@ const Token = struct {
     site: u32 = none,
     /// The analysis level (closure depth) that made it.
     level: u32 = 0,
+    /// A part of another token's value (a field, a position a pattern
+    /// binds): that token, else `none` (`sub`).
+    parent: u32 = none,
+    /// The value holds one object at two of its places (`joinParts`).
+    dup: bool = false,
 };
 
 /// A cell named by a local and up to four field accesses below it.
@@ -104,6 +109,11 @@ const Level = struct {
     holder: bool = false,
     /// The first token made at this level.
     first_token: u32 = 0,
+    /// The token of the contents a cell's update hands this level's
+    /// function (`Ref.update`, `Ref.modify`), else `none`.
+    own: u32 = none,
+    /// The function wrote them in place already (`writtenInPlace`).
+    own_written: bool = false,
 };
 
 const Body = struct {
@@ -129,6 +139,9 @@ const Body = struct {
     cb_token: u32 = none,
     refused: u32 = 0,
     seen: std.AutoHashMapUnmanaged([2]u64, void) = .empty,
+    /// The token of each part of a token's value made so far, by the token
+    /// and the step (`sub`).
+    subs: std.AutoHashMapUnmanaged([2]u64, u32) = .empty,
     /// The evidence terms judged in this body (`judgeTerm`): a tree of
     /// evidence is a DAG, and each node is judged once.
     /// By term index, allocated at the first evidence judged.
@@ -141,12 +154,15 @@ const Body = struct {
         for (b.levels.items) |*l| l.caps.deinit(b.gpa);
         b.levels.deinit(b.gpa);
         b.seen.deinit(b.gpa);
+        b.subs.deinit(b.gpa);
     }
 };
 
 /// The summaries of the module's declarations, by declaration.
 const Sums = struct {
     of: []Summary,
+    /// By instruction: a write in place the walk accepted (`Line`).
+    writes: []const bool = &.{},
 };
 
 /// Analyse every value declaration of the module: first its summaries to a
@@ -161,6 +177,12 @@ pub fn run(m: *Mod, published: *Contract.Published) Allocator.Error!void {
     defer m.loc.units = units;
     var sums: Sums = .{ .of = try m.arena.alloc(Summary, nd) };
     @memset(sums.of, .{});
+    const writes = try m.arena.alloc(bool, bir.insts.len);
+    @memset(writes, false);
+    for (m.lines.items) |l| if (!l.refused and l.inst < writes.len) {
+        writes[l.inst] = true;
+    };
+    sums.writes = writes;
     const core = m.in.isCore(m.in.module);
     if (!core) {
         var round: u32 = 0;
@@ -246,6 +268,7 @@ fn analyse(m: *Mod, sums: *Sums, di: u32, mode: Mode) Allocator.Error!Result {
         const tok: u32 = if (mode == .callback and j == 0) blk: {
             const t = try newToken(&b, .{ .loan = try writableInst(&b, body_inst), .site = p.int() });
             b.cb_token = t;
+            if (b.tokens.items[t].loan) b.levels.items[0].own = t;
             break :blk t;
         } else try newToken(&b, .{ .foreign = true, .param = @intCast(j), .site = p.int() });
         try bindPattern(&b, p.int(), try one(&b, tok), true);
@@ -301,6 +324,138 @@ fn join2(b: *Body, x: Val, y: Val) Allocator.Error!Val {
     if (x.len == 0) return y;
     if (y.len == 0) return x;
     return join(b, &.{ x, y });
+}
+
+/// The steps of `sub`: a field's symbol, or a position of a tuple, of a
+/// constructor's arguments or of a list a pattern names.
+const step_tuple: u64 = 1 << 32;
+const step_ctor: u64 = 2 << 32;
+const step_list: u64 = 3 << 32;
+
+/// The step of a field named `sym`: by its text, since a field access, a
+/// record update and a record pattern do not name one field by one symbol.
+fn fieldStep(b: *Body, sym: u32) u64 {
+    const text = b.m.symbolText(@fromBackingInt(sym));
+    return (@as(u64, 1) << 63) | (std.hash.Wyhash.hash(0, text) >> 1);
+}
+
+/// The token of the part of `t`'s value at `step`: a loan of the same
+/// cell where `t` is one, made once for each token and step, so that two
+/// reads of one part are one token and two parts are two.
+fn sub(b: *Body, t: u32, step: u64) Allocator.Error!u32 {
+    const key: [2]u64 = .{ t, step };
+    if (b.subs.get(key)) |x| return x;
+    var x = b.tokens.items[t];
+    x.parent = t;
+    x.dup = false;
+    try b.tokens.append(b.gpa, x);
+    const id: u32 = @intCast(b.tokens.items.len - 1);
+    try b.subs.put(b.gpa, key, id);
+    return id;
+}
+
+fn subVal(b: *Body, v: Val, step: u64) Allocator.Error!Val {
+    if (v.len == 0) return v;
+    const out = try b.arena.alloc(u32, v.len);
+    for (v, out) |t, *o| o.* = if (b.tokens.items[t].dup) t else try sub(b, t, step);
+    return out;
+}
+
+/// Whether `x` is `y` or a part of it.
+fn within(b: *Body, x: u32, y: u32) bool {
+    var u = x;
+    var n: u32 = 0;
+    while (u != none and n < 64) : (n += 1) {
+        if (u == y) return true;
+        u = b.tokens.items[u].parent;
+    }
+    return false;
+}
+
+/// Whether the values of `x` and `y` can share an object: one is the other
+/// or a part of it.
+fn related(b: *Body, x: u32, y: u32) bool {
+    return within(b, x, y) or within(b, y, x);
+}
+
+/// A value made of `parts` (a tuple, a list, a record, a call's answer):
+/// where two parts can share an object, the value holds it twice, and it
+/// carries a `dup` token.
+fn joinParts(b: *Body, parts: []const Val, inst: u32) Allocator.Error!Val {
+    const v = try join(b, parts);
+    if (try sharesAcross(b, parts)) return join2(b, v, try one(b, try newToken(b, .{ .dup = true, .site = inst })));
+    return v;
+}
+
+fn sharesAcross(b: *Body, parts: []const Val) Allocator.Error!bool {
+    for (parts, 0..) |pi, i| for (parts[i + 1 ..]) |pj| for (pi) |x| for (pj) |y| {
+        if (b.tokens.items[x].dup or b.tokens.items[y].dup) continue;
+        if (related(b, x, y)) return true;
+    };
+    return false;
+}
+
+/// The level whose function a cell's update runs, the innermost, or null.
+fn ownLevel(b: *Body) ?*Level {
+    const lvl = &b.levels.items[b.levels.items.len - 1];
+    return if (lvl.own != none) lvl else null;
+}
+
+/// Whether some level the body is in is the function a cell's update runs.
+fn inUpdate(b: *Body) bool {
+    for (b.levels.items) |l| if (l.own != none) return true;
+    return false;
+}
+
+/// A word of a cell (`get`, `set`, `update`, `modify`) inside the
+/// function a cell's update runs: another name of the same cell could be
+/// read there after the function wrote the contents in place, or written
+/// twice. Refused once the contents are written, and an update or a store
+/// anywhere in it.
+fn cellInUpdate(b: *Body, inst: u32) Allocator.Error!void {
+    if (!inUpdate(b)) return;
+    const w = word(b, b.m.datas[inst].lhs);
+    if (w == .set or w == .update or w == .modify)
+        return refuse(b, inst, "a cell is written inside the function another cell's update runs, where both can be one cell");
+    if (ownLevel(b)) |lvl| if (lvl.own_written)
+        return refuse(b, inst, "a cell is read after the function its update runs wrote the contents in place, where both can be one cell");
+}
+
+/// At `inst`, a write in place the walk accepted (`Sums.writes`), of the
+/// values `written`; `trusted`: by core's own code, which neither throws
+/// nor runs other code after it writes. A loan of a cell another holder can
+/// write is written in place only as the contents the function a cell's
+/// update runs was handed; after that write the function may run nothing
+/// that can throw or run another holder before it answers (`afterOwn`), and
+/// every other loan of a cell is read as stale: its cell can be this one.
+fn writtenInPlace(b: *Body, inst: u32, written: []const Val, trusted: bool) Allocator.Error!void {
+    if (inst >= b.sums.writes.len or !b.sums.writes[inst]) return;
+    const lvl = ownLevel(b);
+    for (written) |v| for (v) |t| {
+        const x = b.tokens.items[t];
+        if (!x.loan or x.exempt) continue;
+        if (lvl) |l| if (within(b, t, l.own)) {
+            if (!trusted) return refuse(b, inst, "the contents a cell's update was handed are written in place by code that can throw or run other code before the update ends");
+            if (!l.own_written) {
+                l.own_written = true;
+                for (b.tokens.items, 0..) |*y, k| if (y.loan and !y.exempt and y.stale == none and !within(b, @intCast(k), l.own)) {
+                    y.stale = inst;
+                };
+            }
+            continue;
+        };
+        return refuse(b, inst, "a value read out of a cell that another holder can write is written in place, outside the function the cell's update runs");
+    };
+}
+
+/// A call at `inst` in the function a cell's update runs, after that
+/// function wrote the contents in place: one that can throw (code not
+/// core's, `Debug`) or run another holder would stop the update or show the
+/// contents half written.
+fn afterOwn(b: *Body, inst: u32, trusted: bool) Allocator.Error!void {
+    const lvl = ownLevel(b) orelse return;
+    if (!lvl.own_written) return;
+    if (!trusted or switchAt(b, inst)) return refuse(b, inst, "after the contents a cell's update was handed are written in place, a call that can throw or run other code runs before the update ends");
 }
 
 /// Whether a value of type `t` can hold a loan: a list, a dictionary, a
@@ -455,8 +610,16 @@ fn handToHolder(b: *Body, v: Val, inst: u32) Allocator.Error!void {
 fn store(b: *Body, v: Val, path: Path, exempt: bool, own: u32, inst: u32) Allocator.Error!void {
     try checkStale(b, v, inst);
     for (v) |t| {
-        if (t == own) continue;
         const x = b.tokens.items[t];
+        // One object at two places of the contents: a write in place of
+        // one would show at the other.
+        if (x.dup) {
+            if (exempt) continue;
+            try refuse(b, inst, "a value that holds one object at two places is stored in a cell that another holder can write in place");
+            return;
+        }
+        // The contents, or a part of them, stored back.
+        if (own != none and within(b, t, own)) continue;
         if (x.loan) {
             if (exempt and x.exempt) continue;
             if (!exempt and !x.exempt and x.stale == none and path.eql(x.path)) continue;
@@ -485,9 +648,13 @@ fn store(b: *Body, v: Val, path: Path, exempt: bool, own: u32, inst: u32) Alloca
         }
     }
     if (exempt) return;
-    for (v) |t| {
-        const x = &b.tokens.items[t];
-        if (x.loan) continue;
+    // What is stored, and every part of it made so far, is a loan now.
+    for (b.tokens.items, 0..) |*x, k| {
+        if (x.loan or x.dup) continue;
+        const of = for (v) |t| {
+            if (within(b, @intCast(k), t)) break true;
+        } else false;
+        if (!of) continue;
         x.loan = true;
         x.exempt = false;
         x.path = path;
@@ -579,7 +746,7 @@ fn exemptCells(b: *Body) Allocator.Error!void {
 // ---------------------------------------------------------------------------
 // Callees
 
-const Word = enum { none, get, set, make, update, modify, log };
+const Word = enum { none, get, set, make, update, modify, log, debug };
 
 fn callCallee(b: *Body, inst: u32) u32 {
     if (inst >= b.m.tags.len or b.m.tags[inst] != .call) return none;
@@ -601,7 +768,7 @@ fn word(b: *Body, callee: u32) Word {
         if (std.mem.eql(u8, name, "update")) return .update;
         if (std.mem.eql(u8, name, "modify")) return .modify;
     }
-    if (std.mem.eql(u8, mod, "Debug") and std.mem.eql(u8, name, "log")) return .log;
+    if (std.mem.eql(u8, mod, "Debug")) return if (std.mem.eql(u8, name, "log")) .log else .debug;
     return .none;
 }
 
@@ -687,6 +854,20 @@ fn judgeTerm(b: *Body, inst: u32, ti: Dispatch.TermIndex, depth: u32) Allocator.
     for (dt.argsOfTerm(ti)) |a| try judgeTerm(b, inst, a, depth + 1);
 }
 
+/// Whether the method a site at `inst` calls is code the compiler derives
+/// or a primitive: it throws nothing and runs only the evidence it is
+/// handed, each judged as its own call.
+fn methodTrusted(b: *Body, inst: u32) bool {
+    const m = b.m;
+    const dt = m.in.dispatch orelse return false;
+    const site = dt.siteOf(@fromBackingInt(inst)) orelse return false;
+    const ti = site.callee.unwrap() orelse return false;
+    return switch (dt.term(ti)) {
+        .derived, .ext_derived, .primitive, .field, .identity, .text, .undetermined, .codec => true,
+        .top, .ext, .param => false,
+    };
+}
+
 fn switchAt(b: *Body, inst: u32) bool {
     const dt = b.m.in.dispatch orelse return true;
     const s = dt.effectAt(@fromBackingInt(inst));
@@ -760,7 +941,7 @@ fn ev(b: *Body, inst: u32) Allocator.Error!Val {
             // parameters a cell's contents, stores a parameter or answers a
             // loan is called by code that does not know it.
             switch (word(b, inst)) {
-                .none, .log => {},
+                .none, .log, .debug => {},
                 .make, .set => {},
                 .get, .update, .modify => try refuse(b, inst, "a word of a cell that hands out its contents is used as a value"),
             }
@@ -770,6 +951,10 @@ fn ev(b: *Body, inst: u32) Allocator.Error!Val {
                     if (s.cb != 0 or s.stores != 0 or s.ans) try refuse(b, inst, "a function that hands out or keeps the contents of a cell is used as a value");
                 }
             }
+            // A constant of a module is shared by every reader of it: the
+            // body did not make it.
+            if (m.fnType(m.typeOfInst(inst)) == null and try writableInst(b, inst))
+                return one(b, try newToken(b, .{ .foreign = true, .site = inst }));
             return &.{};
         },
         .int, .float, .char, .string, .chunk, .unit, .@"error" => return &.{},
@@ -780,22 +965,44 @@ fn ev(b: *Body, inst: u32) Allocator.Error!Val {
         .tuple, .list => {
             var parts: std.ArrayList(Val) = .empty;
             for (m.bir.extraSlice(Bir.inlineRange(data), Inst.Index)) |p| try parts.append(b.arena, try ev(b, p.int()));
-            return join(b, parts.items);
+            return joinParts(b, parts.items, inst);
         },
         .record => {
             var parts: std.ArrayList(Val) = .empty;
             for (m.bir.extraSlice(Bir.inlineRange(data), Bir.Field)) |fld| try parts.append(b.arena, try ev(b, fld.value.int()));
-            return join(b, parts.items);
+            return joinParts(b, parts.items, inst);
         },
         .record_update => {
+            const base = try ev(b, data.lhs);
+            const fields = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(data.rhs)), Bir.Field);
             var parts: std.ArrayList(Val) = .empty;
-            try parts.append(b.arena, try ev(b, data.lhs));
-            for (m.bir.extraSlice(m.bir.subRange(@fromBackingInt(data.rhs)), Bir.Field)) |fld| try parts.append(b.arena, try ev(b, fld.value.int()));
-            return join(b, parts.items);
+            for (fields) |fld| try parts.append(b.arena, try ev(b, fld.value.int()));
+            // The write of the base's slots, where the walk writes it in place.
+            try writtenInPlace(b, inst, &.{base}, true);
+            var dup = try sharesAcross(b, parts.items);
+            // A new field's value that is a part of the base is a second
+            // place of it, unless it is the part at a field the update
+            // replaces.
+            if (!dup) for (parts.items) |pv| for (pv) |y| for (base) |x| {
+                if (b.tokens.items[x].dup or b.tokens.items[y].dup) continue;
+                if (!related(b, x, y)) continue;
+                const replaced = for (fields) |fld| {
+                    const k = b.subs.get(.{ x, fieldStep(b, @backingInt(fld.name)) }) orelse continue;
+                    if (within(b, y, k)) break true;
+                } else false;
+                if (!replaced) dup = true;
+            };
+            const v = try join2(b, base, try join(b, parts.items));
+            if (dup) return join2(b, v, try one(b, try newToken(b, .{ .dup = true, .site = inst })));
+            return v;
         },
-        .field_access, .tuple_index => {
+        .field_access => {
             const v = try ev(b, data.lhs);
-            return if (try carrierInst(b, inst)) v else &.{};
+            return if (try carrierInst(b, inst)) try subVal(b, v, fieldStep(b, data.rhs)) else &.{};
+        },
+        .tuple_index => {
+            const v = try ev(b, data.lhs);
+            return if (try carrierInst(b, inst)) try subVal(b, v, step_tuple + data.rhs) else &.{};
         },
         .call => return call(b, inst),
         .method_call => {
@@ -807,11 +1014,11 @@ fn ev(b: *Body, inst: u32) Allocator.Error!Val {
             const all = try b.arena.alloc(Inst.Index, rest.len + 1);
             all[0] = @fromBackingInt(data.lhs);
             @memcpy(all[1..], rest);
-            return callWith(b, inst, &.{}, all, methodSummary(b, inst), m.methodTarget(inst));
+            return callWith(b, inst, &.{}, all, methodSummary(b, inst), m.methodTarget(inst), methodTrusted(b, inst));
         },
         .type_dispatch => {
             const td = m.bir.extraData(@fromBackingInt(data.rhs), Bir.TypeDispatch);
-            return callWith(b, inst, &.{}, m.bir.extraSlice(.{ .start = td.args_start, .end = td.args_end }, Inst.Index), methodSummary(b, inst), m.methodTarget(inst));
+            return callWith(b, inst, &.{}, m.bir.extraSlice(.{ .start = td.args_start, .end = td.args_end }, Inst.Index), methodSummary(b, inst), m.methodTarget(inst), methodTrusted(b, inst));
         },
         .lambda => return closure(b, inst, false, .{}, false),
         .let => {
@@ -942,9 +1149,15 @@ fn bindPattern(b: *Body, pat: u32, v: Val, id: bool) Allocator.Error!void {
             try bindPattern(b, data.lhs, v, id);
         },
         .pat_spread => try bindPattern(b, data.lhs, v, id),
-        .pat_ctor => for (m.bir.extraSlice(m.bir.subRange(@fromBackingInt(data.rhs)), Inst.Index)) |p| try bindPattern(b, p.int(), v, id),
-        .pat_tuple, .pat_list => for (m.bir.extraSlice(Bir.inlineRange(data), Inst.Index)) |p| try bindPattern(b, p.int(), v, id),
-        .pat_record => for (m.bir.extraSlice(Bir.inlineRange(data), u32)) |l| try bind(b, l, v, id),
+        // Each position its own part (`sub`): two parts are two values, and
+        // a pattern that rebuilds the value from them does not hold one twice.
+        .pat_ctor => for (m.bir.extraSlice(m.bir.subRange(@fromBackingInt(data.rhs)), Inst.Index), 0..) |p, k| try bindPattern(b, p.int(), try subVal(b, v, step_ctor + k), id),
+        .pat_tuple => for (m.bir.extraSlice(Bir.inlineRange(data), Inst.Index), 0..) |p, k| try bindPattern(b, p.int(), try subVal(b, v, step_tuple + k), id),
+        // A list's elements; a spread (`…rest`) is a view of the list itself.
+        .pat_list => for (m.bir.extraSlice(Bir.inlineRange(data), Inst.Index), 0..) |p, k| try bindPattern(b, p.int(), if (m.tags[p.int()] == .pat_spread) v else try subVal(b, v, step_list + k), id),
+        // Each field its part, as `e.name` reads it: the local's name is
+        // the field's.
+        .pat_record => for (m.bir.extraSlice(Bir.inlineRange(data), u32)) |l| try bind(b, l, try subVal(b, v, fieldStep(b, @backingInt(m.bir.locals[b.d.locals_start + l].name))), id),
         else => {},
     }
 }
@@ -981,6 +1194,7 @@ fn closureRun(b: *Body, inst: u32, cb: bool, path: Path, exempt: bool) Allocator
     for (params, 0..) |p, j| {
         const tok = if (cb and j == 0) blk: {
             own = try newToken(b, .{ .loan = try writableInst(b, body), .exempt = exempt, .path = path, .site = p.int() });
+            if (b.tokens.items[own].loan and !exempt) b.levels.items[b.levels.items.len - 1].own = own;
             break :blk own;
         } else try newToken(b, .{ .foreign = true, .site = p.int() });
         try bindPattern(b, p.int(), try one(b, tok), true);
@@ -1047,8 +1261,12 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
         .ctor, .ext_ctor, .import_ctor, .qualified_ctor => {
             var parts: std.ArrayList(Val) = .empty;
             for (args) |a| try parts.append(b.arena, try ev(b, a.int()));
-            return join(b, parts.items);
+            return joinParts(b, parts.items, inst);
         },
+        else => {},
+    }
+    switch (word(b, callee)) {
+        .get, .set, .update, .modify => try cellInUpdate(b, inst),
         else => {},
     }
     switch (word(b, callee)) {
@@ -1058,6 +1276,9 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
             const p = pathOf(b, args[0].int());
             for (args[1..]) |a| _ = try ev(b, a.int());
             if (!try carrierInst(b, inst)) return &.{};
+            // The cell's own contents, read in the function its update runs:
+            // the object that function was handed.
+            if (ownLevel(b)) |lvl| if (b.tokens.items[lvl.own].path.eql(p)) return one(b, lvl.own);
             if (!try writableInst(b, inst)) return one(b, try newToken(b, .{ .site = inst }));
             return one(b, try newToken(b, .{ .loan = true, .exempt = exemptPath(b, p), .path = p, .site = inst }));
         },
@@ -1096,7 +1317,7 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
             for (args) |a| last = try ev(b, a.int());
             return last;
         },
-        .none => {},
+        .none, .debug => {},
     }
     const target: ?[2]u32 = switch (m.tags[callee]) {
         .top, .ext_value => m.calleeOf(callee),
@@ -1106,14 +1327,17 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
     // declaration called directly.
     const callee_val: Val = if (target == null) try ev(b, callee) else &.{};
     const s: Summary = if (target) |t| (if (m.in.isCore(t[0])) Summary{ .safe0 = true, .known = true } else summaryOf(b, t)) else .{};
-    return callWith(b, inst, callee_val, args, s, target);
+    return callWith(b, inst, callee_val, args, s, target, false);
 }
 
 /// A call at `inst` of a callee with summary `s` (a function value's is
 /// empty: such code hands no cell's contents to what it is handed, rule 3),
 /// handed the values of `args` in order.
-fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: Summary, target: ?[2]u32) Allocator.Error!Val {
+fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: Summary, target: ?[2]u32, trusted_kind: bool) Allocator.Error!Val {
     const m = b.m;
+    // Core's own code (but `Debug`'s, which can throw), and a method the
+    // compiler derives: it neither throws nor runs code it was not handed.
+    const trusted = trusted_kind or if (target) |t| m.in.isCore(t[0]) and !isDebug(b, t) else false;
     var parts: std.ArrayList(Val) = .empty;
     try parts.append(b.arena, callee_val);
     var cb_runs = false;
@@ -1125,6 +1349,15 @@ fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: S
             try parts.append(b.arena, r.v);
         } else try parts.append(b.arena, try ev(b, a.int()));
     }
+    try afterOwn(b, inst, trusted);
+    // What the call writes in place: the arguments at the parameters its
+    // contract writes, every argument where it has none.
+    {
+        const wmask: u64 = if (target) |t| (try writtenMask(b, t, args.len)) orelse std.math.maxInt(u64) else std.math.maxInt(u64);
+        var written: std.ArrayList(Val) = .empty;
+        for (parts.items[1..], 0..) |part, j| if (j >= 64 or wmask & (@as(u64, 1) << @intCast(j)) != 0) try written.append(b.arena, part);
+        try writtenInPlace(b, inst, written.items, trusted);
+    }
     // What the callee stores in a cell another holder can write.
     for (args, 0..) |a, j| if (j < 64 and s.stores & (@as(u64, 1) << @intCast(j)) != 0) {
         if (!try writableInst(b, a.int())) continue;
@@ -1133,7 +1366,17 @@ fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: S
     // A declaration's contract says which arguments its answer can hold
     // (`Contract.res`): an argument none of whose cells it answers holds no
     // loan the answer has.
+    // Whether the callee can place one object of what it is handed at two
+    // places of its answer: its contract says so (`nonlinear`); code with
+    // no contract that says what it answers can, unless it is core's or a
+    // method the compiler derives.
+    var callee_twice = !trusted;
+    if (target) |t| if (try m.declContract(t)) |c| {
+        callee_twice = c.nonlinear;
+    };
+    var known_answer = false;
     if (target) |t| if (try answerMask(b, t, args)) |mask| {
+        known_answer = true;
         for (parts.items[1..], 0..) |*part, j| if (j >= 64 or mask & (@as(u64, 1) << @intCast(j)) == 0) {
             try checkStale(b, part.*, inst);
             if (cb_runs or switchAt(b, inst)) try handToHolder(b, part.*, inst);
@@ -1141,8 +1384,34 @@ fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: S
         };
     };
     var v = try finishCall(b, inst, parts.items, cb_runs);
+    // The answer holds one object twice where two of the parts it holds can
+    // share one, or where the callee can place one twice: its contract says
+    // so (`nonlinear`), or it has none and is not core's.
+    if (!known_answer and !trusted) callee_twice = true;
+    if (v.len != 0 and (callee_twice or try sharesAcross(b, parts.items)))
+        v = try join2(b, v, try one(b, try newToken(b, .{ .dup = true, .site = inst })));
     if (s.ans and try writableInst(b, inst)) v = try join2(b, v, try one(b, try newToken(b, .{ .loan = true, .site = inst })));
     return v;
+}
+
+fn isDebug(b: *Body, t: [2]u32) bool {
+    const m = b.m;
+    if (t[0] >= m.names.module_names.len) return false;
+    return std.mem.eql(u8, m.names.module_names[t[0]], "Debug") and !std.mem.eql(u8, m.names.declName(t[0], t[1]), "log");
+}
+
+/// The parameters a call of `t` with `n` arguments writes in place, by
+/// its contract (`flag_w`): bit `j` for parameter `j`; null when it has
+/// none of that arity.
+fn writtenMask(b: *Body, t: [2]u32, n: usize) Allocator.Error!?u64 {
+    if (n > 64) return null;
+    const c = (try b.m.declContract(t)) orelse return null;
+    if (c.arity != n) return null;
+    var mask: u64 = 0;
+    for (0..n) |j| for (c.flags[c.off[j]..c.off[j + 1]]) |f| if (f & Contract.flag_w != 0) {
+        mask |= @as(u64, 1) << @intCast(j);
+    };
+    return mask;
 }
 
 /// The arguments whose cells the answer of a call of declaration `t`
