@@ -1,0 +1,1 @@
+Conduit's accepted writes run on copies that poison what they wrote, so a holder older than a write traps where it reads it: the checker's in-place answer for a whole application.
