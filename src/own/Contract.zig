@@ -1109,15 +1109,15 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
 pub const ExEntry = struct { labels: []const u64, kind: Loc.Kind };
 
 /// What the constructions of one constructor give up (kernel §6.13, *A
-/// message a command builds*; `Check.Mod.ctorSites`): the label paths below
-/// its argument where a construction of a call is not given up (`call_bad`)
-/// and where a bare reference's is not (`bare_bad`), whether some bare
+/// message a command builds*; `Check.Mod.ctorSites`): the paths below it,
+/// each an argument and the labels below it (`Check.Mod.builtAt`), where a
+/// construction of a call is not given up (`call_bad`) and where a bare
+/// reference's is not (`bare_bad`), whether some bare
 /// reference gives up nothing of its own (`bare_any`: it puts a value it is
-/// handed in the message), and whether the constructor has one argument.
+/// handed in the message).
 pub const MsgCtor = struct {
     type: u32,
     ordinal: u32,
-    one_arg: bool,
     bare_any: bool,
     call_bad: []const []const u64,
     bare_bad: []const []const u64,

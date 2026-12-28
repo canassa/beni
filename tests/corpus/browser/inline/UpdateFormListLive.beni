@@ -1,0 +1,83 @@
+-- A helper puts what a function answers of a form under two constructors,
+-- at two items of a list: each item has one constructor, but the list has
+-- both items, so the form has two holders and a later change of its title
+-- in place is refused (ownership-kernel.md §4.4, *One constructor of a value
+-- at a time*). In place, the other item would change with it.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import String
+import Sub
+import Tea
+
+
+type alias Form =
+    title : String
+
+
+type Status
+    = Editing Form
+    | Saving Form
+
+
+type alias Model =
+    items : List Status
+
+
+type Msg
+    = Keep
+    | Bang
+
+
+updateForm : (Form → Form), Model → Model
+updateForm transform model =
+    case model.items of
+        [ Editing form, …_ ] →
+            { model | items = [ Editing (transform form), Saving (transform form) ] }
+
+        _ →
+            model
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Keep →
+            ( updateForm (λform → form) model, Cmd.none )
+
+        Bang →
+            case model.items of
+                [ Editing form, …rest ] →
+                    ( { model | items = [ Editing { form | title = form.title ++ "!" }, …rest ] }
+                    , Cmd.none
+                    )
+
+                _ →
+                    ( model, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="k" onClick={Keep}>k</button><button id="b" onClick={Bang}>b</button><p>{String.join (List.map model.items shown) ", "}</p>
+    </main>
+
+
+shown : Status → String
+shown status =
+    case status of
+        Editing form →
+            "editing " ++ form.title
+
+        Saving form →
+            "saving " ++ form.title
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { items = [ Editing { title = "" } ] }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
