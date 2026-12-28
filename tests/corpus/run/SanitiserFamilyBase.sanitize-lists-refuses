@@ -4,8 +4,8 @@
 59:26 list_still_used List.push
 69:26 list_still_used List.push
 89:13 list_still_used List.push
-99:10 list_still_used call
-100:10 list_still_used call
-101:10 list_still_used call
-102:10 list_still_used call
-103:10 list_still_used call
+99:10 list_still_used byWord
+100:10 list_still_used byElem
+101:10 list_still_used byField
+102:10 list_still_used unnamed
+103:10 list_still_used readOut

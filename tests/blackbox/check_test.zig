@@ -2060,7 +2060,7 @@ test "a chainless check enforces list sharing, with and without --records-in-pla
         try testing.expectEqualStrings(path, d.span.file);
         try testing.expectEqual(@as(u32, 4), d.span.start.line);
         try testing.expectEqual(@as(u32, 15), d.span.start.col);
-        try testing.expect(std.mem.indexOf(u8, d.message, "read again at 5:") != null);
+        try testing.expect(std.mem.indexOf(u8, d.message, "the read on line 5 would see the change") != null);
     }
 }
 
@@ -2258,8 +2258,8 @@ test "ownership: a refusal is an error under enforcement, and the entry hands `u
     try w.write("Cases.beni", ownership_cases);
     const refused = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Cases.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 1), refused.exit_code);
-    try testing.expect(std.mem.indexOf(u8, refused.stderr, "List.push xs is refused: later-use") != null);
-    try testing.expect(std.mem.indexOf(u8, refused.stderr, "call Cases.five xs is refused: disjoint") != null);
+    try testing.expect(said(refused.stderr, "`List.push` changes `xs` in place … after the change"));
+    try testing.expect(said(refused.stderr, "`five` changes `xs` in place, but another part of the same operation also reaches it"));
     // A writer kept where no rule follows it: the message names the fix
     // (ownership-kernel.md §12 item 5).
     try w.write("Kept.beni",
@@ -2274,13 +2274,8 @@ test "ownership: a refusal is an error under enforcement, and the entry hands `u
     );
     const kept = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Kept.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 1), kept.exit_code);
-    // The message is wrapped at 80 columns: read it with each line break
-    // as a space.
-    const kept_text = try std.mem.replaceOwned(u8, testing.allocator, kept.stderr, "\n", " ");
-    defer testing.allocator.free(kept_text);
-    try testing.expect(std.mem.indexOf(u8, kept_text, "value Dict.insert is refused: call") != null);
-    try testing.expect(std.mem.indexOf(u8, kept_text, "Call the function directly where it writes") != null);
-    try testing.expect(std.mem.indexOf(u8, kept_text, "change a copy (`Dict.copy`)") != null);
+    try testing.expect(said(kept.stderr, "`Dict.insert` changes a value in place … where the function goes"));
+    try testing.expect(said(kept.stderr, "Call the function directly where it changes the value … change a copy, made with `Dict.copy`"));
     // The entry hands `update` its model.
     try w.write("Main.beni",
         \\import Page
@@ -2998,27 +2993,28 @@ test "ownership: the sanitiser fixtures that the first full run accepted are ref
     defer w.deinit();
     const a = w.arena.allocator();
     const dir = "tests/corpus/run/";
-    // Each fixture: where its first refusal is, the cause, and how many refusals it has.
+    // Each fixture: where its first refusal is, what its message says of the cause, and how many refusals it has.
     const Want = struct { name: []const u8, at: []const u8, cause: []const u8, count: usize };
     const single = [_]Want{
-        .{ .name = "SanitiserAnswerLeft", .at = "36:9", .cause = "escaped", .count = 2 },
-        .{ .name = "SanitiserCellStaleLength", .at = "27:11", .cause = "supply", .count = 1 },
-        .{ .name = "SanitiserCellStoredCapture", .at = "28:22", .cause = "later-use", .count = 4 },
-        .{ .name = "SanitiserFoldAlternativesShared", .at = "51:16", .cause = "disjoint", .count = 5 },
+        .{ .name = "SanitiserAnswerLeft", .at = "36:9", .cause = "but before this it was handed on", .count = 2 },
+        .{ .name = "SanitiserCellStaleLength", .at = "27:11", .cause = "where the function goes", .count = 1 },
+        .{ .name = "SanitiserCellStoredCapture", .at = "28:22", .cause = "after the change", .count = 4 },
+        // Four: the two lines of the first, one write for one reason, are one message.
+        .{ .name = "SanitiserFoldAlternativesShared", .at = "51:16", .cause = "another part of the same operation also reaches", .count = 4 },
         // Two since kernel §13: `step`'s store of `a` into its parameter's cell, after its write of `acc`, is no escape before that write; the fold still refuses.
-        .{ .name = "SanitiserFoldAnswerFedKept", .at = "30:11", .cause = "supply", .count = 2 },
-        .{ .name = "SanitiserFoldHandsLabelKeeps", .at = "32:29", .cause = "supply", .count = 1 },
-        .{ .name = "SanitiserFoldKeepsAnswer", .at = "28:10", .cause = "supply", .count = 6 },
-        .{ .name = "SanitiserLabelRounds", .at = "26:9", .cause = "later-use", .count = 1 },
-        .{ .name = "SanitiserLabelRoundsOrder", .at = "22:9", .cause = "later-use", .count = 1 },
-        .{ .name = "SanitiserPairCrossEdgeFold", .at = "24:9", .cause = "later-use", .count = 1 },
-        .{ .name = "SanitiserPairCrossEdgeFoldr", .at = "24:9", .cause = "later-use", .count = 1 },
-        .{ .name = "SanitiserPairCrossEdgeLoop", .at = "47:9", .cause = "later-use", .count = 1 },
-        .{ .name = "SanitiserPairCycleFold", .at = "22:9", .cause = "later-use", .count = 1 },
-        .{ .name = "SanitiserPairCycleLoop", .at = "28:9", .cause = "later-use", .count = 1 },
-        .{ .name = "SanitiserPairCycleParam", .at = "27:9", .cause = "later-use", .count = 1 },
-        .{ .name = "SanitiserPrependFrontHeld", .at = "39:22", .cause = "later-use", .count = 3 },
-        .{ .name = "SanitiserRecordCallbackShared", .at = "47:9", .cause = "disjoint", .count = 4 },
+        .{ .name = "SanitiserFoldAnswerFedKept", .at = "30:11", .cause = "where the function goes", .count = 2 },
+        .{ .name = "SanitiserFoldHandsLabelKeeps", .at = "32:29", .cause = "where the function goes", .count = 1 },
+        .{ .name = "SanitiserFoldKeepsAnswer", .at = "28:10", .cause = "where the function goes", .count = 6 },
+        .{ .name = "SanitiserLabelRounds", .at = "26:9", .cause = "after the change", .count = 1 },
+        .{ .name = "SanitiserLabelRoundsOrder", .at = "22:9", .cause = "after the change", .count = 1 },
+        .{ .name = "SanitiserPairCrossEdgeFold", .at = "24:9", .cause = "after the change", .count = 1 },
+        .{ .name = "SanitiserPairCrossEdgeFoldr", .at = "24:9", .cause = "after the change", .count = 1 },
+        .{ .name = "SanitiserPairCrossEdgeLoop", .at = "47:9", .cause = "after the change", .count = 1 },
+        .{ .name = "SanitiserPairCycleFold", .at = "22:9", .cause = "after the change", .count = 1 },
+        .{ .name = "SanitiserPairCycleLoop", .at = "28:9", .cause = "after the change", .count = 1 },
+        .{ .name = "SanitiserPairCycleParam", .at = "27:9", .cause = "after the change", .count = 1 },
+        .{ .name = "SanitiserPrependFrontHeld", .at = "39:22", .cause = "after the change", .count = 3 },
+        .{ .name = "SanitiserRecordCallbackShared", .at = "47:9", .cause = "another part of the same operation also reaches", .count = 4 },
     };
     var argv: std.ArrayList([]const u8) = .empty;
     try argv.appendSlice(a, &.{ "check", "--records-in-place", "--no-cache", "--platform=node" });
@@ -3026,14 +3022,13 @@ test "ownership: the sanitiser fixtures that the first full run accepted are ref
     const r = try w.runWith(argv.items, .{ .raw_diagnostics = true, .cwd = .inherit });
     try testing.expectEqual(@as(u8, 1), r.exit_code);
     for (single) |want| {
-        // The header of a refusal names the file and the position; its text has the cause.
+        // The header of a refusal names the file and the position; its message says the cause.
         const file = try std.fmt.allocPrint(a, " " ++ dir ++ "{s}.beni:", .{want.name});
         const header = try std.fmt.allocPrint(a, "{s}{s}\n", .{ file, want.at });
         var ok = false;
         if (std.mem.indexOf(u8, r.stderr, header)) |i| {
-            if (std.mem.indexOfPos(u8, r.stderr, i, "refused:")) |j| {
-                ok = std.mem.startsWith(u8, std.mem.trimStart(u8, r.stderr[j + "refused:".len ..], " \n"), want.cause);
-            }
+            const body = r.stderr[i + header.len ..];
+            ok = said(body[0 .. std.mem.indexOf(u8, body, "\n-- ") orelse body.len], want.cause);
         }
         if (!ok or std.mem.count(u8, r.stderr, file) != want.count) {
             std.debug.print("{s}: wanted {d} refusals, the first at {s} with the cause {s}; in:\n{s}\n", .{ want.name, want.count, want.at, want.cause, r.stderr });
@@ -5003,18 +4998,18 @@ test "ownership: the faults of the fourth blind test, reader A, are refused" {
     const Case = struct { name: []const u8, platform: []const u8, files: []const []const u8 = &.{"Main.beni"}, accepted: bool, why: []const u8 = "" };
     const page = "tests/platforms/page";
     const cases = [_]Case{
-        .{ .name = "derived-method.live", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = false, .why = "later-use" },
+        .{ .name = "derived-method.live", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = false, .why = "The comparison that beni derives here changes … after the change" },
         .{ .name = "derived-method.dead", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = true },
-        .{ .name = "entry-escaped-fresh.live", .platform = page, .accepted = false, .why = "entry" },
-        .{ .name = "entry-escaped-fresh.dead", .platform = page, .accepted = false, .why = "entry" },
-        .{ .name = "entry-escaped-param.live", .platform = page, .accepted = false, .why = "entry" },
-        .{ .name = "entry-escaped-param.dead", .platform = page, .accepted = false, .why = "entry" },
-        .{ .name = "entry-fresh-twice.live", .platform = page, .accepted = false, .why = "entry" },
-        .{ .name = "entry-fresh-twice.dead", .platform = page, .accepted = false, .why = "entry" },
-        .{ .name = "entry-message.live", .platform = page, .accepted = false, .why = "msg" },
-        .{ .name = "entry-message.dead", .platform = page, .accepted = false, .why = "msg" },
-        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "supply" },
-        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "supply" },
+        .{ .name = "entry-escaped-fresh.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
+        .{ .name = "entry-escaped-fresh.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
+        .{ .name = "entry-escaped-param.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
+        .{ .name = "entry-escaped-param.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
+        .{ .name = "entry-fresh-twice.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
+        .{ .name = "entry-fresh-twice.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
+        .{ .name = "entry-message.live", .platform = page, .accepted = false, .why = "the message as its own" },
+        .{ .name = "entry-message.dead", .platform = page, .accepted = false, .why = "the message as its own" },
+        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "the checker cannot show that this is safe" },
+        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "the checker cannot show that this is safe" },
     };
     for (cases) |c| {
         var argv: std.ArrayList([]const u8) = .empty;
@@ -5023,7 +5018,7 @@ test "ownership: the faults of the fourth blind test, reader A, are refused" {
         try argv.append(a, try std.fmt.allocPrint(a, "--root=" ++ dir ++ "{s}", .{c.name}));
         for (c.files) |file| try argv.append(a, try std.fmt.allocPrint(a, dir ++ "{s}/{s}", .{ c.name, file }));
         const r = try w.runWith(argv.items, .{ .raw_diagnostics = true, .cwd = .inherit });
-        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, c.why) != null;
+        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and said(r.stderr, c.why);
         if (!ok) {
             std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ c.name, if (c.accepted) "accepted" else "refused", c.why, r.exit_code, r.stderr });
             return error.TestUnexpectedVerdict;
@@ -5571,7 +5566,7 @@ fn fifthBlindCases(cases: []const FifthBlindCase) !void {
             try std.fmt.allocPrint(a, "--root=bench/ownership-sweeps/{s}", .{c.name}),
             try std.fmt.allocPrint(a, "bench/ownership-sweeps/{s}/Main.beni", .{c.name}),
         }, .{ .raw_diagnostics = true, .cwd = .inherit });
-        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, c.why) != null;
+        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and said(r.stderr, c.why);
         if (!ok) {
             std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ c.name, if (c.accepted) "accepted" else "refused", c.why, r.exit_code, r.stderr });
             return error.TestUnexpectedVerdict;
@@ -5581,70 +5576,70 @@ fn fifthBlindCases(cases: []const FifthBlindCase) !void {
 
 test "ownership: the faults of the fifth blind test are refused: blind5c-faults/entry-tuple-pair" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5c-faults/entry-tuple-pair.live", .platform = "platforms/browser-tea", .accepted = false, .why = "entry Main.update model.0" },
+        .{ .name = "blind5c-faults/entry-tuple-pair.live", .platform = "platforms/browser-tea", .accepted = false, .why = "`update` changes `model.0` in place … the runtime hands `update`" },
         .{ .name = "blind5c-faults/entry-tuple-pair.dead", .platform = "platforms/browser-tea", .accepted = true },
     });
 }
 
 test "ownership: the faults of the fifth blind test are refused: blind5c-faults/entry-unknown-settle" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5c-faults/entry-unknown-settle.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.items" },
+        .{ .name = "blind5c-faults/entry-unknown-settle.live", .platform = "platforms/browser", .accepted = false, .why = "`update` changes `model.items` in place … the runtime hands `update`" },
         .{ .name = "blind5c-faults/entry-unknown-settle.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
 test "ownership: the faults of the fifth blind test are refused: blind5c-faults/entry-unknown-view" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5c-faults/entry-unknown-view.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.items" },
+        .{ .name = "blind5c-faults/entry-unknown-view.live", .platform = "platforms/browser", .accepted = false, .why = "`update` changes `model.items` in place … the runtime hands `update`" },
         .{ .name = "blind5c-faults/entry-unknown-view.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
 test "ownership: the faults of the fifth blind test are refused: blind5c-faults/hole-closure" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5c-faults/hole-closure.live", .platform = "platforms/browser", .accepted = false, .why = "later-use" },
+        .{ .name = "blind5c-faults/hole-closure.live", .platform = "platforms/browser", .accepted = false, .why = "in place … after the change" },
         .{ .name = "blind5c-faults/hole-closure.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
 test "ownership: the faults of the fifth blind test are refused: blind5c-faults/row-parameter" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5c-faults/row-parameter.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.rows[*]" },
+        .{ .name = "blind5c-faults/row-parameter.live", .platform = "platforms/browser", .accepted = false, .why = "`update` changes each item of `model.rows` in place … the runtime hands `update`" },
         .{ .name = "blind5c-faults/row-parameter.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
 test "ownership: the faults of the fifth blind test are refused: blind5d-faults/for-row-keeps" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "escaped" },
+        .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "in place, but before this it was handed on" },
         .{ .name = "blind5d-faults/for-row-keeps.dead", .platform = "node", .accepted = true },
     });
 }
 
 test "ownership: the faults of the fifth blind test are refused: blind5d-faults/for-row-message" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5d-faults/for-row-message.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.rows[*]" },
+        .{ .name = "blind5d-faults/for-row-message.live", .platform = "platforms/browser", .accepted = false, .why = "`update` changes each item of `model.rows` in place … the runtime hands `update`" },
         .{ .name = "blind5d-faults/for-row-message.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
 test "ownership: the faults of the fifth blind test are refused: blind5d-faults/pair-model" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5d-faults/pair-model.live", .platform = "platforms/browser-tea", .accepted = false, .why = "entry Main.update model.0" },
+        .{ .name = "blind5d-faults/pair-model.live", .platform = "platforms/browser-tea", .accepted = false, .why = "`update` changes `model.0` in place … the runtime hands `update`" },
         .{ .name = "blind5d-faults/pair-model.dead", .platform = "platforms/browser-tea", .accepted = true },
     });
 }
 
 test "ownership: the faults of the fifth blind test are refused: blind5d-faults/settle-no-code" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5d-faults/settle-no-code.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.items" },
+        .{ .name = "blind5d-faults/settle-no-code.live", .platform = "platforms/browser", .accepted = false, .why = "`update` changes `model.items` in place … the runtime hands `update`" },
         .{ .name = "blind5d-faults/settle-no-code.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
 
 test "ownership: the faults of the fifth blind test are refused: blind5d-faults/view-no-code" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5d-faults/view-no-code.live", .platform = "platforms/browser", .accepted = false, .why = "entry Main.update model.items" },
+        .{ .name = "blind5d-faults/view-no-code.live", .platform = "platforms/browser", .accepted = false, .why = "`update` changes `model.items` in place … the runtime hands `update`" },
         .{ .name = "blind5d-faults/view-no-code.dead", .platform = "platforms/browser", .accepted = true },
     });
 }
@@ -5905,17 +5900,17 @@ test "ownership: the faults of the sixth blind test are refused" {
     const tea = "platforms/browser-tea";
     const page = "platforms/browser";
     const cases = [_]Case{
-        .{ .name = "entry-row-view", .platform = page, .accepted = false, .why = "entry Main.update model.items is refused" },
-        .{ .name = "entry-row-view.live", .platform = page, .accepted = false, .why = "entry Main.update model.items is refused" },
+        .{ .name = "entry-row-view", .platform = page, .accepted = false, .why = "The parts it changes: `model.items` and `model.n`" },
+        .{ .name = "entry-row-view.live", .platform = page, .accepted = false, .why = "The parts it changes: `model.items` and `model.n`" },
         .{ .name = "entry-row-view.dead", .platform = page, .accepted = true },
-        .{ .name = "entry-row-update", .platform = page, .accepted = false, .why = "entry Main.settle model.items is refused" },
-        .{ .name = "entry-row-update.live", .platform = page, .accepted = false, .why = "entry Main.settle model.items is refused" },
+        .{ .name = "entry-row-update", .platform = page, .accepted = false, .why = "`settle` changes `model.items` in place … the runtime hands `settle`" },
+        .{ .name = "entry-row-update.live", .platform = page, .accepted = false, .why = "`settle` changes `model.items` in place … the runtime hands `settle`" },
         .{ .name = "entry-row-update.dead", .platform = page, .accepted = true },
-        .{ .name = "top-rewrite", .platform = "node", .accepted = false, .why = "value Main.body is refused: supply: the function changes a value" },
-        .{ .name = "top-rewrite.live", .platform = "node", .accepted = false, .why = "value <call Main.body> is refused: supply: the function keeps a value" },
+        .{ .name = "top-rewrite", .platform = "node", .accepted = false, .why = "`body` changes a value in place … where the function goes: the function changes a value" },
+        .{ .name = "top-rewrite.live", .platform = "node", .accepted = false, .why = "`body` is handed a function here that changes a value in place … where the function goes: the function keeps a value" },
         .{ .name = "top-rewrite.dead", .platform = "node", .accepted = true },
-        .{ .name = "top-rewrite-send", .platform = tea, .accepted = false, .why = "value <call Cmd.perform> is refused: supply: the function changes a value" },
-        .{ .name = "top-rewrite-send.live", .platform = tea, .accepted = false, .why = "value <call Cmd.perform> is refused: supply: the function changes a value" },
+        .{ .name = "top-rewrite-send", .platform = tea, .accepted = false, .why = "`Cmd.perform` is handed a function here that changes a value in place … where the function goes: the function changes a value" },
+        .{ .name = "top-rewrite-send.live", .platform = tea, .accepted = false, .why = "`Cmd.perform` is handed a function here that changes a value in place … where the function goes: the function changes a value" },
         .{ .name = "top-rewrite-send.dead", .platform = tea, .accepted = true },
     };
     // Every case is run, so a run before the fix names each one it gets wrong.
@@ -5929,7 +5924,7 @@ test "ownership: the faults of the sixth blind test are refused" {
             try std.fmt.allocPrint(a, "--root=bench/ownership-sweeps/blind6e-faults/{s}", .{c.name}),
             try std.fmt.allocPrint(a, "bench/ownership-sweeps/blind6e-faults/{s}/Main.beni", .{c.name}),
         }, .{ .raw_diagnostics = true, .cwd = .inherit });
-        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, c.why) != null;
+        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and said(r.stderr, c.why);
         if (!ok) {
             std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ c.name, if (c.accepted) "accepted" else "refused", c.why, r.exit_code, r.stderr });
             bad = true;
@@ -5986,7 +5981,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
     const a = w.arena.allocator();
     const Case = struct { name: []const u8, why: []const u8, text: []const u8, write: []const u8 };
     const cases = [_]Case{
-        .{ .name = "HolderRewrite", .why = "value <call Main.runWith> is refused: supply: the function changes a value", .write = "List.push xs", .text =
+        .{ .name = "HolderRewrite", .why = "`runWith` is handed a function here that changes a value in place … where the function goes: the function changes a value", .write = "List.push xs", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6013,7 +6008,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "HolderAnswer", .why = "List.push ys is refused: escaped", .write = "List.push ys", .text =
+        .{ .name = "HolderAnswer", .why = "`List.push` changes `ys` in place, but before this it was handed on", .write = "List.push ys", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6041,7 +6036,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "AnswerRow", .why = "List.push m0.items is refused: later-use", .write = "List.push m0.items", .text =
+        .{ .name = "AnswerRow", .why = "`List.push` changes `m0.items` in place … after the change", .write = "List.push m0.items", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6070,7 +6065,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "PartialRewrite", .why = "value <lambda> is refused: supply: the function changes a value", .write = "List.push xs", .text =
+        .{ .name = "PartialRewrite", .why = "This function changes a value in place … where the function goes: the function changes a value", .write = "List.push xs", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6095,7 +6090,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "EvidenceRewrite", .why = "value <call Main.walk> is refused: call: a function that changes a value", .write = "List.push xs", .text =
+        .{ .name = "EvidenceRewrite", .why = "`walk` is handed a function here that changes a value in place … where the function goes: a function that changes a value", .write = "List.push xs", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6126,7 +6121,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleAnswer", .why = "call Main.grow t⟨List⟩ is refused: later-use", .write = "List.push kids", .text =
+        .{ .name = "CycleAnswer", .why = "`grow` changes a `List` inside `t` in place … after the change", .write = "List.push kids", .text =
         \\import List
         \\import Node exposing (Program)
         \\
@@ -6183,7 +6178,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.print (use (Node (T [ inner ]) [ inner ]))
         \\
         },
-        .{ .name = "CycleEscape", .why = "call Main.grow t⟨List⟩ is refused: later-use", .write = "List.push kids", .text =
+        .{ .name = "CycleEscape", .why = "`grow` changes a `List` inside `t` in place … after the change", .write = "List.push kids", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6226,7 +6221,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleAncestor", .why = "call Main.grow t#Node.1[*] is refused: later-use", .write = "List.push l", .text =
+        .{ .name = "CycleAncestor", .why = "`grow` changes each item of the value inside `Node` in `t` in place … after the change", .write = "List.push l", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6269,7 +6264,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleRow", .why = "call Main.grow t⟨List⟩ is refused: later-use", .write = "List.push kids", .text =
+        .{ .name = "CycleRow", .why = "`grow` changes a `List` inside `t` in place … after the change", .write = "List.push kids", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6315,7 +6310,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleRowField", .why = "call Main.grow t#Node.1.extra is refused: later-use", .write = "List.push b.extra", .text =
+        .{ .name = "CycleRowField", .why = "`grow` changes the `extra` field of the value inside `Node` in `t` in place … after the change", .write = "List.push b.extra", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6363,7 +6358,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleNested", .why = "call Main.grow t#O.1⟨List⟩ is refused: later-use", .write = "List.push kids", .text =
+        .{ .name = "CycleNested", .why = "`grow` changes a `List` inside the value inside `O` in `t` in place … after the change", .write = "List.push kids", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6414,7 +6409,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleMerged", .why = "call Main.grow t.x⟨List⟩ is refused: later-use", .write = "List.push kids", .text =
+        .{ .name = "CycleMerged", .why = "`grow` changes a `List` inside `t.x` in place … after the change", .write = "List.push kids", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6483,7 +6478,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleAboveVariable", .why = "call Main.grow l⟨List⟩ is refused: later-use", .write = "List.push ts", .text =
+        .{ .name = "CycleAboveVariable", .why = "`grow` changes a `List` inside `l` in place … after the change", .write = "List.push ts", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6529,7 +6524,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "SupplyRow", .why = "List.push m0.items is refused: escaped", .write = "List.push m0.items", .text =
+        .{ .name = "SupplyRow", .why = "`List.push` changes `m0.items` in place, but before this it was handed on", .write = "List.push m0.items", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6582,7 +6577,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
             const root = try std.fs.path.join(a, &.{ try w.projectPath(), dir });
             const main = try std.fs.path.join(a, &.{ try w.projectPath(), file });
             const r = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", try std.fmt.allocPrint(a, "--root={s}", .{root}), main }, .{ .raw_diagnostics = true, .cwd = .inherit });
-            const ok = if (dead) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, c.why) != null;
+            const ok = if (dead) r.exit_code == 0 else r.exit_code == 1 and said(r.stderr, c.why);
             if (!ok) {
                 std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ dir, if (dead) "accepted" else "refused", c.why, r.exit_code, r.stderr });
                 bad = true;
@@ -6623,19 +6618,19 @@ test "ownership: walks that reach one function or value by many paths end" {
     const f7 = "bounded-walk-faults";
     const limit = "the walk took more than 33554432 steps";
     const cases = [_]Case{
-        .{ .dir = f6, .name = "closure-dag.live", .accepted = false, .why = "List.push xs is refused: later-use" },
+        .{ .dir = f6, .name = "closure-dag.live", .accepted = false, .why = "`List.push` changes `xs` in place … after the change" },
         .{ .dir = f6, .name = "closure-dag.dead", .accepted = true },
-        .{ .dir = f7, .name = "dag-writer.live", .accepted = false, .why = "List.push xs is refused: later-use" },
-        .{ .dir = f7, .name = "dag-writer.dead", .accepted = false, .why = "is refused: supply: the callee hands the function the answer of" },
-        .{ .dir = f7, .name = "record-dag.live", .accepted = false, .why = "List.push xs is refused: later-use" },
+        .{ .dir = f7, .name = "dag-writer.live", .accepted = false, .why = "`List.push` changes `xs` in place … after the change" },
+        .{ .dir = f7, .name = "dag-writer.dead", .accepted = false, .why = "the checker cannot show that this is safe … the callee hands the function the answer of" },
+        .{ .dir = f7, .name = "record-dag.live", .accepted = false, .why = "`List.push` changes `xs` in place … after the change" },
         .{ .dir = f7, .name = "record-dag.dead", .accepted = true },
-        .{ .dir = f7, .name = "join-dag.live", .accepted = false, .why = "List.push x24 is refused: later-use" },
+        .{ .dir = f7, .name = "join-dag.live", .accepted = false, .why = "`List.push` changes `x24` in place … after the change" },
         .{ .dir = f7, .name = "join-dag.dead", .accepted = true },
-        .{ .dir = f7, .name = "answers-dag.live", .accepted = false, .why = "is refused: unknown" },
-        .{ .dir = f7, .name = "answers-dag.dead", .accepted = false, .why = "is refused: unknown" },
+        .{ .dir = f7, .name = "answers-dag.live", .accepted = false, .why = "in place, but the checker cannot show that nothing else holds" },
+        .{ .dir = f7, .name = "answers-dag.dead", .accepted = false, .why = "in place, but the checker cannot show that nothing else holds" },
         .{ .dir = f7, .name = "climb.live", .accepted = false, .why = limit },
         .{ .dir = f7, .name = "climb.dead", .accepted = false, .why = limit },
-        .{ .dir = f7, .name = "deep-keeper.live", .accepted = false, .why = "List.push xs is refused: escaped" },
+        .{ .dir = f7, .name = "deep-keeper.live", .accepted = false, .why = "`List.push` changes `xs` in place, but before this it was handed on" },
         .{ .dir = f7, .name = "deep-keeper.dead", .accepted = true },
     };
     // Every case is run, so a run before the fix names each one it gets wrong.
@@ -6653,7 +6648,7 @@ test "ownership: walks that reach one function or value by many paths end" {
             bad = true;
             continue;
         };
-        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, c.why) != null;
+        const ok = if (c.accepted) r.exit_code == 0 else r.exit_code == 1 and said(r.stderr, c.why);
         if (!ok) {
             std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ c.name, if (c.accepted) "accepted" else "refused", c.why, r.exit_code, r.stderr });
             bad = true;
@@ -6705,7 +6700,7 @@ test "ownership: runtime calls into the program, and one step budget per declara
     const g = "blind8g-faults";
     const r = "runtime-calls-faults";
     const tea = "platforms/browser-tea";
-    const via = "value <call Schema.conversion> is refused: call: a function that writes its";
+    const via = "`Schema.conversion` is handed a function here that changes a value in place … where the function goes: a function that writes its";
     const limit = "the walk took more than 33554432 steps";
     const cases = [_]Case{
         .{ .dir = g, .name = "schema-via.live", .accepted = false, .why = via },
@@ -6723,7 +6718,7 @@ test "ownership: runtime calls into the program, and one step budget per declara
         .{ .dir = r, .name = "via-lambda.live", .accepted = false, .why = via },
         .{ .dir = r, .name = "via-nested.live", .accepted = false, .why = via },
         .{ .dir = r, .name = "via-copy.dead", .accepted = true },
-        .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "List.push xs is refused: escaped" },
+        .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "`List.push` changes `xs` in place, but before this it was handed on" },
         .{ .dir = r, .name = "constant-method.dead", .accepted = true },
         // It writes nothing: its limit is no error (kernel §8, amended
         // 2026-12-23), and the claim is the time.
@@ -6742,7 +6737,7 @@ test "ownership: runtime calls into the program, and one step budget per declara
             bad = true;
             continue;
         };
-        const ok = if (c.accepted) res.exit_code == 0 else res.exit_code == 1 and std.mem.indexOf(u8, res.stderr, c.why) != null;
+        const ok = if (c.accepted) res.exit_code == 0 else res.exit_code == 1 and said(res.stderr, c.why);
         if (!ok) {
             std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ c.name, if (c.accepted) "accepted" else "refused", c.why, res.exit_code, res.stderr });
             bad = true;
@@ -7042,7 +7037,7 @@ test "ownership: a library's exported function is called by the host" {
     );
     const live = try w.run(&.{ "build", "--no-cache", "--library", "--platform=node", "--records-in-place", "--out=out", "Main.beni" });
     try testing.expectEqual(@as(u8, 1), live.exit_code);
-    try testing.expect(std.mem.indexOf(u8, live.stderr, "is refused: call: a function that writes its") != null);
+    try testing.expect(said(live.stderr, "where the function goes: a function that writes its"));
     try w.write("Main.beni",
         \\pub push3 : List Int → List Int
         \\push3 l = List.push (List.copy l) 3
@@ -7076,7 +7071,7 @@ test "ownership: a library's exported function is called by the host" {
 /// to its 120-second guard under load (#2603).
 const KeptLetCase = struct { name: []const u8, accepted: bool, why: []const u8 = "" };
 
-const kept_let_escaped = "List.push xs is refused: escaped";
+const kept_let_escaped = "`List.push` changes `xs` in place, but before this it was handed on";
 
 fn keptLetCases(cases: []const KeptLetCase) !void {
     var w = try World.init(testing.allocator, testing.io);
@@ -7099,7 +7094,7 @@ fn keptLetCases(cases: []const KeptLetCase) !void {
             bad = true;
             continue;
         };
-        const ok = if (c.accepted) res.exit_code == 0 else res.exit_code == 1 and std.mem.indexOf(u8, res.stderr, c.why) != null;
+        const ok = if (c.accepted) res.exit_code == 0 else res.exit_code == 1 and said(res.stderr, c.why);
         if (!ok) {
             std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ c.name, if (c.accepted) "accepted" else "refused", c.why, res.exit_code, res.stderr });
             bad = true;
@@ -7111,7 +7106,7 @@ fn keptLetCases(cases: []const KeptLetCase) !void {
 test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-kept" {
     try keptLetCases(&.{
         .{ .name = "view-let-kept.live", .accepted = false, .why = kept_let_escaped },
-        .{ .name = "view-let-kept.kept", .accepted = false, .why = "List.push xs is refused" },
+        .{ .name = "view-let-kept.kept", .accepted = false, .why = "`List.push` changes `xs` in place" },
         .{ .name = "view-let-kept.dead", .accepted = true },
     });
 }
@@ -7124,14 +7119,14 @@ test "ownership: a let that a markup lowering keeps, and a long chain of writes:
 
 test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-record" {
     try keptLetCases(&.{
-        .{ .name = "view-let-record.live", .accepted = false, .why = "List.push r.l is refused: escaped" },
+        .{ .name = "view-let-record.live", .accepted = false, .why = "`List.push` changes `r.l` in place, but before this it was handed on" },
         .{ .name = "view-let-record.dead", .accepted = true },
     });
 }
 
 test "ownership: a let that a markup lowering keeps, and a long chain of writes: view-let-nested" {
     try keptLetCases(&.{
-        .{ .name = "view-let-nested.live", .accepted = false, .why = "is refused: escaped" },
+        .{ .name = "view-let-nested.live", .accepted = false, .why = "in place, but before this it was handed on" },
     });
 }
 
@@ -8014,7 +8009,7 @@ test "ownership: a module past its budget publishes no contract, in any order" {
             return err;
         };
         const limit = std.mem.indexOf(u8, r.stderr, "limit heavy: the walks of the module took more than") != null;
-        const refused = std.mem.indexOf(u8, r.stderr, "List.push l is refused") != null;
+        const refused = said(r.stderr, "`List.push` changes `l` in place");
         if (!(r.exit_code == 1 and !limit and refused)) {
             std.debug.print("len {s}: wanted the push refused and no limit of A, which writes nothing; exit {d}:\n{s}\n", .{ if (len_first) "first" else "last", r.exit_code, r.stderr[0..@min(r.stderr.len, 2000)] });
             bad = true;
@@ -8180,4 +8175,78 @@ test "ownership: a loop over a case of 14 constructors is judged, each push acce
         std.debug.print("wanted `total 112: accepted 112` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr });
         return error.TestUnexpectedVerdict;
     }
+}
+
+/// Whether `stderr`, the diagnostics of a check, says `why`: its parts,
+/// separated by " … ", in order inside one paragraph of one message. A
+/// message is wrapped at 80 columns in text and escaped in JSON, so each run
+/// of white space, and each escaped line break, reads as one space; a blank
+/// line ends a paragraph.
+fn said(stderr: []const u8, why: []const u8) bool {
+    var paragraphs = Paragraphs{ .text = stderr };
+    while (paragraphs.next()) |p| {
+        var at: usize = 0;
+        var parts = std.mem.splitSequence(u8, why, " … ");
+        const all = while (parts.next()) |part| {
+            const found = flatIndexOf(p[at..], part) orelse break false;
+            at += found;
+        } else true;
+        if (all) return true;
+    }
+    return false;
+}
+
+/// The paragraphs of a check's diagnostics, in text or in JSON (`said`).
+const Paragraphs = struct {
+    text: []const u8,
+    at: usize = 0,
+    fn next(ps: *Paragraphs) ?[]const u8 {
+        if (ps.at >= ps.text.len) return null;
+        const rest = ps.text[ps.at..];
+        var end = rest.len;
+        for ([_][]const u8{ "\n\n", "\\n\\n", "\n-- " }) |sep| {
+            if (std.mem.indexOf(u8, rest, sep)) |i| end = @min(end, i);
+        }
+        ps.at += end + 1;
+        return rest[0..end];
+    }
+};
+
+/// The offset just past `needle` in `hay`, with each run of white space and
+/// of escaped line breaks in `hay` read as one space (`said`); null when it
+/// is not there.
+fn flatIndexOf(hay: []const u8, needle: []const u8) ?usize {
+    var start: usize = 0;
+    while (start < hay.len) : (start += 1) {
+        var h = start;
+        var n: usize = 0;
+        while (n < needle.len and h < hay.len) {
+            const gap = blank(hay, h);
+            if (needle[n] == ' ') {
+                if (gap == 0) break;
+                h += gap;
+                n += 1;
+            } else if (gap != 0 or hay[h] != needle[n]) {
+                break;
+            } else {
+                h += 1;
+                n += 1;
+            }
+        }
+        if (n == needle.len) return h;
+    }
+    return null;
+}
+
+/// The length of the run of white space and escaped line breaks at `i`.
+fn blank(hay: []const u8, i: usize) usize {
+    var j = i;
+    while (j < hay.len) {
+        if (hay[j] == ' ' or hay[j] == '\n' or hay[j] == '\t' or hay[j] == '\r') {
+            j += 1;
+        } else if (hay[j] == '\\' and j + 1 < hay.len and hay[j + 1] == 'n') {
+            j += 2;
+        } else break;
+    }
+    return j - i;
 }

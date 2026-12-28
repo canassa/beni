@@ -2641,7 +2641,7 @@ const Case = struct {
         const diags = try std.json.parseFromSliceLeaky([]diagnostic.Diagnostic, c.arena, std.mem.trim(u8, tried.stderr, " \r\n"), .{});
         var text: std.ArrayList(u8) = .empty;
         for (diags) |d| {
-            const writer = d.message[0 .. std.mem.indexOfAny(u8, d.message, " \n") orelse d.message.len];
+            const writer = refusalWriter(d.message);
             try text.print(c.arena, "{d}:{d} {t} {s}\n", .{ d.span.start.line, d.span.start.col, d.code, writer });
         }
         return text.items;
@@ -4880,9 +4880,17 @@ const Case = struct {
     /// a line whose operation is `update` or whose written place is a
     /// field slot (`…f=`), which is the checker's `Line.record` (`Frame`:
     /// an update, or a call that writes field slots and no list).
+    ///
+    /// Lines of one write refused for one reason are one diagnostic, which
+    /// names every part they write (`ownership-kernel.md` §14): the lines at
+    /// one position with one operation and one cause and detail count once.
+    /// (A field slot's line, `…f=`, and a list's of one call or one entry
+    /// are one message when the checker's `Line.record` is false for both.)
     fn reportStops(arena: std.mem.Allocator, report: []const u8, enforces: Enforces) ![]const []const u8 {
         var out: std.ArrayList([]const u8) = .empty;
         if (enforces == .nothing) return out.items;
+        // `position|operation|cause and detail`, one for each diagnostic.
+        var keys: std.ArrayList([]const u8) = .empty;
         var lines = std.mem.splitScalar(u8, report, '\n');
         while (lines.next()) |line| {
             const marker = std.mem.indexOf(u8, line, ": rejected ") orelse std.mem.indexOf(u8, line, ": pending") orelse continue;
@@ -4892,7 +4900,14 @@ const Case = struct {
             const op = words.next() orelse "";
             const record = std.mem.eql(u8, op, "update") or (marker > 0 and line[marker - 1] == '=');
             if (record and enforces != .records) continue;
-            try out.append(arena, pos);
+            // A call's or an entry's operation goes on with the function's name.
+            const callee = if (std.mem.eql(u8, op, "call") or std.mem.eql(u8, op, "entry")) words.next() orelse "" else "";
+            try keys.append(arena, try std.fmt.allocPrint(arena, "{s}|{s} {s}|{s}", .{ pos, op, callee, line[marker..] }));
+        }
+        std.mem.sort([]const u8, keys.items, {}, lessString);
+        for (keys.items, 0..) |k, i| {
+            if (i > 0 and std.mem.eql(u8, k, keys.items[i - 1])) continue;
+            try out.append(arena, k[0..std.mem.indexOfScalar(u8, k, '|').?]);
         }
         std.mem.sort([]const u8, out.items, {}, lessString);
         return out.items;
@@ -4996,7 +5011,7 @@ const Case = struct {
             const diags = try std.json.parseFromSliceLeaky([]diagnostic.Diagnostic, c.arena, std.mem.trim(u8, json.stderr, " \r\n"), .{});
             var got: std.ArrayList(u8) = .empty;
             for (diags) |d| {
-                const writer = d.message[0 .. std.mem.indexOfAny(u8, d.message, " \n") orelse d.message.len];
+                const writer = refusalWriter(d.message);
                 try got.print(c.arena, "{d}:{d} {t} {s}\n", .{ d.span.start.line, d.span.start.col, d.code, writer });
             }
             const want = try c.expectedRefusals("sanitize-lists-refuses");
@@ -5562,4 +5577,12 @@ test "cached ownership check: a disagreement shows the stderr of both runs" {
     try testing.expect(std.mem.indexOf(u8, text, "beni: OutOfMemory") != null);
     try testing.expect(std.mem.indexOf(u8, text, "exits 0, the --no-cache check exits 2") != null);
     try testing.expect((try Case.cachedDisagreement(arena, "reads", result(1, "[a]"), result(1, "[b]"))) != null);
+}
+
+/// The writer a refusal's diagnostic names, as a `-refuses` file spells it:
+/// the first word of its message, out of its backticks (`List.push`, or the
+/// function that writes).
+fn refusalWriter(message: []const u8) []const u8 {
+    const first = message[0 .. std.mem.indexOfAny(u8, message, " \n") orelse message.len];
+    return std.mem.trim(u8, first, "`");
 }

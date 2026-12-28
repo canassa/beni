@@ -7,12 +7,12 @@
 99:15 list_still_used List.set
 103:32 list_still_used List.push
 107:12 list_still_used Dict.insert
-111:12 list_still_used call
+111:12 list_still_used Set.insert
 119:18 list_still_used List.push
 123:18 list_still_used List.push
-127:38 list_still_used call
-131:14 list_still_used call
-135:14 record_still_used update
+127:38 list_still_used Maybe.map
+131:14 list_still_used List.foldl
+135:14 record_still_used This
 222:16 list_still_used List.push
 230:13 list_still_used List.push
 238:30 list_still_used List.push
