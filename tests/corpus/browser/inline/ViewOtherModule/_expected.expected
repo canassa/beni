@@ -1,0 +1,172 @@
+-- element "root"
+-- load
+console.log: view: 0
+console.log: done row: 2
+<body>
+  <div id="root">
+    <main>
+      <button data-role="inc">"0"</button>
+      <button data-role="add">"add"</button>
+      <ul>
+        <li data-id="2">
+          "b"
+          <b>"2"</b>
+        </li>
+      </ul>
+      <ol>
+        <li data-at="0">"0: a"</li>
+        <li data-at="1">"1: b"</li>
+      </ol>
+    </main>
+  </div>
+</body>
+-- click [data-role=inc]
+console.log: view: 1
+console.log: done row: 2
+<body>
+  <div id="root">
+    <main>
+      <button data-role="inc">"1"</button>
+      <button data-role="add">"add"</button>
+      <ul>
+        <li data-id="2">
+          "b"
+          <b>"2"</b>
+        </li>
+      </ul>
+      <ol>
+        <li data-at="0">"0: a"</li>
+        <li data-at="1">"1: b"</li>
+      </ol>
+    </main>
+  </div>
+</body>
+-- click [data-at="0"]
+console.log: view: 1
+console.log: done row: 1
+console.log: done row: 2
+<body>
+  <div id="root">
+    <main>
+      <button data-role="inc">"1"</button>
+      <button data-role="add">"add"</button>
+      <ul>
+        <li data-id="1">
+          "a"
+          <b>"1"</b>
+        </li>
+        <li data-id="2">
+          "b"
+          <b>"2"</b>
+        </li>
+      </ul>
+      <ol>
+        <li data-at="0">"0: a"</li>
+        <li data-at="1">"1: b"</li>
+      </ol>
+    </main>
+  </div>
+</body>
+-- click [data-role=add]
+console.log: view: 1
+console.log: done row: 1
+console.log: done row: 2
+<body>
+  <div id="root">
+    <main>
+      <button data-role="inc">"1"</button>
+      <button data-role="add">"add"</button>
+      <ul>
+        <li data-id="1">
+          "a"
+          <b>"1"</b>
+        </li>
+        <li data-id="2">
+          "b"
+          <b>"2"</b>
+        </li>
+      </ul>
+      <ol>
+        <li data-at="0">"0: a"</li>
+        <li data-at="1">"1: b"</li>
+        <li data-at="2">"2: n"</li>
+      </ol>
+    </main>
+  </div>
+</body>
+-- click [data-id="2"]
+console.log: view: 1
+console.log: done row: 1
+<body>
+  <div id="root">
+    <main>
+      <button data-role="inc">"1"</button>
+      <button data-role="add">"add"</button>
+      <ul>
+        <li data-id="1">
+          "a"
+          <b>"1"</b>
+        </li>
+      </ul>
+      <ol>
+        <li data-at="0">"0: a"</li>
+        <li data-at="1">"1: b"</li>
+        <li data-at="2">"2: n"</li>
+      </ol>
+    </main>
+  </div>
+</body>
+-- click [data-at="2"]
+console.log: view: 1
+console.log: done row: 1
+console.log: done row: 3
+<body>
+  <div id="root">
+    <main>
+      <button data-role="inc">"1"</button>
+      <button data-role="add">"add"</button>
+      <ul>
+        <li data-id="1">
+          "a"
+          <b>"1"</b>
+        </li>
+        <li data-id="3">
+          "n"
+          <b>"3"</b>
+        </li>
+      </ul>
+      <ol>
+        <li data-at="0">"0: a"</li>
+        <li data-at="1">"1: b"</li>
+        <li data-at="2">"2: n"</li>
+      </ol>
+    </main>
+  </div>
+</body>
+-- click [data-role=inc]
+console.log: view: 2
+console.log: done row: 1
+console.log: done row: 3
+<body>
+  <div id="root">
+    <main>
+      <button data-role="inc">"2"</button>
+      <button data-role="add">"add"</button>
+      <ul>
+        <li data-id="1">
+          "a"
+          <b>"1"</b>
+        </li>
+        <li data-id="3">
+          "n"
+          <b>"3"</b>
+        </li>
+      </ul>
+      <ol>
+        <li data-at="0">"0: a"</li>
+        <li data-at="1">"1: b"</li>
+        <li data-at="2">"2: n"</li>
+      </ol>
+    </main>
+  </div>
+</body>
