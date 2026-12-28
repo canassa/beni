@@ -1,0 +1,1 @@
+Another module's view with no handler, shown through a helper, holds no handler read at the event (ownership-kernel.md §6 rule 12, fact 1 (b), amended 2026-12-28): update pushes onto the list it shows in place, and the sanitiser traps a later read of the old list.

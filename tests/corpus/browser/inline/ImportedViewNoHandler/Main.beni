@@ -1,0 +1,33 @@
+-- Another module's view with no handler, shown through a helper of this
+-- module and not as a piece of its `view`, holds no handler read at the
+-- event: it is a view like any helper's markup, so `update` owns the list
+-- the view shows and pushes onto it in place (ownership-kernel.md §6 rule
+-- 12, *A handler read at the event*, fact 1 (b), amended 2026-12-28).
+-- The widget with a handler is a piece of the `view`, as before.
+import Badge
+import Cmd
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type Msg
+    = Add
+
+
+page : List String → Html Msg
+page names = <p>{Badge.badge names}</p>
+
+
+view : List String → Html Msg
+view names = <main>{page names}{Badge.button Add}</main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [ "ada" ], Cmd.none )
+        , update = λ_ names → ( List.push names "bob", Cmd.none )
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

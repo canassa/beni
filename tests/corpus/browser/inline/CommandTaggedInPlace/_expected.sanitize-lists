@@ -1,0 +1,1 @@
+The checker takes a message a command builds through a tagger as update's own (ownership-kernel.md §6 rule 13, *A message a command builds*, fact 2, amended 2026-12-28): a lambda tagger, a bare constructor that wraps another module's message, and a lambda that wraps one constructor in another; each list is pushed onto in place, and the sanitiser traps a later read of the old one.

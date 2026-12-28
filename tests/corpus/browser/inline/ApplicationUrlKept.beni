@@ -1,0 +1,53 @@
+-- The `Url` an application's `init` is handed is the program's own
+-- (ownership-kernel.md §6 rule 13, *What the runtime hands*, added
+-- 2026-12-28): `init` keeps it in the model, and `update` later writes
+-- the model's record in place.
+import Browser
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+import Url exposing (Url)
+
+
+type Msg
+    = Trim
+    | ClickedLink Browser.UrlRequest
+    | ChangedUrl Url
+
+
+type alias Model =
+    url : Url
+    trims : Int
+
+
+main : Tea.Program
+main =
+    Tea.application
+        { init = λurl _ → ( { url = url, trims = 0 }, Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Trim →
+                        url = model.url
+                        ( { model | url = { url | query = Nothing }, trims = model.trims + 1 }
+                        , Cmd.none
+                        )
+
+                    ClickedLink _ →
+                        ( model, Cmd.none )
+
+                    ChangedUrl _ →
+                        ( model, Cmd.none )
+        , view =
+            λmodel →
+                { title = Url.toString model.url
+                , body =
+                    <main>
+                        <button id="trim" onClick={Trim}>trim</button><p>{Url.toString model.url} {model.trims}</p>
+                    </main>
+                }
+        , subscriptions = λ_ → Sub.none
+        , onUrlRequest = ClickedLink
+        , onUrlChange = ChangedUrl
+        }

@@ -1,0 +1,47 @@
+-- An application's `init` and `onUrlChange` are handed a `Url` the
+-- runtime makes for the call and keeps nothing of (boundary.md §9.4.8,
+-- *What a program hook hands*; ownership-kernel.md §6 rule 13, *What the
+-- runtime hands*, added 2026-12-28): `init` writes the record in place,
+-- and so does `update`, a lambda that captures nothing, with the `Url`
+-- that `onUrlChange`'s message holds.
+import Browser
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+import Url exposing (Url)
+
+
+type Msg
+    = ChangedUrl Url
+    | ClickedLink Browser.UrlRequest
+
+
+type alias Model =
+    path : String
+    seen : Int
+
+
+route : Url → String
+route url =
+    trimmed = { url | query = Nothing }
+    "${trimmed.path} ${Url.toString trimmed}"
+
+
+main : Tea.Program
+main =
+    Tea.application
+        { init = λurl _ → ( { path = route url, seen = 0 }, Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    ChangedUrl url →
+                        ( { model | path = route url, seen = model.seen + 1 }, Cmd.none )
+
+                    ClickedLink _ →
+                        ( model, Cmd.none )
+        , view = λmodel → { title = model.path, body = <p id="path">{model.path} {model.seen}</p> }
+        , subscriptions = λ_ → Sub.none
+        , onUrlRequest = ClickedLink
+        , onUrlChange = ChangedUrl
+        }
