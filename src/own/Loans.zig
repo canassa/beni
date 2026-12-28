@@ -142,6 +142,11 @@ const Body = struct {
     /// The token of each part of a token's value made so far, by the token
     /// and the step (`sub`).
     subs: std.AutoHashMapUnmanaged([2]u64, u32) = .empty,
+    /// The next closure read is the function a `Ref.modify` runs.
+    pair_next: bool = false,
+    /// The pairs such functions answer, by instruction: the first part is
+    /// the answer and leaves the cell, so it may share with the second.
+    pair_tails: std.ArrayList(u32) = .empty,
     /// The evidence terms judged in this body (`judgeTerm`): a tree of
     /// evidence is a DAG, and each node is judged once.
     /// By term index, allocated at the first evidence judged.
@@ -155,6 +160,7 @@ const Body = struct {
         b.levels.deinit(b.gpa);
         b.seen.deinit(b.gpa);
         b.subs.deinit(b.gpa);
+        b.pair_tails.deinit(b.gpa);
     }
 };
 
@@ -965,6 +971,8 @@ fn ev(b: *Body, inst: u32) Allocator.Error!Val {
         .tuple, .list => {
             var parts: std.ArrayList(Val) = .empty;
             for (m.bir.extraSlice(Bir.inlineRange(data), Inst.Index)) |p| try parts.append(b.arena, try ev(b, p.int()));
+            if (m.tags[inst] == .tuple and parts.items.len == 2 and std.mem.indexOfScalar(u32, b.pair_tails.items, inst) != null)
+                return join(b, parts.items);
             return joinParts(b, parts.items, inst);
         },
         .record => {
@@ -1162,6 +1170,20 @@ fn bindPattern(b: *Body, pat: u32, v: Val, id: bool) Allocator.Error!void {
     }
 }
 
+/// The pairs the body at `inst` answers: through `let`s and the arms of
+/// a `case`.
+fn pairTails(b: *Body, inst: u32, depth: u32) Allocator.Error!void {
+    if (depth > 64) return;
+    const m = b.m;
+    const data = m.datas[inst];
+    switch (m.tags[inst]) {
+        .tuple => try b.pair_tails.append(b.gpa, inst),
+        .let, .branch => try pairTails(b, data.rhs, depth + 1),
+        .case => for (m.bir.extraSlice(m.bir.subRange(@fromBackingInt(data.rhs)), Inst.Index)) |br| try pairTails(b, br.int(), depth + 1),
+        else => {},
+    }
+}
+
 /// A closure made at `inst` (a `lambda`, or a `let_def` with parameters). Its
 /// body is read where it is made, with its parameters the code that runs it
 /// hands: a loan for the function a cell's update runs (`cb`, of the cell at
@@ -1176,6 +1198,10 @@ const Closure = struct { v: Val, holder: bool };
 fn closureRun(b: *Body, inst: u32, cb: bool, path: Path, exempt: bool) Allocator.Error!Closure {
     const m = b.m;
     const data = m.datas[inst];
+    const pair = cb and b.pair_next;
+    b.pair_next = false;
+    const tails0 = b.pair_tails.items.len;
+    defer b.pair_tails.shrinkRetainingCapacity(tails0);
     var params: []const Inst.Index = &.{};
     var body: u32 = undefined;
     if (m.tags[inst] == .lambda) {
@@ -1186,6 +1212,7 @@ fn closureRun(b: *Body, inst: u32, cb: bool, path: Path, exempt: bool) Allocator
         params = m.bir.extraSlice(.{ .start = def.params_start, .end = def.params_end }, Inst.Index);
         body = data.rhs;
     }
+    if (pair) try pairTails(b, body, 0);
     const n0 = b.tokens.items.len;
     const stale_before = try b.arena.alloc(u32, n0);
     for (stale_before, b.tokens.items) |*x, t| x.* = t.stale;
@@ -1301,7 +1328,9 @@ fn call(b: *Body, inst: u32) Allocator.Error!Val {
             const p = pathOf(b, args[0].int());
             const exempt = exemptPath(b, p);
             if (args.len < 2) return &.{};
+            b.pair_next = word(b, callee) == .modify;
             const r = try callbackArg(b, args[1].int(), p, exempt);
+            b.pair_next = false;
             if (r.runs) {
                 try handToHolder(b, r.v, inst);
                 holderPoint(b, inst);
@@ -1354,8 +1383,15 @@ fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: S
     // contract writes, every argument where it has none.
     {
         const wmask: u64 = if (target) |t| (try writtenMask(b, t, args.len)) orelse std.math.maxInt(u64) else std.math.maxInt(u64);
+        // A declaration of the program's that is a safe function for a
+        // cell's update (`Summary.safe0`: its body, handed the contents as
+        // its first parameter, runs nothing that can throw or run another
+        // holder after it writes them) may write its first argument.
+        const safe_first = if (target) |t| !m.in.isCore(t[0]) and summaryOf(b, t).safe0 else false;
         var written: std.ArrayList(Val) = .empty;
-        for (parts.items[1..], 0..) |part, j| if (j >= 64 or wmask & (@as(u64, 1) << @intCast(j)) != 0) try written.append(b.arena, part);
+        for (parts.items[1..], 0..) |part, j| if (j >= 64 or wmask & (@as(u64, 1) << @intCast(j)) != 0) {
+            if (j == 0 and safe_first and !trusted) try writtenInPlace(b, inst, &.{part}, true) else try written.append(b.arena, part);
+        };
         try writtenInPlace(b, inst, written.items, trusted);
     }
     // What the callee stores in a cell another holder can write.
@@ -1372,7 +1408,9 @@ fn callWith(b: *Body, inst: u32, callee_val: Val, args: []const Inst.Index, s: S
     // method the compiler derives.
     var callee_twice = !trusted;
     if (target) |t| if (try m.declContract(t)) |c| {
-        callee_twice = c.nonlinear;
+        // `Record.copy`'s worded row is pessimistic about the places of
+        // its answer; it holds each field's object at that field only.
+        callee_twice = c.nonlinear and !c.record_copy;
     };
     var known_answer = false;
     if (target) |t| if (try answerMask(b, t, args)) |mask| {
