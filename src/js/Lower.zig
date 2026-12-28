@@ -703,6 +703,7 @@ pub const Direct = struct {
         steps: []const []const Step,
         /// Sorted by module, then token.
         holes: []const Hole,
+        /// In place order (`byPlace`), as `arguments` are.
         edges: []const Hole = &.{},
         arguments: []const Hole = &.{},
         arms: []const ViewArm = &.{},
@@ -987,6 +988,36 @@ pub const Direct = struct {
         if (am != bm) return am < bm;
         if (at != bt) return at < bt;
         return std.mem.order(u64, ap, bp) == .lt;
+    }
+
+    /// `holes` in place order (`placeLess`), places that are equal in their
+    /// order in `holes`: what `placeAt` searches. A program's edges and
+    /// arguments are asked of once for each helper's call a page inlines,
+    /// and a scan of each was quadratic in the calls (#3280).
+    pub fn byPlace(a: Allocator, holes: []const Hole) Allocator.Error![]const Hole {
+        const out = try a.dupe(Hole, holes);
+        std.mem.sort(Hole, out, {}, struct {
+            fn less(_: void, x: Hole, y: Hole) bool {
+                return placeLess(x.module, x.token, x.path, y.module, y.token, y.path);
+            }
+        }.less);
+        return out;
+    }
+
+    /// The first of `holes` (in place order, `byPlace`) at module `module`,
+    /// token `token` and call path `path`, or null.
+    pub fn placeAt(holes: []const Hole, module: u32, token: u32, path: []const u64) ?*const Hole {
+        var lo: usize = 0;
+        var hi: usize = holes.len;
+        while (lo < hi) {
+            const mid = (lo + hi) / 2;
+            const h = holes[mid];
+            if (placeLess(h.module, h.token, h.path, module, token, path)) lo = mid + 1 else hi = mid;
+        }
+        if (lo >= holes.len) return null;
+        const h = &holes[lo];
+        if (h.module != module or h.token != token or !std.mem.eql(u64, h.path, path)) return null;
+        return h;
     }
 
     pub fn programAt(d: *const Direct, module: u32, inst: u32) ?*const Program {
@@ -17648,7 +17679,24 @@ pub const Lowerer = struct {
         return l.templateArray(values.items);
     }
 
+    /// `cx.valuePureTotal`, answered once per value of the tree: the
+    /// lowering asks it of each argument of each call it enters, for
+    /// each context of each binding function, and each answer walks the
+    /// value's expression with a stack of its own (#3280).
     fn markupValuePureTotal(l: *Lowerer, v: beni_markup.Value.Index) bool {
+        const st = l.mk orelse return false;
+        const vi = @backingInt(v);
+        if (st.pure_total.len == 0) {
+            st.pure_total = l.scratch.alloc(?bool, st.built.values.len) catch return l.markupValuePureTotalOnce(v);
+            @memset(st.pure_total, null);
+        }
+        if (st.pure_total[vi]) |cached| return cached;
+        const answer = l.markupValuePureTotalOnce(v);
+        st.pure_total[vi] = answer;
+        return answer;
+    }
+
+    fn markupValuePureTotalOnce(l: *Lowerer, v: beni_markup.Value.Index) bool {
         const st = l.mk orelse return false;
         return switch (st.built.values[@backingInt(v)]) {
             .inst => |i| l.instSafeMode(i, true),
@@ -17697,10 +17745,10 @@ pub const Lowerer = struct {
             else => false,
         };
         const here = d.aliases.canonical(l.scratch, l.inline_path.items) catch return unknown;
-        const h = if (producer) found: {
-            for (d.edges) |*edge| if (edge.module == l.in.module.int() and edge.token == token and std.mem.eql(u64, edge.path, here)) break :found edge;
-            return unknown;
-        } else l.directHoleAt(d, token) orelse return unknown;
+        const h = if (producer)
+            Direct.placeAt(d.edges, l.in.module.int(), token, here) orelse return unknown
+        else
+            l.directHoleAt(d, token) orelse return unknown;
         var entry_groups: std.ArrayList(u32) = .empty;
         if (producer and st.built.tree.kind(ref.node) == .hole) {
             const invocation = st.built.tree.hole(ref.node).call.?;
@@ -17710,9 +17758,7 @@ pub const Lowerer = struct {
             const at = d.aliases.canonical(l.scratch, path) catch return unknown;
             for (0..invocation.args.len) |i| {
                 if (l.markupValuePureTotal(invocation.args.at(@intCast(i)))) continue;
-                const arg = for (d.arguments) |arg| {
-                    if (arg.module == l.in.module.int() and arg.token == i and std.mem.eql(u64, arg.path, at)) break arg;
-                } else return unknown;
+                const arg = Direct.placeAt(d.arguments, l.in.module.int(), @intCast(i), at) orelse return unknown;
                 entry_groups.append(l.scratch, arg.group) catch return unknown;
             }
         }
@@ -17729,17 +17775,7 @@ pub const Lowerer = struct {
     fn directHoleAt(l: *Lowerer, d: *const Direct.Program, token: u32) ?*const Direct.Hole {
         const module = l.in.module.int();
         const path = d.aliases.canonical(l.scratch, l.inline_path.items) catch return null;
-        var lo: usize = 0;
-        var hi: usize = d.holes.len;
-        while (lo < hi) {
-            const mid = (lo + hi) / 2;
-            const h = d.holes[mid];
-            if (Direct.placeLess(h.module, h.token, h.path, module, token, path)) lo = mid + 1 else hi = mid;
-        }
-        if (lo >= d.holes.len) return null;
-        const h = &d.holes[lo];
-        if (h.module != module or h.token != token or !std.mem.eql(u64, h.path, path)) return null;
-        return h;
+        return Direct.placeAt(d.holes, module, token, path);
     }
 
     /// `cx.programCalls`: a hole the pass does not know is called by every
@@ -20694,6 +20730,14 @@ pub const Lowerer = struct {
     /// (*A markup value*).
     fn markupArgSlot(l: *Lowerer, v: usize) bool {
         const st = l.mk orelse return false;
+        if (st.arg_slots.get(v)) |cached| return cached;
+        const answer = l.markupArgSlotOnce(v);
+        st.arg_slots.put(l.scratch, v, answer) catch {};
+        return answer;
+    }
+
+    fn markupArgSlotOnce(l: *Lowerer, v: usize) bool {
+        const st = l.mk orelse return false;
         if (st.lowering.no_markup_values == null) return false;
         const inst = switch (st.built.values[v]) {
             .inst => |i| i,
@@ -20754,6 +20798,14 @@ pub const Lowerer = struct {
         const decl = for (l.bir.decls, 0..) |d, di| {
             if (inst.int() >= d.inst_start.int() and inst.int() < d.inst_end.int()) break di;
         } else return false;
+        const key = (@as(u64, @intCast(decl)) << 32) | local;
+        if (st.param_reads.get(key)) |cached| return cached;
+        const answer = l.markupParamReadOnce(st, decl, local);
+        st.param_reads.put(l.scratch, key, answer) catch {};
+        return answer;
+    }
+
+    fn markupParamReadOnce(l: *Lowerer, st: *MarkupState, decl: usize, local: u32) bool {
         for (st.built.tree.holes) |h| {
             const hc = h.call orelse continue;
             const callee = switch (st.built.values[@backingInt(hc.callee)]) {
@@ -22597,6 +22649,16 @@ const MarkupState = struct {
     /// The grouped roots whose inputs are bound, innermost last, each with
     /// what its inputs' locals and the label depth were before.
     binds: std.ArrayList(InputBind) = .empty,
+    /// `markupParamRead`'s answers by declaration and local, and
+    /// `markupArgSlot`'s by root value: each scans every hole of the tree,
+    /// and a page of n helper calls asks them for each value of each call
+    /// it inlines, which made its build quadratic in its holes (#3280).
+    param_reads: std.AutoHashMapUnmanaged(u64, bool) = .empty,
+    arg_slots: std.AutoHashMapUnmanaged(usize, bool) = .empty,
+    /// `markupValuePureTotal`'s answers, by value; empty until asked.
+    pure_total: []?bool = &.{},
+    /// `valueSafe`'s answers, by value; empty until asked.
+    safe: []?bool = &.{},
 };
 
 const InputBind = struct {
@@ -23045,12 +23107,20 @@ const markup_vtable: beni_markup.VTable = struct {
         // amended 2026-10-23, #844).
         if (l.markupValuePureTotal(v)) return true;
         const st = l.mk orelse return false;
-        const i: Inst.Index = switch (st.built.values[@backingInt(v)]) {
+        const vi = @backingInt(v);
+        if (st.safe.len == 0) {
+            st.safe = l.scratch.alloc(?bool, st.built.values.len) catch return false;
+            @memset(st.safe, null);
+        }
+        if (st.safe[vi]) |cached| return cached;
+        const i: Inst.Index = switch (st.built.values[vi]) {
             .inst => |x| x,
             .let_value => |lv| lv.inst,
             else => return false,
         };
-        return l.instSafe(i);
+        const answer = l.instSafe(i);
+        st.safe[vi] = answer;
+        return answer;
     }
 
     /// An eager arm may evaluate only a proven pure, total expression: a

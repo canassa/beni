@@ -1953,6 +1953,22 @@ beni over `Js` in `Inline.beni`:
   `ForRowsManyHelpersInArm`, twenty helpers whose answer is asked once each.
   Where another helper's call that logs follows the rows in a guarded function, the rows stay where
   they were; that call's value is still evaluated before the arm's later values (#3244).
+  *Amended 2026-12-28 (#3279): a binding function too big for one frame is written as pieces.* A
+  development build names each value and each argument of each call a binding function enters,
+  and a JavaScript engine keeps a function's locals in its frame on the stack. One function of a
+  page of 400 calls of a helper tree six deep declared 142 613 of them, and the page threw
+  `RangeError: Maximum call stack size exceeded` at load, where its release build, which writes
+  those values in place, mounted it. A function whose eager code (above, not a prepared one) is
+  bigger than `chunk_size` (`inline.zig`: about 400 locals) is written as pieces: each piece is an
+  arrow called where it stands, holding whole contexts in their order, and a context bigger than
+  a piece has its writes in pieces of their own inside it, which read what entering it bound. An
+  argument a call evaluates once for the function (#436's review, above) is declared with `let` in
+  the function and assigned by the piece that enters the call first, so every later piece reads
+  it. Nothing is evaluated again or in another order: a piece is a block of the function's own
+  statements, and the arm a `when` takes, proven safe, is taken again in a later piece of its
+  context. A function no bigger is one piece, written byte for byte as before. Pages:
+  `browser/inline/HelperArgPieces`; the black-box test `browser_test.zig`'s *a development build
+  of a page of many helper calls mounts on a small stack*.
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
