@@ -8426,7 +8426,10 @@ contents of a cell are locations, and that a call can change what a location of 
       other. The pair a `Ref.modify`'s function answers is exempt across its two parts, as its
       first part leaves the cell.
     - **A module's constant** is not the body's own: it is not stored in a cell another holder can
-      write.
+      write, nor is the answer of a call whose contract can answer one.
+    - **Every form of a cell's word.** A dot-call (`r.set l`) is judged as the call; a word of a
+      cell used as a value is refused. A declaration publishes whether its answer can hold one
+      object twice, and code the rule does not know is read as if it can.
     - **Where it runs.** Only in the program's own modules: item 11 stays whole in core and in every
       platform.
     - **Trust.** The rule trusts the effect checker's answer for impurity (a call it calls pure runs
@@ -8436,9 +8439,11 @@ contents of a cell are locations, and that a call can change what a location of 
     answered, kept in a list, spawned: refused by item 11 without the flag), `Live` (nine twins
     whose loan is read after a holder point, kept in a record, answered, stored, re-entered, stored
     in another cell, captured, or read beside a holder handed in: each refused with the flag), `Holes`
-    (five twins the first sweep found live: a loan written in place outside its update, a call that
-    can throw after the update wrote, one list at two places of the contents twice over, and a
-    module's constant stored in a cell) and `Sent` (the page that keeps its cell's own record,
+    (ten twins the sweeps and a review found live: a loan written in place outside its update, a
+    call that can throw after the update wrote, one list at two places of the contents twice over,
+    a module's constant stored in a cell, a function's answer that holds one list twice, known or a
+    value, a dot-call's store, `Ref.set` used as a value, and a helper that writes the contents
+    and then can throw) and `Sent` (the page that keeps its cell's own record,
     refused both ways). The measurement and the
     recommendation are in the draft pull request that adds this item.
 
