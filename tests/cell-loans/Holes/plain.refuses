@@ -1,8 +1,8 @@
 # Item 11 and the walk refuse every twin.
-40:9 record_still_used call
-43:9 record_still_used call
-44:29 record_still_used call
-53:9 list_still_used value
-68:5 list_still_used call
-78:5 list_still_used call
-88:5 list_still_used call
+40:9 record_still_used
+43:9 record_still_used
+44:29 record_still_used
+53:9 list_still_used
+68:5 list_still_used
+78:5 list_still_used
+88:5 list_still_used

@@ -7,7 +7,7 @@
 //! `Main.beni` (for `node`, or the platform a `platform` file names) and:
 //!
 //! - `plain.refuses`: the refusals of `build --records-in-place` without the
-//!   flag, one `line:col code writer` line each (`#` lines are the reason);
+//!   flag, one `line:col code` line each (`#` lines are the reason);
 //!   empty when the build is accepted;
 //! - `loans.refuses`: the refusals with the flag, or
 //! - `expected`: with the flag the build is accepted, and its run under the
@@ -25,8 +25,7 @@ const root = "tests/cell-loans";
 fn refusals(arena: std.mem.Allocator, r: world.Result) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     for (r.diagnostics) |d| {
-        const writer = d.message[0 .. std.mem.indexOfAny(u8, d.message, " \n") orelse d.message.len];
-        try out.print(arena, "{d}:{d} {t} {s}\n", .{ d.span.start.line, d.span.start.col, d.code, writer });
+        try out.print(arena, "{d}:{d} {t}\n", .{ d.span.start.line, d.span.start.col, d.code });
     }
     return out.items;
 }

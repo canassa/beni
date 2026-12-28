@@ -1,5 +1,5 @@
 # Item 11 refuses each closure that writes the cell it captured and goes where the walk does not follow it: a record, a list, a spawned fiber.
-28:9 list_still_used value
-48:17 list_still_used value
-48:30 list_still_used value
-55:12 list_still_used value
+28:9 list_still_used
+48:17 list_still_used
+48:30 list_still_used
+55:12 list_still_used

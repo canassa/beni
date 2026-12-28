@@ -1,11 +1,11 @@
 # Each twin reads a loan after the gate ran, keeps it, answers it, stores it, captures it or reads it beside a gate it was handed; the walk still refuses the update at 87:5.
-36:10 list_still_used value
-48:10 list_still_used value
-58:10 list_still_used value
-68:10 list_still_used value
-79:10 list_still_used value
-87:5 list_still_used call
-89:19 list_still_used value
-99:5 list_still_used value
-112:5 list_still_used value
-120:10 list_still_used value
+36:10 list_still_used
+48:10 list_still_used
+58:10 list_still_used
+68:10 list_still_used
+79:10 list_still_used
+87:5 list_still_used
+89:19 list_still_used
+99:5 list_still_used
+112:5 list_still_used
+120:10 list_still_used

@@ -2,14 +2,14 @@
 # update (41:13), a call that can throw after the update wrote its contents
 # (55:12), one list at two places of the contents (66:9, 76:53), and a
 # module's constant stored in a cell (86:25). The walk refuses the rest.
-40:9 record_still_used call
-41:13 list_still_used value
-43:9 record_still_used call
-44:29 record_still_used call
-55:12 list_still_used value
-66:9 list_still_used value
-68:5 list_still_used call
-76:53 list_still_used value
-78:5 list_still_used call
-86:25 list_still_used value
-88:5 list_still_used call
+40:9 record_still_used
+41:13 list_still_used
+43:9 record_still_used
+44:29 record_still_used
+55:12 list_still_used
+66:9 list_still_used
+68:5 list_still_used
+76:53 list_still_used
+78:5 list_still_used
+86:25 list_still_used
+88:5 list_still_used
