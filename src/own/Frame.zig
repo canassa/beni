@@ -20109,7 +20109,10 @@ fn runsApart(f: *const Frame, buf: []const Atom, runs: []const [2]u32) Error!boo
 /// - no object, a function with no captured value, a value outside the
 ///   frame: no cell of the frame;
 /// - a part of a root: one part. A root that the frame made says if its
-///   parts are apart (`linear`); a parameter and a captured local are apart
+///   parts are apart (`linear`); where it is not linear, the part itself
+///   says so for its own entries (`partApart`): a cell that is at two
+///   places of the root, one of them outside the part, is at one place of
+///   it. A parameter and a captured local are apart
 ///   by the rule that this function checks at each call: two parameters,
 ///   and two parts of one, are sources of the frame's result, and the caller
 ///   judges them with its own arguments. The answer of the frame's own
@@ -20146,7 +20149,7 @@ fn partsOf(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2
         },
         .ref => {
             const r = f.roots.items[n.a];
-            if (r.kind == .local and !f.isLinear(n.a)) return false;
+            if (r.kind == .local and !f.isLinear(n.a)) return f.partApart(v, buf, runs, vals);
         },
         .closure => {},
         .unknown => {
@@ -20158,6 +20161,39 @@ fn partsOf(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2
     }
     const start: u32 = @intCast(buf.items.len);
     _ = try f.allLeaves(v, buf);
+    if (buf.items.len != start) {
+        try runs.append(f.gpa, .{ start, @intCast(buf.items.len) });
+        if (vals) |vs| try vs.append(f.gpa, v);
+    }
+    return true;
+}
+
+/// `partsOf` of a part `v` of a root the frame made that is not linear: one
+/// part where no cell is at two places of it (kernel §4.4, *A part of a root
+/// that is not linear*). The root's own test is of all its entries; a cell
+/// at two of them, one outside `v`, is at one place of `v`. So the entries of
+/// `v` are tested on their own: none is `twice` (`leaves`), and no two of
+/// them hold one cell (`runsApart`, by their atoms, which name every cell an
+/// entry can hold). The atoms keep the root as their `via`, which says
+/// nothing apart (`viaApart` reads `linear`), so a later test of `v` against
+/// another part of the root still sees the cell they share.
+fn partApart(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2]u32), vals: ?*std.ArrayList(Val)) Error!bool {
+    const start: u32 = @intCast(buf.items.len);
+    var each: std.ArrayList([2]u32) = .empty;
+    defer each.deinit(f.gpa);
+    const len = try f.layoutLen(f.nodes.items[v].place);
+    for (0..len) |e| {
+        const at: u32 = @intCast(buf.items.len);
+        if (try f.leaves(v, @intCast(e), buf)) {
+            buf.shrinkRetainingCapacity(start);
+            return false;
+        }
+        if (buf.items.len != at) try each.append(f.gpa, .{ at, @intCast(buf.items.len) });
+    }
+    if (!try f.runsApart(buf.items, each.items)) {
+        buf.shrinkRetainingCapacity(start);
+        return false;
+    }
     if (buf.items.len != start) {
         try runs.append(f.gpa, .{ start, @intCast(buf.items.len) });
         if (vals) |vs| try vs.append(f.gpa, v);
@@ -24454,8 +24490,11 @@ fn ownSupply(f: *Frame, level: *const Use, code: Code, k: u32, le: u32, seen: *S
 /// `[ u, v, …_ ]` of a list that holds one cell twice), or from the answer of
 /// a function, which can hold what it was handed. Null: every entry (no
 /// list, a held function, or a parameter handed the answer at another
-/// layout than the result's). The caller frees the slice.
-fn fedDups(f: *Frame, level: *const Use, lc: *const Contract) Error!?[]bool {
+/// layout than the result's). The caller frees the slice. `wide`: an entry
+/// filled from a wide location of the parameter above a named entry is named
+/// too, since a wide location holds every cell below it (`answerOfCode`'s
+/// reading of the claims).
+fn fedDups(f: *Frame, level: *const Use, lc: *const Contract, wide: bool) Error!?[]bool {
     const m = f.m;
     if (lc.dup_at.len == 0 or level.held != none) return null;
     const fnc = level.fnc;
@@ -24486,7 +24525,7 @@ fn fedDups(f: *Frame, level: *const Use, lc: *const Contract) Error!?[]bool {
             for (srcs) |x| {
                 const hit = switch (x.kind) {
                     .param => x.a < lc.arity and fed[x.a] and x.e < lay.len and for (lay, 0..) |de, k| {
-                        if (d[k] and m.loc.isPrefix(de.loc, lay[x.e].loc)) break true;
+                        if (d[k] and (m.loc.isPrefix(de.loc, lay[x.e].loc) or (wide and lay[x.e].kind.wide() and m.loc.isPrefix(lay[x.e].loc, de.loc)))) break true;
                     } else false,
                     .answer, .held => true,
                     else => false,
@@ -24500,6 +24539,24 @@ fn fedDups(f: *Frame, level: *const Use, lc: *const Contract) Error!?[]bool {
         }
     }
     return d;
+}
+
+/// Whether entry `k` of `lc`'s result can hold a cell at two places where
+/// `ds` (`fedDups`) names the entries at which one can be: a named entry is
+/// `k` or above it (the cell above holds `k`'s cells), or `k` is wide and a
+/// named entry is below it (a wide entry holds every cell below it).
+fn dupReaches(f: *Frame, lc: *const Contract, ds: []const bool, k: usize) bool {
+    const m = f.m;
+    const lay = m.loc.layoutEntries(lc.layouts[lc.arity]);
+    if (k >= lay.len or ds.len != lay.len) return true;
+    // The scan of the layout is work (kernel §8).
+    _ = f.charge(Loc.scanUnits(lay.len));
+    for (lay, ds) |d, named| {
+        if (!named) continue;
+        if (m.loc.isPrefix(d.loc, lay[k].loc)) return true;
+        if (lay[k].kind.wide() and m.loc.isPrefix(lay[k].loc, d.loc)) return true;
+    }
+    return false;
 }
 
 /// The labels of entry `le` of the function's layout `fl` below entry `fe`
@@ -24597,7 +24654,7 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
     if (lc.nonlinear) {
         const lay = m.loc.layoutEntries(lc.layouts[lc.arity]);
         _ = f.charge(Loc.scanUnits(lay.len));
-        const dups = try f.fedDups(level, lc);
+        const dups = try f.fedDups(level, lc, false);
         defer if (dups) |ds| f.gpa.free(ds);
         for (rcov, 0..) |cv, re| {
             if (!try meets.check(f, fnc.layouts[fnc.arity], lc.layouts[lc.arity], re, cv)) continue;
@@ -25921,8 +25978,19 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
     // apart, so they do not hold, and a cell can be at two places of each
     // location of the answer (kernel §4.4, *The claims of a call whose
     // arguments are not apart*; §6 rule 8, *One cell at two places of the
-    // answer, where the write reaches it*).
-    if (lc.nonlinear and handsAnswer(use)) st.twice = true;
+    // answer, where the write reaches it*). A cell is at two places of an
+    // answer only at the entries `dup_at` names, and a later run can put it
+    // at two places only where it fills a location from one of those, so
+    // where the holder hands the function its own answer back the entries
+    // that `fedDups` closes the list to are `twice`, and the others keep the
+    // claims (*The claims, where the list names the locations*). With no such
+    // list, every entry is.
+    var claim_dups: ?[]bool = null;
+    defer if (claim_dups) |ds| f.gpa.free(ds);
+    if (lc.nonlinear and handsAnswer(use)) {
+        claim_dups = try f.fedDups(use, lc, true);
+        if (claim_dups == null) st.twice = true;
+    }
     const cov = try m.loc.cover(fnc.layouts[fnc.arity], lc.layouts[lc.arity]);
     // The known function's result entry at the same part below the answer, when it has one.
     var want: ?u32 = m.loc.layoutEntries(fnc.layouts[fnc.arity])[ae].loc;
@@ -25951,6 +26019,11 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
         }
         // The function's type is wider here than the holder's: no cell is there.
         if (cv >= Loc.all and !try f.anyMeets(fnc.layouts[fnc.arity], lc.layouts[lc.arity], @intCast(k))) continue;
+        // An entry read that a named entry is at or above, or a wide one
+        // above a named entry: its cells can be at two places.
+        if (claim_dups) |ds| if (!st.twice and f.dupReaches(lc, ds, k)) {
+            st.twice = true;
+        };
         // The question is the entry with the part of the holder's answer
         // below it that `answerSrcs` reads (kernel §6 rule 8, *A question in
         // work is one part of the answer*): keyed by the entry alone, a

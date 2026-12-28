@@ -1,0 +1,1 @@
+The ball's fields are at one place of the answer though its list is at two, and each spark is at one: the writes of each ball's `x` and each spark's `life` after the fold are accepted and written in place (ownership-kernel.md §4.4, *A part of a root that is not linear*; §6 rule 8, *The claims, where the list names the locations*; #3300).
