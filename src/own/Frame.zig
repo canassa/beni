@@ -948,6 +948,8 @@ runs_old_checked: u32 = 0,
 /// Safe builds: the pairs that `checkUseSettled` tested again, and the
 /// settled pairs of the write in judgement.
 settled_checked: u32 = 0,
+/// Safe builds: how many masked reads `checkDropped` walked again.
+dropped_checked: u32 = 0,
 settled_seen: u32 = 0,
 /// Safe builds: the tests of a part's runs that `checkPartRuns` found again.
 part_runs_checked: u32 = 0,
@@ -1020,6 +1022,14 @@ reach_seen: Loc.FastMap(Val, void) = .empty,
 /// value once*).
 reach_no: Loc.FastMap(ReachKey, void) = .empty,
 reach_no_on: bool = false,
+/// While `useReaches` reads a part of a later read (kernel §8, *A later
+/// read leaves out the runs that are old for the write*): a run of a root
+/// the frame made every atom of which is an old name for the write in
+/// judgement is not copied (`rootLeaves`), since the test that reads the
+/// atoms passes over each such atom (`atomsReach`). The walks of values
+/// keep what they find under keys of their own while it is on
+/// (`LeafKey.drop`, `JoinKey.at`).
+drop_old: bool = false,
 /// The part of each join that `project` made, by the join and the step:
 /// kept for the frame, since a value never changes once it is made.
 proj_memo: Loc.FastMap([2]u32, Val) = .empty,
@@ -3552,9 +3562,9 @@ fn rootLeaves(f: *Frame, root: u32, path_in: u32, re: u32, out: *std.ArrayList(A
                 // own cells (the row's obligation), and holds every other
                 // cell its element held (kernel §6 rule 10, *A taken
                 // element holds what its list's element held*).
-                .taken => try f.copyAtoms(ent.start, ent.readLen(), root, path, re, out),
+                .taken => if (!try f.dropRun(root, re, ent, out)) try f.copyAtoms(ent.start, ent.readLen(), root, path, re, out),
                 // The run: the old names (`dead`) of a new name, or the cells of other roots.
-                .version, .derived, .alias => try f.copyAtoms(ent.start, ent.len, root, path, re, out),
+                .version, .derived, .alias => if (!try f.dropRun(root, re, ent, out)) try f.copyAtoms(ent.start, ent.len, root, path, re, out),
             }
             // A cell's contents in a root the frame does not follow: what any
             // holder of the handle stores there (kernel §13).
@@ -3585,6 +3595,12 @@ fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
         .ref, .built, .join => unreachable,
         .closure, .unknown => {
             f.leaf_wide = true;
+            // Its atoms are kept for the frame (`whole_at`) as a walk with no
+            // `drop_old` finds them (kernel §8, *A later read leaves out the
+            // runs that are old for the write*).
+            const drop = f.drop_old;
+            f.drop_old = false;
+            defer f.drop_old = drop;
             if (try f.leafHit(v, &.{}, true, out)) |dup| return dup;
             const start = out.items.len;
             // Once the walk is over (`finish`), each such value's atoms are
@@ -3636,7 +3652,7 @@ fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
 /// where it reaches the value again (kernel §8). Kept while one walk of
 /// values runs (`leaf_nest`). The atoms of a value are a set and its `dup`
 /// is its own, so a copy is what a second walk finds.
-const LeafKey = struct { v: Val, ks: u64, whole: bool };
+const LeafKey = struct { v: Val, ks: u64, whole: bool, drop: bool = false };
 /// `wide`: the walk of the value met a function value or a value of no
 /// claim (`leaf_wide`), which a copy of it meets too.
 /// `zero`: the run's atoms of root 0 (`Zero`, `uniqueJoin`). `alias`: the
@@ -3665,15 +3681,19 @@ fn settledHit(f: *const Frame, v: Val, hit: LeafHit) bool {
     return f.nodes.items[v].tag == .join and hit.len >= read_run_min;
 }
 
-fn leafKeyOf(v: Val, ks: []const u32, all: bool) LeafKey {
-    return .{ .v = v, .ks = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(ks)), .whole = all };
+fn leafKeyOf(v: Val, ks: []const u32, all: bool, drop: bool) LeafKey {
+    return .{ .v = v, .ks = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(ks)), .whole = all, .drop = drop };
 }
 
 /// What the walk of values in work found for `v` at `ks`, appended to
 /// `out`, and its `dup`; null when it has not walked it.
 fn leafHit(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(Atom)) Error!?bool {
     if (f.leaf_nest == 0) return null;
-    const hit = f.leaf_memo.get(leafKeyOf(v, ks, all)) orelse return null;
+    // Under `drop_old`, what a walk without it kept holds every atom the
+    // walk keeps, and old names besides, which the later-read test passes
+    // over (kernel §8, *A later read leaves out the runs that are old for
+    // the write*).
+    const hit = f.leaf_memo.get(leafKeyOf(v, ks, all, f.drop_old)) orelse (if (f.drop_old) f.leaf_memo.get(leafKeyOf(v, ks, all, false)) else null) orelse return null;
     if (!std.mem.eql(u32, f.leaf_ks.items[hit.ks_start..][0..hit.ks_len], ks)) return null;
     // The copy is work of its own (kernel §8); past the budget it is not
     // made, and a cell of no frame stands for it (*Work past the budget is
@@ -3755,7 +3775,7 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
     };
     try f.leaf_buf.appendSlice(f.gpa, out.items[start + n0 ..]);
     try f.leaf_ks.appendSlice(f.gpa, ks);
-    try f.leaf_memo.put(f.gpa, leafKeyOf(v, ks, all), hit);
+    try f.leaf_memo.put(f.gpa, leafKeyOf(v, ks, all, f.drop_old), hit);
     f.heldNew(atom_bytes * (hit.len - n0));
     if (safety and n0 != 0 and hit.len <= 4096) checkKeptRun(f.leaf_buf.items[hit.start..][0..hit.len], out.items[start..]);
     f.leaf_nest -= 1;
@@ -3834,8 +3854,20 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
     // A join below the value the walk started at, walked before in the
     // frame (kernel §8, *A join is walked once*).
     const keeps = f.leaf_nest != 0 and f.nodes.items[v].tag == .join and f.joinKeeps();
-    const jkey: JoinKey = if (keeps) try f.joinKeyOf(v, ks) else undefined;
-    if (keeps) if (f.join_memo.get(jkey)) |hit| if (std.mem.eql(u32, f.join_ks.items[hit.ks_start..][0..hit.ks_len], ks)) {
+    const jctx: u32 = if (keeps) try f.joinJudge(v) else none;
+    // A join that the later reads of every write walk alike (`joinJudge`
+    // reads no context) is walked as with no `drop_old`, and kept as such,
+    // so that it is walked once for every write and not once for each
+    // (kernel §8, *A later read leaves out the runs that are old for the
+    // write*).
+    const drop = f.drop_old;
+    defer f.drop_old = drop;
+    if (keeps and jctx == none) f.drop_old = false;
+    const jkey: JoinKey = if (keeps) f.joinKeyAs(v, ks, jctx, f.drop_old) else undefined;
+    // Under `drop_old`, what a walk without it kept holds every atom the
+    // walk keeps, and old names besides.
+    const jhit = if (!keeps) null else f.join_memo.get(jkey) orelse if (f.drop_old) f.join_memo.get(f.joinKeyAs(v, ks, jctx, false)) else null;
+    if (jhit) |hit| if (std.mem.eql(u32, f.join_ks.items[hit.ks_start..][0..hit.ks_len], ks)) {
         if (f.chargeStop(hit.len)) {
             try out.append(f.gpa, outside_atom);
             return true;
@@ -3909,10 +3941,12 @@ fn joinKeeps(f: *const Frame) bool {
 
 /// The key of `join_memo`: the join, the entries walked, and the context
 /// of the write in judgement, which selects the arms walked (`armLive`).
-const JoinKey = struct { leaf: LeafKey, judge: u32 };
+/// Under `drop_old` (`LeafKey.drop`), also the time of that write (`at`),
+/// which says which runs are old for it.
+const JoinKey = struct { leaf: LeafKey, judge: u32, at: u32 = none };
 
-fn joinKeyOf(f: *Frame, v: Val, ks: []const u32) Error!JoinKey {
-    return .{ .leaf = leafKeyOf(v, ks, false), .judge = try f.joinJudge(v) };
+fn joinKeyAs(f: *const Frame, v: Val, ks: []const u32, jctx: u32, drop: bool) JoinKey {
+    return .{ .leaf = leafKeyOf(v, ks, false, drop), .judge = jctx, .at = if (drop) f.judge_at else none };
 }
 
 /// The context of the write in judgement as the walk of join `v` reads it
@@ -5968,10 +6002,47 @@ fn useReaches(f: *Frame, u: Read, ws: []const Atom) Error!bool {
             continue;
         }
         f.scratch.clearRetainingCapacity();
+        // The runs that are old for the write are not copied (kernel §8, *A
+        // later read leaves out the runs that are old for the write*).
+        const drop = f.drop_old;
+        f.drop_old = true;
+        defer f.drop_old = drop;
         _ = try f.leaves(u.val, k, &f.scratch);
-        if (f.atomsReach(f.scratch.items, ws)) return true;
+        const got = f.atomsReach(f.scratch.items, ws);
+        try f.checkDropped(u, k, ws, got);
+        if (got) return true;
     }
     return false;
+}
+
+/// The masked reads of one frame that a safe build walks again without
+/// `drop_old` (`checkDropped`).
+const dropped_checks_max = 1024;
+
+/// In safe builds: a masked read that `useReaches` tested with the runs
+/// that are old for the write left out (`drop_old`) answers as the walk
+/// that copies them answers (kernel §8, *A later read leaves out the runs
+/// that are old for the write*; §9), for the first `dropped_checks_max`
+/// entries so read in a frame, each entry of a masked read one, but none
+/// while a probe is judged (`judge_probe`), where no run is old (`runOld`).
+/// The check counts no work: its steps are given back (`quiet`), but it
+/// stops where the declaration's budget would, and one that reached it
+/// tested nothing.
+fn checkDropped(f: *Frame, u: Read, k: u32, ws: []const Atom, said: bool) Error!void {
+    if (!safety or f.m.steps_over or f.judge_probe or f.dropped_checked >= dropped_checks_max) return;
+    f.dropped_checked += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    const drop = f.drop_old;
+    f.drop_old = false;
+    defer f.drop_old = drop;
+    var own: std.ArrayList(Atom) = .empty;
+    defer own.deinit(f.gpa);
+    _ = try f.leaves(u.val, k, &own);
+    if (f.m.steps_over) return;
+    const full = f.atomsReach(own.items, ws);
+    if (f.m.steps_over) return;
+    if (full != said) std.debug.panic("ownership: a later read that left out the runs old for the write ({}) is not what the walk that copies them says ({}) (kernel §8)", .{ said, full });
 }
 
 /// Whether the atoms that `leaves` finds for the part `(root, path)` at
@@ -6015,6 +6086,15 @@ fn entryReaches(f: *Frame, root: u32, path: u32, k: u32, w: []const Atom) Error!
 fn runReaches(f: *Frame, root: u32, re: u32, ent: REntry, w: []const Atom) Error!bool {
     const run = f.atoms.items[ent.start..][0..ent.readLen()];
     if (run.len == 0) return false;
+    if (try f.runOld(root, re, run)) return f.charge(1);
+    return f.atomsReach(run, w);
+}
+
+/// Whether every atom of `run`, the run of entry `re` of root `root`, is an
+/// old name for the write in judgement (`isOld`), by the run's lowest
+/// `dead` (`RunFact.old`), found once for the entry: a scan of the run, a
+/// step for each atom (kernel §8).
+fn runOld(f: *Frame, root: u32, re: u32, run: []const Atom) Error!bool {
     const rf = try f.runFact(.{ .root = root, .path = 0, .e = re });
     if (rf.old == 0) {
         // A scan of the run, once for each entry (kernel §8).
@@ -6031,9 +6111,25 @@ fn runReaches(f: *Frame, root: u32, re: u32, ent: REntry, w: []const Atom) Error
     }
     if (!f.judge_probe and rf.old != 1 and (f.judge_at == none or f.judge_at <= rf.old - 2)) {
         if (safety and run.len <= 64) for (run) |a| std.debug.assert(f.isOld(a));
-        return f.charge(1);
+        return true;
     }
-    return f.atomsReach(run, w);
+    return false;
+}
+
+/// Under `drop_old`: whether the run of entry `re` of root `root` that
+/// `rootLeaves` reads is passed over, every atom of it an old name for the
+/// write in judgement (`runOld`; kernel §8, *A later read leaves out the
+/// runs that are old for the write*). The test that reads what the walk
+/// finds passes over each old name (`atomsReach`), and no name of a run
+/// that the walk keeps is one that an old name covers (`nameCovers`), so it
+/// answers as it does with the run copied; the run is a step, not a copy.
+/// Past the budget a cell of no frame stands for it, as for a copy.
+fn dropRun(f: *Frame, root: u32, re: u32, ent: REntry, out: *std.ArrayList(Atom)) Error!bool {
+    if (!f.drop_old) return false;
+    const run = f.atoms.items[ent.start..][0..ent.readLen()];
+    if (run.len == 0 or !try f.runOld(root, re, run)) return false;
+    if (f.chargeStop(1)) try out.append(f.gpa, outside_atom);
+    return true;
 }
 
 /// The fact `old` of one more run of root `root` is known (`RunFact.old`,
