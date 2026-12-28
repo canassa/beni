@@ -1,0 +1,543 @@
+-- The live twins of the later-read floors (ownership-kernel.md §8, *A
+-- later read that holds no name the write can have is no pair*; #3298,
+-- #3277): the chain of `run/LaterReadsOfResultCases`, 12 lines, and each
+-- `step` but `stepSafe` reads `b3`, the record of the third line, again at
+-- its end, beside the last record or in place of it: as a part of a tuple,
+-- as an arm of a join, as a field of a record, and through a closure that
+-- captures it. The floor of the last record is above every write but the
+-- last lines', so the floor of each read is apart only in the part that is
+-- not `b3`: each write of `b3`'s cells must stay `later-use`. `stepSafe`
+-- reads only the last record, and every write of it is accepted.
+import List
+import String
+
+
+type alias Bank =
+    log : List String
+    n : Int
+
+
+chk : Int → Result String Int
+chk k = if k > 0 then Ok k else Err "bad"
+
+
+pub show : Bank → String
+show b = String.join b.log "," ++ " " ++ String.fromInt b.n
+
+
+pub stepSafe : Bank, Int → Bank
+stepSafe b0 k =
+    b1 =
+        case apply0 b0 (k - 0) of
+            Ok nb0 →
+                nb0
+
+            Err p0 →
+                { b0 | log = List.push b0.log p0 }
+    b2 =
+        case apply1 b1 (k - 1) of
+            Ok nb1 →
+                nb1
+
+            Err p1 →
+                { b1 | log = List.push b1.log p1 }
+    b3 =
+        case apply2 b2 (k - 2) of
+            Ok nb2 →
+                nb2
+
+            Err p2 →
+                { b2 | log = List.push b2.log p2 }
+    b4 =
+        case apply3 b3 (k - 3) of
+            Ok nb3 →
+                nb3
+
+            Err p3 →
+                { b3 | log = List.push b3.log p3 }
+    b5 =
+        case apply4 b4 (k - 0) of
+            Ok nb4 →
+                nb4
+
+            Err p4 →
+                { b4 | log = List.push b4.log p4 }
+    b6 =
+        case apply5 b5 (k - 1) of
+            Ok nb5 →
+                nb5
+
+            Err p5 →
+                { b5 | log = List.push b5.log p5 }
+    b7 =
+        case apply6 b6 (k - 2) of
+            Ok nb6 →
+                nb6
+
+            Err p6 →
+                { b6 | log = List.push b6.log p6 }
+    b8 =
+        case apply7 b7 (k - 3) of
+            Ok nb7 →
+                nb7
+
+            Err p7 →
+                { b7 | log = List.push b7.log p7 }
+    b9 =
+        case apply8 b8 (k - 0) of
+            Ok nb8 →
+                nb8
+
+            Err p8 →
+                { b8 | log = List.push b8.log p8 }
+    b10 =
+        case apply9 b9 (k - 1) of
+            Ok nb9 →
+                nb9
+
+            Err p9 →
+                { b9 | log = List.push b9.log p9 }
+    b11 =
+        case apply10 b10 (k - 2) of
+            Ok nb10 →
+                nb10
+
+            Err p10 →
+                { b10 | log = List.push b10.log p10 }
+    b12 =
+        case apply11 b11 (k - 3) of
+            Ok nb11 →
+                nb11
+
+            Err p11 →
+                { b11 | log = List.push b11.log p11 }
+    b12
+
+
+pub stepTuple : Bank, Int → Bank × Bank
+stepTuple b0 k =
+    b1 =
+        case apply0 b0 (k - 0) of
+            Ok nb0 →
+                nb0
+
+            Err p0 →
+                { b0 | log = List.push b0.log p0 }
+    b2 =
+        case apply1 b1 (k - 1) of
+            Ok nb1 →
+                nb1
+
+            Err p1 →
+                { b1 | log = List.push b1.log p1 }
+    b3 =
+        case apply2 b2 (k - 2) of
+            Ok nb2 →
+                nb2
+
+            Err p2 →
+                { b2 | log = List.push b2.log p2 }
+    b4 =
+        case apply3 b3 (k - 3) of
+            Ok nb3 →
+                nb3
+
+            Err p3 →
+                { b3 | log = List.push b3.log p3 }
+    b5 =
+        case apply4 b4 (k - 0) of
+            Ok nb4 →
+                nb4
+
+            Err p4 →
+                { b4 | log = List.push b4.log p4 }
+    b6 =
+        case apply5 b5 (k - 1) of
+            Ok nb5 →
+                nb5
+
+            Err p5 →
+                { b5 | log = List.push b5.log p5 }
+    b7 =
+        case apply6 b6 (k - 2) of
+            Ok nb6 →
+                nb6
+
+            Err p6 →
+                { b6 | log = List.push b6.log p6 }
+    b8 =
+        case apply7 b7 (k - 3) of
+            Ok nb7 →
+                nb7
+
+            Err p7 →
+                { b7 | log = List.push b7.log p7 }
+    b9 =
+        case apply8 b8 (k - 0) of
+            Ok nb8 →
+                nb8
+
+            Err p8 →
+                { b8 | log = List.push b8.log p8 }
+    b10 =
+        case apply9 b9 (k - 1) of
+            Ok nb9 →
+                nb9
+
+            Err p9 →
+                { b9 | log = List.push b9.log p9 }
+    b11 =
+        case apply10 b10 (k - 2) of
+            Ok nb10 →
+                nb10
+
+            Err p10 →
+                { b10 | log = List.push b10.log p10 }
+    b12 =
+        case apply11 b11 (k - 3) of
+            Ok nb11 →
+                nb11
+
+            Err p11 →
+                { b11 | log = List.push b11.log p11 }
+    ( b12, b3 )
+
+
+pub stepJoin : Bank, Int → Bank
+stepJoin b0 k =
+    b1 =
+        case apply0 b0 (k - 0) of
+            Ok nb0 →
+                nb0
+
+            Err p0 →
+                { b0 | log = List.push b0.log p0 }
+    b2 =
+        case apply1 b1 (k - 1) of
+            Ok nb1 →
+                nb1
+
+            Err p1 →
+                { b1 | log = List.push b1.log p1 }
+    b3 =
+        case apply2 b2 (k - 2) of
+            Ok nb2 →
+                nb2
+
+            Err p2 →
+                { b2 | log = List.push b2.log p2 }
+    b4 =
+        case apply3 b3 (k - 3) of
+            Ok nb3 →
+                nb3
+
+            Err p3 →
+                { b3 | log = List.push b3.log p3 }
+    b5 =
+        case apply4 b4 (k - 0) of
+            Ok nb4 →
+                nb4
+
+            Err p4 →
+                { b4 | log = List.push b4.log p4 }
+    b6 =
+        case apply5 b5 (k - 1) of
+            Ok nb5 →
+                nb5
+
+            Err p5 →
+                { b5 | log = List.push b5.log p5 }
+    b7 =
+        case apply6 b6 (k - 2) of
+            Ok nb6 →
+                nb6
+
+            Err p6 →
+                { b6 | log = List.push b6.log p6 }
+    b8 =
+        case apply7 b7 (k - 3) of
+            Ok nb7 →
+                nb7
+
+            Err p7 →
+                { b7 | log = List.push b7.log p7 }
+    b9 =
+        case apply8 b8 (k - 0) of
+            Ok nb8 →
+                nb8
+
+            Err p8 →
+                { b8 | log = List.push b8.log p8 }
+    b10 =
+        case apply9 b9 (k - 1) of
+            Ok nb9 →
+                nb9
+
+            Err p9 →
+                { b9 | log = List.push b9.log p9 }
+    b11 =
+        case apply10 b10 (k - 2) of
+            Ok nb10 →
+                nb10
+
+            Err p10 →
+                { b10 | log = List.push b10.log p10 }
+    b12 =
+        case apply11 b11 (k - 3) of
+            Ok nb11 →
+                nb11
+
+            Err p11 →
+                { b11 | log = List.push b11.log p11 }
+    if k > 50 then b3 else b12
+
+
+pub stepField : Bank, Int → Bank
+stepField b0 k =
+    b1 =
+        case apply0 b0 (k - 0) of
+            Ok nb0 →
+                nb0
+
+            Err p0 →
+                { b0 | log = List.push b0.log p0 }
+    b2 =
+        case apply1 b1 (k - 1) of
+            Ok nb1 →
+                nb1
+
+            Err p1 →
+                { b1 | log = List.push b1.log p1 }
+    b3 =
+        case apply2 b2 (k - 2) of
+            Ok nb2 →
+                nb2
+
+            Err p2 →
+                { b2 | log = List.push b2.log p2 }
+    b4 =
+        case apply3 b3 (k - 3) of
+            Ok nb3 →
+                nb3
+
+            Err p3 →
+                { b3 | log = List.push b3.log p3 }
+    b5 =
+        case apply4 b4 (k - 0) of
+            Ok nb4 →
+                nb4
+
+            Err p4 →
+                { b4 | log = List.push b4.log p4 }
+    b6 =
+        case apply5 b5 (k - 1) of
+            Ok nb5 →
+                nb5
+
+            Err p5 →
+                { b5 | log = List.push b5.log p5 }
+    b7 =
+        case apply6 b6 (k - 2) of
+            Ok nb6 →
+                nb6
+
+            Err p6 →
+                { b6 | log = List.push b6.log p6 }
+    b8 =
+        case apply7 b7 (k - 3) of
+            Ok nb7 →
+                nb7
+
+            Err p7 →
+                { b7 | log = List.push b7.log p7 }
+    b9 =
+        case apply8 b8 (k - 0) of
+            Ok nb8 →
+                nb8
+
+            Err p8 →
+                { b8 | log = List.push b8.log p8 }
+    b10 =
+        case apply9 b9 (k - 1) of
+            Ok nb9 →
+                nb9
+
+            Err p9 →
+                { b9 | log = List.push b9.log p9 }
+    b11 =
+        case apply10 b10 (k - 2) of
+            Ok nb10 →
+                nb10
+
+            Err p10 →
+                { b10 | log = List.push b10.log p10 }
+    b12 =
+        case apply11 b11 (k - 3) of
+            Ok nb11 →
+                nb11
+
+            Err p11 →
+                { b11 | log = List.push b11.log p11 }
+    { b12 | log = b3.log }
+
+
+pub stepClosure : Bank, Int → Bank × Int
+stepClosure b0 k =
+    b1 =
+        case apply0 b0 (k - 0) of
+            Ok nb0 →
+                nb0
+
+            Err p0 →
+                { b0 | log = List.push b0.log p0 }
+    b2 =
+        case apply1 b1 (k - 1) of
+            Ok nb1 →
+                nb1
+
+            Err p1 →
+                { b1 | log = List.push b1.log p1 }
+    b3 =
+        case apply2 b2 (k - 2) of
+            Ok nb2 →
+                nb2
+
+            Err p2 →
+                { b2 | log = List.push b2.log p2 }
+    g = λ⊤ → List.length b3.log
+    b4 =
+        case apply3 b3 (k - 3) of
+            Ok nb3 →
+                nb3
+
+            Err p3 →
+                { b3 | log = List.push b3.log p3 }
+    b5 =
+        case apply4 b4 (k - 0) of
+            Ok nb4 →
+                nb4
+
+            Err p4 →
+                { b4 | log = List.push b4.log p4 }
+    b6 =
+        case apply5 b5 (k - 1) of
+            Ok nb5 →
+                nb5
+
+            Err p5 →
+                { b5 | log = List.push b5.log p5 }
+    b7 =
+        case apply6 b6 (k - 2) of
+            Ok nb6 →
+                nb6
+
+            Err p6 →
+                { b6 | log = List.push b6.log p6 }
+    b8 =
+        case apply7 b7 (k - 3) of
+            Ok nb7 →
+                nb7
+
+            Err p7 →
+                { b7 | log = List.push b7.log p7 }
+    b9 =
+        case apply8 b8 (k - 0) of
+            Ok nb8 →
+                nb8
+
+            Err p8 →
+                { b8 | log = List.push b8.log p8 }
+    b10 =
+        case apply9 b9 (k - 1) of
+            Ok nb9 →
+                nb9
+
+            Err p9 →
+                { b9 | log = List.push b9.log p9 }
+    b11 =
+        case apply10 b10 (k - 2) of
+            Ok nb10 →
+                nb10
+
+            Err p10 →
+                { b10 | log = List.push b10.log p10 }
+    b12 =
+        case apply11 b11 (k - 3) of
+            Ok nb11 →
+                nb11
+
+            Err p11 →
+                { b11 | log = List.push b11.log p11 }
+    ( b12, g ⊤ )
+
+
+apply0 : Bank, Int → Result String Bank
+apply0 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w0", n = a }
+
+
+apply1 : Bank, Int → Result String Bank
+apply1 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w1", n = a }
+
+
+apply2 : Bank, Int → Result String Bank
+apply2 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w2", n = a }
+
+
+apply3 : Bank, Int → Result String Bank
+apply3 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w3", n = a }
+
+
+apply4 : Bank, Int → Result String Bank
+apply4 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w4", n = a }
+
+
+apply5 : Bank, Int → Result String Bank
+apply5 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w5", n = a }
+
+
+apply6 : Bank, Int → Result String Bank
+apply6 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w6", n = a }
+
+
+apply7 : Bank, Int → Result String Bank
+apply7 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w7", n = a }
+
+
+apply8 : Bank, Int → Result String Bank
+apply8 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w8", n = a }
+
+
+apply9 : Bank, Int → Result String Bank
+apply9 bank k =
+    a = (chk (k - 0))?
+    Ok { bank | log = List.push bank.log "w9", n = a }
+
+
+apply10 : Bank, Int → Result String Bank
+apply10 bank k =
+    a = (chk (k - 1))?
+    Ok { bank | log = List.push bank.log "w10", n = a }
+
+
+apply11 : Bank, Int → Result String Bank
+apply11 bank k =
+    a = (chk (k - 2))?
+    Ok { bank | log = List.push bank.log "w11", n = a }
