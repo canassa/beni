@@ -95,6 +95,8 @@ Open the file your task needs.
 - `references/calls.md` — saturated calls, `_`, `▷` and `◁`, `←`, subject first, the renamed Elm functions.
 - `references/lists.md`, `references/dicts.md` — brackets and `…`, patterns, costs, `prepend_in_loop`,
   `list_still_used`, `List.copy`; `Dict`.
+- `references/list-folds.md` — a write of an element after a fold whose accumulator holds the list, or after
+  `List.map2` to `List.map5`.
 - `references/types-and-dispatch.md` — custom types, `pub opaque`, record aliases, methods and `x.m a`,
   `where`, `eq` and `compare`, return-type dispatch, `Dict` and `Set` keys.
 - `references/effects.md` — the two inferred bits, `Result` and no exceptions, `Task`, `Ref`, `Deferred`,
