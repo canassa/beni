@@ -8253,6 +8253,43 @@ contents of a cell are locations, and that a call can change what a location of 
     refused (`later-use`). And a `case` in the caller whose arms make versions of one cell joins them,
     and a later call is refused `disjoint` where one arm moved a cell another arm left in place.
     `run/CellCalleePaths` and its live twin `run/CellCalleePathsLive`.
+14. **A loan of a cell with another holder** (`Loans.zig`). *Proposed, not decided (#981, #2589,
+    #3288): a measuring spike, behind the hidden flag `--ownership-cell-loans`; without it nothing
+    here runs and item 11 refuses as before.* Item 11 refuses a closure that writes the contents of a
+    cell it captured and goes where the walk does not follow it, because the walk then cannot say
+    when the write runs. The proposal turns the question round: instead of following every writer,
+    make sure that no value read out of a cell is alive where a writer can run. Then any writer may
+    write in place, wherever it is kept, and item 11's refusal is lifted.
+    - **A loan** is a value that may be the cell's contents, or part of them: what `Ref.get`
+      answers, the parameter of the function `Ref.update` and `Ref.modify` run, what `Ref.modify`
+      answers, a value stored in a cell from the store on, and every value built of one or read out
+      of one. A declaration whose answer can be a loan (`getWorld m = Ref.get m.world`) makes its
+      callers' answer a loan.
+    - **A holder point** is a call that can run another holder's code: each switch point of item 12
+      (`switchAt`), but `Ref.get`, `Ref.set`, `Ref.make` and `Debug.log`, which run none, and a
+      `Ref.update` or `Ref.modify` whose function has no holder point of its own.
+    - **The rule.** A loan is not read after a holder point (the write in place may have run there),
+      is not handed to a holder point, is not answered (but by the function a cell's update runs,
+      whose answer is the new contents, and by a declaration whose callers read its answer as a loan,
+      as above), and is not stored in another cell. A value stored in a cell is the body's own: made
+      in the body and never handed away, or the loan of that same cell.
+    - **A cell with no other holder.** A cell the body made and names only as the first argument of
+      the cell's words at its own level (no closure captures it) has no other holder, and its loans
+      are judged by items 1–13 alone.
+    - **Across modules.** A declaration publishes what it does with loans: the function parameters
+      it hands a cell's contents (a callback of a cell's update), the parameters it stores in a cell,
+      whether its answer can be a loan, whether it is safe as a cell's update, and whether it has a
+      holder point. A declaration used as a value whose summary says any of the first three is
+      refused, and so is `Ref.get`, `Ref.update` or `Ref.modify` used as a value.
+    - **Trust.** The rule trusts the effect checker's answer for impurity (a call it calls pure runs
+      no holder), core's words and every platform's declarations, as the rest of the kernel does.
+    The refusal is the code of the contents (`list_still_used`, `record_still_used`) with the cause
+    `loan`. The fixtures are `tests/cell-loans/`: `Accepted` (closures over a cell kept in a record,
+    answered, kept in a list, spawned: refused by item 11 without the flag), `Live` (nine twins
+    whose loan is read after a holder point, kept in a record, answered, stored, re-entered, stored
+    in another cell, captured, or read beside a holder handed in: each refused with the flag) and
+    `Sent` (the page that keeps its cell's own record, refused both ways). The measurement and the
+    recommendation are in the draft pull request that adds this item.
 
 What it does not cover yet, each a refusal: a reader that the frame joins before the contents leave it
 (`n = Task.join a; ( Ref.get r, n )`): what it read at the return point escapes, although it no longer

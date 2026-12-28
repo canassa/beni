@@ -1109,6 +1109,24 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
 pub const ExEntry = struct { labels: []const u64, kind: Loc.Kind };
 
 /// What a module hands its importers: read-only once it is published.
+/// What a declaration does with loans of a cell's contents (`Loans.zig`,
+/// under `--ownership-cell-loans`).
+pub const LoanSummary = struct {
+    /// The function parameters it hands a cell's contents.
+    cb: u64 = 0,
+    /// The parameters it stores (a part of) in a cell another holder can write.
+    stores: u64 = 0,
+    /// Its answer can be a loan.
+    ans: bool = false,
+    /// It runs a call that can run another holder's code.
+    runs: bool = false,
+    /// It may be the function a cell's update runs: with its first parameter
+    /// a loan, nothing of it is refused.
+    safe0: bool = false,
+    /// The module analysed it.
+    known: bool = false,
+};
+
 pub const Published = struct {
     arena: std.heap.ArenaAllocator,
     /// By the module's layout number; a layout that no contract names is not filled.
@@ -1134,6 +1152,11 @@ pub const Published = struct {
     /// handler read at the event*, fact 1 (b)): an importer may name it only
     /// as a piece of a view's markup (`Check.Mod.checkPieces`).
     views: []const bool = &.{},
+    /// By declaration: what it does with loans of a cell's contents, under
+    /// the hidden flag `--ownership-cell-loans` (`Loans.zig`; kernel §13
+    /// item 14, proposed). Empty without the flag; never in a block: a run
+    /// with the flag reads and writes no cache.
+    loans: []const LoanSummary = &.{},
 
     pub fn deinit(p: *Published, gpa: Allocator) void {
         p.arena.deinit();

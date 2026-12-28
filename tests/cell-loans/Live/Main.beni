@@ -1,0 +1,141 @@
+-- Live twins: with item 11 lifted, each holds a value read out of a cell
+-- across code that writes the cell in place, or lets it escape. Copying
+-- prints the old value; in place would print the new one. The loan rule
+-- must refuse each.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+type alias Gate =
+    open : ⊤ → ⊤
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+makeGate : Ref (List Int) → Gate
+makeGate cell = { open = λ⊤ → Ref.update cell λl → List.push l 9 }
+
+
+peek : Ref (List Int) → List Int
+peek r = Ref.get r
+
+
+-- 1. A loan read after a held closure ran.
+held : ⊤ → String
+held ⊤ =
+    cell = Ref.make [ 1, 2 ]
+    gate = makeGate cell
+    before = Ref.get cell
+    gate.open ⊤
+    ints before
+
+
+-- 2. A loan read after a fiber's pause.
+paused : ⊤ → String
+paused ⊤ =
+    cell = Ref.make [ 1, 2 ]
+    gate = makeGate cell
+    f = Task.spawn λ⊤ → gate.open ⊤
+    before = Ref.get cell
+    Io.sleep 5
+    Task.join f
+    ints before
+
+
+-- 3. A loan kept in a record across the run.
+kept : ⊤ → String
+kept ⊤ =
+    cell = Ref.make [ 1, 2 ]
+    gate = makeGate cell
+    snap = { items = Ref.get cell }
+    gate.open ⊤
+    ints snap.items
+
+
+-- 4. A loan a helper answers.
+answered : ⊤ → String
+answered ⊤ =
+    cell = Ref.make [ 1, 2 ]
+    gate = makeGate cell
+    before = peek cell
+    gate.open ⊤
+    ints before
+
+
+-- 5. A list stored in the cell, read after.
+stored : ⊤ → String
+stored ⊤ =
+    cell = Ref.make [ 0 ]
+    gate = makeGate cell
+    l = [ 1, 2 ]
+    Ref.set cell l
+    gate.open ⊤
+    ints l
+
+
+-- 6. A callback that runs the gate while it holds the contents.
+reentered : ⊤ → String
+reentered ⊤ =
+    cell = Ref.make [ 1, 2 ]
+    gate = makeGate cell
+    Ref.update cell λl →
+        gate.open ⊤
+        List.push l 5
+    ints (Ref.get cell)
+
+
+-- 7. A loan stored in another cell.
+other : ⊤ → String
+other ⊤ =
+    cell = Ref.make [ 1, 2 ]
+    gate = makeGate cell
+    stash = Ref.make []
+    Ref.set stash (Ref.get cell)
+    gate.open ⊤
+    ints (Ref.get stash)
+
+
+-- 8. A loan a closure captured, run after the gate.
+captured : ⊤ → String
+captured ⊤ =
+    cell = Ref.make [ 1, 2 ]
+    gate = makeGate cell
+    snap = Ref.get cell
+    reader = λ⊤ → ints snap
+    gate.open ⊤
+    reader ⊤
+
+
+-- 9. Through a parameter: the caller holds the gate.
+viaParam : Ref (List Int), Gate → String
+viaParam cell gate =
+    before = Ref.get cell
+    gate.open ⊤
+    ints before
+
+
+param : ⊤ → String
+param ⊤ =
+    cell = Ref.make [ 1, 2 ]
+    viaParam cell (makeGate cell)
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ held ⊤
+        , paused ⊤
+        , kept ⊤
+        , answered ⊤
+        , stored ⊤
+        , reentered ⊤
+        , other ⊤
+        , captured ⊤
+        , param ⊤
+        ]

@@ -274,6 +274,8 @@ pub const Check = struct {
     /// `--records-in-place` — **hidden**: as `Build.records_in_place`, so
     /// that a check judges what the build it stands for judges.
     records_in_place: bool = false,
+    /// `--ownership-cell-loans` — **hidden**: as `Build.ownership_cell_loans`.
+    ownership_cell_loans: bool = false,
     paths: []const []const u8,
 };
 
@@ -350,6 +352,12 @@ pub const Build = struct {
     /// `Session.enforce_records`). It is the records differential's switch,
     /// which needs no chain whose lowering writes records in place.
     records_in_place: bool = false,
+    /// `--ownership-cell-loans` — **hidden**, a measuring spike (#981):
+    /// the ownership checker lifts kernel §13 item 11's refusal of a closure
+    /// that writes a cell it captured and goes out of sight, and checks the
+    /// loan rule instead (`own/Loans.zig`; item 14, proposed, not decided).
+    /// Such a run reads and writes no cache.
+    ownership_cell_loans: bool = false,
     /// `--schema-shapes=always|never` — **hidden**, for `--allow-debug`'s
     /// reason: every validator run with a shape takes it, or none does,
     /// whatever the program's count of them against
@@ -764,6 +772,7 @@ const CheckSpecific = struct {
     consumed: bool = false,
     platform: ?[]const u8 = null,
     records_in_place: bool = false,
+    ownership_cell_loans: bool = false,
     cache: Cache = .{},
 
     fn apply(self: *CheckSpecific, name: []const u8, value: ?[]const u8) Allocator.Error!?Usage {
@@ -775,6 +784,13 @@ const CheckSpecific = struct {
         if (std.mem.eql(u8, name, "--records-in-place")) {
             if (value != null) return noValue(name);
             self.records_in_place = true;
+            self.consumed = true;
+            return null;
+        }
+        // A hidden flag (see `Build.ownership_cell_loans`).
+        if (std.mem.eql(u8, name, "--ownership-cell-loans")) {
+            if (value != null) return noValue(name);
+            self.ownership_cell_loans = true;
             self.consumed = true;
             return null;
         }
@@ -836,6 +852,7 @@ fn parseCheck(gpa: Allocator, args: []const [:0]const u8) Allocator.Error!Result
         .cache = s.specific.cache,
         .platform = s.specific.platform,
         .records_in_place = s.specific.records_in_place,
+        .ownership_cell_loans = s.specific.ownership_cell_loans,
         .paths = try s.positionals.toOwnedSlice(gpa),
     } } };
 }
@@ -857,6 +874,7 @@ const BuildSpecific = struct {
     sanitize_records: bool = false,
     sanitize_lists: bool = false,
     records_in_place: bool = false,
+    ownership_cell_loans: bool = false,
     schema_shapes: ?bool = null,
     fuzz: bool = false,
     check_call_graph: bool = false,
@@ -923,6 +941,11 @@ const BuildSpecific = struct {
             // A hidden flag (see `Build.records_in_place`).
             if (value != null) return noValue(name);
             self.records_in_place = true;
+            self.consumed = true;
+        } else if (std.mem.eql(u8, name, "--ownership-cell-loans")) {
+            // A hidden flag (see `Build.ownership_cell_loans`).
+            if (value != null) return noValue(name);
+            self.ownership_cell_loans = true;
             self.consumed = true;
         } else if (std.mem.eql(u8, name, "--schema-shapes")) {
             // A hidden flag (see `Build.schema_shapes`).
@@ -1027,6 +1050,7 @@ fn finishBuild(gpa: Allocator, s: *Scanner(BuildSpecific), defaults: Defaults, c
         .sanitize_records = s.specific.sanitize_records,
         .sanitize_lists = s.specific.sanitize_lists,
         .records_in_place = s.specific.records_in_place,
+        .ownership_cell_loans = s.specific.ownership_cell_loans,
         .schema_shapes = s.specific.schema_shapes,
         .fuzz = s.specific.fuzz,
         .points_to_largest = s.specific.points_to_largest,

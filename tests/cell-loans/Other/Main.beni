@@ -1,0 +1,36 @@
+-- Closures over a cell that other rules than item 11 refuse, with the
+-- loan rule's flag as without it: a closure a function answers, which the
+-- frame calls (`unknown`), and a knob that hands a function parameter to
+-- `Ref.update` (`supply`, #3288).
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+type alias World =
+    entry : Int
+    balls : List Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+opener : Ref World → ⊤ → ⊤
+opener world = λ⊤ → Ref.update world λw → { w | entry = w.entry + 10 }
+
+
+knob : Ref World, (World → World) → ⊤ → ⊤
+knob world turn = λ⊤ → Ref.update world turn
+
+
+main : Program
+main =
+    world = Ref.make { entry = 0, balls = [] }
+    o = opener world
+    o ⊤
+    kn = knob world λx → { x | balls = List.push x.balls 99 }
+    kn ⊤
+    w = Ref.get world
+    Node.print "${String.fromInt w.entry} ${ints w.balls}"

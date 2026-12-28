@@ -22039,7 +22039,10 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
         // that does not fork it: the registration is the fork's (#2622).
         const forked = f.cells_any and !defectAt(&use) and forkedAt(&use);
         for (reg, 0..) |*x, k| x.* = forked and (f.isWriter(code, k) or try f.registerWriter(v, code, @intCast(k), inst));
-        if (try f.writesCapturedBut(code, reg)) try f.refuse(&use, .call, "a function that writes the contents of a cell it captured goes where the checker does not follow it");
+        // Under the hidden flag `--ownership-cell-loans` the loan rule
+        // keeps such a write sound instead (`Loans.zig`; kernel §13 item 14,
+        // proposed, not decided).
+        if (!f.m.cell_loans and try f.writesCapturedBut(code, reg)) try f.refuse(&use, .call, "a function that writes the contents of a cell it captured goes where the checker does not follow it");
         if (try f.writesCapturedSlot(code)) try f.refuse(&use, .call, slot_kept);
         // One that writes in place what it stored in a cell it captured,
         // after another fiber could run: another fiber can hold the cell
@@ -22640,7 +22643,8 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
     // it (#2622).
     const forked = top == null and f.cells_any and !defectAt(use) and forkedAt(use);
     for (reg, 0..) |*x, k| x.* = forked and (f.isWriter(code, k) or try f.registerWriter(v, code, @intCast(k), use.site.inst));
-    if (top == null and try f.writesCapturedBut(code, reg)) try f.refuse(use, .call, "a function that writes the contents of a cell it captured goes where the checker does not follow it");
+    // Lifted under `--ownership-cell-loans`, as in `flowCode`.
+    if (top == null and !f.m.cell_loans and try f.writesCapturedBut(code, reg)) try f.refuse(use, .call, "a function that writes the contents of a cell it captured goes where the checker does not follow it");
     try f.flushShare();
     const site = use.site;
     // The operands the callee holds while it runs the function: the call's

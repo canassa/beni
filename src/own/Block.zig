@@ -264,7 +264,10 @@ fn checkField(comptime T: type, comptime name: []const u8, comptime F: type) voi
 comptime {
     // The parts that this file writes by hand: a change of their fields is
     // a change of `putPublished`, `getPublished`, `same` and `valid`.
-    exactFields(Contract.Published, &.{ "arena", "layouts", "contracts", "derived", "js", "keeps_messages", "views" });
+    // `loans` is no part of a block: only a run with the hidden
+    // `--ownership-cell-loans` fills it, and that run reads and writes no
+    // cache (`Session`), so a block never stands for it.
+    exactFields(Contract.Published, &.{ "arena", "layouts", "contracts", "derived", "js", "keeps_messages", "views", "loans" });
     exactFields(Contract.Made, &.{ "contract", "inst", "decl", "own_params", "caps" });
     exactFields(Contract.ExEntry, &.{ "labels", "kind" });
     exactFields(Contract.DerivedFact, &.{ "type", "kind", "effect" });

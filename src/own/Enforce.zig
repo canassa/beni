@@ -938,6 +938,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .deps = try depsOf(arena, session, m),
         .platform = try platformModules(arena, session),
         .imported = session.graph.readsAsImported(m),
+        .cell_loans = session.options.ownership_cell_loans,
     });
     ctx.state.shared.published[mi_u] = r.published;
 

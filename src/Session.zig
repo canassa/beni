@@ -408,6 +408,10 @@ pub const Options = struct {
     /// record demands on any chain, so that every module whose demands were
     /// all accepted has its records written in place. Hidden and test-only.
     records_in_place: bool = false,
+    /// `--ownership-cell-loans` (`Cli.Build`): the ownership checker's
+    /// loan rule for cells (`own/Loans.zig`; kernel §13 item 14, proposed).
+    /// Hidden; a run with it reads and writes no cache.
+    ownership_cell_loans: bool = false,
     /// With `pack_out`: the build id of the compiler that will carry the
     /// pack, which every key is computed with in place of this one's.
     pack_build_id: ?[16]u8 = null,
@@ -624,6 +628,9 @@ pub fn init(gpa: Allocator, io: Io, asked: Options) Allocator.Error!Session {
     // A dump's report is of the walk: a dump reads and writes no cache, and
     // walks each module it reports on (`walksForDump`).
     if (session.options.ownership_walk and options.ownership_dump != null) session.options.cache = null;
+    // The loan rule's summaries are no part of a block (`Contract.Published.loans`):
+    // a run with the flag walks every module it checks.
+    if (options.ownership_cell_loans) session.options.cache = null;
     // A core read from `--core-root` is not the core the pack was checked
     // from, and a run that makes a pack reads only the rows it was handed.
     if (options.pack_out != null) {

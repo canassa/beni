@@ -1,0 +1,69 @@
+-- Safe programs that kernel §13 item 11 refuses today and the loan rule accepts.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+type alias World =
+    entry : Int
+    balls : List Int
+
+
+type alias Gate =
+    open : ⊤ → ⊤
+    count : ⊤ → Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+-- A gate holds closures over the world's cell, kept in a record.
+makeGate : Ref World → Gate
+makeGate world =
+    { open =
+        λ⊤ → Ref.update world λw → { w | entry = w.entry + 1, balls = List.push w.balls w.entry }
+    , count = λ⊤ → (Ref.get world).entry
+    }
+
+
+gates : ⊤ → String
+gates ⊤ =
+    world = Ref.make { entry = 0, balls = [] }
+    gate = makeGate world
+    gate.open ⊤
+    gate.open ⊤
+    w = Ref.get world
+    "${String.fromInt w.entry} ${ints w.balls} ${String.fromInt (gate.count ⊤)}"
+
+
+-- Writers kept in a list and run by a fold.
+listed : ⊤ → String
+listed ⊤ =
+    log = Ref.make [ 0 ]
+    push = λn → Ref.update log λl → List.push l n
+    writers = [ λ⊤ → push 1, λ⊤ → push 2 ]
+    List.foldl writers ⊤ λf _ → f ⊤
+    ints (Ref.get log)
+
+
+-- A writer of a parameter's cell, spawned.
+worker : Ref (List Int) → Task.Fiber ⊤
+worker r = Task.spawn λ⊤ →
+    Io.sleep 1
+    Ref.update r λl → List.push l 7
+
+
+fibers : ⊤ → String
+fibers ⊤ =
+    r = Ref.make [ 1 ]
+    f = worker r
+    Task.join f
+    ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ gates ⊤, listed ⊤, fibers ⊤ ]

@@ -187,6 +187,7 @@ const blackbox_suites = [_]struct { []const u8, u32 }{
     .{ "tests/blackbox/platform_test.zig", 1 },
     .{ "tests/blackbox/reference_test.zig", 1 },
     .{ "tests/blackbox/oracle_test.zig", 2 },
+    .{ "tests/blackbox/cell_loans_test.zig", 1 },
     .{ "tests/blackbox/ownership_cache_test.zig", 3 },
     .{ "tests/blackbox/page_fuzz_test.zig", 1 },
     .{ "tests/blackbox/playground_page_test.zig", 1 },

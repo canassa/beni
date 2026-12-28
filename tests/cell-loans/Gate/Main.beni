@@ -1,0 +1,28 @@
+-- #2589's smallest program: a gate kept in a record holds a closure that
+-- updates the world's cell. Item 11 refuses the closure; with the loan rule
+-- no value read out of the cell is alive where the gate runs, so it writes
+-- in place.
+import Node
+import Ref exposing (Ref)
+
+
+type alias World =
+    entry : Int
+    t : Int
+
+
+type alias Gate =
+    open : ⊤ → ⊤
+
+
+makeGate : Ref World → Gate
+makeGate world = { open = λ⊤ → Ref.update world λw → { w | entry = w.entry + 1 } }
+
+
+main : Node.Program
+main =
+    world = Ref.make { entry = 0, t = 0 }
+    gate = makeGate world
+    gate.open ⊤
+    gate.open ⊤
+    Node.print (String.fromInt (Ref.get world).entry)

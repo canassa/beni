@@ -89,6 +89,7 @@ pub fn run(gpa: Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Writer, optio
     // (`Session.enforce_ownership`, `backend.md` §4, amended 2026-12-23).
     options.ownership = true;
     options.records_in_place = check.records_in_place;
+    options.ownership_cell_loans = check.ownership_cell_loans;
 
     var session = Session.init(gpa, io, options) catch return fail(stderr, "beni: out of memory", .{});
     defer session.deinit();

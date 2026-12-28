@@ -287,6 +287,11 @@ pub const Options = struct {
     /// message or a function that builds or keeps one, which no walk of it
     /// sees. A term of the module's key (kernel §7.1 item 2).
     imported: bool = false,
+    /// The hidden flag `--ownership-cell-loans` (`Loans.zig`; kernel §13
+    /// item 14, proposed, not decided): item 11's refusal of a closure that
+    /// writes a captured cell and goes out of sight is lifted, and the loan
+    /// rule is checked instead.
+    cell_loans: bool = false,
 };
 
 const State = enum(u8) { todo, working, done };
@@ -756,6 +761,8 @@ pub const Mod = struct {
     /// module, whose records the lowering writes in place. Not core's or a
     /// platform's, whose closures read their captures where they run.
     eager_ok: bool = false,
+    /// `Options.cell_loans`.
+    cell_loans: bool = false,
     /// Per declaration: its body has markup, whose lowering can evaluate a
     /// closure where it renders (§6.12): no capture of it is read early.
     has_markup: []bool = &.{},
@@ -5736,7 +5743,7 @@ pub const Mod = struct {
         return std.fmt.allocPrint(m.arena, "{s}.{s}", .{ m.names.module_names[t[0]], m.names.declName(t[0], t[1]) });
     }
 
-    fn localName(m: *const Mod, d: Bir.Decl, local: u32) []const u8 {
+    pub fn localName(m: *const Mod, d: Bir.Decl, local: u32) []const u8 {
         const name = m.bir.locals[d.locals_start + local].name;
         return if (name == .none) "_" else m.symbolText(name);
     }
@@ -6230,6 +6237,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         .platform = options.platform,
         .imported = options.imported,
         .eager_ok = !options.rows,
+        .cell_loans = options.cell_loans,
     };
     defer m.walk_arena.deinit();
     m.cmd_sites = try gpa.alloc(u8, bir.insts.len);
@@ -6542,6 +6550,8 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         published.views = try published.arena.allocator().dupe(bool, m.view_absent.?);
     }
     try m.checkPieces();
+    // The loan rule, under the hidden flag (kernel §13 item 14, proposed).
+    if (options.cell_loans) try @import("Loans.zig").run(&m, published);
     const writes_nothing = m.limits.items.len != 0 and m.lines.items.len == 0 and try m.writesNothing(true);
     const writes_no_list = m.limits.items.len != 0 and for (m.lines.items) |l| {
         if (!l.record) break false;
