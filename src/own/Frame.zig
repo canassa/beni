@@ -6016,16 +6016,6 @@ fn valFloor(f: *Frame, v: Val) Error!*const Floor {
     return fl;
 }
 
-/// Whether `capVal` reads capture `k` of `code` with no side effect: it
-/// is not a `later` slot, or its local is bound in this frame.
-fn capBound(f: *const Frame, code: Code, k: usize) bool {
-    const n = f.nodes.items[f.lists.items[code.caps + k]];
-    if (n.tag != .later) return true;
-    if (n.b != 0) return false;
-    const l = f.d.locals_start + n.a;
-    return f.m.lframe[l] == f.id;
-}
-
 /// The floor of a value met inside its own floor (`valFloor`).
 const wide_floor: Floor = .{ .wide = true };
 
