@@ -2971,6 +2971,12 @@ nothing, and a value that calls a local is not proven. An item the compiler does
 proven. `inline` targets 1.52 and makes the rows of a `For` in an eager arm while the arm is hidden
 only when this and every value of the row are proven (`browser-inline.md` §8.2, amended 2026-12-26).
 
+**Version 1.53** (*added 2026-12-28*, additive, gated on nothing; #3283): `Lowering.hands_own`, the
+fields of a program's record, by name, that the lowering's program hook calls only with arguments it
+makes for that call and keeps nothing of, handing a message such a field answers to `update` once
+(§9.4.8, *What a program hook hands*). Its default names none. `inline` targets 1.53 and names `init`
+and `onUrlChange`.
+
 #### 9.4.7 Diagnostics
 
 `cx.report(node, message)` reports **`markup_restructured`**, an error, at the markup node's source
@@ -3212,6 +3218,25 @@ body and a component are not reached, and the `let`s of a root are memo nodes or
 binding. The tests are `browser/inline/TotalCallBranchOwnership`, a page written in place under the
 sanitiser, and `browser/inline/HoleOnceDispatchLive` and `HoleOnceEagerArmsLive`, whose `Dict` inserts
 are pure and total and stay refused.
+
+**What a program hook hands** (*added 2026-12-28*, #3283; interface 1.53). A program's runtime calls
+the functions of its record with values of its own: an application's `init` with the page's address
+and a navigation key, its `onUrlChange` with the address after each change. A function that writes
+such a value in place is safe only if nothing else holds it: not the runtime, after the call, and
+not another call. A lowering whose runtime makes each such argument for the one call, keeps nothing
+of it after the call returns, and hands the message the function answers to `update` once, says so
+through the interface: `Lowering.hands_own` names those fields. Its default names none, and the
+ownership checker then refuses a write of such an argument ("the runtime calls `init` with a value
+that the function does not own"). For a named field the checker reads each argument as the
+function's own, and the message a named field answers as one a command builds, which `update`
+owns (`ownership-kernel.md` §6.13, *What the runtime hands*). `inline` names `init` and
+`onUrlChange`: `init` is handed a `Url` made by `address`, `routeUrl` or `pageUrl` for the call (a
+prerendered or hydrating mount keeps a `Url` of its own, made apart, to compare the address with
+after the first render) and a `Key`, a constant with no cell; `onUrlChange` is a subscription whose `Url` is made at
+each change by `currentUrl`, and its message is sent once (`browser-inline.md` §10). The tests are
+`browser/inline/ApplicationUrlInPlace` (a page written in place under the sanitiser) and
+`browser/inline/ApplicationUrlInPlaceLive` (a `.sanitize-lists-refuses` page: `init` keeps the `Url`
+it writes in the model and reads it after the write).
 
 **What the checker concludes from the rule** (`ownership-kernel.md` §6.12, §6.13). The rule is
 about the runtime, so the checker uses it only where the program gives markup to the runtime:
