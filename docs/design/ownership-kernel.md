@@ -2032,20 +2032,20 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    element write is refused `element` now that its fold is accepted).*
 
    **The claims, where the list names the locations** (*amended 2026-12-28*, #3300; `answerOfCode`,
-   `fedDups`, `dupReaches`). The second item does not need every location. A cell is at two places of
+   `claimUnder`, `fedDups`). The second item does not need every location. A cell is at two places of
    one run's answer only at the locations `dup_at` names, and a later run puts it at two places only
    where it fills a location from one of those: the closure `fedDups` makes for the write (above). So
    where the contract has the list, a location of the answer read in the holder is `twice` where a
-   location of the closed list is at it or above it, or where it is wide and one is below it; the
-   closure also names a location the function fills from a wide location of the parameter above a
-   named one, which holds the named cell below it. Every other location keeps the claims. Where the
-   contract has no list, or `fedDups` gives none (a held function, a parameter handed the answer at
-   another layout), every location is `twice`, as before. *Before, a fold whose callback answered a
-   ball, the world and the signals, where a signal held `Record.copy ball` and so the ball's list,
-   answered every location `twice`: the world's sparks, which no run put at two places, were refused
-   `element` where a burn-down after the fold wrote them (`run/SignalCopySharesList`; the Ball
-   machine's `Physics.step`). The ball's list, at two places of each answer, stays `twice`
-   (`run/SignalCopySharesListLive`).*
+   location of the closed list is at it or above it (the cell above holds the cells below it). Every
+   other location keeps the claims. Where the contract has no list, or `fedDups` gives none (a held
+   function, a parameter handed the answer at another layout), every location is `twice`, as before.
+   The closure is made once for each contract and holder in a walk (`claim_memo`, kept outside a check
+   that counts no work, §9), and each scan of the layout it makes is work (§8). *Before, a fold whose
+   callback answered a ball, the world and the signals, where a signal held `Record.copy ball` and so
+   the ball's list, answered every location `twice`: the world's sparks, which no run put at two
+   places, were refused `element` where a burn-down after the fold wrote them
+   (`run/SignalCopySharesList`; the Ball machine's `Physics.step`). The ball's list, at two places of
+   each answer, stays `twice` (`run/SignalCopySharesListLive`).*
 
    **A question in work is one part of the answer** (*amended 2026-12-06, #2770*; `answerOwn`,
    `ownSupply`, `Seen`). The test that the answer is the function's own follows each source back
