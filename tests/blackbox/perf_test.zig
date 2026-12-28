@@ -519,7 +519,8 @@ test "a release page of arms that call a helper builds in time and memory linear
 // now. Calibration (ReleaseFast, instructions, azathoth, 2026-12-28):
 // before, 6 915 M / 25 838 M at 4 000 / 8 000 calls of `cell`, a ratio of
 // 3.73, and 869 M / 2 405 M at 30 / 60 calls of the tree, 2.76; after,
-// FLAT_AFTER and 458 M / 839 M, 1.82, peak memory 58 / 99 MB, 1.68.
+// 909 M / 1 768 M, 1.94, peak memory 102 / 193 MB, 1.88, and 459 M /
+// 839 M, 1.82, peak memory 56 / 96 MB, 1.72.
 test "building a page of n calls of one view helper is linear in n" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
