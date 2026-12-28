@@ -6021,10 +6021,13 @@ const dropped_checks_max = 1024;
 /// that are old for the write left out (`drop_old`) answers as the walk
 /// that copies them answers (kernel §8, *A later read leaves out the runs
 /// that are old for the write*; §9), for the first `dropped_checks_max`
-/// such reads of a frame. The check counts no work; one that passed the
-/// budget tested nothing.
+/// entries so read in a frame, each entry of a masked read one, but none
+/// while a probe is judged (`judge_probe`), where no run is old (`runOld`).
+/// The check counts no work: its steps are given back (`quiet`), but it
+/// stops where the declaration's budget would, and one that reached it
+/// tested nothing.
 fn checkDropped(f: *Frame, u: Read, k: u32, ws: []const Atom, said: bool) Error!void {
-    if (!safety or f.m.steps_over or f.dropped_checked >= dropped_checks_max) return;
+    if (!safety or f.m.steps_over or f.judge_probe or f.dropped_checked >= dropped_checks_max) return;
     f.dropped_checked += 1;
     const q = f.quiet();
     defer f.loud(q);

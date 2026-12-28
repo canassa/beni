@@ -4289,7 +4289,9 @@ paths:
   `drop_old`, `dropRun`). A read of a part of a value (a masked read) is tested by the atoms that
   `leaves` finds for each entry read (`useReaches`). Where a run of a root the frame made has every atom
   an old name for the write in judgement (its earliest `dead` is at or after the write's time, the test
-  of `runReaches`, `runOld`), that walk does not copy the run: it is a unit, not a copy. The test that
+  of `runReaches`, `runOld`), that walk does not copy the run: it is a unit, not a copy. While a probe
+  is judged (`judge_probe`) no run is dropped, since an old name then also counts a renaming (`ren`),
+  which the run's earliest `dead` does not show. The test that
   reads the atoms passes over each old name (`atomsReach`), and no name the walk keeps is one that an
   old name covers, since a name that covers another is old for no write the other is not old for
   (`nameCovers`); so the run that `uniqueThin` keeps answers as before, and only the work changes. The
@@ -5412,7 +5414,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the entries of a part's map that bear a run are the entries of the root's list of runs that the scan of the list tests for the part (the marks of `entriesBelow`), in the same order, for the first 64 such tests of a frame; the check tests no run and counts no work | `Frame.checkPartRuns` | §5, §8 |
 | the duplicate test with the pairs that are apart left out (a selection with no selected run; an atom and the part atoms of its group at other entries of its root) answers what the test of each atom against each atom of its group answers, and counts no more units, for the first 16 sets of more than 64 atoms in two runs or more of a module and each 16th after them; the check counts no work | `Frame.checkShareCuts` | §4.4, §8 |
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
-| a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 such reads of a frame; the check counts no work | `Frame.checkDropped` | §5, §8 |
+| a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 entries so read in a frame (each entry of a masked read is one; none while a probe is judged); the check counts no work, and one that reached the budget tested nothing | `Frame.checkDropped` | §5, §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
