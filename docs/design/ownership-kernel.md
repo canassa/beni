@@ -4486,7 +4486,8 @@ paths:
   unit for each. The floor of a closure and of a value of no claim is that of the atoms that `leaves`
   finds of it with no write in judgement, and of each capture or value it is made of. A value has no
   floor (`wide`), and its pairs are walked, where it is met inside its own floor (a closure that
-  captures itself), where it reads a part that its root's layout does not name (`entryReaches`
+  captures itself), where a closure in it captures a local that the frame has not bound yet (the walk
+  of the capture, `capVal`, would walk a lambda or give the frame up), where it reads a part that its root's layout does not name (`entryReaches`
   reaches every write there), and where the walk that made its floor reached the budget. Neither a
   probe (`judge_probe`, whose old names read `ren`) nor a check that counts no work (§9) reads a
   floor. A safe build walks the first 1 024 pairs of a frame that a floor passed over again, and stops
