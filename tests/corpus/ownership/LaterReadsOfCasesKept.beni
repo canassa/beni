@@ -309,7 +309,6 @@ step b0 k =
     ( b40, b2 )
 
 
-
 apply0 : Bank, Int → Result String Bank
 apply0 bank k =
     a = (chk (k - 0))?
