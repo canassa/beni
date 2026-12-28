@@ -97,5 +97,4 @@ record _ =
 
 
 main : Program
-main =
-    Node.printLines [ built ⊤, local ⊤, again ⊤, record ⊤ ]
+main = Node.printLines [ built ⊤, local ⊤, again ⊤, record ⊤ ]
