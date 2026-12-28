@@ -38,3 +38,8 @@ Eight corpus pages: four accepted, four live twins refused. A generator,
   fact, which is the conservative answer.
 - `skills/beni/SKILL.md` has 8 000 bytes and a topic file 300 lines. There was no room for a new
   topic file, so the text went into `references/routing.md`.
+- The review found a real hole: the declarations of one subscription key share one listener, which
+  hands every declaration the same `Url`. With the program's own `Navigation.onUrlChange Seen`, a
+  write of `onUrlChange`'s `Url` in place changed the one the model kept (`/written /written` where
+  copying shows `/a /written`). The application's hook now has a key of its own
+  (`Navigation.hookUrlChange`), and `ApplicationUrlTwoListeners` pins it.
