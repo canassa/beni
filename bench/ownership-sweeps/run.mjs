@@ -66,7 +66,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { clock, unclocked } from './clock.mjs';
-import { diagnosticsOf, firstError, limitCodes, refusalCodes, where } from './diagnostics.mjs';
+import { diagnosticsOf, firstError, internalCodes, limitCodes, refusalCodes, where } from './diagnostics.mjs';
 import { programHash, Tally } from './distinct.mjs';
 import { normalize } from './normal-form.mjs';
 
@@ -254,11 +254,15 @@ async function judgeLegs(prog, state) {
     const refusal = (checked) => {
       if (checked.code !== 1 || checked.out.includes('panic:')) return `CRASH ${checked.code}`;
       // Read from the build's `--diagnostics=json` (`diagnostics.mjs`), never from its prose: a limit of the
-      // checker (`ownership_limit`), else the first refusal of the checker, else the first error of any kind.
+      // checker (`ownership_limit`), else the first refusal of the checker. Any other failure of this build is
+      // the compiler's (an `internal` error; a `prerender_failed` whose run trapped on a sanitised write; an
+      // error the plain build did not give): CRASH, with the code and its position.
       const diags = diagnosticsOf(checked.err);
       if (firstError(diags, limitCodes)) return 'LIMIT';
-      const first = firstError(diags, refusalCodes) ?? firstError(diags);
-      return first ? `REFUSED ${first.code} ${where(first)}` : 'REFUSED';
+      const refused = firstError(diags, refusalCodes);
+      if (refused && !firstError(diags, internalCodes)) return `REFUSED ${refused.code} ${where(refused)}`;
+      const other = firstError(diags, internalCodes) ?? firstError(diags);
+      return other ? `CRASH ${other.code} ${where(other)}` : 'CRASH 1 no diagnostic';
     };
     // A build its stop limit stopped is SLOW (the header), never CRASH. A run that its time limit stopped is TIMEOUT,
     // never CRASH or TRAP: a slow machine (a hosted runner, `.github/workflows/sweep.yml`) must not give a false fault.
@@ -268,9 +272,11 @@ async function judgeLegs(prog, state) {
     if (plain.stopped) return plain.stopped;
     if (plain.code !== 0) {
       if (plain.code !== 1 || plain.out.includes('panic:')) return `CRASH plain ${plain.code}`;
+      const diags = diagnosticsOf(plain.err);
+      const internal = firstError(diags, internalCodes);
+      if (internal) return `CRASH plain ${internal.code} ${where(internal)}`;
       // A plain build that enforces: a program the checker refuses (or reaches a limit of) is REFUSED (or LIMIT).
       // Any other failure of the plain build is the generated program's: PLAINFAIL.
-      const diags = diagnosticsOf(plain.err);
       if (firstError(diags, refusalCodes) || firstError(diags, limitCodes)) {
         const checked = await build('checked', flags, 's');
         if (checked.stopped) return checked.stopped;
@@ -365,7 +371,8 @@ async function judgeLegs(prog, state) {
     const rel = ['--release', '--allow-debug'];
     const plainRel = await build('release', rel, 'pr', plainOn);
     if (plainRel.stopped) return plainRel.stopped;
-    if (plainRel.code === 1 && plainRel.out.includes('INTERNAL ERROR')) return `RIPCRASH ${plainRel.out.match(/^.*went wrong.*$/m)?.[0].slice(0, 100) ?? 'internal'}`.trim();
+    const relInternal = plainRel.code === 1 ? firstError(diagnosticsOf(plainRel.err), internalCodes) : undefined;
+    if (relInternal) return `RIPCRASH ${relInternal.message.split('\n').find((l) => /went wrong/.test(l))?.slice(0, 100) ?? 'internal'}`.trim();
     // A release build that panics or dies is the compiler's fault, RIPCRASH; one that fails as a build does
     // (code 1, no panic) where the development build passed is noted on the pass.
     if (plainRel.code !== 0) return plainRel.code === 1 && !plainRel.out.includes('panic:') ? `${pass} rip=PLAINFAIL` : `RIPCRASH ${plainRel.code}`;

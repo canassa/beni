@@ -138,20 +138,22 @@ verdict in bold.
 | **`DIFF`** | the checker accepts, and the output differs | **yes, a soundness hole** |
 | **`RIPTRAP`**, **`RIPDIFF`** | (`--mode=both`) every other leg passes, and the release run throws or prints another output than the plain development run (a page in the normal form, which leaves out the body from the step that threw on: only the development build draws a crash screen) | **yes, a soundness hole** |
 | **`SHTRAP`**, **`SHDIFF`**, **`SHWTRAP`**, **`SHWDIFF`**, **`RSHTRAP`**, **`RSHDIFF`** | (`--mode=both`, a platform whose chain writes records in place) every other leg passes, and the build users get (the real `platforms/<name>`, never a copy; no flag; with a cache cold (`SH`) and warm (`SHW`), and under `--release` with the cache and without (`RSH`)) throws or prints another output than the plain development run (which the release run already matched). `SHFAIL`, `SHWFAIL`, `RSHFAIL`: that build fails where the checked ones passed | **yes, a soundness hole** |
-| **`CRASH`** | the compiler fails (`CRASH plain <code>`, `CRASH <code>`), or a run of an accepted program stops on an error JavaScript raises itself (`CRASH run <leg> <error>`: a `ReferenceError`, `TypeError`, `SyntaxError`); `RIPCRASH`: the release build stops with `INTERNAL ERROR`, panics or dies (`RIPCRASH <code>`) | **yes** |
+| **`CRASH`** | the compiler fails (`CRASH plain <code>`, `CRASH <code>`; with a diagnostic, its code and position: an `internal` error, or a sanitised build that fails with an error that is no refusal of the checker, as a `prerender_failed` whose run trapped), or a run of an accepted program stops on an error JavaScript raises itself (`CRASH run <leg> <error>`: a `ReferenceError`, `TypeError`, `SyntaxError`); `RIPCRASH`: the release build stops with `INTERNAL ERROR`, panics or dies (`RIPCRASH <code>`) | **yes** |
 | `… rip=PLAINFAIL`, `… sh=TIMEOUT`, … | a later leg could not be judged: its build fails as a build (exit 1, no panic) where the plain one passed, or its run reached its time limit while the plain run took 10 s or more | no |
 
 `IPTRAP` and `IPDIFF` were the verdicts of `--mode=inplace`, which went on 2026-12-23.
 
-**How a build is read.** Every build of `run.mjs` and `row-words.mjs` has `--diagnostics=json`, and the scripts
-read codes and positions from that array (`diagnostics.mjs`), never from the text of a message, which changes
+**How a build is read.** Every build whose diagnostics a script reads (`run.mjs`'s plain, sanitised, copying and
+release builds, and `row-words.mjs`'s) has `--diagnostics=json`, and the scripts read codes and positions from
+that array (`diagnostics.mjs`), never from the text of a message, which changes
 when a message is made easier to read (#3302 changed every ownership message, and every refusal was then
 `PLAINFAIL` until #3308). A refusal is an error whose code is one of the checker's (`refusalCodes`:
 `list_still_used`, `record_still_used`, `top_level_list_changed`, `false_ownership_word`, …), a limit an
 `ownership_limit` error. When the plain build fails with a refusal or a limit, the sanitised build is judged,
-and its verdict is `LIMIT` or `REFUSED <code> <file:line:col>` (its first refusal, else its first error); any
-other failure of the plain build is `PLAINFAIL`. A panic is no diagnostic, and is still read from the text
-(`panic:`). A new code of the checker goes into `refusalCodes`.
+and its verdict is `LIMIT` or `REFUSED <code> <file:line:col>` (its first refusal); a sanitised build that fails
+with no refusal, or with an `internal` error, is `CRASH <code> <file:line:col>`, and so is a plain build with an
+`internal` error (`CRASH plain …`). Any other failure of the plain build is `PLAINFAIL`. A panic is no
+diagnostic, and is still read from the text (`panic:`). A new code of the checker goes into `refusalCodes`.
 
 **Build time.** Every build has a budget: `--budget` seconds (10 by default, set for the ReleaseSafe beni the
 sweeps use; give a smaller one to a ReleaseFast beni). A program with a build over its budget is `SLOW`, unless
