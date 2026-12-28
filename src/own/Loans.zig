@@ -127,6 +127,9 @@ const Body = struct {
     cb_token: u32 = none,
     refused: u32 = 0,
     seen: std.AutoHashMapUnmanaged([2]u64, void) = .empty,
+    /// The evidence terms judged in this body (`judgeTerm`): a tree of
+    /// evidence is a DAG, and each node is judged once.
+    judged: std.AutoHashMapUnmanaged(u32, void) = .empty,
     steps: u64 = 0,
     over: bool = false,
 
@@ -136,6 +139,7 @@ const Body = struct {
         b.levels.deinit(b.gpa);
         b.exempt_make.deinit(b.gpa);
         b.seen.deinit(b.gpa);
+        b.judged.deinit(b.gpa);
     }
 };
 
@@ -659,6 +663,7 @@ fn judgeEvidence(b: *Body, inst: u32) Allocator.Error!void {
 fn judgeTerm(b: *Body, inst: u32, ti: Dispatch.TermIndex, depth: u32) Allocator.Error!void {
     const m = b.m;
     const dt = m.in.dispatch.?;
+    if ((try b.judged.getOrPut(b.gpa, ti.int())).found_existing) return;
     if (depth > 64) return refuse(b, inst, "the evidence this call binds is too deep to judge");
     const t: ?[2]u32 = switch (dt.term(ti)) {
         .top => |u| .{ m.in.module, u.decl.int() },
