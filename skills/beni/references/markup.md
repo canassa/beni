@@ -239,13 +239,9 @@ Other values are evaluated in the selected arm, from the current model. An argum
 effect and that only an event reads is evaluated when its binding is refreshed, and a click does
 not evaluate it again.
 
-`view` can be a function of another module, `view = View.view`, except on a page that prerenders.
-Its markup is a value of that module, and the whole `view` is computed again when a value that it
-reads changes.
-
 `view` can have `let`s and statements before its markup. A `let` that more holes, an event or a
 branch read is computed one time when a value that it reads changes. A statement runs at the start
-and when a value that it reads changes. A pattern `let` must be pure and total.
+and when a value that it reads changes. A pattern `let` must be pure and total. `view` can be a function of another module, `view = View.view`, except on a page that prerenders: the whole `view` is computed again when a value that it reads changes.
 
 The body of `view`, a hole, or a helper body that a hole calls can be an `if` or a `case` of arms
 that are one element, several nodes, `<></>` or a helper call of such markup. Limits: a choice with an effect, an unused arm `let`, a `let` before a helper's branch, and a branch in an eager arm.
@@ -258,8 +254,7 @@ On `browser-inline`, a `For` over a `List` compiles, keyed by a key function, by
 made to agree with the list by key: a row keeps its node while its key stays. The `set` of every
 row runs again. A row's `Debug.log` thus logs one time for each row.
 
-- The row function is a lambda, or a function of the module, whose body is one element, several nodes (`<><dt>{k}</dt><dd>{v}</dd></>`), or an `if` or a `case` whose arms are each one element, several nodes or `<></>`. A row of several nodes moves and goes as one row. An `if` or a `case` in it is chosen at each `set`. A `fallback` shows while the list is empty, in a row too. In markup held as a value, a
-  function of the module is called for each row, and its markup is the row.
+- The row function is a lambda, or a function of the module, whose body is one element, several nodes (`<><dt>{k}</dt><dd>{v}</dd></>`), or an `if` or a `case` whose arms are each one element, several nodes or `<></>`. A row of several nodes moves and goes as one row. An `if` or a `case` in it is chosen at each `set`. A `fallback` shows while the list is empty, in a row too. In markup held as a value, a function of the module is called for each row, and its markup is the row.
 - Elements, text, holes, branches, a `Show` or another `For` can stand after a `For`, and in a row text can stand after a `For` or a branch.
 - A row's event can send the row's key: `onClick={Remove row.id}`.
 
