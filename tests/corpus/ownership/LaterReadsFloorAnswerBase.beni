@@ -1,0 +1,15 @@
+-- A later read through two answers (ownership-kernel.md §8, *A later read
+-- that holds no name the write can have is no pair*): `b = g (g xs)` is an
+-- answer whose base is an answer whose base is `xs`, and `g` can answer
+-- what it is handed, so `b` can be `xs`. The push of `xs` is `later-use`.
+-- A floor that read one level of bases passed the pair over, and the write
+-- was accepted.
+import List
+
+
+pub f : (List Int → List Int), Int → Int
+f g k =
+    xs = List.range 1 k
+    b = g (g xs)
+    ys = List.push xs 9
+    List.sum b + List.sum ys

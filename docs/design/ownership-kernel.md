@@ -4515,7 +4515,9 @@ paths:
   atoms, and no root that the read reads directly is a root of the write, the test answers that the
   read reaches nothing, whatever it walks. Each value read has a **floor**, made once in the frame
   where the first pair asks (`valFloor`, `rootFloor`), over every atom that a test of any write can
-  read of it, of every entry and every arm (more than any one test reads). Its atoms are kept in 16
+  read of it, of every entry and every arm (more than any one test reads); of an answer root that is
+  its base and the base of each answer in its base, the two levels that `rootReach` and `atomsReach`
+  read (`g (g xs)` holds `xs` two levels down). Its atoms are kept in 16
   groups by a hash of root and entry (`floorGroup`), so two atoms that can overlap are in one group.
   Of each group it holds the lowest root of the atoms whose names never became old, and of the others
   the lowest root and the earliest time at which a name became old; and it holds the lowest root read
