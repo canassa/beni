@@ -5562,8 +5562,12 @@ can be a part of many runs: a run is a DAG of segments, not a tree of copies. Th
 **Rule A: a segment is exact.** Until the declaration passes its budget, ⟦s⟧ is the run that the flat
 code makes at that place, atom for atom and in the same order. *Flatten* makes ⟦s⟧ and keeps it for the
 segment. It applies the same functions, in the same order, as the flat code does, and its copy is
-counted as the flat code counts its copy. A reader that is not converted reads ⟦s⟧. So slice 2 changes no
-verdict, and slice 3 can convert one group of readers at a time. Past the budget the declaration has
+counted as the flat code counts its copy. A reader that is not converted reads ⟦s⟧. Slice 2 counts
+exactly the units of today: the making of segments, maps and summaries counts no unit there, and each
+copy, meeting and repeat is counted where flatten does it, as the flat code counts it (`meetRun`'s step
+for each atom and lookup for each change of context among them). Item 7's counts apply to a group only
+once it is converted. So slice 2 changes no verdict and no limit, and slice 3 can convert one group of
+readers at a time. Past the budget the declaration has
 given up (§3.3), and nothing that it holds is read for a verdict.
 
 **2. How a run is extended.** Each producer that today copies a run makes a segment that points at the
@@ -5571,21 +5575,29 @@ run it extends. The atoms of its own (an own atom, a fresh root, `outside`) are 
 
 | Producer | Today | As segments |
 |---|---|---|
-| `rootLeaves` of a `version`, `derived`, `alias` or `taken` entry | `copyAtoms` of the entry's run, with the root as `via` | `cat(flat(own atom), map(entry's run, via fill and via2))` |
+| `rootLeaves` of a `version`, `derived`, `alias` or `taken` entry | the own atom, then `copyAtoms` of the entry's run (of a `taken` entry, its first `readLen` atoms), with the root as `via`, or one unit where `dropRun` passes over the run; then `outside` where the root holds a cell's contents it does not follow | `cat(flat(own atom), map(entry's run, via fill and via2), flat(outside))`, each part where the flat code has it; a `dropRun` that passes over the run is decided when the segment is read, as today |
+| a `taken` entry (`applyAt`, `takenOwn`, `takenAtLiteral`) | the run, `uniqueThin`, then the list's own atoms appended (`own_n`) and, at a literal index, `pos` set on the atoms of the list's root only | `cat(kept(read part, uniqueThin), own part)`, so that `readLen` is the first part; `takenAtLiteral`'s edit reads the root of each atom, so it is no transform and makes a `flat` segment |
 | a record update's slot (`recordOf`), a push's storage (`listOf`) | `leavesAs` of the base, every `dead` set to the write's time, `uniqueThin` | `kept(map(base's run, dead := t), uniqueThin)` |
 | a tracked root's version (`versionOf`) | `leavesAs` of the value, `uniqueThin` | `kept(value's run, uniqueThin)` |
 | a call's answer entry (`applyAt`, `expandSrcs`) | a part for each source: `pairedLeaves`, then `oldNames` (`dead := t`) and `atPositions` (`pos := p`); then `uniqueThin` | `kept(cat(map(argument's run, T), …), uniqueThin)`, a `map` for each part; a location that takes the run of an earlier one (`SharedRun`) names the same segment |
-| a join's run (`leavesOwnWalk`, `uniqueJoin`) | each live arm's run copied and met with its arm (`meetRun`), a settled arm's as it is, then `uniqueJoin` | `kept(cat(map(arm's run, meet arm) or the settled arm's run, …), uniqueJoin plan)` |
+| a join's run (`leavesOwnWalk`, `leafKeep`, `uniqueJoin`) | each live arm's run copied and met with its arm (`meetRun`), a settled arm's as it is; then, below the value the walk started at, `uniqueJoin` | `kept(cat(map(arm's run, meet arm) or the settled arm's run, …), uniqueJoin plan)` below the top; at the top of a walk (`leaf_nest` 1, where `leafKeep` keeps nothing) the `cat` alone, and the caller's own `K` (`uniqueThin` in `versionOf`, `recordOf` and `listOf`; none for `useReaches`' `scratch`) |
+| any other value below the top of a walk (`leafKeep`) | its run, then `uniqueTail` | `kept(run, uniqueTail)` |
+| an escape of a part of an answer in work (`escapeOnly`, from `expandSrcs` and `answerSrcs`) | `uniqueTail` of that part, in place | `kept(part, uniqueTail)` inside the answer's `cat` |
 | a part of a list pattern (`leavesOwnWalk` of a `ref` with `pos`) | `pos := n.pos` on each atom read | `map(part's run, pos := n.pos)` |
 | the walk's memos (`leaf_memo`, `join_memo`) | a copy into `leaf_buf` or `join_buf`; a hit copies it out | the segment's id; a hit is the id, and copies nothing |
+
+Two producers edit an entry after `versionOf` made it and before `finishVersion` publishes it as the
+root's latest: `renameContents` (`ren := t` on its cells' entries) and `oldAsIn` (a time from other
+names). Each replaces the entry's segment with a new one (a `map` for `renameContents`, a `flat` segment
+for `oldAsIn`), and never edits a segment, which another run may hold.
 
 At line j of the chain, the record's run is a few segments that point at the run of line j − 1. The
 DAG of the whole chain has O(n) segments, and no history is copied.
 
 **3. Transforms.** A transform is a pure function of one atom: it reads no other atom and no state of
 the frame. It is made of these overwrites, each of one group of fields, and each with a flag that leaves
-the atoms of root 0 as they are (`meetRun` and `atPositions` leave them; `copyAtoms` and a stamp do
-not):
+the atoms of root 0 as they are (`meetRun` and `atPositions` leave them; `copyAtoms`, a stamp,
+`renameContents`' `ren` and `leavesOwnWalk`'s `pos` of a list pattern's part do not):
 
 - **stamp**: `dead := t`, or `dead := none` (`escapeUnplaced`, `escapeHidden`). Of two stamps, the
   later one (the outer) wins.
@@ -5629,7 +5641,8 @@ meeting (`quietMiss`), as today.
 **5. Readers, and why an answer from segments is the flat answer.** A reader `R` of a run answers a
 *query* `q`: the facts it reads that are not in the atoms (for the later-read test: the write's atoms,
 `judge_at`, `judge_ctx`, `judge_set`, `judge_probe`, `ctx_filter`, `skip_answer`, the bases of the
-answers). A converted reader reads a segment so:
+answers, and the length of each base it read, since a base can grow while the walk runs; `drop_old`;
+`reach_later`). A converted reader reads a segment so:
 
 - **`flat`**: the reader's code of today, on the slice.
 - **`cat`**: the fold of its parts, in order: `or` for a test of one atom (`atomsReach`), `and` for a test
@@ -5638,7 +5651,8 @@ answers). A converted reader reads a segment so:
 - **`map(s, T)`**: `s` with the *residual* of `q` under `T`: what `q` reads of `T(a)`, said of `a`. For each
   field group, where `T` overwrites it and `q` reads it, the residual holds the value that `q` reads there;
   where `q` does not read the group, the residual holds nothing of it. So a stamp `dead := t` makes
-  `isOld`'s test of `dead` the constant `judge_at ≤ t`. Where that constant says *old*, a test of a
+  `isOld`'s test of `dead` the constant `t ≠ none and (judge_at = none or judge_at ≤ t)` (`none` is the
+  largest time; a stamp `dead := none` makes it *not old*). Where that constant says *old*, a test of a
   holder answers no for `s` at once (one unit: this is `runOld`'s step, now for each segment). Where it
   says *not old*, the residual says that no atom of `s` is old by `dead`, and the `dead` of `s` is not
   read. While a probe is judged, `isOld` reads `ren` too, and a segment is read atom by atom whatever
@@ -5663,16 +5677,24 @@ by the path that led there. Three facts make the memoised answer the flat answer
 3. **The kept form changes no answer of these readers** (rule C, and §8 *A run keeps each name of a cell
    once*, *A run keeps few readings of a name*). The atoms that `K` leaves out are names of a cell that
    another atom it keeps covers in time, or readings of a name that a witness it keeps answers for.
-   A transform keeps both relations: it gives two atoms of one name the same new fields, so they stay
-   of one name, and a stamp gives both one time, so the cover stays (or both become equal). A via fill
-   or a via2 of a later root is the case of §8's (1) and (2) under *A run keeps few readings of a
-   name*: a witness stays a witness. So `R` of ⟦map(kept(s, K), T)⟧ is `R` of ⟦map(s, T)⟧ too.
+   A transform keeps the cover: it gives two atoms of one name the same new fields, so they stay of
+   one name, and a stamp gives both one time, so the cover stays (or both become equal). So for the
+   tests of a holder and the lowest time, which read no `via`, `R` of ⟦map(kept(s, K), T)⟧ is `R` of
+   ⟦map(s, T)⟧ too. **The witnesses are not kept by a via fill or a via2**: after `copyAtoms` gives a
+   kept reading that had no `via` the later root's, it can be apart from a `y` that a reading `K` left
+   out is not apart from (§8, *A run keeps few readings of a name*: code reader CR36's U1, which is
+   not wrong of the flat run, since the flat run is the definition). So a duplicate test reads past a
+   `kept` segment only where the transform above it on the path holds no via fill and no via2; else it
+   reads ⟦kept(s, K)⟧.
 
 `q` holds while none of the facts it reads changes: for the later reads of one write, while
 `finishDemands` judges that write (as `reach_no`); for the writes of one call, while that call's writes
 are judged (as `otherLeaves`' kept reads). A walk that read a value whose atoms can grow while it runs
 (a function value, a value of no claim: `leaf_wide`), or a root whose `linear` is `undecided`, keeps no
-answer, as today. No memo reads a fact of a draft, of a held answer or of the budget.
+answer, as today. No memo reads a fact of a draft, of a held answer or of the budget. Inside a check that
+counts no work (§9, `Frame.quiet`), no reader memo is read or written, no flattened run is kept, and the
+producers make `flat` runs as today, so that a check builds nothing that a later step reads by key or by
+index (§9's last rows), and `checkUseSettled`'s count of the walk it compares is today's.
 
 **Rule C: the readers that the kept form does not change.** For each, the argument is §8's:
 
@@ -5687,10 +5709,13 @@ answer, as today. No memo reads a fact of a draft, of a held answer or of the bu
   a write at time `w` exactly when every kept atom is (each atom left out is covered by a kept one, and
   the kept atoms are atoms of ⟦s⟧). That holds for every `w`, so the lowest `dead` of the two lists is one
   time, and whether one of them has a name that is never old is one answer.
-- **The duplicate tests** (`dupOverlap`, `runsShare`, `shareWith`, `partDup`, `viaApart`): they read no
-  time, and `uniqueTail` merges only atoms that differ in their times. Of the readings that
-  `fewReadings` leaves out, a witness that it keeps is not apart wherever one of them was not (§8, *A run
-  keeps few readings of a name*, (1) and (2)).
+- **The duplicate tests** (`dupOverlap`, `runsShare`, `shareWith`, `partDup`, `viaApart`), **only where
+  no via fill and no via2 is above the `kept` segment on the path** (fact 3): they read no time, and
+  `uniqueTail` merges only atoms that differ in their times. Of the readings that `fewReadings` leaves
+  out, a witness that it keeps is not apart wherever one of them was not (§8, *A run keeps few readings
+  of a name*). Where a via fill or a via2 is above it, they read ⟦kept(s, K)⟧. A test that picks its
+  method by the length of a run (`partDup`, `deriveLinear`, `runsTwice` and `runsApart` against
+  `share_small`) answers the same by either method, so it reads the length of whatever it is handed.
 - **The floors of the later-read test** (lane fix416's branch, not on master): a later read is passed
   over where every atom that the test can read is of a root made after each written atom of its group,
   or is old for the write. Each atom left out has the root of the atom that covers it, and is old where
@@ -5702,8 +5727,13 @@ atom, and a run never goes below three atoms where it had more); `SrcState.old_f
 `takenOwn` and `REntry.own_n` (the last atoms of a run); `demand`'s test that two demands at one call
 are one (their atoms compared in order; two demands made from one segment are equal without it); the
 writers' fixed point (`cellAtoms`, `runWritersFix`); and the safe-build checks that compare runs
-(`checkKeptRun`, `checkJoinRun`, `checkSharedRun`). Of these, only `demand`'s test is on the path of the
-chains, and it compares segments first.
+(`checkKeptRun`, `checkJoinRun`, `checkSharedRun`); and the readers whose answer turns on the length of
+the kept run: `holdsDuplicated` (yes past `share_small` atoms), `argsDuplicated` (its method past
+`share_small`, whose answer `applyAt` keeps only where it has at most `share_small` atoms,
+`dups_known`). Of these, `demand`'s test and the three of `applyAt`'s duplicated arguments are on the
+path of the chains. `demand`'s compares segments first. The length readers may read an upper bound of
+the length that a summary keeps (item 6): where the bound is at most `share_small`, the kept run's
+length is too, and the reader reads the segments; else it reads ⟦s⟧.
 
 **6. Summaries.** Each segment keeps a summary of fixed size, made from its parts' summaries when it
 is made, so a test that a summary settles reads no atom:
@@ -5717,7 +5747,13 @@ is made, so a test that a summary settles reads no atom:
   `cat`; under a stamp `dead := t`, every name moves to the old side, with `dead` `t`; under
   `dead := none`, every name moves to the side of the names that are never old;
 - a signature of the pairs (root, entry) of its atoms, a set of bits of fixed size: the union of the
-  parts' for a `cat`, the part's for a `map` (no transform changes a root, a path or an entry).
+  parts' for a `cat`, the part's for a `map` (no transform changes a root, a path or an entry);
+- an upper bound of the length of ⟦s⟧: a `flat` segment's length, a `map`'s part's, the sum of a
+  `cat`'s parts, a `kept`'s part's (a kept run is never longer), and the length once flattened.
+
+Under a `map` whose transform rewrites the atoms of root 0 (a via fill, a via2, a stamp, a `pos` of
+`leavesOwnWalk`), a part's `Zero.outside` becomes `Zero.other`: `outside_atom` with a field written is
+no longer `outside_atom` (`zeroOf`), and `segsApart` reads that.
 
 A summary is the summary of ⟦s⟧, or says less: the signature can have a bit with no atom (a test that
 it lets through reads the atoms), and the summary of a `kept` segment is its part's, which answers the
@@ -5727,18 +5763,19 @@ that the scan passes over, and a pair it does not pass over is read as before.
 **7. Work and memory.** A segment that a producer makes counts a unit, and its summary and its context
 images count what they read (a unit for each part, a meeting for each context). A reader counts, for
 each `(segment, residual)` that it computes, what the flat reader counts for that segment's own atoms,
-and `Loc.lookup_units` for each memo lookup and each hit. Flatten counts its copy and what `K` counts,
+and for each memo hit what rule D says. Flatten counts its copy and what `K` counts,
 as today. Segments, maps, residuals, summaries, kept flat runs and memo entries are bytes that the walk
 holds (§8, *What a walk holds has a bound of its own*).
 
 **Rule D: no reading counts more units than the flat reading of the same run.** A converted reader
-computes a segment once for each residual that reaches it. Two residuals of one segment differ in a
-field that the reader reads, so their atoms are atoms that the flat run holds apart too, with two
-exceptions: two residuals that differ only in whether a stamp makes the atoms old (then one of the two is
-a unit), and the readings that `fewReadings` thins, which a duplicate test's residual tells apart by
-their `via` (bounded by the 8 residuals below). So the reading
-counts what the flat reading counts, less the repeats and the copies, plus a memo lookup for each
-`(segment, residual)`. A safe build checks the rule (item 9). A shape that the check has not met is
+computes a segment once for each residual that reaches it, and counts no lookup for that first
+computation; a later hit counts `Loc.lookup_units`, or what the first computation counted where that
+is less. Two residuals of one segment differ in a field that the reader reads, so their atoms are atoms
+that the flat run holds apart too, but for two residuals that differ only in whether a stamp makes the
+atoms old, and then one of the two is a unit. (A duplicate test reads past a `kept` segment only where
+no via fill or via2 is above it, fact 3, so the readings that `fewReadings` thins are not told apart by
+a residual.) So the reading counts at most what the flat reading counts, less the repeats and the
+copies. A safe build checks the rule (item 9). A shape that the check has not met is
 bounded too: where one segment has had 8 residuals for one query, the reader reads ⟦s⟧ for it from then
 on (flattened once and kept), so such a reading costs at most a constant times the flat reading. A
 program that is judged today and is a limit after a slice of slice 3, in the ledger, a sweep or the
@@ -5756,15 +5793,16 @@ A program that is judged keeps its verdict, and a limit can become a judgment.
 - **`uniqueTail`, `uniqueThin`, `fewReadings`, `uniqueJoin`** become `kept` segments. Flatten applies
   them to ⟦s⟧ as today (rule A), and where `uniqueJoin`'s arms are settled or in the tree (`segsApart`),
   flatten makes each arm's kept run once and joins them, as today. A converted reader reads past them
-  only by rule C. The safe-build checks of §9 (`checkJoinRun`, `checkKeptRun`, `checkOldNames`,
-  `checkAllOld`) read ⟦s⟧ for runs of at most 4 096 atoms. Above that, `checkAllOld` holds by
-  construction: the segment of a push's storage or an update's slot is a `kept` of a `map` whose stamp
-  is not `none`.
+  only by rule C. The safe-build checks of §9 read ⟦s⟧ as they read the flat run today: `checkJoinRun` and
+  `checkKeptRun` for runs of at most 4 096 atoms, `checkOldNames` and `checkAllOld` for every entry they
+  check today, with no new limit (§9 says each such entry is checked). They flatten into their own
+  scratch and keep nothing (item 5).
 - **`atomsReach`** (and its indexed form): a test of a holder, by item 5 and rule C. It reads the base of
   an answer root (`answers[…].base`) as a fact of `q`, which holds while the write is judged.
 - **The later-read test** (`finishDemands`, `useReaches`, `useSettled`, `rootReach`, `runsReach`,
   `dropRun`, `drop_old`): each pair reads the read's segments with the write's query. A segment under a
-  stamp at or after the write's time answers no at once, which is `runOld` and `dropRun` for each segment
+  stamp that makes its atoms old for the write (item 5: `t ≠ none`, and `judge_at` is `none` or at most
+  `t`) answers no at once, which is `runOld` and `dropRun` for each segment
   and not for each entry. `reach_no` and the memo of item 5 keep the answers for the later reads of one
   write. The floors read the summaries of item 6. `useSettled`'s units (a step, 1 or 12 units, 8 for each
   entry of a masked read) stay as §8 states them.

@@ -8,7 +8,7 @@ Made on master `12640d3eea` (2026-12-29).
 
 A *direct reader* reads the store of runs, `Frame.atoms`, by index or slice
 (`f.atoms.items[…]`, 131 places) or whole (`f.atoms.items` handed to a test, 5 places):
-**136 reads in 78 functions**. Lane runs418's figure of 146 counted another pattern. Not
+**136 reads in 79 functions** (a function written `noinline fn` counted too). Lane runs418's figure of 146 counted another pattern. The 136 hold edits in place as well as reads: the stamps of `recordOf`, `listOf` and `oldNames`, `renameContents`, `oldAsIn`, `atPositions`, `escapeUnplaced`, `escapeHidden`, `cellAtoms` and `demand`'s filter. Those are what kernel §8.1 item 2 (*a segment never changes*) replaces with new segments. Not
 counted: `f.atoms.items.len` (165 places, cursors of the producers), and the appends and
 shrinks (81), which are how producers build a run.
 
@@ -112,7 +112,7 @@ Tests of one atom against the write in judgement, with the write's query (§8.1 
 
 - Direct readers: `expandSrcs` 7, `oldNames` 2, `checkOldNames` 1, `checkAllOld` 1,
   `atPositions` 1, `pairedLeaves` 1, `argLeavesKept` 1, `applyAt` 1, `checkSharedRun` 2,
-  `heldLost` 2, `answerSrcs` 3, `takenOwn` 2, `recordOf` 1, `listOf` 2, `escapeOnly` 3,
+  `heldLost` 2, `answerSrcs` 3, `takenOwn` 1, `takenAtLiteral` 1, `recordOf` 1, `listOf` 2, `escapeOnly` 3,
   `escapeUnplaced` 1, `escapeHidden` 1, `supplyAtomsSend` 3, `supplyLost` 2,
   `giveAtoms` 1, `ownGive` 1, `madeOfParts` 1.
 - Tests on copied slices: `SrcState` (`old_first`, `olds`, `written`), `SharedRun`,
@@ -138,7 +138,7 @@ Tests of one atom against the write in judgement, with the write's query (§8.1 
 - Direct readers: `deriveLinearSplit` 4, `callDraft` 2.
 - Tests on copied slices: `deriveLinear`, `runsShare`, `shareWith`, `checkShare`,
   `checkShareCuts`, `dupOverlap`, `viaApart`, `via2Apart`, `partDup`, `markShared`,
-  `runsTwice`, `runsApart`, `partsOf`, `partApart`, `dupPairs`, and `expandSrcs`' and
+  `runsTwice`, `runsApart`, `partsOf`, `partApart`, `dupPairs`, `argsDuplicated`, `argsApartAt`, `holdsDuplicated`, and `expandSrcs`' and
   `answerSrcs`' tests between parts (counted in group 3).
 - What changes: a test of two runs folds over the segments of each, with a memo for two
   segments and their residuals, and pairs with no signature bit in common are passed
@@ -170,8 +170,9 @@ Walks from atom to root to entry run, each entry once.
 - Why flat: `cellResult` reads the number of atoms of an entry; `oldAsIn`,
   `renewHandleOf`, `tagPaths` and `cellAtoms` edit atoms by facts of other atoms, so they
   are no transform (§8.1 item 3); the writers' fixed point compares states name by name.
-  `renameContents`' `ren := t` is a transform, but it is made on a version that only this
-  group reads.
+  `renameContents`' `ren := t` is a transform, made on a version before `finishVersion`
+  makes it the root's latest, which every reader then reads: it replaces the entry's segment
+  (§8.1 item 2).
 
 ## Totals
 
@@ -179,9 +180,9 @@ Walks from atom to root to entry run, each entry once.
 |---|---|---|
 | 1 | 3 | 5 |
 | 2 | 4 | 18 |
-| 3 | 22 | 40 |
+| 3 | 23 | 40 |
 | 4 | 1 | 1 |
 | 5 | 2 | 6 |
 | 6 | 18 | 20 |
 | 7 | 28 | 46 |
-| All | 78 | 136 |
+| All | 79 | 136 |
