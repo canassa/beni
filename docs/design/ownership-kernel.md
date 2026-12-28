@@ -4353,6 +4353,23 @@ paths:
   quadratic: each line copies the older names into its record's new name (`meetRun`, `uniqueThin`,
   `fewIn`), and each write tests each later read, a few hundred units a pair. A chain of about 60 lines
   is judged in about 0.1 s (ReleaseFast), and one of about 70 is still a limit (#3277).*
+- **A later read that holds no name the write can have is no pair** (*added 2026-12-28*, #3298;
+  `Floor`, `floorApart`). Two atoms overlap only at one root (`overlap`), and the atoms of a write
+  are of roots that the frame had made when the write was judged: none is of a root made after them.
+  So a later read each atom of which (and each atom of the base of each answer among them, which
+  `atomsReach` reads too) is of a root above the write's highest root, or is an old name for the
+  write, reaches none of the write's cells, and its test would say so. Each value read has a
+  **floor**, made once in the frame at the first pair that asks (`valFloor`, `rootFloor`): the lowest
+  root of the atoms whose names never became old, and the lowest time at which another atom's name
+  became old, over every atom that `reach` or `leaves` can read of it, of every entry and every arm
+  (more than any one test reads). Where the read's floor is above the write's highest root and its
+  time is at or after the write's, the read is passed over: the unit that each read passed over
+  counts is all its work. Where it is not, the floor of each arm of a join that can be the value
+  while the write runs (`armLive`, the arms that `reach` and `leaves` walk) and of each part of a
+  construction is read in its place, to 8 deep (`valApart`), a unit for each. A value that holds a function value or a value of no claim has no floor
+  (`wide`): its test reads atoms that a walk of the read itself makes. Neither a probe
+  (`judge_probe`, whose old names read `ren`) nor a check that counts no work (§9) reads a floor. A
+  safe build walks the first 1 024 such pairs of a frame again (`checkFloor`).
 - **A run keeps each name of a cell once** (*added 2026-12-11*, #2962; `uniqueTail`, `nameCovers`).
   Two atoms of a run that differ only in the times at which their names became old (`Atom.dead`, and
   `Atom.ren` while a probe is judged) are one atom for every test but `isOld`, which reads each as a
@@ -5459,6 +5476,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the duplicate test with the pairs that are apart left out (a selection with no selected run; an atom and the part atoms of its group at other entries of its root) answers what the test of each atom against each atom of its group answers, and counts no more units, for the first 16 sets of more than 64 atoms in two runs or more of a module and each 16th after them; the check counts no work | `Frame.checkShareCuts` | §4.4, §8 |
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
 | a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 entries so read in a frame (each entry of a masked read is one; none while a probe is judged); the check counts no work, and one that reached the budget tested nothing | `Frame.checkDropped` | §5, §8 |
+| a later read that its floor passed over (`floorApart`) reaches no cell of the write, as the walk of the pair says (`useReaches`), for the first 1 024 such pairs of a frame; the check counts no work, and one that reached the budget tested nothing | `Frame.checkFloor` | §5, §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
