@@ -807,14 +807,16 @@ at the places it has there, as at a call whose arguments are apart, and the entr
 sources tested as atoms, with their alternatives, and the claims of the callee. That holds where the
 set of such cells is too large to name as well (a set of more than 64 atoms, which the entry is not
 tested against): which parts share a cell is then known by the linear test of each two (`runsShare`),
-and a set of more than 64 parts says nothing. The expansion of the
+made when an entry first asks, and a set of more than 64 parts says nothing. A single entry asks
+nothing, and its expansion notes no parts. The expansion of the
 entry says which parts it read, apart from its atoms, which name one cell the same way through either
 place (`w.sparks[*]` through `w.sparks` and through `w`): each read of an argument of the call — a
 source of the callee's contract, or one of a function's answer that the callee hands it at a parameter
 — names entries of the argument's own layout, as its atoms are read, and reaches each part that the
 walk of the argument at those entries meets: a construction's kid at its entries below them, and every
 part below a kid that has no projection or another place. A capture of a function reaches the parts of
-the function value, and a decoding run the parts of its argument. A read it cannot follow to the
+the function value, and a decoding run of the contract the parts of its argument (a decoded cell that the call's run
+makes is a new root of the call, one of no part). A read it cannot follow to the
 call's own arguments (a lost answer, the frame's own function's, a function held in a value, another
 use's arguments) says nothing, and the entry is read as before. *Before,
 every source of such an entry counted: a fold over `w.sparks` whose accumulator is `w` and whose
@@ -824,7 +826,11 @@ refused `element` (`run/FoldAccHoldsList`; the live twin, whose callback answers
 what it was handed, a copy of the element folded over that list (`run/FoldInnerCopyApart`; the live
 twin, which puts one ball's list in every answer, `run/FoldInnerCopyApartLive`), and a fold whose
 accumulator, a tuple, holds a record whose list the folded list's elements share, and whose answer's
-first item holds only the elements (`run/FoldAccTupleApart`; `run/FoldAccTupleApartLive`).*
+first item holds only the elements (`run/FoldAccTupleApart`; `run/FoldAccTupleApartLive`), also where
+the record's balls have so many fields that the shared set is too large to name
+(`run/FoldAccTupleWide`; `run/FoldAccTupleWideLive`). The record `copyTo` sets in
+`run/ListGetSetShared` is its own, and the tuple `otherField` updates in
+`ownership/BesideTupleHelper` shares its list only in the item not written.*
 
 **Two readings through a later root** (research report 159, #2564). An atom records the first root the frame
 made that it was read through (`via`), and two of its readings are two cells where that root holds each cell

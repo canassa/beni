@@ -44,7 +44,8 @@ step w =
 
 `List.map2` to `List.map5` give their function the element at one position of each list, as
 `List.map` does. A write of an element of their answer is accepted when nothing reads the lists
-after it.
+after it, and no list is given twice: `List.map2 xs xs f` can hold each element at two places of
+its answer.
 
 The checker looks at each part of the answer by itself. When the accumulator is a tuple, a write
 through an item of the answer that holds only the elements is accepted, also when another item
