@@ -31,6 +31,12 @@ page and a live page.
 - On the Ball machine, the limit hid two refusals that #3288 already files (Main 50 and 54). Removing the
   limit does not lower the count of refusals: it shows them. Machine 159:35 also clears. A copy whose
   `simulate` reads a snapshot after its write is still refused at the write.
+- The gates found the first form of item 4 too wide. In a non-regular type (`SanitiserNeedLevel`), one place
+  of a cycle's deep level stands for every level, so reading at a part lost a refusal ("one value at two
+  places"). An answer with an entry at a folded label is now read whole. To skip the filter only there was
+  not enough: `part_read` stopped the GPU modules of `browser-base` from sharing runs, and they reached
+  their limit. A run is now shared unless an entry has a part below the callee's location. The gates also
+  closed a precision gap (`SanitiserPassedTupleRowApart`).
 - A `browser-inline` page of 160 fields that calls `Ref.update` with `{ w | … }` hits #3288. A turn that
   builds the whole record does not.
 - Counting units by `@returnAddress()` and `addr2line` found each blow-up faster than callgrind did.
