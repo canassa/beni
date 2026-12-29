@@ -1,0 +1,1 @@
+its layer imports `Inline` (`Stopper.beni` calls `Inline.stop`), so it cannot be retargeted (§7.1)

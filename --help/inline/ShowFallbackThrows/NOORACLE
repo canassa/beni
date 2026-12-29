@@ -1,0 +1,1 @@
+#2914, the reference evaluates a `Show`'s fallback at every render, and this page's fallback throws when it is not shown (§6, amended 2026-12-11)

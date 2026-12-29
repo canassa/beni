@@ -1,0 +1,1 @@
+boundary.md §9.8.14 (d), #2616: the teardown on a defect lets the release already running in a keyed body's bracket go on to its end, and browser-reference does not carry that rule (its `timers` probe after the throw differs)
