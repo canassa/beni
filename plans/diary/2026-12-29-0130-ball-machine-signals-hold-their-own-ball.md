@@ -7,7 +7,7 @@
   signal holds one (`Exited` too, which held the world's ball itself), and `snapshot` uses it.
 - Counted the refusals on the merged head again: 14, each pinned with its issue. Machine 43-58 and
   159 and Main 34 are kernel §13 item 11 (#2589's closure half, #3288); Main 61 is a budget limit
-  (#3293, #3298); Physics 299 (2) and Machine 103 are new false alarms, #3315 and #3316.
+  (#3293); Physics 299 (2) and Machine 103 are new false alarms, #3315 and #3316.
 - Moved Conduit to its own pull request from `master` and merged that branch back here, so this
   draft holds only the Ball machine.
 

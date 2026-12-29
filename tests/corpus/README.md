@@ -350,7 +350,7 @@ case even when the named write is accepted.
 
 The same file also pins a safe program that the checker refuses for want of
 precision, until the issue its reason names is fixed (`browser/inline/MarkupValues`,
-`writes/Conduit`, `browser/inline/BallMachine`): its reason says it is safe
+`browser/inline/BallMachine`): its reason says it is safe
 and names the issue, and the case fails, as for a soundness pin, the day the
 checker stops refusing it, so the pull request that wins the precision back
 removes the file and gives the page its golden.
