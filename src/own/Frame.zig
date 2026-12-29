@@ -27193,37 +27193,54 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
     // Read at the caller's part below the callee's entry (`answer_exact`):
     // the entries of the answer at that part, or above it. Where none is,
     // every entry the cover finds. A label of a cycle's deep level, or of a
-    // member, names no one part (one place stands for every level there), so
-    // the parts are compared only above the first such label of either
-    // (`regularLen`). Where an entry has a part below the callee's location
-    // that such a compare reads, the run depends on the caller's location,
-    // whatever this one finds, and no other location takes it (`part_read`).
+    // member, names no one part (one place stands for every level there,
+    // and an entry of one level can be at the caller's part of another): an
+    // answer with an entry at such a label is read whole, as it is where the
+    // callee casts. Else, where an entry has a part below the callee's
+    // location, the run depends on the caller's location, whatever this one
+    // finds, and no other location takes it (`part_read`); the caller's part
+    // is compared above its own first such label (`regularLen`).
     if (st.answer_exact and hit.items.len > 1) {
         const m = f.m;
         const dl = m.loc.layoutEntries(dr.layouts[dr.arity]);
         const skip = m.loc.loc_depth.items[m.loc.layoutEntries(alayout)[ae].loc];
         var labels: std.ArrayList(u64) = .empty;
         defer labels.deinit(f.gpa);
-        var kept: usize = 0;
         for (hit.items) |k| {
             labels.clearRetainingCapacity();
             try m.loc.labels(dl[k].loc, &labels, f.gpa);
             _ = f.charge(1 + labels.items.len / 4);
-            const keep = skip > labels.items.len or blk: {
-                const rel = labels.items[skip..];
-                const parts = regularLen(rel);
-                if (parts != 0) st.part_read = true;
-                const n = @min(parts, regularLen(st.suffix));
-                break :blk std.mem.eql(u64, rel[0..n], st.suffix[0..n]);
-            };
-            if (keep) {
-                hit.items[kept] = k;
-                kept += 1;
-            }
-        }
-        if (kept != 0) hit.shrinkRetainingCapacity(kept);
+            if (regularLen(labels.items) != labels.items.len) break;
+        } else try f.answerAtPart(&hit, dl, skip, st);
     }
     for (hit.items) |k| try f.atoms.append(f.gpa, .{ .root = root_id, .path = ar.path, .e = k });
+}
+
+/// The entries `hit` of an answer, none at a folded label, kept where
+/// their part below the callee's location, at depth `skip`, is at the
+/// caller's part (`st.suffix`) or above it (`ownAnswerDi`).
+fn answerAtPart(f: *Frame, hit: *std.ArrayList(u32), dl: []const Loc.Entry, skip: u32, st: *SrcState) Error!void {
+    const m = f.m;
+    const own = regularLen(st.suffix);
+    var labels: std.ArrayList(u64) = .empty;
+    defer labels.deinit(f.gpa);
+    var kept: usize = 0;
+    for (hit.items) |k| {
+        labels.clearRetainingCapacity();
+        try m.loc.labels(dl[k].loc, &labels, f.gpa);
+        _ = f.charge(1 + labels.items.len / 4);
+        const keep = skip >= labels.items.len or blk: {
+            const rel = labels.items[skip..];
+            st.part_read = true;
+            const n = @min(rel.len, own);
+            break :blk std.mem.eql(u64, rel[0..n], st.suffix[0..n]);
+        };
+        if (keep) {
+            hit.items[kept] = k;
+            kept += 1;
+        }
+    }
+    if (kept != 0) hit.shrinkRetainingCapacity(kept);
 }
 
 /// The labels of `ls` above its first label of a cycle's deep level or of
