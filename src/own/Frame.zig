@@ -5506,33 +5506,32 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
 /// (`ix`).
 const LaterKept = struct { start: u32, len: u32, ix: ?*const LaterIndex = null };
 
-/// The kept atoms of a closure by root and entry (`placeByKey`): `sorted`,
-/// the run of each key in it and the key's `from` (`by_re`, `LaterKey`), the
-/// keys in the order of their `from` (`cand`), and the atoms of answer roots, whose
-/// bases the test reads too (`atomsReach`). Atoms of root 0 overlap nothing
-/// and are left out.
+/// The kept atoms of a closure by root and entry: `ents`, each kept atom and
+/// each atom of the base of a kept atom of an answer root (`rootReach`'s
+/// answers, which `atomsReach` reads beside it), ordered by key and in each
+/// key by `from`; the run of each key in it and the key's `from` (`by_re`);
+/// and the keys in the order of their `from` (`cand`). Atoms of root 0
+/// overlap nothing and are left out.
 const LaterIndex = struct {
-    sorted: []const Atom,
+    ents: []const LaterEnt,
     by_re: Loc.FastMap([2]u32, [3]u32),
     cand: []const LaterKey,
-    answers: []const Atom,
 
-    /// The atoms of key `k` that are not old by their `dead` for a write
-    /// at time `at` (`isOld`): a prefix of the key's run, which is in the
-    /// order of each atom's `atomFrom`.
-    fn group(ix: *const LaterIndex, k: [2]u32, at: u32) []const Atom {
+    /// The entries of key `k` that are not old by their `dead` for a write
+    /// at time `at` (`isOld`): a prefix of the key's run.
+    fn group(ix: *const LaterIndex, k: [2]u32, at: u32) []const LaterEnt {
         const r = ix.by_re.get(k) orelse return &.{};
         if (!fromLive(r[2], at)) return &.{};
-        const run = ix.sorted[r[0]..r[1]];
+        const run = ix.ents[r[0]..r[1]];
         const Cmp = struct {
-            fn above(t: u32, a: Atom) std.math.Order {
-                return if (atomFrom(a) <= t) .gt else .lt;
+            fn above(t: u32, e: LaterEnt) std.math.Order {
+                return if (e.from <= t) .gt else .lt;
             }
         };
-        return run[0..std.sort.lowerBound(Atom, run, if (at == none) 0 else at, Cmp.above)];
+        return run[0..std.sort.lowerBound(LaterEnt, run, if (at == none) 0 else at, Cmp.above)];
     }
 
-    /// How many keys of `cand` hold an atom that is not old by its `dead`
+    /// How many keys of `cand` hold an entry that is not old by its `dead`
     /// for a write at time `at` (`isOld`): a prefix of `cand`.
     fn live(ix: *const LaterIndex, at: u32) usize {
         const Cmp = struct {
@@ -5543,6 +5542,11 @@ const LaterIndex = struct {
         return std.sort.lowerBound(LaterKey, ix.cand, if (at == none) 0 else at, Cmp.above);
     }
 };
+
+/// An entry of `LaterIndex`: a kept atom `a` (`via` none), or an atom `a` of
+/// the base of the kept atom `via` of an answer root; and the earliest time
+/// of a write for which neither is old by its `dead` (`atomFrom`).
+const LaterEnt = struct { a: Atom, via: ?Atom, from: u32 };
 
 /// The earliest time of a write for which atom `a` is not old by its
 /// `dead` (`isOld`), 0 where it was never made old.
@@ -5557,7 +5561,7 @@ fn fromLive(from: u32, at: u32) bool {
 }
 
 /// A key of `LaterIndex`, and the earliest time of a write for which an
-/// atom of it is not old by `dead`: 0 where a name of it was never made
+/// entry of it is not old by `dead`: 0 where a name of it was never made
 /// old, else one past its earliest `dead` (`isOld`: old for a write at or
 /// before `dead`). A write of no time (`none`) finds each name made old old.
 const LaterKey = struct { key: [2]u32, from: u32 };
@@ -5588,50 +5592,58 @@ fn keepLater(f: *Frame, v: Val, atoms: []const Atom) Error!void {
     f.heldNew(atom_bytes * atoms.len + 32);
 }
 
-/// The index of kept atoms `k` (`LaterIndex`), made once: as the index of
-/// a write is counted (`makeIndex`), two steps for each atom, a lookup and
-/// a step for each key, and the sort of the keys by time.
+/// The index of kept atoms `k` (`LaterIndex`), made once: a step for each
+/// kept atom and each atom of a base, the sort of the entries, and a lookup
+/// and a step for each key, as the index of a write is counted
+/// (`makeIndex`).
 fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
     if (k.ix) |ix| return ix;
     const atoms = f.later_buf.items[k.start..][0..k.len];
-    var own: std.ArrayList(Atom) = .empty;
-    defer own.deinit(f.gpa);
-    var answers: std.ArrayList(Atom) = .empty;
+    var n: usize = atoms.len;
+    for (atoms) |a| {
+        if (a.root == 0 or f.roots.items[a.root].kind != .answer) continue;
+        n += f.answers.items[f.roots.items[a.root].ent].base.items.len;
+    }
+    if (f.chargeStop(2 * n + n * std.math.log2_int_ceil(usize, n + 1))) return null;
+    var ents: std.ArrayList(LaterEnt) = .empty;
     for (atoms) |a| {
         if (a.root == 0) continue;
-        try own.append(f.gpa, a);
-        if (f.roots.items[a.root].kind == .answer) try answers.append(f.gpa, a);
+        try ents.append(f.gpa, .{ .a = a, .via = null, .from = atomFrom(a) });
+        if (f.roots.items[a.root].kind != .answer) continue;
+        for (f.answers.items[f.roots.items[a.root].ent].base.items) |b| {
+            if (b.root == 0) continue;
+            try ents.append(f.gpa, .{ .a = b, .via = a, .from = @max(atomFrom(a), atomFrom(b)) });
+        }
     }
-    var sorted: std.ArrayList(Atom) = .empty;
-    var runs: Loc.FastMap([2]u32, [2]u32) = .empty;
-    defer runs.deinit(f.gpa);
-    var keys: std.ArrayList([2]u32) = .empty;
-    defer keys.deinit(f.gpa);
-    _ = try placeByKey(f.gpa, own.items, &sorted, &runs, &keys);
-    const nk = keys.items.len;
-    // And the sort of each key's atoms by `atomFrom`.
-    if (f.chargeStop(2 * atoms.len + nk * (Loc.lookup_units + 1) + nk * std.math.log2_int_ceil(usize, nk + 1) + own.items.len * std.math.log2_int_ceil(usize, own.items.len + 1))) return null;
-    const cand = try f.gpa.alloc(LaterKey, nk);
+    std.mem.sort(LaterEnt, ents.items, {}, struct {
+        fn lt(_: void, x: LaterEnt, y: LaterEnt) bool {
+            if (x.a.root != y.a.root) return x.a.root < y.a.root;
+            if (x.a.e != y.a.e) return x.a.e < y.a.e;
+            return x.from < y.from;
+        }
+    }.lt);
     var by_re: Loc.FastMap([2]u32, [3]u32) = .empty;
-    for (keys.items, cand) |key, *c| {
-        const r = runs.get(key).?;
-        const run = sorted.items[r[0]..r[1]];
-        std.mem.sort(Atom, run, {}, struct {
-            fn lt(_: void, a: Atom, b: Atom) bool {
-                return atomFrom(a) < atomFrom(b);
-            }
-        }.lt);
-        c.* = .{ .key = key, .from = if (run.len == 0) none else atomFrom(run[0]) };
-        try by_re.put(f.gpa, key, .{ r[0], r[1], c.from });
+    var cand: std.ArrayList(LaterKey) = .empty;
+    var i: usize = 0;
+    while (i < ents.items.len) {
+        const key: [2]u32 = .{ ents.items[i].a.root, ents.items[i].a.e };
+        var j = i + 1;
+        while (j < ents.items.len and ents.items[j].a.root == key[0] and ents.items[j].a.e == key[1]) j += 1;
+        const from = ents.items[i].from;
+        try by_re.put(f.gpa, key, .{ @intCast(i), @intCast(j), from });
+        try cand.append(f.gpa, .{ .key = key, .from = from });
+        i = j;
     }
-    std.mem.sort(LaterKey, cand, {}, struct {
+    const nk = cand.items.len;
+    if (f.chargeStop(nk * (Loc.lookup_units + 1) + nk * std.math.log2_int_ceil(usize, nk + 1))) return null;
+    std.mem.sort(LaterKey, cand.items, {}, struct {
         fn lt(_: void, a: LaterKey, b: LaterKey) bool {
             return a.from < b.from or (a.from == b.from and (a.key[0] < b.key[0] or (a.key[0] == b.key[0] and a.key[1] < b.key[1])));
         }
     }.lt);
     const ix = try f.gpa.create(LaterIndex);
-    ix.* = .{ .sorted = sorted.items, .by_re = by_re, .cand = cand, .answers = answers.items };
-    f.heldNew(atom_bytes * (own.items.len + answers.items.len) + (20 + 16 + 4) * nk + 64);
+    ix.* = .{ .ents = ents.items, .by_re = by_re, .cand = cand.items };
+    f.heldNew(@sizeOf(LaterEnt) * ents.items.len + (20 + 16) * nk + 64);
     k.ix = ix;
     return ix;
 }
@@ -5640,18 +5652,18 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
 /// judgement: the answer of `atomsReach` of those atoms, read by root and
 /// entry (`LaterIndex`). An atom overlaps only atoms of its own root and
 /// entry (`overlap`), and one that is old by its `dead` for the write is
-/// compared with nothing, so only the keys that hold an atom not old for
+/// compared with nothing, so only the keys that hold an entry not old for
 /// the write and that the write has are read: from the side with fewer
-/// keys, a lookup each. The atoms of such a key that are not old for the
+/// keys, a lookup each. The entries of such a key that are not old for the
 /// write (a prefix of its run, `LaterIndex.group`) are then tested as
-/// `atomsReach` tests them, and so is the base of each answer among the
-/// atoms. Where the lookups are as many units as the atoms (a unit each,
-/// the least the scan counts), the atoms are scanned (`atomsReach`): so
-/// the test counts at most twice the scan (kernel §8.1 rule D). Past the
-/// budget, or where no index is made, it can.
+/// `atomsReach` tests a kept atom and the atoms of an answer's base. Where
+/// the lookups are as many units as the atoms (a unit each, the least the
+/// scan counts), the atoms are scanned (`atomsReach`): so the test counts
+/// at most twice the scan (kernel §8.1 rule D). Past the budget, or where
+/// no index is made, it can.
 fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
-    const all = f.later_buf.items[k.start..][0..k.len];
     const ix = try f.laterIndex(k) orelse return true;
+    const all = f.later_buf.items[k.start..][0..k.len];
     const indexed = f.wIndexed(w);
     const at = f.judge_at;
     const nc = ix.live(at);
@@ -5679,32 +5691,25 @@ fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
             if (f.keptGroupReaches(xs, &.{y})) return true;
         }
     }
-    for (ix.answers) |x| {
-        if (x.root == f.skip_answer) continue;
-        if (f.isOld(x) or !f.atomLive(x)) continue;
-        for (f.answers.items[f.roots.items[x.root].ent].base.items) |b| {
-            if (f.isOld(b) or !f.atomLive(b)) continue;
-            if (indexed) {
-                if (f.overlapIndexed(b, f.w_ix.of.len)) return true;
-                continue;
-            }
-            if (f.charge(w.len)) return true;
-            for (w) |y| if (f.overlap(b, y) and f.pairLive(b, y)) return true;
-        }
-    }
     return false;
 }
 
-/// `atomsReach`'s test of the kept atoms `xs` of one root and entry against
-/// the write's atoms `ys` that can overlap them.
-fn keptGroupReaches(f: *Frame, xs: []const Atom, ys: []const Atom) bool {
-    for (xs) |x| {
-        if (f.isOld(x) or !f.atomLive(x)) {
+/// `atomsReach`'s test of the entries `xs` of one root and entry against
+/// the write's atoms `ys` that can overlap them: a kept atom as the scan
+/// tests it, an atom of an answer's base where the scan reads that base (its
+/// answer atom not old, of a live arm, and not the answer the write skips).
+fn keptGroupReaches(f: *Frame, xs: []const LaterEnt, ys: []const Atom) bool {
+    for (xs) |e| {
+        if (e.via) |x| if (x.root == f.skip_answer or f.isOld(x) or !f.atomLive(x)) {
+            if (f.charge(1)) return true;
+            continue;
+        };
+        if (f.isOld(e.a) or !f.atomLive(e.a)) {
             if (f.charge(1)) return true;
             continue;
         }
         if (f.charge(ys.len + 1)) return true;
-        for (ys) |y| if (f.overlap(x, y) and f.pairLive(x, y)) return true;
+        for (ys) |y| if (f.overlap(e.a, y) and f.pairLive(e.a, y)) return true;
     }
     return false;
 }
