@@ -103,7 +103,9 @@ of the Result form in every row):
 | the rest of the walk | producers | 0.06 | 0.25 | 0.99 | 2% | — | — | — | — |
 | all | | 4.02 | 16.14 | 64.85 | | 2.21 | 13.49 | 89.50 | |
 
-A dash is less than 0.5% of the row's form. By kind of work, at 128 lines, Result: `meetRun` 18.05 M
+A dash is less than 0.5% of the row's form, and rows under 0.5% are left out, so a column sums to a
+little less than its total. The producers of each row are group 4's code (the walk), counted under the
+caller that ran them: group 4 has no row of its own. By kind of work, at 128 lines, Result: `meetRun` 18.05 M
 (34% of the time), `uniqueTailIn` 15.58 M (13%), `fewIn` 6.44 M (7%), `copyAtoms` 3.60 M (8%),
 `overlapIndexed` 4.35 M (3%). Arms: `meetRun` 14.77 M (23%), `atomsReach` 14.50 M, `uniqueTailIn`
 14.01 M, `overlapIndexed` 13.82 M, `fewIn` 11.06 M, `atomsReachIndexed` 7.99 M.
@@ -123,17 +125,19 @@ A dash is less than 0.5% of the row's form. By kind of work, at 128 lines, Resul
   lines, each line calls `meetRun` 82 times, `copyAtoms` 81 times, `uniqueTailIn` 73 times and
   `leafKeep` 101 times, and each call is a pass over the O(j) history. Group 1, which slice 3 began
   with, is 13% of the units and 10% of the time. Lane runs425's figure is close: 14%.
-- **The contexts.** Each name of the history has a context of its own: `both(outer arm, inner arm)`.
+- **The contexts.** Each name of the history has a context of its own: `both(first arm, last arm)`.
   The contexts and the segments' context lists grow as n². Almost each atom that `meetRun` meets
   needs a `meet` and a hash lookup of its own: 3 594 124 calls for 3 623 029 atoms at 128 lines.
-  99.6%, 99.8% and 99.9% of those meetings (32, 64, 128 lines) are one rule: the outer arm stays and
-  the inner arm becomes the join's arm (kernel §8.1, *Amended 2026-12-29*).
-- **The arms form is cubic** (8× for each doubling). The closure path (51% of the units, 57% of the
+  99.6%, 99.8% and 99.9% of those meetings (32, 64, 128 lines) are one rule: the first arm stays and
+  the last arm becomes the join's arm (kernel §8.1, *Amended 2026-12-29*).
+- **The arms form has a cubic term.** It grows 6.1× and 6.6× for each doubling, and its closure path
+  grows 8×. The closure path (51% of the units, 57% of the
   time at 128 lines) walks each capture of a closure again for each write: 7 750 walks of 347 atoms
   each on average. The tests of those atoms are 44% of the units more.
 
 **What slice 2's segments cost (#3323).** Master against a build whose `segsOn` is always false (no
-segment is made), the same programs, the lowest of 3 runs, peak memory of the whole `beni check`.
+segment is made), the same programs, the lowest of 3 runs, peak memory of the whole `beni check`. This is a run of its own, so its
+master times are up to 6% above the first table's.
 Every exit code is the same; the 128-line runs stop at the budget in both.
 
 | program | master | no segments |
@@ -146,7 +150,8 @@ Every exit code is the same; the 128-line runs stop at the budget in both.
 | arms, 128 lines | 150.7 ms, 57 MB | 122.9 ms, 53 MB |
 
 The segments themselves grow as n (18 056 at 128 lines). Their context lists grow as n², and they
-are more than half of the memory that segments add: 1 318 804 entries of 4 bytes at 128 lines. Slice 1 of the order below
+are more than half of the memory that segments add to the Result and page forms (1 318 804 entries
+of 4 bytes at 128 lines; about a fifth on the arms form). Slice 1 of the order below
 removes those lists and the meeting notes (`rseg_ctxs`, `rseg_meets`), because a meeting becomes a
 transform with no images. The rest of the cost is the copies of `segRange` and the segments of
 scratch runs. Slice 2 cuts those, because it is the first slice that reads segments. So the segments
@@ -165,34 +170,42 @@ change.
 The bar (#3298) is the five forms at 200 lines in tens of milliseconds with master's verdicts. That is
 a factor of about 20 over master (about 930 ms at 200 lines, extrapolated). It does not need a
 constant cost for each line: the history read once for each line is about 160 000 atoms at 200
-lines. It needs the history passed over a few times for each line, not about 80 times. No slice
-changes a verdict. Each is checked by the corpus, `run.mjs --mode=both` on the sweeps and the
-oracle, and each gives its profile in this table's form, before and after.
+lines. It needs the history passed over a few times for each line, not about 80 times.
 
-1. **Arm contexts as fields** (#3329). The outer and the inner arm are two fields of an atom, and
-   not an interned `both` context (§8.1, *Item 3, amended*). Flat code, the same answers. *Done
-   when:* the verdicts are unchanged; `Frame.ctxs` holds at most 8 contexts for each line of the
-   chains at 128 lines; the segments keep no list of contexts and no meeting notes; and `meetRun`'s
-   time at 128 lines is at most half of master's.
-2. **Each join walked once for each key in the frame** (#3330). It needs slice 1. A frame-wide memo
-   of each join's met and kept run, at the top of a walk too, and the producers of §8.1 item 2 as
-   segments. A hit gives the segment, and the readers that are not converted read its kept
-   flattening. Scratch runs make no segments (#3323). *Done when:* the verdicts are unchanged; on the
-   Result chain at 128 lines, `meetRun`, `copyAtoms` and `uniqueTailIn` are each called at most 10
-   times for each line; and the units are at most half of master's.
+What every slice keeps, written *the verdicts kept* below: no program that is judged today changes
+its verdict, a line or a diagnostic, and none becomes a limit; a limit can become a judgment (kernel
+§8.1 rule D). Each slice is checked by the corpus, `run.mjs --mode=both` on the sweeps and the oracle.
+Master stops at the budget at 128 lines, so a figure "at 128 lines" is of the profile build of this
+plan, which has no budget: the same build before and after the slice. Each slice gives its profile in
+this table's form, before and after.
+
+1. **Arm contexts as fields** (#3329). The first and the last arm are two fields of an atom, and not
+   an interned `both` context (§8.1, *Item 3, amended*). Flat code, the same answers. *Done when:*
+   the verdicts kept; `Frame.ctxs` holds at most 8 contexts for each line of the five forms at 128
+   lines; the segments keep no list of contexts and no meeting notes; and `meetRun`'s time at 128
+   lines is at most half of what it was.
+2. **Each join walked once for each key in the frame** (#3330, group 4). It needs slice 1. A
+   frame-wide memo of each join's met and kept run, at the top of a walk too, and the producers of
+   §8.1 item 2 as segments. A hit gives the segment, and the readers that are not converted read its
+   kept flattening. Scratch runs make no segments (#3323). *Done when:* the verdicts kept; on the
+   Result form at 128 lines, `meetRun`, `copyAtoms` and `uniqueTailIn` are each called at most 10
+   times for each line; and its units are at most half of what they were.
 3. **The closure path** (#3331, #2963). It does not need slices 1 and 2 and can run beside them.
    The later reads of a closure cost no walk of its captures for each write. A prototype found that
-   the cheap keys do not work (see the issue). *Done when:* the verdicts are unchanged; the arms form
-   grows at most 4.5× from 64 to 128 lines; and the closure path is at most 10% of its units.
-4. **The readers on segments, by their share** (#3313), with §8.1's amended items 3 and 7. This is
-   one pull request for each group, in this order: group 3 (call answers: 50% of the time today),
-   group 2 (write set and operands: 20%), group 6 (`finish`: 12%), group 1 (the later-read test:
-   10%; lane runs425's patch is the start, once slices 1 and 2 have landed). Before each group, the
-   profile is measured again, and the order follows it. *Done when*, for each group: that group's
-   units at 128 lines are at most half of what they were before the pull request; no form is slower
-   in wall time at 32, 64 or 128 lines. For the last group: #3298's bar.
+   the cheap keys do not work (see the issue). *Done when:* the verdicts kept; the arms form's units
+   grow at most 4.5× from 64 to 128 lines; and at 128 lines the closure path is at most 10% of its
+   units.
+4. **The readers on segments, by their share** (#3313), with §8.1's amended items 3, 5 and 7. This
+   is one pull request for each group. The order is by the share of the time at 128 lines today:
+   group 3 (calls, answers and versions: 55%, 50% in its producers), group 2 (write set and operands:
+   20%), group 6 (`finish`: 12%), group 1 (the later-read test: 10%). Lane runs425's patch is group
+   1's start, once slices 1 and 2 have landed. Group 5 (1%) comes after them, and group 7 stays flat.
+   Before each group, the profile is measured again, and the order follows it. *Done when*, for each
+   group: the verdicts kept; that group's units at 128 lines are at most half of what they were
+   before the pull request; and no form is slower in wall time at 32 or 64 lines (master) or at 128
+   lines (profile build). For the last group: #3298's bar, on a release build at 200 lines.
 5. **What is left.** If slices 1 to 4 do not reach the bar, the choices left change what the checker
-   accepts (for example, an old name that gives up its outer arm once the arm's `case` is left), or
+   accepts (for example, an old name that gives up its first arm once the arm's `case` is left), or
    they change the bar. Those choices are the owner's, with a measurement of what each one would
    newly refuse.
 
