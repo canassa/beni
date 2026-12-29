@@ -2222,11 +2222,15 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
 // of a part copied that run for each write before it: n³ units. A run that
 // is old for the write is a unit now (ownership-kernel.md §8, *A later read
 // leaves out the runs that are old for the write*); what is left is
-// quadratic (#3298). Four forms: a `Result`, a `Maybe`, helpers of another module,
+// quadratic (#3298). A later read whose floor holds no name of the write is
+// a unit too (*A later read that holds no name the write can have is no
+// pair*). Four forms: a `Result`, a `Maybe`, helpers of another module,
 // and a page's `update`. Calibration (ReleaseFast, the `ownership_module`
-// event of the file's module): before, each a limit from about 34 lines;
-// after, 60 lines of each form in 87, 78, 80 and 84 ms. The bound
-// is 250 ms.
+// event of the file's module): before the old-run rule, each a limit from
+// about 34 lines; after it, 60 lines of each form in 87, 78, 80 and 84 ms,
+// and 80 lines a limit. With the floors, on a loaded host where 64 lines
+// took 207-225 ms before them, 80 lines take 244-361 ms (157-173 ms at 64);
+// on a quiet host, 88 lines took 155-161 ms. The bound is 250 ms.
 test "the ownership check of sequential cases on helpers that write is bounded in time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
