@@ -6796,21 +6796,72 @@ const FloorGroup = struct {
 /// read's own root at every entry below its part). `wide`: the floor says
 /// nothing of the value. Atoms of root 0 are left out: such an atom
 /// overlaps nothing (`overlap`).
+///
+/// `sole`: the one answer root whose base the floor took in (`addBase`),
+/// `none` where it took in none, `floor_many` where it took in the bases
+/// of two or more. While `sole` is one root, `rest` is the floor without
+/// that base: what the test reads while a supply to that answer's function
+/// is judged, which reads no base of its own answer (`skip_answer`; kernel
+/// §8, *A later read of what a supply's own function answers*).
 const Floor = struct {
     any: u32 = none,
     groups: [floor_groups]FloorGroup = @splat(.{}),
     wide: bool = false,
+    sole: u32 = none,
+    rest: FloorPart = .{},
 
     fn add(a: *Floor, b: *const Floor) void {
+        const sole = soleOf(a.sole, b.sole);
+        if (sole != none and sole != floor_many) {
+            const ra = a.restPart();
+            a.rest = ra;
+            a.rest.add(b.restPart());
+        }
+        var full: FloorPart = .{ .any = a.any, .groups = a.groups };
+        full.add(.{ .any = b.any, .groups = b.groups });
+        a.any = full.any;
+        a.groups = full.groups;
+        a.wide = a.wide or b.wide;
+        a.sole = sole;
+    }
+
+    /// The floor without the base of `sole`; the whole floor where it
+    /// took in no base.
+    fn restPart(a: *const Floor) FloorPart {
+        return if (a.sole == none) .{ .any = a.any, .groups = a.groups } else a.rest;
+    }
+
+    /// What the test reads of the floor while a supply to the function of
+    /// answer root `skip` is judged (`skip_answer`, `none` for none).
+    fn readAt(a: *const Floor, skip: u32) FloorPart {
+        return if (skip != none and a.sole == skip) a.rest else .{ .any = a.any, .groups = a.groups };
+    }
+};
+
+/// The `any` and `groups` of a floor (`Floor`).
+const FloorPart = struct {
+    any: u32 = none,
+    groups: [floor_groups]FloorGroup = @splat(.{}),
+
+    fn add(a: *FloorPart, b: FloorPart) void {
         a.any = @min(a.any, b.any);
         for (&a.groups, b.groups) |*x, y| {
             x.root = @min(x.root, y.root);
             x.droot = @min(x.droot, y.droot);
             x.dead = @min(x.dead, y.dead);
         }
-        a.wide = a.wide or b.wide;
     }
 };
+
+/// `Floor.sole` of a floor that took in the bases of two or more answers.
+const floor_many = none - 1;
+
+/// `Floor.sole` of two floors added.
+fn soleOf(a: u32, b: u32) u32 {
+    if (a == none) return b;
+    if (b == none or a == b) return a;
+    return floor_many;
+}
 
 /// The group of atom `x` in a floor: a hash of its root and its entry
 /// (`floor_groups`).
@@ -6825,7 +6876,11 @@ fn floorGroup(x: Atom) usize {
 /// (`floorApart`).
 fn floorAtom(fl: *Floor, x: Atom) void {
     if (x.root == 0) return;
-    const g = &fl.groups[floorGroup(x)];
+    groupAtom(&fl.groups[floorGroup(x)], x);
+    if (fl.sole != none and fl.sole != floor_many) groupAtom(&fl.rest.groups[floorGroup(x)], x);
+}
+
+fn groupAtom(g: *FloorGroup, x: Atom) void {
     if (x.dead == none) {
         g.root = @min(g.root, x.root);
     } else {
@@ -6969,15 +7024,21 @@ fn rootFloor(f: *Frame, root: u32) Error!*const Floor {
 /// `fl`: its floor, made once for the frame (`base_floors`), a unit for
 /// each atom.
 fn addBase(f: *Frame, fl: *Floor, root: u32) Error!void {
-    if (f.base_floors.get(root)) |hit| return fl.add(hit);
-    const base = f.answers.items[f.roots.items[root].ent].base.items;
-    _ = f.charge(base.len);
-    const got = try f.gpa.create(Floor);
-    got.* = .{};
-    for (base) |b| floorAtom(got, b);
-    try f.base_floors.put(f.gpa, root, got);
-    f.heldNew(floor_bytes);
+    const got = f.base_floors.get(root) orelse blk: {
+        const base = f.answers.items[f.roots.items[root].ent].base.items;
+        _ = f.charge(base.len);
+        const got = try f.gpa.create(Floor);
+        got.* = .{};
+        for (base) |b| floorAtom(got, b);
+        try f.base_floors.put(f.gpa, root, got);
+        f.heldNew(floor_bytes);
+        break :blk got;
+    };
+    // The floor without this base, while it is the only one taken in.
+    const rest = fl.restPart();
     fl.add(got);
+    fl.sole = soleOf(fl.sole, root);
+    if (fl.sole == root) fl.rest = rest;
 }
 
 /// What `floorApart` reads of the write in judgement: its highest root
@@ -7027,7 +7088,7 @@ const floor_depth_max = 8;
 fn valApart(f: *Frame, v: Val, tops: *const WriteTops, depth: u32) Error!bool {
     const fl = try f.valFloor(v);
     if (fl.wide) return false;
-    if (floorBelow(fl, tops, f.judge_at)) return true;
+    if (floorBelow(fl.readAt(f.skip_answer), tops, f.judge_at)) return true;
     if (depth >= floor_depth_max) return false;
     const n = f.nodes.items[v];
     switch (n.tag) {
@@ -7055,7 +7116,7 @@ fn valApart(f: *Frame, v: Val, tops: *const WriteTops, depth: u32) Error!bool {
 /// Whether every atom a floor stands for is of a root above the write's
 /// roots of its group, or an old name at time `at` (`isOld`); and the
 /// roots it reads at any entry are above every root of the write.
-fn floorBelow(fl: *const Floor, tops: *const WriteTops, at: u32) bool {
+fn floorBelow(fl: FloorPart, tops: *const WriteTops, at: u32) bool {
     if (fl.any != none and fl.any <= tops.top) return false;
     for (fl.groups, tops.groups) |g, t| {
         if (t == none) continue;
@@ -16022,6 +16083,7 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
     const lc = code.contract;
     if (!lc.renews() and lc.moments.len == 0) return;
     const inst = use.site.inst;
+    var answered = false;
     for (0..lc.arity) |k| {
         if (own_only and k >= code.own_params) break;
         const sig = lc.layouts[k];
@@ -16038,7 +16100,7 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
                 renewed = true;
                 for (srcs) |s| {
                     if (writer and s.kind == .param and s.a == k) continue;
-                    try f.flowStored(code, use, s, inst);
+                    try f.flowStored(code, use, s, inst, &answered);
                 }
             };
             // What the function holds in the cell at a park of its own, other
@@ -16052,7 +16114,7 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
                 if (x.src.kind == .param and x.src.a == k and lc.off[k] + x.src.e == x.loc) continue;
                 if (writer and x.src.kind == .param and x.src.a == k) continue;
                 renewed = true;
-                try f.flowStored(code, use, x.src, inst);
+                try f.flowStored(code, use, x.src, inst, &answered);
             };
             if (!renewed) continue;
             // The handle: what the holder hands there, or the captured value.
@@ -16075,8 +16137,10 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
 }
 
 /// A source `s` of what the known function `code` stores in a cell, at
-/// `use`: it escapes.
-fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32) Error!void {
+/// `use`: it escapes. `answered`: whether a source that is an answer
+/// escaped what the holders handed at `use` already (kernel §8, *What a
+/// holder handed escapes once for each use*).
+fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32, answered: *bool) Error!void {
     const lc = code.contract;
     switch (s.kind) {
         .outside, .twice => {},
@@ -16102,6 +16166,10 @@ fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32) Error!v
         // The answer of a function the function was handed, or of one held
         // in a value it was handed: what the holder handed it can be there.
         .answer, .held => {
+            // Each such source escapes the same values at the same point:
+            // the escape of the first is the escape of every other.
+            if (answered.*) return;
+            answered.* = true;
             var u: ?*const Use = use;
             while (u) |x| : (u = f.upOf(x)) for (x.args) |v| try f.escape(v, inst);
             for (0..code.ncaps) |kc| try f.escape(try f.capVal(code, kc), inst);
@@ -17689,6 +17757,12 @@ fn finishProbes(f: *Frame) Error!void {
             f.judge_probe = false;
         }
         if (!refused) {
+            // The index of the probe's contents, as of a write's
+            // (`finishDemands`; kernel §8, *A write of more than 32 atoms is
+            // indexed*): each later read's atoms are looked up, not
+            // compared with each of them.
+            f.indexWrite(p.w, ws);
+            defer f.w_ix.off();
             if (f.charge(f.uses.items.len)) refused = true;
             if (!refused) for (f.uses.items) |u| {
                 if (u.at <= p.at) continue;
@@ -24529,8 +24603,9 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
         // is read (`storedInParam`; kernel §13 item 9, amended again
         // 2026-12-07; #2831).
         try f.noteCapture(use.key, code, j, false);
+        var answered = false;
         for (0..n) |e| if (lc.renewAt(lc.off[j] + e)) |srcs| {
-            for (srcs) |s| try f.flowStored(code, use, s, site.inst);
+            for (srcs) |s| try f.flowStored(code, use, s, site.inst, &answered);
         };
         const start = f.atoms.items.len;
         for (ses, 0..) |he, h| if (he.kind == .cell) {
