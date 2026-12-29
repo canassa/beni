@@ -5507,18 +5507,12 @@ const LaterKept = struct { start: u32, len: u32, ix: ?*const LaterIndex = null }
 /// each atom of the base of a kept atom of an answer root (`rootReach`'s
 /// answers, which `atomsReach` reads beside it), ordered by key and in each
 /// key by `from`; the run of each key in it and the key's `from` (`by_re`);
-/// the keys in the order of their `from` (`cand`); and their roots
-/// (`roots`). Atoms of root 0 overlap nothing and are left out.
+/// and the keys in the order of their `from` (`cand`). Atoms of root 0
+/// overlap nothing and are left out.
 const LaterIndex = struct {
     ents: []const LaterEnt,
     by_re: Loc.FastMap([2]u32, [3]u32),
     cand: []const LaterKey,
-    /// The roots of the keys, a bit each.
-    roots: std.DynamicBitSetUnmanaged,
-
-    fn hasRoot(ix: *const LaterIndex, root: u32) bool {
-        return root < ix.roots.bit_length and ix.roots.isSet(root);
-    }
 
     /// The entries of key `k` that are not old by their `dead` for a write
     /// at time `at` (`isOld`): a prefix of the key's run.
@@ -5627,7 +5621,6 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
     }.lt);
     var by_re: Loc.FastMap([2]u32, [3]u32) = .empty;
     var cand: std.ArrayList(LaterKey) = .empty;
-    var roots = try std.DynamicBitSetUnmanaged.initEmpty(f.gpa, f.roots.items.len);
     var i: usize = 0;
     while (i < ents.items.len) {
         const key: [2]u32 = .{ ents.items[i].a.root, ents.items[i].a.e };
@@ -5636,7 +5629,6 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
         const from = ents.items[i].from;
         try by_re.put(f.gpa, key, .{ @intCast(i), @intCast(j), from });
         try cand.append(f.gpa, .{ .key = key, .from = from });
-        roots.set(key[0]);
         i = j;
     }
     const nk = cand.items.len;
@@ -5647,24 +5639,10 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
         }
     }.lt);
     const ix = try f.gpa.create(LaterIndex);
-    ix.* = .{ .ents = ents.items, .by_re = by_re, .cand = cand.items, .roots = roots };
-    f.heldNew(@sizeOf(LaterEnt) * ents.items.len + (20 + 16) * nk + f.roots.items.len / 8 + 64);
+    ix.* = .{ .ents = ents.items, .by_re = by_re, .cand = cand.items };
+    f.heldNew(@sizeOf(LaterEnt) * ents.items.len + (20 + 16) * nk + 64);
     k.ix = ix;
     return ix;
-}
-
-/// The roots of the keys of the write indexed (`w_ix`), a bit each, made
-/// once for each write where a later read of a closure first asks: a step
-/// for each key. Null past the budget.
-fn writeRoots(f: *Frame) Error!?*const std.DynamicBitSetUnmanaged {
-    const ix = &f.w_ix;
-    if (ix.roots_made) return &ix.roots;
-    if (f.chargeStop(ix.keys.items.len)) return null;
-    try ix.roots.resize(f.gpa, f.roots.items.len, false);
-    ix.roots.unsetAll();
-    for (ix.keys.items) |key| if (key[0] < ix.roots.bit_length) ix.roots.set(key[0]);
-    ix.roots_made = true;
-    return &ix.roots;
 }
 
 /// Whether an atom of the kept atoms `k` can be a cell of the write `w` in
@@ -5673,13 +5651,12 @@ fn writeRoots(f: *Frame) Error!?*const std.DynamicBitSetUnmanaged {
 /// entry (`overlap`), and one that is old by its `dead` for the write is
 /// compared with nothing, so only the keys that hold an entry not old for
 /// the write and that the write has are read: from the side with fewer
-/// keys, a step each to test the other side's roots (`roots`,
-/// `writeRoots`), and a lookup where it has the root. The entries of such
-/// a key that are not old for the write (a prefix of its run,
-/// `LaterIndex.group`) are then tested as `atomsReach` tests a kept atom
-/// and the atoms of an answer's base. Where the write is not indexed and
-/// the lookups are as many units as the atoms, the atoms are scanned
-/// (`atomsReach`). Past the budget, or where no index is made, it can.
+/// keys, a lookup each. The entries of such a key that are not old for the
+/// write (a prefix of its run, `LaterIndex.group`) are then tested as
+/// `atomsReach` tests a kept atom and the atoms of an answer's base. Where
+/// the write is not indexed and the lookups are as many units as the atoms,
+/// the atoms are scanned (`atomsReach`). Past the budget, or where no index
+/// is made, it can.
 fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
     const ix = try f.laterIndex(k) orelse return true;
     const all = f.later_buf.items[k.start..][0..k.len];
@@ -5694,18 +5671,13 @@ fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
     if (!indexed and Loc.lookup_units * @min(nc, nw) >= all.len) return f.atomsReach(all, w);
     if (!indexed) {
         for (w) |y| {
-            if (f.charge(1)) return true;
-            if (!ix.hasRoot(y.root)) continue;
             if (f.charge(Loc.lookup_units)) return true;
             const xs = ix.group(.{ y.root, y.e }, at);
             if (xs.len == 0) continue;
             if (f.keptGroupReaches(xs, &.{y})) return true;
         }
     } else if (nc <= nw) {
-        const roots = try f.writeRoots() orelse return true;
         for (ix.cand[0..nc]) |c| {
-            if (f.charge(1)) return true;
-            if (c.key[0] >= roots.bit_length or !roots.isSet(c.key[0])) continue;
             if (f.charge(Loc.lookup_units)) return true;
             const ys = f.w_ix.group(c.key[0], c.key[1]);
             if (ys.len == 0) continue;
@@ -5713,8 +5685,6 @@ fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
         }
     } else {
         for (f.w_ix.keys.items) |key| {
-            if (f.charge(1)) return true;
-            if (!ix.hasRoot(key[0])) continue;
             if (f.charge(Loc.lookup_units)) return true;
             const xs = ix.group(key, at);
             if (xs.len == 0) continue;
@@ -6292,10 +6262,6 @@ const WIndex = struct {
     by_re: Loc.FastMap([2]u32, [2]u32) = .empty,
     /// The keys of `by_re`, in the order of `sorted` (`placeByKey`).
     keys: std.ArrayList([2]u32) = .empty,
-    /// The roots of `keys`, a bit each, once a later read of a closure
-    /// asks (`writeRoots`).
-    roots: std.DynamicBitSetUnmanaged = .{},
-    roots_made: bool = false,
 
     fn off(ix: *WIndex) void {
         ix.on = false;
@@ -6349,7 +6315,6 @@ fn indexWrite(f: *Frame, at: u32, ws: []const Atom) void {
     ix.want = ws.len > w_index_min;
     ix.of = ws;
     ix.at = at;
-    ix.roots_made = false;
 }
 
 /// Make the index that `indexWrite` asked for, where a test first reads it
@@ -6366,7 +6331,6 @@ fn makeIndex(f: *Frame) Error!void {
     ix.sorted.clearRetainingCapacity();
     ix.by_re.clearRetainingCapacity();
     ix.keys.clearRetainingCapacity();
-    ix.roots_made = false;
     const sorted_keys = try placeByKey(f.gpa, ws, &ix.sorted, &ix.by_re, &ix.keys);
     // Each key is a lookup that adds it to the table and a step of the test
     // of their order; keys that came out of order are sorted.
