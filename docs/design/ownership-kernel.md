@@ -4609,6 +4609,35 @@ paths:
   where one reaches (`checkFloor`). *The chains of #3277: 64 lines are judged about 20% faster, and
   the limit moves from about 70 lines to about 90. What is left is quadratic: the history in each
   line's run (#3298).*
+- **A later read of a closure reads the closure's kept atoms** (*added 2026-12-29*, #3331, #2963;
+  `laterKept`, `keptReaches`). A later read of a closure is tested by the atoms that `leaves` finds of
+  it (§6 rule 3, `reach_later`), and that walk reads each capture through the joins it holds, each
+  only in the arms that can be the value while the write runs (`armLive`): one walk of the captures
+  for each write. The closure's floor walks it once with no write in judgement, every arm
+  (`valFloor`). Those atoms are now kept for the frame, and each later read of the closure tests them
+  first. **Where none of them reaches a cell of the write, the read reaches none**: the walk with the
+  write's context reads some of the arms that the walk of every arm reads, and meets the atoms of each
+  with the same arms (§6 rule 7). Where `uniqueTail` or `fewReadings` keeps another atom of a name
+  than the walk with the write's context keeps, the atom it keeps covers the other in time, in the
+  same contexts (`nameCovers`, `readKey`; §8.1 rule C), so it is not old where the other is not, and
+  it is live where the other is. **Where one of them reaches a cell of the write, the walk with the
+  write's context decides**, as before. The kept atoms are not the answer there: an atom of an arm
+  that the write's context leaves is not always one that `atomLive` reads as of that arm, since a
+  meeting keeps the innermost and the outermost arm only (§8.1, *Item 3, amended*). Of
+  `x = if c then r₀ else s`, `r₁ = Maybe.withDefault (Maybe.map k (bump r₀ _)) x`, `z = if d then r₁
+  else s`, an atom of `r₀` in `z` has the arm of `c` and the arm of `d`: the arm of `withDefault`'s
+  `Nothing`, which the write of `r₀` in `map`'s `Just` leaves, is gone. The check of core failed
+  where the kept atoms were the answer (#3331). The kept atoms are indexed once by root and entry
+  (`LaterIndex`, counted as the index of a write is, `makeIndex`), with, for each root and entry, the
+  earliest write for which one of its atoms is not old by its `dead` (`isOld`). A pair reads the keys
+  of the write's index (`w_ix`, or each atom of a write of at most 32) or the keys of the kept atoms
+  that hold an atom not old for the write, whichever are fewer, a lookup each. It tests each atom of a
+  key that both have as `atomsReach` tests it, and the base of each answer among the kept atoms. So
+  the pair counts its lookups and those tests, and not a walk. Nothing is kept or read inside a check
+  (§9), while a probe is judged, past the budget, or where the floor made no walk (a capture not
+  bound, a value met inside its own floor): then the walk with the write's context is the test. A
+  safe build tests the first 1 024 reads of a frame that the kept atoms passed over again
+  (`checkLaterKept`). @@NUMBERS@@
 - **A renewal that a holder the walk does not follow makes costs its width** (*added 2026-12-29*,
   #3293). `knob world turn = Cmd.perform λ_ → Ref.update world turn` over a `Ref` of a record of n
   fields: the closure renews every field of the cell with the answer of the captured `turn`, and

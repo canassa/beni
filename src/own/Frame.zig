@@ -1146,6 +1146,9 @@ reach_later: bool = false,
 /// for a closure that keeps none (a capture not bound, past the budget).
 later_kept: Loc.FastMap(Val, ?*LaterKept) = .empty,
 later_buf: std.ArrayList(Atom) = .empty,
+/// The base of each answer root that `rootReach` read, kept the same way
+/// (`baseReaches`), with its length then.
+later_bases: Loc.FastMap(u32, *LaterKept) = .empty,
 /// Safe builds: the later reads of a closure that its kept atoms settled
 /// and a check walked again (`checkLaterKept`).
 later_checked: u32 = 0,
@@ -2754,7 +2757,7 @@ const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize
 /// it counts from slice 3 on (§8.1 item 7 applies to a group of readers
 /// once it is converted, rule A): no checker reads them yet, so the bytes
 /// of a walk are those of the flat runs alone.
-const quiet_parts = held_parts ++ rseg_parts_names ++ .{ "later_kept", "later_buf" };
+const quiet_parts = held_parts ++ rseg_parts_names ++ .{ "later_kept", "later_buf", "later_bases" };
 const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs" };
 const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo" };
 
@@ -5504,24 +5507,28 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
 const LaterKept = struct { start: u32, len: u32, ix: ?*const LaterIndex = null };
 
 /// The kept atoms of a closure by root and entry (`placeByKey`): `sorted`,
-/// the run of each key in it (`by_re`), the keys that hold an atom that is
-/// not old for a write at time `t` (`cand`, ordered by `LaterKey.from`),
-/// and the atoms of answer roots, whose bases the test reads too
-/// (`atomsReach`). Atoms of root 0 overlap nothing and are left out.
+/// the run of each key in it and the key's `from` (`by_re`, `LaterKey`), the
+/// keys in the order of their `from` (`cand`) and how many atoms the first
+/// `i` of them hold (`cand_atoms[i]`), and the atoms of answer roots, whose
+/// bases the test reads too (`atomsReach`). Atoms of root 0 overlap nothing
+/// and are left out.
 const LaterIndex = struct {
     sorted: []const Atom,
-    by_re: Loc.FastMap([2]u32, [2]u32),
+    by_re: Loc.FastMap([2]u32, [3]u32),
     cand: []const LaterKey,
+    cand_atoms: []const u32,
     answers: []const Atom,
 
-    fn group(ix: *const LaterIndex, k: [2]u32) []const Atom {
+    /// The atoms of key `k` that are not all old by their `dead` for a
+    /// write at time `at`.
+    fn group(ix: *const LaterIndex, k: [2]u32, at: u32) []const Atom {
         const r = ix.by_re.get(k) orelse return &.{};
+        if (!fromLive(r[2], at)) return &.{};
         return ix.sorted[r[0]..r[1]];
     }
 
     /// How many keys of `cand` hold an atom that is not old by its `dead`
-    /// for a write at time `at` (`isOld`): those whose `from` is at most
-    /// `at`, or 0 for a key with a name never made old.
+    /// for a write at time `at` (`isOld`): a prefix of `cand`.
     fn live(ix: *const LaterIndex, at: u32) usize {
         const Cmp = struct {
             fn above(t: u32, k: LaterKey) std.math.Order {
@@ -5531,6 +5538,12 @@ const LaterIndex = struct {
         return std.sort.lowerBound(LaterKey, ix.cand, if (at == none) 0 else at, Cmp.above);
     }
 };
+
+/// Whether a key whose `from` is `from` holds an atom that is not old by its
+/// `dead` for a write at time `at` (`LaterKey`).
+fn fromLive(from: u32, at: u32) bool {
+    return from == 0 or (at != none and from <= at);
+}
 
 /// A key of `LaterIndex`, and the earliest time of a write for which an
 /// atom of it is not old by `dead`: 0 where a name of it was never made
@@ -5579,27 +5592,36 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
         if (f.roots.items[a.root].kind == .answer) try answers.append(f.gpa, a);
     }
     var sorted: std.ArrayList(Atom) = .empty;
-    var by_re: Loc.FastMap([2]u32, [2]u32) = .empty;
+    var runs: Loc.FastMap([2]u32, [2]u32) = .empty;
+    defer runs.deinit(f.gpa);
     var keys: std.ArrayList([2]u32) = .empty;
     defer keys.deinit(f.gpa);
-    _ = try placeByKey(f.gpa, own.items, &sorted, &by_re, &keys);
+    _ = try placeByKey(f.gpa, own.items, &sorted, &runs, &keys);
     const nk = keys.items.len;
     if (f.chargeStop(2 * atoms.len + nk * (Loc.lookup_units + 1) + nk * std.math.log2_int_ceil(usize, nk + 1))) return null;
     const cand = try f.gpa.alloc(LaterKey, nk);
+    var by_re: Loc.FastMap([2]u32, [3]u32) = .empty;
     for (keys.items, cand) |key, *c| {
-        const r = by_re.get(key).?;
+        const r = runs.get(key).?;
         var from: u32 = none;
         for (sorted.items[r[0]..r[1]]) |a| from = @min(from, if (a.dead == none) 0 else a.dead + 1);
         c.* = .{ .key = key, .from = from };
+        try by_re.put(f.gpa, key, .{ r[0], r[1], from });
     }
     std.mem.sort(LaterKey, cand, {}, struct {
         fn lt(_: void, a: LaterKey, b: LaterKey) bool {
             return a.from < b.from or (a.from == b.from and (a.key[0] < b.key[0] or (a.key[0] == b.key[0] and a.key[1] < b.key[1])));
         }
     }.lt);
+    const cand_atoms = try f.gpa.alloc(u32, nk + 1);
+    cand_atoms[0] = 0;
+    for (cand, 0..) |c, i| {
+        const r = by_re.get(c.key).?;
+        cand_atoms[i + 1] = cand_atoms[i] + (r[1] - r[0]);
+    }
     const ix = try f.gpa.create(LaterIndex);
-    ix.* = .{ .sorted = sorted.items, .by_re = by_re, .cand = cand, .answers = answers.items };
-    f.heldNew(atom_bytes * (own.items.len + answers.items.len) + (16 + 12) * nk + 64);
+    ix.* = .{ .sorted = sorted.items, .by_re = by_re, .cand = cand, .cand_atoms = cand_atoms, .answers = answers.items };
+    f.heldNew(atom_bytes * (own.items.len + answers.items.len) + (20 + 16 + 4) * nk + 64);
     k.ix = ix;
     return ix;
 }
@@ -5608,34 +5630,40 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
 /// judgement: the answer of `atomsReach` of those atoms, read by root and
 /// entry (`LaterIndex`). An atom overlaps only atoms of its own root and
 /// entry (`overlap`), and one that is old by its `dead` for the write is
-/// compared with nothing, so only the keys of the write that hold such an
-/// atom are read: from the side with fewer keys, a lookup each. Each atom
-/// of such a key is then tested as `atomsReach` tests it, and so is the
-/// base of each answer among the atoms. Past the budget, or where no index
-/// is made, it can.
+/// compared with nothing, so only the keys that hold an atom not old for
+/// the write and that the write has are read: from the side with fewer
+/// keys, a lookup each. Each atom of such a key is then tested as
+/// `atomsReach` tests it, and so is the base of each answer among the
+/// atoms. Where the lookups and the atoms of those keys are more than the
+/// atoms (a unit each, the least the scan counts), the atoms are scanned
+/// (`atomsReach`): so the test never counts more than the scan. Past the
+/// budget, or where no index is made, it can.
 fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
+    const all = f.later_buf.items[k.start..][0..k.len];
     const ix = try f.laterIndex(k) orelse return true;
     const indexed = f.wIndexed(w);
-    const nc = ix.live(f.judge_at);
+    const at = f.judge_at;
+    const nc = ix.live(at);
     const nw = if (indexed) f.w_ix.keys.items.len else w.len;
+    if (Loc.lookup_units * @min(nc, nw) + ix.cand_atoms[nc] >= all.len) return f.atomsReach(all, w);
     if (nc <= nw) {
         for (ix.cand[0..nc]) |c| {
             if (f.charge(Loc.lookup_units)) return true;
             const ys = if (indexed) f.w_ix.group(c.key[0], c.key[1]) else w;
             if (ys.len == 0) continue;
-            if (f.keptGroupReaches(ix.group(c.key), ys)) return true;
+            if (f.keptGroupReaches(ix.group(c.key, at), ys)) return true;
         }
     } else if (indexed) {
         for (f.w_ix.keys.items) |key| {
             if (f.charge(Loc.lookup_units)) return true;
-            const xs = ix.group(key);
+            const xs = ix.group(key, at);
             if (xs.len == 0) continue;
             if (f.keptGroupReaches(xs, f.w_ix.group(key[0], key[1]))) return true;
         }
     } else {
         for (w) |y| {
             if (f.charge(Loc.lookup_units)) return true;
-            const xs = ix.group(.{ y.root, y.e });
+            const xs = ix.group(.{ y.root, y.e }, at);
             if (xs.len == 0) continue;
             if (f.keptGroupReaches(xs, &.{y})) return true;
         }
@@ -5668,6 +5696,50 @@ fn keptGroupReaches(f: *Frame, xs: []const Atom, ys: []const Atom) bool {
         for (ys) |y| if (f.overlap(x, y) and f.pairLive(x, y)) return true;
     }
     return false;
+}
+
+/// Whether the base of answer root `root` (what the function was handed,
+/// `rootReach`) can hold a cell of `w`: `atomsReach` of it. A base of more
+/// than `w_index_min` atoms is kept and indexed once while `finishDemands`
+/// judges the later reads (`LaterKept`, kernel §8, *A later read of a
+/// closure reads the closure's kept atoms*), and tested by its index
+/// (`keptReaches`), which answers what the scan answers. A base that grew
+/// since it was kept is scanned.
+fn baseReaches(f: *Frame, root: u32, w: []const Atom) Error!bool {
+    const base = f.answers.items[f.roots.items[root].ent].base.items;
+    if (base.len <= w_index_min or !f.reach_no_on or f.quiet_n != 0 or f.m.steps_over) return f.atomsReach(base, w);
+    const k = try f.baseKept(root, base) orelse return f.atomsReach(base, w);
+    const before = f.m.steps;
+    const got = try f.keptReaches(k, w);
+    try f.checkBaseKept(base, w, got, f.m.steps - before);
+    return got;
+}
+
+/// The base of answer root `root`, kept for the frame (`baseReaches`);
+/// null where it grew since.
+fn baseKept(f: *Frame, root: u32, base: []const Atom) Error!?*LaterKept {
+    if (f.later_bases.get(root)) |hit| return if (hit.len == base.len) hit else null;
+    const k = try f.gpa.create(LaterKept);
+    k.* = .{ .start = @intCast(f.later_buf.items.len), .len = @intCast(base.len) };
+    try f.later_buf.appendSlice(f.gpa, base);
+    try f.later_bases.put(f.gpa, root, k);
+    f.heldNew(atom_bytes * base.len + 32);
+    return k;
+}
+
+/// In safe builds: the index of a kept base (`baseReaches`) answers what
+/// the scan of the base answers (`atomsReach`), and counts no more units,
+/// for the first `later_checks_max` tests of a frame. Counts no work.
+fn checkBaseKept(f: *Frame, base: []const Atom, w: []const Atom, said: bool, spent: u64) Error!void {
+    if (!safety or f.m.steps_over or f.later_checked >= later_checks_max) return;
+    f.later_checked += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    const before = f.m.steps;
+    const scan = f.atomsReach(base, w);
+    if (f.m.steps_over) return;
+    if (scan != said) std.debug.panic("ownership: the index of an answer's base says {} of a later read, and the scan of the base {} (kernel §8)", .{ said, scan });
+    if (spent > f.m.steps - before) std.debug.panic("ownership: the index of an answer's base counted {d} units, and the scan counts {d} (kernel §8)", .{ spent, f.m.steps - before });
 }
 
 /// The later reads of a closure of one frame that a safe build walks again
@@ -5729,7 +5801,7 @@ fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
         },
         .answer => {
             // What the function was handed can be in its answer.
-            if (root != f.skip_answer and f.atomsReach(f.answers.items[r.ent].base.items, w)) return true;
+            if (root != f.skip_answer and try f.baseReaches(root, w)) return true;
         },
         .outside, .param, .capture, .fresh, .decoded => {},
     }
