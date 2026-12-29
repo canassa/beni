@@ -4640,9 +4640,13 @@ paths:
     place: the location reads the entries of the answer's root at its part (the labels of the
     caller's location below the callee's, `suffix`), or above it, and every entry the cover finds
     where none is. Before, each of the n slots of the renewed record held all n entries of the
-    answer, and the supplies and the later reads that followed cost n² and n³. A run read so depends
-    on the caller's location, so no other location of the call's result takes it (`SharedRun`,
-    `part_read`). A parameter's source is not read so: a function the callee runs can answer
+    answer, and the supplies and the later reads that followed cost n² and n³. An answer with an
+    entry at a label of a cycle's deep level or of a member is read whole: one place there stands for
+    every level, so an entry of one level can be at the caller's part of another (the refusals of
+    `SanitiserNeedLevel` at 41:15 rest on it). Where an entry has a part below the callee's location,
+    the run depends on the caller's location, so no other location of the call's result takes it
+    (`SharedRun`, `part_read`); where none has, every location reads the same entries and the run is
+    shared. A parameter's source is not read so: a function the callee runs can answer
     another part of the argument at a place, which its own answer's entries hold, as they do here.
   *The helper over 24, 32, 64, 128 and 256 fields, in units of the walk of `knob` (a budget of about
   1.4 million): before, 1.31, 2.97, 22.5 and 175.9 million (with no budget; 32 fields on were a
