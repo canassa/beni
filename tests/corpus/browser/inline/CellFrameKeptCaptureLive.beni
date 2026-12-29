@@ -1,0 +1,96 @@
+-- The live twin of `CellFrameKeptCapture`: the closure the callback hands
+-- each signal also keeps the world's list of balls in a queue, which the
+-- callback reads at each frame; the next frame's step pushes onto that
+-- list in place. Refused (ownership-kernel.md §13 item 12, amended
+-- 2026-12-29; #3316).
+import Browser.Events
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import Sub exposing (Sub)
+import Tea
+
+
+type alias Ball =
+    id : Int
+    x : Float
+
+
+type alias World =
+    next : Int
+    balls : List Ball
+
+
+type Signal
+    = Spawned Ball
+
+
+type alias Machine =
+    world : Ref World
+    out : Queue Ball
+    keep : Queue (List Ball)
+    seen : Ref (List Int)
+    send : Int → ⊤
+
+
+type Msg
+    = Count Int
+
+
+step : World → List Signal × World
+step w0 =
+    w = { w0 | next = w0.next + 1, balls = List.push w0.balls { id = w0.next, x = 0 } }
+    ( balls, sigs ) = List.foldl w.balls ( [], [] ) λb ( acc, ss ) →
+        moved = { b | x = b.x + 1 }
+        ( List.push acc moved, ss )
+    ( List.push sigs (Spawned { id = 0, x = 0 }), { w | balls = balls } )
+
+
+signal : Machine, Signal → ⊤
+signal m s =
+    case s of
+        Spawned ball →
+            _ = Queue.offer m.out ball
+            _ = Queue.offer m.keep (Ref.get m.world).balls
+            ⊤
+
+
+simulate : Machine → ⊤
+simulate m = Browser.Events.eachAnimationFrameDelta λ_ →
+    signals = Ref.modify m.world λw → step w
+    _ = List.map signals λs → signal m s
+    _ = Debug.log "balls" (List.length (Ref.get m.world).balls)
+    kept = Queue.takeAll m.keep
+    _ = Debug.log "kept" (List.map kept λk → List.length k)
+    _ = List.map kept λk → Queue.offer m.keep k
+    ⊤
+
+
+fresh : ⊤ → World
+fresh ⊤ = { next = 1, balls = [] }
+
+
+start : Cmd.Send Msg → ⊤
+start send =
+    simulate
+        { world = Ref.make (fresh ⊤)
+        , out = Queue.unbounded ⊤
+        , keep = Queue.unbounded ⊤
+        , seen = Ref.make []
+        , send = λn → send (Count n)
+        }
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.keyed "sim" Cmd.Restart (start _) )
+        , update =
+            λmsg _ →
+                case msg of
+                    Count n →
+                        ( n, Cmd.none )
+        , view = λn → <p>{String.fromInt n}</p>
+        , subscriptions = λ_ → Sub.none
+        }

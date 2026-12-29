@@ -1,0 +1,47 @@
+-- The callback of `CellModifyRuns` reads the cell again after its
+-- `Ref.modify`, through the handle in the captured record (`m.world`), at
+-- a switch point. `Ref.get` reads the handle through itself: what the run
+-- stored there is the cell's contents when it reads them, and nothing
+-- keeps them, so what the run stored does not escape there, and the
+-- program is accepted and runs in place (ownership-kernel.md §13 item 12,
+-- *A switch point*, amended 2026-12-29; #3316). Its live twin is
+-- `CellModifyRunsGetLive`.
+import Io
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+
+
+type alias World =
+    t : Int
+    events : List (Int × Bool)
+
+
+type alias Machine =
+    world : Ref World
+    out : Queue (List Int)
+
+
+step : World, Int → List Int × World
+step w0 dt =
+    pushed = List.push w0.events ( w0.t, True )
+    ( [ dt ], { w0 | t = w0.t + dt, events = List.filter pushed λev → ev.0 < 10 } )
+
+
+tick : Machine, Int → ⊤
+tick m dt =
+    signals = Ref.modify m.world λw1 → step w1 dt
+    _ = Queue.offer m.out signals
+    ⊤
+
+
+main : Program
+main = Io.run λ⊤ →
+    m = { world = Ref.make { t = 1, events = [] }, out = Queue.unbounded ⊤ }
+    _ = List.map [ 3, 4 ] λdt →
+        signals = Ref.modify m.world λw1 → step w1 dt
+        _ = Queue.offer m.out signals
+        _ = Ref.get m.world
+        ⊤
+    w = Ref.get m.world
+    Node.print (String.join (List.map w.events λev → String.fromInt ev.0) ",")

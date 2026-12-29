@@ -1,0 +1,14 @@
+-- load
+<body>
+  <p>"0"</p>
+</body>
+-- frame 4
+(frame at 16 ms: 1 callback)
+console.log: balls: 1
+(frame at 32 ms: 1 callback)
+console.log: balls: 2
+(frame at 48 ms: 1 callback)
+console.log: balls: 3
+(frame at 64 ms: 1 callback)
+console.log: balls: 4
+(the DOM did not change)

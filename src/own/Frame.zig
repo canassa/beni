@@ -16440,30 +16440,28 @@ fn followedOps(f: *Frame, n: usize, c: ?*const Contract) Error![]bool {
 /// Whether the operand `o` of a switch point reaches the contents `ws` of
 /// the cell of tracked root `root`: a handle read through itself, and a
 /// closure's capture of it, read the contents where they read them.
-fn opReaches(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool) Error!bool {
-    if (o == v_none or o == v_outside or (follow and f.isHandleOf(o, root))) return false;
+fn opReaches(f: *Frame, o: Val, ws: []const Atom, root: u32, h: u32, follow: bool) Error!bool {
+    if (o == v_none or o == v_outside or (follow and (f.isHandleOf(o, root) or try f.isHandleAt(o, root, h)))) return false;
     if (f.nodes.items[o].tag == .closure) {
         const code = f.codes.items[f.nodes.items[o].a];
         for (0..code.ncaps) |k| {
             const cv = try f.capVal(code, k);
             if (keepsCapture(code, k)) {
-                if (try f.otherReaches(.{ .v = cv }, ws, none, &.{})) return true;
-                continue;
-            }
-            // A capture that holds the handle below its root (a record of
-            // the handle and other parts), which the code keeps nothing of:
-            // read by what the code does with each location of it, as a
-            // callee reads an argument. A location it does not look at (the
-            // handle's contents, where it reads another field) holds nothing
-            // it can take (kernel §13 item 12, *A switch point*, amended
-            // 2026-12-29).
-            if (try f.capReadByFlags(code, k, cv, root)) {
+                // A capture the code lets escape at some of its locations
+                // and names in no answer and no renewal: read by what the
+                // code does with each location of it, as a callee reads an
+                // argument. What it lets escape is flagged, and a location
+                // it does not look at (the handle's contents, where it hands
+                // on another field) holds nothing the holder can keep
+                // (kernel §13 item 12, *A switch point*, amended 2026-12-29).
+                const by_flags = try f.capKeptByFlags(code, k, cv);
                 const j = code.own_params + k;
                 const lc = code.contract;
-                if (try f.otherReaches(.{ .v = cv, .sig = lc.layouts[j], .flags = lc.flags[lc.off[j]..lc.off[j + 1]] }, ws, none, &.{})) return true;
+                const o2: Other = if (by_flags) .{ .v = cv, .sig = lc.layouts[j], .flags = lc.flags[lc.off[j]..lc.off[j + 1]] } else .{ .v = cv };
+                if (try f.otherReaches(o2, ws, none, &.{})) return true;
                 continue;
             }
-            if (try f.opReaches(cv, ws, root, true)) return true;
+            if (try f.opReaches(cv, ws, root, h, true)) return true;
         }
         return false;
     }
@@ -16471,16 +16469,18 @@ fn opReaches(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool) Error
 }
 
 /// Whether `opReaches` reads capture `k` of the known function `code`
-/// (its value `cv`) by the code's flags: a walked contract that is no draft,
-/// does not cast and holds no function at the capture, of a capture that is
-/// no handle of tracked root `root` whole (read through itself, as before)
-/// and no closure (whose own captures are read).
-fn capReadByFlags(f: *Frame, code: Code, k: usize, cv: Val, root: u32) Error!bool {
+/// (its value `cv`), which the code keeps (`keepsCapture`), by the code's
+/// flags: a walked contract that is no draft, does not cast and holds no
+/// function at the capture, which it keeps only by letting a location of it
+/// escape (`flag_e`), not by an answer or a renewal that names it, and a
+/// capture that is no closure (whose own captures are read whole).
+fn capKeptByFlags(f: *Frame, code: Code, k: usize, cv: Val) Error!bool {
     const lc = code.contract;
     const j = code.own_params + k;
     if (f.m.isDraft(lc) or lc.casts or j >= lc.arity or lc.fns[j] != null) return false;
-    if (cv == v_none or cv == v_outside or f.isHandleOf(cv, root)) return false;
-    if (f.nodes.items[cv].tag == .closure) return false;
+    if (cv == v_none or cv == v_outside or f.nodes.items[cv].tag == .closure) return false;
+    for (lc.res) |srcs| for (srcs) |s| if (s.kind == .param and s.a == j) return false;
+    for (0..lc.arity) |a| if (a != j) for (lc.off[a]..lc.off[a + 1]) |i| if (lc.renewAt(i)) |srcs| for (srcs) |s| if (s.kind == .param and s.a == j) return false;
     return true;
 }
 
@@ -16570,6 +16570,22 @@ fn isHandleOf(f: *const Frame, v: Val, o: u32) bool {
     return f.wholeTracked(v, &x, 0) and x == o;
 }
 
+/// Whether value `v` is the handle at entry `h` of tracked root `o`'s layout,
+/// the part of `o` at a path below it (`m.world`, of a captured record `m`),
+/// or of a version of it: read through itself as the root whole is
+/// (`isHandleOf`; kernel §13 item 12, *A switch point*, amended 2026-12-29).
+fn isHandleAt(f: *Frame, v: Val, o: u32, h: u32) Error!bool {
+    if (v == v_none or v == v_outside) return false;
+    var x: u32 = none;
+    var p: u32 = none;
+    if (!f.trackedAt(v, &x, &p, 0) or x != o or p == none) return false;
+    const pa = f.m.loc.paths.items[p];
+    const es = f.m.loc.layoutEntries(try f.m.loc.layoutOf(pa.place));
+    const self = try f.m.selfLoc(pa.place);
+    for (es, 0..) |e, k| if (e.loc == self) return e.kind == .cell and k < pa.to_root.len and pa.to_root[k] == h;
+    return false;
+}
+
 /// Kernel §13 item 12, the probe: at the switch point `inst`, the contents of
 /// each handle of each tracked parameter and capture as they are now. A
 /// value taken out of them before is held across the switch where it is
@@ -16616,7 +16632,7 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             f.judge_ctx = f.cur_ctx;
             f.judge_at = at;
             f.judge_probe = true;
-            for (ops, 0..) |o, oi| if (try f.opReaches(o, ws, root, oi < followed.len and followed[oi])) {
+            for (ops, 0..) |o, oi| if (try f.opReaches(o, ws, root, @intCast(h), oi < followed.len and followed[oi])) {
                 refused = true;
                 break;
             };

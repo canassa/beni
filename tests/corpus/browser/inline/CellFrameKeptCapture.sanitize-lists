@@ -1,0 +1,1 @@
+A frame callback writes the world's cell in place and hands each signal to a closure that captured the machine record and lets only its queue's elements escape; accepted and run in place (ownership-kernel.md §13 item 12, amended 2026-12-29; #3316). Its live twin is CellFrameKeptCaptureLive.

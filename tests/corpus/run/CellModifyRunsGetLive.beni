@@ -1,0 +1,42 @@
+-- The live twin of `CellModifyRunsGet`: the callback keeps the world it
+-- reads after its `Ref.modify` in a queue, and its next run pushes onto
+-- that world's list in place. In place the first world kept would print 2
+-- where a copying build prints 1, so the callback is refused
+-- (ownership-kernel.md §13 item 12, amended 2026-12-29; #3316).
+import Io
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+
+
+type alias World =
+    t : Int
+    events : List (Int × Bool)
+
+
+type alias Machine =
+    world : Ref World
+    out : Queue (List Int)
+    olds : Queue World
+
+
+step : World, Int → List Int × World
+step w0 dt =
+    pushed = List.push w0.events ( w0.t, True )
+    ( [ dt ], { w0 | t = w0.t + dt, events = List.filter pushed λev → ev.0 < 10 } )
+
+
+main : Program
+main = Io.run λ⊤ →
+    m =
+        { world = Ref.make { t = 1, events = [] }
+        , out = Queue.unbounded ⊤
+        , olds = Queue.unbounded ⊤
+        }
+    _ = List.map [ 3, 4 ] λdt →
+        signals = Ref.modify m.world λw1 → step w1 dt
+        _ = Queue.offer m.out signals
+        _ = Queue.offer m.olds (Ref.get m.world)
+        ⊤
+    olds = Queue.takeAll m.olds
+    Node.print (String.join (List.map olds λw → String.fromInt (List.length w.events)) ",")

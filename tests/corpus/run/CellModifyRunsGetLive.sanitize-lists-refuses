@@ -1,0 +1,2 @@
+# The callback keeps the world it reads after its Ref.modify in a queue, and its next run pushes onto that world's list in place: refused (ownership-kernel.md §13 item 12, amended 2026-12-29; #3316). Its dead twin is CellModifyRunsGet.
+36:9 list_still_used List.map

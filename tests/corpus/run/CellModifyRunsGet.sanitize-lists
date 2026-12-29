@@ -1,0 +1,1 @@
+The callback reads the cell through the handle in its captured record after the Ref.modify; nothing keeps what it reads, so the program is accepted and runs in place (ownership-kernel.md §13 item 12, amended 2026-12-29; #3316). Its live twin is CellModifyRunsGetLive.
