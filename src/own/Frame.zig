@@ -5475,14 +5475,15 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
                 // reach no cell of the write, neither do the atoms of the
                 // arms the write's context leaves (kernel §8, *A later read
                 // of a closure reads the closure's kept atoms*). Where they
-                // reach one, the walk with the write's context says.
-                if (try f.laterKept(v)) |k| {
+                // reach one, the walk with the write's context says. Their
+                // index is made once for the frame, as the floor's walk is.
+                if (try f.laterKept(v)) |k| if (try f.laterIndex(k) != null) {
                     const before = f.m.steps;
                     if (!try f.keptReaches(k, w)) {
                         try f.checkLaterKept(v, k, w, f.m.steps - before);
                         return false;
                     }
-                }
+                };
                 var own: std.ArrayList(Atom) = .empty;
                 defer own.deinit(f.gpa);
                 _ = try f.allLeaves(v, &own);
@@ -5723,7 +5724,8 @@ const later_checks_max = 1024;
 /// closure reads the closure's kept atoms*; §9) is one that the scan of
 /// the kept atoms (`atomsReach`) and the walk with the write's context
 /// (`allLeaves`, then `atomsReach`) say reaches none, and the test counted
-/// (`spent`) no more units than that walk and its test count, for the first
+/// (`spent`, its index made once apart) at most twice the units that walk
+/// and its test count (kernel §8.1 rule D), for the first
 /// `later_checks_max` such reads of a frame. The check counts no work; one
 /// that reached the budget, or whose walk met a chain of calls' paths the
 /// frame has not made (`quiet_missed`), tested nothing.
@@ -5745,7 +5747,7 @@ fn checkLaterKept(f: *Frame, v: Val, k: *const LaterKept, w: []const Atom, spent
     if (f.m.steps_over) return;
     if (walked) std.debug.panic("ownership: a later read of a closure that its kept atoms said reaches no cell of the write is one the walk with the write's context says reaches (kernel §8)", .{});
     const units = f.m.steps - before;
-    if (spent > units) std.debug.panic("ownership: a later read of a closure that its kept atoms settled counted {d} units, and the walk it was spared counts {d} (kernel §8)", .{ spent, units });
+    if (spent > 2 * units) std.debug.panic("ownership: a later read of a closure that its kept atoms settled counted {d} units, more than twice the {d} of the walk it was spared (kernel §8)", .{ spent, units });
 }
 
 fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
