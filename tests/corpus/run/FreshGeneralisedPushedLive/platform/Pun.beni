@@ -11,3 +11,8 @@ conv v = Js.to (Js.from v)
 --| The list twice, read as a pair of a list and a number.
 pub twice : List Int → List Int × Int
 twice x = Js.to (Js.from ( x, x ))
+
+
+--| The value itself, read as a list of values of another type.
+pub asList : a → List b
+asList v = Js.to (Js.from v)

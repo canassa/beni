@@ -7,8 +7,12 @@
 -- reads after the map writes it; `spawnCast` puts a list it was handed in
 -- the trail by a cast, at the elements `List Ball` reads as `Int`, so that
 -- cell, and only it, escapes at the push, and the push of the list after
--- it is refused. In place the first would print `8` for the kept ball and
--- the second `2` for the trail's list.
+-- it is refused; `shifted` hands `[ ys ]` to a cast that answers it as a
+-- list of lists, so its element is `ys` itself: the cast reads the
+-- argument at no instance of its type, so the argument escapes whole and
+-- the push of the element is refused. In place the first would print `8`
+-- for the kept ball, the second `2` for the trail's list and the third
+-- `3` for `ys`.
 import Node exposing (Program)
 import Pun
 
@@ -65,6 +69,19 @@ cast n =
     "${String.fromInt (List.length l2)} ${String.fromInt (List.length (firstTrail bs))}"
 
 
+shifted : Int → String
+shifted n =
+    ys = [ n, 2 ]
+    w =
+        case Pun.asList [ ys ] of
+            [ v, …_ ] →
+                List.push v 9
+
+            _ →
+                ys
+    "${String.fromInt (List.length w)} ${String.fromInt (List.length ys)}"
+
+
 xs : List Ball → String
 xs bs = String.join (List.map bs λb → String.fromInt b.x) ","
 
@@ -72,4 +89,4 @@ xs bs = String.join (List.map bs λb → String.fromInt b.x) ","
 main : Program
 main =
     w = kept { balls = [ { x = 1, trail = [] } ], last = [] }
-    Node.print "${xs w.balls} ${xs w.last} ${cast 1}"
+    Node.print "${xs w.balls} ${xs w.last} ${cast 1} ${shifted 1}"
