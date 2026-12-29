@@ -1036,6 +1036,9 @@ drop_old: bool = false,
 /// no value and no root changes once the walk is done.
 floors: Loc.FastMap(Val, *const Floor) = .empty,
 root_floors: Loc.FastMap(u32, *const Floor) = .empty,
+/// The floor of the base of each answer root (`addBase`), made once: a
+/// base is read for each atom of its root that a floor meets.
+base_floors: Loc.FastMap(u32, *const Floor) = .empty,
 /// Safe builds: the pairs that `checkFloor` walked again.
 floor_checked: u32 = 0,
 /// The part of each join that `project` made, by the join and the step:
@@ -6042,6 +6045,7 @@ fn rootFloor(f: *Frame, root: u32) Error!*const Floor {
         .answer => {
             try f.addBase(fl, root);
             const base = f.answers.items[r.ent].base.items;
+            _ = f.charge(base.len);
             for (base) |b| if (f.roots.items[b.root].kind == .answer) try f.addBase(fl, b.root);
         },
         .local => {
@@ -6065,11 +6069,18 @@ fn rootFloor(f: *Frame, root: u32) Error!*const Floor {
 }
 
 /// The base of answer root `root` (what the function was handed), into
-/// `fl`: a unit for each atom.
+/// `fl`: its floor, made once for the frame (`base_floors`), a unit for
+/// each atom.
 fn addBase(f: *Frame, fl: *Floor, root: u32) Error!void {
+    if (f.base_floors.get(root)) |hit| return fl.add(hit);
     const base = f.answers.items[f.roots.items[root].ent].base.items;
     _ = f.charge(base.len);
-    for (base) |b| floorAtom(fl, b);
+    const got = try f.gpa.create(Floor);
+    got.* = .{};
+    for (base) |b| floorAtom(got, b);
+    try f.base_floors.put(f.gpa, root, got);
+    f.heldNew(floor_bytes);
+    fl.add(got);
 }
 
 /// What `floorApart` reads of the write in judgement: its highest root
