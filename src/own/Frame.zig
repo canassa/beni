@@ -963,6 +963,8 @@ runs_old_checked: u32 = 0,
 settled_checked: u32 = 0,
 /// Safe builds: how many masked reads `checkDropped` walked again.
 dropped_checked: u32 = 0,
+/// Safe builds: how many runs `checkThin` kept again by the two passes.
+thin_checked: u32 = 0,
 settled_seen: u32 = 0,
 /// Safe builds: the tests of a part's runs that `checkPartRuns` found again.
 part_runs_checked: u32 = 0,
@@ -3829,9 +3831,149 @@ fn uniqueThin(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
 }
 
 fn uniqueThinIn(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
-    try f.uniqueTailIn(list, from);
-    if (list.items.len - from >= read_run_min) try f.fewReadings(list, from);
+    const run = list.items[from..];
+    // A run of 16 atoms or fewer keeps fewer than `read_run_min`, which
+    // `fewReadings` leaves as they are.
+    if (run.len <= 16) return f.uniqueTailIn(list, from);
+    // What `uniqueTail` counts; past the budget the run is kept as it is
+    // (kernel §8, *Work past the budget is not done*).
+    if (f.chargeStop(run.len + run.len * Loc.lookup_units)) return;
+    list.shrinkRetainingCapacity(from + try f.thinIn(run, read_run_min));
 }
+
+/// `uniqueIn` of the large run `run`, then `fewIn` of what it keeps where
+/// that is `few_min` atoms or more, in one pass over the run (kernel §8, *A
+/// run keeps few readings of a name*, amended 2026-12-29): the atoms that
+/// stay are `run[0..n]`, and the answer is `n`.
+///
+/// Two names of one cell (`nameKey`) are two readings of one name
+/// (`readKey`), so the table of `fewIn`'s groups of readings finds each
+/// atom's group, and the name of its cell that `uniqueIn` compares it with
+/// is in that group: the first of the group's atoms that stay which is a
+/// name of the cell. A group of at most three such atoms links them in
+/// their order and reads them; past three, its atoms are looked up by their
+/// names in `uniqueIn`'s table, which gets the group's first three when the
+/// fourth comes, in their order. So the pass keeps what `uniqueIn` keeps,
+/// and leaves for each atom that stays its group and for each group its
+/// count, which is what `fewIn` finds before it thins, in its order: a group
+/// is made at its first atom, which stays. `fewIn` leaves out a reading only
+/// of a name that has four or more (it keeps three of a name at least), so
+/// where no group has four nothing is thinned; else `fewThin` thins as
+/// `fewIn` does. The pass counts what `uniqueIn` counts (its caller counted
+/// it), and `fewThin` its own; `fewIn`'s lookup of each atom is not done,
+/// and the lookups by name, one at most for each atom, are not counted. Its
+/// table of groups and its lists grow with the atoms that stay, so they are
+/// what `fewIn` makes for the run that stays, and count so; `uniqueIn`'s
+/// table is made, and counts, only where a group has four.
+fn thinIn(f: *Frame, run: []Atom, few_min: usize) Error!usize {
+    if (run.len < 2) return run.len;
+    const m = f.m;
+    const before: ?[]Atom = if (safety and f.thin_checked < thin_checks_max and run.len <= 4096) try m.gpa.dupe(Atom, run) else null;
+    defer if (before) |b| m.gpa.free(b);
+    // `fewIn`'s table of groups and its lists, which hold only what stays:
+    // the group of each atom that stays, the next of its group (`read_ci`,
+    // which `fewThin` fills with classes after) and the count of each group.
+    // They grow with what stays, so they are as large as `fewIn` makes them
+    // for the run that stays, and are counted so below (`heldScratch`).
+    const groups = &m.read_groups;
+    if (groups.capacity() > 64 * @max(run.len, 64)) groups.clearAndFree(m.gpa) else groups.clearRetainingCapacity();
+    const slots: RunSlots = .{ .run = run, .key = .read };
+    const probe: RunProbe = .{ .slots = slots };
+    // Lists far larger than the run are let go, as its table is (`runTable`).
+    inline for (.{ &m.read_gi, &m.read_ci, &m.read_keep, &m.read_n }) |l| {
+        if (l.capacity > 64 * @max(run.len, 64)) l.clearAndFree(m.gpa) else l.clearRetainingCapacity();
+    }
+    // `uniqueIn`'s table, made at the first group of four, as large as
+    // `uniqueIn` makes it.
+    const names = &m.uniq_seen;
+    var by_name: ?RunProbe = null;
+    var four = false;
+    var n: usize = 0;
+    for (run) |a| {
+        const got = try groups.getOrPutContextAdapted(m.gpa, readKey(a), probe, slots);
+        if (!got.found_existing) {
+            got.key_ptr.* = @intCast(n);
+            got.value_ptr.* = @intCast(m.read_n.items.len);
+            try m.read_n.append(m.gpa, 0);
+        }
+        const g = got.value_ptr.*;
+        const count = m.read_n.items[g];
+        const next = m.read_ci.items;
+        if (count > 3) {
+            const ng = names.getOrPutAssumeCapacityAdapted(nameKey(a), by_name.?);
+            if (ng.found_existing) {
+                const b = &run[ng.key_ptr.*];
+                if (nameCovers(b.*, a)) continue;
+                if (nameCovers(a, b.*)) {
+                    b.* = a;
+                    continue;
+                }
+            } else ng.key_ptr.* = @intCast(n);
+        } else if (count > 0) {
+            var p: u32 = got.key_ptr.*;
+            var last: u32 = p;
+            var same: u32 = none;
+            while (p != none) : (p = next[p]) {
+                last = p;
+                if (same == none and sameName(a, run[p])) same = p;
+            }
+            if (same != none) {
+                if (nameCovers(run[same], a)) continue;
+                if (nameCovers(a, run[same])) {
+                    run[same] = a;
+                    continue;
+                }
+            }
+            next[last] = @intCast(n);
+        }
+        try m.read_ci.append(m.gpa, none);
+        try m.read_gi.append(m.gpa, g);
+        run[n] = a;
+        m.read_n.items[g] = count + 1;
+        if (count == 3) {
+            // The group's fourth: from here on its atoms are looked up by
+            // their names, the first of each name first.
+            four = true;
+            if (by_name == null) {
+                f.heldScratch(.uniq, run.len);
+                by_name = try runTable(m.gpa, names, run, .name, run.len);
+            }
+            var p: u32 = got.key_ptr.*;
+            while (p != none) : (p = m.read_ci.items[p]) {
+                const ng = names.getOrPutAssumeCapacityAdapted(nameKey(run[p]), by_name.?);
+                if (!ng.found_existing) ng.key_ptr.* = p;
+            }
+        }
+        n += 1;
+    }
+    // The table holds a group for each of its first atoms, which stay, and
+    // so it has at most the slots that `fewIn` makes it with for them. Of a
+    // run that keeps fewer than `few_min` atoms `fewIn` made nothing, and
+    // nothing is counted: under 1 KB.
+    if (n >= few_min) f.heldScratch(.read, n);
+    var k = n;
+    if (four and n >= few_min) k = try f.fewThin(run[0..n]);
+    if (before) |b| try f.checkThin(b, run[0..k], few_min);
+    return k;
+}
+
+/// In safe builds (kernel §9): the run that `thinIn` kept is what `uniqueIn`
+/// and then `fewIn` keep of the whole run, for the first `thin_checks_max`
+/// runs of a frame. The check counts no work.
+fn checkThin(f: *Frame, before: []Atom, got: []const Atom, few_min: usize) Error!void {
+    f.thin_checked += 1;
+    const q = f.m.quiet();
+    defer f.m.loud(q);
+    var k = try f.uniqueIn(before, true);
+    if (k >= few_min) k = try f.fewIn(before[0..k]);
+    const same = k == got.len and for (before[0..k], got) |x, y| {
+        if (!atomEql(x, y)) break false;
+    } else true;
+    if (!same) @panic("ownership: the run that one pass kept is not what removing its repeats and then thinning its readings keeps (kernel §8, §9)");
+}
+
+/// The runs of a frame that `checkThin` keeps again.
+const thin_checks_max = 256;
 
 /// Whether context `c` is an arm of a `case` in the tree: not a meeting,
 /// not the root, not a call's path (`splitCtx` reads it as an arm).
@@ -3947,10 +4089,7 @@ fn uniqueJoinIn(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []cons
                 }
                 n = k;
             }
-            if (!stop) {
-                n = try f.uniqueIn(seg[0..n], true);
-                n = try f.fewIn(seg[0..n]);
-            }
+            if (!stop) n = try f.thinIn(seg[0..n], 0);
             zero = zeroJoin(zero, zeroOf(seg[0..n]));
         }
         if (w != sg.start) {
@@ -4256,12 +4395,10 @@ const ReadCase = struct {
 /// readings of a name at least: every test over the run answers as before,
 /// and a run never goes below three atoms where it had more (`cellResult`
 /// follows a handle of one atom).
-fn fewReadings(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
-    list.shrinkRetainingCapacity(from + try f.fewIn(list.items[from..]));
-}
-
-/// `fewReadings`' work on `run`, which it counts: the readings that stay
-/// are `run[0..n]`, in their order, and the answer is `n`.
+///
+/// This is `fewReadings`' work on `run`, which it counts: the readings that
+/// stay are `run[0..n]`, in their order, and the answer is `n`. Where
+/// `uniqueIn` runs first, `thinIn` does both in one pass.
 fn fewIn(f: *Frame, run: []Atom) Error!usize {
     const m = f.m;
     // Each atom is a lookup in a hash table (kernel §8). Past the budget
@@ -4276,7 +4413,6 @@ fn fewIn(f: *Frame, run: []Atom) Error!usize {
     f.heldScratch(.read, run.len);
     const groups = &m.read_groups;
     const probe = try runTable(m.gpa, groups, run, .read, run.len);
-    m.read_states.clearRetainingCapacity();
     m.read_n.clearRetainingCapacity();
     // Lists far larger than the run are let go, as its table is (`runTable`).
     inline for (.{ &m.read_gi, &m.read_ci, &m.read_keep, &m.read_n }) |l| {
@@ -4298,6 +4434,16 @@ fn fewIn(f: *Frame, run: []Atom) Error!usize {
         if (n.* == 2) multi = true;
     }
     if (!multi) return run.len;
+    return f.fewThin(run);
+}
+
+/// `fewIn` past its groups: `m.read_gi` holds the group of each reading of
+/// `run`, `m.read_n` the count of each group, in the order the groups came,
+/// and some group has two readings or more (`thinIn` fills them as well).
+fn fewThin(f: *Frame, run: []Atom) Error!usize {
+    const m = f.m;
+    const gi = m.read_gi.items;
+    m.read_states.clearRetainingCapacity();
     // Each group of two readings or more has a state, in the order the
     // groups came; `read_n` now holds the index of its state, or `none`.
     for (m.read_n.items) |*n| {

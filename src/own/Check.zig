@@ -608,7 +608,7 @@ pub const Mod = struct {
     /// repeats of a run, by their places in the run (`Frame.RunSlots`): one
     /// table for the module, cleared for each run.
     uniq_seen: Frame.RunTable(void) = .empty,
-    /// The groups of readings of one name that `Frame.fewReadings` keeps
+    /// The groups of readings of one name that `Frame.fewIn` keeps
     /// while it thins a run, by the place of each group's first reading,
     /// with the group's index: one table for the module, cleared for each
     /// run. With it, for each reading its group (`read_gi`), its class
