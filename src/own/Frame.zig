@@ -7289,6 +7289,18 @@ fn checkDropped(f: *Frame, u: Read, k: u32, ws: []const Atom, said: bool) Error!
     f.dropped_checked += 1;
     const q = f.quiet();
     defer f.loud(q);
+    // The walk that copies the old runs reads what the walk without them
+    // passed over: a closure there whose capture has a version is read at
+    // it (`capVal`), a node that only this check makes. No step reads it
+    // after the check, which holds it in no store that `loud` does not
+    // compare: it is dropped here, and so is its count (kernel §9, amended
+    // 2026-12-29; #3328).
+    const nodes0 = f.nodes.items.len;
+    const plain0 = f.held_plain_n;
+    defer {
+        f.nodes.shrinkRetainingCapacity(nodes0);
+        f.held_plain_n = plain0;
+    }
     const drop = f.drop_old;
     f.drop_old = false;
     defer f.drop_old = drop;
