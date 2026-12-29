@@ -5781,6 +5781,9 @@ the ids are the same, and an atom of ⟦s⟧ is the flat code's atom field for f
 each context of `C(s)`, not a step for each atom. A check that counts no work (§9, `Frame.quiet`) makes
 no segment and no map: it reads the segments that the step made, and their images, and builds no
 meeting (`quietMiss`), as today.
+*Amended 2026-12-29 (#3329):* `both_memo` and `mixed_memo` are gone, and with them `C(s)` and the
+images: an arm meeting is two fields of the atom and makes no context, and only a chain of paths
+(`path_memo`) still does. Rule B holds of chains alone (§8.1, *Item 3, amended*, and its *As built*).
 
 **5. Readers, and why an answer from segments is the flat answer.** A reader `R` of a run answers a
 *query* `q`: the facts it reads that are not in the atoms (for the later-read test: the write's atoms,
@@ -9041,7 +9044,10 @@ contents of a cell are locations, and that a call can change what a location of 
     paths and the other arms; an arm of a `case` meets the second part only (`meetArms`, `meet`'s two),
     and the chain the first (`joinParts`), so the arms of the frame's own `case`s are kept as they
     were before calls had paths: in `meet`'s two places, a path's arm pushed out the arm of an `if`
-    that told a write in one of its arms from a read through the other. An arm around a path of the
+    that told a write in one of its arms from a read through the other. *Amended 2026-12-29
+    (#3329):* the two parts are now an atom's fields: `Atom.ctx` is the chain alone and
+    `Atom.first` and `last` the arms, so `joinParts` is gone and `splitCtx` reads a context that
+    is one part only (§8.1, *Item 3, amended*). An arm around a path of the
     chain (the call is in that arm) adds nothing (`chainInside`), as `meet` keeps the inner of two
     nested arms. The later-read test (§5 test 4) compares a holder's cell with a written
     cell only where the two can be on one run (`pairLive`, `ctxPair`: no two arms of one `case`): a
