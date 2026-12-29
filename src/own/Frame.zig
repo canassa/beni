@@ -19179,8 +19179,25 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     const roots0 = f.roots.items.len;
     const uses0 = f.uses.items.len;
     f.beginJsSite(js_site, code);
-    // Another fiber can run inside the call (kernel §13 item 12).
-    const run = try f.runBegin(inst, vals.items, if (code) |c| c.contract else null);
+    // A field called as a method: the function the field holds, read
+    // before the call runs (`fieldFn`).
+    const field_fn: FieldFn = if (target == .field) try f.fieldFn(inst, mc, vals.items) else .{};
+    // Another fiber can run inside the call (kernel §13 item 12). Where
+    // the field's function is beni code, the record is no operand of the
+    // call: the function and the arguments are (kernel §6 rule 2, *A field
+    // called as a method*; §13 item 12, *A switch point*, amended
+    // 2026-12-29).
+    // The same operands judge the writers that run after it (`runEnd`;
+    // item 12 (c)).
+    var field_ops: []Val = &.{};
+    defer f.gpa.free(field_ops);
+    if (field_fn.beni) {
+        field_ops = try f.gpa.alloc(Val, vals.items.len);
+        @memcpy(field_ops[0 .. field_ops.len - 1], vals.items[1..]);
+        field_ops[field_ops.len - 1] = field_fn.fv;
+    }
+    const sw_ops: []const Val = if (field_fn.beni) field_ops else vals.items;
+    const run = try f.runBegin(inst, sw_ops, if (code) |c| c.contract else null);
     const casts_before = f.casts;
     // The contract of the function a field called as a method was applied
     // with (`fieldCall`), or null.
@@ -19199,14 +19216,14 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
                 try f.derivedEffect(inst, derived, vals.items, all.items);
                 break :blk try f.unknownResult(inst, vals.items);
             },
-            .field => break :blk try f.fieldCall(inst, mc, vals.items, all.items, &field_code),
+            .field => break :blk try f.fieldCall(inst, field_fn, vals.items, all.items, &field_code),
             .decl, .unknown => {},
         }
         if (code) |c| break :blk try f.apply(inst, inst, c, vals.items, all.items);
         for (vals.items) |v| try f.escape(v, inst);
         break :blk try f.unknownResult(inst, vals.items);
     };
-    const wrote = try f.runEnd(inst, run, vals.items, if (code) |c| c.contract else null);
+    const wrote = try f.runEnd(inst, run, sw_ops, if (code) |c| c.contract else null);
     result = try f.endJsSite(js_site, result, nodes0, roots0, uses0, vals.items, code);
     try f.ownKeptFns(inst, js_site, code, vals.items);
     try f.ownKeptByFn(inst, code, none, none, v_none, vals.items);
@@ -19229,6 +19246,24 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
     return result;
 }
 
+/// The function a field called as a method holds, `r.f` of `r.f a`, read
+/// where the call starts (`fieldFn`): `held` where it is a location below a
+/// parameter or a capture of the frame called as a method of that root,
+/// `beni` where that holds or each function it can be is beni code. Then
+/// `r` is no operand of the call (`fieldCall`).
+const FieldFn = struct { fv: Val = v_none, held: ?HeldLoc = null, beni: bool = false };
+
+fn fieldFn(f: *Frame, inst: u32, mc: Bir.MethodCall, vals: []const Val) Error!FieldFn {
+    const recv = vals[0];
+    if (recv == v_none) return .{};
+    const rank: u32 = @intCast(f.m.fieldRank(mc.name));
+    try f.readSlots(recv, &.{rank}, inst);
+    const fv = try f.project(recv, .{ .kind = .field, .payload = @intCast(rank) });
+    const rn = f.nodes.items[recv];
+    if (try f.heldOf(fv)) |h| if (rn.tag == .ref and rn.a == h.root) return .{ .fv = fv, .held = h, .beni = true };
+    return .{ .fv = fv, .beni = try f.knownFns(fv, .strict) };
+}
+
 /// A field called as a method, `r.f a` (kernel §6 rule 2, *A field called
 /// as a method*): JavaScript runs the function with the record `r` as
 /// `this`. Beni code reads no `this`, so where each function the field can
@@ -19237,21 +19272,17 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
 /// capture of the frame, called as a method of that root, is the caller's
 /// to name (`Fn.receiver`). Any other function can be a host's, which can
 /// read the record and keep it: the record escapes, as at unknown code.
-fn fieldCall(f: *Frame, inst: u32, mc: Bir.MethodCall, vals: []const Val, all: []const Inst.Index, applied: *?*const Contract) Error!Val {
-    const m = f.m;
+fn fieldCall(f: *Frame, inst: u32, ff: FieldFn, vals: []const Val, all: []const Inst.Index, applied: *?*const Contract) Error!Val {
     const recv = vals[0];
     const argv = vals[1..];
-    const rank: u32 = @intCast(m.fieldRank(mc.name));
     if (recv != v_none) {
-        try f.readSlots(recv, &.{rank}, inst);
-        const fv = try f.project(recv, .{ .kind = .field, .payload = @intCast(rank) });
-        const rn = f.nodes.items[recv];
-        if (try f.heldOf(fv)) |h| if (rn.tag == .ref and rn.a == h.root) {
+        const fv = ff.fv;
+        if (ff.held) |h| {
             const di = try f.heldDraftOf(h);
             f.drafts.items[di].receiver = true;
             return f.callHeld(inst, inst, di, fv, argv, all[1..]);
-        };
-        if (try f.knownFns(fv, .strict)) {
+        }
+        if (ff.beni) {
             if (try f.codeOf(fv)) |code| if (code.own_params == argv.len) {
                 applied.* = code.contract;
                 return f.apply(inst, inst, code, argv, all[1..]);
@@ -20101,6 +20132,16 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     const call_at = f.timeOf(inst);
     play.since = call_at;
     if (early_reads) for (0..c.arity) |j| try f.readBy(args[j], inst, c.layouts[j], c.flags[c.off[j]..c.off[j + 1]]);
+    // A function held below an argument that the callee calls as a method
+    // of it: where one can be a host's, the argument escapes (`Fn.receiver`).
+    // Before the plays: such a function reads the record at the call's
+    // parks and runs, so a cell it holds is one the frame does not follow
+    // there (kernel §6 rule 2, *A field called as a method*, amended
+    // 2026-12-29).
+    for (0..c.flags.len) |i| if (c.heldAt(i)) |hf| if (hf.receiver) {
+        const j = paramOfLoc(c, @intCast(i)).?;
+        if (!try f.knownFns(try f.heldVal(args[j], c.layouts[j], @intCast(i - c.off[j])), .mark)) try f.escape(args[j], inst);
+    };
     try f.playParks(&play, c, code, args, inst, callee, others, &site, false);
     for (0..c.arity) |j| {
         const fnc = c.fns[j] orelse continue;
@@ -20133,12 +20174,6 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         const use: Use = .{ .kind = .call, .id = f.useId(), .key = inst, .holder = code.id(), .c = c, .fnc = hf, .j = j, .held = @intCast(i), .args = args, .site = &site };
         var seen: Seen = .{};
         try f.fnsAnswerOwn(try f.heldVal(args[j], c.layouts[j], @intCast(i - c.off[j])), &use, hf.ans_own_at, &seen);
-    };
-    // A function held below an argument that the callee calls as a method
-    // of it: where one can be a host's, the argument escapes (`Fn.receiver`).
-    for (0..c.flags.len) |i| if (c.heldAt(i)) |hf| if (hf.receiver) {
-        const j = paramOfLoc(c, @intCast(i)).?;
-        if (!try f.knownFns(try f.heldVal(args[j], c.layouts[j], @intCast(i - c.off[j])), .mark)) try f.escape(args[j], inst);
     };
     // The parks after a run or a fork (kernel §13 item 11, (C) 3).
     try f.playParks(&play, c, code, args, inst, callee, others, &site, true);
@@ -24340,6 +24375,17 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
         defer pothers.deinit(f.gpa);
         for (0..lc.arity) |j| try pothers.append(f.gpa, if (j >= code.own_params and first + (j - code.own_params) < others.items.len) others.items[first + (j - code.own_params)] else .{ .v = v_none });
         try pothers.appendSlice(f.gpa, others.items[0..first]);
+        // A function held below a capture that the code calls as a method
+        // of it: where one can be a host's, the capture escapes before the
+        // plays, as at a call (`applyAt`; `flowCaptures` reads it again).
+        for (0..code.ncaps) |k| {
+            const j: u32 = @intCast(code.own_params + k);
+            if (j >= lc.arity) break;
+            if (receiverAt(lc, j)) for (lc.off[j]..lc.off[j + 1]) |i| if (lc.heldAt(i)) |hf| if (hf.receiver) {
+                const cv = try f.capVal(code, k);
+                if (!try f.knownFns(try f.heldVal(cv, lc.layouts[j], @intCast(i - lc.off[j])), .mark)) try f.escape(cv, site.inst);
+            };
+        }
         try f.playParks(&play, lc, code, args, site.inst, site.callee, pothers.items, &bsite, false);
         // The functions it captured, each flowed where it runs them, at the
         // state of the cells at its `run` moment, nested; a fork of one is
@@ -27312,6 +27358,23 @@ fn heldVal(f: *Frame, v: Val, sig: u32, e: u32) Error!Val {
     // Each step is work (kernel §8).
     _ = f.charge(1 + labels.items.len);
     var cur = v;
+    // A version of a tracked parameter or capture (kernel §13 item 5) holds,
+    // at a location that is no cell's contents, what the root holds there:
+    // a function held there is the root's own, whose draft its caller reads
+    // (§6 rule 2, *A field called as a method*, amended 2026-12-29).
+    if (v != v_none and v != v_outside) {
+        const n = f.nodes.items[v];
+        if (n.tag == .ref and n.pos == none) {
+            const r = f.roots.items[n.a];
+            const in_cell = for (labels.items) |w| {
+                if (@as(Loc.Label, @bitCast(w)).kind == .contents) break true;
+            } else false;
+            if (r.origin != none and n.b == r.path and !in_cell) {
+                const o = f.roots.items[r.origin];
+                if ((o.kind == .param or o.kind == .capture) and o.layout == r.layout) cur = try f.rootVal(r.origin);
+            }
+        }
+    }
     for (labels.items) |w| {
         if (cur == v_none or cur == v_outside) return v_outside;
         const l: Loc.Label = @bitCast(w);
