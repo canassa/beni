@@ -1048,6 +1048,9 @@ rseg_checked: [rseg_check_kinds]u32 = @splat(0),
 /// empties it.
 rseg_meets: Loc.FastMap(u32, u32) = .empty,
 rseg_meeting: bool = false,
+/// Scratch of `ctxAdd`: for each context, the list that last took it.
+rseg_ctx_seen: std.ArrayList(u32) = .empty,
+rseg_ctx_gen: u32 = 0,
 /// Safe builds: the flattenings one `checkSeg` made, by segment, so a
 /// segment that many parts share is flattened once (`flatten`).
 rseg_flat: ?*FlatMemo = null,
@@ -3112,11 +3115,6 @@ fn segsOn(f: *const Frame) bool {
     return f.quiet_n == 0 and f.m.loc.no_fill == 0 and !f.m.steps_over;
 }
 
-/// Whether the walk may change what it knows of the parts of `atoms`.
-fn segsLoud(f: *const Frame) bool {
-    return f.quiet_n == 0 and f.m.loc.no_fill == 0;
-}
-
 /// `atoms` is cut to `n` atoms: every part above goes. A check that counts
 /// no work cuts no atom of a part (it cuts what it appended itself).
 fn atomsTo(f: *Frame, n: usize) void {
@@ -3126,10 +3124,9 @@ fn atomsTo(f: *Frame, n: usize) void {
 
 fn partsTo(f: *Frame, n: usize) void {
     const ps = &f.rseg_parts;
-    if (!f.segsLoud()) {
-        if (safety and ps.items.len != 0 and ps.items[ps.items.len - 1].end > n) @panic("ownership: a check that counts no work cut a part of a run (kernel §8.1, §9)");
-        return;
-    }
+    // In every build a cut part goes, so no part names atoms that are not
+    // there; a check that counts no work keeps `rseg_parts` as it was (§9).
+    if (safety and f.quiet_n != 0 and ps.items.len != 0 and ps.items[ps.items.len - 1].end > n) @panic("ownership: a check that counts no work cut a part of a run (kernel §8.1, §9)");
     while (ps.items.len != 0 and ps.items[ps.items.len - 1].end > n) _ = ps.pop();
 }
 
@@ -3175,17 +3172,37 @@ fn segScan(f: *Frame, run: []const Atom) Error!RunSeg {
     return .{ .kind = .flat, .len = @intCast(run.len), .bound = @intCast(run.len), .ctx_at = ctx_at, .ctx_n = @intCast(f.rseg_ctxs.items.len - ctx_at), .sum = sum };
 }
 
+/// A new list of contexts starts at the end of `rseg_ctxs` (`ctxAdd`).
+fn ctxBegin(f: *Frame) void {
+    f.rseg_ctx_gen +%= 1;
+    if (f.rseg_ctx_gen == 0) {
+        @memset(f.rseg_ctx_seen.items, 0);
+        f.rseg_ctx_gen = 1;
+    }
+}
+
+/// Context `c` goes at the end of the list `ctxBegin` started, unless the
+/// list has it: one lookup in a table by context, so a list of n contexts
+/// costs n, not n².
+fn ctxAdd(f: *Frame, c: u32) Error!void {
+    const i: usize = c +% 1; // `none` is slot 0
+    if (i >= f.rseg_ctx_seen.items.len) try f.rseg_ctx_seen.appendNTimes(f.gpa, 0, i + 1 - f.rseg_ctx_seen.items.len);
+    if (f.rseg_ctx_seen.items[i] == f.rseg_ctx_gen) return;
+    f.rseg_ctx_seen.items[i] = f.rseg_ctx_gen;
+    try f.rseg_ctxs.append(f.gpa, c);
+}
+
 /// The contexts of the atoms of `run` of a root other than 0, each at its
 /// first place, appended to `rseg_ctxs` (`C`, kernel §8.1 item 4).
 fn ctxsOf(f: *Frame, run: []const Atom) Error!void {
-    const at = f.rseg_ctxs.items.len;
+    f.ctxBegin();
     var last: u32 = none;
     var have = false;
     for (run) |a| {
         if (a.root == 0 or (have and a.ctx == last)) continue;
         have = true;
         last = a.ctx;
-        if (std.mem.indexOfScalar(u32, f.rseg_ctxs.items[at..], a.ctx) == null) try f.rseg_ctxs.append(f.gpa, a.ctx);
+        try f.ctxAdd(a.ctx);
     }
 }
 
@@ -3246,6 +3263,7 @@ fn segCat(f: *Frame, kids_at: u32) Error!u32 {
     var len: u32 = 0;
     var bound: u32 = 0;
     const ctx_at: u32 = @intCast(f.rseg_ctxs.items.len);
+    f.ctxBegin();
     for (kids) |k| {
         const s = f.rsegs.items[k];
         len += s.len;
@@ -3263,8 +3281,7 @@ fn segCat(f: *Frame, kids_at: u32) Error!u32 {
             x.dead = @min(x.dead, p.x.dead);
         }
         for (s.ctx_at..s.ctx_at + s.ctx_n) |ci| {
-            const c = f.rseg_ctxs.items[ci];
-            if (std.mem.indexOfScalar(u32, f.rseg_ctxs.items[ctx_at..], c) == null) try f.rseg_ctxs.append(f.gpa, c);
+            try f.ctxAdd(f.rseg_ctxs.items[ci]);
         }
     }
     sum.floor_at = @intCast(f.rseg_floors.items.len);
@@ -3339,12 +3356,13 @@ fn segMeet(f: *Frame, s: u32, arm: u32) Error!?u32 {
     const base = f.rsegs.items[base_id];
     const m = try f.ctxMap(in.ctx, arm);
     const ctx_at: u32 = @intCast(f.rseg_ctxs.items.len);
+    f.ctxBegin();
     for (base.ctx_at..base.ctx_at + base.ctx_n) |ci| {
         const c = f.rseg_ctxs.items[ci];
         const had = if (in.ctx == none) c else f.ctx_images.get(.{ in.ctx, c }) orelse return null;
         const got = f.rseg_meets.get(had) orelse return null;
         try f.ctx_images.put(f.gpa, .{ m, c }, got);
-        if (std.mem.indexOfScalar(u32, f.rseg_ctxs.items[ctx_at..], got) == null) try f.rseg_ctxs.append(f.gpa, got);
+        try f.ctxAdd(got);
     }
     var tf = in;
     tf.ctx = m;
@@ -3507,6 +3525,19 @@ fn rentSegSet(f: *Frame, i: usize, seg: u32) Error!void {
     }
 }
 
+/// The segment of entry `i`, which a later run reuses (`shareCell`, a
+/// location that takes an earlier location's run, `applyAt`). A safe build
+/// checks that the entry's run is the one the segment was made with, as
+/// `segCopied` does for a copy.
+fn rentSegSure(f: *const Frame, i: usize) u32 {
+    const seg = f.rentSeg(i);
+    if (safety and seg != none and i < f.rent_hash.items.len) {
+        const e = f.rents.items[i];
+        if (f.rent_hash.items[i] != runHash(f.atoms.items[e.start..][0..e.len])) @panic("ownership: an entry's run changed after its segment was made (kernel §8.1 item 2)");
+    }
+    return seg;
+}
+
 /// Entry `i`'s run is about to be edited in place (`renameContents`,
 /// `oldAsIn`): its segment keeps ⟦s⟧ by its parts from now on, not by the
 /// run (rule A: a segment never changes). Answers that segment.
@@ -3551,6 +3582,8 @@ fn checkSeg(f: *Frame, seg: u32, run: []const Atom, kind: SegCheck) Error!void {
     if (!safety or run.len > 4096 or f.m.steps_over) return;
     const k = @backingInt(kind);
     if (f.rseg_checked[k] >= rseg_checks_max) return;
+    // A check the bound below skips counts too, so the checks of a frame
+    // cost at most `rseg_checks_max` flattenings of each kind.
     f.rseg_checked[k] += 1;
     const q = f.quiet();
     defer f.loud(q);
@@ -14095,7 +14128,7 @@ fn shareCell(f: *Frame, o: u32, e: u32, point: u32) Error!void {
         const at: u32 = @intCast(f.atoms.items.len);
         const olds = try f.gpa.dupe(Atom, f.atoms.items[old.start..][0..old.len]);
         try f.atoms.appendSlice(f.gpa, olds);
-        try f.segIs(at, f.rentSeg(ent0 + k));
+        try f.segIs(at, f.rentSegSure(ent0 + k));
         try f.atoms.append(f.gpa, outside_atom);
         f.rents.items[ent0 + k] = .{ .kind = .alias, .start = at, .len = @intCast(f.atoms.items.len - at), .twice = old.twice };
         try f.segEntry(ent0 + k, .other);
@@ -20342,7 +20375,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             const twice = !es[e].single and (sr.twice or sr.taint_twice);
             f.rents.items[ent0 + e] = .{ .kind = .alias, .start = sr.start, .len = sr.len, .twice = twice };
             // The run of the earlier location, and its segment (kernel §8.1 item 2).
-            if (sr.seg != none and f.segsOn()) try f.rentSegSet(ent0 + e, sr.seg);
+            if (sr.seg != none and f.segsOn() and f.rentSegSure(sr.ent) == sr.seg) try f.rentSegSet(ent0 + e, sr.seg);
             has_answer[e] = sr.answers or sr.tainted;
             continue;
         };
@@ -20418,7 +20451,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         // A single location's run says nothing of the parts (`st.dups`), so
         // a location that is not single makes its own.
         shared = if (!st.entry_read and !st.held_walk and kind == .alias and !m.steps_over and !(single and dup_args.known))
-            .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .taint_twice = taint_twice, .answers = answers, .seg = f.rentSeg(ent0 + e) }
+            .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .taint_twice = taint_twice, .answers = answers, .seg = f.rentSeg(ent0 + e), .ent = @intCast(ent0 + e) }
         else
             null;
     }
@@ -20617,7 +20650,7 @@ fn madeAt(f: *Frame, root: u32, inst: u32, c: *const Contract, code: Code, args:
 /// `handed` of the expansion's state, whether the run holds a cell that is
 /// twice in the arguments (`tainted`), whether such a cell can be twice at
 /// the location (`taint_twice`), and whether one of its sources is an answer.
-const SharedRun = struct { cr: u32, start: u32, len: u32, twice: bool, handed: bool, tainted: bool, taint_twice: bool, answers: bool, checked: u32 = 0, seg: u32 = none };
+const SharedRun = struct { cr: u32, start: u32, len: u32, twice: bool, handed: bool, tainted: bool, taint_twice: bool, answers: bool, checked: u32 = 0, seg: u32 = none, ent: u32 = none };
 
 /// The locations that take one kept run and that a safe build expands again
 /// (`checkSharedRun`). Each expansion is the work that the kept run saves,
