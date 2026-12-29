@@ -6162,16 +6162,53 @@ const floor_checks_max = 1024;
 
 /// In safe builds: a later read that `floorApart` passed over reaches no
 /// cell of the write, as the walk of the pair says (`useReaches`; kernel
-/// §9), for the first `floor_checks_max` such pairs of a frame. The check
-/// counts no work; one that reached the budget tested nothing.
+/// §9), for the first `floor_checks_max` such pairs of a frame whose walk
+/// reads only what the frame has made (`floorWalkMade`). The check counts
+/// no work; one that reached the budget tested nothing.
 fn checkFloor(f: *Frame, u: Read, ws: []const Atom) Error!void {
     if (!safety or f.m.steps_over or f.floor_checked >= floor_checks_max) return;
+    if (!f.floorWalkMade(u)) return;
     f.floor_checked += 1;
     const q = f.quiet();
     defer f.loud(q);
     const reaches = try f.useReaches(u, ws);
     if (f.m.steps_over) return;
     if (reaches) std.debug.panic("ownership: a later read that its floor passed over reaches a cell of the write (kernel §8)", .{});
+}
+
+/// Whether the walk of later read `u` (`useReaches`) builds nothing: a
+/// check that counts no work may not (kernel §9), and a pair that a floor
+/// passed over is one that no step walked, so a walk that projects a part
+/// (`leaves`), reads a capture (`capVal`) or a value of no claim could
+/// build a node or a location. Such a walk reads parts of roots alone: a
+/// masked read of a part of a root (`refReaches`), or a whole read of
+/// parts of roots, constructions and joins of them (`reach`), to
+/// `floor_depth_max` deep.
+fn floorWalkMade(f: *const Frame, u: Read) bool {
+    const n = f.nodes.items[u.val];
+    if (!u.all) return n.tag == .ref and n.pos == none;
+    return f.wholeOfRoots(u.val, 0);
+}
+
+fn wholeOfRoots(f: *const Frame, v: Val, depth: u32) bool {
+    if (depth > floor_depth_max) return false;
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .none, .outside, .fnref => return true,
+        .ref => return n.pos == none,
+        .built => {
+            for (0..n.b) |ki| {
+                const k = f.kids.items[n.a + ki];
+                if (k.val != v_none and !f.wholeOfRoots(k.val, depth + 1)) return false;
+            }
+            return true;
+        },
+        .join => {
+            for (0..n.b) |ki| if (!f.wholeOfRoots(f.lists.items[n.a + 2 * ki], depth + 1)) return false;
+            return true;
+        },
+        .closure, .unknown, .later => return false,
+    }
 }
 
 /// What `useSettled` says of a pair of a write and a later read.
