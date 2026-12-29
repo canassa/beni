@@ -140,12 +140,17 @@ const Kid = struct { step: u32, val: Val };
 /// (kernel §13 item 12), at that time, or `none`: for a probe at that time
 /// or before it, the holder is no holder of a value taken before the switch.
 /// Read only while a probe is judged (`isOld`); a write reads `dead` alone.
-/// `ctx`: the innermost arm of a `case` whose join the atom was found
-/// through, or `none` (kernel §6 rule 7, amended): the value holds the cell
-/// only on a run through that arm. Read only by the later-read test (`atomLive`).
-pub const Atom = struct { root: u32, path: u32, e: u32, via: u32 = none, via_path: u32 = none, via_e: u32 = none, dead: u32 = none, pos: u32 = none, via2: u32 = none, via2_e: u32 = none, ren: u32 = none, ctx: u32 = none };
+/// `ctx`, `first`, `last`: the arms whose joins the atom was found
+/// through (kernel §6 rule 7, amended): the value holds the cell only on a
+/// run through each of them. `ctx` is the part of calls' paths (a path's
+/// arm, or a chain that `meetPath` made), or `none`. `first` and `last`
+/// are arms of `case`s (kernel §8.1, *Item 3, amended: arm contexts are
+/// fields*): the first arm that the atom was met with and the last one,
+/// both `none` or neither. An atom of one arm holds it in both. Read only
+/// by the later-read test (`atomLive`, `pairLive`).
+pub const Atom = struct { root: u32, path: u32, e: u32, via: u32 = none, via_path: u32 = none, via_e: u32 = none, dead: u32 = none, pos: u32 = none, via2: u32 = none, via2_e: u32 = none, ren: u32 = none, ctx: u32 = none, first: u32 = none, last: u32 = none };
 
-/// A hash of the twelve words of an atom: a multiply and a turn for each
+/// A hash of the fourteen words of an atom: a multiply and a turn for each
 /// two of them, then a mix. The tables keyed by atoms hashed each atom's 48
 /// bytes with the standard library's Wyhash: a fifth of the time of a long
 /// chain of writes in a safe build, and most of the time of the tables of a
@@ -153,7 +158,7 @@ pub const Atom = struct { root: u32, path: u32, e: u32, via: u32 = none, via_pat
 pub fn atomHash(a: Atom) u64 {
     const k: u64 = 0x9E3779B97F4A7C15;
     var h: u64 = 0x243F6A8885A308D3;
-    inline for (.{ .{ "root", "path" }, .{ "e", "via" }, .{ "via_path", "via_e" }, .{ "dead", "pos" }, .{ "via2", "via2_e" }, .{ "ren", "ctx" } }) |p| {
+    inline for (.{ .{ "root", "path" }, .{ "e", "via" }, .{ "via_path", "via_e" }, .{ "dead", "pos" }, .{ "via2", "via2_e" }, .{ "ren", "ctx" }, .{ "first", "last" } }) |p| {
         const w = @as(u64, @field(a, p[0])) | @as(u64, @field(a, p[1])) << 32;
         h = std.math.rotl(u64, (h ^ w) *% k, 29);
     }
@@ -355,13 +360,15 @@ const REntry = struct {
 /// words (`Frame.js_depth`): the callee's read, not the body's own.
 const Read = struct { point: u32, at: u32, val: Val, ctx: u32, mask: u32 = 0, nmask: u32 = 0, all: bool = true, tail: bool = false, js: bool = false, ev: u32 = none };
 const Escape = struct { start: u32, len: u32, point: u32, ctx: u32 };
-/// A context is an arm of a `case` (`parent`, `case`, `arm`), or the
-/// meeting of two (`both`: an atom found through an arm of each of two
-/// joins that are not nested, kernel §6 rule 7). Only an atom's context
-/// can be a meeting; no point is in one. `jump`: an arm's context above it,
+/// A context is an arm of a `case` (`parent`, `case`, `arm`), or a chain
+/// of calls' paths (`both`: the chain before and its last path, `meetPath`,
+/// kernel §13 item 13). Only an atom's context can be a chain; no point is
+/// in one. Two arms of `case`s that an atom was met with are two fields of
+/// the atom (`Atom.first`, `last`), not a context (kernel §8.1, *Item 3,
+/// amended*). `jump`: an arm's context above it,
 /// by which a climb to an arm around it takes O(log depth) steps and not its
 /// depth (kernel §8, *A climb of the arms is a few steps*); the root's is
-/// itself, and a meeting has none.
+/// itself, and a chain has none.
 const Ctx = struct { parent: u32, case: u32, arm: u32, depth: u32, both: [2]u32 = .{ none, none }, jump: u32 = none };
 /// A call or a method call as the walk applied it (`noteJsSite`): the
 /// instructions its edges are at (the callee's reference and the call, or
@@ -1013,15 +1020,13 @@ join_ks: std.ArrayList(u32) = .empty,
 /// The segments of runs (kernel §8.1 item 1, `RunSeg`), by id in the order
 /// the walk made them, and their stores: the atoms of the `flat` ones, the
 /// parts of the `cat` ones, the transforms of the `map` ones, the plans of
-/// the `kept` ones of a join, the floors of their summaries (item 6) and
-/// their lists of contexts (`C(s)`, item 4).
+/// the `kept` ones of a join, and the floors of their summaries (item 6).
 rsegs: std.ArrayList(RunSeg) = .empty,
 rseg_atoms: std.ArrayList(Atom) = .empty,
 rseg_kids: std.ArrayList(u32) = .empty,
 rseg_tfs: std.ArrayList(Tf) = .empty,
 rseg_plans: std.ArrayList(Seg) = .empty,
 rseg_floors: std.ArrayList(SegFloor) = .empty,
-rseg_ctxs: std.ArrayList(u32) = .empty,
 /// The parts of `atoms` above the runs of the entries whose segments the
 /// walk knows (`RunPart`), in the order of their places (kernel §8.1 item
 /// 2): what a producer made there and what it extends.
@@ -1035,33 +1040,21 @@ rent_hash: std.ArrayList(u64) = .empty,
 leaf_segs: Loc.FastMap(LeafKey, u32) = .empty,
 join_segs: Loc.FastMap(JoinKey, u32) = .empty,
 paired_segs: Loc.FastMap([4]u32, u32) = .empty,
-/// The context maps (kernel §8.1 item 4): each is its parent map (`none`,
-/// none) and an arm; interned by that pair; and the image of a context
-/// under a map, for each pair `(map, context)` that a segment holds.
-ctx_maps: std.ArrayList([2]u32) = .empty,
-ctx_map_ids: Loc.FastMap([2]u32, u32) = .empty,
-ctx_images: Loc.FastMap([2]u32, u32) = .empty,
 /// Safe builds: the segments that `checkSeg` flattened, by producer.
 rseg_checked: [rseg_check_kinds]u32 = @splat(0),
-/// The meetings of one `meetRun` whose run is a part of `atoms` (`meetOut`):
-/// each context it met, and what the meeting gave. One step fills and
-/// empties it.
-rseg_meets: Loc.FastMap(u32, u32) = .empty,
-rseg_meeting: bool = false,
-/// Scratch of `ctxAdd`: for each context, the list that last took it.
-rseg_ctx_seen: std.ArrayList(u32) = .empty,
-rseg_ctx_gen: u32 = 0,
+/// Safe builds: the meetings of runs that `checkMeet` compared.
+rseg_met_checked: u32 = 0,
 /// Safe builds: the flattenings one `checkSeg` made, by segment, so a
 /// segment that many parts share is flattened once (`flatten`).
 rseg_flat: ?*FlatMemo = null,
 /// Safe builds: how many checks that count no work are in work
-/// (`quiet`). A walk of leaves inside one tags an atom with the context of
-/// a join's arm only by a meeting the frame has made (`meet`), since a
-/// meeting it would build is an entry of `ctxs` that a later step reads by
-/// index (kernel §9).
+/// (`quiet`). A walk of leaves inside one tags an atom with a call's path
+/// only by a chain the frame has made (`meetPath`), since a chain it would
+/// build is an entry of `ctxs` that a later step reads by index (kernel
+/// §9). A meeting with an arm of a `case` builds no entry.
 quiet_n: u32 = 0,
-/// Safe builds: a walk inside a check met an atom and an arm whose meeting
-/// the frame has not made, and left the atom's context as it was
+/// Safe builds: a walk inside a check met an atom and a path whose chain
+/// the frame has not made, and left the atom's chain as it was
 /// (`quietMiss`). A check that compares what it read with a run a step kept
 /// reads none such (kernel §9).
 quiet_missed: bool = false,
@@ -1098,12 +1091,8 @@ proj_memo: Loc.FastMap([2]u32, Val) = .empty,
 /// `reroot` made, by the join and the path: kept for the frame, as
 /// `proj_memo` is.
 reroot_memo: Loc.FastMap([2]u32, Val) = .empty,
-/// The meeting of two contexts (`Ctx.both`), made once for each pair.
-both_memo: Loc.FastMap([2]u32, u32) = .empty,
 /// The meetings that a call's paths made (kernel §13 item 13, `meetPath`), made once for each pair.
 path_memo: Loc.FastMap([2]u32, u32) = .empty,
-/// The meetings of a chain of calls' paths and other arms (`joinParts`), made once for each pair.
-mixed_memo: Loc.FastMap([2]u32, u32) = .empty,
 /// Per construction (a `built` value): for each entry of its place's
 /// layout, the parts that hold a location there (`builtIndex`).
 built_index: Loc.FastMap(Val, BuiltIndex) = .empty,
@@ -1597,11 +1586,11 @@ fn chargeStop(f: *const Frame, n: u64) bool {
 /// elements of `drafts` and `answers`, so the count would differ between
 /// two builds of one compiler. A test below pins the table.
 pub const held_sizes = [held_parts.len]u8{
-    20,  8,  4,  80, 12, 2,  40, 184, 40, 32, 16, 48, 12, 4,
-    120, 28, 88, 4,  40, 48, 4,  48,  48, 4,  8,  12, 12, 12,
-    12,  12, 56, 12, 8,  28, 20, 20,  8,  28, 48, 8,  48, 32,
-    32,  4,  8,  48, 48, 32, 12, 16,  16, 4,  8,  8,  16, 8,
-    8,   28, 40, 8,  28, 48, 8,  8,   24, 48, 8,  8,
+    20,  8,  4,  80, 12, 2,  40, 184, 40, 32, 16, 56, 12, 4,
+    120, 28, 88, 4,  40, 56, 4,  48,  56, 4,  8,  12, 12, 12,
+    56,  12, 8,  28, 20, 20, 8,  28,  56, 8,  56, 32, 32, 4,
+    8,   48, 56, 32, 12, 16, 16, 4,   8,  8,  16, 8,  8,  28,
+    40,  8,  28, 56, 8,  8,  24, 56,  8,  8,
 };
 
 /// The size of `held_sizes` for the store `name`.
@@ -1613,7 +1602,7 @@ fn heldSize(comptime name: []const u8) usize {
 }
 
 /// The bytes of one atom of the frame's list of atoms (`atoms`).
-const atom_bytes = 48;
+const atom_bytes = 56;
 
 /// The tables and lists of the module that a step fills for one run of
 /// atoms and empties again (`heldScratch`): the table of `uniqueTail`; the
@@ -1676,7 +1665,7 @@ fn scratchBytes(m: *const Mod) u64 {
 /// The bytes of a source and of a given atom in the lists of a slot of a
 /// function's draft (`FnDraft.supply`, `FnDraft.given`; `heldDraft`).
 const src_bytes = 8;
-const given_bytes = 52;
+const given_bytes = 60;
 
 /// The bytes of a tree of the cells of a layout (`heldTree`): the tree, and
 /// its four columns, 10 bytes for each entry of the layout.
@@ -2364,12 +2353,12 @@ pub const ShareScratch = struct {
     }
 
     /// The bytes that the lists and tables hold, at the sizes of a 64-bit
-    /// release build, written out (`heldScratch`): an atom 48, a mark of
+    /// release build, written out (`heldScratch`): an atom 56, a mark of
     /// a group's entries 32, each other element of a list 4; a slot of the
     /// groups' table 13, of `paths` 25, of `parts` 17, at the slots of a
     /// table made for its entries (`tableSlots`).
     fn bytes(s: *const ShareScratch) u64 {
-        var n: u64 = 48 * @as(u64, s.atoms.items.len) + 32 * @as(u64, s.part_set.items.len);
+        var n: u64 = atom_bytes * @as(u64, s.atoms.items.len) + 32 * @as(u64, s.part_set.items.len);
         inline for (.{ "last", "size", "mind", "table", "run_of", "group_of", "prev", "part_via", "part_n", "rest_last", "rest_n", "rest_prev" }) |name| {
             n += 4 * @as(u64, @field(s, name).items.len);
         }
@@ -2755,8 +2744,8 @@ const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize
 /// once it is converted, rule A): no checker reads them yet, so the bytes
 /// of a walk are those of the flat runs alone.
 const quiet_parts = held_parts ++ rseg_parts_names;
-const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_ctxs", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs", "ctx_maps", "ctx_map_ids", "ctx_images" };
-const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo" };
+const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs" };
+const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -2955,11 +2944,12 @@ fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u3
 // beside it that points at the runs it extends, and the run it makes there is
 // the segment's flattened run, kept (rule A): every reader reads it where it
 // reads it today, so no verdict, limit or unit count changes. Making a
-// segment, its summary (item 6) and its context images (item 4, rule B)
-// counts no unit and no byte of the bound (item 7 applies to a group of
-// readers once it is converted). Safe builds check that the flattening of a
-// segment is the flat run, atom for atom, with its summary and its contexts
-// (item 9, `checkSeg`). Inside a check that counts no work nothing of this
+// segment and its summary (item 6) counts no unit and no byte of the bound
+// (item 7 applies to a group of readers once it is converted). A meeting
+// with an arm is a transform (item 3, amended), or the part is flattened.
+// Safe builds check that the flattening of a segment is the flat run, atom
+// for atom, with its summary (item 9, `checkSeg`), and that a meeting's
+// transform gives what `meet` gives (`checkMeet`). Inside a check that counts no work nothing of this
 // is made or changed (`segsOn`).
 // ---------------------------------------------------------------------------
 
@@ -2978,10 +2968,6 @@ pub const RunSeg = struct {
     /// and the upper bound of it that item 6 keeps.
     len: u32,
     bound: u32,
-    /// `C(s)` (item 4): its contexts of atoms of a root other than 0, in
-    /// the order of their first places, `ctx_n` of `rseg_ctxs` at `ctx_at`.
-    ctx_at: u32 = 0,
-    ctx_n: u32 = 0,
     /// Where the run of an entry of `rents` that is this segment's
     /// flattening is kept, in `atoms` (rule A, *flatten keeps ⟦s⟧*), or
     /// `none`. A producer that edits an entry's run gives the entry a new
@@ -3007,6 +2993,13 @@ const SegSum = struct {
     sig: [2]u64 = .{ 0, 0 },
     floor_at: u32 = 0,
     floor_n: u8 = 0,
+    /// The arms of its atoms of a root other than 0, for a meeting with an
+    /// arm (`segMeet`, kernel §8.1, *Item 3, amended*): the highest id of
+    /// an arm of them (`first`, `last`, each arm of a chain of paths; 0
+    /// where there is none), and the lowest depth of a first arm or of an
+    /// arm of a chain of paths (`none` where there is none).
+    arm_max: u32 = 0,
+    arm_low: u32 = none,
 
     /// `runOld`'s `RunFact.old` of the run.
     fn old(s: SegSum) u32 {
@@ -3023,8 +3016,11 @@ fn sigBit(a: Atom) u7 {
 
 /// A transform (kernel §8.1 item 3) in its normal form: for each group of
 /// fields, the overwrite that wins for the atoms of a root other than 0
-/// (class 0) and for those of root 0 (class 1), or none (`set`); and the
-/// context map, which no atom of root 0 reads.
+/// (class 0) and for those of root 0 (class 1), or none (`set`). A meeting
+/// with an arm (`segMeet`) is two of them, of class 0 alone: the first
+/// fill (`first := a` where it is `none`; the inner one wins, as a via
+/// fill) and the last (`last := a`; the outer one wins), kernel §8.1,
+/// *Item 3, amended*.
 const Tf = struct {
     set: u16 = 0,
     dead: [2]u32 = .{ none, none },
@@ -3032,9 +3028,10 @@ const Tf = struct {
     via: [2][3]u32 = .{ .{ none, none, none }, .{ none, none, none } },
     via2: [2][2]u32 = .{ .{ none, none }, .{ none, none } },
     pos: [2]u32 = .{ none, none },
-    ctx: u32 = none,
+    first: [2]u32 = .{ none, none },
+    last: [2]u32 = .{ none, none },
 
-    const Group = enum(u4) { dead, ren, via, via2, pos };
+    const Group = enum(u4) { dead, ren, via, via2, pos, first, last };
 
     fn bit(g: Group, class: u1) u16 {
         return @as(u16, 1) << (@as(u4, @backingInt(g)) * 2 + class);
@@ -3055,12 +3052,14 @@ const Tf = struct {
                 .via => t.via[c] = v,
                 .via2 => t.via2[c] = .{ v[0], v[1] },
                 .pos => t.pos[c] = v[0],
+                .first => t.first[c] = v[0],
+                .last => t.last[c] = v[0],
             }
         }
     }
     /// Whether it writes a field of an atom of root 0 (`Zero`).
     fn writesZero(t: *const Tf) bool {
-        return t.set & 0b1010101010 != 0;
+        return t.set & 0b10101010101010 != 0;
     }
 };
 
@@ -3070,8 +3069,8 @@ fn tfClass(a: Atom) u1 {
 }
 
 /// `op` after `in` (kernel §8.1 item 3): the outer overwrite wins, but of a
-/// via fill, where the inner one wins (no atom has `via` `none` after it).
-/// The context maps are `op`'s, made by `segMeet`.
+/// via fill and a first fill, where the inner one wins (no atom has `via`,
+/// or `first`, `none` after it).
 fn tfThen(in: Tf, op: Tf) Tf {
     var t = in;
     for (0..2) |ci| {
@@ -3081,13 +3080,14 @@ fn tfThen(in: Tf, op: Tf) Tf {
         if (op.has(.via, c) and !in.has(.via, c)) t.put(.via, @as(u2, 1) << c, op.via[c]);
         if (op.has(.via2, c)) t.put(.via2, @as(u2, 1) << c, .{ op.via2[c][0], op.via2[c][1], 0 });
         if (op.has(.pos, c)) t.put(.pos, @as(u2, 1) << c, .{ op.pos[c], 0, 0 });
+        if (op.has(.first, c) and !in.has(.first, c)) t.put(.first, @as(u2, 1) << c, .{ op.first[c], 0, 0 });
+        if (op.has(.last, c)) t.put(.last, @as(u2, 1) << c, .{ op.last[c], 0, 0 });
     }
     return t;
 }
 
-/// Transform `t` on atom `a`. False where the image of its context under
-/// the map is not kept (a segment made by none: `segMeet` makes each).
-fn tfApply(f: *const Frame, t: *const Tf, a: *Atom) bool {
+/// Transform `t` on atom `a`.
+fn tfApply(t: *const Tf, a: *Atom) void {
     const c = tfClass(a.*);
     if (t.has(.dead, c)) a.dead = t.dead[c];
     if (t.has(.ren, c)) a.ren = t.ren[c];
@@ -3101,8 +3101,8 @@ fn tfApply(f: *const Frame, t: *const Tf, a: *Atom) bool {
         a.via2_e = t.via2[c][1];
     }
     if (t.has(.pos, c)) a.pos = t.pos[c];
-    if (c == 0 and t.ctx != none) a.ctx = f.ctx_images.get(.{ t.ctx, a.ctx }) orelse return false;
-    return true;
+    if (t.has(.first, c) and a.first == none) a.first = t.first[c];
+    if (t.has(.last, c)) a.last = t.last[c];
 }
 
 /// A part of `atoms` whose segment the walk knows (`rseg_parts`).
@@ -3143,8 +3143,7 @@ fn segNew(f: *Frame, s: RunSeg) Error!u32 {
     return @intCast(f.rsegs.items.len - 1);
 }
 
-/// The summary of `run`, its floors appended to `rseg_floors`, and its
-/// contexts (`C`) to `rseg_ctxs`: a scan.
+/// The summary of `run`, its floors appended to `rseg_floors`: a scan.
 fn segScan(f: *Frame, run: []const Atom) Error!RunSeg {
     var sum: SegSum = .{ .zero = zeroOf(run) };
     var fl: [floor_groups]FloorGroup = @splat(.{});
@@ -3155,6 +3154,7 @@ fn segScan(f: *Frame, run: []const Atom) Error!RunSeg {
         const b = sigBit(a);
         sum.sig[b >> 6] |= @as(u64, 1) << @intCast(b & 63);
         if (a.root == 0) continue;
+        f.armsSum(&sum, a);
         const g = floorGroup(a);
         any |= @as(u16, 1) << @intCast(g);
         if (a.dead == none) fl[g].root = @min(fl[g].root, a.root) else {
@@ -3167,42 +3167,22 @@ fn segScan(f: *Frame, run: []const Atom) Error!RunSeg {
         try f.rseg_floors.append(f.gpa, .{ .g = @intCast(g), .x = x });
         sum.floor_n += 1;
     };
-    const ctx_at: u32 = @intCast(f.rseg_ctxs.items.len);
-    try f.ctxsOf(run);
-    return .{ .kind = .flat, .len = @intCast(run.len), .bound = @intCast(run.len), .ctx_at = ctx_at, .ctx_n = @intCast(f.rseg_ctxs.items.len - ctx_at), .sum = sum };
+    return .{ .kind = .flat, .len = @intCast(run.len), .bound = @intCast(run.len), .sum = sum };
 }
 
-/// A new list of contexts starts at the end of `rseg_ctxs` (`ctxAdd`).
-fn ctxBegin(f: *Frame) void {
-    f.rseg_ctx_gen +%= 1;
-    if (f.rseg_ctx_gen == 0) {
-        @memset(f.rseg_ctx_seen.items, 0);
-        f.rseg_ctx_gen = 1;
+/// Atom `a`'s arms in `sum` (`SegSum.arm_max`, `arm_low`).
+fn armsSum(f: *const Frame, sum: *SegSum, a: Atom) void {
+    if (a.first != none) {
+        sum.arm_max = @max(sum.arm_max, a.first, a.last);
+        sum.arm_low = @min(sum.arm_low, f.ctxs.items[a.first].depth);
     }
-}
-
-/// Context `c` goes at the end of the list `ctxBegin` started, unless the
-/// list has it: one lookup in a table by context, so a list of n contexts
-/// costs n, not n².
-fn ctxAdd(f: *Frame, c: u32) Error!void {
-    const i: usize = c +% 1; // `none` is slot 0
-    if (i >= f.rseg_ctx_seen.items.len) try f.rseg_ctx_seen.appendNTimes(f.gpa, 0, i + 1 - f.rseg_ctx_seen.items.len);
-    if (f.rseg_ctx_seen.items[i] == f.rseg_ctx_gen) return;
-    f.rseg_ctx_seen.items[i] = f.rseg_ctx_gen;
-    try f.rseg_ctxs.append(f.gpa, c);
-}
-
-/// The contexts of the atoms of `run` of a root other than 0, each at its
-/// first place, appended to `rseg_ctxs` (`C`, kernel §8.1 item 4).
-fn ctxsOf(f: *Frame, run: []const Atom) Error!void {
-    f.ctxBegin();
-    var last: u32 = none;
-    var have = false;
-    for (run) |a| {
-        if (a.root == 0 or (have and a.ctx == last)) continue;
-        have = true;
-        last = a.ctx;
-        try f.ctxAdd(a.ctx);
+    var c = a.ctx;
+    while (c != none) {
+        const x = f.ctxs.items[c];
+        const p = if (x.both[0] != none) x.both[1] else c;
+        sum.arm_max = @max(sum.arm_max, p);
+        sum.arm_low = @min(sum.arm_low, f.ctxs.items[p].depth);
+        c = x.both[0];
     }
 }
 
@@ -3254,7 +3234,7 @@ fn segRange(f: *Frame, start: usize) Error!u32 {
 }
 
 /// A `cat` of the segments of `rseg_kids[kids_at..]` (kernel §8.1 item 1):
-/// its summary and its contexts made of theirs (item 6, item 4).
+/// its summary made of theirs (item 6).
 fn segCat(f: *Frame, kids_at: u32) Error!u32 {
     const kids = f.rseg_kids.items[kids_at..];
     var sum: SegSum = .{};
@@ -3262,8 +3242,6 @@ fn segCat(f: *Frame, kids_at: u32) Error!u32 {
     var any: u16 = 0;
     var len: u32 = 0;
     var bound: u32 = 0;
-    const ctx_at: u32 = @intCast(f.rseg_ctxs.items.len);
-    f.ctxBegin();
     for (kids) |k| {
         const s = f.rsegs.items[k];
         len += s.len;
@@ -3273,6 +3251,8 @@ fn segCat(f: *Frame, kids_at: u32) Error!u32 {
         sum.low = @min(sum.low, s.sum.low);
         sum.sig[0] |= s.sum.sig[0];
         sum.sig[1] |= s.sum.sig[1];
+        sum.arm_max = @max(sum.arm_max, s.sum.arm_max);
+        sum.arm_low = @min(sum.arm_low, s.sum.arm_low);
         for (f.rseg_floors.items[s.sum.floor_at..][0..s.sum.floor_n]) |p| {
             any |= @as(u16, 1) << @intCast(p.g);
             const x = &fl[p.g];
@@ -3280,16 +3260,13 @@ fn segCat(f: *Frame, kids_at: u32) Error!u32 {
             x.droot = @min(x.droot, p.x.droot);
             x.dead = @min(x.dead, p.x.dead);
         }
-        for (s.ctx_at..s.ctx_at + s.ctx_n) |ci| {
-            try f.ctxAdd(f.rseg_ctxs.items[ci]);
-        }
     }
     sum.floor_at = @intCast(f.rseg_floors.items.len);
     for (fl, 0..) |x, g| if (any & (@as(u16, 1) << @intCast(g)) != 0) {
         try f.rseg_floors.append(f.gpa, .{ .g = @intCast(g), .x = x });
         sum.floor_n += 1;
     };
-    return f.segNew(.{ .kind = .cat, .a = kids_at, .b = @intCast(kids.len), .len = len, .bound = bound, .ctx_at = ctx_at, .ctx_n = @intCast(f.rseg_ctxs.items.len - ctx_at), .sum = sum });
+    return f.segNew(.{ .kind = .cat, .a = kids_at, .b = @intCast(kids.len), .len = len, .bound = bound, .sum = sum });
 }
 
 /// The summary of a segment under the overwrites of `op` (kernel §8.1
@@ -3297,6 +3274,12 @@ fn segCat(f: *Frame, kids_at: u32) Error!u32 {
 fn sumThrough(f: *Frame, in: SegSum, len: u32, op: *const Tf) Error!SegSum {
     var sum = in;
     if (op.writesZero() and sum.zero == .outside) sum.zero = .other;
+    // A meeting with an arm gives it as a first arm or a last one.
+    if (op.has(.last, 0) and len != 0) {
+        const a = op.last[0];
+        sum.arm_max = @max(sum.arm_max, a);
+        if (op.has(.first, 0)) sum.arm_low = @min(sum.arm_low, f.ctxs.items[op.first[0]].depth);
+    }
     const d0 = op.has(.dead, 0);
     const d1 = op.has(.dead, 1);
     if ((d0 or d1) and len != 0) {
@@ -3322,52 +3305,35 @@ fn sumThrough(f: *Frame, in: SegSum, len: u32, op: *const Tf) Error!SegSum {
     return sum;
 }
 
-/// Segment `s` through the overwrites of `op`, which hold no context map
-/// (kernel §8.1 item 3): a `map` segment, or `s` where `op` is no
-/// overwrite. A `map` of a `map` is one map, in its normal form.
+/// Segment `s` through the overwrites of `op` (kernel §8.1 item 3): a
+/// `map` segment, or `s` where `op` is no overwrite. A `map` of a `map`
+/// is one map, in its normal form.
 fn segThrough(f: *Frame, s: u32, op: Tf) Error!u32 {
     if (op.set == 0) return s;
     const x = f.rsegs.items[s];
     const base, const tf = if (x.kind == .map) .{ x.a, tfThen(f.rseg_tfs.items[x.b], op) } else .{ s, op };
-    const y: RunSeg = .{ .kind = .map, .a = base, .b = @intCast(f.rseg_tfs.items.len), .len = x.len, .bound = x.bound, .ctx_at = x.ctx_at, .ctx_n = x.ctx_n, .sum = try f.sumThrough(x.sum, x.len, &op) };
+    const y: RunSeg = .{ .kind = .map, .a = base, .b = @intCast(f.rseg_tfs.items.len), .len = x.len, .bound = x.bound, .sum = try f.sumThrough(x.sum, x.len, &op) };
     try f.rseg_tfs.append(f.gpa, tf);
     return f.segNew(y);
 }
 
-/// The interned context map that is `parent` and then a meeting with `arm`
-/// (kernel §8.1 item 4).
-fn ctxMap(f: *Frame, parent: u32, arm: u32) Error!u32 {
-    const got = try f.ctx_map_ids.getOrPut(f.gpa, .{ parent, arm });
-    if (!got.found_existing) {
-        got.value_ptr.* = @intCast(f.ctx_maps.items.len);
-        try f.ctx_maps.append(f.gpa, .{ parent, arm });
-    }
-    return got.value_ptr.*;
-}
-
-/// Segment `s` met with arm `arm` (`meetRun`, kernel §8.1 item 8, rule B):
-/// a `map` whose context map is `s`'s, then the meeting, with the image of
-/// each context of `C` of its base that `meetRun` found in its walk of the
-/// atoms (`rseg_meets`, each context it met and what the meeting gave): the
-/// same meetings, so no context is made here. Null where one is not there.
+/// Segment `s` met with arm `arm` (`meetRun`, kernel §8.1, *Item 3,
+/// amended*): a `map` with the first fill and the last of `arm`, where the
+/// summary of `s` shows that `meet` gives each atom so. That is where `arm`
+/// is an arm of a `case`, around no arm of the atoms (each of them was made
+/// before it, and an arm is made after each arm around it, `enterArm`),
+/// and where no first arm and no arm of a chain of paths of them is around
+/// `arm` (each is at its depth or below: an arm around another is above
+/// it, and one at its depth made before it is another). Each test can only
+/// say no wrongly. Else null: the part is flattened.
 fn segMeet(f: *Frame, s: u32, arm: u32) Error!?u32 {
-    const x = f.rsegs.items[s];
-    const base_id, const in: Tf = if (x.kind == .map) .{ x.a, f.rseg_tfs.items[x.b] } else .{ s, .{} };
-    const base = f.rsegs.items[base_id];
-    const m = try f.ctxMap(in.ctx, arm);
-    const ctx_at: u32 = @intCast(f.rseg_ctxs.items.len);
-    f.ctxBegin();
-    for (base.ctx_at..base.ctx_at + base.ctx_n) |ci| {
-        const c = f.rseg_ctxs.items[ci];
-        const had = if (in.ctx == none) c else f.ctx_images.get(.{ in.ctx, c }) orelse return null;
-        const got = f.rseg_meets.get(had) orelse return null;
-        try f.ctx_images.put(f.gpa, .{ m, c }, got);
-        try f.ctxAdd(got);
-    }
-    var tf = in;
-    tf.ctx = m;
-    try f.rseg_tfs.append(f.gpa, tf);
-    return try f.segNew(.{ .kind = .map, .a = base_id, .b = @intCast(f.rseg_tfs.items.len - 1), .len = x.len, .bound = x.bound, .ctx_at = ctx_at, .ctx_n = @intCast(f.rseg_ctxs.items.len - ctx_at), .sum = x.sum });
+    if (!f.caseArm(arm)) return null;
+    const x = f.rsegs.items[s].sum;
+    if (x.arm_max >= arm or (x.arm_low != none and x.arm_low < f.ctxs.items[arm].depth)) return null;
+    var op: Tf = .{};
+    op.put(.first, 0b01, .{ arm, 0, 0 });
+    op.put(.last, 0b01, .{ arm, 0, 0 });
+    return try f.segThrough(s, op);
 }
 
 /// The part of `atoms[start..]` through `op`, which the caller applied to
@@ -3427,7 +3393,7 @@ fn segKept(f: *Frame, start: usize, s: u32, keep: SegKeep, plan: []const Seg) Er
         q.end -= @intCast(start);
         try f.rseg_plans.append(f.gpa, q);
     }
-    const seg = try f.segNew(.{ .kind = .kept, .keep = keep, .a = s, .b = plan_at, .plan_n = @intCast(plan.len), .len = len, .bound = x.bound, .ctx_at = x.ctx_at, .ctx_n = x.ctx_n, .sum = x.sum });
+    const seg = try f.segNew(.{ .kind = .kept, .keep = keep, .a = s, .b = plan_at, .plan_n = @intCast(plan.len), .len = len, .bound = x.bound, .sum = x.sum });
     try f.rseg_parts.append(f.gpa, .{ .start = @intCast(start), .end = @intCast(f.atoms.items.len), .seg = seg });
 }
 
@@ -3575,8 +3541,7 @@ const rseg_checks_max = 64;
 /// In safe builds (kernel §8.1 item 9, §9): the flattening of segment `seg`
 /// made of its parts (`flattenParts`) is `run`, the run the flat code made,
 /// atom for atom; its summary is that of a scan of `run`, or says less;
-/// its contexts are those of `run`, in the order of their first places; and
-/// making it built no context. For runs of at most 4 096 atoms, the first
+/// and making it built no context. For runs of at most 4 096 atoms, the first
 /// `rseg_checks_max` of each producer in a frame. The check counts no work.
 fn checkSeg(f: *Frame, seg: u32, run: []const Atom, kind: SegCheck) Error!void {
     if (!safety or run.len > 4096 or f.m.steps_over) return;
@@ -3600,7 +3565,7 @@ fn checkSeg(f: *Frame, seg: u32, run: []const Atom, kind: SegCheck) Error!void {
     var flat: std.ArrayList(Atom) = .empty;
     defer flat.deinit(f.m.gpa);
     try f.flattenParts(seg, &flat);
-    if (f.ctxs.items.len != ctxs) @panic("ownership: a flattening of a segment made a context (kernel §8.1 rule B)");
+    if (f.ctxs.items.len != ctxs) @panic("ownership: a flattening of a segment made a context (kernel §8.1 item 3, amended)");
     const s = f.rsegs.items[seg];
     if (flat.items.len != run.len or s.len != run.len) std.debug.panic("ownership: a segment's flattening has {d} atoms, its length says {d}, the run has {d} (kernel §8.1 rule A)", .{ flat.items.len, s.len, run.len });
     for (flat.items, run, 0..) |x, y, i| if (!atomEql(x, y)) std.debug.panic("ownership: atom {d} of a segment's flattening is not the run's (kernel §8.1 rule A): {any} against {any}", .{ i, x, y });
@@ -3627,11 +3592,38 @@ fn checkSeg(f: *Frame, seg: u32, run: []const Atom, kind: SegCheck) Error!void {
     var sf: [floor_groups]FloorGroup = @splat(.{});
     for (f.rseg_floors.items[s.sum.floor_at..][0..s.sum.floor_n]) |p| sf[p.g] = p.x;
     for (sf, scan_floor) |x, y| if (x.root > y.root or x.droot > y.droot or x.dead > y.dead) @panic("ownership: a segment's floor says more than its run's (kernel §8.1 item 6)");
-    // Its contexts (item 4).
-    var want: std.ArrayList(u32) = .empty;
-    defer want.deinit(f.m.gpa);
-    for (run) |a| if (a.root != 0 and std.mem.indexOfScalar(u32, want.items, a.ctx) == null) try want.append(f.m.gpa, a.ctx);
-    if (!std.mem.eql(u32, want.items, f.rseg_ctxs.items[s.ctx_at..][0..s.ctx_n])) @panic("ownership: a segment's contexts are not its run's (kernel §8.1 item 4)");
+    // Its arms (`segMeet`): of a scan, or less.
+    var arms: SegSum = .{};
+    for (run) |a| if (a.root != 0) f.armsSum(&arms, a);
+    if (arms.arm_max > s.sum.arm_max or arms.arm_low < s.sum.arm_low) @panic("ownership: a segment's arms say more than its run's (kernel §8.1, item 3, amended)");
+}
+
+/// The meetings of a frame whose map `checkMeet` compares with `meet`.
+const rseg_met_checks_max = 1024;
+
+/// In safe builds (kernel §9, §8.1 *Item 3, amended*): the segment that
+/// `segMeet` made of a meeting with an arm, flattened, is `run`, the run
+/// that `meetRun` met, atom for atom: the transform gives each atom what
+/// `meet` gave it. For runs of at most 4 096 atoms, the first
+/// `rseg_met_checks_max` such maps of a frame, under `checkSeg`'s bound
+/// of the atoms of their parts. The check counts no work.
+fn checkMeet(f: *Frame, seg: u32, run: []const Atom) Error!void {
+    if (!safety or run.len > 4096 or f.m.steps_over) return;
+    if (f.rseg_met_checked >= rseg_met_checks_max) return;
+    f.rseg_met_checked += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    var memo: FlatMemo = .{};
+    defer memo.deinit(f.m.gpa);
+    if (!try f.segWork(seg, &memo.map)) return;
+    memo.map.clearRetainingCapacity();
+    f.rseg_flat = &memo;
+    defer f.rseg_flat = null;
+    var flat: std.ArrayList(Atom) = .empty;
+    defer flat.deinit(f.m.gpa);
+    try f.flattenParts(seg, &flat);
+    if (flat.items.len != run.len) std.debug.panic("ownership: a meeting's map has {d} atoms, the met run {d} (kernel §8.1, item 3, amended)", .{ flat.items.len, run.len });
+    for (flat.items, run, 0..) |x, y, i| if (!atomEql(x, y)) std.debug.panic("ownership: atom {d} of a meeting's map is not what `meet` gave (kernel §8.1, item 3, amended): {any} against {any}", .{ i, x, y });
 }
 
 /// ⟦seg⟧ made of its parts, appended to `out`, which is no store of the
@@ -3646,7 +3638,7 @@ fn flattenParts(f: *Frame, seg: u32, out: *std.ArrayList(Atom)) Error!void {
             const at = out.items.len;
             try f.flatten(s.a, out);
             const tf = &f.rseg_tfs.items[s.b];
-            for (out.items[at..]) |*a| if (!f.tfApply(tf, a)) @panic("ownership: a segment's context map has no image of a context of its part (kernel §8.1 rule B)");
+            for (out.items[at..]) |*a| tfApply(tf, a);
         },
         .kept => {
             const at = out.items.len;
@@ -3724,7 +3716,7 @@ fn twiceAt(f: *const Frame, a: Atom) bool {
 }
 
 fn atomEql(a: Atom, b: Atom) bool {
-    return a.root == b.root and a.path == b.path and a.e == b.e and a.via == b.via and a.via_path == b.via_path and a.via_e == b.via_e and a.dead == b.dead and a.pos == b.pos and a.via2 == b.via2 and a.via2_e == b.via2_e and a.ren == b.ren and a.ctx == b.ctx;
+    return a.root == b.root and a.path == b.path and a.e == b.e and a.via == b.via and a.via_path == b.via_path and a.via_e == b.via_e and a.dead == b.dead and a.pos == b.pos and a.via2 == b.via2 and a.via2_e == b.via2_e and a.ren == b.ren and a.ctx == b.ctx and a.first == b.first and a.last == b.last;
 }
 
 /// Remove from `list.items[from..]` each atom that an earlier atom of the run
@@ -3860,14 +3852,17 @@ fn segUnder(f: *Frame, seg: []const Atom, ctx: u32) bool {
     // Each atom read is a step; atoms one after the other in one context
     // are tested once (kernel §8, *The meetings of an arm's run are
     // counted*).
+    // An atom in one arm of the tree holds a path's arm alone, or one arm
+    // of a `case` in both fields (kernel §8.1, *Item 3, amended*).
     var last: u32 = none;
     for (seg, 1..) |a, i| {
         if (a.root == 0) continue;
-        if (a.ctx == none or f.ctxs.items[a.ctx].both[0] != none or (a.ctx != last and !f.ctxAround(ctx, a.ctx))) {
+        const one = if (a.first == none) a.ctx else if (a.ctx == none and a.first == a.last) a.first else none;
+        if (one == none or f.ctxs.items[one].both[0] != none or (one != last and !f.ctxAround(ctx, one))) {
             _ = f.charge(i);
             return false;
         }
-        last = a.ctx;
+        last = one;
     }
     return !f.chargeStop(seg.len);
 }
@@ -4042,8 +4037,8 @@ fn checkJoinRun(f: *Frame, before: []const Atom, start: usize, plan: []const Seg
     defer f.quiet_missed = missed;
     for (plan) |sg| if (sg.settled) for (before[sg.start - start .. sg.end - start]) |a| if (a.root != 0) {
         f.quiet_missed = false;
-        const c = try f.meet(a.ctx, sg.ctx);
-        if (c != a.ctx or f.quiet_missed) @panic("ownership: a meeting with its arm changes an atom of a settled run (kernel §8, §9)");
+        const c = try f.meet(AtomArms.of(a), sg.ctx);
+        if (!c.eql(AtomArms.of(a)) or f.quiet_missed) @panic("ownership: a meeting with its arm changes an atom of a settled run (kernel §8, §9)");
     };
     var all: std.ArrayList(Atom) = .empty;
     defer all.deinit(f.m.gpa);
@@ -5670,24 +5665,36 @@ fn entriesBelow(f: *Frame, p: Loc.Path, len: usize, below: *std.DynamicBitSetUnm
 /// of a function parameter that was handed one.
 /// Whether atom `x` can be a holder while the write in judgement runs: not
 /// one found through another arm of a `case` that holds the write (kernel §6
-/// rule 7, amended). Only the later-read test asks (`ctx_filter`).
+/// rule 7, amended). Only the later-read test asks (`ctx_filter`). Its
+/// chain of paths and its two arms are read as one conjunction, as a
+/// meeting of them was (kernel §8.1, *Item 3, amended*).
 fn atomLive(f: *const Frame, x: Atom) bool {
-    if (!f.ctx_filter or x.ctx == none or f.judge_ctx == none) return true;
-    return f.ctxLive(x.ctx);
+    if (!f.ctx_filter or f.judge_ctx == none) return true;
+    if (x.ctx != none and !f.ctxLive(x.ctx)) return false;
+    if (x.first == none) return true;
+    return f.judgeCompat(x.first) and (x.last == x.first or f.judgeCompat(x.last));
 }
 
 /// Whether a holder's atom `x` and a written atom `y` of one cell can be on
 /// one run (kernel §13 item 13): a cell that a later read finds only
 /// through one arm of a `case` (a path of a call) and that the write finds
 /// only through another is not read after the write on any run. Only the
-/// later-read test asks (`ctx_filter`), as `atomLive` does.
+/// later-read test asks (`ctx_filter`), as `atomLive` does. Each part of
+/// `x` (its chain of paths and its two arms) with each part of `y`.
 fn pairLive(f: *const Frame, x: Atom, y: Atom) bool {
     if (!f.ctx_filter) return true;
-    return f.ctxPair(x.ctx, y.ctx);
+    return f.pairWith(x.ctx, y) and f.pairWith(x.first, y) and (x.last == x.first or f.pairWith(x.last, y));
+}
+
+/// Whether one run can pass context `c` and each part of atom `y`.
+fn pairWith(f: *const Frame, c: u32, y: Atom) bool {
+    if (c == none) return true;
+    return f.ctxPair(c, y.ctx) and f.ctxPair(c, y.first) and (y.last == y.first or f.ctxPair(c, y.last));
 }
 
 /// Whether one run can pass contexts `a` and `b`: no two arms of one
-/// `case`; a meeting of two (`Ctx.both`) is passed where each of them is.
+/// `case`; a chain of calls' paths (`Ctx.both`) is passed where each of
+/// its arms is.
 fn ctxPair(f: *const Frame, a: u32, b: u32) bool {
     if (a == none or b == none) return true;
     const ba = f.ctxs.items[a].both;
@@ -5698,7 +5705,7 @@ fn ctxPair(f: *const Frame, a: u32, b: u32) bool {
 }
 
 /// Whether a run through context `c` can hold the write in judgement: for
-/// a meeting of two, only where a run through each can.
+/// a chain of calls' paths, only where a run through each of its arms can.
 fn ctxLive(f: *const Frame, c: u32) bool {
     const b = f.ctxs.items[c].both;
     if (b[0] != none) return f.ctxLive(b[0]) and f.ctxLive(b[1]);
@@ -5735,8 +5742,36 @@ fn ctxAround(f: *const Frame, a: u32, c0: u32) bool {
     return c == a;
 }
 
-/// The context of an atom found through an arm of context `ctx` where the
-/// arm's value held it in context `had` (kernel §6 rule 7, amended): the
+/// `ctxAround` of two arms of the tree, with no climb where `a` was made
+/// after `c`: an arm is made after each arm around it (`enterArm`), so such
+/// an `a` is around no arm of `c`'s.
+fn armAround(f: *const Frame, a: u32, c: u32) bool {
+    if (a > c) return false;
+    return f.ctxAround(a, c);
+}
+
+/// The contexts of an atom (`Atom.ctx`, `first`, `last`), which a meeting
+/// reads and gives.
+const AtomArms = struct {
+    ctx: u32 = none,
+    first: u32 = none,
+    last: u32 = none,
+
+    fn of(a: Atom) AtomArms {
+        return .{ .ctx = a.ctx, .first = a.first, .last = a.last };
+    }
+    fn eql(x: AtomArms, y: AtomArms) bool {
+        return x.ctx == y.ctx and x.first == y.first and x.last == y.last;
+    }
+    fn put(x: AtomArms, a: *Atom) void {
+        a.ctx = x.ctx;
+        a.first = x.first;
+        a.last = x.last;
+    }
+};
+
+/// The contexts of an atom found through an arm of context `ctx` where the
+/// arm's value held it with contexts `had` (kernel §6 rule 7, amended): the
 /// inner one where one arm is inside the other, else their meeting, since
 /// the atom is held only on a run through both. Before, an atom kept the
 /// context of the first join it was found through, so an atom from the
@@ -5744,25 +5779,28 @@ fn ctxAround(f: *const Frame, a: u32, c0: u32) bool {
 /// A meeting keeps two arms, the innermost join's and the outermost's: a
 /// meeting of every arm on the way told each way to an atom apart, and the
 /// atoms of a chain of `case`s that each answer the one before grew as the
-/// ways did (kernel §8). Dropping an arm is the pessimistic side.
+/// ways did (kernel §8). Dropping an arm is the pessimistic side. The two
+/// are the atom's fields `first` and `last` (kernel §8.1, *Item 3,
+/// amended*), not a context of the frame: a meeting of two arms makes none.
 /// The arms of calls' paths an atom has are kept apart from these (kernel
-/// §13 item 13, `splitCtx`): a `case`'s arm meets the other arms only, as
+/// §13 item 13, `Atom.ctx`): a `case`'s arm meets the other arms only, as
 /// it did before calls had paths, and the paths' chain stays as it is.
-/// Inside a check that counts no work it looks the meeting up and builds
-/// none (`quietMiss`, kernel §9).
-fn meet(f: *Frame, had: u32, ctx: u32) Error!u32 {
-    const h = f.splitCtx(had);
+fn meet(f: *Frame, had: AtomArms, ctx: u32) Error!AtomArms {
     const c = f.splitCtx(ctx);
     // An arm of a `case` around a path of the chain (the call is in that
     // arm) adds nothing: a run through the path is a run through the arm,
     // as `meetArms` keeps the inner of two nested arms.
-    if (c[0] == none and c[1] != none and h[0] != none and f.chainInside(h[0], c[1])) return had;
+    if (c[0] == none and c[1] != none and had.ctx != none and f.chainInside(had.ctx, c[1])) return had;
     // An arm of a `case` meets the atom's own arms of `case`s; a path's arm
     // (no join has one today) joins the chain.
-    var p = h[0];
-    if (c[0] != none) p = try f.meetPath(p, c[0]);
-    const r = if (c[1] == none) h[1] else try f.meetArms(h[1], c[1]);
-    return f.joinParts(p, r);
+    var got = had;
+    if (c[0] != none) got.ctx = try f.meetPath(had.ctx, c[0]);
+    if (c[1] != none) {
+        const fl = f.meetArms(had.first, had.last, c[1]);
+        got.first = fl[0];
+        got.last = fl[1];
+    }
+    return got;
 }
 
 /// Whether a path of chain `p` (a path's arm, or a chain `meetPath` made)
@@ -5782,31 +5820,32 @@ fn chainInside(f: *const Frame, p: u32, arm: u32) bool {
 
 /// Each atom of `run` but those of root 0 met with arm `ctx` (`meet`), in
 /// a join's walk of its arm's run (kernel §8, *The meetings of an arm's run
-/// are counted*): each atom is a step, and each meeting a lookup. Atoms one
-/// after the other with one context meet once: `meet` answers the same for
-/// the same two contexts. Past the budget it stops: the walk returns at once.
+/// are counted*): each atom is a step, and each meeting of a call's path a
+/// lookup. Atoms one after the other with one context meet once: `meet`
+/// answers the same for the same contexts. Past the budget it stops: the
+/// walk returns at once.
 fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
     if (f.chargeStop(run.len)) return;
+    const path = f.splitCtx(ctx)[0] != none;
     var have = false;
-    var had: u32 = none;
-    var got: u32 = none;
+    var had: AtomArms = .{};
+    var got: AtomArms = .{};
     for (run) |*a| {
         if (a.root == 0) continue;
-        if (!have or a.ctx != had) {
-            if (f.chargeStop(Loc.lookup_units)) return;
+        const now = AtomArms.of(a.*);
+        if (!have or !now.eql(had)) {
+            if (path and f.chargeStop(Loc.lookup_units)) return;
             have = true;
-            had = a.ctx;
-            got = try f.meet(a.ctx, ctx);
-            // Each meeting, for the images of a segment's contexts (`segMeet`).
-            if (f.rseg_meeting) try f.rseg_meets.put(f.gpa, had, got);
+            had = now;
+            got = try f.meet(now, ctx);
         }
-        a.ctx = got;
+        got.put(a);
     }
 }
 
 /// `meetRun` of `out.items[before..]` with arm `ctx`, in a join's walk of
 /// its arm's run; where `out` is `atoms`, that part is its segment met with
-/// the arm (`segMeet`, kernel §8.1 rule B).
+/// the arm (`segMeet`, kernel §8.1 item 3, amended).
 fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!void {
     if (out != &f.atoms) return f.meetRun(out.items[before..], ctx);
     if (!f.segsOn()) {
@@ -5814,108 +5853,71 @@ fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!
         return f.partsTo(before);
     }
     const s = try f.segRange(before);
-    f.rseg_meets.clearRetainingCapacity();
-    f.rseg_meeting = true;
-    defer f.rseg_meeting = false;
     try f.meetRun(out.items[before..], ctx);
-    f.rseg_meeting = false;
     if (!f.segsOn()) return f.partsTo(before);
     const met = (try f.segMeet(s, ctx)) orelse return f.partsTo(before);
     const ps = &f.rseg_parts;
     ps.items[ps.items.len - 1].seg = met;
+    try f.checkMeet(met, out.items[before..]);
 }
 
-/// `meet` of two contexts of no call's path.
-fn meetArms(f: *Frame, had: u32, ctx: u32) Error!u32 {
-    if (had == none) return ctx;
-    const hb = f.ctxs.items[had].both;
-    if (hb[0] != none) {
-        if (f.ctxAround(ctx, hb[1]) or f.ctxAround(ctx, hb[0])) return had;
-        return f.meetArms(hb[0], ctx);
-    }
-    if (f.ctxAround(had, ctx)) return ctx;
-    if (f.ctxAround(ctx, had)) return had;
-    const key: [2]u32 = .{ had, ctx };
-    if (f.both_memo.get(key)) |hit| return hit;
-    if (f.quiet_n != 0) return f.quietMiss(had);
-    _ = f.charge(1);
-    try f.ctxs.append(f.gpa, .{ .parent = none, .case = none, .arm = 0, .depth = 0, .both = key });
-    const id: u32 = @intCast(f.ctxs.items.len - 1);
-    try f.both_memo.put(f.gpa, key, id);
-    return id;
+/// `meet`'s two arms of `case`s (`first`, `last`) met with arm `arm`
+/// (kernel §8.1, *Item 3, amended*): where `arm` is around one of them, as
+/// they are; where the first is around `arm`, `arm` in both; else the
+/// first (or `arm`, where there was none) and `arm`.
+fn meetArms(f: *const Frame, first: u32, last: u32, arm: u32) [2]u32 {
+    if (first == none) return .{ arm, arm };
+    if (first != last and f.armAround(arm, last)) return .{ first, last };
+    if (f.armAround(arm, first)) return .{ first, last };
+    if (f.armAround(first, arm)) return .{ arm, arm };
+    return .{ first, arm };
 }
 
 /// The most arms a meeting that a call's paths make names (`meetPath`).
 const path_chain_max = 32;
 
-/// The `depth` of a meeting of a chain of calls' paths with other arms
-/// (`joinParts`); a chain's `depth` counts its arms, and `meetArms`'s is 0.
-const mixed_depth: u32 = std.math.maxInt(u32) - 1;
-
-/// Context `c` as its two parts (kernel §13 item 13): the arms of calls'
-/// paths (a path's arm, or a chain `meetPath` made) and the other arms (a
-/// `case`'s arm, or a meeting `meetArms` made). Either is `none`.
+/// Context `c` of the tree or of a chain of calls' paths as its two parts
+/// (kernel §13 item 13): the arms of calls' paths (a path's arm, or a chain
+/// `meetPath` made) and the other arms (a `case`'s arm). Either is `none`.
 fn splitCtx(f: *const Frame, c: u32) [2]u32 {
     if (c == none) return .{ none, none };
     const x = f.ctxs.items[c];
-    if (x.both[0] != none) {
-        if (x.depth == mixed_depth) return x.both;
-        if (x.depth >= 2) return .{ c, none };
-        return .{ none, c };
-    }
+    if (x.both[0] != none) return .{ c, none };
     if (x.case != none and x.case & path_case != 0) return .{ c, none };
     return .{ none, c };
 }
 
-/// The context of the two parts `splitCtx` gives: a run through both.
-fn joinParts(f: *Frame, p: u32, r: u32) Error!u32 {
-    if (p == none) return r;
-    if (r == none) return p;
-    const key: [2]u32 = .{ p, r };
-    if (f.mixed_memo.get(key)) |hit| return hit;
-    if (f.quiet_n != 0) return f.quietMiss(r);
-    _ = f.charge(1);
-    try f.ctxs.append(f.gpa, .{ .parent = none, .case = none, .arm = 0, .depth = mixed_depth, .both = key });
-    const id: u32 = @intCast(f.ctxs.items.len - 1);
-    try f.mixed_memo.put(f.gpa, key, id);
-    return id;
-}
-
-/// Inside a check that counts no work (kernel §9): the meeting that `meet`
-/// needs is not one the frame has made, and the check builds none. The
-/// atom keeps context `c`, and the miss is noted (`quiet_missed`): a check
-/// that compares its read with what a step kept fails on it, since the
-/// step made each meeting of its own walk.
+/// Inside a check that counts no work (kernel §9): the chain of paths that
+/// `meetPath` needs is not one the frame has made, and the check builds
+/// none. The atom keeps chain `c`, and the miss is noted (`quiet_missed`):
+/// a check that compares its read with what a step kept fails on it, since
+/// the step made each chain of its own walk.
 fn quietMiss(f: *Frame, c: u32) u32 {
     f.quiet_missed = true;
     return c;
 }
 
-/// The context of an atom that a version holds on a run through path `p`
-/// of a call only, where it held it in context `had` (kernel §13 item 13):
-/// the chain of `had`'s paths with `p` after them, a meeting that keeps
-/// every arm it names (its `depth` counts them), since a run through two
-/// calls' paths is told from another by any of them, and `meet` keeps two.
-/// The other arms of `had` stay as they are. Only an atom of one path is put
-/// in a path's context (`tagPaths`), so a cell has one such chain at a
-/// location, not one for each way. Past `path_chain_max` arms, the chain
-/// keeps what it has and `p` is dropped: the pessimistic side.
-fn meetPath(f: *Frame, had: u32, p: u32) Error!u32 {
-    const h = f.splitCtx(had);
-    const chain = h[0];
-    const next = if (chain == none) p else blk: {
-        const len: u32 = if (f.ctxs.items[chain].both[0] != none) f.ctxs.items[chain].depth else 1;
-        if (len >= path_chain_max) break :blk chain;
-        const key: [2]u32 = .{ chain, p };
-        if (f.path_memo.get(key)) |hit| break :blk hit;
-        if (f.quiet_n != 0) break :blk f.quietMiss(chain);
-        _ = f.charge(1);
-        try f.ctxs.append(f.gpa, .{ .parent = none, .case = none, .arm = 0, .depth = len + 1, .both = key });
-        const id: u32 = @intCast(f.ctxs.items.len - 1);
-        try f.path_memo.put(f.gpa, key, id);
-        break :blk id;
-    };
-    return f.joinParts(next, h[1]);
+/// The chain of paths of an atom that a version holds on a run through path
+/// `p` of a call only, where it held it with chain `chain` (kernel §13 item
+/// 13): `chain`'s paths with `p` after them, a meeting that keeps every arm
+/// it names (its `depth` counts them), since a run through two calls' paths
+/// is told from another by any of them, and `meet` keeps two arms of
+/// `case`s. The atom's arms of `case`s stay as they are. Only an atom of
+/// one path is put in a path's context (`tagPaths`), so a cell has one such
+/// chain at a location, not one for each way. Past `path_chain_max` arms,
+/// the chain keeps what it has and `p` is dropped: the pessimistic side.
+fn meetPath(f: *Frame, chain: u32, p: u32) Error!u32 {
+    if (chain == none) return p;
+    const len: u32 = if (f.ctxs.items[chain].both[0] != none) f.ctxs.items[chain].depth else 1;
+    if (len >= path_chain_max) return chain;
+    const key: [2]u32 = .{ chain, p };
+    if (f.path_memo.get(key)) |hit| return hit;
+    if (f.quiet_n != 0) return f.quietMiss(chain);
+    _ = f.charge(1);
+    try f.ctxs.append(f.gpa, .{ .parent = none, .case = none, .arm = 0, .depth = len + 1, .both = key });
+    const id: u32 = @intCast(f.ctxs.items.len - 1);
+    try f.path_memo.put(f.gpa, key, id);
+    return id;
 }
 
 fn atomsReach(f: *Frame, xs: []const Atom, w: []const Atom) bool {
@@ -8134,9 +8136,9 @@ const other_checks_max = 256;
 
 /// In safe builds: the read that `otherLeaves` kept (`hit`, now in
 /// `f.scratch`) is what a new read of `v` at `k` finds (kernel §9). The
-/// check counts no work, so its read builds no meeting of two arms
-/// (`meet`, `quiet_n`): it tags each atom by the meetings that the kept
-/// read made, and a meeting it does not find is a read that differs. The
+/// check counts no work, so its read builds no chain of calls' paths
+/// (`meetPath`, `quiet_n`): it tags each atom by the chains that the kept
+/// read made, and a chain it does not find is a read that differs. The
 /// two reads are compared as sets of atoms with their contexts: a run that
 /// keeps few readings of a name (`fewReadings`) keeps them for each
 /// context, so a read that tagged none kept others (#2972).
@@ -14376,7 +14378,7 @@ fn tagPaths(f: *Frame, start: usize, ranges: []const [2]usize, ctxs: []const u32
         if (t.root != 0 and got.* == 1) {
             t.ctx = try f.meetPath(t.ctx, ctx);
             got.* = 0;
-        } else if (t.root != 0 and got.* == 2 and ranges.len > 2 and f.splitCtx(t.ctx)[0] == none) {
+        } else if (t.root != 0 and got.* == 2 and ranges.len > 2 and t.ctx == none) {
             // One copy for each of the two paths that have it.
             t.ctx = try f.meetPath(t.ctx, ctx);
         } else got.* = 0;
@@ -16682,7 +16684,7 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
 
 /// Whether a run through the arm of context `p` can pass context `c`: `c`
 /// is no other arm of the `case` around `p`, nor one inside such an arm.
-/// A meeting of two (`Ctx.both`) is passed where each of them is.
+/// A chain of calls' paths (`Ctx.both`) is passed where each of them is.
 fn ctxOnPath(f: *const Frame, c: u32, p: u32) bool {
     if (c == none) return true;
     const b = f.ctxs.items[c].both;
@@ -21520,7 +21522,7 @@ fn checkMadeEscaped(f: *Frame, v: Val) Error!void {
 /// escape read them (`heldLeaves`): a join arm by arm, each at its own
 /// place, and any other value whole. Read at the join's place, an arm of
 /// another place builds a map of two layouts (`Loc.cover`) that the escape
-/// never asked for, and a meeting of two arms (`meet`) (kernel §9).
+/// never asked for, and a chain of calls' paths (`meetPath`) (kernel §9).
 fn madeLeaves(f: *Frame, v: Val, out: *std.ArrayList(Atom)) Error!void {
     const n = f.nodes.items[v];
     if (n.tag == .join) {
