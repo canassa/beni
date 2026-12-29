@@ -19260,7 +19260,7 @@ fn fieldFn(f: *Frame, inst: u32, mc: Bir.MethodCall, vals: []const Val) Error!Fi
     try f.readSlots(recv, &.{rank}, inst);
     const fv = try f.project(recv, .{ .kind = .field, .payload = @intCast(rank) });
     const rn = f.nodes.items[recv];
-    if (try f.heldOf(fv)) |h| if (rn.tag == .ref and rn.a == h.root) return .{ .fv = fv, .held = h, .beni = true };
+    if (try f.heldOf(fv)) |h| if (rn.tag == .ref and f.originOf(rn.a) == h.root) return .{ .fv = fv, .held = h, .beni = true };
     return .{ .fv = fv, .beni = try f.knownFns(fv, .strict) };
 }
 
@@ -23053,6 +23053,15 @@ fn judge(f: *Frame, v: Val, use: *const Use) Error!void {
         };
         return f.flowCode(v, code, use);
     }
+    // A function held below the frame's own parameter or capture, handed as
+    // a value (`twice b.send`, `s = b.send; twice s`, a closure that
+    // captured `b.send`): its draft meets the use, as at a callee's `held`
+    // use (`flowHeld`), so its run within the call is an event of the
+    // frame's own (kernel §6 rule 2, *A function held in a value*, amended
+    // 2026-12-29; §13 item 11, (C) 7). Before, it met the use as unknown code
+    // that is not lost, which notes nothing: the caller never saw the run,
+    // nor what the function kept of a cell there.
+    if (try f.heldOf(v)) |h| return f.flowHeld(h, use);
     const root = f.ownFnRoot(v);
     if (f.isFnRoot(root)) return f.flowOwn(root, use);
     return f.flowUnknown(v, use);
@@ -24243,6 +24252,17 @@ fn keepsFn(use: *const Use) bool {
     if (use.kind == .top or use.j == none) return false;
     const c = use.c;
     if (use.j >= c.arity) return true;
+    // A function held below the parameter (a `held` use): its own location
+    // says it, and the parameter's whole. A value that escapes or is
+    // answered whole has the flag at each of its locations, the function's
+    // among them; what the holder answers or lets escape of a cell's
+    // contents beside it (`helper b` that stores into `b.cell` and runs
+    // `b.send` within) is no keeping of the function (kernel §6 rule 2, *A
+    // function held in a value*, amended 2026-12-29). Before, any flag of the
+    // parameter's locations made the run of the function one after the call,
+    // so its caller noted no `run` of its own there (§13 item 11, (C) 7).
+    if (use.held != none and use.held >= c.off[use.j] and use.held < c.off[use.j + 1])
+        return (c.flags[use.held] | c.flags[c.off[use.j]]) & (flag_a | flag_e) != 0;
     for (c.flags[c.off[use.j]..c.off[use.j + 1]]) |x| if (x & (flag_a | flag_e) != 0) return true;
     return false;
 }
@@ -28165,7 +28185,10 @@ const HeldFlow = struct { inst: u32, c: usize, i: u32, di: u32 };
 /// The location below a parameter or a capture that `v` reads, where it is
 /// one of a function type: a list's elements, a field, a constructor's
 /// argument. Null for any other value, the root's own function among them,
-/// and a sender (`isSender`), which is the runtime's.
+/// and a sender (`isSender`), which is the runtime's. A version of a
+/// tracked parameter or capture (kernel §13 item 5) holds, at a location
+/// that is no cell's contents, what the root holds there (`heldVal`): a
+/// function held there is the root's own, read below the root.
 fn heldOf(f: *Frame, v: Val) Error!?HeldLoc {
     return f.heldOfAt(v, null);
 }
@@ -28177,22 +28200,43 @@ fn heldOfAt(f: *Frame, v: Val, at: ?Var) Error!?HeldLoc {
     if (v == v_none) return null;
     const n = f.nodes.items[v];
     if (n.tag != .ref) return null;
-    const r = f.roots.items[n.a];
-    if (r.kind != .param and r.kind != .capture) return null;
+    var root = n.a;
+    const r = f.roots.items[root];
     if (n.b == r.path) return null;
+    // The root of a version is the parameter or the capture it renews, where
+    // the two have one layout (`heldVal`; kernel §6 rule 2, *A function held
+    // in a value*, amended 2026-12-29).
+    const version = r.kind != .param and r.kind != .capture;
+    if (version) {
+        if (r.origin == none) return null;
+        const o = f.roots.items[r.origin];
+        if ((o.kind != .param and o.kind != .capture) or o.layout != r.layout) return null;
+        root = r.origin;
+    }
     const p = m.loc.paths.items[n.b];
     const pes = m.loc.layoutEntries(try m.loc.layoutOf(p.place));
     if (pes.len != 1 or pes[0].kind != .closure or pes[0].loc != 0 or p.to_root.len != 1) return null;
     const e = p.to_root[0];
     const res = m.loc.layoutEntries(r.layout);
     if (e >= res.len or res[e].kind != .closure) return null;
+    // A function in a cell's contents is what the version's cell holds now:
+    // a store can have put another one there, which is no function of the
+    // root's (`heldVal`).
+    if (version) {
+        var labels: std.ArrayList(u64) = .empty;
+        defer labels.deinit(f.gpa);
+        try m.loc.labels(res[e].loc, &labels, f.gpa);
+        // Each step is work (kernel §8).
+        _ = f.charge(1 + labels.items.len);
+        for (labels.items) |w| if (@as(Loc.Label, @bitCast(w)).kind == .contents) return null;
+    }
     // A constructor's argument of a type that is not one of its type
     // parameters has no type `typeAt` reads (`ctorArgType`): a call reads it
     // off its callee, the value at the location (kernel §6 rule 2, *A
     // function held in a value a callee answers*).
-    const ty = (try f.heldType(n.a, e)) orelse (at orelse return null);
+    const ty = (try f.heldType(root, e)) orelse (at orelse return null);
     if (m.fnType(ty.toOptional()) == null or m.isSender(ty.toOptional())) return null;
-    return .{ .root = n.a, .e = e, .ty = ty };
+    return .{ .root = root, .e = e, .ty = ty };
 }
 
 /// The type at entry `e` of the layout of root `root`, a parameter or a capture.
