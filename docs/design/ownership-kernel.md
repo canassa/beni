@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159); §4.3, §6 rule 10 and §7 revised 2026-12-25 (the owner's decision: a platform's ownership words are trusted, whatever its body reaches). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once); §8 and §13 item 5 revised 2026-12-12 (#2965: a run keeps few readings of a name, a join is walked once, the later reads of a write walk each value once; blind round GG: the closures of a value read are read at no depth bound); §5.3, §6 rule 12 and §6.14 the same day (#2975, code reader CR39: a memo node of `inline` and the slot of a branch `view`'s `let` are kept, and the lowering now says so); §13 item 12 again 2026-12-13 (#2976, a write between the store and the switch point; #2977, a write the callee parks after, and §7.1 with it: a contract's flags are 16 bits; #2989, the cell's own contents, written). §6 rule 13 and §11 item 6 the same day (#2985, code reader CR42: a send asks fact 2 of a message's record field slots). §6 rule 2 and §9 revised 2026-12-19 (#3030, #3031; #3035, a store between two of the holder's values; #3034, a use that no entry of the draft reads); §8 and §9 revised 2026-12-19 (#3036: a climb of the arms is a few steps; a join keeps the run of an arm that is a join of arms inside it; a join is walked once for the writes outside its arms); §8 and §9 revised 2026-12-20 (#3039: the meetings of an arm's run are counted; work past the budget is not done; a join may have several settled runs; a copy of a kept run is a moment of the count of bytes; the index of a write is made by placement, where a test first reads it, and counted; a large block of a walk is its own, and a safe build poisons it where it is let go); §8 and §9 revised again the same day (#3040: the tables of a run hold its places and count toward the bytes; a safe build gives a let-go block's pages back and closes them); §3.4 and §6 rule 2 revised again the same day (#3047, #3048: a function that comes back out of its holder; #3033, a function held below a capture flowed within its code's plays); §6 rule 2 and §9 revised 2026-12-21 (#3052, no function reaches a value unmet), and §8 the same day (#3054, the lost answer of a held function is walked once at a time); §8, §9 and §13 item 12 (e) revised 2026-12-22 (#3058, an old name that a covering name took the place of in the entry's own expansion); §0, §8 and §10 revised again the same day (the checker is beni's only ownership checker, the earlier v1 and v2 deleted; #2973; the costs from the ledger and research reports 166 and 171). §6 rule 13 and §7.1 revised 2026-12-23 (#2719: the checked core holds the checker's block of each module that the binary carries; the key's core term is over the implicit core modules); §4.3 and §6 rule 10 revised 2026-12-23 (#3100, a taken element holds what its list's element held); §6 rule 7 and §7.1 the same day (#3084, a callee's answers, and a `case` of the caller on the answer of a call applied by its arms); §7 and §12 item 5 the same day (#2569: core and the platforms are judged like the program once every build enforces, and a worded body is not trusted for a write); §6 rule 8 the same day (#2821, a write of what a function parameter answers asks the entries the write reaches). §7.1 and §13 item 12 the same day (#3108, a function a callee runs within the call and also keeps). §4.3 and §6 rule 10 revised 2026-12-24 (#3107, blind round LA: the obligation of a `taken` row's caller is checked). §7 revised 2026-12-24 (#3134: a worded body's write on its callers' ground is refused, built; #3135, what such a body answers, open). §6 rule 10 and §7 revised again the same day (#3135: a worded body that reaches JavaScript is checked against the part of its walk that is its own). §6 rule 10 and §7 amended 2026-12-24 (the owner's decision: the words of such a body are trusted; the comparisons are an aid). §6 rule 10 and §9 amended again the same day (#3161, #3160: every fact of a function parameter that a caller reads is compared with the walk of a body that reaches no JavaScript; a worded row whose own body reaches none hands nothing to unseen code). §6 rule 10 amended again 2026-12-25 (#3178: what a function that the body runs hands a callee that JavaScript can run past its words is the body's own escape). §6 rule 10 and §7 amended again 2026-12-25 (the owner's reserve rule, #3184: outside core, a worded body that reaches JavaScript is refused, `worded_body_calls_javascript`; the readings of a mixed body serve core only). §6 rules 10 and 13 amended again 2026-12-25 (#3190, #3189: at a call that the protocol does not judge, an `entry` row's record escapes). §4.4 and §6 rule 10 amended 2026-12-28 (#3286, #3287: the parts a location's cells come from; #3285, `List.map2` to `map5` take their elements). §8 revised 2026-12-28 (#3277: a later read leaves out the runs that are old for the write). §6 rules 12 and 13 and §7.1 amended 2026-12-28 (#3282: only a view with a handler read at the event is published; #3284: a tagger, a wrapper and another module's published message facts; #3283: what the runtime hands). §4.4 and §6 rule 13 amended again the same day (#3299: one constructor of a value at a time; #2987: a send gives a construction up one location at a time). §8.1 added 2026-12-29 (#3298: runs that share their history; specified, not built). §3.4 and §13 item 12 amended the same day (#3315: only the cells that a caller's type hides escape at a wide argument; #3316: the old cells of a `maybe` renewal that the code writes are new names). §6 rule 2 and §13 item 12 amended the same day (#3322: the record is no operand of a field called as a method whose function is beni code, a caller lets a receiver escape before its plays, and a version holds its root's functions). §3.4 and §8 amended the same day (#3293: a function's answer at a wide location of a callee that does not cast is read at the caller's part; a renewal that a holder the walk does not follow makes costs its width). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159); §4.3, §6 rule 10 and §7 revised 2026-12-25 (the owner's decision: a platform's ownership words are trusted, whatever its body reaches). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once); §8 and §13 item 5 revised 2026-12-12 (#2965: a run keeps few readings of a name, a join is walked once, the later reads of a write walk each value once; blind round GG: the closures of a value read are read at no depth bound); §5.3, §6 rule 12 and §6.14 the same day (#2975, code reader CR39: a memo node of `inline` and the slot of a branch `view`'s `let` are kept, and the lowering now says so); §13 item 12 again 2026-12-13 (#2976, a write between the store and the switch point; #2977, a write the callee parks after, and §7.1 with it: a contract's flags are 16 bits; #2989, the cell's own contents, written). §6 rule 13 and §11 item 6 the same day (#2985, code reader CR42: a send asks fact 2 of a message's record field slots). §6 rule 2 and §9 revised 2026-12-19 (#3030, #3031; #3035, a store between two of the holder's values; #3034, a use that no entry of the draft reads); §8 and §9 revised 2026-12-19 (#3036: a climb of the arms is a few steps; a join keeps the run of an arm that is a join of arms inside it; a join is walked once for the writes outside its arms); §8 and §9 revised 2026-12-20 (#3039: the meetings of an arm's run are counted; work past the budget is not done; a join may have several settled runs; a copy of a kept run is a moment of the count of bytes; the index of a write is made by placement, where a test first reads it, and counted; a large block of a walk is its own, and a safe build poisons it where it is let go); §8 and §9 revised again the same day (#3040: the tables of a run hold its places and count toward the bytes; a safe build gives a let-go block's pages back and closes them); §3.4 and §6 rule 2 revised again the same day (#3047, #3048: a function that comes back out of its holder; #3033, a function held below a capture flowed within its code's plays); §6 rule 2 and §9 revised 2026-12-21 (#3052, no function reaches a value unmet), and §8 the same day (#3054, the lost answer of a held function is walked once at a time); §8, §9 and §13 item 12 (e) revised 2026-12-22 (#3058, an old name that a covering name took the place of in the entry's own expansion); §0, §8 and §10 revised again the same day (the checker is beni's only ownership checker, the earlier v1 and v2 deleted; #2973; the costs from the ledger and research reports 166 and 171). §6 rule 13 and §7.1 revised 2026-12-23 (#2719: the checked core holds the checker's block of each module that the binary carries; the key's core term is over the implicit core modules); §4.3 and §6 rule 10 revised 2026-12-23 (#3100, a taken element holds what its list's element held); §6 rule 7 and §7.1 the same day (#3084, a callee's answers, and a `case` of the caller on the answer of a call applied by its arms); §7 and §12 item 5 the same day (#2569: core and the platforms are judged like the program once every build enforces, and a worded body is not trusted for a write); §6 rule 8 the same day (#2821, a write of what a function parameter answers asks the entries the write reaches). §7.1 and §13 item 12 the same day (#3108, a function a callee runs within the call and also keeps). §4.3 and §6 rule 10 revised 2026-12-24 (#3107, blind round LA: the obligation of a `taken` row's caller is checked). §7 revised 2026-12-24 (#3134: a worded body's write on its callers' ground is refused, built; #3135, what such a body answers, open). §6 rule 10 and §7 revised again the same day (#3135: a worded body that reaches JavaScript is checked against the part of its walk that is its own). §6 rule 10 and §7 amended 2026-12-24 (the owner's decision: the words of such a body are trusted; the comparisons are an aid). §6 rule 10 and §9 amended again the same day (#3161, #3160: every fact of a function parameter that a caller reads is compared with the walk of a body that reaches no JavaScript; a worded row whose own body reaches none hands nothing to unseen code). §6 rule 10 amended again 2026-12-25 (#3178: what a function that the body runs hands a callee that JavaScript can run past its words is the body's own escape). §6 rule 10 and §7 amended again 2026-12-25 (the owner's reserve rule, #3184: outside core, a worded body that reaches JavaScript is refused, `worded_body_calls_javascript`; the readings of a mixed body serve core only). §6 rules 10 and 13 amended again 2026-12-25 (#3190, #3189: at a call that the protocol does not judge, an `entry` row's record escapes). §4.4 and §6 rule 10 amended 2026-12-28 (#3286, #3287: the parts a location's cells come from; #3285, `List.map2` to `map5` take their elements). §8 revised 2026-12-28 (#3277: a later read leaves out the runs that are old for the write). §6 rules 12 and 13 and §7.1 amended 2026-12-28 (#3282: only a view with a handler read at the event is published; #3284: a tagger, a wrapper and another module's published message facts; #3283: what the runtime hands). §4.4 and §6 rule 13 amended again the same day (#3299: one constructor of a value at a time; #2987: a send gives a construction up one location at a time). §8.1 added 2026-12-29 (#3298: runs that share their history; specified, not built). §3.4 and §13 item 12 amended the same day (#3315: only the cells that a caller's type hides escape at a wide argument; #3316: the old cells of a `maybe` renewal that the code writes are new names). §6 rule 2 and §13 item 12 amended the same day (#3322: the record is no operand of a field called as a method whose function is beni code, a caller lets a receiver escape before its plays, and a version holds its root's functions). §6 rule 2 and §9 amended again the same day (#3327: a function held below a version is the root's, one handed on as a value meets its use as a held one, and a holder keeps it only by its own location; #3328: the check of a later read that left out the old runs builds no value at a cell's latest version). §3.4 and §8 amended the same day (#3293: a function's answer at a wide location of a callee that does not cast is read at the caller's part; a renewal that a holder the walk does not follow makes costs its width). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measured this text's first implementation,
@@ -1278,6 +1278,40 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    it (`heldLost`). *Amended 2026-11-27 (#2657):* before, the draft's answer was read there too, with
    none of what the callback handed it, so a validator answering the list the callback captured was
    read as a new one (`run/HeldThroughCallbackLive`, `check/bad/inline/FunctionElementBorrowed`).
+   *Amended 2026-12-29 (#3327): handed on as a value, and read through a version.* Three places read
+   such a function as no function of the frame's, and its run inside a call was then no event of the
+   frame's, so a caller that knows the function never judged what it kept of a cell there:
+   - **A version** of a tracked parameter or capture (§13 item 5) holds, at a location that is no
+     cell's contents, what the root holds there, so a function read there is the root's own
+     (`heldOf`, as `heldVal` reads it). A call's arguments and a closure's captures are read at
+     the cells' latest versions (`cellsNow`, `capVal`): after a store into `b.cell`, `b.send`
+     read there was a part of the version, and no held function.
+   - **Handed on as a value**, to a callee's function parameter (`twice b.send`, `s = b.send; twice
+     s`) or as a capture of a closure that a callee runs (`(b.send) ⊤` and `s = b.send; s ⊤` inside
+     a closure capture `b.send`, not `b`), the function meets the use as at a callee's `held` use
+     (`flowHeld`, from `judge`): what the use hands it goes into its draft, and its run within the
+     call is a `run` of the frame's own (§13 item 11, (A), (C) 7). Before, it met the use as unknown
+     code only, which notes nothing for a use that does not lose it. It is still unknown code as well
+     (`flowUnknown`): a callee that writes what it handed it, or hands its answer back to a writer, is
+     refused as before, since no caller judges the draft for a use that is not a callee's `held` one
+     (`run/SanitiserNeedComparison`).
+   - **A holder keeps it** (`keepsFn`: it can run it after the call) only where its contract answers
+     the function's own location or lets it escape, or the parameter whole: a value that escapes or
+     is answered whole has the flag at each of its locations, the function's among them. Before, a
+     flag at any location of the parameter counted, so `helper b`, whose contract has `flag_a` at
+     the contents of `b.cell`, kept `b.send`, and its caller played no `run` of its own function `k` there.
+   So `helper b = twice λ⊤ → (Ref.set b.cell l; (b.send) ⊤; Ref.update b.cell push)`, called by a
+   frame as `helper { cell = r, send = k }` with `k` the frame's own parameter, publishes the run of
+   `b.send` with the stored list held and written after; the frame publishes it as the run of `k`,
+   with a park after it; and the caller that hands `λ⊤ → keepFrom q r`, which offers that list to a
+   queue, is refused. Before, it was accepted, and the push changed the list the queue kept (a
+   `--sanitize-lists` build trapped). Every holder (`twice`, `List.map`, `List.foldl`) and every
+   form of the call (`b.send ⊤`, `(b.send) ⊤`, `s = b.send; s ⊤`, `twice b.send`) is refused
+   (`run/HeldSendAfterStoreLive`), and the twin whose `k` does nothing is accepted
+   (`run/HeldSendAfterStore`). A `k` that offers a copy of the list is refused, as it is with no
+   holder: the frame's function went into the record, which met the `top` use (`mention`), so the
+   caller shares the cells it captured, and the park after the run is one of a cell it does not
+   follow (§13 item 11, (C) 3).
 
    **Handed to a callee that runs it** (*added 2026-12-08, #2501 item 1*; `Frame.flowHeld`,
    `flowHeldIn`, `flowDraft`, `heldFlowed`, `HeldFlow`). A call whose callee's contract runs the
@@ -5684,7 +5718,9 @@ it, so no cycle), `answerOfHeld` and `answerOfParam` through these, and each ste
 changes nothing. Slice 3 (#3313) converts the readers, one group at a time, in the order of
 `plans/shared-runs-readers.md`. Until slice 2 lands, every run is flat, as the rest of §8 says. Each
 rule here is stated so that the flat run stays the definition: a segment is a way to hold a run, and
-every answer read from segments is the answer of the flat run.
+every answer read from segments is the answer of the flat run. *Amended the same day* (*Amended
+2026-12-29: what a profile of the chains found*, at the end of this section): items 3, 4, 5, 7, 8 and
+11, rule B, and the order of slice 3.
 
 **Why.** A chain of `case`s on helpers that write the record they are handed (`b₂ = case apply b₁ k of
 Ok nb → nb; Err p → { b₁ | log = List.push b₁.log p }`, §8 *A later read leaves out the runs that are
@@ -6033,6 +6069,149 @@ check at 200 lines in tens of milliseconds with the verdicts of master.
   that the walk makes and cuts at once (an escape's scratch) keep their segments for the frame's life
   (#3323).
 
+*Amended 2026-12-29: what a profile of the chains found (lane plan428, #3298).* Slice 3's first group
+(the later-read test, #3313) was built as items 4, 5 and 7 say, and it was slower than the flat reader
+on every chain form (lane runs425: 216 ms against 95 ms for the Result chain at 64 lines). A profile of
+master (`e7fe2706b1`) by caller and by kind of work then showed where the chains' cost is. The table is
+in `plans/shared-runs-readers.md`, *The cost on the chains, measured 2026-12-29*. Four facts change this
+section. Its items 3, 5, 7, 8 and 11 are amended below. The rules A, C and D and items 1, 2, 6, 9 and 10
+stand. Rule B and item 4 stand for the path part of a context alone.
+
+- **The cost is in the producers, not in one group of readers.** On the four Result forms at 128
+  lines, the producers (`meetRun`, `uniqueTailIn`, `fewIn`, `copyAtoms`, `leafKeep`, the walks) count
+  72% of the units and 74% of the time. The later-read test (group 1) counts 13% of the units and
+  10% of the time. The call answers alone (group 3's producers) count 43% of the units and 50% of the
+  time. Each part grows four times for each doubling of the lines. At 128 lines, each line calls
+  `meetRun` 82 times, `copyAtoms` 81 times and `uniqueTailIn` 73 times, and each call is a pass over
+  the O(j) history. So no group of readers is a large share, and a reader that reads segments saves
+  nothing while the producers copy the history.
+- **Each name of the history has a context of its own, so item 11's first premise is false by
+  construction.** `meetArms` keeps two arms of a run: the first one the atom was met with, and the
+  last one (§6 rule 7, *A meeting keeps two arms, the innermost and the outermost*; of nested joins,
+  the first is the innermost). Each pair is an interned `both` context. At line j the history holds
+  the names of lines 0 to j − 1, each with its own first arm, so `C(s)` holds O(j) contexts, and each
+  join's meeting makes O(j) new contexts. On the Result chain, `Frame.ctxs` holds 2 919, 11 975 and
+  48 519 contexts at 32, 64 and 128 lines (about 3n²), the segments' context lists hold 77 908,
+  323 604 and 1 318 804 entries, and almost each atom that `meetRun` meets needs a `meet` and a hash
+  lookup of its own (3 594 124 calls of `meet` for 3 623 029 atoms at 128 lines). Under item 4 and
+  rule B, a `map(s, meet arm)` segment makes one image for each context of `C(s)`. That is O(j) work
+  for each line, whatever the segments share. This is the cost that lane runs425 measured as
+  |C(s)| ≈ 61 at 64 lines.
+- **Almost every meeting is one transform of two fields.** Of the atoms that `meetRun` met, 99.6%,
+  99.8% and 99.9% (32, 64 and 128 lines) were met by the same rule: the first arm stays (or becomes the
+  join's arm, where the atom had none), and the last arm becomes the join's arm. That is the shape of a
+  via fill and a via2 of item 3: a fill of one field, where the inner one wins, and an overwrite of
+  another, where the outer one wins.
+- **The `Maybe.map`/`withDefault` chain has a cubic term.** It counts 2.21 M, 13.49 M and 89.50 M
+  units at 32, 64 and 128 lines (#2963): 6.1× and 6.6× for each doubling. Its closure path grows 8×:
+  0.64 M, 5.69 M and 45.56 M units, 51% of the units and 57% of the time at 128 lines. `reachWalk` of a
+  closure under `reach_later` walks each capture again for each write (7 750 walks of 347 atoms each
+  on average). The tests of the later-read pairs count 44% of the units. `whole_at` does not apply:
+  it is filled only once `finished` is set, after `finishDemands`. A kept list of a closure's atoms,
+  keyed by the value and the write's context, had no hit, and neither had a key for the walks that read
+  no arm with the write's context: each capture is read through joins whose live arms depend on the
+  write (`armLive`). A walk of every arm, filtered at the test, is not the same answer: the check of
+  core failed with it.
+
+**Item 3, amended: arm contexts are fields.** The arm part of an atom's context (`splitCtx`'s second
+part) is two fields of the atom, the **first** arm and the **last** arm, each an arm of a `case` or
+`none`. It is not an interned `both` context. An atom in one arm holds that arm in both fields, which
+is the same fact. `meet` reads and writes the two fields by the rules of `meetArms`:
+
+- where the join's arm is around the first or the last arm, the atom does not change;
+- where the first arm is around the join's arm, the join's arm becomes both fields;
+- else the first arm stays (the join's arm, where it was `none`), and the last arm becomes the join's
+  arm.
+
+`meet`'s test of the path part comes first, as today: where the atom's chain of paths is inside the
+join's arm (`chainInside`), the atom does not change. The path part stays an interned chain of
+paths, but a context that is a path part and an arm part (`joinParts`, `mixed_memo`, `splitCtx`'s
+`mixed_depth`) becomes the path part plus the two fields. `both_memo` goes. `ctxPair` and `ctxLive`
+read the two fields as a conjunction, as they read a `both` context now. So the flat run holds the
+same facts, and every answer is the same.
+
+Each reader that tests whether a context is a meeting (`both[0] != none`) gets a rule on the fields.
+These are `ctxAround`'s test for a meeting, `segUnder`, `joinJudge`, `joinScope`, `jumpOf`,
+`ctxOnPath`, `judgeCompat` and `atomHash`. Their answers stay the same. This is a change of the flat
+code: after it, rule A compares segments with the new flat code, which makes no `both` context of arms.
+The units it counts are not today's (no `charge` for a new meeting, no lookup in `both_memo`). So
+slice 1 keeps every verdict of a program that is judged today and makes no such program a limit, and
+a limit can become a judgment (rule D's last sentence).
+
+A `map` of a meeting with the join's arm `a` is then a transform of item 3 with two new overwrites:
+**first fill** (`first := a` where it is `none`; the inner one wins, as a via fill) and **last**
+(`last := a`; the outer one wins, as a via2). The transform applies to a segment only where `a` is
+around no arm of its atoms (each of the two fields, and each arm of the atom's chain of paths), and no
+first arm and no arm of a chain of paths is around `a`. An arm is never "entered and left" for good:
+`caseOf` and `applyArms` enter an arm below an arm of an earlier call. So the test is on the tree of
+contexts, not on the order of the walk. The transform applies only where `a` is the arm of a `case`
+(`caseArm`): a join's arm that is a path's arm meets the path part (`meetPath`), as today. Two tests
+decide it, and each can only say "no" wrongly, which flattens:
+
+- **`a` is around no arm of the segment.** An arm is made after each arm around it (`enterArm`
+  appends to `Frame.ctxs`), so where the highest id of the segment's arms (each field, and each arm
+  of the chains of paths) is below `a`'s id, `a` is around none of them. Each segment's summary
+  (item 6) keeps that highest id: the highest of the parts for a `cat`, with the arms it writes for a
+  `map`. The test is exact for the arms made before `a`, and it does not fill up as the history grows.
+- **No first arm of the segment is around `a`.** Only the first field decides this (`meetArms` of
+  `both(f, l)` with `l` around `a` gives `(f, a)`, which is the transform). The summary keeps a
+  signature of fixed size (item 6's kind, a set of bits) of the segment's first arms and of the arms
+  of its chains of paths. Each arm's own bits for its ancestors and itself are made once, at
+  `enterArm`, so the test does not climb. An arm's ancestors never change once it is made, so a
+  signature stays right while the tree grows. The test passes where none of those bits of `a` is in
+  the segment's signature.
+
+The history holds a first arm of its own for each name, so this signature fills as the chain grows.
+Slice 1 measures its fill on the profile at 128 and 200 lines before it is built on, and it sizes the
+signature, or replaces it with an exact test, so that the chains' meetings stay transforms. A safe
+build compares each transform with `meet` of each atom (§9 gets that row with slice 1), for runs of at
+most 4 096 atoms, the first 1 024 maps of a frame. The quiet path of an arm's meeting (`quietMiss`,
+`quiet_missed`, which `checkJoinRun` reads) goes with `both_memo`: a check meets the two fields with
+no store to miss.
+
+A map makes no image and no context, so rule B does not apply to the arm part, and `C(s)`, the images
+and the meeting notes of slice 2 (`rseg_ctxs`, `rseg_meets`) are not kept. Item 4 and rule B apply to
+the path part alone. Item 8's `meetRun` bullet reads so: `meetRun` becomes `map(arm's run, meet arm)`,
+the transform where the signatures allow it, else a flattening.
+
+**Item 5, amended: the residual of the two fields.** A `last := a` overwrite makes `atomLive`'s test of
+the last field the constant `judgeCompat(a)`, and `pairLive`'s test of it against a write's atom `y`
+the answer of `ctxPair(a, y.ctx)`. Those answers are facts of the query (the write's contexts), one
+for each arm `a`, and not of the segment. A first fill makes the same constants for the atoms whose
+first field is `none`. The other atoms' first field is read from the segment's atoms or from its memo.
+So item 5's "lists of answers, one for each context of `C(s)`" no longer applies to arms: no residual
+holds a list that grows with the segment.
+
+**Item 7, amended: a reading counts its visits.** A converted reader counts a unit for each `(segment,
+residual)` that it visits, hit or miss, and a unit for each entry it reads to make a memo key or a
+residual. Before a reading descends into a segment, it knows a lower bound of the flat reading's units:
+a unit for each atom of a lower bound of the length, which item 6's summary keeps beside its upper
+bound (a `kept` segment's lower bound is 1 where its part has an atom; a flat reading counts at least a
+unit for each atom, an old or not-live atom too). Where its visits reach that bound, it stops and
+reads ⟦s⟧ (flattened once and kept). So a reading counts at most twice the flat reading, and rule D's
+bound ("at most a constant times the flat reading") holds over every unit, visits included. A
+residual and a memo key hold a fixed number of fields: a key of item 5 holds the transform's
+overwrites, not an answer for each context of `C(s)`.
+
+**Item 11, amended: what the bar needs.** The bar (the five forms at 200 lines in tens of
+milliseconds, with master's verdicts) does not need a constant cost for each line. Master costs about
+95 ms at 64 lines and four times as much for each doubling, so about 930 ms at 200 lines: the bar
+needs a factor of about 20. The history read once for each line is O(n²) atoms in all, about 160 000
+at 200 lines (8j atoms at line j), and that is well inside the bar. What the bar cannot hold is the
+history passed over about 80 times for each line. So the order is:
+
+1. arm contexts as fields (no new context for each name and line);
+2. each join walked once for each key in the frame (the producers' passes, group 4);
+3. the closure path (the cubic term);
+4. the readers by their measured share, the call answers first.
+
+The order and each slice's *done when* are in `plans/shared-runs-readers.md`, *The order, amended
+2026-12-29*. No slice changes the verdict of a program that is judged today or makes it a limit. A
+limit can become a judgment, and the bar needs that at 128 and 200 lines. Each slice is checked by the
+corpus, by `run.mjs --mode=both` on the sweeps and by the oracle. Where the slices do not reach the
+bar, the choices left change what the checker accepts, for example an old name that gives up its
+first arm once the arm's `case` is left. Those choices are the owner's.
+
 ## 9. Checks that run in safe builds
 
 Gated on `std.debug.runtime_safety`, so a drift between this text and the code fails the gates:
@@ -6075,7 +6254,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the entries of a part's map that bear a run are the entries of the root's list of runs that the scan of the list tests for the part (the marks of `entriesBelow`), in the same order, for the first 64 such tests of a frame; the check tests no run and counts no work | `Frame.checkPartRuns` | §5, §8 |
 | the duplicate test with the pairs that are apart left out (a selection with no selected run; an atom and the part atoms of its group at other entries of its root) answers what the test of each atom against each atom of its group answers, and counts no more units, for the first 16 sets of more than 64 atoms in two runs or more of a module and each 16th after them; the check counts no work | `Frame.checkShareCuts` | §4.4, §8 |
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
-| a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 entries so read in a frame (each entry of a masked read is one; none while a probe is judged); the check counts no work, and one that reached the budget tested nothing | `Frame.checkDropped` | §5, §8 |
+| a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 entries so read in a frame (each entry of a masked read is one; none while a probe is judged); the check counts no work, and one that reached the budget tested nothing; a value that walk reads at the cells' latest versions (a closure's capture, `capVal`) and that the frame has not made is not built, and the check tested nothing (`cellsNowIn`, `quietMiss`; *amended 2026-12-29*, #3328: before, it was built, and the check panicked) | `Frame.checkDropped` | §5, §8 |
 | a later read that its floor passed over (`floorApart`) reaches no cell of the write, as the walk of the pair says (`useReaches`), for the first 1 024 such pairs of a frame whose walk reads parts of roots alone (`floorWalkMade`: a masked read of a part of a root, or a whole read of parts of roots and of constructions and joins of them), since a pair no step walked may need a node or a location that a check may not build; the check counts no work, and one that reached the budget tested nothing | `Frame.checkFloor` | §5, §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
