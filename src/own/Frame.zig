@@ -20571,7 +20571,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         has_answer[e] = answers or tainted;
         // A single location's run says nothing of the parts (`st.dups`), so
         // a location that is not single makes its own.
-        shared = if (!st.entry_read and !st.held_walk and kind == .alias and !m.steps_over and !(single and dup_args.known))
+        shared = if (!st.entry_read and !st.held_walk and !st.part_read and kind == .alias and !m.steps_over and !(single and dup_args.known))
             .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .taint_twice = taint_twice, .answers = answers, .seg = f.rentSeg(ent0 + e), .ent = @intCast(ent0 + e) }
         else
             null;
@@ -21912,6 +21912,16 @@ fn partApart(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList(
 /// What the expansion of a result entry's sources found beside the atoms
 /// (`expandSrcs`, `answerOfParam`).
 const SrcState = struct {
+    /// The answer in work is a source of a callee that does not cast, read
+    /// at the caller's location below the callee's (`suffix`): a draft's
+    /// answer is read at its entries at that part (`ownAnswerDi`). Read
+    /// once, by `answerOfParam` and `answerOf`, which hand it to the
+    /// draft's answer they read and to nothing else.
+    answer_exact: bool = false,
+    /// A draft's answer was read at the caller's part (`answer_exact`): the
+    /// run depends on the caller's location, not only on the callee's, and
+    /// no other location takes it (`SharedRun`).
+    part_read: bool = false,
     /// The answer in work is a function's held in a value (`answerOfHeld`):
     /// it met no use but `top`, whose judgment of what its run stores is
     /// not this call's, so a cell it made is the caller's only where its
@@ -22163,7 +22173,15 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
             .answer, .held => {
                 // The answer of a function parameter, or of the functions
                 // held at a location of one, read off the functions that
-                // flowed there; its cells are atoms as any other's.
+                // flowed there; its cells are atoms as any other's. A
+                // callee that does not cast cannot take a value at a type
+                // variable apart, so the function's answer is at the
+                // caller's location as it is, each part at its place: the
+                // location reads the answer's entries at its part, not every
+                // entry below the callee's (kernel §8, *A renewal that a
+                // holder the walk does not follow makes*).
+                st.answer_exact = s.kind == .answer and !c.casts and !try f.argsCast(c, args);
+                defer st.answer_exact = false;
                 try f.answerOfParam(base, s, st.suffix, st, 0);
             },
         }
@@ -27172,6 +27190,33 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
     defer hit.deinit(f.gpa);
     try f.coverHits(alayout, dr.layouts[dr.arity], cov, ae, &hit);
     _ = f.charge(1 + hit.items.len);
+    // Read at the caller's part below the callee's entry (`answer_exact`):
+    // the entries of the answer at that part, or above it. Where none is,
+    // every entry the cover finds.
+    if (st.answer_exact and st.suffix.len != 0 and hit.items.len > 1) {
+        const m = f.m;
+        const dl = m.loc.layoutEntries(dr.layouts[dr.arity]);
+        const skip = m.loc.loc_depth.items[m.loc.layoutEntries(alayout)[ae].loc];
+        var labels: std.ArrayList(u64) = .empty;
+        defer labels.deinit(f.gpa);
+        var kept: usize = 0;
+        for (hit.items) |k| {
+            labels.clearRetainingCapacity();
+            try m.loc.labels(dl[k].loc, &labels, f.gpa);
+            _ = f.charge(1 + labels.items.len / 4);
+            const keep = skip > labels.items.len or blk: {
+                const rel = labels.items[skip..];
+                const n = @min(rel.len, st.suffix.len);
+                break :blk std.mem.eql(u64, rel[0..n], st.suffix[0..n]);
+            };
+            if (keep) {
+                hit.items[kept] = k;
+                kept += 1;
+            }
+        }
+        if (kept != 0) hit.shrinkRetainingCapacity(kept);
+        st.part_read = true;
+    }
     for (hit.items) |k| try f.atoms.append(f.gpa, .{ .root = root_id, .path = ar.path, .e = k });
 }
 
@@ -27194,6 +27239,8 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
     const outer = st.suffix;
     st.suffix = try f.gpa.dupe(u64, suffix);
     defer st.suffix = outer;
+    const exact = st.answer_exact;
+    st.answer_exact = false;
     if (level.kind == .top) return f.lostAnswer(level, st);
     const itself = if (src.kind == .held) level.held != none and src.a == level.held else level.held == none and src.a == level.j;
     if (itself) {
@@ -27202,10 +27249,14 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
         // A draft of another arity holds nothing the use hands (`flowDraft`).
         if (level.di != none) {
             if (f.drafts.items[level.di].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            st.answer_exact = exact;
+            defer st.answer_exact = false;
             return f.ownAnswerDi(level.di, level.fnc.layouts[level.fnc.arity], src.e, st);
         }
         if (level.root != none) {
             if (f.drafts.items[try f.draftOf(level.root, null)].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            st.answer_exact = exact;
+            defer st.answer_exact = false;
             return f.ownAnswer(level.root, level.fnc.layouts[level.fnc.arity], src.e, st);
         }
         return f.lostAnswer(level, st);
@@ -27236,17 +27287,24 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
     other.root = none;
     // The same holder, another of its function parameters: the same key, so
     // a fresh cell of that function's answer is one root wherever it is read.
+    st.answer_exact = exact;
+    defer st.answer_exact = false;
     try f.answerOf(level.args[src.a], &other, src.e, st, depth);
 }
 
 /// Append to `f.atoms` what the answer of the function value `v`, in the
 /// location of `use`, can hold at the answer entry `ae`.
 fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u32) Error!void {
+    const exact = st.answer_exact;
+    st.answer_exact = false;
     if (f.tick()) return;
     if (v == v_none) return;
     const n = f.nodes.items[v];
     if (n.tag == .join) {
-        for (0..n.b) |ki| try f.answerOf(f.lists.items[n.a + 2 * ki], use, ae, st, depth);
+        for (0..n.b) |ki| {
+            st.answer_exact = exact;
+            try f.answerOf(f.lists.items[n.a + 2 * ki], use, ae, st, depth);
+        }
         return;
     }
     if (try f.codeOf(v)) |code| {
@@ -27268,6 +27326,8 @@ fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u
         if (use.held != none and handsCells(use) and !f.draftFlowed(use, di)) return f.heldLost(v, use, st, depth);
         // A draft of another arity holds nothing the use hands (`flowDraft`).
         if (f.drafts.items[di].arity != use.fnc.arity) return f.lostAnswer(use, st);
+        st.answer_exact = exact;
+        defer st.answer_exact = false;
         return f.ownAnswerDi(di, use.fnc.layouts[use.fnc.arity], ae, st);
     }
     // So do the functions held below one of its parameters or captures
@@ -27279,7 +27339,12 @@ fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u
     // A callee's `held` use that the frame flowed them to (`flowHeld`)
     // put what it hands them in the draft too.
     if (use.kind != .top) if (try f.heldOf(v)) |h| {
-        if (!handsCells(use) or f.heldFlowed(use, h)) return f.ownAnswerDi(try f.heldDraftOf(h), use.fnc.layouts[use.fnc.arity], ae, st);
+        if (!handsCells(use) or f.heldFlowed(use, h)) {
+            const hd = try f.heldDraftOf(h);
+            st.answer_exact = exact;
+            defer st.answer_exact = false;
+            return f.ownAnswerDi(hd, use.fnc.layouts[use.fnc.arity], ae, st);
+        }
         return f.heldLost(v, use, st, depth);
     };
     if (use.kind != .top and use.held != none) return f.heldLost(v, use, st, depth);
