@@ -7249,7 +7249,8 @@ test "ownership: chains of case reads and of writes end, and a unit tracks time"
 // the module's tokens would allow more than that. (Eight did until research
 // report 145: a write that names a chain of old names is indexed, so each
 // chain costs half its units. Eighteen did until the later-read floors: a
-// later read of a newer name is a unit, and 56 chains no longer reach it.)
+// later read of a newer name is a unit, and 56 chains together stay under
+// the cap.)
 test "ownership: no module does more than the most for any module" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
