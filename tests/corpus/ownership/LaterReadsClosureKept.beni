@@ -46,3 +46,20 @@ before k r0 =
     g = λ⊤ → r0.n
     r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) { n = 0, xs = [] }
     g ⊤ + r1.n
+
+
+-- Each line hands the record of the line before to `bump` through
+-- `Maybe.map`, a closure that the later lines read again: the kept atoms of
+-- each closure are tested against each later write, and a safe build walks
+-- the first of them again (`checkLaterKept`).
+pub chain : Maybe Int, R → R
+chain k r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) { n = 1, xs = [] }
+    r2 = Maybe.withDefault (Maybe.map k (bump r1 _)) { n = 2, xs = [] }
+    r3 = Maybe.withDefault (Maybe.map k (bump r2 _)) { n = 3, xs = [] }
+    r4 = Maybe.withDefault (Maybe.map k (bump r3 _)) { n = 4, xs = [] }
+    r5 = Maybe.withDefault (Maybe.map k (bump r4 _)) { n = 5, xs = [] }
+    r6 = Maybe.withDefault (Maybe.map k (bump r5 _)) { n = 6, xs = [] }
+    r7 = Maybe.withDefault (Maybe.map k (bump r6 _)) { n = 7, xs = [] }
+    r8 = Maybe.withDefault (Maybe.map k (bump r7 _)) { n = 8, xs = [] }
+    r8
