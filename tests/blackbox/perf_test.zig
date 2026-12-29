@@ -2228,9 +2228,9 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
 // and a page's `update`. Calibration (ReleaseFast, the `ownership_module`
 // event of the file's module): before the old-run rule, each a limit from
 // about 34 lines; after it, 60 lines of each form in 87, 78, 80 and 84 ms,
-// and 80 lines a limit. With the floors, on a loaded host where 64 lines
-// took 207-225 ms before them, 80 lines take 244-361 ms (157-173 ms at 64);
-// on a quiet host, 88 lines took 155-161 ms. The bound is 250 ms.
+// and 80 lines a limit (129-137 ms to it; 64 lines in 103-109 ms). With
+// the floors, 80 lines of each form in 127-137 ms, 64 in 79-83 ms. The
+// bound is 250 ms.
 test "the ownership check of sequential cases on helpers that write is bounded in time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
