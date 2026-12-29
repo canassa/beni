@@ -6798,21 +6798,72 @@ const FloorGroup = struct {
 /// read's own root at every entry below its part). `wide`: the floor says
 /// nothing of the value. Atoms of root 0 are left out: such an atom
 /// overlaps nothing (`overlap`).
+///
+/// `sole`: the one answer root whose base the floor took in (`addBase`),
+/// `none` where it took in none, `floor_many` where it took in the bases
+/// of two or more. While `sole` is one root, `rest` is the floor without
+/// that base: what the test reads while a supply to that answer's function
+/// is judged, which reads no base of its own answer (`skip_answer`; kernel
+/// §8, *A later read of what a supply's own function answers*).
 const Floor = struct {
     any: u32 = none,
     groups: [floor_groups]FloorGroup = @splat(.{}),
     wide: bool = false,
+    sole: u32 = none,
+    rest: FloorPart = .{},
 
     fn add(a: *Floor, b: *const Floor) void {
+        const sole = soleOf(a.sole, b.sole);
+        if (sole != none and sole != floor_many) {
+            const ra = a.restPart();
+            a.rest = ra;
+            a.rest.add(b.restPart());
+        }
+        var full: FloorPart = .{ .any = a.any, .groups = a.groups };
+        full.add(.{ .any = b.any, .groups = b.groups });
+        a.any = full.any;
+        a.groups = full.groups;
+        a.wide = a.wide or b.wide;
+        a.sole = sole;
+    }
+
+    /// The floor without the base of `sole`; the whole floor where it
+    /// took in no base.
+    fn restPart(a: *const Floor) FloorPart {
+        return if (a.sole == none) .{ .any = a.any, .groups = a.groups } else a.rest;
+    }
+
+    /// What the test reads of the floor while a supply to the function of
+    /// answer root `skip` is judged (`skip_answer`, `none` for none).
+    fn readAt(a: *const Floor, skip: u32) FloorPart {
+        return if (skip != none and a.sole == skip) a.rest else .{ .any = a.any, .groups = a.groups };
+    }
+};
+
+/// The `any` and `groups` of a floor (`Floor`).
+const FloorPart = struct {
+    any: u32 = none,
+    groups: [floor_groups]FloorGroup = @splat(.{}),
+
+    fn add(a: *FloorPart, b: FloorPart) void {
         a.any = @min(a.any, b.any);
         for (&a.groups, b.groups) |*x, y| {
             x.root = @min(x.root, y.root);
             x.droot = @min(x.droot, y.droot);
             x.dead = @min(x.dead, y.dead);
         }
-        a.wide = a.wide or b.wide;
     }
 };
+
+/// `Floor.sole` of a floor that took in the bases of two or more answers.
+const floor_many = none - 1;
+
+/// `Floor.sole` of two floors added.
+fn soleOf(a: u32, b: u32) u32 {
+    if (a == none) return b;
+    if (b == none or a == b) return a;
+    return floor_many;
+}
 
 /// The group of atom `x` in a floor: a hash of its root and its entry
 /// (`floor_groups`).
@@ -6827,7 +6878,11 @@ fn floorGroup(x: Atom) usize {
 /// (`floorApart`).
 fn floorAtom(fl: *Floor, x: Atom) void {
     if (x.root == 0) return;
-    const g = &fl.groups[floorGroup(x)];
+    groupAtom(&fl.groups[floorGroup(x)], x);
+    if (fl.sole != none and fl.sole != floor_many) groupAtom(&fl.rest.groups[floorGroup(x)], x);
+}
+
+fn groupAtom(g: *FloorGroup, x: Atom) void {
     if (x.dead == none) {
         g.root = @min(g.root, x.root);
     } else {
@@ -6971,15 +7026,21 @@ fn rootFloor(f: *Frame, root: u32) Error!*const Floor {
 /// `fl`: its floor, made once for the frame (`base_floors`), a unit for
 /// each atom.
 fn addBase(f: *Frame, fl: *Floor, root: u32) Error!void {
-    if (f.base_floors.get(root)) |hit| return fl.add(hit);
-    const base = f.answers.items[f.roots.items[root].ent].base.items;
-    _ = f.charge(base.len);
-    const got = try f.gpa.create(Floor);
-    got.* = .{};
-    for (base) |b| floorAtom(got, b);
-    try f.base_floors.put(f.gpa, root, got);
-    f.heldNew(floor_bytes);
+    const got = f.base_floors.get(root) orelse blk: {
+        const base = f.answers.items[f.roots.items[root].ent].base.items;
+        _ = f.charge(base.len);
+        const got = try f.gpa.create(Floor);
+        got.* = .{};
+        for (base) |b| floorAtom(got, b);
+        try f.base_floors.put(f.gpa, root, got);
+        f.heldNew(floor_bytes);
+        break :blk got;
+    };
+    // The floor without this base, while it is the only one taken in.
+    const rest = fl.restPart();
     fl.add(got);
+    fl.sole = soleOf(fl.sole, root);
+    if (fl.sole == root) fl.rest = rest;
 }
 
 /// What `floorApart` reads of the write in judgement: its highest root
@@ -7029,7 +7090,7 @@ const floor_depth_max = 8;
 fn valApart(f: *Frame, v: Val, tops: *const WriteTops, depth: u32) Error!bool {
     const fl = try f.valFloor(v);
     if (fl.wide) return false;
-    if (floorBelow(fl, tops, f.judge_at)) return true;
+    if (floorBelow(fl.readAt(f.skip_answer), tops, f.judge_at)) return true;
     if (depth >= floor_depth_max) return false;
     const n = f.nodes.items[v];
     switch (n.tag) {
@@ -7057,7 +7118,7 @@ fn valApart(f: *Frame, v: Val, tops: *const WriteTops, depth: u32) Error!bool {
 /// Whether every atom a floor stands for is of a root above the write's
 /// roots of its group, or an old name at time `at` (`isOld`); and the
 /// roots it reads at any entry are above every root of the write.
-fn floorBelow(fl: *const Floor, tops: *const WriteTops, at: u32) bool {
+fn floorBelow(fl: FloorPart, tops: *const WriteTops, at: u32) bool {
     if (fl.any != none and fl.any <= tops.top) return false;
     for (fl.groups, tops.groups) |g, t| {
         if (t == none) continue;
@@ -16047,6 +16108,7 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
     const lc = code.contract;
     if (!lc.renews() and lc.moments.len == 0) return;
     const inst = use.site.inst;
+    var answered = false;
     for (0..lc.arity) |k| {
         if (own_only and k >= code.own_params) break;
         const sig = lc.layouts[k];
@@ -16063,7 +16125,7 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
                 renewed = true;
                 for (srcs) |s| {
                     if (writer and s.kind == .param and s.a == k) continue;
-                    try f.flowStored(code, use, s, inst);
+                    try f.flowStored(code, use, s, inst, &answered);
                 }
             };
             // What the function holds in the cell at a park of its own, other
@@ -16077,7 +16139,7 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
                 if (x.src.kind == .param and x.src.a == k and lc.off[k] + x.src.e == x.loc) continue;
                 if (writer and x.src.kind == .param and x.src.a == k) continue;
                 renewed = true;
-                try f.flowStored(code, use, x.src, inst);
+                try f.flowStored(code, use, x.src, inst, &answered);
             };
             if (!renewed) continue;
             // The handle: what the holder hands there, or the captured value.
@@ -16100,8 +16162,10 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
 }
 
 /// A source `s` of what the known function `code` stores in a cell, at
-/// `use`: it escapes.
-fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32) Error!void {
+/// `use`: it escapes. `answered`: whether a source that is an answer
+/// escaped what the holders handed at `use` already (kernel §8, *What a
+/// holder handed escapes once for each use*).
+fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32, answered: *bool) Error!void {
     const lc = code.contract;
     switch (s.kind) {
         .outside, .twice => {},
@@ -16127,6 +16191,10 @@ fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32) Error!v
         // The answer of a function the function was handed, or of one held
         // in a value it was handed: what the holder handed it can be there.
         .answer, .held => {
+            // Each such source escapes the same values at the same point:
+            // the escape of the first is the escape of every other.
+            if (answered.*) return;
+            answered.* = true;
             var u: ?*const Use = use;
             while (u) |x| : (u = f.upOf(x)) for (x.args) |v| try f.escape(v, inst);
             for (0..code.ncaps) |kc| try f.escape(try f.capVal(code, kc), inst);
@@ -17714,6 +17782,12 @@ fn finishProbes(f: *Frame) Error!void {
             f.judge_probe = false;
         }
         if (!refused) {
+            // The index of the probe's contents, as of a write's
+            // (`finishDemands`; kernel §8, *A write of more than 32 atoms is
+            // indexed*): each later read's atoms are looked up, not
+            // compared with each of them.
+            f.indexWrite(p.w, ws);
+            defer f.w_ix.off();
             if (f.charge(f.uses.items.len)) refused = true;
             if (!refused) for (f.uses.items) |u| {
                 if (u.at <= p.at) continue;
@@ -20522,7 +20596,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         has_answer[e] = answers or tainted;
         // A single location's run says nothing of the parts (`st.dups`), so
         // a location that is not single makes its own.
-        shared = if (!st.entry_read and !st.held_walk and kind == .alias and !m.steps_over and !(single and dup_args.known))
+        shared = if (!st.entry_read and !st.held_walk and !st.part_read and kind == .alias and !m.steps_over and !(single and dup_args.known))
             .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .taint_twice = taint_twice, .answers = answers, .seg = f.rentSeg(ent0 + e), .ent = @intCast(ent0 + e) }
         else
             null;
@@ -21863,6 +21937,16 @@ fn partApart(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList(
 /// What the expansion of a result entry's sources found beside the atoms
 /// (`expandSrcs`, `answerOfParam`).
 const SrcState = struct {
+    /// The answer in work is a source of a callee that does not cast, read
+    /// at the caller's location below the callee's (`suffix`): a draft's
+    /// answer is read at its entries at that part (`ownAnswerDi`). Read
+    /// once, by `answerOfParam` and `answerOf`, which hand it to the
+    /// draft's answer they read and to nothing else.
+    answer_exact: bool = false,
+    /// A draft's answer was read at the caller's part (`answer_exact`): the
+    /// run depends on the caller's location, not only on the callee's, and
+    /// no other location takes it (`SharedRun`).
+    part_read: bool = false,
     /// The answer in work is a function's held in a value (`answerOfHeld`):
     /// it met no use but `top`, whose judgment of what its run stores is
     /// not this call's, so a cell it made is the caller's only where its
@@ -22114,7 +22198,15 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
             .answer, .held => {
                 // The answer of a function parameter, or of the functions
                 // held at a location of one, read off the functions that
-                // flowed there; its cells are atoms as any other's.
+                // flowed there; its cells are atoms as any other's. A
+                // callee that does not cast cannot take a value at a type
+                // variable apart, so the function's answer is at the
+                // caller's location as it is, each part at its place: the
+                // location reads the answer's entries at its part, not every
+                // entry below the callee's (kernel §8, *A renewal that a
+                // holder the walk does not follow makes*).
+                st.answer_exact = s.kind == .answer and !c.casts and !try f.argsCast(c, args);
+                defer st.answer_exact = false;
                 try f.answerOfParam(base, s, st.suffix, st, 0);
             },
         }
@@ -24626,8 +24718,9 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
         // is read (`storedInParam`; kernel §13 item 9, amended again
         // 2026-12-07; #2831).
         try f.noteCapture(use.key, code, j, false);
+        var answered = false;
         for (0..n) |e| if (lc.renewAt(lc.off[j] + e)) |srcs| {
-            for (srcs) |s| try f.flowStored(code, use, s, site.inst);
+            for (srcs) |s| try f.flowStored(code, use, s, site.inst, &answered);
         };
         const start = f.atoms.items.len;
         for (ses, 0..) |he, h| if (he.kind == .cell) {
@@ -27148,7 +27241,67 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
     defer hit.deinit(f.gpa);
     try f.coverHits(alayout, dr.layouts[dr.arity], cov, ae, &hit);
     _ = f.charge(1 + hit.items.len);
+    // Read at the caller's part below the callee's entry (`answer_exact`):
+    // the entries of the answer at that part, or above it. Where none is,
+    // every entry the cover finds. A label of a cycle's deep level, or of a
+    // member, names no one part (one place stands for every level there,
+    // and an entry of one level can be at the caller's part of another): an
+    // answer with an entry at such a label is read whole, as it is where the
+    // callee casts. Else, where an entry has a part below the callee's
+    // location, the run depends on the caller's location, whatever this one
+    // finds, and no other location takes it (`part_read`); the caller's part
+    // is compared above its own first such label (`regularLen`).
+    if (st.answer_exact and hit.items.len > 1) {
+        const m = f.m;
+        const dl = m.loc.layoutEntries(dr.layouts[dr.arity]);
+        const skip = m.loc.loc_depth.items[m.loc.layoutEntries(alayout)[ae].loc];
+        var labels: std.ArrayList(u64) = .empty;
+        defer labels.deinit(f.gpa);
+        for (hit.items) |k| {
+            labels.clearRetainingCapacity();
+            try m.loc.labels(dl[k].loc, &labels, f.gpa);
+            _ = f.charge(1 + labels.items.len / 4);
+            if (regularLen(labels.items) != labels.items.len) break;
+        } else try f.answerAtPart(&hit, dl, skip, st);
+    }
     for (hit.items) |k| try f.atoms.append(f.gpa, .{ .root = root_id, .path = ar.path, .e = k });
+}
+
+/// The entries `hit` of an answer, none at a folded label, kept where
+/// their part below the callee's location, at depth `skip`, is at the
+/// caller's part (`st.suffix`) or above it (`ownAnswerDi`).
+fn answerAtPart(f: *Frame, hit: *std.ArrayList(u32), dl: []const Loc.Entry, skip: u32, st: *SrcState) Error!void {
+    const m = f.m;
+    const own = regularLen(st.suffix);
+    var labels: std.ArrayList(u64) = .empty;
+    defer labels.deinit(f.gpa);
+    var kept: usize = 0;
+    for (hit.items) |k| {
+        labels.clearRetainingCapacity();
+        try m.loc.labels(dl[k].loc, &labels, f.gpa);
+        _ = f.charge(1 + labels.items.len / 4);
+        const keep = skip >= labels.items.len or blk: {
+            const rel = labels.items[skip..];
+            st.part_read = true;
+            const n = @min(rel.len, own);
+            break :blk std.mem.eql(u64, rel[0..n], st.suffix[0..n]);
+        };
+        if (keep) {
+            hit.items[kept] = k;
+            kept += 1;
+        }
+    }
+    if (kept != 0) hit.shrinkRetainingCapacity(kept);
+}
+
+/// The labels of `ls` above its first label of a cycle's deep level or of
+/// a member: the labels that each name one part of a value.
+fn regularLen(ls: []const u64) usize {
+    for (ls, 0..) |w, i| {
+        const l: Loc.Label = @bitCast(w);
+        if (l.cyc or l.kind == .member) return i;
+    }
+    return ls.len;
 }
 
 /// No rule follows this answer. It has no claim, and it can hold a cell of
@@ -27170,6 +27323,8 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
     const outer = st.suffix;
     st.suffix = try f.gpa.dupe(u64, suffix);
     defer st.suffix = outer;
+    const exact = st.answer_exact;
+    st.answer_exact = false;
     if (level.kind == .top) return f.lostAnswer(level, st);
     const itself = if (src.kind == .held) level.held != none and src.a == level.held else level.held == none and src.a == level.j;
     if (itself) {
@@ -27178,10 +27333,14 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
         // A draft of another arity holds nothing the use hands (`flowDraft`).
         if (level.di != none) {
             if (f.drafts.items[level.di].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            st.answer_exact = exact;
+            defer st.answer_exact = false;
             return f.ownAnswerDi(level.di, level.fnc.layouts[level.fnc.arity], src.e, st);
         }
         if (level.root != none) {
             if (f.drafts.items[try f.draftOf(level.root, null)].arity != level.fnc.arity) return f.lostAnswer(level, st);
+            st.answer_exact = exact;
+            defer st.answer_exact = false;
             return f.ownAnswer(level.root, level.fnc.layouts[level.fnc.arity], src.e, st);
         }
         return f.lostAnswer(level, st);
@@ -27212,17 +27371,24 @@ fn answerOfParam(f: *Frame, level: *const Use, src: Src, suffix: []const u64, st
     other.root = none;
     // The same holder, another of its function parameters: the same key, so
     // a fresh cell of that function's answer is one root wherever it is read.
+    st.answer_exact = exact;
+    defer st.answer_exact = false;
     try f.answerOf(level.args[src.a], &other, src.e, st, depth);
 }
 
 /// Append to `f.atoms` what the answer of the function value `v`, in the
 /// location of `use`, can hold at the answer entry `ae`.
 fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u32) Error!void {
+    const exact = st.answer_exact;
+    st.answer_exact = false;
     if (f.tick()) return;
     if (v == v_none) return;
     const n = f.nodes.items[v];
     if (n.tag == .join) {
-        for (0..n.b) |ki| try f.answerOf(f.lists.items[n.a + 2 * ki], use, ae, st, depth);
+        for (0..n.b) |ki| {
+            st.answer_exact = exact;
+            try f.answerOf(f.lists.items[n.a + 2 * ki], use, ae, st, depth);
+        }
         return;
     }
     if (try f.codeOf(v)) |code| {
@@ -27244,6 +27410,8 @@ fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u
         if (use.held != none and handsCells(use) and !f.draftFlowed(use, di)) return f.heldLost(v, use, st, depth);
         // A draft of another arity holds nothing the use hands (`flowDraft`).
         if (f.drafts.items[di].arity != use.fnc.arity) return f.lostAnswer(use, st);
+        st.answer_exact = exact;
+        defer st.answer_exact = false;
         return f.ownAnswerDi(di, use.fnc.layouts[use.fnc.arity], ae, st);
     }
     // So do the functions held below one of its parameters or captures
@@ -27255,7 +27423,12 @@ fn answerOf(f: *Frame, v: Val, use: *const Use, ae: u32, st: *SrcState, depth: u
     // A callee's `held` use that the frame flowed them to (`flowHeld`)
     // put what it hands them in the draft too.
     if (use.kind != .top) if (try f.heldOf(v)) |h| {
-        if (!handsCells(use) or f.heldFlowed(use, h)) return f.ownAnswerDi(try f.heldDraftOf(h), use.fnc.layouts[use.fnc.arity], ae, st);
+        if (!handsCells(use) or f.heldFlowed(use, h)) {
+            const hd = try f.heldDraftOf(h);
+            st.answer_exact = exact;
+            defer st.answer_exact = false;
+            return f.ownAnswerDi(hd, use.fnc.layouts[use.fnc.arity], ae, st);
+        }
         return f.heldLost(v, use, st, depth);
     };
     if (use.kind != .top and use.held != none) return f.heldLost(v, use, st, depth);
