@@ -788,7 +788,7 @@ module Log
   value error : String → ⊤  -- impure
   value info : String → ⊤  -- impure
   value log : Level, String → ⊤  -- impure
-  value logfmt : Entry → String  -- impure
+  value logfmt : Entry → String
   value minimum : Level, (⊤ → a) → a  -- impure
   value setMinimum : Level → ⊤  -- impure
   value setSink : (Entry → ⊤) → ⊤  -- impure

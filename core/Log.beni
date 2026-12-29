@@ -387,14 +387,17 @@ levelName level =
 -- The time in ISO 8601, in UTC: `Date`'s `toISOString`, which throws for
 -- a time outside a `Date`'s range. Such a time is first moved to the
 -- nearest end of it, and one that is not a number — `round (0 / 0)` is an
--- `Int` — is written `NaN`.
+-- `Int` — is written `NaN`. `Js.pure`: the time is the argument, never the
+-- host clock, and a clamped one makes a `Date` that `toISOString` does not
+-- throw for, so the same time always gives the same text.
 timestamp : Int → String
 timestamp ms =
     if Basics.isNaN (Basics.toFloat ms) then
         "NaN"
     else
         inRange = Basics.clamp ms (-8640000000000000) 8640000000000000
-        Js.to (Js.call (Js.construct (Js.global "Date") [ Js.from inRange ]) "toISOString" [])
+        Js.pure λ⊤ →
+            Js.to (Js.call (Js.construct (Js.global "Date") [ Js.from inRange ]) "toISOString" [])
 
 
 -- An annotation as ` key=value`.
@@ -408,9 +411,10 @@ spanText ( label, ms ) = " ${labelText label}=${String.fromInt ms}ms"
 
 
 -- A key or a label with each white space, `"` and `=` written `_`:
--- Effect's `formatLabel`.
+-- Effect's `formatLabel`. `Js.pure`: a split on a regular expression with
+-- no `g` or `y` flag and a join read nothing but the string.
 labelText : String → String
-labelText label =
+labelText label = Js.pure λ⊤ →
     Js.to
         (Js.call (Js.call (Js.from label) "split" [ Js.regExp "[\\s\"=]" "" ]) "join"
             [ Js.from "_" ]
@@ -419,8 +423,10 @@ labelText label =
 
 -- A value as it is when it holds no white space, `"` or `=` (Effect's
 -- `textOnly`), and else quoted as `JSON.stringify` quotes a string.
+-- `Js.pure`: the expression has no `g` or `y` flag, so `test` keeps no
+-- state, and `JSON.stringify` of a string never throws.
 valueText : String → String
-valueText value =
+valueText value = Js.pure λ⊤ →
     if Js.to (Js.call (Js.regExp "^[^\\s\"=]*$" "") "test" [ Js.from value ]) then
         value
     else
