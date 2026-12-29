@@ -14488,7 +14488,19 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                 };
                 f.segForget(start);
             }
-            if (!strong or (maybe and !selfRenew(c, j, cr))) _ = try f.leavesAs(vw, r.place, k, &f.atoms);
+            if (!strong or (maybe and !selfRenew(c, j, cr))) {
+                const ls = f.atoms.items.len;
+                _ = try f.leavesAs(vw, r.place, k, &f.atoms);
+                // The way on which the code ran no time leaves the old cells
+                // here, and only that way: a run renews the location with
+                // what its renewal names, none of them. A write of the
+                // location is a run's, so where the code writes it, the old
+                // cells here are read as new names, as a path's that leaves
+                // the location as it was (above): an earlier write was
+                // judged against the call's own read of them (kernel §13
+                // item 12, amended 2026-12-29).
+                if (strong and maybe and cr < Loc.all and c.flags[c.off[j] + cr] & (flag_w | flag_s) != 0) f.oldNames(ls, &st);
+            }
             // Before the repeats go: a name of a cell that another name of it
             // covers goes too (`nameCovers`), and that one is not old.
             if (st.written) f.checkOldNames(start, &st);
