@@ -1,0 +1,1 @@
+A frame callback stores a new world in a cell it captured, then calls a function held in a field of the captured record, which its caller made from the page's Cmd.Send; accepted and run in place (ownership-kernel.md §6 rule 2 and §13 item 12, amended 2026-12-29; #3322). Its live twin is CellFrameSendHeldLive.

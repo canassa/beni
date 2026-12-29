@@ -1,0 +1,72 @@
+-- A frame callback stores a new world in the machine's cell through
+-- `Ref.modify` (a ball pushed onto the old list in place, every ball moved
+-- by a fold into a new list), then calls the machine's `send`, a function
+-- held in a field of the record it captured, with the count of balls. The
+-- callee cannot see `send`; its contract says that the function at that
+-- field runs after the store, with the new world in the cell, and the
+-- caller, which made `send` from the page's `Cmd.Send` and keeps nothing of
+-- the cell in it, judges that run: the callback is accepted and runs in
+-- place (ownership-kernel.md §6 rule 2, *A field called as a method*, and
+-- §13 item 12, *A switch point*, amended 2026-12-29; #3322). Its live twin
+-- is `CellFrameSendHeldLive`.
+import Browser.Events
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Ref exposing (Ref)
+import Sub exposing (Sub)
+import Tea
+
+
+type alias Ball =
+    id : Int
+    x : Float
+
+
+type alias World =
+    next : Int
+    balls : List Ball
+
+
+type alias Machine =
+    world : Ref World
+    send : Int → ⊤
+
+
+type Msg
+    = Count Int
+
+
+step : World → Int × World
+step w0 =
+    w = { w0 | next = w0.next + 1, balls = List.push w0.balls { id = w0.next, x = 0 } }
+    balls = List.foldl w.balls [] λb acc → List.push acc { b | x = b.x + 1 }
+    ( List.length balls, { w | balls = balls } )
+
+
+simulate : Machine → ⊤
+simulate m = Browser.Events.eachAnimationFrameDelta λ_ →
+    n = Ref.modify m.world step
+    m.send n
+
+
+fresh : ⊤ → World
+fresh ⊤ = { next = 1, balls = [] }
+
+
+start : Cmd.Send Msg → ⊤
+start send =
+    simulate { world = Ref.make (fresh ⊤), send = λn → send (Count n) }
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.keyed "sim" Cmd.Restart (start _) )
+        , update =
+            λmsg _ →
+                case msg of
+                    Count n →
+                        ( n, Cmd.none )
+        , view = λn → <p>{String.fromInt n}</p>
+        , subscriptions = λ_ → Sub.none
+        }
