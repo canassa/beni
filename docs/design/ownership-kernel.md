@@ -9235,6 +9235,17 @@ first renewal.
       can leave it only through its answer, and (S), (L) and (B) judge that answer. This is the
       no-re-entry rule of the owner's decision. It is proved by the effect bits the checker infers
       already, not by a test of cells: report 172 §3 has the reasons.
+      *Amended 2026-12-29 (the owner, approving this item on #3342): **pure, except calls into core
+      `Debug`.*** A function whose only impurity is a use of core `Debug`'s values (`log`, `todo`,
+      `toString`, `logAs`, `toStringAs`) counts as pure for (P). `Debug` reaches no cell and runs no
+      fiber: `log` writes a printed copy of the value to the console and answers the value it was
+      handed (`returned`, so (B), (S) and (L) judge that answer as the value), `toString` reads, and
+      `todo` throws, which *A defect* below covers as any throw. And `--release` refuses every build
+      that reaches `Debug` (`debug_in_release`), so the exception never ships. The effect bit that
+      carries it is `transparent-effects-proposal.md` §15.1's `effectful` (amended the same day). The
+      one thing a program can see of it is in a browser's developer tools, which may show a logged object
+      as it is when the row is opened, not when it was logged: a display of the console, which is no value
+      of the program.
 
     **Every write through a cell is in place.** A write of a cell's contents in place is made only in
     the function that `update` or `modify` hands them `free` (item 2), and §5 judges it in that
@@ -9392,7 +9403,8 @@ without them.
 - **`impure_callback`**, `CELL FUNCTION NOT PURE` (rule (P)). The effect checker's, as `sync_boundary` is
   (`transparent-effects-proposal.md` §15.4): at the function handed to `with`, `update` or `modify` (for a
   partial application or a name, at the argument), naming the calls that make it impure or suspend,
-  within the module. The consequence: the function runs while the cell's contents are out of it, and an
+  within the module. A call into core `Debug` is never named and never refuses (rule (P), amended the
+  same day). The consequence: the function runs while the cell's contents are out of it, and an
   impure call there could reach the same cell. The fix is prose and an example: do the impure work before
   or after the call, with what the call answers:
 
