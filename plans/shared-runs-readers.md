@@ -184,6 +184,10 @@ this table's form, before and after.
    the verdicts kept; `Frame.ctxs` holds at most 8 contexts for each line of the five forms at 128
    lines; the segments keep no list of contexts and no meeting notes; and `meetRun`'s time at 128
    lines is at most half of what it was.
+   *As built 2026-12-29:* 4 contexts for each line on every form; `meetRun` at 128 lines 296 → 56 ms
+   (Result) and 286 → 52 ms (arms); the units 64.85 → 50.43 M (Result) and 89.50 → 77.68 M (arms).
+   The first-arm test is a depth bound, since a signature of fixed size filled (kernel §8.1, *As
+   built 2026-12-29*).
 2. **Each join walked once for each key in the frame** (#3330, group 4). It needs slice 1. A
    frame-wide memo of each join's met and kept run, at the top of a walk too, and the producers of
    §8.1 item 2 as segments. A hit gives the segment, and the readers that are not converted read its
