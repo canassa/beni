@@ -3843,34 +3843,36 @@ fn uniqueThinIn(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
 /// where no group has four nothing is thinned; else `fewThin` thins as
 /// `fewIn` does. The pass counts what `uniqueIn` counts (its caller counted
 /// it), and `fewThin` its own; `fewIn`'s lookup of each atom is not done,
-/// and the lookups by name, one at most for each atom, are not counted.
+/// and the lookups by name, one at most for each atom, are not counted. Its
+/// table of groups and its lists grow with the atoms that stay, so they are
+/// what `fewIn` makes for the run that stays, and count so; `uniqueIn`'s
+/// table is made, and counts, only where a group has four.
 fn thinIn(f: *Frame, run: []Atom, few_min: usize) Error!usize {
     if (run.len < 2) return run.len;
     const m = f.m;
     const before: ?[]Atom = if (safety and f.thin_checked < thin_checks_max and run.len <= 4096) try m.gpa.dupe(Atom, run) else null;
     defer if (before) |b| m.gpa.free(b);
-    // The tables and lists of `fewIn` (`heldScratch`): the groups, the group
-    // of each atom that stays, the next of its group (`read_ci`, which
-    // `fewThin` fills with classes after) and the count of each group.
-    f.heldScratch(.read, run.len);
+    // `fewIn`'s table of groups and its lists, which hold only what stays:
+    // the group of each atom that stays, the next of its group (`read_ci`,
+    // which `fewThin` fills with classes after) and the count of each group.
+    // They grow with what stays, so they are as large as `fewIn` makes them
+    // for the run that stays, and are counted so below (`heldScratch`).
     const groups = &m.read_groups;
-    const probe = try runTable(m.gpa, groups, run, .read, run.len);
-    m.read_n.clearRetainingCapacity();
+    if (groups.capacity() > 64 * @max(run.len, 64)) groups.clearAndFree(m.gpa) else groups.clearRetainingCapacity();
+    const slots: RunSlots = .{ .run = run, .key = .read };
+    const probe: RunProbe = .{ .slots = slots };
     // Lists far larger than the run are let go, as its table is (`runTable`).
     inline for (.{ &m.read_gi, &m.read_ci, &m.read_keep, &m.read_n }) |l| {
-        if (l.capacity > 64 * @max(run.len, 64)) l.clearAndFree(m.gpa);
+        if (l.capacity > 64 * @max(run.len, 64)) l.clearAndFree(m.gpa) else l.clearRetainingCapacity();
     }
-    try m.read_gi.resize(m.gpa, run.len);
-    try m.read_ci.resize(m.gpa, run.len);
-    const gi = m.read_gi.items;
-    const next = m.read_ci.items;
-    // `uniqueIn`'s table, made at the first group of four.
+    // `uniqueIn`'s table, made at the first group of four, as large as
+    // `uniqueIn` makes it.
     const names = &m.uniq_seen;
     var by_name: ?RunProbe = null;
     var four = false;
     var n: usize = 0;
     for (run) |a| {
-        const got = groups.getOrPutAssumeCapacityAdapted(readKey(a), probe);
+        const got = try groups.getOrPutContextAdapted(m.gpa, readKey(a), probe, slots);
         if (!got.found_existing) {
             got.key_ptr.* = @intCast(n);
             got.value_ptr.* = @intCast(m.read_n.items.len);
@@ -3878,6 +3880,7 @@ fn thinIn(f: *Frame, run: []Atom, few_min: usize) Error!usize {
         }
         const g = got.value_ptr.*;
         const count = m.read_n.items[g];
+        const next = m.read_ci.items;
         if (count > 3) {
             const ng = names.getOrPutAssumeCapacityAdapted(nameKey(a), by_name.?);
             if (ng.found_existing) {
@@ -3905,8 +3908,8 @@ fn thinIn(f: *Frame, run: []Atom, few_min: usize) Error!usize {
             }
             next[last] = @intCast(n);
         }
-        next[n] = none;
-        gi[n] = g;
+        try m.read_ci.append(m.gpa, none);
+        try m.read_gi.append(m.gpa, g);
         run[n] = a;
         m.read_n.items[g] = count + 1;
         if (count == 3) {
@@ -3918,13 +3921,18 @@ fn thinIn(f: *Frame, run: []Atom, few_min: usize) Error!usize {
                 by_name = try runTable(m.gpa, names, run, .name, run.len);
             }
             var p: u32 = got.key_ptr.*;
-            while (p != none) : (p = next[p]) {
+            while (p != none) : (p = m.read_ci.items[p]) {
                 const ng = names.getOrPutAssumeCapacityAdapted(nameKey(run[p]), by_name.?);
                 if (!ng.found_existing) ng.key_ptr.* = p;
             }
         }
         n += 1;
     }
+    // The table holds a group for each of its first atoms, which stay, and
+    // so it has at most the slots that `fewIn` makes it with for them. Of a
+    // run that keeps fewer than `few_min` atoms `fewIn` made nothing, and
+    // nothing is counted: under 1 KB.
+    if (n >= few_min) f.heldScratch(.read, n);
     var k = n;
     if (four and n >= few_min) k = try f.fewThin(run[0..n]);
     if (before) |b| try f.checkThin(b, run[0..k], few_min);

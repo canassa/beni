@@ -4768,12 +4768,15 @@ paths:
   `uniqueTail` counts, 1 unit and a lookup for each atom, and the thinning its own (a look at the
   classes and a step of the group for each reading of a group of two or more); `fewReadings`' lookup
   for each atom is not done, and a lookup by name, at most one for each atom of a run, is not
-  counted. Its tables count toward the bytes of the walk as `fewReadings`' do (*What is counted*), for
-  the atoms the pass reads, and `uniqueTail`'s table where a group has four. No verdict changes, and a
-  safe build compares the pass with the two passes (§9). *Before, `fewReadings` counted a lookup for
-  each atom of each such run of 32 atoms or more again, and left out no atom on any chain of #3298's
-  forms (lane runs434, #3313): on 128 lines of `Result` helpers 1 579 runs of 0.72 M atoms, 6.44 M
-  units of 50.43 M; on 128 lines of `Maybe.withDefault (Maybe.map …)` 22 414 runs of 2.67 M atoms. No
+  counted. The table of groups and its lists grow with the atoms that stay, so they hold what
+  `fewReadings` made for the run that stays, and count toward the bytes of the walk so (*What is
+  counted*); `uniqueTail`'s table is made, and counts, only where a group has four. Of a run that
+  keeps fewer than 32 atoms `fewReadings` made nothing, and the table and lists it now has, under 1 KB,
+  are not counted. So neither the units nor the bytes counted for a run grow. No verdict changes,
+  and a safe build compares the pass with the two passes (§9). *Before, `fewReadings` counted a
+  lookup for each atom of each such run of 32 atoms or more again, and left out no atom on any chain of
+  #3298's forms (lane runs434, #3313): on 128 lines of `Result` helpers 1 579 runs of 0.72 M atoms,
+  6.44 M units of 50.43 M; on 128 lines of `Maybe.withDefault (Maybe.map …)` 22 414 runs of 2.67 M atoms. No
   group of those runs had four readings. A first version stopped the pass at a group's fourth atom and
   read the run again by the two passes: on the chains of #2965 the pass stopped at each run it read.*
 - **A call reads each location of an operand once for all the locations that it writes**
