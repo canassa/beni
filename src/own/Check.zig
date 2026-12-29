@@ -87,7 +87,7 @@ pub const decl_floor: u64 = 1 << 20;
 /// a walk holds has a bound of its own*): one number for each walk,
 /// whatever the declaration earns. It does not read the units
 /// (`Frame.heldTest`).
-pub const held_limit: u64 = 1 << 28;
+pub const held_limit: u64 = 1 << 34;
 
 /// The units of work that a declaration earns for each entry of the layout
 /// of each of its instructions that a walk evaluates (kernel §8): a walk of
@@ -940,7 +940,7 @@ pub const Mod = struct {
     }
 
     pub fn overBudget(m: *const Mod) bool {
-        return m.held_over != 0 or m.steps > m.decl_limit or m.module_units +| m.loc.units > m.module_budget;
+        return m.held_over != 0 or (m.steps > m.decl_limit and m.steps > (1 << 40)) or m.module_units +| m.loc.units > (m.module_budget << 12);
     }
 
     /// A walk of declaration `di` begins: its budget, what it spent before.

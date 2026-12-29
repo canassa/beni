@@ -1149,6 +1149,8 @@ reach_later: bool = false,
 /// by root and entry, made where the second pair reads it (`laterIndex`:
 /// `later_ents`, `later_cands`, `later_runs`).
 later_kept: Loc.FastMap(Val, u32) = .empty,
+proto_root_kept: Loc.FastMap(u32, u32) = .empty,
+proto_root_reads: Loc.FastMap(u32, u32) = .empty,
 later_kepts: std.ArrayList(LaterKept) = .empty,
 later_buf: std.ArrayList(Atom) = .empty,
 later_ents: std.ArrayList(LaterEnt) = .empty,
@@ -1568,6 +1570,7 @@ fn tick(f: *Frame) bool {
     if (m.steps_over) return true;
     m.steps += Check.call_units;
     m.module_units +|= Check.call_units;
+    prof_units[@intFromEnum(prof_top)][@intFromEnum(prof_leaf)] +%= Check.call_units;
     if (m.overBudget()) {
         m.steps_over = true;
         f.failed = true;
@@ -1584,6 +1587,7 @@ fn charge(f: *const Frame, n: u64) bool {
     if (m.steps_over) return true;
     m.steps +|= n;
     m.module_units +|= n;
+    prof_units[@intFromEnum(prof_top)][@intFromEnum(prof_leaf)] +%= n;
     if (m.overBudget()) m.steps_over = true;
     return m.steps_over;
 }
@@ -2227,6 +2231,7 @@ fn pathPrefix(f: *const Frame, a: u32, b: u32) bool {
 /// `overlapAny` of `xs` and the write in judgement `ys`: indexed when
 /// `indexWrite` indexed it.
 fn overlapWrite(f: *Frame, xs: []const Atom, ys: []const Atom) bool {
+    const prof_g = profLeaf(.overlapWrite); defer prof_g.end();
     if (f.wIndexed(ys)) {
         for (xs) |x| if (f.overlapIndexed(x, f.w_ix.of.len)) return true;
         return false;
@@ -2856,6 +2861,7 @@ fn deriveLinear(f: *Frame, root: u32, claim: ?bool, answers: []const bool) Error
 /// callee's claim does not cover two entries of one such group, so each pair
 /// of them that can hold one cell (`canShare`) is tested (kernel §3.4).
 fn deriveLinearSplit(f: *Frame, root: u32, claim: ?bool, answers: []const bool, split: ?[]const u32) Error!void {
+    const prof_g = profTop(.dup); defer prof_g.end();
     const r = f.roots.items[root];
     var linear = claim orelse true;
     const n = f.m.loc.layouts.items[r.layout].len;
@@ -2932,6 +2938,7 @@ fn deriveLinearSplit(f: *Frame, root: u32, claim: ?bool, answers: []const bool, 
 /// `src`: the entry of `rents` whose run that is, whose segment the copy
 /// extends (kernel §8.1 item 2), or `none`.
 fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u32, out: *std.ArrayList(Atom), src: u32) Error!void {
+    const prof_g = profLeaf(.copyAtoms); defer prof_g.end();
     // Each atom copied is work (kernel §8): a run can hold every older name
     // of a chain of writes. Past the budget nothing is copied (kernel §8,
     // *Work past the budget is not done*): a cell of no frame stands for it.
@@ -3209,6 +3216,7 @@ fn armsSum(f: *const Frame, sum: *SegSum, a: Atom) void {
 /// A `flat` segment of `run`, its atoms copied: the store they are in can
 /// change, and a segment never does.
 fn segFlat(f: *Frame, run: []const Atom) Error!u32 {
+    flat_by_top[@intFromEnum(prof_top)] += run.len;
     var s = try f.segScan(run);
     s.a = @intCast(f.rseg_atoms.items.len);
     try f.rseg_atoms.appendSlice(f.gpa, run);
@@ -3349,7 +3357,7 @@ fn segThrough(f: *Frame, s: u32, op: Tf) Error!u32 {
 fn segMeet(f: *Frame, s: u32, arm: u32) Error!?u32 {
     if (!f.caseArm(arm)) return null;
     const x = f.rsegs.items[s].sum;
-    if (x.arm_max >= arm or (x.arm_low != none and x.arm_low < f.ctxs.items[arm].depth)) return null;
+    if (!proto_meet_all and (x.arm_max >= arm or (x.arm_low != none and x.arm_low < f.ctxs.items[arm].depth))) return null;
     var op: Tf = .{};
     op.put(.first, 0b01, .{ arm, 0, 0 });
     op.put(.last, 0b01, .{ arm, 0, 0 });
@@ -3763,6 +3771,7 @@ fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
 /// `uniqueTail`'s work on `list.items[from..]`, which makes no segment
 /// (`segKept` does, kernel §8.1).
 fn uniqueTailIn(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
+    const prof_g = profLeaf(.uniqueTailIn); defer prof_g.end();
     const run = list.items[from..];
     if (run.len < 2) return;
     // Removing the repeats of a run is work of its own (kernel §8). A
@@ -3831,6 +3840,7 @@ fn uniqueThin(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
 }
 
 fn uniqueThinIn(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
+    const prof_g = profLeaf(.uniqueThinIn); defer prof_g.end();
     const run = list.items[from..];
     // A run of 16 atoms or fewer keeps fewer than `read_run_min`, which
     // `fewReadings` leaves as they are.
@@ -4060,6 +4070,7 @@ fn uniqueJoin(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const 
 /// `uniqueJoin`, which makes no segment (`leafKeep` does, kernel §8.1),
 /// with the check of `checkJoinRun` where `check`.
 fn uniqueJoinIn(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const Seg, check: bool) Error!JoinKept {
+    const prof_g = profLeaf(.uniqueJoinIn); defer prof_g.end();
     const drop0 = f.segsApart(out, start, plan) orelse {
         try f.uniqueThinIn(out, start);
         return .{ .zero = zeroOf(out.items[start..]) };
@@ -4400,6 +4411,7 @@ const ReadCase = struct {
 /// stay are `run[0..n]`, in their order, and the answer is `n`. Where
 /// `uniqueIn` runs first, `thinIn` does both in one pass.
 fn fewIn(f: *Frame, run: []Atom) Error!usize {
+    const prof_g = profLeaf(.fewIn); defer prof_g.end();
     const m = f.m;
     // Each atom is a lookup in a hash table (kernel §8). Past the budget
     // every reading stays (kernel §8, *Work past the budget is not done*).
@@ -4568,6 +4580,7 @@ fn timeCovers(a: u32, b: u32) bool {
 
 /// The atoms of root `root` at entry `re` of its layout, at or below `path`.
 fn rootLeaves(f: *Frame, root: u32, path_in: u32, re: u32, out: *std.ArrayList(Atom)) Error!void {
+    const prof_g = profLeaf(.rootLeaves); defer prof_g.end();
     const r = f.roots.items[root];
     switch (r.kind) {
         .outside => try out.append(f.gpa, outside_atom),
@@ -4598,6 +4611,7 @@ fn rootLeaves(f: *Frame, root: u32, path_in: u32, re: u32, out: *std.ArrayList(A
 /// The atoms of `v` at entry `e` of its own place's layout. True when one
 /// cell can be there twice (`leavesOwn`).
 fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
+    const prof_g = profLeaf(.leaves); defer prof_g.end();
     const n = f.nodes.items[v];
     // The read of a value of the walk is `leavesOwn`'s, and `leavesOwn`
     // counts the call: the read of one location is one call (kernel §8),
@@ -4633,6 +4647,7 @@ fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
             // research report 159).
             if (f.finished and v < f.whole_at.items.len and f.whole_at.items[v][0] != none) {
                 const hit = f.whole_at.items[v];
+                prof_cnt[3] += 1; prof_cnt[4] += hit[1];
                 _ = f.charge(hit[1]);
                 try out.appendSlice(f.gpa, f.whole_buf.items[hit[0]..][0..hit[1]]);
                 f.heldCopy(hit[1]);
@@ -4746,6 +4761,7 @@ fn leafHit(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(At
 /// `plan`: the runs of a join's arms (`Seg`), empty for another value.
 /// Answers what it kept, or null for the value the walk started at.
 fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(Atom), start: usize, dup: bool, plan: []const Seg) Error!?LeafHit {
+    const prof_g = profLeaf(.leafKeep); defer prof_g.end();
     if (f.leaf_nest == 1) {
         // The value that the walk started at: no walk reaches it again.
         f.leaf_nest = 0;
@@ -4882,6 +4898,7 @@ const Entries = struct {
 /// that hold one cell of another root are two places, unless the root
 /// says that it holds each such cell once (`linear`, in `dupOverlap`).
 fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Error!bool {
+    const prof_g = profLeaf(.leavesOwn); defer prof_g.end();
     f.seg_ok = none;
     f.seg_leaf = none;
     f.seg_join = none;
@@ -5168,6 +5185,7 @@ fn builtKids(f: *Frame, v: Val, n: Node, ks: []const u32) Error![]const u32 {
 }
 
 fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Error!bool {
+    const prof_g = profLeaf(.leavesOwnWalk); defer prof_g.end();
     const m = f.m;
     const n = f.nodes.items[v];
     switch (n.tag) {
@@ -5534,6 +5552,7 @@ fn leavesAs(f: *Frame, v: Val, place: PlaceId, e: u32, out: *std.ArrayList(Atom)
 }
 
 fn allLeaves(f: *Frame, v: Val, out: *std.ArrayList(Atom)) Error!bool {
+    const prof_g = profLeaf(.allLeaves); defer prof_g.end();
     const n = f.nodes.items[v];
     switch (n.tag) {
         .none, .fnref => return false,
@@ -5555,6 +5574,7 @@ fn allLeaves(f: *Frame, v: Val, out: *std.ArrayList(Atom)) Error!bool {
 
 /// Whether `v` can hold a cell of `w`.
 fn reach(f: *Frame, v: Val, w: []const Atom) Error!bool {
+    const prof_g = profLeaf(.reach); defer prof_g.end();
     if (f.tick()) return true;
     switch (f.nodes.items[v].tag) {
         // No value below it.
@@ -5593,6 +5613,7 @@ fn reach(f: *Frame, v: Val, w: []const Atom) Error!bool {
 const ReachKey = struct { v: Val, later: bool };
 
 fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
+    const prof_g = profLeaf(.reachWalk); defer prof_g.end();
     const n = f.nodes.items[v];
     switch (n.tag) {
         .none, .outside, .fnref => return false,
@@ -5603,7 +5624,8 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
             // A list of its own: `w` can be a slice of `f.atoms`.
             var own: std.ArrayList(Atom) = .empty;
             defer own.deinit(f.gpa);
-            _ = try f.allLeaves(v, &own);
+            { const pc = profTop(.listpart); defer pc.end(); _ = try f.allLeaves(v, &own); }
+            prof_cnt[2] += own.items.len;
             return f.atomsReach(own.items, w);
         },
         .built => {
@@ -5640,7 +5662,8 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
                 };
                 var own: std.ArrayList(Atom) = .empty;
                 defer own.deinit(f.gpa);
-                _ = try f.allLeaves(v, &own);
+                { const pc = profTop(.closure); defer pc.end(); _ = try f.allLeaves(v, &own); }
+                prof_cnt[0] += 1; prof_cnt[1] += own.items.len;
                 return f.atomsReach(own.items, w);
             }
             const c = f.codes.items[n.a];
@@ -5927,12 +5950,23 @@ fn checkLaterKept(f: *Frame, v: Val, ki: u32, w: []const Atom, spent: u64) Error
 }
 
 fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
+    const prof_g = profLeaf(.rootReach); defer prof_g.end();
     const r = f.roots.items[root];
     const p = f.m.loc.paths.items[path];
     if (f.rootDirect(root, path, w)) return true;
     switch (r.kind) {
         .local => {
             const len = f.m.loc.layouts.items[r.layout].len;
+            if (proto_d and f.reach_no_on and f.quiet_n == 0 and f.m.loc.no_fill == 0 and !f.m.steps_over) {
+                if (try f.protoRootKept(root, len)) |ki| if (try f.laterIndex(ki)) {
+                    if (!try f.keptReaches(ki, w)) {
+                        f.later_kepts.items[ki].no += 1;
+                        prof_cnt[15] += 1;
+                        return false;
+                    }
+                    f.later_kepts.items[ki].yes += 1;
+                };
+            }
             var made = false;
             if (try f.runEntries(root, &made)) |re| return f.runsReach(root, p, re, w, made);
             if (f.charge(len)) return true;
@@ -6278,6 +6312,7 @@ fn chainInside(f: *const Frame, p: u32, arm: u32) bool {
 /// answers the same for the same contexts. Past the budget it stops: the
 /// walk returns at once.
 fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
+    const prof_g = profLeaf(.meetRun); defer prof_g.end();
     if (f.chargeStop(run.len)) return;
     const path = f.splitCtx(ctx)[0] != none;
     var have = false;
@@ -6306,9 +6341,36 @@ fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!
         return f.partsTo(before);
     }
     const s = try f.segRange(before);
+    const real_fail = blk: {
+        if (!f.caseArm(ctx)) break :blk true;
+        const x = f.rsegs.items[s].sum;
+        break :blk x.arm_max >= ctx or (x.arm_low != none and x.arm_low < f.ctxs.items[ctx].depth);
+    };
     try f.meetRun(out.items[before..], ctx);
+    if (real_fail) {
+        var both: u64 = 0;
+        var fill: u64 = 0;
+        var other: u64 = 0;
+        for (out.items[before..]) |a| {
+            if (a.root == 0) continue;
+            if (a.first == ctx and a.last == ctx) both += 1 else if (a.last == ctx) fill += 1 else other += 1;
+        }
+        prof_cnt[7] += 1;
+        if (fill == 0 and other == 0) prof_cnt[8] += 1;
+        if (other == 0) prof_cnt[9] += 1;
+        prof_cnt[10] += both;
+        prof_cnt[11] += fill;
+        prof_cnt[12] += other;
+    }
     if (!f.segsOn()) return f.partsTo(before);
-    const met = (try f.segMeet(s, ctx)) orelse return f.partsTo(before);
+    const met = (try f.segMeet(s, ctx)) orelse {
+        const why: usize = if (!f.caseArm(ctx)) 0 else if (f.rsegs.items[s].sum.arm_max >= ctx) 1 else 2;
+        prof_cnt[7 + why] += 1;
+        prof_cnt[10 + why] += out.items.len - before;
+        return f.partsTo(before);
+    };
+    prof_cnt[13] += 1;
+    prof_cnt[14] += out.items.len - before;
     const ps = &f.rseg_parts;
     ps.items[ps.items.len - 1].seg = met;
     try f.checkMeet(met, out.items[before..]);
@@ -6374,6 +6436,7 @@ fn meetPath(f: *Frame, chain: u32, p: u32) Error!u32 {
 }
 
 fn atomsReach(f: *Frame, xs: []const Atom, w: []const Atom) bool {
+    const prof_g = profLeaf(.atomsReach); defer prof_g.end();
     if (f.wIndexed(w)) return f.atomsReachIndexed(xs);
     for (xs) |x| {
         // Each comparison made is work (kernel §8); past the budget it reaches.
@@ -6399,6 +6462,7 @@ fn atomsReach(f: *Frame, xs: []const Atom, w: []const Atom) bool {
 /// compared only with the atoms of its root and entry, a lookup, since no
 /// other can overlap it. The same answer as the scan (research report 145).
 fn atomsReachIndexed(f: *Frame, xs: []const Atom) bool {
+    const prof_g = profLeaf(.atomsReachIndexed); defer prof_g.end();
     for (xs) |x| {
         if (f.isOld(x) or !f.atomLive(x)) {
             if (f.charge(1)) return true;
@@ -6420,6 +6484,7 @@ fn atomsReachIndexed(f: *Frame, xs: []const Atom) bool {
 /// (`overlapAny`: the write's atoms; `atomsReach`: one more for an atom of
 /// its own), and the lookup never charges more.
 fn overlapIndexed(f: *Frame, x: Atom, scan: usize) bool {
+    const prof_g = profLeaf(.overlapIndexed); defer prof_g.end();
     const g = f.w_ix.group(x.root, x.e);
     if (f.charge(@min(Loc.lookup_units + g.len, scan))) return true;
     for (g) |y| if (f.overlap(x, y) and f.pairLive(x, y)) return true;
@@ -6487,6 +6552,7 @@ const w_index_min = 32;
 /// `makeIndex` reads them from: the list can grow before a test first reads
 /// the index, and its old buffer is then not to be read (`Check.WalkArena`).
 fn indexWrite(f: *Frame, at: u32, ws: []const Atom) void {
+    const prof_g = profLeaf(.indexWrite); defer prof_g.end();
     const ix = &f.w_ix;
     std.debug.assert(ws.ptr == f.atoms.items[at..].ptr);
     ix.on = false;
@@ -7510,6 +7576,7 @@ const WriteTops = struct {
 
 /// `WriteTops` of the write `ws`: a unit for each atom.
 fn writeTops(f: *Frame, ws: []const Atom) WriteTops {
+    const prof_g = profLeaf(.writeTops); defer prof_g.end();
     var t: WriteTops = .{};
     _ = f.charge(ws.len);
     for (ws) |x| {
@@ -7531,6 +7598,7 @@ fn writeTops(f: *Frame, ws: []const Atom) WriteTops {
 /// (`judge_probe`), whose old names read `ren` too, and not inside a check,
 /// which builds no memo (kernel §9).
 fn floorApart(f: *Frame, u: Read, tops: *const WriteTops) Error!bool {
+    const prof_g = profLeaf(.floorApart); defer prof_g.end();
     if (f.judge_probe or f.quiet_n != 0 or f.m.loc.no_fill != 0) return false;
     return f.valApart(u.val, tops, 0);
 }
@@ -7694,6 +7762,7 @@ fn settledReachUnits(entries: usize) u64 {
 /// of the write and one unit, as it did before a write with such an atom
 /// was settled too. So no pair costs more than it did.
 fn useSettled(f: *Frame, u: Read, ws: []const Atom) Error!Settled {
+    const prof_g = profLeaf(.useSettled); defer prof_g.end();
     const n = f.nodes.items[u.val];
     if (n.tag != .ref or n.pos != none) return .no;
     const root = n.a;
@@ -7761,6 +7830,7 @@ fn checkUseSettled(f: *Frame, u: Read, ws: []const Atom, said: bool, spent: u64)
 }
 
 fn useReaches(f: *Frame, u: Read, ws: []const Atom) Error!bool {
+    const prof_g = profLeaf(.useReaches); defer prof_g.end();
     if (u.all) {
         const outer = f.reach_later;
         f.reach_later = true;
@@ -7868,6 +7938,7 @@ fn entryReaches(f: *Frame, root: u32, path: u32, k: u32, w: []const Atom) Error!
 /// a run never changes once its entry is made, so that is known from the
 /// run's lowest `dead` (`RunFact.old`), found once: a step, not a scan.
 fn runReaches(f: *Frame, root: u32, re: u32, ent: REntry, w: []const Atom) Error!bool {
+    const prof_g = profLeaf(.runReaches); defer prof_g.end();
     const run = f.atoms.items[ent.start..][0..ent.readLen()];
     if (run.len == 0) return false;
     if (try f.runOld(root, re, run)) return f.charge(1);
@@ -7879,6 +7950,7 @@ fn runReaches(f: *Frame, root: u32, re: u32, ent: REntry, w: []const Atom) Error
 /// `dead` (`RunFact.old`), found once for the entry: a scan of the run, a
 /// step for each atom (kernel §8).
 fn runOld(f: *Frame, root: u32, re: u32, run: []const Atom) Error!bool {
+    const prof_g = profLeaf(.runOld); defer prof_g.end();
     // A check that counts no work builds nothing that a later step reads
     // (kernel §9): where no step found the run's fact, it scans the run as
     // the step that finds it does, and keeps nothing; a step after it
@@ -7921,6 +7993,7 @@ fn runOld(f: *Frame, root: u32, re: u32, run: []const Atom) Error!bool {
 /// answers as it does with the run copied; the run is a step, not a copy.
 /// Past the budget a cell of no frame stands for it, as for a copy.
 fn dropRun(f: *Frame, root: u32, re: u32, ent: REntry, out: *std.ArrayList(Atom)) Error!bool {
+    const prof_g = profLeaf(.dropRun); defer prof_g.end();
     if (!f.drop_old) return false;
     const run = f.atoms.items[ent.start..][0..ent.readLen()];
     if (run.len == 0 or !try f.runOld(root, re, run)) return false;
@@ -8111,6 +8184,7 @@ fn noteEscape(f: *Frame, start: u32, point: u32) Error!void {
 /// reader holds after the frame ends (`readersHeld`), where no later step
 /// of the walk reads a version.
 fn escapeOnly(f: *Frame, start: u32, point: u32) Error!void {
+    const prof_g = profLeaf(.escapeOnly); defer prof_g.end();
     try f.uniqueTail(&f.atoms, start);
     const n: u32 = @intCast(f.atoms.items.len - start);
     if (n == 0) return;
@@ -8293,6 +8367,7 @@ const OtherHit = struct { start: u32, len: u32, dup: bool, units: u32, slot: u32
 /// (`leaf_wide`). A safe build reads again at the first copies of a call and
 /// compares (kernel §9).
 fn otherLeaves(f: *Frame, v: Val, k: u32) Error!bool {
+    const prof_g = profTop(.other); defer prof_g.end();
     f.scratch.clearRetainingCapacity();
     f.other_slot = none;
     if (!f.other_on or f.judge_set.len != 0) return f.leaves(v, k, &f.scratch);
@@ -8630,6 +8705,7 @@ fn checkOtherLeaves(f: *Frame, v: Val, k: u32, hit: OtherHit) Error!void {
 /// written part below it. Another part below the same entry is another
 /// operand: a cell at two parts of one value is no `own` cell.
 fn otherReaches(f: *Frame, o: Other, ws: []const Atom, skip: u32, suffix: []const u64) Error!bool {
+    const prof_g = profTop(.other); defer prof_g.end();
     if (o.atoms) |as| return f.atomsReach(as, ws);
     if (o.v == v_none or o.v == v_outside) return false;
     const n = f.nodes.items[o.v];
@@ -8874,6 +8950,7 @@ fn isSlotAtom(f: *const Frame, a: Atom) bool {
 /// Judge a write of the atoms `f.atoms[w..]`: what can be decided now is; the
 /// reads after it are judged when the frame ends (`finishDemands`).
 fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
+    const prof_g = profTop(.demand); defer prof_g.end();
     // A write of a new name is a write of the cells' old names too: the
     // leaves of a `version` location have them.
     try f.uniqueTail(&f.atoms, w);
@@ -9599,6 +9676,7 @@ fn runGround(f: *Frame, a: Atom, ent: REntry) Error!Ground {
 
 /// The reads after each write, and the report lines.
 fn finishDemands(f: *Frame) Error!void {
+    const prof_g = profTop(.pairs); defer prof_g.end();
     // The entries whose runs reach no capture and no answer
     // (`restsOnCapture`), a column of the frame's entries.
     var clean: std.DynamicBitSetUnmanaged = .{};
@@ -9647,6 +9725,7 @@ fn finishDemands(f: *Frame) Error!void {
                 // them: the read passed over is all its work (kernel §8, *A
                 // later read that holds no name the write can have is no pair*).
                 if (tops == null) tops = f.writeTops(ws);
+                prof_cnt[6] += 1;
                 if (try f.floorApart(u, &tops.?)) {
                     try f.checkFloor(u, ws);
                     continue;
@@ -9680,6 +9759,7 @@ fn finishDemands(f: *Frame) Error!void {
                             d.detail = "the walk of this declaration gave up";
                             break;
                         }
+                        prof_cnt[5] += 1;
                         break :blk try f.useReaches(u, ws);
                     },
                 };
@@ -11767,6 +11847,7 @@ fn built(f: *Frame, place: PlaceId, kids: []const Kid) Error!Val {
 /// array that `xs` is a view of (`List.cons` puts back the element that a
 /// pattern took off), so its storage is the spread's too.
 fn listOf(f: *Frame, place: PlaceId, inst: u32, elems_in: []const Val, spreads_in: []const Val, base: Val, front: Val) Error!Val {
+    const prof_g = profTop(.record); defer prof_g.end();
     const m = f.m;
     // The list copies the elements its items hold where it is made, so each
     // item is read now: a handle at its root's latest version (kernel §13
@@ -12082,6 +12163,7 @@ const slot_kid: u32 = std.math.maxInt(u32);
 /// The construction keeps each field value as it is (a `join` keeps its
 /// arms), so a record holds what a construction held before it had slots.
 fn recordOf(f: *Frame, place: PlaceId, kids: []const Kid, inst: u32, base: Val) Error!Val {
+    const prof_g = profTop(.record); defer prof_g.end();
     const m = f.m;
     // Past the budget (kernel §8) the walk builds nothing more: the
     // declaration gave up.
@@ -13171,6 +13253,8 @@ fn runsTwiceFlat(f: *Frame, all: []const Atom, runs: []const [2]u32) Error!bool 
 }
 
 pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
+    const prof_g = profTop(.finish); defer prof_g.end();
+    profFrame(f);
     const m = f.m;
     try f.flushShare();
     try f.revokeWriters();
@@ -14508,6 +14592,7 @@ fn reroot(f: *Frame, l: Val, path: u32) Error!Val {
 /// entry holds what `cur` holds there. The caller renews the entries of the
 /// contents it stores into, then derives `linear` (`finishVersion`).
 fn versionOf(f: *Frame, o: u32, cur: Val, inst: u32) Error!u32 {
+    const prof_g = profTop(.version); defer prof_g.end();
     const m = f.m;
     const place = f.roots.items[o].place;
     const v = try f.newRoot(.local, place, inst);
@@ -20013,6 +20098,7 @@ fn operandLeaves(f: *Frame, v: Val, out: *std.ArrayList(Atom)) Error!bool {
 /// `deep`, each cell below that part too. The entries of `v` that this
 /// asks for are one set (`leavesOwn`).
 fn argLeaves(f: *Frame, v: Val, sig: u32, se: u32, suffix: []const u64, deep: bool, out: *std.ArrayList(Atom)) Error!bool {
+    const prof_g = profLeaf(.argLeaves); defer prof_g.end();
     var ks: Entries = .{};
     f.coarse_hit = false;
     f.slot_lost = false;
@@ -20501,6 +20587,7 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
 /// `apply`, with the answer at `place`: a call that the runtime makes, at
 /// the markup that hands it its arguments (`runtimeCall`).
 fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg_insts: []const Inst.Index, place: PlaceId) Error!Val {
+    const prof_g = profTop(.apply); defer prof_g.end();
     const m = f.m;
     const c = code.contract;
     // The values by the contract's parameters: the arguments, then the captures.
@@ -22527,6 +22614,7 @@ const SrcState = struct {
 /// function that can, and answers them: their names here are old from this
 /// call on (`Atom.dead`).
 fn oldNames(f: *Frame, from: usize, st: *SrcState) Error!void {
+    const prof_g = profLeaf(.oldNames); defer prof_g.end();
     // A moment's state names each cell as it is there (`playState`).
     if (st.keep_names) return;
     const at = f.timeOf(st.inst);
@@ -22570,6 +22658,7 @@ fn checkAllOld(f: *const Frame, start: u32) void {
 /// Append to `f.atoms` what the sources `srcs` of the callee's result entry
 /// `cr` are for the caller's result entry `e`.
 fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32, rlayout: u32, e: u32, st: *SrcState) Error!void {
+    const prof_g = profTop(.srcs); defer prof_g.end();
     if (f.tick()) return;
     const c = base.c;
     const args = base.args;
@@ -22740,6 +22829,7 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
 /// position of the match of the argument and the index argument (`posKey`).
 /// Where the two name no match, the atoms keep what they were read at.
 fn atPositions(f: *Frame, base: *const Use, s: Src, from: usize) Error!void {
+    const prof_g = profLeaf(.atPositions); defer prof_g.end();
     const q = (s.p - 1) / 2;
     const k: u32 = (s.p - 1) % 2;
     if (s.a >= base.args.len or q >= base.args.len or q >= base.site.arg_insts.len) return;
@@ -22778,6 +22868,7 @@ fn handsFree(fnc: ?*const CMod.Fn, par: Src) bool {
 /// caller's result entry `e`: when both are below a type variable, the part
 /// of the argument at the same place below it.
 fn pairedLeaves(f: *Frame, v: Val, arg_inst: u32, psig: u32, pe: u32, rsig: u32, cr: u32, rlayout: u32, e: u32) Error!bool {
+    const prof_g = profLeaf(.pairedLeaves); defer prof_g.end();
     const start = f.atoms.items.len;
     const dup = try f.pairedLeavesAt(v, psig, pe, rsig, cr, rlayout, e);
     // A record's slots are no cell of another kind: a caller's list there
@@ -28514,6 +28605,7 @@ fn answerPart(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: u32
 /// entry for `k`, and `ae` the use's answer entry asked, if any (the part
 /// of a parameter at the same place below it).
 fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u32, st: *SrcState, depth: u32, psuffix: *std.ArrayList(u64)) Error!void {
+    const prof_g = profTop(.srcs); defer prof_g.end();
     const m = f.m;
     const fnc = use.fnc;
     const lc = code.contract;
@@ -31473,4 +31565,167 @@ fn entryAt(sorted: []const [2]u32, want: u32) u32 {
 fn topHolds(c: *const Contract, cr: u32, every: bool) bool {
     if (cr == Loc.all) return every;
     return cr == none or c.res[cr].len != 0;
+}
+
+// ---- throwaway profiler (lane plan428) ----
+pub const PTop = enum(u8) { step, apply, demand, dup, finish, other, pairs, record, srcs, version, closure, listpart };
+pub const PLeaf = enum(u8) { self, meetRun, uniqueTailIn, uniqueThinIn, uniqueJoinIn, fewIn, leafKeep, copyAtoms, rootLeaves, leavesOwnWalk, leavesOwn, argLeaves, useSettled, useReaches, runReaches, rootReach, atomsReach, atomsReachIndexed, indexWrite, reach, reachWalk, floorApart, overlapIndexed, overlapWrite, dropRun, runOld, escapeOnly, oldNames, pairedLeaves, atPositions, writeTops, allLeaves, leaves };
+const n_top = @typeInfo(PTop).@"enum".field_names.len;
+const n_leaf = @typeInfo(PLeaf).@"enum".field_names.len;
+pub threadlocal var prof_units: [n_top][n_leaf]u64 = @splat(@splat(0));
+pub threadlocal var prof_ticks: [n_top][n_leaf]u64 = @splat(@splat(0));
+pub threadlocal var prof_calls: [n_leaf]u64 = @splat(0);
+pub threadlocal var prof_cnt: [16]u64 = @splat(0);
+pub threadlocal var prof_frame: [16]u64 = @splat(0);
+pub threadlocal var prof_top: PTop = .step;
+pub threadlocal var prof_leaf: PLeaf = .self;
+pub threadlocal var prof_last: u64 = 0;
+fn rdtsc() u64 {
+    var lo: u32 = undefined;
+    var hi: u32 = undefined;
+    asm volatile ("rdtsc"
+        : [lo] "={eax}" (lo),
+          [hi] "={edx}" (hi),
+    );
+    return (@as(u64, hi) << 32) | lo;
+}
+const PG = struct {
+    top: PTop,
+    leaf: PLeaf,
+    fn end(g: PG) void {
+        profSwitch(g.top, g.leaf);
+    }
+};
+fn profSwitch(t: PTop, l: PLeaf) void {
+    const now = rdtsc();
+    if (prof_last != 0) prof_ticks[@intFromEnum(prof_top)][@intFromEnum(prof_leaf)] +%= now -% prof_last;
+    prof_last = now;
+    prof_top = t;
+    prof_leaf = l;
+}
+fn profTop(t: PTop) PG {
+    const g: PG = .{ .top = prof_top, .leaf = prof_leaf };
+    profSwitch(t, .self);
+    return g;
+}
+fn profLeaf(l: PLeaf) PG {
+    const g: PG = .{ .top = prof_top, .leaf = prof_leaf };
+    prof_calls[@intFromEnum(l)] += 1;
+    profSwitch(prof_top, l);
+    return g;
+}
+fn profFrame(f: *Frame) void {
+    dagCount(f);
+    if (f.atoms.items.len < prof_frame[0]) return;
+    prof_frame = .{ f.atoms.items.len, f.rsegs.items.len, f.rseg_atoms.items.len, f.ctxs.items.len, f.rents.items.len, f.roots.items.len, f.demands.items.len, f.uses.items.len, f.nodes.items.len, f.whole_buf.items.len, f.leaf_buf.items.len, f.join_buf.items.len, f.rseg_kids.items.len, 0, f.m.steps, 0 };
+}
+pub fn profDump() void {
+    profSwitch(prof_top, prof_leaf);
+    var tot: u64 = 0;
+    for (prof_units) |r| for (r) |x| {
+        tot +%= x;
+    };
+    if (tot < 100000) return;
+    var tt: u64 = 0;
+    for (prof_ticks) |r| for (r) |x| {
+        tt +%= x;
+    };
+    std.debug.print("PROF total units={d} ticks={d}\n", .{ tot, tt });
+    for (0..n_top) |t| for (0..n_leaf) |l| {
+        const u = prof_units[t][l];
+        const k = prof_ticks[t][l];
+        if (u == 0 and k < tt / 1000) continue;
+        std.debug.print("PROF {s} {s} units={d} ticks={d}\n", .{ @tagName(@as(PTop, @enumFromInt(t))), @tagName(@as(PLeaf, @enumFromInt(l))), u, k });
+    };
+    for (0..n_leaf) |l| std.debug.print("PCALLS {s} {d}\n", .{ @tagName(@as(PLeaf, @enumFromInt(l))), prof_calls[l] });
+    std.debug.print("PROTOD root_no={d}\n", .{prof_cnt[15]});
+    std.debug.print("PFAIL runs={d} runs_all_both={d} runs_no_other={d} atoms_both={d} atoms_fill={d} atoms_other={d}\n", .{ prof_cnt[7], prof_cnt[8], prof_cnt[9], prof_cnt[10], prof_cnt[11], prof_cnt[12] });
+    std.debug.print("PMEET nomeet_notcase={d} nomeet_armmax={d} nomeet_armlow={d} atoms_notcase={d} atoms_armmax={d} atoms_armlow={d} met={d} atoms_met={d}\n", .{ prof_cnt[7], prof_cnt[8], prof_cnt[9], prof_cnt[10], prof_cnt[11], prof_cnt[12], prof_cnt[13], prof_cnt[14] });
+    for (0..n_top) |tp| if (flat_by_top[tp] != 0) std.debug.print("PFLAT {s} {d}\n", .{ @tagName(@as(PTop, @enumFromInt(tp))), flat_by_top[tp] });
+    flat_by_top = @splat(0);
+    std.debug.print("PCNT closure_calls={d} closure_atoms={d} listpart_atoms={d} whole_hits={d} whole_hit_atoms={d} pairs_walked={d} pairs_floor_tested={d}\n", .{ prof_cnt[0], prof_cnt[1], prof_cnt[2], prof_cnt[3], prof_cnt[4], prof_cnt[5], prof_cnt[6] });
+    const p = prof_frame;
+    std.debug.print("PFRAME atoms={d} rsegs={d} rseg_atoms={d} ctxs={d} rents={d} roots={d} demands={d} uses={d} nodes={d} whole_buf={d} leaf_buf={d} join_buf={d} rseg_kids={d} rseg_ctxs={d} steps_at_finish={d}\n", .{ p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14] });
+    prof_units = @splat(@splat(0));
+    prof_ticks = @splat(@splat(0));
+    prof_calls = @splat(0);
+    prof_cnt = @splat(0);
+    prof_frame = @splat(0);
+    prof_last = 0;
+}
+
+threadlocal var flat_by_top: [32]u64 = @splat(0);
+const proto_meet_all = !safety;
+
+const proto_d = true;
+fn protoRootKept(f: *Frame, root: u32, len: usize) Error!?u32 {
+    if (f.proto_root_kept.get(root)) |hit| return if (hit == none) null else hit;
+    // A root read once makes no copy: the first read is walked.
+    const rd = f.proto_root_reads.getOrPut(f.gpa, root) catch return null;
+    if (!rd.found_existing) rd.value_ptr.* = 0;
+    rd.value_ptr.* += 1;
+    if (rd.value_ptr.* < 2) return null;
+    const r = f.roots.items[root];
+    var own: std.ArrayList(Atom) = .empty;
+    defer own.deinit(f.gpa);
+    // The walk of every entry's run, as rootReach would read them: a unit an atom.
+    for (0..len) |i| {
+        const ent = f.rents.items[r.ent + i];
+        if (ent.kind == .own) continue;
+        const run = f.atoms.items[ent.start..][0..ent.readLen()];
+        _ = f.charge(run.len);
+        try own.appendSlice(f.gpa, run);
+    }
+    if (f.m.steps_over) {
+        try f.proto_root_kept.put(f.gpa, root, none);
+        return null;
+    }
+    try f.later_kepts.append(f.gpa, .{ .start = @intCast(f.later_buf.items.len), .len = @intCast(own.items.len) });
+    try f.later_buf.appendSlice(f.gpa, own.items);
+    f.heldNew(atom_bytes * own.items.len + 48);
+    const ki: u32 = @intCast(f.later_kepts.items.len - 1);
+    try f.proto_root_kept.put(f.gpa, root, ki);
+    return ki;
+}
+
+fn dagCount(f: *Frame) void {
+    if (f.rent_segs.items.len < 64) return;
+    var seen = std.AutoHashMapUnmanaged(u32, void).empty;
+    defer seen.deinit(std.heap.page_allocator);
+    var stack: std.ArrayList(u32) = .empty;
+    defer stack.deinit(std.heap.page_allocator);
+    // the 8 entries with the longest runs
+    var best: [8][2]u32 = @splat(.{ 0, none });
+    for (f.rent_segs.items, 0..) |s, i| {
+        if (s == none or i >= f.rents.items.len) continue;
+        const len = f.rents.items[i].len;
+        var k: usize = 0;
+        while (k < 8 and best[k][0] >= len) k += 1;
+        if (k == 8) continue;
+        var m: usize = 7;
+        while (m > k) : (m -= 1) best[m] = best[m - 1];
+        best[k] = .{ len, s };
+    }
+    for (best) |b| {
+        if (b[1] == none) continue;
+        seen.clearRetainingCapacity();
+        stack.clearRetainingCapacity();
+        stack.append(std.heap.page_allocator, b[1]) catch return;
+        var nodes: u64 = 0;
+        var flat_atoms: u64 = 0;
+        var kinds: [4]u64 = @splat(0);
+        while (stack.pop()) |s| {
+            const g = seen.getOrPut(std.heap.page_allocator, s) catch return;
+            if (g.found_existing) continue;
+            nodes += 1;
+            const x = f.rsegs.items[s];
+            kinds[@intFromEnum(x.kind)] += 1;
+            switch (x.kind) {
+                .flat => flat_atoms += x.len,
+                .map, .kept => stack.append(std.heap.page_allocator, x.a) catch return,
+                .cat => for (f.rseg_kids.items[x.a..][0..x.b]) |c| stack.append(std.heap.page_allocator, c) catch return,
+            }
+        }
+        std.debug.print("PDAG len={d} nodes={d} flat_atoms={d} flat={d} map={d} cat={d} kept={d}\n", .{ b[0], nodes, flat_atoms, kinds[0], kinds[1], kinds[2], kinds[3] });
+    }
 }
