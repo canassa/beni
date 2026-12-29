@@ -5657,10 +5657,10 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
 /// keys, a lookup each. The entries of such a key that are not old for the
 /// write (a prefix of its run, `LaterIndex.group`) are then tested as
 /// `atomsReach` tests a kept atom and the atoms of an answer's base. Where
-/// the lookups are as many units as the atoms (a unit each, the least the
-/// scan counts), the atoms are scanned (`atomsReach`): so the test counts
-/// at most twice the scan (kernel §8.1 rule D). Past the budget, or where
-/// no index is made, it can.
+/// the write is not indexed and the lookups are as many units as the atoms
+/// (a unit each, the least the scan counts), the atoms are scanned
+/// (`atomsReach`): so the test counts at most twice the scan (kernel §8.1
+/// rule D). Past the budget, or where no index is made, it can.
 fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
     const ix = try f.laterIndex(k) orelse return true;
     const all = f.later_buf.items[k.start..][0..k.len];
@@ -5668,7 +5668,11 @@ fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
     const at = f.judge_at;
     const nc = ix.live(at);
     const nw = if (indexed) f.w_ix.keys.items.len else w.len;
-    if (Loc.lookup_units * @min(nc, nw) >= all.len) return f.atomsReach(all, w);
+    // The scan of an indexed write counts a lookup at least for each atom
+    // of a key with an entry not old for it (`overlapIndexed`, past
+    // `w_index_min` atoms), so the index's lookups count no more; the scan
+    // of a small write counts a unit at least for each atom.
+    if (!indexed and Loc.lookup_units * @min(nc, nw) >= all.len) return f.atomsReach(all, w);
     if (nc <= nw) {
         for (ix.cand[0..nc]) |c| {
             if (f.charge(Loc.lookup_units)) return true;
