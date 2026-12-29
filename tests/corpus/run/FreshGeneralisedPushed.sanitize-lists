@@ -1,0 +1,1 @@
+A record local whose type the check generalised is pushed onto a parameter's list and written in place after a fold: nothing escapes at the push, so the write is accepted and runs in place (ownership-kernel.md §3.4, amended 2026-12-29; #3315). Its live twin is FreshGeneralisedPushedLive.
