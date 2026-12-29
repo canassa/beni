@@ -1,0 +1,34 @@
+-- check/bad: the function handed to `Ref.update` or `Ref.modify` is `pure`,
+-- which refuses impurity as well as suspension
+-- (transparent-effects-proposal.md §15.1 and §17.4, amended 2026-12-29).
+-- `bumpAndLog`'s function writes another cell, a log of what it did, and
+-- is refused at that write, `impure_callback`. `adjust` hands its
+-- parameter on to `Ref.update`, so its summary publishes the parameter
+-- `pure`: `logThrough` passes it a function that writes a cell and is
+-- refused at that argument, not inside `adjust`, and `bump` passes one
+-- that does not, and checks. `swapOut` hands `Ref.modify` a pure function.
+import Ref exposing (Ref)
+
+
+pub bumpAndLog : Ref Int, Ref (List Int) → ⊤
+bumpAndLog cell log = Ref.update cell λn →
+    Ref.update log λseen → List.push (List.copy seen) n
+    n + 1
+
+
+adjust : Ref Int, (Int → Int) → ⊤
+adjust cell f = Ref.update cell f
+
+
+pub bump : Ref Int → ⊤
+bump cell = adjust cell λn → n + 1
+
+
+pub logThrough : Ref Int, Ref (List Int) → ⊤
+logThrough cell log = adjust cell λn →
+    Ref.set log [ n ]
+    n + 1
+
+
+pub swapOut : Ref Int → Int
+swapOut cell = Ref.modify cell λn → ( n, 0 )

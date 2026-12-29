@@ -1,6 +1,9 @@
 //! Effect inference: the two bits of transparent-effects-proposal.md §2,
-//! carried as one point of the ladder `pure ⊏ impure ⊏ suspends` per class
-//! (§14 there is the contract; checker-v2.md §26 says where it sits).
+//! carried as one point of the ladder `pure ⊏ debug ⊏ impure ⊏ suspends`
+//! per class (§14 there is the contract; checker-v2.md §26 says where it
+//! sits). `debug` is impure through core `Debug` alone (§15.1, amended
+//! 2026-12-29): every reader but a `pure` demand reads it as `impure`
+//! (`Level.rung`).
 //!
 //! **A class is a union-find class of the store.** Every function type is
 //! one, and so is every application of a nominal type whose body holds a
@@ -30,9 +33,10 @@
 //!
 //! Nothing here reports, and no emitted byte depends on it. The `sync` step
 //! (§15 there) is the first reader: demands ride beside the rungs — a
-//! `sync` position records one on a class, a summary carries it to every
-//! use (`Class.sync`) — and `Sync.zig` reports the ones that reached
-//! `suspends`.
+//! `sync` or `pure` position records one on a class, a summary carries it
+//! to every use (`Class.sync`, `Class.pure`) — and `Sync.zig` reports a
+//! `sync` one that reached `suspends` and a `pure` one that reached
+//! `impure` or `suspends`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -53,12 +57,15 @@ pub const Rung = Bir.Rung;
 pub const Symbol = InternPool.Symbol;
 pub const Error = Allocator.Error;
 
+/// The ladder the solve runs on: `EffectsLevel.zig`.
+pub const Level = @import("EffectsLevel.zig").Level;
+
 /// Reserved bare-dot edge, activated only if resolution chooses a method.
 /// This is never a store variable and never reaches effect graph solving.
 pub const deferred_callee: Var = @fromBackingInt(std.math.maxInt(u32));
 
 pub const Pair = struct { a: Var, b: Var };
-pub const Seed = struct { v: Var, rung: Rung };
+pub const Seed = struct { v: Var, rung: Level };
 pub const realm_origin: u32 = std.math.maxInt(u32) - 1;
 pub const RealmSeed = struct { v: Var, forbidden: u8 };
 
@@ -103,17 +110,26 @@ pub const Demand = struct {
     field: u32 = none,
     method: u32 = none,
     holder: bool = false,
+    /// The mark is `pure`: the class must neither suspend nor be
+    /// `effectful` (§15.1, amended 2026-12-29); `impure_callback`.
+    pure: bool = false,
 };
 
 /// A demand on a node of the solved graph. One `applyRecord` makes names
 /// the summary class it came from, `target`'s `class`, instead of a path.
 pub const Source = struct { node: u32, demand: Demand, target: u32 = none, class: u32 = none };
 
+/// The strongest demand on a node, or one it reaches (§15.3): none, `sync`,
+/// or `pure`, which is `sync` and more.
+pub const Demanded = enum(u8) { none, sync, pure };
+
 /// An imported value a use read whose own class suspends: where the chain
 /// of §15.4 ends.
-pub const Terminal = struct { v: Var, site: u32 };
+/// `level`: what the value is by itself, `impure` or `suspends`: a
+/// `pure` demand's chain ends at either, a `sync` one's at `suspends`.
+pub const Terminal = struct { v: Var, site: u32, level: Level = .suspends };
 
-pub const ForeignSync = struct { decl: u32, v: Var };
+pub const ForeignSync = struct { decl: u32, v: Var, pure: bool = false };
 
 /// A lambda's or a `let` definition's own arrow, by its instruction: what
 /// the lowering asks "is this function suspendable?" of (§16.2).
@@ -271,8 +287,8 @@ pub fn demand(e: *Effects, d: Demand) Error!void {
 
 /// §15.2 item 1: `v`, a function type P2 built for `foreign` `decl`'s
 /// annotation, is marked `sync`.
-pub fn foreignSync(e: *Effects, decl: u32, v: Var) Error!void {
-    try e.foreign_syncs.append(e.gpa, .{ .decl = decl, .v = v });
+pub fn foreignSync(e: *Effects, decl: u32, v: Var, pure: bool) Error!void {
+    try e.foreign_syncs.append(e.gpa, .{ .decl = decl, .v = v, .pure = pure });
 }
 
 /// A lambda's or `let` definition's own arrow `v`, made by `inst` (§16.2).
@@ -295,7 +311,7 @@ pub fn zip(e: *Effects, a: Var, b: Var) Error!void {
     try e.zips.append(e.gpa, .{ .a = a, .b = b });
 }
 
-pub fn seed(e: *Effects, v: Var, rung: Rung) Error!void {
+pub fn seed(e: *Effects, v: Var, rung: Level) Error!void {
     if (rung == .pure) return;
     try e.seeds.append(e.gpa, .{ .v = v, .rung = rung });
 }
@@ -379,7 +395,9 @@ pub fn constructor(e: *Effects, result: Var, args: []const Var) Error!void {
 /// its effect block applied to the variables the read made — `body` and
 /// the `quantified` variables whose constraints carry its `where` types —
 /// so the use gets the declaration's summary (§14.3 rule 3, §14.6).
-pub fn applyImported(e: *Effects, iface: *const Interface, scheme: Interface.Scheme, body: Var, quantified: []const Var, site_inst: u32) Error!void {
+/// `debug_module`: the value is one core's `Debug` exports, whose
+/// impurity is `debug` (§15.1, amended 2026-12-29).
+pub fn applyImported(e: *Effects, iface: *const Interface, scheme: Interface.Scheme, body: Var, quantified: []const Var, site_inst: u32, debug_module: bool) Error!void {
     const block = iface.effectBlock(scheme) orelse return;
     // A declaration with a second body: which one this use takes is read off
     // the type it was read at, once everything is solved (§16.2).
@@ -409,20 +427,26 @@ pub fn applyImported(e: *Effects, iface: *const Interface, scheme: Interface.Sch
     for (0..count) |c| {
         const rep = reps[c].unwrap() orelse continue;
         const class = e.block_classes.items[c];
-        const rung: Rung = @fromBackingInt(@intCast(@min(class.rung, 2)));
+        const rung = Level.ofWord(class.rung, class.effectful, debug_module);
         try e.seed(rep, rung);
         if (class.realms != 0) try e.realm_seeds.append(e.gpa, .{ .v = rep, .forbidden = class.realms });
         if (class.erased != 0) try e.erasures.append(e.gpa, .{ .v = rep, .bits = class.erased });
-        // Where a `sync` chain ends (§15.4): this use suspends by itself.
-        if (rung == .suspends) try e.terminals.append(e.gpa, .{ .v = rep, .site = site_inst });
+        // Where a `sync` chain ends (§15.4): this use suspends by itself;
+        // or a `pure` one's: it is impure by itself, through more than `Debug`.
+        if (rung.effectful()) try e.terminals.append(e.gpa, .{ .v = rep, .site = site_inst, .level = rung });
         for (class.deps) |d| {
             const from = reps[d & ~Interface.EffectBlock.realm_only].unwrap() orelse continue;
             if (d & Interface.EffectBlock.realm_only != 0) {
                 try e.realm_edges.append(e.gpa, .{ .a = from, .b = rep });
             } else try e.uncalled(from, rep);
         }
-        // §15.3: the use's copy of a `sync` class must not suspend.
-        if (class.sync) try e.demand(e.importedDemand(iface, scheme, e.firstSite(@intCast(c)), rep, site_inst));
+        // §15.3: the use's copy of a `sync` class must not suspend, and of a
+        // `pure` one must not be effectful either.
+        if (class.sync or class.pure) {
+            var d = e.importedDemand(iface, scheme, e.firstSite(@intCast(c)), rep, site_inst);
+            d.pure = class.pure;
+            try e.demand(d);
+        }
     }
 }
 
@@ -561,21 +585,22 @@ pub fn applyPlain(e: *Effects, iface: *const Interface, scheme: Interface.Scheme
     // A `where` type's own arrow that must not suspend (§15.3): the sub-wanted
     // that answers it is demanded, whether or not the method depends on it.
     for (e.block_sites.items) |site| {
-        if (site.root == 0 or site.steps.len != 0 or site.class >= e.block_classes.items.len or !e.block_classes.items[site.class].sync) continue;
+        if (site.root == 0 or site.steps.len != 0 or site.class >= e.block_classes.items.len or !(e.block_classes.items[site.class].sync or e.block_classes.items[site.class].pure)) continue;
         const q = whereQuantifier(iface, scheme, site.root - 1) orelse continue;
         if (q >= subs.len) continue;
         const sub = subs[q].unwrap() orelse continue;
         var d = e.importedDemand(iface, scheme, e.firstSite(site.class), sub, site_inst);
         d.v = sub;
+        d.pure = e.block_classes.items[site.class].pure;
         try e.demand(d);
     }
     const c = own orelse return;
     if (c >= e.block_classes.items.len) return;
     const class = e.block_classes.items[c];
-    const rung: Rung = @fromBackingInt(@intCast(@min(class.rung, 2)));
+    const rung = Level.ofWord(class.rung, class.effectful, false);
     try e.seed(method_type, rung);
     if (class.realms != 0) try e.realm_seeds.append(e.gpa, .{ .v = method_type, .forbidden = class.realms });
-    if (rung == .suspends) try e.terminals.append(e.gpa, .{ .v = method_type, .site = site_inst });
+    if (rung.effectful()) try e.terminals.append(e.gpa, .{ .v = method_type, .site = site_inst, .level = rung });
     for (class.deps) |d| {
         const dependency = d & ~Interface.EffectBlock.realm_only;
         var at = if (dependency < e.block_first.items.len) e.block_first.items[dependency] else none;
@@ -615,7 +640,7 @@ pub const Summary = struct { start: u32 = 0, len: u32 = 0 };
 /// `outs[outs_start..][0..outs_len]`: the fixed classes (`Solved.fixed`)
 /// the class reaches, which a use's copy flows into (§14.3 rule 3, amended
 /// 2026-11-06). Empty in a module with no fixed class.
-pub const Class = struct { node: u32, rung: Rung, realms: u8 = 0, deps_start: u32 = 0, deps_len: u32 = 0, outs_start: u32 = 0, outs_len: u32 = 0, sync: bool = false, sensitive: bool = false, erased: u2 = 0 };
+pub const Class = struct { node: u32, rung: Level, realms: u8 = 0, deps_start: u32 = 0, deps_len: u32 = 0, outs_start: u32 = 0, outs_len: u32 = 0, sync: bool = false, pure: bool = false, sensitive: bool = false, erased: u2 = 0 };
 
 /// What `run` leaves: the graph, every node's rung, and the summaries.
 ///
@@ -629,7 +654,7 @@ pub const Solved = struct {
     /// Per store variable: its node + 1, or 0 for one the graph never met.
     slot: []u32 = &.{},
     uf: std.ArrayList(u32) = .empty,
-    level: std.ArrayList(Rung) = .empty,
+    level: std.ArrayList(Level) = .empty,
     realms: std.ArrayList(u8) = .empty,
     erased: std.ArrayList(u2) = .empty,
     head: std.ArrayList(u32) = .empty,
@@ -638,8 +663,8 @@ pub const Solved = struct {
     /// Per edge: its index in `Effects.sites`, or `none` for one no call
     /// wrote (§15.4's chain reads the call).
     origin: std.ArrayList(u32) = .empty,
-    /// Per node: a demand is on it (§15.2).
-    demanded: std.ArrayList(bool) = .empty,
+    /// Per node: the strongest demand on it (§15.2).
+    demanded: std.ArrayList(Demanded) = .empty,
     /// The demands, on nodes, in the order they were met.
     sources: std.ArrayList(Source) = .empty,
     summaries: []Summary = &.{},
@@ -658,6 +683,9 @@ pub const Solved = struct {
     /// joined after step 1 of the solve.
     fixed: std.ArrayList(bool) = .empty,
     any_fixed: bool = false,
+    /// Whether any demand is a `pure` one: if not, a walk for demands stops
+    /// at the first (`EffectsSummary.reachesDemand`).
+    any_pure: bool = false,
     /// The fixed nodes the summaries' classes reach (`Class.outs_start`).
     outs: std.ArrayList(u32) = .empty,
     /// `dependencies`' bits per node, live while `stamp` is `epoch`.
@@ -721,7 +749,7 @@ pub const Solved = struct {
         try s.head.append(gpa, none);
         try s.mask.append(gpa, 0);
         try s.stamp.append(gpa, 0);
-        try s.demanded.append(gpa, false);
+        try s.demanded.append(gpa, .none);
         at.* = id + 1;
         return id;
     }
@@ -797,7 +825,7 @@ pub fn nodeOf(e: *Effects, v: Var) ?u32 {
 
 /// The rung node `node` reached.
 pub fn levelOf(e: *const Effects, node: u32) Rung {
-    return e.solved.level.items[node];
+    return e.solved.level.items[node].rung();
 }
 
 /// What `run` reads of the module's check.
@@ -968,6 +996,7 @@ fn solve(e: *Effects, in: Input, fixed_decls: []const u32) Error!void {
         c.realms = e.realmOf(c.node);
         c.erased |= Erasure.of(e, c.node);
         if (c.rung == .suspends) c.sync = false;
+        if (c.rung.effectful()) c.pure = false;
     }
     // Top-level values' demands (§15.2 item 7), only where one is broken:
     // an evaluation class is on no path a summary reads.
@@ -982,7 +1011,9 @@ fn solve(e: *Effects, in: Input, fixed_decls: []const u32) Error!void {
 /// A demand on node `src.node` (§15.2, §15.3).
 fn addSource(e: *Effects, src: Source) Error!void {
     const s = &e.solved;
-    s.demanded.items[src.node] = true;
+    const strength: Demanded = if (src.demand.pure) .pure else .sync;
+    if (@backingInt(strength) > @backingInt(s.demanded.items[src.node])) s.demanded.items[src.node] = strength;
+    if (strength == .pure) s.any_pure = true;
     try s.sources.append(e.gpa, src);
 }
 
@@ -1149,7 +1180,7 @@ pub fn edgeNodes(e: *Effects, x: u32, y: u32, origin: u32) Error!void {
     s.head.items[x] = @intCast(s.to.items.len - 1);
 }
 
-pub fn raise(e: *Effects, x: u32, rung: Rung, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
+pub fn raise(e: *Effects, x: u32, rung: Level, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
     const s = &e.solved;
     if (@backingInt(rung) <= @backingInt(s.level.items[x])) return;
     s.level.items[x] = rung;
@@ -1407,9 +1438,9 @@ fn applyRecord(e: *Effects, r: Record, target: u32, work: *std.ArrayList(u32), s
         // reaches the demanded node, and that node's own source reports it
         // where the demand is — not at every use of the value (§14.3 rule
         // 3, amended 2026-11-06).
-        if (c.sync and !s.isFixed(s.find(c.node))) try e.addSource(.{
+        if ((c.sync or c.pure) and !s.isFixed(s.find(c.node))) try e.addSource(.{
             .node = rep,
-            .demand = .{ .v = @fromBackingInt(@intCast(none)), .kind = .argument, .site = r.site, .decl = r.owner, .holder = try e.nodeIsHolder(r, ci, target) },
+            .demand = .{ .v = @fromBackingInt(@intCast(none)), .kind = .argument, .site = r.site, .decl = r.owner, .holder = try e.nodeIsHolder(r, ci, target), .pure = c.pure },
             .target = target,
             .class = @intCast(ci),
         });

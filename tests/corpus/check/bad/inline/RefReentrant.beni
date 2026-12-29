@@ -1,0 +1,16 @@
+-- check/bad: inside `Ref.update`'s function the cell's contents are its
+-- own, so a `Ref` operation there would read or write a cell that may be
+-- the one being updated. The function is `pure` (transparent-effects-
+-- proposal.md §15.1, §17.4, amended 2026-12-29; #981), and a `Ref`
+-- operation is impure: each is refused at compile time, `impure_callback`,
+-- never trapped at run time. `again` reads `r` itself; `other` reads `b`,
+-- which may be `a`. The effect error stops the check before ownership.
+import Ref exposing (Ref)
+
+
+pub again : Ref (List Int) → ⊤
+again r = Ref.update r λxs → List.push xs (List.length (Ref.get r))
+
+
+pub other : Ref (List Int), Ref (List Int) → ⊤
+other a b = Ref.update a λxs → List.push xs (List.length (Ref.get b))

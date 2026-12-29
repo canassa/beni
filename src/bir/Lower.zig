@@ -213,6 +213,8 @@ cur_inst_start: u32 = 0,
 uses_markup: bool = false,
 /// `@ownership_summary_size(module, n)` (ownership-v2.md §4.4), or 0.
 module_summary_size: u32 = 0,
+/// The `type_fn` instructions a `pure` marks, ascending (`Bir.pure_marks`).
+pure_marks: std.ArrayList(u32) = .empty,
 /// Every `For` row and `Show` body lowered, for the captures and inputs
 /// that `finishRows` computes once every declaration is lowered.
 rows: std.ArrayList(PendingRow) = .empty,
@@ -391,6 +393,7 @@ pub fn lower(
         l.exposed.deinit(gpa);
         l.interface.deinit(gpa);
         l.diagnostics.deinit(gpa);
+        l.pure_marks.deinit(gpa);
     }
     // Free on an arena is a no-op; on a testing allocator it is the leak check.
     defer {
@@ -458,6 +461,7 @@ pub fn lower(
     bir.exposed = try l.exposed.toOwnedSlice(gpa);
     bir.interface = try l.interface.toOwnedSlice(gpa);
     bir.diagnostics = try l.diagnostics.toOwnedSlice(gpa);
+    bir.pure_marks = try l.pure_marks.toOwnedSlice(gpa);
     return bir;
 }
 
@@ -2309,8 +2313,10 @@ fn recordOwnWords(l: *Lower, t: Index) Allocator.Error!void {
         // A function written out itself, not a `List` of them: what
         // `taken`, `cellupdate` and `cellmodify` describe.
         const param_arrow = if (param_type) |inst| l.insts.items(.tag)[inst] == .type_fn else false;
+        // `sync`, or `pure`, which implies it (§15.1, amended 2026-12-29).
         const param_sync = if (param_type) |inst| param_arrow and l.tags[l.insts.items(.main_token)[inst]] == .lower_ident and
-            std.mem.eql(u8, l.tokenText(l.insts.items(.main_token)[inst]), "sync") else false;
+            (std.mem.eql(u8, l.tokenText(l.insts.items(.main_token)[inst]), "sync") or
+                std.mem.eql(u8, l.tokenText(l.insts.items(.main_token)[inst]), "pure")) else false;
         const param_entry = if (param_type) |inst| l.entryRecord(inst) else false;
         var bits: u32 = 0;
         var firsts: [32]TokenIndex = undefined;
@@ -2763,6 +2769,11 @@ fn lowerType(l: *Lower, node: NodeIndex) Allocator.Error!Index {
                 .sync_handed_back
             else {
                 l.insts.items(.main_token)[inner.int()] = main_token;
+                // `pure (…)` (§15.1, amended 2026-12-29): the same mark,
+                // and the instruction listed, since the word's token tag
+                // is `sync`'s.
+                const marks = l.pure_marks.items;
+                if (std.mem.eql(u8, l.tokenText(main_token), "pure") and (marks.len == 0 or marks[marks.len - 1] != inner.int())) try l.pure_marks.append(l.gpa, inner.int());
                 return inner;
             };
             try l.diagnostics.append(l.gpa, .{ .code = .misplaced_sync, .start = l.starts[main_token], .end = l.tokenEnd(main_token), .markup = reading });

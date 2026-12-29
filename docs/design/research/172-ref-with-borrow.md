@@ -177,7 +177,11 @@ captured and goes where the checker does not follow it, a writer fiber, a park, 
   `update` or `modify` (§3; unchanged by the owner's amendment allowing `Debug`, as none of them calls
   it), 5 of them accepted today (`check/good/RefUpdateImpure`, `run/RefModify`,
   `run/CellClosureReadsRenewed`, `run/CellRunReadsWrittenFresh`,
-  `browser/inline/CellRunWithinWritesAfter`); 151 stores in 45 roots of a value that the frame reads after or a caller
+  `browser/inline/CellRunWithinWritesAfter`); *amended 2026-12-29 (slice R1, #3338): the checker
+  finds 16 roots, 7 of them accepted today: also `run/CellSinkReads` (a `Log.info`) and
+  `browser/tea/BallMachine` (`Physics.clock`), whose impure calls the text scan did not see, and both
+  are edited to do that work outside the function; `run/LogSpanLabel`, refused too, was a false alarm
+  (`Log.logfmt` classed impure), fixed by #3346 before R1;* 151 stores in 45 roots of a value that the frame reads after or a caller
   holds (rule (S), by a scan of the text: a name read later in the declaration, 130; a parameter, 21; a lower
   bound, since the scan sees no top-level value, no field of a parameter and no stored result of
   `Deferred.wait` or `Task.join`, whose contents are `outside` and need a copy to be stored), for

@@ -354,7 +354,7 @@ dictSink : ⊤ → String
 dictSink ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make (Dict.fromList [ ( "x", [ 0 ] ) ])
-    setRun a λ⊤ → Ref.update b λm → Dict.insert m "k" (Ref.get a)
+    setRun a λ⊤ → insertIn b "k" (Ref.get a)
     Ref.update a λxs → List.push xs 8
     ints (Maybe.withDefault (Dict.get (Ref.get b) "k") [])
 
@@ -364,7 +364,7 @@ recordSink : ⊤ → String
 recordSink ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make { xs = [ 0 ], n = 1 }
-    setRun a λ⊤ → Ref.update b λo → { o | xs = Ref.get a }
+    setRun a λ⊤ → setXs b (Ref.get a)
     Ref.update a λxs → List.push xs 8
     ints (Ref.get b).xs
 
@@ -374,7 +374,7 @@ nestedSink : ⊤ → String
 nestedSink ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ [ 0 ] ]
-    setRun a λ⊤ → Ref.update b λl → List.push l (Ref.get a)
+    setRun a λ⊤ → pushOnto b (Ref.get a)
     Ref.update a λxs → List.push xs 8
     String.join (List.map (Ref.get b) ints) ";"
 
@@ -523,3 +523,17 @@ main = Io.run λ⊤ →
         , handedToPut ⊤
         , answered ⊤
         ]
+
+
+-- The stores the sinks make, each reading the contents before the call: the function `Ref.update`
+-- runs is pure, so it cannot read a cell itself.
+insertIn : Ref (Dict String (List Int)), String, List Int → ⊤
+insertIn b k v = Ref.update b λm → Dict.insert m k v
+
+
+setXs : Ref { xs : List Int, n : Int }, List Int → ⊤
+setXs b v = Ref.update b λo → { o | xs = v }
+
+
+pushOnto : Ref (List (List Int)), List Int → ⊤
+pushOnto b v = Ref.update b λl → List.push l v

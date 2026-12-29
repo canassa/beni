@@ -135,7 +135,7 @@ back ⊤ =
     a = Ref.make [ 1, 2 ]
     b = Ref.make [ 0 ]
     hist = Ref.make []
-    storeBack a b λ⊤ → Ref.update hist λh2 → List.push h2 (Ref.get a)
+    storeBack a b λ⊤ → pushOnto hist (Ref.get a)
     hs = String.join (List.map (Ref.get hist) ints) ";"
     "${hs}|${ints (Ref.get a)}"
 
@@ -159,3 +159,9 @@ closureOnly ⊤ =
 main : Program
 main = Io.run λ⊤ →
     Node.printLines [ direct ⊤, own ⊤, held ⊤, scope ⊤, helper ⊤, partial ⊤, back ⊤, closureOnly ⊤ ]
+
+
+-- The history's store, the contents read before the call: the function `Ref.update` runs is pure,
+-- so it cannot read a cell itself.
+pushOnto : Ref (List (List Int)), List Int → ⊤
+pushOnto r v = Ref.update r λl → List.push l v

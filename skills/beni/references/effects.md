@@ -85,6 +85,9 @@ apart left right =
 
 - `Ref a`: a mutable cell. `Ref.make v`, `Ref.get r`, `Ref.set r v`, `Ref.update r f`,
   `Ref.modify r λv → ( result, v2 )`.
+- The function `Ref.update` and `Ref.modify` run is pure, except for calls into `Debug`: no `Ref`
+  operation, no `Log`, no wait (`impure_callback`). Read what it needs before the call:
+  `v = Ref.get source`, then `Ref.update target λ_ → v`.
 - A `Ref` owns its contents. `Ref.get r` gives a loan of the contents, not a copy.
   `Ref.update` and `Ref.modify` give their function the contents, and the checker lets the
   function change a list, a record or a `Dict` in them in place. Today only a record update on
@@ -293,4 +296,4 @@ save ms =
         Log.warn "saving took ${ms} ms"
 ```
 
-Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §16, §17.3, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.
+Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §15.1, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.

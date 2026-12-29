@@ -9239,6 +9239,8 @@ first renewal.
     in slice R1, (B) and the lowering in R2, (S) and (L) with the removal of `get` in R3. Until R3,
     `get` and items 1 to 13 stand beside them, as built. From R3 on, this item is the rule for `Ref`,
     and the parts of items 1 to 13 that it names under *What goes* are deleted with their code in R4.
+    *As built (2026-12-29, #3338):* (P) is built: `Ref.update` and `Ref.modify` write `pure`, and the
+    effect checker refuses an impure function there, `impure_callback`, but for calls into `Debug`.
 
     **The surface** (`core/Ref.beni`; `transparent-effects-proposal.md` §17.4, amended the same day):
 

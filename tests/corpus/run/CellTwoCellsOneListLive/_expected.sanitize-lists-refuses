@@ -1,4 +1,4 @@
-# The live twin of CellTwoCellsOneList: one list in two cells, a writer fiber or a race branch of each pushing onto it; each run is refused where another cell holds the list it writes (heldInOtherCell, ownership-kernel.md §13 item 12 (e), code reader CR14's U2). With that rule reverted, the operands of the switch points refuse them at other places.
+# The live twin of CellTwoCellsOneList: one list in two cells, a writer fiber or a race branch of each pushing onto it; each run is refused where another cell holds the list it writes (heldInOtherCell, ownership-kernel.md §13 item 12 (e), code reader CR14's U2). With that rule reverted, the operands of the switch points refuse them at other places. In updAfter the store is a helper's, `storeIn`, as the function `Ref.update` runs may read no cell, and the refusal is that store.
 28:9 list_still_used Task.spawn
 29:9 list_still_used Task.spawn
 30:5 list_still_used Task.sleep
@@ -10,8 +10,7 @@
 42:5 list_still_used This
 42:14 list_still_used Ref.get
 42:35 list_still_used Ref.get
-50:9 list_still_used Task.spawn
-51:5 list_still_used Ref.update
+51:5 list_still_used storeIn
 52:5 list_still_used Task.sleep
 53:5 list_still_used This
 53:14 list_still_used Ref.get

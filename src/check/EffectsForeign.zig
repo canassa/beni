@@ -32,10 +32,18 @@ pub fn summary(e: *Effects, decl: u32, scheme: Var, rung: Rung, markup: bool, sc
     defer evidence.deinit(scratch);
     var sync: std.ArrayList(bool) = .empty;
     defer sync.deinit(scratch);
+    var pure: std.ArrayList(bool) = .empty;
+    defer pure.deinit(scratch);
     // The function types P2 found marked `sync` in this declaration (§15.2 item 1).
     var marked: std.ArrayList(u32) = .empty;
     defer marked.deinit(scratch);
-    for (e.foreign_syncs.items) |f| if (f.decl == decl) try marked.append(scratch, try e.nodeFor(f.v));
+    // And those it marks `pure` (§15.1, amended 2026-12-29).
+    var marked_pure: std.ArrayList(u32) = .empty;
+    defer marked_pure.deinit(scratch);
+    for (e.foreign_syncs.items) |f| if (f.decl == decl) {
+        try marked.append(scratch, try e.nodeFor(f.v));
+        if (f.pure) try marked_pure.append(scratch, try e.nodeFor(f.v));
+    };
     var realm_calls: std.ArrayList(@import("Realms.zig").ForeignCall) = .empty;
     defer realm_calls.deinit(scratch);
     const Item = struct { v: Var, positive: bool, evidence: bool, where_root: bool = false, realm_caller: u32 = none };
@@ -81,6 +89,7 @@ pub fn summary(e: *Effects, decl: u32, scheme: Var, rung: Rung, markup: bool, sc
                     else => false,
                 };
                 try sync.append(scratch, std.mem.indexOfScalar(u32, marked.items, nd) != null or item.where_root or (markup and is_func and !item.positive and !item.evidence));
+                try pure.append(scratch, std.mem.indexOfScalar(u32, marked_pure.items, nd) != null);
             }
         }
         var k: u32 = 0;
@@ -94,7 +103,7 @@ pub fn summary(e: *Effects, decl: u32, scheme: Var, rung: Rung, markup: bool, sc
     const erased = try Erasure.foreignBits(e, scheme, scratch);
     defer scratch.free(erased);
     const start: u32 = @intCast(s.classes.items.len);
-    for (nodes.items, positive.items, evidence.items, sync.items) |nd, pos, _, is_sync| {
+    for (nodes.items, positive.items, evidence.items, sync.items, pure.items) |nd, pos, _, is_sync, is_pure| {
         const deps_start: u32 = @intCast(s.deps.items.len);
         if (nd == own) {
             for (nodes.items, evidence.items, 0..) |other, ev, j| {
@@ -105,7 +114,7 @@ pub fn summary(e: *Effects, decl: u32, scheme: Var, rung: Rung, markup: bool, sc
             }
         }
         try @import("Realms.zig").foreignDependencies(e, nodes.items, realm_calls.items, nd);
-        const class_rung: Rung = if (pos and !isEvidence(nodes.items, evidence.items, nd)) rung else .pure;
+        const class_rung: Effects.Level = if (pos and !isEvidence(nodes.items, evidence.items, nd)) .of(rung) else .pure;
         try s.classes.append(e.gpa, .{
             .node = nd,
             .rung = class_rung,
@@ -113,6 +122,7 @@ pub fn summary(e: *Effects, decl: u32, scheme: Var, rung: Rung, markup: bool, sc
             .deps_start = deps_start,
             .deps_len = @intCast(s.deps.items.len - deps_start),
             .sync = is_sync and nd != own,
+            .pure = is_pure and nd != own,
             .erased = Erasure.bitsOf(erased, nd),
         });
         var work: std.ArrayList(u32) = .empty;

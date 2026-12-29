@@ -12,10 +12,13 @@
 --!
 --! **No update is lost.** Only one fiber runs at a time, and the runtime
 --! switches fibers only where one may suspend. The function `update` and
---! `modify` are given is marked `sync` — the checker refuses one that may
---! suspend — so it runs from the read to the write with no other fiber in
---! between. An update that must itself wait, a read and a request and then
---! the write, needs a lock around it instead.
+--! `modify` are given is marked `pure` — the checker refuses one that may
+--! suspend or be impure, except through calls into `Debug` — so it runs
+--! from the read to the write with no other fiber in between, and it
+--! touches no cell while the value is out of this one. An update that must
+--! itself wait, a read and a request and then the write, needs a lock
+--! around it instead; one that must do impure work does it before or after
+--! the call, with what the call answers.
 --!
 --! There is no `getAndSet`, `updateAndGet` and the like: each is a `modify`.
 --!
@@ -44,10 +47,11 @@ pub set : cellwrite Ref a, consumed cellstored a → ⊤
 set (Ref cell) value = Js.setAt cell 0 (Js.from value)
 
 
---| Replace the value with what `f` makes of it. `f` must not suspend: no
---| other fiber runs between the read and the write, so no update is lost.
---| `f` may write the cell itself; then this write, which comes last, wins.
-pub update : cellwrite Ref a, cellupdate stored sync (a → a) → ⊤
+--| Replace the value with what `f` makes of it. `f` must be pure: it may
+--| neither suspend nor be impure, except through calls into `Debug`. So no
+--| other fiber runs between the read and the write, no update is lost, and
+--| `f` cannot reach this cell or another one.
+pub update : cellwrite Ref a, cellupdate stored pure (a → a) → ⊤
 update ref f = set ref (f (get ref))
 
 
@@ -56,7 +60,7 @@ update ref f = set ref (f (get ref))
 --|
 --|     -- the old value, and the cell now holds 0
 --|     Ref.modify counter λn → ( n, 0 )
-pub modify : cellwrite Ref a, cellmodify stored sync (a → b × a) → b
+pub modify : cellwrite Ref a, cellmodify stored pure (a → b × a) → b
 modify ref f =
     ( result, next ) = f (get ref)
     set ref next

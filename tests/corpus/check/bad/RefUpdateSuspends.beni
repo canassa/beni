@@ -1,6 +1,6 @@
 -- check/bad: a function that may suspend, handed to `Ref.update`
 -- (transparent-effects-proposal.md §17.2). `update`'s signature in core
--- marks its function `sync`, so the argument is `sync_boundary`, and the
+-- marks its function `pure`, so the argument is `impure_callback`, and the
 -- chain names `Task.yieldNow`: a suspension between the read and the write
 -- would let another fiber's update be lost.
 import Ref exposing (Ref)
