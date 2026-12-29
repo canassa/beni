@@ -310,12 +310,12 @@ corpus/browser/tea/ClockStops | form-only difference; merged into inline/ClockSt
 corpus/browser/tea/ComparedSubscriptionKey | passes; merged into inline/ComparedSubscriptionKey, which holds this page's source | moved corpus/browser/inline/ComparedSubscriptionKey
 corpus/browser/tea/ConcurrentJobs | passes since A7 (a model of one value: init makes it with +); copied with its transcript | moved corpus/browser/inline/ConcurrentJobs
 corpus/browser/tea/ConduitArticleErrors | passes; merged into inline/ConduitArticleErrors, which holds this page's source | moved corpus/browser/inline/ConduitArticleErrors
-corpus/browser/tea/ConduitEditor | refused (ownership: v1, records in place) | blocked B6
+corpus/browser/tea/ConduitEditor | refused (ownership: v1, records in place); B6 moved examples/conduit to browser-inline and copied the page to browser/inline/ConduitEditor, checked and written in place with no refusal, also under the list sanitiser: this transcript but for where the empty comment markers stand | moved corpus/browser/inline/ConduitEditor
 corpus/browser/tea/ConduitHomeFeedErrors | passes; merged into inline/ConduitHomeFeedErrors, which holds this page's source | moved corpus/browser/inline/ConduitHomeFeedErrors
 corpus/browser/tea/ConduitProfileErrors | passes; merged into inline/ConduitProfileErrors, which holds this page's source | moved corpus/browser/inline/ConduitProfileErrors
 corpus/browser/tea/ConduitProfileFeedErrors | passes; merged into inline/ConduitProfileFeedErrors, which holds this page's source | moved corpus/browser/inline/ConduitProfileFeedErrors
-corpus/browser/tea/ConduitReader | refused (ownership: v1, records in place) | blocked B6
-corpus/browser/tea/ConduitTour | refused (ownership: v1, records in place) | blocked B6
+corpus/browser/tea/ConduitReader | refused (ownership: v1, records in place); B6 moved examples/conduit to browser-inline and copied the page to browser/inline/ConduitReader, checked and written in place with no refusal, also under the list sanitiser: this transcript but for where the empty comment markers stand | moved corpus/browser/inline/ConduitReader
+corpus/browser/tea/ConduitTour | refused (ownership: v1, records in place); B6 moved examples/conduit to browser-inline and copied the page to browser/inline/ConduitTour, checked and written in place with no refusal, also under the list sanitiser: this transcript but for where the empty comment markers stand | moved corpus/browser/inline/ConduitTour
 corpus/browser/tea/ControlledCaret | passes; merged into inline/ControlledCaret, which holds this page's source | moved corpus/browser/inline/ControlledCaret
 corpus/browser/tea/ControlledEdits | differs; judged by C2 (b), a defect of browser-inline, #2675: the checkbox keeps the user's state after its parent's key; the inline page of the same source pins it | blocked C2
 corpus/browser/tea/ControlledHeldStopped | passes; merged into inline/ControlledHeldStopped, which holds this page's source | moved corpus/browser/inline/ControlledHeldStopped
