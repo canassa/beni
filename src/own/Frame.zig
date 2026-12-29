@@ -7289,25 +7289,21 @@ fn checkDropped(f: *Frame, u: Read, k: u32, ws: []const Atom, said: bool) Error!
     f.dropped_checked += 1;
     const q = f.quiet();
     defer f.loud(q);
-    // The walk that copies the old runs reads what the walk without them
-    // passed over: a closure there whose capture has a version is read at
-    // it (`capVal`), a node that only this check makes. No step reads it
-    // after the check, which holds it in no store that `loud` does not
-    // compare: it is dropped here, and so is its count (kernel §9, amended
-    // 2026-12-29; #3328).
-    const nodes0 = f.nodes.items.len;
-    const plain0 = f.held_plain_n;
-    defer {
-        f.nodes.shrinkRetainingCapacity(nodes0);
-        f.held_plain_n = plain0;
-    }
+    // The walk that copies the old runs can read a value at the cells'
+    // latest versions that the walk without them never read so (a closure's
+    // capture, `capVal`): a value the frame has not made, which the check
+    // does not build (`cellsNowIn`, `quietMiss`). It then tested nothing
+    // (kernel §9, amended 2026-12-29; #3328).
+    const missed = f.quiet_missed;
+    f.quiet_missed = false;
+    defer f.quiet_missed = missed;
     const drop = f.drop_old;
     f.drop_old = false;
     defer f.drop_old = drop;
     var own: std.ArrayList(Atom) = .empty;
     defer own.deinit(f.gpa);
     _ = try f.leaves(u.val, k, &own);
-    if (f.m.steps_over) return;
+    if (f.m.steps_over or f.quiet_missed) return;
     const full = f.atomsReach(own.items, ws);
     if (f.m.steps_over) return;
     if (full != said) std.debug.panic("ownership: a later read that left out the runs old for the write ({}) is not what the walk that copies them says ({}) (kernel §8)", .{ said, full });
@@ -13890,6 +13886,13 @@ fn cellsNowIn(f: *Frame, v: Val) Error!Val {
         .ref => {
             if (!f.roots.items[n.a].tracked) return v;
             const l = f.latestOf(f.originOf(n.a)) orelse return v;
+            // Inside a check that counts no work (kernel §9): the value at the
+            // latest version is one the frame makes, and the check builds
+            // none. It reads the value as it was, and the miss is noted (#3328).
+            if (f.quiet_n != 0) {
+                _ = f.quietMiss(0);
+                return v;
+            }
             return f.reroot(l, n.b);
         },
         .built => {
@@ -13902,6 +13905,10 @@ fn cellsNowIn(f: *Frame, v: Val) Error!Val {
                 k.val = nv;
             }
             if (!changed) return v;
+            if (f.quiet_n != 0) {
+                _ = f.quietMiss(0);
+                return v;
+            }
             const start: u32 = @intCast(f.kids.items.len);
             try f.kids.appendSlice(f.gpa, kids);
             return f.node(.{ .tag = .built, .place = n.place, .a = start, .b = n.b });
@@ -13928,6 +13935,10 @@ fn cellsNowIn(f: *Frame, v: Val) Error!Val {
                 if (arms[2 * ki] != arms[0]) break false;
             } else true;
             if (one) return arms[0];
+            if (f.quiet_n != 0) {
+                _ = f.quietMiss(0);
+                return v;
+            }
             const start: u32 = @intCast(f.lists.items.len);
             try f.lists.appendSlice(f.gpa, arms);
             return f.node(.{ .tag = .join, .place = n.place, .a = start, .b = n.b, .met = n.met });
@@ -23071,9 +23082,15 @@ fn judge(f: *Frame, v: Val, use: *const Use) Error!void {
     // use (`flowHeld`), so its run within the call is an event of the
     // frame's own (kernel §6 rule 2, *A function held in a value*, amended
     // 2026-12-29; §13 item 11, (C) 7). Before, it met the use as unknown code
-    // that is not lost, which notes nothing: the caller never saw the run,
-    // nor what the function kept of a cell there.
-    if (try f.heldOf(v)) |h| return f.flowHeld(h, use);
+    // only, which notes nothing for a use that does not lose it: the caller
+    // never saw the run, nor what the function kept of a cell there. It is
+    // still unknown code as well: a callee that writes what it handed it, or
+    // hands back its answer to a writer, is refused as before, since no
+    // caller judges the draft for a use that is not a callee's `held` one.
+    if (try f.heldOf(v)) |h| {
+        try f.flowHeld(h, use);
+        return f.flowUnknown(v, use);
+    }
     const root = f.ownFnRoot(v);
     if (f.isFnRoot(root)) return f.flowOwn(root, use);
     return f.flowUnknown(v, use);
