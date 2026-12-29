@@ -1,0 +1,1 @@
+#2928, a constant `open` the user closed: browser-inline keeps it closed, the reference opens it again (the script, step 3, click #next)

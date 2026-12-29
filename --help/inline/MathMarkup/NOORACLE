@@ -1,0 +1,1 @@
+happy-dom's template parser makes HTML elements of the MathML rows that `browser-inline` parses alone, where Chrome makes MathML ones as the reference does (`browser-inline.md` §8.2, *SVG and MathML*; the page's `.chrome-expected`)
