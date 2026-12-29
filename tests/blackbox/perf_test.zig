@@ -2282,18 +2282,19 @@ test "the ownership check of sequential cases on helpers that write is bounded i
 
 // #3343: the same chain on a `Result`, 108 lines. `fewReadings` left out no
 // reading of any run of it and counted a lookup for each atom of each run
-// it read; one pass now keeps a run's names and its readings while no name
-// has four (ownership-kernel.md §8, *A run keeps few readings of a name*,
+// it read; one pass now keeps a run's names and finds the groups of its
+// readings (ownership-kernel.md §8, *A run keeps few readings of a name*,
 // amended 2026-12-29). Calibration (ReleaseFast, the `ownership_module`
 // event, azathoth): before, 104 lines were judged and 106 a limit; after,
-// 112 lines are judged and 114 a limit, and 108 lines take @MS@ ms. The run
-// must exit 0, so a limit fails the scenario. The bound is @BOUND@ ms.
+// 112 lines are judged and 114 a limit, and 108 lines take 190 ms on a
+// loaded machine. The run must exit 0, so a limit fails the scenario. The
+// bound is 400 ms.
 test "the ownership check of 108 sequential cases on a Result is judged in bounded time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
     try s.w.write("R.beni", try sequentialCases(s.arena(), 108, .result));
     const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json", "--platform=node", "R.beni" };
-    try s.finish("the checker on 108 cases on a Result", try s.eventBound(&args, "R.beni", "ownership_module", @BOUND@));
+    try s.finish("the checker on 108 cases on a Result", try s.eventBound(&args, "R.beni", "ownership_module", 400));
 }
 
 const CasesForm = enum { result, maybe, other_module, helpers, page };
