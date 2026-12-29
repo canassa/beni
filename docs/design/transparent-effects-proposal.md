@@ -1653,7 +1653,10 @@ A **demand** says of one class, "this must not suspend". It is not a rung and no
 is added to `TypeStore` or `unify`, and a `sync` function unifies with an ordinary one (§3.2's
 sentence, withdrawn on 2026-09-18 for the type position, is true of the representation: the demand
 rides beside unification, as §14.2's classes do). `impure` is never refused; the optimiser that
-reads it does not exist yet.
+reads it does not exist yet. *Amended 2026-12-29 (#981; specified, not built: slice R1):* except where
+`pure` marks the function (§17.4, amended the same day; `language.md` §5.4's `sync` row): a `pure`
+demand says "this must neither suspend nor be `impure`", travels as a `sync` demand does (§15.3), and a
+class that reaches `impure` there is `impure_callback` (§15.4).
 
 ### 15.2 Where a demand comes from
 
@@ -1772,6 +1775,7 @@ that `eq`'s error, said once at `eq`. Two codes (§8's table):
 |---|---|---|
 | `sync_boundary` | §15.2 items 1–4, and every demand a use instantiated (§15.3) | the argument that must not suspend — for a record literal, the field's value — when the use is the callee of a call and the demand is at a parameter of its arrow; otherwise the use itself. Markup: the handler, row function or key function |
 | `must_not_suspend` | §15.2 items 5, 6 and 7 | the declaration's name |
+| `impure_callback` | a `pure` demand (§15.1, amended 2026-12-29; not built) whose class reached `impure` or `suspends` | as `sync_boundary`'s, and its chain names the calls that make the class impure |
 
 **The message names the boundary, then the chain.** The chain is decision 7a's: **one hop per
 module**, read off this module's own graph and never an artifact. From the class that must not
@@ -2380,6 +2384,11 @@ not a race, and it is what Effect's `update` does with a function that writes th
 comment says so. A program that needs an update which itself waits — a read, a request, then the
 write — uses `Ref.Locked` (P9), a `Ref` behind a one-permit `Semaphore`, exactly Effect's
 `SynchronizedRef` (`SynchronizedRef.ts:307`).
+*Amended 2026-12-29 (#981; specified, not built: slice R1):* **withdrawn for `update` and `modify`.**
+Their function is `pure` now (§17.4, amended), so an `f` that writes the same `Ref`, or any `Ref`, or
+logs, is refused (`impure_callback`): with the contents edited in place, a write of the cell inside the
+function would change the value the function is still reading. `check/good/RefUpdateImpure` becomes a
+`check/bad/` fixture.
 
 **Which other core signatures carry it.** Every function parameter in this section that core
 calls synchronously, during the call: `Ref.update`'s and `modify`'s `f`, a log sink and a trace
@@ -2589,8 +2598,8 @@ reaches no `Ref` operation, of this cell or another, and runs no other fiber (`i
 it). With no holder of the contents outside these calls, the ownership checker edits the contents in
 place wherever `update` and `modify` write them, from any code, any fiber and any closure (kernel §13
 item 14). An impure update is no longer offered: the work is done before or after the call. This is a
-departure from Effect, whose `Ref.get` answers the value and whose `update` takes any function of the
-value: an Effect value is never changed in place, and a beni value in a cell is (research 48, the
+departure from Effect, whose `Ref.get` answers the value and whose `update` takes a plain function of
+the value, which cannot run an effect but is not checked to be pure: an Effect value is never changed in place, and a beni value in a cell is (research 48, the
 `Ref` row, amended the same day). `Deferred` is unchanged. Fixtures: `run/RefModify` and
 `run/RefReadsKeptInRelease` move to `with` in slice R2; `run/RefUpdateAcrossFibers` stands as it is.
 

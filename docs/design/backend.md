@@ -3086,17 +3086,17 @@ its parameter bound to the cell's contents, and no closure is made. Today a dev 
 `Ref$set`, `Ref$get`); the release optimiser inlines some of that and not all. A cell is
 `{ $: "Ref", a: [v] }`; with `c` its array and `v` the parameter:
 
-- **`with r λv → e`** is `(v = c[0], e)`, in a block where the call is a statement or a tail; the
-  answer is `e`'s.
-- **`update r λv → e`** is `const v = c[0]; c[0] = $taken; c[0] = e;` where the checker's channel
-  says that the function writes `v` in place (the same channel that carries `kept_lets`), and `c[0] =
-  e(v)` with `v = c[0]` where it does not: an update that writes nothing in place leaves the old
-  contents whole if `e` throws, as plain code does.
+- **`with r λv → e`** binds `v` to `c[0]` and is `e`, lowered where the call stands as a `let` and its
+  body are.
+- **`update r λv → e`** is `const v = c[0]; c[0] = $taken; c[0] = e;`. The store of `$taken` is made
+  for every update, whether or not the function writes in place: one store, and no channel from the
+  checker. Plain code would leave the old contents whole where `e` throws; the sentinel makes a later
+  read a defect instead, and the same holds were an operation of the cell ever to run inside `e`.
 - **`modify r λv → e`** is `update`'s shape over the pair: `const v = c[0]; c[0] = $taken; const p =
   e; c[0] = p.b; p.a`, the pair's fields being its tuple's (`a`, `b`); a pair literal written in
   `e` is not built (its two expressions are bound in order and the second stored).
 - **A function that is no lambda** (a name, a partial application, a parameter) is called: `f(c[0])`,
-  with the sentinel around it as above.
+  with the sentinel around it for `update` and `modify`.
 - **`$taken`** is one frozen object of `core/Ref`'s. `with`, `update` and `modify` compare
   `c[0]` with it before they read, and a match is a defect, *"a cell was read after an update of it
   threw"* (rule 9: a crash, never a value). The checker's rule (P) makes it unreachable on every way but
@@ -3105,8 +3105,9 @@ its parameter bound to the cell's contents, and no closure is made. Today a dev 
 The read is ordered as a call of an `impure` function is: `--release` does not move it, merge two
 of them or drop one whose answer is unread (`language.md` §6). Fixtures (slice R2): `emit/core/RefWith`
 and its release twin (a lambda, a name, a partial application, each of the three in value, tail and
-discarded position); `run/RefUpdateThrows` (a throw inside an update that wrote in place, a stack overflow of a pure recursion, then a
-finaliser that reads the cell: the defect message, not the half-written list).
+discarded position); `run/RefUpdateThrows` (a throw inside an update that wrote in
+place, a stack overflow of a pure recursion, then a finaliser that reads the cell: the defect message,
+not the half-written list).
 
 ### `Debug.toString` reads the argument's type
 

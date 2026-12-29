@@ -39,8 +39,7 @@ before or after the call, or moved to a `check/bad/` twin where the impure funct
 once, and a part of them in its answer is `borrow_escapes`; the first part of `modify`'s answer is judged
 against the second the same way. `get` still exists in this slice, so the loan machinery of items 1 to 13
 still runs beside the new rule. The lowering makes the three operations intrinsics with the `$taken`
-sentinel (`backend.md` §4, *`Ref.with` is its function's body*), and the ownership checker's channel says
-which updates write in place.
+sentinel in every `update` and `modify` (`backend.md` §4, *`Ref.with` is its function's body*).
 
 **Done when:** `run/RefWith` (each of the forms of rule (B) that is accepted, run, in dev and release);
 `check/bad/inline/RefWithKeepsContents` (each form rule (B) refuses: the contents, an element of a list

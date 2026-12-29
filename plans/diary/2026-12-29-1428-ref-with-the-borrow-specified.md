@@ -23,3 +23,7 @@ goes) and §14's three codes; `language.md` §5.4 (`pure` on a function paramete
 - 2 366 of the 2 371 `Ref.get`s are this repository's tests and benchmarks. A throwaway instrumentation of
   the checker (types of the contents, the chain of consumers) classified 2 130 of them: 68 % rewrite
   mechanically, 22 % need a copy, a take or a new shape.
+- The adversarial reviewer found the hole I had left in the take: a closure of the contents answers
+  what it captured, and `Ref.modify r λg → ( g ⊤, … )` would have handed that out owned. What a closure
+  of the contents holds or answers is now `outside` to every frame. It also found that (B) must travel
+  through a wrapper's function parameter, as `pure` does, and that the sentinel is safer in every update.
