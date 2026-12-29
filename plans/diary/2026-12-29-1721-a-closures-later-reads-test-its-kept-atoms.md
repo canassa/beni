@@ -10,8 +10,8 @@
   Where one does, the old walk decides.
 - Kernel §8 has the rule, §8.1 the as-built note, §9 the new safe check `checkLaterKept`.
 - Fixture `ownership/LaterReadsClosureKept`: an erased arm, a live twin and a chain of 8 lines.
-- Profile build with no budget, arms form at 128 lines: 77.68 → 33.69 M units, 683 → 137 ms. The
-  closure path is 45% → 10.5% of the units. The other four forms count the same units.
+- Profile build with no budget, arms form at 128 lines: 77.68 → 34.30 M units. The
+  closure path is 45% → 9.3% of the units. The other four forms count the same units.
 
 **What I learned**
 
@@ -19,7 +19,7 @@
   arm of an atom, so an atom of an arm that the write leaves can look live. The check of core
   failed on that.
 - The bar of 4.5× from 64 to 128 lines is not met (5.4×). The later reads that are not closures are
-  76% of the units and grow 6×. That is group 1 of slice 4.
+  77% of the units and grow 6×. That is group 1 of slice 4.
 - A first test of each key's root by a bit cost more, since nearly every root is on both sides.
 - The sweeps found what the gates did not: the safe check counted the index, made at the first
   read, as that read's cost, and panicked on every arms chain of 5 lines or more.
