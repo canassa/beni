@@ -16067,11 +16067,38 @@ fn opReaches(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool) Error
                 if (try f.otherReaches(.{ .v = cv }, ws, none, &.{})) return true;
                 continue;
             }
+            // A capture that holds the handle below its root (a record of
+            // the handle and other parts), which the code keeps nothing of:
+            // read by what the code does with each location of it, as a
+            // callee reads an argument. A location it does not look at (the
+            // handle's contents, where it reads another field) holds nothing
+            // it can take (kernel §13 item 12, *A switch point*, amended
+            // 2026-12-29).
+            if (try f.capReadByFlags(code, k, cv, root)) {
+                const j = code.own_params + k;
+                const lc = code.contract;
+                if (try f.otherReaches(.{ .v = cv, .sig = lc.layouts[j], .flags = lc.flags[lc.off[j]..lc.off[j + 1]] }, ws, none, &.{})) return true;
+                continue;
+            }
             if (try f.opReaches(cv, ws, root, true)) return true;
         }
         return false;
     }
     return f.otherReaches(.{ .v = o }, ws, none, &.{});
+}
+
+/// Whether `opReaches` reads capture `k` of the known function `code`
+/// (its value `cv`) by the code's flags: a walked contract that is no draft,
+/// does not cast and holds no function at the capture, of a capture that is
+/// no handle of tracked root `root` whole (read through itself, as before)
+/// and no closure (whose own captures are read).
+fn capReadByFlags(f: *Frame, code: Code, k: usize, cv: Val, root: u32) Error!bool {
+    const lc = code.contract;
+    const j = code.own_params + k;
+    if (f.m.isDraft(lc) or lc.casts or j >= lc.arity or lc.fns[j] != null) return false;
+    if (cv == v_none or cv == v_outside or f.isHandleOf(cv, root)) return false;
+    if (f.nodes.items[cv].tag == .closure) return false;
+    return true;
 }
 
 /// `opReaches` as the body's own part reads it (kernel §6 rule 10, *What a
