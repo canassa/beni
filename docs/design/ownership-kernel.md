@@ -5923,6 +5923,40 @@ units each (runs418: 40 703 pairs at 64 lines; the floors pass over 40 395); at 
 0.4 million pairs, well inside the budget of one declaration. #3298 is done when the five chain forms
 check at 200 lines in tens of milliseconds with the verdicts of master.
 
+*As built, slice 2 (2026-12-29, #3312).* Five notes on how items 1 to 9 were built; none changes a rule.
+
+- **The flat run is the segment's kept flattening.** Each producer of item 2 makes its flat run in
+  `Frame.atoms` as before, and every reader reads it. The segment is made beside the run from the parts
+  of `atoms` that the producer appended: a stack of parts (`Frame.rseg_parts`) follows `atoms` and is
+  cut where `atoms` is cut (`atomsTo`). An entry's segment keeps its run's place (`kept_at`), so a
+  flattening that reaches it reads the run. Segments count no units and no held bytes, and none is made
+  inside a check that counts no work or past the budget. So no verdict, limit or unit count can move.
+- **An edit that is no transform of item 3 gives a `flat` segment** of the atoms it leaves: the
+  partition by root of `takenOwn` (in place of item 2's `cat(kept, own part)`), the positions by root of
+  `takenAtLiteral`, the old names that `oldAsIn` takes from other names, the slot filter of a demand,
+  the times of `renew_after`, and the names of a fixed point in `cellAtoms`. A `taken` entry's copy
+  (`rootLeaves`) is a flat part too, not item 2's `map(entry's run, …)`. Slice 3 converts a reader of
+  such a run only when its segment says more.
+- **Rule B's images come from the meetings the flat walk made.** `meetRun` notes each context it met
+  and what the meeting gave, and the map segment takes its images from that note, so a segment makes
+  no context. That note (`rseg_meets`) is scratch of one step, as `rseg_flat` and the counts of the
+  checks are: they are not in `Frame.quiet_parts`, and every store a later step reads is.
+- **Item 9's checks.** A check flattens a segment that many parts share once. It is not made when the
+  distinct parts below the segment hold more than 65 536 atoms: the segments of
+  `bounded-walk-faults/record-dag` are a DAG, and the check without the bound took exponential time.
+  The summary is checked to say no more than a scan of the run (rule C reads it only to answer "no").
+  A safe build also hashes each entry's run when its segment is made, and checks the hash wherever a
+  later run reuses that segment (a copy, `segCopied`; `shareCell`; a location that takes an earlier
+  location's run, `rentSegSure`), so an edit of an entry's run that keeps the old segment panics. The 64
+  checks are counted by kind of producer (`SegCheck`), coarser than item 2's table: the renewals of
+  `renameContents`, `oldAsIn` and the renewals in place share one count. A check the bound skips is one
+  of the 64.
+- **What segments cost.** Making them counts no units, so a build pays their time and memory outside
+  the budgets until slice 3 reads them: on lane runs424's machine, about 20% of the check's time and
+  10% of its memory on the chains at 88 lines, and 55% of the memory of `group-rounds-slow.dead`. Runs
+  that the walk makes and cuts at once (an escape's scratch) keep their segments for the frame's life
+  (#3323).
+
 ## 9. Checks that run in safe builds
 
 Gated on `std.debug.runtime_safety`, so a drift between this text and the code fails the gates:
@@ -5975,6 +6009,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the run that `uniqueJoin` made of its arms' runs holds the run that `uniqueThin` keeps of the whole, and each other atom of it is a reading of a name that run holds in the same context (`readKey`), and a meeting with its arm leaves each atom of a settled run as it is, making no meeting the frame has not made, for the first 64 such runs of a frame of at most 4 096 atoms; the check counts no work | `Frame.checkJoinRun` | §8 |
 | a large block of a walk that is freed or moved (`Check.WalkArena`) is kept to the walk's end, its whole pages closed to reads on Linux (`retire`) and filled with a poison elsewhere and around them, so that a slice of a list held across its growth reads no live data; and the tests that hold a write's atoms, a slice of the list of atoms, find the list where it was when they end (at a call, and for its later reads), so that a release build, which gives the old block back, never reads freed memory there. A check that counts no work makes no index of a write (`wIndexed`) | `Check.WalkArena.free`, `remap`, `Frame.demand`, `Frame.finishDemands` | §8 |
 | a run that a join keeps in its first arm's run in place of a copy (the arm's run, kept last in the memo of the walk or of the frame, and the rest after it) is the run that the walk found, for runs of at most 4 096 atoms; the check counts no work | `Frame.checkKeptRun` | §8 |
+| the flattening of a run's segment, made of its parts, is the run that the flat code made, atom for atom; its contexts are the run's in the order of their first places, and flattening it made no context; its summary says no more than a scan of the run (each pair in the signature, no floor, zero fact or bound above the scan's); for runs of at most 4 096 atoms whose distinct parts hold at most 65 536 atoms, the first 64 of each kind of producer in a frame (§8.1 item 9, *As built, slice 2*); and the run of an entry whose segment a later run reuses is the run the segment was made with (a hash); the check counts no work | `Frame.checkSeg`, `Frame.segCopied`, `Frame.rentSegSure` | §8.1 |
 | no store of a frame counts fewer elements for the bound of what a walk holds than at the test of that bound before, so the bytes of a walk never get smaller; the check counts no work | `Frame.heldGrew` | §8 |
 | two contracts of one arity that a round joins have one set of layouts: a join of two others would drop facts the rounds need. A contract of another arity (a local function whose walk found a capture an earlier walk did not) is replaced, and the rounds walk again at the new one. *Amended 2026-12-13 (#2979): this one runs in **every** build and gives up, where the others panic.* Nothing rules the case out by construction (a local function's captures are listed in the order its walk meets them) and no program is known to reach it, so the join answers no contract and the declaration gives up: a local function's (`Frame.solveCodes`) as a walk that gave up does, a group's member (`Check.solveGroup`) with the line `limit …: two rounds of its walk had other layouts`, and the functions two contracts answer (`joinMade`) as no fact of what they answer. Before, a safe build panicked only where the first contract had a flag or a source, and every build answered the second contract where it did not panic, dropping the first one's other facts (a renewal, a function parameter's supply, `switches`), and in a release build all of them, `flag_q` among them. *Amended 2026-12-14 (#2991): and so does one function parameter, or one function held below a parameter, read at two arities or layouts* (`joinFn`): a supply names the locations of one reading, so no union keeps both. Before, every other fact of the two took its pessimistic side and the supply was the first one's alone, so a source of the second, which `escapeSupplies` and `applyMarks` read, was dropped: a cell that did not escape or a handle that was not marked. No program is known to reach it | `Contract.join`, `joinFn` | §6.9 |
 | a use of the frame's own function made at the type of one use (`FnDraft.one_type`) is at a type whose parameters and answer are the draft's readings (`sameReading`): a reading of an argument or an answer at a draft of another instance has locations placed nowhere (§3.4). *Added 2026-12-19 (#3030): this one runs in **every** build and gives up, where `checkPlaced` panics.* The scan of a code's text makes the draft of a local named at two instances at the local's own type, and follows a binding of one local to another (§6 rule 2, *A draft is made at one type*), so no program is known to reach it; one that does loses the function there, a call of it answers no claim (`giveUp`), and the declaration gives up. Before, a safe build stopped and a release build dropped the locations, so a write through the answer was judged against no loan of the cell it wrote (`run/PolyLocalInClosureLive`). It counts a step for each reading it compares. *Amended 2026-12-19 (#3034): it runs at a call of a function held below a parameter or a capture and of an early field path too, and every use that hands a draft something reads each entry at which it hands a cell at an entry of the draft (`draftCoversUse`); a use that does not gives up in every build, and safe builds assert that `draftSupply` read every such entry of the use.* | `Frame.otherType`, in `callParam`, `callHeld` and `flowOwn`; `Frame.draftCoversUse` and its assertion, in `draftSupply` | §6 rule 2 |
