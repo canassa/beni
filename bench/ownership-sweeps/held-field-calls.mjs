@@ -20,7 +20,9 @@
 //   (the frame's own function parameter, `keep` filled in by its caller), `listFn` (`keep` taken out of
 //   a list), `partial` (`keep` as a partial application).
 //
-// Each frame prints what the cell holds, the lists the queue kept, the other cell and the handles kept.
+// Each frame puts one list in the queue and one handle in the handle queue first, so that `Queue.takeAll`,
+// which waits for an item, never waits, and then prints what the cell holds, the lists the queue kept,
+// the other cell and the handles kept.
 // Where the call keeps what the cell holds and a later push changes it in place, the copying program
 // prints the list as it was kept: such a program must be refused (or print the copying answer).
 import fs from 'fs';
@@ -61,7 +63,7 @@ const FNS = {
   store: 'λ⊤ → Ref.set o (Ref.get r)',
   handle: 'λ⊤ → offerHandle hq r',
   param: 'k',
-  listFn: 'Maybe.withDefault (λ⊤ → ⊤) (List.head [ λ⊤ → keepFrom q r ])',
+  listFn: 'Maybe.withDefault (List.head [ λ⊤ → keepFrom q r ]) (λ⊤ → ⊤)',
   partial: 'keepU q r _',
 };
 
@@ -115,6 +117,8 @@ const frame = (fn) => {
     'o = Ref.make [ 0 ]',
     'n = Ref.make 0',
     'hq = Queue.unbounded ⊤',
+    '_ = Queue.offer q [ 0 ]',
+    '_ = Queue.offer hq (Ref.make [ 7 ])',
     `helper { cell = r, send = ${FNS[fn]} }`,
     'kept = List.map (Queue.takeAll q) ints',
     'handles = List.map (Queue.takeAll hq) λh → ints (Ref.get h)',
