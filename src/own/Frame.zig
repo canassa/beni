@@ -1017,6 +1017,10 @@ scope_memo: Loc.FastMap(Val, u32) = .empty,
 join_memo: Loc.FastMap(JoinKey, LeafHit) = .empty,
 join_buf: std.ArrayList(Atom) = .empty,
 join_ks: std.ArrayList(u32) = .empty,
+/// The atoms that a walk of values found for the join it started at, kept
+/// for the frame (`TopKey`): the arms' runs met with their arms, as the
+/// walk appended them, before any caller kept a part of them.
+top_memo: Loc.FastMap(TopKey, TopHit) = .empty,
 /// The segments of runs (kernel §8.1 item 1, `RunSeg`), by id in the order
 /// the walk made them, and their stores: the atoms of the `flat` ones, the
 /// parts of the `cat` ones, the transforms of the `map` ones, the plans of
@@ -1040,6 +1044,7 @@ rent_hash: std.ArrayList(u64) = .empty,
 leaf_segs: Loc.FastMap(LeafKey, u32) = .empty,
 join_segs: Loc.FastMap(JoinKey, u32) = .empty,
 paired_segs: Loc.FastMap([4]u32, u32) = .empty,
+top_segs: Loc.FastMap(TopKey, u32) = .empty,
 /// Safe builds: the segments that `checkSeg` flattened, by producer.
 rseg_checked: [rseg_check_kinds]u32 = @splat(0),
 /// Safe builds: the meetings of runs that `checkMeet` compared.
@@ -1590,7 +1595,7 @@ pub const held_sizes = [held_parts.len]u8{
     120, 28, 88, 4,  40, 56, 4,  48,  56, 4,  8,  12, 12, 12,
     56,  12, 8,  28, 20, 20, 8,  28,  56, 8,  56, 32, 32, 4,
     8,   48, 56, 32, 12, 16, 16, 4,   8,  8,  16, 8,  8,  28,
-    40,  8,  28, 56, 8,  8,  24, 56,  8,  8,
+    40,  8,  28, 56, 8,  8,  24, 56,  8,  8,  48,
 };
 
 /// The size of `held_sizes` for the store `name`.
@@ -2744,8 +2749,8 @@ const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize
 /// once it is converted, rule A): no checker reads them yet, so the bytes
 /// of a walk are those of the flat runs alone.
 const quiet_parts = held_parts ++ rseg_parts_names;
-const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs" };
-const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo" };
+const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs", "top_segs" };
+const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo", "top_memo" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -3407,7 +3412,7 @@ fn segIs(f: *Frame, at: usize, seg: u32) Error!void {
 }
 
 /// The key of a memo of the walk that keeps a segment (`segMemo`).
-const MemoKey = union(enum) { leaf: LeafKey, join: JoinKey, paired: [4]u32 };
+const MemoKey = union(enum) { leaf: LeafKey, join: JoinKey, paired: [4]u32, top: TopKey };
 
 /// A memo of the walk kept `atoms[start..]` under `key`: the segment of
 /// that run is kept beside it, and a hit names it and copies nothing of it
@@ -3420,6 +3425,7 @@ fn segMemo(f: *Frame, start: usize, kind: SegCheck, key: MemoKey) Error!void {
         .leaf => |k| try f.leaf_segs.put(f.gpa, k, seg),
         .join => |k| try f.join_segs.put(f.gpa, k, seg),
         .paired => |k| try f.paired_segs.put(f.gpa, k, seg),
+        .top => |k| try f.top_segs.put(f.gpa, k, seg),
     }
     try f.checkSeg(seg, f.atoms.items[start..], kind);
 }
@@ -3534,7 +3540,7 @@ fn rentSegEdited(f: *Frame, i: usize, through: ?struct { u32, Tf }) Error!void {
 
 /// The producers whose segments `checkSeg` checks, the first
 /// `rseg_checks_max` of each in a frame (kernel §8.1 item 9).
-const SegCheck = enum(u8) { list, record, version, answer, renewal, other, leaf_memo, join_memo, paired_memo };
+const SegCheck = enum(u8) { list, record, version, answer, renewal, other, leaf_memo, join_memo, paired_memo, top_memo };
 const rseg_check_kinds = @typeInfo(SegCheck).@"enum".field_names.len;
 const rseg_checks_max = 64;
 
@@ -4729,6 +4735,22 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
     // frame (kernel §8, *A join is walked once*).
     const keeps = f.leaf_nest != 0 and f.nodes.items[v].tag == .join and f.joinKeeps();
     const jctx: u32 = if (keeps) try f.joinJudge(v) else none;
+    // The join the walk starts at, walked before in the frame with the
+    // same key (`TopKey`): what that walk appended, copied.
+    const tops = f.leaf_nest == 0 and f.nodes.items[v].tag == .join and f.joinKeeps();
+    const tkey: TopKey = if (tops) f.topKeyOf(v, ks) else undefined;
+    if (tops) if (f.top_memo.get(tkey)) |hit| if (std.mem.eql(u32, f.join_ks.items[hit.ks_start..][0..hit.ks_len], ks)) {
+        if (f.chargeStop(@min(hit.len, hit.units))) {
+            try out.append(f.gpa, outside_atom);
+            return true;
+        }
+        const at = out.items.len;
+        try out.appendSlice(f.gpa, f.join_buf.items[hit.start..][0..hit.len]);
+        f.heldCopy(hit.len);
+        if (out == &f.atoms) try f.segIs(at, f.top_segs.get(tkey) orelse none);
+        return hit.dup;
+    };
+    const units0 = f.m.steps;
     // A join that the later reads of every write walk alike (`joinJudge`
     // reads no context) is walked as with no `drop_old`, and kept as such,
     // so that it is walked once for every write and not once for each
@@ -4807,8 +4829,40 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
         f.seg_leaf = at_leaf;
         f.seg_join = at_join;
     };
+    if (tops and !f.leaf_wide and !f.m.steps_over and f.joinKeeps()) try f.topKeep(tkey, ks, out, start, dup, f.m.steps - units0);
     f.leaf_wide = f.leaf_wide or wide;
     return dup;
+}
+
+/// The key of `top_memo`: the join, the entries walked (their hash; the
+/// entries are compared at a hit), and each fact of the frame the walk
+/// reads besides the frame's values and roots, which never change once
+/// made: the context of the write in judgement (`armLive`), and, under
+/// `drop_old`, the write's time and whether it is a probe (`dropRun`).
+const TopKey = struct { ks: u64, v: Val, judge: u32, at: u32, drop: bool, probe: bool };
+/// `units`: what the walk counted, which a hit counts no more than.
+const TopHit = struct { start: u32, len: u32, ks_start: u32, ks_len: u32, units: u32, dup: bool };
+
+fn topKeyOf(f: *const Frame, v: Val, ks: []const u32) TopKey {
+    return .{ .ks = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(ks)), .v = v, .judge = f.judge_ctx, .at = if (f.drop_old) f.judge_at else none, .drop = f.drop_old, .probe = f.drop_old and f.judge_probe };
+}
+
+/// The walk of the join it started at found `out[start..]` and `dup`,
+/// counting `units`: kept for the frame under `key`.
+fn topKeep(f: *Frame, key: TopKey, ks: []const u32, out: *std.ArrayList(Atom), start: usize, dup: bool, units: u64) Error!void {
+    const hit: TopHit = .{
+        .start = @intCast(f.join_buf.items.len),
+        .len = @intCast(out.items.len - start),
+        .ks_start = @intCast(f.join_ks.items.len),
+        .ks_len = @intCast(ks.len),
+        .units = @intCast(@min(units, std.math.maxInt(u32))),
+        .dup = dup,
+    };
+    try f.join_buf.appendSlice(f.gpa, out.items[start..]);
+    try f.join_ks.appendSlice(f.gpa, ks);
+    try f.top_memo.put(f.gpa, key, hit);
+    if (out == &f.atoms) try f.segMemo(start, .top_memo, .{ .top = key });
+    f.heldNew(atom_bytes * hit.len + heldSize("top_memo"));
 }
 
 /// Whether a walk of values may read and keep the atoms of a join for the
