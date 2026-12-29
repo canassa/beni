@@ -27195,10 +27195,10 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
     // every entry the cover finds. The run then depends on the caller's
     // location, whatever this one finds (`part_read`). A label of a cycle's
     // deep level, or of a member, names no one part (one place stands for
-    // every level there): where the caller's part holds one, every entry is
-    // read, and so is an entry whose labels hold one.
+    // every level there), so the parts are compared only above the first
+    // such label of either (`regularLen`).
     if (st.answer_exact) st.part_read = true;
-    if (st.answer_exact and st.suffix.len != 0 and hit.items.len > 1 and !foldedLabels(st.suffix)) {
+    if (st.answer_exact and st.suffix.len != 0 and hit.items.len > 1) {
         const m = f.m;
         const dl = m.loc.layoutEntries(dr.layouts[dr.arity]);
         const skip = m.loc.loc_depth.items[m.loc.layoutEntries(alayout)[ae].loc];
@@ -27209,9 +27209,9 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
             labels.clearRetainingCapacity();
             try m.loc.labels(dl[k].loc, &labels, f.gpa);
             _ = f.charge(1 + labels.items.len / 4);
-            const keep = skip > labels.items.len or foldedLabels(labels.items) or blk: {
+            const keep = skip > labels.items.len or blk: {
                 const rel = labels.items[skip..];
-                const n = @min(rel.len, st.suffix.len);
+                const n = @min(regularLen(rel), regularLen(st.suffix));
                 break :blk std.mem.eql(u64, rel[0..n], st.suffix[0..n]);
             };
             if (keep) {
@@ -27224,14 +27224,14 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
     for (hit.items) |k| try f.atoms.append(f.gpa, .{ .root = root_id, .path = ar.path, .e = k });
 }
 
-/// Whether a label of `ls` is of a cycle's deep level or of a member: a
-/// label that names no one part of a value.
-fn foldedLabels(ls: []const u64) bool {
-    for (ls) |w| {
+/// The labels of `ls` above its first label of a cycle's deep level or of
+/// a member: the labels that each name one part of a value.
+fn regularLen(ls: []const u64) usize {
+    for (ls, 0..) |w, i| {
         const l: Loc.Label = @bitCast(w);
-        if (l.cyc or l.kind == .member) return true;
+        if (l.cyc or l.kind == .member) return i;
     }
-    return false;
+    return ls.len;
 }
 
 /// No rule follows this answer. It has no claim, and it can hold a cell of
