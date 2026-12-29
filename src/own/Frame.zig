@@ -3886,6 +3886,7 @@ fn thinIn(f: *Frame, run: []Atom, few_min: usize) Error!usize {
                 std.mem.copyForwards(Atom, run[n..][0..rest], run[i..]);
                 var k = try f.uniqueIn(run[0 .. n + rest], true);
                 if (k >= few_min) k = try f.fewIn(run[0..k]);
+                if (before) |b| try f.checkThin(b, run[0..k], few_min);
                 return k;
             }
             next[last] = @intCast(n);
@@ -3898,9 +3899,10 @@ fn thinIn(f: *Frame, run: []Atom, few_min: usize) Error!usize {
     return n;
 }
 
-/// In safe builds (kernel §9): the run that `thinIn` kept in one pass is
-/// what `uniqueIn` and then `fewIn` keep of it, for the first
-/// `thin_checks_max` such runs of a frame. The check counts no work.
+/// In safe builds (kernel §9): the run that `thinIn` kept, in one pass or
+/// by the two after a stop, is what `uniqueIn` and then `fewIn` keep of the
+/// whole run, for the first `thin_checks_max` runs of a frame. The check
+/// counts no work.
 fn checkThin(f: *Frame, before: []Atom, got: []const Atom, few_min: usize) Error!void {
     f.thin_checked += 1;
     const q = f.m.quiet();
