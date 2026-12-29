@@ -1,0 +1,11 @@
+-- load
+<body>
+  <p>"0"</p>
+</body>
+-- frame 3
+(frame at 16 ms: 1 callback)
+(frame at 32 ms: 1 callback)
+(frame at 48 ms: 1 callback)
+<body>
+  <p>"3"</p>
+</body>
