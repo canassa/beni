@@ -1,0 +1,2 @@
+# Three frames: each keeps the list of balls and logs the lengths of the lists kept.
+frame 3
