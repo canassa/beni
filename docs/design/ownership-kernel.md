@@ -9177,10 +9177,13 @@ first renewal.
     as the closure's (§6 rule 3, as a read of a function value is: item 5, amended 2026-12-07). A scalar
     has no location, so it is no part. A handle (kind `cell`) is no part: what it holds is reached only
     through the five operations above. A closure location of the contents is no part either: what it
-    captured is not elsewhere in the contents (rule (L) below), its answer is never a frame's own (§5
-    test 1, `answer`), and its body writes no capture in place once it is stored, since a store is a
-    holder the walk does not follow (§6 rule 3). A tuple and a constructor are no part, and their
-    locations below them are.
+    captured is not elsewhere in the contents (rule (L) below), and its body writes no capture in place
+    once it is stored, since a store is a holder the walk does not follow (§6 rule 3). But the layout
+    below `◆` says nothing of what a stored closure captured, so **what a closure of the contents
+    holds or answers is `outside`** (§3.1) to every frame: to the caller that `with` or `modify`
+    answers the closure to, and to the function that `update` or `modify` hands the contents `free`.
+    No frame writes it in place or stores it (§5 test 1), and a closure of the contents is the only way
+    to it. A tuple and a constructor are no part, and their locations below them are.
 
     **The invariant (I).** Outside the run of the function that `with`, `update` or `modify` hands the
     contents, no value of the program holds a part of a cell's contents; and the contents hold no cell
@@ -9214,7 +9217,17 @@ first renewal.
       `λs → List.copy s.items`. The first part of `modify`'s answer holds no part of the second, which
       the cell holds after the call; it may hold a part of the old contents that the second does not,
       which leaves the cell with it, owned: `Ref.modify r λxs → ( xs, [] )` takes the list out with no
-      copy.
+      copy. Only a part reached through the contents' layout leaves owned: what the function took from a
+      closure of the contents (`Ref.modify r λg → ( g ⊤, … )`) stays `outside` (*A part*, above;
+      the review of this item: `l` stored behind `λ⊤ → l`, answered by `with`, then taken through
+      the closure and pushed onto, changed what the answered closure reads).
+      A function the call does not know (the frame's own function parameter, a value of no claim) is
+      judged through the frame's contract: (B) is a fact of the frame's function parameter (`Fn`,
+      as §6 rule 8's *A write of what a function parameter answers* is: its answer may hold no part of
+      what it is handed), which every caller judges at the function it hands, as `pure` travels. So `peek r f =
+      Ref.with r f` is accepted, and `peek r identity` of a `Ref (List Int)` is refused at the
+      caller. A function of no contract is refused. (S) and (L) treat the answer of `update`'s and
+      `modify`'s function the same way.
     - **(P) The function is pure.** The function that `with`, `update` and `modify` are handed may be
       neither impure nor suspend (`impure_callback`, the effect checker's, as `sync_boundary` is). So it
       calls no `Ref` operation, of this cell or another (each is `impure`), reaches no switch point (it
@@ -9243,7 +9256,10 @@ first renewal.
     `duringCells`), item 12 whole (switch points, writers, readers, probes, marks, revocation, the
     defect bit `Fn.defect`), and item 13 where no program but a cell's depends on it (R4 measures it:
     a callee's paths that only a renewal reads go; a path that a write of a list or a record is judged
-    on stays). Each goes with its fixtures' live twins where the hazard can no longer be written, and
+    on stays). The text that other sections build on that machinery goes with it, each paragraph marked
+    withdrawn where it stands: §5.3's park times and the runs of writers and readers, §6 rule 2's
+    versions and the functions held below a version, §6 rule 8's and §8's budgets of item 12; R4's
+    pull request lists each. Each goes with its fixtures' live twins where the hazard can no longer be written, and
     each twin whose hazard can still be written moves to the rule that now refuses it ((S), (L), (B)).
     What stays: item 1 (the layout below `◆`, read only for the parameter of the function a row hands
     the contents and for the stored value) and item 2, whose rows are now these:
@@ -9261,11 +9277,13 @@ first renewal.
     before the store leaves in the cell a value that plain code would not have left there (item 12, *A
     defect*), and code that runs after the throw can read the cell (`Task.onDefect`, a scheduler's
     hook, a finaliser, a sink). Once a handle can go anywhere, no rule of the walk sees that code. So
-    the lowering takes the contents out of the cell for the run (`backend.md` §4, *`Ref.with` is its
-    function's body*): the cell holds a sentinel while the function runs, and `with`, `update` and
+    the lowering takes the contents out of the cell for the run of every `update` and `modify`
+    (`backend.md` §4, *`Ref.with` is its function's body*): the cell holds a sentinel while the
+    function runs, and `with`, `update` and
     `modify` stop the program with a defect where they find it. A read after a throw is a defect, never
     a stale value. (P) makes the sentinel unreachable on every other way: no `Ref` operation runs while
-    the function runs.
+    the function runs. Were a trusted word wrong and an operation of the cell ran inside the function,
+    it would meet the sentinel too: a defect, not a lost or a stale write.
 
     **Fibers.** No rule of its own. (P) puts no switch point in a function that holds the contents, and
     outside one nothing holds them, so no fiber can see a write before its store. The loan rule (item

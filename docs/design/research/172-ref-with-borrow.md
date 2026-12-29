@@ -63,7 +63,8 @@ The decision says that the function may not touch the same cell. Two ways to pro
   none, of this cell or another. It reaches no switch point (kernel §13 item 12: an impure call can run
   other fibers, `Task.fromHost`), so no other fiber runs while it holds the contents. And it stores
   nothing anywhere: what it was handed can leave it only through its answer, so the answer rule (B) and
-  the store rules (S) and (L) are the whole proof. Effect's `Ref.update` takes a pure function too.
+  the store rules (S) and (L) are the whole proof. Effect's `Ref.update` takes a plain function, which cannot run an effect
+  (§17.2 of the effects proposal).
 - **A test of cells.** The function may be impure, and the checker proves that no call in it reaches
   the cell. That needs two things. First, to tell this cell from the cells the function can reach. Under
   item 14 a handle can go anywhere, so two handles of one type are apart only where one of them was made
@@ -85,9 +86,16 @@ What the tree does in these functions today:
 The 17 that call another `Ref` operation are in tests that probe re-entry (`check/good/RefUpdateImpure`,
 `run/RefModify`'s update that writes its own cell, `run/CellClosureReadsRenewed` and its live twin,
 `tests/pending/check/bad/inline/RefReentrant`, …). No example, no playground sample and no code of core or
-a platform has one. **Recommendation: purity** (`impure_callback`). A test of cells would buy the 17
+a platform has one. The scan reads a lambda's text, so impurity reached through a helper it calls is not
+seen, and the 153 functions passed by name are not classified: the counts are lower bounds, and R1's
+pull request gives the effect checker's exact ones. A function passed by name is mostly a wrapper's
+function parameter; the `pure` demand travels to the wrapper's callers, as `sync` does, and so does
+(B) (kernel item 14, *(B)*). **Recommendation: purity** (`impure_callback`). A test of cells would buy the 17
 test programs at the cost of a new analysis that cannot see apart most handles once they are shared.
-`Debug.log` is `impure`, so it is refused in such a function too; the tree has none there.
+`Debug.log` is `impure`, so it is refused in such a function too; the tree has none there, but it
+is the corpus's instrument for evaluation order, so a test that logs inside an `update` logs before or
+after it. A `with` whose function prints or sends (`Ref.with r λxs → List.each xs Node.print`) is
+refused as well; it reads the contents first, a copy or a mapped list, and prints outside.
 
 ## 4. The three questions
 
@@ -98,7 +106,9 @@ scalar, a handle or a closure) would keep **95 of the 2 130 sites** (4.5 %): 75 
 20 of a closure. In the examples it keeps 1 of 3 (`Ref.get room.next`, an `Int`).
 
 **Recommendation: no restricted `get`.** `Ref.with r identity` is the same read, and the rule (B)
-accepts it for exactly those contents. A restricted `get` is a second way to read, and a second refusal
+accepts it for exactly those contents. A closure of the contents is accepted as a part-free answer, and what
+it holds or answers is `outside` to the caller (kernel item 14, *A part*): it can be called, not written
+through or stored. A restricted `get` is a second way to read, and a second refusal
 that depends on the type at the call (and refuses at every type variable, so generic code cannot use it
 either). The cost is a longer spelling at 95 sites.
 
@@ -116,9 +126,11 @@ Each of the 2 130 sites, by what its consumers do with the contents:
 | S | the contents stored in another cell, a queue, a `Deferred` or a fiber's answer | 160 | a copy, or a take (`Ref.modify r λxs → ( xs, [] )`) where the cell gives them up |
 | K | kept: answered, captured by a closure, taken apart into names, put in a tuple or a record | 156 | a copy, a take, or the work moved into the function |
 
-So 1 454 sites (68 %) rewrite with no thought (R direct, B direct, P), 215 (10 %) need their reads moved
-into the function, and 461 (22 %) need a copy, a take or a new shape. Of those 461, **172 sites in 45
-roots are accepted today with no copy**: the loan rule proves that nothing writes the cell while they
+An R or B site is classed by what its consumers' results hold, not by their purity: 14 direct sites (4 R,
+10 B) reach an impure call before the value holds nothing writable (`Node.printLines (Ref.get r)`), and
+need a copy. So 1 440 sites (68 %) rewrite with no thought (R direct, B direct, P), 215 (10 %) need their
+reads moved into the function, and 475 (22 %) need a copy, a take or a new shape. Of the 461 W, S and K
+sites, **172 sites in 45 roots are accepted today with no copy**: the loan rule proves that nothing writes the cell while they
 keep it. The borrow cannot see that, so those programs must copy. This is the precision the decision
 gives up for the deletion of §13's machinery; no root among the 45 is outside the corpus (none is an
 example, a playground sample or a platform).
@@ -127,9 +139,10 @@ example, a playground sample or a platform).
 depends on the type of the contents (P or not) and on the purity of its consumers, which a formatter
 does not know: `beni fmt` works on one file's syntax. And 2 366 of the 2 371 uses are this repository's
 own tests and benchmarks, which a one-off change covers; beni has no users to migrate. Slice R3 runs a
-script, driven by the instrumented checker's positions and types, over the 1 454 mechanical sites, and
-the rest are edited by hand with `borrow_escapes`' fix as the guide. Most of the 461 are live twins whose
-hazard is the loan itself (below): for those, the edit is a decision about the fixture, not a rewrite.
+script, driven by the instrumented checker's positions and types, over the 1 440 mechanical sites, and
+the rest are edited by hand with `borrow_escapes`' fix as the guide. 289 of the 461 W, S and K sites are
+in roots refused today; where such a root is a live twin whose hazard is the loan itself (below), the
+edit is a decision about the fixture, not a rewrite.
 
 ### (c) Which fixtures change verdict
 
@@ -143,19 +156,24 @@ captured and goes where the checker does not follow it, a writer fiber, a park, 
   (B), (S) or (L) once it is written with `with`, or deleted where its hazard (a loan across a park, a
   writer fiber, a version) cannot be written at all; R3 and R4 say which for each. 25 are not twins, and
   are expected to be accepted: among them `check/bad/inline/RefUpdateShared` and `RefConstructShared`
-  (#981's two), `run/LoanAtSuspendingCall`, `run/LoanStoredInCell`, `run/CellStoresTwice`,
+  (#981's two), `run/LoanAtSuspendingCall`, `run/LoanStoredInCell`,
   `run/CellSendStoredWriterParks`, `run/SanitiserCellLoanKeptApart` and two `bench/ownership-sweeps`
-  programs.
+  programs. Not all 25 will be: `run/CellStoresTwice` stores `( n, n )`, which rule (L) refuses; R3
+  lists each with its new verdict.
 - **Refused also by other rules: 96 roots.** Their cell lines go; their other lines are unchanged by the
   decision. `browser/tea/BallMachine` is one: its `call` refusals (the closures in `Machine.make`'s
   record, kernel item 11, and the three through `Task.spawnIn`) go, and its `disjoint`, `supply` and
   `later-use` lines on list writes stay (#3315, #3316, #3293 are about those).
 - **Accepted today, refused by item 14 unless edited:** the 14 roots with an impure function in
   `update` or `modify` (§3), 5 of them accepted today (`check/good/RefUpdateImpure`, `run/RefModify`,
-  `run/CellClosureReadsRenewed`, `run/CellRunReadsWrittenFresh`, `browser/inline/CellRunWithinWritesAfter`); 151 stores in 45 roots of a value that the frame reads after or a caller
-  holds (rule (S), by a scan of the text: a name read later in the declaration, 130; a parameter, 21), for
+  `run/CellClosureReadsRenewed`, `run/CellRunReadsWrittenFresh`,
+  `browser/inline/CellRunWithinWritesAfter`); 151 stores in 45 roots of a value that the frame reads after or a caller
+  holds (rule (S), by a scan of the text: a name read later in the declaration, 130; a parameter, 21; a lower
+  bound, since the scan sees no top-level value, no field of a parameter and no stored result of
+  `Deferred.wait` or `Task.join`, whose contents are `outside` and need a copy to be stored), for
   example `run/CellCaptureFreshThroughHolder`'s `Ref.set r l` followed by `l`; and the 172 kept sites of
-  (b). Each becomes accepted again with the copy the message names.
+  (b); and the stores that rule (L) refuses (`( xs, xs )`, `{ s | a = s.b }`), not counted here, which R3
+  lists. Each becomes accepted again with the copy the message names.
 
 **The programs that are not tests.**
 
@@ -167,6 +185,10 @@ captured and goes where the checker does not follow it, a writer fiber, a park, 
   what it is handed.
 - `examples/chat/server`: no new refusal. `Ref.update room.members λmembers → [ …List.copy members, … ]`
   no longer needs its copy.
+- A page that keeps its model in a cell and renders rows from it would copy the rows at each render:
+  a view built inside `with` may hold no part of the contents. A TEA program's model is no cell (the
+  runtime hands `view` the model), so no page of the corpus does this; a page that did would pay rule
+  8's cost, to be measured against Solid where one appears.
 - The Ball machine (#3290's `browser/inline/BallMachine`): the ten refusals of its closures that the draft
   pins under #2589 and #3288 (Machine 43 to 58 and 159, Main 34) go. Its frame already sends a deep snapshot of the world; under item 14 the
   snapshot is made inside `Ref.with`.
@@ -193,8 +215,9 @@ had done so far, and code that runs after the throw (`Task.onDefect`, finalisers
 Kernel item 12 refuses such writes where that code can be seen. Under item 14 no rule can see it once
 the handle can go anywhere, so the lowering takes the contents out of the cell for the run and leaves a
 sentinel there; a `Ref` operation that finds it is a defect (`backend.md` §4, *`Ref.with` is its
-function's body*). The cost is a store per update that writes in place and a comparison per read. It is
-measured in slice R2.
+function's body*). The cost is one store per `update` and `modify` and one comparison per read. It is measured
+in slice R2. The store is made in every update, not only in one whose function writes in place: then it
+also turns a re-entry that a wrong trusted word let through into a defect.
 
 ## 7. Not measured here
 
