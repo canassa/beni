@@ -2501,6 +2501,32 @@ fn recordOwnWords3(l: *Lower, t: Index) Allocator.Error!void {
             try l.pushScratch(Ast.OwnWord3.iterates.bit());
             continue;
         }
+        // `cellborrow` (kernel §13 item 14, rule (B)): on parameter 1 of
+        // two, a `pure` function written out with no other word, once,
+        // beside a `cellread` parameter 0.
+        if (@as(Ast.OwnWord3, @fromBackingInt(@intCast(s[1]))) == .cellborrow) {
+            const ok = blk: {
+                if (!is_fn_type or slot != 1 or arity != 2) break :blk false;
+                if (first & W.cellread.bit() == 0) break :blk false;
+                const at_ = l.insts.items(.data)[t.int()].lhs;
+                const param_type = l.extra.items[l.extra.items[at_] + slot];
+                if (l.insts.items(.tag)[param_type] != .type_fn) break :blk false;
+                const mt = l.insts.items(.main_token)[param_type];
+                if (l.tags[mt] != .lower_ident or !std.mem.eql(u8, l.tokenText(mt), "pure")) break :blk false;
+                var k: usize = 0;
+                while (k + 1 < recorded.len) : (k += 2) if (recorded[k] == slot and recorded[k + 1] != 0) break :blk false;
+                if (result != 0) break :blk false;
+                for (seen[0..si]) |o| if (o[0] == slot and o[1] == s[1]) break :blk false;
+                break :blk true;
+            };
+            if (!ok) {
+                try l.reportOwn(s[2], .own_cellborrow_word);
+                continue;
+            }
+            try l.pushScratch(slot);
+            try l.pushScratch(Ast.OwnWord3.cellborrow.bit());
+            continue;
+        }
         // `shallow` (kernel §12): on a parameter, a value, that the words
         // read, once.
         if (@as(Ast.OwnWord3, @fromBackingInt(@intCast(s[1]))) == .shallow) {

@@ -14,7 +14,8 @@
 -- before it is written, so each write in place is accepted by the checker and the
 -- cell keeps the list the closure stored (`ownership-kernel.md` §13
 -- item 9, amended again 2026-12-07; #2831). Its live twin is
--- `CellCaptureFreshThroughHolderLive`.
+-- `CellCaptureFreshThroughHolderLive`. The `Ref.modify` arm stores a copy of
+-- the list it answers: `( l, l )` is `borrow_escapes` (§13 item 14, rule (B)).
 import Dict exposing (Dict)
 import Duration
 import Io
@@ -245,7 +246,7 @@ modifyAnswer ⊤ =
         λ⊤ →
             Ref.modify r λ_ →
                 l = [ 9, 9 ]
-                ( l, l )
+                ( l, List.copy l )
     out = hold g r
     w = List.push (List.copy out) 7
     "modifyAnswer " ++ ints (Ref.get r) ++ " " ++ ints w

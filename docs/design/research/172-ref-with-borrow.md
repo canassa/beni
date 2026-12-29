@@ -187,7 +187,14 @@ captured and goes where the checker does not follow it, a writer fiber, a park, 
   `Deferred.wait` or `Task.join`, whose contents are `outside` and need a copy to be stored), for
   example `run/CellCaptureFreshThroughHolder`'s `Ref.set r l` followed by `l`; and the 172 kept sites of
   (b); and the stores that rule (L) refuses (`( xs, xs )`, `{ s | a = s.b }`), not counted here, which R3
-  lists. Each becomes accepted again with the copy the message names.
+  lists. Each becomes accepted again with the copy the message names. *Amended 2026-12-30 (slice R2,
+  #3339): rule (B)'s pair half, as built, refuses 2 roots accepted today that the counts above
+  missed, `run/FoldEmptyAccAnswered` (`Ref.modify (Ref.make []) λo → ( o, o )`) and
+  `run/CellCaptureFreshThroughHolder` (`( l, l )` of a list the function made): both now answer
+  `( o, [] )` and `( l, List.copy l )`, and the two forms are cases of
+  `check/bad/inline/RefWithKeepsContents`. Seven live twins and `ownership/LoanNames` gain
+  `borrow_escapes` lines beside the refusals they had, none lost. The todo server's `made`, a record of
+  scalars, is a record line, which a `node` build does not stop on.*
 
 **The programs that are not tests.**
 

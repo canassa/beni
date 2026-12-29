@@ -1,0 +1,42 @@
+-- `Ref.with`, `Ref.update` and `Ref.modify`, written in place
+-- (backend.md §4, *`Ref.with` is its function's body*), run their two
+-- arguments in the order they are written, as any call does: the cell
+-- expression, then the function expression. Each of the two below
+-- updates `count`, so the order shows in what `count` holds.
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+pickCell : Ref Int, Ref Int → Ref Int
+pickCell count r =
+    Ref.update count λn → n + 1
+    r
+
+
+addFn : Ref Int → (Int → Int)
+addFn count =
+    Ref.update count λn → n * 10
+    λv → v + 1
+
+
+pairFn : Ref Int → (Int → Int × Int)
+pairFn count =
+    Ref.update count λn → n * 10
+    λv → ( v, v + 1 )
+
+
+main : Program
+main =
+    count = Ref.make 0
+    r = Ref.make 5
+    Ref.update (pickCell count r) (addFn count)
+    seen = Ref.with (pickCell count r) (addFn count)
+    old = Ref.modify (pickCell count r) (pairFn count)
+    Node.printLines
+        [ String.fromInt (Ref.get count)
+        , String.fromInt (Ref.get r)
+        , String.fromInt seen
+        , String.fromInt old
+        ]

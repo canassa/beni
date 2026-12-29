@@ -103,7 +103,8 @@ pub const magic = "OWN3BLK\x00";
 /// 2026-12-28, #3284). 19: a path of `msg_ctors` starts with the
 /// constructor's argument, and `one_arg` is gone (kernel §6.13, amended
 /// 2026-12-28, #2987).
-pub const version: u32 = 19;
+/// 20: `Fn.borrow` and `Fn.pair_apart` (kernel §13 item 14, rule (B)).
+pub const version: u32 = 20;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has

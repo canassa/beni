@@ -10,7 +10,7 @@
 export const refusalCodes = new Set([
   'list_still_used', 'top_level_list_changed', 'view_changes_model', 'list_may_be_shared',
   'record_still_used', 'top_level_record_changed', 'record_may_be_shared', 'comparison_changes_value',
-  'false_ownership_word', 'worded_body_calls_javascript',
+  'false_ownership_word', 'worded_body_calls_javascript', 'borrow_escapes',
 ]);
 
 // A limit of the checker, not a refusal of the program (`ownership-checker.md` §16.7).

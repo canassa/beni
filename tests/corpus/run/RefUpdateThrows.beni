@@ -1,0 +1,28 @@
+-- A throw inside the function `Ref.update` runs leaves the cell holding
+-- core's `Ref.taken`, never the value half made (backend.md §4,
+-- *`Ref.with` is its function's body*): the function writes a list in
+-- place, a copy of the contents, and then a pure recursion overflows the
+-- stack. The defect hook, a finaliser, reads the cell, and the read is the
+-- defect "a cell was read after an update of it threw", not the list with
+-- its 4.
+import Io
+import List
+import Log
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+deep : Int → Int
+deep n = 1 + deep (n + 1)
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = Ref.make [ 1, 2 ]
+    Task.onDefect λ⊤ → Log.info "hook ${String.fromInt (Ref.with r List.length)}"
+    Ref.update r λxs → List.push (List.copy xs) 3
+    Log.info "before ${String.fromInt (Ref.with r List.length)}"
+    Ref.update r λxs → List.push (List.push (List.copy xs) 4) (deep 0)
+    Node.print "after"

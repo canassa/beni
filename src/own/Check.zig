@@ -203,6 +203,27 @@ pub const Line = struct {
     /// (`Frame.restsOnCapture`): the enclosing frame's ground
     /// (`untrustedWrites`).
     captured: bool = false,
+    /// A `borrow` line (kernel §14, `borrow_escapes`): the call of `Ref`
+    /// whose function keeps a part of the contents. `token` is then the
+    /// function's; `borrow` holds the rest, where the call shows it.
+    borrow: Borrow = .{},
+};
+
+/// What a `borrow_escapes` message names (`Refusal.borrowMessage`).
+pub const Borrow = struct {
+    /// The callee's token (`Ref.with`), the cell's name where it is one,
+    /// the answer's token (a lambda's body), and the lambda's first token
+    /// where its answer is its parameter whole: the fix replaces the
+    /// lambda.
+    callee_token: u32 = none,
+    cell: []const u8 = "",
+    /// The local a binding of the call's answer names, where there is one.
+    kept: []const u8 = "",
+    answer_token: u32 = none,
+    whole_from: u32 = none,
+    /// The head of the contents' type (`List`, `Dict`, `record`), as
+    /// `Line.written` names it.
+    contents: []const u8 = "",
 };
 
 /// A limit line (kernel §8) and the token it points at: the name of the
@@ -3294,6 +3315,7 @@ pub const Mod = struct {
         for (m.bir.ownSlotsV2(d)) |s| {
             if (s[0] == Bir.own_result) rw = s[1] else if (s[0] < arity) pw[s[0]] = s[1];
         }
+        borrowWords(m.bir.ownSlotsWalk(d), pw);
         if (arity != 0 and has(pw[0], .entry)) {
             // An `entry` without the state protocol is no word: its record
             // goes to code that the checker does not see, and a function of
@@ -3332,7 +3354,7 @@ pub const Mod = struct {
             const is_fn = m.fnType(sig.vars[j].toOptional()) != null;
             if (is_fn) {
                 for (flags[c.off[j]..c.off[j + 1]]) |*x| x.* |= Contract.flag_r;
-                fns[j] = try m.wordedFn(sig, c, @intCast(j), w, iteratesParam(m.bir.ownSlotsWalk(d), @intCast(j)), res);
+                fns[j] = try m.wordedFn(sig, c, @intCast(j), w, iteratesParam(m.bir.ownSlotsWalk(d), @intCast(j)), cellborrowParam(m.bir.ownSlotsWalk(d), @intCast(j)), res);
                 if (fns[j]) |x| if (m.forksParam(di, @intCast(j))) {
                     @constCast(x).forks = true;
                 };
@@ -3689,6 +3711,23 @@ pub const Mod = struct {
     fn iteratesParam(slots: []const [2]u32, j: u32) bool {
         for (slots) |s| if (s[0] == j and s[1] & Ast.OwnWord3.iterates.bit() != 0) return true;
         return false;
+    }
+
+    /// Whether the word `cellborrow` stands on parameter `j`
+    /// (`Bir.ownSlotsWalk`, kernel §13 item 14, rule (B)).
+    fn cellborrowParam(slots: []const [2]u32, j: u32) bool {
+        for (slots) |s| if (s[0] == j and s[1] & Ast.OwnWord3.cellborrow.bit() != 0) return true;
+        return false;
+    }
+
+    /// The words that `cellborrow` says beside what it says of the cell
+    /// (kernel §13 item 14, rule (B)): the function runs once, within the
+    /// call, and its answer is the result, `once returned`. Every reader of a
+    /// parameter's words reads them so, so no two read the row two ways.
+    fn borrowWords(slots: []const [2]u32, pw: []u32) void {
+        for (slots) |s| if (s[0] < pw.len and s[1] & Ast.OwnWord3.cellborrow.bit() != 0) {
+            pw[s[0]] |= Ast.OwnWord.once.bit() | Ast.OwnWord.returned.bit();
+        };
     }
 
     /// Whether the word `shallow` stands on parameter `j` (`Bir.ownSlotsWalk`,
@@ -4334,6 +4373,7 @@ pub const Mod = struct {
                 if (has(s[1], .unknown)) return true;
             } else if (s[0] < c.arity) pw[s[0]] = s[1];
         }
+        borrowWords(m.in.birs.at(t[0]).ownSlotsWalk(d), pw);
         for (pw, 0..) |w, j| {
             if (w != 0 and !has(w, .unknown)) continue;
             if (c.fns[j] != null or m.loc.layoutEntries(c.layouts[j]).len != 0) return true;
@@ -4613,6 +4653,7 @@ pub const Mod = struct {
         for (m.bir.ownSlotsV2(d)) |s| {
             if (s[0] == Bir.own_result) rw = s[1] else if (s[0] < wc.arity) pw[s[0]] = s[1];
         }
+        borrowWords(m.bir.ownSlotsWalk(d), pw);
         const walk_words = m.bir.ownSlotsWalk(d);
         const name = m.names.declName(m.in.module, di);
         for (0..c.arity) |j| {
@@ -4739,6 +4780,17 @@ pub const Mod = struct {
         return null;
     }
 
+    /// Whether parameter `j` of declaration `di`'s annotation is a function
+    /// type that `pure` marks (`Bir.isPureMark`).
+    fn purePar(m: *const Mod, di: u32, j: u32) bool {
+        const bir = m.bir;
+        const t = bir.decls[di].annotation.unwrap() orelse return false;
+        if (bir.instTag(t) != .type_fn) return false;
+        const params = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(bir.instData(t).lhs))), Bir.Inst.Index);
+        if (j >= params.len) return false;
+        return bir.instTag(params[j]) == .type_fn and bir.isPureMark(params[j].int());
+    }
+
     /// The first fact of walk contract `c` about the points inside the call
     /// where code of the caller runs (kernel §13 item 11 (B), item 12) that
     /// the words `wc` do not state, as the text of a refusal, or null
@@ -4774,9 +4826,28 @@ pub const Mod = struct {
                 return try m.falseText(name, "the body keeps a value of the contents of parameter {d}{s} (one it read there or put there) across a point where another fiber can run, and no word says so: a caller would let that fiber write the value in place there (read the cell again after that point{s})", .{ j + 1, try m.atText(pe.loc), remedy });
             }
         };
+        // The function a cell hands or lends its contents to is `pure`
+        // (kernel §13 item 14, rule (P)): it reaches no cell and runs no
+        // other fiber, so a run of it shows a caller's code nothing, and
+        // what the cell holds while it runs (`Ref.taken`, `backend.md` §4,
+        // *`Ref.with` is its function's body*) is no news. A write in place
+        // before or after it still is.
+        var cell_fns: u64 = 0;
+        for (m.bir.ownSlotsV2(m.bir.decls[di])) |s| if (s[0] < c.arity and s[0] < 64 and s[1] & (Ast.OwnWord.cellupdate.bit() | Ast.OwnWord.cellmodify.bit()) != 0 and m.purePar(di, s[0])) {
+            cell_fns |= @as(u64, 1) << @intCast(s[0]);
+        };
+        for (m.bir.ownSlotsWalk(m.bir.decls[di])) |s| if (s[0] < c.arity and s[0] < 64 and s[1] & Ast.OwnWord3.cellborrow.bit() != 0 and m.purePar(di, s[0])) {
+            cell_fns |= @as(u64, 1) << @intCast(s[0]);
+        };
         for (c.moments) |mo| {
             if (mo.kind == .park and !parks) continue;
             if (mo.kind != .fork and !Frame.parkNews(c, mo)) continue;
+            if (mo.kind == .run and mo.wrote.len == 0 and mo.after.len == 0 and mo.h != none) if (paramOfLoc(c, mo.k)) |j| if (j < 64 and cell_fns & (@as(u64, 1) << @intCast(j)) != 0) {
+                const stale = for (mo.held) |x| {
+                    if (x.stale) break true;
+                } else false;
+                if (!stale) continue;
+            };
             if (mo.h == none) {
                 const forked = for (mo.pre) |x| {
                     if (x != 0 and x % 2 == 0) break true;
@@ -5153,7 +5224,7 @@ pub const Mod = struct {
         return false;
     }
 
-    fn wordedFn(m: *Mod, sig: Sig, c: *const Contract.Contract, j: u32, w: u32, iterates: bool, res: []std.ArrayList(Src)) Allocator.Error!?*const Contract.Fn {
+    fn wordedFn(m: *Mod, sig: Sig, c: *const Contract.Contract, j: u32, w: u32, iterates: bool, borrow: bool, res: []std.ArrayList(Src)) Allocator.Error!?*const Contract.Fn {
         const ft = m.fnType(sig.vars[j].toOptional()) orelse return null;
         const pvars = m.in.store.vars(ft.params);
         const arity: u32 = @intCast(pvars.len);
@@ -5212,6 +5283,19 @@ pub const Mod = struct {
                 supply[off[0] + e] = try Contract.normal(m.arena, srcs.items);
                 free[off[0] + e] = true;
                 for (srcs.items) |s| @constCast(c.flags)[c.off[0] + s.e] |= Contract.flag_s | Contract.flag_r;
+            }
+        };
+        // `with` lends the function the contents of parameter 0, not `free`:
+        // it reads them, and what its answer holds of them the call answers
+        // (kernel §13 item 14, rule (B), which `Fn.borrow` asks of it).
+        if (borrow and arity > 0 and sig.params.len > 0) if (try m.contentsOf(sig.params[0])) |pr| {
+            const child = m.loc.layoutEntries(try m.loc.layoutOf(pr.child));
+            for (m.loc.layoutEntries(layouts[0]), 0..) |fe, e| {
+                var srcs: std.ArrayList(Src) = .empty;
+                defer srcs.deinit(m.gpa);
+                try m.placeFrom(&srcs, child, pr.up, fe, .param, 0);
+                supply[off[0] + e] = try Contract.normal(m.arena, srcs.items);
+                for (srcs.items) |s| @constCast(c.flags)[c.off[0] + s.e] |= Contract.flag_r | Contract.flag_a;
             }
         };
         // What the row hands the function at a location of another type
@@ -5297,6 +5381,8 @@ pub const Mod = struct {
             .ans_escapes = unplaced or (ans.len != 0 and !has(w, .returned) and !has(w, .stored) and !has(w, .aliased)),
             .once = has(w, .cellupdate) or has(w, .cellmodify),
             .runs_once = has(w, .once) or has(w, .cellupdate) or has(w, .cellmodify),
+            .borrow = borrow,
+            .pair_apart = has(w, .cellmodify),
         };
         return fnc;
     }
@@ -6208,7 +6294,7 @@ pub const Mod = struct {
             .held_operand => "an operand that waits for its consumer holds it",
             .escaped => "it escaped before the write",
             // These carry the detail of their own line (`d.detail`).
-            .top_level, .captured_edit, .later_use, .alias, .supply, .need, .limit, .exclusive, .once, .payload, .read_only, .level, .comparison, .loan, .words => "",
+            .top_level, .captured_edit, .later_use, .alias, .supply, .need, .limit, .exclusive, .once, .payload, .read_only, .level, .comparison, .loan, .words, .borrow => "",
         };
     }
 
@@ -6244,6 +6330,66 @@ pub const Mod = struct {
         got.value_ptr.* = @intCast(m.lines.items.len);
         const base = try m.baseText(f, inst);
         try m.lines.append(m.gpa, .{ .inst = inst, .token = m.tokens[inst], .kind = .callsite, .op = "value", .base = base, .root = base, .base_inst = inst, .refused = true, .cause = cause, .detail = detail, .evidence = evidence, .record = record });
+        if (cause == .borrow) try m.borrowPlaces(f, inst, &m.lines.items[m.lines.items.len - 1]);
+    }
+
+    /// The places of a `borrow` line at call `inst` of `Ref.with` or
+    /// `Ref.modify` (kernel §14, `borrow_escapes`): the function handed is
+    /// the span, the lambda's body its answer, the cell named where it is
+    /// a name, and whether the answer is the parameter whole.
+    fn borrowPlaces(m: *Mod, f: *const Frame, inst: u32, l: *Line) Allocator.Error!void {
+        const bir = m.bir;
+        if (inst >= bir.insts.len) return;
+        const call: Bir.Inst.Index = @fromBackingInt(inst);
+        if (bir.instTag(call) != .call) return;
+        const d = bir.instData(call);
+        const args = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(d.rhs))), Bir.Inst.Index);
+        if (args.len != 2) return;
+        const fn_inst = args[1];
+        l.token = m.tokens[fn_inst.int()];
+        l.borrow.callee_token = m.tokens[d.lhs];
+        if (bir.instTag(args[0]) == .local) l.borrow.cell = try m.baseText(f, args[0].int());
+        // The name a binding gives the answer: `saved = Ref.with log …`.
+        if (f.decl < bir.decls.len) {
+            const dd = bir.decls[f.decl];
+            var at = dd.inst_start.int();
+            while (at < dd.inst_end.int() and at < bir.insts.len) : (at += 1) {
+                const x: Bir.Inst.Index = @fromBackingInt(at);
+                const xd = bir.instData(x);
+                if (xd.rhs != inst) continue;
+                switch (bir.instTag(x)) {
+                    .let_def => {
+                        const def = bir.extraData(@fromBackingInt(@intCast(xd.lhs)), Bir.LetDef);
+                        if (def.params_start == def.params_end) l.borrow.kept = m.localName(dd, def.local);
+                    },
+                    .let_pattern => if (xd.lhs < bir.insts.len and bir.instTag(@fromBackingInt(xd.lhs)) == .pat_var) {
+                        l.borrow.kept = m.localName(dd, bir.instData(@fromBackingInt(xd.lhs)).lhs);
+                    },
+                    else => continue,
+                }
+                break;
+            }
+        }
+        if (m.fnType(m.typeOfInst(fn_inst.int()))) |ft| {
+            const ps = m.in.store.vars(ft.params);
+            if (ps.len == 1) l.borrow.contents = switch (m.in.store.resolvedContent(ps[0])) {
+                .structure => |s| switch (s) {
+                    .app => |ap| m.names.type_name(m.names.ctx, ap.type.int()),
+                    .record, .empty_record => "record",
+                    else => "",
+                },
+                else => "",
+            };
+        }
+        if (bir.instTag(fn_inst) != .lambda) return;
+        const ld = bir.instData(fn_inst);
+        const params = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(ld.lhs))), Bir.Inst.Index);
+        const body: Bir.Inst.Index = @fromBackingInt(@intCast(ld.rhs));
+        if (body.int() >= bir.insts.len) return;
+        l.borrow.answer_token = m.tokens[body.int()];
+        if (params.len == 1 and bir.instTag(params[0]) == .pat_var and bir.instTag(body) == .local and
+            bir.instData(body).lhs == bir.instData(params[0]).lhs and m.tokens[body.int()] > m.tokens[fn_inst.int()])
+            l.borrow.whole_from = m.tokens[fn_inst.int()];
     }
 
     pub fn addEntryLine(m: *Mod, f: *const Frame, inst: u32, code: anytype, model: bool, loc: u32, ok: bool) Allocator.Error!void {

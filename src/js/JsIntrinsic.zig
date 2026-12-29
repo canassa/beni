@@ -292,6 +292,35 @@ pub fn isIdentifier(bytes: []const u8) bool {
     return true;
 }
 
+/// The three operations of core's `Ref` that a saturated call writes in
+/// place (`backend.md` §4, *`Ref.with` is its function's body*): the cell's
+/// array read, the sentinel stored for the run of an update, and the
+/// function's body where the function is a lambda written at the call.
+pub const RefOp = enum { with, update, modify };
+
+/// The `Ref` operation instruction `inst` names, or null: an `ext_value`
+/// of core's `Ref` module, never a user's module of that name.
+pub fn refOf(graph: *const Graph, interfaces: []const Interface, bir: *const Bir, inst: Inst.Index, interner: anytype) ?RefOp {
+    if (inst.int() >= bir.insts.len or bir.instTag(inst) != .ext_value) return null;
+    const d = bir.instData(inst);
+    const module: Graph.Index = @fromBackingInt(@intCast(d.lhs));
+    if (module.int() >= interfaces.len) return null;
+    if (graph.modulePackage(module) != .core) return null;
+    if (!same(interner.slice(graph.moduleName(module)), "Ref")) return null;
+    const iface = &interfaces[module.int()];
+    if (d.rhs >= iface.values.len) return null;
+    return std.meta.stringToEnum(RefOp, interner.slice(iface.symbols[@backingInt(iface.values[d.rhs].name)]));
+}
+
+/// The `Ref` operation that call instruction `call` makes saturated, or
+/// null: two arguments, the cell and the function.
+pub fn refCall(graph: *const Graph, interfaces: []const Interface, bir: *const Bir, call: Inst.Index, interner: anytype) ?RefOp {
+    if (call.int() >= bir.insts.len or bir.instTag(call) != .call) return null;
+    const d = bir.instData(call);
+    if (bir.subRange(@fromBackingInt(@intCast(d.rhs))).len() != 2) return null;
+    return refOf(graph, interfaces, bir, @fromBackingInt(@intCast(d.lhs)), interner);
+}
+
 pub fn of(graph: *const Graph, interfaces: []const Interface, bir: *const Bir, inst: Inst.Index, interner: anytype) ?Which {
     if (bir.instTag(inst) != .ext_value) return null;
     const d = bir.instData(inst);

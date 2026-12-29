@@ -461,6 +461,11 @@ const FnDraft = struct {
     ans_own_at: []bool = &.{},
     /// It is called as a method of the parameter's record (`Fn.receiver`).
     receiver: bool = false,
+    /// It is handed to a holder that lends it what it hands it, or stores the
+    /// second part of its answer and answers the first (`Fn.borrow`,
+    /// `Fn.pair_apart`; kernel §13 item 14, rule (B)): the caller judges it.
+    borrow: bool = false,
+    pair_apart: bool = false,
     arity: u32,
     places: []const PlaceId,
     layouts: []const u32,
@@ -1605,7 +1610,7 @@ fn chargeStop(f: *const Frame, n: u64) bool {
 /// elements of `drafts` and `answers`, so the count would differ between
 /// two builds of one compiler. A test below pins the table.
 pub const held_sizes = [held_parts.len]u8{
-    20,  8,  4,  80, 12, 2,  40, 184, 40, 32, 16, 56, 12, 4,
+    20,  8,  4,  80, 12, 2,  40, 192, 40, 32, 16, 56, 12, 4,
     120, 28, 88, 4,  40, 56, 4,  48,  56, 4,  8,  12, 12, 12,
     56,  12, 8,  28, 20, 20, 8,  28,  56, 8,  56, 32, 32, 4,
     8,   48, 56, 32, 12, 16, 16, 4,   8,  8,  16, 8,  8,  28,
@@ -13313,6 +13318,8 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
         fnc.ans_own = dr.ans_own;
         fnc.ans_own_at = try m.arena.dupe(bool, dr.ans_own_at);
         fnc.receiver = dr.receiver;
+        fnc.borrow = dr.borrow;
+        fnc.pair_apart = dr.pair_apart;
         fnc.hands = try f.publishHands(dr);
         if (dr.held != none) {
             // Many functions can be there, and one of them at many places.
@@ -23606,6 +23613,10 @@ fn flow(f: *Frame, v: Val, use: *const Use) Error!void {
 }
 
 fn judge(f: *Frame, v: Val, use: *const Use) Error!void {
+    // The holder lends the function what it hands it, or keeps the second
+    // part of its answer: what the answer holds is judged (kernel §13 item
+    // 14, rule (B)).
+    if (use.kind != .top and (use.fnc.borrow or use.fnc.pair_apart)) try f.borrowAnswer(v, use);
     // The holder lets the function's answer escape: each cell that the answer can hold escapes here.
     if (use.kind != .top and use.fnc.ans_escapes) try f.escapeAnswer(v, use);
     if (defectAt(use)) try f.defectUse(v, use);
@@ -23645,6 +23656,199 @@ fn judge(f: *Frame, v: Val, use: *const Use) Error!void {
     const root = f.ownFnRoot(v);
     if (f.isFnRoot(root)) return f.flowOwn(root, use);
     return f.flowUnknown(v, use);
+}
+
+const borrow_kept = "the function a cell lends its contents answers a part of them";
+const borrow_pair = "the first part of what the function answers holds a part of the second, which the cell keeps";
+const borrow_unseen = "a cell lends its contents to a function whose answer the checker does not know";
+const borrow_captured = "the function a cell lends its contents answers what a function it captured answers, handed a part of them";
+
+/// Kernel §13 item 14, rule (B): the function `v` (no join), at a holder
+/// that lends it its contents (`Fn.borrow`, `Ref.with`) or keeps the second
+/// part of its answer (`Fn.pair_apart`, `Ref.modify`). Its answer holds no
+/// part of what it is handed: no location of its parameter of kind list,
+/// field, opaque or var (a closure and a cell's handle are no part; what a
+/// closure of the contents answers is followed as a loan of them is, as
+/// before slice R3). For `modify`, the first part holds no source the second
+/// part holds, and no answer of a function the other holds. A known function
+/// is judged by its contract's answer; the frame's own function parameter
+/// carries the fact to its caller (its draft); any other is refused.
+fn borrowAnswer(f: *Frame, v: Val, use: *const Use) Error!void {
+    if (v == v_none or v == v_outside) return;
+    if (try f.codeOf(v)) |code| {
+        if (code.own_params != use.fnc.arity) return f.refuse(use, .borrow, borrow_unseen);
+        const lc = code.contract;
+        const at = try f.handedAt(use, lc);
+        const ans = f.m.loc.layoutEntries(lc.layouts[lc.arity]);
+        // A part that is a record's field slot alone is judged where record
+        // writes are (`Check.Line.record`): a chain that copies every record
+        // it writes changes no field in place. Any other part stops every build.
+        var kept: enum { none, record, other } = .none;
+        if (use.fnc.borrow) for (lc.res, 0..) |srcs, e| for (srcs) |s| {
+            switch (try f.borrowPart(code, at, s)) {
+                .no => {},
+                .part => kept = if (kept != .other and ans[e].kind == .field and f.m.loc.layoutEntries(lc.layouts[s.a])[s.e].kind == .field) .record else .other,
+                // A function the code captured that it hands a part of what
+                // it is lent: the frame's own function parameter carries the
+                // fact to its caller, as where it is lent itself.
+                .captured => {
+                    const root = if (s.a >= code.own_params and s.a - code.own_params < code.ncaps) f.ownFnRoot(try f.capVal(code, s.a - code.own_params)) else none;
+                    if (root == none or !f.isFnRoot(root)) return f.refuse(use, .borrow, borrow_captured);
+                    const di = try f.draftOf(root, null);
+                    f.drafts.items[di].borrow = true;
+                },
+            }
+        };
+        if (kept != .none) return f.refuseBorrow(use, borrow_kept, kept == .record);
+        if (use.fnc.pair_apart) {
+            // A function the code captured that answers into one part while
+            // the other part holds a part of what the code is lent, or what
+            // another such function answers: the frame's own function
+            // parameter carries rule (B) to its caller (its answer keeps no
+            // part of what it is handed), as where `with` lends it; any other
+            // function is refused.
+            for (ans, 0..) |ae, e| if (f.pairPart(ae.loc)) |side| for (lc.res[e]) |s| {
+                if (!f.capturedAnswer(code, s)) continue;
+                const touched = for (ans, 0..) |oe, o| {
+                    if (f.pairPart(oe.loc) != 1 - side) continue;
+                    if (for (lc.res[o]) |x| {
+                        if ((x.kind == .param and x.a < code.own_params and f.pairSrcAt(code, at, x)) or f.capturedAnswer(code, x)) break true;
+                    } else false) break true;
+                } else false;
+                if (!touched) continue;
+                const root = if (s.a - code.own_params < code.ncaps) f.ownFnRoot(try f.capVal(code, s.a - code.own_params)) else none;
+                if (root == none or !f.isFnRoot(root)) return f.refuse(use, .borrow, borrow_captured);
+                const di = try f.draftOf(root, null);
+                f.drafts.items[di].borrow = true;
+            };
+            var pair: enum { none, record, other } = .none;
+            for (ans, 0..) |ae0, e0| if (f.pairPart(ae0.loc) == 0) for (lc.res[e0]) |s0| {
+                if (!f.pairSrcAt(code, at, s0)) continue;
+                for (ans, 0..) |ae1, e1| if (f.pairPart(ae1.loc) == 1) for (lc.res[e1]) |s1| {
+                    if (!f.pairSrcAt(code, at, s1) or !pairMeets(s0, s1)) continue;
+                    pair = if (pair != .other and ae0.kind == .field and ae1.kind == .field) .record else .other;
+                };
+            };
+            if (pair != .none) return f.refuseBorrow(use, borrow_pair, pair == .record);
+        }
+        return;
+    }
+    // A function held below the frame's own parameter or capture, or any
+    // other value whose code the walk does not know.
+    if (try f.heldOf(v) != null) return f.refuse(use, .borrow, borrow_unseen);
+    const root = f.ownFnRoot(v);
+    if (!f.isFnRoot(root)) return f.refuse(use, .borrow, borrow_unseen);
+    // The frame's own function parameter or capture: its caller judges the
+    // function it hands (`Fn.borrow`, `Fn.pair_apart`).
+    const di = try f.draftOf(root, null);
+    if (use.fnc.borrow) f.drafts.items[di].borrow = true;
+    if (use.fnc.pair_apart) f.drafts.items[di].pair_apart = true;
+}
+
+/// A refusal of rule (B) at `use`: a record's line where the part kept is
+/// field slots alone, which stops a build only where record writes are
+/// judged (`Check.Line.record`, `Enforce`).
+fn refuseBorrow(f: *Frame, use: *const Use, detail: []const u8, record: bool) Error!void {
+    if (record) return f.m.addRecordRefusal(f, use.site.inst, .borrow, detail);
+    return f.refuse(use, .borrow, detail);
+}
+
+/// What source `s` of the answer of the known function `code` is to rule
+/// (B): a part of what it is handed at one of its own parameters, what a
+/// function it captured answers that may hold one, or neither.
+fn borrowPart(f: *Frame, code: Code, at: ?BorrowHanded, s: Src) Error!enum { no, part, captured } {
+    const lc = code.contract;
+    switch (s.kind) {
+        .param => {
+            if (s.a >= code.own_params) return .no;
+            return if (f.isPartAt(lc, at, s)) .part else .no;
+        },
+        .answer, .held => return if (f.capturedAnswer(code, s)) .captured else .no,
+        .outside, .fresh, .twice, .decoded => return .no,
+    }
+}
+
+/// Whether source `s` of the known function `code`'s answer is what a
+/// function it captured answers (or holds) that may hold a part of what
+/// `code` is handed: one whose code the walk does not know, or one `code`
+/// hands one of its own parameters.
+fn capturedAnswer(f: *const Frame, code: Code, s: Src) bool {
+    _ = f;
+    if (s.kind != .answer and s.kind != .held) return false;
+    if (s.a < code.own_params) return false;
+    const g = code.contract.fns[s.a] orelse return true;
+    for (g.supply) |srcs| for (srcs) |x| if (x.kind == .param and x.a < code.own_params) return true;
+    return false;
+}
+
+/// What the function at a borrow's use is handed at its parameter 0, read
+/// at the type of the argument at the call: its layout and the cover of it
+/// by the known function's own parameter layout (`Loc.Table.cover`). A
+/// known function's contract is written at its own type (`List.copy`'s
+/// `List a`), where a type variable holds every location; at the call the
+/// value can hold none there (`List Int`).
+const BorrowHanded = struct { es: []const Loc.Entry, cov: []const u32 };
+
+fn handedAt(f: *Frame, use: *const Use, lc: *const Contract) Error!?BorrowHanded {
+    if (use.kind != .call or use.held != none or use.j >= use.site.arg_insts.len) return null;
+    const ft = f.m.fnType(f.m.typeOfInst(use.site.arg_insts[use.j].int())) orelse return null;
+    const pv = f.m.in.store.vars(ft.params);
+    if (pv.len == 0 or lc.arity == 0) return null;
+    const layout = try f.m.loc.layoutOf(try f.m.placeOf(pv[0].toOptional()));
+    return .{ .es = f.m.loc.layoutEntries(layout), .cov = try f.m.loc.cover(lc.layouts[0], layout) };
+}
+
+/// Whether location `s.e` of the known function's parameter `s.a` is a
+/// part (kernel §13 item 14, *A part*) of what it is handed: of kind list,
+/// field, opaque or var, at the type the call hands it where that is
+/// known (`handedAt`). A closure and a cell's handle are no part.
+fn isPartAt(f: *Frame, lc: *const Contract, at: ?BorrowHanded, s: Src) bool {
+    const k = f.m.loc.layoutEntries(lc.layouts[s.a])[s.e].kind;
+    if (k == .closure or k == .cell) return false;
+    if (s.a != 0) return true;
+    const h = at orelse return true;
+    for (h.es, h.cov) |e, c| if (Loc.hits(c, s.e) and e.kind != .closure and e.kind != .cell) return true;
+    return false;
+}
+
+/// The part of a pair that location `loc` of it is below: 0, 1, or null.
+fn pairPart(f: *const Frame, loc: u32) ?u32 {
+    const t = &f.m.loc;
+    if (loc == 0) return null;
+    var x = loc;
+    while (t.loc_depth.items[x] > 1) x = t.loc_parent.items[x];
+    const l: Loc.Label = @bitCast(t.loc_label.items[x]);
+    if (l.kind != .index or l.payload > 1) return null;
+    return l.payload;
+}
+
+/// `pairSrc`, where a location of the function's own parameter that holds
+/// no location at the type the call hands it (`handedAt`) holds nothing:
+/// a closure of it stays a source, which an answer of it meets.
+fn pairSrcAt(f: *Frame, code: Code, at: ?BorrowHanded, s: Src) bool {
+    if (!pairSrc(s)) return false;
+    if (s.kind != .param or s.a >= code.own_params) return true;
+    const lc = code.contract;
+    if (f.m.loc.layoutEntries(lc.layouts[s.a])[s.e].kind == .closure) return true;
+    return f.isPartAt(lc, at, s);
+}
+
+/// Whether a source of an answer can be a value the other part of a pair
+/// holds too.
+fn pairSrc(s: Src) bool {
+    return switch (s.kind) {
+        .param, .answer, .held, .fresh => true,
+        .outside, .twice, .decoded => false,
+    };
+}
+
+/// Whether the sources `x` and `y` of two parts of a pair can name one
+/// value: the same source, or a function's answer beside that function.
+fn pairMeets(x: Src, y: Src) bool {
+    if (x.kind == .fresh or y.kind == .fresh) return x.kind == y.kind and x.a == y.a;
+    if (x.a != y.a) return false;
+    if (x.kind == y.kind) return x.kind != .param or x.e == y.e;
+    return x.kind == .param or y.kind == .param;
 }
 
 /// Whether a callee loses the function at `use`: no contract describes what

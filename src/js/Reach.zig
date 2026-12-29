@@ -1170,6 +1170,7 @@ pub const Builder = struct {
             try guards.constructions(&decl_targets);
             try b.effectEdges(m, @intCast(i), &guards, &decl_targets, &twin_extra);
             try b.listEdges(m, bir, d, &decl_targets);
+            try b.refEdges(bir, d, &decl_targets);
             try b.inPlaceEdges(m, bir, d, &decl_targets);
             try b.memberUses(m, bir, d, &guards, &decl_targets, valid);
         }
@@ -1247,6 +1248,10 @@ pub const Builder = struct {
                 // its `Basics.append` is no reference.
                 if (dispatch.isListAppend(@fromBackingInt(@intCast(i)))) {
                     marks[d.lhs] = true;
+                } else if (JsIntrinsic.refCall(b.in.graph, b.in.interfaces, bir, @fromBackingInt(@intCast(i)), interner) != null) {
+                    // `Ref.with`, `update` and `modify` are written in place
+                    // (`Lower.refOperation`): `refEdges` names what they name.
+                    marks[d.lhs] = true;
                 } else if (JsIntrinsic.of(b.in.graph, b.in.interfaces, bir, @fromBackingInt(@intCast(d.lhs)), interner)) |which| {
                     _ = which;
                     marks[d.lhs] = true;
@@ -1295,6 +1300,7 @@ pub const Builder = struct {
             for (nodes.items) |node| try out.append(b.scratch, .{ .node = node });
         }
         try b.listEdges(m, bir, bir.decls[decl], &out);
+        try b.refEdges(bir, bir.decls[decl], &out);
         try b.inPlaceEdges(m, bir, bir.decls[decl], &out);
         // The suspendable bodies the piece's own code may take (#2682): a
         // site in it that takes a callee's suspendable body writes that
@@ -1324,6 +1330,31 @@ pub const Builder = struct {
             }
         };
         return out.items;
+    }
+
+    /// The `core/Ref` edges of declaration `d` that its written operations
+    /// name and no instruction does: `taken` and `stale`, where it makes a
+    /// saturated call of `Ref.with`, `update` or `modify`, which lowering
+    /// writes in place and does not call (`Lower.refOperation`; `backend.md`
+    /// §4, *`Ref.with` is its function's body*).
+    fn refEdges(b: *Builder, bir: *const Bir, d: Bir.Decl, out: *std.ArrayList(Target)) Allocator.Error!void {
+        const interner = b.in.interner orelse return;
+        var found: ?Graph.Index = null;
+        var inst = d.inst_start.int();
+        while (inst < d.inst_end.int() and inst < bir.insts.len) : (inst += 1) {
+            const at: Bir.Inst.Index = @fromBackingInt(@intCast(inst));
+            if (bir.instTag(at) != .call) continue;
+            if (JsIntrinsic.refCall(b.in.graph, b.in.interfaces, bir, at, interner) == null) continue;
+            found = @fromBackingInt(@intCast(bir.instData(@fromBackingInt(@intCast(bir.instData(at).lhs))).lhs));
+            break;
+        }
+        const ref = found orelse return;
+        const ref_bir = b.in.birOf(ref);
+        for (ref_bir.decls, 0..) |rd, i| {
+            const name = interner.slice(ref_bir.symbol(rd.name));
+            if (!std.mem.eql(u8, name, "taken") and !std.mem.eql(u8, name, "stale")) continue;
+            try out.append(b.scratch, .{ .node = .{ .module = ref, .kind = .decl, .index = @intCast(i) } });
+        }
     }
 
     /// The `core/List` edges of declaration `d` that no instruction names

@@ -4413,6 +4413,18 @@ operation, no other impure call but into `Debug`, no suspension, so `f` cannot r
 another while the value is out of it, which is stronger than what `sync` gave the words. The
 signature is part of the pinned text, so word-bodies.txt pins the new hashes.
 
+*Amended 2026-12-29 (#3339, #981):* `core/Ref.beni` gains `with : cellread Ref a, cellborrow pure (a →
+b) → b`, the helpers `read`, `taken` and `stale`, and the sentinel (`backend.md` §4, *`Ref.with` is
+its function's body*). Read again: `read` reads `cell[0]` once and answers it, or calls `stale`, which
+throws, where it is `taken`, one frozen empty object nothing writes; `get` is `read`, so its words
+stand. `with` hands `read`'s value to `f` and answers `f`'s answer, which is what `cellread` and
+`cellborrow` say (the function is lent the contents, once, at once, and its answer is the result).
+`update` reads with `get`, stores `taken` with `set`, then stores `f`'s answer with `set`; `modify`
+does the same and stores the pair's second part and answers its first. The store of `taken` before
+the run is no news to a caller of the words: `f` is `pure`, so it reads no cell while it runs
+(`Check.falseSwitch`). So `cellwrite`, `cellupdate stored` and `cellmodify stored` stand, and
+word-bodies.txt pins the new bodies and the three helpers.
+
 ### 24.9 The decoder in `Expect`
 
 `Http.request r` calls the function `r.expect` holds — `transfer`'s pattern `(Expect accept read)` binds it and

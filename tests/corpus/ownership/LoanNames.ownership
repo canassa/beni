@@ -2,6 +2,7 @@ module LoanNames
   10:5 List.push v: accepted param
   14:14 List.push <call Ref.get>: accepted param
   18:12 List.push <call Ref.modify>: rejected later-use: it is read again at 18:12 (<call List.push>)
+  18:36 value <call Ref.modify>: rejected borrow: the first part of what the function answers holds a part of the second, which the cell keeps
   24:5 call List.map c[*]: accepted param
   24:21 List.push l: accepted callback-param
   28:15 List.push <call Ref.get>: accepted param
@@ -17,6 +18,7 @@ module LoanNames
   summary outerEdit: π1  π1◆ W π1◆[*]  π1 ‖park 1: π1@1 2: π1@2 !1: π1@1; res [ π1@1] [[*] fresh1 π1@2]
   summary twoLevels: π1  π1◆  π1◆[*]  π1◆[*][*] W π1 ‖park 1: π1@1 2: π1@2 3: π1@3 !3: π1@3 pre0; res [ fresh3] [[*] fresh4] [[*][*] π1@3]
   summary deepCopy: π1  π1◆  π1◆[*]  π1 ‖park 1: π1@1 2: π1@2 pre0; res [ fresh5] [[*] fresh6]
-  demands 11: accepted 10 (fresh 0, call 1, param 5, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 1
-total 11: accepted 10 (fresh 0, call 1, param 5, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 1
+  demands 12: accepted 10 (fresh 0, call 1, param 5, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 12: accepted 10 (fresh 0, call 1, param 5, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 2
 cause later-use 1
+cause borrow 1

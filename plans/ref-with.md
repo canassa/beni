@@ -79,6 +79,14 @@ lambda); `run/RefUpdateThrows` (a throw inside an update that wrote in place, th
 the cell: the defect, not the half-written value); the message of each code matches §14's examples; gates
 green.
 
+*As built (2026-12-29, #3339):* as specified, with the as-built notes of kernel §13 item 14 and §14
+and of `backend.md` §4, *`Ref.with` is its function's body*. Two things the slice needed that the plan
+did not name: `Check.falseSwitch` treats a run of a cell's `pure` function as no news to a caller (core's
+`update` and `modify` store `Ref.taken` before the run, which the walk saw as a value the caller did not
+hold), and a borrow's known function is judged at the type the call hands it (`Frame.handedAt`), else
+`List.copy` of a `List Int`, whose own contract answers its type variable, would be refused.
+`check/good/RefUpdateDebug` gained `with` with `Debug.log` and through `Trace`.
+
 ## R3 — every `Ref.get` goes, and the store rule (#3340)
 
 The migration and rules (S) and (L). A one-off script, kept in the slice's branch and deleted before the

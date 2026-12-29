@@ -741,7 +741,13 @@ pub fn run(
     e.extra_roots = try e.withFuzzRoots(try e.coarseRuntimeRoots());
     // Which of `core/List`'s core-private values this build's core
     // declares: every module that would import one it lacks says so.
-    if (e.graph().lookup(.core, InternPool.WellKnown.List.symbol())) |list| e.core_private = Lower.corePrivateDeclared(e.bir(list));
+    {
+        var declared: Lower.CorePrivate = @splat(false);
+        for ([_]InternPool.WellKnown{ .List, .Ref }) |owner| {
+            if (e.graph().lookup(.core, owner.symbol())) |m| Lower.corePrivateDeclared(&declared, owner, e.bir(m));
+        }
+        e.core_private = declared;
+    }
     // Which modules write their record updates in place (§31.10).
     {
         const clean = try e.scratch.alloc(bool, e.session.graph.count());

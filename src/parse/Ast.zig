@@ -729,6 +729,12 @@ pub const OwnWord3 = enum(u5) {
     /// `for (const x of xs) f(x)` (`ownership-kernel.md` §6 rule 10,
     /// *What a function is handed*).
     iterates,
+    /// The function parameter is handed the contents of the cell that
+    /// parameter 0 is, `borrowed`, at once and once, and its answer is the
+    /// result: an answer that holds a part of them is `borrow_escapes`
+    /// (`ownership-kernel.md` §13 item 14, rule (B)). On a `pure` function
+    /// parameter 1 beside a `cellread` parameter 0.
+    cellborrow,
 
     pub fn inSignature(text: []const u8) ?OwnWord3 {
         return std.meta.stringToEnum(OwnWord3, text);

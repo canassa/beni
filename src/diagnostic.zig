@@ -567,6 +567,12 @@ pub const Code = enum {
     /// `transparent-effects-proposal.md` §15.4). The effect checker's, at
     /// the argument.
     impure_callback,
+    /// Appended 2026-12-29 (#3339, the owner's decision on #981): the
+    /// function a cell lends its contents (`Ref.with`) answers a part of
+    /// them, or the first part of what `Ref.modify`'s function answers holds
+    /// a part of the second (`ownership-kernel.md` §13 item 14, rule (B);
+    /// §14). The ownership checker's, at the call.
+    borrow_escapes,
 };
 
 /// Every code has exactly one title (frontend.md §1.1). Titles are SHOUTING
@@ -678,6 +684,7 @@ pub fn title(code: Code) []const u8 {
         .false_ownership_word => "OWNERSHIP WORD NOT TRUE",
         .worded_body_calls_javascript => "WORDED BODY CALLS JAVASCRIPT",
         .impure_callback => "CELL FUNCTION NOT PURE",
+        .borrow_escapes => "VALUE KEPT FROM A CELL",
         .module_worker_import_scripts => "IMPORTSCRIPTS IN A MODULE WORKER",
         .invalid_native_binding => "INVALID NATIVE BINDING",
         .obsolete_host_promise => "OBSOLETE HOST PROMISE",
