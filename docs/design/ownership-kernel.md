@@ -4627,17 +4627,17 @@ paths:
   `x = if c then r₀ else s`, `r₁ = Maybe.withDefault (Maybe.map k (bump r₀ _)) x`, `z = if d then r₁
   else s`, an atom of `r₀` in `z` has the arm of `c` and the arm of `d`: the arm of `withDefault`'s
   `Nothing`, which the write of `r₀` in `map`'s `Just` leaves, is gone. The check of core failed
-  where the kept atoms were the answer (#3331). The kept atoms are indexed once by root and entry
-  (`LaterIndex`, counted as the index of a write is, `makeIndex`), with, for each root and entry, the
-  earliest write for which one of its atoms is not old by its `dead` (`isOld`). A pair reads the keys
-  of the write's index (`w_ix`, or each atom of a write of at most 32) or the keys of the kept atoms
-  that hold an atom not old for the write, whichever are fewer, a lookup each. It tests each atom of a
-  key that both have as `atomsReach` tests it, and the base of each answer among the kept atoms. So
-  the pair counts its lookups and those tests, and not a walk. Nothing is kept or read inside a check
-  (§9), while a probe is judged, past the budget, or where the floor made no walk (a capture not
-  bound, a value met inside its own floor): then the walk with the write's context is the test. A
-  safe build tests the first 1 024 reads of a frame that the kept atoms passed over again
-  (`checkLaterKept`). @@NUMBERS@@
+  where the kept atoms were the answer (#3331). The kept atoms are indexed once, where a pair first
+  reads them (`LaterIndex`): by root and entry, each kept atom and each atom of the base of a kept
+  atom of an answer root (which `atomsReach` reads beside it), in each key by the earliest write for
+  which it is not old by its `dead` (`isOld`). A pair reads the keys of the side with fewer, a
+  lookup each: the write's index (`w_ix`) or the kept keys that hold an atom not old for the write.
+  The atoms of a key that both have, not old for the write, are tested as `atomsReach` tests them. A
+  write of at most 32 atoms is read atom by atom, and where the lookups would count as many units as
+  the kept atoms, they are scanned. So the pair counts its keys and its tests, and not a walk. Nothing is kept or read inside a check (§9),
+  past the budget, or where the floor made no walk (a capture not bound, a value met inside its own
+  floor): then the walk with the write's context is the test. A safe build tests the first 1 024
+  reads of a frame that the kept atoms passed over again (`checkLaterKept`). @@NUMBERS@@
 - **A renewal that a holder the walk does not follow makes costs its width** (*added 2026-12-29*,
   #3293). `knob world turn = Cmd.perform λ_ → Ref.update world turn` over a `Ref` of a record of n
   fields: the closure renews every field of the cell with the answer of the captured `turn`, and
@@ -6316,7 +6316,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
 | a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 entries so read in a frame (each entry of a masked read is one; none while a probe is judged); the check counts no work, and one that reached the budget tested nothing; a value that walk reads at the cells' latest versions (a closure's capture, `capVal`) and that the frame has not made is not built, and the check tested nothing (`cellsNowIn`, `quietMiss`; *amended 2026-12-29*, #3328: before, it was built, and the check panicked) | `Frame.checkDropped` | §5, §8 |
 | a later read that its floor passed over (`floorApart`) reaches no cell of the write, as the walk of the pair says (`useReaches`), for the first 1 024 such pairs of a frame whose walk reads parts of roots alone (`floorWalkMade`: a masked read of a part of a root, or a whole read of parts of roots and of constructions and joins of them), since a pair no step walked may need a node or a location that a check may not build; the check counts no work, and one that reached the budget tested nothing | `Frame.checkFloor` | §5, §8 |
-| a later read of a closure that its kept atoms passed over (`keptReaches`, §8, *A later read of a closure reads the closure's kept atoms*) reaches no cell of the write: no kept atom reaches one in a scan of them (`atomsReach`), nor does the walk with the write's context (`leaves`, then `atomsReach`), and the test counted no more units than that walk; and the index of an answer's kept base (`baseReaches`) answers what the scan of the base answers, and counted no more units than it; for the first 1 024 such reads of a frame, none past the budget, and none where the walk would build an entry (`quiet_missed`); the check counts no work. *Added 2026-12-29 (#3331)* | `Frame.checkLaterKept`, `Frame.checkBaseKept` | §8 |
+| a later read of a closure that its kept atoms passed over (`keptReaches`, §8, *A later read of a closure reads the closure's kept atoms*) reaches no cell of the write: no kept atom reaches one in a scan of them (`atomsReach`), nor does the walk with the write's context (`leaves`, then `atomsReach`), and the test counted no more units than that walk; for the first 1 024 such reads of a frame, none past the budget, and none where the walk would build an entry (`quiet_missed`); the check counts no work. *Added 2026-12-29 (#3331)* | `Frame.checkLaterKept` | §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
