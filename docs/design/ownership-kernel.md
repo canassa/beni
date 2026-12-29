@@ -4610,7 +4610,9 @@ paths:
     on the caller's location, so no other location of the call's result takes it (`SharedRun`,
     `part_read`). A parameter's source is not read so: a function the callee runs can answer
     another part of the argument at a place, which its own answer's entries hold, as they do here.
-  *The helper over 24, 32, 64, 128 and 256 fields: BENCH_TABLE. What is left is quadratic, small: the
+  *The helper over 24, 32, 64, 128 and 256 fields, in units of the walk of `knob` (a budget of about
+  1.4 million): before, 1.31, 2.97, 22.5 and 175.9 million (with no budget; 32 fields on were a
+  limit); after, 0.053, 0.071, 0.153, 0.404 and 1.196 million, 5.3 ms at 256 (ReleaseFast). What is left is quadratic, small: the
   park moment of the cell (`publishMoments`), the slots of the draft (`argEntries`), the leaves of
   each slot (`leavesOwn`); 384 fields are still a limit.*
 - **A run keeps each name of a cell once** (*added 2026-12-11*, #2962; `uniqueTail`, `nameCovers`).

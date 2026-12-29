@@ -399,7 +399,11 @@ view model =
 main : Tea.Program
 main =
     Tea.element
-        { init = λ⊤ → ( { world = Nothing, saved = start, text = "" }, Cmd.perform λsend → send (Built (Ref.make start)) )
+        { init =
+            λ⊤ →
+                ( { world = Nothing, saved = start, text = "" }
+                , Cmd.perform λsend → send (Built (Ref.make start))
+                )
         , update = update
         , view = view
         , subscriptions = λ_ → Sub.none

@@ -2050,7 +2050,9 @@ fn wideCellHelper(arena: std.mem.Allocator, fields: usize) ![]const u8 {
 // (ownership-kernel.md §8, *A renewal that a holder the walk does not
 // follow makes*). Now 256 fields are judged with no limit line, and the
 // walk is about linear. Calibration (ReleaseFast, the `ownership_module`
-// event of the file): BEFORE_AFTER. The bound is BOUND ms.
+// event of the file, best of 3): before, a limit from 32 fields on, reached
+// in 14.4 ms at 256; after, 5.3 ms at 256 with no limit. The bound is
+// 60 ms.
 test "the ownership check of a command helper over a cell of a wide record is judged within its budget" {
     var s = try Perf.init(.alone);
     defer s.deinit();
@@ -2061,7 +2063,7 @@ test "the ownership check of a command helper over a cell of a wide record is ju
         std.debug.print("256 fields: wanted no limit; exit {d}:\n{s}{s}\n", .{ run.result.exit_code, run.result.stdout[0..@min(run.result.stdout.len, 600)], run.result.stderr[0..@min(run.result.stderr.len, 600)] });
         return error.PerfRunFailed;
     }
-    try s.finish("the checker on a command helper over a cell of 256 fields", try s.eventBound(&args, "W.beni", "ownership_module", BOUND));
+    try s.finish("the checker on a command helper over a cell of 256 fields", try s.eventBound(&args, "W.beni", "ownership_module", 60));
 }
 
 // #2711: the writers of a cell run to a fixed point at each switch point

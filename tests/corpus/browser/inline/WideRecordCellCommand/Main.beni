@@ -369,7 +369,170 @@ update msg model =
         Bump →
             case model.world of
                 Just r →
-                    ( model, knob r λw → { f1 = w.f1 + 10, f2 = w.f2, f3 = w.f3, f4 = w.f4, f5 = w.f5, f6 = w.f6, f7 = w.f7, f8 = w.f8, f9 = w.f9, f10 = w.f10, f11 = w.f11, f12 = w.f12, f13 = w.f13, f14 = w.f14, f15 = w.f15, f16 = w.f16, f17 = w.f17, f18 = w.f18, f19 = w.f19, f20 = w.f20, f21 = w.f21, f22 = w.f22, f23 = w.f23, f24 = w.f24, f25 = w.f25, f26 = w.f26, f27 = w.f27, f28 = w.f28, f29 = w.f29, f30 = w.f30, f31 = w.f31, f32 = w.f32, f33 = w.f33, f34 = w.f34, f35 = w.f35, f36 = w.f36, f37 = w.f37, f38 = w.f38, f39 = w.f39, f40 = w.f40, f41 = w.f41, f42 = w.f42, f43 = w.f43, f44 = w.f44, f45 = w.f45, f46 = w.f46, f47 = w.f47, f48 = w.f48, f49 = w.f49, f50 = w.f50, f51 = w.f51, f52 = w.f52, f53 = w.f53, f54 = w.f54, f55 = w.f55, f56 = w.f56, f57 = w.f57, f58 = w.f58, f59 = w.f59, f60 = w.f60, f61 = w.f61, f62 = w.f62, f63 = w.f63, f64 = w.f64, f65 = w.f65, f66 = w.f66, f67 = w.f67, f68 = w.f68, f69 = w.f69, f70 = w.f70, f71 = w.f71, f72 = w.f72, f73 = w.f73, f74 = w.f74, f75 = w.f75, f76 = w.f76, f77 = w.f77, f78 = w.f78, f79 = w.f79, f80 = w.f80, f81 = w.f81, f82 = w.f82, f83 = w.f83, f84 = w.f84, f85 = w.f85, f86 = w.f86, f87 = w.f87, f88 = w.f88, f89 = w.f89, f90 = w.f90, f91 = w.f91, f92 = w.f92, f93 = w.f93, f94 = w.f94, f95 = w.f95, f96 = w.f96, f97 = w.f97, f98 = w.f98, f99 = w.f99, f100 = w.f100, f101 = w.f101, f102 = w.f102, f103 = w.f103, f104 = w.f104, f105 = w.f105, f106 = w.f106, f107 = w.f107, f108 = w.f108, f109 = w.f109, f110 = w.f110, f111 = w.f111, f112 = w.f112, f113 = w.f113, f114 = w.f114, f115 = w.f115, f116 = w.f116, f117 = w.f117, f118 = w.f118, f119 = w.f119, f120 = w.f120, f121 = w.f121, f122 = w.f122, f123 = w.f123, f124 = w.f124, f125 = w.f125, f126 = w.f126, f127 = w.f127, f128 = w.f128, f129 = w.f129, f130 = w.f130, f131 = w.f131, f132 = w.f132, f133 = w.f133, f134 = w.f134, f135 = w.f135, f136 = w.f136, f137 = w.f137, f138 = w.f138, f139 = w.f139, f140 = w.f140, f141 = w.f141, f142 = w.f142, f143 = w.f143, f144 = w.f144, f145 = w.f145, f146 = w.f146, f147 = w.f147, f148 = w.f148, f149 = w.f149, f150 = w.f150, f151 = w.f151, f152 = w.f152, f153 = w.f153, f154 = w.f154, f155 = w.f155, f156 = w.f156, f157 = w.f157, f158 = w.f158, f159 = w.f159, f160 = w.f160 + w.f1 } )
+                    ( model
+                    , knob r λw →
+                        { f1 = w.f1 + 10
+                        , f2 = w.f2
+                        , f3 = w.f3
+                        , f4 = w.f4
+                        , f5 = w.f5
+                        , f6 = w.f6
+                        , f7 = w.f7
+                        , f8 = w.f8
+                        , f9 = w.f9
+                        , f10 = w.f10
+                        , f11 = w.f11
+                        , f12 = w.f12
+                        , f13 = w.f13
+                        , f14 = w.f14
+                        , f15 = w.f15
+                        , f16 = w.f16
+                        , f17 = w.f17
+                        , f18 = w.f18
+                        , f19 = w.f19
+                        , f20 = w.f20
+                        , f21 = w.f21
+                        , f22 = w.f22
+                        , f23 = w.f23
+                        , f24 = w.f24
+                        , f25 = w.f25
+                        , f26 = w.f26
+                        , f27 = w.f27
+                        , f28 = w.f28
+                        , f29 = w.f29
+                        , f30 = w.f30
+                        , f31 = w.f31
+                        , f32 = w.f32
+                        , f33 = w.f33
+                        , f34 = w.f34
+                        , f35 = w.f35
+                        , f36 = w.f36
+                        , f37 = w.f37
+                        , f38 = w.f38
+                        , f39 = w.f39
+                        , f40 = w.f40
+                        , f41 = w.f41
+                        , f42 = w.f42
+                        , f43 = w.f43
+                        , f44 = w.f44
+                        , f45 = w.f45
+                        , f46 = w.f46
+                        , f47 = w.f47
+                        , f48 = w.f48
+                        , f49 = w.f49
+                        , f50 = w.f50
+                        , f51 = w.f51
+                        , f52 = w.f52
+                        , f53 = w.f53
+                        , f54 = w.f54
+                        , f55 = w.f55
+                        , f56 = w.f56
+                        , f57 = w.f57
+                        , f58 = w.f58
+                        , f59 = w.f59
+                        , f60 = w.f60
+                        , f61 = w.f61
+                        , f62 = w.f62
+                        , f63 = w.f63
+                        , f64 = w.f64
+                        , f65 = w.f65
+                        , f66 = w.f66
+                        , f67 = w.f67
+                        , f68 = w.f68
+                        , f69 = w.f69
+                        , f70 = w.f70
+                        , f71 = w.f71
+                        , f72 = w.f72
+                        , f73 = w.f73
+                        , f74 = w.f74
+                        , f75 = w.f75
+                        , f76 = w.f76
+                        , f77 = w.f77
+                        , f78 = w.f78
+                        , f79 = w.f79
+                        , f80 = w.f80
+                        , f81 = w.f81
+                        , f82 = w.f82
+                        , f83 = w.f83
+                        , f84 = w.f84
+                        , f85 = w.f85
+                        , f86 = w.f86
+                        , f87 = w.f87
+                        , f88 = w.f88
+                        , f89 = w.f89
+                        , f90 = w.f90
+                        , f91 = w.f91
+                        , f92 = w.f92
+                        , f93 = w.f93
+                        , f94 = w.f94
+                        , f95 = w.f95
+                        , f96 = w.f96
+                        , f97 = w.f97
+                        , f98 = w.f98
+                        , f99 = w.f99
+                        , f100 = w.f100
+                        , f101 = w.f101
+                        , f102 = w.f102
+                        , f103 = w.f103
+                        , f104 = w.f104
+                        , f105 = w.f105
+                        , f106 = w.f106
+                        , f107 = w.f107
+                        , f108 = w.f108
+                        , f109 = w.f109
+                        , f110 = w.f110
+                        , f111 = w.f111
+                        , f112 = w.f112
+                        , f113 = w.f113
+                        , f114 = w.f114
+                        , f115 = w.f115
+                        , f116 = w.f116
+                        , f117 = w.f117
+                        , f118 = w.f118
+                        , f119 = w.f119
+                        , f120 = w.f120
+                        , f121 = w.f121
+                        , f122 = w.f122
+                        , f123 = w.f123
+                        , f124 = w.f124
+                        , f125 = w.f125
+                        , f126 = w.f126
+                        , f127 = w.f127
+                        , f128 = w.f128
+                        , f129 = w.f129
+                        , f130 = w.f130
+                        , f131 = w.f131
+                        , f132 = w.f132
+                        , f133 = w.f133
+                        , f134 = w.f134
+                        , f135 = w.f135
+                        , f136 = w.f136
+                        , f137 = w.f137
+                        , f138 = w.f138
+                        , f139 = w.f139
+                        , f140 = w.f140
+                        , f141 = w.f141
+                        , f142 = w.f142
+                        , f143 = w.f143
+                        , f144 = w.f144
+                        , f145 = w.f145
+                        , f146 = w.f146
+                        , f147 = w.f147
+                        , f148 = w.f148
+                        , f149 = w.f149
+                        , f150 = w.f150
+                        , f151 = w.f151
+                        , f152 = w.f152
+                        , f153 = w.f153
+                        , f154 = w.f154
+                        , f155 = w.f155
+                        , f156 = w.f156
+                        , f157 = w.f157
+                        , f158 = w.f158
+                        , f159 = w.f159
+                        , f160 = w.f160 + w.f1
+                        }
+                    )
 
                 Nothing →
                     ( model, Cmd.none )
@@ -398,7 +561,11 @@ view model =
 main : Tea.Program
 main =
     Tea.element
-        { init = λ⊤ → ( { world = Nothing, saved = start, text = "" }, Cmd.perform λsend → send (Built (Ref.make start)) )
+        { init =
+            λ⊤ →
+                ( { world = Nothing, saved = start, text = "" }
+                , Cmd.perform λsend → send (Built (Ref.make start))
+                )
         , update = update
         , view = view
         , subscriptions = λ_ → Sub.none
