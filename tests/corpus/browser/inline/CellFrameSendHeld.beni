@@ -54,8 +54,7 @@ fresh ⊤ = { next = 1, balls = [] }
 
 
 start : Cmd.Send Msg → ⊤
-start send =
-    simulate { world = Ref.make (fresh ⊤), send = λn → send (Count n) }
+start send = simulate { world = Ref.make (fresh ⊤), send = λn → send (Count n) }
 
 
 main : Tea.Program
