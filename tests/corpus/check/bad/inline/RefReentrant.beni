@@ -4,7 +4,7 @@
 -- proposal.md §15.1, §17.4, amended 2026-12-29; #981), and a `Ref`
 -- operation is impure: each is refused at compile time, `impure_callback`,
 -- never trapped at run time. `again` reads `r` itself; `other` reads `b`,
--- which may be `a`. Neither push is refused: the update edits in place.
+-- which may be `a`. The effect error stops the check before ownership.
 import Ref exposing (Ref)
 
 
