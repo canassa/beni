@@ -1,4 +1,4 @@
--- The chain of `Result` helpers of #3298 at 108 lines (#3343): each line
+-- The chain of `Result` helpers of #3298 at 106 lines (#3343): each line
 -- passes the record to a helper that answers `Ok` with an update of it, and
 -- the `Err` arm updates it there. Its runs hold the record's history, so a
 -- run's repeats are removed and its readings thinned at each line
@@ -763,21 +763,7 @@ step b0 k =
 
             Err p105 →
                 { b105 | log = List.push b105.log p105 }
-    b107 =
-        case apply106 b106 (k - 2) of
-            Ok nb106 →
-                nb106
-
-            Err p106 →
-                { b106 | log = List.push b106.log p106 }
-    b108 =
-        case apply107 b107 (k - 3) of
-            Ok nb107 →
-                nb107
-
-            Err p107 →
-                { b107 | log = List.push b107.log p107 }
-    b108
+    b106
 
 
 pub show : Bank → String
@@ -1418,15 +1404,3 @@ apply105 : Bank, Int → Result String Bank
 apply105 bank k =
     a = (chk (k - 0))?
     Ok { bank | log = List.push bank.log "w105", n = a }
-
-
-apply106 : Bank, Int → Result String Bank
-apply106 bank k =
-    a = (chk (k - 1))?
-    Ok { bank | log = List.push bank.log "w106", n = a }
-
-
-apply107 : Bank, Int → Result String Bank
-apply107 bank k =
-    a = (chk (k - 2))?
-    Ok { bank | log = List.push bank.log "w107", n = a }
