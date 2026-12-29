@@ -5,7 +5,8 @@
 - Took over #3290 (lane mig422) and merged `origin/master` into it. On the merged head
   `examples/conduit` builds on `browser-inline` with no refusal: the 47 false alarms mig409
   found went with #3305, #3309 and the other checker work that merged since.
-- Moved Conduit out of the draft into its own pull request from `master`: `browser/inline/ConduitTour`,
+- Moved Conduit out of the draft into its own pull request from `master`: `examples/conduit` builds
+  on `browser-inline` (its `beni.json`, and the examples page no longer names `browser-tea`), and `browser/inline/ConduitTour`,
   `ConduitReader` and `ConduitEditor` are now accepted pages with goldens, each also run under
   `--records-in-place --sanitize-lists` (`_expected.sanitize-lists`) and checked to ship no schema
   interpreter (`_expected.compiled-schemas`, as on `browser/tea/`). Their ledger lines are `moved`.
