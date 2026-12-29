@@ -137,7 +137,7 @@ caller that ran them: group 4 has no row of its own. By kind of work, at 128 lin
 
 **What slice 2's segments cost (#3323).** Master against a build whose `segsOn` is always false (no
 segment is made), the same programs, the lowest of 3 runs, peak memory of the whole `beni check`. This is a run of its own, so its
-master times are up to 6% above the first table's.
+master times are up to 7% above the first table's.
 Every exit code is the same; the 128-line runs stop at the budget in both.
 
 | program | master | no segments |
