@@ -1140,6 +1140,23 @@ reach_nest: u32 = 0,
 /// (kernel §6 rule 3, *Every holder of a closure observes it only through
 /// its runs*), not each capture whole as the test of another operand reads it.
 reach_later: bool = false,
+/// While `finishDemands` judges the later reads (kernel §8, *A later read
+/// of a closure reads the closure's kept atoms*): the atoms that `leaves`
+/// finds of each closure with no write in judgement, every arm walked,
+/// made once in the frame (`laterKept`): each closure's kept list in
+/// `later_kepts` (`none` for a closure that keeps none: a capture not
+/// bound, past the budget), its atoms in `later_buf`; and the index of them
+/// by root and entry, made where the second pair reads it (`laterIndex`:
+/// `later_ents`, `later_cands`, `later_runs`).
+later_kept: Loc.FastMap(Val, u32) = .empty,
+later_kepts: std.ArrayList(LaterKept) = .empty,
+later_buf: std.ArrayList(Atom) = .empty,
+later_ents: std.ArrayList(LaterEnt) = .empty,
+later_cands: std.ArrayList(LaterKey) = .empty,
+later_runs: Loc.FastMap([3]u32, [3]u32) = .empty,
+/// Safe builds: the later reads of a closure that its kept atoms settled
+/// and a check walked again (`checkLaterKept`).
+later_checked: u32 = 0,
 flow_active: std.ArrayList(struct { key: FlowKey, args: []const Val }) = .empty,
 /// The lowest depth of a use whose context the judgments in work read: the
 /// use above it, or its key (`upOf`, `freshAtom`).
@@ -1592,7 +1609,8 @@ pub const held_sizes = [held_parts.len]u8{
     120, 28, 88, 4,  40, 56, 4,  48,  56, 4,  8,  12, 12, 12,
     56,  12, 8,  28, 20, 20, 8,  28,  56, 8,  56, 32, 32, 4,
     8,   48, 56, 32, 12, 16, 16, 4,   8,  8,  16, 8,  8,  28,
-    40,  8,  28, 56, 8,  8,  24, 56,  8,  8,
+    40,  8,  28, 56, 8,  8,  24, 56,  8,  8,  8,  40, 56, 64,
+    12,  24,
 };
 
 /// The size of `held_sizes` for the store `name`.
@@ -2747,7 +2765,7 @@ const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize
 /// of a walk are those of the flat runs alone.
 const quiet_parts = held_parts ++ rseg_parts_names;
 const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs" };
-const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo" };
+const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo", "later_kept", "later_kepts", "later_buf", "later_ents", "later_cands", "later_runs" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -5606,6 +5624,20 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
             // capture it holds whole (a captured function, a contract that
             // casts, a draft), as `leaves` reads it (kernel §6 rule 3).
             if (f.reach_later) {
+                // The atoms of every arm, kept for the frame: where they
+                // reach no cell of the write, neither do the atoms of the
+                // arms the write's context leaves (kernel §8, *A later read
+                // of a closure reads the closure's kept atoms*). Where they
+                // reach one, the walk with the write's context says.
+                if (try f.laterKept(v)) |ki| if (try f.laterIndex(ki)) {
+                    const before = f.m.steps;
+                    if (!try f.keptReaches(ki, w)) {
+                        f.later_kepts.items[ki].no += 1;
+                        try f.checkLaterKept(v, ki, w, f.m.steps - before);
+                        return false;
+                    }
+                    f.later_kepts.items[ki].yes += 1;
+                };
                 var own: std.ArrayList(Atom) = .empty;
                 defer own.deinit(f.gpa);
                 _ = try f.allLeaves(v, &own);
@@ -5617,6 +5649,281 @@ fn reachWalk(f: *Frame, v: Val, w: []const Atom) Error!bool {
         },
         .later => unreachable, // read through `capVal` only
     }
+}
+
+/// The atoms of a closure that each later read of it tests first (kernel
+/// §8, *A later read of a closure reads the closure's kept atoms*): what
+/// `leaves` finds of it with no write in judgement, every arm walked
+/// (`later_buf[start..][0..len]`); once the second pair reads them, their
+/// index (`laterIndex`: `later_ents[ents..][0..ents_len]` and
+/// `later_cands[cands..][0..cands_len]`, `made` 1, or 2 past the budget);
+/// and how many of its later reads came (`reads`), and how many the index
+/// passed over (`no`) and left to the walk (`yes`).
+const LaterKept = struct {
+    start: u32,
+    len: u32,
+    ents: u32 = 0,
+    ents_len: u32 = 0,
+    cands: u32 = 0,
+    cands_len: u32 = 0,
+    reads: u32 = 0,
+    yes: u32 = 0,
+    no: u32 = 0,
+    made: u32 = 0,
+};
+
+/// An entry of the index of kept atoms (`laterIndex`): a kept atom `a`
+/// (`via` none), or an atom `a` of the base of the kept atom of an answer
+/// root at `later_buf[via]`; and the earliest time of a write for which
+/// neither is old by its `dead` (`atomFrom`). The entries of one kept list
+/// are ordered by root, entry and `from`; `later_runs` maps (the kept list's
+/// `start`, root, entry) to the run of the key and its `from`.
+const LaterEnt = struct { a: Atom, via: u32, from: u32 };
+
+/// The earliest time of a write for which atom `a` is not old by its
+/// `dead` (`isOld`), 0 where it was never made old.
+fn atomFrom(a: Atom) u32 {
+    return if (a.dead == none) 0 else a.dead + 1;
+}
+
+/// Whether a key whose `from` is `from` holds an atom that is not old by its
+/// `dead` for a write at time `at` (`LaterKey`).
+fn fromLive(from: u32, at: u32) bool {
+    return from == 0 or (at != none and from <= at);
+}
+
+/// A key of the index of kept atoms, and the earliest time of a write for
+/// which an entry of it is not old by `dead`: 0 where a name of it was
+/// never made old, else one past its earliest `dead` (`isOld`: old for a
+/// write at or before `dead`). A write of no time (`none`) finds each name
+/// made old old. The keys of one kept list are in the order of `from`.
+const LaterKey = struct { key: [2]u32, from: u32 };
+
+/// The kept list of closure `v` (`LaterKept`, an index of `later_kepts`),
+/// made where the first later read of it asks, by the walk of its floor
+/// (`valFloor`, `keepLater`): only while `finishDemands` judges the later
+/// reads, and not inside a check, which builds nothing (kernel §9). Null
+/// where the floor made no walk (a capture not bound, a value met inside
+/// its own floor) or the walk reached the budget.
+fn laterKept(f: *Frame, v: Val) Error!?u32 {
+    if (!f.reach_no_on or f.quiet_n != 0 or f.m.loc.no_fill != 0 or f.m.steps_over) return null;
+    if (f.later_kept.get(v)) |hit| return if (hit == none) null else hit;
+    _ = try f.valFloor(v);
+    if (f.later_kept.get(v)) |hit| return if (hit == none) null else hit;
+    try f.later_kept.put(f.gpa, v, none);
+    return null;
+}
+
+/// Keep `atoms`, the atoms of every arm of closure `v`, for its later reads
+/// (`laterKept`). Bytes that the walk holds.
+fn keepLater(f: *Frame, v: Val, atoms: []const Atom) Error!void {
+    if (f.m.loc.no_fill != 0 or f.later_kept.contains(v)) return;
+    try f.later_kepts.append(f.gpa, .{ .start = @intCast(f.later_buf.items.len), .len = @intCast(atoms.len) });
+    try f.later_buf.appendSlice(f.gpa, atoms);
+    try f.later_kept.put(f.gpa, v, @intCast(f.later_kepts.items.len - 1));
+    f.heldNew(atom_bytes * atoms.len + 48);
+}
+
+/// Whether the kept list `ki` is read by its index for this later read: from
+/// its second read on (the first is walked, as before: one read makes no
+/// index), and while the index passes over more reads than it leaves to the
+/// walk, give or take 3 (where most of them reach, the index would only add
+/// its test to each walk). The index is made here, once: a step for each
+/// kept atom and each atom of a base, the sort of the entries, and a lookup
+/// and a step for each key, as the index of a write is counted
+/// (`makeIndex`).
+fn laterIndex(f: *Frame, ki: u32) Error!bool {
+    const k = &f.later_kepts.items[ki];
+    k.reads += 1;
+    if (k.reads < 2 or k.yes > k.no + 3 or k.made == 2) return false;
+    if (k.made == 1) return true;
+    const start = k.start;
+    const atoms = f.later_buf.items[start..][0..k.len];
+    var n: usize = atoms.len;
+    for (atoms) |a| {
+        if (a.root == 0 or f.roots.items[a.root].kind != .answer) continue;
+        n += f.answers.items[f.roots.items[a.root].ent].base.items.len;
+    }
+    if (f.chargeStop(2 * n + n * std.math.log2_int_ceil(usize, n + 1))) {
+        f.later_kepts.items[ki].made = 2;
+        return false;
+    }
+    const e0 = f.later_ents.items.len;
+    for (atoms, 0..) |a, i| {
+        if (a.root == 0) continue;
+        try f.later_ents.append(f.gpa, .{ .a = a, .via = none, .from = atomFrom(a) });
+        if (f.roots.items[a.root].kind != .answer) continue;
+        for (f.answers.items[f.roots.items[a.root].ent].base.items) |b| {
+            if (b.root == 0) continue;
+            try f.later_ents.append(f.gpa, .{ .a = b, .via = @intCast(start + i), .from = @max(atomFrom(a), atomFrom(b)) });
+        }
+    }
+    const ents = f.later_ents.items[e0..];
+    std.mem.sort(LaterEnt, ents, {}, struct {
+        fn lt(_: void, x: LaterEnt, y: LaterEnt) bool {
+            if (x.a.root != y.a.root) return x.a.root < y.a.root;
+            if (x.a.e != y.a.e) return x.a.e < y.a.e;
+            return x.from < y.from;
+        }
+    }.lt);
+    const c0 = f.later_cands.items.len;
+    var i: usize = 0;
+    while (i < ents.len) {
+        const key: [2]u32 = .{ ents[i].a.root, ents[i].a.e };
+        var j = i + 1;
+        while (j < ents.len and ents[j].a.root == key[0] and ents[j].a.e == key[1]) j += 1;
+        const from = ents[i].from;
+        try f.later_runs.put(f.gpa, .{ start, key[0], key[1] }, .{ @intCast(e0 + i), @intCast(e0 + j), from });
+        try f.later_cands.append(f.gpa, .{ .key = key, .from = from });
+        i = j;
+    }
+    const cands = f.later_cands.items[c0..];
+    const nk = cands.len;
+    _ = f.charge(nk * (Loc.lookup_units + 1) + nk * std.math.log2_int_ceil(usize, nk + 1));
+    std.mem.sort(LaterKey, cands, {}, struct {
+        fn lt(_: void, a: LaterKey, b: LaterKey) bool {
+            return a.from < b.from or (a.from == b.from and (a.key[0] < b.key[0] or (a.key[0] == b.key[0] and a.key[1] < b.key[1])));
+        }
+    }.lt);
+    const kk = &f.later_kepts.items[ki];
+    kk.* = .{ .start = start, .len = kk.len, .ents = @intCast(e0), .ents_len = @intCast(ents.len), .cands = @intCast(c0), .cands_len = @intCast(nk), .reads = kk.reads, .yes = kk.yes, .no = kk.no, .made = 1 };
+    f.heldNew(@sizeOf(LaterEnt) * ents.len + (@sizeOf(LaterKey) + 25) * nk);
+    if (f.m.steps_over) {
+        kk.made = 2;
+        return false;
+    }
+    return true;
+}
+
+/// The entries of key `key` of the kept list `k` that are not old by their
+/// `dead` for a write at time `at` (`isOld`): a prefix of the key's run.
+fn laterGroup(f: *const Frame, k: LaterKept, key: [2]u32, at: u32) []const LaterEnt {
+    const r = f.later_runs.get(.{ k.start, key[0], key[1] }) orelse return &.{};
+    if (!fromLive(r[2], at)) return &.{};
+    const run = f.later_ents.items[r[0]..r[1]];
+    const Cmp = struct {
+        fn above(t: u32, e: LaterEnt) std.math.Order {
+            return if (e.from <= t) .gt else .lt;
+        }
+    };
+    return run[0..std.sort.lowerBound(LaterEnt, run, if (at == none) 0 else at, Cmp.above)];
+}
+
+/// How many keys of the kept list `k` hold an entry that is not old by its
+/// `dead` for a write at time `at` (`isOld`): a prefix of its keys.
+fn laterLive(f: *const Frame, k: LaterKept, at: u32) usize {
+    const Cmp = struct {
+        fn above(t: u32, c: LaterKey) std.math.Order {
+            return if (c.from <= t) .gt else .lt;
+        }
+    };
+    return std.sort.lowerBound(LaterKey, f.later_cands.items[k.cands..][0..k.cands_len], if (at == none) 0 else at, Cmp.above);
+}
+
+/// Whether an atom of the kept list `ki`, indexed (`laterIndex`), can be a
+/// cell of the write `w` in judgement: the answer of `atomsReach` of those
+/// atoms, read by root and entry. An atom overlaps only atoms of its own
+/// root and entry (`overlap`), and one that is old by its `dead` for the
+/// write is compared with nothing, so only the keys that hold an entry not
+/// old for the write and that the write has are read: from the side with
+/// fewer keys, a lookup each. The entries of such a key that are not old
+/// for the write (a prefix of its run, `laterGroup`) are then tested as
+/// `atomsReach` tests a kept atom and the atoms of an answer's base. Where
+/// the write is not indexed and the lookups are as many units as the atoms,
+/// the atoms are scanned (`atomsReach`). Past the budget it can.
+fn keptReaches(f: *Frame, ki: u32, w: []const Atom) Error!bool {
+    const k = f.later_kepts.items[ki];
+    const all = f.later_buf.items[k.start..][0..k.len];
+    const indexed = f.wIndexed(w);
+    const at = f.judge_at;
+    const nc = f.laterLive(k, at);
+    const nw = if (indexed) f.w_ix.keys.items.len else w.len;
+    // The scan of an indexed write counts a lookup at least for each atom
+    // of a key with an entry not old for it (`overlapIndexed`, past
+    // `w_index_min` atoms), so the index's lookups count no more; the scan
+    // of a small write counts a unit at least for each atom.
+    if (!indexed and Loc.lookup_units * @min(nc, nw) >= all.len) return f.atomsReach(all, w);
+    if (!indexed) {
+        for (w) |y| {
+            if (f.charge(Loc.lookup_units)) return true;
+            const xs = f.laterGroup(k, .{ y.root, y.e }, at);
+            if (xs.len == 0) continue;
+            if (f.keptGroupReaches(xs, &.{y})) return true;
+        }
+    } else if (nc <= nw) {
+        for (f.later_cands.items[k.cands..][0..nc]) |c| {
+            if (f.charge(Loc.lookup_units)) return true;
+            const ys = f.w_ix.group(c.key[0], c.key[1]);
+            if (ys.len == 0) continue;
+            if (f.keptGroupReaches(f.laterGroup(k, c.key, at), ys)) return true;
+        }
+    } else {
+        for (f.w_ix.keys.items) |key| {
+            if (f.charge(Loc.lookup_units)) return true;
+            const xs = f.laterGroup(k, key, at);
+            if (xs.len == 0) continue;
+            if (f.keptGroupReaches(xs, f.w_ix.group(key[0], key[1]))) return true;
+        }
+    }
+    return false;
+}
+
+/// `atomsReach`'s test of the entries `xs` of one root and entry against
+/// the write's atoms `ys` that can overlap them: a kept atom as the scan
+/// tests it, an atom of an answer's base where the scan reads that base
+/// (its answer atom not old, of a live arm, and not the answer the write
+/// skips). The scan counts its answer atom once and none of a base it does
+/// not read, so an entry of such a base counts nothing here either.
+fn keptGroupReaches(f: *Frame, xs: []const LaterEnt, ys: []const Atom) bool {
+    for (xs) |e| {
+        if (e.via != none) {
+            const x = f.later_buf.items[e.via];
+            if (x.root == f.skip_answer or f.isOld(x) or !f.atomLive(x)) continue;
+        }
+        if (f.isOld(e.a) or !f.atomLive(e.a)) {
+            if (f.charge(1)) return true;
+            continue;
+        }
+        if (f.charge(ys.len + 1)) return true;
+        for (ys) |y| if (f.overlap(e.a, y) and f.pairLive(e.a, y)) return true;
+    }
+    return false;
+}
+
+/// The later reads of a closure of one frame that a safe build walks again
+/// after its kept atoms settled them (`checkLaterKept`).
+const later_checks_max = 1024;
+
+/// In safe builds: a later read of closure `v` that its kept atoms `k`
+/// said reaches no cell of the write `w` (kernel §8, *A later read of a
+/// closure reads the closure's kept atoms*; §9) is one that the scan of
+/// the kept atoms (`atomsReach`) and the walk with the write's context
+/// (`allLeaves`, then `atomsReach`) say reaches none, and the test counted
+/// (`spent`, its index made once apart) at most twice the units that walk
+/// and its test count (kernel §8.1 rule D), for the first
+/// `later_checks_max` such reads of a frame. The check counts no work; one
+/// that reached the budget, or whose walk met a chain of calls' paths the
+/// frame has not made (`quiet_missed`), tested nothing.
+fn checkLaterKept(f: *Frame, v: Val, ki: u32, w: []const Atom, spent: u64) Error!void {
+    if (!safety or f.m.steps_over or f.later_checked >= later_checks_max) return;
+    f.later_checked += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    const missed = f.quiet_missed;
+    f.quiet_missed = false;
+    defer f.quiet_missed = missed;
+    const k = f.later_kepts.items[ki];
+    if (f.atomsReach(f.later_buf.items[k.start..][0..k.len], w)) std.debug.panic("ownership: a later read of a closure that its kept atoms said reaches no cell of the write is one their scan says reaches (kernel §8)", .{});
+    const before = f.m.steps;
+    var own: std.ArrayList(Atom) = .empty;
+    defer own.deinit(f.gpa);
+    _ = try f.allLeaves(v, &own);
+    if (f.m.steps_over or f.quiet_missed) return;
+    const walked = f.atomsReach(own.items, w);
+    if (f.m.steps_over) return;
+    if (walked) std.debug.panic("ownership: a later read of a closure that its kept atoms said reaches no cell of the write is one the walk with the write's context says reaches (kernel §8)", .{});
+    const units = f.m.steps - before;
+    if (spent > 2 * units) std.debug.panic("ownership: a later read of a closure that its kept atoms settled counted {d} units, more than twice the {d} of the walk it was spared (kernel §8)", .{ spent, units });
 }
 
 fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
@@ -7107,6 +7414,10 @@ fn valFloor(f: *Frame, v: Val) Error!*const Floor {
                     floorAtom(fl, x);
                     if (f.roots.items[x.root].kind == .answer) try f.addBase(fl, x.root);
                 }
+                // A closure's atoms of every arm are what each later read
+                // of it tests first (`laterKept`): kept, where the walk is
+                // the later-read test's and did not reach the budget.
+                if (n.tag == .closure and f.reach_no_on and f.quiet_n == 0 and !f.m.steps_over) try f.keepLater(v, own.items);
             }
             // Past the budget the walk found less than it would: every pair
             // is refused then (`finishDemands`), and the floor says nothing.

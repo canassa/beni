@@ -4609,6 +4609,44 @@ paths:
   where one reaches (`checkFloor`). *The chains of #3277: 64 lines are judged about 20% faster, and
   the limit moves from about 70 lines to about 90. What is left is quadratic: the history in each
   line's run (#3298).*
+- **A later read of a closure reads the closure's kept atoms** (*added 2026-12-29*, #3331, #2963;
+  `laterKept`, `keptReaches`). A later read of a closure is tested by the atoms that `leaves` finds of
+  it (§6 rule 3, `reach_later`), and that walk reads each capture through the joins it holds, each
+  only in the arms that can be the value while the write runs (`armLive`): one walk of the captures
+  for each write. The closure's floor walks it once with no write in judgement, every arm
+  (`valFloor`). Those atoms are now kept for the frame, and each later read of the closure tests them
+  first. **Where none of them reaches a cell of the write, the read reaches none**: the walk with the
+  write's context reads some of the arms that the walk of every arm reads, and meets the atoms of each
+  with the same arms (§6 rule 7). Where `uniqueTail` or `fewReadings` keeps another atom of a name
+  than the walk with the write's context keeps, the atom it keeps covers the other in time, in the
+  same contexts (`nameCovers`, `readKey`; §8.1 rule C), so it is not old where the other is not, and
+  it is live where the other is. **Where one of them reaches a cell of the write, the walk with the
+  write's context decides**, as before. The kept atoms are not the answer there: an atom of an arm
+  that the write's context leaves is not always one that `atomLive` reads as of that arm, since a
+  meeting keeps the innermost and the outermost arm only (§8.1, *Item 3, amended*). Of
+  `x = if c then r₀ else s`, `r₁ = Maybe.withDefault (Maybe.map k (bump r₀ _)) x`, `z = if d then r₁
+  else s`, an atom of `r₀` in `z` has the arm of `c` and the arm of `d`: the arm of `withDefault`'s
+  `Nothing`, which the write of `r₀` in `map`'s `Just` leaves, is gone. The check of core failed
+  where the kept atoms were the answer (#3331). The kept atoms are indexed once, where the second pair
+  reads them (the first is walked, as before), and used while the index passes over more reads than
+  it leaves to the walk, give or take 3 (`laterIndex`): by root and entry, each kept atom and each atom of the base of a kept
+  atom of an answer root (which `atomsReach` reads beside it), in each key by the earliest write for
+  which it is not old by its `dead` (`isOld`). A pair reads the keys of the side with fewer, a
+  lookup each: the write's index (`w_ix`) or the kept keys that hold an atom not old for the write.
+  The atoms of a key that both have, not old for the write, are tested as `atomsReach` tests them. A
+  write of at most 32 atoms is read atom by atom, and where the lookups would count as many units as
+  the kept atoms, they are scanned. So the pair counts its keys and its tests, and not a walk. The kept
+  lists and their index are stores of the frame that the bound of what a walk holds counts
+  (`later_kept`, `later_kepts`, `later_buf`, `later_ents`, `later_cands`, `later_runs`). Nothing is kept or read inside a check (§9),
+  past the budget, or where the floor made no walk (a capture not bound, a value met inside its own
+  floor): then the walk with the write's context is the test. A safe build tests the first 1 024
+  reads of a frame that the kept atoms passed over again (`checkLaterKept`). *The arms form of #2963
+  (`rᵢ = Maybe.withDefault (Maybe.map k (bump rᵢ₋₁ _)) …`), a profile build with no budget: the
+  check's units at 32, 64, 128 and 200 lines fall from 2.00, 11.94, 77.68 and 271.92 M to 1.41, 6.35,
+  34.30 and 109.98 M, and the closure path from 45% of them at 128 lines (34.84 M, a walk of 2.7
+  million atoms) to 9.3% (3.18 M: 0.43 M for the first read's walks, 2.75 M for the lookups). The other four forms count the same units. What is
+  left is the later reads that are not closures, 76% of the units at 128 lines, which grow 6× for each
+  doubling (§8.1, *As built 2026-12-29, slice 3*).*
 - **A renewal that a holder the walk does not follow makes costs its width** (*added 2026-12-29*,
   #3293). `knob world turn = Cmd.perform λ_ → Ref.update world turn` over a `Ref` of a record of n
   fields: the closure renews every field of the cell with the answer of the captured `turn`, and
@@ -6270,6 +6308,26 @@ corpus, by `run.mjs --mode=both` on the sweeps and by the oracle. Where the slic
 bar, the choices left change what the checker accepts, for example an old name that gives up its
 first arm once the arm's `case` is left. Those choices are the owner's.
 
+*As built 2026-12-29 (#3331, slice 3): the closure path reads kept atoms.* A later read of a closure
+tests the atoms of every arm that its floor walked, indexed once by root and entry (§8, *A later read
+of a closure reads the closure's kept atoms*). It is not a segment reader: the closure's atoms are
+flat, kept once for the frame, and read by key. The profile build of this plan (no budget), master
+`09468286e3` against this slice, on the arms form: the units at 32, 64, 128 and 200 lines are 2.00,
+11.94, 77.68 and 271.92 M before and 1.41, 6.35, 34.30 and 109.98 M after. The closure path was
+34.84 M at 128 lines, 45% of the units, and is 3.18 M, 9.3%: the first read of each closure is
+walked (0.43 M), then each pair looks up the keys of the side with fewer, about 100 for each of the
+8 128 pairs, since the kept atoms and the write share most of their roots. A test of each key's root
+by a bit first was tried and counted more, since nearly every root is on both sides. The other four
+forms count the same units at every size. From 64 to 128 lines the units grow 5.4×, not 4.5×: the
+later reads that are not closures are about 26 M at 128 lines, 77% of the units, and grow 6×. They
+are the reads of the records each line answers, through `rootReach` and the runs of the roots (group
+1 of `plans/shared-runs-readers.md`, slice 4). Two ways are open: the same index for every later
+read whose floor made a walk, where the atoms of the floor are not the read's atoms for a root read
+by its runs (`drop_old`), so the "no" of the index needs its own argument; or group 1 on segments, as
+slice 4 plans. A release build still gives the arms form up at the budget at 128 lines, as master
+does. On a loaded machine (the lowest of 3, master and this slice back to back), at 64 lines it takes
+47 ms, not 86, and its peak memory is 24 MB, not 40; at 128 lines 39 MB, not 77.
+
 ## 9. Checks that run in safe builds
 
 Gated on `std.debug.runtime_safety`, so a drift between this text and the code fails the gates:
@@ -6315,6 +6373,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 entries so read in a frame (each entry of a masked read is one; none while a probe is judged); the check counts no work, and one that reached the budget tested nothing; a value that walk reads at the cells' latest versions (a closure's capture, `capVal`) and that the frame has not made is not built, and the check tested nothing (`cellsNowIn`, `quietMiss`; *amended 2026-12-29*, #3328: before, it was built, and the check panicked) | `Frame.checkDropped` | §5, §8 |
 | a run that `thinIn` kept in one pass is what `uniqueTail` and then `fewReadings` keep of it, atom for atom and in order, for the first 256 runs of at most 4 096 atoms in a frame; the check counts no work (*added 2026-12-29*, #3343) | `Frame.checkThin` | §8 |
 | a later read that its floor passed over (`floorApart`) reaches no cell of the write, as the walk of the pair says (`useReaches`), for the first 1 024 such pairs of a frame whose walk reads parts of roots alone (`floorWalkMade`: a masked read of a part of a root, or a whole read of parts of roots and of constructions and joins of them), since a pair no step walked may need a node or a location that a check may not build; the check counts no work, and one that reached the budget tested nothing | `Frame.checkFloor` | §5, §8 |
+| a later read of a closure that its kept atoms passed over (`keptReaches`, §8, *A later read of a closure reads the closure's kept atoms*) reaches no cell of the write: no kept atom reaches one in a scan of them (`atomsReach`), nor does the walk with the write's context (`leaves`, then `atomsReach`), and the test, its index made once apart, counted at most twice the units of that walk (§8.1 rule D); for the first 1 024 such reads of a frame, none past the budget, and none where the walk would build an entry (`quiet_missed`); the check counts no work. *Added 2026-12-29 (#3331)* | `Frame.checkLaterKept` | §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
@@ -6791,6 +6850,12 @@ callee handed back, is read as own since 2026-12-07: §6 rule 8, *A fold inside 
 (#981): a `Ref` owns its contents, `Ref.get` answers a loan, and `Ref.update` and `Ref.modify` edit the
 contents in place where no loan of them is alive; the fix of a refused write is `List.copy`. No copy is a
 fallback: a write the checker accepts runs in place, and one it cannot show safe is refused.*
+
+*Amended 2026-12-29 (#981, the owner's decision; specified, not built).* **`Ref.get` is replaced by a
+borrow, `Ref.with`, and the loan above goes with it.** Item 14 is the contract: a cell's contents have no
+holder outside the function a `Ref` operation hands them, so every write through a cell is in place and no
+frame follows a cell. Items 1 to 13 are the checker as built until slice R3 lands; item 14 says which of
+them go in R4.
 
 A cell is judged by the principle of §1 and the write rule of §5, unchanged. What is new is that the
 contents of a cell are locations, and that a call can change what a location of its argument holds.
@@ -9168,6 +9233,163 @@ parameter, which shares it (`run/SanitiserCellLoanKeptApart`'s `handed` and `mod
 part of a root (a record's field, a tuple's part), which is no tracked root whole and is shared at its
 first renewal.
 
+14. **The borrow: `Ref.with` replaces `Ref.get`** (*specified 2026-12-29, not built*; the owner's
+    decision on #981 of 2026-12-29, which replaces the loan of 2026-10-25; the measurements and the
+    choices are research report 172, the slices `plans/ref-with.md`). Its rules land in order: (P)
+    in slice R1, (B) and the lowering in R2, (S) and (L) with the removal of `get` in R3. Until R3,
+    `get` and items 1 to 13 stand beside them, as built. From R3 on, this item is the rule for `Ref`,
+    and the parts of items 1 to 13 that it names under *What goes* are deleted with their code in R4.
+
+    **The surface** (`core/Ref.beni`; `transparent-effects-proposal.md` §17.4, amended the same day):
+
+    ```
+    pub opaque cell type Ref a
+    pub make   : consumed a → cellnew Ref a
+    pub with   : cellread Ref a, cellborrow pure (a → b) → b
+    pub set    : cellwrite Ref a, consumed cellstored a → ⊤
+    pub update : cellwrite Ref a, cellupdate stored pure (a → a) → ⊤
+    pub modify : cellwrite Ref a, cellmodify stored pure (a → b × a) → b
+    ```
+
+    `get` is gone, with no restricted form for contents that hold nothing writable (report 172 §4
+    (a)): `Ref.with counter identity` reads an `Int`. `pure` is the marker of `language.md` §5.4's `sync`
+    row (amended 2026-12-29), demanded as `sync` is (`transparent-effects-proposal.md` §15.3), and it
+    replaces `sync` on `update` and `modify`. `cellborrow` is a new word of the checker's column, on a
+    function parameter after a `cellread` first parameter: the function is handed the contents
+    `borrowed`, at once and once (`Fn.once`), and its answer is the call's result. Every operation is
+    `impure`, as before.
+
+    **A part.** A *part* of a value is each of its locations (§4.1) of kind list, record, dict, opaque
+    or var, at it or below it, and each such location that a closure at it or below it captured, read
+    as the closure's (§6 rule 3, as a read of a function value is: item 5, amended 2026-12-07). A scalar
+    has no location, so it is no part. A handle (kind `cell`) is no part: what it holds is reached only
+    through the five operations above. A closure location of the contents is no part either: what it
+    captured is not elsewhere in the contents (rule (L) below), and its body writes no capture in place
+    once it is stored, since a store is a holder the walk does not follow (§6 rule 3). But the layout
+    below `◆` says nothing of what a stored closure captured, so **what a closure of the contents
+    holds or answers is `outside`** (§3.1) to every frame: to the caller that `with` or `modify`
+    answers the closure to, and to the function that `update` or `modify` hands the contents `free`.
+    No frame writes it in place or stores it (§5 test 1), and a closure of the contents is the only way
+    to it. A tuple and a constructor are no part, and their locations below them are.
+
+    **The invariant (I).** Outside the run of the function that `with`, `update` or `modify` hands the
+    contents, no value of the program holds a part of a cell's contents; and the contents hold no cell
+    at two of their parts. Four rules make it. Each is judged in the frame of the call, by §5 and §4.4
+    as they stand, and no rule follows a cell from one call to another:
+
+    - **(S) A store is a move.** What `make` and `set` store, what `update`'s function answers and the
+      second part of what `modify`'s function answers go into the cell. Each part of the value is a
+      demand at the call, judged as a write of its atoms (§5: permission, no other operand, no escape,
+      no later read). The exception is a part of the old contents that the function was handed `free`:
+      the function owns it, and the cell takes it back. A part that a closure captured is the closure's
+      parameter's or capture's, and the holder judges the demand where it runs the closure (§6 rule 3;
+      `update`'s function runs within the call, once). So a store is refused where the value is read
+      after it (`Ref.set r xs` and then `List.length xs`), where it is top-level (`Ref.make defaults`:
+      permission), where a caller still holds it (a parameter: the demand is in the contract, and the
+      caller judges it), and where a closure stores a value it captured and can run again
+      (`λ⊤ → Ref.set r items` in a handler: the second run stores the cell's own contents, which a
+      write in between changed). The fix is a copy of the value made down to its parts, or a read of
+      it before the store.
+    - **(L) A store holds each cell once.** The stored value is `linear` (§4.4, *Duplicates*): no cell
+      at two of its parts, a closure's captures counted at the closure's location. `{ s | a = s.b }`,
+      `( xs, xs )` and `{ items = l, k = λ⊤ → l }` are refused at the store. Then the contents that
+      `update` and `modify` hand their function hold each cell once, and the function's parameter is
+      apart at every place, as a parameter is by the apart-arguments rule (§4.4).
+    - **(B) A borrow keeps nothing.** `with`'s function is handed the contents `borrowed`: it writes
+      none of them (a write of a part is refused by permission, and the fix is `update`). Its answer
+      holds no part of them, at any location (`Ref.with r λxs → xs`, `λxs → List.at xs 0` of a
+      `List (List Int)`, `λs → s.items`, `λs → ( s.items, 1 )`, `λs → Just s`, `λxs → λ⊤ → List.length
+      xs` are refused). A value it builds new, a scalar, a handle and an explicit copy are no part:
+      `λxs → List.length xs`, `λxs → List.map xs f` (of scalars), `λs → { n = s.n }`,
+      `λs → List.copy s.items`. The first part of `modify`'s answer holds no part of the second, which
+      the cell holds after the call; it may hold a part of the old contents that the second does not,
+      which leaves the cell with it, owned: `Ref.modify r λxs → ( xs, [] )` takes the list out with no
+      copy. Only a part reached through the contents' layout leaves owned: what the function took from a
+      closure of the contents (`Ref.modify r λg → ( g ⊤, … )`) stays `outside` (*A part*, above;
+      the review of this item: `l` stored behind `λ⊤ → l`, answered by `with`, then taken through
+      the closure and pushed onto, changed what the answered closure reads).
+      A function the call does not know (the frame's own function parameter, a value of no claim) is
+      judged through the frame's contract: (B) is a fact of the frame's function parameter (`Fn`,
+      as §6 rule 8's *A write of what a function parameter answers* is: its answer may hold no part of
+      what it is handed), which every caller judges at the function it hands, as `pure` travels. So `peek r f =
+      Ref.with r f` is accepted, and `peek r identity` of a `Ref (List Int)` is refused at the
+      caller. A function of no contract is refused. (S) and (L) treat the answer of `update`'s and
+      `modify`'s function the same way.
+    - **(P) The function is pure.** The function that `with`, `update` and `modify` are handed may be
+      neither impure nor suspend (`impure_callback`, the effect checker's, as `sync_boundary` is). So it
+      calls no `Ref` operation, of this cell or another (each is `impure`), reaches no switch point (it
+      runs no other fiber: item 12, *A switch point*), and stores nothing anywhere. What it was handed
+      can leave it only through its answer, and (S), (L) and (B) judge that answer. This is the
+      no-re-entry rule of the owner's decision. It is proved by the effect bits the checker infers
+      already, not by a test of cells: report 172 §3 has the reasons.
+      *Amended 2026-12-29 (the owner, approving this item on #3342): **pure, except calls into core
+      `Debug`.*** A function whose only impurity is a use of core `Debug`'s values (`log`, `todo`,
+      `toString`, `logAs`, `toStringAs`) counts as pure for (P). `Debug` reaches no cell and runs no
+      fiber: `log` writes a printed copy of the value to the console and answers the value it was
+      handed (`returned`, so (B), (S) and (L) judge that answer as the value), `toString` reads, and
+      `todo` throws, which *A defect* below covers as any throw. And `--release` refuses every build
+      that reaches `Debug` (`debug_in_release`), so the exception never ships. The effect bit that
+      carries it is `transparent-effects-proposal.md` §15.1's `effectful` (amended the same day). The
+      one thing a program can see of it is in a browser's developer tools, which may show a logged object
+      as it is when the row is opened, not when it was logged: a display of the console, which is no value
+      of the program.
+
+    **Every write through a cell is in place.** A write of a cell's contents in place is made only in
+    the function that `update` or `modify` hands them `free` (item 2), and §5 judges it in that
+    function's frame alone: by (I) nothing outside the function holds them, by (L) its parameter's parts
+    are apart, and by (P) no other code runs while it runs. Where the handle goes does not change that:
+    into a closure that the page, a command, a fiber or unknown code runs, a list, a record's field, a
+    top-level value. A handle is no part, and the contents behind it are reached one run at a time. So
+    the cell refusals of item 11 (*any other holder*, `call`: a closure that writes the contents of a
+    cell it captured and goes where the walk does not follow it) and of item 12 have nothing left to
+    protect: the Ball machine's refusals of its closures (#2589, #3288, the app on draft #3290) are
+    accepted by design.
+
+    **What goes** (slice R4). With no holder of a cell's contents outside a function a row hands them, no
+    frame follows a cell: item 3 (renewal), item 4's tracking of a cell's contents (`Root.tracked` for a
+    handle, `Frame.cellResult`, the handle below a part of 2026-12-28), item 5 (versions, the claim
+    `renew_shared`, a read of a closure's captures at the read), item 6's joins of versions and shares,
+    item 7, item 8 (`shareCell` and every share), item 9 (`flowRenews`), item 10, item 11's cell half
+    (`captureContents`, `captureCells`, the replay of a callee's moments (C), `storeNamed`,
+    `duringCells`), item 12 whole (switch points, writers, readers, probes, marks, revocation, the
+    defect bit `Fn.defect`), and item 13 where no program but a cell's depends on it (R4 measures it:
+    a callee's paths that only a renewal reads go; a path that a write of a list or a record is judged
+    on stays). The text that other sections build on that machinery goes with it, each paragraph marked
+    withdrawn where it stands: §5.3's park times and the runs of writers and readers, §6 rule 2's
+    versions and the functions held below a version, §6 rule 8's and §8's budgets of item 12; R4's
+    pull request lists each. Each goes with its fixtures' live twins where the hazard can no longer be written, and
+    each twin whose hazard can still be written moves to the rule that now refuses it ((S), (L), (B)).
+    What stays: item 1 (the layout below `◆`, read only for the parameter of the function a row hands
+    the contents and for the stored value) and item 2, whose rows are now these:
+    - `cellnew`, `cellstored` beside `consumed`: the stored value, judged by (S) and (L);
+    - `cellread` with `cellborrow`: the function's parameter is the contents `borrowed`, its answer the
+      result, judged by (B);
+    - `cellupdate`, `cellmodify`: the function's parameter is the contents `free`, its answer (or the
+      answer's second part) judged by (S) and (L), and `modify`'s first part by (B);
+    - `cellempty`, `cellcomplete`, `cellread` with `lent` and `lentoptional` (`Deferred`,
+      `Task.Fiber`): unchanged. Their contents are `outside` from `cellempty` on and escape at
+      `cellcomplete` (`Deferred.complete`), so no frame may write a loan of them (§5 test 1) and none
+      needs a version.
+
+    **A defect.** A throw in `update`'s or `modify`'s function after it wrote the contents in place and
+    before the store leaves in the cell a value that plain code would not have left there (item 12, *A
+    defect*), and code that runs after the throw can read the cell (`Task.onDefect`, a scheduler's
+    hook, a finaliser, a sink). Once a handle can go anywhere, no rule of the walk sees that code. So
+    the lowering takes the contents out of the cell for the run of every `update` and `modify`
+    (`backend.md` §4, *`Ref.with` is its function's body*): the cell holds a sentinel while the
+    function runs, and `with`, `update` and
+    `modify` stop the program with a defect where they find it. A read after a throw is a defect, never
+    a stale value. (P) makes the sentinel unreachable on every other way: no `Ref` operation runs while
+    the function runs. Were a trusted word wrong and an operation of the cell ran inside the function,
+    it would meet the sentinel too: a defect, not a lost or a stale write.
+
+    **Fibers.** No rule of its own. (P) puts no switch point in a function that holds the contents, and
+    outside one nothing holds them, so no fiber can see a write before its store. The loan rule (item
+    12) goes with the loan. The cell loan rule of #3311 is declined.
+
+    **The messages** are §14's, amended 2026-12-29: `borrow_escapes` for (B), `stored_still_used` for
+    (S) and (L), `impure_callback` for (P).
+
 ## 14. What a refusal says
 
 *Added 2026-12-28 (#3220).* A refused line that stops the build (§7) is an error diagnostic whose
@@ -9208,3 +9430,88 @@ The changes from §28.6:
   last `update` returned, and that each part must be held by nothing else there.
 - **The verdict line** is replaced by one sentence of the rule: a value of the kind written is changed in
   place only where nothing else can still see it. The checker's lines do not say whether a refusal is exact.
+
+*Amended 2026-12-29 (#981; specified, not built: §13 item 14, slice R3).* **Three codes for the
+borrow.** §13 item 14's rules refuse at a call of `Ref`, not at a write, so each has its own code, with
+the shape above (a sentence, the places, the consequence, the fix as code where the base is a name or a
+field of one, else in prose). All three are errors, on every platform: no `Ref` operation exists
+without them.
+
+- **`borrow_escapes`**, `VALUE KEPT FROM A CELL` (rule (B)). The span is the function handed to `with`
+  or `modify`; the places are the part of the answer that holds the contents and, where it is named, the
+  name that keeps it. The consequence: the cell's next `update` changes the value in place, and the kept
+  value would change with it. The fix answers a copy, made down to the parts kept, or a value built from
+  them, and names the take where the cell can give the value up:
+
+  ```
+  -- VALUE KEPT FROM A CELL ------------------------------------------ Main.beni:12:22
+
+  The function handed to `Ref.with` answers the list in the cell `log` itself:
+
+  12|    saved = Ref.with log λxs → xs
+                                  ^^
+  The cell changes that list in place at its next `Ref.update`, and `saved` would
+  change with it. Answer a copy:
+
+  12|    saved = Ref.with log List.copy
+
+  or, to take the list out of the cell and leave it empty:
+
+  12|    saved = Ref.modify log λxs → ( xs, [] )
+  ```
+
+  The take is offered only where the contents' type has an empty value the fix can write (`[]`,
+  `Dict.empty ⊤`); a copy down to a record's list is prose, as for a write's fix.
+- **`stored_still_used`**, `VALUE STORED WHILE STILL IN USE` (rules (S) and (L)). The span is the stored
+  argument, or the function's answer; the places are the store and the later read, the holder (a
+  parameter's caller, a top-level value, a capture of a closure that can run again) or the second place
+  of one cell. The consequence: the cell owns what it stores and changes it in place, so the other holder
+  would see the change. The fix stores a copy, or reads before the store:
+
+  ```
+  -- VALUE STORED WHILE STILL IN USE --------------------------------- Main.beni:20:16
+
+  `Ref.set` gives the list `xs` to the cell `r`, but `xs` is read after:
+
+  20|    Ref.set r xs
+                   ^^
+  21|    total = List.sum xs
+                          ^^
+  The cell changes what it holds in place, so `xs` would change with it. Store a
+  copy:
+
+  20|    Ref.set r (List.copy xs)
+
+  or read `xs` before the store.
+  ```
+
+  For (L) the sentence names both places of the one value (`s.b` is stored at `a` and at `b`), and the
+  fix copies one of them.
+- **`impure_callback`**, `CELL FUNCTION NOT PURE` (rule (P)). The effect checker's, as `sync_boundary` is
+  (`transparent-effects-proposal.md` §15.4): at the function handed to `with`, `update` or `modify` (for a
+  partial application or a name, at the argument), naming the calls that make it impure or suspend,
+  within the module. A call into core `Debug` is never named and never refuses (rule (P), amended the
+  same day). The consequence: the function runs while the cell's contents are out of it, and an
+  impure call there could reach the same cell. The fix is prose and an example: do the impure work before
+  or after the call, with what the call answers:
+
+  ```
+  -- CELL FUNCTION NOT PURE ------------------------------------------- Main.beni:8:24
+
+  The function handed to `Ref.update` calls `Ref.update`, which is impure:
+
+  8|    Ref.update cell λn →
+  9|        Ref.update log λseen → List.push seen n
+            ^^^^^^^^^^
+  A function a cell hands its contents to must be pure: nothing may reach the
+  cell while its value is out of it. Do the other work after:
+
+  8|    n = Ref.modify cell λn → ( n, n + 1 )
+  9|    Ref.update log λseen → List.push seen n
+  ```
+
+No `list_still_used` or `record_still_used` line names a cell's contents (`◆`) any more: a write of
+them is made only in a function a cell hands them, where it is judged as any write of a parameter's
+is. `dump --stage=ownership` prints the three as lines of the call (`call Ref.with`, `call Ref.set`),
+with the causes `borrow`, `stored` and `twice`; the effect checker's `impure_callback` is no ownership
+line.
