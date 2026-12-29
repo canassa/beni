@@ -136,7 +136,7 @@ for (const holder of Object.keys(HOLDERS)) for (const store of Object.keys(STORE
     fs.mkdirSync(d, { recursive: true });
     const src = `${COMMON}\n\n${HOLDERS[holder](body(store, call, park, after))}\n\n\n${frame(fn)}\n\n\n${main(fn)}\n`;
     fs.writeFileSync(path.join(d, 'Main.beni'), src);
-    list.push(name);
+    list.push(path.resolve(d));
   }
 fs.writeFileSync(path.join(out, 'LIST'), list.join('\n') + '\n');
 console.log(`${list.length} programs`);
