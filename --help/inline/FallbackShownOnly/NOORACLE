@@ -1,1 +1,0 @@
-#2914, the reference evaluates a `For`'s or `Show`'s fallback at every render, and this page's fallback has an effect when it is not shown (§6, amended 2026-12-11)

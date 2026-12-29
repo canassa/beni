@@ -1,1 +1,0 @@
-browser-inline.md §8.2, amended 2026-11-27 (#2729): a `Show` keyed by identity over a record makes a new body when the write set may make the record another object, where the reference compares it by `===` and keeps it, as `browser-tea` does; the page lists this difference (the script, step 6, click #rewrap)
