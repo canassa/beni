@@ -1,1 +1,0 @@
-#2675, a controlled checkbox whose click reaches only its parent's key keeps the user's state on browser-inline (the script, step 4, press #box)

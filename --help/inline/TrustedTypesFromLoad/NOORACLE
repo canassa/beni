@@ -1,1 +1,0 @@
-its project sets `"trustedTypes"`, which the `reference` lowering does not claim (§6, amended 2026-12-11)
