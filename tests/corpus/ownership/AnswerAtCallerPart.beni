@@ -1,0 +1,84 @@
+-- ownership: the answer of a function handed to a callee that does not cast
+-- is read at the caller's part (ownership-kernel.md §8, *A renewal that a
+-- holder the walk does not follow makes costs its width*; #3293). `apply`
+-- and `applyM` answer `f`'s answer at a type variable. A write of `r.x`
+-- then a read of `r.y` are apart, and a read of `r.x` is not. The same list
+-- at both fields of an answer is refused where the caller hands it.
+import List
+
+
+type alias P =
+    x : List Int
+    y : List Int
+
+
+apply : (⊤ → a) → a
+apply f = f ⊤
+
+
+applyM : (⊤ → Maybe a) → Maybe a
+applyM f = f ⊤
+
+
+writeXReadY : (⊤ → P) → Int
+writeXReadY f =
+    r = apply f
+    n = List.length (List.push r.x 1)
+    n + List.length r.y
+
+
+writeXReadX : (⊤ → P) → Int
+writeXReadX f =
+    r = apply f
+    n = List.length (List.push r.x 1)
+    n + List.length r.x
+
+
+maybeXReadY : (⊤ → Maybe P) → Int
+maybeXReadY f =
+    case applyM f of
+        Just r ->
+            n = List.length (List.push r.x 1)
+            n + List.length r.y
+
+        Nothing ->
+            0
+
+
+maybeXReadX : (⊤ → Maybe P) → Int
+maybeXReadX f =
+    case applyM f of
+        Just r ->
+            n = List.length (List.push r.x 1)
+            n + List.length r.x
+
+        Nothing ->
+            0
+
+
+pub e1 : ⊤ → Int
+e1 ⊤ = writeXReadY λ⊤ → { x = [ 1 ], y = [ 2 ] }
+
+
+pub e2 : ⊤ → Int
+e2 ⊤ = writeXReadX λ⊤ → { x = [ 1 ], y = [ 2 ] }
+
+
+pub e3 : ⊤ → Int
+e3 ⊤ =
+    xs = [ 1 ]
+    writeXReadY λ⊤ → { x = xs, y = xs }
+
+
+pub e4 : ⊤ → Int
+e4 ⊤ = maybeXReadY λ⊤ → Just { x = [ 1 ], y = [ 2 ] }
+
+
+pub e5 : ⊤ → Int
+e5 ⊤ = maybeXReadX λ⊤ → Just { x = [ 1 ], y = [ 2 ] }
+
+
+pub e6 : ⊤ → Int
+e6 ⊤ =
+    ys = [ 1 ]
+    maybeXReadY λ⊤ → Just { x = ys, y = ys }
