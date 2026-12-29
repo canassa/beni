@@ -199,6 +199,13 @@ this table's form, before and after.
    the cheap keys do not work (see the issue). *Done when:* the verdicts kept; the arms form's units
    grow at most 4.5× from 64 to 128 lines; and at 128 lines the closure path is at most 10% of its
    units.
+   *As built 2026-12-29, not done:* a later read of a closure tests the atoms of every arm that its
+   floor walked, indexed once by root and entry, and walks only where one of them reaches (kernel
+   §8, *A later read of a closure reads the closure's kept atoms*). The arms form's units at 64 and
+   128 lines are 11.94 → 6.19 M and 77.68 → 33.69 M, a growth of 5.4×, not 4.5×; the closure path at
+   128 lines is 45% → 10.5% (34.84 → 3.55 M). The other four forms count the same units. The rest of
+   the growth is the later reads that are not closures (25.50 M at 128 lines, 6.0× from 64), group 1
+   of slice 4 (kernel §8.1, *As built 2026-12-29, slice 3*).
 4. **The readers on segments, by their share** (#3313), with §8.1's amended items 3, 5 and 7. This
    is one pull request for each group. The order is by the share of the time at 128 lines today:
    group 3 (calls, answers and versions: 55%, 50% in its producers), group 2 (write set and operands:
