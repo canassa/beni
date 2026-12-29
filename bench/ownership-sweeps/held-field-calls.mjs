@@ -7,11 +7,14 @@
 // `run.mjs` and `oracle.mjs`:
 //
 // - holder: `param` (a helper over its parameter `b : Box`), `capture` (a helper whose closure, run
-//   twice by `List.map`, captured `b`), `wrapper` (`param` through a second helper);
+//   twice by `List.map`, captured `b`), `wrapper` (`param` through a second helper), `twice` (a
+//   closure that `twice`, a function of the module, runs once), `foldl` (a closure that `List.foldl`
+//   runs twice; #3327);
 // - store, before the call: `set` (a list the body made), `upd` (a push onto the old contents, stored
 //   back), `mod` (`Ref.modify` storing a new list), `none`;
 // - call: `meth` (`b.send ⊤`, a field called as a method), `local` (`s = b.send` then `s ⊤`),
-//   `paren` (`(b.send) ⊤`);
+//   `paren` (`(b.send) ⊤`), `arg` (`twice b.send`, handed on as a value), `argLocal` (`s = b.send`
+//   then `twice s`; #3327);
 // - park, after the call: `none`, `yield` (`Task.yieldNow ⊤`);
 // - after: `upd` (a push onto what the cell holds, stored back), `none`;
 // - fn, the `send` the frame makes: `dead` (does nothing), `count` (stores the length of what the cell
@@ -42,6 +45,8 @@ const CALLS = {
   meth: ['b.send ⊤'],
   local: ['s = b.send', 's ⊤'],
   paren: ['(b.send) ⊤'],
+  arg: ['twice b.send'],
+  argLocal: ['s = b.send', 'twice s'],
 };
 const PARKS = { none: [], yield: ['Task.yieldNow ⊤'] };
 const AFTERS = { upd: ['Ref.update b.cell λxs → List.push xs 8'], none: [] };
@@ -52,6 +57,8 @@ const HOLDERS = {
   param: (stmts) => `helper : Box → ⊤\nhelper b =\n${ind(stmts, 4)}`,
   capture: (stmts) => `helper : Box → ⊤\nhelper b =\n    _ = List.map [ 1, 2 ] λ_ →\n${ind(stmts, 8)}\n    ⊤`,
   wrapper: (stmts) => `inner : Box → ⊤\ninner b =\n${ind(stmts, 4)}\n\n\nhelper : Box → ⊤\nhelper b = inner b`,
+  twice: (stmts) => `helper : Box → ⊤\nhelper b = twice λ⊤ →\n${ind(stmts, 4)}`,
+  foldl: (stmts) => `helper : Box → ⊤\nhelper b = List.foldl [ 1, 2 ] ⊤ λ_ _ →\n${ind(stmts, 4)}`,
 };
 
 // The `send` the frame makes, over its cell `r`, queue `q`, other cell `o`, int cell `n`, handle queue `hq`.
@@ -90,6 +97,11 @@ keepFrom : Queue (List Int), Ref (List Int) → ⊤
 keepFrom q r =
     _ = Queue.offer q (Ref.get r)
     ⊤
+
+
+twice : (⊤ → ⊤) → ⊤
+twice g =
+    g ⊤
 
 
 keepU : Queue (List Int), Ref (List Int), ⊤ → ⊤

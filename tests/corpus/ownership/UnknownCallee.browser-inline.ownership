@@ -16,7 +16,7 @@ module UnknownCallee
   summary goodField: runs-on; res [ fresh4]
   summary badList: π1  π1[*] E π1[*] held1 called answer-own runs-on; res [ fresh5 held1@0]
   summary apply: π1  π1 fn called; res [ answer1@0]
-  summary badParam: π1  π1[*]  π1[*] held1 answer-own runs-on; res [ fresh6 held1@0]
+  summary badParam: π1  π1[*]  π1[*] held1 called answer-own runs-on; res [ fresh6 held1@0]
   summary named:; res [ outside]
   summary badNamed:; res [ outside]
   summary make:; res [ fresh7]
