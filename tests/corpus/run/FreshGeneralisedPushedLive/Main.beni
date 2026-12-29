@@ -1,0 +1,75 @@
+-- The live twins of `FreshGeneralisedPushed`. A record local whose type
+-- the check generalised is pushed onto a list read at `List Ball`, where a
+-- later read sees a write of it, and each write is refused
+-- (ownership-kernel.md §3.4, *A wide parameter answered at a wide result
+-- location*, amended 2026-12-29; #3315):
+-- `spawnKept` keeps the ball in a second field too, which the program
+-- reads after the map writes it; `spawnCast` puts a list it was handed in
+-- the trail by a cast, at the elements `List Ball` reads as `Int`, so that
+-- cell, and only it, escapes at the push, and the push of the list after
+-- it is refused. In place the first would print `8` for the kept ball and
+-- the second `2` for the trail's list.
+import Node exposing (Program)
+import Pun
+
+
+type alias Ball =
+    x : Int
+    trail : List Int
+
+
+type alias World =
+    balls : List Ball
+    last : List Ball
+
+
+spawnKept : World → World
+spawnKept w =
+    ball = { x = 9, trail = [] }
+    { w | balls = List.push w.balls ball, last = [ ball ] }
+
+
+kept : World → World
+kept w0 =
+    w1 = spawnKept w0
+    w = List.foldl [] w1 λ_ wa → { wa | balls = List.map wa.balls λb → Record.copy b }
+    { w | balls = List.map w.balls λb → { b | x = b.x - 1 } }
+
+
+spawnCast : List Ball, List Int → List Ball
+spawnCast bs l =
+    ball = { x = 9, trail = [ Pun.conv l ] }
+    List.push bs ball
+
+
+firstTrail : List Ball → List Int
+firstTrail bs =
+    case bs of
+        [ b, …_ ] →
+            case b.trail of
+                [ t, …_ ] →
+                    Pun.conv t
+
+                [] →
+                    []
+
+        [] →
+            []
+
+
+cast : Int → String
+cast n =
+    l = [ n ]
+    bs = spawnCast [] l
+    l2 = List.push l 6
+    "${String.fromInt (List.length l2)} ${String.fromInt (List.length (firstTrail bs))}"
+
+
+xs : List Ball → String
+xs bs = String.join (List.map bs λb → String.fromInt b.x) ","
+
+
+main : Program
+main =
+    w = kept { balls = [ { x = 1, trail = [] } ], last = [] }
+    Node.print "${xs w.balls} ${xs w.last} ${cast 1}"

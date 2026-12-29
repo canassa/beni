@@ -19882,9 +19882,37 @@ fn escapeWide(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []con
             };
             if (!try f.hides(own_at, read_at)) continue;
             const start: u32 = @intCast(f.atoms.items.len);
-            _ = try f.argLeaves(args[s.a], psig, s.e, &.{}, false, &f.atoms);
+            // The argument whole at the parameter's place: the cells at each
+            // location of its own layout that the caller's type hides escape,
+            // and no other. The caller names the others through the call map,
+            // as it does where nothing is hidden (`{ x = 9, trail = [] }`, a
+            // local generalised to `List a`, pushed onto a `List Ball`). A
+            // part of the argument at a place below its root is read whole.
+            if (pe.loc == 0) {
+                try f.hiddenLeaves(args[s.a], own_at, read_at);
+            } else _ = try f.argLeaves(args[s.a], psig, s.e, &.{}, false, &f.atoms);
             try f.noteEscape(start, inst);
         }
+    }
+}
+
+/// Appended to `f.atoms`: the cells of `v`, whose own place is `own`, at
+/// each location of its own layout that a reading at `view` hides, as
+/// `hides` finds them: a location no location of the reading covers, and a
+/// wide one that the reading has a part of no location below (kernel §3.4,
+/// *A value read at a type with fewer places than its own*).
+fn hiddenLeaves(f: *Frame, v: Val, own: PlaceId, view: PlaceId) Error!void {
+    const m = f.m;
+    const ol = try m.loc.layoutOf(own);
+    const oes = m.loc.layoutEntries(ol);
+    const vl = try m.loc.layoutOf(view);
+    const ves = m.loc.layoutEntries(vl);
+    const cov = try m.loc.cover(vl, ol);
+    _ = f.charge(Loc.scanUnits(cov.len));
+    for (cov, 0..) |c, k| {
+        const hidden = c == none or c == Loc.all or
+            (oes[k].kind.wide() and !ves[c].kind.wide() and try m.loc.holeAt(view, oes[k].loc));
+        if (hidden) _ = try f.argLeaves(v, ol, @intCast(k), &.{}, false, &f.atoms);
     }
 }
 
