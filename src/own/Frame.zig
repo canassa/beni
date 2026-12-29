@@ -6363,6 +6363,38 @@ fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!
         prof_cnt[12] += other;
     }
     if (!f.segsOn()) return f.partsTo(before);
+    if (proto_part and f.rsegs.items[s].kind == .cat and f.caseArm(ctx)) part: {
+        const x = f.rsegs.items[s];
+        const depth = f.ctxs.items[ctx].depth;
+        var all_pass = true;
+        for (f.rseg_kids.items[x.a..][0..x.b]) |k| {
+            const ks = f.rsegs.items[k].sum;
+            if (ks.arm_max >= ctx or (ks.arm_low != none and ks.arm_low < depth)) all_pass = false;
+        }
+        if (all_pass) break :part;
+        // A map for each part that passes, a flat segment of the met atoms of the others.
+        var kids: std.ArrayList(u32) = .empty;
+        defer kids.deinit(f.gpa);
+        try kids.appendSlice(f.gpa, f.rseg_kids.items[x.a..][0..x.b]);
+        _ = f.rseg_parts.pop();
+        var o: u32 = @intCast(before);
+        for (kids.items) |k| {
+            const kx = f.rsegs.items[k];
+            const ks = kx.sum;
+            const pass = !(ks.arm_max >= ctx or (ks.arm_low != none and ks.arm_low < depth));
+            var op: Tf = .{};
+            op.put(.first, 0b01, .{ ctx, 0, 0 });
+            op.put(.last, 0b01, .{ ctx, 0, 0 });
+            const ns = if (pass) try f.segThrough(k, op) else try f.segFlat(f.atoms.items[o..][0..kx.len]);
+            part_cnt[if (pass) 0 else 1] += 1;
+            part_cnt[if (pass) 2 else 3] += kx.len;
+            try f.rseg_parts.append(f.gpa, .{ .start = o, .end = o + kx.len, .seg = ns });
+            o += kx.len;
+        }
+        if (o != out.items.len) @panic("proto_part: the parts do not cover the run");
+        _ = try f.segRange(before);
+        return;
+    }
     const met = (try f.segMeet(s, ctx)) orelse {
         const why: usize = if (!f.caseArm(ctx)) 0 else if (f.rsegs.items[s].sum.arm_max >= ctx) 1 else 2;
         prof_cnt[7 + why] += 1;
@@ -31640,6 +31672,8 @@ pub fn profDump() void {
     for (0..n_leaf) |l| std.debug.print("PCALLS {s} {d}\n", .{ @tagName(@as(PLeaf, @enumFromInt(l))), prof_calls[l] });
     std.debug.print("PROTOD root_no={d}\n", .{prof_cnt[15]});
     std.debug.print("PFAIL runs={d} runs_all_both={d} runs_no_other={d} atoms_both={d} atoms_fill={d} atoms_other={d}\n", .{ prof_cnt[7], prof_cnt[8], prof_cnt[9], prof_cnt[10], prof_cnt[11], prof_cnt[12] });
+    std.debug.print("PPART pass={d} flat={d} atoms_pass={d} atoms_flat={d}\n", .{ part_cnt[0], part_cnt[1], part_cnt[2], part_cnt[3] });
+    part_cnt = @splat(0);
     std.debug.print("PMEET nomeet_notcase={d} nomeet_armmax={d} nomeet_armlow={d} atoms_notcase={d} atoms_armmax={d} atoms_armlow={d} met={d} atoms_met={d}\n", .{ prof_cnt[7], prof_cnt[8], prof_cnt[9], prof_cnt[10], prof_cnt[11], prof_cnt[12], prof_cnt[13], prof_cnt[14] });
     for (0..n_top) |tp| if (flat_by_top[tp] != 0) std.debug.print("PFLAT {s} {d}\n", .{ @tagName(@as(PTop, @enumFromInt(tp))), flat_by_top[tp] });
     flat_by_top = @splat(0);
@@ -31655,7 +31689,9 @@ pub fn profDump() void {
 }
 
 threadlocal var flat_by_top: [32]u64 = @splat(0);
-const proto_meet_all = !safety;
+const proto_meet_all = false;
+const proto_part = true;
+threadlocal var part_cnt: [4]u64 = @splat(0);
 
 const proto_d = true;
 fn protoRootKept(f: *Frame, root: u32, len: usize) Error!?u32 {
