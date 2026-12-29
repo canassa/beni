@@ -910,7 +910,7 @@ cell_trees: u64 = 0,
 call_peak: u64 = 0,
 /// Safe builds: the length that each store counted at the test before
 /// (`heldGrew`).
-held_last: if (safety) [quiet_parts.len]u32 else void = if (safety) @splat(0) else {},
+held_last: if (safety) [held_parts.len]u32 else void = if (safety) @splat(0) else {},
 uses: std.ArrayList(Read) = .empty,
 escapes: std.ArrayList(Escape) = .empty,
 /// The indices of `escapes` and of `demands` noted inside a call of a
@@ -1010,6 +1010,47 @@ scope_memo: Loc.FastMap(Val, u32) = .empty,
 join_memo: Loc.FastMap(JoinKey, LeafHit) = .empty,
 join_buf: std.ArrayList(Atom) = .empty,
 join_ks: std.ArrayList(u32) = .empty,
+/// The segments of runs (kernel §8.1 item 1, `RunSeg`), by id in the order
+/// the walk made them, and their stores: the atoms of the `flat` ones, the
+/// parts of the `cat` ones, the transforms of the `map` ones, the plans of
+/// the `kept` ones of a join, the floors of their summaries (item 6) and
+/// their lists of contexts (`C(s)`, item 4).
+rsegs: std.ArrayList(RunSeg) = .empty,
+rseg_atoms: std.ArrayList(Atom) = .empty,
+rseg_kids: std.ArrayList(u32) = .empty,
+rseg_tfs: std.ArrayList(Tf) = .empty,
+rseg_plans: std.ArrayList(Seg) = .empty,
+rseg_floors: std.ArrayList(SegFloor) = .empty,
+rseg_ctxs: std.ArrayList(u32) = .empty,
+/// The parts of `atoms` above the runs of the entries whose segments the
+/// walk knows (`RunPart`), in the order of their places (kernel §8.1 item
+/// 2): what a producer made there and what it extends.
+rseg_parts: std.ArrayList(RunPart) = .empty,
+/// The segment of each entry of `rents` (`none` past the list's end), and
+/// in safe builds a hash of its run (`segCopied`).
+rent_segs: std.ArrayList(u32) = .empty,
+rent_hash: std.ArrayList(u64) = .empty,
+/// The segments of the walk's memos (`leaf_memo`, `join_memo`,
+/// `paired_memo`), by the same keys.
+leaf_segs: Loc.FastMap(LeafKey, u32) = .empty,
+join_segs: Loc.FastMap(JoinKey, u32) = .empty,
+paired_segs: Loc.FastMap([4]u32, u32) = .empty,
+/// The context maps (kernel §8.1 item 4): each is its parent map (`none`,
+/// none) and an arm; interned by that pair; and the image of a context
+/// under a map, for each pair `(map, context)` that a segment holds.
+ctx_maps: std.ArrayList([2]u32) = .empty,
+ctx_map_ids: Loc.FastMap([2]u32, u32) = .empty,
+ctx_images: Loc.FastMap([2]u32, u32) = .empty,
+/// Safe builds: the segments that `checkSeg` flattened, by producer.
+rseg_checked: [rseg_check_kinds]u32 = @splat(0),
+/// The meetings of one `meetRun` whose run is a part of `atoms` (`meetOut`):
+/// each context it met, and what the meeting gave. One step fills and
+/// empties it.
+rseg_meets: Loc.FastMap(u32, u32) = .empty,
+rseg_meeting: bool = false,
+/// Safe builds: the flattenings one `checkSeg` made, by segment, so a
+/// segment that many parts share is flattened once (`flatten`).
+rseg_flat: ?*FlatMemo = null,
 /// Safe builds: how many checks that count no work are in work
 /// (`quiet`). A walk of leaves inside one tags an atom with the context of
 /// a join's arm only by a meeting the frame has made (`meet`), since a
@@ -1552,7 +1593,7 @@ fn chargeStop(f: *const Frame, n: u64) bool {
 /// 4 bytes in the playground's build, and a safe build adds a tag to the
 /// elements of `drafts` and `answers`, so the count would differ between
 /// two builds of one compiler. A test below pins the table.
-pub const held_sizes = [quiet_parts.len]u8{
+pub const held_sizes = [held_parts.len]u8{
     20,  8,  4,  80, 12, 2,  40, 184, 40, 32, 16, 48, 12, 4,
     120, 28, 88, 4,  40, 48, 4,  48,  48, 4,  8,  12, 12, 12,
     12,  12, 56, 12, 8,  28, 20, 20,  8,  28, 48, 8,  48, 32,
@@ -1562,10 +1603,10 @@ pub const held_sizes = [quiet_parts.len]u8{
 
 /// The size of `held_sizes` for the store `name`.
 fn heldSize(comptime name: []const u8) usize {
-    inline for (quiet_parts, 0..) |n, i| {
+    inline for (held_parts, 0..) |n, i| {
         if (comptime std.mem.eql(u8, n, name)) return held_sizes[i];
     }
-    @compileError("no store of quiet_parts has the name " ++ name);
+    @compileError("no store of held_parts has the name " ++ name);
 }
 
 /// The bytes of one atom of the frame's list of atoms (`atoms`).
@@ -1822,7 +1863,7 @@ fn heldTest(f: *Frame) void {
 /// `heldEmptied` first.
 fn heldGrew(f: *Frame) void {
     const parts = f.quietParts();
-    inline for (quiet_parts, 0..) |name, i| {
+    inline for (held_parts, 0..) |name, i| {
         const len = f.heldLen(name, parts[i]);
         if (len < f.held_last[i]) std.debug.panic("ownership: the store `{s}` of a frame counts fewer elements than at the test before (kernel §8)", .{name});
         f.held_last[i] = @intCast(len);
@@ -1856,7 +1897,7 @@ fn heldOwn(f: *const Frame) u64 {
     var n: u64 = (@as(u64, f.atoms_mark) + f.answers_base) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len) + f.drafts_lists;
     n += f.cell_trees + @max(f.call_peak, f.callBytes());
     const parts = f.quietParts();
-    inline for (quiet_parts, 0..) |name, i| n += @as(u64, f.heldLen(name, parts[i])) * held_sizes[i];
+    inline for (held_parts, 0..) |name, i| n += @as(u64, f.heldLen(name, parts[i])) * held_sizes[i];
     return n;
 }
 
@@ -1891,7 +1932,7 @@ test "the table of sizes of the bound of what a walk holds is the sizes of a 64-
     try std.testing.expectEqual(@as(usize, call_sizes[3]), @sizeOf(ApartIndex.Kept));
     try std.testing.expectEqual(@as(usize, call_sizes[4]), @sizeOf(ApartIndex.KeptRow));
     var wrong = false;
-    inline for (quiet_parts, 0..) |name, i| {
+    inline for (held_parts, 0..) |name, i| {
         const T = @FieldType(Frame, name);
         const size: usize = if (@hasField(T, "items")) @sizeOf(std.meta.Child(@FieldType(T, "items"))) else @sizeOf(T.KV);
         const tagged = comptime (std.mem.eql(u8, name, "drafts") or std.mem.eql(u8, name, "answers"));
@@ -2705,7 +2746,14 @@ fn atomsShare(f: *const Frame, x: Atom, y: Atom, comptime charged: bool) bool {
 /// which runs no check, counts for building it.
 const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize };
 
-const quiet_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo" };
+/// The stores of a frame that the bound of what a walk holds counts
+/// (`held_sizes`), then those of the segments of runs (kernel §8.1), which
+/// it counts from slice 3 on (§8.1 item 7 applies to a group of readers
+/// once it is converted, rule A): no checker reads them yet, so the bytes
+/// of a walk are those of the flat runs alone.
+const quiet_parts = held_parts ++ rseg_parts_names;
+const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_ctxs", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs", "ctx_maps", "ctx_map_ids", "ctx_images" };
+const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "both_memo", "path_memo", "mixed_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "followed_caps", "run_facts", "meet_index", "cover_index", "cell_roots", "cell_shared", "cell_shared_all", "shared_log", "cell_inner", "cell_marked", "probes", "events", "ev_vals", "play_writes", "play_after", "parks_own", "ans_held", "writers", "reader_held", "defect_codes", "scope_memo" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -2869,12 +2917,15 @@ fn deriveLinearSplit(f: *Frame, root: u32, claim: ?bool, answers: []const bool, 
 }
 
 /// Append `f.atoms[start..][0..len]` to `out`, which can be `f.atoms` itself, as cells read through root `via`.
-fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u32, out: *std.ArrayList(Atom)) Error!void {
+/// `src`: the entry of `rents` whose run that is, whose segment the copy
+/// extends (kernel §8.1 item 2), or `none`.
+fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u32, out: *std.ArrayList(Atom), src: u32) Error!void {
     // Each atom copied is work (kernel §8): a run can hold every older name
     // of a chain of writes. Past the budget nothing is copied (kernel §8,
     // *Work past the budget is not done*): a cell of no frame stands for it.
     if (f.chargeStop(len)) return out.append(f.gpa, outside_atom);
     try out.ensureUnusedCapacity(f.gpa, len);
+    const at: u32 = @intCast(out.items.len);
     for (0..len) |i| {
         var a = f.atoms.items[start + i];
         // The first root that held the cell is the one whose parts tell two readings apart.
@@ -2891,6 +2942,746 @@ fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u3
         out.appendAssumeCapacity(a);
     }
     f.heldCopy(len);
+    if (src != none and out == &f.atoms) try f.segCopied(at, src, start, len, via, via_path, via_e);
+}
+
+// ---------------------------------------------------------------------------
+// Runs that share their history (kernel §8.1), slice 2: the segments.
+//
+// Each producer of §8.1 item 2 that makes a run in `atoms` makes a segment
+// beside it that points at the runs it extends, and the run it makes there is
+// the segment's flattened run, kept (rule A): every reader reads it where it
+// reads it today, so no verdict, limit or unit count changes. Making a
+// segment, its summary (item 6) and its context images (item 4, rule B)
+// counts no unit and no byte of the bound (item 7 applies to a group of
+// readers once it is converted). Safe builds check that the flattening of a
+// segment is the flat run, atom for atom, with its summary and its contexts
+// (item 9, `checkSeg`). Inside a check that counts no work nothing of this
+// is made or changed (`segsOn`).
+// ---------------------------------------------------------------------------
+
+/// A segment of a run (kernel §8.1 item 1), immutable once made. `flat`:
+/// `len` atoms of `rseg_atoms` at `a`. `map`: segment `a` through the
+/// transform `rseg_tfs[b]`. `cat`: the `b` segments of `rseg_kids` at `a`.
+/// `kept`: what `keep` keeps of segment `a`; a join's plan is the `plan_n`
+/// arms of `rseg_plans` at `b`, their places relative to the run's start.
+pub const RunSeg = struct {
+    kind: SegKind,
+    keep: SegKeep = .tail,
+    a: u32 = 0,
+    b: u32 = 0,
+    plan_n: u32 = 0,
+    /// The length of ⟦s⟧ (slice 2 knows it: the flat code made the run),
+    /// and the upper bound of it that item 6 keeps.
+    len: u32,
+    bound: u32,
+    /// `C(s)` (item 4): its contexts of atoms of a root other than 0, in
+    /// the order of their first places, `ctx_n` of `rseg_ctxs` at `ctx_at`.
+    ctx_at: u32 = 0,
+    ctx_n: u32 = 0,
+    /// Where the run of an entry of `rents` that is this segment's
+    /// flattening is kept, in `atoms` (rule A, *flatten keeps ⟦s⟧*), or
+    /// `none`. A producer that edits an entry's run gives the entry a new
+    /// segment and lets the old one go of it (`segDetach`).
+    kept_at: u32 = none,
+    sum: SegSum,
+};
+const SegKind = enum(u8) { flat, map, cat, kept };
+/// What a `kept` segment keeps of its part: `uniqueTail`, `uniqueThin`, or
+/// `uniqueJoin` with its plan of arms.
+const SegKeep = enum(u8) { tail, thin, join };
+
+/// The summary of a segment (kernel §8.1 item 6), of fixed size but for
+/// its floors: the groups of the floors (`floorGroup`) that hold an atom,
+/// `floor_n` of `rseg_floors` at `floor_at`, by ascending group.
+const SegSum = struct {
+    zero: Zero = .none,
+    /// `runOld`'s facts of ⟦s⟧: whether a name of it is never old, and its
+    /// lowest `dead` (`none` for none).
+    never: bool = false,
+    low: u32 = none,
+    /// A bit for each pair (root, entry) of its atoms, by `sigBit`.
+    sig: [2]u64 = .{ 0, 0 },
+    floor_at: u32 = 0,
+    floor_n: u8 = 0,
+
+    /// `runOld`'s `RunFact.old` of the run.
+    fn old(s: SegSum) u32 {
+        return if (s.never) 1 else s.low +| 2;
+    }
+};
+const SegFloor = struct { g: u32, x: FloorGroup };
+
+/// The bit of the signature of a segment for the pair (root, entry).
+fn sigBit(a: Atom) u7 {
+    const h = (@as(u64, a.root) *% 0x9E3779B97F4A7C15) ^ (@as(u64, a.e) *% 0xC2B2AE3D27D4EB4F);
+    return @intCast(h >> 57);
+}
+
+/// A transform (kernel §8.1 item 3) in its normal form: for each group of
+/// fields, the overwrite that wins for the atoms of a root other than 0
+/// (class 0) and for those of root 0 (class 1), or none (`set`); and the
+/// context map, which no atom of root 0 reads.
+const Tf = struct {
+    set: u16 = 0,
+    dead: [2]u32 = .{ none, none },
+    ren: [2]u32 = .{ none, none },
+    via: [2][3]u32 = .{ .{ none, none, none }, .{ none, none, none } },
+    via2: [2][2]u32 = .{ .{ none, none }, .{ none, none } },
+    pos: [2]u32 = .{ none, none },
+    ctx: u32 = none,
+
+    const Group = enum(u4) { dead, ren, via, via2, pos };
+
+    fn bit(g: Group, class: u1) u16 {
+        return @as(u16, 1) << (@as(u4, @backingInt(g)) * 2 + class);
+    }
+    fn has(t: *const Tf, g: Group, class: u1) bool {
+        return t.set & bit(g, class) != 0;
+    }
+    /// An overwrite of group `g` for the classes `classes` (bit 0: class 0,
+    /// bit 1: class 1).
+    fn put(t: *Tf, g: Group, classes: u2, v: [3]u32) void {
+        for (0..2) |ci| {
+            const c: u1 = @intCast(ci);
+            if (classes & (@as(u2, 1) << c) == 0) continue;
+            t.set |= bit(g, c);
+            switch (g) {
+                .dead => t.dead[c] = v[0],
+                .ren => t.ren[c] = v[0],
+                .via => t.via[c] = v,
+                .via2 => t.via2[c] = .{ v[0], v[1] },
+                .pos => t.pos[c] = v[0],
+            }
+        }
+    }
+    /// Whether it writes a field of an atom of root 0 (`Zero`).
+    fn writesZero(t: *const Tf) bool {
+        return t.set & 0b1010101010 != 0;
+    }
+};
+
+/// The class of atom `a` in a transform.
+fn tfClass(a: Atom) u1 {
+    return if (a.root == 0) 1 else 0;
+}
+
+/// `op` after `in` (kernel §8.1 item 3): the outer overwrite wins, but of a
+/// via fill, where the inner one wins (no atom has `via` `none` after it).
+/// The context maps are `op`'s, made by `segMeet`.
+fn tfThen(in: Tf, op: Tf) Tf {
+    var t = in;
+    for (0..2) |ci| {
+        const c: u1 = @intCast(ci);
+        if (op.has(.dead, c)) t.put(.dead, @as(u2, 1) << c, .{ op.dead[c], 0, 0 });
+        if (op.has(.ren, c)) t.put(.ren, @as(u2, 1) << c, .{ op.ren[c], 0, 0 });
+        if (op.has(.via, c) and !in.has(.via, c)) t.put(.via, @as(u2, 1) << c, op.via[c]);
+        if (op.has(.via2, c)) t.put(.via2, @as(u2, 1) << c, .{ op.via2[c][0], op.via2[c][1], 0 });
+        if (op.has(.pos, c)) t.put(.pos, @as(u2, 1) << c, .{ op.pos[c], 0, 0 });
+    }
+    return t;
+}
+
+/// Transform `t` on atom `a`. False where the image of its context under
+/// the map is not kept (a segment made by none: `segMeet` makes each).
+fn tfApply(f: *const Frame, t: *const Tf, a: *Atom) bool {
+    const c = tfClass(a.*);
+    if (t.has(.dead, c)) a.dead = t.dead[c];
+    if (t.has(.ren, c)) a.ren = t.ren[c];
+    if (t.has(.via, c) and a.via == none) {
+        a.via = t.via[c][0];
+        a.via_path = t.via[c][1];
+        a.via_e = t.via[c][2];
+    }
+    if (t.has(.via2, c)) {
+        a.via2 = t.via2[c][0];
+        a.via2_e = t.via2[c][1];
+    }
+    if (t.has(.pos, c)) a.pos = t.pos[c];
+    if (c == 0 and t.ctx != none) a.ctx = f.ctx_images.get(.{ t.ctx, a.ctx }) orelse return false;
+    return true;
+}
+
+/// A part of `atoms` whose segment the walk knows (`rseg_parts`).
+const RunPart = struct { start: u32, end: u32, seg: u32 };
+
+/// Whether the walk makes segments: not inside a check that counts no work,
+/// which builds nothing a later step reads (kernel §8.1 item 5, §9), and not
+/// past the budget, where nothing the declaration holds is read.
+fn segsOn(f: *const Frame) bool {
+    return f.quiet_n == 0 and f.m.loc.no_fill == 0 and !f.m.steps_over;
+}
+
+/// Whether the walk may change what it knows of the parts of `atoms`.
+fn segsLoud(f: *const Frame) bool {
+    return f.quiet_n == 0 and f.m.loc.no_fill == 0;
+}
+
+/// `atoms` is cut to `n` atoms: every part above goes. A check that counts
+/// no work cuts no atom of a part (it cuts what it appended itself).
+fn atomsTo(f: *Frame, n: usize) void {
+    f.atoms.shrinkRetainingCapacity(n);
+    f.partsTo(n);
+}
+
+fn partsTo(f: *Frame, n: usize) void {
+    const ps = &f.rseg_parts;
+    if (!f.segsLoud()) {
+        if (safety and ps.items.len != 0 and ps.items[ps.items.len - 1].end > n) @panic("ownership: a check that counts no work cut a part of a run (kernel §8.1, §9)");
+        return;
+    }
+    while (ps.items.len != 0 and ps.items[ps.items.len - 1].end > n) _ = ps.pop();
+}
+
+/// The atoms of `atoms[start..]` were edited by no transform (kernel §8.1
+/// item 3: an edit that reads other atoms or state): what the walk knew of
+/// them goes, and a producer that reads them makes a `flat` segment.
+fn segForget(f: *Frame, start: usize) void {
+    f.partsTo(start);
+}
+
+/// A new segment `s`, made of what its kind holds: its id.
+fn segNew(f: *Frame, s: RunSeg) Error!u32 {
+    try f.rsegs.append(f.gpa, s);
+    return @intCast(f.rsegs.items.len - 1);
+}
+
+/// The summary of `run`, its floors appended to `rseg_floors`, and its
+/// contexts (`C`) to `rseg_ctxs`: a scan.
+fn segScan(f: *Frame, run: []const Atom) Error!RunSeg {
+    var sum: SegSum = .{ .zero = zeroOf(run) };
+    var fl: [floor_groups]FloorGroup = @splat(.{});
+    var any: u16 = 0;
+    for (run) |a| {
+        if (a.dead == none) sum.never = true;
+        sum.low = @min(sum.low, a.dead);
+        const b = sigBit(a);
+        sum.sig[b >> 6] |= @as(u64, 1) << @intCast(b & 63);
+        if (a.root == 0) continue;
+        const g = floorGroup(a);
+        any |= @as(u16, 1) << @intCast(g);
+        if (a.dead == none) fl[g].root = @min(fl[g].root, a.root) else {
+            fl[g].droot = @min(fl[g].droot, a.root);
+            fl[g].dead = @min(fl[g].dead, a.dead);
+        }
+    }
+    sum.floor_at = @intCast(f.rseg_floors.items.len);
+    for (fl, 0..) |x, g| if (any & (@as(u16, 1) << @intCast(g)) != 0) {
+        try f.rseg_floors.append(f.gpa, .{ .g = @intCast(g), .x = x });
+        sum.floor_n += 1;
+    };
+    const ctx_at: u32 = @intCast(f.rseg_ctxs.items.len);
+    try f.ctxsOf(run);
+    return .{ .kind = .flat, .len = @intCast(run.len), .bound = @intCast(run.len), .ctx_at = ctx_at, .ctx_n = @intCast(f.rseg_ctxs.items.len - ctx_at), .sum = sum };
+}
+
+/// The contexts of the atoms of `run` of a root other than 0, each at its
+/// first place, appended to `rseg_ctxs` (`C`, kernel §8.1 item 4).
+fn ctxsOf(f: *Frame, run: []const Atom) Error!void {
+    const at = f.rseg_ctxs.items.len;
+    var last: u32 = none;
+    var have = false;
+    for (run) |a| {
+        if (a.root == 0 or (have and a.ctx == last)) continue;
+        have = true;
+        last = a.ctx;
+        if (std.mem.indexOfScalar(u32, f.rseg_ctxs.items[at..], a.ctx) == null) try f.rseg_ctxs.append(f.gpa, a.ctx);
+    }
+}
+
+/// A `flat` segment of `run`, its atoms copied: the store they are in can
+/// change, and a segment never does.
+fn segFlat(f: *Frame, run: []const Atom) Error!u32 {
+    var s = try f.segScan(run);
+    s.a = @intCast(f.rseg_atoms.items.len);
+    try f.rseg_atoms.appendSlice(f.gpa, run);
+    return f.segNew(s);
+}
+
+/// The segment of `atoms[start..]`, the run made since `start`: the
+/// parts the walk knows there, joined (`cat`), each place of no part a
+/// `flat` segment of its atoms. It is the one part of that run from now on.
+fn segRange(f: *Frame, start: usize) Error!u32 {
+    const end = f.atoms.items.len;
+    const ps = &f.rseg_parts;
+    // A part above the atoms is one whose atoms were cut where the walk
+    // did not say (`atomsTo`).
+    if (safety and ps.items.len != 0 and ps.items[ps.items.len - 1].end > end) @panic("ownership: a part of a run outlived its atoms (kernel §8.1)");
+    var i = ps.items.len;
+    while (i > 0 and ps.items[i - 1].start >= start) i -= 1;
+    // A part that begins before `start` and ends inside the run: its first
+    // atoms stay a part of their own.
+    if (i > 0 and ps.items[i - 1].end > start) {
+        const p = ps.items[i - 1];
+        const head = try f.segFlat(f.atoms.items[p.start..start]);
+        ps.items[i - 1] = .{ .start = p.start, .end = @intCast(start), .seg = head };
+        const tail = try f.segFlat(f.atoms.items[start..p.end]);
+        try ps.insert(f.gpa, i, .{ .start = @intCast(start), .end = p.end, .seg = tail });
+    }
+    const kids_at = f.rseg_kids.items.len;
+    var at: usize = start;
+    for (ps.items[i..]) |p| {
+        if (p.start > at) try f.rseg_kids.append(f.gpa, try f.segFlat(f.atoms.items[at..p.start]));
+        try f.rseg_kids.append(f.gpa, p.seg);
+        at = p.end;
+    }
+    if (at < end or f.rseg_kids.items.len == kids_at) try f.rseg_kids.append(f.gpa, try f.segFlat(f.atoms.items[at..end]));
+    const seg = if (f.rseg_kids.items.len - kids_at == 1) blk: {
+        const one = f.rseg_kids.items[kids_at];
+        f.rseg_kids.shrinkRetainingCapacity(kids_at);
+        break :blk one;
+    } else try f.segCat(@intCast(kids_at));
+    ps.shrinkRetainingCapacity(i);
+    try ps.append(f.gpa, .{ .start = @intCast(start), .end = @intCast(end), .seg = seg });
+    return seg;
+}
+
+/// A `cat` of the segments of `rseg_kids[kids_at..]` (kernel §8.1 item 1):
+/// its summary and its contexts made of theirs (item 6, item 4).
+fn segCat(f: *Frame, kids_at: u32) Error!u32 {
+    const kids = f.rseg_kids.items[kids_at..];
+    var sum: SegSum = .{};
+    var fl: [floor_groups]FloorGroup = @splat(.{});
+    var any: u16 = 0;
+    var len: u32 = 0;
+    var bound: u32 = 0;
+    const ctx_at: u32 = @intCast(f.rseg_ctxs.items.len);
+    for (kids) |k| {
+        const s = f.rsegs.items[k];
+        len += s.len;
+        bound +|= s.bound;
+        sum.zero = zeroJoin(sum.zero, s.sum.zero);
+        sum.never = sum.never or s.sum.never;
+        sum.low = @min(sum.low, s.sum.low);
+        sum.sig[0] |= s.sum.sig[0];
+        sum.sig[1] |= s.sum.sig[1];
+        for (f.rseg_floors.items[s.sum.floor_at..][0..s.sum.floor_n]) |p| {
+            any |= @as(u16, 1) << @intCast(p.g);
+            const x = &fl[p.g];
+            x.root = @min(x.root, p.x.root);
+            x.droot = @min(x.droot, p.x.droot);
+            x.dead = @min(x.dead, p.x.dead);
+        }
+        for (s.ctx_at..s.ctx_at + s.ctx_n) |ci| {
+            const c = f.rseg_ctxs.items[ci];
+            if (std.mem.indexOfScalar(u32, f.rseg_ctxs.items[ctx_at..], c) == null) try f.rseg_ctxs.append(f.gpa, c);
+        }
+    }
+    sum.floor_at = @intCast(f.rseg_floors.items.len);
+    for (fl, 0..) |x, g| if (any & (@as(u16, 1) << @intCast(g)) != 0) {
+        try f.rseg_floors.append(f.gpa, .{ .g = @intCast(g), .x = x });
+        sum.floor_n += 1;
+    };
+    return f.segNew(.{ .kind = .cat, .a = kids_at, .b = @intCast(kids.len), .len = len, .bound = bound, .ctx_at = ctx_at, .ctx_n = @intCast(f.rseg_ctxs.items.len - ctx_at), .sum = sum });
+}
+
+/// The summary of a segment under the overwrites of `op` (kernel §8.1
+/// item 6). A stamp of one class alone says less: no name is old.
+fn sumThrough(f: *Frame, in: SegSum, len: u32, op: *const Tf) Error!SegSum {
+    var sum = in;
+    if (op.writesZero() and sum.zero == .outside) sum.zero = .other;
+    const d0 = op.has(.dead, 0);
+    const d1 = op.has(.dead, 1);
+    if ((d0 or d1) and len != 0) {
+        if (d0 and d1 and op.dead[0] == op.dead[1]) {
+            sum.never = op.dead[0] == none;
+            sum.low = op.dead[0];
+        } else {
+            sum.never = true;
+            sum.low = 0;
+        }
+    }
+    if (d0 and sum.floor_n != 0) {
+        const t = op.dead[0];
+        const at: u32 = @intCast(f.rseg_floors.items.len);
+        for (0..sum.floor_n) |k| {
+            var p = f.rseg_floors.items[sum.floor_at + k];
+            const lo = @min(p.x.root, p.x.droot);
+            p.x = if (t == none) .{ .root = lo } else .{ .droot = lo, .dead = t };
+            try f.rseg_floors.append(f.gpa, p);
+        }
+        sum.floor_at = at;
+    }
+    return sum;
+}
+
+/// Segment `s` through the overwrites of `op`, which hold no context map
+/// (kernel §8.1 item 3): a `map` segment, or `s` where `op` is no
+/// overwrite. A `map` of a `map` is one map, in its normal form.
+fn segThrough(f: *Frame, s: u32, op: Tf) Error!u32 {
+    if (op.set == 0) return s;
+    const x = f.rsegs.items[s];
+    const base, const tf = if (x.kind == .map) .{ x.a, tfThen(f.rseg_tfs.items[x.b], op) } else .{ s, op };
+    const y: RunSeg = .{ .kind = .map, .a = base, .b = @intCast(f.rseg_tfs.items.len), .len = x.len, .bound = x.bound, .ctx_at = x.ctx_at, .ctx_n = x.ctx_n, .sum = try f.sumThrough(x.sum, x.len, &op) };
+    try f.rseg_tfs.append(f.gpa, tf);
+    return f.segNew(y);
+}
+
+/// The interned context map that is `parent` and then a meeting with `arm`
+/// (kernel §8.1 item 4).
+fn ctxMap(f: *Frame, parent: u32, arm: u32) Error!u32 {
+    const got = try f.ctx_map_ids.getOrPut(f.gpa, .{ parent, arm });
+    if (!got.found_existing) {
+        got.value_ptr.* = @intCast(f.ctx_maps.items.len);
+        try f.ctx_maps.append(f.gpa, .{ parent, arm });
+    }
+    return got.value_ptr.*;
+}
+
+/// Segment `s` met with arm `arm` (`meetRun`, kernel §8.1 item 8, rule B):
+/// a `map` whose context map is `s`'s, then the meeting, with the image of
+/// each context of `C` of its base that `meetRun` found in its walk of the
+/// atoms (`rseg_meets`, each context it met and what the meeting gave): the
+/// same meetings, so no context is made here. Null where one is not there.
+fn segMeet(f: *Frame, s: u32, arm: u32) Error!?u32 {
+    const x = f.rsegs.items[s];
+    const base_id, const in: Tf = if (x.kind == .map) .{ x.a, f.rseg_tfs.items[x.b] } else .{ s, .{} };
+    const base = f.rsegs.items[base_id];
+    const m = try f.ctxMap(in.ctx, arm);
+    const ctx_at: u32 = @intCast(f.rseg_ctxs.items.len);
+    for (base.ctx_at..base.ctx_at + base.ctx_n) |ci| {
+        const c = f.rseg_ctxs.items[ci];
+        const had = if (in.ctx == none) c else f.ctx_images.get(.{ in.ctx, c }) orelse return null;
+        const got = f.rseg_meets.get(had) orelse return null;
+        try f.ctx_images.put(f.gpa, .{ m, c }, got);
+        if (std.mem.indexOfScalar(u32, f.rseg_ctxs.items[ctx_at..], got) == null) try f.rseg_ctxs.append(f.gpa, got);
+    }
+    var tf = in;
+    tf.ctx = m;
+    try f.rseg_tfs.append(f.gpa, tf);
+    return try f.segNew(.{ .kind = .map, .a = base_id, .b = @intCast(f.rseg_tfs.items.len - 1), .len = x.len, .bound = x.bound, .ctx_at = ctx_at, .ctx_n = @intCast(f.rseg_ctxs.items.len - ctx_at), .sum = x.sum });
+}
+
+/// The part of `atoms[start..]` through `op`, which the caller applied to
+/// those atoms (a stamp, a position).
+fn segEdited(f: *Frame, start: usize, op: Tf) Error!void {
+    if (!f.segsOn()) return f.partsTo(start);
+    const s = try f.segRange(start);
+    const ps = &f.rseg_parts;
+    ps.items[ps.items.len - 1].seg = try f.segThrough(s, op);
+}
+
+/// `out.items[first..]`'s atoms are each at position `pos` (a list
+/// pattern's part, `leavesOwnWalk`): a transform of every atom (kernel §8.1
+/// item 3).
+fn posOut(f: *Frame, out: *std.ArrayList(Atom), first: usize, pos: u32) Error!void {
+    for (out.items[first..]) |*a| a.pos = pos;
+    if (out != &f.atoms) return;
+    var op: Tf = .{};
+    op.put(.pos, 0b11, .{ pos, 0, 0 });
+    try f.segEdited(first, op);
+}
+
+/// `atoms[start..]`'s atoms are each dead from `t` on, or never (`none`):
+/// the caller's run, stamped (kernel §8.1 item 3).
+fn stampDead(f: *Frame, start: usize, t: u32) Error!void {
+    for (f.atoms.items[start..]) |*a| a.dead = t;
+    var op: Tf = .{};
+    op.put(.dead, 0b11, .{ t, 0, 0 });
+    try f.segEdited(start, op);
+}
+
+/// `segRange` of `atoms[start..]`, where the walk makes segments, before a
+/// function `K` keeps a part of the run (`segKept`); else `none`.
+fn segBefore(f: *Frame, list: *const std.ArrayList(Atom), start: usize) Error!u32 {
+    if (list != &f.atoms) return none;
+    if (!f.segsOn()) {
+        // What `K` edits, the walk knows nothing of from now on.
+        f.partsTo(start);
+        return none;
+    }
+    return f.segRange(start);
+}
+
+/// `K` kept `atoms[start..]` of the run `s` that was there (`segBefore`):
+/// that part is `kept(s, K)` (kernel §8.1 item 2). A run that `K` left as it
+/// was keeps `s`. `plan`: a join's arms, at their places in `atoms`.
+fn segKept(f: *Frame, start: usize, s: u32, keep: SegKeep, plan: []const Seg) Error!void {
+    if (s == none) return;
+    if (!f.segsOn()) return f.partsTo(start);
+    f.partsTo(start);
+    const x = f.rsegs.items[s];
+    const len: u32 = @intCast(f.atoms.items.len - start);
+    const plan_at: u32 = @intCast(f.rseg_plans.items.len);
+    for (plan) |p| {
+        var q = p;
+        q.start -= @intCast(start);
+        q.end -= @intCast(start);
+        try f.rseg_plans.append(f.gpa, q);
+    }
+    const seg = try f.segNew(.{ .kind = .kept, .keep = keep, .a = s, .b = plan_at, .plan_n = @intCast(plan.len), .len = len, .bound = x.bound, .ctx_at = x.ctx_at, .ctx_n = x.ctx_n, .sum = x.sum });
+    try f.rseg_parts.append(f.gpa, .{ .start = @intCast(start), .end = @intCast(f.atoms.items.len), .seg = seg });
+}
+
+/// A part `atoms[at..][0..len]` that is segment `seg` as it is: a copy of
+/// a run the walk kept (a memo's, an entry's).
+fn segIs(f: *Frame, at: usize, seg: u32) Error!void {
+    if (seg == none or !f.segsOn()) return f.partsTo(at);
+    f.partsTo(at);
+    if (safety and f.rsegs.items[seg].len != f.atoms.items.len - at) @panic("ownership: a copy of a kept run is not its segment's length (kernel §8.1)");
+    try f.rseg_parts.append(f.gpa, .{ .start = @intCast(at), .end = @intCast(f.atoms.items.len), .seg = seg });
+}
+
+/// The key of a memo of the walk that keeps a segment (`segMemo`).
+const MemoKey = union(enum) { leaf: LeafKey, join: JoinKey, paired: [4]u32 };
+
+/// A memo of the walk kept `atoms[start..]` under `key`: the segment of
+/// that run is kept beside it, and a hit names it and copies nothing of it
+/// (kernel §8.1 item 2). Safe builds check the first ones (`checkSeg`).
+fn segMemo(f: *Frame, start: usize, kind: SegCheck, key: MemoKey) Error!void {
+    if (!f.segsOn()) return;
+    const ps = f.rseg_parts.items;
+    const seg = if (ps.len != 0 and ps[ps.len - 1].start == start and ps[ps.len - 1].end == f.atoms.items.len) ps[ps.len - 1].seg else try f.segRange(start);
+    switch (key) {
+        .leaf => |k| try f.leaf_segs.put(f.gpa, k, seg),
+        .join => |k| try f.join_segs.put(f.gpa, k, seg),
+        .paired => |k| try f.paired_segs.put(f.gpa, k, seg),
+    }
+    try f.checkSeg(seg, f.atoms.items[start..], kind);
+}
+
+/// The segment of entry `i` of `rents`, or `none`.
+fn rentSeg(f: *const Frame, i: usize) u32 {
+    return if (i < f.rent_segs.items.len) f.rent_segs.items[i] else none;
+}
+
+/// A hash of the atoms of a run (`rent_hash`).
+fn runHash(run: []const Atom) u64 {
+    var h: u64 = run.len;
+    for (run) |a| h = std.math.rotl(u64, h ^ atomHash(a), 23) *% 0x9E3779B97F4A7C15;
+    return h;
+}
+
+/// `copyAtoms` appended at `at` the run of entry `src` (`atoms[start..][0..len]`)
+/// read through root `via`: a part `map(entry's segment, via fill, via2)`
+/// (kernel §8.1 item 2, item 8). A safe build checks that the entry's run is
+/// the one its segment was made with: a producer that edits an entry's run
+/// gives the entry a new segment.
+fn segCopied(f: *Frame, at: u32, src: u32, start: u32, len: u32, via: u32, via_path: u32, via_e: u32) Error!void {
+    if (!f.segsOn()) return f.partsTo(at);
+    const seg = f.rentSeg(src);
+    if (seg == none) return f.partsTo(at);
+    const e = f.rents.items[src];
+    if (safety) {
+        if (e.start != start or e.len != len) @panic("ownership: a copy of an entry's run is not the run (kernel §8.1)");
+        if (src < f.rent_hash.items.len and f.rent_hash.items[src] != runHash(f.atoms.items[start..][0..len])) @panic("ownership: an entry's run changed after its segment was made (kernel §8.1 item 2)");
+    }
+    var op: Tf = .{};
+    if (via != none) {
+        op.put(.via, 0b11, .{ via, via_path, via_e });
+        op.put(.via2, 0b11, .{ via, via_e, 0 });
+    }
+    f.partsTo(at);
+    try f.rseg_parts.append(f.gpa, .{ .start = at, .end = at + len, .seg = try f.segThrough(seg, op) });
+}
+
+/// Entry `i` of `rents` was made: its segment is the part of `atoms` that
+/// its run is (`segRange`), or its run's atoms (`flat`) where the walk made
+/// none, and the run is that segment's kept flattening (rule A). Safe
+/// builds check the first ones (`checkSeg`).
+fn segEntry(f: *Frame, i: usize, kind: SegCheck) Error!void {
+    if (!f.segsOn()) return;
+    const e = f.rents.items[i];
+    const seg: u32 = if (e.len == 0)
+        try f.segFlat(&.{})
+    else if (e.start + e.len == f.atoms.items.len)
+        try f.segRange(e.start)
+    else
+        try f.segFlat(f.atoms.items[e.start..][0..e.len]);
+    // The entry's run is the part: no later run extends it in place.
+    f.partsTo(e.start);
+    try f.rentSegSet(i, seg);
+    try f.checkSeg(seg, f.atoms.items[e.start..][0..e.len], kind);
+}
+
+/// Entry `i`'s segment is `seg`, and its run `seg`'s kept flattening.
+fn rentSegSet(f: *Frame, i: usize, seg: u32) Error!void {
+    if (f.rent_segs.items.len <= i) try f.rent_segs.appendNTimes(f.gpa, none, i + 1 - f.rent_segs.items.len);
+    const e = f.rents.items[i];
+    f.rent_segs.items[i] = seg;
+    const x = &f.rsegs.items[seg];
+    if (x.kept_at == none and x.len == e.len) x.kept_at = e.start;
+    if (safety) {
+        if (f.rent_hash.items.len <= i) try f.rent_hash.appendNTimes(f.gpa, 0, i + 1 - f.rent_hash.items.len);
+        f.rent_hash.items[i] = runHash(f.atoms.items[e.start..][0..e.len]);
+    }
+}
+
+/// Entry `i`'s run is about to be edited in place (`renameContents`,
+/// `oldAsIn`): its segment keeps ⟦s⟧ by its parts from now on, not by the
+/// run (rule A: a segment never changes). Answers that segment.
+fn segDetach(f: *Frame, i: usize) u32 {
+    const seg = f.rentSeg(i);
+    if (seg != none and f.rsegs.items[seg].kept_at == f.rents.items[i].start) {
+        // A `flat` segment keeps its own atoms; the others are made again
+        // of their parts.
+        f.rsegs.items[seg].kept_at = none;
+    }
+    return seg;
+}
+
+/// Entry `i`'s run was edited in place (after `segDetach`): its segment is
+/// now `through`'s segment through its transform, or else a `flat` segment
+/// of the run's atoms (an edit that is no transform).
+fn rentSegEdited(f: *Frame, i: usize, through: ?struct { u32, Tf }) Error!void {
+    if (i >= f.rent_segs.items.len and !f.segsOn()) return;
+    if (!f.segsOn()) {
+        f.rent_segs.items[i] = none;
+        return;
+    }
+    const e = f.rents.items[i];
+    const seg = if (through) |t| try f.segThrough(t[0], t[1]) else try f.segFlat(f.atoms.items[e.start..][0..e.len]);
+    try f.rentSegSet(i, seg);
+    try f.checkSeg(seg, f.atoms.items[e.start..][0..e.len], .renewal);
+}
+
+/// The producers whose segments `checkSeg` checks, the first
+/// `rseg_checks_max` of each in a frame (kernel §8.1 item 9).
+const SegCheck = enum(u8) { list, record, version, answer, renewal, other, leaf_memo, join_memo, paired_memo };
+const rseg_check_kinds = @typeInfo(SegCheck).@"enum".field_names.len;
+const rseg_checks_max = 64;
+
+/// In safe builds (kernel §8.1 item 9, §9): the flattening of segment `seg`
+/// made of its parts (`flattenParts`) is `run`, the run the flat code made,
+/// atom for atom; its summary is that of a scan of `run`, or says less;
+/// its contexts are those of `run`, in the order of their first places; and
+/// making it built no context. For runs of at most 4 096 atoms, the first
+/// `rseg_checks_max` of each producer in a frame. The check counts no work.
+fn checkSeg(f: *Frame, seg: u32, run: []const Atom, kind: SegCheck) Error!void {
+    if (!safety or run.len > 4096 or f.m.steps_over) return;
+    const k = @backingInt(kind);
+    if (f.rseg_checked[k] >= rseg_checks_max) return;
+    f.rseg_checked[k] += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    // A segment that many parts share is flattened once, and a check whose
+    // parts hold more than `rseg_check_work` atoms in all is not made: the
+    // first checks of a frame stay cheap where its segments are a DAG.
+    var memo: FlatMemo = .{};
+    defer memo.deinit(f.m.gpa);
+    if (!try f.segWork(seg, &memo.map)) return;
+    memo.map.clearRetainingCapacity();
+    f.rseg_flat = &memo;
+    defer f.rseg_flat = null;
+    const ctxs = f.ctxs.items.len;
+    var flat: std.ArrayList(Atom) = .empty;
+    defer flat.deinit(f.m.gpa);
+    try f.flattenParts(seg, &flat);
+    if (f.ctxs.items.len != ctxs) @panic("ownership: a flattening of a segment made a context (kernel §8.1 rule B)");
+    const s = f.rsegs.items[seg];
+    if (flat.items.len != run.len or s.len != run.len) std.debug.panic("ownership: a segment's flattening has {d} atoms, its length says {d}, the run has {d} (kernel §8.1 rule A)", .{ flat.items.len, s.len, run.len });
+    for (flat.items, run, 0..) |x, y, i| if (!atomEql(x, y)) std.debug.panic("ownership: atom {d} of a segment's flattening is not the run's (kernel §8.1 rule A): {any} against {any}", .{ i, x, y });
+    // The summary: of a scan, or less (item 6).
+    var scan_floor: [floor_groups]FloorGroup = @splat(.{});
+    var never = false;
+    var low: u32 = none;
+    for (run) |a| {
+        if (a.dead == none) never = true;
+        low = @min(low, a.dead);
+        const b = sigBit(a);
+        if (s.sum.sig[b >> 6] & (@as(u64, 1) << @intCast(b & 63)) == 0) @panic("ownership: a segment's signature lacks a pair of its run (kernel §8.1 item 6)");
+        if (a.root == 0) continue;
+        const g = &scan_floor[floorGroup(a)];
+        if (a.dead == none) g.root = @min(g.root, a.root) else {
+            g.droot = @min(g.droot, a.root);
+            g.dead = @min(g.dead, a.dead);
+        }
+    }
+    const fact: SegSum = .{ .never = never, .low = low };
+    if (run.len != 0 and s.sum.old() != fact.old() and s.sum.old() != 1) @panic("ownership: a segment's lowest time is not its run's (kernel §8.1 item 6)");
+    if (@backingInt(s.sum.zero) < @backingInt(zeroOf(run))) @panic("ownership: a segment's atoms of root 0 say more than its run's (kernel §8.1 item 6)");
+    if (s.bound < run.len) @panic("ownership: a segment's bound is below its run's length (kernel §8.1 item 6)");
+    var sf: [floor_groups]FloorGroup = @splat(.{});
+    for (f.rseg_floors.items[s.sum.floor_at..][0..s.sum.floor_n]) |p| sf[p.g] = p.x;
+    for (sf, scan_floor) |x, y| if (x.root > y.root or x.droot > y.droot or x.dead > y.dead) @panic("ownership: a segment's floor says more than its run's (kernel §8.1 item 6)");
+    // Its contexts (item 4).
+    var want: std.ArrayList(u32) = .empty;
+    defer want.deinit(f.m.gpa);
+    for (run) |a| if (a.root != 0 and std.mem.indexOfScalar(u32, want.items, a.ctx) == null) try want.append(f.m.gpa, a.ctx);
+    if (!std.mem.eql(u32, want.items, f.rseg_ctxs.items[s.ctx_at..][0..s.ctx_n])) @panic("ownership: a segment's contexts are not its run's (kernel §8.1 item 4)");
+}
+
+/// ⟦seg⟧ made of its parts, appended to `out`, which is no store of the
+/// frame (kernel §8.1 item 1): a part that is the run of an entry reads that
+/// run (its kept flattening). Inside a check that counts no work.
+fn flattenParts(f: *Frame, seg: u32, out: *std.ArrayList(Atom)) Error!void {
+    const s = f.rsegs.items[seg];
+    switch (s.kind) {
+        .flat => try out.appendSlice(f.m.gpa, f.rseg_atoms.items[s.a..][0..s.len]),
+        .cat => for (f.rseg_kids.items[s.a..][0..s.b]) |k| try f.flatten(k, out),
+        .map => {
+            const at = out.items.len;
+            try f.flatten(s.a, out);
+            const tf = &f.rseg_tfs.items[s.b];
+            for (out.items[at..]) |*a| if (!f.tfApply(tf, a)) @panic("ownership: a segment's context map has no image of a context of its part (kernel §8.1 rule B)");
+        },
+        .kept => {
+            const at = out.items.len;
+            try f.flatten(s.a, out);
+            switch (s.keep) {
+                .tail => try f.uniqueTailIn(out, at),
+                .thin => try f.uniqueThinIn(out, at),
+                .join => {
+                    const plan = try f.m.gpa.dupe(Seg, f.rseg_plans.items[s.b..][0..s.plan_n]);
+                    defer f.m.gpa.free(plan);
+                    for (plan) |*p| {
+                        p.start += @intCast(at);
+                        p.end += @intCast(at);
+                    }
+                    _ = try f.uniqueJoinIn(out, at, plan, false);
+                },
+            }
+        },
+    }
+}
+
+/// ⟦seg⟧ appended to `out` (kernel §8.1 rule A): its kept flattening where
+/// it has one, else made of its parts.
+fn flatten(f: *Frame, seg: u32, out: *std.ArrayList(Atom)) Error!void {
+    const s = f.rsegs.items[seg];
+    if (s.kept_at != none) return out.appendSlice(f.m.gpa, f.atoms.items[s.kept_at..][0..s.len]);
+    const memo = f.rseg_flat orelse return f.flattenParts(seg, out);
+    if (memo.map.get(seg)) |r| return out.appendSlice(f.m.gpa, memo.buf.items[r[0]..][0..r[1]]);
+    const at = out.items.len;
+    try f.flattenParts(seg, out);
+    const b: u32 = @intCast(memo.buf.items.len);
+    try memo.buf.appendSlice(f.m.gpa, out.items[at..]);
+    try memo.map.put(f.m.gpa, seg, .{ b, @intCast(out.items.len - at) });
+}
+
+const FlatMemo = struct {
+    map: Loc.FastMap(u32, [2]u32) = .empty,
+    buf: std.ArrayList(Atom) = .empty,
+    fn deinit(m: *FlatMemo, gpa: Allocator) void {
+        m.map.deinit(gpa);
+        m.buf.deinit(gpa);
+    }
+};
+
+/// The most atoms the distinct parts of one checked segment may hold
+/// (`checkSeg`).
+const rseg_check_work = 1 << 16;
+
+/// Whether the distinct segments below `seg` that have no kept flattening
+/// hold at most `rseg_check_work` atoms in all. `seen` is scratch.
+fn segWork(f: *Frame, seg: u32, seen: *Loc.FastMap(u32, [2]u32)) Error!bool {
+    var stack: std.ArrayList(u32) = .empty;
+    defer stack.deinit(f.m.gpa);
+    try stack.append(f.m.gpa, seg);
+    var n: u64 = 0;
+    while (stack.pop()) |x| {
+        if ((try seen.getOrPut(f.m.gpa, x)).found_existing) continue;
+        const s = f.rsegs.items[x];
+        n += s.len;
+        if (n > rseg_check_work) return false;
+        if (s.kept_at != none and x != seg) continue;
+        switch (s.kind) {
+            .flat => {},
+            .cat => try stack.appendSlice(f.m.gpa, f.rseg_kids.items[s.a..][0..s.b]),
+            .map, .kept => try stack.append(f.m.gpa, s.a),
+        }
+    }
+    return true;
 }
 
 /// Whether atom `a` names a location of a root that the frame made whose parts are not apart.
@@ -2918,6 +3709,15 @@ fn atomEql(a: Atom, b: Atom) bool {
 /// each write a value in one arm and answer it in another held each cell
 /// once for each later write (#2962).
 fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
+    if (list.items.len - from < 2) return;
+    const s = try f.segBefore(list, from);
+    try f.uniqueTailIn(list, from);
+    try f.segKept(from, s, .tail, &.{});
+}
+
+/// `uniqueTail`'s work on `list.items[from..]`, which makes no segment
+/// (`segKept` does, kernel §8.1).
+fn uniqueTailIn(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     const run = list.items[from..];
     if (run.len < 2) return;
     // Removing the repeats of a run is work of its own (kernel §8). A
@@ -2979,7 +3779,14 @@ fn uniqueIn(f: *Frame, run: []Atom, large: bool) Error!usize {
 /// what a callee was handed) gathers, where one name of a cell comes in by
 /// many ways (kernel §8, *A run keeps few readings of a name*).
 fn uniqueThin(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
-    try f.uniqueTail(list, from);
+    if (list.items.len - from < 2) return;
+    const s = try f.segBefore(list, from);
+    try f.uniqueThinIn(list, from);
+    try f.segKept(from, s, .thin, &.{});
+}
+
+fn uniqueThinIn(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
+    try f.uniqueTailIn(list, from);
     if (list.items.len - from >= read_run_min) try f.fewReadings(list, from);
 }
 
@@ -3059,11 +3866,17 @@ fn segUnder(f: *Frame, seg: []const Atom, ctx: u32) bool {
 /// arm counts as the whole run counts each atom. Each other case is the
 /// whole run, as before.
 fn uniqueJoin(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const Seg) Error!JoinKept {
+    return f.uniqueJoinIn(out, start, plan, true);
+}
+
+/// `uniqueJoin`, which makes no segment (`leafKeep` does, kernel §8.1),
+/// with the check of `checkJoinRun` where `check`.
+fn uniqueJoinIn(f: *Frame, out: *std.ArrayList(Atom), start: usize, plan: []const Seg, check: bool) Error!JoinKept {
     const drop0 = f.segsApart(out, start, plan) orelse {
-        try f.uniqueThin(out, start);
+        try f.uniqueThinIn(out, start);
         return .{ .zero = zeroOf(out.items[start..]) };
     };
-    const before: ?[]Atom = if (safety and out.items.len - start <= 4096 and f.seg_checked < 64) try f.m.gpa.dupe(Atom, out.items[start..]) else null;
+    const before: ?[]Atom = if (safety and check and out.items.len - start <= 4096 and f.seg_checked < 64) try f.m.gpa.dupe(Atom, out.items[start..]) else null;
     defer if (before) |b| f.m.gpa.free(b);
     var w: usize = start;
     var zero: Zero = .none;
@@ -3579,9 +4392,9 @@ fn rootLeaves(f: *Frame, root: u32, path_in: u32, re: u32, out: *std.ArrayList(A
                 // own cells (the row's obligation), and holds every other
                 // cell its element held (kernel §6 rule 10, *A taken
                 // element holds what its list's element held*).
-                .taken => if (!try f.dropRun(root, re, ent, out)) try f.copyAtoms(ent.start, ent.readLen(), root, path, re, out),
+                .taken => if (!try f.dropRun(root, re, ent, out)) try f.copyAtoms(ent.start, ent.readLen(), root, path, re, out, none),
                 // The run: the old names (`dead`) of a new name, or the cells of other roots.
-                .version, .derived, .alias => if (!try f.dropRun(root, re, ent, out)) try f.copyAtoms(ent.start, ent.len, root, path, re, out),
+                .version, .derived, .alias => if (!try f.dropRun(root, re, ent, out)) try f.copyAtoms(ent.start, ent.len, root, path, re, out, r.ent + re),
             }
             // A cell's contents in a root the frame does not follow: what any
             // holder of the handle stores there (kernel §13).
@@ -3710,7 +4523,12 @@ fn leafHit(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(At
     // walk keeps, and old names besides, which the later-read test passes
     // over (kernel §8, *A later read leaves out the runs that are old for
     // the write*).
-    const hit = f.leaf_memo.get(leafKeyOf(v, ks, all, f.drop_old)) orelse (if (f.drop_old) f.leaf_memo.get(leafKeyOf(v, ks, all, false)) else null) orelse return null;
+    var key = leafKeyOf(v, ks, all, f.drop_old);
+    const hit = f.leaf_memo.get(key) orelse blk: {
+        if (!f.drop_old) break :blk null;
+        key = leafKeyOf(v, ks, all, false);
+        break :blk f.leaf_memo.get(key);
+    } orelse return null;
     if (!std.mem.eql(u32, f.leaf_ks.items[hit.ks_start..][0..hit.ks_len], ks)) return null;
     // The copy is work of its own (kernel §8); past the budget it is not
     // made, and a cell of no frame stands for it (*Work past the budget is
@@ -3720,8 +4538,10 @@ fn leafHit(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(At
         return true;
     }
     if (hit.wide) f.leaf_wide = true;
+    const at = out.items.len;
     try out.appendSlice(f.gpa, f.leaf_buf.items[hit.start..][0..hit.len]);
     f.heldCopy(hit.len);
+    if (out == &f.atoms) try f.segIs(at, f.leaf_segs.get(key) orelse none);
     if (!all and f.settledHit(v, hit)) {
         f.seg_ok = v;
         f.seg_zero = hit.zero;
@@ -3739,6 +4559,7 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
         f.leaf_nest = 0;
         f.heldEmptied();
         f.leaf_memo.clearRetainingCapacity();
+        f.leaf_segs.clearRetainingCapacity();
         f.leaf_buf.clearRetainingCapacity();
         f.leaf_ks.clearRetainingCapacity();
         return null;
@@ -3750,15 +4571,20 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
         if (f.leaf_nest == 0) {
             f.heldEmptied();
             f.leaf_memo.clearRetainingCapacity();
+            f.leaf_segs.clearRetainingCapacity();
             f.leaf_buf.clearRetainingCapacity();
             f.leaf_ks.clearRetainingCapacity();
         }
         return null;
     }
-    const kept: JoinKept = if (f.nodes.items[v].tag == .join) try f.uniqueJoin(out, start, plan) else blk: {
-        try f.uniqueTail(out, start);
+    // What is kept of the run is its segment kept (kernel §8.1 item 2).
+    const is_join = f.nodes.items[v].tag == .join;
+    const before = if (out.items.len - start < 2 and !is_join) none else try f.segBefore(out, start);
+    const kept: JoinKept = if (is_join) try f.uniqueJoin(out, start, plan) else blk: {
+        try f.uniqueTailIn(out, start);
         break :blk .{ .zero = .other };
     };
+    try f.segKept(start, before, if (is_join) .join else .tail, if (is_join) plan else &.{});
     if (kept.alias) {
         // The run of the join's one arm, which that arm's walk kept and
         // counted: no copy of it (kernel §8, *A join keeps the run of an arm
@@ -3767,6 +4593,7 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
         if (f.leaf_nest == 0) {
             f.heldEmptied();
             f.leaf_memo.clearRetainingCapacity();
+            f.leaf_segs.clearRetainingCapacity();
             f.leaf_buf.clearRetainingCapacity();
             f.leaf_ks.clearRetainingCapacity();
         }
@@ -3793,12 +4620,14 @@ fn leafKeep(f: *Frame, v: Val, ks: []const u32, all: bool, out: *std.ArrayList(A
     try f.leaf_buf.appendSlice(f.gpa, out.items[start + n0 ..]);
     try f.leaf_ks.appendSlice(f.gpa, ks);
     try f.leaf_memo.put(f.gpa, leafKeyOf(v, ks, all, f.drop_old), hit);
+    if (out == &f.atoms) try f.segMemo(start, .leaf_memo, .{ .leaf = leafKeyOf(v, ks, all, f.drop_old) });
     f.heldNew(atom_bytes * (hit.len - n0));
     if (safety and n0 != 0 and hit.len <= 4096) checkKeptRun(f.leaf_buf.items[hit.start..][0..hit.len], out.items[start..]);
     f.leaf_nest -= 1;
     if (f.leaf_nest == 0) {
         f.heldEmptied();
         f.leaf_memo.clearRetainingCapacity();
+        f.leaf_segs.clearRetainingCapacity();
         f.leaf_buf.clearRetainingCapacity();
         f.leaf_ks.clearRetainingCapacity();
     }
@@ -3883,14 +4712,20 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
     const jkey: JoinKey = if (keeps) f.joinKeyAs(v, ks, jctx, f.drop_old) else undefined;
     // Under `drop_old`, what a walk without it kept holds every atom the
     // walk keeps, and old names besides.
-    const jhit = if (!keeps) null else f.join_memo.get(jkey) orelse if (f.drop_old) f.join_memo.get(f.joinKeyAs(v, ks, jctx, false)) else null;
+    var hkey = jkey;
+    const jhit = if (!keeps) null else f.join_memo.get(jkey) orelse if (f.drop_old) blk: {
+        hkey = f.joinKeyAs(v, ks, jctx, false);
+        break :blk f.join_memo.get(hkey);
+    } else null;
     if (jhit) |hit| if (std.mem.eql(u32, f.join_ks.items[hit.ks_start..][0..hit.ks_len], ks)) {
         if (f.chargeStop(hit.len)) {
             try out.append(f.gpa, outside_atom);
             return true;
         }
+        const at = out.items.len;
         try out.appendSlice(f.gpa, f.join_buf.items[hit.start..][0..hit.len]);
         f.heldCopy(hit.len);
+        if (out == &f.atoms) try f.segIs(at, f.join_segs.get(hkey) orelse none);
         if (f.settledHit(v, hit)) {
             f.seg_ok = v;
             f.seg_zero = hit.zero;
@@ -3932,6 +4767,7 @@ fn leavesOwn(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) Erro
         try f.join_buf.appendSlice(f.gpa, out.items[start + n0 ..]);
         try f.join_ks.appendSlice(f.gpa, ks);
         try f.join_memo.put(f.gpa, jkey, hit);
+        if (out == &f.atoms) try f.segMemo(start, .join_memo, .{ .join = jkey });
         // A second copy of those atoms: bytes that the walk keeps.
         f.heldNew(atom_bytes * (hit.len - n0));
         if (safety and n0 != 0 and hit.len <= 4096) checkKeptRun(f.join_buf.items[hit.start..][0..hit.len], out.items[start..]);
@@ -4145,10 +4981,8 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
     switch (n.tag) {
         .ref => {
             const first = out.items.len;
-            // The match and position of a list pattern's part, on each atom read (`listParts`).
-            defer if (n.pos != none) for (out.items[first..]) |*a| {
-                a.pos = n.pos;
-            };
+            // The match and position of a list pattern's part, on each atom
+            // read (`listParts`), once the part's runs are read (`posOut`).
             const p = m.loc.paths.items[n.b];
             var res: Entries = .{};
             var lost = false;
@@ -4180,6 +5014,7 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
                 try parts.append(f.gpa, .{ before, @intCast(out.items.len) });
             }
             if (!dup and try f.partDup(out.items, at, parts.items)) dup = true;
+            if (n.pos != none) try f.posOut(out, first, n.pos);
             return dup;
         },
         .built => {
@@ -4302,7 +5137,7 @@ fn leavesOwnWalk(f: *Frame, v: Val, ks: []const u32, out: *std.ArrayList(Atom)) 
                 // frame has, and builds none (kernel §9): so the readings
                 // that a join's run keeps of each name in each context
                 // (`fewReadings`) are the ones the step kept.
-                if (ctx != none) try f.meetRun(out.items[before..], ctx);
+                if (ctx != none) try f.meetOut(out, before, ctx);
                 if (f.m.steps_over) break;
                 const seg = out.items[before..];
                 try f.seg_plan.append(f.gpa, .{ .start = @intCast(before), .end = @intCast(out.items.len), .ctx = ctx, .settled = false, .tree = f.segUnder(seg, ctx), .zero = zeroOf(seg) });
@@ -4929,9 +5764,32 @@ fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
             have = true;
             had = a.ctx;
             got = try f.meet(a.ctx, ctx);
+            // Each meeting, for the images of a segment's contexts (`segMeet`).
+            if (f.rseg_meeting) try f.rseg_meets.put(f.gpa, had, got);
         }
         a.ctx = got;
     }
+}
+
+/// `meetRun` of `out.items[before..]` with arm `ctx`, in a join's walk of
+/// its arm's run; where `out` is `atoms`, that part is its segment met with
+/// the arm (`segMeet`, kernel §8.1 rule B).
+fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!void {
+    if (out != &f.atoms) return f.meetRun(out.items[before..], ctx);
+    if (!f.segsOn()) {
+        try f.meetRun(out.items[before..], ctx);
+        return f.partsTo(before);
+    }
+    const s = try f.segRange(before);
+    f.rseg_meets.clearRetainingCapacity();
+    f.rseg_meeting = true;
+    defer f.rseg_meeting = false;
+    try f.meetRun(out.items[before..], ctx);
+    f.rseg_meeting = false;
+    if (!f.segsOn()) return f.partsTo(before);
+    const met = (try f.segMeet(s, ctx)) orelse return f.partsTo(before);
+    const ps = &f.rseg_parts;
+    ps.items[ps.items.len - 1].seg = met;
 }
 
 /// `meet` of two contexts of no call's path.
@@ -7466,7 +8324,8 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
             f.atoms.items[k] = a;
             k += 1;
         }
-        f.atoms.shrinkRetainingCapacity(k);
+        f.segForget(w);
+        f.atomsTo(k);
     }
     const wn: u32 = @intCast(f.atoms.items.len - w);
     // The atoms of a demand stay in the list of atoms.
@@ -7514,7 +8373,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
                 if (!atomEql(x, y)) break false;
             } else true;
             if (!same) continue;
-            f.atoms.shrinkRetainingCapacity(w);
+            f.atomsTo(w);
             return;
         }
     }
@@ -9469,6 +10328,7 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
             const start: u32 = @intCast(f.atoms.items.len);
             try f.atoms.append(f.gpa, outside_atom);
             for (cov, 0..) |cr, e| f.rents.items[ent0 + e] = if (topHolds(c, cr, every)) .{ .kind = .alias, .start = start, .len = 1 } else .{ .kind = .alias };
+            for (0..cov.len) |e| if (f.rents.items[ent0 + e].len != 0) try f.segEntry(ent0 + e, .other);
             try f.deriveLinear(root, null, &.{});
             return f.rootVal(root);
         },
@@ -10400,15 +11260,17 @@ fn listOf(f: *Frame, place: PlaceId, inst: u32, elems_in: []const Val, spreads_i
                 try f.uniqueThin(&f.atoms, start);
                 // One cell at two places of the storage: its parts are not apart (`leavesOwn`).
                 f.rents.items[r.ent + e] = .{ .kind = .derived, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+                try f.segEntry(r.ent + e, .list);
                 f.heldNew(atom_bytes * (f.atoms.items.len - start));
                 continue;
             }
             const start: u32 = @intCast(f.atoms.items.len);
             const dup = try f.leavesAs(base, place, @intCast(e), &f.atoms);
             // The base's storage is the result's: its names here are old.
-            for (f.atoms.items[start..]) |*a| a.dead = f.timeOf(inst);
+            if (f.atoms.items.len > start) try f.stampDead(start, f.timeOf(inst));
             try f.uniqueThin(&f.atoms, start);
             f.rents.items[r.ent + e] = .{ .kind = .version, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+            try f.segEntry(r.ent + e, .list);
             f.heldNew(atom_bytes * (f.atoms.items.len - start));
             f.checkAllOld(start);
             continue;
@@ -10437,6 +11299,7 @@ fn listOf(f: *Frame, place: PlaceId, inst: u32, elems_in: []const Val, spreads_i
         // One cell at two places of the location: it keeps what it holds,
         // and its parts are not apart (kernel §4.4).
         f.rents.items[r.ent + e] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+        try f.segEntry(r.ent + e, .list);
         f.heldNew(atom_bytes * (f.atoms.items.len - start));
     }
     try f.deriveLinear(root, null, &.{});
@@ -10689,9 +11552,10 @@ fn recordOf(f: *Frame, place: PlaceId, kids: []const Kid, inst: u32, base: Val) 
         if (base == v_none) continue;
         const start: u32 = @intCast(f.atoms.items.len);
         const dup = try f.leavesAs(base, place, @intCast(e), &f.atoms);
-        for (f.atoms.items[start..]) |*a| a.dead = f.timeOf(inst);
+        if (f.atoms.items.len > start) try f.stampDead(start, f.timeOf(inst));
         try f.uniqueThin(&f.atoms, start);
         f.rents.items[r.ent + e] = .{ .kind = .version, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+        try f.segEntry(r.ent + e, .record);
         f.heldNew(atom_bytes * (f.atoms.items.len - start));
         f.checkAllOld(start);
     }
@@ -13081,6 +13945,7 @@ fn versionOf(f: *Frame, o: u32, cur: Val, inst: u32) Error!u32 {
         const dup = try f.leavesAs(cur, place, @intCast(k), &f.atoms);
         try f.uniqueThin(&f.atoms, start);
         f.rents.items[ent0 + k] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !e.single and (dup or f.curTwice(cur, @intCast(k))) };
+        try f.segEntry(ent0 + k, .version);
         f.heldNew(atom_bytes * (f.atoms.items.len - start));
     }
     return v;
@@ -13164,7 +14029,7 @@ fn shareVal(f: *Frame, v: Val, point: u32) Error!void {
     const start = f.atoms.items.len;
     _ = try f.allLeaves(v, &f.atoms);
     try f.shareAtoms(start, f.atoms.items.len, point);
-    f.atoms.shrinkRetainingCapacity(start);
+    f.atomsTo(start);
 }
 
 /// Each handle that a handle's location of root `root` holds, other than
@@ -13230,8 +14095,10 @@ fn shareCell(f: *Frame, o: u32, e: u32, point: u32) Error!void {
         const at: u32 = @intCast(f.atoms.items.len);
         const olds = try f.gpa.dupe(Atom, f.atoms.items[old.start..][0..old.len]);
         try f.atoms.appendSlice(f.gpa, olds);
+        try f.segIs(at, f.rentSeg(ent0 + k));
         try f.atoms.append(f.gpa, outside_atom);
         f.rents.items[ent0 + k] = .{ .kind = .alias, .start = at, .len = @intCast(f.atoms.items.len - at), .twice = old.twice };
+        try f.segEntry(ent0 + k, .other);
         f.heldNew(atom_bytes * (f.atoms.items.len - at));
     }
     try f.finishVersion(o, v);
@@ -13398,7 +14265,7 @@ fn tagPaths(f: *Frame, start: usize, ranges: []const [2]usize, ctxs: []const u32
         } else got.* = 0;
         try out.append(f.gpa, t);
     };
-    f.atoms.shrinkRetainingCapacity(start);
+    f.atomsTo(start);
     try f.atoms.appendSlice(f.gpa, out.items);
 }
 
@@ -13520,7 +14387,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                         const written = if (cr == Loc.all) for (ks) |sk| {
                             if (c.flags[c.off[j] + sk] & (flag_w | flag_s) != 0) break true;
                         } else false else c.flags[c.off[j] + cr] & (flag_w | flag_s) != 0;
-                        if (written) f.oldNames(ls, &st);
+                        if (written) try f.oldNames(ls, &st);
                     }
                     // Each path's repeats go here, before the union's: an old
                     // name that another name of its cell in the path covers
@@ -13586,6 +14453,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                     st.olds = true;
                     break;
                 };
+                f.segForget(start);
             }
             if (!strong or (maybe and !selfRenew(c, j, cr))) _ = try f.leavesAs(vw, r.place, k, &f.atoms);
             // Before the repeats go: a name of a cell that another name of it
@@ -13593,6 +14461,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
             if (st.written) f.checkOldNames(start, &st);
             try f.uniqueThin(&f.atoms, start);
             f.rents.items[ent0 + k] = .{ .kind = if (st.written) .version else .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xes[k].single and (st.twice or !strong or f.curTwice(vw, k)) };
+            try f.segEntry(ent0 + k, .renewal);
             f.heldNew(atom_bytes * (f.atoms.items.len - start));
         }
         // Two entries of the version at one wide location of the callee (a
@@ -13636,7 +14505,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
             const es: u32 = @intCast(f.atoms.items.len);
             try f.atoms.appendSlice(f.gpa, kept.items);
             try f.noteEscape(es, inst);
-            f.atoms.shrinkRetainingCapacity(es);
+            f.atomsTo(es);
         }
         // A handle the call stored in the contents is held there as well as
         // where it was (`shareCopies`).
@@ -13839,7 +14708,7 @@ fn playState(f: *Frame, base: *const Use, c: *const Contract, mo: CMod.Moment, t
                 // atoms are kept for the call's writes, not the entry.
                 try after.appendSlice(f.gpa, f.atoms.items[s0..]);
                 try after_ws.add(f.gpa, j, e, f.atoms.items[s0..]);
-                f.atoms.shrinkRetainingCapacity(s0);
+                f.atomsTo(s0);
             }
         };
         // A summary location holds the contents of many cells, of which
@@ -13847,6 +14716,7 @@ fn playState(f: *Frame, base: *const Use, c: *const Contract, mo: CMod.Moment, t
         if (!strong) _ = try f.leavesAs(cur, r.place, k, &f.atoms);
         try f.uniqueThin(&f.atoms, start);
         f.rents.items[ent0 + k] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !xes[k].single };
+        try f.segEntry(ent0 + k, .renewal);
     }
     if (own_only) f.roots.items[ver].rename_of = cur;
     try f.shareCopies(ver, xks.items, inst);
@@ -13876,7 +14746,7 @@ fn oldAsIn(f: *Frame, o: u32, pre: Val, post: Val, since: u32, inst: u32) Error!
         const s0 = f.atoms.items.len;
         _ = try f.leavesAs(post, place, @intCast(k), &f.atoms);
         for (f.atoms.items[s0..]) |a| if (a.dead != none and a.dead > since) try olds.append(f.gpa, a);
-        f.atoms.shrinkRetainingCapacity(s0);
+        f.atomsTo(s0);
     }
     // Each atom compared is work (kernel §8).
     _ = f.charge(olds.items.len);
@@ -13888,13 +14758,19 @@ fn oldAsIn(f: *Frame, o: u32, pre: Val, post: Val, since: u32, inst: u32) Error!
     for (0..n) |k| {
         const ent = f.rents.items[ent0 + k];
         _ = f.charge(ent.len * olds.items.len);
+        // A time from other names is no transform (kernel §8.1 item 2): the
+        // entry's new segment is its run's atoms.
+        _ = f.segDetach(ent0 + k);
+        var edited = false;
         for (f.atoms.items[ent.start..][0..ent.len]) |*a| {
             if (a.dead != none) continue;
             for (olds.items) |b| if (sameName(a.*, b) and (a.dead == none or b.dead < a.dead)) {
                 a.dead = b.dead;
                 changed = true;
+                edited = true;
             };
         }
+        if (edited) try f.rentSegEdited(ent0 + k, null);
     }
     if (!changed) return pre;
     try f.finishVersion(o, v);
@@ -14028,7 +14904,7 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
             const s0 = f.atoms.items.len;
             _ = try f.argLeaves(args[jw], c.layouts[jw], wl - c.off[jw], &.{}, false, &f.atoms);
             try wrote.add(f.gpa, jw, wl - c.off[jw], f.atoms.items[s0..]);
-            f.atoms.shrinkRetainingCapacity(s0);
+            f.atomsTo(s0);
         }
         if (mo.h == none) continue;
         // A parameter a holder hands the function: no value of the frame's.
@@ -14067,7 +14943,7 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
                 try f.expandSrcs(&base, &.{x.src}, c.layouts[j], x.loc - c.off[j], c.layouts[j], x.loc - c.off[j], &st);
             }
             try f.noteEscape(s0, inst);
-            f.atoms.shrinkRetainingCapacity(s0);
+            f.atomsTo(s0);
             if (mo.parksWrite(c.off)) {
                 // The frame's own parameter's or capture's handle: its caller
                 // judges the park as this callee's (C 7).
@@ -14076,7 +14952,7 @@ fn playParks(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []const 
                     _ = try f.argLeaves(args[j], c.layouts[j], mo.h - c.off[j], &.{}, false, &f.atoms);
                     const hs = try f.gpa.dupe(Atom, f.atoms.items[hs0..]);
                     defer f.gpa.free(hs);
-                    f.atoms.shrinkRetainingCapacity(hs0);
+                    f.atomsTo(hs0);
                     var os: std.ArrayList([3]u32) = .empty;
                     defer os.deinit(f.gpa);
                     for (hs) |a| try f.cellOrigins(a, &os);
@@ -14207,7 +15083,7 @@ fn playRunBegin(f: *Frame, p: *Play, c: *const Contract, code: Code, args: []con
             _ = try f.argLeaves(args[jh], c.layouts[jh], mo.h - c.off[jh], &.{}, false, &f.atoms);
             const hs = try f.gpa.dupe(Atom, f.atoms.items[hs0..]);
             defer f.gpa.free(hs);
-            f.atoms.shrinkRetainingCapacity(hs0);
+            f.atomsTo(hs0);
             if (try f.reach(fv, hs)) p.ran = true;
         }
         const pc = try f.playCell(p, t.o);
@@ -14267,7 +15143,7 @@ fn answersWritten(f: *Frame, c: *const Contract, base: *const Use, casts: bool, 
     };
     if (kinds.items.len == 0) return;
     const s0 = f.atoms.items.len;
-    defer f.atoms.shrinkRetainingCapacity(s0);
+    defer f.atomsTo(s0);
     for (kinds.items) |k| {
         const j = paramOfLoc(c, k) orelse continue;
         if (j >= base.args.len) continue;
@@ -15071,7 +15947,7 @@ fn cellsApart(f: *Frame, c: *const Contract, args: []const Val, inst: u32) Error
             var os: std.ArrayList([3]u32) = .empty;
             defer os.deinit(f.gpa);
             for (f.atoms.items[start..]) |a| try f.cellOrigins(a, &os);
-            f.atoms.shrinkRetainingCapacity(start);
+            f.atomsTo(start);
             // One location of one argument names each handle once, though its
             // values (the arms of a join) can each name it.
             const here = seen.items.len;
@@ -16120,7 +16996,7 @@ fn switchHere(f: *Frame, inst: u32, ops: []const Val, c: ?*const Contract, at_re
                 for (ks.items) |k| {
                     _ = try f.leavesAs(cur, r.place, k, &f.atoms);
                     try f.storedAt(root, es, k, f.atoms.items[w..], &stored);
-                    f.atoms.shrinkRetainingCapacity(w);
+                    f.atomsTo(w);
                 }
                 try f.escapeStored(stored.items, inst);
             };
@@ -16347,7 +17223,7 @@ fn cellAtoms(f: *Frame, o: u32, since: u32) Error![]Atom {
     const r = f.roots.items[o];
     const n = f.m.loc.layouts.items[r.layout].len;
     const start = f.atoms.items.len;
-    defer f.atoms.shrinkRetainingCapacity(start);
+    defer f.atomsTo(start);
     // The state is the map from each location to the cells it holds, not
     // the set of cells of the whole value: a run that only moves a cell
     // to another location changes it (kernel §13 item 12, (b); code
@@ -16374,6 +17250,7 @@ fn cellAtoms(f: *Frame, o: u32, since: u32) Error![]Atom {
             if (a.dead != none and a.dead > since) a.dead = since + 1;
             if (a.ren != none and a.ren > since) a.ren = since + 1;
         }
+        f.segForget(s);
     }
     const xs = f.atoms.items[start..];
     _ = f.charge(xs.len);
@@ -16659,7 +17536,7 @@ fn parkedHeld(f: *Frame, v: Val, sig: u32, h: u32, others: []const Val) Error!bo
     if (v == v_none) return false;
     if (v == v_outside) return true;
     const start = f.atoms.items.len;
-    defer f.atoms.shrinkRetainingCapacity(start);
+    defer f.atomsTo(start);
     _ = try f.argLeaves(v, sig, h, &.{}, false, &f.atoms);
     const hs = try f.gpa.dupe(Atom, f.atoms.items[start..]);
     defer f.gpa.free(hs);
@@ -16689,7 +17566,7 @@ fn escapeStored(f: *Frame, stored: []const Atom, inst: u32) Error!void {
     const es0: u32 = @intCast(f.atoms.items.len);
     for (stored) |a| if (f.roots.items[a.root].kind != .outside) try f.atoms.append(f.gpa, a);
     if (f.atoms.items.len > es0) try f.noteEscape(es0, inst);
-    f.atoms.shrinkRetainingCapacity(es0);
+    f.atomsTo(es0);
 }
 
 /// Appended to `out`: of the atoms `got` that entry `k` of tracked root
@@ -16719,7 +17596,12 @@ fn renameContents(f: *Frame, root: u32, cur: Val, inst: u32, at: u32) Error!void
     const ent0 = f.roots.items[v].ent;
     for (inner, 0..) |in, k| if (in) {
         const ent = f.rents.items[ent0 + k];
+        const was = f.segDetach(ent0 + k);
         for (f.atoms.items[ent.start..][0..ent.len]) |*a| a.ren = at;
+        // A new segment, the old one through the stamp (kernel §8.1 item 2).
+        var op: Tf = .{};
+        op.put(.ren, 0b11, .{ at, 0, 0 });
+        try f.rentSegEdited(ent0 + k, if (was != none and ent.len != 0) .{ was, op } else null);
     };
     try f.finishVersion(root, v);
 }
@@ -17281,7 +18163,7 @@ fn ownUseAfter(f: *Frame, p: Probe, ws: []const Atom) Error!bool {
 fn markHandles(f: *Frame, v: Val, sig: u32, h: u32) Error!void {
     if (v == v_none or v == v_outside) return;
     const start = f.atoms.items.len;
-    defer f.atoms.shrinkRetainingCapacity(start);
+    defer f.atomsTo(start);
     _ = try f.argLeaves(v, sig, h, &.{}, false, &f.atoms);
     const hs = try f.gpa.dupe(Atom, f.atoms.items[start..]);
     defer f.gpa.free(hs);
@@ -17409,7 +18291,7 @@ fn registerWriter(f: *Frame, v: Val, code: Code, k: u32, site: u32) Error!bool {
     var os: std.ArrayList([3]u32) = .empty;
     defer os.deinit(f.gpa);
     const start = f.atoms.items.len;
-    defer f.atoms.shrinkRetainingCapacity(start);
+    defer f.atomsTo(start);
     for (ses, 0..) |he, h| if (he.kind == .cell) {
         const s0 = f.atoms.items.len;
         _ = try f.argLeaves(capv, sig, @intCast(h), &.{}, false, &f.atoms);
@@ -17494,17 +18376,17 @@ fn runWriter(f: *Frame, w: Writer, inst: u32, ops: []const Val, followed: []cons
         const dup = try f.argLeaves(capv, sig, @intCast(e), &.{}, false, &f.atoms);
         const stored = try f.storedAtoms(code, j, @intCast(e));
         if (stored.escaped or stored.elsewhere) {
-            f.atoms.shrinkRetainingCapacity(wa);
+            f.atomsTo(wa);
             if (stored.escaped) try f.m.addRefusal(f, inst, .escaped, stored_escaped) else try f.m.addRefusal(f, inst, .disjoint, stored_elsewhere);
             break;
         }
         if (try f.heldAtOther(capv, sig, @intCast(e), inner)) {
-            f.atoms.shrinkRetainingCapacity(wa);
+            f.atomsTo(wa);
             try f.m.addRefusal(f, inst, .disjoint, held_at_other);
             break;
         }
         if (try f.heldInOtherCell(capv, sig, @intCast(e))) {
-            f.atoms.shrinkRetainingCapacity(wa);
+            f.atomsTo(wa);
             try f.m.addRefusal(f, inst, .disjoint, held_in_other_cell);
             break;
         }
@@ -17574,7 +18456,7 @@ fn readersHeld(f: *Frame) Error!void {
     // Each atom a reader held is work (kernel §8).
     _ = f.charge(f.reader_held.items.len);
     const start: u32 = @intCast(f.atoms.items.len);
-    defer f.atoms.shrinkRetainingCapacity(start);
+    defer f.atomsTo(start);
     try f.atoms.appendSlice(f.gpa, f.reader_held.items);
     try f.escapeOnly(start, f.body_root);
 }
@@ -17591,7 +18473,7 @@ fn revokeWriters(f: *Frame) Error!void {
     for (f.returns.items) |rv| {
         if (rv == v_none or rv == v_outside) continue;
         const start = f.atoms.items.len;
-        defer f.atoms.shrinkRetainingCapacity(start);
+        defer f.atomsTo(start);
         _ = try f.allLeaves(rv, &f.atoms);
         const xs = try f.gpa.dupe(Atom, f.atoms.items[start..]);
         defer f.gpa.free(xs);
@@ -19444,6 +20326,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             try f.lostAnswer(&base, &st);
             try f.uniqueThin(&f.atoms, start);
             f.rents.items[ent0 + e] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = !es[e].single };
+            try f.segEntry(ent0 + e, .answer);
             f.heldNew(atom_bytes * (f.atoms.items.len - start));
             has_answer[e] = true;
             continue;
@@ -19458,6 +20341,8 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             }
             const twice = !es[e].single and (sr.twice or sr.taint_twice);
             f.rents.items[ent0 + e] = .{ .kind = .alias, .start = sr.start, .len = sr.len, .twice = twice };
+            // The run of the earlier location, and its segment (kernel §8.1 item 2).
+            if (sr.seg != none and f.segsOn()) try f.rentSegSet(ent0 + e, sr.seg);
             has_answer[e] = sr.answers or sr.tainted;
             continue;
         };
@@ -19525,6 +20410,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         const taint_twice = asks and !dup_args.apartIn(&st);
         const twice = !single and (st.twice or taint_twice);
         f.rents.items[ent0 + e] = .{ .kind = kind, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = twice, .own_n = own_n };
+        try f.segEntry(ent0 + e, .answer);
         f.heldNew(atom_bytes * (f.atoms.items.len - start));
         // An entry that can hold such a cell is tested by its atoms, as an
         // answer's is: the callee's claim does not cover it.
@@ -19532,7 +20418,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         // A single location's run says nothing of the parts (`st.dups`), so
         // a location that is not single makes its own.
         shared = if (!st.entry_read and !st.held_walk and kind == .alias and !m.steps_over and !(single and dup_args.known))
-            .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .taint_twice = taint_twice, .answers = answers }
+            .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .taint_twice = taint_twice, .answers = answers, .seg = f.rentSeg(ent0 + e) }
         else
             null;
     }
@@ -19623,6 +20509,8 @@ fn takenOwn(f: *Frame, list: Val, start: u32) Error!u16 {
         k += 1;
     }
     @memcpy(run[k..], own.items);
+    // A partition by the atoms' roots is no transform (kernel §8.1 item 3).
+    f.segForget(start);
     return @intCast(@min(own.items.len, std.math.maxInt(u16)));
 }
 
@@ -19682,6 +20570,8 @@ noinline fn takenAtLiteral(f: *Frame, list: Val, idx: u32, start: u32) Error!voi
     for (run) |*a| if (a.root == n.a) {
         a.pos = match << pos_bits | @as(u32, @intCast(k));
     };
+    // A position by the atom's root is no transform (kernel §8.1 item 3).
+    f.segForget(start);
 }
 
 /// The fourth word of `takenAtLiteral`'s keys in `pos_keys`, which no
@@ -19727,7 +20617,7 @@ fn madeAt(f: *Frame, root: u32, inst: u32, c: *const Contract, code: Code, args:
 /// `handed` of the expansion's state, whether the run holds a cell that is
 /// twice in the arguments (`tainted`), whether such a cell can be twice at
 /// the location (`taint_twice`), and whether one of its sources is an answer.
-const SharedRun = struct { cr: u32, start: u32, len: u32, twice: bool, handed: bool, tainted: bool, taint_twice: bool, answers: bool, checked: u32 = 0 };
+const SharedRun = struct { cr: u32, start: u32, len: u32, twice: bool, handed: bool, tainted: bool, taint_twice: bool, answers: bool, checked: u32 = 0, seg: u32 = none };
 
 /// The locations that take one kept run and that a safe build expands again
 /// (`checkSharedRun`). Each expansion is the work that the kept run saves,
@@ -19754,7 +20644,7 @@ fn checkSharedRun(f: *Frame, base: *const Use, cr: u32, layout: u32, e: u32, typ
     defer f.quiet_missed = missed;
     const c = base.c;
     const start = f.atoms.items.len;
-    defer f.atoms.shrinkRetainingCapacity(start);
+    defer f.atomsTo(start);
     var st: SrcState = .{ .inst = inst, .typed = typed };
     if (cr == Loc.all) {
         for (c.res, 0..) |srcs, ri| try f.expandSrcs(base, srcs, c.layouts[c.arity], @intCast(ri), layout, e, &st);
@@ -20146,7 +21036,7 @@ fn escapeUnplaced(f: *Frame, base: *const Use, c: *const Contract, cov: []const 
         // A written location that the callee answers there is a new name
         // of the written cells (`oldNames`); what escapes is the cells, at
         // any time.
-        for (f.atoms.items[start..]) |*a| a.dead = none;
+        try f.stampDead(start, none);
         try f.noteEscape(start, inst);
     }
 }
@@ -20182,7 +21072,7 @@ fn escapeHidden(f: *Frame, base: *const Use, c: *const Contract, cov: []const u3
         var st: SrcState = .{ .inst = inst };
         const start: u32 = @intCast(f.atoms.items.len);
         try f.allSrcs(base, c, c.res[ri], rsig, @intCast(ri), &st);
-        for (f.atoms.items[start..]) |*a| a.dead = none;
+        try f.stampDead(start, none);
         try f.noteEscape(start, inst);
     }
 }
@@ -20448,7 +21338,7 @@ fn madeOfParts(f: *Frame, v: Val, depth: u32) Error!bool {
         .later => unreachable, // read through `capVal` only
     }
     const start = f.atoms.items.len;
-    defer f.atoms.shrinkRetainingCapacity(start);
+    defer f.atomsTo(start);
     _ = try f.allLeaves(v, &f.atoms);
     _ = f.charge(Loc.scanUnits(f.atoms.items.len - start));
     for (f.atoms.items[start..]) |a| if (a.root != 0) return true;
@@ -20951,13 +21841,13 @@ const SrcState = struct {
 /// The callee writes the cells `f.atoms[from..]`, or hands them to a
 /// function that can, and answers them: their names here are old from this
 /// call on (`Atom.dead`).
-fn oldNames(f: *Frame, from: usize, st: *SrcState) void {
+fn oldNames(f: *Frame, from: usize, st: *SrcState) Error!void {
     // A moment's state names each cell as it is there (`playState`).
     if (st.keep_names) return;
     const at = f.timeOf(st.inst);
-    for (f.atoms.items[from..]) |*a| a.dead = at;
     st.written = true;
     if (from < f.atoms.items.len) {
+        try f.stampDead(from, at);
         if (st.old_first == null) st.old_first = f.atoms.items[from];
         st.olds = true;
     }
@@ -21063,7 +21953,7 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
                     f.pair_exact_ok = (c.cell_row or s.same_place) and !c.casts and !try f.argsCast(c, args);
                     defer f.pair_exact_ok = false;
                     if (try f.pairedLeaves(args[s.a], ai, c.layouts[s.a], s.e, rsig, cr, rlayout, e)) st.twice = true;
-                    if (c.flags[c.off[s.a] + s.e] & (flag_w | flag_s) != 0) f.oldNames(before, st);
+                    if (c.flags[c.off[s.a] + s.e] & (flag_w | flag_s) != 0) try f.oldNames(before, st);
                     // At positions of the argument's list (kernel §6 rule 10, *A position*).
                     if (s.p != 0) try f.atPositions(base, s, before);
                     // The part `pairedLeavesAt` read: the entry, and below it the
@@ -21166,6 +22056,9 @@ fn atPositions(f: *Frame, base: *const Use, s: Src, from: usize) Error!void {
     for (f.atoms.items[from..]) |*a| if (a.root != 0) {
         a.pos = match << pos_bits | k;
     };
+    var op: Tf = .{};
+    op.put(.pos, 0b01, .{ match << pos_bits | k, 0, 0 });
+    try f.segEdited(from, op);
 }
 
 /// Whether two sources of one summary location of a callee's result are
@@ -21241,7 +22134,9 @@ fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
     const key: [4]u32 = .{ f.paired_gen, v, psig, pe };
     if (f.paired_memo.get(key)) |hit| {
         _ = f.charge(1 + hit.len);
+        const at = f.atoms.items.len;
         try f.atoms.appendSlice(f.gpa, f.paired_buf.items[hit.start..][0..hit.len]);
+        try f.segIs(at, f.paired_segs.get(key) orelse none);
         if (hit.hit_all) f.hit_all = true;
         return hit.dup;
     }
@@ -21255,6 +22150,7 @@ fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
         const at: u32 = @intCast(f.paired_buf.items.len);
         try f.paired_buf.appendSlice(f.gpa, f.atoms.items[start..]);
         try f.paired_memo.put(f.gpa, key, .{ .start = at, .len = @intCast(f.atoms.items.len - start), .dup = dup, .hit_all = got_all });
+        try f.segMemo(start, .paired_memo, .{ .paired = key });
         f.heldNew(atom_bytes * (f.atoms.items.len - start));
     }
     return dup;
@@ -22077,7 +22973,7 @@ fn defectUse(f: *Frame, v: Val, use: *const Use) Error!void {
             // What it reaches of its captures escapes: it can run at any
             // later point, also where the holder runs it within a call.
             const start: u32 = @intCast(f.atoms.items.len);
-            defer f.atoms.shrinkRetainingCapacity(start);
+            defer f.atomsTo(start);
             for (0..code.ncaps) |k| try f.capHeld(code, k, &f.atoms);
             try f.noteEscape(start, use.site.inst);
             // A function in a captured value runs there too: the frame
@@ -22831,7 +23727,7 @@ fn parkedAgain(f: *Frame, code: Code) Error!bool {
             if (v == v_none) continue;
             if (v == v_outside) return true;
             const start = f.atoms.items.len;
-            defer f.atoms.shrinkRetainingCapacity(start);
+            defer f.atomsTo(start);
             _ = try f.argLeaves(v, sig, @intCast(h), &.{}, false, &f.atoms);
             const hs = try f.gpa.dupe(Atom, f.atoms.items[start..]);
             defer f.gpa.free(hs);
@@ -23446,7 +24342,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
         };
         const handles = try f.gpa.dupe(Atom, f.atoms.items[hs..]);
         defer f.gpa.free(handles);
-        f.atoms.shrinkRetainingCapacity(hs);
+        f.atomsTo(hs);
         const held = for (others.items, 0..) |o, i| {
             if (i == first + k or o.v == v_none) continue;
             if (try f.reach(o.v, handles)) break true;
@@ -23487,17 +24383,17 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
             // let escape nowhere: one it let escape has another holder.
             const stored = try f.storedAtoms(code, j, @intCast(e));
             if (stored.escaped or stored.elsewhere) {
-                f.atoms.shrinkRetainingCapacity(w);
+                f.atomsTo(w);
                 if (stored.escaped) try f.refuse(use, .escaped, stored_escaped) else try f.refuse(use, .disjoint, stored_elsewhere);
                 break;
             }
             if (try f.heldAtOther(capv, sig, @intCast(e), inner)) {
-                f.atoms.shrinkRetainingCapacity(w);
+                f.atomsTo(w);
                 try f.refuse(use, .disjoint, held_at_other);
                 break;
             }
             if (try f.heldInOtherCell(capv, sig, @intCast(e))) {
-                f.atoms.shrinkRetainingCapacity(w);
+                f.atomsTo(w);
                 try f.refuse(use, .disjoint, held_in_other_cell);
                 break;
             }
@@ -23557,7 +24453,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
             _ = try f.argLeaves(capv, sig, @intCast(h), &.{}, false, &f.atoms);
         };
         try f.shareAtoms(start, f.atoms.items.len, site.inst);
-        f.atoms.shrinkRetainingCapacity(start);
+        f.atomsTo(start);
         try f.flushShare();
     }
     // Run more than once (kernel §13 item 11, (C) 6, amended 2026-12-17;
@@ -23911,7 +24807,7 @@ const StartCells = struct {
             const lc = s.code.contract;
             const a = paramOfEntry(lc, g);
             const start = f.atoms.items.len;
-            defer f.atoms.shrinkRetainingCapacity(start);
+            defer f.atomsTo(start);
             if (a >= s.code.own_params and a - s.code.own_params < s.code.ncaps)
                 _ = try f.argLeaves(try f.capVal(s.code, a - s.code.own_params), lc.layouts[a], g - lc.off[a], &.{}, false, &f.atoms);
             const b: u32 = @intCast(s.buf.items.len);
@@ -24103,7 +24999,7 @@ fn cellsMeet(f: *Frame, xs: []const Atom, ys: []const Atom) Error!bool {
 fn heldAtOther(f: *Frame, v: Val, sig: u32, e: u32, inner: []const bool) Error!bool {
     const es = f.m.loc.layoutEntries(sig);
     const start = f.atoms.items.len;
-    defer f.atoms.shrinkRetainingCapacity(start);
+    defer f.atomsTo(start);
     _ = try f.argLeaves(v, sig, e, &.{}, false, &f.atoms);
     const ne = f.atoms.items.len - start;
     if (ne == 0) return false;
@@ -24113,7 +25009,7 @@ fn heldAtOther(f: *Frame, v: Val, sig: u32, e: u32, inner: []const bool) Error!b
         _ = try f.argLeaves(v, sig, @intCast(e2), &.{}, false, &f.atoms);
         const n2 = f.atoms.items.len - s2;
         if (try f.cellsMeet(f.atoms.items[start..][0..ne], f.atoms.items[s2..][0..n2])) return true;
-        f.atoms.shrinkRetainingCapacity(s2);
+        f.atomsTo(s2);
     }
     return false;
 }
@@ -24136,13 +25032,13 @@ fn heldInOtherCell(f: *Frame, v: Val, sig: u32, e: u32) Error!bool {
     var own: std.ArrayList([3]u32) = .empty;
     defer own.deinit(f.gpa);
     const start = f.atoms.items.len;
-    defer f.atoms.shrinkRetainingCapacity(start);
+    defer f.atomsTo(start);
     // The cells `v`'s handles name: their contents are `heldAtOther`'s.
     for (ses, 0..) |he, h| if (he.kind == .cell) {
         const s0 = f.atoms.items.len;
         _ = try f.argLeaves(v, sig, @intCast(h), &.{}, false, &f.atoms);
         for (s0..f.atoms.items.len) |i| try f.cellOrigins(f.atoms.items[i], &own);
-        f.atoms.shrinkRetainingCapacity(s0);
+        f.atomsTo(s0);
     };
     _ = try f.argLeaves(v, sig, e, &.{}, false, &f.atoms);
     const ne = f.atoms.items.len - start;
@@ -24180,7 +25076,7 @@ fn heldInOtherCell(f: *Frame, v: Val, sig: u32, e: u32) Error!bool {
             _ = try f.leavesAs(cur, r.place, k, &f.atoms);
             const n2 = f.atoms.items.len - s2;
             if (try f.cellsMeet(f.atoms.items[start..][0..ne], f.atoms.items[s2..][0..n2])) return true;
-            f.atoms.shrinkRetainingCapacity(s2);
+            f.atomsTo(s2);
         }
     }
     return false;
@@ -24804,7 +25700,7 @@ fn resolve(f: *Frame, use: *const Use, src: Src, suffix: []const u64, deep: bool
             if (try f.decodedAtom(key, use.holder, f.m.isDraft(use.c), use.args[src.a], src.e, src.p != 0, use.site.inst, &f.atoms)) {
                 try sink.atoms(f, .{ .start = start, .dup = false, .use = use, .a = none, .e = 0, .suffix = suffix, .captured = false });
             } else {
-                f.atoms.shrinkRetainingCapacity(start);
+                f.atomsTo(start);
                 try sink.outside(f);
             }
         },
@@ -24881,7 +25777,7 @@ const FlatSink = struct {
         }
         if (h.a == none) return;
         const c = h.use.c;
-        if (c.flags[c.off[h.a] + h.e] & (flag_w | flag_s) != 0) f.oldNames(h.start, s.st);
+        if (c.flags[c.off[h.a] + h.e] & (flag_w | flag_s) != 0) try f.oldNames(h.start, s.st);
     }
     fn answer(s: *FlatSink, f: *Frame, level: *const Use, src: Src, suffix: []const u64, deep: bool) Error!void {
         // A wide location asks: each part of the answer below the place, not the one at it.
@@ -24968,7 +25864,7 @@ const OwnSink = struct {
             const r0: u32 = @intCast(f.atoms.items.len);
             deep_dup = try f.argLeaves(h.use.args[h.a], h.use.c.layouts[h.a], h.e, h.suffix, false, &f.atoms);
             deep_ws = try f.gpa.dupe(Atom, f.atoms.items[r0..]);
-            f.atoms.shrinkRetainingCapacity(r0);
+            f.atomsTo(r0);
         }
         defer if (deep_ws) |r| f.gpa.free(r);
         try f.demand(h.start, .{
@@ -25451,7 +26347,7 @@ fn escapeStoredFresh(f: *Frame, code: Code, level: *const Use, start: u32) Error
         if (std.mem.indexOfScalar(u32, roots.items, a.root) != null) try f.atoms.append(f.gpa, a);
     }
     if (f.atoms.items.len != at) try f.noteEscape(at, level.site.inst);
-    f.atoms.shrinkRetainingCapacity(at);
+    f.atomsTo(at);
 }
 
 fn storedRoot(f: *Frame, code: Code, level: *const Use, s: Src, roots: *std.ArrayList(u32), any_decoded: *bool) Error!void {
@@ -25857,7 +26753,7 @@ fn escapeHeldEntries(f: *Frame, code: Code, use: *const Use, ls: Src, depth: u32
         }
     }
     try f.noteEscape(start, use.site.inst);
-    f.atoms.shrinkRetainingCapacity(start);
+    f.atomsTo(start);
 }
 
 /// Whether contract `lc` hands what its answer source `ls` names (a cell it
@@ -26924,7 +27820,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                         // answers are the written ones under a new name, as a
                         // direct call's answer of a written parameter is
                         // (kernel §11 item 11, *The answer of the run*).
-                        if (lc.flags[lc.off[ls.a] + ls.e] & flag_w != 0 and use.kind == .call and (fnc.once or fnc.single) and (if (runsWithin(use)) |t| t == use else false)) f.oldNames(at, st);
+                        if (lc.flags[lc.off[ls.a] + ls.e] & flag_w != 0 and use.kind == .call and (fnc.once or fnc.single) and (if (runsWithin(use)) |t| t == use else false)) try f.oldNames(at, st);
                         const own_run = fnc.once and for (f.atoms.items[at..]) |a| {
                             const rk = f.roots.items[a.root].kind;
                             if (rk != .local and rk != .fresh) break false;
@@ -27288,7 +28184,7 @@ fn supplyLost(f: *Frame, di: u32, slot: u32, point: u32, use: *const Use) Error!
     const ai = try f.answerRoot(di, point);
     try f.answers.items[ai].base.appendSlice(f.gpa, f.atoms.items[w..end]);
     f.heldBase(end - w);
-    f.atoms.shrinkRetainingCapacity(w);
+    f.atomsTo(w);
 }
 
 /// A construction a send gives up holds only cells this function made and
@@ -28895,7 +29791,7 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
         const layout = f.drafts.items[di].layouts[k];
         const es = m.loc.layoutEntries(layout);
         const w0 = f.atoms.items.len;
-        defer f.atoms.shrinkRetainingCapacity(w0);
+        defer f.atomsTo(w0);
         var starts: std.ArrayList(usize) = .empty;
         defer starts.deinit(f.gpa);
         const own_type = !(es.len == 1 and es[0].kind == .@"var");
