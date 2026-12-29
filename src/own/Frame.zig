@@ -14499,7 +14499,7 @@ fn renewHandleOf(f: *Frame, base: *const Use, c: *const Contract, j: u32, h: u32
                 // the location as it was (above): an earlier write was
                 // judged against the call's own read of them (kernel §13
                 // item 12, amended 2026-12-29).
-                if (strong and maybe and cr < Loc.all and c.flags[c.off[j] + cr] & (flag_w | flag_s) != 0) f.oldNames(ls, &st);
+                if (strong and maybe and cr < Loc.all and c.flags[c.off[j] + cr] & (flag_w | flag_s) != 0) try f.oldNames(ls, &st);
             }
             // Before the repeats go: a name of a cell that another name of it
             // covers goes too (`nameCovers`), and that one is not old.
