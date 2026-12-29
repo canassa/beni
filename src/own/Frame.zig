@@ -5709,6 +5709,9 @@ fn baseReaches(f: *Frame, root: u32, w: []const Atom) Error!bool {
     const base = f.answers.items[f.roots.items[root].ent].base.items;
     if (base.len <= w_index_min or !f.reach_no_on or f.quiet_n != 0 or f.m.steps_over) return f.atomsReach(base, w);
     const k = try f.baseKept(root, base) orelse return f.atomsReach(base, w);
+    // The index is made once for the frame, as a write's is, and its units
+    // are not the test's.
+    if (try f.laterIndex(k) == null) return true;
     const before = f.m.steps;
     const got = try f.keptReaches(k, w);
     try f.checkBaseKept(base, w, got, f.m.steps - before);
@@ -5728,8 +5731,9 @@ fn baseKept(f: *Frame, root: u32, base: []const Atom) Error!?*LaterKept {
 }
 
 /// In safe builds: the index of a kept base (`baseReaches`) answers what
-/// the scan of the base answers (`atomsReach`), and counts no more units,
-/// for the first `later_checks_max` tests of a frame. Counts no work.
+/// the scan of the base answers (`atomsReach`), and its test, the index
+/// made once apart, counts no more units, for the first `later_checks_max`
+/// tests of a frame. Counts no work.
 fn checkBaseKept(f: *Frame, base: []const Atom, w: []const Atom, said: bool, spent: u64) Error!void {
     if (!safety or f.m.steps_over or f.later_checked >= later_checks_max) return;
     f.later_checked += 1;
