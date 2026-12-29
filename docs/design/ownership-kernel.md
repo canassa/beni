@@ -6127,6 +6127,30 @@ and the meeting notes of slice 2 (`rseg_ctxs`, `rseg_meets`) are not kept. Item 
 the path part alone. Item 8's `meetRun` bullet reads so: `meetRun` becomes `map(arm's run, meet arm)`,
 the transform where the signatures allow it, else a flattening.
 
+*As built 2026-12-29 (#3329, slice 1): the first-arm test is a depth bound, not a signature.* Measured
+before it was built, on the five chain forms at 128 and 200 lines (a build with no budget): a signature
+of fixed size fills as the history grows, as this item warned. At 128 lines on the Result form, a test
+by 64 bits lets 3.6% of the atoms that `meetRun` meets be a transform, by 4 096 bits 19%; at 200 lines
+1.5% and 7.7%. The test that replaces it is exact on these forms: **no first arm and no arm of a chain
+of paths of the segment is above `a`'s depth.** An arm around `a` is above it, and an arm at its depth
+or below that was made before `a` (the first test) is not `a`. So each segment's summary keeps the
+lowest depth of those arms beside the highest id (`SegSum.arm_low`, `arm_max`), and both are a
+minimum or a maximum over the parts, which does not fill. On every form at 32, 128 and 200 lines the
+depth bound passed exactly the meetings that a climb of each atom's first arm passed, and each of
+them was the uniform transform (no meeting it passed gave another atom). It passes 77% of the atoms
+met on the four Result forms at 128 and at 200 lines, and 53% and 52% on the arms form. The rest are
+meetings where some atom's first arm is around `a`, so they are no transform, and the run is flattened.
+Meeting each part of a `cat` on its own, a map where its summary passes, was tried and changed no unit
+on any form, so it was not kept. The flattened runs are why the atoms the segments hold rose (2 167 →
+418 119 on the Result form at 128 lines) and the peak memory with them (117 → 141 MB). The
+profile build of plan428 (no budget), master `bee420f603` against this slice: `Frame.ctxs` holds 4
+contexts for each line on every form (513 at 128 lines, from 48 519 on the Result form and 32 771 on
+the arms form); `rseg_ctxs` and `rseg_meets` are gone; `meetRun`'s time at 128 lines is a fifth of
+what it was (296 → 56 ms on the Result form, 286 → 52 ms on the arms form); the units of the check
+fall 22% on the Result form and 13% on the arms form, and no verdict, line or diagnostic of the
+corpus changed. An atom is 56 bytes, not 48 (two fields), and the bound of what a walk holds counts
+it so.
+
 **Item 5, amended: the residual of the two fields.** A `last := a` overwrite makes `atomLive`'s test of
 the last field the constant `judgeCompat(a)`, and `pairLive`'s test of it against a write's atom `y`
 the answer of `ctxPair(a, y.ctx)`. Those answers are facts of the query (the write's contexts), one
