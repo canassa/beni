@@ -19360,7 +19360,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     if (casts) f.castNow();
     if (casts) try f.escapeHidden(&base, c, cov, place, inst);
     if (c.casts and !(code.decl[0] != none and m.isWorded(code.decl))) try f.escapeHandedOff(c, code, args, &site, inst);
-    try f.escapeWide(c, args, arg_insts, place, inst);
+    try f.escapeWide(c, args, arg_insts, place, inst, casts);
     // What the call leaves in the cells it is handed (kernel §13).
     // The contract is written for arguments of which no cell is at two
     // places (kernel §4.4). Where that does not hold, its claims that two
@@ -20215,7 +20215,7 @@ fn escapeHidden(f: *Frame, base: *const Use, c: *const Contract, cov: []const u3
 /// where no step names its part, a `Js.Value` the caller made of parts lets
 /// them escape where the caller reads it at its own type variable (research
 /// report 151).
-fn escapeWide(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []const Inst.Index, place: PlaceId, inst: u32) Error!void {
+fn escapeWide(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []const Inst.Index, place: PlaceId, inst: u32, casts: bool) Error!void {
     const m = f.m;
     const rsig = c.layouts[c.arity];
     const rses = m.loc.layoutEntries(rsig);
@@ -20281,11 +20281,17 @@ fn escapeWide(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []con
             // location of its own layout that the caller's type hides escape,
             // and no other. The caller names the others through the call map,
             // as it does where nothing is hidden (`{ x = 9, trail = [] }`, a
-            // local generalised to `List a`, pushed onto a `List Ball`). A
-            // part of the argument at a place below its root is read whole.
-            if (pe.loc == 0) {
-                try f.hiddenLeaves(args[s.a], own_at, read_at);
-            } else _ = try f.argLeaves(args[s.a], psig, s.e, &.{}, false, &f.atoms);
+            // local generalised to `List a`, pushed onto a `List Ball`). That
+            // holds only where the cells are at the locations the contract
+            // names, so the argument is read whole where a part of it is at
+            // a place below its root, where the callee or a function handed
+            // to it casts (`casts`), or where the reading drops a location of
+            // the argument's own type that is not wide: only a cast makes
+            // that reading, and then a cell at one location of the argument
+            // is at another of the answer (`asList [ xs ]` answers `xs` at
+            // the element of a `List (List Int)`).
+            if (pe.loc != 0 or casts or !try f.hiddenLeaves(args[s.a], own_at, read_at))
+                _ = try f.argLeaves(args[s.a], psig, s.e, &.{}, false, &f.atoms);
             try f.noteEscape(start, inst);
         }
     }
@@ -20295,8 +20301,11 @@ fn escapeWide(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []con
 /// each location of its own layout that a reading at `view` hides, as
 /// `hides` finds them: a location no location of the reading covers, and a
 /// wide one that the reading has a part of no location below (kernel §3.4,
-/// *A value read at a type with fewer places than its own*).
-fn hiddenLeaves(f: *Frame, v: Val, own: PlaceId, view: PlaceId) Error!void {
+/// *A value read at a type with fewer places than its own*). False, and
+/// nothing appended, where a location the reading does not cover is not
+/// wide: the reading is no instance of `own`, and the caller reads `v`
+/// whole.
+fn hiddenLeaves(f: *Frame, v: Val, own: PlaceId, view: PlaceId) Error!bool {
     const m = f.m;
     const ol = try m.loc.layoutOf(own);
     const oes = m.loc.layoutEntries(ol);
@@ -20304,11 +20313,13 @@ fn hiddenLeaves(f: *Frame, v: Val, own: PlaceId, view: PlaceId) Error!void {
     const ves = m.loc.layoutEntries(vl);
     const cov = try m.loc.cover(vl, ol);
     _ = f.charge(Loc.scanUnits(cov.len));
+    for (cov, oes) |c, e| if ((c == none or c == Loc.all) and !e.kind.wide()) return false;
     for (cov, 0..) |c, k| {
         const hidden = c == none or c == Loc.all or
             (oes[k].kind.wide() and !ves[c].kind.wide() and try m.loc.holeAt(view, oes[k].loc));
         if (hidden) _ = try f.argLeaves(v, ol, @intCast(k), &.{}, false, &f.atoms);
     }
+    return true;
 }
 
 /// A value `v` read at a type `rty` of the place of its own type, where the
