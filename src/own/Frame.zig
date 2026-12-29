@@ -5508,23 +5508,28 @@ const LaterKept = struct { start: u32, len: u32, ix: ?*const LaterIndex = null }
 
 /// The kept atoms of a closure by root and entry (`placeByKey`): `sorted`,
 /// the run of each key in it and the key's `from` (`by_re`, `LaterKey`), the
-/// keys in the order of their `from` (`cand`) and how many atoms the first
-/// `i` of them hold (`cand_atoms[i]`), and the atoms of answer roots, whose
+/// keys in the order of their `from` (`cand`), and the atoms of answer roots, whose
 /// bases the test reads too (`atomsReach`). Atoms of root 0 overlap nothing
 /// and are left out.
 const LaterIndex = struct {
     sorted: []const Atom,
     by_re: Loc.FastMap([2]u32, [3]u32),
     cand: []const LaterKey,
-    cand_atoms: []const u32,
     answers: []const Atom,
 
-    /// The atoms of key `k` that are not all old by their `dead` for a
-    /// write at time `at`.
+    /// The atoms of key `k` that are not old by their `dead` for a write
+    /// at time `at` (`isOld`): a prefix of the key's run, which is in the
+    /// order of each atom's `atomFrom`.
     fn group(ix: *const LaterIndex, k: [2]u32, at: u32) []const Atom {
         const r = ix.by_re.get(k) orelse return &.{};
         if (!fromLive(r[2], at)) return &.{};
-        return ix.sorted[r[0]..r[1]];
+        const run = ix.sorted[r[0]..r[1]];
+        const Cmp = struct {
+            fn above(t: u32, a: Atom) std.math.Order {
+                return if (atomFrom(a) <= t) .gt else .lt;
+            }
+        };
+        return run[0..std.sort.lowerBound(Atom, run, if (at == none) 0 else at, Cmp.above)];
     }
 
     /// How many keys of `cand` hold an atom that is not old by its `dead`
@@ -5538,6 +5543,12 @@ const LaterIndex = struct {
         return std.sort.lowerBound(LaterKey, ix.cand, if (at == none) 0 else at, Cmp.above);
     }
 };
+
+/// The earliest time of a write for which atom `a` is not old by its
+/// `dead` (`isOld`), 0 where it was never made old.
+fn atomFrom(a: Atom) u32 {
+    return if (a.dead == none) 0 else a.dead + 1;
+}
 
 /// Whether a key whose `from` is `from` holds an atom that is not old by its
 /// `dead` for a write at time `at` (`LaterKey`).
@@ -5601,11 +5612,16 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
     if (f.chargeStop(2 * atoms.len + nk * (Loc.lookup_units + 1) + nk * std.math.log2_int_ceil(usize, nk + 1))) return null;
     const cand = try f.gpa.alloc(LaterKey, nk);
     var by_re: Loc.FastMap([2]u32, [3]u32) = .empty;
+    if (f.chargeStop(own.items.len * std.math.log2_int_ceil(usize, own.items.len + 1))) return null;
     for (keys.items, cand) |key, *c| {
         const r = runs.get(key).?;
-        var from: u32 = none;
-        for (sorted.items[r[0]..r[1]]) |a| from = @min(from, if (a.dead == none) 0 else a.dead + 1);
-        c.* = .{ .key = key, .from = from };
+        const run = sorted.items[r[0]..r[1]];
+        std.mem.sort(Atom, run, {}, struct {
+            fn lt(_: void, a: Atom, b: Atom) bool {
+                return atomFrom(a) < atomFrom(b);
+            }
+        }.lt);
+        c.* = .{ .key = key, .from = if (run.len == 0) none else atomFrom(run[0]) };
         try by_re.put(f.gpa, key, .{ r[0], r[1], from });
     }
     std.mem.sort(LaterKey, cand, {}, struct {
@@ -5613,14 +5629,8 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
             return a.from < b.from or (a.from == b.from and (a.key[0] < b.key[0] or (a.key[0] == b.key[0] and a.key[1] < b.key[1])));
         }
     }.lt);
-    const cand_atoms = try f.gpa.alloc(u32, nk + 1);
-    cand_atoms[0] = 0;
-    for (cand, 0..) |c, i| {
-        const r = by_re.get(c.key).?;
-        cand_atoms[i + 1] = cand_atoms[i] + (r[1] - r[0]);
-    }
     const ix = try f.gpa.create(LaterIndex);
-    ix.* = .{ .sorted = sorted.items, .by_re = by_re, .cand = cand, .cand_atoms = cand_atoms, .answers = answers.items };
+    ix.* = .{ .sorted = sorted.items, .by_re = by_re, .cand = cand, .answers = answers.items };
     f.heldNew(atom_bytes * (own.items.len + answers.items.len) + (20 + 16 + 4) * nk + 64);
     k.ix = ix;
     return ix;
@@ -5632,11 +5642,12 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
 /// entry (`overlap`), and one that is old by its `dead` for the write is
 /// compared with nothing, so only the keys that hold an atom not old for
 /// the write and that the write has are read: from the side with fewer
-/// keys, a lookup each. Each atom of such a key is then tested as
-/// `atomsReach` tests it, and so is the base of each answer among the
-/// atoms. Where the lookups and the atoms of those keys are more than the
-/// atoms (a unit each, the least the scan counts), the atoms are scanned
-/// (`atomsReach`): so the test never counts more than the scan. Past the
+/// keys, a lookup each. The atoms of such a key that are not old for the
+/// write (a prefix of its run, `LaterIndex.group`) are then tested as
+/// `atomsReach` tests them, and so is the base of each answer among the
+/// atoms. Where the lookups are as many units as the atoms (a unit each,
+/// the least the scan counts), the atoms are scanned (`atomsReach`): so
+/// the test counts at most twice the scan (kernel §8.1 rule D). Past the
 /// budget, or where no index is made, it can.
 fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
     const all = f.later_buf.items[k.start..][0..k.len];
@@ -5645,7 +5656,7 @@ fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
     const at = f.judge_at;
     const nc = ix.live(at);
     const nw = if (indexed) f.w_ix.keys.items.len else w.len;
-    if (Loc.lookup_units * @min(nc, nw) + ix.cand_atoms[nc] >= all.len) return f.atomsReach(all, w);
+    if (Loc.lookup_units * @min(nc, nw) >= all.len) return f.atomsReach(all, w);
     if (nc <= nw) {
         for (ix.cand[0..nc]) |c| {
             if (f.charge(Loc.lookup_units)) return true;
@@ -5732,8 +5743,8 @@ fn baseKept(f: *Frame, root: u32, base: []const Atom) Error!?*LaterKept {
 
 /// In safe builds: the index of a kept base (`baseReaches`) answers what
 /// the scan of the base answers (`atomsReach`), and its test, the index
-/// made once apart, counts no more units, for the first `later_checks_max`
-/// tests of a frame. Counts no work.
+/// made once apart, counts at most twice the scan's units (kernel §8.1 rule
+/// D), for the first `later_checks_max` tests of a frame. Counts no work.
 fn checkBaseKept(f: *Frame, base: []const Atom, w: []const Atom, said: bool, spent: u64) Error!void {
     if (!safety or f.m.steps_over or f.later_checked >= later_checks_max) return;
     f.later_checked += 1;
@@ -5743,7 +5754,7 @@ fn checkBaseKept(f: *Frame, base: []const Atom, w: []const Atom, said: bool, spe
     const scan = f.atomsReach(base, w);
     if (f.m.steps_over) return;
     if (scan != said) std.debug.panic("ownership: the index of an answer's base says {} of a later read, and the scan of the base {} (kernel §8)", .{ said, scan });
-    if (spent > f.m.steps - before) std.debug.panic("ownership: the index of an answer's base counted {d} units, and the scan counts {d} (kernel §8)", .{ spent, f.m.steps - before });
+    if (spent > 2 * (f.m.steps - before)) std.debug.panic("ownership: the index of an answer's base counted {d} units, more than twice the scan's {d} (kernel §8)", .{ spent, f.m.steps - before });
 }
 
 /// The later reads of a closure of one frame that a safe build walks again
