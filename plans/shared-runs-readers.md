@@ -2,7 +2,9 @@
 
 The inventory that slice 3 (#3313) converts, group by group. The contract is
 `docs/design/ownership-kernel.md` §8.1; slice 2 (#3312) makes the segments. Part of #3298.
-Made on master `12640d3eea` (2026-12-29).
+Made on master `12640d3eea` (2026-12-29). The cost was measured by group and the order
+amended on master `e7fe2706b1` the same day (*The cost on the chains, measured 2026-12-29*, *The
+order, amended 2026-12-29*).
 
 ## How it was counted
 
@@ -54,7 +56,149 @@ later one quotes that profile before and after.
 | 6 | The traversals of `finish` and of the contract | not measured apart (in P1's 5 M not named) |
 | 7 | Cells (§13) | none: the chains hold no cell |
 
+## The cost on the chains, measured 2026-12-29
+
+Lane plan428 measured master `e7fe2706b1` on azathoth: the five chain forms of lane runs418's
+`gen.mjs` (Result, Maybe, another module's helpers, a browser-inline page, and the
+`Maybe.map`/`withDefault` arms of #2963). The times are a ReleaseFast `-Dcpu=x86_64_v3` beni,
+`check --no-cache --jobs=1`, `ownership_module` ms, the lowest of 3 runs. The profile is a throwaway
+ReleaseFast build. It adds the units of `Frame.charge` and `Frame.tick` to the function that counted
+them, and it reads the time stamp counter where a scope begins and ends. The scope is the innermost
+of: the caller (`finishDemands`, `demand`, `otherReaches`/`otherLeaves`, `applyAt`,
+`expandSrcs`/`answerSrcs`, `versionOf`/`recordOf`/`listOf`, `deriveLinearSplit`, `finish`, and the
+closure path, which is `reachWalk`'s `allLeaves` of a closure or of a list part); and the kind of
+work (the producers `meetRun`, `uniqueTailIn`, `uniqueThinIn`, `uniqueJoinIn`, `fewIn`, `leafKeep`,
+`copyAtoms`, `rootLeaves`, `leavesOwn`, `leavesOwnWalk`, `argLeaves`, `allLeaves`, `leaves`,
+`pairedLeaves`, `atPositions`, `oldNames`, `escapeOnly`; the tests `atomsReach`,
+`atomsReachIndexed`, `overlapIndexed`, `overlapWrite`, `reach`, `reachWalk`, `rootReach`,
+`runReaches`, `runOld`, `dropRun`, `useSettled`, `useReaches`, `floorApart`, `writeTops`,
+`indexWrite`). The profile build has no budget, so it runs past the 33 554 432 units, and its time is
+10 to 15% above master's. A share of time is a share of the profile build's time.
+
+**Time** (master; LIMIT is the budget; in brackets, the profile build with no budget):
+
+| form | 32 | 64 | 128 |
+|---|---|---|---|
+| Result | 23.3 | 94.9 | LIMIT (438) |
+| Maybe | 22.2 | 92.3 | LIMIT (451) |
+| other module | 22.3 | 93.2 | LIMIT (444) |
+| page | 23.8 | 97.8 | LIMIT (447) |
+| arms (#2963) | 9.6 | 56.3 | LIMIT (454) |
+
+**Units by group** (millions, the whole module; the Maybe, other-module and page forms are within 2%
+of the Result form in every row):
+
+| group | kind | Result 32 | 64 | 128 | time at 128 | arms 32 | 64 | 128 | time at 128 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1, later-read pairs | producers | 0.12 | 0.49 | 1.99 | 3% | — | — | — | — |
+| 1, later-read pairs | tests and own | 0.38 | 1.55 | 6.28 | 7% | 1.13 | 6.46 | 39.41 | 32% |
+| 1, closure path | producers | 0 | 0 | 0 | 0% | 0.64 | 5.69 | 45.56 | 57% |
+| 2, write set and operands | producers | 0.55 | 2.34 | 9.63 | 11% | — | — | — | — |
+| 2, write set and operands | tests and own | 0.45 | 1.88 | 7.73 | 9% | — | — | — | — |
+| 3, calls, answers, versions | producers | 1.63 | 6.76 | 27.58 | 50% | 0.21 | 0.71 | 2.50 | 5% |
+| 3, calls, answers, versions | tests and own | 0.18 | 0.59 | 2.10 | 5% | 0.07 | 0.16 | 0.45 | 1% |
+| 5, duplicate tests | own | 0.03 | 0.13 | 0.52 | 1% | — | — | — | — |
+| 6, `finish` | producers | 0.48 | 1.74 | 6.63 | 8% | 0.07 | 0.19 | 0.60 | 1% |
+| 6, `finish` | tests and own | 0.07 | 0.29 | 1.18 | 4% | — | — | — | — |
+| the rest of the walk | producers | 0.06 | 0.25 | 0.99 | 2% | — | — | — | — |
+| all | | 4.02 | 16.14 | 64.85 | | 2.21 | 13.49 | 89.50 | |
+
+A dash is less than 0.5% of the row's form. By kind of work, at 128 lines, Result: `meetRun` 18.05 M
+(34% of the time), `uniqueTailIn` 15.58 M (13%), `fewIn` 6.44 M (7%), `copyAtoms` 3.60 M (8%),
+`overlapIndexed` 4.35 M (3%). Arms: `meetRun` 14.77 M (23%), `atomsReach` 14.50 M, `uniqueTailIn`
+14.01 M, `overlapIndexed` 13.82 M, `fewIn` 11.06 M, `atomsReachIndexed` 7.99 M.
+
+**What the chain frame holds** (Result; arms in brackets):
+
+| lines | entries (`rents`) | segments (`rsegs`) | contexts (`ctxs`) | atoms (`atoms`) | segments' contexts (`rseg_ctxs`) |
+|---|---|---|---|---|---|
+| 32 | 320 (512) | 4 424 (1 545) | 2 919 (2 051) | 48 395 (5 312) | 77 908 (11 391) |
+| 64 | 640 (1 024) | 8 968 (3 113) | 11 975 (8 195) | 203 115 (20 864) | 323 604 (45 311) |
+| 128 | 1 280 (2 048) | 18 056 (6 249) | 48 519 (32 771) | 832 043 (82 688) | 1 318 804 (180 735) |
+
+**Where the quadratic term is.**
+
+- **The Result forms: the producers' passes over the history, under every caller.** The producers
+  count 72% of the units and 74% of the time. Each row grows four times for each doubling. At 128
+  lines, each line calls `meetRun` 82 times, `copyAtoms` 81 times, `uniqueTailIn` 73 times and
+  `leafKeep` 101 times, and each call is a pass over the O(j) history. Group 1, which slice 3 began
+  with, is 13% of the units and 10% of the time. Lane runs425's figure is close: 14%.
+- **The contexts.** Each name of the history has a context of its own: `both(outer arm, inner arm)`.
+  The contexts and the segments' context lists grow as n². Almost each atom that `meetRun` meets
+  needs a `meet` and a hash lookup of its own: 3 594 124 calls for 3 623 029 atoms at 128 lines.
+  99.6%, 99.8% and 99.9% of those meetings (32, 64, 128 lines) are one rule: the outer arm stays and
+  the inner arm becomes the join's arm (kernel §8.1, *Amended 2026-12-29*).
+- **The arms form is cubic** (8× for each doubling). The closure path (51% of the units, 57% of the
+  time at 128 lines) walks each capture of a closure again for each write: 7 750 walks of 347 atoms
+  each on average. The tests of those atoms are 44% of the units more.
+
+**What slice 2's segments cost (#3323).** Master against a build whose `segsOn` is always false (no
+segment is made), the same programs, the lowest of 3 runs, peak memory of the whole `beni check`.
+Every exit code is the same; the 128-line runs stop at the budget in both.
+
+| program | master | no segments |
+|---|---|---|
+| Result, 64 lines | 100.5 ms, 41 MB | 86.9 ms, 36 MB |
+| page, 64 lines | 104.5 ms, 45 MB | 83.2 ms, 41 MB |
+| arms, 64 lines | 57.3 ms, 31 MB | 54.8 ms, 29 MB |
+| Result, 128 lines | 228.1 ms, 86 MB | 185.2 ms, 77 MB |
+| page, 128 lines | 224.5 ms, 91 MB | 183.9 ms, 81 MB |
+| arms, 128 lines | 150.7 ms, 57 MB | 122.9 ms, 53 MB |
+
+The segments themselves grow as n (18 056 at 128 lines). Their context lists grow as n², and they
+are more than half of the memory that segments add: 1 318 804 entries of 4 bytes at 128 lines. Slice 1 of the order below
+removes those lists and the meeting notes (`rseg_ctxs`, `rseg_meets`), because a meeting becomes a
+transform with no images. The rest of the cost is the copies of `segRange` and the segments of
+scratch runs. Slice 2 cuts those, because it is the first slice that reads segments. So the segments
+stay, and #3323 stays open until slices 1 and 2 have landed. Turning segment making off now would
+save 4 to 20% of the time, but the code and its safe-build checks would then not run until slice 2.
+
+## The order, amended 2026-12-29
+
+The order below replaces *The order, and why*, which ranked the groups from profiles by function and
+put the later-read test first. Measured by group, the later-read test is 13% of the Result forms.
+Lane runs425 built its reader by §8.1 items 4 to 7 and stopped (#3313): the reader was slower in
+wall time than the flat reader, because it visited about 915 segments for each reading with a list of
+about 61 contexts each. Kernel §8.1, *Amended 2026-12-29*, gives the reasons and the rules that
+change.
+
+The bar (#3298) is the five forms at 200 lines in tens of milliseconds with master's verdicts. That is
+a factor of about 20 over master (about 930 ms at 200 lines, extrapolated). It does not need a
+constant cost for each line: the history read once for each line is about 160 000 atoms at 200
+lines. It needs the history passed over a few times for each line, not about 80 times. No slice
+changes a verdict. Each is checked by the corpus, `run.mjs --mode=both` on the sweeps and the
+oracle, and each gives its profile in this table's form, before and after.
+
+1. **Arm contexts as fields** (#3329). The outer and the inner arm are two fields of an atom, and
+   not an interned `both` context (§8.1, *Item 3, amended*). Flat code, the same answers. *Done
+   when:* the verdicts are unchanged; `Frame.ctxs` holds at most 8 contexts for each line of the
+   chains at 128 lines; the segments keep no list of contexts and no meeting notes; and `meetRun`'s
+   time at 128 lines is at most half of master's.
+2. **Each join walked once for each key in the frame** (#3330). It needs slice 1. A frame-wide memo
+   of each join's met and kept run, at the top of a walk too, and the producers of §8.1 item 2 as
+   segments. A hit gives the segment, and the readers that are not converted read its kept
+   flattening. Scratch runs make no segments (#3323). *Done when:* the verdicts are unchanged; on the
+   Result chain at 128 lines, `meetRun`, `copyAtoms` and `uniqueTailIn` are each called at most 10
+   times for each line; and the units are at most half of master's.
+3. **The closure path** (#3331, #2963). It does not need slices 1 and 2 and can run beside them.
+   The later reads of a closure cost no walk of its captures for each write. A prototype found that
+   the cheap keys do not work (see the issue). *Done when:* the verdicts are unchanged; the arms form
+   grows at most 4.5× from 64 to 128 lines; and the closure path is at most 10% of its units.
+4. **The readers on segments, by their share** (#3313), with §8.1's amended items 3 and 7. This is
+   one pull request for each group, in this order: group 3 (call answers: 50% of the time today),
+   group 2 (write set and operands: 20%), group 6 (`finish`: 12%), group 1 (the later-read test:
+   10%; lane runs425's patch is the start, once slices 1 and 2 have landed). Before each group, the
+   profile is measured again, and the order follows it. *Done when*, for each group: that group's
+   units at 128 lines are at most half of what they were before the pull request; no form is slower
+   in wall time at 32, 64 or 128 lines. For the last group: #3298's bar.
+5. **What is left.** If slices 1 to 4 do not reach the bar, the choices left change what the checker
+   accepts (for example, an old name that gives up its outer arm once the arm's `case` is left), or
+   they change the bar. Those choices are the owner's, with a measurement of what each one would
+   newly refuse.
+
 ## The order, and why
+
+*Replaced by "The order, amended 2026-12-29" above. Kept for the reasons it gave.*
 
 1. **The later-read test first.** It is the largest share, and each of its tests asks
    whether one atom does something, so it reads segments by §8.1 item 5 with nothing

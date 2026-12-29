@@ -5608,7 +5608,9 @@ it, so no cycle), `answerOfHeld` and `answerOfParam` through these, and each ste
 changes nothing. Slice 3 (#3313) converts the readers, one group at a time, in the order of
 `plans/shared-runs-readers.md`. Until slice 2 lands, every run is flat, as the rest of §8 says. Each
 rule here is stated so that the flat run stays the definition: a segment is a way to hold a run, and
-every answer read from segments is the answer of the flat run.
+every answer read from segments is the answer of the flat run. *Amended the same day* (*Amended
+2026-12-29: what a profile of the chains found*, at the end of this section): items 3, 4, 7 and 11, and
+the order of slice 3.
 
 **Why.** A chain of `case`s on helpers that write the record they are handed (`b₂ = case apply b₁ k of
 Ok nb → nb; Err p → { b₁ | log = List.push b₁.log p }`, §8 *A later read leaves out the runs that are
@@ -5956,6 +5958,92 @@ check at 200 lines in tens of milliseconds with the verdicts of master.
   10% of its memory on the chains at 88 lines, and 55% of the memory of `group-rounds-slow.dead`. Runs
   that the walk makes and cuts at once (an escape's scratch) keep their segments for the frame's life
   (#3323).
+
+*Amended 2026-12-29: what a profile of the chains found (lane plan428, #3298).* Slice 3's first group
+(the later-read test, #3313) was built as items 4, 5 and 7 say, and it was slower than the flat reader
+on every chain form (lane runs425: 216 ms against 95 ms for the Result chain at 64 lines). A profile of
+master (`e7fe2706b1`) by caller and by kind of work then showed where the chains' cost is. The table is
+in `plans/shared-runs-readers.md`, *The cost on the chains, measured 2026-12-29*. Four facts change this
+section. The rules A to D and items 1, 2, 5, 6, 8, 9 and 10 stand.
+
+- **The cost is in the producers, not in one group of readers.** On the four Result forms at 128
+  lines, the producers (`meetRun`, `uniqueTailIn`, `fewIn`, `copyAtoms`, `leafKeep`, the walks) count
+  72% of the units and 74% of the time. The later-read test (group 1) counts 13% of the units and
+  10% of the time. The call answers alone (group 3's producers) count 43% of the units and 50% of the
+  time. Each part grows four times for each doubling of the lines. At 128 lines, each line calls
+  `meetRun` 82 times, `copyAtoms` 81 times and `uniqueTailIn` 73 times, and each call is a pass over
+  the O(j) history. So no group of readers is a large share, and a reader that reads segments saves
+  nothing while the producers copy the history.
+- **Each name of the history has a context of its own, so item 11's first premise is false by
+  construction.** `meetArms` keeps two arms of a run: the outer one, where the name was made, and the
+  inner one, the last join that it passed (§8, *A meeting keeps two arms*). Each pair is an interned
+  `both` context. At line j the history holds the names of lines 0 to j − 1, each with its own outer
+  arm, so `C(s)` holds O(j) contexts, and each join's meeting makes O(j) new contexts. On the Result
+  chain, `Frame.ctxs` holds 2 919, 11 975 and 48 519 contexts at 32, 64 and 128 lines (about 3n²),
+  the segments' context lists hold 77 908, 323 604 and 1 318 804 entries, and almost each atom that
+  `meetRun` meets needs a `meet` and a hash lookup of its own (3 594 124 calls of `meet` for 3 623 029
+  atoms at 128 lines). Under item 4 and rule B, a `map(s, meet arm)` segment makes one image for each
+  context of `C(s)`. That is O(j) work for each line, whatever the segments share. This is the cost
+  that lane runs425 measured as |C(s)| ≈ 61 at 64 lines.
+- **Almost every meeting is one transform of two fields.** Of the atoms that `meetRun` met, 99.6%,
+  99.8% and 99.9% (32, 64 and 128 lines) were met by the same rule: the outer arm stays (or becomes the
+  join's arm, where the atom had none), and the inner arm becomes the join's arm. That is the shape of a
+  via fill and a via2 of item 3: a fill of one field, where the inner one wins, and an overwrite of
+  another, where the outer one wins.
+- **The `Maybe.map`/`withDefault` chain is cubic.** It counts 2.21 M, 13.49 M and 89.50 M units at
+  32, 64 and 128 lines (#2963). 51% of the units and 57% of the time at 128 lines are the closure path:
+  `reachWalk` of a closure under `reach_later` walks each capture again for each write (7 750 walks of
+  347 atoms each on average). The tests of the later-read pairs count 44% of the units. `whole_at` does not apply:
+  it is filled only once `finished` is set, after `finishDemands`. A kept list of a closure's atoms,
+  keyed by the value and the write's context, had no hit, and neither had a key for the walks that read
+  no arm with the write's context: each capture is read through joins whose live arms depend on the
+  write (`armLive`). A walk of every arm, filtered at the test, is not the same answer: the check of
+  core failed with it.
+
+**Item 3, amended: arm contexts are fields.** The arm part of an atom's context (`splitCtx`'s second
+part) is two fields of the atom, the outer arm and the inner arm, each an arm of a `case` or `none`,
+and not an interned `both` context. An atom in one arm holds that arm in both fields, which is the
+same fact. The path part (`meetPath`, `joinParts`) does not change. `meet`
+reads and writes the two fields by the rules of `meetArms`: where the arm is around the outer or the
+inner arm, the atom does not change; where the outer arm is around the arm, the arm becomes both fields; else the outer arm stays (the arm, where it was `none`) and the inner
+arm becomes the arm. `ctxPair` and `ctxLive` read the two fields as a conjunction, as they read a
+`both` context now. So the flat run holds the same facts, and every answer is the same. This is a
+change of the flat code: after it, rule A compares segments with the new flat code, which makes no
+`both` context of arms.
+
+A `map` of a meeting with arm `a` is then a transform of item 3 with two new overwrites: **outer
+fill** (`outer := a` where it is `none`; the inner one wins, as a via fill) and **inner** (`inner := a`;
+the outer one wins, as a via2). The transform applies to a segment only where no atom's arm is around
+`a` and `a` is around no atom's arm. Each segment's summary (item 6) keeps the highest end of the arms
+of its atoms in the order in which the walk enters arms (the end of an arm is the last arm entered
+inside it; an arm that the walk has not left yet has no end, and counts as the highest). Where that end
+is lower than `a`'s place in that order, every arm of the segment was entered and left before `a`, so
+none is around `a` or inside it, and the map is the transform. Else the map is flattened: `meet` of
+each atom, as today. A map makes no image and no context, so rule B does not apply to it, and `C(s)`,
+the images and the meeting notes of slice 2 (`rseg_ctxs`, `rseg_meets`) are not kept. Item 4 applies
+to the path part alone.
+
+**Item 7, amended: a reading counts its visits.** A converted reader counts a unit for each `(segment,
+residual)` that it visits, hit or miss, and a unit for each entry of a list that it reads to make a
+memo key or a residual. Rule D holds over all of these units: where the visits of one reading pass
+the units that the flat reader counts for the same run, the reader reads ⟦s⟧ from then on (flattened
+once and kept). A residual and a memo key hold a fixed number of fields: none holds a list that grows
+with the segment, so a key of item 5 holds the transform's overwrites and not an answer for each
+context of `C(s)`.
+
+**Item 11, amended: what the bar needs.** The bar (the five forms at 200 lines in tens of
+milliseconds, with master's verdicts) does not need a constant cost for each line. Master costs about
+95 ms at 64 lines and four times as much for each doubling, so about 930 ms at 200 lines: the bar
+needs a factor of about 20. The history read once for each line is O(n²) atoms in all, about 160 000
+at 200 lines, and that is well inside the bar. What the bar cannot hold is the history passed over
+about 80 times for each line. So the order is: arm contexts as fields (no new context for each name
+and line), then each join walked once for each key in the frame (the producers' passes), then the
+closure path (the cubic form), then the readers by their measured share, the call answers first. The
+order and each slice's *done when* are in `plans/shared-runs-readers.md`, *The order, amended
+2026-12-29*. A slice changes no verdict: each is checked by the corpus, `run.mjs --mode=both` on the
+sweeps and the oracle. Where the slices do not reach the bar, the choices left change what the checker
+accepts (for example, an old name that gives up its outer arm once the arm's `case` is left), and
+those are the owner's.
 
 ## 9. Checks that run in safe builds
 
