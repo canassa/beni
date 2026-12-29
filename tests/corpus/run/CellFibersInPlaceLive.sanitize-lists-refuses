@@ -1,18 +1,16 @@
-# A fiber writes a cell in place while a value taken out of it is alive where another fiber can run (a loan the frame reads after a join, a loan a fiber holds across its park, a helper that does so, a loan a fiber answers, an update whose function runs other fibers, a helper handed a function that answers a loan or the cell, a generic helper handed the cell): refused (ownership-kernel.md §13 item 12).
-32:9 list_still_used Task.spawn
-33:5 list_still_used Task.join
-44:9 list_still_used Task.spawn
-54:9 list_still_used Task.spawn
+# A fiber writes a cell in place while a value taken out of it is alive where another fiber can run (a loan the frame reads after a join, a loan a fiber holds across its park, a helper that does so, a loan a fiber answers, a helper handed a function that answers a loan or the cell, a generic helper handed the cell): refused (ownership-kernel.md §13 item 12).
+31:9 list_still_used Task.spawn
+32:5 list_still_used Task.join
+43:9 list_still_used Task.spawn
+53:9 list_still_used Task.spawn
+60:5 list_still_used Task.join
 61:5 list_still_used Task.join
-62:5 list_still_used Task.join
-75:9 list_still_used Task.spawn
-87:9 list_still_used Task.spawn
-98:9 list_still_used Task.spawn
-102:9 list_still_used Task.spawn
-121:11 list_still_used peekWith
-121:11 list_still_used peekWith
-140:11 list_still_used peekCell
-140:11 list_still_used peekCell
-156:11 list_still_used holdAt
-156:11 list_still_used holdAt
-169:11 list_still_used withIt
+74:9 list_still_used Task.spawn
+86:9 list_still_used Task.spawn
+107:11 list_still_used peekWith
+107:11 list_still_used peekWith
+126:11 list_still_used peekCell
+126:11 list_still_used peekCell
+142:11 list_still_used holdAt
+142:11 list_still_used holdAt
+155:11 list_still_used withIt

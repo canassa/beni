@@ -1,0 +1,5 @@
+before update: ⊤
+inside update: 2
+after update: ⊤
+inside modify: 2
+after modify 20 3

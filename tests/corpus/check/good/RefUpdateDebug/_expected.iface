@@ -1,0 +1,8 @@
+module Main
+  value bump : Ref Int → ⊤ !impure
+  value bumpTraced : Ref Int → ⊤ !impure
+  value take : Ref Int → String !impure
+  value takeShown : Ref (List Int) → String !impure
+module Trace
+  value shown : a → String
+  value traced : String, a → a !impure

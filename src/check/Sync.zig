@@ -392,7 +392,10 @@ const Sync = struct {
         errdefer out.deinit();
         const w = &out.writer;
         y.lead(w, src) catch return error.OutOfMemory;
-        w.writeAll(if (src.demand.pure) "\n\nBut it may be impure: " else "\n\nBut it may suspend: ") catch return error.OutOfMemory;
+        // A pure demand broken by suspension says so: "may be impure" would
+        // name the weaker fault of the two.
+        const suspends = y.e.solved.level.items[y.e.solved.find(src.node)] == .suspends;
+        w.writeAll(if (src.demand.pure and !suspends) "\n\nBut it may be impure: " else "\n\nBut it may suspend: ") catch return error.OutOfMemory;
         y.explain(w, src, steps.items, end) catch return error.OutOfMemory;
         w.writeAll("\n\n") catch return error.OutOfMemory;
         y.hint(w, src) catch return error.OutOfMemory;

@@ -38,6 +38,28 @@ before or after the call, or moved to a `check/bad/` twin where the impure funct
 update, in place, with `--release --allow-debug` printing the same; `skills/beni/references/effects.md`
 says that the function is pure except for `Debug`; gates green.
 
+*As built (2026-12-29, #3338).* As above, with these facts the slice found:
+
+- The function marked `pure` is listed in the lowered module (`Bir.pure_marks`, frontend artifact
+  format 33), and a class word in the interface record has bit 12 for `effectful` and bit 13 for a
+  `pure` demand (interface format 25). The checker carries the two bits as one level: `pure`,
+  `debug`, `impure`, `suspends`.
+- `check/bad/RefUpdateSuspends`, `RefUpdateWrapperSuspends` and `TopLevelFixedClassSync` now report
+  `impure_callback` where they reported `sync_boundary`, as §15.4's table says. The message says
+  "may suspend" when the function suspends and "may be impure" when it is only impure.
+- The program scan found seven accepted programs that are refused, not five. The two more are
+  `run/CellSinkReads` (a `Log.info` inside `update` and `modify`) and `browser/tea/BallMachine`
+  (`Physics.clock` inside `Ref.modify`). The manager took them as the same cost. A third, `run/LogSpanLabel`,
+  was a false alarm: `Log.logfmt` only formats, but core classed it impure. #3346 fixed that before R1.
+- Edited to do the impure work before the call: `run/CellClosureReadsRenewed` and its live twin,
+  `run/CellRunReadsWrittenFresh` and its live twin, `browser/inline/CellRunWithinWritesAfter` and its
+  live twin, `run/SanitiserCellLoan`, `run/CellTwoCellsOneListLive`, `run/RefTakeUnseenHolder`'s
+  `labelStored`, `browser/tea/BallMachine` and `run/CellSinkReads`. Removed, because purity makes
+  them impossible to write: the cell written from inside its own update in `run/RefModify`,
+  `run/CellClosureWritesLive`'s `inUpdate`, `run/CellFibersInPlaceLive`'s `switching`, and the
+  re-entry forms of `run/RefTakeKeepsLoan` and `run/RefTakeUnseenHolder`. `check/bad/RefUpdateImpure`,
+  `check/bad/inline/RefReentrant` and `check/bad/CellSinkReadsLive` keep the refusals.
+
 ## R2 — `Ref.with`, the borrow rule and the lowering (#3339)
 
 `core/Ref.beni` gains `with : cellread Ref a, cellborrow pure (a → b) → b`. The checker reads the word

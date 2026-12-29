@@ -1,14 +1,14 @@
--- The live twins of CellSinkReads: the function `Ref.update` or
--- `Ref.modify` runs writes the contents in place and then logs, so the sink
--- reads the cell before the store-back: the frame, `Ref.modify`, a closure,
--- a helper that logs. Each write is refused (#2604, #2605).
-import Io
+-- check/bad: a sink that `Log.setSink` was handed reads a cell, and the
+-- function `Ref.update` or `Ref.modify` runs writes the contents in place and
+-- then logs, so the sink would read the cell before the store-back: the
+-- frame, `Ref.modify`, a closure, a helper that logs (#2604, #2605). The
+-- function is `pure` and a log through `Log` is impure, so each is refused
+-- at the function, `impure_callback` (transparent-effects-proposal.md §15.1,
+-- §17.4, amended 2026-12-29; #981). `run/CellSinkReads` logs outside it.
 import List
 import Log
-import Node exposing (Program)
 import Ref exposing (Ref)
 import String
-import Task
 
 
 ints : List Int → String
@@ -19,7 +19,7 @@ say : ⊤ → ⊤
 say ⊤ = Log.info "mid"
 
 
-go : ⊤ → String
+pub go : ⊤ → String
 go ⊤ =
     r = Ref.make [ 1, 2 ]
     Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤
@@ -30,7 +30,7 @@ go ⊤ =
     ints (Ref.get r)
 
 
-modify : ⊤ → String
+pub modify : ⊤ → String
 modify ⊤ =
     r = Ref.make [ 1, 2 ]
     Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤
@@ -41,7 +41,7 @@ modify ⊤ =
     "${String.fromInt n} ${ints (Ref.get r)}"
 
 
-closure : ⊤ → String
+pub closure : ⊤ → String
 closure ⊤ =
     r = Ref.make [ 1, 2 ]
     Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤
@@ -53,7 +53,3 @@ closure ⊤ =
                 l2
     bump ⊤
     ints (Ref.get r)
-
-
-main : Program
-main = Io.run λ⊤ → Node.printLines [ go ⊤, modify ⊤, closure ⊤ ]

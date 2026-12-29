@@ -48,7 +48,7 @@ updAfter ⊤ =
     r2 = Ref.make [ 0 ]
     _ = Task.spawn λ⊤ → Ref.update r1 λx → List.push x 5
     _ = Task.spawn λ⊤ → Ref.update r2 λx → List.push x 6
-    Ref.update r2 λ_ → Ref.get r1
+    storeIn r2 (Ref.get r1)
     Task.sleep (Duration.millis 5)
     "${ints (Ref.get r1)} ${ints (Ref.get r2)}"
 
@@ -78,3 +78,9 @@ main = Io.run λ⊤ →
         , updAfter ⊤
         , raced ⊤
         ]
+
+
+-- A store by `Ref.update`, the value read before the call: the function `Ref.update` runs is pure,
+-- so it cannot read a cell itself.
+storeIn : Ref (List Int), List Int → ⊤
+storeIn r v = Ref.update r λ_ → v

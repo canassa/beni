@@ -38,7 +38,7 @@ work : (Msg → ⊤) → ⊤
 work send =
     doc = Ref.make { n = 9, last = 9 }
     undo = Ref.make []
-    applyEdits doc [ 1, 2, 3 ] λ⊤ → Ref.update undo λu → List.push u (Ref.get doc)
+    applyEdits doc [ 1, 2, 3 ] λ⊤ → pushOnto undo (Ref.get doc)
     send (Got (String.join (List.map (Ref.get undo) showD) " ; " ++ " | " ++ showD (Ref.get doc)))
 
 
@@ -72,3 +72,9 @@ main =
 
 showD : Doc → String
 showD d = "${String.fromInt d.n}/${String.fromInt d.last}"
+
+
+-- The snapshot's store, the document read before the call: the function `Ref.update` runs is pure,
+-- so it cannot read a cell itself.
+pushOnto : Ref (List Doc), Doc → ⊤
+pushOnto r d = Ref.update r λu → List.push u d

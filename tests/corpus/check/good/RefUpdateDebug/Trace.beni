@@ -1,0 +1,12 @@
+-- Wrappers whose only effect is through core's `Debug`: `traced` logs a
+-- value and answers it, `impure` to every reader but the function
+-- `Ref.update` and `Ref.modify` run, which may call into `Debug`
+-- (transparent-effects-proposal.md §15.1, amended 2026-12-29); `shown`
+-- writes a value as text, which `Debug.toString` does purely.
+
+pub traced : String, a → a
+traced label value = Debug.log label value
+
+
+pub shown : a → String
+shown value = Debug.toString value

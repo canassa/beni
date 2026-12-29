@@ -4403,6 +4403,16 @@ never a claim of them, so no word changes. `cons`, `unsafeGet`, `view`, `base` a
 their trie branches only, and `pushFrom` takes its bound as an argument. word-bodies.txt pins the
 new bodies and drops the trie's helpers.
 
+*Amended 2026-12-29 (#3338, #981):* `core/Ref.beni`'s `update` and `modify` write their function
+`pure` where they wrote `sync` (`transparent-effects-proposal.md` §15.1, amended 2026-12-29). Read
+again: the bodies are unchanged — `update` reads the cell once with `get`, hands the value to `f`
+and stores `f`'s answer with `set`; `modify` hands it to `f`, stores `.1` and answers `.0` — and so
+are the words, `cellwrite` on the cell and `cellupdate stored` or `cellmodify stored` on the
+function, which say the same of the same code. `pure` only narrows what `f` may be: no `Ref`
+operation, no other impure call but into `Debug`, no suspension, so `f` cannot reach this cell or
+another while the value is out of it, which is stronger than what `sync` gave the words. The
+signature is part of the pinned text, so word-bodies.txt pins the new hashes.
+
 ### 24.9 The decoder in `Expect`
 
 `Http.request r` calls the function `r.expect` holds — `transfer`'s pattern `(Expect accept read)` binds it and

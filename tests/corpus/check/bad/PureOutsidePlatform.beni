@@ -1,0 +1,11 @@
+-- check/bad: `pure` outside a platform package is `misplaced_sync`, as
+-- `sync` is (transparent-effects-proposal.md §15.1, amended 2026-12-29; the
+-- message names `pure`). The declaration is read without the mark, so
+-- `apply` checks as it would unmarked. `wrap`'s `pure` is not followed by
+-- `(`, so it is an ordinary type variable.
+apply : pure (Int → Int), Int → Int
+apply f n = f n
+
+
+wrap : pure → List pure
+wrap x = [ x ]
