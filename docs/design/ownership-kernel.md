@@ -4627,14 +4627,17 @@ paths:
   `x = if c then r₀ else s`, `r₁ = Maybe.withDefault (Maybe.map k (bump r₀ _)) x`, `z = if d then r₁
   else s`, an atom of `r₀` in `z` has the arm of `c` and the arm of `d`: the arm of `withDefault`'s
   `Nothing`, which the write of `r₀` in `map`'s `Just` leaves, is gone. The check of core failed
-  where the kept atoms were the answer (#3331). The kept atoms are indexed once, where a pair first
-  reads them (`LaterIndex`): by root and entry, each kept atom and each atom of the base of a kept
+  where the kept atoms were the answer (#3331). The kept atoms are indexed once, where the second pair
+  reads them (the first is walked, as before), and used while the index passes over more reads than
+  it leaves to the walk, give or take 3 (`laterIndex`): by root and entry, each kept atom and each atom of the base of a kept
   atom of an answer root (which `atomsReach` reads beside it), in each key by the earliest write for
   which it is not old by its `dead` (`isOld`). A pair reads the keys of the side with fewer, a
   lookup each: the write's index (`w_ix`) or the kept keys that hold an atom not old for the write.
   The atoms of a key that both have, not old for the write, are tested as `atomsReach` tests them. A
   write of at most 32 atoms is read atom by atom, and where the lookups would count as many units as
-  the kept atoms, they are scanned. So the pair counts its keys and its tests, and not a walk. Nothing is kept or read inside a check (§9),
+  the kept atoms, they are scanned. So the pair counts its keys and its tests, and not a walk. The kept
+  lists and their index are stores of the frame that the bound of what a walk holds counts
+  (`later_kept`, `later_kepts`, `later_buf`, `later_ents`, `later_cands`, `later_runs`). Nothing is kept or read inside a check (§9),
   past the budget, or where the floor made no walk (a capture not bound, a value met inside its own
   floor): then the walk with the write's context is the test. A safe build tests the first 1 024
   reads of a frame that the kept atoms passed over again (`checkLaterKept`). *The arms form of #2963
