@@ -2568,6 +2568,32 @@ reaches the live waiter and nothing else); `run/TaskShutdown` gains a `Deferred`
 `run/PollFiber`, `run/JoinAllCancelAll`, `run/OnExitSeesOutcome`, `run/ScopeDeferLifo`,
 `run/ScopeDeferAfterClose` (runs at once, told `Cancelled`).
 
+*Amended 2026-12-29 (#981, the owner's decision; specified, not built: [`ownership-kernel.md`](ownership-kernel.md)
+§13 item 14, slices in [`plans/ref-with.md`](../../plans/ref-with.md)).* **`Ref.get` is replaced by a borrow.**
+The surface is now:
+
+```elm
+pub make : a → Ref a                     -- impure: a new cell; the cell owns what it is given
+pub with : Ref a, pure (a → b) → b       -- impure: the answer may hold no part of the contents
+pub set : Ref a, a → ⊤                   -- impure; the cell owns what it is given
+pub update : Ref a, pure (a → a) → ⊤
+pub modify : Ref a, pure (a → b × a) → b
+```
+
+`with` hands its function the contents for the length of the call, and the answer may hold no part of
+them: a scalar, a value built new and an explicit `List.copy` or `Record.copy` are fine, the contents
+themselves are not (`borrow_escapes`). The three functions are marked `pure` where they were `sync`:
+pure implies sync, so §17.2's guarantee that no update is lost stands, and a pure function also
+reaches no `Ref` operation, of this cell or another, and runs no other fiber (`impure_callback`).
+`make` and `set` move the value into the cell (`stored_still_used` where something else still holds
+it). With no holder of the contents outside these calls, the ownership checker edits the contents in
+place wherever `update` and `modify` write them, from any code, any fiber and any closure (kernel §13
+item 14). An impure update is no longer offered: the work is done before or after the call. This is a
+departure from Effect, whose `Ref.get` answers the value and whose `update` takes any function of the
+value: an Effect value is never changed in place, and a beni value in a cell is (research 48, the
+`Ref` row, amended the same day). `Deferred` is unchanged. Fixtures: `run/RefModify` and
+`run/RefReadsKeptInRelease` move to `with` in slice R2; `run/RefUpdateAcrossFibers` stands as it is.
+
 ### 17.5 The fiber's four slots (decision 13)
 
 A7 refused a general `Context` and allowed a few fixed per-fiber slots; Effect v4 made the same
