@@ -27192,7 +27192,9 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
     _ = f.charge(1 + hit.items.len);
     // Read at the caller's part below the callee's entry (`answer_exact`):
     // the entries of the answer at that part, or above it. Where none is,
-    // every entry the cover finds.
+    // every entry the cover finds. The run then depends on the caller's
+    // location, whatever this one finds (`part_read`).
+    if (st.answer_exact) st.part_read = true;
     if (st.answer_exact and st.suffix.len != 0 and hit.items.len > 1) {
         const m = f.m;
         const dl = m.loc.layoutEntries(dr.layouts[dr.arity]);
@@ -27215,7 +27217,6 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
             }
         }
         if (kept != 0) hit.shrinkRetainingCapacity(kept);
-        st.part_read = true;
     }
     for (hit.items) |k| try f.atoms.append(f.gpa, .{ .root = root_id, .path = ar.path, .e = k });
 }

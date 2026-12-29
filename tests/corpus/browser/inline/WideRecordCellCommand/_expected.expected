@@ -7,13 +7,7 @@
   </main>
 </body>
 -- click #bump
-<body>
-  <main>
-    <button id="bump">"b"</button>
-    <button id="show">"s"</button>
-    <p id="o"></p>
-  </main>
-</body>
+(the DOM did not change)
 -- click #show
 <body>
   <main>
