@@ -1,6 +1,6 @@
 -- The live twin of `CellModifyRuns`: the callback reads the world before
 -- its `Ref.modify` and the old list after it, which the push changed in
--- place. Refused (ownership-kernel.md §13 item 11, amended 2026-12-29;
+-- place. Refused (ownership-kernel.md §13 item 12, amended 2026-12-29;
 -- #3316).
 import Io
 import Node exposing (Program)

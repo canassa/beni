@@ -1,6 +1,6 @@
 -- The live twin of `CellModifyRuns`: the program reads the world before
 -- the map and its old list after it, which a run of the callback changed
--- in place. Refused (ownership-kernel.md §13 item 11, amended 2026-12-29;
+-- in place. Refused (ownership-kernel.md §13 item 12, amended 2026-12-29;
 -- #3316).
 import Io
 import Node exposing (Program)

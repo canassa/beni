@@ -4,7 +4,7 @@
 -- only then does the cell still hold the old list; a run that pushed onto
 -- it stored the new one. So the read of the cell after the map reads no
 -- list the push changed, and the program is accepted and runs in place
--- (ownership-kernel.md §13 item 11, amended 2026-12-29; #3316). Its live
+-- (ownership-kernel.md §13 item 12, amended 2026-12-29; #3316). Its live
 -- twins are `CellModifyRunsLive` and `CellModifyRunsLiveOuter`.
 import Io
 import Node exposing (Program)

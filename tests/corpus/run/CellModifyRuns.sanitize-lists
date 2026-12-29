@@ -1,1 +1,1 @@
-A Ref.modify in a List.map callback pushes onto the old world's list and stores a new one; the cell read after the map is accepted and runs in place (ownership-kernel.md §13 item 11, amended 2026-12-29; #3316). Its live twins are CellModifyRunsLive and CellModifyRunsLiveOuter.
+A Ref.modify in a List.map callback pushes onto the old world's list and stores a new one; the cell read after the map is accepted and runs in place (ownership-kernel.md §13 item 12, amended 2026-12-29; #3316). Its live twins are CellModifyRunsLive and CellModifyRunsLiveOuter.
