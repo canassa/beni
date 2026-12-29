@@ -4609,6 +4609,44 @@ paths:
   where one reaches (`checkFloor`). *The chains of #3277: 64 lines are judged about 20% faster, and
   the limit moves from about 70 lines to about 90. What is left is quadratic: the history in each
   line's run (#3298).*
+- **A later read of a closure reads the closure's kept atoms** (*added 2026-12-29*, #3331, #2963;
+  `laterKept`, `keptReaches`). A later read of a closure is tested by the atoms that `leaves` finds of
+  it (§6 rule 3, `reach_later`), and that walk reads each capture through the joins it holds, each
+  only in the arms that can be the value while the write runs (`armLive`): one walk of the captures
+  for each write. The closure's floor walks it once with no write in judgement, every arm
+  (`valFloor`). Those atoms are now kept for the frame, and each later read of the closure tests them
+  first. **Where none of them reaches a cell of the write, the read reaches none**: the walk with the
+  write's context reads some of the arms that the walk of every arm reads, and meets the atoms of each
+  with the same arms (§6 rule 7). Where `uniqueTail` or `fewReadings` keeps another atom of a name
+  than the walk with the write's context keeps, the atom it keeps covers the other in time, in the
+  same contexts (`nameCovers`, `readKey`; §8.1 rule C), so it is not old where the other is not, and
+  it is live where the other is. **Where one of them reaches a cell of the write, the walk with the
+  write's context decides**, as before. The kept atoms are not the answer there: an atom of an arm
+  that the write's context leaves is not always one that `atomLive` reads as of that arm, since a
+  meeting keeps the innermost and the outermost arm only (§8.1, *Item 3, amended*). Of
+  `x = if c then r₀ else s`, `r₁ = Maybe.withDefault (Maybe.map k (bump r₀ _)) x`, `z = if d then r₁
+  else s`, an atom of `r₀` in `z` has the arm of `c` and the arm of `d`: the arm of `withDefault`'s
+  `Nothing`, which the write of `r₀` in `map`'s `Just` leaves, is gone. The check of core failed
+  where the kept atoms were the answer (#3331). The kept atoms are indexed once, where the second pair
+  reads them (the first is walked, as before), and used while the index passes over more reads than
+  it leaves to the walk, give or take 3 (`laterIndex`): by root and entry, each kept atom and each atom of the base of a kept
+  atom of an answer root (which `atomsReach` reads beside it), in each key by the earliest write for
+  which it is not old by its `dead` (`isOld`). A pair reads the keys of the side with fewer, a
+  lookup each: the write's index (`w_ix`) or the kept keys that hold an atom not old for the write.
+  The atoms of a key that both have, not old for the write, are tested as `atomsReach` tests them. A
+  write of at most 32 atoms is read atom by atom, and where the lookups would count as many units as
+  the kept atoms, they are scanned. So the pair counts its keys and its tests, and not a walk. The kept
+  lists and their index are stores of the frame that the bound of what a walk holds counts
+  (`later_kept`, `later_kepts`, `later_buf`, `later_ents`, `later_cands`, `later_runs`). Nothing is kept or read inside a check (§9),
+  past the budget, or where the floor made no walk (a capture not bound, a value met inside its own
+  floor): then the walk with the write's context is the test. A safe build tests the first 1 024
+  reads of a frame that the kept atoms passed over again (`checkLaterKept`). *The arms form of #2963
+  (`rᵢ = Maybe.withDefault (Maybe.map k (bump rᵢ₋₁ _)) …`), a profile build with no budget: the
+  check's units at 32, 64, 128 and 200 lines fall from 2.00, 11.94, 77.68 and 271.92 M to 1.41, 6.35,
+  34.30 and 109.98 M, and the closure path from 45% of them at 128 lines (34.84 M, a walk of 2.7
+  million atoms) to 9.3% (3.18 M: 0.43 M for the first read's walks, 2.75 M for the lookups). The other four forms count the same units. What is
+  left is the later reads that are not closures, 76% of the units at 128 lines, which grow 6× for each
+  doubling (§8.1, *As built 2026-12-29, slice 3*).*
 - **A renewal that a holder the walk does not follow makes costs its width** (*added 2026-12-29*,
   #3293). `knob world turn = Cmd.perform λ_ → Ref.update world turn` over a `Ref` of a record of n
   fields: the closure renews every field of the cell with the answer of the captured `turn`, and
@@ -6243,6 +6281,26 @@ corpus, by `run.mjs --mode=both` on the sweeps and by the oracle. Where the slic
 bar, the choices left change what the checker accepts, for example an old name that gives up its
 first arm once the arm's `case` is left. Those choices are the owner's.
 
+*As built 2026-12-29 (#3331, slice 3): the closure path reads kept atoms.* A later read of a closure
+tests the atoms of every arm that its floor walked, indexed once by root and entry (§8, *A later read
+of a closure reads the closure's kept atoms*). It is not a segment reader: the closure's atoms are
+flat, kept once for the frame, and read by key. The profile build of this plan (no budget), master
+`09468286e3` against this slice, on the arms form: the units at 32, 64, 128 and 200 lines are 2.00,
+11.94, 77.68 and 271.92 M before and 1.41, 6.35, 34.30 and 109.98 M after. The closure path was
+34.84 M at 128 lines, 45% of the units, and is 3.18 M, 9.3%: the first read of each closure is
+walked (0.43 M), then each pair looks up the keys of the side with fewer, about 100 for each of the
+8 128 pairs, since the kept atoms and the write share most of their roots. A test of each key's root
+by a bit first was tried and counted more, since nearly every root is on both sides. The other four
+forms count the same units at every size. From 64 to 128 lines the units grow 5.4×, not 4.5×: the
+later reads that are not closures are about 26 M at 128 lines, 77% of the units, and grow 6×. They
+are the reads of the records each line answers, through `rootReach` and the runs of the roots (group
+1 of `plans/shared-runs-readers.md`, slice 4). Two ways are open: the same index for every later
+read whose floor made a walk, where the atoms of the floor are not the read's atoms for a root read
+by its runs (`drop_old`), so the "no" of the index needs its own argument; or group 1 on segments, as
+slice 4 plans. A release build still gives the arms form up at the budget at 128 lines, as master
+does. On a loaded machine (the lowest of 3, master and this slice back to back), at 64 lines it takes
+47 ms, not 86, and its peak memory is 24 MB, not 40; at 128 lines 39 MB, not 77.
+
 ## 9. Checks that run in safe builds
 
 Gated on `std.debug.runtime_safety`, so a drift between this text and the code fails the gates:
@@ -6287,6 +6345,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
 | a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 entries so read in a frame (each entry of a masked read is one; none while a probe is judged); the check counts no work, and one that reached the budget tested nothing; a value that walk reads at the cells' latest versions (a closure's capture, `capVal`) and that the frame has not made is not built, and the check tested nothing (`cellsNowIn`, `quietMiss`; *amended 2026-12-29*, #3328: before, it was built, and the check panicked) | `Frame.checkDropped` | §5, §8 |
 | a later read that its floor passed over (`floorApart`) reaches no cell of the write, as the walk of the pair says (`useReaches`), for the first 1 024 such pairs of a frame whose walk reads parts of roots alone (`floorWalkMade`: a masked read of a part of a root, or a whole read of parts of roots and of constructions and joins of them), since a pair no step walked may need a node or a location that a check may not build; the check counts no work, and one that reached the budget tested nothing | `Frame.checkFloor` | §5, §8 |
+| a later read of a closure that its kept atoms passed over (`keptReaches`, §8, *A later read of a closure reads the closure's kept atoms*) reaches no cell of the write: no kept atom reaches one in a scan of them (`atomsReach`), nor does the walk with the write's context (`leaves`, then `atomsReach`), and the test, its index made once apart, counted at most twice the units of that walk (§8.1 rule D); for the first 1 024 such reads of a frame, none past the budget, and none where the walk would build an entry (`quiet_missed`); the check counts no work. *Added 2026-12-29 (#3331)* | `Frame.checkLaterKept` | §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
