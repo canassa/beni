@@ -2051,7 +2051,7 @@ fn wideCellHelper(arena: std.mem.Allocator, fields: usize) ![]const u8 {
 // follow makes*). Now 256 fields are judged with no limit line, and the
 // walk is about linear. Calibration (ReleaseFast, the `ownership_module`
 // event of the file, best of 3): before, a limit from 32 fields on, reached
-// in 14.4 ms at 256; after, 5.3 ms at 256 with no limit. The bound is
+// in 14.4 ms at 256; after, 5.8 ms at 256 with no limit. The bound is
 // 60 ms.
 test "the ownership check of a command helper over a cell of a wide record is judged within its budget" {
     var s = try Perf.init(.alone);
