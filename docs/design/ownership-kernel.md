@@ -4637,7 +4637,13 @@ paths:
   the kept atoms, they are scanned. So the pair counts its keys and its tests, and not a walk. Nothing is kept or read inside a check (§9),
   past the budget, or where the floor made no walk (a capture not bound, a value met inside its own
   floor): then the walk with the write's context is the test. A safe build tests the first 1 024
-  reads of a frame that the kept atoms passed over again (`checkLaterKept`). @@NUMBERS@@
+  reads of a frame that the kept atoms passed over again (`checkLaterKept`). *The arms form of #2963
+  (`rᵢ = Maybe.withDefault (Maybe.map k (bump rᵢ₋₁ _)) …`), a profile build with no budget: the
+  check's units at 32, 64, 128 and 200 lines fall from 2.00, 11.94, 77.68 and 271.92 M to 1.37, 6.19,
+  33.69 and 108.52 M, and the closure path from 45% of them at 128 lines (34.84 M, a walk of 2.7
+  million atoms) to 10.5% (3.55 M, the lookups). The other four forms count the same units. What is
+  left is the later reads that are not closures, 76% of the units at 128 lines, which grow 6× for each
+  doubling (§8.1, *As built 2026-12-29, slice 3*).*
 - **A renewal that a holder the walk does not follow makes costs its width** (*added 2026-12-29*,
   #3293). `knob world turn = Cmd.perform λ_ → Ref.update world turn` over a `Ref` of a record of n
   fields: the closure renews every field of the cell with the answer of the captured `turn`, and
@@ -6271,6 +6277,25 @@ limit can become a judgment, and the bar needs that at 128 and 200 lines. Each s
 corpus, by `run.mjs --mode=both` on the sweeps and by the oracle. Where the slices do not reach the
 bar, the choices left change what the checker accepts, for example an old name that gives up its
 first arm once the arm's `case` is left. Those choices are the owner's.
+
+*As built 2026-12-29 (#3331, slice 3): the closure path reads kept atoms.* A later read of a closure
+tests the atoms of every arm that its floor walked, indexed once by root and entry (§8, *A later read
+of a closure reads the closure's kept atoms*). It is not a segment reader: the closure's atoms are
+flat, kept once for the frame, and read by key. The profile build of this plan (no budget), master
+`09468286e3` against this slice, on the arms form: the units at 32, 64, 128 and 200 lines are 2.00,
+11.94, 77.68 and 271.92 M before and 1.37, 6.19, 33.69 and 108.52 M after (the time 21, 106, 683 and
+2 672 ms before, 7, 26, 137 and 501 ms after). The closure path was 34.84 M at 128 lines, 45% of the
+units, and is 3.55 M, 10.5%: a lookup for each key of the side with fewer, about 110 for each of the
+8 128 pairs, since the kept atoms and the write share most of their roots. A test of each key's root
+by a bit first was tried and counted more (4.24 M), since nearly every root is on both sides. The other four
+forms count the same units at every size. From 64 to 128 lines the units grow 5.4×, not 4.5×: the
+later reads that are not closures are 25.50 M at 128 lines, 76% of the units, and grow 6.0×. They
+are the reads of the records each line answers, through `rootReach` and the runs of the roots (group
+1 of `plans/shared-runs-readers.md`, slice 4). Two ways are open: the same index for every later
+read whose floor made a walk, where the atoms of the floor are not the read's atoms for a root read
+by its runs (`drop_old`), so the "no" of the index needs its own argument; or group 1 on segments, as
+slice 4 plans. A release build still gives the arms form up at the budget at 128 lines, as master
+does; at 64 lines it takes 21 ms, not 49, and 19 MB, not 34.
 
 ## 9. Checks that run in safe builds
 
