@@ -1,0 +1,54 @@
+-- A local record whose type the check generalised (`trail = []` is a
+-- `List a`) pushed onto the world's list of balls, carried by a fold that
+-- may run no time, then written in place. Read at `List Ball`, the local's
+-- `List a` has a location, its elements, that `Int` has not: only a cell
+-- there could be hidden from the caller, and an empty list holds none. So
+-- the ball and its trail do not escape at the push, and the write is
+-- accepted and runs in place (ownership-kernel.md §3.4, *A wide parameter
+-- answered at a wide result location*, amended 2026-12-29; #3315). Its live
+-- twin is `FreshGeneralisedPushedLive`.
+import Node
+
+
+type alias Ball =
+    x : Int
+    trail : List Int
+
+
+type alias World =
+    balls : List Ball
+
+
+substep : World → World
+substep w = { w | balls = List.map w.balls λb → Record.copy b }
+
+
+spawn : World → World
+spawn w =
+    if List.length w.balls > 5 then
+        w
+    else
+        ball = { x = 9, trail = [] }
+        { w | balls = List.push w.balls ball }
+
+
+step : World → World
+step w0 =
+    w1 = spawn w0
+    w = List.foldl [ 1, 2 ] w1 λ_ wa → substep wa
+    balls = List.map w.balls λb → { b | x = b.x - 1 }
+    { w | balls = balls }
+
+
+show : List Ball → String
+show bs =
+    sep = ","
+    String.join
+        (List.map bs λb → "${String.fromInt b.x}")
+        sep
+
+
+main : Node.Program
+main =
+    w = step { balls = [ { x = 1, trail = [] }, { x = 2, trail = [] } ] }
+    Node.print "${show w.balls}"
