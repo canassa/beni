@@ -240,8 +240,10 @@ time here is a share of the profile build's time, or a comparison of two builds 
 | arms (#2963) | 6.23 | 33.79 | 108.71 | 5.42× | 3.22× |
 
 **By group, at 200 lines** (units in millions; the share of the units and of the profile build's
-time). The Maybe, other-module and page forms are within 5% of the Result form in each row but
-one: the page form's later-read pairs count 20.79 M (its own work 7.27 M).
+time). The other-module form counts the same units as the Result form in each row, and the page
+form within 1% in each row but its later-read pairs (20.79 M, its own work 7.27 M). The Maybe form
+is within 2% in each row but its write set (8.14 M, its own work 1.09 M) and the rest of the walk
+(1.57 M).
 
 | group | Result units | units | time | arms units | units | time |
 |---|---|---|---|---|---|---|
@@ -273,8 +275,10 @@ were twice lane runs434's on azathoth (Result 169 ms at 64 lines, against 72.6),
 
 - **The four Result forms: everything, as n², and nothing faster.** Each group of more than 1% grows
   2.35× to 2.51× from 128 to 200 lines, which is n². No group is more than 26% of the units or 35%
-  of the time. The units are about 2 700 n². Each line's runs hold the history (about 8j atoms at
-  line j, §8.1), and each line passes over it about 80 times, in every group.
+  of the time. The units are about 2 700 n². Each line's runs hold the history (the longest entry
+  has about 12j atoms at line j: 2 372 at 200 lines), and each line makes about 80 calls each of
+  `meetRun` and `copyAtoms` and 60 of `uniqueTailIn`, most of them over a part of the history, in
+  every group.
 - **The arms form: the later-read test, as about n^2.6.** It is 93% of the units and grows 3.36×
   from 128 to 200 lines. 58 312 pairs are walked at 200 lines (1.46 n²; the floors pass over the
   others), and each reads the runs of the root it reads, which hold the history: `runReaches` 1 164
@@ -293,25 +297,28 @@ were twice lane runs434's on azathoth (Result 169 ms at 64 lines, against 72.6),
   result where the first arm was `none`, and `meet`'s other rule where the first arm is around the
   join's arm; the count does not tell the two apart. Either way, each refused run is the transform
   but for about one atom. So a meeting made for each part of the run can be a transform for the parts
-  of the history, where that atom is in a part of its own, and the segments then share it; slice 6
-  measures it. Slice 1 found that a meeting for each part "changed no unit". That is so by
+  of the history, where that atom is in a part of its own, and the segments then share it; slice 7
+  measures it (that build is not a bound: see slice 7). Slice 1 found that a meeting for each part "changed no unit". That is so by
   construction, since a segment counts no unit; the flat atoms are what it changes.
 - **The shared history is a long chain of segments.** In that build, the longest entry at 200 lines
   (2 372 atoms) reaches 6 355 segments: 995 `flat` (796 atoms), 2 779 `map`, 1 588 `cat` and 993
   `kept`. That is about 32 segments a line, 14 of them maps, and 2.7 segments for each atom. A reading
-  that visits them and does not stop at the previous line's segment costs 2.7 times the flat
-  reading.
+  that visits them and does not stop at the previous line's segment costs at least 2.7 times the
+  flat reading (more where it meets a segment again by another path). That build's segments are not
+  exact (see slice 7), so this is the shape of a shared history, not a measure of one.
 
 **The bar in units.** At azathoth's rate (lane runs434: 72.6 ms for 12.67 M units at 64 lines),
-tens of milliseconds (at most 50 ms) is at most about 9 M units at 200 lines. Every form is 101 to
+tens of milliseconds, read here as at most 50 ms, is at most about 9 M units at 200 lines. Every form is 101 to
 110 M: the bar needs a factor of about 12 on each of the five.
 
 **The candidates.** Four were weighed with numbers. The fifth is the meeting above.
 
 - **(a) Every reader on segments at once, before any producer stops flattening** (§8.1's end state).
   *What it can remove:* the producers' passes over the history, 63.1 M (59%) of the Result form at
-  200 lines, and the tests' passes that a segment can settle (most of 23.7 M), so it is the only
-  candidate that can reach the bar on the Result forms. *What it needs first:* (1) segments that
+  200 lines, and the tests' passes that a segment can settle (most of 23.7 M). It is the only
+  candidate that removes the producers' passes. It does not reach the bar alone either: the callers'
+  own work, 20.3 M, also grows as n² (2.35× to 2.48× from 128 to 200 lines), and it is twice the bar.
+  A plan for (a) needs an account of that work too. *What it needs first:* (1) segments that
   share the history, which today they do not (the meeting above); (2) readings that stop at the
   previous line's segment: with 32 segments a line, a reading with no memo hit costs 2.7 times the
   flat one, and lane runs425 measured 6% hits at 64 lines (with the context lists that slice 1
@@ -324,9 +331,12 @@ tens of milliseconds (at most 50 ms) is at most about 9 M units at 200 lines. Ev
   pull request for it cannot be reviewed whole.
 - **(b) The keep functions read their input by segments**, so that a part that repeats an earlier
   part's names is dropped in a unit. *What it can remove:* the keep functions count 38.46 M (36%) of
-  the Result form at 200 lines, but a part can be dropped only where it repeats one: the `Err` arm's
-  second copy of the history, 31% of the atoms of `applyAt`'s answers (lane runs434). `applyAt`'s
-  keep functions count 12.51 M, so about 3.9 M (4%) at most. Rule A still needs each kept run flat
+  the Result form at 200 lines, but a part can be dropped only where it repeats one. It was measured
+  for `applyAt`'s answers only: the `Err` arm's second copy of the history, 31% of their atoms (lane
+  runs434), so about 3.9 M of their 12.51 M. The keep functions of the other callers (`demand` 7.05
+  M, `finish` 4.44, the operand tests 5.46, the record updates 3.93, the answers' sources 2.73) were
+  not measured; where the two arms' copies of the history meet, some of them repeat too. The bound is
+  their own work, 38.46 M. Rule A still needs each kept run flat
   while any reader reads it flat, so the copies stay. *Memory:* none. *Soundness surface:* §8.1 item
   8 says flatten applies `K` as today; dropping a part needs an argument that a transform keeps the
   names apart (a stamp can make two names one). *Size:* small. It does not change the growth.
@@ -341,8 +351,12 @@ tens of milliseconds (at most 50 ms) is at most about 9 M units at 200 lines. Ev
   §8.1's *As built, slice 3* note names; #3349). From a root's second later read, the atoms of every
   entry's run of the root are kept for the frame and indexed once by root and entry, as a closure's
   are (#3344); where none of them reaches a cell of the write, the read reaches none, and where one
-  does, the walk decides. "No" is exact: `rootReach` reads the runs of the entries below the part,
-  less the runs that are all old for the write, a subset. *Measured* (prototype, branch
+  does, the walk decides. "No" is exact: after `rootDirect`, `rootReach` reads the runs of the
+  entries below the part (`readLen` of each), less the runs that `runOld` finds all old for the
+  write, so a subset of the kept atoms; each kept atom is tested by `atomsReach`'s own test (`isOld`
+  with `judge_probe`'s `ren`, `atomLive`, `pairLive`, the bases of answers, `skip_answer`), read when
+  the pair is tested; and a root's runs do not change while `finishDemands` judges (the only place
+  `reach_no_on` is set). *Measured* (prototype, branch
   `proto-later-read-root-kept`; units of the profile build):
 
   | form | 64 | 128 | 200 | 64→128 |
@@ -355,7 +369,9 @@ tens of milliseconds (at most 50 ms) is at most about 9 M units at 200 lines. Ev
   The other three forms move as the Result form (+0.2%): on them the index passes over no pair, so
   the walk decides each, after the index's test. Time, the two profile builds back to back: the arms
   form 51.9, 288 and 914 ms at 64, 128 and 200 lines before, 32.0, 162 and 698 ms after; its peak
-  memory 24, 41 and 71 MB before, 27, 49 and 93 MB after (the kept copies). The prototype was not
+  memory 24, 41 and 71 MB before, 27, 49 and 93 MB after. That build also took every meeting as a
+  map, which changes no unit but saves about 6.7 MB of flat atoms on the arms form at 200 lines, so
+  the kept copies alone are about +29 MB (+40%); they grow as n² (O(n) atoms for each of n roots). The prototype was not
   swept: its five forms keep their exit codes. What is left on the arms form is 46 M of later-read
   tests at 200 lines, most of them the index's lookups: a pair still reads O(n) keys, since the read
   and the write share most of their roots, so the n³ term stays with a smaller constant. On the
@@ -370,16 +386,29 @@ before any reader is converted. After (d), the arms form is about 57 M at 200 li
 bar, and the Result forms stay at about 107 M, twelve times it, until (a) or one of the owner's
 choices of §8.1 item 11 lands.
 
-5. **A later read of a local root reads the root's kept atoms** (#3349, (d) above). *Done when:* the
+6. **A later read of a local root reads the root's kept atoms** (#3349, (d) above). *Done when:* the
    verdicts kept; the arms form at most 19 M units at 128 lines and 57 M at 200 (profile build); the
-   other four forms within 1% of master's units; a check of safe builds for each "no", and the kept
-   stores in the bound of what a walk holds.
-6. **A meeting is a map for each part that passes** (#3350, part of #3337). A join's meeting with a
+   other four forms within 1% of master's units; a check of safe builds for each "no"; the kept
+   stores in the bound of what a walk holds, and the arms form's peak memory at 200 lines (profile
+   build) at most 1.5 times master's.
+7. **A meeting is a map for each part that passes** (#3350, part of #3337). A join's meeting with a
    `case` arm makes a map for each part of the run whose summary passes the depth bound, and a flat
-   segment only of the others. *Done when:* the verdicts and the units of every form unchanged; the
-   segments' flat atoms at most 32 a line at 200 lines on the five forms; the peak memory at 128 lines
-   at or below master `bee420f603`'s (#3337).
-7. **What a reader of the shared segments visits** (#3351, a measurement, after slice 6). A counting
+   segment only of the others. **The parts are below the run's segment.** A second prototype (the
+   same branch) split each refused meeting at the run's parts, and split none: on the five forms at
+   64, 128 and 200 lines, no refused run was a `cat` with a part that passed. At the meeting, each
+   refused run is one segment, a `map`, `kept` or `flat` one, so the split goes down into that
+   segment, through its maps to the parts of the history, and a `flat` one, once a refusal made it,
+   is split at the atoms that fail. The `every meeting as a map` build above is no bound for this:
+   its segments are not exact, and it refuses 4 367 meetings where master refuses 2 189, so its 3 391
+   flat atoms are not a number a sound split can be held to. The slice therefore begins with a
+   measurement: the flat atoms that the split down to the failing atoms leaves, at 64, 128 and 200
+   lines, with `checkMeet` on every map, and where they show it, which part of the run each
+   failing atom is in. Where the failing atoms are in the shared history, the split flattens it again
+   and the slice stops with that finding, which goes to (a) and slice 8. *Done when:* the verdicts
+   and the units of every form unchanged; the segments' flat atoms at most 32 a line at 200 lines on
+   the five forms, or the finding above; the peak memory at 128 lines at or below master
+   `bee420f603`'s (#3337).
+8. **What a reader of the shared segments visits** (#3351, a measurement, after slice 7). A counting
    reader, which no verdict reads, for the largest readers of the Result forms (the keep functions of
    `applyAt`, the operand tests' lookups, the write set, the later-read test): the `(segment,
    residual)` pairs each reading visits, and its memo hits, with item 5's amended residuals. *Done
@@ -388,7 +417,7 @@ choices of §8.1 item 11 lands.
    choice" (it does not), with those numbers.
 
 Slices 1 to 4 of *The order, amended 2026-12-29* keep their numbers, and these three come after
-them. Slice 4 (#3313) waits for slice 7, and that order's item 5 (*What is left*) is what slice 7
+them. Slice 4 (#3313) waits for slice 8, and that order's item 5 (*What is left*) is what slice 8
 leads to where its answer is "the owner's choice".
 
 ## The order, and why
