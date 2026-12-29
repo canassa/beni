@@ -27,3 +27,7 @@ goes) and §14's three codes; `language.md` §5.4 (`pure` on a function paramete
   what it captured, and `Ref.modify r λg → ( g ⊤, … )` would have handed that out owned. What a closure
   of the contents holds or answers is now `outside` to every frame. It also found that (B) must travel
   through a wrapper's function parameter, as `pure` does, and that the sentinel is safer in every update.
+- The owner approved the design with one change: calls into core `Debug` are allowed in the functions
+  handed to `with`, `update` and `modify`. I wrote it as a second effect bit, `effectful` (impure by
+  anything but `Debug`), which the `pure` demand reads; everything else still reads `impure`. A new scan
+  found no such function in the tree that calls `Debug`, so no verdict moves: 14 roots, 5 accepted today.

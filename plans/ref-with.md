@@ -19,7 +19,9 @@ fixtures it names in the same pull request. Every slice that changes what a user
 
 The effect checker's half. `pure` directly before `(` in a top-level signature of core or a platform is a
 demand on the marked class, as `sync` is (`transparent-effects-proposal.md` §15.2–§15.3): the function
-may neither suspend nor be `impure`. The demand travels through a wrapper's function parameter to its
+may neither suspend nor be `impure`, except through calls into core `Debug` (the owner, 2026-12-29,
+on #3342): the checker infers a second bit, `effectful`, impure by anything but `Debug`, and the
+demand reads it (`transparent-effects-proposal.md` §15.1, amended). The demand travels through a wrapper's function parameter to its
 callers. A refusal is `impure_callback` at the argument, naming the calls that make it impure, as
 `sync_boundary` names the ones that suspend. `Ref.update` and `Ref.modify` write `pure` in the place of
 `sync`; `cellupdate` and `cellmodify` need `pure` (or `sync`, which the slice keeps accepted for no other
@@ -30,7 +32,11 @@ row).
 demand travels; every fixture of report 172 §3's list whose function is impure is changed to do the work
 before or after the call, or moved to a `check/bad/` twin where the impure function is what it tests;
 `tests/pending/check/bad/inline/RefReentrant` is resolved (refused `impure_callback`) and moved out of
-`tests/pending/`; `skills/beni/references/effects.md` says that the function is pure; gates green.
+`tests/pending/`; `check/good/RefUpdateDebug` accepts a `Debug.log` and a `Debug.toString` inside `update`,
+`modify` and (from R2) `with`, directly and through a wrapper in another module whose only impurity is
+`Debug` (the `effectful` bit in its record), and `run/RefUpdateDebugOrder` shows the log printed inside the
+update, in place, with `--release --allow-debug` printing the same; `skills/beni/references/effects.md`
+says that the function is pure except for `Debug`; gates green.
 
 ## R2 — `Ref.with`, the borrow rule and the lowering (#3339)
 

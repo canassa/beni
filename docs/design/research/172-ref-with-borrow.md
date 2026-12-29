@@ -92,9 +92,18 @@ pull request gives the effect checker's exact ones. A function passed by name is
 function parameter; the `pure` demand travels to the wrapper's callers, as `sync` does, and so does
 (B) (kernel item 14, *(B)*). **Recommendation: purity** (`impure_callback`). A test of cells would buy the 17
 test programs at the cost of a new analysis that cannot see apart most handles once they are shared.
-`Debug.log` is `impure`, so it is refused in such a function too; the tree has none there, but it
-is the corpus's instrument for evaluation order, so a test that logs inside an `update` logs before or
-after it. A `with` whose function prints or sends (`Ref.with r λxs → List.each xs Node.print`) is
+*Amended 2026-12-29 (the owner, approving #3342):* **calls into core `Debug` are allowed** in these
+functions. `Debug.log` is `impure`, but it reaches no cell and runs no fiber, and `--release` refuses a
+build that reaches `Debug`; so (P) is "pure, except calls into `Debug`", carried by a second effect
+bit, `effectful` (`transparent-effects-proposal.md` §15.1, amended). The re-count under the amended
+rule, by a new scan of the tree at this branch's base (every `Ref.update` and `Ref.modify` call, the
+lambda's body read to the end of its indentation, comments dropped; for a function passed by name, the
+declaration it names, in each of the 21 files that use both `Ref.update` or `Ref.modify` and `Debug`;
+one file imports `Debug` unqualified, a Zig test): **no function handed to `update` or `modify` calls
+`Debug`**, so the amendment changes no verdict. The 14 roots of §4 (c) stay 14, the 5 accepted today
+stay 5, and each of them is impure through another `Ref` operation (12) or a `Task` operation (2), never
+through `Debug`. The amendment keeps `Debug.log` available, the corpus's instrument for evaluation order,
+for the fixtures R1 to R3 write. A `with` whose function prints or sends (`Ref.with r λxs → List.each xs Node.print`) is
 refused as well; it reads the contents first, a copy or a mapped list, and prints outside.
 
 ## 4. The three questions
@@ -165,7 +174,8 @@ captured and goes where the checker does not follow it, a writer fiber, a park, 
   record, kernel item 11, and the three through `Task.spawnIn`) go, and its `disjoint`, `supply` and
   `later-use` lines on list writes stay (#3315, #3316, #3293 are about those).
 - **Accepted today, refused by item 14 unless edited:** the 14 roots with an impure function in
-  `update` or `modify` (§3), 5 of them accepted today (`check/good/RefUpdateImpure`, `run/RefModify`,
+  `update` or `modify` (§3; unchanged by the owner's amendment allowing `Debug`, as none of them calls
+  it), 5 of them accepted today (`check/good/RefUpdateImpure`, `run/RefModify`,
   `run/CellClosureReadsRenewed`, `run/CellRunReadsWrittenFresh`,
   `browser/inline/CellRunWithinWritesAfter`); 151 stores in 45 roots of a value that the frame reads after or a caller
   holds (rule (S), by a scan of the text: a name read later in the declaration, 130; a parameter, 21; a lower

@@ -1656,7 +1656,17 @@ rides beside unification, as §14.2's classes do). `impure` is never refused; th
 reads it does not exist yet. *Amended 2026-12-29 (#981; specified, not built: slice R1):* except where
 `pure` marks the function (§17.4, amended the same day; `language.md` §5.4's `sync` row): a `pure`
 demand says "this must neither suspend nor be `impure`", travels as a `sync` demand does (§15.3), and a
-class that reaches `impure` there is `impure_callback` (§15.4).
+class that reaches `impure` there is `impure_callback` (§15.4). *Amended again the same day (the
+owner, on #3342):* **a `pure` demand does not count `Debug`.** Beside each class's `impure` bit the
+checker infers a second, `effectful`: impure by something other than core `Debug`. Every source of
+`impure` sets both, except a use of a value core's `Debug` module exports, which sets `impure` alone.
+The two bits join alike, through calls, handed functions and a wrapper's parameter, as `impure` does
+(§14.2 to §15.3), and `effectful` is written beside `impure` in a declaration's record, so a wrapper in
+another module whose only impurity is `Debug` is pure to its callers' demand. A `pure` demand reads
+`effectful` and `suspends`; everything else reads `impure` as before, so the release optimiser still
+never moves or drops a `Debug.log` in such a function. The exception is sound because `Debug` reaches
+no cell and runs no fiber, and it never ships because `--release` refuses a build that reaches
+`Debug` (`debug_in_release`; `ownership-kernel.md` §13 item 14, (P)).
 
 ### 15.2 Where a demand comes from
 
@@ -1775,7 +1785,7 @@ that `eq`'s error, said once at `eq`. Two codes (§8's table):
 |---|---|---|
 | `sync_boundary` | §15.2 items 1–4, and every demand a use instantiated (§15.3) | the argument that must not suspend — for a record literal, the field's value — when the use is the callee of a call and the demand is at a parameter of its arrow; otherwise the use itself. Markup: the handler, row function or key function |
 | `must_not_suspend` | §15.2 items 5, 6 and 7 | the declaration's name |
-| `impure_callback` | a `pure` demand (§15.1, amended 2026-12-29; not built) whose class reached `impure` or `suspends` | as `sync_boundary`'s, and its chain names the calls that make the class impure |
+| `impure_callback` | a `pure` demand (§15.1, amended 2026-12-29; not built) whose class reached `effectful` (impure by anything but core `Debug`) or `suspends` | as `sync_boundary`'s, and its chain names the calls that make the class impure |
 
 **The message names the boundary, then the chain.** The chain is decision 7a's: **one hop per
 module**, read off this module's own graph and never an artifact. From the class that must not
@@ -2386,7 +2396,7 @@ write — uses `Ref.Locked` (P9), a `Ref` behind a one-permit `Semaphore`, exact
 `SynchronizedRef` (`SynchronizedRef.ts:307`).
 *Amended 2026-12-29 (#981; specified, not built: slice R1):* **withdrawn for `update` and `modify`.**
 Their function is `pure` now (§17.4, amended), so an `f` that writes the same `Ref`, or any `Ref`, or
-logs, is refused (`impure_callback`): with the contents edited in place, a write of the cell inside the
+logs through `Log`, is refused (`impure_callback`; a call into core `Debug` is allowed, §15.1): with the contents edited in place, a write of the cell inside the
 function would change the value the function is still reading. `check/good/RefUpdateImpure` becomes a
 `check/bad/` fixture.
 
@@ -2594,6 +2604,7 @@ them: a scalar, a value built new and an explicit `List.copy` or `Record.copy` a
 themselves are not (`borrow_escapes`). The three functions are marked `pure` where they were `sync`:
 pure implies sync, so §17.2's guarantee that no update is lost stands, and a pure function also
 reaches no `Ref` operation, of this cell or another, and runs no other fiber (`impure_callback`).
+A call into core `Debug` does not make it impure for this (the owner, 2026-12-29; §15.1).
 `make` and `set` move the value into the cell (`stored_still_used` where something else still holds
 it). With no holder of the contents outside these calls, the ownership checker edits the contents in
 place wherever `update` and `modify` write them, from any code, any fiber and any closure (kernel §13
