@@ -2625,7 +2625,7 @@ test "a chain of two-arm helpers read at many call sites reaches its ownership l
 // (`ownership_programs.zig`): two sweeps' programs that walk to their step limit
 // (research reports 129, 138), a module of 30 records of 1 000 lists (130),
 // 1 000 results of nested pairs of 4 096 lists (130), the chains of case
-// reads and writes (135), eighteen chains of 400 writes against the most
+// reads and writes (135), seventy-two chains of 400 writes against the most
 // for any module (135), six literals beside wide pairs (136) and 2 000
 // nominal types (130, 131). The gates gave each 10 s of wall time on their
 // ReleaseSafe compiler, where they took 1 to 6 s on a quiet machine and
