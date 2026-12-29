@@ -103,8 +103,18 @@ main =
   message can be of another module. A tag that captures a list of the model
   (`λ_ → Loaded model.items`), or that puts its value at two places (`λl → Two l l`), gives no
   ownership: a write in place of that list is refused with `list_still_used`.
+- A command's `send` can put a value that the command did not make (a top-level value, a value
+  that the command's function captured) beside a list that it made:
+  `send (Loaded [ 1, 2 ] base)`. `update` owns the list. A write in place of the other value is
+  refused. If the message has one value at two places, a write of that value is refused, and a
+  write of the other values is not.
+- `update` can give a change to a helper as a function: `updateForm (λform → { form | title = t })
+  model`. If the helper puts `transform form` back under the constructor that it took the form
+  from (`Editing form → Editing (transform form)`, `Saving form → Saving (transform form)`), the
+  form has one holder, and the change is in place. If the helper puts the form at two places that
+  one model has together (two fields, two items of a list), a later write of the form is refused.
 - A view of another module that has no event handler can be shown anywhere in markup, through a
   helper too. A view of another module that has a handler must be a piece of the `view`.
 
 Sources: `docs/design/boundary.md` §9.4.8, §9.8.13, §9.8.17; `docs/design/browser-inline.md` §10;
-`docs/design/ownership-kernel.md` §6 rules 12 and 13.
+`docs/design/ownership-kernel.md` §4.4, §6 rules 12 and 13.

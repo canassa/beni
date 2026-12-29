@@ -543,7 +543,8 @@ const HandsAt = struct { unknown: bool = false, xs: std.ArrayList(CMod.Made) = .
 /// An atom the frame hands a function parameter at slot `slot` of its draft.
 const Given = struct { slot: u32, atom: Atom };
 /// An atom a send hands the runtime, and the construction `base` it gives up.
-const Sent = struct { base: u32, atom: Atom };
+/// `loc`: the location of the message it is at (`Demand.send_loc`), or `none`.
+const Sent = struct { base: u32, atom: Atom, loc: u32 = none };
 
 /// The call or the mention at which a function value flows: where a demand
 /// and a refusal are, and the operands that a demand is judged against.
@@ -728,6 +729,11 @@ const Demand = struct {
     record: bool = false,
     /// `supply`: the function is the runtime's `send`: the check has a line.
     send: bool = false,
+    /// `supply`, a send: the location of the message that its cells are at,
+    /// an entry of the layout of the message's own type, where the send's
+    /// parameter has it; `none`: all of the message (kernel §6.13, *A message
+    /// a command builds*, fact 2, amended 2026-12-28; `noteSendBad`).
+    send_loc: u32 = none,
     /// `update`: the later reads of a written slot that the lowering reads
     /// before the stores (kernel §11, *A read of a written field, read first*).
     hoists: []const OwnHoists.Read = &.{},
@@ -1548,7 +1554,7 @@ fn chargeStop(f: *const Frame, n: u64) bool {
 /// two builds of one compiler. A test below pins the table.
 pub const held_sizes = [quiet_parts.len]u8{
     20,  8,  4,  80, 12, 2,  40, 184, 40, 32, 16, 48, 12, 4,
-    112, 28, 88, 4,  40, 48, 4,  48,  48, 4,  8,  12, 12, 12,
+    120, 28, 88, 4,  40, 48, 4,  48,  48, 4,  8,  12, 12, 12,
     12,  12, 56, 12, 8,  28, 20, 20,  8,  28, 48, 8,  48, 32,
     32,  4,  8,  48, 48, 32, 12, 16,  16, 4,  8,  8,  16, 8,
     8,   28, 40, 8,  28, 48, 8,  8,   24, 48, 8,  8,
@@ -6828,6 +6834,8 @@ const DemandIn = struct {
     skip: u32 = none,
     send: bool = false,
     dup: bool = false,
+    /// `Demand.send_loc`.
+    send_loc: u32 = none,
     /// The written location is a list's: a record's field slot among the
     /// atoms (an `unknown` value's, which can be any cell) is no cell of it.
     list_only: bool = false,
@@ -7482,6 +7490,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         .slot = in.slot,
         .skip = in.skip,
         .send = in.send,
+        .send_loc = in.send_loc,
         .paths = in.paths,
         .arms = f.arms_call,
         .play = in.play,
@@ -8280,7 +8289,7 @@ fn finishDemands(f: *Frame) Error!void {
     for (f.demands.items, 0..) |*d, i| {
         if (d.arms == none) continue;
         _ = f.charge(i);
-        for (f.demands.items[0..i]) |*e| if (e.arms == d.arms and !e.arms_dup and e.point == d.point and e.op == d.op and e.kind == d.kind and e.base_inst == d.base_inst and e.loc == d.loc and e.callee_inst == d.callee_inst and e.draft == d.draft and e.slot == d.slot) {
+        for (f.demands.items[0..i]) |*e| if (e.arms == d.arms and !e.arms_dup and e.point == d.point and e.op == d.op and e.kind == d.kind and e.base_inst == d.base_inst and e.loc == d.loc and e.callee_inst == d.callee_inst and e.draft == d.draft and e.slot == d.slot and e.send_loc == d.send_loc) {
             if (e.refused == null and d.refused != null) {
                 e.refused = d.refused;
                 e.detail = d.detail;
@@ -8336,7 +8345,7 @@ fn finishDemands(f: *Frame) Error!void {
                 line.refused = null;
                 line.detail = "";
                 try f.m.addLine(f, line, .entry, false);
-                try f.noteCmdSite(d.base_inst, false);
+                try f.noteSendBad(d.base_inst, d.send_loc);
                 continue;
             };
         }
@@ -8361,8 +8370,16 @@ fn finishDemands(f: *Frame) Error!void {
         // JavaScript), so no other walk pays for the visit.
         const captured = ground == .callback_param and d.refused == null and f.m.bir.ownSlotsV2(f.d).len != 0 and try f.restsOnCapture(ws, &clean);
         // A construction that this send gives up, on the function's own
-        // ground (kernel §6.13, *A message a command builds*, fact 2).
-        if (d.op == .supply and d.send) try f.noteCmdSite(d.base_inst, d.refused == null and g != .param);
+        // ground (kernel §6.13, *A message a command builds*, fact 2): not
+        // at the demand's location where it rests on the function's
+        // parameters (`noteSendBad`), and nowhere where the walk gave up.
+        if (d.op == .supply and d.send) {
+            if (d.refused != null) {
+                try f.noteCmdSite(d.base_inst, false);
+            } else if (g == .param) {
+                try f.noteSendBad(d.base_inst, d.send_loc);
+            } else try f.noteCmdSite(d.base_inst, true);
+        }
         try f.m.addLine(f, d.*, ground, captured);
     }
 }
@@ -11528,7 +11545,7 @@ fn atTwoLocations(f: *Frame, v: Val, place: PlaceId, rn: usize, depth: u32) Erro
         try f.uniqueTail(&all, start);
         try runs.append(f.gpa, .{ start, @intCast(all.items.len) });
     }
-    return f.runsTwice(all.items, runs.items);
+    return f.runsTwice(all.items, runs.items, try f.m.loc.layoutOf(place));
 }
 
 /// Mark each of `runs` (ranges of `all`, the runs of the result's entries)
@@ -11585,7 +11602,136 @@ fn renewTwice(f: *Frame, v: Val, place: PlaceId, rn: usize, depth: u32) Error!bo
 /// pair of them costs its comparisons (`dupOverlap`, kernel §8), and past
 /// the budget the answer is yes. The test stops at the first pair that
 /// shares a cell; a large set is tested by `runsShare`, linear in its atoms.
-fn runsTwice(f: *Frame, all: []const Atom, runs: []const [2]u32) Error!bool {
+///
+/// `runs` are the runs of the entries of `layout`, one each, and one value
+/// has one constructor at each position (kernel §4.4, *One constructor of a
+/// value at a time*): where the test of every pair says yes, the entries
+/// are read again as a tree of their label paths (`twiceBelow`), and two
+/// entries below two constructors of one position (`Loc.exclusive`) are no
+/// pair. A layout none of whose held entries is below a constructor
+/// is not read again.
+fn runsTwice(f: *Frame, all: []const Atom, runs: []const [2]u32, layout: u32) Error!bool {
+    if (!try f.runsTwiceFlat(all, runs)) return false;
+    const m = f.m;
+    const es = m.loc.layoutEntries(layout);
+    if (es.len != runs.len) return true;
+    // The held entries, and whether one is below a constructor of a
+    // position that is no summary; each label climbed is a step (kernel §8).
+    var held: std.ArrayList(u32) = .empty;
+    defer held.deinit(f.gpa);
+    var below = false;
+    for (runs, 0..) |r, e| if (r[1] > r[0]) {
+        try held.append(f.gpa, @intCast(e));
+        var x = es[e].loc;
+        if (f.charge(m.loc.loc_depth.items[x])) return true;
+        while (x != 0) : (x = m.loc.loc_parent.items[x]) {
+            const l: Loc.Label = @bitCast(m.loc.loc_label.items[x]);
+            if (l.kind == .ctor_arg and !l.cyc and !m.loc.loc_summary.items[m.loc.loc_parent.items[x]]) below = true;
+        }
+    };
+    if (!below or held.items.len < 2) return true;
+    // Each held entry's labels, the entries in the order of their paths, so
+    // that the entries below one location are next to each other, and their
+    // atoms in that order.
+    var words: std.ArrayList(u64) = .empty;
+    defer words.deinit(f.gpa);
+    const at = try f.gpa.alloc([2]u32, held.items.len);
+    defer f.gpa.free(at);
+    for (held.items, at) |e, *a| {
+        const s: u32 = @intCast(words.items.len);
+        try m.loc.labels(es[e].loc, &words, f.gpa);
+        a.* = .{ s, @intCast(words.items.len) };
+    }
+    const order = try f.gpa.alloc(u32, held.items.len);
+    defer f.gpa.free(order);
+    for (order, 0..) |*o, i| o.* = @intCast(i);
+    const Cmp = struct {
+        words: []const u64,
+        at: []const [2]u32,
+        fn less(c: @This(), x: u32, y: u32) bool {
+            return std.mem.order(u64, c.words[c.at[x][0]..c.at[x][1]], c.words[c.at[y][0]..c.at[y][1]]) == .lt;
+        }
+    };
+    _ = f.charge(held.items.len * std.math.log2_int_ceil(usize, held.items.len));
+    std.mem.sort(u32, order, Cmp{ .words = words.items, .at = at }, Cmp.less);
+    var sorted: std.ArrayList(Atom) = .empty;
+    defer sorted.deinit(f.gpa);
+    const span = try f.gpa.alloc([2]u32, held.items.len);
+    defer f.gpa.free(span);
+    for (order, span) |o, *s| {
+        const r = runs[held.items[o]];
+        const s0: u32 = @intCast(sorted.items.len);
+        try sorted.appendSlice(f.gpa, all[r[0]..r[1]]);
+        s.* = .{ s0, @intCast(sorted.items.len) };
+    }
+    _ = f.charge(sorted.items.len);
+    const paths = try f.gpa.alloc([]const u64, held.items.len);
+    defer f.gpa.free(paths);
+    for (order, paths) |o, *p| p.* = words.items[at[o][0]..at[o][1]];
+    return f.twiceBelow(sorted.items, span, paths, es, held.items, order, 0, paths.len, 0);
+}
+
+/// `runsTwice` of the entries `lo..hi` of `paths` (in the order of their
+/// paths; `span` their atoms in `all`), which share their first `d` labels:
+/// the entry at that location, if one is, and each location below it at
+/// label `d` can share a cell, but two locations below two constructors of
+/// one position that is no summary cannot (`Loc.exclusive`); then each
+/// location below, on its own. A tree deeper than 64 is read as one level:
+/// the test of each pair below it.
+fn twiceBelow(f: *Frame, all: []const Atom, span: []const [2]u32, paths: []const []const u64, es: []const Loc.Entry, held: []const u32, order: []const u32, lo: usize, hi: usize, d: usize) Error!bool {
+    if (hi - lo < 2) return false;
+    const m = f.m;
+    var runs: std.ArrayList([2]u32) = .empty;
+    defer runs.deinit(f.gpa);
+    if (d >= 64) {
+        for (span[lo..hi]) |s| try runs.append(f.gpa, s);
+        return f.runsTwiceFlat(all, runs.items);
+    }
+    var i = lo;
+    const own: ?usize = if (paths[lo].len == d) lo else null;
+    if (own != null) i += 1;
+    // The groups below label `d`, each a run of the merged atoms.
+    var groups: std.ArrayList([3]usize) = .empty;
+    defer groups.deinit(f.gpa);
+    while (i < hi) {
+        var j = i + 1;
+        while (j < hi and paths[j][d] == paths[i][d]) j += 1;
+        try groups.append(f.gpa, .{ i, j, @intCast(span[i][0]) });
+        i = j;
+    }
+    // Whether the position is one value of a sum: every label below it a
+    // constructor's, at no deep level, and the location no summary.
+    const loc = es[held[order[if (own) |o| o else lo]]].loc;
+    var p = loc;
+    while (m.loc.loc_depth.items[p] > d) p = m.loc.loc_parent.items[p];
+    var sum = !m.loc.loc_summary.items[p];
+    for (groups.items) |g| {
+        const l: Loc.Label = @bitCast(paths[g[0]][d]);
+        if (l.kind != .ctor_arg or l.cyc) sum = false;
+    }
+    var k: usize = 0;
+    while (k < groups.items.len) {
+        // One class: every group under the same constructor, or all of them.
+        var k2 = k + 1;
+        if (sum) {
+            const lk: Loc.Label = @bitCast(paths[groups.items[k][0]][d]);
+            while (k2 < groups.items.len) : (k2 += 1) {
+                const l2: Loc.Label = @bitCast(paths[groups.items[k2][0]][d]);
+                if (l2.payload >> 12 != lk.payload >> 12) break;
+            }
+        } else k2 = groups.items.len;
+        runs.clearRetainingCapacity();
+        if (own) |o| try runs.append(f.gpa, span[o]);
+        for (groups.items[k..k2]) |g| try runs.append(f.gpa, .{ span[g[0]][0], span[g[1] - 1][1] });
+        if (runs.items.len > 1 and try f.runsTwiceFlat(all, runs.items)) return true;
+        k = k2;
+    }
+    for (groups.items) |g| if (try f.twiceBelow(all, span, paths, es, held, order, g[0], g[1], d + 1)) return true;
+    return false;
+}
+
+/// `runsTwice`, every pair of `runs` read as two locations of one value.
+fn runsTwiceFlat(f: *Frame, all: []const Atom, runs: []const [2]u32) Error!bool {
     var held: std.ArrayList(u32) = .empty;
     defer held.deinit(f.gpa);
     for (runs, 0..) |r, e| if (r[1] > r[0]) try held.append(f.gpa, @intCast(e));
@@ -11769,7 +11915,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
     // of them at a time (kernel §4.4, *One value of a join at a time*), so
     // a cell at one location in one value and at another in another is at
     // one place of each.
-    var nonlinear = try f.runsTwice(all.items, runs.items);
+    var nonlinear = try f.runsTwice(all.items, runs.items, layouts[arity]);
     if (nonlinear and result != v_none and f.nodes.items[result].tag == .join) nonlinear = try f.atTwoLocations(result, result_place, rn, 0);
     // The entries at which a cell can be at two places (`Contract.dup_at`,
     // kernel §6 rule 8, *One cell at two places of the answer, where the
@@ -25772,9 +25918,13 @@ fn paramOwn(m: *Mod, lc: *const Contract, re: u32, ls: Src) bool {
     // its arms answer it at two (`{ m | w = m.w2, w2 = m.w }` in one arm,
     // `m.w` at `.w` in another): kernel §6 rule 13, *One value of a join at a
     // time*; research report 159. Where it can be, every other entry that
-    // holds it is another holder.
+    // holds it is another holder, but an entry below another constructor of
+    // one position, which no value of the result has with this one (kernel
+    // §4.4, *One constructor of a value at a time*).
+    const res = m.loc.layoutEntries(lc.layouts[lc.arity]);
     if (lc.nonlinear) for (lc.res, 0..) |srcs, k| {
         if (k == re) continue;
+        if (k < res.len and re < res.len and m.loc.exclusive(res[k].loc, res[re].loc)) continue;
         for (srcs) |x| if (x.kind == .param and x.a == ls.a and x.e == ls.e) return false;
     };
     return !handsSrcOn(m, lc, ls);
@@ -26291,7 +26441,7 @@ noinline fn namedDecodingRun(f: *Frame, c: *Code, inst: u32) Error!bool {
 noinline fn noteCmdSites(f: *Frame, c: *const Code, args: []const Inst.Index, vals: []const Val) Error!void {
     const m = f.m;
     for (args, 0..) |a, j| switch (m.tags[a.int()]) {
-        .ctor => try f.noteCmdWork(a.int(), try f.taggedByWork(c.contract, @intCast(j), vals)),
+        .ctor => try f.noteCmdWork(a.int(), try f.belowArg(try f.taggedByWork(c.contract, @intCast(j), vals), 0)),
         .lambda => try f.noteCmdTagger(a.int(), c.contract, @intCast(j), vals),
         else => {},
     };
@@ -26366,7 +26516,12 @@ fn noteTagger(f: *Frame, lam: u32, code: Code, w: CmdWork) Error!void {
             const l: Loc.Label = @bitCast(w0);
             if (l.cyc) return f.noteCmdSite(body, false);
         }
-        try out.append(m.arena, try m.arena.dupe(u64, rs.items[1..]));
+        // The argument of the constructor, then the labels below it (`Mod.builtAt`).
+        const first: Loc.Label = @bitCast(rs.items[0]);
+        if (first.kind != .ctor_arg) return f.noteCmdSite(body, false);
+        const path = try m.arena.dupe(u64, rs.items);
+        path[0] = first.payload & 0xfff;
+        try out.append(m.arena, path);
         break;
     };
     return f.noteCmdWork(body, if (out.items.len == 0) .all else .{ .partial = out.items });
@@ -27070,10 +27225,12 @@ fn answerRoot(f: *Frame, di: u32, inst: u32) Error!u32 {
 /// The frame hands the atoms `f.atoms[w..]` to the function at draft `di`,
 /// slot `slot`: the sources, and whether the function could write there.
 fn supplyAtoms(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []const Other, arg: usize, se: u32, dup: bool) Error!void {
-    return f.supplyAtomsSend(di, slot, w, point, others, arg, se, dup, none, none);
+    return f.supplyAtomsSend(di, slot, w, point, others, arg, se, dup, none, none, none);
 }
 
-fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []const Other, arg: usize, se: u32, dup: bool, send_callee: u32, send_base: u32) Error!void {
+/// `send_loc`: for a send, the location of the message that the atoms are
+/// at (`Demand.send_loc`), or `none`.
+fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []const Other, arg: usize, se: u32, dup: bool, send_callee: u32, send_base: u32, send_loc: u32) Error!void {
     const end = f.atoms.items.len;
     if (end == w) return;
     var srcs: std.ArrayList(Src) = .empty;
@@ -27089,21 +27246,21 @@ fn supplyAtomsSend(f: *Frame, di: u32, slot: u32, w: u32, point: u32, others: []
     // function parameter, a parameter's, a capture's or an outside cell is
     // one the caller can hold, whatever ground the demand below finds.
     if (send_callee != none) for (srcs.items) |x| if (x.kind != .fresh or x.e != 0) {
-        try f.noteCmdSite(send_base, false);
+        try f.noteSendBad(send_base, send_loc);
         break;
     };
     // Asked again where the contract is published (`sendsBuilt`).
     if (send_callee != none and send_base != none) {
         _ = f.charge(end - w);
         try f.sent.ensureUnusedCapacity(f.gpa, end - w);
-        for (f.atoms.items[w..end]) |a| f.sent.appendAssumeCapacity(.{ .base = send_base, .atom = a });
+        for (f.atoms.items[w..end]) |a| f.sent.appendAssumeCapacity(.{ .base = send_base, .atom = a, .loc = send_loc });
     }
     const ai = try f.answerRoot(di, point);
     for (w..end) |i| try f.answers.items[ai].base.append(f.gpa, f.atoms.items[i]);
     f.heldBase(end - w);
     if (dup) f.unfree(di, slot);
     // Could the function write here: the check of a write, with no line.
-    try f.demand(w, .{ .point = point, .op = .supply, .kind = if (send_callee != none) .send else .writer, .callee_inst = send_callee, .base_inst = send_base, .others = others, .arg = arg, .se = se, .draft = di, .slot = slot, .skip = f.answers.items[ai].root, .send = send_callee != none, .dup = dup and send_callee != none });
+    try f.demand(w, .{ .point = point, .op = .supply, .kind = if (send_callee != none) .send else .writer, .callee_inst = send_callee, .base_inst = send_base, .others = others, .arg = arg, .se = se, .draft = di, .slot = slot, .skip = f.answers.items[ai].root, .send = send_callee != none, .dup = dup and send_callee != none, .send_loc = if (send_callee != none) send_loc else none });
 }
 
 /// No rule follows what the function at draft `di` is handed at `slot` in the
@@ -27149,10 +27306,39 @@ fn sendsBuilt(f: *Frame) Error!void {
         f.newVisit();
         try f.atomSrcsIn(s.atom, &srcs);
         for (srcs.items) |x| if (x.kind != .fresh or x.e != 0) {
-            try f.noteCmdSite(s.base, false);
+            try f.noteSendBad(s.base, s.loc);
             break;
         };
     }
+}
+
+/// A send's message, judged one location at a time (kernel §6.13, *A
+/// message a command builds*, fact 2, amended 2026-12-28): the construction
+/// `base` is not given up at the message's location `loc`, nor below or
+/// above it, and may be at its other locations, as a command's work gives
+/// one up (`noteCmdWork`). `loc` `none`, a location that is not below an
+/// argument of the constructor, or one of a deep level, gives up nothing.
+fn noteSendBad(f: *Frame, base: u32, loc: u32) Error!void {
+    if (loc == none) return f.noteCmdSite(base, false);
+    const m = f.m;
+    if (base == none or base >= m.tags.len or base >= m.cmd_sites.len) return;
+    if (m.tags[base] != .call or m.tags[m.datas[base].lhs] != .ctor) return f.noteCmdSite(base, false);
+    var labels: std.ArrayList(u64) = .empty;
+    defer labels.deinit(f.gpa);
+    try m.loc.labels(loc, &labels, f.gpa);
+    // Each label is a step (kernel §8).
+    _ = f.charge(labels.items.len);
+    if (labels.items.len == 0) return f.noteCmdSite(base, false);
+    const first: Loc.Label = @bitCast(labels.items[0]);
+    if (first.kind != .ctor_arg) return f.noteCmdSite(base, false);
+    for (labels.items) |w| {
+        const l: Loc.Label = @bitCast(w);
+        if (l.cyc) return f.noteCmdSite(base, false);
+    }
+    // The argument, then the labels below it (`Mod.builtAt`).
+    labels.items[0] = first.payload & 0xfff;
+    const path = try m.arena.dupe(u64, labels.items);
+    return f.noteCmdWork(base, .{ .partial = try m.arena.dupe([]const u64, &.{path}) });
 }
 
 /// Keep the atoms `f.atoms[w..end]` that the frame hands the function at
@@ -27300,6 +27486,25 @@ fn taggedByWork(f: *Frame, c: *const Contract, j: u32, vals: []const Val) Error!
 /// the work's answer (kernel §6.13, *A message a command builds*, fact 2).
 const CmdWork = union(enum) { no, all, partial: []const []const u64 };
 
+/// `w`, its paths below the work's answer read as paths below argument
+/// `arg` of the constructor that takes that answer: the argument, then the
+/// labels (`Mod.builtAt`).
+fn belowArg(f: *Frame, w: CmdWork, arg: u32) Error!CmdWork {
+    const paths = switch (w) {
+        .no, .all => return w,
+        .partial => |p| p,
+    };
+    const m = f.m;
+    const out = try m.arena.alloc([]const u64, paths.len);
+    for (paths, out) |p, *o| {
+        const q = try m.arena.alloc(u64, p.len + 1);
+        q[0] = arg;
+        @memcpy(q[1..], p);
+        o.* = q;
+    }
+    return .{ .partial = out };
+}
+
 /// `noteCmdSite` for a construction a command's work tags (`taggedByWork`).
 fn noteCmdWork(f: *Frame, inst: u32, w: CmdWork) Error!void {
     switch (w) {
@@ -27314,8 +27519,22 @@ fn noteCmdWork(f: *Frame, inst: u32, w: CmdWork) Error!void {
                 else => unreachable,
             }
             m.cmd_sites[inst] = 3;
-            // Every walk's paths: the location must be apart from each.
-            m.cmd_bad[inst] = try std.mem.concat(m.arena, []const u64, &.{ m.cmd_bad[inst], paths });
+            // Every walk's paths: the location must be apart from each. A
+            // body is walked once for each of its uses, so a path that a
+            // walk noted before is kept once; each comparison is a step
+            // (kernel §8).
+            var fresh: std.ArrayList([]const u64) = .empty;
+            defer fresh.deinit(f.gpa);
+            _ = f.charge(paths.len * (m.cmd_bad[inst].len + 1));
+            for (paths) |p| {
+                const seen = for (m.cmd_bad[inst]) |q| {
+                    if (std.mem.eql(u64, p, q)) break true;
+                } else for (fresh.items) |q| {
+                    if (std.mem.eql(u64, p, q)) break true;
+                } else false;
+                if (!seen) try fresh.append(f.gpa, p);
+            }
+            if (fresh.items.len != 0) m.cmd_bad[inst] = try std.mem.concat(m.arena, []const u64, &.{ m.cmd_bad[inst], fresh.items });
         },
     }
 }
@@ -28642,25 +28861,33 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
             // supply of their own, whose duplicates are a slot's (a record
             // at two rows of a list). The message's own type says which
             // cells are slots.
+            // Where the send's parameter has the message's own type, entry
+            // `e` is a location of the message: the construction is given up
+            // one location at a time (kernel §6.13, fact 2, amended
+            // 2026-12-28, `noteSendBad`). A type variable stands for all of it.
+            const send_loc = if (asks and (ek != .@"var" or n > 1)) m.loc.layoutEntries(layout)[e].loc else none;
             if (asks and ek == .@"var") if (try f.sendSlots(v, f.drafts.items[di].places[k], @intCast(e))) |split| {
                 const w: u32 = @intCast(f.atoms.items.len);
                 if (split.lists.len != 0) {
                     const dup = try f.leavesSet(v, split.place, split.lists, &f.atoms);
-                    try f.supplyAtomsSend(di, slot, w, inst, rest, std.math.maxInt(usize), none, dup, callee, base_inst);
+                    try f.supplyAtomsSend(di, slot, w, inst, rest, std.math.maxInt(usize), none, dup, callee, base_inst, none);
                 }
                 const w2: u32 = @intCast(f.atoms.items.len);
                 const dup2 = try f.leavesSet(v, split.place, split.slots, &f.atoms);
-                try f.supplyAtomsSend(di, slot, w2, inst, rest, std.math.maxInt(usize), none, dup2 and !m.loc.layoutEntries(layout)[e].single, callee, base_inst);
+                try f.supplyAtomsSend(di, slot, w2, inst, rest, std.math.maxInt(usize), none, dup2 and !m.loc.layoutEntries(layout)[e].single, callee, base_inst, none);
                 continue;
             };
             const w: u32 = @intCast(f.atoms.items.len);
             const dup = try f.leavesAs(v, f.drafts.items[di].places[k], @intCast(e), &f.atoms);
-            try f.supplyAtomsSend(di, slot, w, inst, rest, std.math.maxInt(usize), none, dup and !m.loc.layoutEntries(layout)[e].single, if (asks) callee else none, base_inst);
+            try f.supplyAtomsSend(di, slot, w, inst, rest, std.math.maxInt(usize), none, dup and !m.loc.layoutEntries(layout)[e].single, if (asks) callee else none, base_inst, send_loc);
         }
     }
     // A construction sent here is given up only where no cell of it is at
     // two of its locations (kernel §6.13, *A message a command builds*,
-    // fact 2): the demands above ask for each location alone.
+    // fact 2): the demands above ask for each location alone. Where the
+    // send's parameter has the message's own type, it is not given up at
+    // the two locations, and may be at the others (`noteSendBad`; amended
+    // 2026-12-28, #2987); a type variable stands for all of it.
     if (sender) for (vals, 0..) |v, k| {
         if (k >= arg_insts.len) break;
         const ai = arg_insts[k].int();
@@ -28671,7 +28898,13 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
         defer f.atoms.shrinkRetainingCapacity(w0);
         var starts: std.ArrayList(usize) = .empty;
         defer starts.deinit(f.gpa);
-        var twice = false;
+        const own_type = !(es.len == 1 and es[0].kind == .@"var");
+        // The location of each run: a list's, a type variable's, a function
+        // value's (what it captured) or a foreign value's, or the record whose
+        // field slots it stands for. A cell's handle is not one: its contents
+        // are at locations of their own (kernel §13).
+        var at: std.ArrayList(u32) = .empty;
+        defer at.deinit(f.gpa);
         // A record's field slots are one object: one slot of each record
         // location stands for it (a record written in place, kernel §11).
         var records: std.ArrayList(u32) = .empty;
@@ -28681,15 +28914,19 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
                 const rec = m.loc.loc_parent.items[ee.loc];
                 if (std.mem.indexOfScalar(u32, records.items, rec) != null) continue;
                 try records.append(f.gpa, rec);
-            } else if (ee.kind != .list and ee.kind != .@"var") continue;
+            } else if (ee.kind == .cell) continue;
             try starts.append(f.gpa, f.atoms.items.len);
-            if (try f.leavesAs(v, f.drafts.items[di].places[k], @intCast(e), &f.atoms) and !ee.single) twice = true;
+            const loc = if (!own_type) none else if (ee.kind == .field) m.loc.loc_parent.items[ee.loc] else ee.loc;
+            try at.append(f.gpa, loc);
+            if (try f.leavesAs(v, f.drafts.items[di].places[k], @intCast(e), &f.atoms) and !ee.single) try f.noteSendBad(ai, loc);
         }
         try starts.append(f.gpa, f.atoms.items.len);
         if (starts.items.len > 2) for (0..starts.items.len - 1) |x| for (x + 1..starts.items.len - 1) |y| {
-            if (f.overlapAny(f.atoms.items[starts.items[x]..starts.items[x + 1]], f.atoms.items[starts.items[y]..starts.items[y + 1]])) twice = true;
+            if (f.overlapAny(f.atoms.items[starts.items[x]..starts.items[x + 1]], f.atoms.items[starts.items[y]..starts.items[y + 1]])) {
+                try f.noteSendBad(ai, at.items[x]);
+                try f.noteSendBad(ai, at.items[y]);
+            }
         };
-        if (twice) try f.noteCmdSite(ai, false);
     };
     // A message of no cell asked for is a send too: its line says so. Every
     // demand above that a send made is one (its lists and its slots alike),
@@ -29424,10 +29661,10 @@ fn msgBuilt(f: *Frame, first: Loc.Label, rest: []const u64, mes: []const Loc.Ent
     if (first.head >= m.in.types.entries.len) return false;
     const te = m.in.types.entries[first.head];
     const ordinal = first.payload >> 12;
-    const r: ?[]const u64 = if (first.payload & 0xfff == 0) rest else null;
+    const arg = first.payload & 0xfff;
     const verdict = if (te.module.int() == m.in.module)
-        try m.cmdBuilt(te.decl.int(), ordinal, r)
-    else if (depth == 0) .no else try f.builtElsewhere(first.head, te.module.int(), ordinal, r);
+        try m.cmdBuilt(te.decl.int(), ordinal, arg, rest)
+    else if (depth == 0) .no else try f.builtElsewhere(first.head, te.module.int(), ordinal, arg, rest);
     switch (verdict) {
         .no => return false,
         .yes => return true,
@@ -29453,7 +29690,7 @@ fn msgBuilt(f: *Frame, first: Loc.Label, rest: []const u64, mes: []const Loc.Ent
 /// (`Published.msg_made`, `msg_decodes`); the build has no other module
 /// that can, since none imports the entry's (fact 1). A value of the type
 /// is then one that a construction of `h` made, which `h`'s walks saw.
-fn builtElsewhere(f: *Frame, ut: u32, h: u32, ordinal: u32, rest: ?[]const u64) Error!Mod.Built {
+fn builtElsewhere(f: *Frame, ut: u32, h: u32, ordinal: u32, arg: u32, rest: []const u64) Error!Mod.Built {
     const m = f.m;
     if (m.in.isCore(h) or (h < m.platform.len and m.platform[h])) return .no;
     var made: std.ArrayList(u32) = .empty;
@@ -29466,7 +29703,7 @@ fn builtElsewhere(f: *Frame, ut: u32, h: u32, ordinal: u32, rest: ?[]const u64) 
         if (dp.msg_decodes or Mod.sortedHas(dp.msg_made, ut)) return .no;
     }
     const hp = m.publishedOf(h) orelse return .no;
-    for (hp.msg_ctors) |c| if (c.type == ut and c.ordinal == ordinal) return Mod.builtAt(c, rest);
+    for (hp.msg_ctors) |c| if (c.type == ut and c.ordinal == ordinal) return Mod.builtAt(c, arg, rest);
     return .no;
 }
 

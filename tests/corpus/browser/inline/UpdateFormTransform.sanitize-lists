@@ -1,0 +1,1 @@
+The checker reads one constructor of a value at a time: a form that a helper's function answers under two constructors of one field has one holder, and update's write of its title runs in place (ownership-kernel.md §4.4, *One constructor of a value at a time*).
