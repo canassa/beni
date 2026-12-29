@@ -6060,18 +6060,33 @@ a limit can become a judgment (rule D's last sentence).
 A `map` of a meeting with the join's arm `a` is then a transform of item 3 with two new overwrites:
 **first fill** (`first := a` where it is `none`; the inner one wins, as a via fill) and **last**
 (`last := a`; the outer one wins, as a via2). The transform applies to a segment only where `a` is
-around no arm of its atoms, and no arm of its atoms is around `a`. "Arm of its atoms" means each of the
-two fields and each arm of the atom's chain of paths. An arm is never "entered and left" for good:
+around no arm of its atoms (each of the two fields, and each arm of the atom's chain of paths), and no
+first arm and no arm of a chain of paths is around `a`. An arm is never "entered and left" for good:
 `caseOf` and `applyArms` enter an arm below an arm of an earlier call. So the test is on the tree of
-contexts, not on the order of the walk. Each segment's summary (item 6) keeps two signatures of fixed
-size (item 6's kind, a set of bits): its arms, and the arms around each of them, each arm counted
-around itself. Both are the union of the parts' signatures for a `cat`. For a `map`, the arms it
-writes are added. An arm's ancestors never change once the arm is made, so a signature stays right
-while the tree grows. The map is the transform where no arm around `a` (and `a` itself) has its bit in
-the first signature, and `a` has no bit in the second. Else the map is flattened (`meet` of each atom,
-as today). A bit with no arm makes a flattening and never a wrong transform. A safe build compares
-the transform with `meet` of each atom (§9), for runs of at most 4 096 atoms, the first 1 024 maps of
-a frame.
+contexts, not on the order of the walk. The transform applies only where `a` is the arm of a `case`
+(`caseArm`): a join's arm that is a path's arm meets the path part (`meetPath`), as today. Two tests
+decide it, and each can only say "no" wrongly, which flattens:
+
+- **`a` is around no arm of the segment.** An arm is made after each arm around it (`enterArm`
+  appends to `Frame.ctxs`), so where the highest id of the segment's arms (each field, and each arm
+  of the chains of paths) is below `a`'s id, `a` is around none of them. Each segment's summary
+  (item 6) keeps that highest id: the highest of the parts for a `cat`, with the arms it writes for a
+  `map`. The test is exact for the arms made before `a`, and it does not fill up as the history grows.
+- **No first arm of the segment is around `a`.** Only the first field decides this (`meetArms` of
+  `both(f, l)` with `l` around `a` gives `(f, a)`, which is the transform). The summary keeps a
+  signature of fixed size (item 6's kind, a set of bits) of the segment's first arms and of the arms
+  of its chains of paths. Each arm's own bits for its ancestors and itself are made once, at
+  `enterArm`, so the test does not climb. An arm's ancestors never change once it is made, so a
+  signature stays right while the tree grows. The test passes where none of those bits of `a` is in
+  the segment's signature.
+
+The history holds a first arm of its own for each name, so this signature fills as the chain grows.
+Slice 1 measures its fill on the profile at 128 and 200 lines before it is built on, and it sizes the
+signature, or replaces it with an exact test, so that the chains' meetings stay transforms. A safe
+build compares each transform with `meet` of each atom (§9 gets that row with slice 1), for runs of at
+most 4 096 atoms, the first 1 024 maps of a frame. The quiet path of an arm's meeting (`quietMiss`,
+`quiet_missed`, which `checkJoinRun` reads) goes with `both_memo`: a check meets the two fields with
+no store to miss.
 
 A map makes no image and no context, so rule B does not apply to the arm part, and `C(s)`, the images
 and the meeting notes of slice 2 (`rseg_ctxs`, `rseg_meets`) are not kept. Item 4 and rule B apply to
@@ -6088,13 +6103,14 @@ holds a list that grows with the segment.
 
 **Item 7, amended: a reading counts its visits.** A converted reader counts a unit for each `(segment,
 residual)` that it visits, hit or miss, and a unit for each entry it reads to make a memo key or a
-residual. Before a reading descends into a segment, it knows a bound of the flat reading's units: the
-summary's bound of the length times the reader's units for each atom (for `atomsReach`, the length
-of the write and one). Where its visits reach that bound, it stops and reads ⟦s⟧ (flattened once and
-kept). So a reading counts at most twice the flat reading, and rule D's bound ("at most a constant
-times the flat reading") holds over every unit, visits included. A residual and a memo key hold a
-fixed number of fields: a key of item 5 holds the transform's overwrites, not an answer for each
-context of `C(s)`.
+residual. Before a reading descends into a segment, it knows a lower bound of the flat reading's units:
+a unit for each atom of a lower bound of the length, which item 6's summary keeps beside its upper
+bound (a `kept` segment's lower bound is 1 where its part has an atom; a flat reading counts at least a
+unit for each atom, an old or not-live atom too). Where its visits reach that bound, it stops and
+reads ⟦s⟧ (flattened once and kept). So a reading counts at most twice the flat reading, and rule D's
+bound ("at most a constant times the flat reading") holds over every unit, visits included. A
+residual and a memo key hold a fixed number of fields: a key of item 5 holds the transform's
+overwrites, not an answer for each context of `C(s)`.
 
 **Item 11, amended: what the bar needs.** The bar (the five forms at 200 lines in tens of
 milliseconds, with master's verdicts) does not need a constant cost for each line. Master costs about
