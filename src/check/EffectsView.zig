@@ -36,7 +36,7 @@ pub const View = struct {
     /// A local's dependencies, rebuilt per lookup.
     scratch_deps: std.ArrayList(u32) = .empty,
 
-    pub const ViewClass = struct { rung: Rung, deps_start: u32, deps_len: u32, dependant: bool, sync: bool };
+    pub const ViewClass = struct { rung: Rung, deps_start: u32, deps_len: u32, dependant: bool, sync: bool, pure: bool = false };
 
     pub fn deinit(view: *View) void {
         view.gpa.free(view.by_var);
@@ -47,8 +47,8 @@ pub const View = struct {
         view.scratch_deps.deinit(view.gpa);
     }
 
-    fn addClass(view: *View, rung: Rung, deps: []const u32, sync: bool) Error!void {
-        try view.classes.append(view.gpa, .{ .rung = rung, .deps_start = @intCast(view.deps.items.len), .deps_len = @intCast(deps.len), .dependant = false, .sync = sync });
+    fn addClass(view: *View, rung: Rung, deps: []const u32, sync: bool, pure: bool) Error!void {
+        try view.classes.append(view.gpa, .{ .rung = rung, .deps_start = @intCast(view.deps.items.len), .deps_len = @intCast(deps.len), .dependant = false, .sync = sync, .pure = pure });
         for (deps) |d| if (d & Interface.EffectBlock.realm_only == 0) try view.deps.append(view.gpa, d);
         view.classes.items[view.classes.items.len - 1].deps_len = @intCast(view.deps.items.len - view.classes.items[view.classes.items.len - 1].deps_start);
         try view.names.append(view.gpa, none);
@@ -66,7 +66,7 @@ pub const View = struct {
         errdefer view.deinit();
         const s = &e.solved;
         const classes = s.classesOf(decl);
-        for (classes) |c| try view.addClass(c.rung, s.depsOf(c), c.sync);
+        for (classes) |c| try view.addClass(c.rung.rung(), s.depsOf(c), c.sync, c.pure);
         view.markDependants();
         // What reaches each node the declaration's classes reach: one
         // forward walk per class, its bit set on every node it meets.
@@ -103,7 +103,7 @@ pub const View = struct {
         const block = iface.effectBlock(scheme) orelse return view;
         for (0..block.classCount()) |c| {
             const class = block.class(@intCast(c));
-            try view.addClass(@fromBackingInt(@intCast(@min(class.rung, 2))), class.deps, class.sync);
+            try view.addClass(@fromBackingInt(@intCast(@min(class.rung, 2))), class.deps, class.sync, class.pure);
         }
         view.markDependants();
         view.by_var = try gpa.alloc(u32, store.count());
@@ -148,11 +148,13 @@ pub const View = struct {
         var own: ?u32 = null;
         var deps: []const u32 = &.{};
         var sync = false;
+        var pure = false;
         switch (what) {
             .class => |c| {
                 const vc = view.classes.items[c];
                 rung = vc.rung;
                 sync = vc.sync;
+                pure = vc.pure;
                 if (vc.dependant) own = c;
                 deps = view.deps.items[vc.deps_start..][0..vc.deps_len];
             },
@@ -180,10 +182,11 @@ pub const View = struct {
             try view.nameOf(d, &text);
             parts += 1;
         }
-        // A demand prints last (transparent-effects-proposal.md §15.5).
-        if (sync) {
+        // A demand prints last (transparent-effects-proposal.md §15.5); a
+        // `pure` one, which is `sync` and more, in its place.
+        if (sync or pure) {
             if (parts != 0) try text.appendSlice(view.gpa, " | ");
-            try text.appendSlice(view.gpa, "sync");
+            try text.appendSlice(view.gpa, if (pure) "pure" else "sync");
             parts += 1;
         }
         if (parts == 0) return;

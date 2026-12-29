@@ -944,7 +944,9 @@ pub const Builder = struct {
         return b.rank;
     }
 
-    pub const SyncMark = struct { v: Var, inst: u32 };
+    /// `pure`: the word is `pure`, which also refuses an impure function
+    /// (transparent-effects-proposal.md §15.1, amended 2026-12-29).
+    pub const SyncMark = struct { v: Var, inst: u32, pure: bool = false };
 
     /// Pre-bind `name` to `v`, for an alias body read with its parameters
     /// already chosen, or a constructor read under its type's parameters.
@@ -979,7 +981,7 @@ pub const Builder = struct {
                 const v = try b.store.fresh(.{ .structure = .{ .func = .{ .params = range, .result = result } } }, b.varRank());
                 if (b.syncs) |list| if (b.sync_bir == bir) {
                     const token = bir.insts.items(.main_token)[inst.int()];
-                    if (token < b.sync_tags.len and b.sync_tags[token] == .lower_ident) try list.append(b.scratch, .{ .v = v, .inst = inst.int() });
+                    if (token < b.sync_tags.len and b.sync_tags[token] == .lower_ident) try list.append(b.scratch, .{ .v = v, .inst = inst.int(), .pure = bir.isPureMark(inst.int()) });
                 };
                 return v;
             },

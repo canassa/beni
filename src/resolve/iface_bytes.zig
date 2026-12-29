@@ -106,7 +106,10 @@ pub const magic = "BENIIFC\x00";
 /// 24: a type row's byte 31 and a hidden row's byte 23 carry the derived
 /// rows' `impure` bits, `eq` in bit 0 and `compare` in bit 1 (checker-v2.md
 /// §26, amended 2026-11-09).
-pub const format_version: u32 = 24;
+/// 25: an effect class word carries `effectful` in bit 12 and a `pure`
+/// demand in bit 13 (transparent-effects-proposal.md §15.1, amended
+/// 2026-12-29).
+pub const format_version: u32 = 25;
 
 /// The columns, in this order and no other (`hidden_types` since
 /// format 4, the vocabulary tables since format 8, `checker-v2.md` §14.2,

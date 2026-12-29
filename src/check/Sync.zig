@@ -51,7 +51,7 @@ pub fn check(e: *Effects, in: Input) Error!void {
     defer picked.deinit(scratch);
     for (s.sources.items, 0..) |src, i| {
         const root = s.find(src.node);
-        if (s.level.items[root] != .suspends or seen[root]) continue;
+        if (!broken(s.level.items[root], src.demand.pure) or seen[root]) continue;
         seen[root] = true;
         try picked.append(scratch, .{ .source = @intCast(i), .region = none, .token = null });
     }
@@ -79,12 +79,19 @@ pub fn check(e: *Effects, in: Input) Error!void {
         const src = s.sources.items[p.source];
         const text = (try sync.message(src)) orelse continue;
         defer in.cx.gpa.free(text);
-        const code: diagnostic.Code = switch (src.demand.kind) {
+        const code: diagnostic.Code = if (src.demand.pure) .impure_callback else switch (src.demand.kind) {
             .main, .value, .method => .must_not_suspend,
             else => .sync_boundary,
         };
         try in.report.emitText(code, @fromBackingInt(@intCast(p.region)), p.token, text);
     }
+}
+
+/// Whether a class at `level` breaks a demand: a `sync` one when it
+/// suspends, a `pure` one when it is effectful too (§15.1, amended
+/// 2026-12-29).
+fn broken(level: Effects.Level, pure: bool) bool {
+    return if (pure) level.effectful() else level == .suspends;
 }
 
 const Picked = struct {
@@ -115,9 +122,13 @@ const Sync = struct {
     jump_class: std.ArrayList(u32) = .empty,
     jump_decl: std.ArrayList(u32) = .empty,
     /// Per node: the imported use that suspends by itself (`terminals`
-    /// index + 1), or the own `foreign suspends` whose class it is (+ 1).
+    /// index + 1), or the own `foreign suspends` whose class it is (+ 1);
+    /// and, for a `pure` demand's chain, the same of one that is effectful
+    /// by itself, `impure` or `suspends`.
     imported: []u32 = &.{},
     foreign: []u32 = &.{},
+    imported_effectful: []u32 = &.{},
+    foreign_effectful: []u32 = &.{},
     /// Per node: a refused `main` or `eq`/`compare` is on it, and whether
     /// the last chain ran through one.
     roots: []bool = &.{},
@@ -135,6 +146,8 @@ const Sync = struct {
         y.jump_decl.deinit(a);
         a.free(y.imported);
         a.free(y.foreign);
+        a.free(y.imported_effectful);
+        a.free(y.foreign_effectful);
         a.free(y.roots);
     }
 
@@ -154,6 +167,8 @@ const Sync = struct {
         y.jump = try y.column(none);
         y.imported = try y.column(0);
         y.foreign = try y.column(0);
+        y.imported_effectful = try y.column(0);
+        y.foreign_effectful = try y.column(0);
         for (0..s.nodes()) |x| {
             var at = s.head.items[x];
             while (at != none) : (at = s.next.items[at]) {
@@ -181,12 +196,14 @@ const Sync = struct {
         }
         for (e.terminals.items, 0..) |t, i| {
             const nd = e.nodeOf(t.v) orelse continue;
-            if (y.imported[nd] == 0) y.imported[nd] = @intCast(i + 1);
+            if (t.level == .suspends and y.imported[nd] == 0) y.imported[nd] = @intCast(i + 1);
+            if (y.imported_effectful[nd] == 0) y.imported_effectful[nd] = @intCast(i + 1);
         }
         for (y.in.cx.bir.decls, 0..) |d, i| {
-            if (d.kind != .foreign_value or d.rung != .suspends) continue;
+            if (d.kind != .foreign_value or d.rung == .pure) continue;
             for (s.classesOf(@intCast(i))) |c| {
                 if (c.rung == .suspends) y.foreign[s.find(c.node)] = @intCast(i + 1);
+                if (c.rung.effectful()) y.foreign_effectful[s.find(c.node)] = @intCast(i + 1);
             }
         }
     }
@@ -310,7 +327,9 @@ const Sync = struct {
 
     /// The shortest path of `suspends` from where it starts to `start`,
     /// as the steps met walking out from `start`.
-    fn chain(y: *Sync, start: u32, steps: *std.ArrayList(Step)) Error!End {
+    fn chain(y: *Sync, start: u32, pure: bool, steps: *std.ArrayList(Step)) Error!End {
+        const imported = if (pure) y.imported_effectful else y.imported;
+        const foreign = if (pure) y.foreign_effectful else y.foreign;
         const s = &y.e.solved;
         const a = y.scratch;
         const parent = try y.column(none);
@@ -324,12 +343,12 @@ const Sync = struct {
         var head: usize = 0;
         const found: u32, const end: End = while (head < queue.items.len) : (head += 1) {
             const x = queue.items[head];
-            if (y.imported[x] != 0) break .{ x, .{ .imported = y.imported[x] - 1 } };
-            if (y.foreign[x] != 0) break .{ x, .{ .foreign = y.foreign[x] - 1 } };
+            if (imported[x] != 0) break .{ x, .{ .imported = imported[x] - 1 } };
+            if (foreign[x] != 0) break .{ x, .{ .foreign = foreign[x] - 1 } };
             var j = y.jump[x];
             while (j != none) : (j = y.jump_next.items[j]) {
                 const t = s.find(y.jump_class.items[j]);
-                if (parent[t] == none and s.level.items[t] == .suspends) {
+                if (parent[t] == none and broken(s.level.items[t], pure)) {
                     parent[t] = x;
                     via[t] = .{ .into = y.jump_decl.items[j] };
                     try queue.append(a, t);
@@ -338,7 +357,7 @@ const Sync = struct {
             var at = y.rev_head[x];
             while (at != none) : (at = y.rev_next.items[at]) {
                 const from = s.find(y.rev_from.items[at]);
-                if (parent[from] != none or s.level.items[from] != .suspends) continue;
+                if (parent[from] != none or !broken(s.level.items[from], pure)) continue;
                 parent[from] = x;
                 const origin = s.origin.items[y.rev_edge.items[at]];
                 via[from] = if (origin == none or y.e.sites.items[origin].call == none) .handed else .{ .call = origin };
@@ -365,7 +384,7 @@ const Sync = struct {
     fn message(y: *Sync, src: Effects.Source) Error!?[]u8 {
         var steps: std.ArrayList(Step) = .empty;
         defer steps.deinit(y.scratch);
-        const end = try y.chain(y.e.solved.find(src.node), &steps);
+        const end = try y.chain(y.e.solved.find(src.node), src.demand.pure, &steps);
         const root = src.demand.kind == .main or src.demand.kind == .value or src.demand.kind == .method;
         if (!root and y.through_root) return null;
         const gpa = y.in.cx.gpa;
@@ -373,7 +392,7 @@ const Sync = struct {
         errdefer out.deinit();
         const w = &out.writer;
         y.lead(w, src) catch return error.OutOfMemory;
-        w.writeAll("\n\nBut it may suspend: ") catch return error.OutOfMemory;
+        w.writeAll(if (src.demand.pure) "\n\nBut it may be impure: " else "\n\nBut it may suspend: ") catch return error.OutOfMemory;
         y.explain(w, src, steps.items, end) catch return error.OutOfMemory;
         w.writeAll("\n\n") catch return error.OutOfMemory;
         y.hint(w, src) catch return error.OutOfMemory;
@@ -411,6 +430,10 @@ const Sync = struct {
             .key => return w.writeAll("This key function must not suspend: the page calls it synchronously, while it renders."),
             .signature => {
                 const decl = cx.bir.decls[d.decl];
+                if (d.pure) return w.print(
+                    "This function must be pure: `{s}`'s signature marks it `pure`, so every caller is held to it.",
+                    .{cx.interner.slice(cx.bir.symbol(decl.name))},
+                );
                 return w.print(
                     "This function must not suspend: `{s}`'s signature marks it `sync`, so every caller is held to it.",
                     .{cx.interner.slice(cx.bir.symbol(decl.name))},
@@ -422,6 +445,7 @@ const Sync = struct {
         defer callee.deinit();
         try y.referenceName(&callee.writer, d.site);
         const name = callee.written();
+        if (d.pure) return y.leadPure(w, d, name);
         if (d.method != none) {
             return w.print("The `{s}` this call hands `{s}` must not suspend: `{s}` calls it synchronously.", .{ cx.interner.slice(@fromBackingInt(@intCast(d.method))), name, name });
         }
@@ -471,13 +495,16 @@ const Sync = struct {
                 handed = false;
             },
         };
-        const end_ref: u32, const end_decl: u32 = switch (end) {
+        // What the end is by itself: a `pure` demand's chain may end at a
+        // value that is impure and does not suspend.
+        const end_ref: u32, const end_decl: u32, const verb: []const u8 = switch (end) {
             .none => {
-                if (first) return w.writeAll("something it calls may suspend.");
-                return w.writeAll(", which may suspend.");
+                const may = if (src.demand.pure) "may be impure" else "may suspend";
+                if (first) return w.print("something it calls {s}.", .{may});
+                return w.print(", which {s}.", .{may});
             },
-            .imported => |i| .{ e.terminals.items[i].site, none },
-            .foreign => |d| .{ none, d },
+            .imported => |i| .{ e.terminals.items[i].site, none, if (e.terminals.items[i].level == .suspends) "suspends" else "is impure" },
+            .foreign => |d| .{ none, d, if (cx.bir.decls[d].rung == .suspends) "suspends" else "is impure" },
         };
         const same = if (end_decl != none)
             last_ref != none and cx.bir.instTag(@fromBackingInt(@intCast(last_ref))) == .top and cx.bir.instData(@fromBackingInt(@intCast(last_ref))).lhs == end_decl
@@ -486,12 +513,12 @@ const Sync = struct {
         if (first) {
             try w.writeByte('`');
             try y.endName(w, end_ref, end_decl);
-            return w.writeAll("` suspends.");
+            return w.print("` {s}.", .{verb});
         }
-        if (same) return w.writeAll(", which suspends.");
+        if (same) return w.print(", which {s}.", .{verb});
         try w.writeAll(" with `");
         try y.endName(w, end_ref, end_decl);
-        try w.writeAll("`, which suspends.");
+        try w.print("`, which {s}.", .{verb});
     }
 
     fn endName(y: *Sync, w: *std.Io.Writer, ref: u32, decl: u32) std.Io.Writer.Error!void {
@@ -600,8 +627,34 @@ const Sync = struct {
         };
     }
 
+    /// What must be pure, and why: a `pure` demand (§15.1, amended
+    /// 2026-12-29), at the argument a use hands on.
+    fn leadPure(y: *Sync, w: *std.Io.Writer, d: Effects.Demand, name: []const u8) std.Io.Writer.Error!void {
+        const cx = y.in.cx;
+        if (d.method != none) {
+            return w.print("The `{s}` this call hands `{s}` must be pure: `{s}` demands it.", .{ cx.interner.slice(@fromBackingInt(@intCast(d.method))), name, name });
+        }
+        if (d.field != none) {
+            try w.print("The `{s}` function here must be pure: ", .{cx.interner.slice(@fromBackingInt(@intCast(d.field)))});
+        } else if (d.holder) {
+            try w.writeAll("This value holds a function that must be pure: ");
+        } else {
+            try w.writeAll("This function must be pure: ");
+        }
+        switch (y.calleeKind(d.site)) {
+            .platform => try w.print("`{s}` hands it to the platform, which calls it while nothing else may run.", .{name}),
+            .operator, .beni => try w.print("`{s}` hands it on to a function that calls it while nothing else may run.", .{name}),
+        }
+    }
+
     fn hint(y: *Sync, w: *std.Io.Writer, src: Effects.Source) std.Io.Writer.Error!void {
         _ = y;
+        if (src.demand.pure) {
+            try w.writeAll(
+                "Hint: a pure function may neither suspend nor do anything impure, such as a `Ref` operation or a log through `Log`; a call into `Debug` is allowed. Do that work before or after the call, with what the call answers.",
+            );
+            return w.writeByte('\n');
+        }
         switch (src.demand.kind) {
             .main => try w.writeAll(
                 "Hint: `main` only describes the program. A value that may suspend can only be computed by a function the platform runs, never while `main` is evaluated.",

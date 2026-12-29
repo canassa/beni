@@ -61,7 +61,7 @@ pub fn connect(e: *Effects, scratch: std.mem.Allocator) Effects.Error!void {
 
 /// Reuse the typed graph's dependency walk. The high bit marks paths which
 /// carry realm facts but cannot make the receiver impure or suspendable.
-pub fn dependencies(e: *Effects, nodes: []const u32, scratch: std.mem.Allocator, reach: ?[]bool) Effects.Error![][]u32 {
+pub fn dependencies(e: *Effects, nodes: []const u32, scratch: std.mem.Allocator, reach: ?[]Effects.Demanded) Effects.Error![][]u32 {
     const effects = try e.dependencies(nodes, scratch, reach, false);
     if (!e.has_realm_edges) return effects;
     const realms = try e.dependencies(nodes, scratch, null, true);

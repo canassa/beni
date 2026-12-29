@@ -197,7 +197,31 @@ pub fn message(item: Item, source: []const u8, line_starts: []const u32, w: *std
             \\
             \\Each field of a record is set once. Remove one of the two.
         , .{text}),
-        .misplaced_sync => if (item.markup == .sync_outside_platform) try w.writeAll(
+        // `pure (…)`, the mark that also refuses an impure function
+        // (transparent-effects-proposal.md §15.1, amended 2026-12-29).
+        .misplaced_sync => if (std.mem.eql(u8, text, "pure")) switch (item.markup) {
+            .sync_outside_platform => try w.writeAll(
+                \\Only core and a platform package may write `pure` in front of a function type.
+                \\
+                \\`pure` marks a function that must neither suspend nor be impure, so that
+                \\nothing can run while the declaration holds what it hands the function. It is
+                \\legal in the core package and in a package whose manifest says
+                \\`"platform": true`. Remove the `pure`; the signature means the same without it.
+            ),
+            .sync_handed_back => try w.writeAll(
+                \\This `pure` marks a function the declaration hands back, not one it receives.
+                \\
+                \\`pure` is a demand on a function the declaration is GIVEN: a parameter, or
+                \\something inside one. Remove the `pure`.
+            ),
+            else => try w.writeAll(
+                \\`pure` marks a function type, and this is not one written out.
+                \\
+                \\Write the function type itself inside the parentheses, as in
+                \\`pure (a → a)`: the mark belongs to that one arrow. An alias of a function
+                \\type is not enough, because the mark must be where the arrow is.
+            ),
+        } else if (item.markup == .sync_outside_platform) try w.writeAll(
             \\Only a platform package may write `sync`.
             \\
             \\`sync` marks a function that a platform calls synchronously, so that it must
