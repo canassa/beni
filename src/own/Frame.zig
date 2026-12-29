@@ -5609,10 +5609,10 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
     defer keys.deinit(f.gpa);
     _ = try placeByKey(f.gpa, own.items, &sorted, &runs, &keys);
     const nk = keys.items.len;
-    if (f.chargeStop(2 * atoms.len + nk * (Loc.lookup_units + 1) + nk * std.math.log2_int_ceil(usize, nk + 1))) return null;
+    // And the sort of each key's atoms by `atomFrom`.
+    if (f.chargeStop(2 * atoms.len + nk * (Loc.lookup_units + 1) + nk * std.math.log2_int_ceil(usize, nk + 1) + own.items.len * std.math.log2_int_ceil(usize, own.items.len + 1))) return null;
     const cand = try f.gpa.alloc(LaterKey, nk);
     var by_re: Loc.FastMap([2]u32, [3]u32) = .empty;
-    if (f.chargeStop(own.items.len * std.math.log2_int_ceil(usize, own.items.len + 1))) return null;
     for (keys.items, cand) |key, *c| {
         const r = runs.get(key).?;
         const run = sorted.items[r[0]..r[1]];
@@ -5622,7 +5622,7 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
             }
         }.lt);
         c.* = .{ .key = key, .from = if (run.len == 0) none else atomFrom(run[0]) };
-        try by_re.put(f.gpa, key, .{ r[0], r[1], from });
+        try by_re.put(f.gpa, key, .{ r[0], r[1], c.from });
     }
     std.mem.sort(LaterKey, cand, {}, struct {
         fn lt(_: void, a: LaterKey, b: LaterKey) bool {
