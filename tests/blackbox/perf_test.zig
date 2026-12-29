@@ -2032,6 +2032,40 @@ fn wideEmptyLists(arena: std.mem.Allocator, lists: usize) ![]const u8 {
     return out.items;
 }
 
+/// The command helper of #3293 over a `Ref` of a record of `fields`
+/// number fields: `knob world turn = Cmd.perform λ_ → Ref.update world turn`.
+fn wideCellHelper(arena: std.mem.Allocator, fields: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Cmd exposing (Cmd)\nimport Ref exposing (Ref)\n\n\ntype alias World =\n");
+    for (0..fields) |i| try out.print(arena, "    f{d} : Int\n", .{i});
+    try out.appendSlice(arena, "\n\npub knob : Ref World, (World → World) → Cmd ()\nknob world turn = Cmd.perform λ_ → Ref.update world turn\n");
+    return out.items;
+}
+
+// #3293: a command helper over a `Ref` of a record of n fields. The
+// closure renews every field of the cell with the answer of the `turn`
+// it captured, and `Cmd.perform` is a holder the walk does not follow.
+// Each field read every entry of the answer, so the supply of each slot and
+// each later read cost n² and the walk n³: 32 fields were a limit
+// (ownership-kernel.md §8, *A renewal that a holder the walk does not
+// follow makes*). Now 256 fields are judged with no limit line, and the
+// walk is about linear. Calibration (ReleaseFast, the `ownership_module`
+// event of the file, best of 3): before, a limit from 32 fields on, reached
+// in 14.4 ms at 256; after, 5.8 ms at 256 with no limit. The bound is
+// 60 ms.
+test "the ownership check of a command helper over a cell of a wide record is judged within its budget" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("W.beni", try wideCellHelper(s.arena(), 256));
+    const args = [_][]const u8{ "dump", "--stage=ownership", "--jobs=1", "--platform=browser-inline", "--self-profile=trace.json", "W.beni" };
+    const run = try s.timed(&args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+    if (run.result.exit_code != 0 or std.mem.indexOf(u8, run.result.stdout, "limit ") != null) {
+        std.debug.print("256 fields: wanted no limit; exit {d}:\n{s}{s}\n", .{ run.result.exit_code, run.result.stdout[0..@min(run.result.stdout.len, 600)], run.result.stderr[0..@min(run.result.stderr.len, 600)] });
+        return error.PerfRunFailed;
+    }
+    try s.finish("the checker on a command helper over a cell of 256 fields", try s.eventBound(&args, "W.beni", "ownership_module", 60));
+}
+
 // #2711: the writers of a cell run to a fixed point at each switch point
 // (`runWritersFix`), and between two runs the state of each cell is made
 // again (`cellAtoms`): the atoms of its latest version, each once, in one

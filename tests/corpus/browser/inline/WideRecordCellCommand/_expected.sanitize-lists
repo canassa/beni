@@ -1,0 +1,1 @@
+A command helper over a Ref of a record of 160 Int fields hands Cmd.perform a closure that renews every field of the cell: the checker judges it within its budget, and update writes the model in place (ownership-kernel.md §8, *A renewal that a holder the walk does not follow makes*; #3293). Its live twin is WideRecordCellCommandLive.

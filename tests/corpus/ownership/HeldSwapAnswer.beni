@@ -1,0 +1,56 @@
+-- ownership: a function's answer that reaches the caller through a held
+-- function that swaps its fields (`viaRun`, `swap`): the write of `r.x`
+-- writes the `y` of `f`'s answer, so a caller whose `y` is `xs` and reads
+-- `xs` after is refused (ownership-kernel.md §8, *A renewal that a holder
+-- the walk does not follow makes costs its width*; #3293).
+import List
+
+
+type alias P =
+    x : List Int
+    y : List Int
+
+
+type alias R a b =
+    run : a → b
+
+
+viaRun : (⊤ → a), R a b → b
+viaRun f g = g.run (f ⊤)
+
+
+swap : P → P
+swap p = { x = p.y, y = p.x }
+
+
+writeX : (⊤ → P) → Int
+writeX f =
+    r = viaRun f { run = swap }
+    List.length (List.push r.x 1)
+
+
+pub live : ⊤ → Int
+live ⊤ =
+    xs = [ 1 ]
+    n = writeX λ⊤ → { x = [ 2 ], y = xs }
+    n + List.length xs
+
+
+pub dead : ⊤ → Int
+dead ⊤ =
+    xs = [ 1 ]
+    n = writeX λ⊤ → { x = xs, y = [ 2 ] }
+    n + List.length xs
+
+
+writeXHeld : (⊤ → P), R P P → Int
+writeXHeld f g =
+    r = viaRun f g
+    List.length (List.push r.x 1)
+
+
+pub liveHeld : ⊤ → Int
+liveHeld ⊤ =
+    xs = [ 1 ]
+    n = writeXHeld (λ⊤ → { x = [ 2 ], y = xs }) { run = swap }
+    n + List.length xs
