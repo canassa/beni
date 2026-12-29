@@ -7244,11 +7244,13 @@ test "ownership: chains of case reads and of writes end, and a unit tracks time"
 // for each token, so a module of a few hundred lines that holds a large
 // literal earned a budget of seconds that a few declarations then spent
 // (360 lines, 3.2 s of an LLVM compiler to the module's limit). No module
-// does more than `Check.module_cap` units now (kernel §8). Eighteen chains
-// of 400 writes, each accepted alone, do more than it together, and the
-// module's tokens would allow more than that. (Eight did until research
+// does more than `Check.module_cap` units now (kernel §8). Seventy-two
+// chains of 400 writes, each accepted alone, do more than it together, and
+// the module's tokens would allow more than that. (Eight did until research
 // report 145: a write that names a chain of old names is indexed, so each
-// chain costs half its units.)
+// chain costs half its units. Eighteen did until the later-read floors: a
+// later read of a newer name is a unit, and 56 chains together stay under
+// the cap.)
 test "ownership: no module does more than the most for any module" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();

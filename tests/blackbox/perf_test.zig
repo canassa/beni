@@ -2222,24 +2222,28 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
 // of a part copied that run for each write before it: n³ units. A run that
 // is old for the write is a unit now (ownership-kernel.md §8, *A later read
 // leaves out the runs that are old for the write*); what is left is
-// quadratic (#3298). Four forms: a `Result`, a `Maybe`, helpers of another module,
+// quadratic (#3298). A later read whose floor holds no name of the write is
+// a unit too (*A later read that holds no name the write can have is no
+// pair*). Four forms: a `Result`, a `Maybe`, helpers of another module,
 // and a page's `update`. Calibration (ReleaseFast, the `ownership_module`
-// event of the file's module): before, each a limit from about 34 lines;
-// after, 60 lines of each form in 87, 78, 80 and 84 ms. The bound
-// is 250 ms.
+// event of the file's module): before the old-run rule, each a limit from
+// about 34 lines; after it, 60 lines of each form in 87, 78, 80 and 84 ms,
+// and 80 lines a limit (129-137 ms to it; 64 lines in 103-109 ms). With
+// the floors, 80 lines of each form in 127-137 ms, 64 in 79-83 ms. The
+// bound is 250 ms.
 test "the ownership check of sequential cases on helpers that write is bounded in time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
-    try s.w.write("R.beni", try sequentialCases(s.arena(), 60, .result));
-    try s.w.write("M.beni", try sequentialCases(s.arena(), 60, .maybe));
-    try s.w.write("C/Main.beni", try sequentialCases(s.arena(), 60, .other_module));
-    try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 60, .helpers));
-    try s.w.write("P.beni", try sequentialCases(s.arena(), 60, .page));
+    try s.w.write("R.beni", try sequentialCases(s.arena(), 80, .result));
+    try s.w.write("M.beni", try sequentialCases(s.arena(), 80, .maybe));
+    try s.w.write("C/Main.beni", try sequentialCases(s.arena(), 80, .other_module));
+    try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 80, .helpers));
+    try s.w.write("P.beni", try sequentialCases(s.arena(), 80, .page));
     const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json" };
-    try s.finish("the checker on 60 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 250));
-    try s.finish("the checker on 60 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 250));
-    try s.finish("the checker on 60 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 250));
-    try s.finish("the checker on 60 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 250));
 }
 
 const CasesForm = enum { result, maybe, other_module, helpers, page };
@@ -2621,7 +2625,7 @@ test "a chain of two-arm helpers read at many call sites reaches its ownership l
 // (`ownership_programs.zig`): two sweeps' programs that walk to their step limit
 // (research reports 129, 138), a module of 30 records of 1 000 lists (130),
 // 1 000 results of nested pairs of 4 096 lists (130), the chains of case
-// reads and writes (135), eighteen chains of 400 writes against the most
+// reads and writes (135), seventy-two chains of 400 writes against the most
 // for any module (135), six literals beside wide pairs (136) and 2 000
 // nominal types (130, 131). The gates gave each 10 s of wall time on their
 // ReleaseSafe compiler, where they took 1 to 6 s on a quiet machine and

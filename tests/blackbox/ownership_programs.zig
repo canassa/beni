@@ -166,13 +166,13 @@ pub fn chain(w: *World, c: Chain) !Program {
     };
 }
 
-/// The review of research report 135: eighteen chains of 400 writes, each
-/// accepted alone, do more than `Check.module_cap` together.
+/// The review of research report 135: seventy-two chains of 400 writes,
+/// each accepted alone, do more than `Check.module_cap` together.
 pub fn moduleCap(w: *World) !Program {
     const a = w.arena.allocator();
     var src: std.ArrayList(u8) = .empty;
     try src.appendSlice(a, "import List\nimport Node exposing (Program)\nimport String\n");
-    for (0..18) |d| {
+    for (0..72) |d| {
         try src.print(a, "\n\ng{d} : Int → Int\ng{d} n =\n    l0 = [ n ]\n", .{ d, d });
         for (1..401) |k| try src.print(a, "    l{d} = List.push l{d} {d}\n", .{ k, k - 1, k });
         try src.appendSlice(a, "    List.length l400\n");
