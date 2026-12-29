@@ -27192,13 +27192,13 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
     _ = f.charge(1 + hit.items.len);
     // Read at the caller's part below the callee's entry (`answer_exact`):
     // the entries of the answer at that part, or above it. Where none is,
-    // every entry the cover finds. The run then depends on the caller's
-    // location, whatever this one finds (`part_read`). A label of a cycle's
-    // deep level, or of a member, names no one part (one place stands for
-    // every level there), so the parts are compared only above the first
-    // such label of either (`regularLen`).
-    if (st.answer_exact) st.part_read = true;
-    if (st.answer_exact and st.suffix.len != 0 and hit.items.len > 1) {
+    // every entry the cover finds. A label of a cycle's deep level, or of a
+    // member, names no one part (one place stands for every level there), so
+    // the parts are compared only above the first such label of either
+    // (`regularLen`). Where an entry has a part below the callee's location
+    // that such a compare reads, the run depends on the caller's location,
+    // whatever this one finds, and no other location takes it (`part_read`).
+    if (st.answer_exact and hit.items.len > 1) {
         const m = f.m;
         const dl = m.loc.layoutEntries(dr.layouts[dr.arity]);
         const skip = m.loc.loc_depth.items[m.loc.layoutEntries(alayout)[ae].loc];
@@ -27211,7 +27211,9 @@ fn ownAnswerDi(f: *Frame, di: u32, alayout: u32, ae: u32, st: *SrcState) Error!v
             _ = f.charge(1 + labels.items.len / 4);
             const keep = skip > labels.items.len or blk: {
                 const rel = labels.items[skip..];
-                const n = @min(regularLen(rel), regularLen(st.suffix));
+                const parts = regularLen(rel);
+                if (parts != 0) st.part_read = true;
+                const n = @min(parts, regularLen(st.suffix));
                 break :blk std.mem.eql(u64, rel[0..n], st.suffix[0..n]);
             };
             if (keep) {
