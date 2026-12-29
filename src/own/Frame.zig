@@ -5656,11 +5656,13 @@ fn laterIndex(f: *Frame, k: *LaterKept) Error!?*const LaterIndex {
 /// the write and that the write has are read: from the side with fewer
 /// keys, a lookup each. The entries of such a key that are not old for the
 /// write (a prefix of its run, `LaterIndex.group`) are then tested as
-/// `atomsReach` tests a kept atom and the atoms of an answer's base. Where
-/// the write is not indexed and the lookups are as many units as the atoms
-/// (a unit each, the least the scan counts), the atoms are scanned
-/// (`atomsReach`): so the test counts at most twice the scan (kernel §8.1
-/// rule D). Past the budget, or where no index is made, it can.
+/// `atomsReach` tests a kept atom and the atoms of an answer's base, each
+/// for no more units than the scan counts for it. Each key read holds an
+/// atom the scan counts a unit at least for, so the test counts at most a
+/// lookup and a unit for each unit of the scan (kernel §8.1 rule D). Where
+/// the write is not indexed and the lookups are as many units as the atoms,
+/// the atoms are scanned (`atomsReach`). Past the budget, or where no index
+/// is made, it can.
 fn keptReaches(f: *Frame, k: *LaterKept, w: []const Atom) Error!bool {
     const ix = try f.laterIndex(k) orelse return true;
     const all = f.later_buf.items[k.start..][0..k.len];
@@ -5752,8 +5754,9 @@ fn baseKept(f: *Frame, root: u32, base: []const Atom) Error!?*LaterKept {
 
 /// In safe builds: the index of a kept base (`baseReaches`) answers what
 /// the scan of the base answers (`atomsReach`), and its test, the index
-/// made once apart, counts at most twice the scan's units (kernel §8.1 rule
-/// D), for the first `later_checks_max` tests of a frame. Counts no work.
+/// made once apart, counts at most a lookup and a unit for each unit of the
+/// scan (kernel §8.1 rule D), for the first `later_checks_max` tests of a
+/// frame. Counts no work.
 fn checkBaseKept(f: *Frame, base: []const Atom, w: []const Atom, said: bool, spent: u64) Error!void {
     if (!safety or f.m.steps_over or f.later_checked >= later_checks_max) return;
     f.later_checked += 1;
@@ -5763,7 +5766,7 @@ fn checkBaseKept(f: *Frame, base: []const Atom, w: []const Atom, said: bool, spe
     const scan = f.atomsReach(base, w);
     if (f.m.steps_over) return;
     if (scan != said) std.debug.panic("ownership: the index of an answer's base says {} of a later read, and the scan of the base {} (kernel §8)", .{ said, scan });
-    if (spent > 2 * (f.m.steps - before)) std.debug.panic("ownership: the index of an answer's base counted {d} units, more than twice the scan's {d} (kernel §8)", .{ spent, f.m.steps - before });
+    if (spent > (Loc.lookup_units + 1) * (f.m.steps - before)) std.debug.panic("ownership: the index of an answer's base counted {d} units, more than a lookup and a unit for each unit of the scan's {d} (kernel §8)", .{ spent, f.m.steps - before });
 }
 
 /// The later reads of a closure of one frame that a safe build walks again
