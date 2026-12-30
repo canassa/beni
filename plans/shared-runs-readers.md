@@ -391,6 +391,18 @@ choices of §8.1 item 11 lands.
    other four forms within 1% of master's units; a check of safe builds for each "no"; the kept
    stores in the bound of what a walk holds, and the arms form's peak memory at 200 lines (profile
    build) at most 1.5 times master's.
+   *As built 2026-12-30:* done, with two departures from (d) above, both measured (kernel §8, *A
+   later read of a local root reads the root's kept atoms*; §8.1, *As built 2026-12-30, slice 6*).
+   The kept list is made at the third whole read of a root, not the second: from the second, the
+   other four forms counted 1.4% to 2.0% more units. And only a read of the whole root reads it: for
+   a part, the safe check found kept tests of up to 13 times the walk. Profile build, master
+   `82e068f40c`: the arms form 6.23, 33.79 and 108.71 M at 64, 128 and 200 lines before, 4.08, 18.93
+   and 56.94 M after; the other four forms count the same units at every size; the arms form's peak
+   memory at 200 lines 69 → 99 MB (1.43×). Sweeps (`run.mjs --mode=both` and the oracle, 49 460
+   programs): the verdicts and the oracle are master's, but four nested-arms programs of depth 10 that
+   were a limit and are now judged (two accepted, whose runs the oracle finds the same, and two refused
+   for their loan, as at depth 9), the runners' temporary paths in 7 `TRAP` lines and the times of
+   `SLOW` notes.
 7. **A meeting is a map for each part that passes** (#3350, part of #3337). A join's meeting with a
    `case` arm makes a map for each part of the run whose summary passes the depth bound, and a flat
    segment only of the others. **The parts are below the run's segment.** A second prototype (the
