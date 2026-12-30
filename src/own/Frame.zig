@@ -16802,8 +16802,7 @@ const Resolved = struct {
     /// (`resolve_exact`): every fact `resolve` reads of the question, which
     /// its use, no suffix and no `deep` make the rest of.
     fn key(s: Src, sink: Sink, exact: bool) u64 {
-        return @as(u64, @intFromEnum(s.kind)) | @as(u64, s.a) << 8 | @as(u64, s.e) << 24 | @as(u64, s.p) << 40 |
-            @as(u64, @intFromBool(s.same_place)) << 48 | @as(u64, @intFromEnum(sink)) << 49 | @as(u64, @intFromBool(exact)) << 50;
+        return s.key() | @as(u64, @backingInt(sink)) << 49 | @as(u64, @intFromBool(exact)) << 50;
     }
 };
 
@@ -22764,6 +22763,9 @@ const SrcState = struct {
     /// location*, amended 2026-12-30). A read of labels that are there sets
     /// `entry_read`.
     suffix_read: bool = false,
+    /// The visits that met a question asked already (`visit`'s `old`):
+    /// what such a visit adds turns on whether that question is in work.
+    nold: u32 = 0,
     /// The expansion walked to a function held in a value (`answerOfHeld`,
     /// `heldLost`). The walk makes a value at each step and an index of a
     /// construction's parts at its second step (`heldVal`, `project`,
@@ -22805,7 +22807,10 @@ const SrcState = struct {
     /// `old`: asked already with a scope at least as large, at place `at`
     /// of `seen`.
     fn visit(st: *SrcState, key: [7]u64) union(enum) { new: u32, old: u32, full } {
-        for (st.seen[0..st.nseen], 0..) |x, i| if (std.mem.eql(u64, x[0..6], key[0..6]) and x[6] >= key[6]) return .{ .old = @intCast(i) };
+        for (st.seen[0..st.nseen], 0..) |x, i| if (std.mem.eql(u64, x[0..6], key[0..6]) and x[6] >= key[6]) {
+            st.nold += 1;
+            return .{ .old = @intCast(i) };
+        };
         if (st.nseen == st.seen.len) return .full;
         st.seen[st.nseen] = key;
         st.on[st.nseen] = true;
@@ -29005,13 +29010,15 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
         };
         const start: u32 = @intCast(f.atoms.items.len);
         const nseen = st.nseen;
+        const nold = st.nold;
         const steps = m.steps;
         try f.answerSrcs(code, use, k, cv, ae, st, depth, &psuffix);
         st.on[at] = false;
-        // An entry whose sources asked no question of their own (none is
-        // `visit`ed below it), so that what they add reads nothing of the
-        // questions in work.
-        if (same and st.nseen == nseen and !m.steps_over) try asked.append(f.gpa, .{ .k = @intCast(k), .hash = hash, .start = start, .end = @intCast(f.atoms.items.len), .units = m.steps - steps });
+        // An entry whose sources met no question, new or asked already (none
+        // is `visit`ed below it), so that what they add reads nothing of the
+        // questions in work: a question met again adds `beside` once it is
+        // done, and this entry's own question is done from here on.
+        if (same and st.nseen == nseen and st.nold == nold and !m.steps_over) try asked.append(f.gpa, .{ .k = @intCast(k), .hash = hash, .start = start, .end = @intCast(f.atoms.items.len), .units = m.steps - steps });
     }
 }
 
@@ -29057,7 +29064,7 @@ fn askedAs(lc: *const Contract, k: u32, hash: u64, asked: []const AskedEntry) ?A
         const other = lc.res[x.k];
         if (other.len != srcs.len) continue;
         for (other, srcs) |a, b| {
-            if (!std.meta.eql(a, b)) break;
+            if (!a.eql(b)) break;
         } else return x;
     }
     return null;
@@ -29066,10 +29073,7 @@ fn askedAs(lc: *const Contract, k: u32, hash: u64, asked: []const AskedEntry) ?A
 /// A hash of a list of sources, field by field (a source's padding is no part of it).
 fn srcsHash(srcs: []const Src) u64 {
     var h: u64 = 0x243F6A8885A308D3 ^ @as(u64, srcs.len);
-    for (srcs) |s| {
-        const w = @as(u64, @intFromEnum(s.kind)) | @as(u64, s.a) << 8 | @as(u64, s.e) << 24 | @as(u64, s.p) << 40 | @as(u64, @intFromBool(s.same_place)) << 48;
-        h = std.math.rotl(u64, (h ^ w) *% 0x9E3779B97F4A7C15, 29);
-    }
+    for (srcs) |s| h = std.math.rotl(u64, (h ^ s.key()) *% 0x9E3779B97F4A7C15, 29);
     return h;
 }
 
@@ -29094,7 +29098,7 @@ fn checkAskedAs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: u
     const after = st.*;
     st.* = before;
     if (f.m.steps_over or f.quiet_missed) return;
-    const same_state = after.nseen == before.nseen and after.twice == before.twice and after.written == before.written and
+    const same_state = after.nseen == before.nseen and after.nold == before.nold and after.twice == before.twice and after.written == before.written and
         after.olds == before.olds and after.beside == before.beside and after.handed == before.handed and
         after.entry_read == before.entry_read and after.suffix_read == before.suffix_read and after.part_read == before.part_read and
         after.held_walk == before.held_walk and after.from == before.from and after.from_lost == before.from_lost;
