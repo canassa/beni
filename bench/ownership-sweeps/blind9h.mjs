@@ -190,7 +190,7 @@ viaDict l =
 
 
 viaRef : List Int → List Int
-viaRef l = Ref.get (Ref.make l)
+viaRef l = Ref.with (Ref.make l) identity
 
 
 twiceF : (List Int → List Int), List Int → List Int
@@ -773,7 +773,7 @@ rest l =
 
 
 pub viaRef : a → a
-viaRef x = Ref.get (Ref.make x)
+viaRef x = Ref.with (Ref.make x) identity
 `;
 for (const [sv, se] of Object.entries(SAVERS)) for (const [wn, we] of Object.entries(TEA_WRITES)) for (const tw of ['live', 'dead']) {
   const saveArm = sv === 'msg' ? 'Save xs →\n    { model | saved = xs }' : `Save →\n    { model | saved = ${se} }`;
@@ -968,22 +968,22 @@ const HAND = {
   "Main.beni": "import List\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    xs = [ n ]\n    f0 = λ⊤ → xs\n    f1 = λ⊤ → f0 ⊤\n    f2 = λ⊤ → f1 ⊤\n    f3 = λ⊤ → f2 ⊤\n    f4 = λ⊤ → f3 ⊤\n    f5 = λ⊤ → f4 ⊤\n    f6 = λ⊤ → f5 ⊤\n    f7 = λ⊤ → f6 ⊤\n    f8 = λ⊤ → f7 ⊤\n    f9 = λ⊤ → f8 ⊤\n    r = f9 ⊤\n    w = List.push xs 1\n    showL r ++ \" \" ++ showL w\n\n\n\nmain : Program\nmain = Node.print (go 3)\n"
  },
  "hand.ref.fnarg.live": {
-  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\nbump : Ref (List Int) → ⊤\nbump r = Ref.update r λl → List.push l 9\n\n\ngo : Int → String\ngo n =\n    r = Ref.make [ n ]\n    old = Ref.get r\n    bump r\n    showL old ++ \" \" ++ showL (Ref.get r)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
+  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\nbump : Ref (List Int) → ⊤\nbump r = Ref.update r λl → List.push l 9\n\n\ngo : Int → String\ngo n =\n    r = Ref.make [ n ]\n    old = Ref.with r identity\n    bump r\n    showL old ++ \" \" ++ showL (Ref.with r identity)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
  },
  "hand.ref.modold.live": {
-  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    r = Ref.make [ n ]\n    old = Ref.get r\n    k = Ref.modify r λl → ( 1, List.push l 9 )\n    showL old ++ \" \" ++ showL (Ref.get r) ++ String.fromInt k\n\n\nmain : Program\nmain = Node.print (go 3)\n"
+  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    r = Ref.make [ n ]\n    old = Ref.with r identity\n    k = Ref.modify r λl → ( 1, List.push l 9 )\n    showL old ++ \" \" ++ showL (Ref.with r identity) ++ String.fromInt k\n\n\nmain : Program\nmain = Node.print (go 3)\n"
  },
  "hand.ref.setget.live": {
-  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    r = Ref.make []\n    ys = [ n ]\n    Ref.set r ys\n    Ref.update r λl → List.push l 9\n    showL ys ++ \" \" ++ showL (Ref.get r)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
+  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    r = Ref.make []\n    ys = [ n ]\n    Ref.set r ys\n    Ref.update r λl → List.push l 9\n    showL ys ++ \" \" ++ showL (Ref.with r identity)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
  },
  "hand.ref.twoRefs.live": {
-  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    xs = [ n ]\n    r = Ref.make xs\n    s = Ref.make (Ref.get r)\n    Ref.update r λl → List.push l 9\n    showL (Ref.get s) ++ \" \" ++ showL (Ref.get r)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
+  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    xs = [ n ]\n    r = Ref.make xs\n    s = Ref.make (Ref.with r identity)\n    Ref.update r λl → List.push l 9\n    showL (Ref.with s identity) ++ \" \" ++ showL (Ref.with r identity)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
  },
  "hand.ref.updold.dead": {
-  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    r = Ref.make [ n ]\n    Ref.update r λl → List.push l 9\n    showL (Ref.get r)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
+  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    r = Ref.make [ n ]\n    Ref.update r λl → List.push l 9\n    showL (Ref.with r identity)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
  },
  "hand.ref.updold.live": {
-  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    r = Ref.make [ n ]\n    old = Ref.get r\n    Ref.update r λl → List.push l 9\n    showL old ++ \" \" ++ showL (Ref.get r)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
+  "Main.beni": "import List\nimport Ref exposing (Ref)\nimport Node exposing (Program)\nimport String\n\n\nshowL : List Int → String\nshowL l = String.join (List.map l String.fromInt) \",\"\n\n\ngo : Int → String\ngo n =\n    r = Ref.make [ n ]\n    old = Ref.with r identity\n    Ref.update r λl → List.push l 9\n    showL old ++ \" \" ++ showL (Ref.with r identity)\n\n\nmain : Program\nmain = Node.print (go 3)\n"
  },
  "hand.cov.constlocal.dead": {
   "Main.beni": "import List\nimport Node exposing (Program)\nimport String\n\n\ntable : List (Int → Int)\ntable =\n    unused : Int → Int\n    unused j = j * 2\n    [ λx → x + 1 ]\n\n\nmain : Program\nmain = Node.print (String.fromInt (List.length table))\n"

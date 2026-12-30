@@ -9294,6 +9294,16 @@ first renewal.
     No frame writes it in place or stores it (§5 test 1), and a closure of the contents is the only way
     to it. A tuple and a constructor are no part, and their locations below them are.
 
+    *Amended 2026-12-30 (#3360; manager's decision 2026-12-30 following the owner's rule that safe
+    code is not refused; the owner may reverse):* **a value of a foreign (host) type is no part**, as a
+    handle is no part. (B) protects only what beni writes in place, and no beni code writes a host
+    value: a `WebSocket` or a `Request` is written only by the host, through `foreign` rows whose words
+    are trusted (§6 rule 10). So `Ref.with r identity` of a `Ref (List Socket)`'s element, or a
+    record of a name and a socket built from the contents, keeps no part. Where a foreign type has
+    type arguments, the arguments' parts still count: a `Js.Array (List Int)` keeps the lists. The
+    checker gives such a value its own place kind (`Place.Kind.host`), read as `opaque` everywhere
+    but in (B) (`Frame.isPartAt`); `check/good/inline/RefWithHostValue` and `run/WebSocketArena` pin it.
+
     **The invariant (I).** Outside the run of the function that `with`, `update` or `modify` hands the
     contents, no value of the program holds a part of a cell's contents; and the contents hold no cell
     at two of their parts. Four rules make it. Each is judged in the frame of the call, by §5 and §4.4

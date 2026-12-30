@@ -144,7 +144,7 @@ listOf msg =
 
 
 stashed : ⊤ → String
-stashed ⊤ = String.join (List.map (Ref.get stash) λl → String.join (List.map l String.fromInt) "+") ";"`;
+stashed ⊤ = String.join (List.map (Ref.with stash identity) λl → String.join (List.map l String.fromInt) "+") ";"`;
 
 const tagMain = (where, work, tagger, wrap, use) => {
   const local = where === 'local';
@@ -339,7 +339,7 @@ update msg model =
         Look →
             sep = ";"
             before = shown model.url
-            ( { model | url = Maybe.map model.url trim, path = "${'${'}model.path} ${'${'}before} ${'${'}String.join (List.map (Ref.get kept) Url.toString) sep}" }, Cmd.none )
+            ( { model | url = Maybe.map model.url trim, path = "${'${'}model.path} ${'${'}before} ${'${'}String.join (List.map (Ref.with kept identity) Url.toString) sep}" }, Cmd.none )
 
 
 main : Tea.Program

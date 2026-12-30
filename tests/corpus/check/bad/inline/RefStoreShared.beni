@@ -1,0 +1,73 @@
+-- check/bad: a store is a move of a value that holds each cell once
+-- (ownership-kernel.md §13 item 14, rules (S) and (L); §14,
+-- `stored_still_used`). Each declaration stores a value that something
+-- else can still see, or one value at two places of what it stores:
+-- a read after the store, a top-level value, a parameter whose caller
+-- reads it, a closure that stores a capture and runs again, `{ s | a = s.b }`,
+-- `( xs, xs )`, and a closure beside the list it captured. Each is
+-- refused at the store.
+import Ref exposing (Ref)
+
+
+type alias Pair =
+    a : List Int
+    b : List Int
+
+
+defaults : List Int
+defaults = [ 1, 2 ]
+
+
+keep : Ref (List Int), List Int → ⊤
+keep r xs = Ref.set r xs
+
+
+pub readAfter : ⊤ → Int
+readAfter ⊤ =
+    xs = [ 1 ]
+    r = Ref.make [ 0 ]
+    Ref.set r xs
+    List.length xs
+
+
+pub topLevel : ⊤ → Ref (List Int)
+topLevel ⊤ = Ref.make defaults
+
+
+pub callerReads : ⊤ → Int
+callerReads ⊤ =
+    xs = [ 1 ]
+    r = Ref.make [ 0 ]
+    keep r xs
+    List.length xs
+
+
+pub runsAgain : ⊤ → (⊤ → ⊤)
+runsAgain ⊤ =
+    items = [ 1 ]
+    r = Ref.make [ 0 ]
+    λ⊤ → Ref.set r items
+
+
+pub fieldTwice : Ref Pair → ⊤
+fieldTwice r = Ref.update r λs → { s | a = s.b }
+
+
+pub pairTwice : ⊤ → Ref (List Int × List Int)
+pairTwice ⊤ =
+    xs = [ 1 ]
+    Ref.make ( xs, xs )
+
+
+pub closureBeside : ⊤ → Ref { items : List Int, k : ⊤ → Int }
+closureBeside ⊤ =
+    l = [ 1 ]
+    Ref.make { items = l, k = λ⊤ → List.length l }
+
+
+pub updateReadAfter : ⊤ → Int
+updateReadAfter ⊤ =
+    xs = [ 1 ]
+    r = Ref.make [ 0 ]
+    Ref.update r λ_ → xs
+    List.length xs

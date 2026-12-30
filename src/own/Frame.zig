@@ -8277,6 +8277,10 @@ const DemandIn = struct {
     reach: ?[]const Atom = null,
     /// `Demand.play`.
     play: bool = false,
+    /// A store into a cell (kernel §13 item 14, rule (S)): only the parts
+    /// of the value are written. A cell's handle, a closure and a host
+    /// value are no part (*A part*), and are dropped from the atoms.
+    parts_only: bool = false,
 };
 
 const OtherKey = struct { v: Val, k: u32, ctx: u32, at: u32 };
@@ -8869,6 +8873,40 @@ fn chargeIn(f: *const Frame, room: *u64, n: u64) bool {
 }
 
 /// Whether atom `a` names a record's field slot (kernel §11).
+/// Whether atom `a` is no part of a value (kernel §13 item 14, *A part*,
+/// amended 2026-12-30): a cell's handle, a closure, or a host value.
+fn noPartAtom(f: *Frame, a: Atom) Error!bool {
+    const r = f.roots.items[a.root];
+    if (r.kind == .outside or r.kind == .fresh) return false;
+    const es = f.m.loc.layoutEntries(r.layout);
+    if (a.e >= es.len) return false;
+    switch (es[a.e].kind) {
+        .cell, .closure => return true,
+        .@"opaque" => {
+            const p = (try f.m.loc.placeAt(r.place, es[a.e].loc)) orelse return false;
+            return f.m.places.kind(p) == .host;
+        },
+        else => return false,
+    }
+}
+
+/// Whether a value at `place` can hold a part (kernel §13 item 14, *A
+/// part*): a list, a record's field slot, a type variable, or a foreign
+/// value that is not a host value or a primitive.
+fn holdsPart(f: *Frame, place: PlaceId) Error!bool {
+    const m = f.m;
+    for (m.loc.layoutEntries(try m.loc.layoutOf(place))) |e| switch (e.kind) {
+        .list, .field, .@"var" => return true,
+        .@"opaque" => {
+            const p = (try m.loc.placeAt(place, e.loc)) orelse return true;
+            const k = m.places.kind(p);
+            if (k != .host and k != .cross) return true;
+        },
+        .cell, .closure => {},
+    };
+    return false;
+}
+
 fn isSlotAtom(f: *const Frame, a: Atom) bool {
     const r = f.roots.items[a.root];
     if (r.kind == .outside or r.kind == .fresh) return false;
@@ -8892,6 +8930,18 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         }
         f.segForget(w);
         f.atomsTo(k);
+    }
+    if (in.parts_only) {
+        var k: usize = w;
+        for (f.atoms.items[w..]) |a| {
+            if (try f.noPartAtom(a)) continue;
+            f.atoms.items[k] = a;
+            k += 1;
+        }
+        if (k != f.atoms.items.len) {
+            f.segForget(w);
+            f.atomsTo(k);
+        }
     }
     const wn: u32 = @intCast(f.atoms.items.len - w);
     // The atoms of a demand stay in the list of atoms.
@@ -15412,6 +15462,13 @@ fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, call
         try f.uniqueTail(&f.atoms, w);
         const arg = g[0];
         const in_sig = arg < c.arity;
+        // What a cell's row stores of a type that holds no part asks
+        // nothing (kernel §13 item 14, *A part*; `apply`).
+        if (c.cell_row and in_sig and arg < others.len and others[arg].v != v_none and !try f.holdsPart(f.nodes.items[others[arg].v].place)) {
+            f.segForget(w);
+            f.atomsTo(w);
+            continue;
+        }
         try f.demand(w, .{
             .point = inst,
             .callee_inst = callee,
@@ -15424,6 +15481,7 @@ fn playWrite(f: *Frame, ws: *const WriteSet, c: *const Contract, inst: u32, call
             .play = true,
             .old_at = old_at,
             .others_at = others_at,
+            .parts_only = c.cell_row,
         });
     }
 }
@@ -20795,6 +20853,10 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 };
                 if (len < npaths) on = set[0..len];
             }
+            // What a cell's row stores of a type that holds no part (a
+            // number, a handle, a host value; kernel §13 item 14, *A
+            // part*) asks nothing.
+            if (c.cell_row and j < arg_insts.len and !try f.holdsPart(try m.placeOfInst(arg_insts[j].int()))) continue;
             const w: u32 = @intCast(f.atoms.items.len);
             const dup = try f.argLeaves(args[j], sig, @intCast(se), &.{}, false, &f.atoms);
             // A written argument of no cell asks nothing, and is accepted;
@@ -20803,7 +20865,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             // holds no cell is an object no cell names (a tuple of numbers
             // read as a record through `Js.to`), and has no claim (kernel
             // §3.4; research report 147).
-            if (f.atoms.items.len == w and f.isOwnSlot(m.loc.layoutEntries(sig)[se].loc)) try f.atoms.append(f.gpa, outside_atom);
+            // A cell's row stores the value at a type variable, not as a
+            // record: a stored value of no cell (a number) asks nothing.
+            if (f.atoms.items.len == w and !c.cell_row and f.isOwnSlot(m.loc.layoutEntries(sig)[se].loc)) try f.atoms.append(f.gpa, outside_atom);
             try f.demand(w, .{
                 .point = inst,
                 .callee_inst = callee,
@@ -20819,6 +20883,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 .paths = on,
                 .old_at = old_at,
                 .others_at = call_at,
+                .parts_only = c.cell_row,
             });
         };
     }
@@ -23835,6 +23900,7 @@ fn storedAnswer(f: *Frame, v: Val, use: *const Use) Error!void {
                 .dup = dup and !se.single,
                 .field_only = se.kind == .field,
                 .kind = .callsite,
+                .parts_only = true,
             });
         },
         else => return f.refuse(use, .supply, stored_not_own),

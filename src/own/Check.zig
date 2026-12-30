@@ -3463,6 +3463,12 @@ pub const Mod = struct {
             described = true;
             c.cell_row = true;
         }
+        // A store is a row of a cell too, though it answers nothing: what it
+        // stores at a type variable is the value there as it is, and each
+        // part of it is a demand (kernel §13 item 14, rule (S); `Frame.apply`).
+        for (pw) |w| if (has(w, .cellstored)) {
+            c.cell_row = true;
+        };
         // `copyof` of a record (`Record.copy`, kernel §11): a new object
         // whose fields hold parameter 0's values. The result's locations
         // are one row here, which cannot say which of them are the new

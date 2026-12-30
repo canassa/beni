@@ -1,0 +1,19 @@
+-- check/good: `Record.copy` of a record of scalars and host values is a
+-- copy that keeps no part of a cell's contents (ownership-kernel.md §13 item
+-- 14, rule (B)): its root field slots are the copy's own. Before, the
+-- function handed to `Ref.with` was refused, `borrow_escapes`, as if it
+-- answered the record in the cell.
+import Ref exposing (Ref)
+
+
+type alias Counter =
+    name : String
+    count : Int
+
+
+pub snapshot : Ref Counter → Counter
+snapshot cell = Ref.with cell Record.copy
+
+
+pub snapshots : Ref (List Counter) → List Counter
+snapshots cell = Ref.with cell λxs → List.map xs λc → Record.copy c
