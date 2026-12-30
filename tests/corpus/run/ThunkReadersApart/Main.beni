@@ -2,14 +2,15 @@
 -- evidence, so rule 3 does not fix its classes: each read has its own
 -- copy of the method's class (transparent-effects-proposal.md §14.3 rule 3,
 -- amended 2026-12-30; #3374). `loud` reads `zeroV` with a `make` that
--- logs, and `quiet` reads it with a pure `make` inside the pure function
--- `Ref.update` calls: accepted, and the release build keeps `loud`'s read.
--- Fixed, one class served both reads, and `quiet` was refused.
+-- bumps a counter, and `quiet` reads it with a pure `make` inside the pure
+-- function `Ref.update` calls: accepted, and the release build keeps
+-- `loud`'s unread read. Fixed, one class served both reads, and `quiet` was
+-- refused; before the read ran its evidence, the release build dropped
+-- `loud`'s read and printed 0.
 import Io
-import Log
 import Node exposing (Program)
 import Q exposing (Quiet)
-import Ref
+import Ref exposing (Ref)
 import String
 
 
@@ -17,9 +18,13 @@ pub type Loud
     = Loud Int
 
 
+counter : Ref Int
+counter = Ref.make 0
+
+
 pub make : Int → Loud
 make n =
-    Log.info "loud"
+    Ref.update counter λk → k + 1
     Loud n
 
 
@@ -32,7 +37,7 @@ loud : ⊤ → Int
 loud ⊤ =
     l : Loud
     l = zeroV
-    1
+    Ref.with counter identity
 
 
 quiet : ⊤ → Int

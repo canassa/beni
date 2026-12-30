@@ -75,6 +75,7 @@ const Instantiate = @import("Instantiate.zig");
 const InternPool = @import("../InternPool.zig");
 const Graph = @import("../resolve/Graph.zig");
 const Evidence = @import("Evidence.zig");
+const Effects = @import("Effects.zig");
 const Resolve = @import("Resolve.zig");
 const Contexts = @import("Contexts.zig");
 const Messages = @import("Messages.zig");
@@ -356,13 +357,24 @@ pub fn paired(s: *Solve, region: Bir.Inst.Index) Error!void {
 /// that body there, which may call each method it is handed, so each joins
 /// the class of the code the read is in (transparent-effects-proposal.md
 /// §14.3 rule 1, amended 2026-12-30).
-pub fn thunkRead(s: *Solve, inst: Bir.Inst.Index) Error!void {
+pub fn thunkRead(s: *Solve, inst: Bir.Inst.Index, copy: Var) Error!void {
     const e = s.cx.effects orelse return;
     const made = s.instantiate.made.items;
     if (made.len == 0) return;
     const t = e.thunk_reads.get(@backingInt(inst)) orelse return;
     t.live = true;
-    for (made) |id| try e.call(s.evidence.get(id).method_type, t.ambient, .{ .call = t.inst, .ambient = t.ambient_site });
+    // An `applied` function's body runs at the first call of what the read
+    // answers, so the copy's own class calls each method too.
+    if (TypeStore.paramCount(s.store(), copy) != 0) t.copy = copy.toOptional();
+    const site: Effects.Site = .{ .call = t.inst, .ambient = t.ambient_site };
+    for (made) |id| {
+        const m = s.evidence.get(id).method_type;
+        try e.call(m, t.ambient, site);
+        if (t.copy.unwrap()) |c| try e.call(m, c, site);
+        // The read has no suspendable form: a method it runs must not
+        // suspend (§15.2 item 7, amended 2026-12-30).
+        try e.demand(.{ .v = m, .kind = .read, .site = t.inst, .decl = t.target });
+    }
 }
 
 pub fn instantiated(s: *Solve, inst: Bir.Inst.Index) Error!void {
@@ -471,7 +483,7 @@ pub fn solve(s: *Solve, first: Constraint) Error!void {
                 // §14.3 rules 3 and 4).
                 const copy = try s.instantiate.copyRecorded(@fromBackingInt(@intCast(node.b)), s.instantiate.decl orelse std.math.maxInt(u32));
                 try s.instantiated(node.region);
-                try s.thunkRead(node.region);
+                try s.thunkRead(node.region, copy);
                 _ = try s.unify(@fromBackingInt(@intCast(node.a)), copy, node.region, node.category);
             },
             .reference => {
@@ -480,7 +492,7 @@ pub fn solve(s: *Solve, first: Constraint) Error!void {
                 if (try s.instantiate.reference(node.region)) |scheme| {
                     const copy = try s.instantiate.copy(scheme);
                     try s.instantiated(node.region);
-                    try s.thunkRead(node.region);
+                    try s.thunkRead(node.region, copy);
                     _ = try s.unify(target, copy, node.region, node.category);
                     if (s.jsCast(node.region)) |which| {
                         const decl = s.instantiate.decl orelse std.math.maxInt(u32);

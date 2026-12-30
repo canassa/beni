@@ -1,0 +1,6 @@
+--! The second module of ThunkReadSuspendingMethod: a thunk another module
+--! reads.
+
+pub farV : a
+    where a.mk : Int → a
+farV = a.mk 5

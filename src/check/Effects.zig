@@ -85,7 +85,7 @@ pub const Site = struct { call: u32 = none, ambient: u32 = none };
 
 /// Which boundary put a demand on its class (§15.2).
 /// `.value` is a top-level value other than `main` (§15.2 item 7).
-pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor };
+pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor, read };
 
 /// "This class must not suspend" (§15.1), recorded before the run: `v`
 /// carries the class, `site` is the instruction it is attributed to.

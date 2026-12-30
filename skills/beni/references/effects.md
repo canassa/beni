@@ -149,8 +149,11 @@ A top-level value with a `where` clause and no parameters is computed at each re
 each set of evidence that a read gives it. Its body is part of the read. When the body or a
 method that the read gives it is impure, the read is impure, so a pure function, such as the
 function that `Ref.update` calls, cannot read it. When the body and the methods are pure, the
-read is pure. Two reads that give the same evidence get the same value, and the same cells in
-it.
+read is pure. The value keeps the result of the last evidence that it got. Thus two reads after
+each other that give the same evidence get the same value, and the same cells in it. A read with
+different evidence computes the value again. If the value is a function, the body runs at the
+first call of that function, and that call is impure when the body is impure. A read cannot wait,
+so a method that a read gives the value must not suspend (`must_not_suspend` at the read).
 
 ```beni refused=impure_callback
 import Log

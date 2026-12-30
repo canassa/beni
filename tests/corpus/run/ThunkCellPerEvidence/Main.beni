@@ -1,9 +1,12 @@
--- A thunk that makes a cell makes one per evidence (`Lower.memoArrow`):
--- two reads that pass the same evidence, `Tick.make`, share one cell and
--- see each other's writes, and a read that passes `Quiet.make` has a cell
--- of its own. Rule 3 does not fix the thunk's classes
--- (transparent-effects-proposal.md §14.3 rule 3, amended 2026-12-30;
--- #3374), and the cell's type is one type, so the value restriction holds.
+-- A thunk that makes a cell makes one each time its body runs, and its
+-- memo keeps one slot keyed on the evidence (`Lower.memoArrow`, language.md
+-- §6's table). Reads that pass the same evidence, `Tick.make`, with no
+-- other read between share one cell and see each other's writes: 2. A read
+-- that passes `Quiet.make` makes a cell of its own, 0, and evicts the slot,
+-- so the next `Tick` read makes a new cell, 0. Rule 3 does not fix the
+-- thunk's classes (transparent-effects-proposal.md §14.3 rule 3, amended
+-- 2026-12-30; #3374), and the cell's type is one type, so the value
+-- restriction holds.
 import Io
 import Node exposing (Program)
 import Q exposing (Quiet)
@@ -52,4 +55,7 @@ main : Program
 main = Io.run λ⊤ →
     bumpTick ⊤
     bumpTick ⊤
-    Node.printLines [ String.fromInt (readTick ⊤), String.fromInt (readQuiet ⊤) ]
+    a = readTick ⊤
+    b = readQuiet ⊤
+    c = readTick ⊤
+    Node.printLines (List.map [ a, b, c ] String.fromInt)

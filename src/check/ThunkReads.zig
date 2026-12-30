@@ -24,6 +24,10 @@ pub const Read = struct {
     ambient_site: u32,
     /// The solve found the read takes evidence.
     live: bool = false,
+    /// For an `applied` function, the read's type: its body runs at the
+    /// first call of that function, so the class of that type calls what the
+    /// body calls too.
+    copy: Effects.Var.Optional = .none,
     /// An imported value's published evaluation level
     /// (`Interface.Scheme.eval_level`), or the level an own read was last
     /// seeded at (`seedOwn`); `pure` joins nothing.
@@ -112,5 +116,7 @@ pub fn seedOwn(t: *ThunkReads, e: *Effects) Allocator.Error!bool {
 fn seedCall(e: *Effects, r: Read, at: Level) Allocator.Error!void {
     const v = try e.store.fresh(.{ .flex = .{} }, TypeStore.generalized);
     try e.seed(v, at);
-    try e.call(v, r.ambient, .{ .call = r.inst, .ambient = r.ambient_site });
+    const site: Effects.Site = .{ .call = r.inst, .ambient = r.ambient_site };
+    try e.call(v, r.ambient, site);
+    if (r.copy.unwrap()) |c| try e.call(v, c, site);
 }

@@ -1,16 +1,24 @@
 --! The second module of ThunkReadersApartImported: a thunk read here with
---! a `make` that logs.
+--! a `make` that bumps a counter.
 
-import Log
+import Ref exposing (Ref)
 
 
 pub type Loud
     = Loud Int
 
 
+counter : Ref Int
+counter = Ref.make 0
+
+
+pub count : ⊤ → Int
+count ⊤ = Ref.with counter identity
+
+
 pub make : Int → Loud
 make n =
-    Log.info "loud"
+    Ref.update counter λk → k + 1
     Loud n
 
 

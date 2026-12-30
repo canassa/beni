@@ -1340,7 +1340,13 @@ every group of the module has been checked (§14.4).
    impure thunk or applied function inside a pure function was accepted
    (`run/ThunkReadRunsEvidence`, `run/AppliedReadRunsEvidence`,
    `check/bad/ThunkReadInPureCallback`, `check/bad/AppliedReadInPureCallback`,
-   `run/ThunkReadDebugInPureCallback`).
+   `run/ThunkReadDebugInPureCallback`). For an `applied` function the body runs at the first call
+   of what the read answers, so the class of the read's type calls the same methods: a helper that
+   answers the function, and a call of that answer, are calls of the body too. A method the read
+   runs must not suspend, because a read has no suspendable form: each read puts a `sync` demand of
+   kind `read` on its copy of each method (§15.2 item 7), `must_not_suspend` at the read. Without
+   it, a suspending method printed `NaN` in development and `[object Object]1` in release
+   (`build/bad/ThunkReadSuspendingMethod`).
 2. **Unification joins.** Two function types that unify are one class, and so are the expansions
    of one alias applied to one argument list when unification merges the two names without
    meeting their expansions (`Unify.throughAlias`).
@@ -1402,9 +1408,12 @@ every group of the module has been checked (§14.4).
    the read, one reader that handed an impure method made every reader impure: a read with a pure
    method inside a pure function was refused, in its own module and across modules
    (`run/ThunkReadersApart`, `run/ThunkReadersApartImported`). A thunk that makes a cell makes one
-   per evidence. Two reads that pass the same evidence share it and see each other's writes, and a
-   read that passes other evidence has a cell of its own (`run/ThunkCellPerEvidence`). Copying the
-   classes per read stays sound for that cell for two reasons. First, checker-v2.md §8.4's value
+   each time its body runs, and its memo keeps one slot keyed on the identity of each evidence
+   argument (`language.md` §6's table). Reads that pass the same evidence with no other read between
+   share the cell and see each other's writes. A read that passes other evidence makes a cell of its
+   own and evicts the slot, and evidence built at the read makes a new cell at each read
+   (`run/ThunkCellPerEvidence`). Copying the classes per read stays sound for that cell for two
+   reasons. First, checker-v2.md §8.4's value
    restriction keeps a cell's type one type. Second, a function read out of a cell is unknown code
    to a pure function, whatever its class. *Not closed:* the value restriction reads only the
    quantified variables at non-covariant positions. A method of a parameterised type is one
@@ -1801,7 +1810,11 @@ Six places, each a boundary where a beni function is called by something that ca
    fiber-run initialiser per value (and an order for them) or a program whose `main` is a thunk,
    which decision 5a declined for `main`; neither has a use case today that `λ() -> …` does not
    serve. *Reversal:* drop the demand and give such values a runtime initialiser; nothing that
-   checks today stops checking.
+   checks today stops checking. *Amended 2026-12-30 (#2834, #3374):* a value that takes evidence
+   runs its body at a read, not at load (§14.3 rule 1), and the classes of its methods are copied
+   per read (rule 3), so the value's own demand no longer reaches them. Each read puts a `sync`
+   demand of kind `read` on its copy of each method instead: `must_not_suspend` at the read, which
+   names the value (`build/bad/ThunkReadSuspendingMethod`).
 
 ### 15.3 How a demand travels
 
