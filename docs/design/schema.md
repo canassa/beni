@@ -3305,6 +3305,29 @@ writes every worker from one generator over them (`Fn.op`). `core/Schema` adds `
   - *One `compiledFixed` with a table of every fixed failure.* The table ships whole, so a program
     with one or two fields grew: `SchemaTypeConstructorArgument` +87, `SchemaDeclDepth` +56.
 
+**As built — lazy composed workers** (2026-12-25, #2168; §5, A.14). `record`, `tagged` and
+`recursive` made all their workers when the schema was built, and the closures were data, so a
+program that only called `describe` still shipped every worker. Now each builder stores its
+children and a per-operation cache in `core/Schema`'s private `Made` (`MadeComposed`, with a
+private `Composed` of three constructors, one per builder). `parserOf`, `printerOf`,
+`parserIn` and `printerIn` make a worker on its first run and keep it in the cache.
+`Reach.SchemaGuarded` adds `Composed` to `Engine` and `Made`, so an application build drops
+the worker of a builder it never calls (`backend.md` §9). The raw worker ABI, the construction
+checks, the lazy recursive body and `describe`'s output do not change.
+
+- **Size** (release brotli 11, master f59d2e2edd → head): `run/SchemaDescribe` 5 797 →
+  **3 259**; `SchemaDeclGeneric` −243, `SchemaReadKeys` −214, `SchemaErrorUnreadShapes` −7.
+  A program that builds a runtime schema AND runs it grows by the cache and one arm per maker:
+  +11 to +63 (`SchemaConstruction` +41, `SchemaDepth` +36, `SchemaDirections` +47,
+  `SchemaFailures` +46, `SchemaJson` +63, `SchemaLaziness` +47, `SchemaPresence` +15,
+  `SchemaProtoKeys` +62, `SchemaRuntimeTaggedOnly` +11, `SchemaTagged` +44).
+- `emit/release/app/SchemaDescribeOnly` pins it: a recursive tagged schema that is only
+  described ships no "expected an …" failure.
+- A `--fuzz` build roots every constructor, so `compiledClaim` can live under the coarse
+  roots and not under the narrow ones. The reuse of a first lowering (#608) did not compare
+  that answer (#3193): a module that reads it is lowered again when `core/Schema`'s live
+  declarations move.
+
 ## Appendix A. Decisions log
 
 ### A.1 — Description plus specialised functions (2026-09-22)
