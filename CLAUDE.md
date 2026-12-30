@@ -395,18 +395,18 @@ refuses filters.
 `.github/workflows/sweep.yml`, dispatched from a throwaway `sweep/<lane>` branch, up
 to 20 shards; how-to in `bench/ownership-sweeps/README.md`, *Sweeps on GitHub's runners*.
 
-**Running the tests.** `zorg build gates` takes about 6 s with nothing changed
-and 10 s after an edit under `src/` (quiet machine), so run it whenever you
-want an answer; to iterate on one failing test, use `-Dtest-filter` or
-`-Dcorpus`. Three habits:
+**Running the tests.** `zorg build gates` takes 4.5 to 6 minutes on a loaded
+machine, with or without an edit: every black-box test runs again each time,
+and the run hashes skip only Node ([`research/173`](docs/design/research/173-zorg-vs-zig-measured.md) §5). To iterate on one
+failing test, use `-Dtest-filter` or `-Dcorpus`. Three habits:
 
 - never run two full suites at once — they fight for the same cores;
 - never re-run a green result to double-check it;
 - read a failure from the log (`… > zig-out/gates.log 2>&1`), don't re-run it.
 
 **Use the incremental watcher while you edit.** It is faster: a one-shot
-`zorg build` after an edit under `src/` takes about 40 s on a loaded machine,
-the watcher about 4.5 s. Start it once per worktree, in the background, and
+`zorg build` after an edit under `src/` takes about 30 s on a loaded machine,
+the watcher about 1.5 s once it has rebuilt twice (`research/173` §4). Start it once per worktree, in the background, and
 leave it running:
 
 ```sh
@@ -455,12 +455,13 @@ self-hosted AArch64 backend uses all the memory and the machine stops (OOM),
 and it does not have Zorg's x86_64 fixes. When you capture `nix develop`'s
 output, ignore its `… has maximum number of links` lines.
 
-**Which beni the tests run.** A ReleaseSafe beni built by Zig's self-hosted
-backend (`zig-out/safe/bin/`): it compiles in about 3 s, keeps debug info, and
-every safety check fires. Invariant checks in `src/` are gated on
+**Which beni the tests run.** A ReleaseSafe beni built by Zorg's self-hosted
+backend (`zig-out/safe/bin/`): it compiles in about 33 s, keeps debug info, and
+every safety check fires. It is 2.4 to 2.9 times slower than an LLVM
+ReleaseSafe beni, which does not repay an LLVM build per edit (`research/173`). Invariant checks in `src/` are gated on
 `std.debug.runtime_safety`, never on `builtin.mode == .Debug`. `-Dllvm`
 builds the same compiler with LLVM (`zig-out/safe-llvm/bin/`), the code users
-get: about 70 s of single-threaded compile after an edit, which no flag
+get: about 7 minutes and 6 GB to compile after an edit here, which no flag
 shortens. Run `zorg build gates -Dllvm` when a change could make the two code
 generators disagree (safety checks, undefined-behaviour-shaped code, layouts,
 atomics, recursion depth), before a release, or when the owner asks.
@@ -468,7 +469,11 @@ atomics, recursion depth), before a release, or when the owner asks.
 runs (the native one and the `wasm32-wasi` one, `playground.md` §6) with LLVM:
 three LLVM ReleaseSafe compiles, which run in parallel and each hold an LLVM
 compile's memory, so check `free -g` first. `test-perf` and `bench` always
-time a ReleaseFast LLVM beni.
+time a ReleaseFast LLVM beni. Quote no timing from a self-hosted beni: a
+self-hosted ReleaseFast one is 2.6 to 3.1 times slower than LLVM's, by a factor
+that changes with the workload, so use it only to screen a change quickly. A
+sweep of more than about 700 programs repays an LLVM ReleaseSafe build
+(`-Doptimize=ReleaseSafe -Dbackend=llvm`); a smaller one uses the tests' beni.
 
 **The safety allocator is off by default** (the owner, 2026-11-01: "I don't see a
 reason to turn on the safety allocator unless we are running into memory
