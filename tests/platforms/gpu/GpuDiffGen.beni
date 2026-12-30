@@ -1,0 +1,682 @@
+--! What the WebGPU differential harness runs (`GpuDiff`,
+--! `docs/design/webgpu.md` §10): a seeded, deterministic sequence of
+--! operations of one family, as text both halves read.
+--!
+--! The generator knows what every slot holds, so most operations are valid
+--! ones on their edges — a copy that ends at the last byte, data exactly
+--! as long as the layout asks — and one in four has a single parameter
+--! spoiled: moved past its edge, misaligned, left out, or a slot without
+--! the usage. What each host answers is never predicted here: a wrong
+--! guess only changes how often an operation is refused.
+
+import Int
+
+
+-- The Park–Miller generator: every product stays below 2⁵³.
+next : Int → Int
+next s = Int.mod (s * 48271) 2147483647
+
+
+--| The operation family a sequence draws from. Every family but `Buffers`
+--| mixes its operations with buffer operations on the same slots.
+pub type Family
+    = Buffers
+    | Textures
+
+
+--| The family's name, as a report prints it.
+pub name : Family → String
+name family =
+    case family of
+        Buffers →
+            "buffers"
+
+        Textures →
+            "textures"
+
+
+-- What a slot holds. `sound` says that its creation was meant to be
+-- valid, and `gone` that it was destroyed since.
+type alias BufferFacts =
+    size : Int
+    usage : Int
+    sound : Bool
+    gone : Bool
+
+
+type alias TextureFacts =
+    width : Int
+    height : Int
+    layers : Int
+    mips : Int
+    dimension : String
+    format : String
+    viewFormat : String
+    usage : Int
+    sound : Bool
+    gone : Bool
+
+
+type alias Gen =
+    family : Family
+    seed : Int
+    buffers : List BufferFacts
+    textures : List TextureFacts
+
+
+-- ---- Drawing ----------------------------------------------------------------
+
+-- The numbers one operation draws from: a fixed count, each read by its
+-- place, so no draw depends on how many another one took.
+type alias Dice =
+    List Int
+
+
+diceCount : Int
+diceCount = 24
+
+
+rolled : Int → Dice
+rolled seed = List.foldl (List.range 1 diceCount) [] λ_ dice →
+    [ …dice, next (Maybe.withDefault (List.last dice) seed) ]
+
+
+-- Die `i` as a number below `n`.
+die : Dice, Int, Int → Int
+die dice i n = Int.mod (Maybe.withDefault (List.get dice i) 0) (max 1 n)
+
+
+oneOf : Dice, Int, List a, a → a
+oneOf dice i options other =
+    Maybe.withDefault (List.get options (die dice i (List.length options))) other
+
+
+pick : Dice, Int, List Int → Int
+pick dice i options = oneOf dice i options 0
+
+
+-- Which of an operation's `n` parameters is spoiled, from 1: none (0) in
+-- three operations of four.
+spoiled : Dice, Int → Int
+spoiled dice n = if die dice 0 4 == 0 then 1 + die dice 1 n else 0
+
+
+-- A slot whose facts suit the operation, and one time in twelve, or when
+-- none does, any slot.
+slotOf : Dice, Int, List a, (a → Bool) → Int
+slotOf dice i facts suits =
+    fit = List.filterMap (List.indexedMap facts λk f → ( k, suits f )) λ( k, ok ) →
+        if ok then Just k else Nothing
+    if List.isEmpty fit || die dice i 12 == 0 then
+        die dice (i + 1) (List.length facts)
+    else
+        pick dice (i + 1) fit
+
+
+has : Int, Int → Bool
+has bits bit = Int.mod (bits // bit) 2 == 1
+
+
+words : List String → String
+words parts = String.join parts " "
+
+
+numbers : List Int → String
+numbers values = words (List.map values String.fromInt)
+
+
+-- `facts` with slot `k` holding `f`: a new slot, or an old one again.
+store : List a, Int, a → List a
+store facts k f =
+    if k ≥ List.length facts then
+        List.append facts [ f ]
+    else
+        List.indexedMap facts λi old → if i == k then f else old
+
+
+-- ---- Sequences --------------------------------------------------------------
+
+--| The sequence of `count` operations of `seed`, as text: operations
+--| separated by `;`, each its name and its parameters. The last ones read
+--| every slot back, so each sequence compares bytes.
+pub sequence : Family, Int, Int → String
+sequence family seed count =
+    start =
+        { family = family
+        , seed = Int.mod (seed * 7919 + 1) 2147483647
+        , buffers = []
+        , textures = []
+        }
+    reads = [ "read 0", "read 1", "read 2", "read 3" ]
+    closing =
+        case family of
+            Buffers →
+                reads
+
+            Textures →
+                [ …reads, "texels 0 0", "texels 1 0", "texels 2 0" ]
+    String.join (List.append (generate start (count - List.length closing) []) closing) ";"
+
+
+generate : Gen, Int, List String → List String
+generate g count ops =
+    if count ≤ 0 then
+        ops
+    else
+        dice = rolled g.seed
+        ( op, after ) = operation { g | seed = Maybe.withDefault (List.last dice) 1 } dice
+        generate after (count - 1) [ …ops, op ]
+
+
+operation : Gen, Dice → String × Gen
+operation g dice =
+    case g.family of
+        Buffers →
+            bufferOperation g dice
+
+        Textures →
+            if List.length g.buffers < 2 then
+                create g dice
+            else if List.isEmpty g.textures then
+                createTexture g dice
+            else if die dice 23 4 == 0 then
+                bufferOperation g dice
+            else
+                textureOperation g dice
+
+
+-- ---- Buffers ----------------------------------------------------------------
+
+-- GPUBufferUsage: MAP_READ 1, MAP_WRITE 2, COPY_SRC 4, COPY_DST 8.
+bufferWith : Gen, Dice, Int, Int → Int
+bufferWith g dice i usage = slotOf dice i g.buffers λf → f.sound && not f.gone && has f.usage usage
+
+
+sizeOf : Gen, Int → Int
+sizeOf g k =
+    case List.get g.buffers k of
+        Just f →
+            f.size
+
+        Nothing →
+            0
+
+
+bufferOperation : Gen, Dice → String × Gen
+bufferOperation g dice =
+    kind = die dice 2 16
+    if List.isEmpty g.buffers || kind < 3 then
+        create g dice
+    else if kind < 6 then
+        k = bufferWith g dice 3 8
+        fault = spoiled dice 3
+        length = if fault == 1 then 6 else pick dice 5 [ 4, 8, 16 ]
+        last = sizeOf g k - length
+        offset =
+            if fault == 2 then
+                last + 4
+            else if fault == 3 then
+                2
+            else
+                pick dice 6 [ 0, 4, last ]
+        ( words [ "write", numbers [ k, max 0 offset, length ] ], g )
+    else if kind < 9 then
+        copy g dice "copy"
+    else if kind == 9 then
+        k = bufferWith g dice 3 8
+        fault = spoiled dice 3
+        length = if fault == 1 then 6 else pick dice 5 [ 4, 8, 0 ]
+        last = sizeOf g k - length
+        offset =
+            if fault == 2 then
+                last + 4
+            else if fault == 3 then
+                2
+            else
+                pick dice 6 [ 0, 4, last ]
+        ( words [ "clear", numbers [ k, max 0 offset, length ] ], g )
+    else if kind < 12 then
+        ( words [ "read", String.fromInt (bufferWith g dice 3 1) ], g )
+    else if kind < 14 then
+        k = bufferWith g dice 3 1
+        fault = spoiled dice 3
+        size = if fault == 1 then 2 else pick dice 5 [ 0, 4, 8 ]
+        offset =
+            if fault == 2 then
+                sizeOf g k - size + 8
+            else if fault == 3 then
+                4
+            else
+                pick dice 6 [ 0, 8, sizeOf g k ]
+        ( words [ "map", numbers [ k, max 0 offset, size ] ], g )
+    else
+        k = die dice 3 (List.length g.buffers)
+        if k == 0 then
+            ( "read 0", g )
+        else if kind == 14 then
+            ( words [ "destroy", String.fromInt k ], wreckBuffer g k )
+        else
+            copy g dice "late"
+
+
+wreckBuffer : Gen, Int → Gen
+wreckBuffer g k =
+    { g | buffers = List.indexedMap g.buffers λi f → if i == k then { f | gone = True } else f }
+
+
+-- A copy between two buffers. `late` destroys its source between encoding
+-- and submit, so its source is never slot 0.
+copy : Gen, Dice, String → String × Gen
+copy g dice kind =
+    from = bufferWith g dice 3 4
+    -- Another buffer than the source, as a copy asks, but for one in twelve.
+    into = bufferWith (wreckBuffer g from) dice 5 8
+    fault = spoiled dice 4
+    length = if fault == 1 then 6 else pick dice 7 [ 4, 8, 12 ]
+    lastFrom = sizeOf g from - length
+    lastInto = sizeOf g into - length
+    source = if fault == 2 then lastFrom + 4 else pick dice 8 [ 0, 4, lastFrom ]
+    target =
+        if fault == 3 then
+            lastInto + 4
+        else if fault == 4 then
+            6
+        else
+            pick dice 9 [ 0, 8, lastInto ]
+    text = numbers [ from, into, max 0 source, max 0 target, length ]
+    if kind == "late" && from > 0 then
+        ( words [ "late", text ], wreckBuffer g from )
+    else
+        ( words [ "copy", text ], g )
+
+
+-- Slot 0 is always a readable buffer (MAP_READ | COPY_DST, a valid size)
+-- that is never destroyed, so the closing reads compare bytes on every
+-- seed, and slot 1 begins as a copy source. A family with texel copies has
+-- buffers that hold rows 256 bytes apart.
+create : Gen, Dice → String × Gen
+create g dice =
+    made = List.length g.buffers
+    slot = if made < 4 then made else 1 + die dice 3 3
+    fault = if made < 2 then 0 else spoiled dice 2
+    size =
+        if fault == 1 then
+            18
+        else if g.family == Buffers then
+            pick dice 4 [ 32, 64, 16 ]
+        else
+            pick dice 4 [ 2048, 4096 ]
+    usage =
+        if made == 0 then
+            9
+        else if made == 1 then
+            12
+        else if fault == 2 then
+            pick dice 5 [ 0, 5 ]
+        else
+            pick dice 5 [ 9, 12, 6, 12 ]
+    ( words [ "create", numbers [ slot, size, usage, die dice 6 2 ] ]
+    , { g
+        | buffers =
+            store g.buffers slot { size = size, usage = usage, sound = fault == 0, gone = False }
+      }
+    )
+
+
+-- ---- Textures ---------------------------------------------------------------
+
+-- The bytes of one texel of each format a sequence names.
+texelBytes : String → Int
+texelBytes format =
+    case format of
+        "r8uint" →
+            1
+
+        "rg8unorm" →
+            2
+
+        _ →
+            4
+
+
+-- A shape of the given size.
+shaped : Int, Int, Int, Int → TextureFacts
+shaped width height layers mips =
+    { noTexture | width = width, height = height, layers = layers, mips = mips }
+
+
+noTexture : TextureFacts
+noTexture =
+    { width = 1
+    , height = 1
+    , layers = 1
+    , mips = 1
+    , dimension = "2d"
+    , format = "rgba8unorm"
+    , viewFormat = "-"
+    , usage = 0
+    , sound = False
+    , gone = False
+    }
+
+
+textureAt : Gen, Int → TextureFacts
+textureAt g k = Maybe.withDefault (List.get g.textures k) noTexture
+
+
+-- GPUTextureUsage: COPY_SRC 1, COPY_DST 2, TEXTURE_BINDING 4,
+-- STORAGE_BINDING 8, RENDER_ATTACHMENT 16.
+textureWith : Gen, Dice, Int, Int → Int
+textureWith g dice i usage = slotOf dice i g.textures λt →
+    t.sound && not t.gone && has t.usage usage
+
+
+-- Texture 0 is always valid, copyable both ways and never destroyed, so its
+-- closing read compares texels on every seed.
+createTexture : Gen, Dice → String × Gen
+createTexture g dice =
+    made = List.length g.textures
+    slot = if made < 3 then made else 1 + die dice 3 2
+    first = made == 0
+    fault = if first then 0 else spoiled dice 6
+    shape =
+        oneOf
+            dice
+            4
+            [ shaped 8 8 2 2
+            , shaped 8 4 1 1
+            , shaped 8 8 1 4
+            , { (shaped 8 8 4 2) | dimension = "3d" }
+            , { (shaped 8 1 1 1) | dimension = "1d" }
+            , shaped 4 4 6 1
+            ]
+            noTexture
+    flat = if first then { shape | dimension = "2d", layers = min 2 shape.layers } else shape
+    format =
+        if first then
+            "rgba8unorm"
+        else
+            oneOf dice 5 [ "rgba8unorm", "rgba8unorm-srgb", "r32uint", "r8uint", "rg8unorm" ] ""
+    render = if flat.dimension == "1d" then 0 else 16
+    storage = if format == "rgba8unorm" || format == "r32uint" then 8 else 0
+    usage =
+        if fault == 1 then
+            0
+        else if fault == 2 then
+            27
+        else
+            pick dice 6
+                [ 3, 3 + render, 7 + storage, if first then 3 else 2, if first then 3 else 1 ]
+    viewFormat =
+        if fault == 3 then
+            "r32float"
+        else if format == "rgba8unorm" && die dice 7 2 == 0 then
+            "rgba8unorm-srgb"
+        else
+            "-"
+    samples = if fault == 4 then 4 else 1
+    mips = if fault == 5 then 5 else flat.mips
+    width = if fault == 6 then 0 else flat.width
+    facts =
+        { flat
+            | format = format
+            , usage = usage
+            , viewFormat = viewFormat
+            , sound = fault == 0
+        }
+    ( words
+        [ "texture"
+        , numbers [ slot, width, flat.height, flat.layers, mips, samples ]
+        , flat.dimension
+        , format
+        , String.fromInt usage
+        , viewFormat
+        ]
+    , { g | textures = store g.textures slot facts }
+    )
+
+
+-- A part of one mip level.
+type alias Area =
+    mip : Int
+    x : Int
+    y : Int
+    z : Int
+    width : Int
+    height : Int
+    depth : Int
+
+
+-- A mip level's own size.
+levelOf : TextureFacts, Int → Area
+levelOf t mip =
+    half : Int → Int
+    half size = max 1 (size // (2 ^^ mip))
+    { mip = mip
+    , x = 0
+    , y = 0
+    , z = 0
+    , width = half t.width
+    , height = half t.height
+    , depth = if t.dimension == "3d" then half t.layers else t.layers
+    }
+
+
+-- The whole of a side, its first half, or its second half: both ends of
+-- the side are edges of the area.
+span : Dice, Int, Int → Int × Int
+span dice i size =
+    half = size // 2
+    case die dice i 3 of
+        0 →
+            ( 0, size )
+
+        1 →
+            ( 0, max 1 half )
+
+        _ →
+            ( half, size - half )
+
+
+-- An area of `level`, spoiled by `fault` 1 to 3.
+areaOf : Area, Int, Dice, Int, Int → Area
+areaOf level mips dice i fault =
+    ( x, width ) = span dice i level.width
+    ( y, height ) = span dice (i + 1) level.height
+    ( z, depth ) = span dice (i + 2) level.depth
+    { mip = if fault == 1 then mips else level.mip
+    , x = if fault == 2 then x + 1 else x
+    , y = y
+    , z = if fault == 3 then z + 1 else z
+    , width = width
+    , height = height
+    , depth = depth
+    }
+
+
+areaText : Area → String
+areaText a = numbers [ a.mip, a.x, a.y, a.z, a.width, a.height, a.depth ]
+
+
+-- The bytes a layout asks for: "validating linear texture data".
+required : Area, Int, Int, Int → Int
+required a bytes perRow rows =
+    perRow * rows * (a.depth - 1) + perRow * (a.height - 1) + a.width * bytes
+
+
+textureOperation : Gen, Dice → String × Gen
+textureOperation g dice =
+    kind = die dice 2 16
+    if kind < 3 then
+        createTexture g dice
+    else if kind < 6 then
+        ( upload g dice, g )
+    else if kind < 8 then
+        ( bufferCopy g dice "b2t", g )
+    else if kind < 10 then
+        ( bufferCopy g dice "t2b", g )
+    else if kind < 12 then
+        ( textureCopy g dice, g )
+    else if kind < 14 then
+        ( view g dice, g )
+    else if kind == 14 && List.length g.textures > 1 then
+        k = 1 + die dice 3 (List.length g.textures - 1)
+        ( words [ "wreck", String.fromInt k ]
+        , { g
+            | textures = List.indexedMap g.textures λi t → if i == k then { t | gone = True } else t
+          }
+        )
+    else
+        k = textureWith g dice 3 1
+        t = textureAt g k
+        ( words [ "texels", numbers [ k, die dice 5 (t.mips + 1) ] ], g )
+
+
+-- `writeTexture`: an area, and the data's offset, bytes per row, rows per
+-- image (`-1` leaves either out) and length, exactly what the layout asks.
+upload : Gen, Dice → String
+upload g dice =
+    k = textureWith g dice 3 2
+    t = textureAt g k
+    fault = spoiled dice 7
+    a = areaOf (levelOf t (die dice 5 t.mips)) t.mips dice 6 fault
+    row = a.width * texelBytes t.format
+    perRow =
+        if fault == 4 || (a.height == 1 && a.depth == 1 && die dice 9 2 == 0) then
+            -1
+        else if fault == 5 then
+            row - 1
+        else
+            row + pick dice 10 [ 0, 4, 256 ]
+    rows =
+        if fault == 6 then
+            a.height - 1
+        else if a.depth == 1 && die dice 11 2 == 0 then
+            -1
+        else
+            a.height + die dice 12 2
+    offset = pick dice 13 [ 0, 4, 3 ]
+    length = offset + required a (texelBytes t.format) (max 0 perRow) (max 0 rows)
+    words
+        [ "upload"
+        , String.fromInt k
+        , areaText a
+        , numbers [ offset, perRow, rows, if fault == 7 then length - 1 else length ]
+        ]
+
+
+-- A copy between a buffer and a texture. An offset is at the start, one
+-- texel in, or where the copy ends at the buffer's last texel.
+bufferCopy : Gen, Dice, String → String
+bufferCopy g dice kind =
+    into = kind == "b2t"
+    k = textureWith g dice 3 (if into then 2 else 1)
+    b = bufferWith g dice 14 (if into then 4 else 8)
+    t = textureAt g k
+    bytes = texelBytes t.format
+    fault = spoiled dice 8
+    a = areaOf (levelOf t (die dice 5 t.mips)) t.mips dice 6 fault
+    perRow =
+        if fault == 4 || (a.height == 1 && a.depth == 1 && die dice 9 2 == 0) then
+            -1
+        else if fault == 5 then
+            128
+        else
+            256
+    rows =
+        if fault == 6 then
+            a.height - 1
+        else if a.depth == 1 && die dice 11 2 == 0 then
+            -1
+        else
+            a.height
+    end = (sizeOf g b - required a bytes (max 0 perRow) (max 0 rows)) // bytes * bytes
+    offset =
+        if fault == 7 then
+            1
+        else if fault == 8 then
+            end + bytes
+        else
+            pick dice 13 [ 0, bytes, end ]
+    words
+        [ kind, String.fromInt k, areaText a, numbers [ max 0 offset, perRow, rows, b ] ]
+
+
+plain : String → String
+plain format = if format == "rgba8unorm-srgb" then "rgba8unorm" else format
+
+
+-- A copy between two textures, or two subresources of one: the source's
+-- area lands at the same x and y of the destination's level, in layer or
+-- slice `z`.
+textureCopy : Gen, Dice → String
+textureCopy g dice =
+    k = textureWith g dice 3 1
+    t = textureAt g k
+    other = slotOf dice 14 g.textures λf →
+        f.sound && not f.gone && has f.usage 2 && plain f.format == plain t.format
+    o = textureAt g other
+    fault = spoiled dice 4
+    from = levelOf t (die dice 5 t.mips)
+    into = levelOf o (die dice 16 o.mips)
+    common =
+        { from
+            | width = min from.width into.width
+            , height = min from.height into.height
+            , depth = min from.depth into.depth
+        }
+    a = areaOf common t.mips dice 6 fault
+    z = if fault == 4 then into.depth else pick dice 17 [ 0, into.depth - a.depth ]
+    words
+        [ "t2t"
+        , numbers [ k, other, a.mip, into.mip, max 0 z ]
+        , numbers [ a.x, a.y, a.z, a.width, a.height, a.depth ]
+        ]
+
+
+-- A view: its dimension and format (`-` leaves either out), its base mip
+-- level and count, its base layer and count (`-1` leaves a count out).
+-- Never of a destroyed texture: beni refuses that at once (`webgpu.md`
+-- §6.2), where the native API makes the view and refuses its use.
+view : Gen, Dice → String
+view g dice =
+    k = slotOf dice 3 g.textures λf → f.sound && not f.gone
+    t = textureAt g k
+    if t.gone then
+        words [ "texels", String.fromInt k, "0" ]
+    else
+        fault = spoiled dice 5
+        layers = if t.dimension == "2d" then t.layers else 1
+        baseMip = die dice 5 t.mips
+        baseLayer = die dice 6 layers
+        dimension =
+            if fault == 1 then
+                oneOf dice 7 [ "3d", "1d", "2d" ] "-"
+            else if t.dimension ≠ "2d" then
+                oneOf dice 7 [ "-", t.dimension ] "-"
+            else if layers == 6 && baseLayer == 0 then
+                "cube"
+            else
+                oneOf dice 7 [ "-", "2d", "2d-array" ] "-"
+        format =
+            if fault == 2 then
+                "r32uint"
+            else
+                oneOf dice 8 [ "-", t.format, t.viewFormat ] "-"
+        mips = if fault == 3 then t.mips - baseMip + 1 else pick dice 9 [ -1, 1, t.mips - baseMip ]
+        count =
+            if fault == 4 then
+                layers - baseLayer + 1
+            else if fault == 5 then
+                0
+            else if dimension == "2d" then
+                1
+            else
+                pick dice 10 [ -1, layers - baseLayer ]
+        words
+            [ "view"
+            , String.fromInt k
+            , dimension
+            , format
+            , numbers [ baseMip, mips, baseLayer, count ]
+            ]

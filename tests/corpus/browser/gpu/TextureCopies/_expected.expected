@@ -11,7 +11,7 @@
     <button id="run">"run"</button>
     <ol>
       <li>"write: Ok done"</li>
-      <li>"read back: Ok 0, 0, 0, 0, 0"</li>
+      <li>"read back: Ok 50462976, 117835012, 185207048, 252579084, 319951120"</li>
     </ol>
   </main>
 </body>

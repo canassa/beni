@@ -50,9 +50,104 @@ const scoped = (device, body) => {
   return globalThis.Promise.all([outcome, memory, validation]).then(([token, m, v]) => (m !== null || v !== null ? "error" : token));
 };
 
-const step = (device, slots, i, text) => {
+// Encode `encode`'s commands in one encoder and submit them, between scopes.
+const encoded = (device, encode) =>
+  scoped(device, () => {
+    const encoder = device.createCommandEncoder();
+    encode(encoder);
+    device.queue.submit([encoder.finish()]);
+  });
+
+// ---- Textures ----
+
+// The bytes of one texel of each format the generator names.
+const texelBytes = { rgba8unorm: 4, "rgba8unorm-srgb": 4, r32uint: 4, r8uint: 1, rg8unorm: 2 };
+const COPY_DST = 8;
+
+// A descriptor's optional member: left out for `-1` and `-`.
+const given = (entries) => globalThis.Object.fromEntries(entries.filter(([, value]) => value !== -1 && value !== "-"));
+const origin = ([x, y, z]) => ({ x, y, z });
+const extent = ([width, height, depthOrArrayLayers]) => ({ width, height, depthOrArrayLayers });
+const layoutOf = ([offset, bytesPerRow, rowsPerImage]) => given([["offset", offset], ["bytesPerRow", bytesPerRow], ["rowsPerImage", rowsPerImage]]);
+
+// A whole mip level, copied into a buffer of its own and read back with
+// its rows packed.
+const texels = (device, texture, mipLevel) => {
+  const half = (size) => globalThis.Math.max(1, size >> mipLevel);
+  const width = half(texture.width);
+  const height = half(texture.height);
+  const layers = texture.dimension === "3d" ? half(texture.depthOrArrayLayers) : texture.depthOrArrayLayers;
+  let buffer = null;
+  return scoped(device, () => {
+    buffer = device.createBuffer({ size: 256 * height * layers, usage: MAP_READ | COPY_DST });
+    const encoder = device.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture, mipLevel }, { buffer, bytesPerRow: 256, rowsPerImage: height }, [width, height, layers]);
+    device.queue.submit([encoder.finish()]);
+    return buffer.mapAsync(MAP_READ).then(() => {
+      const bytes = new globalThis.Uint8Array(buffer.getMappedRange());
+      const length = width * texelBytes[texture.format];
+      let out = "bytes:";
+      for (let row = 0; row < height * layers; row += 1) out += hex(bytes.subarray(row * 256, row * 256 + length));
+      return out;
+    });
+  }).then((token) => {
+    buffer?.destroy();
+    return token;
+  });
+};
+
+const textureKinds = ["texture", "wreck", "upload", "b2t", "t2b", "t2t", "view", "texels"];
+const textureStep = (device, { slots, textures }, i, kind, f, n) => {
+  if (kind === "texture") {
+    const [k, width, height, depthOrArrayLayers, mipLevelCount, sampleCount] = n;
+    const viewFormats = f[9] === "-" ? [] : [f[9]];
+    textures[k] = null;
+    return scoped(device, () => {
+      textures[k] = device.createTexture({ size: { width, height, depthOrArrayLayers }, mipLevelCount, sampleCount, dimension: f[6], format: f[7], usage: n[8], viewFormats });
+    });
+  }
+  const texture = textures[n[0]];
+  if (kind === "wreck") {
+    texture?.destroy();
+    return globalThis.Promise.resolve("ok");
+  }
+  if (texture === null) return globalThis.Promise.resolve("error");
+  const side = { texture, mipLevel: n[1], origin: origin(n.slice(2, 5)) };
+  const size = extent(n.slice(5, 8));
+  if (kind === "upload") return scoped(device, () => device.queue.writeTexture(side, pattern(i, n[11]), layoutOf(n.slice(8, 11)), size));
+  if (kind === "b2t" || kind === "t2b") {
+    const buffer = slots[n[11]];
+    if (buffer === null) return globalThis.Promise.resolve("error");
+    const linear = { buffer, ...layoutOf(n.slice(8, 11)) };
+    return encoded(device, (encoder) => (kind === "b2t" ? encoder.copyBufferToTexture(linear, side, size) : encoder.copyTextureToBuffer(side, linear, size)));
+  }
+  if (kind === "t2t") {
+    // Into the destination's layer or slice `z`, at the source's x and y.
+    const [, b, mipLevel, mipB, z] = n;
+    const target = textures[b];
+    if (target === null) return globalThis.Promise.resolve("error");
+    const at = n.slice(5, 8);
+    return encoded(device, (encoder) =>
+      encoder.copyTextureToTexture({ texture, mipLevel, origin: origin(at) }, { texture: target, mipLevel: mipB, origin: origin([at[0], at[1], z]) }, extent(n.slice(8, 11))),
+    );
+  }
+  if (kind === "view") {
+    const [, , , baseMipLevel, mipLevelCount, baseArrayLayer, arrayLayerCount] = n;
+    const shape = given([["dimension", f[1]], ["format", f[2]], ["mipLevelCount", mipLevelCount], ["arrayLayerCount", arrayLayerCount]]);
+    return scoped(device, () => {
+      texture.createView({ ...shape, baseMipLevel, baseArrayLayer });
+    });
+  }
+  if (kind === "texels") return texels(device, texture, n[1]);
+  return null;
+};
+
+const step = (device, state, i, text) => {
+  const { slots } = state;
   const [kind, ...rest] = text.split(" ");
   const n = rest.map(globalThis.Number);
+  const other = textureKinds.includes(kind) ? textureStep(device, state, i, kind, rest, n) : null;
+  if (other !== null) return other;
   if (kind === "create") {
     const [k, size, usage, atCreation] = n;
     slots[k] = null;
@@ -125,7 +220,7 @@ const step = (device, slots, i, text) => {
 // the comparison fails and names it.
 export const runNative = (text, done) => {
   const ops = text === "" ? [] : text.split(";");
-  const slots = [null, null, null, null];
+  const state = { slots: [null, null, null, null], textures: [null, null, null] };
   const out = [];
   let device = null;
   let chain = globalThis.navigator.gpu
@@ -135,7 +230,7 @@ export const runNative = (text, done) => {
       device = d;
     });
   ops.forEach((op, i) => {
-    chain = chain.then(() => step(device, slots, i, op)).then((token) => {
+    chain = chain.then(() => step(device, state, i, op)).then((token) => {
       out.push(token);
     });
   });

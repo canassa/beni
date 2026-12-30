@@ -6,7 +6,7 @@
 -- with `flipY`, which reads back upside down; then its top-right quadrant
 -- alone, from the source origin (4, 0) to the texture's origin, which reads
 -- back as that quadrant's colour in the 4×4 corner it was copied to. The
--- gates' fake host keeps no texels, so its transcript reads zeros;
+-- gates' fake host copies no external image, so its transcript reads zeros;
 -- `test-webgpu`'s is the GPU's (`_expected.webgpu-expected`).
 import Gpu.Device
 import Gpu.Queue

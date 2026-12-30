@@ -4,8 +4,7 @@
 -- bytes apart, and read back. The expected words are written out by hand:
 -- the first row is bytes 0 … 15, little-endian words 50462976, 117835012,
 -- 185207048, 252579084, and the second row starts with 319951120. The
--- gates' fake host keeps no texels, so its transcript shows zeros;
--- `test-webgpu`'s shows the GPU's bytes (`_expected.webgpu-expected`).
+-- gates' fake host keeps texels, so both hosts read these bytes.
 import Binary
 import Gpu.CommandEncoder as CommandEncoder
 import Gpu.Device
