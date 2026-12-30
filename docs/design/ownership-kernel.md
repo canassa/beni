@@ -8068,7 +8068,9 @@ contents of a cell are locations, and that a call can change what a location of 
       code may be impure (`transparent-effects-proposal.md` §14.3 rule 1, amended the same day): the
       walk asks there with no operands. Before, the read wrote no site and asked nothing, so a loan
       held across `z = zeroV` beside a writer fiber was accepted where `make 0` written out was
-      refused (`run/CellThunkReadSwitchLive`; its pure twin `run/CellThunkReadSwitch`).
+      refused. Since `Ref.get` went (#3379) a loan lives only in the pure function `Ref.with` hands it
+      to, where an impure read of a thunk is refused by the effect checker first
+      (`check/bad/ThunkReadInPureCallback`; its pure twin `run/CellThunkReadSwitch`).
       *Amended 2026-12-29 (#3322):* at a field called as a method, `r.f a`, the operands are the
       function `r.f` and the arguments where that function is beni code or held below the frame's
       own parameter or capture (§6 rule 2, *A field called as a method*): what the body stored in

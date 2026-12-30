@@ -13,7 +13,7 @@ bump ⊤ = Ref.update counter λk → k + 1
 
 
 pub count : ⊤ → Int
-count ⊤ = Ref.get counter
+count ⊤ = Ref.with counter identity
 
 
 pub farV : a

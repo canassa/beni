@@ -1,11 +1,10 @@
--- The twin of CellThunkReadSwitchLive whose method is pure: a read of a
--- thunk runs its body with the evidence the read hands it, and where every
--- method it is handed is pure no other fiber can run there, so the read is
--- no switch point. A list taken out of a cell before the read, beside a
--- fiber that writes the cell in place, and read after it, is accepted, and
--- the fiber runs at the join (ownership-kernel.md §13 item 12, *A switch
--- point*; transparent-effects-proposal.md §14.3 rule 1, amended
--- 2026-12-30; #2834).
+-- The twin of check/bad/ThunkReadInPureCallback whose method is pure: a
+-- read of a thunk runs its body with the evidence the read hands it, and
+-- where every method it is handed is pure, so is the read. In the function
+-- `Ref.with` borrows a cell's list to, beside a fiber that writes the cell
+-- in place, the read is accepted, and the fiber runs at the join
+-- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30;
+-- ownership-kernel.md §13 item 12, *A switch point*; #2834).
 import Far
 import Io
 import List
@@ -52,35 +51,35 @@ direct : ⊤ → String
 direct ⊤ =
     r = Ref.make [ 1, 2 ]
     t = Task.spawn λ⊤ → Ref.update r λk → List.push k 5
-    l = Ref.get r
-    z : Tick
-    z = zeroV
-    s = ints l
+    s = Ref.with r λl →
+        z : Tick
+        z = zeroV
+        ints l ++ " " ++ String.fromInt (unTick z)
     Task.join t
-    s ++ " " ++ String.fromInt (unTick z)
+    s
 
 
 viaHelper : ⊤ → String
 viaHelper ⊤ =
     r = Ref.make [ 1, 2 ]
     t = Task.spawn λ⊤ → Ref.update r λk → List.push k 5
-    l = Ref.get r
-    z = getOne ⊤
-    s = ints l
+    s = Ref.with r λl →
+        z = getOne ⊤
+        ints l ++ " " ++ String.fromInt (unTick z)
     Task.join t
-    s ++ " " ++ String.fromInt (unTick z)
+    s
 
 
 imported : ⊤ → String
 imported ⊤ =
     r = Ref.make [ 1, 2 ]
     t = Task.spawn λ⊤ → Ref.update r λk → List.push k 5
-    l = Ref.get r
-    z : Tick
-    z = Far.farV
-    s = ints l
+    s = Ref.with r λl →
+        z : Tick
+        z = Far.farV
+        ints l ++ " " ++ String.fromInt (unTick z)
     Task.join t
-    s ++ " " ++ String.fromInt (unTick z)
+    s
 
 
 main : Program

@@ -1,4 +1,0 @@
-# A read of a thunk whose evidence is impure is a switch point, as the call it runs is: a list taken out of a cell before the read and read after it, beside a fiber that writes the cell in place, is refused at the read, direct, through a helper and of another module's thunk (ownership-kernel.md §13 item 12, *A switch point*; transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30; #2834).
-64:9 list_still_used zeroV
-75:9 list_still_used getOne
-87:9 list_still_used Far.farV

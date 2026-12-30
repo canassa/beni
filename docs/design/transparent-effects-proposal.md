@@ -1332,7 +1332,7 @@ every group of the module has been checked (§14.4).
    that holds a method without calling it is read as calling it. Before, the read joined nothing,
    so a helper `getZ ⊤ = zeroV` over an impure `make` was `pure`, a release build dropped an
    unread call of it, and a loan held across the read beside a writer fiber was accepted
-   (`run/ThunkReadRunsEvidence`, `run/CellThunkReadSwitchLive`).
+   (`run/ThunkReadRunsEvidence`, `check/bad/ThunkReadInPureCallback`).
 2. **Unification joins.** Two function types that unify are one class, and so are the expansions
    of one alias applied to one argument list when unification merges the two names without
    meeting their expansions (`Unify.throughAlias`).
