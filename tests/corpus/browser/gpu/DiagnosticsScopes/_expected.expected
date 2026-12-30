@@ -28,7 +28,7 @@
     <ol>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, pop Ok ValidationError"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
     </ol>
   </main>
 </body>
@@ -47,7 +47,7 @@
     <ol>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, pop Ok ValidationError"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, sampler Ok sampler, pop Ok none"</li>
       <li>"session: Ok push Ok pushed, sampler Ok sampler, pop Ok none, observed []"</li>
       <li>"write after: Ok written"</li>
@@ -69,7 +69,7 @@
     <ol>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, pop Ok ValidationError"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, sampler Ok sampler, pop Ok none"</li>
       <li>"session: Ok push Ok pushed, sampler Ok sampler, pop Ok none, observed []"</li>
       <li>"write after: Ok written"</li>
@@ -94,7 +94,7 @@
     <ol>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, pop Ok ValidationError"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, sampler Ok sampler, pop Ok none"</li>
       <li>"session: Ok push Ok pushed, sampler Ok sampler, pop Ok none, observed []"</li>
       <li>"write after: Ok written"</li>
@@ -122,7 +122,7 @@
     <ol>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, pop Ok ValidationError"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, sampler Ok sampler, pop Ok none"</li>
       <li>"session: Ok push Ok pushed, sampler Ok sampler, pop Ok none, observed []"</li>
       <li>"write after: Ok written"</li>
@@ -134,7 +134,7 @@
       <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, no pop"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
     </ol>
   </main>
 </body>
@@ -153,7 +153,7 @@
     <ol>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, pop Ok ValidationError"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, sampler Ok sampler, pop Ok none"</li>
       <li>"session: Ok push Ok pushed, sampler Ok sampler, pop Ok none, observed []"</li>
       <li>"write after: Ok written"</li>
@@ -165,7 +165,7 @@
       <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, no pop"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push out-of-memory Ok pushed, push internal Ok pushed, invalid sampler Ok sampler, pop Ok none, pop Ok none"</li>
       <li>"session: Err Validation"</li>
       <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
@@ -187,7 +187,7 @@
     <ol>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, pop Ok ValidationError"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, sampler Ok sampler, pop Ok none"</li>
       <li>"session: Ok push Ok pushed, sampler Ok sampler, pop Ok none, observed []"</li>
       <li>"write after: Ok written"</li>
@@ -199,7 +199,7 @@
       <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, no pop"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push out-of-memory Ok pushed, push internal Ok pushed, invalid sampler Ok sampler, pop Ok none, pop Ok none"</li>
       <li>"session: Err Validation"</li>
       <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
@@ -225,7 +225,7 @@
     <ol>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, pop Ok ValidationError"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, sampler Ok sampler, pop Ok none"</li>
       <li>"session: Ok push Ok pushed, sampler Ok sampler, pop Ok none, observed []"</li>
       <li>"write after: Ok written"</li>
@@ -237,7 +237,7 @@
       <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, no pop"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push out-of-memory Ok pushed, push internal Ok pushed, invalid sampler Ok sampler, pop Ok none, pop Ok none"</li>
       <li>"session: Err Validation"</li>
       <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
@@ -265,7 +265,7 @@
     <ol>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, pop Ok ValidationError"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, sampler Ok sampler, pop Ok none"</li>
       <li>"session: Ok push Ok pushed, sampler Ok sampler, pop Ok none, observed []"</li>
       <li>"write after: Ok written"</li>
@@ -277,7 +277,7 @@
       <li>"write after: Ok written"</li>
       <li>"callback: push Ok pushed, invalid sampler Ok sampler, no pop"</li>
       <li>"session: Ok withheld, observed [ValidationError]"</li>
-      <li>"write after: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"write after: Ok written"</li>
       <li>"callback: push out-of-memory Ok pushed, push internal Ok pushed, invalid sampler Ok sampler, pop Ok none, pop Ok none"</li>
       <li>"session: Err Validation"</li>
       <li>"write after: Err InvalidInput ResourceRejected buffer"</li>

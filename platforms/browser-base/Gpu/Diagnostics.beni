@@ -10,8 +10,9 @@
 --! calls of the `Gpu.Diagnostics.*` modules, which take the session as
 --! their first argument, run on the device then. They run under the
 --! session's scopes: what they make is provisional, usable by the session,
---! and accepted only when the session ends with no error reported. What
---! makes no error scope runs as usual under a lease: teardown (`destroy`,
+--! until the session ends. Each call is settled then by the scopes it ran
+--! under, the innermost open one of each filter: what it made is accepted
+--! when none of them reported an error, and rejected otherwise. What makes no error scope runs as usual under a lease: teardown (`destroy`,
 --! `unmap`, `unconfigure`), reads of state (`features`, `limits`, `label`,
 --! `mapState`, `currentMapping`, `loss`, …), mapped memory
 --! (`getMappedRange`, `Gpu.MappedRange`), and waits on work issued before
@@ -51,10 +52,12 @@ type alias V =
 
 
 --| What a session observed: the callback's value, `Nothing` when a scope
---| of the session reported an error — then what the session made is
---| rejected, since it may be invalid — and every error the session's own
---| scopes reported, in the order they arrived. A scope keeps one error,
---| the first of its filter: this is never a complete list.
+--| of the session reported an error, since the value may rest on work that
+--| failed, and every error the session's own scopes reported, in the order
+--| they arrived. A scope keeps one error, the first of its filter: this is
+--| never a complete list. What a call under a scope that reported made is
+--| rejected, since it may be invalid; what the session's other calls made
+--| is accepted, and usable where the callback kept it.
 pub type alias DiagnosticReport a =
     value : Maybe a
     observed : List GpuError
