@@ -14,8 +14,8 @@ ints xs = String.join (List.map xs String.fromInt) ","
 doubled : List Int → String
 doubled xs =
     all = Ref.make xs
-    Each.forEach (Ref.get all) λn → Ref.update all λl → List.push l n
-    ints (Ref.get all)
+    Each.forEach (Ref.with all identity) λn → Ref.update all λl → List.push l n
+    Ref.with all ints
 
 
 main : Node.Program

@@ -42,8 +42,8 @@ otherCell ⊤ =
     s = Ref.make [ 0 ]
     twice λ⊤ →
         Ref.update r λxs → List.push xs 2
-        Ref.set r (Ref.get s)
-    ints (Ref.get s)
+        Ref.set r (Ref.with s identity)
+    Ref.with s ints
 
 
 answered : ⊤ → String

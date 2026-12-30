@@ -39,7 +39,7 @@ main = Io.run λ⊤ →
             guarded "inner" λ⊤ →
                 Task.yieldNow ⊤
 
-                case Ref.get self of
+                case Ref.with self identity of
                     Just me →
                         Task.cancel me
 

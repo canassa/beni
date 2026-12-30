@@ -55,9 +55,18 @@ main =
     single = List.update (one λ⊤ → [ 1 ]) 0 λl → List.push l 5
     double = List.update (two λ⊤ → [ 1 ]) 1 λl → List.push l 6
     cell = Ref.make (fresh 1)
-    copied = pushAll (List.map (Ref.get cell) List.copy) 8
+    copied =
+        pushAll (List.map (Ref.with cell λcp2 → List.map cp2 λy207 → List.copy y207) List.copy) 8
     Node.printLines
         (List.map
-            [ repeated, same, walker, reversed, single, double, Ref.get cell, copied ]
+            [ repeated
+            , same
+            , walker
+            , reversed
+            , single
+            , double
+            , Ref.with cell λcp1 → List.map cp1 λy205 → List.copy y205
+            , copied
+            ]
             shows
         )

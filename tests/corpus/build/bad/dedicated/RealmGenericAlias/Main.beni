@@ -12,13 +12,13 @@ cell : Ref.Ref (⊤ → ⊤)
 cell = Ref.make λ⊤ → ⊤
 
 
-w = Ref.set
+w r v = Ref.set r v
 
 
 setIt _ = w cell pageCb
 
 
-callIt _ = (Ref.get cell) ⊤
+callIt _ = (Ref.with cell identity) ⊤
 
 
 go _ =

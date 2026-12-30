@@ -85,10 +85,10 @@ helper ⊤ =
     r = Ref.make [ 0 ]
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        ints (Ref.get r)
+        Ref.with r ints
     pushPark r l
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- The same, the cell made with the list: `Ref.make`.
@@ -98,10 +98,10 @@ made ⊤ =
     r = Ref.make [ 0 ]
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        ints (Ref.get r)
+        Ref.with r ints
     pushPark r l
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- A helper that yields where the first sleeps.
@@ -111,10 +111,10 @@ yielded ⊤ =
     r = Ref.make [ 0 ]
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        ints (Ref.get r)
+        Ref.with r ints
     yieldPark r l
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- A helper that calls the first.
@@ -124,10 +124,10 @@ nested ⊤ =
     r = Ref.make [ 0 ]
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        ints (Ref.get r)
+        Ref.with r ints
     mid r l
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- A method of a type of another module.
@@ -137,10 +137,10 @@ method ⊤ =
     r = Ref.make [ 0 ]
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        ints (Ref.get r)
+        Ref.with r ints
     (Nap.make 0).poke r l
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- A helper of another module.
@@ -150,10 +150,10 @@ module ⊤ =
     r = Ref.make [ 0 ]
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        ints (Ref.get r)
+        Ref.with r ints
     Nap.pushPark r l
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- A local function called directly.
@@ -163,7 +163,7 @@ closure ⊤ =
     r = Ref.make [ 0 ]
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        ints (Ref.get r)
+        Ref.with r ints
     k =
         λx →
             x2 = List.push x 5
@@ -171,7 +171,7 @@ closure ⊤ =
             Ref.set r x2
     k l
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- A helper that runs the function it is handed on the list, then sleeps.
@@ -181,10 +181,10 @@ handed ⊤ =
     r = Ref.make [ 0 ]
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        ints (Ref.get r)
+        Ref.with r ints
     applyPark (λy → List.push y 5) r l
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- A helper writes a record in place, sleeps, then stores it.
@@ -194,10 +194,10 @@ record ⊤ =
     r = Ref.make { xs = [ 0 ], n = 0 }
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        String.fromInt (Ref.get r).n
+        String.fromInt (Ref.with r λgot → got.n)
     recPark r q
     s = Task.join g
-    "${s} ${String.fromInt (Ref.get r).n}"
+    "${s} ${String.fromInt (Ref.with r λgot → got.n)}"
 
 
 -- A helper inserts into a `Dict` in place, sleeps, then stores it.
@@ -207,10 +207,10 @@ dict ⊤ =
     r = Ref.make (Dict.fromList [ ( 0, [ 0 ] ) ])
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        showD (Ref.get r)
+        Ref.with r showD
     dictPark r d
     s = Task.join g
-    "${s} ${showD (Ref.get r)}"
+    "${s} ${Ref.with r showD}"
 
 
 -- A writer fiber in place of the reader.
@@ -224,7 +224,7 @@ writer ⊤ =
         "w"
     pushPark r l
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- A helper that writes the cell's contents through `Ref.update` and then sleeps: the cell holds the new list while it sleeps.
@@ -233,10 +233,10 @@ updated ⊤ =
     r = Ref.make [ 1, 2 ]
     g = Task.spawn λ⊤ →
         Io.sleep 1
-        ints (Ref.get r)
+        Ref.with r ints
     updateSleep r
     s = Task.join g
-    "${s} ${ints (Ref.get r)}"
+    "${s} ${Ref.with r ints}"
 
 
 -- The cases run on a virtual clock: each sleep, and the timer of a

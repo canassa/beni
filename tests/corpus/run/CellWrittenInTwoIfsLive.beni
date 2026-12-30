@@ -16,12 +16,12 @@ ints xs = String.join (List.map xs String.fromInt) ","
 loanBefore : Int → String
 loanBefore n =
     c = Ref.make [ 3, 4 ]
-    old = Ref.get c
+    old = Ref.with c identity
     if n > 7 then
         Ref.update c λl → List.set l 0 18
     if n > 2 then
         Ref.update c λl → List.swap l 0 1
-    "${ints old} ${ints (Ref.get c)}"
+    "${ints old} ${Ref.with c ints}"
 
 
 loanBetween : Int → String
@@ -29,10 +29,10 @@ loanBetween n =
     c = Ref.make [ 3, 4 ]
     if n > 7 then
         Ref.update c λl → List.set l 0 18
-    old = Ref.get c
+    old = Ref.with c identity
     if n > 2 then
         Ref.update c λl → List.swap l 0 1
-    "${ints old} ${ints (Ref.get c)}"
+    "${ints old} ${Ref.with c ints}"
 
 
 loanThird : Int → String
@@ -42,20 +42,20 @@ loanThird n =
         Ref.update c λl → List.set l 0 18
     if n > 8 then
         Ref.update c λl → List.set l 1 19
-    old = Ref.get c
+    old = Ref.with c identity
     if n > 2 then
         Ref.update c λl → List.swap l 0 1
-    "${ints old} ${ints (Ref.get c)}"
+    "${ints old} ${Ref.with c ints}"
 
 
 loanInArm : Int → String
 loanInArm n =
     c = Ref.make [ 3, 4 ]
-    a = if n > 7 then [ 0 ] else Ref.get c
+    a = if n > 7 then [ 0 ] else Ref.with c identity
     b = if n > 8 then [ 5 ] else a
     if n > 1 then
         Ref.update c λl → List.swap l 0 1
-    "${ints b} ${ints (Ref.get c)}"
+    "${ints b} ${Ref.with c ints}"
 
 
 plain : Int → String

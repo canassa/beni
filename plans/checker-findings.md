@@ -6529,11 +6529,17 @@ It must be refused, with the fix `List.copy (Ref.get room.members)`, while the j
 (R-5.12.3). v1 has no loans: it is silent at the walk and refuses the join. The code is
 `list_still_used` and the column is open: R-6.1 names neither for a loan.
 
+**Fixed 2026-12-30 (#3340):** `Ref.get` is gone, and `Ref.with` lends the contents to a pure function only;
+the fixture is promoted to `tests/corpus/check/bad/inline/RefLoanSuspends.beni`.
+
 ## CK-288 — a loan of `Ref.get` stored in a model is not refused (2026-10-25)
 
 **Issue:** #981. **Fixture:** `tests/pending/check/bad/inline/RefLoanEscapes.beni`. `{ model | items =
 Ref.get model.cell }` lets a loan escape, and must be refused with the fix `List.copy (Ref.get
 model.cell)` (R-5.12.3). v1 writes nothing there and reports nothing.
+
+**Fixed 2026-12-30 (#3340):** a function handed to `Ref.with` that answers a part of the contents is
+`borrow_escapes`; the fixture is promoted to `tests/corpus/check/bad/inline/RefLoanEscapes.beni`.
 
 ## CK-289 — a `Ref` operation inside `Ref.update`'s callback is not refused (2026-10-25)
 
@@ -6734,3 +6740,15 @@ fixture uses a scope the checker cannot identify.
 --stage=ownership` recurse without end (`instCb` → `passOn`) and die of a stack overflow; `check`
 passes. R-7.12: every input ends in a report or `ownership_limit`. The golden is the report of the same
 program with the lambda named (`twice f x`); the slice that turns it green blesses the real one.
+
+## CK-320 — a copy of a recursive type that holds cells is refused by the borrow rule (2026-12-30)
+
+**Issue:** #3367. **Fixture:** `tests/pending/run/RecursiveTypeOfCellsWalked.beni`, the corpus fixture of
+#2832 with `Ref.get` gone (#3340): `resolve` answers `Ref.with cell.body λb → Maybe.map b copyNode`, and
+stores `Just (copyNode n)`. `copyNode` builds every part of a `Node` again and shares only the handles of
+its `Ref` cells, which are no part (kernel §13 item 14). Rule (B) refuses the first (`borrow_escapes`)
+and rule (S) the second (`stored_still_used`), and a caller of `resolve` is refused for its answer. The
+cause is the layout, not the rules: the type is recursive through a cell, so the contents of a cell
+are the type's own deep level; a handle handed to any call renews its contents with `outside`
+(`idCall n = idNode n` on a record holding a `Ref (List Int)` shows `π1.r◆ E … := outside`), and in the
+collapsed layout that renewal lands on the answer's own locations. The golden is the program's run.

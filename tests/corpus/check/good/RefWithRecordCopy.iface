@@ -1,0 +1,4 @@
+module RefWithRecordCopy
+  value snapshot : Ref Counter → Counter !impure
+  value snapshots : Ref (List Counter) → List Counter !impure
+  value snapshotsFree : Ref (List Counter) → List Counter !impure

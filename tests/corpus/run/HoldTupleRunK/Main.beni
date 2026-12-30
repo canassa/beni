@@ -23,8 +23,8 @@ runK k = k ⊤
 
 f : Ref (List Int) → String
 f p1 =
-    x5 = runK (hold ( λn → List.length (Ref.get p1), [ 1 ] ))
-    String.fromInt (List.length (Ref.get p1))
+    x5 = runK (hold ( λn → Ref.with p1 List.length, [ 1 ] ))
+    String.fromInt (Ref.with p1 List.length)
 
 
 main : Program

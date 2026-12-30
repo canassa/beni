@@ -19,7 +19,7 @@ store r x = Ref.set r x
 setIt _ = store cell pageCb
 
 
-callIt _ = (Ref.get cell) ⊤
+callIt _ = (Ref.with cell identity) ⊤
 
 
 go _ =

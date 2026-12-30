@@ -31,7 +31,7 @@ probe g =
     v = [ 1, 2 ]
     g c v
     w = List.push v 9
-    ints w ++ "/" ++ ints (Ref.get c)
+    ints w ++ "/" ++ Ref.with c ints
 
 
 update : Msg, List String → List String

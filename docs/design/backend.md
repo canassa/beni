@@ -11498,7 +11498,9 @@ the whole `run/` and `browser/` corpus's release pass is their differential test
 4. **A for-each is a `forâ¦of`.** `Js.each xs f` (`boundary.md` Â§4.2) is the statement
    `for (const x of xs) â¦` (JsIr's `for_of`): with a lambda of one parameter that cannot suspend,
    the lambda's body, discarded, is the loop's body and its parameter the loop variable â
-   `for(const b of a)b()` â and with any other function the loop calls it. Recognising the
+   `for(const b of a)b()` â and with any other function the loop calls it. *Amended 2026-12-30 (#3177):* the function is
+   `sync`, so no body can suspend: before, one that did was called and its task dropped, and the
+   rest of the body after its first park never ran. Recognising the
    index-loop shape instead was rejected: `forâ¦of` asks the iterator protocol, which an array-like
    without `Symbol.iterator` does not have, so the rewrite is exact only where the program says it
    iterates. And **a function called once in a discarded position is written there**: the one

@@ -19,7 +19,7 @@ pub viaCellFn : borrowed List Int, borrowed List Int → fresh List Int
 viaCellFn xs ys =
     _ = peek ys
     r = Ref.make λ⊤ → xs
-    g = Ref.get r
+    g = Ref.with r identity
     g ⊤
 
 
@@ -28,7 +28,7 @@ pub viaCellId : borrowed List Int, borrowed List Int → fresh List Int
 viaCellId xs ys =
     _ = peek ys
     r = Ref.make λl → l
-    g = Ref.get r
+    g = Ref.with r identity
     g xs
 
 

@@ -17,4 +17,4 @@ main =
     cell = Ref.make [ 0 ]
     y = both λl → Ref.set cell l
     w = List.set y 0 9
-    Node.print (String.fromInt (List.sum w + List.sum (Ref.get cell)))
+    Node.print (String.fromInt (List.sum w + Ref.with cell List.sum))

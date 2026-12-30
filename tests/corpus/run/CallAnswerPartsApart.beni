@@ -45,7 +45,7 @@ taken ⊤ =
 
 got : Ref (List Int × List Int) → String
 got r =
-    case Ref.get r of
+    case Ref.with r λcp1 → ( List.copy cp1.0, List.copy cp1.1 ) of
         ( a, b ) →
             "got ${ints (List.push a 8)} ${ints b}"
 

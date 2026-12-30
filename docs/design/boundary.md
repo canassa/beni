@@ -2977,6 +2977,13 @@ makes for that call and keeps nothing of, handing a message such a field answers
 (§9.4.8, *What a program hook hands*). Its default names none. `inline` targets 1.53 and names `init`
 and `onUrlChange`.
 
+**Version 1.54** (*added 2026-12-30*, additive, gated on nothing; #644): `Program.Subscriptions.tagger_effect`,
+the place of a subscription whose tagger, or a function a `Sub.map` composed onto it, the compiler
+does not prove total (`transparent-effects-proposal.md` §14.9), in a program whose set is not made
+where the page runs (a `Tea.application`, `browser-inline.md` §10.3). A direct send calls no tagger, so
+it would drop what the tagger does. Every other program with such a tagger has its set made where the
+page runs (`model`), as for `limit`. `inline` targets 1.54 and refuses it, class 4.
+
 #### 9.4.7 Diagnostics
 
 `cx.report(node, message)` reports **`markup_restructured`**, an error, at the markup node's source

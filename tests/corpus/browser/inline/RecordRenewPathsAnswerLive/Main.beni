@@ -29,9 +29,9 @@ go b =
     r1 = Ref.make { n = 0 }
     r2 = Ref.make { n = 0 }
     fill b r1 r2 λ⊤ → x
-    a = Ref.get r1
+    a = Ref.with r1 identity
     Ref.update r2 λc → { c | n = 3 }
-    ( a.n, (Ref.get r2).n )
+    ( a.n, (Ref.with r2 λgot → got.n) )
 
 
 main : Tea.Program

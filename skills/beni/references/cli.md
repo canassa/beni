@@ -30,7 +30,7 @@ A `<path>` is a `.beni` file or a directory, walked recursively. Inside a projec
 | `--root=<dir>` | the source root that module names are derived from |
 | `--core` | treat the files as the core package (`foreign` is legal); never for a project |
 | `--core-root=<dir>` | read core from this directory instead of the embedded copy |
-| `--explain` | also emit `unit_discarded`, a `_ =` in front of a `⊤` |
+| `--explain` | also emit `unit_discarded` and `prepend_in_loop` for core and platform modules; the program's own modules get them without it |
 | `--pattern-budget=<n>` | the work one `case` can spend on exhaustiveness before it is refused |
 
 ## `check`, `build` and `serve`

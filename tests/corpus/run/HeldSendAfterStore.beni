@@ -18,7 +18,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 
 show : Ref (List Int), Queue (List Int) → String
-show r q = String.join [ ints (Ref.get r), String.join (List.map (Queue.takeAll q) ints) "/" ] " "
+show r q = String.join [ Ref.with r ints, String.join (List.map (Queue.takeAll q) ints) "/" ] " "
 
 
 type alias Box =
@@ -28,7 +28,7 @@ type alias Box =
 
 keepFrom : Queue (List Int), Ref (List Int) → ⊤
 keepFrom q r =
-    _ = Queue.offer q (Ref.get r)
+    _ = Queue.offer q (Ref.with r List.copy)
     ⊤
 
 

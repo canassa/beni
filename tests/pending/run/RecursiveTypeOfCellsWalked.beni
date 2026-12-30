@@ -1,3 +1,11 @@
+-- CK-320: #3367. A copy of a recursive type that holds `Ref` cells, made
+-- down to its parts and answered from `Ref.with`, is refused by rule (B),
+-- and the copy of a node stored in a cell is refused by rule (S): through
+-- the collapsed layout of the type, the contents of the cells the answer
+-- holds are at the answer's own deep level, and a handle handed to a call
+-- renews them, so `copyNode` answers its parameter's parts. The program
+-- shares nothing. It was a corpus fixture until `Ref.get` went (#3340).
+--
 -- A recursive type that holds core `Ref` cells, as `core/Schema`'s nodes do
 -- once `Js.Ref` is a cell (#969): a `Cell` keeps its state, its body and six
 -- memo cells, and `resolve` builds the body once and stores it. `shapeOf`
@@ -72,11 +80,60 @@ type Shape
     | MaybeOf Shape
 
 
+-- A copy of a node made down to its parts: what `resolve` answers is no
+-- part of the value in `cell.body` (ownership-kernel.md §13 item 14).
+copyNode : Node → Node
+copyNode n =
+    case n of
+        NPrim k →
+            NPrim k
+
+        NList c →
+            NList (copyNode c)
+
+        NNullable c →
+            NNullable (copyNode c)
+
+        NRecord fs →
+            NRecord
+                (List.map fs λf →
+                    { name = f.name, key = f.key, optional = f.optional, node = copyNode f.node }
+                )
+
+        NTagged d vs →
+            NTagged
+                d
+                (List.map vs λv →
+                    { name = v.name, tag = v.tag, payload = Maybe.map v.payload copyNode }
+                )
+
+        NConverted c →
+            NConverted (copyNode c)
+
+        NRef c →
+            NRef (Record.copy c)
+
+        NBroken p →
+            NBroken p
+
+        NTuple xs →
+            NTuple (List.map xs copyNode)
+
+        NCtors cs →
+            NCtors (List.map cs λk → { name = k.name, nodes = List.map k.nodes copyNode })
+
+        NMaybe c i →
+            NMaybe (copyNode c) i
+
+        NHost c →
+            NHost (copyNode c)
+
+
 resolve : Cell → Maybe Node
 resolve cell =
-    case Ref.get cell.state of
+    case Ref.with cell.state identity of
         2 →
-            Ref.get cell.body
+            Ref.with cell.body λb → Maybe.map b copyNode
 
         1 →
             Nothing
@@ -84,7 +141,7 @@ resolve cell =
         _ →
             Ref.set cell.state 1
             n = cell.build ⊤
-            Ref.set cell.body (Just n)
+            Ref.set cell.body (Just (copyNode n))
             Ref.set cell.state 2
             Just n
 
@@ -125,7 +182,7 @@ shapeOf ids n =
             Converted (shapeOf ids child)
 
         NRef cell →
-            Ref.set ids (Ref.get ids + 1)
+            Ref.set ids (Ref.with ids identity + 1)
             case resolve cell of
                 Nothing →
                     Invalid cell.name
@@ -190,4 +247,4 @@ main =
     ids = Ref.make 0
     first = describe (shapeOf ids (NList (NRef cell)))
     again = describe (shapeOf ids (NList (NRef cell)))
-    Node.printLines [ first, again, String.fromInt (Ref.get ids), ints (List.push [ 1 ] 2) ]
+    Node.printLines [ first, again, Ref.with ids String.fromInt, ints (List.push [ 1 ] 2) ]

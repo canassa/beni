@@ -1,6 +1,10 @@
 module RefMakeWrapped
-  summary wrapped: π1 ; res [ fresh0] [◆ fresh1] [◆[*] π1@0]
-  summary kept: π1 ; res [.0 fresh2] [.0◆ fresh3] [.0◆[*] π1@0] [.1 π1@0]
-  summary keptDirect: π1 ; res [.0 fresh4] [.0◆ π1@0] [.1 π1@0]
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+  9:14 Ref.make <literal>: accepted param
+  13:13 call RefMakeWrapped.wrapped xs: rejected later-use: it is read again at 13:11 (<tuple>)
+  17:19 Ref.make xs: rejected later-use: it is read again at 17:17 (<tuple>)
+  summary wrapped: π1 W; res [ fresh0] [◆ fresh1] [◆[*] π1@0]
+  summary kept: π1 W; res [.0 fresh2] [.0◆ fresh3] [.0◆[*] π1@0] [.1 π1@0]
+  summary keptDirect: π1 W; res [.0 fresh4] [.0◆ π1@0] [.1 π1@0]
+  demands 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause later-use 2

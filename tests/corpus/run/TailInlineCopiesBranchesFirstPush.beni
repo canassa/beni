@@ -56,19 +56,19 @@ go ⊤ =
     tg = Tg 1
     fr = Task.spawn λ⊤ →
         Task.yieldNow ⊤
-        Ref.get a
-    k1 = λ⊤ → Ref.set b (Ref.get a)
-    k2 = λ⊤ → Ref.set b (Ref.get a)
+        Ref.with a List.copy
+    k1 = λ⊤ → Ref.set b (Ref.with a List.copy)
+    k2 = λ⊤ → Ref.set b (Ref.with a List.copy)
     lg = λc q j1 j2 → g c q j1 j2
     gp = g a p k1 _
     g a p k1 k2
     rr = Task.join fr
     String.join
-        [ ints (Ref.get a)
-        , ints (Ref.get b)
-        , String.fromInt (Ref.get n)
-        , showD (Ref.get d)
-        , String.join (List.map (Ref.get nn) ints) ";"
+        [ Ref.with a ints
+        , Ref.with b ints
+        , Ref.with n String.fromInt
+        , Ref.with d showD
+        , String.join (List.map (Ref.with nn λcp1 → List.map cp1 λy230 → List.copy y230) ints) ";"
         , ints p
         , ints rr
         ]

@@ -1,0 +1,71 @@
+-- Two subscriptions whose taggers give one constructor each but log first:
+-- `choose` answers `Tick` and logs the value, and the second's tagger,
+-- `Seen`, is a constructor whose `Sub.map` function, `relabel`, logs. Each
+-- value goes to its key, and each log runs once per push, before its update,
+-- as `browser-tea` runs them (#644). Before, the pass read each tagger's
+-- constructor and the page sent to the key without calling the tagger or the
+-- map function, so neither log was written.
+import Cmd exposing (Cmd)
+import Debug
+import Html exposing (Html)
+import Pushes
+import Sub exposing (Sub)
+import Tea
+
+
+type alias Model =
+    ticks : Int
+    seen : Int
+
+
+type Msg
+    = Tick
+    | Seen Int
+
+
+type Key
+    = Push
+    | Again
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Tick →
+            _ = Debug.log "tick" model.ticks
+            ( { model | ticks = model.ticks + 1 }, Cmd.none )
+
+        Seen v →
+            _ = Debug.log "seen" v
+            ( { model | seen = v }, Cmd.none )
+
+
+choose : Int → Msg
+choose value =
+    _ = Debug.log "tagger effect" value
+    Tick
+
+
+relabel : Msg → Msg
+relabel msg =
+    _ = Debug.log "relabel" msg
+    msg
+
+
+view : Model → Html Msg
+view model = <main><p>{model.ticks}</p><output>{model.seen}</output></main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { ticks = 0, seen = 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions =
+            λ_ →
+                Sub.batch
+                    [ Sub.on Push Pushes.pushes choose
+                    , Sub.map (Sub.on Again Pushes.pushes Seen) relabel
+                    ]
+        }

@@ -100,7 +100,7 @@ spawnMask ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     callSpawn masker
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -113,7 +113,7 @@ spawnLend ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     callSpawn lender
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -126,7 +126,7 @@ spawnFirst ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     spawnCall masker
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -139,7 +139,7 @@ listMask ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     callList masker
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -152,7 +152,7 @@ answerMask ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     _ = callAnswer masker
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -165,7 +165,7 @@ recordMask ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     callRec { f = masker }
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -178,7 +178,7 @@ twiceMask ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     callTwice masker
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -191,7 +191,7 @@ closureMask ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     callSpawn λ⊤ → masker ⊤
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -204,7 +204,7 @@ closureAnswer ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     _ = callAnswer λ⊤ → masker ⊤
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -217,7 +217,7 @@ handMask ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     apply2 (λq → callSpawn q) masker
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -230,7 +230,7 @@ viaCaller ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     parkVia ⊤
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 

@@ -60,7 +60,7 @@ update msg model =
             ( { model | items = List.push model.items 9 }, Cmd.none )
 
         Look →
-            ( { model | kept = keptLength (Ref.get stash) }, Cmd.none )
+            ( { model | kept = keptLength (Ref.with stash identity) }, Cmd.none )
 
 
 view : Model → Html Msg

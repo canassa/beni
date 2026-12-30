@@ -868,7 +868,6 @@ module Record
   value copy : { r | } → { r | }
 module Ref
   opaque type Ref a
-  value get : Ref a → a  -- impure
   value make : a → Ref a  -- impure
   value modify : Ref a, (a → b × a) → b  -- impure
   value set : Ref a, a → ⊤  -- impure

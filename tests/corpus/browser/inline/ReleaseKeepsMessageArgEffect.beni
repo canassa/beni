@@ -48,7 +48,7 @@ tick r s =
 
 render : Int, Ref (List String) → String
 render n r =
-    joined = String.join (Ref.get r) ","
+    joined = String.join (Ref.with r List.copy) ","
     "${String.fromInt n}: ${joined}"
 
 

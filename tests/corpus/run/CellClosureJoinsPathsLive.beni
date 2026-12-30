@@ -49,7 +49,7 @@ modifyWith r c v =
 noElse : Bool → String
 noElse c =
     r = Ref.make [ 1 ]
-    old = Ref.get r
+    old = Ref.with r identity
     f = λ⊤ → if c then Ref.set r [ 9 ] else ⊤
     f ⊤
     Ref.update r λl → List.push l 5
@@ -59,7 +59,7 @@ noElse c =
 caseArm : Int → String
 caseArm k =
     r = Ref.make [ 1 ]
-    old = Ref.get r
+    old = Ref.with r identity
     f =
         λ⊤ →
             case k of
@@ -75,7 +75,7 @@ caseArm k =
 andArm : Bool → String
 andArm c =
     r = Ref.make [ 1 ]
-    old = Ref.get r
+    old = Ref.with r identity
     f = λ⊤ → c && bump r
     _ = f ⊤
     Ref.update r λl → List.push l 5
@@ -85,7 +85,7 @@ andArm c =
 early : Bool → String
 early c =
     r = Ref.make [ 1 ]
-    old = Ref.get r
+    old = Ref.with r identity
     f : ⊤ → Result String ⊤
     f ⊤ =
         step c?
@@ -105,20 +105,20 @@ firstArm k =
         λ⊤ →
             case k of
                 0 →
-                    Ref.set r (Ref.get s)
+                    Ref.set r (Ref.with s identity)
                 1 →
-                    Ref.set r (Ref.get t)
+                    Ref.set r (Ref.with t identity)
                 _ →
                     Ref.set r [ 7 ]
     f ⊤
     Ref.update r λl → List.push l 5
-    "${ints (Ref.get s)} ${ints (Ref.get t)}"
+    "${Ref.with s ints} ${Ref.with t ints}"
 
 
 localFn : Bool → String
 localFn c =
     r = Ref.make [ 1 ]
-    old = Ref.get r
+    old = Ref.with r identity
     setIt : Bool → ⊤
     setIt d = if d then Ref.set r [ 9 ] else ⊤
     setIt c
@@ -129,7 +129,7 @@ localFn c =
 helper : Bool → String
 helper c =
     r = Ref.make (Dict.fromList [ ( 1, 1 ) ])
-    old = Ref.get r
+    old = Ref.with r identity
     modifyWith r c (Dict.empty ⊤)
     Ref.update r λd → Dict.insert d 2 2
     String.fromInt (Dict.size old)
@@ -138,7 +138,7 @@ helper c =
 record : Bool → String
 record c =
     r = Ref.make { items = [ 1 ], n = 0 }
-    old = Ref.get r
+    old = Ref.with r identity
     f = λ⊤ → if c then Ref.set r { items = [ 9 ], n = 1 } else ⊤
     f ⊤
     Ref.update r λx → { x | items = List.push x.items 5 }
@@ -148,7 +148,7 @@ record c =
 storeThenWrite : Bool → String
 storeThenWrite c =
     r = Ref.make [ 1 ]
-    old = Ref.get r
+    old = Ref.with r identity
     apply λ⊤ →
         if c then Ref.set r [ 9 ] else ⊤
         Ref.update r λl → List.push l 5
@@ -159,7 +159,7 @@ fibers : Bool → String
 fibers c =
     r = Ref.make [ 1 ]
     a = Task.spawn λ⊤ →
-        old = Ref.get r
+        old = Ref.with r identity
         Io.sleep 5
         ints old
     b = Task.spawn λ⊤ →

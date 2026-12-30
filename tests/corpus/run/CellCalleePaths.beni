@@ -69,7 +69,7 @@ inRow seed =
     apply r (Add 2)
     apply r Undo
     apply r (Add 3)
-    showH (Ref.get r)
+    Ref.with r showH
 
 
 thenUpdate : Int → String
@@ -79,14 +79,14 @@ thenUpdate seed =
     Ref.update r λh → { h | present = List.push h.present 7 }
     apply r Clear
     apply r (Add 8)
-    showH (Ref.get r)
+    Ref.with r showH
 
 
 takenThenAdded : Int → String
 takenThenAdded seed =
     r = Ref.make { present = [ seed ], future = [] }
     apply r Undo
-    x = Maybe.withDefault (List.last (Ref.get r).future) []
+    x = Maybe.withDefault (List.last (Ref.with r λcp1 → List.map cp1.future λy1 → List.copy y1)) []
     apply r (Add 1)
     ints x
 
@@ -97,7 +97,7 @@ twoPathsMoved seed =
     step3 r 1
     step3 r 0
     Ref.update r λv → ( List.push v.0 9, v.1 )
-    showP (Ref.get r)
+    Ref.with r showP
 
 
 main : Program

@@ -9144,6 +9144,90 @@ test "a sanitised write of a function's answer says whether every caller was che
     try testing.expect(std.mem.indexOf(u8, emitted, "a caller may be unchecked") == null);
 }
 
+test "the record sanitiser traps a stale read that a false platform word lets through, and needs records written in place" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // A negative control of `--sanitize-records`: the platform's words say
+    // that `Keep.hold` only reads its record, and its JavaScript keeps it.
+    // Platform words are trusted (`ownership-kernel.md` §7), so under
+    // `--records-in-place` the update runs in place and the kept record is
+    // stale. The sanitiser must trap at the read of it. On `node`, which
+    // copies records, the flag alone would judge nothing: it is refused.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("platform/beni.json",
+        \\{ "platform": true, "name": "falseword", "platforms": ["node"], "reexports": ["Node", "Io"] }
+        \\
+    );
+    try w.write("platform/Keep.beni",
+        \\pub foreign impure hold : borrowed { x : Int } → ⊤
+        \\
+        \\
+        \\pub foreign impure back : ⊤ → { x : Int }
+        \\
+        \\
+        \\pub foreign impure say : String → ⊤
+        \\
+    );
+    try w.write("platform/Keep.js",
+        \\let kept = null;
+        \\export const hold = (r) => {
+        \\  kept = r;
+        \\};
+        \\export const back = (u) => kept;
+        \\export const say = (s) => {
+        \\  console.log(s);
+        \\};
+        \\
+    );
+    try w.write("Main.beni",
+        \\import Io
+        \\import Keep
+        \\import Node exposing (Program)
+        \\import String
+        \\
+        \\
+        \\main : Program
+        \\main = Io.run λ⊤ →
+        \\    r = { x = 1 }
+        \\    Keep.hold r
+        \\    s = { r | x = 9 }
+        \\    Keep.say (String.fromInt s.x)
+        \\    Keep.say (String.fromInt (Keep.back ⊤).x)
+        \\    Node.done
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const raw: world.RunOptions = .{ .raw_diagnostics = true };
+    const refused = try w.runWith(&.{ "build", "--platform=platform", "--sanitize-records", "--out=refused", "Main.beni" }, raw);
+    const plain = try w.run(&.{ "build", "--platform=platform", "--out=plain", "Main.beni" });
+    const sanitised = try w.run(&.{ "build", "--platform=platform", "--records-in-place", "--sanitize-records", "--out=sanitised", "Main.beni" });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 2), refused.exit_code);
+    try testing.expectEqualStrings("beni: --sanitize-records judges records written in place, so on a chain that copies records it needs --records-in-place\n", refused.stderr);
+    try testing.expectEqual(@as(u8, 0), plain.exit_code);
+    try testing.expectEqual(@as(u8, 0), sanitised.exit_code);
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY SIDE EFFECTS                     │
+    // └─────────────────────────────────────────┘
+    try testing.expect(!w.exists("refused"));
+    // The copying build does not see the lie; the sanitised one traps.
+    try w.expectProgram("plain/_main.mjs", .{ .stdout = "9\n1\n" });
+    try w.expectProgram("sanitised/_main.mjs", .{
+        .stdout = "9\n",
+        .exit_code = 1,
+        .stderr = .{ .contains = "beni: a stale read of the record field `x`, which an update in Main changed in place" },
+    });
+}
+
 test "the ownership checker treats core read with --core-root as core, not as user code" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │

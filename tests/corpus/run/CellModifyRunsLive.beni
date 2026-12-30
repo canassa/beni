@@ -35,9 +35,9 @@ main : Program
 main = Io.run λ⊤ →
     m = { world = Ref.make { t = 1, events = [] }, out = Queue.unbounded ⊤ }
     _ = List.map [ 3, 4 ] λdt →
-        before = Ref.get m.world
+        before = Ref.with m.world identity
         signals = Ref.modify m.world λw1 → step w1 dt
         _ = Queue.offer m.out signals
         Debug.log (String.fromInt (List.length before.events)) ⊤
-    w = Ref.get m.world
+    w = Ref.with m.world identity
     Node.print (String.join (List.map w.events λev → String.fromInt ev.0) ",")

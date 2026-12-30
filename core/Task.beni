@@ -1157,7 +1157,7 @@ yieldNow ⊤ =
 --|         _ = Ref.set gate (Just r)
 --|         λ⊤ → Ref.set gate Nothing
 --|     -- later, from another fiber:
---|     case Ref.get gate of
+--|     case Ref.with gate identity of
 --|         Just r → Task.resume r "open"
 --|         Nothing → ⊤
 pub resume : Resume a, a → ⊤

@@ -34,7 +34,7 @@ hold : Queue (Ref R) → ⊤
 hold q =
     case Queue.take q of
         Just c →
-            o = Ref.get c
+            o = Ref.with c Record.copy
             Task.yieldNow ⊤
             Task.yieldNow ⊤
             Ref.set seen (String.fromInt o.a)
@@ -61,7 +61,7 @@ work send =
     Task.yieldNow ⊤
     Task.yieldNow ⊤
     Task.yieldNow ⊤
-    send (Got (Ref.get seen ++ " " ++ String.fromInt (Ref.get r).a))
+    send (Got (Ref.with seen identity ++ " " ++ String.fromInt (Ref.with r λgot → got.a)))
 
 
 update : Msg, String → String × Cmd Msg

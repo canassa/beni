@@ -17,7 +17,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 
 seen : List (Ref (List Int)) → String
-seen hs = String.join (List.map hs λh → ints (Ref.get h)) "/"
+seen hs = String.join (List.map hs λh → Ref.with h ints) "/"
 
 
 type alias S =
@@ -45,7 +45,7 @@ setOne : ⊤ → String
 setOne _ =
     r = Ref.make [ 1, 2 ]
     Ref.set r [ 5, 6 ]
-    ys = List.push (List.copy (Ref.get r)) 9
+    ys = List.push (Ref.with r List.copy) 9
     hs = [ r ]
     seen hs ++ " " ++ ints ys
 
@@ -56,7 +56,7 @@ setTwo _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
     Ref.set r l2
-    ys = List.set (List.copy (Ref.get r)) 0 9
+    ys = List.set (Ref.with r List.copy) 0 9
     hs = [ q, r ]
     seen hs ++ " " ++ ints ys
 
@@ -65,16 +65,16 @@ updateRecord : ⊤ → String
 updateRecord _ =
     r = Ref.make [ 1, 2 ]
     Ref.update r λl → [ 5, 6 ]
-    ys = List.push (List.copy (Ref.get r)) 9
+    ys = List.push (Ref.with r List.copy) 9
     hs = [ { h = r } ]
-    String.join (List.map hs λx → ints (Ref.get x.h)) "/" ++ " " ++ ints ys
+    String.join (List.map hs λx → Ref.with x.h ints) "/" ++ " " ++ ints ys
 
 
 modifyNested : ⊤ → String
 modifyNested _ =
     r = Ref.make [ 1, 2 ]
     _ = Ref.modify r λl → ( 0, [ 5, 6 ] )
-    cur = Ref.get r
+    cur = Ref.with r List.copy
     ys = List.push (List.copy cur) 9
     hs = [ [ r ] ]
     seen (List.concat hs) ++ " " ++ ints ys
@@ -84,11 +84,11 @@ calleeCase : ⊤ → String
 calleeCase _ =
     r = Ref.make [ 1, 2 ]
     reset r
-    ys = List.push (List.copy (Ref.get r)) 9
+    ys = List.push (Ref.with r List.copy) 9
     z =
         case [ r ] of
             [ h ] →
-                ints (Ref.get h)
+                Ref.with h ints
             _ →
                 "-"
     z ++ " " ++ ints ys
@@ -102,18 +102,18 @@ bothArmsLocalCell _ =
         Ref.set r [ 5, 6 ]
     else
         Ref.set r [ 7 ]
-    ys = List.push (List.copy (Ref.get r)) 9
+    ys = List.push (Ref.with r List.copy) 9
     Ref.set holder [ r ]
-    seen (Ref.get holder) ++ " " ++ ints ys
+    seen (Ref.with holder List.copy) ++ " " ++ ints ys
 
 
 topCell : ⊤ → String
 topCell _ =
     r = Ref.make [ 1, 2 ]
     Ref.set r [ 5, 6 ]
-    ys = List.push (List.copy (Ref.get r)) 9
+    ys = List.push (Ref.with r List.copy) 9
     Ref.set gr [ r ]
-    seen (Ref.get gr) ++ " " ++ ints ys
+    seen (Ref.with gr List.copy) ++ " " ++ ints ys
 
 
 spread : ⊤ → String
@@ -121,7 +121,7 @@ spread _ =
     q = Ref.make [ 0 ]
     r = Ref.make [ 1, 2 ]
     Ref.set r [ 5, 6 ]
-    ys = List.push (List.copy (Ref.get r)) 9
+    ys = List.push (Ref.with r List.copy) 9
     hs = [ r, …[ q ] ]
     seen hs ++ " " ++ ints ys
 
@@ -130,12 +130,12 @@ recordContents : ⊤ → String
 recordContents _ =
     r = Ref.make { n = 0, items = [ 1 ] }
     Ref.set r { n = 1, items = [ 5, 6 ] }
-    s = Ref.get r
+    s = Ref.with r λg → { n = g.n, items = List.copy g.items }
     s2 = { Record.copy s | n = 7 }
     z =
         case [ r ] of
             [ h ] →
-                String.fromInt (Ref.get h).n
+                String.fromInt (Ref.with h λgot → got.n)
             _ →
                 "-"
     z ++ " " ++ String.fromInt s2.n
@@ -145,11 +145,11 @@ recordListField : ⊤ → String
 recordListField _ =
     r = Ref.make { n = 0, items = [ 1 ] }
     Ref.set r { n = 1, items = [ 5, 6 ] }
-    ys = List.push (List.copy (Ref.get r).items) 9
+    ys = List.push (Ref.with r λgot → List.copy got.items) 9
     z =
         case [ r ] of
             [ h ] →
-                ints (Ref.get h).items
+                Ref.with h λgot → ints got.items
             _ →
                 "-"
     z ++ " " ++ ints ys
@@ -159,11 +159,11 @@ dictContents : ⊤ → String
 dictContents _ =
     r = Ref.make (Dict.empty ⊤)
     Ref.set r (Dict.insert (Dict.empty ⊤) "a" 1)
-    d2 = Dict.insert (Dict.copy (Ref.get r)) "b" 2
+    d2 = Dict.insert (Ref.with r Dict.copy) "b" 2
     z =
         case [ r ] of
             [ h ] →
-                String.fromInt (Dict.size (Ref.get h))
+                String.fromInt (Ref.with h Dict.size)
             _ →
                 "-"
     z ++ " " ++ String.fromInt (Dict.size d2)

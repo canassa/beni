@@ -29,7 +29,7 @@ import Route
 main : Program
 main = Io.run λ⊤ →
     self = Deferred.make ⊤
-    store = Ref.make Api.empty
+    store = Ref.make { Record.copy Api.empty | todos = List.copy Api.empty.todos }
     case Server.listen { host = Config.host, port = Config.port } (handle self store _) of
         Err error →
             Node.exitWith (cannotListen error) 1

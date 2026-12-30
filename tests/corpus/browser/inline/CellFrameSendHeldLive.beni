@@ -43,7 +43,7 @@ step w0 =
 
 keepBalls : Queue (List Ball), Ref World → ⊤
 keepBalls q r =
-    _ = Queue.offer q (Ref.get r).balls
+    _ = Queue.offer q (Ref.with r λgot → got.balls)
     ⊤
 
 

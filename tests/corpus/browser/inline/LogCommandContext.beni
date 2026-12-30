@@ -132,7 +132,7 @@ update msg model =
             Log.withSink (keep model.kept _) λ⊤ → ( next, Cmd.log Log.Info "to update's sink" )
 
         Show →
-            kept = String.join (Ref.get model.kept) ", "
+            kept = String.join (Ref.with model.kept List.copy) ", "
             Log.info "the sink kept: ${kept}"
             ( next, Cmd.none )
 

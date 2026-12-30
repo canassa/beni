@@ -47,13 +47,13 @@ bumpIn r = Ref.update r λv → List.update v 0 λl → List.push l 9
 touchD : Ref (Dict Int (List Int)), Int → Int
 touchD c key =
     Ref.update c λd → Dict.remove d key
-    Dict.size (Ref.get c)
+    Ref.with c Dict.size
 
 
 outerLoan : ⊤ → String
 outerLoan ⊤ =
     r = Ref.make [ [ 1 ] ]
-    old = Ref.get r
+    old = Ref.with r identity
     bumpL r
     showN old
 
@@ -61,7 +61,7 @@ outerLoan ⊤ =
 innerLoan : ⊤ → String
 innerLoan ⊤ =
     r = Ref.make [ [ 1 ] ]
-    el = firstOr (Ref.get r) []
+    el = firstOr (Ref.with r identity) []
     bumpIn r
     ints el
 
@@ -85,7 +85,7 @@ outerByName ⊤ =
 dictLoan : ⊤ → String
 dictLoan ⊤ =
     cd = Ref.make (Dict.fromList [ ( 1, [ 38 ] ), ( 2, [ 39 ] ) ])
-    d0 = Ref.get cd
+    d0 = Ref.with cd identity
     _ = touchD cd 1
     String.fromInt (Dict.size d0)
 
@@ -93,7 +93,7 @@ dictLoan ⊤ =
 cacheLoan : ⊤ → String
 cacheLoan ⊤ =
     c = Ref.make (Dict.fromList [ ( 0, [ 0 ] ) ])
-    d0 = Ref.get c
+    d0 = Ref.with c identity
     put = λk → Ref.update c λd → Dict.insert d k [ k ]
     put 3
     String.fromInt (Dict.size d0)
@@ -103,9 +103,9 @@ shared : ⊤ → String
 shared ⊤ =
     r1 = Ref.make [ [ 1 ] ]
     r2 = Ref.make [ [ 2 ] ]
-    Ref.set r2 (Ref.get r1)
+    Ref.set r2 (Ref.with r1 identity)
     bumpIn r1
-    showN (Ref.get r2)
+    Ref.with r2 showN
 
 
 twiceF : (Int → ⊤) → ⊤
@@ -122,7 +122,7 @@ twiceArms ⊤ =
             Ref.update cl λv → List.push v (Maybe.withDefault (List.head v) [])
         else
             Ref.update cl λv → List.update v 0 λl → List.push l 9
-    showN (Ref.get cl)
+    Ref.with cl showN
 
 
 twiceArmsDict : ⊤ → String
@@ -134,7 +134,7 @@ twiceArmsDict ⊤ =
         else
             Ref.update cd λd → Dict.update d 0 λm → Maybe.map m λl → List.push l 9
     String.join
-        (List.map (Dict.toList (Ref.get cd)) λ( k, v ) → "${String.fromInt k}=${ints v}")
+        (List.map (Ref.with cd Dict.toList) λ( k, v ) → "${String.fromInt k}=${ints v}")
         " "
 
 
@@ -147,7 +147,7 @@ twiceCaptured ⊤ =
             Ref.update hist λh → List.push h snap
         else
             Ref.update hist λh → List.update h 1 λl → List.push l 9
-    showN (Ref.get hist)
+    Ref.with hist showN
 
 
 main : Program

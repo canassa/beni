@@ -145,14 +145,14 @@ main = Io.run λ⊤ →
     f = Ref.make [ 1, 2 ]
     u7 = flagged f
     w7 = setFlag (Ref.make [ 0 ])
-    logLines = String.join (Ref.get seen) "; "
+    logLines = String.join (Ref.with seen List.copy) "; "
     Node.printLines
-        [ "modify, two calls: ${ints (Ref.get a)}"
-        , "set, two calls: ${ints (Ref.get b)}, answer ${maybe u2}"
-        , "update, two calls: ${ints (Ref.get c)}"
+        [ "modify, two calls: ${Ref.with a ints}"
+        , "set, two calls: ${Ref.with b ints}, answer ${maybe u2}"
+        , "update, two calls: ${Ref.with c ints}"
         , "log, two calls: answer ${result u4}"
-        , "set, one call: ${ints (Ref.get d)}"
+        , "set, one call: ${Ref.with d ints}"
         , "log, one call: answer ${result u6}"
-        , "== on a constructor: ${ints (Ref.get f)}"
+        , "== on a constructor: ${Ref.with f ints}"
         , "log lines: ${logLines}"
         ]

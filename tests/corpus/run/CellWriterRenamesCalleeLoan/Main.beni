@@ -19,7 +19,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 
 g : Ref (List Int) → Int
-g c = List.length (List.push (List.copy (Ref.get c)) 4)
+g c = List.length (List.push (Ref.with c List.copy) 4)
 
 
 h : Ref (List Int) → Int
@@ -27,23 +27,23 @@ h c = g c
 
 
 gk : Int, Ref (List Int) → Int
-gk k c = List.length ((List.copy (Ref.get c)) ++ [ k ])
+gk k c = List.length ((Ref.with c List.copy) ++ [ k ])
 
 
 gs : Ref (List Int) → Int
-gs c = List.length (List.set (List.copy (Ref.get c)) 0 4)
+gs c = List.length (List.set (Ref.with c List.copy) 0 4)
 
 
 gd : Ref (Dict Int Int) → Int
-gd c = Dict.size (Dict.insert (Dict.copy (Ref.get c)) 9 9)
+gd c = Dict.size (Dict.insert (Ref.with c Dict.copy) 9 9)
 
 
 gr : Ref { v : List Int } → Int
-gr c = List.length [ …(List.copy (Ref.get c).v), 4 ]
+gr c = List.length [ …(List.copy (Ref.with c λcp2 → List.copy cp2.v)), 4 ]
 
 
 gt : Ref (Set Int) → Int
-gt c = Set.size (Set.insert (Set.copy (Ref.get c)) 4)
+gt c = Set.size (Set.insert (Ref.with c Set.copy) 4)
 
 
 callee : ⊤ → String
@@ -54,7 +54,7 @@ callee ⊤ =
         Ref.update ce λl → List.push l 3
     n = g ce
     Task.join w
-    "callee ${String.fromInt n} ${ints (Ref.get ce)}"
+    "callee ${String.fromInt n} ${Ref.with ce ints}"
 
 
 wrapper : ⊤ → String
@@ -65,7 +65,7 @@ wrapper ⊤ =
         Ref.modify ce λl → ( ⊤, List.push l 3 )
     n = h ce
     Task.join w
-    "wrapper ${String.fromInt n} ${ints (Ref.get ce)}"
+    "wrapper ${String.fromInt n} ${Ref.with ce ints}"
 
 
 partial : ⊤ → String
@@ -77,7 +77,7 @@ partial ⊤ =
     f = gk 4 _
     n = f ce
     Task.join w
-    "partial ${String.fromInt n} ${ints (Ref.get ce)}"
+    "partial ${String.fromInt n} ${Ref.with ce ints}"
 
 
 joined : ⊤ → String
@@ -88,7 +88,7 @@ joined ⊤ =
         Ref.update ce λl → List.push l 3
     Task.join w
     n = gs ce
-    "joined ${String.fromInt n} ${ints (Ref.get ce)}"
+    "joined ${String.fromInt n} ${Ref.with ce ints}"
 
 
 cancelled : ⊤ → String
@@ -99,7 +99,7 @@ cancelled ⊤ =
         Ref.update ce λl → List.push l 3
     Task.cancel w
     n = g ce
-    "cancelled ${String.fromInt n} ${ints (Ref.get ce)}"
+    "cancelled ${String.fromInt n} ${Ref.with ce ints}"
 
 
 applied : ⊤ → String
@@ -108,9 +108,9 @@ applied ⊤ =
     w = Task.spawn λ⊤ →
         Io.sleep 1
         Ref.update ce λl → List.push l 3
-    n = (λ⊤ → List.length (List.push (List.copy (Ref.get ce)) 4)) ⊤
+    n = (λ⊤ → List.length (List.push (Ref.with ce List.copy) 4)) ⊤
     Task.join w
-    "applied ${String.fromInt n} ${ints (Ref.get ce)}"
+    "applied ${String.fromInt n} ${Ref.with ce ints}"
 
 
 local : ⊤ → String
@@ -119,10 +119,10 @@ local ⊤ =
     w = Task.spawn λ⊤ →
         Io.sleep 1
         Ref.update ce λl → List.push l 3
-    f = λ⊤ → List.length [ …(List.copy (Ref.get ce)), 4 ]
+    f = λ⊤ → List.length [ …(Ref.with ce List.copy), 4 ]
     n = f ⊤
     Task.join w
-    "local ${String.fromInt n} ${ints (Ref.get ce)}"
+    "local ${String.fromInt n} ${Ref.with ce ints}"
 
 
 dict : ⊤ → String
@@ -133,7 +133,7 @@ dict ⊤ =
         Ref.update ce λd → Dict.insert d 3 3
     n = gd ce
     Task.join w
-    "dict ${String.fromInt n} ${ints (Dict.keys (Ref.get ce))}"
+    "dict ${String.fromInt n} ${ints (Ref.with ce Dict.keys)}"
 
 
 record : ⊤ → String
@@ -144,7 +144,7 @@ record ⊤ =
         Ref.update ce λr → { r | v = List.push r.v 3 }
     n = gr ce
     Task.join w
-    "record ${String.fromInt n} ${ints (Ref.get ce).v}"
+    "record ${String.fromInt n} ${ints (Ref.with ce λcp1 → List.copy cp1.v)}"
 
 
 set : ⊤ → String
@@ -155,7 +155,7 @@ set ⊤ =
         Ref.update ce λs → Set.insert s 3
     n = gt ce
     Task.join w
-    "set ${String.fromInt n} ${ints (Set.toList (Ref.get ce))}"
+    "set ${String.fromInt n} ${ints (Ref.with ce Set.toList)}"
 
 
 main : Program
