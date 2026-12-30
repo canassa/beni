@@ -608,7 +608,7 @@ function prelude() {
       const log = record.log;
       const place = log.push("") - 1;
       record.gpu.pending += 1;
-      read().then((lines) => { log[place] = lines.join("\n"); }, (error) => record.errors.push(String(error))).finally(() => { record.gpu.pending -= 1; });
+      read().then((lines) => { log[place] = lines.join("\n"); }, (error) => { log[place] = `(fetch ${entry.n} carries a body that cannot be read)`; record.errors.push(String(error)); }).finally(() => { record.gpu.pending -= 1; });
     }
     return new Promise((resolve, reject) => {
       entry.resolve = (response) => {
@@ -1858,7 +1858,7 @@ async function settle() {
     if (!busy()) {
       if (waited === 5000) {
         record.unsettled = true;
-        record.errors.push("Error: a native host promise (WebGPU, media or a data: fetch/body) was still pending after 10 s, so the step cannot end");
+        record.errors.push("Error: a native host promise (WebGPU, media, a data: fetch/body or the fetch log's read of a request's bytes) was still pending after 10 s, so the step cannot end");
         return false;
       }
       waited += 1;

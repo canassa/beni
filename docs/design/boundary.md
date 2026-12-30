@@ -4734,7 +4734,7 @@ the `Http` + `Time` page of §9.8.9.
   `bytesPart` read mutable storage, so they are `impure`, where (g) says that a builder is pure.
 - **The body's MIME type** is a `stringBody`'s: the default `Content-Type`, which a header of the
   program's replaces, and `BadRequest (InvalidHeader "Content-Type")` when it is needed and no header
-  can hold it.
+  can hold it. An empty one is sent as an empty `Content-Type`, as a `stringBody`'s is.
 - **A part's MIME type** is the type of the `Blob` the part is sent as. The File API replaces a type
   that holds a character outside U+0020–U+007E with the empty one and reports nothing, so such a type is
   the same `InvalidHeader "Content-Type"`. The File API lower-cases a type, parameters included; an
