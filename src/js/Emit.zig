@@ -5298,7 +5298,9 @@ const Emitter = struct {
                 }
             }
         }.of;
-        // Each call the pass recorded arguments for, once.
+        // Each call the pass recorded arguments for, once: `Writes.plainCall`
+        // records a call's arguments in order, so none is there without the
+        // first.
         for (out.arguments) |arg| if (arg.token == 0 and arg.path.len != 0) mark(out, &impure, arg.path, arg.path, joined);
         // A call that shares another's facts has arguments of its own: alike
         // in what they read, and not in whether they are pure and total.
