@@ -106,7 +106,7 @@ pub fn expr(g: *Generator, inst: Bir.Inst.Index, expected: Var, category: Catego
                     const scheme = iface.values[data.rhs].scheme;
                     if (scheme != .none and @backingInt(scheme) < iface.schemes.len) {
                         const row = iface.schemes[@backingInt(scheme)];
-                        if (row.runs_at_read) try thunkRead(g, inst, Effects.none, @enumFromInt(row.eval_level), row.eval_methods);
+                        if (row.runs_at_read) try thunkRead(g, inst, Effects.none, @fromBackingInt(@intCast(row.eval_level)), row.eval_methods);
                     }
                 }
             }

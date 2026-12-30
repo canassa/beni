@@ -139,7 +139,7 @@ pub fn seedOwn(t: *ThunkReads, e: *Effects, in: Effects.Input) Allocator.Error!b
         const v = e.eval[r.target].unwrap() orelse continue;
         const node = e.nodeOf(v) orelse continue;
         const now = e.solved.level.items[node];
-        if (@intFromEnum(now) <= @intFromEnum(r.level)) continue;
+        if (@backingInt(now) <= @backingInt(r.level)) continue;
         r.level = now;
         try seedCall(e, r.*, now);
         rose = true;
