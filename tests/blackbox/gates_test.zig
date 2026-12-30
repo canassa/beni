@@ -7,13 +7,13 @@ const testing = std.testing;
 const world = @import("world.zig");
 const runner = @import("root");
 
-/// What `zig build` hands the maker ahead of the command's own arguments
+/// What `zorg build` hands the maker ahead of the command's own arguments
 /// (Zig's `main.zig`, `jitCmd`, for `build`), five entries: the command,
 /// then the four arguments the maker reads before any other.
 const maker_prefix = [_][]const u8{ "build", "--zig-lib=", "--zig=", "--global-cache=", "--seed=" };
 
 /// Appends the start of a child build's argv: the maker running this build
-/// with its own leading arguments on Linux, `zig build` elsewhere.
+/// with its own leading arguments on Linux, `zorg build` elsewhere.
 fn appendBuildCommand(arena: std.mem.Allocator, argv: *std.ArrayList([]const u8)) !void {
     if (builtin.os.tag != .linux) {
         try argv.appendSlice(arena, &.{ try testing.environ.getAlloc(arena, "BENI_ZIG_EXE"), "build" });
@@ -33,14 +33,14 @@ fn appendBuildCommand(arena: std.mem.Allocator, argv: *std.ArrayList([]const u8)
         const arg = args.next() orelse "";
         const matches = if (i == 0) std.mem.eql(u8, arg, expected) else std.mem.startsWith(u8, arg, expected);
         if (!matches) {
-            std.debug.print("this test runs under `zig build`, whose maker spawns it; process {d} is not one, or a new Zig lays out the maker's arguments differently (`maker_prefix`): {s}\n", .{ ppid, cmdline });
+            std.debug.print("this test runs under `zorg build`, whose maker spawns it; process {d} is not one, or a new Zig lays out the maker's arguments differently (`maker_prefix`): {s}\n", .{ ppid, cmdline });
             return error.NotSpawnedByZigBuild;
         }
         try argv.append(arena, arg);
     }
 }
 
-/// `zig build gates <option>` in the repository root, which must fail
+/// `zorg build gates <option>` in the repository root, which must fail
 /// before it runs anything and name what to drop in its reason.
 fn expectRefused(option: []const u8, named: []const u8) !void {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);

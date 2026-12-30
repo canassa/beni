@@ -1095,7 +1095,7 @@ requirement or section number.
 
 ## 8. Acceptance
 
-- R-8.1 **The suite.** v2 is accepted when `zig build gates` is green with the whole of `tests/corpus/ownership/`,
+- R-8.1 **The suite.** v2 is accepted when `zorg build gates` is green with the whole of `tests/corpus/ownership/`,
   every `build/bad/` and `check/bad/` fixture whose golden carries a code of §6, and `run/` and `browser/` outputs
   unchanged. Ownership goldens are compared on their verdict and count lines (R-7.15); v2 regenerates the rest. On
   every platform, `check` fails with the ownership codes alone exactly when the report has a refused, *pending* or
@@ -1200,14 +1200,14 @@ requirement or section number.
   record line; every `run/` fixture gets the same verdict with enforcement everywhere as without.
   (oc §30.7 O1, §31.16; #961)
 - R-8.5 **Value-semantics differential.** Every `run/` program built with records in place (plain, under the
-  sanitiser, and `--release`) prints its spread-recorded golden (`zig build test-records-in-place`,
+  sanitiser, and `--release`) prints its spread-recorded golden (`zorg build test-records-in-place`,
   `BENI_IN_PLACE=all`; under `--ownership-everywhere` until `--records-in-place` lands [O 2026-10-25, S O4b]); `run/RecordHoistValues`,
   `run/RecordInPlaceValues` and `run/RecordInPlaceExpressions` match; the `.in-place` fixtures pass. The list
   sanitiser traps any read through an old holder and runs the corpus clean [S O5]. (oc §31.12, §30.7 O5)
 - R-8.6 **Lists independent of records.** Under `--ownership-records-lost` every list line is byte-identical
-  (`zig build test-records-lost`). (oc §31.4 item 6)
+  (`zorg build test-records-lost`). (oc §31.4 item 6)
 - R-8.7 **Each rule has a test that notices it.** For every refusal rule a mutation disabling it fails some fixture
-  (v1: `-Downership-record-mutation=…`, `zig build test-record-mutations`); every flip of a trusted word changes its
+  (v1: `-Downership-record-mutation=…`, `zorg build test-record-mutations`); every flip of a trusted word changes its
   pinning fixture (R-5.10.7). (oc §31.12, §24.6)
 - R-8.8 **Internal consistency.** Wherever v2 computes one fact two ways (v1: `-Downership-full-cross-check`), a
   dedicated safety build with the explicit full-cross-check option checks they agree over the corpus.

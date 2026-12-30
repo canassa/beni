@@ -1,7 +1,7 @@
 // One sequence type or two? research/38 §16's list scenarios, as beni compiles them. Node only.
 //
 //   node lists.mjs build            compile lists/src/*.beni with ../../zig-out/bin/beni (build it first:
-//                                   `zig build`) into dist/lists/A; rewrite its list syntax into calls
+//                                   `zorg build`) into dist/lists/A; rewrite its list syntax into calls
 //                                   of the candidate's primitives (dist/lists/R), and apply candidate
 //                                   C's hand rewrites on top (dist/lists/C)
 //   node lists.mjs test             every candidate runs every cell at 7 sizes; all must agree

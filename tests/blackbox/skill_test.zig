@@ -7,7 +7,7 @@
 //! (or is refused with the code it names), every command and flag of
 //! `beni help` is in the CLI file, the generated API references are what
 //! the generator writes today, `SKILL.md` has the shape the Agent Skills
-//! standard asks for, and `zig build install` put the same bytes under
+//! standard asks for, and `zorg build install` put the same bytes under
 //! `share/beni/skills/beni/`. The command is run in a prefix the test
 //! builds: a copy of the binary beside a copy of the folder, so the path
 //! resolution, the missing-folder case, the copy, the link, the refusal
@@ -24,7 +24,7 @@ const skill_root = "skills/beni";
 const installed_root = "zig-out/share/beni/skills/beni";
 const cli_reference = "skills/beni/references/cli.md";
 
-/// The packages `zig build skill-api` writes a file for (`tests/skill_api.zig`).
+/// The packages `zorg build skill-api` writes a file for (`tests/skill_api.zig`).
 const packages = [_][]const u8{ "core", "node", "browser", "browser-tea", "browser-inline", "browser-base", "html", "cloudflare" };
 
 /// The flags `beni help` hides but a diagnostic tells the user to run
@@ -396,7 +396,7 @@ fn expectPackageCurrent(package: []const u8) !void {
     // ┌─────────────────────────────────────────┐
     // │ EXECUTE                                 │
     // └─────────────────────────────────────────┘
-    // The repository root is passed as `.`, as `zig build skill-api` passes
+    // The repository root is passed as `.`, as `zorg build skill-api` passes
     // it: with an absolute root the dump reads the package as an app's
     // modules (issue #534), and the committed files were written with `.`.
     const argv = [_][]const u8{
@@ -417,11 +417,11 @@ fn expectPackageCurrent(package: []const u8) !void {
     const name = try std.fmt.allocPrint(arena, "api-{s}.md", .{package});
     const generated = try w.read(try std.fs.path.join(arena, &.{ "gen", name }));
     const committed = readRepoFile(arena, w.io, try std.fs.path.join(arena, &.{ skill_root, "references", name })) catch |err| {
-        std.debug.print("skills/beni/references/{s}: cannot read ({t}); run `zig build skill-api`\n", .{ name, err });
+        std.debug.print("skills/beni/references/{s}: cannot read ({t}); run `zorg build skill-api`\n", .{ name, err });
         return error.StaleGeneratedFile;
     };
     if (!std.mem.eql(u8, generated, committed)) {
-        std.debug.print("skills/beni/references/{s} is stale: run `zig build skill-api` and commit the result\n", .{name});
+        std.debug.print("skills/beni/references/{s} is stale: run `zorg build skill-api` and commit the result\n", .{name});
         return error.StaleGeneratedFile;
     }
     // The file holds beni's notation and none of the dump's (§12.1). `Never`
@@ -451,35 +451,35 @@ fn hasWord(text: []const u8, word: []const u8) bool {
     return false;
 }
 
-test "the generated API reference of core is what zig build skill-api writes today" {
+test "the generated API reference of core is what zorg build skill-api writes today" {
     try expectPackageCurrent("core");
 }
 
-test "the generated API reference of node is what zig build skill-api writes today" {
+test "the generated API reference of node is what zorg build skill-api writes today" {
     try expectPackageCurrent("node");
 }
 
-test "the generated API reference of browser is what zig build skill-api writes today" {
+test "the generated API reference of browser is what zorg build skill-api writes today" {
     try expectPackageCurrent("browser");
 }
 
-test "the generated API reference of browser-tea is what zig build skill-api writes today" {
+test "the generated API reference of browser-tea is what zorg build skill-api writes today" {
     try expectPackageCurrent("browser-tea");
 }
 
-test "the generated API reference of browser-inline is what zig build skill-api writes today" {
+test "the generated API reference of browser-inline is what zorg build skill-api writes today" {
     try expectPackageCurrent("browser-inline");
 }
 
-test "the generated API reference of browser-base is what zig build skill-api writes today" {
+test "the generated API reference of browser-base is what zorg build skill-api writes today" {
     try expectPackageCurrent("browser-base");
 }
 
-test "the generated API reference of html is what zig build skill-api writes today" {
+test "the generated API reference of html is what zorg build skill-api writes today" {
     try expectPackageCurrent("html");
 }
 
-test "the generated API reference of cloudflare is what zig build skill-api writes today" {
+test "the generated API reference of cloudflare is what zorg build skill-api writes today" {
     try expectPackageCurrent("cloudflare");
 }
 
@@ -581,7 +581,7 @@ test "SKILL.md has the standard's frontmatter, stays short, and names every refe
     try testing.expectEqual(@as(usize, 0), problems.items.len);
 }
 
-test "zig build install puts the folder under share/beni/skills/beni, byte for byte" {
+test "zorg build install puts the folder under share/beni/skills/beni, byte for byte" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const arena = w.arena.allocator();
@@ -664,7 +664,7 @@ test "beni skill prints the folder beside the real binary, through a symlink too
     // The symlink is resolved: the folder next to the REAL binary.
     try testing.expectEqual(@as(u8, 0), through_link.exit_code);
     try testing.expectEqualStrings(direct.stdout, through_link.stdout);
-    const no_skill = try std.fmt.allocPrint(arena, "beni: no skill at '{s}'; 'zig build install' puts it beside the binary\n", .{bare_folder});
+    const no_skill = try std.fmt.allocPrint(arena, "beni: no skill at '{s}'; 'zorg build install' puts it beside the binary\n", .{bare_folder});
     try testing.expectEqual(@as(u8, 2), missing.exit_code);
     try testing.expectEqualStrings("", missing.stdout);
     try testing.expectEqualStrings(no_skill, missing.stderr);

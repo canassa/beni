@@ -24,7 +24,7 @@ const testing = std.testing;
 /// `build.zig` sets it on every run of this file.
 fn variantExe(w: *World) ![]const u8 {
     return world.variantExePath(w.arena.allocator()) orelse {
-        std.debug.print("BENI_VARIANT_EXE is not set: run this file through `zig build test-blackbox-build-id`\n", .{});
+        std.debug.print("BENI_VARIANT_EXE is not set: run this file through `zorg build test-blackbox-build-id`\n", .{});
         return error.NoVariantCompiler;
     };
 }

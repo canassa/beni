@@ -7,7 +7,7 @@
 //
 // --deps   a directory holding node_modules/{js-tiktoken,@huggingface/transformers,typescript}
 //          and models/llama3/tokenizer.json (README.md says how to make it). Nothing
-//          here is a dependency of `zig build` or the gates.
+//          here is a dependency of `zorg build` or the gates.
 // --cache  where the upstream sources are fetched to, and the ASCII twins written.
 //          Fetched third-party code stays there; it is never committed.
 // --beni   the compiler (default zig-out/bin/beni), for the token dump that the

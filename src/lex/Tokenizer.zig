@@ -2885,7 +2885,7 @@ const steering_bytes = "\"\\$${}'-.0123456789eExu+-/|<>=:&_ \n\r\t\x00\x7f\xc3\x
 
 // The toolchain's fuzz mode is not available on 0.16.0 (its test runner
 // does not compile with `-ffuzz`), so this is the stand-in: PRNG-driven
-// inputs mixing valid pieces, steering bytes and noise. Opt-in (`zig build
+// inputs mixing valid pieces, steering bytes and noise. Opt-in (`zorg build
 // fuzz`, `fuzzing.zig`); the gates run the corpus above, one input per
 // check. `BENI_STRESS_ITERATIONS` raises the count for a long run.
 test "stress: random mixes of valid pieces, steering bytes and noise never panic" {

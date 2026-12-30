@@ -2,7 +2,7 @@
 //! §4.6), run under Node by `tests/wasm/page_test.mjs`: where a diagnostic of
 //! the real compiler lands in the editor's text, the shareable link, the
 //! grammar, the output frame's document and the samples' files. The page in
-//! a browser is `zig build test-playground-page`'s.
+//! a browser is `zorg build test-playground-page`'s.
 //!
 //! Nothing here imports a compiler internal: `std` and the harness.
 
@@ -33,7 +33,7 @@ fn expectPageTestIn(w: *World, cwd: std.process.Child.Cwd, args: []const []const
     }
 }
 
-/// Build `playground/src/` as `zig build playground` does
+/// Build `playground/src/` as `zorg build playground` does
 /// (`playground.md` §10.8), with the compiler under test, into `lib/` of the
 /// world's project: the page's beni, which `page_test.mjs` imports from
 /// there. `playground/src/` holds no directory yet, so the copy is flat.

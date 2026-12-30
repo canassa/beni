@@ -76,8 +76,8 @@ script, each on its shard, and a last job puts their outputs into one artifact, 
    ```
 
    Do not build a beni in the script: the build job has made each of them once. To build one by hand under
-   a prefix of its own, use `zig build -Doptimize=ReleaseSafe -Dplatform=tests/platforms/reference -p <dir>`
-   (it installs `<dir>/bin/beni`). `zig build beni-fmt-check -p <dir>` fails with `FileNotFound`: its
+   a prefix of its own, use `zorg build -Doptimize=ReleaseSafe -Dplatform=tests/platforms/reference -p <dir>`
+   (it installs `<dir>/bin/beni`). `zorg build beni-fmt-check -p <dir>` fails with `FileNotFound`: its
    format check runs `zig-out/safe/bin/beni` of the source tree, and only `-Dharness-prefix=<dir>` (the
    same absolute path) moves it there.
 

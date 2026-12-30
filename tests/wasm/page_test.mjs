@@ -299,7 +299,7 @@ if (mode === "positions") {
 } else if (mode === "samples") {
   // Paths are the repository's, as for `vendor`. A sample's files are next
   // to each other (playground.md §4.3, §4.6); TodoMVC's `.beni` is the
-  // benchmark's and the ball machine's is its fixture's, which `zig build
+  // benchmark's and the ball machine's is its fixture's, which `zorg build
   // playground` copies in.
   const samples = JSON.parse(readFileSync("playground/samples/index.json", "utf8"));
   // Each id is in links already shared, so it never changes, and an id that

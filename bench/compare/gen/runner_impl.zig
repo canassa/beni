@@ -114,7 +114,7 @@ pub fn run(c0: Ctx) !u8 {
         if (which(&c, name)) |p| @field(c.tools, name) = p else if (!std.mem.eql(u8, name, "spago")) try missing.append(c.a, name);
     }
     c.tools.beni = o.beni;
-    if (!exists(&c, c.tools.beni)) try missing.append(c.a, "beni (the ReleaseFast build; `zig build compare` makes it)");
+    if (!exists(&c, c.tools.beni)) try missing.append(c.a, "beni (the ReleaseFast build; `zorg build compare` makes it)");
     if (missing.items.len > 0) {
         try c.err.writeAll("compare: missing tools:");
         for (missing.items) |m| try c.err.print(" {s}", .{m});
@@ -189,7 +189,7 @@ pub fn run(c0: Ctx) !u8 {
                 \\compare: {t} refused a generated project — a generator bug by definition (§11).
                 \\  mode {t}, project {s}, size {d}, seed 0x{X}, generator {s}
                 \\  project kept at {s}
-                \\  reproduce: zig build compare-gen -- --seed=0x{X} --size={d} --families={s} --annotate={d} --langs={t}
+                \\  reproduce: zorg build compare-gen -- --seed=0x{X} --size={d} --families={s} --annotate={d} --langs={t}
                 \\--- compiler output ---
                 \\{s}
                 \\

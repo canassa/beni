@@ -1,15 +1,15 @@
 //! Build graph for beni (docs/design/frontend.md §2).
 //!
 //! Steps, all of which must stay green at the end of every milestone:
-//!   zig build                 install `beni`
-//!   zig build test            hermetic unit tests (no processes, no files)
-//!   zig build test-blackbox   spawns a ReleaseSafe `beni`; never folded into `test`
-//!   zig build bench           ReleaseFast throughput harness over bench/corpus
-//!   zig build fmt-check       `zig fmt --check` over every Zig source tree
-//!   zig build beni-fmt-check  `beni fmt --check` over the .beni files, minus tests/fmt-exempt.txt
-//!   zig build skill-api       write skills/beni/references/api-*.md from `beni dump --stage=interface`
-//!   zig build gpu-bindings    write the generated WebGPU modules from the pinned IDL (docs/design/webgpu.md §2.2)
-//!   zig build gates           the gates above, in one build graph
+//!   zorg build                 install `beni`
+//!   zorg build test            hermetic unit tests (no processes, no files)
+//!   zorg build test-blackbox   spawns a ReleaseSafe `beni`; never folded into `test`
+//!   zorg build bench           ReleaseFast throughput harness over bench/corpus
+//!   zorg build fmt-check       `zorg fmt --check` over every Zig source tree
+//!   zorg build beni-fmt-check  `beni fmt --check` over the .beni files, minus tests/fmt-exempt.txt
+//!   zorg build skill-api       write skills/beni/references/api-*.md from `beni dump --stage=interface`
+//!   zorg build gpu-bindings    write the generated WebGPU modules from the pinned IDL (docs/design/webgpu.md §2.2)
+//!   zorg build gates           the gates above, in one build graph
 //!
 //! The black-box suites spawn a ReleaseSafe `beni` built by Zig's
 //! self-hosted backend, compiled in seconds. One option switches them to the
@@ -22,7 +22,7 @@
 //!                         (repeatable), in every test binary a step builds
 //!   -Dcorpus=<text>       run only the corpus fixtures whose path contains
 //!                         <text>, in `test-blackbox` and `test-pending`
-//!   zig build test-blackbox-<file>   one black-box test file (`--list-steps`)
+//!   zorg build test-blackbox-<file>   one black-box test file (`--list-steps`)
 //! `gates` refuses filters and deliberate ownership mutations. Every test
 //! has a 120-second hang guard (`tests/hang_guard.zig`). An emitted program
 //! a test runs goes under Node only when the run-hash cache holds no
@@ -32,51 +32,51 @@
 //!
 //! And three that are NOT gates — the first two because their fixtures are red
 //! by design, the third because a timing claim is not a gate (rule 4):
-//!   zig build test-pending        tests/pending/ and the non-timing scenarios
-//!   zig build test-pending-perf   the timing scenarios, on a ReleaseFast beni
+//!   zorg build test-pending        tests/pending/ and the non-timing scenarios
+//!   zorg build test-pending-perf   the timing scenarios, on a ReleaseFast beni
 //!                                 (plans/checker-rewrite.md §2)
-//!   zig build test-perf           the FIXED timing scenarios, on a ReleaseFast
+//!   zorg build test-perf           the FIXED timing scenarios, on a ReleaseFast
 //!                                 beni (promoted from test-pending-perf)
 //! And where the test time goes, not a gate either:
-//!   zig build test-time-report    run the steps of `gates` (or
+//!   zorg build test-time-report    run the steps of `gates` (or
 //!                                 `-Dtime-step=<step>`) with every test
 //!                                 process timed, and write the tables
 //!                                 into plans/test-time-report.md
 //!                                 (`tests/time_report.zig`)
 //! And which lines the tests execute, not a gate either; x86-64 Linux only:
-//!   zig build coverage            run the black-box suites and the corpus
+//!   zorg build coverage            run the black-box suites and the corpus
 //!                                 on an instrumented LLVM beni and write
 //!                                 the report into zig-out/coverage/
 //!                                 (`tests/coverage.zig`); takes -Dcorpus
 //!                                 and -Dtest-filter
 //! And random exploration, not a gate either (`src/fuzzing.zig`):
-//!   zig build fuzz                the unit tests with their mutation sweeps
+//!   zorg build fuzz                the unit tests with their mutation sweeps
 //!                                 and stress loops on (`BENI_FUZZ=1`)
 //! And the benchmarks' own tests — benchmarks are not part of the gates:
-//!   zig build test-bench          the generators' unit tests, the check that
+//!   zorg build test-bench          the generators' unit tests, the check that
 //!                                 beni accepts the benchmark's program, and
 //!                                 bench/size.mjs and bench/runtime.mjs on one
 //!                                 tiny program each
 //! And the playground (docs/design/playground.md), not a gate either:
-//!   zig build playground          write the static site, with the compiler
+//!   zorg build playground          write the static site, with the compiler
 //!                                 as ReleaseSmall WebAssembly, into
 //!                                 zig-out/playground/
-//!   zig build test-playground     run that compiler under Node on a
+//!   zorg build test-playground     run that compiler under Node on a
 //!                                 hand-picked set of programs, against
 //!                                 the native compiler, byte for byte
-//!   zig build test-playground-page  drive the site in a headless Chrome
+//!   zorg build test-playground-page  drive the site in a headless Chrome
 //!                                 (`nix develop .#browser`)
 //! And the examples' site (examples/build-pages.mjs), not a gate either:
-//!   zig build test-pages          build it into zig-out/pages/ and load its
+//!   zorg build test-pages          build it into zig-out/pages/ and load its
 //!                                 pages and deep paths in a headless Chrome
 //!                                 with GitHub Pages' 404 rule
 //!                                 (`nix develop .#browser`)
 //! And the cross-language benchmark (docs/design/compare-bench.md §12), which
 //! needs `nix develop .#compare` and is not a gate either:
-//!   zig build compare-gen         write the generated projects
-//!   zig build compare             time them; results/<date>.json and README
-//!   zig build compare-smoke       size 1, both modes: acceptance only
-//!   zig build compare-render      the README tables again, from a results file
+//!   zorg build compare-gen         write the generated projects
+//!   zorg build compare             time them; results/<date>.json and README
+//!   zorg build compare-smoke       size 1, both modes: acceptance only
+//!   zorg build compare-render      the README tables again, from a results file
 const std = @import("std");
 /// The parts the corpus walker is split into (one process each).
 const corpus_parts = @import("tests/blackbox/corpus_parts.zig");
@@ -131,7 +131,7 @@ const single_bin_dir = "single/bin";
 /// for `wasm32-wasi`.
 const wasm_bin_dir = "wasm/bin";
 
-/// Where `zig build playground` writes the site, under the prefix
+/// Where `zorg build playground` writes the site, under the prefix
 /// (`docs/design/playground.md` §9), and the sources it copies.
 const playground_dir = "playground";
 
@@ -158,7 +158,7 @@ const unit_shards = 12;
 /// The same for the compare generator's unit tests.
 const compare_shards = 2;
 
-/// The seeds of `zig build fuzz`'s page sweep: 1 to 50.
+/// The seeds of `zorg build fuzz`'s page sweep: 1 to 50.
 const fuzz_sweep_seeds = blk: {
     @setEvalBranchQuota(100_000);
     var text: []const u8 = "1";
@@ -201,7 +201,7 @@ const coverage_bin_dir = "coverage-work/bin";
 
 /// The file every instrumented compiler process records the blocks it ran
 /// in, under the prefix (`tests/coverage/runtime.zig`). `tests/coverage.zig`
-/// deletes it before a run and keeps it after, so `zig build coverage --
+/// deletes it before a run and keeps it after, so `zorg build coverage --
 /// --report-only` can report it again.
 const coverage_hits_path = "coverage-work/hits";
 
@@ -229,6 +229,11 @@ pub fn build(b: *std.Build) void {
     const timing_target = if (target_given) target else b.graph.host;
     const optimize = b.standardOptimizeOption(.{});
     const llvm = b.option(bool, "llvm", "Build the ReleaseSafe compiler the black-box suites spawn with LLVM, the code users get, instead of Zig's self-hosted backend: about a minute's compile instead of seconds") orelse false;
+    // The code generator of the `-Doptimize` binary, `zig-out/bin/beni`.
+    // Unset, Zorg chooses: its self-hosted backend for Debug on x86-64, LLVM
+    // for the release modes. `self_hosted` makes a ReleaseFast or
+    // ReleaseSafe binary in seconds instead of LLVM's minutes.
+    const installed_backend = b.option(Backend, "backend", "The code generator of the -Doptimize binary at zig-out/bin/beni: llvm or self_hosted (default: Zorg's choice, self-hosted for Debug on x86-64 and LLVM for the release modes)");
     const test_filters = b.option([]const []const u8, "test-filter", "Compile only the tests whose name contains this text (repeatable); `gates` refuses it") orelse &.{};
     const corpus_except = b.option([]const u8, "corpus-except", "Leave out the corpus fixtures whose path holds one of these comma-separated texts; unlike -Dcorpus the net still runs. `gates` refuses it") orelse "";
     const corpus_only = b.option([]const u8, "corpus", "Run only the corpus fixtures whose repo-relative path contains this text; `gates` refuses it") orelse "";
@@ -287,7 +292,7 @@ pub fn build(b: *std.Build) void {
     // "which compiler produced this entry". Made by a step of the build
     // (`compilerBuildId`) rather than by hashing the installed binary at run
     // time, which is correct and costs ~2 ms of a 15 ms warm budget.
-    const default_id = compilerBuildId(b, target, optimize, null, shipped_core, platform_sources);
+    const default_id = compilerBuildId(b, target, optimize, installed_backend, shipped_core, platform_sources);
     beni_mod.addImport("build_options", default_id.options);
     beni_mod.addImport("emit_options", emit_options.?);
     // The hermetic suite's library carries no checked core: its tests build
@@ -318,6 +323,7 @@ pub fn build(b: *std.Build) void {
 
     const exe = b.addExecutable(.{
         .name = "beni",
+        .use_llvm = if (installed_backend) |backend| backend == .llvm else null,
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
@@ -690,7 +696,7 @@ pub fn build(b: *std.Build) void {
     }
     // The corpus's knobs (`plans/checker-rewrite.md` §2.4), pinned EMPTY —
     // which the walker reads as unset — so a variable exported in the
-    // developer's shell (`BENI_CORPUS_MODE=pending zig build test-blackbox`)
+    // developer's shell (`BENI_CORPUS_MODE=pending zorg build test-blackbox`)
     // cannot turn the gate into something else; only the part differs per
     // process. The one knob the build line sets is `BENI_CORPUS_ONLY`, from
     // `-Dcorpus`, which `gates` refuses.
@@ -1061,7 +1067,7 @@ pub fn build(b: *std.Build) void {
     bench_test_step.dependOn(bench_scripts_step);
 
     // ---- Where the test time goes. ----
-    // `time-report` runs a step of this build again, in a child `zig build`,
+    // `time-report` runs a step of this build again, in a child `zorg build`,
     // with `BENI_TEST_TIMING` set, so every test process records itself
     // (`tests/timing.zig`), and renders the records into
     // `plans/test-time-report.md` between its markers. The options that pick
@@ -1105,7 +1111,7 @@ pub fn build(b: *std.Build) void {
         smoke_step.dependOn(&run.step);
         blackbox_step.dependOn(smoke_step);
     }
-    // What `gates` refuses, asked of a child `zig build`.
+    // What `gates` refuses, asked of a child `zorg build`.
     {
         const gates_test = bb.artifact("tests/blackbox/gates_test.zig");
         const gates_test_step = bb.fileStep("tests/blackbox/gates_test.zig");
@@ -1116,7 +1122,7 @@ pub fn build(b: *std.Build) void {
     }
 
     // ---- Line coverage (`tests/coverage.zig`). ----
-    // `coverage` runs `coverage-run` in a child `zig build` and reports what
+    // `coverage` runs `coverage-run` in a child `zorg build` and reports what
     // it collected even when a test failed, as `test-time-report` does. The
     // child builds a compiler whose every instrumented basic block records,
     // the first time it runs, one byte in a hits file all its processes
@@ -1207,13 +1213,13 @@ pub fn build(b: *std.Build) void {
         run.has_side_effects = true;
         coverage_step.dependOn(&run.step);
     } else {
-        const unsupported = b.addFail("zig build coverage reads x86-64 machine code: it runs on x86-64 Linux only");
+        const unsupported = b.addFail("zorg build coverage reads x86-64 machine code: it runs on x86-64 Linux only");
         coverage_step.dependOn(&unsupported.step);
         coverage_run_step.dependOn(&unsupported.step);
     }
 
     // ---- Formatting. ----
-    const fmt_step = b.step("fmt-check", "Check formatting with `zig fmt --check`");
+    const fmt_step = b.step("fmt-check", "Check formatting with `zorg fmt --check`");
     fmt_step.dependOn(&b.addFmt(.{
         .paths = b.pathList(&.{ "src", "build.zig", "tests", "bench", "platforms" }),
         // The compare benchmark's generated projects and fetched
@@ -1256,7 +1262,7 @@ pub fn build(b: *std.Build) void {
 
     // The skill for coding agents (`docs/design/frontend.md` §12.4):
     // `tests/skill_api.zig` writes the generated API references from
-    // `beni dump --stage=interface`, `zig build skill-api` runs it into
+    // `beni dump --stage=interface`, `zorg build skill-api` runs it into
     // the repository, and `skill_test.zig` runs it into a temporary
     // directory and compares, beside the rest of the folder's gate.
     const skill_api_exe = b.addExecutable(.{
@@ -1287,7 +1293,7 @@ pub fn build(b: *std.Build) void {
         blackbox_step.dependOn(step);
     }
 
-    // The generated WebGPU modules (docs/design/webgpu.md §2.2): `zig build
+    // The generated WebGPU modules (docs/design/webgpu.md §2.2): `zorg build
     // gpu-bindings` writes them from the pinned archive, and their staleness
     // check, the uniform-exposure assertion (§2.3) and the census of every
     // IDL declaration run in `test-blackbox`, a gate: the check reads the
@@ -1367,7 +1373,7 @@ fn runHashDir(b: *std.Build) []const u8 {
     return "";
 }
 
-/// The options of this build that a child `zig build` needs to build and run
+/// The options of this build that a child `zorg build` needs to build and run
 /// the same thing: `-Doptimize`, `-Dllvm`, `-Dtest-filter`, `-Dcorpus`.
 fn childBuildArgs(
     b: *std.Build,
@@ -1601,7 +1607,7 @@ fn emptyCorePack(b: *std.Build) *std.Build.Module {
     return b.createModule(.{ .root_source_file = root });
 }
 
-/// `src/core_pack_main.zig`, built once per `zig build` for the host.
+/// `src/core_pack_main.zig`, built once per `zorg build` for the host.
 fn corePackMaker(b: *std.Build) *std.Build.Step.Compile {
     if (core_pack_maker) |exe| return exe;
     const host = b.graph.host;
@@ -1674,7 +1680,7 @@ fn coreDirectory(b: *std.Build, core: Core) std.Build.LazyPath {
 /// a file, for the checked core's maker.
 ///
 /// **Made by a step of the build, not while the build is configured**
-/// (§8, amended 2026-10-03). `zig build --watch` does not configure again
+/// (§8, amended 2026-10-03). `zorg build --watch` does not configure again
 /// after an edit, so an id this script computed stayed the first build's
 /// while the binary was rebuilt from new sources. The step runs
 /// `src/build_id_main.zig`, which has the recipe; this declares its inputs,
@@ -1709,7 +1715,7 @@ fn compilerBuildId(
     run.addArg(@import("builtin").zig_version_string);
     run.addArg(@tagName(optimize));
     run.addArg(target.result.zigTriple(b.allocator) catch @panic("OOM"));
-    run.addArg(if (backend == .self_hosted) "self_hosted" else "-");
+    run.addArg(if (backend) |named| @tagName(named) else "-");
     run.addFileArg(b.path("build.zig"));
     run.addDirectoryArg(treeCopy(b, "src", b.path("src")));
     run.addDirectoryArg(coreCopy(b, core));
@@ -1744,7 +1750,7 @@ var stable_generated = false;
 
 /// A module rooted at `files[0]`, the others beside it. Under
 /// `-Dstable-generated` the files are copied to `.zig-cache/stable/<key>/`
-/// first: `zig build --watch -fincremental` keeps one compiler process per
+/// first: `zorg build --watch -fincremental` keeps one compiler process per
 /// artifact and sends it only "update", never a new command line, so a
 /// module rooted in a cache directory named by its contents keeps the first
 /// build's files. A fixed path whose contents change is what it does see.
@@ -1797,7 +1803,7 @@ const BuildId = struct {
     hex: std.Build.LazyPath,
 };
 
-/// `src/build_id_main.zig`, built once per `zig build` for the host.
+/// `src/build_id_main.zig`, built once per `zorg build` for the host.
 fn buildIdTool(b: *std.Build) *std.Build.Step.Compile {
     if (build_id_tool) |exe| return exe;
     const exe = b.addExecutable(.{
@@ -1820,7 +1826,7 @@ var build_id_tool: ?*std.Build.Step.Compile = null;
 /// copy's path changes whenever a file under `dir` is edited, added or
 /// deleted, and `--watch` watches every directory under `dir`, which is
 /// what makes it the build id step's declaration that it reads the whole
-/// tree. One per directory per `zig build`.
+/// tree. One per directory per `zorg build`.
 fn treeCopy(b: *std.Build, key: []const u8, dir: std.Build.LazyPath) std.Build.LazyPath {
     for (tree_copies.items) |copy| if (std.mem.eql(u8, copy.key, key)) return copy.path;
     const wf = b.addWriteFiles();
@@ -2052,7 +2058,7 @@ fn coreFiles(b: *std.Build, core: Core) []const CoreFile {
 /// configure time into one table sorted by name bytes, so the decoder in
 /// `src/markup/entities.zig` can search it for the longest match. The JSON
 /// is under `src/`, so the compiler build id covers it. Made once per
-/// `zig build` and shared by every compiler the graph builds.
+/// `zorg build` and shared by every compiler the graph builds.
 fn entityTable(b: *std.Build) *std.Build.Module {
     if (entity_table_module) |m| return m;
     const json_path = "src/markup/entities.json";
@@ -2482,7 +2488,7 @@ const HarnessEnvironment = struct {
     /// pages in Chrome instead of happy-dom.
     browser: []const u8 = "",
     /// The corpus walker's `BENI_FUZZ_SEEDS` and `BENI_FUZZ_STEPS`: a page
-    /// fuzz longer than the gates' (`zig build fuzz`).
+    /// fuzz longer than the gates' (`zorg build fuzz`).
     fuzz_seeds: []const u8 = "",
     fuzz_steps: []const u8 = "",
     /// The corpus walker's `BENI_IN_PLACE`: `all`, every `run/` fixture and

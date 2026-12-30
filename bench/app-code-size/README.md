@@ -13,7 +13,7 @@ reference is research 101's adjusted single-chunk RealWorld build, read from
 
 ```sh
 npm ci --prefix bench/output-size                 # acorn, terser, trace-mapping (research 102's lock)
-zig build -Doptimize=ReleaseFast                  # or BENI=<a beni>
+zorg build -Doptimize=ReleaseFast                  # or BENI=<a beni>
 node bench/app-code-size/build.mjs                # build + archive tea/direct, plain and mapped (zig-out/output-size/)
 node bench/app-code-size/account.mjs              # every byte of views and logic by construct, alone and ordered
 node bench/app-code-size/solid.mjs [dir --show]   # the same account for the Solid reference
