@@ -19305,7 +19305,8 @@ fn markHandles(f: *Frame, v: Val, sig: u32, h: u32) Error!void {
 /// contents it hands a function that can run other fibers while it holds
 /// them (`fnSwitches`): a function the frame was handed is judged by the
 /// frame's caller, through the supply the frame publishes.
-fn applyMarks(f: *Frame, c: *const Contract, args: []const Val) Error!void {
+/// `row`: the contract is a row's words.
+fn applyMarks(f: *Frame, c: *const Contract, args: []const Val, row: bool) Error!void {
     if (!f.cells_any) return;
     const m = f.m;
     for (0..@min(c.arity, args.len)) |j| {
@@ -19316,6 +19317,11 @@ fn applyMarks(f: *Frame, c: *const Contract, args: []const Val) Error!void {
     }
     for (0..@min(c.arity, args.len)) |j| {
         const fnc = c.fns[j] orelse continue;
+        // The function a cell's row lends the contents (`Ref.with`) or runs
+        // once (`update`, `modify`) is `pure`, checked where it is handed
+        // (`impure_callback`): it runs no other fiber while it holds them, a
+        // function of core's as well as a lambda (kernel §13 item 14).
+        if (row and (fnc.borrow or (c.cell_row and fnc.once))) continue;
         var sw: ?bool = null;
         for (fnc.supply) |srcs| for (srcs) |s| {
             if (s.kind != .param or s.a >= c.arity or s.a >= args.len) continue;
@@ -19328,6 +19334,7 @@ fn applyMarks(f: *Frame, c: *const Contract, args: []const Val) Error!void {
                 var ks: std.ArrayList(u32) = .empty;
                 defer ks.deinit(f.gpa);
                 try f.contentsAt(sig, @intCast(h), &ks);
+
                 if (std.mem.indexOfScalar(u32, ks.items, s.e) != null) try f.markHandles(args[s.a], sig, @intCast(h));
             };
         };
@@ -21326,7 +21333,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     const old_at = f.afterPlays(&play, inst);
     // The handles the callee marks, or hands to a function that can run
     // other fibers while it holds their contents (kernel §13 item 12).
-    try f.applyMarks(c, args);
+    try f.applyMarks(c, args, code.decl[0] != none and m.isWorded(code.decl));
     // The callee's paths (kernel §13 item 13): the call is a `case` of its
     // own, whose arms are the paths, each made once here.
     const npaths: usize = if (f.cells_any and f.markup_reads == null and c.paths.len >= 2 and !(code.decl[0] != none and m.isWorded(code.decl))) c.paths.len else 0;
