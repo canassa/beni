@@ -32143,7 +32143,29 @@ pub fn profDump() void {
 // 5 amended) visits, and how many of them a memo answers. It reads the
 // segments and the query; it counts no unit and changes no state that a
 // verdict, a unit or a segment reads.
-pub const CR = enum(u8) { keep_apply, operand, write_set, later, later_walk };
+/// Each reader, and its variant `_p` that reads past a `part` of a
+/// `kept` segment into the kept one, and a keep function past a `kept`
+/// segment under a via fill (an upper bound of what a rule that allowed it
+/// would let the memo answer; no rule of §8.1 allows it).
+pub const CR = enum(u8) {
+    keep_apply,
+    operand,
+    write_set,
+    later,
+    keep_apply_p,
+    operand_p,
+    write_set_p,
+    later_p,
+    fn base(r: CR) CR {
+        return @enumFromInt(@intFromEnum(r) & 3);
+    }
+    fn past(r: CR) bool {
+        return @intFromEnum(r) >= 4;
+    }
+    fn alt(r: CR) CR {
+        return @enumFromInt(@intFromEnum(r) | 4);
+    }
+};
 const n_cr = @typeInfo(CR).@"enum".field_names.len;
 const CrStat = struct {
     readings: u64 = 0,
@@ -32156,6 +32178,8 @@ const CrStat = struct {
     hits_scope: u64 = 0,
     leaf_atoms: u64 = 0,
     stops: u64 = 0,
+    stops_sum: u64 = 0,
+    stops_sig: u64 = 0,
     kept_flat: u64 = 0,
     kept_flat_atoms: u64 = 0,
     part_flat: u64 = 0,
@@ -32176,11 +32200,17 @@ const CrMemo = struct {
     arm_ids: std.AutoHashMapUnmanaged(u64, u32) = .empty,
 };
 threadlocal var cr_memo: [n_cr]CrMemo = @splat(.{});
+threadlocal var cr_wsig_key: [2]usize = .{ 0, 0 };
+threadlocal var cr_wsig: [2]u64 = .{ 0, 0 };
 threadlocal var cr_local: std.AutoHashMapUnmanaged(u64, void) = .empty;
 threadlocal var cr_stack: std.ArrayList(struct { u32, Tf }) = .empty;
 
 /// A new scope of reader `r`'s memo where `key` differs from the last.
 fn crScope(r: CR, key: [8]u64) void {
+    crScope1(r, key);
+    crScope1(r.alt(), key);
+}
+fn crScope1(r: CR, key: [8]u64) void {
     const m = &cr_memo[@intFromEnum(r)];
     if (std.mem.eql(u64, &m.scope, &key) and m.seen.count() != 0) return;
     m.scope = key;
@@ -32214,8 +32244,8 @@ fn crOld(f: *const Frame, t: u32) u32 {
 /// item 5, as amended): what the reader reads of the overwritten fields.
 fn crResidual(f: *const Frame, r: CR, t: *const Tf, w: []const Atom) u32 {
     var k: [16]u32 = @splat(0);
-    switch (r) {
-        .later, .later_walk, .operand => {
+    switch (r.base()) {
+        .later, .operand => {
             // `isOld` reads `dead` (and `ren` while a probe is judged), as
             // old or not for the write; `overlap` reads `pos`; `atomLive`
             // and `pairLive` read the two arms, as answers of the query.
@@ -32238,7 +32268,7 @@ fn crResidual(f: *const Frame, r: CR, t: *const Tf, w: []const Atom) u32 {
                 if (t.has(.last, c)) k[4 + ci] = t.last[c] +% 1;
             }
         },
-        .keep_apply => {
+        else => {
             // A keep function reads every field of a name (`nameKey`) and
             // its times (`nameCovers`): the whole transform.
             for (0..2) |ci| {
@@ -32264,9 +32294,32 @@ fn crResidual(f: *const Frame, r: CR, t: *const Tf, w: []const Atom) u32 {
 
 /// Whether a reader of a holder answers no for a segment under `t` at once:
 /// every atom it holds is stamped old for the write (kernel §8.1 item 5).
-fn crStop(f: *const Frame, r: CR, t: *const Tf, s: RunSeg) bool {
-    if (r == .write_set or r == .keep_apply) return false;
+fn crStop(f: *const Frame, r: CR, t: *const Tf, s: RunSeg, w: []const Atom) bool {
+    if (r.base() == .write_set or r.base() == .keep_apply) return false;
     if (f.judge_probe) return false;
+    // The summary (item 6): every atom old for the write, by its lowest
+    // `dead`, where no stamp above rewrote it.
+    if (!t.has(.dead, 0) and !t.has(.dead, 1) and !s.sum.never and s.sum.low != none and (f.judge_at == none or f.judge_at <= s.sum.low)) {
+        cr_stat[@intFromEnum(r)].stops_sum += 1;
+        return true;
+    }
+    // The variant: no pair (root, entry) in common with the write's, by the
+    // signatures (an answer root's base is not looked at: an upper bound).
+    if (r.past()) {
+        if (cr_wsig_key[0] != @intFromPtr(w.ptr) or cr_wsig_key[1] != w.len) {
+            cr_wsig_key = .{ @intFromPtr(w.ptr), w.len };
+            cr_wsig = .{ 0, 0 };
+            for (w) |y| {
+                const b = sigBit(y);
+                cr_wsig[b >> 6] |= @as(u64, 1) << @intCast(b & 63);
+            }
+        }
+        const ws = cr_wsig;
+        if (ws[0] & s.sum.sig[0] == 0 and ws[1] & s.sum.sig[1] == 0) {
+            cr_stat[@intFromEnum(r)].stops_sig += 1;
+            return true;
+        }
+    }
     if (!t.has(.dead, 0) or crOld(f, t.dead[0]) != 1) return false;
     if (s.sum.zero == .none) return true;
     return t.has(.dead, 1) and crOld(f, t.dead[1]) == 1;
@@ -32275,6 +32328,10 @@ fn crStop(f: *const Frame, r: CR, t: *const Tf, s: RunSeg) bool {
 /// A reading by reader `r` of the run whose segment is `seg0` (under the
 /// transform `tf0`), whose flat reading reads `flat` atoms.
 fn crRead(f: *const Frame, r: CR, seg0: u32, tf0: Tf, flat: u64, w: []const Atom) void {
+    crRead1(f, r, seg0, tf0, flat, w);
+    crRead1(f, r.alt(), seg0, tf0, flat, w);
+}
+fn crRead1(f: *const Frame, r: CR, seg0: u32, tf0: Tf, flat: u64, w: []const Atom) void {
     const st = &cr_stat[@intFromEnum(r)];
     st.readings += 1;
     st.flat_atoms += flat;
@@ -32318,7 +32375,7 @@ fn crWalk(f: *const Frame, r: CR, seg0: u32, tf0: Tf, w: []const Atom) u64 {
         v += 1;
         const x = f.rsegs.items[s];
         st.by_kind[@backingInt(x.kind)] += 1;
-        if (crStop(f, r, &tf, x)) {
+        if (crStop(f, r, &tf, x, w)) {
             st.stops += 1;
             continue;
         }
@@ -32337,7 +32394,7 @@ fn crWalk(f: *const Frame, r: CR, seg0: u32, tf0: Tf, w: []const Atom) u64 {
                 // kept segment; a keep function, only where no via fill and
                 // no via2 is above it (fact 3); else it reads ⟦kept⟧.
                 const via_above = tf.has(.via, 0) or tf.has(.via, 1) or tf.has(.via2, 0) or tf.has(.via2, 1);
-                if (r == .keep_apply and via_above) {
+                if (r.base() == .keep_apply and via_above and !r.past()) {
                     st.kept_flat += 1;
                     st.kept_flat_atoms += x.len;
                     st.leaf_atoms += x.len;
@@ -32347,7 +32404,7 @@ fn crWalk(f: *const Frame, r: CR, seg0: u32, tf0: Tf, w: []const Atom) u64 {
                 // A part of a kept segment is a part of ⟦kept⟧: read flat.
                 // A part of another kind: its segment, read whole (an upper
                 // bound of the visits).
-                if (f.rsegs.items[x.a].kind == .kept) {
+                if (f.rsegs.items[x.a].kind == .kept and !r.past()) {
                     st.part_flat += 1;
                     st.part_flat_atoms += x.len;
                     st.leaf_atoms += x.len;
@@ -32375,7 +32432,7 @@ fn crDump() void {
     for (0..n_cr) |i| {
         const s = cr_stat[i];
         if (s.readings == 0) continue;
-        std.debug.print("PCR {s} readings={d} noseg={d} noseg_atoms={d} flat_atoms={d} covered_atoms={d} visits={d} hits_in={d} hits_scope={d} leaf_atoms={d} stops={d} kept_flat={d} kept_flat_atoms={d} part_flat={d} part_flat_atoms={d} max_visits={d} max_flat={d} residuals={d} scopes={d} k_flat={d} k_map={d} k_cat={d} k_kept={d} k_part={d}\n", .{ @tagName(@as(CR, @enumFromInt(i))), s.readings, s.noseg, s.noseg_atoms, s.flat_atoms, s.covered_atoms, s.visits, s.hits_in, s.hits_scope, s.leaf_atoms, s.stops, s.kept_flat, s.kept_flat_atoms, s.part_flat, s.part_flat_atoms, s.max_visits, s.max_flat, s.residuals, s.scopes, s.by_kind[0], s.by_kind[1], s.by_kind[2], s.by_kind[3], s.by_kind[4] });
+        std.debug.print("PCR {s} readings={d} noseg={d} noseg_atoms={d} flat_atoms={d} covered_atoms={d} visits={d} hits_in={d} hits_scope={d} leaf_atoms={d} stops={d} kept_flat={d} kept_flat_atoms={d} part_flat={d} part_flat_atoms={d} stops_sum={d} stops_sig={d} max_visits={d} max_flat={d} residuals={d} scopes={d} k_flat={d} k_map={d} k_cat={d} k_kept={d} k_part={d}\n", .{ @tagName(@as(CR, @enumFromInt(i))), s.readings, s.noseg, s.noseg_atoms, s.flat_atoms, s.covered_atoms, s.visits, s.hits_in, s.hits_scope, s.leaf_atoms, s.stops, s.kept_flat, s.kept_flat_atoms, s.part_flat, s.part_flat_atoms, s.stops_sum, s.stops_sig, s.max_visits, s.max_flat, s.residuals, s.scopes, s.by_kind[0], s.by_kind[1], s.by_kind[2], s.by_kind[3], s.by_kind[4] });
     }
     cr_stat = @splat(.{});
 }
@@ -32392,6 +32449,8 @@ fn crKeep(f: *const Frame, list: *const std.ArrayList(Atom), from: usize, s: u32
 /// A frame's walk is over: the memos of the frame go.
 fn crFrameEnd() void {
     for (&cr_memo) |*m| m.scope = @splat(std.math.maxInt(u64));
+    var it = cr_pieces.valueIterator();
+    while (it.next()) |l| l.clearRetainingCapacity();
 }
 
 // The callers' own work by the place that counts it: the units that a scope
@@ -32419,7 +32478,7 @@ fn crSitesDump() void {
 // list still holds, at its place, the entry's atoms through its transform
 // (checked atom by atom), so a piece that a later edit, cut or keep moved is
 // read flat.
-const CrPiece = struct { at: u32, len: u32, seg: u32, start: u32, tf: Tf };
+const CrPiece = struct { at: u32, len: u32, seg: u32, start: u32, tf: Tf, fp: usize };
 threadlocal var cr_pieces: std.AutoHashMapUnmanaged(usize, std.ArrayList(CrPiece)) = .empty;
 
 fn crPiece(f: *const Frame, out: *const std.ArrayList(Atom), at: u32, src: u32, start: u32, len: u32, via: u32, via_path: u32, via_e: u32) void {
@@ -32436,7 +32495,7 @@ fn crPiece(f: *const Frame, out: *const std.ArrayList(Atom), at: u32, src: u32, 
     if (!g.found_existing) g.value_ptr.* = .empty;
     const l = g.value_ptr;
     while (l.items.len != 0 and l.items[l.items.len - 1].at + l.items[l.items.len - 1].len > at) _ = l.pop();
-    l.append(gpa, .{ .at = at, .len = len, .seg = seg, .start = start, .tf = op }) catch @panic("oom");
+    l.append(gpa, .{ .at = at, .len = len, .seg = seg, .start = start, .tf = op, .fp = @intFromPtr(f) }) catch @panic("oom");
 }
 
 fn crMet(f: *const Frame, out: *const std.ArrayList(Atom), before: usize, ctx: u32) void {
@@ -32455,6 +32514,10 @@ fn crMet(f: *const Frame, out: *const std.ArrayList(Atom), before: usize, ctx: u
 /// A reading by reader `r` of `scratch`: the valid pieces as one `cat`, the
 /// rest read flat.
 fn crScratch(f: *const Frame, r: CR, w: []const Atom) void {
+    crScratch1(f, r, w);
+    crScratch1(f, r.alt(), w);
+}
+fn crScratch1(f: *const Frame, r: CR, w: []const Atom) void {
     const run = f.scratch.items;
     const st = &cr_stat[@intFromEnum(r)];
     st.readings += 1;
@@ -32464,7 +32527,7 @@ fn crScratch(f: *const Frame, r: CR, w: []const Atom) void {
     var covered: u64 = 0;
     var v: u64 = 0;
     if (cr_pieces.getPtr(@intFromPtr(&f.scratch))) |l| for (l.items) |p| {
-        if (p.seg == none or p.at + p.len > run.len) continue;
+        if (p.seg == none or p.at + p.len > run.len or p.fp != @intFromPtr(f) or p.seg >= f.rsegs.items.len or p.start + p.len > f.atoms.items.len) continue;
         const ok = for (0..p.len) |i| {
             var a = f.atoms.items[p.start + i];
             tfApply(&p.tf, &a);
