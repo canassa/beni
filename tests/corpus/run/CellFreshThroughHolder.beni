@@ -41,21 +41,21 @@ ff c =
 ffLet : Ref (List Int) → List Int
 ffLet c =
     l = [ 9, 9 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     l
 
 
 ffD : Ref (List Int), Ref (List Int) → List Int
 ffD _ d =
     l = [ 9, 9 ]
-    Ref.set d l
+    Ref.set d (List.copy l)
     l
 
 
 ffPair : Ref (List Int) → List Int × Int
 ffPair c =
     l = [ 9, 9 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     ( l, 0 )
 
 
@@ -66,7 +66,7 @@ type alias Box =
 ffBox : Ref (List Int) → Box
 ffBox c =
     l = [ 9, 9 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     { xs = l }
 
 
@@ -77,7 +77,7 @@ mkl ⊤ = [ 9, 9 ]
 ffK : (⊤ → List Int), Ref (List Int) → List Int
 ffK k c =
     l = k ⊤
-    Ref.set c l
+    Ref.set c (List.copy l)
     l
 
 
@@ -90,7 +90,7 @@ runCaptured k r =
     g =
         λc →
             l = k ⊤
-            Ref.set c l
+            Ref.set c (List.copy l)
             l
     apply g r
 
@@ -115,7 +115,7 @@ fresh c =
 ffDict : Ref (Dict Int Int) → Dict Int Int
 ffDict c =
     d = Dict.insert (Dict.empty ⊤) 1 9
-    Ref.set c d
+    Ref.set c (Dict.copy d)
     d
 
 
@@ -196,7 +196,7 @@ local ⊤ =
     r = Ref.make [ 2 ]
     g c =
         l = [ 9, 9 ]
-        Ref.set c l
+        Ref.set c (List.copy l)
         l
     out = Log.span "s" λ⊤ → g r
     w = List.push (List.copy out) 7

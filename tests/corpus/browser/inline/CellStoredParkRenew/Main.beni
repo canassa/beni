@@ -33,7 +33,7 @@ stash r l =
 make : Ref (List Int) → List Int
 make r =
     m = [ 3, 4 ]
-    Ref.set r m
+    Ref.set r (List.copy m)
     Task.yieldNow ⊤
     Ref.set r [ 9 ]
     m

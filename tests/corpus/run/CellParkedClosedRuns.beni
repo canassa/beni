@@ -22,10 +22,10 @@ rotate ns =
     r2 = Ref.make [ 4 ]
     _ = List.map ns λ_ →
         o2 = Ref.with r2 List.copy
-        Ref.set r1 l
+        Ref.set r1 (List.copy l)
         Task.yieldNow ⊤
         Ref.set r1 o2
-        Ref.set r2 l
+        Ref.set r2 (List.copy l)
     l2 = List.push (List.copy l) 7
     Ref.with r1 ints ++ " " ++ ints l2
 
@@ -37,9 +37,9 @@ rotateNoPark ns =
     r2 = Ref.make [ 4 ]
     _ = List.map ns λ_ →
         o2 = Ref.with r2 List.copy
-        Ref.set r1 l
+        Ref.set r1 (List.copy l)
         Ref.set r1 o2
-        Ref.set r2 l
+        Ref.set r2 (List.copy l)
     l2 = List.push (List.copy l) 7
     Ref.with r1 ints ++ " " ++ ints l2
 
@@ -51,10 +51,10 @@ rotateFold ns =
     r2 = Ref.make [ 4 ]
     n = List.foldl ns 0 λ_ a →
         o2 = Ref.with r2 List.copy
-        Ref.set r1 l
+        Ref.set r1 (List.copy l)
         Task.yieldNow ⊤
         Ref.set r1 o2
-        Ref.set r2 l
+        Ref.set r2 (List.copy l)
         a
     l2 = List.push (List.copy l) 7
     Ref.with r1 ints ++ " " ++ ints l2 ++ " " ++ String.fromInt n

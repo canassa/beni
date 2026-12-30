@@ -43,7 +43,7 @@ mkR ⊤ = { a = 9, b = 9 }
 ffK : (⊤ → R), Ref R → R
 ffK k c =
     l = k ⊤
-    Ref.set c l
+    Ref.set c (Record.copy l)
     l
 
 

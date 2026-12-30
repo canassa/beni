@@ -19,7 +19,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 madeOfOne : ⊤ → String
 madeOfOne ⊤ =
     l = [ 1 ]
-    r1 = Ref.make l
+    r1 = Ref.make (List.copy l)
     r2 = Ref.make (List.copy l)
     _ = Task.spawn λ⊤ → Ref.update r1 λx → List.push x 5
     _ = Task.spawn λ⊤ → Ref.update r2 λx → List.push x 6
@@ -41,7 +41,7 @@ setAfter ⊤ =
 raced : ⊤ → String
 raced ⊤ =
     l = [ 1 ]
-    r1 = Ref.make l
+    r1 = Ref.make (List.copy l)
     r2 = Ref.make (List.copy l)
     w1 =
         λ⊤ →

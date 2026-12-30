@@ -35,7 +35,7 @@ lambdaAnswer ⊤ =
     rd = (λ⊤ → λ⊤ → Ref.with r ints) ⊤
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.set r l
+    Ref.set r (List.copy l)
     w = List.push l 7
     before ++ " " ++ ints w
 
@@ -46,7 +46,7 @@ helperAnswer ⊤ =
     rd = mkReader r
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.set r l
+    Ref.set r (List.copy l)
     w = List.push l 7
     before ++ " " ++ ints w
 
@@ -91,7 +91,7 @@ identity ⊤ =
     rd = ident (mkReader r)
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.set r l
+    Ref.set r (List.copy l)
     w = List.push l 7
     before ++ " " ++ ints w
 
@@ -102,7 +102,7 @@ wrapped ⊤ =
     rd = wrapR (mkReader r)
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.set r l
+    Ref.set r (List.copy l)
     w = List.push l 7
     before ++ " " ++ ints w
 

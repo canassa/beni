@@ -50,7 +50,7 @@ atLen ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     n = len λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     Task.join w
     String.fromInt n
@@ -64,7 +64,7 @@ atMapped ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = mapped λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     Task.join w
     ints a
@@ -78,7 +78,7 @@ atWrapped ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = wrapped λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     Task.join w
     ints a
@@ -90,7 +90,7 @@ atYielded ⊤ =
     w = Task.spawn λ⊤ → Ref.update ce λl → List.push (List.copy l) 3
     a = yielded λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     Task.join w
     ints a
@@ -121,7 +121,7 @@ atDropped ⊤ =
         Ref.update ce λl → List.push l 3
     n = dropped λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     Task.join w
     "${String.fromInt n} ${Ref.with ce ints}"
@@ -135,7 +135,7 @@ atBefore ⊤ =
         Ref.update ce λl → List.push l 3
     n = before λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     Task.join w
     "${String.fromInt n} ${Ref.with ce ints}"

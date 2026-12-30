@@ -73,7 +73,7 @@ mkM _ =
 mkC : ⊤ → Ref (List Int) × List Int
 mkC _ =
     l = [ 3, 3 ]
-    ( Ref.make l, l )
+    ( Ref.make (List.copy l), l )
 
 
 mkD : ⊤ → Dict Int (List Int) × List Int

@@ -45,7 +45,7 @@ handTo s =
 ffC : Ref R, ⊤ → R
 ffC c _ =
     x = { a = 9, b = 9 }
-    Ref.set c x
+    Ref.set c (Record.copy x)
     x
 
 
@@ -59,7 +59,7 @@ heldByHolder ⊤ =
     g =
         λ⊤ →
             x = { a = 9, b = 9 }
-            Ref.set r x
+            Ref.set r (Record.copy x)
             x
     out = hold g r
     o2 = Record.copy out
@@ -73,7 +73,7 @@ foldClosures ⊤ =
     g =
         λ⊤ →
             x = { a = 9, b = 9 }
-            Ref.set r x
+            Ref.set r (Record.copy x)
             x
     out = List.foldl [ g ] { a = 0, b = 0 } λh _ → h ⊤
     o2 = Record.copy out
@@ -96,7 +96,7 @@ answeredToo ⊤ =
     g =
         λ⊤ →
             x = { a = 9, b = 9 }
-            Ref.set r x
+            Ref.set r (Record.copy x)
             x
     ( out, _ ) = runAns g
     o2 = Record.copy out

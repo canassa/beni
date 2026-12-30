@@ -31,7 +31,7 @@ mkF ⊤ =
 mid : Ref (List Int) → List Int
 mid c =
     l = [ 1, 2 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     Task.yieldNow ⊤
     Ref.set c [ 9 ]
     List.push (List.copy l) 7

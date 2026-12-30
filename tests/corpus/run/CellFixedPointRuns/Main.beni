@@ -180,7 +180,7 @@ between ⊤ =
     r = Ref.make [ 1 ]
     xs = List.push [ 7 ] 8
     _ = Task.spawn λ⊤ → pusher r
-    storeAfter r λ⊤ → Ref.set r xs
+    storeAfter r λ⊤ → Ref.set r (List.copy xs)
     ints xs
 
 

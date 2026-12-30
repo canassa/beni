@@ -151,7 +151,7 @@ preSet ⊤ =
     r = Ref.make [ 0 ]
     xs = [ 1, 2 ]
     _ = Task.spawn λ⊤ → Ref.update r λk → List.push (List.copy k) 5
-    runSleep λ⊤ → Ref.set r xs
+    runSleep λ⊤ → Ref.set r (List.copy xs)
     ints xs
 
 
@@ -169,13 +169,13 @@ preModule ⊤ =
     r = Ref.make [ 0 ]
     xs = [ 1, 2 ]
     _ = Task.spawn λ⊤ → Ref.update r λk → List.push (List.copy k) 5
-    Second.runSleep λ⊤ → Ref.set r xs
+    Second.runSleep λ⊤ → Ref.set r (List.copy xs)
     ints xs
 
 
 paramHelper : Ref (List Int), List Int → String
 paramHelper r xs =
-    runSleep λ⊤ → Ref.set r xs
+    runSleep λ⊤ → Ref.set r (List.copy xs)
     ints xs
 
 
@@ -193,7 +193,7 @@ capture ⊤ =
     xs = [ 1, 2 ]
     h =
         λ⊤ →
-            runSleep λ⊤ → Ref.set r xs
+            runSleep λ⊤ → Ref.set r (List.copy xs)
             ints xs
     h ⊤
 

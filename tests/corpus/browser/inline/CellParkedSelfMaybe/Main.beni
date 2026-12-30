@@ -40,10 +40,10 @@ work none twice send =
     r2 = Ref.make [ 4 ]
     _ = List.map twice λ_ →
         o2 = Ref.with r2 List.copy
-        Ref.set r1 l
+        Ref.set r1 (List.copy l)
         Task.yieldNow ⊤
         Ref.set r1 o2
-        Ref.set r2 l
+        Ref.set r2 (List.copy l)
     l3 = List.push (List.copy l) 7
     send (Got (Ref.with r ints ++ " " ++ ints l2 ++ " " ++ Ref.with r1 ints ++ " " ++ ints l3))
 

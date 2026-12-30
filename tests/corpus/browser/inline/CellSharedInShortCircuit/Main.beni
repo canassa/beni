@@ -65,7 +65,7 @@ viaAnd : List String → String
 viaAnd model =
     r = Ref.make { a = 1, b = 2 }
     o = { a = 9, b = 9 }
-    Ref.set r o
+    Ref.set r (Record.copy o)
     t = dyn model && both (Ref.set r { a = 3, b = 3 }) (keepB r)
     o2 = { o | a = 7 }
     String.fromInt o2.a ++ (if t then "t" else "f") ++ String.fromInt o.b
@@ -75,7 +75,7 @@ viaOr : List String → String
 viaOr model =
     r = Ref.make { a = 1, b = 2 }
     o = { a = 9, b = 9 }
-    Ref.set r o
+    Ref.set r (Record.copy o)
     t = nodyn model || both (Ref.set r { a = 3, b = 3 }) (keepB r)
     o2 = { o | a = 7 }
     String.fromInt o2.a ++ (if t then "t" else "f") ++ String.fromInt o.b

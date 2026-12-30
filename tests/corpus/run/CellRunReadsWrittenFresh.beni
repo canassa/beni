@@ -34,7 +34,7 @@ g c k =
 ownName : Ref (List Int), (⊤ → ⊤) → ⊤
 ownName c k =
     y = [ 1, 2 ]
-    Ref.set c y
+    Ref.set c (List.copy y)
     _ = List.push (List.copy y) 5
     k ⊤
     Ref.set c [ 9 ]

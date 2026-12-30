@@ -40,7 +40,7 @@ helper ⊤ =
 make : Ref (List Int) → List Int
 make r =
     m = [ 1, 2 ]
-    Ref.set r m
+    Ref.set r (List.copy m)
     Task.yieldNow ⊤
     Ref.set r [ 9 ]
     m
@@ -83,7 +83,7 @@ closure ⊤ =
     l = [ 1, 2 ]
     st =
         λ⊤ →
-            Ref.set r l
+            Ref.set r (List.copy l)
             Task.yieldNow ⊤
             Ref.set r [ 9 ]
     st ⊤
@@ -246,7 +246,7 @@ update ⊤ =
 
 stashArm : Ref (List Int), List Int → ⊤
 stashArm r l =
-    Ref.set r l
+    Ref.set r (List.copy l)
     Task.yieldNow ⊤
     if List.length l > 0 then
         Ref.set r [ 9 ]
@@ -299,7 +299,7 @@ stashN n r l =
     if n <= 0 then
         ⊤
     else
-        Ref.set r l
+        Ref.set r (List.copy l)
         Task.yieldNow ⊤
         Ref.set r [ n ]
         stashN (n - 1) r l

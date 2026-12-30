@@ -69,7 +69,7 @@ stash : Ref (List Int), Int → String × a
     where a.make : Int → a
 stash r n =
     mine = [ 7, 8 ]
-    Ref.set r mine
+    Ref.set r (List.copy mine)
     x = a.make n
     ( ints mine, x )
 

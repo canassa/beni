@@ -79,7 +79,7 @@ fold : ⊤ → String
 fold ⊤ =
     a = Ref.make [ 1 ]
     l = [ 5, 6 ]
-    folded a λ⊤ → Ref.set a l
+    folded a λ⊤ → Ref.set a (List.copy l)
     "${ints l}|${Ref.with a ints}"
 
 

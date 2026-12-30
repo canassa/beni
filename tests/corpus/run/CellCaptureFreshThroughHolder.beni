@@ -79,7 +79,7 @@ apply1 f x = f x
 ffC : Ref (List Int), ⊤ → List Int
 ffC c _ =
     l = [ 9, 9 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     l
 
 
@@ -93,7 +93,7 @@ heldByHolder ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = hold g r
     w = List.push (List.copy out) 7
@@ -106,7 +106,7 @@ inList ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = holdAll g [ r ]
     w = List.push (List.copy out) 7
@@ -119,7 +119,7 @@ otherClosure ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = holdWith g λ⊤ → Ref.with r List.length
     w = List.push (List.copy out) 7
@@ -132,7 +132,7 @@ holderStores ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = holdStore g r
     w = List.push (List.copy out) 7
@@ -182,7 +182,7 @@ foldCells ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = List.foldl [ r ] [] λ_ _ → g ⊤
     w = List.push (List.copy out) 7
@@ -195,7 +195,7 @@ foldClosures ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = List.foldl [ g ] [] λh _ → h ⊤
     w = List.push (List.copy out) 7
@@ -208,7 +208,7 @@ dict ⊤ =
     g =
         λ⊤ →
             d = Dict.insert (Dict.empty ⊤) 1 9
-            Ref.set r d
+            Ref.set r (Dict.copy d)
             d
     out = hold g r
     w = Dict.insert (Dict.copy out) 2 7
@@ -258,7 +258,7 @@ nested ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     k = λ⊤ → g ⊤
     out = hold k r
@@ -272,7 +272,7 @@ nestedFold ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     k = λ⊤ → g ⊤
     out = List.foldl [ k ] [] λh _ → h ⊤
@@ -286,7 +286,7 @@ maybeHeld ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = Maybe.withDefault (Maybe.map (Just g) λh → h ⊤) []
     w = List.push (List.copy out) 7
@@ -299,7 +299,7 @@ twoClosures ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = twice g g r
     w = List.push (List.copy out) 7
@@ -312,7 +312,7 @@ span ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = Log.span "s" λ⊤ → hold g r
     w = List.push (List.copy out) 7
@@ -325,7 +325,7 @@ answeredToo ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     ( out, _ ) = runAns g
     w = List.push (List.copy out) 7
@@ -338,7 +338,7 @@ timeout ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = Maybe.withDefault (Task.timeout (Duration.millis 50) g) []
     w = List.push (List.copy out) 7

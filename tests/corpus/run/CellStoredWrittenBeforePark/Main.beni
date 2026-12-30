@@ -195,10 +195,10 @@ cancelAtPark ⊤ =
 storeWrite : Ref (List Int) → ⊤
 storeWrite c =
     l = [ 1, 2 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     l2 = List.push l 5
     Task.yieldNow ⊤
-    Ref.set c l2
+    Ref.set c (List.copy l2)
 
 
 helperDirect : ⊤ → String

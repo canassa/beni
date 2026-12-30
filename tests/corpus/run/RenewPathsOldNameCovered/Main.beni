@@ -31,7 +31,7 @@ tuple c =
             Ref.set c (List.push (List.copy q1) 7)
             loop (i - 1)
         else
-            Ref.set c (e0.0)
+            Ref.set c (List.copy e0.0)
     loop 2
     Ref.with c List.length
 
@@ -45,7 +45,7 @@ record c =
             Ref.set c (List.push (List.copy q1) 7)
             loop (i - 1)
         else
-            Ref.set c (e0.a)
+            Ref.set c (List.copy e0.a)
     loop 2
     Ref.with c List.length
 
@@ -60,7 +60,7 @@ maybe c =
             Ref.set c (List.push (List.copy q1) 7)
             loop (i - 1)
         else
-            Ref.set c q2
+            Ref.set c (List.copy q2)
     loop 2
     Just (Ref.with c List.length)
 
@@ -76,7 +76,7 @@ result c =
             Ref.set c (List.push (List.copy q1) 7)
             loop (i - 1)
         else
-            Ref.set c q2
+            Ref.set c (List.copy q2)
     loop 2
     Ok (Ref.with c List.length)
 
@@ -91,7 +91,7 @@ made n =
             Ref.set c (List.push (List.copy q1) 7)
             loop (i - 1)
         else
-            Ref.set c (e0.0)
+            Ref.set c (List.copy e0.0)
     loop 2
     Ref.with c List.length
 

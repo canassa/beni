@@ -96,7 +96,7 @@ and2 : ⊤ → String
 and2 _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     b = dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)
     out = if b then "t" else "f"
     ys = List.push l2 9
@@ -107,7 +107,7 @@ or2 : ⊤ → String
 or2 _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     b = nodyn ⊤ || both (Ref.set r [ 7 ]) (offerB r)
     out = if b then "t" else "f"
     ys = List.push l2 9
@@ -118,7 +118,7 @@ andNest : ⊤ → String
 andNest _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     b = nodyn ⊤ && (dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r))
     out = if b then "t" else "f"
     ys = List.push l2 9
@@ -129,7 +129,7 @@ orNest : ⊤ → String
 orNest _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     b = (dyn ⊤ && both (Ref.set r [ 7 ]) (offerB r)) || dyn ⊤
     out = if b then "t" else "f"
     ys = List.push l2 9
@@ -140,7 +140,7 @@ orInAnd : ⊤ → String
 orInAnd _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     b = dyn ⊤ && (nodyn ⊤ || both (Ref.set r [ 7 ]) (offerB r))
     out = if b then "t" else "f"
     ys = List.push l2 9
@@ -151,7 +151,7 @@ andOfferInline : ⊤ → String
 andOfferInline _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     b = dyn ⊤ && both (Ref.set r [ 7 ]) (Queue.offer gq r)
     out = if b then "t" else "f"
     ys = List.push l2 9
@@ -162,7 +162,7 @@ andRec : ⊤ → String
 andRec _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     b = dyn ⊤ && both (Ref.set r [ 7 ]) (storeRec r)
     out = if b then "t" else "f"
     ys = List.push l2 9
@@ -173,7 +173,7 @@ andFiber : ⊤ → String
 andFiber _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     b = dyn ⊤ && both (Ref.set r [ 7 ]) (spawnB r)
     out = if b then "t" else "f"
     ys = List.push l2 9
@@ -184,7 +184,7 @@ caseInAnd : ⊤ → String
 caseInAnd _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     b =
         dyn ⊤
             && (case List.head (none ⊤) of
@@ -202,7 +202,7 @@ andInCase : ⊤ → String
 andInCase _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     out =
         case List.head (none ⊤) of
             Just _ →
@@ -217,7 +217,7 @@ ifNoElse : ⊤ → String
 ifNoElse _ =
     r = Ref.make [ 1, 2 ]
     l2 = [ 5, 6 ]
-    Ref.set r l2
+    Ref.set r (List.copy l2)
     if dyn ⊤ then
         Ref.set r [ 7 ]
         offerU r
