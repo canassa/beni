@@ -229,16 +229,30 @@ export const record = (base, values, site) => {
   for (const key of Object.keys(values)) if (!Object.hasOwn(copy, key)) copy[key] = values[key];
   let group = groups.get(base);
   if (group === undefined) {
-    group = [base];
+    group = { members: [base], live: new Map() };
     groups.set(base, group);
   }
-  for (const old of group) {
-    for (const key of Reflect.ownKeys(copy)) {
-      const d = Object.getOwnPropertyDescriptor(old, key);
-      if (d === undefined || d.get !== undefined) continue;
-      // `Object.is`: a NaN that no write changed is the same value, and a
-      // field written from `0` to `-0` is not (research report 165).
-      if (Object.is(d.value, copy[key])) continue;
+  // `live` holds, for each field, the members whose field is not poisoned
+  // yet, and they all hold one value of it: an update poisons each that
+  // differs from its copy's. So the update compares one of them and
+  // poisons the field of all of them or of none, and each member's field
+  // is poisoned once: no update walks the whole group (#3423).
+  for (const key of Reflect.ownKeys(copy)) {
+    let live = group.live.get(key);
+    // The first update of this field in the group reads every member; a
+    // later one reads one member of `live`, which speaks for all of them.
+    const first = live === undefined;
+    if (first) {
+      live = group.members.filter((old) => {
+        const d = Object.getOwnPropertyDescriptor(old, key);
+        return d !== undefined && d.get === undefined;
+      });
+    }
+    // `Object.is`: a NaN that no write changed is the same value, and a
+    // field written from `0` to `-0` is not (research report 165).
+    const holds = (old) => Object.is(Object.getOwnPropertyDescriptor(old, key).value, copy[key]);
+    const changed = first ? live.filter((old) => !holds(old)) : live.length !== 0 && !holds(live[0]) ? live : [];
+    for (const old of changed) {
       Object.defineProperty(old, key, {
         get: () => {
           throw new Error(`beni: a stale read of a record (read ${String(key)}), which ${site} changed in place`);
@@ -246,8 +260,11 @@ export const record = (base, values, site) => {
         configurable: false,
       });
     }
+    const kept = changed === live ? [] : changed.length === 0 ? live : live.filter((old) => !changed.includes(old));
+    kept.push(copy);
+    group.live.set(key, kept);
   }
-  group.push(copy);
+  group.members.push(copy);
   groups.set(copy, group);
   return copy;
 };
