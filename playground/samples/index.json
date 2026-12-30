@@ -1,16 +1,16 @@
 [
   { "id": "counter", "name": "Counter", "platform": "browser-inline", "path": "samples/browser-inline/Counter.beni", "css": "samples/browser-inline/Counter.css" },
   { "id": "todomvc", "name": "TodoMVC", "platform": "browser-inline", "path": "samples/browser-inline/TodoMVC.beni", "css": "samples/browser-inline/TodoMVC.css" },
-  { "id": "ball-machine", "name": "Ball machine", "platform": "browser-tea", "focus": "Control.beni", "files": {
-    "Control.beni": "samples/browser-tea/BallMachine/Control.beni",
-    "Main.beni": "samples/browser-tea/BallMachine/Main.beni",
-    "Sensor.beni": "samples/browser-tea/BallMachine/Sensor.beni",
-    "Gate.beni": "samples/browser-tea/BallMachine/Gate.beni",
-    "Bucket.beni": "samples/browser-tea/BallMachine/Bucket.beni",
-    "Trapdoor.beni": "samples/browser-tea/BallMachine/Trapdoor.beni",
-    "Machine.beni": "samples/browser-tea/BallMachine/Machine.beni",
-    "Physics.beni": "samples/browser-tea/BallMachine/Physics.beni",
-    "View.beni": "samples/browser-tea/BallMachine/View.beni"
-  }, "css": "samples/browser-tea/BallMachine.css" },
+  { "id": "ball-machine", "name": "Ball machine", "platform": "browser-inline", "focus": "Control.beni", "files": {
+    "Control.beni": "samples/browser-inline/BallMachine/Control.beni",
+    "Main.beni": "samples/browser-inline/BallMachine/Main.beni",
+    "Sensor.beni": "samples/browser-inline/BallMachine/Sensor.beni",
+    "Gate.beni": "samples/browser-inline/BallMachine/Gate.beni",
+    "Bucket.beni": "samples/browser-inline/BallMachine/Bucket.beni",
+    "Trapdoor.beni": "samples/browser-inline/BallMachine/Trapdoor.beni",
+    "Machine.beni": "samples/browser-inline/BallMachine/Machine.beni",
+    "Physics.beni": "samples/browser-inline/BallMachine/Physics.beni",
+    "View.beni": "samples/browser-inline/BallMachine/View.beni"
+  }, "css": "samples/browser-inline/BallMachine.css" },
   { "id": "fibonacci", "name": "Fibonacci (prints)", "platform": "node", "path": "samples/node/Print.beni" }
 ]

@@ -1,0 +1,8 @@
+--! The second module of ThunkReadDebugInPureCallback: a thunk whose body
+--! only logs through `Debug`.
+
+pub farV : a
+    where a.make : Int → a
+farV =
+    _ = Debug.log "far" 0
+    a.make 0

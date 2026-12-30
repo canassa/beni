@@ -49,6 +49,7 @@ const Walk = @import("Walk.zig");
 const Scc = @import("Scc.zig");
 const Erasure = @import("Erasure.zig");
 const EffectsSummary = @import("EffectsSummary.zig");
+const ThunkReads = @import("ThunkReads.zig");
 
 const Effects = @This();
 
@@ -84,7 +85,7 @@ pub const Site = struct { call: u32 = none, ambient: u32 = none };
 
 /// Which boundary put a demand on its class (§15.2).
 /// `.value` is a top-level value other than `main` (§15.2 item 7).
-pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor };
+pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor, read };
 
 /// "This class must not suspend" (§15.1), recorded before the run: `v`
 /// carries the class, `site` is the instruction it is attributed to.
@@ -170,6 +171,8 @@ uses: std.ArrayList(Use) = .empty,
 /// Every `Js.maySuspend` call and its argument: a class the lowering
 /// reads, whose answer is the call's value (`backend.md` §4).
 probes: std.ArrayList(Fn) = .empty,
+/// Every reference that may read a thunk (§14.3 rule 1, amended 2026-12-30).
+thunk_reads: ThunkReads = .{},
 /// Every own declaration by its scheme's root, `(root, declaration)`
 /// ascending, as the run found them.
 scheme_decl: []const [2]u32 = &.{},
@@ -260,6 +263,7 @@ pub fn deinit(e: *Effects) void {
     e.fns.deinit(gpa);
     e.uses.deinit(gpa);
     e.probes.deinit(gpa);
+    e.thunk_reads.deinit(gpa);
     gpa.free(e.scheme_decl);
     gpa.free(e.eval);
     gpa.free(e.total);
@@ -838,6 +842,9 @@ pub const Input = struct {
     /// make a cell, as `Js.ref` does, so its value's classes are fixed
     /// (§14.3 rule 3, amended 2026-11-15).
     expansive: []const bool,
+    /// Per declaration, whether its body runs at its read: not fixed (§14.3
+    /// rule 3, amended 2026-12-30).
+    at_read: []const bool = &.{},
     /// Per declaration, its binding group's root (`Groups.root`), so the
     /// members of one group, which share variables until it is generalised,
     /// are solved together.
@@ -849,6 +856,9 @@ pub const Input = struct {
 };
 
 pub fn run(e: *Effects, in: Input) Error!void {
+    // §14.3 rule 1, amended 2026-12-30: a read of a thunk runs its body.
+    e.thunk_reads.at_read = try e.gpa.dupe(bool, in.at_read);
+    try e.thunk_reads.join(e);
     try e.solve(in, &.{});
     // §14.3 rule 3, amended 2026-11-06: a top-level value whose evaluation
     // is not `pure` does not generalise its classes. Which values those are
@@ -857,15 +867,19 @@ pub fn run(e: *Effects, in: Input) Error!void {
     // with no such value is solved once. A solve writes `solved` and
     // `scheme_decl` and nothing else: every other list is recorded before
     // `run` and only read here. So those two are what a second solve resets.
+    // A read's seed rises with its value's level (`ThunkReads.seedOwn`), and
+    // levels only rise, so this ends too.
     var fixed = try e.fixedValues(in, &.{});
-    while (fixed.len != 0) {
+    var rose = try e.thunk_reads.seedOwn(e, in);
+    while (fixed.len != 0 or rose) {
         e.solved.deinit(e.gpa);
         e.solved = .{};
         e.gpa.free(e.scheme_decl);
         e.scheme_decl = &.{};
         try e.solve(in, fixed);
         const grown = try e.fixedValues(in, fixed);
-        if (grown.len == fixed.len) break;
+        rose = try e.thunk_reads.seedOwn(e, in);
+        if (grown.len == fixed.len and !rose) break;
         fixed = grown;
     }
 }
@@ -878,6 +892,7 @@ fn fixedValues(e: *Effects, in: Input, was: []const u32) Error![]const u32 {
     var out: std.ArrayList(u32) = .empty;
     for (e.eval, 0..) |ev, d| {
         const v = ev.unwrap() orelse continue;
+        if (d < in.at_read.len and in.at_read[d]) continue;
         const fixed_before = std.mem.indexOfScalar(u32, was, @intCast(d)) != null;
         if (!fixed_before) {
             const node = e.nodeOf(v) orelse continue;
