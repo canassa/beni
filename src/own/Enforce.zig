@@ -946,6 +946,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
     };
     const token = session.profile.begin();
     defer session.profile.end(tid, token, .ownership_module, @backingInt(session.graph.moduleFile(m)), 0);
+    defer @import("Frame.zig").profDump();
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
