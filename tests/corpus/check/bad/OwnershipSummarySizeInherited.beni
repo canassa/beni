@@ -1,0 +1,9 @@
+-- check/bad: a declaration's `@ownership_summary_size` one below the
+-- module's (7:1) is `invalid_ownership_summary_size`, though it is above the
+-- default (`language.md`, *the raise attribute*). Equal to it is
+-- `check/good/OwnershipSummarySizeInherited.beni`.
+@ownership_summary_size(module, 131072)
+
+@ownership_summary_size(131071)
+belowModule : Int
+belowModule = 1
