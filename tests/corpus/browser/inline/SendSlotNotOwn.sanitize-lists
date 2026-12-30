@@ -1,0 +1,1 @@
+The checker gives up a message that a command sends one location at a time: the slot of a top-level record is not update's own, the new list beside it is, and update's push onto it runs in place (ownership-kernel.md §6 rule 13, *A message a command builds*, fact 2, amended 2026-12-28).

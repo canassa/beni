@@ -1,9 +1,9 @@
 # A callback's answers that are not apart (ownership-v2.md §2.11.3, a traversal's supply): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each element write; with the reading unasked, the sanitised runs trap or print the edit. (The checker v2's marker until 2026-12-22.)
-85:16 list_still_used call
-87:15 list_still_used call
-88:14 list_still_used call
-90:12 list_still_used call
-91:12 list_still_used call
-92:14 list_still_used call
-94:13 list_still_used call
-95:12 list_still_used call
+85:16 list_may_be_shared pushAll
+87:15 list_may_be_shared pushAll
+88:14 list_may_be_shared pushAll
+90:12 list_may_be_shared pushAll
+91:12 list_may_be_shared pushAll
+92:14 list_may_be_shared pushAll
+94:13 list_may_be_shared List.update
+95:12 list_may_be_shared pushAll

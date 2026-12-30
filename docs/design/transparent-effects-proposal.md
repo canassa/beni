@@ -1653,7 +1653,29 @@ A **demand** says of one class, "this must not suspend". It is not a rung and no
 is added to `TypeStore` or `unify`, and a `sync` function unifies with an ordinary one (§3.2's
 sentence, withdrawn on 2026-09-18 for the type position, is true of the representation: the demand
 rides beside unification, as §14.2's classes do). `impure` is never refused; the optimiser that
-reads it does not exist yet.
+reads it does not exist yet. *Amended 2026-12-29 (#981; built the same day, slice R1, #3338):* except where
+`pure` marks the function (§17.4, amended the same day; `language.md` §5.4's `sync` row): a `pure`
+demand says "this must neither suspend nor be `impure`", travels as a `sync` demand does (§15.3), and a
+class that reaches `impure` there is `impure_callback` (§15.4). *Amended again the same day (the
+owner, on #3342):* **a `pure` demand does not count `Debug`.** Beside each class's `impure` bit the
+checker infers a second, `effectful`: impure by something other than core `Debug`. Every source of
+`impure` sets both, except a use of a value core's `Debug` module exports, which sets `impure` alone.
+The two bits join alike, through calls, handed functions and a wrapper's parameter, as `impure` does
+(§14.2 to §15.3), and `effectful` is written beside `impure` in a declaration's record, so a wrapper in
+another module whose only impurity is `Debug` is pure to its callers' demand. A `pure` demand reads
+`effectful` and `suspends`; everything else reads `impure` as before, so the release optimiser still
+never moves or drops a `Debug.log` in such a function. The exception is sound because `Debug` reaches
+no cell and runs no fiber, and it never ships because `--release` refuses a build that reaches
+`Debug` (`debug_in_release`; `ownership-kernel.md` §13 item 14, (P)).
+
+*As built (2026-12-29, #3338):* the checker carries the two bits as one four-point level, `pure`,
+`debug` (impure through `Debug` alone), `impure` and `suspends` (`src/check/Effects.zig`, `Level`);
+every reader but a `pure` demand reads `debug` as `impure`. A declaration's class word in the
+interface record has bit 12 for `effectful` and bit 13 for a `pure` demand (interface format 25), and
+a lowered module lists the function types its source marks `pure` (frontend artifact format 33). A
+dump spells a `pure` demand `!pure` where it spells a `sync` one `!sync`; a class impure through
+`Debug` alone still dumps `!impure`. A `pure` demand broken by a class that suspends says "may
+suspend", one broken by impurity "may be impure"; both are `impure_callback`.
 
 ### 15.2 Where a demand comes from
 
@@ -1772,6 +1794,7 @@ that `eq`'s error, said once at `eq`. Two codes (§8's table):
 |---|---|---|
 | `sync_boundary` | §15.2 items 1–4, and every demand a use instantiated (§15.3) | the argument that must not suspend — for a record literal, the field's value — when the use is the callee of a call and the demand is at a parameter of its arrow; otherwise the use itself. Markup: the handler, row function or key function |
 | `must_not_suspend` | §15.2 items 5, 6 and 7 | the declaration's name |
+| `impure_callback` | a `pure` demand (§15.1, amended 2026-12-29; built, #3338) whose class reached `effectful` (impure by anything but core `Debug`) or `suspends` | as `sync_boundary`'s, and its chain names the calls that make the class impure |
 
 **The message names the boundary, then the chain.** The chain is decision 7a's: **one hop per
 module**, read off this module's own graph and never an artifact. From the class that must not
@@ -2380,6 +2403,11 @@ not a race, and it is what Effect's `update` does with a function that writes th
 comment says so. A program that needs an update which itself waits — a read, a request, then the
 write — uses `Ref.Locked` (P9), a `Ref` behind a one-permit `Semaphore`, exactly Effect's
 `SynchronizedRef` (`SynchronizedRef.ts:307`).
+*Amended 2026-12-29 (#981; built the same day, slice R1, #3338):* **withdrawn for `update` and `modify`.**
+Their function is `pure` now (§17.4, amended), so an `f` that writes the same `Ref`, or any `Ref`, or
+logs through `Log`, is refused (`impure_callback`; a call into core `Debug` is allowed, §15.1): with the contents edited in place, a write of the cell inside the
+function would change the value the function is still reading. `check/good/RefUpdateImpure` becomes a
+`check/bad/` fixture, and the old `sync_boundary` fixtures below now report `impure_callback`.
 
 **Which other core signatures carry it.** Every function parameter in this section that core
 calls synchronously, during the call: `Ref.update`'s and `modify`'s `f`, a log sink and a trace
@@ -2567,6 +2595,33 @@ reaches the live waiter and nothing else); `run/TaskShutdown` gains a `Deferred`
 `run/SpawnDetached` (row 24: it still runs after its parent ends, and `Task.shutdown` reaches it),
 `run/PollFiber`, `run/JoinAllCancelAll`, `run/OnExitSeesOutcome`, `run/ScopeDeferLifo`,
 `run/ScopeDeferAfterClose` (runs at once, told `Cancelled`).
+
+*Amended 2026-12-29 (#981, the owner's decision; specified, not built: [`ownership-kernel.md`](ownership-kernel.md)
+§13 item 14, slices in [`plans/ref-with.md`](../../plans/ref-with.md)).* **`Ref.get` is replaced by a borrow.**
+The surface is now:
+
+```elm
+pub make : a → Ref a                     -- impure: a new cell; the cell owns what it is given
+pub with : Ref a, pure (a → b) → b       -- impure: the answer may hold no part of the contents
+pub set : Ref a, a → ⊤                   -- impure; the cell owns what it is given
+pub update : Ref a, pure (a → a) → ⊤
+pub modify : Ref a, pure (a → b × a) → b
+```
+
+`with` hands its function the contents for the length of the call, and the answer may hold no part of
+them: a scalar, a value built new and an explicit `List.copy` or `Record.copy` are fine, the contents
+themselves are not (`borrow_escapes`). The three functions are marked `pure` where they were `sync`:
+pure implies sync, so §17.2's guarantee that no update is lost stands, and a pure function also
+reaches no `Ref` operation, of this cell or another, and runs no other fiber (`impure_callback`).
+A call into core `Debug` does not make it impure for this (the owner, 2026-12-29; §15.1).
+`make` and `set` move the value into the cell (`stored_still_used` where something else still holds
+it). With no holder of the contents outside these calls, the ownership checker edits the contents in
+place wherever `update` and `modify` write them, from any code, any fiber and any closure (kernel §13
+item 14). An impure update is no longer offered: the work is done before or after the call. This is a
+departure from Effect, whose `Ref.get` answers the value and whose `update` takes a plain function of
+the value, which cannot run an effect but is not checked to be pure: an Effect value is never changed in place, and a beni value in a cell is (research 48, the
+`Ref` row, amended the same day). `Deferred` is unchanged. Fixtures: `run/RefModify` and
+`run/RefReadsKeptInRelease` move to `with` in slice R2; `run/RefUpdateAcrossFibers` stands as it is.
 
 ### 17.5 The fiber's four slots (decision 13)
 

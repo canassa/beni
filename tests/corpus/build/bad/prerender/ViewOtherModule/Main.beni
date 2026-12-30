@@ -1,0 +1,16 @@
+-- A prerendered program whose `view` is another module's function,
+-- `view = View.view`: compiled on a page that does not prerender as a
+-- `view` that computes its markup (docs/design/browser-inline.md §8.2,
+-- amended 2026-12-28), which a page that prerenders does not compile yet
+-- (§5, class 1).
+import Browser
+import Tea
+import View
+
+
+main : Tea.Program
+main =
+    Browser.prerender
+        (Browser.mountAt (Tea.sandbox { init = λ⊤ → 3, update = λ_ n → n, view = View.view }) "root"
+        )
+        [ "/" ]

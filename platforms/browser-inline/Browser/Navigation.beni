@@ -167,6 +167,7 @@ reloadPage ⊤ = Address.reload ⊤
 -- address compares no key of the other.
 type Follow
     = UrlChange
+    | HookUrlChange
 
 
 type Requests
@@ -228,6 +229,19 @@ pub onUrlChange : (Url → msg) → Sub msg
 onUrlChange tag =
     Sub.on
         UrlChange
+        (λsend → listen "popstate" Address.announcement λ_ → sendUrl send (currentUrl ⊤))
+        tag
+
+
+-- An application's own `onUrlChange` (`Writes.applicationSubscriptions`):
+-- `onUrlChange` under a key of its own. Two declarations of one key share
+-- one listener, which hands one `Url` to each; under its own key the hook
+-- reads the address for itself, and the `Url` it is handed is made for its
+-- call alone (`boundary.md` §9.4.8, *What a program hook hands*).
+hookUrlChange : (Url → msg) → Sub msg
+hookUrlChange tag =
+    Sub.on
+        HookUrlChange
         (λsend → listen "popstate" Address.announcement λ_ → sendUrl send (currentUrl ⊤))
         tag
 

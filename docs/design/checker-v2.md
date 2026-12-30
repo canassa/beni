@@ -5076,7 +5076,9 @@ listed), the type table's structural bits' readers (the capability fence, its ca
 deleted with the API), and the 1 500-line cap; the fence against importing v1's files went with
 v1. *2026-11-06:* the fixed classes (§26, amended the same day) took `Effects.zig` over the cap;
 reading a summary off the graph moved to `EffectsSummary.zig` (284 lines: `summarise` and its
-walks), called by `Effects.zig` alone, and `Effects.zig` is 1 385.
+walks), called by `Effects.zig` alone, and `Effects.zig` is 1 385. *2026-12-29 (#3338):* the
+`pure` demand took it over again; the ladder with its `debug` point moved to `EffectsLevel.zig`, and
+`Effects.zig` is 1 482.
 
 ```
 check2/

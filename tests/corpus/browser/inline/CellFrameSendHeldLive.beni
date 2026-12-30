@@ -1,0 +1,82 @@
+-- The live twin of `CellFrameSendHeld`: the machine's `send` is made over
+-- the same cell, and keeps the new world's list of balls in a queue, which
+-- the callback reads at each frame; the next frame's step pushes onto that
+-- list in place. The caller judges the run of `send` after the store: it
+-- captured the cell, so the list it keeps escapes, and the push is refused
+-- (ownership-kernel.md §6 rule 2, *A field called as a method*, and §13
+-- item 12, *A switch point*, amended 2026-12-29; #3322).
+import Browser.Events
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import Sub exposing (Sub)
+import Tea
+
+
+type alias Ball =
+    id : Int
+    x : Float
+
+
+type alias World =
+    next : Int
+    balls : List Ball
+
+
+type alias Machine =
+    world : Ref World
+    keep : Queue (List Ball)
+    send : Int → ⊤
+
+
+type Msg
+    = Count Int
+
+
+step : World → Int × World
+step w0 =
+    w = { w0 | next = w0.next + 1, balls = List.push w0.balls { id = w0.next, x = 0 } }
+    balls = List.foldl w.balls [] λb acc → List.push acc { b | x = b.x + 1 }
+    ( List.length balls, { w | balls = balls } )
+
+
+keepBalls : Queue (List Ball), Ref World → ⊤
+keepBalls q r =
+    _ = Queue.offer q (Ref.get r).balls
+    ⊤
+
+
+simulate : Machine → ⊤
+simulate m = Browser.Events.eachAnimationFrameDelta λ_ →
+    n = Ref.modify m.world step
+    m.send n
+    kept = Queue.takeAll m.keep
+    _ = Debug.log "kept" (List.map kept λk → List.length k)
+    _ = List.map kept λk → Queue.offer m.keep k
+    ⊤
+
+
+fresh : ⊤ → World
+fresh ⊤ = { next = 1, balls = [] }
+
+
+start : Cmd.Send Msg → ⊤
+start send =
+    r = Ref.make (fresh ⊤)
+    q = Queue.unbounded ⊤
+    simulate { world = r, keep = q, send = λ_ → keepBalls q r }
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.keyed "sim" Cmd.Restart (start _) )
+        , update =
+            λmsg _ →
+                case msg of
+                    Count n →
+                        ( n, Cmd.none )
+        , view = λn → <p>{String.fromInt n}</p>
+        , subscriptions = λ_ → Sub.none
+        }

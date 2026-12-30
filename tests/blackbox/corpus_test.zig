@@ -2641,44 +2641,60 @@ const Case = struct {
         const diags = try std.json.parseFromSliceLeaky([]diagnostic.Diagnostic, c.arena, std.mem.trim(u8, tried.stderr, " \r\n"), .{});
         var text: std.ArrayList(u8) = .empty;
         for (diags) |d| {
-            const writer = d.message[0 .. std.mem.indexOfAny(u8, d.message, " \n") orelse d.message.len];
+            const writer = refusalWriter(d.message);
             try text.print(c.arena, "{d}:{d} {t} {s}\n", .{ d.span.start.line, d.span.start.col, d.code, writer });
         }
         return text.items;
     }
 
+    /// The marker word that ends a refusal line of a write that only a
+    /// chain that writes records in place refuses, where its code does not
+    /// say so: a function value that writes only record fields is
+    /// `writing_function_refused`, the code of every function value
+    /// (`language.md`, the table of codes). `tests/corpus/README.md`.
+    const record_marker = " record";
+
     /// The lines of a `.sanitize-lists-refuses` file that name a refusal
     /// (`line:col code writer`); a line that starts with `#` is the reason.
+    /// The build prints no `record_marker`: it is taken off each line.
     fn expectedRefusals(c: Case, ext: []const u8) ![]const u8 {
+        return c.refusalLines(ext, .all);
+    }
+
+    /// The lines of the file `ext` that stop a plain build on a chain that
+    /// enforces `enforces` (`chainEnforces`): every line where record
+    /// demands are enforced, and elsewhere every line but a record's
+    /// (`record_still_used`, `record_may_be_shared`,
+    /// `top_level_record_changed`, or a line that ends in `record_marker`),
+    /// which only a chain that writes records in place refuses (`backend.md`
+    /// §4, amended 2026-12-23).
+    fn plainRefusals(c: Case, ext: []const u8, enforces: Enforces) ![]const u8 {
+        return switch (enforces) {
+            .nothing => "",
+            .records => c.refusalLines(ext, .all),
+            .lists => c.refusalLines(ext, .lists),
+        };
+    }
+
+    /// The one reader of a refuses file's lines, and of `record_marker`.
+    fn refusalLines(c: Case, ext: []const u8, which: enum { all, lists }) ![]const u8 {
         const text = try Io.Dir.cwd().readFileAlloc(testing.io, try c.goldenPath(ext), c.arena, .limited(1 << 20));
         var out: std.ArrayList(u8) = .empty;
         var lines = std.mem.splitScalar(u8, text, '\n');
         while (lines.next()) |raw| {
-            const line = std.mem.trim(u8, raw, " \r");
-            if (line.len == 0 or line[0] == '#') continue;
-            try out.print(c.arena, "{s}\n", .{line});
-        }
-        return out.items;
-    }
-
-    /// The lines of `want` (`expectedRefusals`) that stop a plain build on a
-    /// chain that enforces `enforces` (`chainEnforces`): every line where
-    /// record demands are enforced, and elsewhere every line but a record's
-    /// (`record_still_used`), which only a chain that writes records in
-    /// place refuses (`backend.md` §4, amended 2026-12-23).
-    fn plainRefusals(c: Case, want: []const u8, enforces: Enforces) ![]const u8 {
-        switch (enforces) {
-            .nothing => return "",
-            .records => return want,
-            .lists => {},
-        }
-        var out: std.ArrayList(u8) = .empty;
-        var lines = std.mem.splitScalar(u8, want, '\n');
-        while (lines.next()) |line| {
-            if (line.len == 0) continue;
-            var words = std.mem.tokenizeScalar(u8, line, ' ');
-            _ = words.next();
-            if (std.mem.eql(u8, words.next() orelse "", "record_still_used")) continue;
+            const marked = std.mem.trim(u8, raw, " \r");
+            if (marked.len == 0 or marked[0] == '#') continue;
+            const record_only = std.mem.endsWith(u8, marked, record_marker);
+            const line = if (record_only) marked[0 .. marked.len - record_marker.len] else marked;
+            if (which == .lists) {
+                var words = std.mem.tokenizeScalar(u8, line, ' ');
+                _ = words.next();
+                const code = words.next() orelse "";
+                const record = record_only or for ([_][]const u8{ "record_still_used", "record_may_be_shared", "top_level_record_changed" }) |r| {
+                    if (std.mem.eql(u8, code, r)) break true;
+                } else false;
+                if (record) continue;
+            }
             try out.print(c.arena, "{s}\n", .{line});
         }
         return out.items;
@@ -2694,7 +2710,7 @@ const Case = struct {
     fn refusedPlainly(c: Case, platform_arg: []const u8, spelling: []const u8, sources: []const []const u8, check: bool) !bool {
         if (!c.goldenExists("sanitize-lists-refuses")) return false;
         const want_all = try c.expectedRefusals("sanitize-lists-refuses");
-        const want = try c.plainRefusals(want_all, try chainEnforces(c.arena, spelling));
+        const want = try c.plainRefusals("sanitize-lists-refuses", try chainEnforces(c.arena, spelling));
         if (want.len == 0) return false;
         if (!check) return true;
         const flag_sets = [_][]const []const u8{ &.{}, lists_passes[0].flags };
@@ -2935,7 +2951,7 @@ const Case = struct {
     }
 
     fn ownershipOnly(stderr: []const u8) bool {
-        const codes = [_][]const u8{ "list_still_used", "top_level_list_changed", "view_changes_model", "list_may_be_shared", "record_still_used", "top_level_record_changed", "record_may_be_shared", "ownership_limit", "comparison_changes_value", "false_ownership_word", "worded_body_calls_javascript", "writing_function_refused" };
+        const codes = [_][]const u8{ "list_still_used", "top_level_list_changed", "view_changes_model", "list_may_be_shared", "record_still_used", "top_level_record_changed", "record_may_be_shared", "ownership_limit", "comparison_changes_value", "false_ownership_word", "worded_body_calls_javascript", "borrow_escapes", "writing_function_refused" };
         var any = false;
         var it = std.mem.splitSequence(u8, stderr, "\"code\":\"");
         _ = it.next();
@@ -4636,7 +4652,7 @@ const Case = struct {
     fn refusedShape(c: Case, platform: []const u8, flags: []const []const u8, sources: []const []const u8, exit: u8) !bool {
         if (!c.goldenExists("sanitize-lists-refuses")) return false;
         const want_all = try c.expectedRefusals("sanitize-lists-refuses");
-        const want = try c.plainRefusals(want_all, try chainEnforces(c.arena, platform));
+        const want = try c.plainRefusals("sanitize-lists-refuses", try chainEnforces(c.arena, platform));
         if (exit == 0 or want.len == 0) {
             detail("{s}: the checker accepts a program it must refuse (sanitize-lists-refuses)\n", .{c.fixture.name});
             because("[out] the checker accepts a program it must refuse", .{});
@@ -4880,9 +4896,18 @@ const Case = struct {
     /// a line whose operation is `update` or whose written place is a
     /// field slot (`…f=`), which is the checker's `Line.record` (`Frame`:
     /// an update, or a call that writes field slots and no list).
+    ///
+    /// Lines of one write refused for one reason are one diagnostic, which
+    /// names every part they write (`ownership-kernel.md` §14): the lines at
+    /// one position with one operation and one cause and detail count once,
+    /// an entry's model apart from its message.
+    /// (A field slot's line, `…f=`, and a list's of one call or one entry
+    /// are one message when the checker's `Line.record` is false for both.)
     fn reportStops(arena: std.mem.Allocator, report: []const u8, enforces: Enforces) ![]const []const u8 {
         var out: std.ArrayList([]const u8) = .empty;
         if (enforces == .nothing) return out.items;
+        // `position|operation|cause and detail`, one for each diagnostic.
+        var keys: std.ArrayList([]const u8) = .empty;
         var lines = std.mem.splitScalar(u8, report, '\n');
         while (lines.next()) |line| {
             const marker = std.mem.indexOf(u8, line, ": rejected ") orelse std.mem.indexOf(u8, line, ": pending") orelse continue;
@@ -4892,7 +4917,18 @@ const Case = struct {
             const op = words.next() orelse "";
             const record = std.mem.eql(u8, op, "update") or (marker > 0 and line[marker - 1] == '=');
             if (record and enforces != .records) continue;
-            try out.append(arena, pos);
+            // A call's or an entry's operation goes on with the function's name.
+            const callee = if (std.mem.eql(u8, op, "call") or std.mem.eql(u8, op, "entry")) words.next() orelse "" else "";
+            // An entry's model and its message are two messages: the name
+            // its base starts with (`model`, `msg`).
+            const base = if (std.mem.eql(u8, op, "entry")) words.next() orelse "" else "";
+            const root = base[0 .. std.mem.indexOfNone(u8, base, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") orelse base.len];
+            try keys.append(arena, try std.fmt.allocPrint(arena, "{s}|{s} {s} {s}|{s}", .{ pos, op, callee, root, line[marker..] }));
+        }
+        std.mem.sort([]const u8, keys.items, {}, lessString);
+        for (keys.items, 0..) |k, i| {
+            if (i > 0 and std.mem.eql(u8, k, keys.items[i - 1])) continue;
+            try out.append(arena, k[0..std.mem.indexOfScalar(u8, k, '|').?]);
         }
         std.mem.sort([]const u8, out.items, {}, lessString);
         return out.items;
@@ -4996,7 +5032,7 @@ const Case = struct {
             const diags = try std.json.parseFromSliceLeaky([]diagnostic.Diagnostic, c.arena, std.mem.trim(u8, json.stderr, " \r\n"), .{});
             var got: std.ArrayList(u8) = .empty;
             for (diags) |d| {
-                const writer = d.message[0 .. std.mem.indexOfAny(u8, d.message, " \n") orelse d.message.len];
+                const writer = refusalWriter(d.message);
                 try got.print(c.arena, "{d}:{d} {t} {s}\n", .{ d.span.start.line, d.span.start.col, d.code, writer });
             }
             const want = try c.expectedRefusals("sanitize-lists-refuses");
@@ -5562,4 +5598,12 @@ test "cached ownership check: a disagreement shows the stderr of both runs" {
     try testing.expect(std.mem.indexOf(u8, text, "beni: OutOfMemory") != null);
     try testing.expect(std.mem.indexOf(u8, text, "exits 0, the --no-cache check exits 2") != null);
     try testing.expect((try Case.cachedDisagreement(arena, "reads", result(1, "[a]"), result(1, "[b]"))) != null);
+}
+
+/// The writer a refusal's diagnostic names, as a `-refuses` file spells it:
+/// the first word of its message, out of its backticks (`List.push`, or the
+/// function that writes).
+fn refusalWriter(message: []const u8) []const u8 {
+    const first = message[0 .. std.mem.indexOfAny(u8, message, " \n") orelse message.len];
+    return std.mem.trim(u8, first, "`");
 }

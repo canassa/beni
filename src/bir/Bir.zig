@@ -94,6 +94,11 @@ uses_markup: bool = false,
 /// `@ownership_summary_size(module, n)` (ownership-v2.md §4.4): the
 /// module's growth allowance per owner, raised; 0 when it is the default.
 summary_size: u32 = 0,
+/// Owned. The `type_fn` instructions a top-level signature marks `pure`,
+/// ascending (transparent-effects-proposal.md §15.1, amended 2026-12-29):
+/// such an instruction's `main_token` is the word, as a `sync` one's is,
+/// and the token's tag cannot tell the two words apart.
+pure_marks: []const u32 = &.{},
 
 pub const InstList = std.MultiArrayList(Inst);
 
@@ -1333,6 +1338,7 @@ pub const empty: Bir = .{
 pub fn deinit(bir: *Bir, gpa: Allocator) void {
     bir.insts.deinit(gpa);
     gpa.free(bir.extra);
+    gpa.free(bir.pure_marks);
     gpa.free(bir.string_bytes);
     gpa.free(bir.symbols);
     gpa.free(bir.decls);
@@ -1461,7 +1467,21 @@ pub fn verify(bir: *const Bir, token_count: u32) bool {
     for (bir.interface) |d| {
         if (d.int() >= bir.decls.len) return false;
     }
+    for (bir.pure_marks, 0..) |m, i| {
+        if (m >= insts_len or bir.insts.items(.tag)[m] != .type_fn) return false;
+        if (i != 0 and bir.pure_marks[i - 1] >= m) return false;
+    }
     return true;
+}
+
+/// Whether a `pure` marks the `type_fn` instruction `inst`
+/// (transparent-effects-proposal.md §15.1, amended 2026-12-29).
+pub fn isPureMark(bir: *const Bir, inst: u32) bool {
+    return std.sort.binarySearch(u32, bir.pure_marks, inst, struct {
+        fn order(a: u32, b: u32) std.math.Order {
+            return std.math.order(a, b);
+        }
+    }.order) != null;
 }
 
 /// The tags `verifySchemaInst`'s switch names; every other one is valid.

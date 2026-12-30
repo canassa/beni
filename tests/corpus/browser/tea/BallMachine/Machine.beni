@@ -105,7 +105,10 @@ simulate m room = Browser.Events.eachAnimationFrameDelta \ms ->
     if now.sized /= now.atOnce then
         Semaphore.resize room now.atOnce
         Ref.update m.world \w -> { w | sized = w.atOnce }
-    signals = Ref.modify m.world \w -> step w (min (1 / 30) (ms / 1000)) (clock ())
+    -- The clock is read before the update: the function `Ref.modify` runs is
+    -- pure.
+    t = clock ()
+    signals = Ref.modify m.world \w -> step w (min (1 / 30) (ms / 1000)) t
     _ = List.map signals \s -> signal m s
     if List.any signals isEntered then
         w = Ref.get m.world

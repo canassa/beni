@@ -5,10 +5,9 @@
 -- joins the writer and reads after; a writer that takes a loan, parks and
 -- reads it; a reader fiber that does so, spawned after the writer; a helper
 -- that does so; a writer whose answer, which `Task.join` hands back, is a
--- loan; an update whose function runs other fibers while it holds the
--- contents; a helper handed a function that answers a value taken out of
--- the cell, or the cell, which it holds across its park; and a generic
--- helper handed the cell at a type variable, which holds a value taken out
+-- loan; a helper handed a function that answers a value taken out of the
+-- cell, or the cell, which it holds across its park; and a generic helper
+-- handed the cell at a type variable, which holds a value taken out
 -- of it, or hands it to a function that does. Were a write accepted, the
 -- loan would read it in place.
 import Clock
@@ -90,19 +89,6 @@ answered ⊤ =
     old = Task.join a
     Task.join b
     ints old
-
-
-switching : ⊤ → String
-switching ⊤ =
-    log = Ref.make [ 0 ]
-    a = Task.spawn λ⊤ →
-        Ref.update log λl →
-            Task.fromHost λ⊤ → ⊤
-            List.push l 1
-    b = Task.spawn λ⊤ → Ref.update log λl → List.push l 2
-    Task.join a
-    Task.join b
-    ints (Ref.get log)
 
 
 peekWith : (⊤ → List Int) → String
@@ -188,7 +174,6 @@ main = Io.run λ⊤ →
                 , readerLater ⊤
                 , helper ⊤
                 , answered ⊤
-                , switching ⊤
                 , getter ⊤
                 , cellGetter ⊤
                 , generic ⊤

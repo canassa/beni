@@ -1,0 +1,20 @@
+-- check/good: `Log.logfmt` formats an entry and does nothing else, so it is
+-- pure: the time it writes is the entry's, never the host clock, and its
+-- `Date`, regular expressions and `JSON.stringify` are inside `Js.pure`
+-- (transparent-effects-proposal.md §17.11). A function that only formats
+-- an entry publishes no `impure`; one that also logs it does.
+import Log exposing (Entry)
+
+
+pub line : Entry → String
+line entry = Log.logfmt entry
+
+
+pub lines : List Entry → String
+lines entries = String.join (List.map entries Log.logfmt) "\n"
+
+
+pub echo : Entry → String
+echo entry =
+    Log.info entry.message
+    Log.logfmt entry

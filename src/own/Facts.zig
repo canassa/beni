@@ -103,6 +103,10 @@ pub const Cause = enum(u8) {
     /// A write of a worded body that reaches JavaScript, on its callers'
     /// ground (kernel §7, *A worded body is not trusted for a write*).
     words,
+    /// A function that a cell lends its contents answers a part of them, or
+    /// the first part of what `Ref.modify`'s function answers holds a part of
+    /// the second (kernel §13 item 14, rule (B); §14, `borrow_escapes`).
+    borrow,
 
     /// Whether a refusal says nothing of who else holds the object: its
     /// known parts are judged on their own, and no label keeps it.
@@ -309,6 +313,7 @@ pub fn causeText(c: Cause) []const u8 {
         .comparison => "comparison",
         .loan => "loan",
         .words => "words",
+        .borrow => "borrow",
     };
 }
 
@@ -329,10 +334,11 @@ comptime {
 const testing = std.testing;
 
 test "the causes are R-6.3's, in print order" {
-    try testing.expectEqual(@as(usize, 22), @typeInfo(Cause).@"enum".field_names.len);
+    try testing.expectEqual(@as(usize, 23), @typeInfo(Cause).@"enum".field_names.len);
     try testing.expectEqual(@as(u8, 0), @backingInt(Cause.unknown));
     try testing.expectEqual(@as(u8, 18), @backingInt(Cause.level));
     try testing.expectEqual(@as(u8, 19), @backingInt(Cause.comparison));
     try testing.expectEqual(@as(u8, 21), @backingInt(Cause.words));
+    try testing.expectEqual(@as(u8, 22), @backingInt(Cause.borrow));
     try testing.expect(DemandKind.send.isDeep() and !DemandKind.writer.isDeep());
 }

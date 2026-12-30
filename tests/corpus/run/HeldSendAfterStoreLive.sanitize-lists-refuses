@@ -1,0 +1,20 @@
+# The function each frame hands in the record offers what the cell holds to a queue, and the push after the run changes that list in place: refused in every form of the call and through every holder (ownership-kernel.md §6 rule 2, *A function held in a value*, amended 2026-12-29; #3327).
+54:5 writing_function_refused twiceMethFrame
+75:5 list_may_be_shared twiceParenFrame
+75:5 writing_function_refused twiceParenFrame
+97:5 list_may_be_shared twiceLocalFrame
+97:5 writing_function_refused twiceLocalFrame
+120:5 writing_function_refused mapMethFrame
+143:5 list_may_be_shared mapParenFrame
+143:5 writing_function_refused mapParenFrame
+167:5 list_may_be_shared mapLocalFrame
+167:5 writing_function_refused mapLocalFrame
+188:5 writing_function_refused foldlMethFrame
+209:5 list_may_be_shared foldlParenFrame
+209:5 writing_function_refused foldlParenFrame
+231:5 list_may_be_shared foldlLocalFrame
+231:5 writing_function_refused foldlLocalFrame
+252:5 list_may_be_shared argFieldFrame
+252:5 writing_function_refused argFieldFrame
+274:5 list_may_be_shared argLocalFrame
+274:5 writing_function_refused argLocalFrame

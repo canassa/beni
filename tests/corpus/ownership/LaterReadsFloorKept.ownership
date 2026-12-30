@@ -1,0 +1,348 @@
+module LaterReadsFloorKept
+  31:14 call LaterReadsFloorKept.apply0 b0.log=: accepted param
+  31:14 call LaterReadsFloorKept.apply0 b0.n=: accepted param
+  31:14 call LaterReadsFloorKept.apply0 b0.log: accepted param
+  36:17 update b0: accepted param
+  36:30 List.push b0.log: accepted param
+  38:14 call LaterReadsFloorKept.apply1 b1.log=: accepted param
+  38:14 call LaterReadsFloorKept.apply1 b1.n=: accepted param
+  38:14 call LaterReadsFloorKept.apply1 b1.log: accepted param
+  43:17 update b1: accepted param
+  43:30 List.push b1.log: accepted param
+  45:14 call LaterReadsFloorKept.apply2 b2.log=: accepted param
+  45:14 call LaterReadsFloorKept.apply2 b2.n=: accepted param
+  45:14 call LaterReadsFloorKept.apply2 b2.log: accepted param
+  50:17 update b2: accepted param
+  50:30 List.push b2.log: accepted param
+  52:14 call LaterReadsFloorKept.apply3 b3.log=: accepted param
+  52:14 call LaterReadsFloorKept.apply3 b3.n=: accepted param
+  52:14 call LaterReadsFloorKept.apply3 b3.log: accepted param
+  57:17 update b3: accepted param
+  57:30 List.push b3.log: accepted param
+  59:14 call LaterReadsFloorKept.apply4 b4.log=: accepted param
+  59:14 call LaterReadsFloorKept.apply4 b4.n=: accepted param
+  59:14 call LaterReadsFloorKept.apply4 b4.log: accepted param
+  64:17 update b4: accepted param
+  64:30 List.push b4.log: accepted param
+  66:14 call LaterReadsFloorKept.apply5 b5.log=: accepted param
+  66:14 call LaterReadsFloorKept.apply5 b5.n=: accepted param
+  66:14 call LaterReadsFloorKept.apply5 b5.log: accepted param
+  71:17 update b5: accepted param
+  71:30 List.push b5.log: accepted param
+  73:14 call LaterReadsFloorKept.apply6 b6.log=: accepted param
+  73:14 call LaterReadsFloorKept.apply6 b6.n=: accepted param
+  73:14 call LaterReadsFloorKept.apply6 b6.log: accepted param
+  78:17 update b6: accepted param
+  78:30 List.push b6.log: accepted param
+  80:14 call LaterReadsFloorKept.apply7 b7.log=: accepted param
+  80:14 call LaterReadsFloorKept.apply7 b7.n=: accepted param
+  80:14 call LaterReadsFloorKept.apply7 b7.log: accepted param
+  85:17 update b7: accepted param
+  85:30 List.push b7.log: accepted param
+  87:14 call LaterReadsFloorKept.apply8 b8.log=: accepted param
+  87:14 call LaterReadsFloorKept.apply8 b8.n=: accepted param
+  87:14 call LaterReadsFloorKept.apply8 b8.log: accepted param
+  92:17 update b8: accepted param
+  92:30 List.push b8.log: accepted param
+  94:14 call LaterReadsFloorKept.apply9 b9.log=: accepted param
+  94:14 call LaterReadsFloorKept.apply9 b9.n=: accepted param
+  94:14 call LaterReadsFloorKept.apply9 b9.log: accepted param
+  99:17 update b9: accepted param
+  99:30 List.push b9.log: accepted param
+  101:14 call LaterReadsFloorKept.apply10 b10.log=: accepted param
+  101:14 call LaterReadsFloorKept.apply10 b10.n=: accepted param
+  101:14 call LaterReadsFloorKept.apply10 b10.log: accepted param
+  106:17 update b10: accepted param
+  106:31 List.push b10.log: accepted param
+  108:14 call LaterReadsFloorKept.apply11 b11.log=: accepted param
+  108:14 call LaterReadsFloorKept.apply11 b11.n=: accepted param
+  108:14 call LaterReadsFloorKept.apply11 b11.log: accepted param
+  113:17 update b11: accepted param
+  113:31 List.push b11.log: accepted param
+  120:14 call LaterReadsFloorKept.apply0 b0.log=: accepted param
+  120:14 call LaterReadsFloorKept.apply0 b0.n=: accepted param
+  120:14 call LaterReadsFloorKept.apply0 b0.log: accepted param
+  125:17 update b0: accepted param
+  125:30 List.push b0.log: accepted param
+  127:14 call LaterReadsFloorKept.apply1 b1.log=: accepted param
+  127:14 call LaterReadsFloorKept.apply1 b1.n=: accepted param
+  127:14 call LaterReadsFloorKept.apply1 b1.log: accepted param
+  132:17 update b1: accepted param
+  132:30 List.push b1.log: accepted param
+  134:14 call LaterReadsFloorKept.apply2 b2.log=: accepted param
+  134:14 call LaterReadsFloorKept.apply2 b2.n=: accepted param
+  134:14 call LaterReadsFloorKept.apply2 b2.log: accepted param
+  139:17 update b2: accepted param
+  139:30 List.push b2.log: accepted param
+  141:14 call LaterReadsFloorKept.apply3 b3.log=: rejected later-use: it is read again at 203:5 (<tuple>)
+  141:14 call LaterReadsFloorKept.apply3 b3.n=: rejected later-use: it is read again at 203:5 (<tuple>)
+  141:14 call LaterReadsFloorKept.apply3 b3.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  146:17 update b3: rejected later-use: it is read again at 203:5 (<tuple>)
+  146:30 List.push b3.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  148:14 call LaterReadsFloorKept.apply4 b4.log=: rejected later-use: it is read again at 203:5 (<tuple>)
+  148:14 call LaterReadsFloorKept.apply4 b4.n=: rejected later-use: it is read again at 203:5 (<tuple>)
+  148:14 call LaterReadsFloorKept.apply4 b4.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  153:17 update b4: rejected later-use: it is read again at 203:5 (<tuple>)
+  153:30 List.push b4.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  155:14 call LaterReadsFloorKept.apply5 b5.log=: rejected later-use: it is read again at 203:5 (<tuple>)
+  155:14 call LaterReadsFloorKept.apply5 b5.n=: rejected later-use: it is read again at 203:5 (<tuple>)
+  155:14 call LaterReadsFloorKept.apply5 b5.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  160:17 update b5: rejected later-use: it is read again at 203:5 (<tuple>)
+  160:30 List.push b5.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  162:14 call LaterReadsFloorKept.apply6 b6.log=: rejected later-use: it is read again at 203:5 (<tuple>)
+  162:14 call LaterReadsFloorKept.apply6 b6.n=: rejected later-use: it is read again at 203:5 (<tuple>)
+  162:14 call LaterReadsFloorKept.apply6 b6.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  167:17 update b6: rejected later-use: it is read again at 203:5 (<tuple>)
+  167:30 List.push b6.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  169:14 call LaterReadsFloorKept.apply7 b7.log=: rejected later-use: it is read again at 203:5 (<tuple>)
+  169:14 call LaterReadsFloorKept.apply7 b7.n=: rejected later-use: it is read again at 203:5 (<tuple>)
+  169:14 call LaterReadsFloorKept.apply7 b7.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  174:17 update b7: rejected later-use: it is read again at 203:5 (<tuple>)
+  174:30 List.push b7.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  176:14 call LaterReadsFloorKept.apply8 b8.log=: rejected later-use: it is read again at 203:5 (<tuple>)
+  176:14 call LaterReadsFloorKept.apply8 b8.n=: rejected later-use: it is read again at 203:5 (<tuple>)
+  176:14 call LaterReadsFloorKept.apply8 b8.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  181:17 update b8: rejected later-use: it is read again at 203:5 (<tuple>)
+  181:30 List.push b8.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  183:14 call LaterReadsFloorKept.apply9 b9.log=: rejected later-use: it is read again at 203:5 (<tuple>)
+  183:14 call LaterReadsFloorKept.apply9 b9.n=: rejected later-use: it is read again at 203:5 (<tuple>)
+  183:14 call LaterReadsFloorKept.apply9 b9.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  188:17 update b9: rejected later-use: it is read again at 203:5 (<tuple>)
+  188:30 List.push b9.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  190:14 call LaterReadsFloorKept.apply10 b10.log=: rejected later-use: it is read again at 203:5 (<tuple>)
+  190:14 call LaterReadsFloorKept.apply10 b10.n=: rejected later-use: it is read again at 203:5 (<tuple>)
+  190:14 call LaterReadsFloorKept.apply10 b10.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  195:17 update b10: rejected later-use: it is read again at 203:5 (<tuple>)
+  195:31 List.push b10.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  197:14 call LaterReadsFloorKept.apply11 b11.log=: rejected later-use: it is read again at 203:5 (<tuple>)
+  197:14 call LaterReadsFloorKept.apply11 b11.n=: rejected later-use: it is read again at 203:5 (<tuple>)
+  197:14 call LaterReadsFloorKept.apply11 b11.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  202:17 update b11: rejected later-use: it is read again at 203:5 (<tuple>)
+  202:31 List.push b11.log: rejected later-use: it is read again at 203:5 (<tuple>)
+  209:14 call LaterReadsFloorKept.apply0 b0.log=: accepted param
+  209:14 call LaterReadsFloorKept.apply0 b0.n=: accepted param
+  209:14 call LaterReadsFloorKept.apply0 b0.log: accepted param
+  214:17 update b0: accepted param
+  214:30 List.push b0.log: accepted param
+  216:14 call LaterReadsFloorKept.apply1 b1.log=: accepted param
+  216:14 call LaterReadsFloorKept.apply1 b1.n=: accepted param
+  216:14 call LaterReadsFloorKept.apply1 b1.log: accepted param
+  221:17 update b1: accepted param
+  221:30 List.push b1.log: accepted param
+  223:14 call LaterReadsFloorKept.apply2 b2.log=: accepted param
+  223:14 call LaterReadsFloorKept.apply2 b2.n=: accepted param
+  223:14 call LaterReadsFloorKept.apply2 b2.log: accepted param
+  228:17 update b2: accepted param
+  228:30 List.push b2.log: accepted param
+  230:14 call LaterReadsFloorKept.apply3 b3.log=: rejected later-use: it is read again at 292:20 (b3)
+  230:14 call LaterReadsFloorKept.apply3 b3.n=: rejected later-use: it is read again at 292:20 (b3)
+  230:14 call LaterReadsFloorKept.apply3 b3.log: rejected later-use: it is read again at 292:20 (b3)
+  235:17 update b3: rejected later-use: it is read again at 292:20 (b3)
+  235:30 List.push b3.log: rejected later-use: it is read again at 292:20 (b3)
+  237:14 call LaterReadsFloorKept.apply4 b4.log=: rejected later-use: it is read again at 292:20 (b3)
+  237:14 call LaterReadsFloorKept.apply4 b4.n=: rejected later-use: it is read again at 292:20 (b3)
+  237:14 call LaterReadsFloorKept.apply4 b4.log: rejected later-use: it is read again at 292:20 (b3)
+  242:17 update b4: rejected later-use: it is read again at 292:20 (b3)
+  242:30 List.push b4.log: rejected later-use: it is read again at 292:20 (b3)
+  244:14 call LaterReadsFloorKept.apply5 b5.log=: rejected later-use: it is read again at 292:20 (b3)
+  244:14 call LaterReadsFloorKept.apply5 b5.n=: rejected later-use: it is read again at 292:20 (b3)
+  244:14 call LaterReadsFloorKept.apply5 b5.log: rejected later-use: it is read again at 292:20 (b3)
+  249:17 update b5: rejected later-use: it is read again at 292:20 (b3)
+  249:30 List.push b5.log: rejected later-use: it is read again at 292:20 (b3)
+  251:14 call LaterReadsFloorKept.apply6 b6.log=: rejected later-use: it is read again at 292:20 (b3)
+  251:14 call LaterReadsFloorKept.apply6 b6.n=: rejected later-use: it is read again at 292:20 (b3)
+  251:14 call LaterReadsFloorKept.apply6 b6.log: rejected later-use: it is read again at 292:20 (b3)
+  256:17 update b6: rejected later-use: it is read again at 292:20 (b3)
+  256:30 List.push b6.log: rejected later-use: it is read again at 292:20 (b3)
+  258:14 call LaterReadsFloorKept.apply7 b7.log=: rejected later-use: it is read again at 292:20 (b3)
+  258:14 call LaterReadsFloorKept.apply7 b7.n=: rejected later-use: it is read again at 292:20 (b3)
+  258:14 call LaterReadsFloorKept.apply7 b7.log: rejected later-use: it is read again at 292:20 (b3)
+  263:17 update b7: rejected later-use: it is read again at 292:20 (b3)
+  263:30 List.push b7.log: rejected later-use: it is read again at 292:20 (b3)
+  265:14 call LaterReadsFloorKept.apply8 b8.log=: rejected later-use: it is read again at 292:20 (b3)
+  265:14 call LaterReadsFloorKept.apply8 b8.n=: rejected later-use: it is read again at 292:20 (b3)
+  265:14 call LaterReadsFloorKept.apply8 b8.log: rejected later-use: it is read again at 292:20 (b3)
+  270:17 update b8: rejected later-use: it is read again at 292:20 (b3)
+  270:30 List.push b8.log: rejected later-use: it is read again at 292:20 (b3)
+  272:14 call LaterReadsFloorKept.apply9 b9.log=: rejected later-use: it is read again at 292:20 (b3)
+  272:14 call LaterReadsFloorKept.apply9 b9.n=: rejected later-use: it is read again at 292:20 (b3)
+  272:14 call LaterReadsFloorKept.apply9 b9.log: rejected later-use: it is read again at 292:20 (b3)
+  277:17 update b9: rejected later-use: it is read again at 292:20 (b3)
+  277:30 List.push b9.log: rejected later-use: it is read again at 292:20 (b3)
+  279:14 call LaterReadsFloorKept.apply10 b10.log=: rejected later-use: it is read again at 292:20 (b3)
+  279:14 call LaterReadsFloorKept.apply10 b10.n=: rejected later-use: it is read again at 292:20 (b3)
+  279:14 call LaterReadsFloorKept.apply10 b10.log: rejected later-use: it is read again at 292:20 (b3)
+  284:17 update b10: rejected later-use: it is read again at 292:20 (b3)
+  284:31 List.push b10.log: rejected later-use: it is read again at 292:20 (b3)
+  286:14 call LaterReadsFloorKept.apply11 b11.log=: rejected later-use: it is read again at 292:20 (b3)
+  286:14 call LaterReadsFloorKept.apply11 b11.n=: rejected later-use: it is read again at 292:20 (b3)
+  286:14 call LaterReadsFloorKept.apply11 b11.log: rejected later-use: it is read again at 292:20 (b3)
+  291:17 update b11: rejected later-use: it is read again at 292:20 (b3)
+  291:31 List.push b11.log: rejected later-use: it is read again at 292:20 (b3)
+  298:14 call LaterReadsFloorKept.apply0 b0.log=: accepted param
+  298:14 call LaterReadsFloorKept.apply0 b0.n=: accepted param
+  298:14 call LaterReadsFloorKept.apply0 b0.log: accepted param
+  303:17 update b0: accepted param
+  303:30 List.push b0.log: accepted param
+  305:14 call LaterReadsFloorKept.apply1 b1.log=: accepted param
+  305:14 call LaterReadsFloorKept.apply1 b1.n=: accepted param
+  305:14 call LaterReadsFloorKept.apply1 b1.log: accepted param
+  310:17 update b1: accepted param
+  310:30 List.push b1.log: accepted param
+  312:14 call LaterReadsFloorKept.apply2 b2.log=: accepted param
+  312:14 call LaterReadsFloorKept.apply2 b2.n=: accepted param
+  312:14 call LaterReadsFloorKept.apply2 b2.log: accepted param
+  317:17 update b2: accepted param
+  317:30 List.push b2.log: accepted param
+  319:14 call LaterReadsFloorKept.apply3 b3.log=: rejected later-use: it is read again at 381:21 (b3.log)
+  319:14 call LaterReadsFloorKept.apply3 b3.n=: accepted param
+  319:14 call LaterReadsFloorKept.apply3 b3.log: rejected later-use: it is read again at 381:5 (<record>)
+  324:17 update b3: rejected later-use: it is read again at 381:21 (b3.log)
+  324:30 List.push b3.log: rejected later-use: it is read again at 381:5 (<record>)
+  326:14 call LaterReadsFloorKept.apply4 b4.log=: rejected later-use: it is read again at 381:21 (b3.log)
+  326:14 call LaterReadsFloorKept.apply4 b4.n=: accepted param
+  326:14 call LaterReadsFloorKept.apply4 b4.log: rejected later-use: it is read again at 381:5 (<record>)
+  331:17 update b4: rejected later-use: it is read again at 381:21 (b3.log)
+  331:30 List.push b4.log: rejected later-use: it is read again at 381:5 (<record>)
+  333:14 call LaterReadsFloorKept.apply5 b5.log=: rejected later-use: it is read again at 381:21 (b3.log)
+  333:14 call LaterReadsFloorKept.apply5 b5.n=: accepted param
+  333:14 call LaterReadsFloorKept.apply5 b5.log: rejected later-use: it is read again at 381:5 (<record>)
+  338:17 update b5: rejected later-use: it is read again at 381:21 (b3.log)
+  338:30 List.push b5.log: rejected later-use: it is read again at 381:5 (<record>)
+  340:14 call LaterReadsFloorKept.apply6 b6.log=: rejected later-use: it is read again at 381:21 (b3.log)
+  340:14 call LaterReadsFloorKept.apply6 b6.n=: accepted param
+  340:14 call LaterReadsFloorKept.apply6 b6.log: rejected later-use: it is read again at 381:5 (<record>)
+  345:17 update b6: rejected later-use: it is read again at 381:21 (b3.log)
+  345:30 List.push b6.log: rejected later-use: it is read again at 381:5 (<record>)
+  347:14 call LaterReadsFloorKept.apply7 b7.log=: rejected later-use: it is read again at 381:21 (b3.log)
+  347:14 call LaterReadsFloorKept.apply7 b7.n=: accepted param
+  347:14 call LaterReadsFloorKept.apply7 b7.log: rejected later-use: it is read again at 381:5 (<record>)
+  352:17 update b7: rejected later-use: it is read again at 381:21 (b3.log)
+  352:30 List.push b7.log: rejected later-use: it is read again at 381:5 (<record>)
+  354:14 call LaterReadsFloorKept.apply8 b8.log=: rejected later-use: it is read again at 381:21 (b3.log)
+  354:14 call LaterReadsFloorKept.apply8 b8.n=: accepted param
+  354:14 call LaterReadsFloorKept.apply8 b8.log: rejected later-use: it is read again at 381:5 (<record>)
+  359:17 update b8: rejected later-use: it is read again at 381:21 (b3.log)
+  359:30 List.push b8.log: rejected later-use: it is read again at 381:5 (<record>)
+  361:14 call LaterReadsFloorKept.apply9 b9.log=: rejected later-use: it is read again at 381:21 (b3.log)
+  361:14 call LaterReadsFloorKept.apply9 b9.n=: accepted param
+  361:14 call LaterReadsFloorKept.apply9 b9.log: rejected later-use: it is read again at 381:5 (<record>)
+  366:17 update b9: rejected later-use: it is read again at 381:21 (b3.log)
+  366:30 List.push b9.log: rejected later-use: it is read again at 381:5 (<record>)
+  368:14 call LaterReadsFloorKept.apply10 b10.log=: rejected later-use: it is read again at 381:21 (b3.log)
+  368:14 call LaterReadsFloorKept.apply10 b10.n=: accepted param
+  368:14 call LaterReadsFloorKept.apply10 b10.log: rejected later-use: it is read again at 381:5 (<record>)
+  373:17 update b10: rejected later-use: it is read again at 381:21 (b3.log)
+  373:31 List.push b10.log: rejected later-use: it is read again at 381:5 (<record>)
+  375:14 call LaterReadsFloorKept.apply11 b11.log=: rejected later-use: it is read again at 381:21 (b3.log)
+  375:14 call LaterReadsFloorKept.apply11 b11.n=: accepted param
+  375:14 call LaterReadsFloorKept.apply11 b11.log: rejected later-use: it is read again at 381:5 (<record>)
+  380:17 update b11: rejected later-use: it is read again at 381:21 (b3.log)
+  380:31 List.push b11.log: rejected later-use: it is read again at 381:5 (<record>)
+  381:5 update b12: accepted param
+  387:14 call LaterReadsFloorKept.apply0 b0.log=: accepted param
+  387:14 call LaterReadsFloorKept.apply0 b0.n=: accepted param
+  387:14 call LaterReadsFloorKept.apply0 b0.log: accepted param
+  392:17 update b0: accepted param
+  392:30 List.push b0.log: accepted param
+  394:14 call LaterReadsFloorKept.apply1 b1.log=: accepted param
+  394:14 call LaterReadsFloorKept.apply1 b1.n=: accepted param
+  394:14 call LaterReadsFloorKept.apply1 b1.log: accepted param
+  399:17 update b1: accepted param
+  399:30 List.push b1.log: accepted param
+  401:14 call LaterReadsFloorKept.apply2 b2.log=: accepted param
+  401:14 call LaterReadsFloorKept.apply2 b2.n=: accepted param
+  401:14 call LaterReadsFloorKept.apply2 b2.log: accepted param
+  406:17 update b2: accepted param
+  406:30 List.push b2.log: accepted param
+  409:14 call LaterReadsFloorKept.apply3 b3.log=: accepted param
+  409:14 call LaterReadsFloorKept.apply3 b3.n=: accepted param
+  409:14 call LaterReadsFloorKept.apply3 b3.log: rejected later-use: it is read again at 471:12 (<call>)
+  414:17 update b3: accepted param
+  414:30 List.push b3.log: rejected later-use: it is read again at 471:12 (<call>)
+  416:14 call LaterReadsFloorKept.apply4 b4.log=: accepted param
+  416:14 call LaterReadsFloorKept.apply4 b4.n=: accepted param
+  416:14 call LaterReadsFloorKept.apply4 b4.log: rejected later-use: it is read again at 471:12 (<call>)
+  421:17 update b4: accepted param
+  421:30 List.push b4.log: rejected later-use: it is read again at 471:12 (<call>)
+  423:14 call LaterReadsFloorKept.apply5 b5.log=: accepted param
+  423:14 call LaterReadsFloorKept.apply5 b5.n=: accepted param
+  423:14 call LaterReadsFloorKept.apply5 b5.log: rejected later-use: it is read again at 471:12 (<call>)
+  428:17 update b5: accepted param
+  428:30 List.push b5.log: rejected later-use: it is read again at 471:12 (<call>)
+  430:14 call LaterReadsFloorKept.apply6 b6.log=: accepted param
+  430:14 call LaterReadsFloorKept.apply6 b6.n=: accepted param
+  430:14 call LaterReadsFloorKept.apply6 b6.log: rejected later-use: it is read again at 471:12 (<call>)
+  435:17 update b6: accepted param
+  435:30 List.push b6.log: rejected later-use: it is read again at 471:12 (<call>)
+  437:14 call LaterReadsFloorKept.apply7 b7.log=: accepted param
+  437:14 call LaterReadsFloorKept.apply7 b7.n=: accepted param
+  437:14 call LaterReadsFloorKept.apply7 b7.log: rejected later-use: it is read again at 471:12 (<call>)
+  442:17 update b7: accepted param
+  442:30 List.push b7.log: rejected later-use: it is read again at 471:12 (<call>)
+  444:14 call LaterReadsFloorKept.apply8 b8.log=: accepted param
+  444:14 call LaterReadsFloorKept.apply8 b8.n=: accepted param
+  444:14 call LaterReadsFloorKept.apply8 b8.log: rejected later-use: it is read again at 471:12 (<call>)
+  449:17 update b8: accepted param
+  449:30 List.push b8.log: rejected later-use: it is read again at 471:12 (<call>)
+  451:14 call LaterReadsFloorKept.apply9 b9.log=: accepted param
+  451:14 call LaterReadsFloorKept.apply9 b9.n=: accepted param
+  451:14 call LaterReadsFloorKept.apply9 b9.log: rejected later-use: it is read again at 471:12 (<call>)
+  456:17 update b9: accepted param
+  456:30 List.push b9.log: rejected later-use: it is read again at 471:12 (<call>)
+  458:14 call LaterReadsFloorKept.apply10 b10.log=: accepted param
+  458:14 call LaterReadsFloorKept.apply10 b10.n=: accepted param
+  458:14 call LaterReadsFloorKept.apply10 b10.log: rejected later-use: it is read again at 471:12 (<call>)
+  463:17 update b10: accepted param
+  463:31 List.push b10.log: rejected later-use: it is read again at 471:12 (<call>)
+  465:14 call LaterReadsFloorKept.apply11 b11.log=: accepted param
+  465:14 call LaterReadsFloorKept.apply11 b11.n=: accepted param
+  465:14 call LaterReadsFloorKept.apply11 b11.log: rejected later-use: it is read again at 471:12 (<call>)
+  470:17 update b11: accepted param
+  470:31 List.push b11.log: rejected later-use: it is read again at 471:12 (<call>)
+  477:8 update bank: accepted param
+  477:23 List.push bank.log: accepted param
+  483:8 update bank: accepted param
+  483:23 List.push bank.log: accepted param
+  489:8 update bank: accepted param
+  489:23 List.push bank.log: accepted param
+  495:8 update bank: accepted param
+  495:23 List.push bank.log: accepted param
+  501:8 update bank: accepted param
+  501:23 List.push bank.log: accepted param
+  507:8 update bank: accepted param
+  507:23 List.push bank.log: accepted param
+  513:8 update bank: accepted param
+  513:23 List.push bank.log: accepted param
+  519:8 update bank: accepted param
+  519:23 List.push bank.log: accepted param
+  525:8 update bank: accepted param
+  525:23 List.push bank.log: accepted param
+  531:8 update bank: accepted param
+  531:23 List.push bank.log: accepted param
+  537:8 update bank: accepted param
+  537:23 List.push bank.log: accepted param
+  543:8 update bank: accepted param
+  543:23 List.push bank.log: accepted param
+  summary chk:; res
+  summary show: π1.log=  π1.n=  π1.log ; res
+  summary stepSafe: π1.log= W π1.n= W π1.log W; res [.log= π1@0] [.n= π1@1] [.log π1@2]
+  summary stepTuple: π1.log= W π1.n= W π1.log W; res [.0.log= π1@0] [.0.n= π1@1] [.0.log π1@2] [.1.log= π1@0] [.1.n= π1@1] [.1.log π1@2]
+  summary stepJoin: π1.log= W π1.n= W π1.log W; res [.log= π1@0] [.n= π1@1] [.log π1@2]
+  summary stepField: π1.log= W π1.n= W π1.log W; res [.log= π1@0] [.n= π1@1] [.log π1@2]
+  summary stepClosure: π1.log= W π1.n= W π1.log W; res [.0.log= π1@0] [.0.n= π1@1] [.0.log π1@2]
+  summary apply0: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply1: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply2: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply3: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply4: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply5: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply6: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply7: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply8: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply9: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply10: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply11: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  demands 325: accepted 181 (fresh 0, call 0, param 181, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 144
+total 325: accepted 181 (fresh 0, call 0, param 181, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 144
+cause later-use 144

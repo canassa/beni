@@ -85,7 +85,7 @@ shared : ⊤ → String
 shared ⊤ =
     a = Ref.make [ 0 ]
     b = Ref.make [ 7 ]
-    Ref.update b λ_ → Ref.get a
+    storeIn b (Ref.get a)
     Ref.update b λys → List.push ys 1
     "${ints (Ref.get a)} ${ints (Ref.get b)}"
 
@@ -94,3 +94,9 @@ main : Program
 main =
     Node.print
         "${direct ⊤}; ${modified ⊤}; ${kept ⊤}; ${captured ⊤}; ${field ⊤}; ${called ⊤}; ${stored ⊤}; ${shared ⊤}"
+
+
+-- A store by `Ref.update`, the value read before the call: the function `Ref.update` runs is pure,
+-- so it cannot read a cell itself.
+storeIn : Ref (List Int), List Int → ⊤
+storeIn r v = Ref.update r λ_ → v

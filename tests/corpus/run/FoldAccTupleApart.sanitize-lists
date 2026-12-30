@@ -1,0 +1,1 @@
+The first item of the fold's answer holds only the elements folded, so each trail is at one position, and the push onto each trail is accepted and written in place (ownership-kernel.md §4.4, *The parts a location's cells come from*; #3286).

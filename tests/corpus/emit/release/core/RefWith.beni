@@ -1,0 +1,74 @@
+-- `Ref.with`, `Ref.update` and `Ref.modify` are written in place
+-- (backend.md §4, *`Ref.with` is its function's body*): the cell's array,
+-- its value read once and compared with core's `Ref.taken`; then a lambda
+-- of one parameter is its body, with no closure made, `update` and
+-- `modify` store `Ref.taken` before they run it, and a pair that `modify`'s
+-- lambda answers is not built. A name and a partial application are
+-- called with the value. Each in value, tail and discarded position.
+-- Under `--release`, the same shapes compacted: the read and its
+-- comparison stay before the store of `Ref.taken`.
+import List
+import Ref exposing (Ref)
+
+
+-- `with`: a lambda, a name, a partial application.
+pub withValue : Ref (List Int) → Int
+withValue r =
+    n = Ref.with r λxs → List.length xs
+    m = Ref.with r List.length
+    k = Ref.with r (List.foldl _ 0 λacc x → acc + x)
+    n + m + k
+
+
+pub withTail : Ref (List Int) → Int
+withTail r = Ref.with r λxs → List.length xs
+
+
+pub withTailNamed : Ref (List Int) → Int
+withTailNamed r = Ref.with r List.length
+
+
+pub withDiscarded : Ref (List Int) → ⊤
+withDiscarded r =
+    _ = Ref.with r λxs → List.length xs
+    _ = Ref.with r (List.foldl _ 0 λacc x → acc + x)
+    ⊤
+
+
+-- `update`: a lambda, a name, a partial application; the lists made new,
+-- so that a build rooted at these functions writes none in place.
+pub updateValue : Ref (List Int) → ⊤
+updateValue r =
+    u = Ref.update r λxs → List.map xs λx → x + 1
+    u
+
+
+pub updateTail : Ref (List Int) → ⊤
+updateTail r = Ref.update r λxs → List.map xs λx → x + 1
+
+
+pub updateDiscarded : Ref (List Int), (List Int → List Int) → ⊤
+updateDiscarded r f =
+    Ref.update r λxs → List.map xs λx → x + 1
+    Ref.update r f
+    Ref.update r (List.map _ λx → x * 2)
+
+
+-- `modify`: a pair written in the lambda, a lambda answering a pair, a
+-- name.
+pub modifyValue : Ref (List Int) → Int
+modifyValue r =
+    n = Ref.modify r λxs → ( List.length xs, List.map xs λx → x + 1 )
+    n + 1
+
+
+pub modifyTail : Ref (List Int) → List Int
+modifyTail r = Ref.modify r λxs → ( xs, [] )
+
+
+pub modifyPair : Ref (List Int), (List Int → Int × List Int) → Int
+modifyPair r f =
+    _ = Ref.modify r λxs →
+        p = ( 0, xs )
+        p
+    Ref.modify r f

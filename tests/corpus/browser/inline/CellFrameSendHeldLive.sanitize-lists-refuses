@@ -1,0 +1,4 @@
+# The machine's send captured the world's cell and keeps the new world's list of balls in a queue that the frame callback reads, and the next frame pushes onto that list in place: refused at the call of simulate, where the function's top use shared the cell (ownership-kernel.md §6 rule 2 and §13 item 12, amended 2026-12-29; #3322). Its dead twin is CellFrameSendHeld.
+68:5 list_may_be_shared simulate
+68:5 record_may_be_shared simulate
+68:5 writing_function_refused simulate

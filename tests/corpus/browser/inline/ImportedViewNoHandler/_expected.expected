@@ -1,0 +1,27 @@
+-- load
+<body>
+  <main>
+    <p>
+      <b id="names">"ada"</b>
+    </p>
+    <button id="add">"add"</button>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <p>
+      <b id="names">"ada,bob"</b>
+    </p>
+    <button id="add">"add"</button>
+  </main>
+</body>
+-- click #add
+<body>
+  <main>
+    <p>
+      <b id="names">"ada,bob,bob"</b>
+    </p>
+    <button id="add">"add"</button>
+  </main>
+</body>

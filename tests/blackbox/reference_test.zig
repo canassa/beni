@@ -29,7 +29,7 @@ const platform_dir = "tests/platforms/reference";
 /// a program lowering, its template, group and piece helpers, and the
 /// program hook's whole surface (browser-reference.md §3).
 const denied = .{
-    .lowering_fields = .{ "parameterised_templates", "groups", "programs", "program", "piece", "placements", "places", "constructs", "arm_fields", "effects", "no_markup_values", "markup_values", "primitives", "prerenders", "keeps_let", "reads_handler_at_event", "evaluates_hole_once" },
+    .lowering_fields = .{ "parameterised_templates", "groups", "programs", "program", "piece", "placements", "places", "constructs", "arm_fields", "effects", "no_markup_values", "markup_values", "primitives", "prerenders", "keeps_let", "reads_handler_at_event", "evaluates_hole_once", "hands_own" },
     .tree = .{ "pathOf", "identitySafe", "isConstant", "everyRender", "readsOf", "itemOnly", "propsOf", "letReaders", "mayBeProgramView", "valueShape" },
     .context = .{
         "rowValuesApart",           "grouped",                    "bindInputs",                 "bindLet",                      "unbindInputs",

@@ -473,6 +473,142 @@ test "building a page that shows a helper with a handler-read logging let is lin
     try s.finish("building a page of helpers with a kept let", try s.ratioOf(inline_build, "Panels.beni", "Panels2.beni", 250, &.{}));
 }
 
+// A `browser-inline` page of n arms, each `{if model.on > 0 then plain
+// (model.a + i) else <i>i</i>}` with `plain k = <span>{String.fromInt k}</span>`,
+// BUILT under `--release` (#3268, found by blind round U). Each arm makes a
+// row function `() => { const n = t.cloneNode(true); const row = { n: n };
+// return row; }` in `main`, one top-level statement, and the specialiser's
+// constructor folding writes each `return row` as `return { n: … }`. After
+// each list it folded, the statement's name scan was thrown away and the
+// next fold walked the whole statement again, and each fold made two tables
+// as long as the module's names, which every fold grows: time and memory
+// grew with n² (blind round U: 3.3 GB at n = 400, 11.8 GB and 41 s at 800).
+// The scan is now brought up to date by the statements a fold replaced, as
+// scalar replacement's is (`Spec.retract`, `extend`), the fold's tables are
+// one pool (`Spec.foldTables`), and a summary of a summary's var folds the
+// sites it holds rather than linking one summary per site's field
+// (`Pts.linksAcross`). Both instructions and peak memory are judged.
+// Calibration (ReleaseFast, azathoth, 2026-12-27): before, 815 M instructions
+// at n = 100 and the 2n run killed at 1 s of wall time on 3 of 3 runs (blind
+// round U's page: 228 MB and 856 MB of peak memory at 100 and 200); after,
+// 242 M / 429 M instructions, a ratio of 1.76, and 35 / 53 MB, 1.49.
+test "a release page of arms that call a helper builds in time and memory linear in its arms" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Helper.beni", try inlineSites(s.arena(), .helper_arms, 100));
+    try s.w.write("Helper2.beni", try inlineSites(s.arena(), .helper_arms, 200));
+    const release = inline_build ++ [_][]const u8{"--release"};
+    try s.finish("a release page of arms that call a helper", try s.ratioOf(release, "Helper.beni", "Helper2.beni", 100, &.{}));
+    try s.finish("the memory of a release page of arms that call a helper", try s.memoryRatio(release, "Helper.beni", "Helper2.beni", 100));
+}
+
+// `browser-inline` pages of n calls of view helpers, BUILT in development
+// (#3280, found by blind round V): `{cell model i}` n times, and a tree of
+// helpers five deep, each calling the next three times, from n holes. Each
+// call is a context of the page's one binding function, and the build
+// asked of each call, or each hole, something it answered by a scan of all
+// of them: the emitter filtered the function's writes for each context
+// (`functionReads`, `writeFunction`) and a prepared function walked every
+// context of the page (`writePrepared`); `Lower` scanned every hole for a
+// parameter's read and an argument's slot (`markupParamRead`,
+// `markupArgSlot`) and every edge and argument of the pass for a hole's
+// facts (`directHole`); `MarkupTree` asked the lowering of each hole
+// whether it is evaluated once, which walked the root again
+// (`evaluatesHoleOnce`); write sets scanned a hole's siblings for its
+// neighbours (`walkMarkup`). Each is an index, a memo or a neighbour read
+// now. Calibration (ReleaseFast, instructions, azathoth, 2026-12-28):
+// before, 6 915 M / 25 838 M at 4 000 / 8 000 calls of `cell`, a ratio of
+// 3.73, and 869 M / 2 405 M at 30 / 60 calls of the tree, 2.76; after,
+// 909 M / 1 768 M, 1.94, peak memory 102 / 193 MB, 1.88, and 459 M /
+// 839 M, 1.82, peak memory 56 / 96 MB, 1.72.
+test "building a page of n calls of one view helper is linear in n" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Flat.beni", try helperPage(s.arena(), .flat, 4_000));
+    try s.w.write("Flat2.beni", try helperPage(s.arena(), .flat, 8_000));
+    try s.finish("building a page of calls of one view helper", try s.ratioOf(inline_build, "Flat.beni", "Flat2.beni", 4_000, &.{}));
+    try s.finish("the memory of a page of calls of one view helper", try s.memoryRatio(inline_build, "Flat.beni", "Flat2.beni", 4_000));
+}
+
+test "building a page of n calls of a tree of view helpers is linear in n" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Tree.beni", try helperPage(s.arena(), .tree, 30));
+    try s.w.write("Tree2.beni", try helperPage(s.arena(), .tree, 60));
+    try s.finish("building a page of calls of a tree of view helpers", try s.ratioOf(inline_build, "Tree.beni", "Tree2.beni", 30, &.{}));
+    try s.finish("the memory of a page of calls of a tree of view helpers", try s.memoryRatio(inline_build, "Tree.beni", "Tree2.beni", 30));
+}
+
+/// A `browser-inline` page whose `view` shows `n` calls of a view helper:
+/// `cell`, one element, or `h0`, the top of a tree of helpers five deep
+/// in which each calls the next three times.
+fn helperPage(arena: std.mem.Allocator, kind: enum { flat, tree }, n: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena,
+        \\import Html exposing (Html)
+        \\import Tea
+        \\
+        \\
+        \\type Msg
+        \\    = Inc
+        \\
+        \\
+        \\type alias Sub =
+        \\    p : Int
+        \\    q : Int
+        \\
+        \\
+        \\type alias Model =
+        \\    a : Int
+        \\    sub : Sub
+        \\
+        \\
+        \\update : Msg, Model → Model
+        \\update msg model =
+        \\    case msg of
+        \\        Inc →
+        \\            s = model.sub
+        \\            { model | a = model.a + 1, sub = { s | p = s.p + 1 } }
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Tea.sandbox { init = λ⊤ → { a = 0, sub = { p = 0, q = 1 } }, update = update, view = view }
+        \\
+        \\
+        \\cell : Model, Int → Html Msg
+        \\cell m k =
+        \\    <p>{m.a + k}</p>
+        \\
+        \\
+        \\h4 : Model, Sub, Int → Html Msg
+        \\h4 m s k =
+        \\    <span>{s.q + k}</span>
+        \\
+        \\
+    );
+    for (0..4) |j| try out.print(arena,
+        \\h{d} : Model, Sub, Int → Html Msg
+        \\h{d} m s k =
+        \\    <span>{{s.p + k}}{{h{d} m s (k + 1)}}{{h{d} m m.sub k}}<b>{{h{d} m s 0}}</b></span>
+        \\
+        \\
+        \\
+    , .{ j, j, j + 1, j + 1, j + 1 });
+    try out.appendSlice(arena,
+        \\view : Model → Html Msg
+        \\view model =
+        \\    <main>
+        \\        <button id="inc" onClick={Inc}>inc</button>
+        \\
+    );
+    for (0..n) |i| switch (kind) {
+        .flat => try out.print(arena, "        {{cell model {d}}}\n", .{i}),
+        .tree => try out.print(arena, "        {{h0 model model.sub {d}}}\n", .{i}),
+    };
+    try out.appendSlice(arena, "    </main>\n");
+    return out.items;
+}
+
 // `browser-inline` pages that show a tree of pieces: module `S{i}`'s
 // piece shows `S{i+1}`'s `b` times with the same arguments, in one markup
 // (`.tree`) or in each arm of an `if` whose other arm holds a `For`
@@ -574,7 +710,7 @@ const inline_build: []const []const u8 = &.{ "build", "--no-cache", "--jobs=1", 
 
 /// A `browser-inline` page whose `view` is a `<main>` of `n` sites of
 /// one kind, after one button.
-fn inlineSites(arena: std.mem.Allocator, kind: enum { arms, hidden, handler }, n: usize) ![]const u8 {
+fn inlineSites(arena: std.mem.Allocator, kind: enum { arms, hidden, handler, helper_arms }, n: usize) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(arena,
         \\import Debug
@@ -630,8 +766,10 @@ fn inlineSites(arena: std.mem.Allocator, kind: enum { arms, hidden, handler }, n
         .arms => try out.print(arena, "        {{if model.a > {d} then <ul><li>{{String.fromInt (Debug.log \"r{d}\" model.a)}}</li></ul> else <i>{{String.fromInt (Debug.log \"e{d}\" model.b)}}</i>}}\n", .{ i % 3, i, i }),
         .hidden => try out.print(arena, "        {{if model.on > 0 then <ul><For each={{model.xs}}>{{λq → <li>{{String.fromInt (if model.on == 0 then Debug.todo \"hidden\" else q)}}</li>}}</For></ul> else <i>{d}</i>}}\n", .{i}),
         .handler => try out.print(arena, "        {{panel model {d}}}\n", .{i}),
+        .helper_arms => try out.print(arena, "        {{if model.on > 0 then plain (model.a + {d}) else <i>{d}</i>}}\n", .{ i, i }),
     };
     try out.appendSlice(arena, "    </main>\n");
+    if (kind == .helper_arms) try out.appendSlice(arena, "\n\nplain : Int → Html Msg\nplain k =\n    <span>{String.fromInt k}</span>\n");
     return out.items;
 }
 
@@ -1185,6 +1323,27 @@ const Perf = struct {
         return .{
             .green = large_cost <= bound,
             .detail = try std.fmt.allocPrint(s.arena(), "n={d}: {s}; 2n: {s}; ratio {d}.{d:0>2}", .{ n, try s.show(small_cost, unit), try s.show(large_cost, unit), hundredths / 100, hundredths % 100 }),
+        };
+    }
+
+    /// The peak memory of a run of `args` and `large` against one of
+    /// `small`, the program at 2n against n: at most 2.5 times. Peak memory
+    /// is the process's own, whatever runs beside it, and repeats, so one
+    /// run each. Green where the platform reports none.
+    fn memoryRatio(s: *Perf, args: []const []const u8, small: []const u8, large: []const u8, n: usize) !Verdict {
+        var kb: [2]u64 = undefined;
+        for ([_][]const u8{ small, large }, &kb) |file, *slot| {
+            var argv: std.ArrayList([]const u8) = .empty;
+            try argv.appendSlice(s.arena(), args);
+            try argv.append(s.arena(), file);
+            const run = try s.timed(argv.items, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+            try s.expectAnswered(run.result);
+            slot.* = run.result.max_rss_kb orelse return .{ .green = true, .detail = "no peak memory on this platform" };
+        }
+        const hundredths = kb[1] * 100 / @max(kb[0], 1);
+        return .{
+            .green = kb[1] * 2 <= kb[0] * 5,
+            .detail = try std.fmt.allocPrint(s.arena(), "n={d}: {d} MB at its peak; 2n: {d} MB; ratio {d}.{d:0>2}", .{ n, kb[0] / 1024, kb[1] / 1024, hundredths / 100, hundredths % 100 }),
         };
     }
 
@@ -1873,6 +2032,40 @@ fn wideEmptyLists(arena: std.mem.Allocator, lists: usize) ![]const u8 {
     return out.items;
 }
 
+/// The command helper of #3293 over a `Ref` of a record of `fields`
+/// number fields: `knob world turn = Cmd.perform λ_ → Ref.update world turn`.
+fn wideCellHelper(arena: std.mem.Allocator, fields: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Cmd exposing (Cmd)\nimport Ref exposing (Ref)\n\n\ntype alias World =\n");
+    for (0..fields) |i| try out.print(arena, "    f{d} : Int\n", .{i});
+    try out.appendSlice(arena, "\n\npub knob : Ref World, (World → World) → Cmd ()\nknob world turn = Cmd.perform λ_ → Ref.update world turn\n");
+    return out.items;
+}
+
+// #3293: a command helper over a `Ref` of a record of n fields. The
+// closure renews every field of the cell with the answer of the `turn`
+// it captured, and `Cmd.perform` is a holder the walk does not follow.
+// Each field read every entry of the answer, so the supply of each slot and
+// each later read cost n² and the walk n³: 32 fields were a limit
+// (ownership-kernel.md §8, *A renewal that a holder the walk does not
+// follow makes*). Now 256 fields are judged with no limit line, and the
+// walk is about linear. Calibration (ReleaseFast, the `ownership_module`
+// event of the file, best of 3): before, a limit from 32 fields on, reached
+// in 14.4 ms at 256; after, 5.8 ms at 256 with no limit. The bound is
+// 60 ms.
+test "the ownership check of a command helper over a cell of a wide record is judged within its budget" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("W.beni", try wideCellHelper(s.arena(), 256));
+    const args = [_][]const u8{ "dump", "--stage=ownership", "--jobs=1", "--platform=browser-inline", "--self-profile=trace.json", "W.beni" };
+    const run = try s.timed(&args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+    if (run.result.exit_code != 0 or std.mem.indexOf(u8, run.result.stdout, "limit ") != null) {
+        std.debug.print("256 fields: wanted no limit; exit {d}:\n{s}{s}\n", .{ run.result.exit_code, run.result.stdout[0..@min(run.result.stdout.len, 600)], run.result.stderr[0..@min(run.result.stderr.len, 600)] });
+        return error.PerfRunFailed;
+    }
+    try s.finish("the checker on a command helper over a cell of 256 fields", try s.eventBound(&args, "W.beni", "ownership_module", 60));
+}
+
 // #2711: the writers of a cell run to a fixed point at each switch point
 // (`runWritersFix`), and between two runs the state of each cell is made
 // again (`cellAtoms`): the atoms of its latest version, each once, in one
@@ -2053,6 +2246,114 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
         try out.print(arena, "{d}\n", .{i});
     }
     try out.print(arena, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (go (Ref.make []) {s}))\n", .{if (list) try std.fmt.allocPrint(arena, "(List.range 1 {d})", .{n}) else "3"});
+    return out.items;
+}
+
+// #3277: sequential `case`s, each on the answer of a helper that writes the
+// record it is handed (`b{i+1} = case apply{i} b{i} k of Ok nb → nb; Err p
+// → { b{i} | log = List.push b{i}.log p }`). Each line's record is a new
+// name whose run holds every older name of its cells, and each later read
+// of a part copied that run for each write before it: n³ units. A run that
+// is old for the write is a unit now (ownership-kernel.md §8, *A later read
+// leaves out the runs that are old for the write*); what is left is
+// quadratic (#3298). A later read whose floor holds no name of the write is
+// a unit too (*A later read that holds no name the write can have is no
+// pair*). Four forms: a `Result`, a `Maybe`, helpers of another module,
+// and a page's `update`. Calibration (ReleaseFast, the `ownership_module`
+// event of the file's module): before the old-run rule, each a limit from
+// about 34 lines; after it, 60 lines of each form in 87, 78, 80 and 84 ms,
+// and 80 lines a limit (129-137 ms to it; 64 lines in 103-109 ms). With
+// the floors, 80 lines of each form in 127-137 ms, 64 in 79-83 ms. The
+// bound is 250 ms.
+test "the ownership check of sequential cases on helpers that write is bounded in time" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("R.beni", try sequentialCases(s.arena(), 80, .result));
+    try s.w.write("M.beni", try sequentialCases(s.arena(), 80, .maybe));
+    try s.w.write("C/Main.beni", try sequentialCases(s.arena(), 80, .other_module));
+    try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 80, .helpers));
+    try s.w.write("P.beni", try sequentialCases(s.arena(), 80, .page));
+    const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json" };
+    try s.finish("the checker on 80 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 250));
+}
+
+// #3343: the same chain on a `Result`, 108 lines. `fewReadings` left out no
+// reading of any run of it and counted a lookup for each atom of each run
+// it read; one pass now keeps a run's names and finds the groups of its
+// readings (ownership-kernel.md §8, *A run keeps few readings of a name*,
+// amended 2026-12-29). Calibration (ReleaseFast, the `ownership_module`
+// event, azathoth): before, 104 lines were judged and 106 a limit; after,
+// 112 lines are judged and 114 a limit, and 108 lines take 190 ms on a
+// loaded machine. The run must exit 0, so a limit fails the scenario. The
+// bound is 400 ms.
+test "the ownership check of 108 sequential cases on a Result is judged in bounded time" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("R.beni", try sequentialCases(s.arena(), 108, .result));
+    const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json", "--platform=node", "R.beni" };
+    try s.finish("the checker on 108 cases on a Result", try s.eventBound(&args, "R.beni", "ownership_module", 400));
+}
+
+const CasesForm = enum { result, maybe, other_module, helpers, page };
+
+/// `n` sequential `case`s on the answers of helpers that write the record
+/// they are handed (#3277), in one of four forms; `.helpers` is the other
+/// module of `.other_module`.
+fn sequentialCases(arena: std.mem.Allocator, n: usize, form: CasesForm) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    const bank = "type alias Bank =\n    log : List String\n    n : Int\n\n\n";
+    const chk = "chk : Int → Result String Int\nchk k = if k > 0 then Ok k else Err \"bad\"\n\n\n";
+    switch (form) {
+        .result => try out.print(arena, "import List\nimport Node exposing (Program)\nimport String\n\n\n{s}{s}", .{ bank, chk }),
+        .maybe => try out.print(arena, "import List\nimport Node exposing (Program)\nimport String\n\n\n{s}look : Bank, Int → Maybe Bank\nlook bank k = if k > 0 then Just {{ bank | log = List.push bank.log \"w\", n = k }} else Nothing\n\n\n", .{bank}),
+        .other_module => try out.appendSlice(arena, "import Helpers exposing (Bank)\nimport List\nimport Node exposing (Program)\nimport String\n\n\n"),
+        .helpers => try out.print(arena, "import List\n\n\npub {s}{s}", .{ bank, chk }),
+        .page => try out.print(arena, "import Html exposing (Html)\nimport List\nimport String\nimport Tea\n\n\ntype Msg\n    = Step Int\n\n\n{s}type alias Model =\n    bank : Bank\n    clicks : Int\n\n\n{s}", .{ bank, chk }),
+    }
+    if (form != .helpers) {
+        const ind: usize = if (form == .page) 12 else 4;
+        if (form == .page) {
+            try out.appendSlice(arena, "update : Msg, Model → Model\nupdate msg m =\n    case msg of\n        Step k →\n            b0 = m.bank\n");
+        } else {
+            try out.appendSlice(arena, "step : Bank, Int → Bank\nstep b0 k =\n");
+        }
+        for (0..n) |i| {
+            const callee = switch (form) {
+                .maybe => try std.fmt.allocPrint(arena, "look b{d}", .{i}),
+                .other_module => try std.fmt.allocPrint(arena, "Helpers.apply{d} b{d}", .{ i, i }),
+                else => try std.fmt.allocPrint(arena, "apply{d} b{d}", .{ i, i }),
+            };
+            const maybe = form == .maybe;
+            const ok: []const u8 = if (maybe) "Just" else "Ok";
+            const err: []const u8 = if (maybe) "Nothing" else try std.fmt.allocPrint(arena, "Err p{d}", .{i});
+            const pushed: []const u8 = if (maybe) "\"none\"" else try std.fmt.allocPrint(arena, "p{d}", .{i});
+            try out.appendNTimes(arena, ' ', ind);
+            try out.print(arena, "b{d} =\n", .{i + 1});
+            try out.appendNTimes(arena, ' ', ind + 4);
+            try out.print(arena, "case {s} (k - {d}) of\n", .{ callee, i % 4 });
+            try out.appendNTimes(arena, ' ', ind + 8);
+            try out.print(arena, "{s} nb{d} →\n", .{ ok, i });
+            try out.appendNTimes(arena, ' ', ind + 12);
+            try out.print(arena, "nb{d}\n\n", .{i});
+            try out.appendNTimes(arena, ' ', ind + 8);
+            try out.print(arena, "{s} →\n", .{err});
+            try out.appendNTimes(arena, ' ', ind + 12);
+            try out.print(arena, "{{ b{d} | log = List.push b{d}.log {s} }}\n", .{ i, i, pushed });
+        }
+        try out.appendNTimes(arena, ' ', ind);
+        if (form == .page) {
+            try out.print(arena, "{{ m | bank = b{d}, clicks = m.clicks + 1 }}\n\n\n", .{n});
+            try out.appendSlice(arena, "view : Model → Html Msg\nview m =\n    <main>\n        <button id=\"a\" onClick={Step 1}>a</button>\n        <p id=\"out\">{String.join m.bank.log \",\" ++ \" \" ++ String.fromInt m.clicks}</p>\n    </main>\n\n\nmain : Tea.Program\nmain = Tea.sandbox { init = λ⊤ → { bank = { log = [], n = 0 }, clicks = 0 }, update = update, view = view }\n");
+        } else {
+            try out.print(arena, "b{d}\n\n\n", .{n});
+            try out.appendSlice(arena, "show : Bank → String\nshow b = String.join b.log \",\" ++ \" \" ++ String.fromInt b.n\n\n\nmain : Program\nmain = Node.printLines (List.map [ 1, 3, 5 ] λk → show (step { log = [], n = 0 } k))\n");
+        }
+    }
+    if (form == .maybe or form == .other_module) return out.items;
+    for (0..n) |i| try out.print(arena, "\n\n{s}apply{d} : Bank, Int → Result String Bank\napply{d} bank k =\n    a = (chk (k - {d}))?\n    Ok {{ bank | log = List.push bank.log \"w{d}\", n = a }}\n", .{ if (form == .helpers) "pub " else "", i, i, i % 3, i });
     return out.items;
 }
 
@@ -2375,7 +2676,7 @@ test "a chain of two-arm helpers read at many call sites reaches its ownership l
 // (`ownership_programs.zig`): two sweeps' programs that walk to their step limit
 // (research reports 129, 138), a module of 30 records of 1 000 lists (130),
 // 1 000 results of nested pairs of 4 096 lists (130), the chains of case
-// reads and writes (135), eighteen chains of 400 writes against the most
+// reads and writes (135), seventy-two chains of 400 writes against the most
 // for any module (135), six literals beside wide pairs (136) and 2 000
 // nominal types (130, 131). The gates gave each 10 s of wall time on their
 // ReleaseSafe compiler, where they took 1 to 6 s on a quiet machine and

@@ -1,0 +1,327 @@
+module LaterReadsOfCasesKept
+  30:14 call LaterReadsOfCasesKept.apply0 b0.log=: accepted param
+  30:14 call LaterReadsOfCasesKept.apply0 b0.n=: accepted param
+  30:14 call LaterReadsOfCasesKept.apply0 b0.log: accepted param
+  35:17 update b0: accepted param
+  35:30 List.push b0.log: accepted param
+  37:14 call LaterReadsOfCasesKept.apply1 b1.log=: accepted param
+  37:14 call LaterReadsOfCasesKept.apply1 b1.n=: accepted param
+  37:14 call LaterReadsOfCasesKept.apply1 b1.log: accepted param
+  42:17 update b1: accepted param
+  42:30 List.push b1.log: accepted param
+  44:14 call LaterReadsOfCasesKept.apply2 b2.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  44:14 call LaterReadsOfCasesKept.apply2 b2.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  44:14 call LaterReadsOfCasesKept.apply2 b2.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  49:17 update b2: rejected later-use: it is read again at 309:5 (<tuple>)
+  49:30 List.push b2.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  51:14 call LaterReadsOfCasesKept.apply3 b3.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  51:14 call LaterReadsOfCasesKept.apply3 b3.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  51:14 call LaterReadsOfCasesKept.apply3 b3.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  56:17 update b3: rejected later-use: it is read again at 309:5 (<tuple>)
+  56:30 List.push b3.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  58:14 call LaterReadsOfCasesKept.apply4 b4.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  58:14 call LaterReadsOfCasesKept.apply4 b4.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  58:14 call LaterReadsOfCasesKept.apply4 b4.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  63:17 update b4: rejected later-use: it is read again at 309:5 (<tuple>)
+  63:30 List.push b4.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  65:14 call LaterReadsOfCasesKept.apply5 b5.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  65:14 call LaterReadsOfCasesKept.apply5 b5.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  65:14 call LaterReadsOfCasesKept.apply5 b5.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  70:17 update b5: rejected later-use: it is read again at 309:5 (<tuple>)
+  70:30 List.push b5.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  72:14 call LaterReadsOfCasesKept.apply6 b6.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  72:14 call LaterReadsOfCasesKept.apply6 b6.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  72:14 call LaterReadsOfCasesKept.apply6 b6.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  77:17 update b6: rejected later-use: it is read again at 309:5 (<tuple>)
+  77:30 List.push b6.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  79:14 call LaterReadsOfCasesKept.apply7 b7.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  79:14 call LaterReadsOfCasesKept.apply7 b7.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  79:14 call LaterReadsOfCasesKept.apply7 b7.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  84:17 update b7: rejected later-use: it is read again at 309:5 (<tuple>)
+  84:30 List.push b7.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  86:14 call LaterReadsOfCasesKept.apply8 b8.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  86:14 call LaterReadsOfCasesKept.apply8 b8.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  86:14 call LaterReadsOfCasesKept.apply8 b8.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  91:17 update b8: rejected later-use: it is read again at 309:5 (<tuple>)
+  91:30 List.push b8.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  93:14 call LaterReadsOfCasesKept.apply9 b9.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  93:14 call LaterReadsOfCasesKept.apply9 b9.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  93:14 call LaterReadsOfCasesKept.apply9 b9.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  98:17 update b9: rejected later-use: it is read again at 309:5 (<tuple>)
+  98:30 List.push b9.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  100:14 call LaterReadsOfCasesKept.apply10 b10.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  100:14 call LaterReadsOfCasesKept.apply10 b10.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  100:14 call LaterReadsOfCasesKept.apply10 b10.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  105:17 update b10: rejected later-use: it is read again at 309:5 (<tuple>)
+  105:31 List.push b10.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  107:14 call LaterReadsOfCasesKept.apply11 b11.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  107:14 call LaterReadsOfCasesKept.apply11 b11.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  107:14 call LaterReadsOfCasesKept.apply11 b11.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  112:17 update b11: rejected later-use: it is read again at 309:5 (<tuple>)
+  112:31 List.push b11.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  114:14 call LaterReadsOfCasesKept.apply12 b12.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  114:14 call LaterReadsOfCasesKept.apply12 b12.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  114:14 call LaterReadsOfCasesKept.apply12 b12.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  119:17 update b12: rejected later-use: it is read again at 309:5 (<tuple>)
+  119:31 List.push b12.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  121:14 call LaterReadsOfCasesKept.apply13 b13.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  121:14 call LaterReadsOfCasesKept.apply13 b13.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  121:14 call LaterReadsOfCasesKept.apply13 b13.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  126:17 update b13: rejected later-use: it is read again at 309:5 (<tuple>)
+  126:31 List.push b13.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  128:14 call LaterReadsOfCasesKept.apply14 b14.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  128:14 call LaterReadsOfCasesKept.apply14 b14.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  128:14 call LaterReadsOfCasesKept.apply14 b14.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  133:17 update b14: rejected later-use: it is read again at 309:5 (<tuple>)
+  133:31 List.push b14.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  135:14 call LaterReadsOfCasesKept.apply15 b15.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  135:14 call LaterReadsOfCasesKept.apply15 b15.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  135:14 call LaterReadsOfCasesKept.apply15 b15.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  140:17 update b15: rejected later-use: it is read again at 309:5 (<tuple>)
+  140:31 List.push b15.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  142:14 call LaterReadsOfCasesKept.apply16 b16.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  142:14 call LaterReadsOfCasesKept.apply16 b16.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  142:14 call LaterReadsOfCasesKept.apply16 b16.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  147:17 update b16: rejected later-use: it is read again at 309:5 (<tuple>)
+  147:31 List.push b16.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  149:14 call LaterReadsOfCasesKept.apply17 b17.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  149:14 call LaterReadsOfCasesKept.apply17 b17.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  149:14 call LaterReadsOfCasesKept.apply17 b17.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  154:17 update b17: rejected later-use: it is read again at 309:5 (<tuple>)
+  154:31 List.push b17.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  156:14 call LaterReadsOfCasesKept.apply18 b18.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  156:14 call LaterReadsOfCasesKept.apply18 b18.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  156:14 call LaterReadsOfCasesKept.apply18 b18.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  161:17 update b18: rejected later-use: it is read again at 309:5 (<tuple>)
+  161:31 List.push b18.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  163:14 call LaterReadsOfCasesKept.apply19 b19.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  163:14 call LaterReadsOfCasesKept.apply19 b19.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  163:14 call LaterReadsOfCasesKept.apply19 b19.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  168:17 update b19: rejected later-use: it is read again at 309:5 (<tuple>)
+  168:31 List.push b19.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  170:14 call LaterReadsOfCasesKept.apply20 b20.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  170:14 call LaterReadsOfCasesKept.apply20 b20.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  170:14 call LaterReadsOfCasesKept.apply20 b20.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  175:17 update b20: rejected later-use: it is read again at 309:5 (<tuple>)
+  175:31 List.push b20.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  177:14 call LaterReadsOfCasesKept.apply21 b21.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  177:14 call LaterReadsOfCasesKept.apply21 b21.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  177:14 call LaterReadsOfCasesKept.apply21 b21.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  182:17 update b21: rejected later-use: it is read again at 309:5 (<tuple>)
+  182:31 List.push b21.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  184:14 call LaterReadsOfCasesKept.apply22 b22.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  184:14 call LaterReadsOfCasesKept.apply22 b22.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  184:14 call LaterReadsOfCasesKept.apply22 b22.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  189:17 update b22: rejected later-use: it is read again at 309:5 (<tuple>)
+  189:31 List.push b22.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  191:14 call LaterReadsOfCasesKept.apply23 b23.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  191:14 call LaterReadsOfCasesKept.apply23 b23.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  191:14 call LaterReadsOfCasesKept.apply23 b23.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  196:17 update b23: rejected later-use: it is read again at 309:5 (<tuple>)
+  196:31 List.push b23.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  198:14 call LaterReadsOfCasesKept.apply24 b24.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  198:14 call LaterReadsOfCasesKept.apply24 b24.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  198:14 call LaterReadsOfCasesKept.apply24 b24.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  203:17 update b24: rejected later-use: it is read again at 309:5 (<tuple>)
+  203:31 List.push b24.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  205:14 call LaterReadsOfCasesKept.apply25 b25.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  205:14 call LaterReadsOfCasesKept.apply25 b25.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  205:14 call LaterReadsOfCasesKept.apply25 b25.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  210:17 update b25: rejected later-use: it is read again at 309:5 (<tuple>)
+  210:31 List.push b25.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  212:14 call LaterReadsOfCasesKept.apply26 b26.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  212:14 call LaterReadsOfCasesKept.apply26 b26.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  212:14 call LaterReadsOfCasesKept.apply26 b26.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  217:17 update b26: rejected later-use: it is read again at 309:5 (<tuple>)
+  217:31 List.push b26.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  219:14 call LaterReadsOfCasesKept.apply27 b27.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  219:14 call LaterReadsOfCasesKept.apply27 b27.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  219:14 call LaterReadsOfCasesKept.apply27 b27.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  224:17 update b27: rejected later-use: it is read again at 309:5 (<tuple>)
+  224:31 List.push b27.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  226:14 call LaterReadsOfCasesKept.apply28 b28.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  226:14 call LaterReadsOfCasesKept.apply28 b28.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  226:14 call LaterReadsOfCasesKept.apply28 b28.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  231:17 update b28: rejected later-use: it is read again at 309:5 (<tuple>)
+  231:31 List.push b28.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  233:14 call LaterReadsOfCasesKept.apply29 b29.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  233:14 call LaterReadsOfCasesKept.apply29 b29.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  233:14 call LaterReadsOfCasesKept.apply29 b29.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  238:17 update b29: rejected later-use: it is read again at 309:5 (<tuple>)
+  238:31 List.push b29.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  240:14 call LaterReadsOfCasesKept.apply30 b30.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  240:14 call LaterReadsOfCasesKept.apply30 b30.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  240:14 call LaterReadsOfCasesKept.apply30 b30.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  245:17 update b30: rejected later-use: it is read again at 309:5 (<tuple>)
+  245:31 List.push b30.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  247:14 call LaterReadsOfCasesKept.apply31 b31.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  247:14 call LaterReadsOfCasesKept.apply31 b31.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  247:14 call LaterReadsOfCasesKept.apply31 b31.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  252:17 update b31: rejected later-use: it is read again at 309:5 (<tuple>)
+  252:31 List.push b31.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  254:14 call LaterReadsOfCasesKept.apply32 b32.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  254:14 call LaterReadsOfCasesKept.apply32 b32.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  254:14 call LaterReadsOfCasesKept.apply32 b32.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  259:17 update b32: rejected later-use: it is read again at 309:5 (<tuple>)
+  259:31 List.push b32.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  261:14 call LaterReadsOfCasesKept.apply33 b33.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  261:14 call LaterReadsOfCasesKept.apply33 b33.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  261:14 call LaterReadsOfCasesKept.apply33 b33.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  266:17 update b33: rejected later-use: it is read again at 309:5 (<tuple>)
+  266:31 List.push b33.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  268:14 call LaterReadsOfCasesKept.apply34 b34.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  268:14 call LaterReadsOfCasesKept.apply34 b34.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  268:14 call LaterReadsOfCasesKept.apply34 b34.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  273:17 update b34: rejected later-use: it is read again at 309:5 (<tuple>)
+  273:31 List.push b34.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  275:14 call LaterReadsOfCasesKept.apply35 b35.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  275:14 call LaterReadsOfCasesKept.apply35 b35.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  275:14 call LaterReadsOfCasesKept.apply35 b35.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  280:17 update b35: rejected later-use: it is read again at 309:5 (<tuple>)
+  280:31 List.push b35.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  282:14 call LaterReadsOfCasesKept.apply36 b36.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  282:14 call LaterReadsOfCasesKept.apply36 b36.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  282:14 call LaterReadsOfCasesKept.apply36 b36.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  287:17 update b36: rejected later-use: it is read again at 309:5 (<tuple>)
+  287:31 List.push b36.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  289:14 call LaterReadsOfCasesKept.apply37 b37.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  289:14 call LaterReadsOfCasesKept.apply37 b37.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  289:14 call LaterReadsOfCasesKept.apply37 b37.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  294:17 update b37: rejected later-use: it is read again at 309:5 (<tuple>)
+  294:31 List.push b37.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  296:14 call LaterReadsOfCasesKept.apply38 b38.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  296:14 call LaterReadsOfCasesKept.apply38 b38.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  296:14 call LaterReadsOfCasesKept.apply38 b38.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  301:17 update b38: rejected later-use: it is read again at 309:5 (<tuple>)
+  301:31 List.push b38.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  303:14 call LaterReadsOfCasesKept.apply39 b39.log=: rejected later-use: it is read again at 309:5 (<tuple>)
+  303:14 call LaterReadsOfCasesKept.apply39 b39.n=: rejected later-use: it is read again at 309:5 (<tuple>)
+  303:14 call LaterReadsOfCasesKept.apply39 b39.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  308:17 update b39: rejected later-use: it is read again at 309:5 (<tuple>)
+  308:31 List.push b39.log: rejected later-use: it is read again at 309:5 (<tuple>)
+  315:8 update bank: accepted param
+  315:23 List.push bank.log: accepted param
+  321:8 update bank: accepted param
+  321:23 List.push bank.log: accepted param
+  327:8 update bank: accepted param
+  327:23 List.push bank.log: accepted param
+  333:8 update bank: accepted param
+  333:23 List.push bank.log: accepted param
+  339:8 update bank: accepted param
+  339:23 List.push bank.log: accepted param
+  345:8 update bank: accepted param
+  345:23 List.push bank.log: accepted param
+  351:8 update bank: accepted param
+  351:23 List.push bank.log: accepted param
+  357:8 update bank: accepted param
+  357:23 List.push bank.log: accepted param
+  363:8 update bank: accepted param
+  363:23 List.push bank.log: accepted param
+  369:8 update bank: accepted param
+  369:23 List.push bank.log: accepted param
+  375:8 update bank: accepted param
+  375:23 List.push bank.log: accepted param
+  381:8 update bank: accepted param
+  381:23 List.push bank.log: accepted param
+  387:8 update bank: accepted param
+  387:23 List.push bank.log: accepted param
+  393:8 update bank: accepted param
+  393:23 List.push bank.log: accepted param
+  399:8 update bank: accepted param
+  399:23 List.push bank.log: accepted param
+  405:8 update bank: accepted param
+  405:23 List.push bank.log: accepted param
+  411:8 update bank: accepted param
+  411:23 List.push bank.log: accepted param
+  417:8 update bank: accepted param
+  417:23 List.push bank.log: accepted param
+  423:8 update bank: accepted param
+  423:23 List.push bank.log: accepted param
+  429:8 update bank: accepted param
+  429:23 List.push bank.log: accepted param
+  435:8 update bank: accepted param
+  435:23 List.push bank.log: accepted param
+  441:8 update bank: accepted param
+  441:23 List.push bank.log: accepted param
+  447:8 update bank: accepted param
+  447:23 List.push bank.log: accepted param
+  453:8 update bank: accepted param
+  453:23 List.push bank.log: accepted param
+  459:8 update bank: accepted param
+  459:23 List.push bank.log: accepted param
+  465:8 update bank: accepted param
+  465:23 List.push bank.log: accepted param
+  471:8 update bank: accepted param
+  471:23 List.push bank.log: accepted param
+  477:8 update bank: accepted param
+  477:23 List.push bank.log: accepted param
+  483:8 update bank: accepted param
+  483:23 List.push bank.log: accepted param
+  489:8 update bank: accepted param
+  489:23 List.push bank.log: accepted param
+  495:8 update bank: accepted param
+  495:23 List.push bank.log: accepted param
+  501:8 update bank: accepted param
+  501:23 List.push bank.log: accepted param
+  507:8 update bank: accepted param
+  507:23 List.push bank.log: accepted param
+  513:8 update bank: accepted param
+  513:23 List.push bank.log: accepted param
+  519:8 update bank: accepted param
+  519:23 List.push bank.log: accepted param
+  525:8 update bank: accepted param
+  525:23 List.push bank.log: accepted param
+  531:8 update bank: accepted param
+  531:23 List.push bank.log: accepted param
+  537:8 update bank: accepted param
+  537:23 List.push bank.log: accepted param
+  543:8 update bank: accepted param
+  543:23 List.push bank.log: accepted param
+  549:8 update bank: accepted param
+  549:23 List.push bank.log: accepted param
+  summary chk:; res
+  summary show: π1.log=  π1.n=  π1.log ; res
+  summary step: π1.log= W π1.n= W π1.log W; res [.0.log= π1@0] [.0.n= π1@1] [.0.log π1@2] [.1.log= π1@0] [.1.n= π1@1] [.1.log π1@2]
+  summary apply0: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply1: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply2: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply3: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply4: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply5: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply6: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply7: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply8: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply9: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply10: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply11: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply12: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply13: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply14: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply15: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply16: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply17: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply18: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply19: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply20: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply21: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply22: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply23: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply24: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply25: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply26: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply27: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply28: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply29: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply30: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply31: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply32: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply33: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply34: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply35: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply36: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply37: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply38: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  summary apply39: π1.log= W π1.n= W π1.log W; res [#Ok.0.log= π1@0] [#Ok.0.n= π1@1] [#Ok.0.log π1@2]
+  demands 280: accepted 90 (fresh 0, call 0, param 90, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 190
+total 280: accepted 90 (fresh 0, call 0, param 90, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 190
+cause later-use 190

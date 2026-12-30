@@ -1,0 +1,7 @@
+# A fiber pushes onto the list that helper stored in the cell and that b.send offered to a queue, after helper yields: refused (#3328: the safe build panicked in the check of a later read that left out the old runs).
+60:9 writing_function_refused Task.spawn
+63:5 list_may_be_shared helper
+64:5 list_may_be_shared Node.printLines
+64:29 list_may_be_shared Ref.get
+64:54 list_may_be_shared List.map
+64:64 list_may_be_shared Queue.takeAll

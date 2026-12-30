@@ -3076,6 +3076,56 @@ An identity parameter is an ordinary parameter after the evidence (`$m$<n>`); no
 document changes for it. A declaration whose every call passes one literal has the parameter folded
 away under `--release` by whole-program specialisation (Â§9).
 
+### `Ref.with` is its function's body
+
+*Specified 2026-12-29 (#981, the owner's decision; built in slice R2, [`plans/ref-with.md`](../../plans/ref-with.md)).*
+`Ref.with`, `Ref.update` and `Ref.modify` (`ownership-kernel.md` §13 item 14) are intrinsics, as
+`Js.finally` is: a call whose function is a lambda written at the call is that lambda's body, with
+its parameter bound to the cell's contents, and no closure is made. Today a dev build of
+`Ref.update r λxs → List.push xs x` allocates the closure and makes three calls (`Ref$update`,
+`Ref$set`, `Ref$get`); the release optimiser inlines some of that and not all. A cell is
+`{ $: "Ref", a: [v] }`; with `c` its array and `v` the parameter:
+
+- **`with r λv → e`** binds `v` to `c[0]` and is `e`, lowered where the call stands as a `let` and its
+  body are.
+- **`update r λv → e`** is `const v = c[0]; c[0] = $taken; c[0] = e;`. The store of `$taken` is made
+  for every update, whether or not the function writes in place: one store, and no channel from the
+  checker. Plain code would leave the old contents whole where `e` throws; the sentinel makes a later
+  read a defect instead, and the same holds were an operation of the cell ever to run inside `e`.
+- **`modify r λv → e`** is `update`'s shape over the pair: `const v = c[0]; c[0] = $taken; const p =
+  e; c[0] = p.b; p.a`, the pair's fields being its tuple's (`a`, `b`); a pair literal written in
+  `e` is not built (its two expressions are bound in order and the second stored).
+- **A function that is no lambda** (a name, a partial application, a parameter) is called: `f(c[0])`,
+  with the sentinel around it for `update` and `modify`.
+- **`$taken`** is one frozen object of `core/Ref`'s. `with`, `update` and `modify` compare
+  `c[0]` with it before they read, and a match is a defect, *"a cell was read after an update of it
+  threw"* (rule 9: a crash, never a value). The checker's rule (P) makes it unreachable on every way but
+  a throw. `set` does not compare: a store after a throw holds what plain code would hold.
+
+The read is ordered as a call of an `impure` function is: `--release` does not move it, merge two
+of them or drop one whose answer is unread (`language.md` §6). Fixtures (slice R2): `emit/core/RefWith`
+and its release twin (a lambda, a name, a partial application, each of the three in value, tail and
+discarded position); `run/RefUpdateThrows` (a throw inside an update that wrote in
+place, a stack overflow of a pure recursion, then a finaliser that reads the cell: the defect message,
+not the half-written list).
+
+*As built (2026-12-29, slice R2, #3339).* `Lower.refOperation`, for a saturated call whose callee is
+core `Ref`'s `with`, `update` or `modify` (`JsIntrinsic.refOf`). The cell's array is bound first,
+`const t = r.a`, or `r` itself under `--release`, where `Ref`'s one constructor of one field is its
+field (`CtorRep.unboxed`); then `const v = t[0]; if (v === Ref$taken) Ref$stale(null);`, where
+`taken` and `stale : ⊤ → a`, which throws the defect, are core-private: in no interface, and imported
+by their printed names as `core/List`'s `unsafeGet` is (`Lower.core_private_values`). A lambda of one parameter whose body cannot suspend is
+inlined: a variable pattern names `v`, any other pattern is bound from it. Any other function is
+evaluated after `r`, as the call would evaluate it, and called with `v`; a partial application written
+at the call is lowered by the ordinary call path, which writes the saturated call (`List$foldl(v, 0,
+…)`) and makes no closure. A `modify` lambda whose body is a pair literal binds the first part's value
+before it stores the second, in written order. Reachability marks the callee as written in place, so
+`Ref$with`, `Ref$update` and `Ref$modify` ship only where one is passed as a value, and keeps
+`Ref.taken` and `Ref.stale` for every declaration with such a call (`Reach.refEdges`). `core/Ref.beni`'s
+own bodies have the same shape, for a use as a value. Under `--release` the comparison keeps its read
+before the store of `Ref.taken` (`emit/release/core/RefWith`): a discarded `with` keeps its read and
+its comparison, `if (c.a[0] === b) a(null)`.
+
 ### `Debug.toString` reads the argument's type
 
 *Added 2026-10-02* (specified with `language.md` Appendix B and `checker-v2.md` Â§32, before the
@@ -9096,7 +9146,8 @@ construction, as the note above asks:
 - **A change of subtrees updates the scan.** `retract` takes out what the replaced subtrees
   counted, before the change. `extend` adds what the new ones count, after it. This covers a
   call written as an expression or a statement (`inlineAt`, `inlineSmallAt`), the reads of a
-  scalar-replaced object, and the lists scalar replacement and `fuseAt` rewrite. A node's part
+  scalar-replaced object, and the lists scalar replacement, constructor folding (amended
+  2026-12-27, #3268) and `fuseAt` rewrite. A node's part
   reads its children: a read `x.k` reads its object, an assignment its target, a call its
   callee. So the update is refused, and the statement counted again, wherever a parent's part
   would change too:
@@ -10630,6 +10681,35 @@ RSS N=16 0.09 s / 56 MB either way, N=64 2.03 s / 623 MB â **0.69 s / 247 M
 `Maybe.withDefault`) 5 077M â 3 417M; `SpreadWide` 1 470M â 1 486M, `SpreadArms` 2 508M â
 2 536M and `MemberReadsWide` 3 294M â 3 339M, which bind reads of seven records each, where a
 chain of linked summaries costs a little more than folding seven sites.
+
+**As built 2026-12-27 — a summary of a summary's var folds what it holds** (#3268, found by blind
+round U). A `browser-inline` page of n arms, each `{if c then plain (model.a + i) else <i>i</i>}`,
+makes n regions, and `armShown` sets each region's `r` to the row its arm made: one function, so
+each region's `r` holds every one of the 2n rows. `armShown` reads `regionState.r.x`, so the
+summary of its parameter has a var of `r`, linked from the `r` var of each region local's summary,
+and the read's cell asked a summary of that var. Linking made one summary per region's `r` var,
+each folding the 2n rows: 2n² copy edges (1.3 million at n = 400). An edge between two summaries'
+vars, both one deep, now links nothing (`Pts.linksAcross`): the summary of the target var folds
+the sites it holds, each once. As the 2026-10-21 note says of linking and folding, the choice is
+cost alone and no fact, and every `emit/release/` golden and every release run hash is byte for
+byte as before.
+
+The same page also lost the structural passes' kept walks. Constructor folding rewrites each
+row function's list (`const row = { n: node }; return row` becomes `return { n: … }`), and after
+each list it rewrote, the scan of the top-level statement, `main`, was thrown away, so the next
+fold's `onlyInspected` walked all of `main` again; and each fold made two `Copy` tables as long as
+the module's names, which each fold grows. The list's change now updates the scan as scalar
+replacement's does (`retract`, `extend`, above), and the folds share one pair of tables
+(`Spec.foldTables`), each fold setting back the entries it set.
+
+Measured, ReleaseFast, `--release --no-cache --jobs=1`, azathoth, before → after, every output
+byte-identical: the page at n = 100 / 200 / 400, `spec_pts_edges` 88 804 / 337 004 /
+1 313 404 → 8 167 / 15 767 / 30 967; at n = 100 / 200 / 400 / 800, time and peak RSS 0.09 s / 228 MB, 1.17 s /
+856 MB, 5.75 s / 3.2 GB, 41 s / 11.8 GB (blind round U's machine) → 0.09 s / 35 MB, 0.06 s / 53
+MB, 0.09 s / 89 MB, 0.14 s / 132 MB. The ReleaseSafe build at n = 400 took 14.2 s and 4.2 GB, and
+takes 0.72 s and 133 MB. The examples' release builds make 1 % to 9 % fewer edges, with the same
+output. `test-perf`'s *a release page of arms that call a helper builds in time and memory linear
+in its arms* holds the ratio of both.
 
 **As built 2026-10-21 â a spread target's untouched field shares one var** (issue #564, part of
 #464). A record update `{...$before, wK: v}` gave its site a var per field, fed by one copy edge

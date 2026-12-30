@@ -1,9 +1,8 @@
 -- run: core's `Ref` (transparent-effects-proposal.md §17.4, §17.2):
 -- `make`, `get`, `set`, `update` and `modify`, in both builds. `modify`
 -- answers what its function computed from the old value and leaves the new
--- one. An `update` whose function writes the same cell itself is overruled
--- by `update`'s own write, which comes last — the documented consequence
--- of the program's own code, not a race. A `Ref` hands out its value
+-- one. The function `update` or `modify` runs is pure, so it cannot write
+-- the cell itself (`check/bad/inline/RefReentrant`). A `Ref` hands out its value
 -- shared — any holder may have kept what `get` read — so a callback that
 -- pushes onto the list it is handed pushes onto a copy
 -- (`ownership-checker.md` §30; `check/bad/direct/RefUpdateShared` is the
@@ -22,10 +21,6 @@ main =
     afterUpdate = Ref.get counter
     old = Ref.modify counter λn → ( n * 100, 0 )
     afterModify = Ref.get counter
-    Ref.update counter λn →
-        Ref.set counter 99
-        n + 5
-    afterSelfWrite = Ref.get counter
     names = Ref.make [ "a" ]
     Ref.update names λns → List.push (List.copy ns) "b"
     joined = String.join (Ref.get names) ","
@@ -35,6 +30,5 @@ main =
         , "set ${String.fromInt afterSet}"
         , "updated ${String.fromInt afterUpdate}"
         , "modify answered ${String.fromInt old}, left ${String.fromInt afterModify}"
-        , "update over its own write ${String.fromInt afterSelfWrite}"
         , "list ${joined}"
         ]

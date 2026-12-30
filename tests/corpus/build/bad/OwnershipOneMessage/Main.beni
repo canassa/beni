@@ -1,0 +1,28 @@
+-- A refusal is one message for each cause (ownership-kernel.md §14):
+-- `addCard` adds to the end of two lists of the board in place, and `show`
+-- reads the board after it. The checker has a line for each list; the build
+-- has one error that names both parts, marks the write and the later read
+-- in the source, and gives the fix as code, the copy put in place.
+import Node exposing (Program)
+
+
+type alias Board =
+    cards : List Int
+    tags : List String
+    nextId : Int
+
+
+addCard : Board → Board
+addCard b =
+    { b | cards = List.push b.cards b.nextId, tags = List.push b.tags "new", nextId = b.nextId + 1 }
+
+
+show : Board → String
+show b = "${String.fromInt (List.length b.cards)} ${String.fromInt (List.length b.tags)}"
+
+
+main : Program
+main =
+    board = { cards = [ 1 ], tags = [ "a" ], nextId = 2 }
+    next = addCard board
+    Node.print "${show next} ${show board}"

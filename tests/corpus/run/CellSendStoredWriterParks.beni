@@ -1,0 +1,64 @@
+-- A fiber yields and then pushes onto the cell's list; `helper` stores a
+-- list in the cell, runs `b.send`, which offers the stored list to a queue,
+-- and yields twice, so the fiber's push changes the list that the queue
+-- keeps: refused. The safe build's check of a later read that left out the
+-- old runs read a closure's capture at its version, a node of its own, and
+-- panicked (ownership-kernel.md §9, amended 2026-12-29; #3328).
+import Io
+import List
+import Maybe
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+type alias Box =
+    cell : Ref (List Int)
+    send : ⊤ → ⊤
+
+
+type alias Outer =
+    inner : Box
+    tag : Int
+
+
+type alias Box2 =
+    cell : Ref (Ref (List Int))
+    send : ⊤ → ⊤
+
+
+type alias BoxA =
+    cell : Ref (List Int)
+    send : List Int → ⊤
+
+
+keepFrom : Queue (List Int), Ref (List Int) → ⊤
+keepFrom q r =
+    _ = Queue.offer q (Ref.get r)
+    ⊤
+
+
+helper : Box → ⊤
+helper b =
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    b.send ⊤
+    Task.yieldNow ⊤
+    Task.yieldNow ⊤
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λxs → List.push xs 9
+    helper { cell = r, send = λ⊤ → keepFrom q r }
+    Node.printLines [ ints (Ref.get r), String.join (List.map (Queue.takeAll q) ints) "/" ]

@@ -788,7 +788,7 @@ module Log
   value error : String → ⊤  -- impure
   value info : String → ⊤  -- impure
   value log : Level, String → ⊤  -- impure
-  value logfmt : Entry → String  -- impure
+  value logfmt : Entry → String
   value minimum : Level, (⊤ → a) → a  -- impure
   value setMinimum : Level → ⊤  -- impure
   value setSink : (Entry → ⊤) → ⊤  -- impure
@@ -873,6 +873,7 @@ module Ref
   value modify : Ref a, (a → b × a) → b  -- impure
   value set : Ref a, a → ⊤  -- impure
   value update : Ref a, (a → a) → ⊤  -- impure
+  value with : Ref a, (a → b) → b  -- impure
 module Result
   type Result a b
     Ok

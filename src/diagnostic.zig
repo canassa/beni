@@ -561,10 +561,23 @@ pub const Code = enum {
     /// of a platform does not reach JavaScript*). The checker's, at the
     /// declaration's name, in the package that declares it.
     worded_body_calls_javascript,
-    /// Appended 2026-12-17 (#2904): a function value that changes a value
-    /// in place where the ownership checker cannot judge each of its runs
-    /// (`language.md`, the table of codes). The checker's other refusals of
-    /// a write reuse the older ownership codes by meaning.
+    /// Appended 2026-12-29 (#3338, the owner's decision on #981): a
+    /// function handed to a `pure` parameter that may be impure, through
+    /// more than core `Debug`, or suspend (`language.md` §5.4 and §10,
+    /// `transparent-effects-proposal.md` §15.4). The effect checker's, at
+    /// the argument.
+    impure_callback,
+    /// Appended 2026-12-29 (#3339, the owner's decision on #981): the
+    /// function a cell lends its contents (`Ref.with`) answers a part of
+    /// them, or the first part of what `Ref.modify`'s function answers holds
+    /// a part of the second (`ownership-kernel.md` §13 item 14, rule (B);
+    /// §14). The ownership checker's, at the call.
+    borrow_escapes,
+    /// Appended 2026-12-30 (#2904, the owner's decisions of 2026-12-17):
+    /// a function value that changes a value in place where the ownership
+    /// checker cannot judge each of its runs (`language.md`, the table of
+    /// codes). The checker's other refusals of a write reuse the older
+    /// ownership codes by meaning.
     writing_function_refused,
 };
 
@@ -677,6 +690,8 @@ pub fn title(code: Code) []const u8 {
         .trusted_types_sink => "TRUSTED TYPES SINK",
         .false_ownership_word => "OWNERSHIP WORD NOT TRUE",
         .worded_body_calls_javascript => "WORDED BODY CALLS JAVASCRIPT",
+        .impure_callback => "CELL FUNCTION NOT PURE",
+        .borrow_escapes => "VALUE KEPT FROM A CELL",
         .module_worker_import_scripts => "IMPORTSCRIPTS IN A MODULE WORKER",
         .invalid_native_binding => "INVALID NATIVE BINDING",
         .obsolete_host_promise => "OBSOLETE HOST PROMISE",
@@ -758,7 +773,9 @@ pub fn title(code: Code) []const u8 {
         .program_mounted_twice => "PROGRAM MOUNTED TWICE",
         .prepend_in_loop => "PREPEND IN LOOP",
         .misplaced_ownership_word => "MISPLACED OWNERSHIP WORD",
-        .list_still_used => "LIST CHANGED WHILE STILL IN USE",
+        // A value: one code for a list, a `Dict`, a `Set`, and a field slot
+        // that a call writing lists also writes (`ownership-kernel.md` §14).
+        .list_still_used => "VALUE CHANGED WHILE STILL IN USE",
         .top_level_list_changed => "TOP-LEVEL LIST CHANGED",
         .view_changes_model => "VIEW CHANGES THE MODEL",
         .list_may_be_shared => "LIST MAY BE SHARED",

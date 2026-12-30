@@ -1,0 +1,1 @@
+A runtime check for closures that only operate on a captured Ref, called many times (ownership-v2.md §2.11.4, §2.13.7), built under the checker and the list stale-read sanitiser. A Ref held in a captured record field is judged as a bare Ref (ownership-kernel.md §13 item 4, amended 2026-12-28): every call is accepted, and the sanitised run prints what the plain run prints.

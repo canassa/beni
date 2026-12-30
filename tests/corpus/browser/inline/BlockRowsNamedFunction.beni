@@ -1,0 +1,68 @@
+-- Was `build/bad/inline/BlockRowsNamedFunction`. A `For` in markup held as
+-- a value whose row function is a named function of the program's module,
+-- its body written in place (found by the review of #2787): the block's
+-- `set` did not enter its call, and the page built and threw, so it was
+-- refused, class 1. Now it is a value row, as `λk → label k` is (#2637;
+-- browser-inline.md §8.2, amended 2026-12-28, *Markup built from data*):
+-- each row's `set` applies `label`, or `slot` with the position, and shows
+-- the block it returns as the row's node. A row's hidden arm does not log:
+-- `label` logs only for an even item.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Grow
+    | Shrink
+
+
+type alias Model =
+    items : List Int
+    next : Int
+
+
+label : Int → Html Msg
+label k =
+    <li>
+        {k}
+        {if Int.mod k 2 == 0 then <b>{Debug.log "even" k}</b> else <></>}
+    </li>
+
+
+slot : Int, Int → Html Msg
+slot k at = <dd>{at}: {k}</dd>
+
+
+panel : Model → Maybe (Html Msg)
+panel model =
+    Just
+        (<section>
+             <ul><For each={model.items} keyed={False}>{label}</For></ul>
+             <dl><For each={model.items} keyed={λk → k}>{slot}</For></dl>
+         </section>
+        )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        {panel model}
+        <button id="grow" onClick={Grow}>grow</button>
+        <button id="shrink" onClick={Shrink}>shrink</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { items = [ 1, 2, 3 ], next = 4 }
+        , update =
+            λmsg model →
+                case msg of
+                    Grow →
+                        { model | items = List.push model.items model.next, next = model.next + 1 }
+
+                    Shrink →
+                        { model | items = List.drop model.items 1 }
+        , view = view
+        }

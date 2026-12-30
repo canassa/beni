@@ -8,7 +8,7 @@ report 120); §6.12 and §6.13 revised again the same day (research report 123);
 report 131); §5, §5.3, §6.12, §6.14, §8 and §9 revised again the same day (research report 134); §6 rule 9 and §8
 revised 2026-11-15 (research report 141). §0 revised and §11 added the same day (research report 142); §5, §6 rule 2 and
 §11 revised again the same day (research report 144); §4.4, §6 rule 13 and §8 revised again the same day
-(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159); §4.3, §6 rule 10 and §7 revised 2026-12-25 (the owner's decision: a platform's ownership words are trusted, whatever its body reaches). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once); §8 and §13 item 5 revised 2026-12-12 (#2965: a run keeps few readings of a name, a join is walked once, the later reads of a write walk each value once; blind round GG: the closures of a value read are read at no depth bound); §5.3, §6 rule 12 and §6.14 the same day (#2975, code reader CR39: a memo node of `inline` and the slot of a branch `view`'s `let` are kept, and the lowering now says so); §13 item 12 again 2026-12-13 (#2976, a write between the store and the switch point; #2977, a write the callee parks after, and §7.1 with it: a contract's flags are 16 bits; #2989, the cell's own contents, written). §6 rule 13 and §11 item 6 the same day (#2985, code reader CR42: a send asks fact 2 of a message's record field slots). §6 rule 2 and §9 revised 2026-12-19 (#3030, #3031; #3035, a store between two of the holder's values; #3034, a use that no entry of the draft reads); §8 and §9 revised 2026-12-19 (#3036: a climb of the arms is a few steps; a join keeps the run of an arm that is a join of arms inside it; a join is walked once for the writes outside its arms); §8 and §9 revised 2026-12-20 (#3039: the meetings of an arm's run are counted; work past the budget is not done; a join may have several settled runs; a copy of a kept run is a moment of the count of bytes; the index of a write is made by placement, where a test first reads it, and counted; a large block of a walk is its own, and a safe build poisons it where it is let go); §8 and §9 revised again the same day (#3040: the tables of a run hold its places and count toward the bytes; a safe build gives a let-go block's pages back and closes them); §3.4 and §6 rule 2 revised again the same day (#3047, #3048: a function that comes back out of its holder; #3033, a function held below a capture flowed within its code's plays); §6 rule 2 and §9 revised 2026-12-21 (#3052, no function reaches a value unmet), and §8 the same day (#3054, the lost answer of a held function is walked once at a time); §8, §9 and §13 item 12 (e) revised 2026-12-22 (#3058, an old name that a covering name took the place of in the entry's own expansion); §0, §8 and §10 revised again the same day (the checker is beni's only ownership checker, the earlier v1 and v2 deleted; #2973; the costs from the ledger and research reports 166 and 171). §6 rule 13 and §7.1 revised 2026-12-23 (#2719: the checked core holds the checker's block of each module that the binary carries; the key's core term is over the implicit core modules); §4.3 and §6 rule 10 revised 2026-12-23 (#3100, a taken element holds what its list's element held); §6 rule 7 and §7.1 the same day (#3084, a callee's answers, and a `case` of the caller on the answer of a call applied by its arms); §7 and §12 item 5 the same day (#2569: core and the platforms are judged like the program once every build enforces, and a worded body is not trusted for a write); §6 rule 8 the same day (#2821, a write of what a function parameter answers asks the entries the write reaches). §7.1 and §13 item 12 the same day (#3108, a function a callee runs within the call and also keeps). §4.3 and §6 rule 10 revised 2026-12-24 (#3107, blind round LA: the obligation of a `taken` row's caller is checked). §7 revised 2026-12-24 (#3134: a worded body's write on its callers' ground is refused, built; #3135, what such a body answers, open). §6 rule 10 and §7 revised again the same day (#3135: a worded body that reaches JavaScript is checked against the part of its walk that is its own). §6 rule 10 and §7 amended 2026-12-24 (the owner's decision: the words of such a body are trusted; the comparisons are an aid). §6 rule 10 and §9 amended again the same day (#3161, #3160: every fact of a function parameter that a caller reads is compared with the walk of a body that reaches no JavaScript; a worded row whose own body reaches none hands nothing to unseen code). §6 rule 10 amended again 2026-12-25 (#3178: what a function that the body runs hands a callee that JavaScript can run past its words is the body's own escape). §6 rule 10 and §7 amended again 2026-12-25 (the owner's reserve rule, #3184: outside core, a worded body that reaches JavaScript is refused, `worded_body_calls_javascript`; the readings of a mixed body serve core only). §6 rules 10 and 13 amended again 2026-12-25 (#3190, #3189: at a call that the protocol does not judge, an `entry` row's record escapes). The owner
+(research report 143). §3.4 added, §6 rule 10, §8 and §9 revised 2026-11-16 (research report 146); §3.4, §6 rules 4 to 6, §9 and §11 revised again the same day (research report 147); §3.4, §4.1, §5, §6 rules 10 and 12, §9 and §11 revised again the same day (research report 148); §3.4, §6 rule 10 and §9 revised again the same day (research report 150); §3.4, §6 rules 10 and 11 and §9 revised 2026-11-17 (research report 151); §6 rules 3 and 10 and §11 revised again the same day (research report 153); §4.4, §5, §6 rules 1 and 10 revised again the same day (research report 154); §4.4, §6 rule 10 and §9 revised 2026-11-18 (research report 156); §4.4, §6 rule 10 and §9 revised again the same day (research report 157); §3.1, §3.4, §4.1 and §4.4 revised again the same day (research report 158); §4.4, §6 rules 10 and 13 and §8 revised again the same day (research report 159); §4.3, §6 rule 10 and §7 revised 2026-12-25 (the owner's decision: a platform's ownership words are trusted, whatever its body reaches). §12 added 2026-11-19 (research report 160), and revised the same day (research reports 161 and 163). §6 rule 10, §7 and §9 revised again the same day (research report 162). §6 rule 10, §7, §9 and §12 revised again the same day (research report 164). §13 added 2026-11-20, and §0, §4.2 and §6 rules 8 and 11 revised (research report 165, slices 1 to 3); §13 items 4, 8 and 10 revised and item 11 added the same day (research report 165, slice 4); §13 item 11 revised again the same day (#2586); §0 and §13 items 10 and 12 the same day (#2581); §4.1, §6 rule 2, §11 item 5 and §13 the same day (#2583, #2588); §6 rule 11 and §9 revised 2026-11-22 (#2601); §13 items 3 and 5 the same day (blind round BN); §13 item 5 again and item 13 added the same day (blind round BN's undo app); §13 item 12 revised 2026-11-23 (#2613); §12 item 8 added 2026-11-24 (#2657), and §6 rules 3 and 10 revised the same day (#2652); §6 rule 13 revised 2026-11-27 (*A message a command builds*, the owner's decision, #2657); §6 rule 12 and its row of §6.14 revised the same day (*A handler read at the event*, #2657); §4.4 revised the same day (*The claims of a call whose arguments are not apart*, #2657), and §3.4 the same day (*a walked body's own type variables*, #2657); §6 rule 3 and §11 items 3 and 10 revised the same day (#2657, closures and records read after a write); §6 rule 2 revised again the same day (#2657, functions held in a value); §11 item 11 added the same day (*A closure writes a field of a record it captured*, *The order of a callee's runs*, #2657); §6 rule 12, §8, §9 and §13 item 12 revised the same day (#2712: each latent gap code readers CR14 and CR15 found closed by its own rule); §7.1 added 2026-11-27 (#2549); §6 rule 8 revised 2026-12-06 (#2570), and §4.4 and §6 rule 8 again the same day (#2770); §4.1, §6 rule 8, §8 and §13 item 12 again the same day (#2771); §9 revised 2026-12-07 (#2773), and §6 rule 8, §8, §9 and §13 item 12 the same day (#2772, #2749); §13 item 5 again the same day (#2779); §5 and §6 rule 8 again the same day (#2570, #2550); §13 item 9 the same day (#2829), and again (#2831); §8 and §9 revised 2026-12-08 (#2832); §6 rule 2 revised the same day (#2501 item 1); §4.2, §6 rule 8 and §9 the same day (#2841); §6 rule 2 again the same day (#2837); §6 rule 13 again the same day (fact 4, a lambda's captures; a record's field slots of the message), and §4.1 the same day (#2839, a schema's record); §6 rules 2, 13 and 14 the same day (#2840: a function held in a value a callee answers; a message given up one location at a time; a decoding run of a schema value); §4.2 again 2026-12-10 (a `decoded` source of a supply decided at publication); §6 rule 13 and §7.1 the same day (#2863: fact 1 of a message a command builds needs a module that no module imports); §5.3 the same day (#2866, a return point is a time of its own); §6 rule 2 again 2026-12-11 (#2892, a fact of a function's answer applied by the cell); §7 the same day (#2920, a contract crosses a module whole); §3.4, §6 rules 2, 3 and 7 and §11 item 11 the same day (#2949, a write before the escape; #2948, a later read of a closure through its runs; Bike Wars: a callee's arms, a function handed whole at its instance, the answer of a closure run once); §3.4 again the same day (#2958, *The part asked*: a function that answers its argument as it is, read below its wide location); §6 rule 7 and §8 the same day (#2961, the cells of a callee's arms; #2962, a run keeps each name of a cell once); §8 and §13 item 5 revised 2026-12-12 (#2965: a run keeps few readings of a name, a join is walked once, the later reads of a write walk each value once; blind round GG: the closures of a value read are read at no depth bound); §5.3, §6 rule 12 and §6.14 the same day (#2975, code reader CR39: a memo node of `inline` and the slot of a branch `view`'s `let` are kept, and the lowering now says so); §13 item 12 again 2026-12-13 (#2976, a write between the store and the switch point; #2977, a write the callee parks after, and §7.1 with it: a contract's flags are 16 bits; #2989, the cell's own contents, written). §6 rule 13 and §11 item 6 the same day (#2985, code reader CR42: a send asks fact 2 of a message's record field slots). §6 rule 2 and §9 revised 2026-12-19 (#3030, #3031; #3035, a store between two of the holder's values; #3034, a use that no entry of the draft reads); §8 and §9 revised 2026-12-19 (#3036: a climb of the arms is a few steps; a join keeps the run of an arm that is a join of arms inside it; a join is walked once for the writes outside its arms); §8 and §9 revised 2026-12-20 (#3039: the meetings of an arm's run are counted; work past the budget is not done; a join may have several settled runs; a copy of a kept run is a moment of the count of bytes; the index of a write is made by placement, where a test first reads it, and counted; a large block of a walk is its own, and a safe build poisons it where it is let go); §8 and §9 revised again the same day (#3040: the tables of a run hold its places and count toward the bytes; a safe build gives a let-go block's pages back and closes them); §3.4 and §6 rule 2 revised again the same day (#3047, #3048: a function that comes back out of its holder; #3033, a function held below a capture flowed within its code's plays); §6 rule 2 and §9 revised 2026-12-21 (#3052, no function reaches a value unmet), and §8 the same day (#3054, the lost answer of a held function is walked once at a time); §8, §9 and §13 item 12 (e) revised 2026-12-22 (#3058, an old name that a covering name took the place of in the entry's own expansion); §0, §8 and §10 revised again the same day (the checker is beni's only ownership checker, the earlier v1 and v2 deleted; #2973; the costs from the ledger and research reports 166 and 171). §6 rule 13 and §7.1 revised 2026-12-23 (#2719: the checked core holds the checker's block of each module that the binary carries; the key's core term is over the implicit core modules); §4.3 and §6 rule 10 revised 2026-12-23 (#3100, a taken element holds what its list's element held); §6 rule 7 and §7.1 the same day (#3084, a callee's answers, and a `case` of the caller on the answer of a call applied by its arms); §7 and §12 item 5 the same day (#2569: core and the platforms are judged like the program once every build enforces, and a worded body is not trusted for a write); §6 rule 8 the same day (#2821, a write of what a function parameter answers asks the entries the write reaches). §7.1 and §13 item 12 the same day (#3108, a function a callee runs within the call and also keeps). §4.3 and §6 rule 10 revised 2026-12-24 (#3107, blind round LA: the obligation of a `taken` row's caller is checked). §7 revised 2026-12-24 (#3134: a worded body's write on its callers' ground is refused, built; #3135, what such a body answers, open). §6 rule 10 and §7 revised again the same day (#3135: a worded body that reaches JavaScript is checked against the part of its walk that is its own). §6 rule 10 and §7 amended 2026-12-24 (the owner's decision: the words of such a body are trusted; the comparisons are an aid). §6 rule 10 and §9 amended again the same day (#3161, #3160: every fact of a function parameter that a caller reads is compared with the walk of a body that reaches no JavaScript; a worded row whose own body reaches none hands nothing to unseen code). §6 rule 10 amended again 2026-12-25 (#3178: what a function that the body runs hands a callee that JavaScript can run past its words is the body's own escape). §6 rule 10 and §7 amended again 2026-12-25 (the owner's reserve rule, #3184: outside core, a worded body that reaches JavaScript is refused, `worded_body_calls_javascript`; the readings of a mixed body serve core only). §6 rules 10 and 13 amended again 2026-12-25 (#3190, #3189: at a call that the protocol does not judge, an `entry` row's record escapes). §4.4 and §6 rule 10 amended 2026-12-28 (#3286, #3287: the parts a location's cells come from; #3285, `List.map2` to `map5` take their elements). §8 revised 2026-12-28 (#3277: a later read leaves out the runs that are old for the write). §6 rules 12 and 13 and §7.1 amended 2026-12-28 (#3282: only a view with a handler read at the event is published; #3284: a tagger, a wrapper and another module's published message facts; #3283: what the runtime hands). §4.4 and §6 rule 13 amended again the same day (#3299: one constructor of a value at a time; #2987: a send gives a construction up one location at a time). §8.1 added 2026-12-29 (#3298: runs that share their history; specified, not built). §3.4 and §13 item 12 amended the same day (#3315: only the cells that a caller's type hides escape at a wide argument; #3316: the old cells of a `maybe` renewal that the code writes are new names). §6 rule 2 and §13 item 12 amended the same day (#3322: the record is no operand of a field called as a method whose function is beni code, a caller lets a receiver escape before its plays, and a version holds its root's functions). §6 rule 2 and §9 amended again the same day (#3327: a function held below a version is the root's, one handed on as a value meets its use as a held one, and a holder keeps it only by its own location; #3328: the check of a later read that left out the old runs builds no value at a cell's latest version). §3.4 and §8 amended the same day (#3293: a function's answer at a wide location of a callee that does not cast is read at the caller's part; a renewal that a holder the walk does not follow makes costs its width). §8 and §9 amended the same day (#3343: one pass removes the repeats of a run and finds the groups of its readings). The owner
 ordered it after research report 116: "Write the rules
 and do a principled fix on the core. The core must have soundness." Report 110 §6 is the design this
 kernel keeps; reports 111 to 115 are its history; report 117 measured this text's first implementation,
@@ -386,7 +386,7 @@ research report 158 found it on the base: `run/CastCapturedLambda`, a lambda and
 read at the caller's type (`Frame.escapeWide`): where both are roots, as an identity's (`narrowed`);
 elsewhere (`Maybe a → b`, `List Js.Value → b`, `{ r | v : a } → b`), where the argument's own type at
 the parameter's place (`Loc.placeAt`) hides a cell from the caller's type at the result's place (`hides`:
-`narrowed`'s test of types alone), every cell of the argument there escapes; where the caller reads it
+`narrowed`'s test of types alone), the cells of the argument at each location of its own layout that the caller's type hides escape (`hiddenLeaves`: a location no location of the reading covers, or a wide one of which the reading has a part of no location below), and no other, where neither the callee nor a function handed to it casts and every location the reading does not cover is wide; otherwise every cell of the argument there escapes, for only a cast reads a value at a type that is no instance of its own, and its cells are then at other locations than the contract names (`asList [ xs ]` answers `xs` at the element of a `List (List Int)`) (*amended 2026-12-29*, #3315: before, every cell of the argument there escaped, so `{ x = 9, trail = [] }`, a local the check generalises to `{ trail : List a, x : number }`, pushed onto a `List Ball` let the ball escape, and a later write of it in place was refused; the caller names the other cells through the call map, as it does where nothing is hidden: `run/FreshGeneralisedPushed`, its live twin `run/FreshGeneralisedPushedLive`); where the caller reads it
 at a type variable of its own, a value of another type than the variable (not a `Js.Value`) makes the
 caller cast, so its own caller reads it (`λ⊤ → fm (Just ( x, x ))` with `fm : Maybe a → b`). A function value of that
 shape that meets a holder which reads its wide answer location at a location that is not wide lets what
@@ -535,6 +535,13 @@ holder reads (`run/SanitiserFoldedType`, `run/SanitiserFamilyRead`, `ownership/O
 review of the report found the four facts above: a platform function that answers `( x, x )` at a type
 variable had a contract of one location, and a caller that read the answer as a pair wrote one part in
 place and read the other (`run/HostValueSplit`).*
+
+*Amended 2026-12-29 (#3293): **a function's answer at a wide location is read at the caller's part.**
+Where a callee that does not cast answers or renews, at a wide location of its own, what a function it
+is handed answers, the caller's location below it reads the entries of that answer at its own part
+(the labels below the callee's location), not every entry the cover finds: a callee that cannot take a
+value at a type variable apart leaves each part of the answer at its place. §8, *A renewal that a
+holder the walk does not follow makes costs its width*, has the rule and its cost.*
 
 ## 4. Names
 
@@ -796,6 +803,60 @@ pages were refused `disjoint` too, by §3.4's wide reading of the fold's accumul
 variable of the fold: §3.4's amendment of the same day, *a walked body's own type variables*, reads
 it at the same place.
 
+**The parts a location's cells come from** (*amended 2026-12-28*, #3286, #3287;
+`Frame.DupArgs`, `fromArg`). A cell at two places of the arguments is at two places of two parts of
+them, or of one. The parts are the ones `argsDuplicated` tests in pairs (`partsOf`): each item of a
+construction, each argument that is no construction, and the whole of an argument that cannot say its
+parts are apart, which holds each of its cells at two of its own places. A result entry that can hold
+such a cell keeps the callee's claims as well where it holds the cells of no two parts that can share a
+cell, and of no part of the second kind. Each such cell then reaches the entry through one part only,
+at the places it has there, as at a call whose arguments are apart, and the entry is read as there: its
+sources tested as atoms, with their alternatives, and the claims of the callee. That holds where the
+set of such cells is too large to name as well (a set of more than 64 atoms, which the entry is not
+tested against): which parts share a cell is then known by the linear test of each two (`runsShare`),
+made when an entry first asks, and a set of more than 64 parts says nothing. A single entry asks
+nothing, and its expansion notes no parts. The expansion of the
+entry says which parts it read, apart from its atoms, which name one cell the same way through either
+place (`w.sparks[*]` through `w.sparks` and through `w`): each read of an argument of the call — a
+source of the callee's contract, or one of a function's answer that the callee hands it at a parameter
+— names entries of the argument's own layout, as its atoms are read, and reaches each part that the
+walk of the argument at those entries meets: a construction's kid at its entries below them, and every
+part below a kid that has no projection or another place. A capture of a function reaches the parts of
+the function value, and a decoding run of the contract the parts of its argument (a decoded cell that the call's run
+makes is a new root of the call, one of no part). A read it cannot follow to the
+call's own arguments (a lost answer, the frame's own function's, a function held in a value, another
+use's arguments) says nothing, and the entry is read as before. *Before,
+every source of such an entry counted: a fold over `w.sparks` whose accumulator is `w` and whose
+callback answers the accumulator alone answered `w`'s sparks `twice`, and a write of one after it was
+refused `element` (`run/FoldAccHoldsList`; the live twin, whose callback answers the element too,
+`run/FoldAccHoldsListLive`). So was a map whose callback captured the list it maps and answered only
+what it was handed, a copy of the element folded over that list (`run/FoldInnerCopyApart`; the live
+twin, which puts one ball's list in every answer, `run/FoldInnerCopyApartLive`), and a fold whose
+accumulator, a tuple, holds a record whose list the folded list's elements share, and whose answer's
+first item holds only the elements (`run/FoldAccTupleApart`; `run/FoldAccTupleApartLive`), also where
+the record's balls have so many fields that the shared set is too large to name
+(`run/FoldAccTupleWide`; `run/FoldAccTupleWideLive`). The record `copyTo` sets in
+`run/ListGetSetShared` is its own, and the tuple `otherField` updates in
+`ownership/BesideTupleHelper` shares its list only in the item not written.*
+
+**A part of a root that is not linear** (*amended 2026-12-28*, #3300; `Frame.partApart`). A root the
+frame made that is not `linear` holds a cell of another root at two of its places, or does not know that
+it does not; a part of it read as an argument (`partsOf`) took that for the part, and every cell of the
+part was at two places of the arguments. The part holds only its own entries, so the test is made again
+on them: where none of them is `twice` and no two of them can hold one cell (by their atoms, which name
+every cell an entry can hold), no cell is at two places of the part, and it is one part, its parts
+apart, as a part of a linear root is. A cell at two places of the root, one of them in the part and one
+outside it, is at one place of the part. The atoms keep the root as their `via`, and `viaApart` reads
+its `linear`, so the part tested against another part of the root, or against the root, still finds the
+cell they share. *Before, a function that answered a ball, the world and the signals, where a signal held
+`Record.copy ball` and so the ball's list, answered a root that was not linear; a fold's callback that
+pushed the ball onto its accumulator then read every cell of the ball as at two places, the ball's
+fields among them, and a write of each ball's field after the fold was refused `element`
+(`run/SignalCopySharesList`, with §6 rule 8's *The claims, where the list names the locations*). The
+writes that a signal sees stay refused: a push onto the ball's list, which the copy shares
+(`run/SignalCopySharesListLive`), and a write of the ball where the signal holds the ball itself
+(`run/SignalHoldsBallLive`).*
+
 **Two readings through a later root** (research report 159, #2564). An atom records the first root the frame
 made that it was read through (`via`), and two of its readings are two cells where that root holds each cell
 once and they were read through two of its parts. A cell can then go through a second such root: a call's
@@ -864,6 +925,25 @@ locations. A location's own `twice` (one cell at two places of one summary locat
 *Before, a recursive insert into a tree was `nonlinear` because its argument was at the root in one arm
 and below it in the other; its caller then read the deep level as `twice`, and a write of a list the tree
 holds was refused (`ownership/ReturnedKids`, `LevelFresh`, `FoldLevels`).*
+
+**One constructor of a value at a time** (*amended 2026-12-28*, #3299). A value at a position that is no
+summary (no element step and no deep level on the way, `Loc.Entry.single`) is built by one constructor of
+its type. So two locations whose paths part there, below two constructors (`status#Editing.0.title` and
+`status#Saving.0.title`), are never both in one value: a cell at both is at one place of each value
+(`Loc.exclusive`). Where every pair of the result's entries says that a cell can be at two of them, the
+entries are read again as the tree of their paths (`Frame.runsTwice`, `twiceBelow`): at each location,
+the entry there and the locations below it can share a cell, but two locations below two constructors
+of a position that is no summary are no pair. The contract is `nonlinear` only where a pair that one
+value can have shares a cell, and `paramOwn` does not count, as another holder, a result entry that no
+value has with the one asked. Two arguments of one constructor, two fields, and two items of a list
+(whose position is a summary: `items[*]#Editing.0` and `items[*]#Saving.0` are two items of one list)
+are pairs, as before. A tree deeper than 64 labels is read below that depth as one level. *Before, a
+helper that took the change to apply as a function (`updateForm : (Form → Form), Model → Model`, which
+puts `Editing (transform form)` back in one arm and `Saving (transform form)` in the other) answered,
+once its caller applied it, each of `form`'s cells at both constructors: the function parameter's
+supply is one for its two calls. The caller was `nonlinear`, and every write of the form in place was
+refused at the entry (Conduit's `Editor`; `browser/inline/UpdateFormTransform`; the live twins
+`UpdateFormTransformLive`, two fields of one model, and `UpdateFormListLive`, two items of one list).*
 
 ## 5. The write rule
 
@@ -1198,6 +1278,40 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    it (`heldLost`). *Amended 2026-11-27 (#2657):* before, the draft's answer was read there too, with
    none of what the callback handed it, so a validator answering the list the callback captured was
    read as a new one (`run/HeldThroughCallbackLive`, `check/bad/inline/FunctionElementBorrowed`).
+   *Amended 2026-12-29 (#3327): handed on as a value, and read through a version.* Three places read
+   such a function as no function of the frame's, and its run inside a call was then no event of the
+   frame's, so a caller that knows the function never judged what it kept of a cell there:
+   - **A version** of a tracked parameter or capture (§13 item 5) holds, at a location that is no
+     cell's contents, what the root holds there, so a function read there is the root's own
+     (`heldOf`, as `heldVal` reads it). A call's arguments and a closure's captures are read at
+     the cells' latest versions (`cellsNow`, `capVal`): after a store into `b.cell`, `b.send`
+     read there was a part of the version, and no held function.
+   - **Handed on as a value**, to a callee's function parameter (`twice b.send`, `s = b.send; twice
+     s`) or as a capture of a closure that a callee runs (`(b.send) ⊤` and `s = b.send; s ⊤` inside
+     a closure capture `b.send`, not `b`), the function meets the use as at a callee's `held` use
+     (`flowHeld`, from `judge`): what the use hands it goes into its draft, and its run within the
+     call is a `run` of the frame's own (§13 item 11, (A), (C) 7). Before, it met the use as unknown
+     code only, which notes nothing for a use that does not lose it. It is still unknown code as well
+     (`flowUnknown`): a callee that writes what it handed it, or hands its answer back to a writer, is
+     refused as before, since no caller judges the draft for a use that is not a callee's `held` one
+     (`run/SanitiserNeedComparison`).
+   - **A holder keeps it** (`keepsFn`: it can run it after the call) only where its contract answers
+     the function's own location or lets it escape, or the parameter whole: a value that escapes or
+     is answered whole has the flag at each of its locations, the function's among them. Before, a
+     flag at any location of the parameter counted, so `helper b`, whose contract has `flag_a` at
+     the contents of `b.cell`, kept `b.send`, and its caller played no `run` of its own function `k` there.
+   So `helper b = twice λ⊤ → (Ref.set b.cell l; (b.send) ⊤; Ref.update b.cell push)`, called by a
+   frame as `helper { cell = r, send = k }` with `k` the frame's own parameter, publishes the run of
+   `b.send` with the stored list held and written after; the frame publishes it as the run of `k`,
+   with a park after it; and the caller that hands `λ⊤ → keepFrom q r`, which offers that list to a
+   queue, is refused. Before, it was accepted, and the push changed the list the queue kept (a
+   `--sanitize-lists` build trapped). Every holder (`twice`, `List.map`, `List.foldl`) and every
+   form of the call (`b.send ⊤`, `(b.send) ⊤`, `s = b.send; s ⊤`, `twice b.send`) is refused
+   (`run/HeldSendAfterStoreLive`), and the twin whose `k` does nothing is accepted
+   (`run/HeldSendAfterStore`). A `k` that offers a copy of the list is refused, as it is with no
+   holder: the frame's function went into the record, which met the `top` use (`mention`), so the
+   caller shares the cells it captured, and the park after the run is one of a cell it does not
+   follow (§13 item 11, (C) 3).
 
    **Handed to a callee that runs it** (*added 2026-12-08, #2501 item 1*; `Frame.flowHeld`,
    `flowHeldIn`, `flowDraft`, `heldFlowed`, `HeldFlow`). A call whose callee's contract runs the
@@ -1602,6 +1716,35 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    and a function of the record calls a function of the model as a method of it, no location of the
    model is `own`; a message with such a call (`msgOwn`) is never `update`'s own. The lowering is not
    changed. Before, the model escaped at every such call (`browser/inline/ModelCallback`).
+   *Amended 2026-12-29 (#3322): nor is `r` an operand of the call's switch point.* Where each function
+   `r.f` can be is beni code, or `r.f` is a location below a parameter or a capture called as a method
+   of that root, the operands of the call's switch point (§13 item 12, *A switch point*: the probe,
+   and the runs of the writers there and after the call, item 12 (c)) are the function `r.f` and the
+   arguments, as at the call `(r.f) a`, and not the record: the walk reads the field where the call
+   starts (`Frame.fieldFn`). So a body that stored a value in a cell of its parameter or capture and
+   then calls a function held below it as a method makes, at that call, the `run k` of the held
+   location (§13 item 11, amended 2026-12-16, (A)), whose moment holds what the body stored there:
+   the caller, which knows the function, judges its run against that state (item 11, (C) 4), and one
+   that does not know it plays the run as its own for its caller ((C) 7). The body cannot see that
+   function, and only the caller can tell whether it keeps what the cell holds. A caller that lets
+   its argument escape because a function there can be a host's (`receiver`, above) lets it escape
+   before it plays the call's moments (`applyAt`, and where a holder plays a code's moments for the
+   capture, `captureCells`): a host's function reads `this` at the call's own park, so each cell the
+   argument holds is one the caller does not follow there, whose state escapes, and whose write after
+   it refuses the call ((C) 3). And a version of a tracked parameter or capture (§13 item 5) holds,
+   at each location that is no cell's contents, what the root holds there, so a function held there
+   is the root's own (`heldVal`). Before, the record was an operand of the switch point, which reads
+   every cell it holds, so what the body stored in `m.world` escaped at `m.send n`: a frame callback
+   that stored a new world and then called `m.send` was refused where the next frame wrote the world
+   in place, though `s = m.send; s n` was accepted; and the holder that played the callback's runs
+   read its capture `m` at the version the runs made, found no function of its own at `m.send`, and
+   let all of `m` escape for the host's sake, so `simulate` let the world's contents escape and its
+   caller refused the write (the Ball machine of #3290, `record_still_used simulate`;
+   `browser/inline/CellFrameSendHeld`). Its live twin, whose `send` captured the cell and keeps the
+   stored list of balls in a queue, stays refused: the function met the `top` use where it went into
+   the record (`mention`), which shared the handle it captured, and the call's park on a handle the
+   caller does not follow lets the stored world escape there and refuses the push of the next frame
+   (`browser/inline/CellFrameSendHeldLive`).
 3. **Capture** (`capture`, `codeValue`, `solveCodes`): a lambda or a local function is walked in its own
    frame, its captures are parameters of its contract, and the closure value holds them (`closureOf`). A
    capture bound after the closure is made is a `later` slot read as the value bound there (`capVal`;
@@ -1977,6 +2120,21 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    (`run/FoldDupBelowWrite`; its live twin `run/FoldDupAtWriteLive`; the claims: `run/FeedbackPrevTwice`'s
    element write is refused `element` now that its fold is accepted).*
 
+   **The claims, where the list names the locations** (*amended 2026-12-28*, #3300; `answerOfCode`,
+   `claimUnder`, `fedDups`). The second item does not need every location. A cell is at two places of
+   one run's answer only at the locations `dup_at` names, and a later run puts it at two places only
+   where it fills a location from one of those: the closure `fedDups` makes for the write (above). So
+   where the contract has the list, a location of the answer read in the holder is `twice` where a
+   location of the closed list is at it or above it (the cell above holds the cells below it). Every
+   other location keeps the claims. Where the contract has no list, or `fedDups` gives none (a held
+   function, a parameter handed the answer at another layout), every location is `twice`, as before.
+   The closure is made once for each question, and each scan of the layout it makes is work (§8).
+   *Before, a fold whose callback answered a ball, the world and the signals, where a signal held
+   `Record.copy ball` and so the ball's list, answered every location `twice`: the world's sparks,
+   which no run put at two places, were refused `element` where a burn-down after the fold wrote
+   them (`run/SignalCopySharesList`; the Ball machine's `Physics.step`). The ball's list, at two
+   places of each answer, stays `twice` (`run/SignalCopySharesListLive`).*
+
    **A question in work is one part of the answer** (*amended 2026-12-06, #2770*; `answerOwn`,
    `ownSupply`, `Seen`). The test that the answer is the function's own follows each source back
    through the runs: a parameter source asks what the holder hands at that location (`ownSupply`),
@@ -2316,6 +2474,14 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     `run/TakenObligationBroken`, `build/bad/TakenTwice`). *Before, no rule read the obligation and the
     list's own atoms were left out at every call, so each shape above was accepted and answered wrong in
     place.*
+
+    *Amended 2026-12-28 (#3285).* `List.map2` to `map5` hand their function the element at one
+    position of each list, as `map` does, and now read it with `traverseAt`, one call for each list,
+    each meeting the obligation. Before, they read it with `at`, whose `elementof` states no position
+    (§4.4), so each location of their answer that holds an element was `twice`, and a write of a pair's
+    element was refused `element` though no other pair held it (`run/Map2PositionsApart`; its live
+    twin, whose list is read after the write, `run/Map2PositionsApartLive`; a list paired with itself,
+    whose pairs hold one cell twice and stay refused, `run/Map2SameListLive`).
 
     **A position** (research report 159, #2563). `List.get l i` … `List.set l i v` replaces the
     element that the `get` read, and no word said so: `set : written returned List a, borrowed Int,
@@ -3267,7 +3433,14 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        reader CR15's U2):* before, (b) was the absence of other names alone, and only the
        `inline` lowering's own limits (another module's function stands only as pieces) kept a
        `pub` helper out of a row, an arm or a helper's call that keeps a render's closures
-       (`check/bad/inline/ViewOfAnotherModuleInRow`);
+       (`check/bad/inline/ViewOfAnotherModuleInRow`). *Amended 2026-12-28 (#3282):* (b) names
+       only a declaration whose root markup holds, among its own values, a handler that the
+       lowering reads at the event (fact 2; `Mod.readsHandlerAtEvent`). A view with no such
+       handler reads nothing at an event, so nothing of this rule is asked of it: it is not
+       published, and an importer shows it as any helper's markup, through a helper of its own,
+       in a row or an arm, held as markup holds its holes' values (`browser/inline/ImportedViewNoHandler`).
+       Before, a module with any handler read at the event published every such declaration,
+       and an importer refused every reference to one outside a piece;
     2. the lowering says, of that event, that it reads the handler where the event fires
        wherever it writes such a root (`Lowering.reads_handler_at_event`, `boundary.md` §9.4.8,
        *A handler read at the event*; its default keeps every handler). `inline` says so of an
@@ -3502,6 +3675,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        wrote the record's field slot) in place while the model still held it
        (`browser/inline/ImportedEntrySubLive`, `ImportedEntryRecordLive`,
        `ImportedEntryKeeperLive`, `browser/tea/ImportedEntryViewLive`; code reader CR27).
+       *Amended 2026-12-28 (#3283):* `update`'s field may also be a lambda of the entry's module that
+       captured nothing, which is a declaration in all but its name (`Frame.msgOwn`).
     2. **Every construction of `C`** in the module (`Mod.cmdBuilt`) is one the walk saw as one of
        these, in each walk of its body (`Frame.noteCmdSite`):
        - `send (C a…)`: the whole argument of a call of the function's own parameter of sender
@@ -3524,7 +3699,33 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
          place while the model or the top-level value still read it (`browser/inline/SendModelRecordLive`,
          `SendTopRecordLive`, `SendModelRowLive`; code reader CR42). The same test refuses a record
          that a second message, the model's cell or a shallow copy of the model's list still holds
-         (`SendRecordTwiceLive`, `SendStoredRecordLive`, `SendCopiedRowsLive`);
+         (`SendRecordTwiceLive`, `SendStoredRecordLive`, `SendCopiedRowsLive`).
+         *Amended 2026-12-28 (#2987), one location at a time:* where the sender's parameter has the
+         message's own type, each entry of its layout is a location of the message, and the send asks
+         this of each one by a demand of its own, as it did, asked again at publication (`sendsBuilt`).
+         Where one location's cells are not ones this function made and let go nowhere (`base`, a
+         top-level record, at `Loaded ys base`), or its demand is refused or rests on the function's
+         parameters, the construction is given up at that location and not at the others (`Demand.send_loc`,
+         `Frame.noteSendBad`, `Mod.cmd_bad`), as the work below gives one up: a location of the message
+         below `C` is `update`'s own only where no such location is at it, below it or above it. Each
+         path is now an argument of `C`, then the labels below it (`Mod.builtAt`, own block v19), so the
+         rule holds at any argument of a constructor of more arguments. A cell at two locations of the
+         message gives the construction up at the two and not at the others. A location is a list, a type
+         variable, a function value (what it captured), a foreign value, or a record (its field
+         slots stand for it); a cell's handle is not one, because its contents have locations of their
+         own. Before this amendment, a function value of a message was never compared
+         (`browser/inline/SendClosureBesideLive`). Also, a walk that gave up, a location of a deep level,
+         and a sender's parameter that is a type variable (which stands for all of the message) still
+         give up all of it. A cell at another location cannot be one at this one: this one's cells are
+         new in this function and let go nowhere, and a cell that another location holds is one that
+         the function let go (an escape) or one at two locations of the message (the test of two
+         locations above). A body walked once for each of its uses notes each path once. Before, one such location gave up every location of `C`: Conduit's
+         `Home` and `Profile` sent a feed whose `session` field the command captured, so the loaded
+         articles in the same record were not `update`'s own; and each loaded article held the session's
+         credentials, which the session held too, so the message had one cell at two locations
+         (`browser/inline/SendSlotNotOwn`, `SendSharedBeside`; the live twins `SendSlotNotOwnLive`,
+         whose other location is a list of the model that `update` pushes onto, and
+         `SendSharedBesideLive`, which writes the record at two locations in place);
        - `C`, as an argument of a call of a declaration of a platform package (not core, not the
          program's), whose contract answers no answer of that function, hands it to no other
          function parameter, and hands it, at each of its parameter's cells, only the answer of
@@ -3545,8 +3746,40 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        A constructor used in any other way (in `view`, in a subscription's or a handler's
        function, partly applied, inside a lambda the send is not the parameter of, in code the
        walk never reached) makes messages that no send gives up, and is not `C` of this rule.
+       *Amended 2026-12-28 (#3284), a tagger:* two more constructions are given up.
+       - `λa → C a…` handed where a bare `C` is (the tag of `Cmd.task`, at the same platform
+         call and under the same test of the work): its contract does not let its parameter
+         escape, write it, leave it in a cell or hand it to a function; its answer holds only that
+         parameter, given up (`paramOwn`), or cells it made and let go nowhere (`freshOwn`); and it
+         has no capture, whose value another holder has (`λ_ → Loaded model.items` stays refused,
+         `browser/inline/CommandTaggedInPlaceLive`). Where the work gives up only some locations,
+         those the lambda's answer holds the parameter's bad locations at are given up too
+         (`Frame.noteTagger`).
+       - **A wrapper**: a bare constructor `W` as a function value that hands what it is given
+         to a constructor — the tag of `Cmd.map` or `Html.map`, or a value handed to a helper
+         that does — is not `C` of this rule by itself (`cmdBuilt` answers `wraps`): it builds a
+         message out of a message `U` another construction made. A location of the message at
+         `W` is `update`'s own where its next label is a constructor argument of a type `U` with
+         no type parameter, of the root package, whose location there is `own` by this same rule:
+         each construction of `U`'s constructor is one of the two above, `U` has no decoder (fact
+         3), no function keeps a `U` (fact 4) and the model does not name `U` (fact 5)
+         (`Frame.msgBuilt`). A `U` that its module builds only in commands exists only fresh from a
+         send, the runtime hands it on once, and `W` is a function the runtime calls with it. Where
+         `U` is a type of another module, its module publishes the facts (`Published.msg_ctors`,
+         one entry per constructor of each such type with the sites' bad paths; `msg_kept`, the
+         types a function of the module or of a module it imports keeps; `msg_made`, the types a
+         derived codec or a schema of either can make; `msg_decodes`, that one of them decodes a
+         value of an unknown type), and the entry's module reads them (`Frame.builtElsewhere`).
+         A `U` of core or of a platform is never so. Before, a page's `Cmd.map (Page.load ⊤) ⊤
+         GotPage` made no location of `GotPage` `update`'s own, and each write of a page's
+         `update` on a message of its own was refused (`browser/inline/CommandTaggedInPlace`).
     3. **No decoder in the module**: no derived codec and no schema declaration, which make a
        message that no construction made.
+       *Amended 2026-12-28 (#3284):* a schema declaration no longer counts (`Mod.ctorSites`). It makes
+       values of the types it declares itself, whose constructors are its own, so `U` declared by a
+       schema has no fact; and of what its `via` conversions answer, code whose constructions are read
+       like any other. It makes no value of a `type`. A derived codec still counts. Before,
+       Conduit's `Api` schemas made no location of any message `update`'s own.
     4. **No function of the program keeps a message** (`Mod.keepsMessages`, published by each
        module for those it imports, `Contract.Published.keeps_messages`): every lambda, and every
        declaration used as a value, whose parameter's type can hold a message — it names `T`, any
@@ -3561,6 +3794,16 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
        argument (`save todo = Cmd.task (λ⊤ → … todo.id …) Changed`) stopped the rule for the whole
        module: the todo example's page, ported to `browser-inline`, was refused its push onto a
        list its `Loaded` message carries.
+       *Amended 2026-12-28 (#3284):* the row and key functions of a `For` or a `Show` are not read:
+       the markup runtime hands them an item of a list, or the value in a `Just`, that the markup
+       holds, a value of the program, and the walk applies them there as at a call site (rule 12);
+       no platform hands them a message. Before, a generic row (`λ( label, active, clicked ) → …`
+       of Conduit's `Feed.viewTabs`, whose `clicked` the row's handler keeps) made every module
+       that imported its module keep messages.
+       *Amended again the same day (#3284):* nor is `update` itself (`Mod.KeptSkip`): fact 6 reads its
+       message parameter one location at a time, so a location it keeps is not its own, and the
+       others are. Before, Conduit's `update`, which hands a page's message to the page's `update`,
+       counted as a function that keeps messages, and no location of any message was `own`.
     5. **The model's type does not name `T`** outside a function's parameter: a model that holds a
        message hands it to `view`, whose handler sends it again.
     6. **`update` gives the location up**: its contract does not let it escape, leaves it in no
@@ -3571,6 +3814,27 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     before; what changes is that a write of `update` that rests on the message, and a model
     location answered from it, are `own` where the six facts hold. *Before, the message was never
     `own`, and `browser/inline/OwnedCommandSend` and the four `Conduit*Errors` pages were refused.*
+
+    **What the runtime hands** (*added 2026-12-28, #3283*; `Lowering.hands_own`, `Mod.handsOwn`,
+    `boundary.md` §9.4.8, *What a program hook hands*). The runtime calls `init`, and a function such
+    as `onUrlChange`, with values of its own. Where the build's lowering names the field, it makes
+    each argument for that one call and keeps nothing of it after the call returns, and the message
+    such a field answers goes to `update` once. So each such argument is the function's own (no
+    refusal "the runtime calls `init` with a value that the function does not own"), and a bare
+    constructor, or a tagger as in fact 2, at such a field is a construction that gives its message
+    up, as a send's is. The other facts are asked as before: `update` must give the location up
+    (fact 6); a model location that `init` answers from such an argument, given up there (`paramOwn`),
+    is `own` as one it made, but not one it answers from a capture, which comes after the parameters
+    in a lambda's contract and which the record holds for ever (`build/bad/inline/OwnershipInitCaptured*`);
+    and a function that keeps what it is handed still holds it (a write of a `Url` that `init` also
+    puts in the model twice is refused, `browser/inline/ApplicationUrlKeptLive`). The `inline`
+    lowering names `init` and `onUrlChange`: a prerendered or hydrating mount compares the page's
+    address after the first render with a `Url` of its own, made apart from `init`'s, and
+    `onUrlChange` is subscribed under a key of its own (`Navigation.hookUrlChange`), since the
+    declarations of one key share one listener and one `Url` (`browser-inline.md` §10;
+    `browser/inline/ApplicationUrlTwoListeners`). Before, no argument was the function's own, and an application's
+    `init` or `update` that wrote its `Url` in place (`{ url | query = Nothing }`) was refused
+    (`browser/inline/ApplicationUrlInPlace`).
 14. **Calls into the program that no walked body makes** (`Check.walkSchema`, `Check.walkExports`,
     `Check.checkCovered`). The theorem of §5 needs every call of the program's code to be applied by a
     rule. Code that is not a walked body of the program calls it in the places below, and only there.
@@ -3961,7 +4225,9 @@ it is the same as a new walk makes.** Four rules keep that true.
      declarations of (b) (`Block.reachedHash`): each layout, and per declaration of (b) its index, its
      contract with the functions that it answers, whether its body reaches JavaScript and whether it
      is a view (rule 3); the derived facts, but those of a type of `X` outside (b); and whether a
-     function can keep a message.
+     function can keep a message; *amended 2026-12-28 (#3284):* and the message facts of its
+     types (`Published.msg_ctors`, `msg_kept`, `msg_made`, `msg_decodes`; §6 rule 13, fact 2, *a
+     wrapper*), each named by its type, as an importer reads them.
    - *(b) the declarations that another module can read, with no position* (`Surface.View`,
      `Surface.Reach`): each that declares a value, a schema or a vocabulary row, and each type that
      one of these, a row of `X`'s interface (a type, a constructor, a type its terms name) or such a
@@ -4285,6 +4551,176 @@ paths:
   value met again within one walk is passed over already (`reach_seen`). A walk that found an atom
   keeps nothing, and a check keeps nothing (§9). *In the chain above, each later line's read walked
   every join of the chain again for each write before it: n³ steps.*
+- **A later read leaves out the runs that are old for the write** (*added 2026-12-28*, #3277;
+  `drop_old`, `dropRun`). A read of a part of a value (a masked read) is tested by the atoms that
+  `leaves` finds for each entry read (`useReaches`). Where a run of a root the frame made has every atom
+  an old name for the write in judgement (its earliest `dead` is at or after the write's time, the test
+  of `runReaches`, `runOld`), that walk does not copy the run: it is a unit, not a copy. While a probe
+  is judged (`judge_probe`) no run is dropped, since an old name then also counts a renaming (`ren`),
+  which the run's earliest `dead` does not show. The test that
+  reads the atoms passes over each old name (`atomsReach`), and no name the walk keeps is one that an
+  old name covers, since a name that covers another is old for no write the other is not old for
+  (`nameCovers`); so the run that `uniqueThin` keeps answers as before, and only the work changes. The
+  walk keeps what it finds under keys of its own: a value it walks twice is walked once (`LeafKey.drop`),
+  and a join below it once for each write and its time (`JoinKey.at`); what a walk without the rule kept
+  holds every atom the walk would keep, and old names besides, so it is read where the walk has no copy
+  of its own. A join that the later reads of every write walk alike (`joinJudge` reads no context) is
+  walked without the rule, and kept as such, so that it is still walked once for every write (*A join is
+  walked once*); and so is a value of no claim or a closure, whose atoms are kept for the frame
+  (`whole_at`). *A chain of `case`s on the answers of calls that each write the record they are handed
+  (`b₂ = case apply b₁ k of Ok nb → nb; Err p → { b₁ | log = List.push b₁.log p }`) gives each line's
+  record a new name whose run holds every older name of its cells, about 12 for each line before it: a
+  read of line j copied 12j atoms for each write before it, n³ units, and 34 lines were a limit. Each
+  run of a later line is old for every earlier write, so each read is a few units. What is left is
+  quadratic: each line copies the older names into its record's new name (`meetRun`, `uniqueThin`,
+  `fewIn`), and each write tests each later read, a few hundred units a pair. A chain of about 60 lines
+  is judged in about 0.1 s (ReleaseFast), and one of about 70 is still a limit (#3277).*
+- **A later read that holds no name the write can have is no pair** (*added 2026-12-29*, #3298,
+  #3277; `Floor`, `floorApart`). The test of a pair finds a cell of the write only where an atom that
+  it reads of the later read (`reach`, `leaves`, and the base of each answer among them, which
+  `atomsReach` reads too) overlaps an atom of the write and is no old name for it (`isOld`: its name
+  became old at or after the write's time). Two atoms overlap only at one root and one entry
+  (`overlap`); `rootDirect` reads, besides, the write's atoms of the read's own root at any entry. So
+  where no atom of the read that is not old for the write is of a root and an entry of the write's
+  atoms, and no root that the read reads directly is a root of the write, the test answers that the
+  read reaches nothing, whatever it walks. Each value read has a **floor**, made once in the frame
+  where the first pair asks (`valFloor`, `rootFloor`), over every atom that a test of any write can
+  read of it, of every entry and every arm (more than any one test reads); of an answer root that is
+  its base and the base of each answer in its base, the two levels that `rootReach` and `atomsReach`
+  read (`g (g xs)` holds `xs` two levels down). Its atoms are kept in 16
+  groups by a hash of root and entry (`floorGroup`), so two atoms that can overlap are in one group.
+  Of each group it holds the lowest root of the atoms whose names never became old, and of the others
+  the lowest root and the earliest time at which a name became old; and it holds the lowest root read
+  directly (`any`). A pair is passed over where, in each group that the write has atoms of, those
+  roots are above the highest root of the write's atoms of the group, or the earliest time is at or
+  after the write's, and `any` is above every root of the write (`floorBelow`). Then each atom of the
+  read is of no root and entry of the write, or is old for it; the pair was never a later read of the
+  write, and the unit that the pair counts is all its work. Where the floor is not apart, the floor of
+  each arm of a join that can be the value while the write runs (`armLive`, the arms that `reach` and
+  `leaves` walk) and of each part of a construction is read in its place, to 8 deep (`valApart`), a
+  unit for each. The floor of a closure and of a value of no claim is that of the atoms that `leaves`
+  finds of it with no write in judgement, and of each capture or value it is made of. A value has no
+  floor (`wide`), and its pairs are walked, where it is met inside its own floor (a closure that
+  captures itself), where a closure in it captures a local that the frame has not bound yet (the walk
+  of the capture, `capVal`, would walk a lambda or give the frame up), where it reads a part that its root's layout does not name (`entryReaches`
+  reaches every write there), and where the walk that made its floor reached the budget. Neither a
+  probe (`judge_probe`, whose old names read `ren`) nor a check that counts no work (§9) reads a
+  floor. A safe build walks the first 1 024 pairs of a frame that a floor passed over again, and stops
+  where one reaches (`checkFloor`). *The chains of #3277: 64 lines are judged about 20% faster, and
+  the limit moves from about 70 lines to about 90. What is left is quadratic: the history in each
+  line's run (#3298).*
+- **A later read of a closure reads the closure's kept atoms** (*added 2026-12-29*, #3331, #2963;
+  `laterKept`, `keptReaches`). A later read of a closure is tested by the atoms that `leaves` finds of
+  it (§6 rule 3, `reach_later`), and that walk reads each capture through the joins it holds, each
+  only in the arms that can be the value while the write runs (`armLive`): one walk of the captures
+  for each write. The closure's floor walks it once with no write in judgement, every arm
+  (`valFloor`). Those atoms are now kept for the frame, and each later read of the closure tests them
+  first. **Where none of them reaches a cell of the write, the read reaches none**: the walk with the
+  write's context reads some of the arms that the walk of every arm reads, and meets the atoms of each
+  with the same arms (§6 rule 7). Where `uniqueTail` or `fewReadings` keeps another atom of a name
+  than the walk with the write's context keeps, the atom it keeps covers the other in time, in the
+  same contexts (`nameCovers`, `readKey`; §8.1 rule C), so it is not old where the other is not, and
+  it is live where the other is. **Where one of them reaches a cell of the write, the walk with the
+  write's context decides**, as before. The kept atoms are not the answer there: an atom of an arm
+  that the write's context leaves is not always one that `atomLive` reads as of that arm, since a
+  meeting keeps the innermost and the outermost arm only (§8.1, *Item 3, amended*). Of
+  `x = if c then r₀ else s`, `r₁ = Maybe.withDefault (Maybe.map k (bump r₀ _)) x`, `z = if d then r₁
+  else s`, an atom of `r₀` in `z` has the arm of `c` and the arm of `d`: the arm of `withDefault`'s
+  `Nothing`, which the write of `r₀` in `map`'s `Just` leaves, is gone. The check of core failed
+  where the kept atoms were the answer (#3331). The kept atoms are indexed once, where the second pair
+  reads them (the first is walked, as before), and used while the index passes over more reads than
+  it leaves to the walk, give or take 3 (`laterIndex`): by root and entry, each kept atom and each atom of the base of a kept
+  atom of an answer root (which `atomsReach` reads beside it), in each key by the earliest write for
+  which it is not old by its `dead` (`isOld`). A pair reads the keys of the side with fewer, a
+  lookup each: the write's index (`w_ix`) or the kept keys that hold an atom not old for the write.
+  The atoms of a key that both have, not old for the write, are tested as `atomsReach` tests them. A
+  write of at most 32 atoms is read atom by atom, and where the lookups would count as many units as
+  the kept atoms, they are scanned. So the pair counts its keys and its tests, and not a walk. The kept
+  lists and their index are stores of the frame that the bound of what a walk holds counts
+  (`later_kept`, `later_kepts`, `later_buf`, `later_ents`, `later_cands`, `later_runs`). Nothing is kept or read inside a check (§9),
+  past the budget, or where the floor made no walk (a capture not bound, a value met inside its own
+  floor): then the walk with the write's context is the test. A safe build tests the first 1 024
+  reads of a frame that the kept atoms passed over again (`checkLaterKept`). *The arms form of #2963
+  (`rᵢ = Maybe.withDefault (Maybe.map k (bump rᵢ₋₁ _)) …`), a profile build with no budget: the
+  check's units at 32, 64, 128 and 200 lines fall from 2.00, 11.94, 77.68 and 271.92 M to 1.41, 6.35,
+  34.30 and 109.98 M, and the closure path from 45% of them at 128 lines (34.84 M, a walk of 2.7
+  million atoms) to 9.3% (3.18 M: 0.43 M for the first read's walks, 2.75 M for the lookups). The other four forms count the same units. What is
+  left is the later reads that are not closures, 76% of the units at 128 lines, which grow 6× for each
+  doubling (§8.1, *As built 2026-12-29, slice 3*).*
+- **A later read of a local root reads the root's kept atoms** (*added 2026-12-30*, #3349, #3298;
+  `rootKept`, `keptReaches`). After `rootDirect`, a later read of a root that the frame made
+  (`rootReach`, `.local`) tests the runs of the root's entries (`rootRuns`: `runsReach`,
+  `runReaches`): one walk of the root's runs for each write. From the third later read of the whole
+  root in the frame (`root_walked`: the first two are walked and keep nothing), the atoms of every
+  entry's run of the root (`readLen` of each) are kept for the frame, and each later read of the
+  whole root tests them first, by the index and the test of the kept atoms of a closure
+  (`laterIndex`, `keptReaches`, above). **Where none of them reaches a cell of the write, the read
+  reaches none**, and this is exact: the walk reads the runs of the entries, less the runs that
+  `runOld` finds all old for the write, which reach nothing, so a subset of the kept atoms; each kept
+  atom is tested by `atomsReach`'s own test (`isOld` with `judge_probe`'s `ren`, `atomLive`,
+  `pairLive`, the bases of answers, `skip_answer`), read when the pair is tested; and the runs of a
+  root do not change while `finishDemands` judges the later reads (the only time that the kept atoms
+  are made or read), since a root's entries do not change once `deriveLinear` ran over them, and only
+  such a root keeps atoms. **Where one of them reaches a cell of the write, the walk decides**, as
+  before. A read of a part of the root is walked, as before: it reads the runs of the part's entries
+  only, so the kept atoms of every entry would say "yes" where its walk says "no", and the test of
+  them would count more than the walk (§8.1 rule D; the safe check below found such pairs at up to 13
+  times the walk's units). The read that makes the kept list counts a unit for each atom copied, and
+  its index as a closure's. Two rules of `keptReaches`, for both kinds of kept list: where no key
+  holds an entry that is not old for the write (`laterLive`), the test is a step, since each kept atom
+  is old for it; and where the write is not indexed (`wIndexed`: at most 32 atoms) and fewer keys
+  than `Loc.lookup_units` hold such an entry, the entries of each such key are tested first, as
+  `atomsReach` tests them, and the write is scanned for the key's atoms, a unit for each of its
+  atoms, only where one of them is live for it: no lookup of the write atom by atom, and an entry of
+  another arm (`atomLive`) counts the step that the walk counts for it. The kept lists of roots (`later_root`) are stores of the frame
+  that the bound of what a walk holds counts, as the kept lists of closures are. Nothing is kept or
+  read inside a check (§9), past the budget, or for a root whose entries are not made. A safe build
+  tests the first 1 024 reads of a frame that the kept atoms of a root passed over again
+  (`checkRootKept`). *Measured in §8.1, *As built 2026-12-30, slice 6*.*
+- **A renewal that a holder the walk does not follow makes costs its width** (*added 2026-12-29*,
+  #3293). `knob world turn = Cmd.perform λ_ → Ref.update world turn` over a `Ref` of a record of n
+  fields: the closure renews every field of the cell with the answer of the captured `turn`, and
+  `Cmd.perform` is a holder the walk does not follow. Its walk cost n³, and 32 fields were a limit
+  (the Ball machine's `knob`). Three loops each did the same work again for each field, and each does
+  it once now, with the same verdicts:
+  - **What the holders handed escapes once for each use** (`flowStored`, its `answered`). Where a
+    function that the walk does not follow renews a cell with the answer of a function it was
+    handed, or of one held in a value (an `answer` or `held` source), what every holder up the
+    chain of uses handed and what the code captured escape at the use's point (§13). That set does
+    not depend on the source, and an escape again of the same values at the same point notes
+    nothing new (the shares it notes are made later, `flushShare`): one escape for each use
+    (`flowRenews`, the store of a capture's renewal), not one for each location renewed.
+  - **A probe's contents are indexed as a write's** (`finishProbes`, `indexWrite`): the later reads
+    after a probe of more than 32 atoms look each atom up (*A write of more than 32 atoms is
+    indexed*), and do not compare it with each atom of the contents.
+  - **A later read of what a supply's own function answers** (`Floor.sole`, `Floor.rest`). A supply
+    of a function's slot is judged as a write that does not count the function's own answer as a
+    holder (`skip_answer`): no test reads the base of that answer then (`rootReach`, `atomsReach`).
+    A floor that took in the base of one answer alone keeps the floor without it too, and a pair of
+    that supply reads that one (`Floor.readAt`); a floor that took in the bases of two answers or
+    more is read whole. So the n supplies of a record's slots against a later read of the renewed
+    record, whose atoms are of the answer, are passed over by the floor, n units, and not walked,
+    n² each.
+  - **A function's answer is read at the caller's part of a callee's wide location**
+    (`SrcState.answer_exact`, `ownAnswerDi`; §3.4). A callee that does not cast (`casts`, and no
+    argument that casts, `argsCast`) cannot take a value at a type variable apart, so the answer of a
+    function it is handed is at a caller location below the wide one as it is, each part at its
+    place: the location reads the entries of the answer's root at its part (the labels of the
+    caller's location below the callee's, `suffix`), or above it, and every entry the cover finds
+    where none is. Before, each of the n slots of the renewed record held all n entries of the
+    answer, and the supplies and the later reads that followed cost n² and n³. An answer with an
+    entry at a label of a cycle's deep level or of a member is read whole: one place there stands for
+    every level, so an entry of one level can be at the caller's part of another (the refusals of
+    `SanitiserNeedLevel` at 41:15 rest on it). Where an entry has a part below the callee's location,
+    the run depends on the caller's location, so no other location of the call's result takes it
+    (`SharedRun`, `part_read`); where none has, every location reads the same entries and the run is
+    shared. A parameter's source is not read so: a function the callee runs can answer
+    another part of the argument at a place, which its own answer's entries hold, as they do here.
+  *The helper over 24, 32, 64, 128 and 256 fields, in units of the walk of `knob` (a budget of about
+  1.4 million): before, 1.31, 2.97, 22.5 and 175.9 million (with no budget; 32 fields on were a
+  limit); after, 0.053, 0.072, 0.158, 0.420 and 1.262 million, 5.8 ms at 256 (ReleaseFast). What is left is quadratic, small: the
+  park moment of the cell (`publishMoments`), the slots of the draft (`argEntries`), the leaves of
+  each slot (`leavesOwn`); 384 fields are still a limit.*
 - **A run keeps each name of a cell once** (*added 2026-12-11*, #2962; `uniqueTail`, `nameCovers`).
   Two atoms of a run that differ only in the times at which their names became old (`Atom.dead`, and
   `Atom.ren` while a probe is judged) are one atom for every test but `isOld`, which reads each as a
@@ -4379,11 +4815,38 @@ paths:
   one kept reading stays not apart from it. A root is made once, so a run is never copied through its
   own first root again. The test of a shared cell asks for one reading that is not apart; fewer
   readings can only answer it no where all of them are apart, and by (1) and (2) each such no is true
-  (`Frame.fewReadings`, `ReadGroup`, `ReadClass`, `ReadCase`, `copyAtoms`). With the two rules above
+  (`Frame.fewIn`, `ReadGroup`, `ReadClass`, `ReadCase`, `copyAtoms`). With the two rules above
   (*A join is walked once*, *The later reads of a write walk each value once*), *the chain of 40 lists
   checks in 8 ms and is accepted, of 160 in 134 ms, and of 40 records in 97 ms (ReleaseFast); before,
   a chain of 40 lists or 20 records passed the budget (`test-perf`). A chain of 80 records or more
   still passes it (#2971).*
+
+  *Amended 2026-12-29 (#3343): one pass keeps the names and the readings.* Two names of one cell
+  (*A run keeps each name of a cell once*) are two readings of one name, so the run that `uniqueThin`
+  thins, and each arm's run that `uniqueJoin` reads alone, is read once, by the table of the groups
+  of readings (`readKey`): the name of an atom's cell that `uniqueTail` compares it with is the first
+  of its group's atoms that stay which is a name of that cell. A group of at most three such atoms
+  links them in their order and reads them; from its fourth on, its atoms are looked up by their
+  names (`nameKey`) in `uniqueTail`'s table, which gets the group's first atoms in their order when
+  the fourth comes. So the pass keeps what `uniqueTail` keeps, and leaves the group of each atom that
+  stays and the count of each group, which is what `fewReadings` reads first, in its order: a group is
+  made at its first atom, which stays. The readings above leave out a reading only of a name that has
+  four or more, since a name keeps three at least, so where no group has four the run is kept as the
+  pass left it; else it is thinned as above (`Frame.thinIn`, `Frame.fewThin`). The pass counts what
+  `uniqueTail` counts, 1 unit and a lookup for each atom, and the thinning its own (a look at the
+  classes and a step of the group for each reading of a group of two or more); `fewReadings`' lookup
+  for each atom is not done, and a lookup by name, at most one for each atom of a run, is not
+  counted. The table of groups and its lists grow with the atoms that stay, so they hold what
+  `fewReadings` made for the run that stays, and count toward the bytes of the walk so (*What is
+  counted*); `uniqueTail`'s table is made, and counts, only where a group has four. Of a run that
+  keeps fewer than 32 atoms `fewReadings` made nothing, and the table and lists it now has, under 1 KB,
+  are not counted. So neither the units nor the bytes counted for a run grow. No verdict changes,
+  and a safe build compares the pass with the two passes (§9). *Before, `fewReadings` counted a
+  lookup for each atom of each such run of 32 atoms or more again, and left out no atom on any chain of
+  #3298's forms (lane runs434, #3313): on 128 lines of `Result` helpers 1 579 runs of 0.72 M atoms,
+  6.44 M units of 50.43 M; on 128 lines of `Maybe.withDefault (Maybe.map …)` 22 414 runs of 2.67 M atoms. No
+  group of those runs had four readings. A first version stopped the pass at a group's fourth atom and
+  read the run again by the two passes: on the chains of #2965 the pass stopped at each run it read.*
 - **A call reads each location of an operand once for all the locations that it writes**
   (`Frame.otherLeaves`; #2567). Each write of a call is tested against each other location of each
   operand (§5, test 2), and the test read that location's atoms again for each write: a callee that
@@ -5165,6 +5628,59 @@ paths:
   of a function parameter with the caller's location, as the answer of a known function is paired,
   would make that N; it is a rule of §3.4 and not a limit of this section.
 
+  *Amended 2026-12-30 (#3361): a run that read labels that were not there, and the run of a written
+  location, are kept too.* `answerOfCode` reads the caller's location only through the suffix. Where
+  the suffix is empty, the question is the same at each location of the caller with no labels below
+  the callee's entry: the location is below no such entry, or it is the entry itself. So such a read
+  sets `SrcState.suffix_read`, and a read of labels that are there sets `entry_read` as before. A
+  location takes a run that read an empty suffix only where its own suffix is empty too
+  (`Frame.noLabelsBelow`). A `version` run is kept as well, and a location that takes it is a
+  `version` entry. Its atoms are its old names, and those are the same for each location of the
+  entry. The rule that a written location has a name of its own is no longer needed, because each
+  location has its own entry in the result, which is the written location's own atom. The memo of
+  `heldLost` keeps `suffix_read` as it keeps `entry_read`.
+
+  **A callee's result entries with the same sources are asked once** (added 2026-12-30, #3361).
+  `answerOfCode` reads the result entries of a known function at one entry of the holder's answer,
+  and each entry asks its sources (`answerSrcs`). Where the entry's location is no part of the
+  question (`answerPart` is `none`), what its sources add depends on the entry only in three
+  places: a `fresh` or `decoded` source read at a held level (`freshOwn`), a wide parameter source
+  answered as it is at the entry's own location (`as_is`), and a source that is the answer of a
+  function, or held, whose question can be new at each entry and whose escape reads what the entry
+  added. `Frame.sameQuestion` tells that the entry has none of those. The first such entry with a
+  list of sources is asked; its sources must meet no question, new or asked already (neither
+  `SrcState.nseen` nor `SrcState.nold` grows), so that what they add reads nothing of the questions in
+  work. A question met again adds `beside` once it is done, and the entry's own question is done
+  after it, so a later entry whose sources met it would add what the first did not. A later entry whose list
+  of sources is the same, source for source, takes those atoms as they are, for one unit: they are in
+  the run already, and a run is a set (`uniqueThin`). The lists are compared only where a hash of
+  their fields is the same (`srcsHash`). The question of the later entry is still visited and
+  marked done, so its key is in `SrcState` as before.
+
+  The shape: a known function whose answer's deep level holds every location of a recursive type
+  below it, through a type variable of a signature (`List.map xs copyNode`, §4.1). Each of the D
+  locations of the level is `Loc.all` in the call map and holds the same D parameter sources, and
+  each of those resolves to D atoms: D³ at each location of the caller. `run/RecursiveTypeOfCellsCopied`
+  is a deep copy of a type of 12 constructors whose `Cell` holds two `Ref` cells.
+
+  **What a holder hands at a renewal is resolved once** (added 2026-12-30, #3361). `flowRenews`
+  reads each source of what a known function stores in a cell of a parameter, at each cell of that
+  parameter, and for each one it resolves what the holder hands at the source (`flowStored`'s
+  `EscSink`), and then at each handle what the holder hands there (`ShareSink`). A recursive type
+  has many cells, and each holds the same sources: the same `resolve` was made once for each cell.
+  An escape or a share is of a set of atoms at one point of the frame, and a second escape or share
+  of the same set adds nothing. So one walk of renewals resolves each source once for each sink
+  (`Frame.resolveOnce`), keyed by every field of the source, the sink and `resolve_exact`, which
+  are what `resolve` reads of the question besides its use, no suffix and no `deep`. A source met
+  again is one unit. The key is exact, and the map belongs to the one call of `flowRenews`.
+
+  Measured on `run/RecursiveTypeOfCellsCopied` with a build that has no budget: `copyNode`'s walks
+  needed 26.5 million units on `master` against a budget of 5.3 million, and need 2.0 million with
+  the three rules. The issue's program, `run/RecursiveTypeOfCellsWalked` with `copyNode` added,
+  needed 118.9 million and needs 4.0 million of 5.5 million. No rule alone was enough there: the
+  result entries asked once took it to 11.9 million, the shared runs alone to 10.8 million, and the
+  two together to 5.42 million, 99% of its budget.
+
   **Whether a cell the frame made escaped is asked once for each cell** (`freshSrc`, research report 146).
   Each atom of a frame's result that names a cell the frame made asks whether an escape holds it, and
   the test compared the atom with every atom of every escape. A result whose every location holds the
@@ -5348,6 +5864,655 @@ bounded by a depth already: `handedAnswer` and `answerOfCode` (8, the lost answe
 at an inner use in `resolve` (12), `answerOf` over the arms of a join (a join's arms are made before
 it, so no cycle), `answerOfHeld` and `answerOfParam` through these, and each step of `resolve` and `answerOf` ticks the budget.
 
+### 8.1 Runs that share their history
+
+*Specified 2026-12-29 (#3298), not built.* Slice 2 (#3312) makes the segments of this section and
+changes nothing. Slice 3 (#3313) converts the readers, one group at a time, in the order of
+`plans/shared-runs-readers.md`. Until slice 2 lands, every run is flat, as the rest of §8 says. Each
+rule here is stated so that the flat run stays the definition: a segment is a way to hold a run, and
+every answer read from segments is the answer of the flat run. *Amended the same day* (*Amended
+2026-12-29: what a profile of the chains found*, at the end of this section): items 3, 4, 5, 7, 8 and
+11, rule B, and the order of slice 3.
+
+**Why.** A chain of `case`s on helpers that write the record they are handed (`b₂ = case apply b₁ k of
+Ok nb → nb; Err p → { b₁ | log = List.push b₁.log p }`, §8 *A later read leaves out the runs that are
+old for the write*) gives each line's record a new name. The run of that name holds every older name of
+the record's cells (§5.1: a write of the new name is a write of each old name, so the old names must be
+in the run). So at line j the run holds about 8j atoms, by design. Each line passes over that history
+tens of times: the call's answer copies it, the `Err` arm's update copies it, the join meets it with
+each arm and makes it unique, and the write's set, the operand tests and the later reads read it. Lane
+runs418 measured the Result chain (ReleaseFast, `ownership_module`): 29 ms at 32 lines, 107 ms at 64,
+a limit from 72 on; with the later-read floors of lane fix416 (not on master), 23, 82 and 159 ms at 32,
+64 and 88 lines, a limit from 96 on. Each doubling of the lines costs four times the units. The history
+cannot be made shorter. What can change is that each part of it is passed over once, not once for
+each line.
+
+**1. A run is made of segments.** A *segment* is one of four kinds:
+
+- **`flat`**: a slice of a store of atoms (`Frame.atoms`, `leaf_buf`, `join_buf`, a walk's list), as
+  each run is today.
+- **`map(s, T)`**: each atom of segment `s` through the transform `T` (item 3), in order.
+- **`cat(s₁, …, sₖ)`**: the atoms of `s₁`, then those of `s₂`, and so on.
+- **`kept(s, K)`**: what the function `K` keeps of the atoms of `s`: `uniqueTail`, `uniqueThin`, or
+  `uniqueJoin` with its plan of arms (`Seg`), each as §8 states it.
+
+*Amended 2026-12-30 (#3350): a fifth kind, **`part(s, i, n)`**, the `n` atoms of ⟦s⟧ from its place
+`i`, which a meeting's split makes (*As built 2026-12-30, slice 7*, at the end of this section).*
+
+A segment is made once and never changes. Its id is the order in which the walk made it; a frame's walk
+is one thread, so the id depends on the input alone (`fast-compiler.md` §10). One segment
+can be a part of many runs: a run is a DAG of segments, not a tree of copies. The *flat run* of a segment
+`s`, written ⟦s⟧, is the list of atoms that its definition gives: ⟦flat⟧ is the slice, ⟦map(s, T)⟧ is
+`T(a)` for each `a` of ⟦s⟧, ⟦cat⟧ is the concatenation, and ⟦kept(s, K)⟧ is `K` of ⟦s⟧.
+
+**Rule A: a segment is exact.** Until the declaration passes its budget, ⟦s⟧ is the run that the flat
+code makes at that place, atom for atom and in the same order. *Flatten* makes ⟦s⟧ and keeps it for the
+segment. It applies the same functions, in the same order, as the flat code does, and its copy is
+counted as the flat code counts its copy. A reader that is not converted reads ⟦s⟧. Slice 2 counts
+exactly the units of today: the making of segments, maps and summaries counts no unit there, and each
+copy, meeting and repeat is counted where flatten does it, as the flat code counts it (`meetRun`'s step
+for each atom and lookup for each change of context among them). Item 7's counts apply to a group only
+once it is converted. So slice 2 changes no verdict and no limit, and slice 3 can convert one group of
+readers at a time. Past the budget the declaration has
+given up (§3.3), and nothing that it holds is read for a verdict.
+
+**2. How a run is extended.** Each producer that today copies a run makes a segment that points at the
+run it extends. The atoms of its own (an own atom, a fresh root, `outside`) are a `flat` segment.
+
+| Producer | Today | As segments |
+|---|---|---|
+| `rootLeaves` of a `version`, `derived`, `alias` or `taken` entry | the own atom, then `copyAtoms` of the entry's run (of a `taken` entry, its first `readLen` atoms), with the root as `via`, or one unit where `dropRun` passes over the run; then `outside` where the root holds a cell's contents it does not follow | `cat(flat(own atom), map(entry's run, via fill and via2), flat(outside))`, each part where the flat code has it; a `dropRun` that passes over the run is decided when the segment is read, as today |
+| a `taken` entry (`applyAt`, `takenOwn`, `takenAtLiteral`) | the run, `uniqueThin`, then the list's own atoms appended (`own_n`) and, at a literal index, `pos` set on the atoms of the list's root only | `cat(kept(read part, uniqueThin), own part)`, so that `readLen` is the first part; `takenAtLiteral`'s edit reads the root of each atom, so it is no transform and makes a `flat` segment |
+| a record update's slot (`recordOf`), a push's storage (`listOf`) | `leavesAs` of the base, every `dead` set to the write's time, `uniqueThin` | `kept(map(base's run, dead := t), uniqueThin)` |
+| a tracked root's version (`versionOf`) | `leavesAs` of the value, `uniqueThin` | `kept(value's run, uniqueThin)` |
+| a call's answer entry (`applyAt`, `expandSrcs`) | a part for each source: `pairedLeaves`, then `oldNames` (`dead := t`) and `atPositions` (`pos := p`); then `uniqueThin` | `kept(cat(map(argument's run, T), …), uniqueThin)`, a `map` for each part; a location that takes the run of an earlier one (`SharedRun`) names the same segment |
+| a join's run (`leavesOwnWalk`, `leafKeep`, `uniqueJoin`) | each live arm's run copied and met with its arm (`meetRun`), a settled arm's as it is; then, below the value the walk started at, `uniqueJoin` | `kept(cat(map(arm's run, meet arm) or the settled arm's run, …), uniqueJoin plan)` below the top; at the top of a walk (`leaf_nest` 1, where `leafKeep` keeps nothing) the `cat` alone, and the caller's own `K` (`uniqueThin` in `versionOf`, `recordOf` and `listOf`; none for `useReaches`' `scratch`) |
+| any other value below the top of a walk (`leafKeep`) | its run, then `uniqueTail` | `kept(run, uniqueTail)` |
+| an escape of a part of an answer in work (`escapeOnly`, from `expandSrcs` and `answerSrcs`) | `uniqueTail` of that part, in place | `kept(part, uniqueTail)` inside the answer's `cat` |
+| a part of a list pattern (`leavesOwnWalk` of a `ref` with `pos`) | `pos := n.pos` on each atom read | `map(part's run, pos := n.pos)` |
+| the walk's memos (`leaf_memo`, `join_memo`) | a copy into `leaf_buf` or `join_buf`; a hit copies it out | the segment's id; a hit is the id, and copies nothing |
+
+Two producers edit an entry after `versionOf` made it and before `finishVersion` publishes it as the
+root's latest: `renameContents` (`ren := t` on its cells' entries) and `oldAsIn` (a time from other
+names). Each replaces the entry's segment with a new one (a `map` for `renameContents`, a `flat` segment
+for `oldAsIn`), and never edits a segment, which another run may hold.
+
+At line j of the chain, the record's run is a few segments that point at the run of line j − 1. The
+DAG of the whole chain has O(n) segments, and no history is copied.
+
+**3. Transforms.** A transform is a pure function of one atom: it reads no other atom and no state of
+the frame. It is made of these overwrites, each of one group of fields, and each with a flag that leaves
+the atoms of root 0 as they are (`meetRun` and `atPositions` leave them; `copyAtoms`, a stamp,
+`renameContents`' `ren` and `leavesOwnWalk`'s `pos` of a list pattern's part do not):
+
+- **stamp**: `dead := t`, or `dead := none` (`escapeUnplaced`, `escapeHidden`). Of two stamps, the
+  later one (the outer) wins.
+- **ren**: `ren := t` (`renameContents`). The outer one wins.
+- **via fill**: `(via, via_path, via_e) := (r, p, e)` where `via` is `none`. The inner one wins: after
+  it, no atom has `via` `none`, so a later fill changes nothing.
+- **via2**: `(via2, via2_e) := (r, e)`. The outer one wins.
+- **pos**: `pos := p`. The outer one wins.
+- **ctx**: `ctx := m(ctx)`, `m` a context map (item 4).
+
+A transform is kept in a normal form: for each group, the overwrite that wins for the atoms of root 0
+and the one that wins for the others (an overwrite that leaves root 0 as it is wins only for the
+others), or none; and the map of contexts, which no atom of root 0 reads. So `T₂ ∘ T₁` is found field
+group by field group, and two paths to a segment that give the same normal form give the
+same atoms. An edit that reads other atoms or state is not a transform: `oldAsIn` (an old name's time
+from a set of other names), `cellAtoms` (a time clamped to a fixed point's), `renewHandleOf` (a stamp for
+the cells of `renew_after`), `tagPaths` (a context that depends on how many ranges hold the atom) and
+`demand`'s filter of slot atoms (`list_only`). Each of them makes a `flat` segment from ⟦s⟧, as today.
+They are in the code of cells (§13) and of writes, not in the chains.
+
+**4. Contexts.** A context map `m` is `meet(·, arm)` or the composition of such maps. A map is interned:
+its id names its parent map and its arm, and the image of a context `c` is kept for each pair `(m, c)`,
+made from the image of `c` under the parent with one `meet`. For a segment `s`, `C(s)` is the list of
+the contexts of its atoms of a root other than 0, in the order of their first place in ⟦s⟧, kept for the
+segment (`C(cat)` is the parts' lists, joined without repeats; `C(map(s, T))` is `C(s)` through `T`'s
+map, without repeats; `C(kept(s, K))` is `C(s)`: `uniqueTail` keeps one atom of each name, at the place
+of its first, and a name holds its context; `fewReadings` keeps the first reading of each group, and a
+group holds one context; `uniqueJoin` leaves out only atoms of root 0). Two maps with the same images on `C(s)` are the same transform on `s`.
+
+**Rule B: the frame makes the same contexts in the same order.** `meet` can make a context (a meeting
+of two arms, `both_memo`; a chain of paths, `path_memo`; their join, `mixed_memo`), and its id is its
+place in `Frame.ctxs`. `meetRun` makes the meetings of a run at each change of context along it, so the
+first `meet` of each context of `C(s)`, in that order, makes a context, and each later one finds it. A
+`map(s, meet arm)` segment is made with the images of `C(s)` in the order of `C(s)`: the same `meet`s,
+in the same order, as `meetRun` of ⟦s⟧ makes. So `Frame.ctxs` holds the same entries in the same order,
+the ids are the same, and an atom of ⟦s⟧ is the flat code's atom field for field. That costs a meeting for
+each context of `C(s)`, not a step for each atom. A check that counts no work (§9, `Frame.quiet`) makes
+no segment and no map: it reads the segments that the step made, and their images, and builds no
+meeting (`quietMiss`), as today.
+*Amended 2026-12-29 (#3329):* `both_memo` and `mixed_memo` are gone, and with them `C(s)` and the
+images: an arm meeting is two fields of the atom and makes no context, and only a chain of paths
+(`path_memo`) still does. Rule B holds of chains alone (§8.1, *Item 3, amended*, and its *As built*).
+
+**5. Readers, and why an answer from segments is the flat answer.** A reader `R` of a run answers a
+*query* `q`: the facts it reads that are not in the atoms (for the later-read test: the write's atoms,
+`judge_at`, `judge_ctx`, `judge_set`, `judge_probe`, `ctx_filter`, `skip_answer`, the bases of the
+answers, and the length of each base it read, since a base can grow while the walk runs; `drop_old`;
+`reach_later`). A converted reader reads a segment so:
+
+- **`flat`**: the reader's code of today, on the slice.
+- **`cat`**: the fold of its parts, in order: `or` for a test of one atom (`atomsReach`), `and` for a test
+  of every atom (`runOld`), the lowest for a lowest time, the first part that answers for a reader of the
+  first atom that does something.
+- **`map(s, T)`**: `s` with the *residual* of `q` under `T`: what `q` reads of `T(a)`, said of `a`. For each
+  field group, where `T` overwrites it and `q` reads it, the residual holds the value that `q` reads there;
+  where `q` does not read the group, the residual holds nothing of it. So a stamp `dead := t` makes
+  `isOld`'s test of `dead` the constant `t ≠ none and (judge_at = none or judge_at ≤ t)` (`none` is the
+  largest time; a stamp `dead := none` makes it *not old*). Where that constant says *old*, a test of a
+  holder answers no for `s` at once (one unit: this is `runOld`'s step, now for each segment). Where it
+  says *not old*, the residual says that no atom of `s` is old by `dead`, and the `dead` of `s` is not
+  read. While a probe is judged, `isOld` reads `ren` too, and a segment is read atom by atom whatever
+  its stamp, as `runOld` and `dropRun` take no step while a probe is judged today. A context map `m` makes
+  `atomLive` of `m(c)` for each `c` of `C(s)`, and `pairLive` of `m(c)` with each context of the write's
+  atoms: lists of answers, one for each context of `C(s)`, not the map. A `pos` overwrite is in the residual of `overlap`, which reads `pos`. A via fill and
+  a via2 are not read by `overlap`, `isOld` or `atomLive`, so they are in the residual of a duplicate
+  test (`viaApart`) and of no test of a holder.
+- **`kept(s, K)`**: `s` itself, for a reader whose answer `K` does not change (rule C). Every other
+  reader reads ⟦kept(s, K)⟧ (flatten).
+
+**A memo for each segment**: the answer of `R` for `(segment, q, residual)` is kept while `q` holds. The
+residual is interned by its value, the value of what the reader reads of the segment's atoms, and not
+by the path that led there. Three facts make the memoised answer the flat answer:
+
+1. **A transform is a function of the atom.** So ⟦map(s, T)⟧ is `T` of each atom of ⟦s⟧, and `R` reads
+   `T(a)` only through the residual. Two paths with one residual read the same value of each atom of ⟦s⟧,
+   so `R` gives them one answer. The memo keeps that answer, under a key that holds all that it read.
+2. **The fold is the reader's own.** A test of one atom, of every atom, a lowest time and a first atom
+   are each over a list. The answer over a concatenation is the fold of the answers of its parts, in
+   order. So `cat` gives the answer that the scan of ⟦cat⟧ gives.
+3. **The kept form changes no answer of these readers** (rule C, and §8 *A run keeps each name of a cell
+   once*, *A run keeps few readings of a name*). The atoms that `K` leaves out are names of a cell that
+   another atom it keeps covers in time, or readings of a name that a witness it keeps answers for.
+   A transform keeps the cover: it gives two atoms of one name the same new fields, so they stay of
+   one name, and a stamp gives both one time, so the cover stays (or both become equal). So for the
+   tests of a holder and the lowest time, which read no `via`, `R` of ⟦map(kept(s, K), T)⟧ is `R` of
+   ⟦map(s, T)⟧ too. **The witnesses are not kept by a via fill or a via2**: after `copyAtoms` gives a
+   kept reading that had no `via` the later root's, it can be apart from a `y` that a reading `K` left
+   out is not apart from (§8, *A run keeps few readings of a name*: code reader CR36's U1, which is
+   not wrong of the flat run, since the flat run is the definition). So a duplicate test reads past a
+   `kept` segment only where the transform above it on the path holds no via fill and no via2; else it
+   reads ⟦kept(s, K)⟧.
+
+`q` holds while none of the facts it reads changes: for the later reads of one write, while
+`finishDemands` judges that write (as `reach_no`); for the writes of one call, while that call's writes
+are judged (as `otherLeaves`' kept reads). A walk that read a value whose atoms can grow while it runs
+(a function value, a value of no claim: `leaf_wide`), or a root whose `linear` is `undecided`, keeps no
+answer, as today. No memo reads a fact of a draft, of a held answer or of the budget. Inside a check that
+counts no work (§9, `Frame.quiet`), no reader memo is read or written, no flattened run is kept, and the
+producers make `flat` runs as today, so that a check builds nothing that a later step reads by key or by
+index (§9's last rows), and `checkUseSettled`'s count of the walk it compares is today's.
+
+**Rule C: the readers that the kept form does not change.** For each, the argument is §8's:
+
+- **The tests of a holder** (`atomsReach`, `atomsReachIndexed`, `overlapIndexed`, `overlapWrite`,
+  `overlapAny`, `refReaches`, `entryReaches`, `reach`): each asks whether one atom `x` is not old, is
+  live, and overlaps an atom of the write. An atom `x` that `uniqueTail` leaves out has the name of a kept
+  atom `k` that covers it (`nameCovers`: `k.dead` is `none`, or no later than `x.dead`; the same for
+  `ren`). So `isOld(k)` gives `isOld(x)`, and `k` has the fields that the test reads besides
+  (`root`, `path`, `e`, `pos`, `ctx`). A reading that `fewReadings` leaves out is covered in time by a
+  reading that it keeps, in the same group (`readKey`, which holds `ctx`).
+- **The lowest time of a run** (`runOld`, `RunFact.old`, `RunEntries.low`): every atom of ⟦s⟧ is old for
+  a write at time `w` exactly when every kept atom is (each atom left out is covered by a kept one, and
+  the kept atoms are atoms of ⟦s⟧). That holds for every `w`, so the lowest `dead` of the two lists is one
+  time, and whether one of them has a name that is never old is one answer.
+- **The duplicate tests** (`dupOverlap`, `runsShare`, `shareWith`, `partDup`, `viaApart`), **only where
+  no via fill and no via2 is above the `kept` segment on the path** (fact 3): they read no time, and
+  `uniqueTail` merges only atoms that differ in their times. Of the readings that `fewReadings` leaves
+  out, a witness that it keeps is not apart wherever one of them was not (§8, *A run keeps few readings
+  of a name*). Where a via fill or a via2 is above it, they read ⟦kept(s, K)⟧. A test that picks its
+  method by the length of a run (`partDup`, `deriveLinear`, `runsTwice` and `runsApart` against
+  `share_small`) answers the same by either method, so it reads the length of whatever it is handed.
+- **The floors of the later-read test** (lane fix416's branch, not on master): a later read is passed
+  over where every atom that the test can read is of a root made after each written atom of its group,
+  or is old for the write. Each atom left out has the root of the atom that covers it, and is old where
+  that atom is old.
+
+These readers read ⟦s⟧, because the kept form is part of what they read: `cellResult` (a handle of one
+atom, and a run never goes below three atoms where it had more); `SrcState.old_first` and
+`checkOldNames` (the first name made old, at its place); `escapeOnly` (repeats removed in place);
+`takenOwn` and `REntry.own_n` (the last atoms of a run); `demand`'s test that two demands at one call
+are one (their atoms compared in order; two demands made from one segment are equal without it); the
+writers' fixed point (`cellAtoms`, `runWritersFix`); and the safe-build checks that compare runs
+(`checkKeptRun`, `checkJoinRun`, `checkSharedRun`); and the readers whose answer turns on the length of
+the kept run: `holdsDuplicated` (yes past `share_small` atoms), `argsDuplicated` (its method past
+`share_small`, whose answer `applyAt` keeps only where it has at most `share_small` atoms,
+`dups_known`). Of these, `demand`'s test and the three of `applyAt`'s duplicated arguments are on the
+path of the chains. `demand`'s compares segments first. The length readers may read an upper bound of
+the length that a summary keeps (item 6): where the bound is at most `share_small`, the kept run's
+length is too, and the reader reads the segments; else it reads ⟦s⟧.
+
+**6. Summaries.** Each segment keeps a summary of fixed size, made from its parts' summaries when it
+is made, so a test that a summary settles reads no atom:
+
+- whether it has an atom of root 0, and of which kind (`Zero`, `zeroOf`, `madeOfParts`);
+- its lowest `dead` and whether a name of it is never old (`runOld`): the lowest of the parts for a
+  `cat`, `t` and *none never old* under a stamp `dead := t`, *every name never old* under `dead := none`,
+  and the part's own for `kept` (rule C);
+- for each group of the floors (a hash of the root and the entry), the lowest root of the names that
+  are never old, and the lowest root and the lowest `dead` of the others: the lowest of the parts for a
+  `cat`; under a stamp `dead := t`, every name moves to the old side, with `dead` `t`; under
+  `dead := none`, every name moves to the side of the names that are never old;
+- a signature of the pairs (root, entry) of its atoms, a set of bits of fixed size: the union of the
+  parts' for a `cat`, the part's for a `map` (no transform changes a root, a path or an entry);
+- an upper bound of the length of ⟦s⟧: a `flat` segment's length, a `map`'s part's, the sum of a
+  `cat`'s parts, a `kept`'s part's (a kept run is never longer), a `part`'s length, and the length
+  once flattened.
+
+Under a `map` whose transform rewrites the atoms of root 0 (a via fill, a via2, a stamp, a `pos` of
+`leavesOwnWalk`), a part's `Zero.outside` becomes `Zero.other`: `outside_atom` with a field written is
+no longer `outside_atom` (`zeroOf`), and `segsApart` reads that.
+
+A summary is the summary of ⟦s⟧, or says less: the signature can have a bit with no atom (a test that
+it lets through reads the atoms), and the summary of a `kept` segment is its part's, which answers the
+floors' and `runOld`'s tests as the kept atoms do (rule C). So a pair that a summary passes over is one
+that the scan passes over, and a pair it does not pass over is read as before.
+
+**7. Work and memory.** A segment that a producer makes counts a unit, and its summary and its context
+images count what they read (a unit for each part, a meeting for each context). A reader counts, for
+each `(segment, residual)` that it computes, what the flat reader counts for that segment's own atoms,
+and for each memo hit what rule D says. Flatten counts its copy and what `K` counts,
+as today. Segments, maps, residuals, summaries, kept flat runs and memo entries are bytes that the walk
+holds (§8, *What a walk holds has a bound of its own*).
+
+**Rule D: no reading counts more units than the flat reading of the same run.** A converted reader
+computes a segment once for each residual that reaches it, and counts no lookup for that first
+computation; a later hit counts `Loc.lookup_units`, or what the first computation counted where that
+is less. Two residuals of one segment differ in a field that the reader reads, so their atoms are atoms
+that the flat run holds apart too, but for two residuals that differ only in whether a stamp makes the
+atoms old, and then one of the two is a unit. (A duplicate test reads past a `kept` segment only where
+no via fill or via2 is above it, fact 3, so the readings that `fewReadings` thins are not told apart by
+a residual.) So the reading counts at most what the flat reading counts, less the repeats and the
+copies. A safe build checks the rule (item 9). A shape that the check has not met is
+bounded too: where one segment has had 8 residuals for one query, the reader reads ⟦s⟧ for it from then
+on (flattened once and kept), so such a reading costs at most a constant times the flat reading. A
+program that is judged today and is a limit after a slice of slice 3, in the ledger, a sweep or the
+corpus, is a defect of that slice (`CLAUDE.md` rule 10; a safe real program is never newly refused).
+A program that is judged keeps its verdict, and a limit can become a judgment.
+
+**8. What each test of a run keeps.** The tests that §8 names, and what each must keep on segments:
+
+- **`copyAtoms`** becomes `map(entry's run, via fill, via2)`. The fill's root is new to the run (a root is
+  made once, so no atom of the run has it as `via` or `via2`): no two atoms of the run become one by the
+  fill, and its `via2` makes one only of readings that differed in their `via2` alone, which `uniqueThin`
+  then merges as today. Past the budget it is `outside`, as today.
+- **`meetRun`** becomes `map(arm's run, meet arm)`, with rule B. A settled arm (`armSettles`) is its run
+  as it is, with no map. An atom of root 0 meets nothing.
+- **`uniqueTail`, `uniqueThin`, `fewReadings`, `uniqueJoin`** become `kept` segments. Flatten applies
+  them to ⟦s⟧ as today (rule A), and where `uniqueJoin`'s arms are settled or in the tree (`segsApart`),
+  flatten makes each arm's kept run once and joins them, as today. A converted reader reads past them
+  only by rule C. The safe-build checks of §9 read ⟦s⟧ as they read the flat run today: `checkJoinRun` and
+  `checkKeptRun` for runs of at most 4 096 atoms, `checkOldNames` and `checkAllOld` for every entry they
+  check today, with no new limit (§9 says each such entry is checked). They flatten into their own
+  scratch and keep nothing (item 5).
+- **`atomsReach`** (and its indexed form): a test of a holder, by item 5 and rule C. It reads the base of
+  an answer root (`answers[…].base`) as a fact of `q`, which holds while the write is judged.
+- **The later-read test** (`finishDemands`, `useReaches`, `useSettled`, `rootReach`, `runsReach`,
+  `dropRun`, `drop_old`): each pair reads the read's segments with the write's query. A segment under a
+  stamp that makes its atoms old for the write (item 5: `t ≠ none`, and `judge_at` is `none` or at most
+  `t`) answers no at once, which is `runOld` and `dropRun` for each segment
+  and not for each entry. `reach_no` and the memo of item 5 keep the answers for the later reads of one
+  write. The floors read the summaries of item 6. `useSettled`'s units (a step, 1 or 12 units, 8 for each
+  entry of a masked read) stay as §8 states them.
+- **The index of a write and of kept reads** (`indexWrite`, `WIndex`, `ApartIndex`, `markWrite`): the
+  atoms of a write at a root and an entry are those of ⟦w⟧ there. A lookup goes only into the parts whose
+  signature has the pair, and through their transforms, and answers what the group of the flat index
+  answers. It counts no more than the scan it replaces (`chargeIn`, as today).
+- **`deriveLinear` and the duplicate tests between parts** (`expandSrcs`, `answerSrcs`, `callDraft`,
+  `holdsDuplicated`): a test of two runs folds over the segments of each. Its memo key is the two
+  segments and their residuals, which hold `via`, `via_path`, `via_e`, `via2`, `via2_e` and `pos`. A pair
+  whose signatures have no bit in common has no atoms that overlap (`overlap` needs one root and one
+  entry). A segment against itself is tested as the flat test tests the two copies of it: its atoms meet
+  their own copies.
+
+**9. The checks of safe builds that the slices add to §9.** Slice 2: flatten of a segment is the run that
+the flat code makes, atom for atom, for runs of at most 4 096 atoms, the first 64 of each producer in a
+frame; `Frame.ctxs` holds the contexts that the flat code makes, in the same order; each summary is that
+of a scan of ⟦s⟧, for runs of at most 4 096 atoms; and the stores of segments are in `Frame.quiet_parts`.
+Slice 3, for each converted group: the answer read from segments is the flat reader's on ⟦s⟧, and it
+counts no more units than the flat reader counts on ⟦s⟧ (rule D), for the first 1 024 readings of a
+frame. Each
+check counts no work, as the others of §9.
+
+**10. Determinism.** The ids of segments, maps and residuals are the order in which one frame's walk
+makes them. No output, contract, diagnostic or unit count reads the order of a memo's table: a memo is
+read only by its key. Rule A makes every run that a contract or a diagnostic is built from the one that
+the flat code builds.
+
+**11. What makes the chains linear, and what is still to be measured.** At line j, the record's run is a
+few segments over the run of line j − 1. A write before line j meets a stamp of a later line at the top
+of each segment of line j, so its later reads answer no in a unit for each pair. The walk of line j
+makes segments and context images for the contexts of `C(s)`, not for each atom. So each line costs a
+constant, if three things hold, and slice 3 measures each: `C(s)` of the history stays small (lane
+runs418 counted about 18 contexts in a run of 437 atoms at line 70, mostly meetings of the first and the
+last arm); a segment has few residuals for one query (about 4 maps for each segment in the chains); and
+no reader on the chains' path is left flat. A reader left flat makes the chain quadratic again, but its
+answers stay right: rule A. The pairs of writes and later reads are still about 10 n² in number, a few
+units each (runs418: 40 703 pairs at 64 lines; the floors pass over 40 395); at 200 lines that is about
+0.4 million pairs, well inside the budget of one declaration. #3298 is done when the five chain forms
+check at 200 lines in tens of milliseconds with the verdicts of master.
+
+*As built, slice 2 (2026-12-29, #3312).* Five notes on how items 1 to 9 were built; none changes a rule.
+
+- **The flat run is the segment's kept flattening.** Each producer of item 2 makes its flat run in
+  `Frame.atoms` as before, and every reader reads it. The segment is made beside the run from the parts
+  of `atoms` that the producer appended: a stack of parts (`Frame.rseg_parts`) follows `atoms` and is
+  cut where `atoms` is cut (`atomsTo`). An entry's segment keeps its run's place (`kept_at`), so a
+  flattening that reaches it reads the run. Segments count no units and no held bytes, and none is made
+  inside a check that counts no work or past the budget. So no verdict, limit or unit count can move.
+- **An edit that is no transform of item 3 gives a `flat` segment** of the atoms it leaves: the
+  partition by root of `takenOwn` (in place of item 2's `cat(kept, own part)`), the positions by root of
+  `takenAtLiteral`, the old names that `oldAsIn` takes from other names, the slot filter of a demand,
+  the times of `renew_after`, and the names of a fixed point in `cellAtoms`. A `taken` entry's copy
+  (`rootLeaves`) is a flat part too, not item 2's `map(entry's run, …)`. Slice 3 converts a reader of
+  such a run only when its segment says more.
+- **Rule B's images come from the meetings the flat walk made.** `meetRun` notes each context it met
+  and what the meeting gave, and the map segment takes its images from that note, so a segment makes
+  no context. That note (`rseg_meets`) is scratch of one step, as `rseg_flat` and the counts of the
+  checks are: they are not in `Frame.quiet_parts`, and every store a later step reads is.
+- **Item 9's checks.** A check flattens a segment that many parts share once. It is not made when the
+  distinct parts below the segment hold more than 65 536 atoms: the segments of
+  `bounded-walk-faults/record-dag` are a DAG, and the check without the bound took exponential time.
+  The summary is checked to say no more than a scan of the run (rule C reads it only to answer "no").
+  A safe build also hashes each entry's run when its segment is made, and checks the hash wherever a
+  later run reuses that segment (a copy, `segCopied`; `shareCell`; a location that takes an earlier
+  location's run, `rentSegSure`), so an edit of an entry's run that keeps the old segment panics. The 64
+  checks are counted by kind of producer (`SegCheck`), coarser than item 2's table: the renewals of
+  `renameContents`, `oldAsIn` and the renewals in place share one count. A check the bound skips is one
+  of the 64.
+- **What segments cost.** Making them counts no units, so a build pays their time and memory outside
+  the budgets until slice 3 reads them: on lane runs424's machine, about 20% of the check's time and
+  10% of its memory on the chains at 88 lines, and 55% of the memory of `group-rounds-slow.dead`. Runs
+  that the walk makes and cuts at once (an escape's scratch) keep their segments for the frame's life
+  (#3323).
+
+*Amended 2026-12-29: what a profile of the chains found (lane plan428, #3298).* Slice 3's first group
+(the later-read test, #3313) was built as items 4, 5 and 7 say, and it was slower than the flat reader
+on every chain form (lane runs425: 216 ms against 95 ms for the Result chain at 64 lines). A profile of
+master (`e7fe2706b1`) by caller and by kind of work then showed where the chains' cost is. The table is
+in `plans/shared-runs-readers.md`, *The cost on the chains, measured 2026-12-29*. Four facts change this
+section. Its items 3, 5, 7, 8 and 11 are amended below. The rules A, C and D and items 1, 2, 6, 9 and 10
+stand. Rule B and item 4 stand for the path part of a context alone.
+
+- **The cost is in the producers, not in one group of readers.** On the four Result forms at 128
+  lines, the producers (`meetRun`, `uniqueTailIn`, `fewIn`, `copyAtoms`, `leafKeep`, the walks) count
+  72% of the units and 74% of the time. The later-read test (group 1) counts 13% of the units and
+  10% of the time. The call answers alone (group 3's producers) count 43% of the units and 50% of the
+  time. Each part grows four times for each doubling of the lines. At 128 lines, each line calls
+  `meetRun` 82 times, `copyAtoms` 81 times and `uniqueTailIn` 73 times, and each call is a pass over
+  the O(j) history. So no group of readers is a large share, and a reader that reads segments saves
+  nothing while the producers copy the history.
+- **Each name of the history has a context of its own, so item 11's first premise is false by
+  construction.** `meetArms` keeps two arms of a run: the first one the atom was met with, and the
+  last one (§6 rule 7, *A meeting keeps two arms, the innermost and the outermost*; of nested joins,
+  the first is the innermost). Each pair is an interned `both` context. At line j the history holds
+  the names of lines 0 to j − 1, each with its own first arm, so `C(s)` holds O(j) contexts, and each
+  join's meeting makes O(j) new contexts. On the Result chain, `Frame.ctxs` holds 2 919, 11 975 and
+  48 519 contexts at 32, 64 and 128 lines (about 3n²), the segments' context lists hold 77 908,
+  323 604 and 1 318 804 entries, and almost each atom that `meetRun` meets needs a `meet` and a hash
+  lookup of its own (3 594 124 calls of `meet` for 3 623 029 atoms at 128 lines). Under item 4 and
+  rule B, a `map(s, meet arm)` segment makes one image for each context of `C(s)`. That is O(j) work
+  for each line, whatever the segments share. This is the cost that lane runs425 measured as
+  |C(s)| ≈ 61 at 64 lines.
+- **Almost every meeting is one transform of two fields.** Of the atoms that `meetRun` met, 99.6%,
+  99.8% and 99.9% (32, 64 and 128 lines) were met by the same rule: the first arm stays (or becomes the
+  join's arm, where the atom had none), and the last arm becomes the join's arm. That is the shape of a
+  via fill and a via2 of item 3: a fill of one field, where the inner one wins, and an overwrite of
+  another, where the outer one wins.
+- **The `Maybe.map`/`withDefault` chain has a cubic term.** It counts 2.21 M, 13.49 M and 89.50 M
+  units at 32, 64 and 128 lines (#2963): 6.1× and 6.6× for each doubling. Its closure path grows 8×:
+  0.64 M, 5.69 M and 45.56 M units, 51% of the units and 57% of the time at 128 lines. `reachWalk` of a
+  closure under `reach_later` walks each capture again for each write (7 750 walks of 347 atoms each
+  on average). The tests of the later-read pairs count 44% of the units. `whole_at` does not apply:
+  it is filled only once `finished` is set, after `finishDemands`. A kept list of a closure's atoms,
+  keyed by the value and the write's context, had no hit, and neither had a key for the walks that read
+  no arm with the write's context: each capture is read through joins whose live arms depend on the
+  write (`armLive`). A walk of every arm, filtered at the test, is not the same answer: the check of
+  core failed with it.
+
+**Item 3, amended: arm contexts are fields.** The arm part of an atom's context (`splitCtx`'s second
+part) is two fields of the atom, the **first** arm and the **last** arm, each an arm of a `case` or
+`none`. It is not an interned `both` context. An atom in one arm holds that arm in both fields, which
+is the same fact. `meet` reads and writes the two fields by the rules of `meetArms`:
+
+- where the join's arm is around the first or the last arm, the atom does not change;
+- where the first arm is around the join's arm, the join's arm becomes both fields;
+- else the first arm stays (the join's arm, where it was `none`), and the last arm becomes the join's
+  arm.
+
+`meet`'s test of the path part comes first, as today: where the atom's chain of paths is inside the
+join's arm (`chainInside`), the atom does not change. The path part stays an interned chain of
+paths, but a context that is a path part and an arm part (`joinParts`, `mixed_memo`, `splitCtx`'s
+`mixed_depth`) becomes the path part plus the two fields. `both_memo` goes. `ctxPair` and `ctxLive`
+read the two fields as a conjunction, as they read a `both` context now. So the flat run holds the
+same facts, and every answer is the same.
+
+Each reader that tests whether a context is a meeting (`both[0] != none`) gets a rule on the fields.
+These are `ctxAround`'s test for a meeting, `segUnder`, `joinJudge`, `joinScope`, `jumpOf`,
+`ctxOnPath`, `judgeCompat` and `atomHash`. Their answers stay the same. This is a change of the flat
+code: after it, rule A compares segments with the new flat code, which makes no `both` context of arms.
+The units it counts are not today's (no `charge` for a new meeting, no lookup in `both_memo`). So
+slice 1 keeps every verdict of a program that is judged today and makes no such program a limit, and
+a limit can become a judgment (rule D's last sentence).
+
+A `map` of a meeting with the join's arm `a` is then a transform of item 3 with two new overwrites:
+**first fill** (`first := a` where it is `none`; the inner one wins, as a via fill) and **last**
+(`last := a`; the outer one wins, as a via2). The transform applies to a segment only where `a` is
+around no arm of its atoms (each of the two fields, and each arm of the atom's chain of paths), and no
+first arm and no arm of a chain of paths is around `a`. An arm is never "entered and left" for good:
+`caseOf` and `applyArms` enter an arm below an arm of an earlier call. So the test is on the tree of
+contexts, not on the order of the walk. The transform applies only where `a` is the arm of a `case`
+(`caseArm`): a join's arm that is a path's arm meets the path part (`meetPath`), as today. Two tests
+decide it, and each can only say "no" wrongly, which flattens:
+
+- **`a` is around no arm of the segment.** An arm is made after each arm around it (`enterArm`
+  appends to `Frame.ctxs`), so where the highest id of the segment's arms (each field, and each arm
+  of the chains of paths) is below `a`'s id, `a` is around none of them. Each segment's summary
+  (item 6) keeps that highest id: the highest of the parts for a `cat`, with the arms it writes for a
+  `map`. The test is exact for the arms made before `a`, and it does not fill up as the history grows.
+- **No first arm of the segment is around `a`.** Only the first field decides this (`meetArms` of
+  `both(f, l)` with `l` around `a` gives `(f, a)`, which is the transform). The summary keeps a
+  signature of fixed size (item 6's kind, a set of bits) of the segment's first arms and of the arms
+  of its chains of paths. Each arm's own bits for its ancestors and itself are made once, at
+  `enterArm`, so the test does not climb. An arm's ancestors never change once it is made, so a
+  signature stays right while the tree grows. The test passes where none of those bits of `a` is in
+  the segment's signature.
+
+The history holds a first arm of its own for each name, so this signature fills as the chain grows.
+Slice 1 measures its fill on the profile at 128 and 200 lines before it is built on, and it sizes the
+signature, or replaces it with an exact test, so that the chains' meetings stay transforms. A safe
+build compares each transform with `meet` of each atom (§9 gets that row with slice 1), for runs of at
+most 4 096 atoms, the first 1 024 maps of a frame. The quiet path of an arm's meeting (`quietMiss`,
+`quiet_missed`, which `checkJoinRun` reads) goes with `both_memo`: a check meets the two fields with
+no store to miss.
+
+A map makes no image and no context, so rule B does not apply to the arm part, and `C(s)`, the images
+and the meeting notes of slice 2 (`rseg_ctxs`, `rseg_meets`) are not kept. Item 4 and rule B apply to
+the path part alone. Item 8's `meetRun` bullet reads so: `meetRun` becomes `map(arm's run, meet arm)`,
+the transform where the signatures allow it, else a flattening.
+
+*As built 2026-12-29 (#3329, slice 1): the first-arm test is a depth bound, not a signature.* Measured
+before it was built, on the five chain forms at 128 and 200 lines (a build with no budget): a signature
+of fixed size fills as the history grows, as this item warned. At 128 lines on the Result form, a test
+by 64 bits lets 3.6% of the atoms that `meetRun` meets be a transform, by 4 096 bits 19%; at 200 lines
+1.5% and 7.7%. The test that replaces it is exact on these forms: **no first arm and no arm of a chain
+of paths of the segment is above `a`'s depth.** An arm around `a` is above it, and an arm at its depth
+or below that was made before `a` (the first test) is not `a`. So each segment's summary keeps the
+lowest depth of those arms beside the highest id (`SegSum.arm_low`, `arm_max`), and both are a
+minimum or a maximum over the parts, which does not fill. On every form at 32, 128 and 200 lines the
+depth bound passed exactly the meetings that a climb of each atom's first arm passed, and each of
+them was the uniform transform (no meeting it passed gave another atom). It passes 77% of the atoms
+met on the four Result forms at 128 and at 200 lines, and 53% and 52% on the arms form. The rest are
+meetings where some atom's first arm is around `a`, so they are no transform, and the run is flattened.
+Meeting each part of a `cat` on its own, a map where its summary passes, was tried and changed no unit
+on any form, so it was not kept. The flattened runs are why the atoms the segments hold rose (2 167 →
+418 119 on the Result form at 128 lines) and the peak memory with them (117 → 141 MB). The
+profile build of plan428 (no budget), master `bee420f603` against this slice: `Frame.ctxs` holds 4
+contexts for each line on every form (513 at 128 lines, from 48 519 on the Result form and 32 771 on
+the arms form); `rseg_ctxs` and `rseg_meets` are gone; `meetRun`'s time at 128 lines is a fifth of
+what it was (296 → 56 ms on the Result form, 286 → 52 ms on the arms form); the units of the check
+fall 22% on the Result form and 13% on the arms form, and no verdict, line or diagnostic of the
+corpus changed. An atom is 56 bytes, not 48 (two fields), and the bound of what a walk holds counts
+it so.
+
+**Item 5, amended: the residual of the two fields.** A `last := a` overwrite makes `atomLive`'s test of
+the last field the constant `judgeCompat(a)`, and `pairLive`'s test of it against a write's atom `y`
+the answer of `ctxPair(a, y.ctx)`. Those answers are facts of the query (the write's contexts), one
+for each arm `a`, and not of the segment. A first fill makes the same constants for the atoms whose
+first field is `none`. The other atoms' first field is read from the segment's atoms or from its memo.
+So item 5's "lists of answers, one for each context of `C(s)`" no longer applies to arms: no residual
+holds a list that grows with the segment.
+
+**Item 7, amended: a reading counts its visits.** A converted reader counts a unit for each `(segment,
+residual)` that it visits, hit or miss, and a unit for each entry it reads to make a memo key or a
+residual. Before a reading descends into a segment, it knows a lower bound of the flat reading's units:
+a unit for each atom of a lower bound of the length, which item 6's summary keeps beside its upper
+bound (a `kept` segment's lower bound is 1 where its part has an atom; a flat reading counts at least a
+unit for each atom, an old or not-live atom too). Where its visits reach that bound, it stops and
+reads ⟦s⟧ (flattened once and kept). So a reading counts at most twice the flat reading, and rule D's
+bound ("at most a constant times the flat reading") holds over every unit, visits included. A
+residual and a memo key hold a fixed number of fields: a key of item 5 holds the transform's
+overwrites, not an answer for each context of `C(s)`.
+
+**Item 11, amended: what the bar needs.** The bar (the five forms at 200 lines in tens of
+milliseconds, with master's verdicts) does not need a constant cost for each line. Master costs about
+95 ms at 64 lines and four times as much for each doubling, so about 930 ms at 200 lines: the bar
+needs a factor of about 20. The history read once for each line is O(n²) atoms in all, about 160 000
+at 200 lines (8j atoms at line j), and that is well inside the bar. What the bar cannot hold is the
+history passed over about 80 times for each line. So the order is:
+
+1. arm contexts as fields (no new context for each name and line);
+2. each join walked once for each key in the frame (the producers' passes, group 4);
+3. the closure path (the cubic term);
+4. the readers by their measured share, the call answers first.
+
+The order and each slice's *done when* are in `plans/shared-runs-readers.md`, *The order, amended
+2026-12-29*. No slice changes the verdict of a program that is judged today or makes it a limit. A
+limit can become a judgment, and the bar needs that at 128 and 200 lines. Each slice is checked by the
+corpus, by `run.mjs --mode=both` on the sweeps and by the oracle. Where the slices do not reach the
+bar, the choices left change what the checker accepts, for example an old name that gives up its
+first arm once the arm's `case` is left. Those choices are the owner's.
+
+*As built 2026-12-29 (#3331, slice 3): the closure path reads kept atoms.* A later read of a closure
+tests the atoms of every arm that its floor walked, indexed once by root and entry (§8, *A later read
+of a closure reads the closure's kept atoms*). It is not a segment reader: the closure's atoms are
+flat, kept once for the frame, and read by key. The profile build of this plan (no budget), master
+`09468286e3` against this slice, on the arms form: the units at 32, 64, 128 and 200 lines are 2.00,
+11.94, 77.68 and 271.92 M before and 1.41, 6.35, 34.30 and 109.98 M after. The closure path was
+34.84 M at 128 lines, 45% of the units, and is 3.18 M, 9.3%: the first read of each closure is
+walked (0.43 M), then each pair looks up the keys of the side with fewer, about 100 for each of the
+8 128 pairs, since the kept atoms and the write share most of their roots. A test of each key's root
+by a bit first was tried and counted more, since nearly every root is on both sides. The other four
+forms count the same units at every size. From 64 to 128 lines the units grow 5.4×, not 4.5×: the
+later reads that are not closures are about 26 M at 128 lines, 77% of the units, and grow 6×. They
+are the reads of the records each line answers, through `rootReach` and the runs of the roots (group
+1 of `plans/shared-runs-readers.md`, slice 4). Two ways are open: the same index for every later
+read whose floor made a walk, where the atoms of the floor are not the read's atoms for a root read
+by its runs (`drop_old`), so the "no" of the index needs its own argument; or group 1 on segments, as
+slice 4 plans. A release build still gives the arms form up at the budget at 128 lines, as master
+does. On a loaded machine (the lowest of 3, master and this slice back to back), at 64 lines it takes
+47 ms, not 86, and its peak memory is 24 MB, not 40; at 128 lines 39 MB, not 77.
+
+*As built 2026-12-30 (#3349, slice 6 of `plans/shared-runs-readers.md`): a later read of a whole
+local root reads its kept atoms.* The first of the two ways that the slice 3 note above names, for
+the reads of a root by its runs (§8, *A later read of a local root reads the root's kept atoms*). It
+is not a segment reader either: the root's atoms are copied flat, once for the frame, and read by
+key. The profile build of this plan (no budget), master `82e068f40c` against this slice: the arms
+form's units at 64, 128 and 200 lines are 6.23, 33.79 and 108.71 M before and 4.08, 18.93 and
+56.94 M after (−35%, −44%, −48%); from 64 to 128 lines they grow 4.64×, not 5.42×, and from 128 to
+200 lines 3.01×, not 3.22×. The Result, Maybe, other-module and page forms count the same units at
+every size: none of their roots makes a kept list (a root read whole three times, with an atom in its
+runs). Two variants were measured and left. Kept
+from the second read (`root_walked` 1), the arms form counts 3.99, 18.55 and 55.99 M, but the other
+four forms count 1.4% to 2.0% more, since a root read twice pays a copy and an index for one read.
+Kept for a read of a part too, the safe check of each "no" (`checkRootKept`) found pairs of the
+corpus and of the sweeps whose kept test counted up to 13 times the walk it replaced: a part reads
+the runs of its own entries, and the kept atoms are those of every entry. The same check found the
+two rules of `keptReaches` that §8 names (no live key; a few live keys of a write that is not
+indexed). At 200 lines (the lowest of 3, the two profile builds back to back on a loaded machine)
+the arms form takes 359 ms, not 545, and its peak memory is 99 MB, not 69 (1.43×): the copies grow
+as n², O(n) atoms for each of n roots, and an indexed copy holds each atom twice (`later_buf`,
+`later_ents`). A release build (budget on) now judges the arms form at 128 lines (110 ms, 52 MB),
+where master gave up at the budget (156 ms, 39 MB); at 64 lines it takes 29 ms, not 34, and at 200
+lines both still give up. The nested arms of `tests/blackbox/check_test.zig` (`nestedArms`) are
+judged at depth 10, every push accepted, where master gave up; depth 11 is still a limit. What is
+left of the arms form, by lane plan437's profile of its prototype, is about 46 M at 200 lines in the
+later-read tests, most of them the index's lookups: a pair reads O(n) keys, since the read and the
+write share most of their roots, so the n³ term stays, with a smaller constant.
+
+*As built 2026-12-30 (#3350, slice 7 of `plans/shared-runs-readers.md`): a meeting is a map for
+each part that passes.* Item 3, amended, flattened a run whose summary refused the meeting's transform,
+and every later segment over that run was flat too. Now the meeting is split (`segMeetSplit`). The walk
+keeps the run before the meeting; after `meetRun`, it compares each atom with what the transform gives
+it. An atom where the two differ is a *failing* atom. The segment of the met run is a `cat` of a `map`
+(the transform) of each part of the run's segment that holds no failing atom, and of a `flat` segment
+of the met atoms of each run of failing atoms. The split goes down through the `map`s and `cat`s of the
+segment, at most 64 segments deep (`meetDown`). There a `flat` segment is cut at its failing atoms into
+`flat` segments of the same stored atoms, and a segment of another kind is cut into `part`s
+(`meetCut`). A `part` is never of a `part`: a part of a part is a part of its segment. Its summary is
+its segment's, with no lowest time (item 6: a summary may say less). Each map is of atoms that the
+transform gives, so the split is exact by construction (rule A), and a safe build compares it with what
+`meet` gave, as it compares the other maps (`checkMeet`, §9). It counts no unit: making a segment
+counts none. The depth bound of slice 1 stays the first test: a meeting that it passes is one map, as
+before, and the walk keeps no run for it.
+
+*Why a fifth kind.* #3350 first said that the split goes down through the maps to the parts of the
+history, and cuts a `flat` segment at its failing atoms. Measured first: on the four Result forms, each
+meeting that the depth bound refused (2 189 at 200 lines, as on master) was of a `kept` segment, the
+`uniqueThin` of a join of two arms of which neither is settled, made before the meeting. Its failing
+atom was its first atom (in 11 runs, its first two): the record's own atom, whose first arm is around
+the join's arm. The rest of the run is the history, and the transform gives each of its atoms. A
+`kept` segment cannot be gone into: `K` is not a transform, and a meeting does not commute with it
+(two names that differ in their last arm only are one name after the meeting). So a split through
+maps and joins alone left each refused run flat, 1 024 280 atoms at 200 lines, as master did. A `part`
+cuts the `kept` segment, and its atoms are shared. A reader that is converted later reads a `part`
+as the atoms of its segment that it covers.
+
+*Measured*, the profile build of the plan (no budget), master `e81692cc03` against this slice. The
+flat atoms of the segments (`rseg_atoms`, of the largest frame), at 64, 128 and 200 lines:
+
+| form | 64 | 128 | 200 | at 200, a line |
+|---|---|---|---|---|
+| Result | 102 599 → 1 783 | 418 119 → 3 575 | 1 027 671 → 5 591 | 28 |
+| Maybe | 102 471 → 1 655 | 417 863 → 3 319 | 1 027 271 → 5 191 | 26 |
+| other module | 102 599 → 1 783 | 418 119 → 3 575 | 1 027 671 → 5 591 | 28 |
+| page | 102 603 → 1 787 | 418 123 → 3 579 | 1 027 675 → 5 595 | 28 |
+| arms | 12 355 → 389 | 49 283 → 773 | 120 203 → 1 205 | 6 |
+
+Every form counts the same units at every size, and the corpus and the sweeps keep every verdict. At
+200 lines on the Result form, 4 356 meetings are split: 2 189 have failing atoms (2 200 atoms), and the
+other 2 167 have none, so each is one map. On master those runs were flat, and a flat run's summary is a
+scan; here 1 773 of them are `kept` segments, whose summary is their part's, which holds the atoms that
+`K` left out (item 6), and the depth bound reads that summary. The longest entry's
+run (2 372 atoms) reaches 7 524 segments, of which 1 192 atoms are flat: the history is shared. The
+segments' stores of that frame hold 5.7 MB at 128 lines. Peak memory (the lowest of 3, the two builds
+back to back, with `bee420f603` of #3337 beside them), at 64, 128 and 200 lines: the Result form 53,
+146 and 314 MB before, 49, 124 and 260 MB after (`bee420f603`: 47, 121, 251); the Maybe form 53, 144,
+310 → 48, 123, 257 (46, 119, 247); the other-module form 54, 146, 312 → 49, 124, 259 (47, 120, 250);
+the page form 60, 152, 319 → 55, 131, 266 (52, 127, 256); the arms form 28, 52, 100 → 27, 50, 94 (38,
+158, 532). So at 128 lines the four Result forms are 3 to 4 MB (2.5% to 3.4%) above `bee420f603`. The
+segments no longer explain it: an atom is 56 bytes since slice 1, not 48, and `Frame.atoms` (832 043)
+and `join_buf` (271 799) hold 8.8 MB more at 128 lines than they would at 48 bytes, less the contexts
+that slice 1 removed. The time is the same: 0.36 against 0.37 s at 128 lines and 0.85 against 0.91 s
+at 200 on the Result form (a loaded machine).
+
+*Measured 2026-12-30 (#3351, slice 8 of `plans/shared-runs-readers.md`): what a reader of the shared
+segments visits.* A counting reader, which no verdict reads, walked the segments of each reading of
+the four largest readers of the Result forms (the keep functions of `applyAt`, the operand tests,
+the write set, the later-read test) with item 5's amended residuals. No reading costs a bounded
+amount a line: at 200 lines the later-read test visits 441 segments a reading (142 at 64 lines), the
+keep functions visit 12 but then read ⟦kept⟧ flat, and memos answer about one visit a line. A `part`
+of a `kept` segment (slice 7) is a part of ⟦kept⟧, which rule C does not let a test of a holder
+pass, so the history is read flat there: 15.6 M atoms at 200 lines against the flat reading's 0.70
+M. A keep function is not in rule C, and half the `kept` segments it reaches are under a via fill
+and the others hold such a part, so it reads ⟦kept⟧ every time. A query holds one or two readings,
+so its memo has little to answer. Read past those rules, the segments cost 3 to 6 visits for each
+atom of the flat reading. So item 7's bound would send each converted reading to ⟦s⟧, and slice 3's
+readers are not converted: item 11's choices go to the owner, with the plan's numbers (*What a
+reader of segments visits, measured 2026-12-30*).
+
 ## 9. Checks that run in safe builds
 
 Gated on `std.debug.runtime_safety`, so a drift between this text and the code fails the gates:
@@ -5383,21 +6548,31 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | a row of core outside `Js` whose words name a new cell at a type variable of its result is one of `Check.core_phantoms` (`List.builder`, `Dict.keyIndex`, `Dict.empty`, `Record.copy`, `Task.raceOk`, `Task.timeout`), each of which makes none there: the check of core's worded bodies reads such a cell as none (`Check.phantomAt`). With a row of core that answers a real cell at a type variable, that reading would let a false word of core pass. It counts no work | `Check.checkCorePhantoms`, in `wordedContract` | §6 rule 10 |
 | `slotHeld`'s index of a layout's record slots answers what a scan of the layout answers, for layouts of at most 256 entries | `Frame.slotHeld` | §3.4, §8 |
 | the index of the escape atoms that `freshSrc` reads, by root and entry, answers what a scan of the escape atoms the question has not tested answers, where at most 256 are new (#2832); the check counts no work | `Frame.freshSrc` | §8 |
-| the atoms of an operand's location that a call kept for its later writes are the atoms that a new read of the location finds, with their contexts, and the new read meets no meeting of two arms that the frame has not made, for the first 256 copies of a call; the check counts no work | `Frame.otherLeaves` | §5, §8 |
-| the run that a location of a call's result took from an earlier location of the same entry of the callee is the run that the expansion at its own location makes, as sets of atoms with their contexts, with the same `twice` and `handed`, and that expansion meets no meeting of two arms that the frame has not made, and that expansion reads nothing of the location and walks to no held function, for the first 16 locations that take each run; the check counts no work | `Frame.checkSharedRun`, in `applyAt` | §8 |
+| the atoms of an operand's location that a call kept for its later writes are the atoms that a new read of the location finds, with their contexts, and the new read meets no chain of calls' paths that the frame has not made, for the first 256 copies of a call; the check counts no work | `Frame.otherLeaves` | §5, §8 |
+| the run that a location of a call's result took from an earlier location of the same entry of the callee is the run that the expansion at its own location makes, as sets of atoms with their contexts, with the same `twice` and `handed`, and that expansion meets no chain of calls' paths that the frame has not made, and that expansion reads nothing of the location and walks to no held function, for the first 16 locations that take each run; the check counts no work | `Frame.checkSharedRun`, in `applyAt` | §8 |
+| *Amended 2026-12-30 (#3361):* the run that a location takes from an earlier location is `version` exactly where the expansion at its own location writes (`SrcState.written`), and the run of an expansion that read an empty suffix (`SrcState.suffix_read`) is taken only by a location with an empty suffix (`Frame.noLabelsBelow`); `checkSharedRun` compares the first, and the second is the rule it relies on | `Frame.checkSharedRun`, `Frame.noLabelsBelow` | §8 |
+| the atoms that a result entry of a known function took from an earlier entry with the same sources are the atoms that its own sources add, as a set with their contexts, and its sources change no fact of the question's `SrcState` that the earlier entry's sources left (the questions seen and met again, `twice`, `written`, the old names, `beside`, `handed`, the reads of the entry and its suffix, a held walk, the arguments it came from), for the first 64 such entries of a frame; the check counts no work | `Frame.checkAskedAs`, in `answerOfCode` | §8 |
+| a source that one walk of a function's renewals resolved once resolves again to the same atoms, as a set with their contexts, each sink's run made unique as that sink makes it, for the first 64 sources met again in a frame, where the first resolve found at most 4096 atoms; the check counts no work | `Frame.checkResolved`, in `flowRenews` | §8 |
 | each kept read of an operand that a write did not mark (no atom at a root and entry of the written atoms) reaches none of them by the test that the write is spared (`atomsReach`, or each pair by `overlap` for a part of the written root), for the first 4 writes of a call that pass few locations and each 64th after them, up to 64 for a call; the check counts no work | `Frame.checkApartWrite` | §5, §8 |
 | each run of a root whose runs `runsReach` took in one step is an old name for the write in judgement by the test of one run (`runReaches`), for the first 64 such steps of a frame; the check reads the facts of the runs and counts no work | `Frame.checkRunsOld` | §5, §8 |
 | the entries of a part's map that bear a run are the entries of the root's list of runs that the scan of the list tests for the part (the marks of `entriesBelow`), in the same order, for the first 64 such tests of a frame; the check tests no run and counts no work | `Frame.checkPartRuns` | §5, §8 |
 | the duplicate test with the pairs that are apart left out (a selection with no selected run; an atom and the part atoms of its group at other entries of its root) answers what the test of each atom against each atom of its group answers, and counts no more units, for the first 16 sets of more than 64 atoms in two runs or more of a module and each 16th after them; the check counts no work | `Frame.checkShareCuts` | §4.4, §8 |
 | what `useSettled` said of a later read (it reaches a cell of the write, or none) is what the walk that the pair is spared says (`useReaches`), and the pair counted no more units than a step and that walk count (the same, where it reaches), for each pair that it said reaches, and of the others for the first 2 settled pairs of each write and each 64th after them, up to 1 024 for a frame; the check counts no work | `Frame.checkUseSettled` | §5, §8 |
+| a masked later read that left out the runs that are old for the write (`drop_old`) answers as the walk that copies them (`leaves` without the rule, then `atomsReach`), for the first 1 024 entries so read in a frame (each entry of a masked read is one; none while a probe is judged); the check counts no work, and one that reached the budget tested nothing; a value that walk reads at the cells' latest versions (a closure's capture, `capVal`) and that the frame has not made is not built, and the check tested nothing (`cellsNowIn`, `quietMiss`; *amended 2026-12-29*, #3328: before, it was built, and the check panicked) | `Frame.checkDropped` | §5, §8 |
+| a run that `thinIn` kept in one pass is what `uniqueTail` and then `fewReadings` keep of it, atom for atom and in order, for the first 256 runs of at most 4 096 atoms in a frame; the check counts no work (*added 2026-12-29*, #3343) | `Frame.checkThin` | §8 |
+| a later read that its floor passed over (`floorApart`) reaches no cell of the write, as the walk of the pair says (`useReaches`), for the first 1 024 such pairs of a frame whose walk reads parts of roots alone (`floorWalkMade`: a masked read of a part of a root, or a whole read of parts of roots and of constructions and joins of them), since a pair no step walked may need a node or a location that a check may not build; the check counts no work, and one that reached the budget tested nothing | `Frame.checkFloor` | §5, §8 |
+| a later read of a closure that its kept atoms passed over (`keptReaches`, §8, *A later read of a closure reads the closure's kept atoms*) reaches no cell of the write: no kept atom reaches one in a scan of them (`atomsReach`), nor does the walk with the write's context (`leaves`, then `atomsReach`), and the test, its index made once apart, counted at most twice the units of that walk (§8.1 rule D); for the first 1 024 such reads of a frame, none past the budget, and none where the walk would build an entry (`quiet_missed`); the check counts no work. *Added 2026-12-29 (#3331)* | `Frame.checkLaterKept` | §8 |
+| a later read of a whole root that its kept atoms passed over (`keptReaches`, §8, *A later read of a local root reads the root's kept atoms*) reaches no cell of the write: no kept atom reaches one in a scan of them (`atomsReach`), nor does the walk of the root's runs (`rootRuns`), and the test, its kept list and its index made apart, counted at most twice the units of that walk (§8.1 rule D); for the first 1 024 such reads of a frame, none past the budget, and none where the walk would build an entry (`quiet_missed`); the check counts no work. *Added 2026-12-30 (#3349)* | `Frame.checkRootKept` | §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
 | the atoms of an indexed write are in the order of root and entry after `placeByKey` put them so; the order of the atoms of one root and entry is not checked here (the unit test of `placeByKey` compares it with the sort alone) | `Frame.indexWrite` | §8 |
 | a climb by the jumps of the arms (`ctxUp`) reaches the context that a climb by the parents reaches, where it is at most 64 deep, and `compatible` by the jumps answers what it answers by the parents where both contexts are at most 64 deep; the check counts no work | `Frame.ctxUp`, `Frame.compatible` | §8 |
-| the run that `uniqueJoin` made of its arms' runs holds the run that `uniqueThin` keeps of the whole, and each other atom of it is a reading of a name that run holds in the same context (`readKey`), and a meeting with its arm leaves each atom of a settled run as it is, making no meeting the frame has not made, for the first 64 such runs of a frame of at most 4 096 atoms; the check counts no work | `Frame.checkJoinRun` | §8 |
+| the run that `uniqueJoin` made of its arms' runs holds the run that `uniqueThin` keeps of the whole, and each other atom of it is a reading of a name that run holds in the same context (`readKey`), and a meeting with its arm leaves each atom of a settled run as it is, making no chain of calls' paths the frame has not made, for the first 64 such runs of a frame of at most 4 096 atoms; the check counts no work | `Frame.checkJoinRun` | §8 |
 | a large block of a walk that is freed or moved (`Check.WalkArena`) is kept to the walk's end, its whole pages closed to reads on Linux (`retire`) and filled with a poison elsewhere and around them, so that a slice of a list held across its growth reads no live data; and the tests that hold a write's atoms, a slice of the list of atoms, find the list where it was when they end (at a call, and for its later reads), so that a release build, which gives the old block back, never reads freed memory there. A check that counts no work makes no index of a write (`wIndexed`) | `Check.WalkArena.free`, `remap`, `Frame.demand`, `Frame.finishDemands` | §8 |
 | a run that a join keeps in its first arm's run in place of a copy (the arm's run, kept last in the memo of the walk or of the frame, and the rest after it) is the run that the walk found, for runs of at most 4 096 atoms; the check counts no work | `Frame.checkKeptRun` | §8 |
+| the flattening of a run's segment, made of its parts, is the run that the flat code made, atom for atom, and flattening it made no context; its summary says no more than a scan of the run (each pair in the signature, no floor, zero fact or bound above the scan's, no highest arm below the scan's and no lowest depth of an arm above it); for runs of at most 4 096 atoms whose distinct parts hold at most 65 536 atoms, the first 64 of each kind of producer in a frame (§8.1 item 9, *As built, slice 2*); and the run of an entry whose segment a later run reuses is the run the segment was made with (a hash); the check counts no work. *Amended 2026-12-29 (#3329): the contexts of a segment (`C(s)`) went with slice 1 of §8.1's amended order* | `Frame.checkSeg`, `Frame.segCopied`, `Frame.rentSegSure` | §8.1 |
+| a meeting of a run with an arm of a `case` that its segment's summary lets be a transform (§8.1, *Item 3, amended*: the first fill and the last of the arm) gives each atom what `meet` gives it: the map's flattening is the run that `meetRun` met, atom for atom, for runs of at most 4 096 atoms whose distinct parts hold at most 65 536 atoms, the first 1 024 such maps of a frame. *Added 2026-12-29 (#3329).* *Amended 2026-12-30 (#3350): a meeting that the summary refuses is split at its failing atoms (§8.1, *As built 2026-12-30, slice 7*), and the segment the split makes is compared the same way.* The check counts no work | `Frame.checkMeet`, in `meetOut` | §6 rule 7, §8.1 |
 | no store of a frame counts fewer elements for the bound of what a walk holds than at the test of that bound before, so the bytes of a walk never get smaller; the check counts no work | `Frame.heldGrew` | §8 |
 | two contracts of one arity that a round joins have one set of layouts: a join of two others would drop facts the rounds need. A contract of another arity (a local function whose walk found a capture an earlier walk did not) is replaced, and the rounds walk again at the new one. *Amended 2026-12-13 (#2979): this one runs in **every** build and gives up, where the others panic.* Nothing rules the case out by construction (a local function's captures are listed in the order its walk meets them) and no program is known to reach it, so the join answers no contract and the declaration gives up: a local function's (`Frame.solveCodes`) as a walk that gave up does, a group's member (`Check.solveGroup`) with the line `limit …: two rounds of its walk had other layouts`, and the functions two contracts answer (`joinMade`) as no fact of what they answer. Before, a safe build panicked only where the first contract had a flag or a source, and every build answered the second contract where it did not panic, dropping the first one's other facts (a renewal, a function parameter's supply, `switches`), and in a release build all of them, `flag_q` among them. *Amended 2026-12-14 (#2991): and so does one function parameter, or one function held below a parameter, read at two arities or layouts* (`joinFn`): a supply names the locations of one reading, so no union keeps both. Before, every other fact of the two took its pessimistic side and the supply was the first one's alone, so a source of the second, which `escapeSupplies` and `applyMarks` read, was dropped: a cell that did not escape or a handle that was not marked. No program is known to reach it | `Contract.join`, `joinFn` | §6.9 |
 | a use of the frame's own function made at the type of one use (`FnDraft.one_type`) is at a type whose parameters and answer are the draft's readings (`sameReading`): a reading of an argument or an answer at a draft of another instance has locations placed nowhere (§3.4). *Added 2026-12-19 (#3030): this one runs in **every** build and gives up, where `checkPlaced` panics.* The scan of a code's text makes the draft of a local named at two instances at the local's own type, and follows a binding of one local to another (§6 rule 2, *A draft is made at one type*), so no program is known to reach it; one that does loses the function there, a call of it answers no claim (`giveUp`), and the declaration gives up. Before, a safe build stopped and a release build dropped the locations, so a write through the answer was judged against no loan of the cell it wrote (`run/PolyLocalInClosureLive`). It counts a step for each reading it compares. *Amended 2026-12-19 (#3034): it runs at a call of a function held below a parameter or a capture and of an early field path too, and every use that hands a draft something reads each entry at which it hands a cell at an entry of the draft (`draftCoversUse`); a use that does not gives up in every build, and safe builds assert that `draftSupply` read every such entry of the use.* | `Frame.otherType`, in `callParam`, `callHeld` and `flowOwn`; `Frame.draftCoversUse` and its assertion, in `draftSupply` | §6 rule 2 |
@@ -5405,7 +6580,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | each closure and each of the frame's own function parameters that a value holds where it reaches a value position (`mention`), or an argument at a parameter of no function type of a call that is no identity's (`heldOutTop`), met the `top` use: an arm of a join or a part of a construction, to a depth of 6 and for the first 256 values reached; the check reads nodes only and counts no work | `Frame.checkMet` | §6 rule 2 |
 | a call of a writer of `List`, `Dict` or `Set`, or such a writer named as a value, that the lowering emits from source in a module whose channel publishes its writes (`Hoists.Table.clean`) is one the channel lists: the walk made a line of it and accepted it. A refused line stops the build or empties the channel, so a write the channel does not list is one no line judged, and it would edit its base in place unchecked. *Added 2026-12-23 with `backend.md` §4's slice 2 (*No writer call is unjudged*): in a module whose channel publishes nothing, or with none, the write copies its base at the call (`own/InPlaceWriter.zig`). `List`'s writers joined with slice 3; a later link of a construction or a `++` chain is no write and copies (`InPlaceWriter.links`), and a construction's base call is judged by its root's line.* The check counts no work | `Lower.inPlaceAuthorised`, in `inPlaceWritten` and `inPlaceValue` | §12 item 5 |
 | a module that the Driver hands to the walk (one whose check, and each of whose dependencies, reported no error) has its kept types: the walk skips only a module with none, which then has no line, and a skipped module that builds would have none of its writes judged. *Added 2026-12-23 with `backend.md` §4's slice 2.* The check counts no work | `Enforce.walkModule` | §7 |
-| each check of this table that counts no work restores every count it could change (the declaration's steps, the module's units, `Loc.Table.units`, the walk's give-up), and builds nothing that a later step reads by key or by index: no entry of the location table (a location, a layout, a projection, a path, a map, a memo's answer; `Loc.Table.no_fill`), no place, and no node, root or memo entry of the frame: each list and map of `Frame.quiet_parts` keeps its length (an answer a check could write into a slot made before it is not compared; no check reaches one today). A walk of leaves inside such a check tags each atom with the context of a join's arm as a step's walk does, but only by a meeting of two arms that the frame has made (`meet` looks it up, an entry of `Frame.ctxs`): it builds none, and where the meeting is not there the atom keeps its context and the miss is noted (`Frame.quiet_missed`). The two checks that compare a run a step kept with what they read again (`Frame.otherLeaves`, `Frame.checkSharedRun`) compare the contexts too, and a miss fails them: the step made each meeting of its walk. No other check reads an atom's context. *Amended 2026-12-12 (#2972): the walk inside a check tagged no context, so two names of a cell that the step held in two contexts were one name to it, and it kept the one that covers the other (§8, *A run keeps each name of a cell once*, since 2026-12-11); and it grouped the readings of a name across the arms of a join, so a run of 32 atoms or more kept other readings than the step's run (§8, *A run keeps few readings of a name*). A call that writes two operands and reads a third panicked every safe beni: after a chain of six value-giving `if`s (`run/KeptReadChainOfIfs`), and after a record threaded through such `if`s and `case`s, from 2026-12-11 on (`run/KeptReadRecordChainRefused`) and in other shapes from 2026-12-12 on (`run/KeptReadRecordChain`); blind round GL found it in most of its generated form validators.* Nor does it keep a closure's atoms for the reads after `finish` (`Frame.whole_at`). A check that reads again what a step read walks it by that step's route: `Frame.checkMadeEscaped` reads a join arm by arm, each at its own place, as the escape it checks did (`Frame.madeLeaves`). Before, it read the join whole, at the join's place: where a `Js.Value` was made in two `if`s in a row it built the meeting of their arms, and where an arm was a list (`if c then Js.from [ x ] else Js.null`) a map of the two layouts, and safe builds panicked (`run/JsJoinAtVar`, `run/JsJoinOfList`; master's `browser-inline` code reaches the first in every build). A later lookup of an entry a check built would be free in the safe build and counted in a release build, so the two would read the budget differently. So a safe build reaches a release build's verdicts, limits included; a check that would build such an entry panics | `Check.Mod.quiet`, `Frame.quiet`, `Loc.Table.building` | §8 |
+| each check of this table that counts no work restores every count it could change (the declaration's steps, the module's units, `Loc.Table.units`, the walk's give-up), and builds nothing that a later step reads by key or by index: no entry of the location table (a location, a layout, a projection, a path, a map, a memo's answer; `Loc.Table.no_fill`), no place, and no node, root or memo entry of the frame: each list and map of `Frame.quiet_parts` keeps its length (an answer a check could write into a slot made before it is not compared; no check reaches one today). A walk of leaves inside such a check tags each atom with the context of a join's arm as a step's walk does, but only by a chain of calls' paths that the frame has made (`meetPath` looks it up, an entry of `Frame.ctxs`): it builds none, and where the chain is not there the atom keeps its chain and the miss is noted (`Frame.quiet_missed`). *Amended 2026-12-29 (#3329): a meeting with an arm of a `case` writes the atom's two arm fields (§8.1, *Item 3, amended*) and builds no entry, so it has no miss; before, it was a meeting of two arms, looked up the same way.* The two checks that compare a run a step kept with what they read again (`Frame.otherLeaves`, `Frame.checkSharedRun`) compare the contexts too, and a miss fails them: the step made each chain of its walk. No other check reads an atom's context. *Amended 2026-12-12 (#2972): the walk inside a check tagged no context, so two names of a cell that the step held in two contexts were one name to it, and it kept the one that covers the other (§8, *A run keeps each name of a cell once*, since 2026-12-11); and it grouped the readings of a name across the arms of a join, so a run of 32 atoms or more kept other readings than the step's run (§8, *A run keeps few readings of a name*). A call that writes two operands and reads a third panicked every safe beni: after a chain of six value-giving `if`s (`run/KeptReadChainOfIfs`), and after a record threaded through such `if`s and `case`s, from 2026-12-11 on (`run/KeptReadRecordChainRefused`) and in other shapes from 2026-12-12 on (`run/KeptReadRecordChain`); blind round GL found it in most of its generated form validators.* Nor does it keep a closure's atoms for the reads after `finish` (`Frame.whole_at`). A check that reads again what a step read walks it by that step's route: `Frame.checkMadeEscaped` reads a join arm by arm, each at its own place, as the escape it checks did (`Frame.madeLeaves`). Before, it read the join whole, at the join's place: where a `Js.Value` was made in two `if`s in a row it built the meeting of their arms, and where an arm was a list (`if c then Js.from [ x ] else Js.null`) a map of the two layouts, and safe builds panicked (`run/JsJoinAtVar`, `run/JsJoinOfList`; master's `browser-inline` code reaches the first in every build). A later lookup of an entry a check built would be free in the safe build and counted in a release build, so the two would read the budget differently. So a safe build reaches a release build's verdicts, limits included; a check that would build such an entry panics | `Check.Mod.quiet`, `Frame.quiet`, `Loc.Table.building` | §8 |
 | a walk of a module whose cache key names no markup setting (one that is no platform's, writes no markup, is not the vocabulary module, builds no record with a `view` field and imports no platform module at any depth) reads no value of the markup type, and the lowering keeps no part of it (amended 2026-12-23) | `Check.Mod.isMarkup`, `Enforce.walkModule` | §7.1 rule 2 |
 
 ## 10. What the kernel costs
@@ -5865,6 +7040,12 @@ callee handed back, is read as own since 2026-12-07: §6 rule 8, *A fold inside 
 contents in place where no loan of them is alive; the fix of a refused write is `List.copy`. No copy is a
 fallback: a write the checker accepts runs in place, and one it cannot show safe is refused.*
 
+*Amended 2026-12-29 (#981, the owner's decision; specified, not built).* **`Ref.get` is replaced by a
+borrow, `Ref.with`, and the loan above goes with it.** Item 14 is the contract: a cell's contents have no
+holder outside the function a `Ref` operation hands them, so every write through a cell is in place and no
+frame follows a cell. Items 1 to 13 are the checker as built until slice R3 lands; item 14 says which of
+them go in R4.
+
 A cell is judged by the principle of §1 and the write rule of §5, unchanged. What is new is that the
 contents of a cell are locations, and that a call can change what a location of its argument holds.
 
@@ -5940,6 +7121,27 @@ contents of a cell are locations, and that a call can change what a location of 
    does; no source form was found that reached it with a stale part, so this is the same rule kept
    where a later path could need it. `run/CellHandleInListLiteral` and its live twin,
    `browser/inline/CellHandleInListLiteral` and its live twin.
+   *Amended 2026-12-28 (#2589, handles in holders).* **A handle below a part is the root's.** A tracked
+   root names every holder of each handle in its layout, not only of a handle at its top: a handle in a
+   field of a tracked parameter or capture (`m.world`, `m : Machine`) is a location of that root, and the
+   caller's hand covers it as it covers the root's own (the apart-arguments rule, item 8, makes two
+   names of it one: `cellsApart` reads two locations of one argument too). So a call that renews the
+   contents of an argument that is the part of a tracked root at a path below it (`Ref.update m.world
+   f`, `c = m.world` then `Ref.update c f`), or a construction one part of which holds the handle at
+   the renewed place, down to such a part (`bump { world = r, n = 0 }`), renews a version of that root
+   (item 5), as a call whose argument is the root whole does (`Frame.renewTarget`, `targetInBuilt`).
+   The call map is the signature's over the argument's own layout, carried to the root's entries by
+   the path (`Path.to_root`) and the projections of the construction (`Proj.up`): one entry of the
+   argument, a handle, is at the renewed place, every entry of the root below it is one entry of the
+   argument, and no handle is read through a wide entry, as for a root whole; each source of the
+   renewal is read at the argument's entry (`targetEntry`), since a source names a location of the
+   callee's type, and the root's other entries keep what the root holds now. The moments of a call
+   are played on the same target (`playTarget`). A part that the maps cannot carry whole is no target:
+   what the call stores escapes and the handle is shared, as before. Before, only a root whole was
+   followed: `Ref.update m.world f` stored `outside` in the contents, the contract said the contents
+   escaped, and every write of them in place was refused (`unknown`, `later-use`), where the same body
+   over a bare `Ref World` was accepted (the Ball machine's frame callback on `browser-inline`, 27
+   refusals, #3290). `run/CellHandleInField` and its live twin.
 5. **A version** (`Frame.renewHandle`, `versionOf`). A call that renews the contents of an argument
    that is a tracked root whole (`ref` of the root, a version of it, or a join of them) makes a new
    root of the same place, a **version**: each location of the renewed contents holds the renewal's
@@ -6860,6 +8062,11 @@ contents of a cell are locations, and that a call can change what a location of 
       bound to a method that sleeps, no writer ran there and no handle was probed, and the loan
       saw the write of a fiber that ran while the method slept (`run/CellTypeDispatchSwitchLive`;
       `cells.mjs`' `switch.*`).
+      *Amended 2026-12-29 (#3322):* at a field called as a method, `r.f a`, the operands are the
+      function `r.f` and the arguments where that function is beni code or held below the frame's
+      own parameter or capture (§6 rule 2, *A field called as a method*): what the body stored in
+      a cell of `r` does not escape there for `r`'s sake, and the run of a held function is a moment
+      its caller judges (item 11, (C) 4).
     - **A writer** (`registerWriter`): such a closure, at a capture whose every handle is one of a
       tracked root the frame made (item 4: not a parameter's, a capture's or an answer's), not shared
       and not marked, where the closure writes the contents in place, lets neither them nor the handle
@@ -6908,6 +8115,14 @@ contents of a cell are locations, and that a call can change what a location of 
       captures, and its renewal makes a version that keeps the old contents (`maybe`). So a value taken
       out of the cell and read after a switch point, or handed to it, is refused there, with the
       `List.copy` fix.
+      *Amended 2026-12-29 (#3316):* **the old cells a `maybe` renewal keeps are new names where the
+      code writes them.** Only the way on
+      which the code ran no time leaves them, and a run that wrote the location also renewed it, so
+      at a location the code writes (`flag_w`, `flag_s`) they are read as new names after the call
+      (`oldNames`), as a path's that leaves the location as it was: the write was judged against the
+      call's own read of them. Before, a read of the cell after a `List.map` whose callback ran
+      `Ref.modify` was a later read of the list the callback pushed onto (`run/CellModifyRuns`, its
+      live twins `CellModifyRunsLive` and `CellModifyRunsLiveOuter`).
       *Amended 2026-11-22 (#2600):* the caller's runs judge the cell's old contents at their own
       locations, as they were before the call. That holds only while the body leaves each old cell
       at its own location, and the body may leave there, across a switch point, a value the caller
@@ -7033,7 +8248,9 @@ contents of a cell are locations, and that a call can change what a location of 
       which its caller judges. Before, `call` handed `runEnd` the arguments alone, and `k = λw →
       (Task.spawn w; Task.sleep 5 ms; List.length l)`, with `l` a loan of the cell, called with a
       writer that pushed onto it, counted the pushed list (CR12's `calleeCapture`; TRAP and DIFF in
-      place).
+      place). *Amended 2026-12-29 (#3322):* the receiver of a field called as a method whose
+      function is beni code, or is held below the frame's own parameter or capture, is no operand:
+      the function the field holds is (§6 rule 2, *A field called as a method*).
       (d) **A later run reads what an earlier run wrote and left** (#2708). Where a call runs a
       closure within it and can run it again (no holder on the way runs it once, `Fn.once`:
       `runsOnce`), a write of a captured cell's contents at a location that a way of the closure
@@ -8160,7 +9377,10 @@ contents of a cell are locations, and that a call can change what a location of 
     paths and the other arms; an arm of a `case` meets the second part only (`meetArms`, `meet`'s two),
     and the chain the first (`joinParts`), so the arms of the frame's own `case`s are kept as they
     were before calls had paths: in `meet`'s two places, a path's arm pushed out the arm of an `if`
-    that told a write in one of its arms from a read through the other. An arm around a path of the
+    that told a write in one of its arms from a read through the other. *Amended 2026-12-29
+    (#3329):* the two parts are now an atom's fields: `Atom.ctx` is the chain alone and
+    `Atom.first` and `last` the arms, so `joinParts` is gone and `splitCtx` reads a context that
+    is one part only (§8.1, *Item 3, amended*). An arm around a path of the
     chain (the call is in that arm) adds nothing (`chainInside`), as `meet` keeps the inner of two
     nested arms. The later-read test (§5 test 4) compares a holder's cell with a written
     cell only where the two can be on one run (`pairLive`, `ctxPair`: no two arms of one `case`): a
@@ -8201,3 +9421,319 @@ where the closures go to the runtime); a handle handed to the frame's own functi
 parameter, which shares it (`run/SanitiserCellLoanKeptApart`'s `handed` and `modified`); and a handle at a
 part of a root (a record's field, a tuple's part), which is no tracked root whole and is shared at its
 first renewal.
+
+14. **The borrow: `Ref.with` replaces `Ref.get`** (*specified 2026-12-29, not built*; the owner's
+    decision on #981 of 2026-12-29, which replaces the loan of 2026-10-25; the measurements and the
+    choices are research report 172, the slices `plans/ref-with.md`). Its rules land in order: (P)
+    in slice R1, (B) and the lowering in R2, (S) and (L) with the removal of `get` in R3. Until R3,
+    `get` and items 1 to 13 stand beside them, as built. From R3 on, this item is the rule for `Ref`,
+    and the parts of items 1 to 13 that it names under *What goes* are deleted with their code in R4.
+    *As built (2026-12-29, #3338):* (P) is built: `Ref.update` and `Ref.modify` write `pure`, and the
+    effect checker refuses an impure function there, `impure_callback`, but for calls into `Debug`.
+    *As built (2026-12-29, #3339):* (B) is built, with `with` and the lowering; `get` and items 1 to 13
+    still stand beside them. `cellborrow` is a word of the walk's column (`Ast.OwnWord3`), refused
+    anywhere but on the `pure` second parameter beside a `cellread` first (`own_cellborrow_word`). In a
+    contract it is `Fn.borrow` on that parameter, and `cellmodify`'s function carries `Fn.pair_apart`
+    (`Contract.Fn`; ownership block version 20). A use of a function whose `Fn` carries either is judged
+    at the function handed (`Frame.borrowAnswer`), cause `borrow`. A known function's answer is read at
+    the type the call hands it, the cover of its own parameter's layout by the argument's
+    (`Frame.handedAt`), so `List.copy` of a `List Int` answers no part, and a source in a part of its
+    parameter is refused. A source in a capture is refused where the frame does not know that capture's
+    function, or handed it the parameter, unless the capture is the frame's own function parameter,
+    which then takes the fact (`FnDraft.borrow`) as the frame's own function parameter handed directly
+    does. A function held below a parameter or a value, and one of no code, is refused. For
+    `pair_apart`, a source of the first part that meets one of the second (the same site, the same
+    location of the same parameter, or an answer and the parameter it came from) is refused. A write
+    of what `with` lends is refused as any write of a parameter its callee reads again (`supply`). A
+    run of the cell's function while `Ref.taken` is in the cell is no news to a caller, so core's
+    `update` and `modify`, which store it before the run, keep their words (`Check.falseSwitch`); and
+    `cellborrow` implies `once returned` when core's walk is compared with the words
+    (`Check.borrowWords`). On a chain that runs no checker (`platform.Chain.copiesLists`) nothing
+    refuses a kept part, and every write there copies.
+
+    **The surface** (`core/Ref.beni`; `transparent-effects-proposal.md` §17.4, amended the same day):
+
+    ```
+    pub opaque cell type Ref a
+    pub make   : consumed a → cellnew Ref a
+    pub with   : cellread Ref a, cellborrow pure (a → b) → b
+    pub set    : cellwrite Ref a, consumed cellstored a → ⊤
+    pub update : cellwrite Ref a, cellupdate stored pure (a → a) → ⊤
+    pub modify : cellwrite Ref a, cellmodify stored pure (a → b × a) → b
+    ```
+
+    `get` is gone, with no restricted form for contents that hold nothing writable (report 172 §4
+    (a)): `Ref.with counter identity` reads an `Int`. `pure` is the marker of `language.md` §5.4's `sync`
+    row (amended 2026-12-29), demanded as `sync` is (`transparent-effects-proposal.md` §15.3), and it
+    replaces `sync` on `update` and `modify`. `cellborrow` is a new word of the checker's column, on a
+    function parameter after a `cellread` first parameter: the function is handed the contents
+    `borrowed`, at once and once (`Fn.once`), and its answer is the call's result. Every operation is
+    `impure`, as before.
+
+    **A part.** A *part* of a value is each of its locations (§4.1) of kind list, record, dict, opaque
+    or var, at it or below it, and each such location that a closure at it or below it captured, read
+    as the closure's (§6 rule 3, as a read of a function value is: item 5, amended 2026-12-07). A scalar
+    has no location, so it is no part. A handle (kind `cell`) is no part: what it holds is reached only
+    through the five operations above. A closure location of the contents is no part either: what it
+    captured is not elsewhere in the contents (rule (L) below), and its body writes no capture in place
+    once it is stored, since a store is a holder the walk does not follow (§6 rule 3). But the layout
+    below `◆` says nothing of what a stored closure captured, so **what a closure of the contents
+    holds or answers is `outside`** (§3.1) to every frame: to the caller that `with` or `modify`
+    answers the closure to, and to the function that `update` or `modify` hands the contents `free`.
+    No frame writes it in place or stores it (§5 test 1), and a closure of the contents is the only way
+    to it. A tuple and a constructor are no part, and their locations below them are.
+
+    **The invariant (I).** Outside the run of the function that `with`, `update` or `modify` hands the
+    contents, no value of the program holds a part of a cell's contents; and the contents hold no cell
+    at two of their parts. Four rules make it. Each is judged in the frame of the call, by §5 and §4.4
+    as they stand, and no rule follows a cell from one call to another:
+
+    - **(S) A store is a move.** What `make` and `set` store, what `update`'s function answers and the
+      second part of what `modify`'s function answers go into the cell. Each part of the value is a
+      demand at the call, judged as a write of its atoms (§5: permission, no other operand, no escape,
+      no later read). The exception is a part of the old contents that the function was handed `free`:
+      the function owns it, and the cell takes it back. A part that a closure captured is the closure's
+      parameter's or capture's, and the holder judges the demand where it runs the closure (§6 rule 3;
+      `update`'s function runs within the call, once). So a store is refused where the value is read
+      after it (`Ref.set r xs` and then `List.length xs`), where it is top-level (`Ref.make defaults`:
+      permission), where a caller still holds it (a parameter: the demand is in the contract, and the
+      caller judges it), and where a closure stores a value it captured and can run again
+      (`λ⊤ → Ref.set r items` in a handler: the second run stores the cell's own contents, which a
+      write in between changed). The fix is a copy of the value made down to its parts, or a read of
+      it before the store.
+    - **(L) A store holds each cell once.** The stored value is `linear` (§4.4, *Duplicates*): no cell
+      at two of its parts, a closure's captures counted at the closure's location. `{ s | a = s.b }`,
+      `( xs, xs )` and `{ items = l, k = λ⊤ → l }` are refused at the store. Then the contents that
+      `update` and `modify` hand their function hold each cell once, and the function's parameter is
+      apart at every place, as a parameter is by the apart-arguments rule (§4.4).
+    - **(B) A borrow keeps nothing.** `with`'s function is handed the contents `borrowed`: it writes
+      none of them (a write of a part is refused by permission, and the fix is `update`). Its answer
+      holds no part of them, at any location (`Ref.with r λxs → xs`, `λxs → List.at xs 0` of a
+      `List (List Int)`, `λs → s.items`, `λs → ( s.items, 1 )`, `λs → Just s`, `λxs → λ⊤ → List.length
+      xs` are refused). A value it builds new, a scalar, a handle and an explicit copy are no part:
+      `λxs → List.length xs`, `λxs → List.map xs f` (of scalars), `λs → { n = s.n }`,
+      `λs → List.copy s.items`. The first part of `modify`'s answer holds no part of the second, which
+      the cell holds after the call; it may hold a part of the old contents that the second does not,
+      which leaves the cell with it, owned: `Ref.modify r λxs → ( xs, [] )` takes the list out with no
+      copy. Only a part reached through the contents' layout leaves owned: what the function took from a
+      closure of the contents (`Ref.modify r λg → ( g ⊤, … )`) stays `outside` (*A part*, above;
+      the review of this item: `l` stored behind `λ⊤ → l`, answered by `with`, then taken through
+      the closure and pushed onto, changed what the answered closure reads).
+      A function the call does not know (the frame's own function parameter, a value of no claim) is
+      judged through the frame's contract: (B) is a fact of the frame's function parameter (`Fn`,
+      as §6 rule 8's *A write of what a function parameter answers* is: its answer may hold no part of
+      what it is handed), which every caller judges at the function it hands, as `pure` travels. So `peek r f =
+      Ref.with r f` is accepted, and `peek r identity` of a `Ref (List Int)` is refused at the
+      caller. A function of no contract is refused. (S) and (L) treat the answer of `update`'s and
+      `modify`'s function the same way.
+    - **(P) The function is pure.** The function that `with`, `update` and `modify` are handed may be
+      neither impure nor suspend (`impure_callback`, the effect checker's, as `sync_boundary` is). So it
+      calls no `Ref` operation, of this cell or another (each is `impure`), reaches no switch point (it
+      runs no other fiber: item 12, *A switch point*), and stores nothing anywhere. What it was handed
+      can leave it only through its answer, and (S), (L) and (B) judge that answer. This is the
+      no-re-entry rule of the owner's decision. It is proved by the effect bits the checker infers
+      already, not by a test of cells: report 172 §3 has the reasons.
+      *Amended 2026-12-29 (the owner, approving this item on #3342): **pure, except calls into core
+      `Debug`.*** A function whose only impurity is a use of core `Debug`'s values (`log`, `todo`,
+      `toString`, `logAs`, `toStringAs`) counts as pure for (P). `Debug` reaches no cell and runs no
+      fiber: `log` writes a printed copy of the value to the console and answers the value it was
+      handed (`returned`, so (B), (S) and (L) judge that answer as the value), `toString` reads, and
+      `todo` throws, which *A defect* below covers as any throw. And `--release` refuses every build
+      that reaches `Debug` (`debug_in_release`), so the exception never ships. The effect bit that
+      carries it is `transparent-effects-proposal.md` §15.1's `effectful` (amended the same day). The
+      one thing a program can see of it is in a browser's developer tools, which may show a logged object
+      as it is when the row is opened, not when it was logged: a display of the console, which is no value
+      of the program.
+
+    **Every write through a cell is in place.** A write of a cell's contents in place is made only in
+    the function that `update` or `modify` hands them `free` (item 2), and §5 judges it in that
+    function's frame alone: by (I) nothing outside the function holds them, by (L) its parameter's parts
+    are apart, and by (P) no other code runs while it runs. Where the handle goes does not change that:
+    into a closure that the page, a command, a fiber or unknown code runs, a list, a record's field, a
+    top-level value. A handle is no part, and the contents behind it are reached one run at a time. So
+    the cell refusals of item 11 (*any other holder*, `call`: a closure that writes the contents of a
+    cell it captured and goes where the walk does not follow it) and of item 12 have nothing left to
+    protect: the Ball machine's refusals of its closures (#2589, #3288, the app on draft #3290) are
+    accepted by design.
+
+    **What goes** (slice R4). With no holder of a cell's contents outside a function a row hands them, no
+    frame follows a cell: item 3 (renewal), item 4's tracking of a cell's contents (`Root.tracked` for a
+    handle, `Frame.cellResult`, the handle below a part of 2026-12-28), item 5 (versions, the claim
+    `renew_shared`, a read of a closure's captures at the read), item 6's joins of versions and shares,
+    item 7, item 8 (`shareCell` and every share), item 9 (`flowRenews`), item 10, item 11's cell half
+    (`captureContents`, `captureCells`, the replay of a callee's moments (C), `storeNamed`,
+    `duringCells`), item 12 whole (switch points, writers, readers, probes, marks, revocation, the
+    defect bit `Fn.defect`), and item 13 where no program but a cell's depends on it (R4 measures it:
+    a callee's paths that only a renewal reads go; a path that a write of a list or a record is judged
+    on stays). The text that other sections build on that machinery goes with it, each paragraph marked
+    withdrawn where it stands: §5.3's park times and the runs of writers and readers, §6 rule 2's
+    versions and the functions held below a version, §6 rule 8's and §8's budgets of item 12; R4's
+    pull request lists each. Each goes with its fixtures' live twins where the hazard can no longer be written, and
+    each twin whose hazard can still be written moves to the rule that now refuses it ((S), (L), (B)).
+    What stays: item 1 (the layout below `◆`, read only for the parameter of the function a row hands
+    the contents and for the stored value) and item 2, whose rows are now these:
+    - `cellnew`, `cellstored` beside `consumed`: the stored value, judged by (S) and (L);
+    - `cellread` with `cellborrow`: the function's parameter is the contents `borrowed`, its answer the
+      result, judged by (B);
+    - `cellupdate`, `cellmodify`: the function's parameter is the contents `free`, its answer (or the
+      answer's second part) judged by (S) and (L), and `modify`'s first part by (B);
+    - `cellempty`, `cellcomplete`, `cellread` with `lent` and `lentoptional` (`Deferred`,
+      `Task.Fiber`): unchanged. Their contents are `outside` from `cellempty` on and escape at
+      `cellcomplete` (`Deferred.complete`), so no frame may write a loan of them (§5 test 1) and none
+      needs a version.
+
+    **A defect.** A throw in `update`'s or `modify`'s function after it wrote the contents in place and
+    before the store leaves in the cell a value that plain code would not have left there (item 12, *A
+    defect*), and code that runs after the throw can read the cell (`Task.onDefect`, a scheduler's
+    hook, a finaliser, a sink). Once a handle can go anywhere, no rule of the walk sees that code. So
+    the lowering takes the contents out of the cell for the run of every `update` and `modify`
+    (`backend.md` §4, *`Ref.with` is its function's body*): the cell holds a sentinel while the
+    function runs, and `with`, `update` and
+    `modify` stop the program with a defect where they find it. A read after a throw is a defect, never
+    a stale value. (P) makes the sentinel unreachable on every other way: no `Ref` operation runs while
+    the function runs. Were a trusted word wrong and an operation of the cell ran inside the function,
+    it would meet the sentinel too: a defect, not a lost or a stale write.
+
+    **Fibers.** No rule of its own. (P) puts no switch point in a function that holds the contents, and
+    outside one nothing holds them, so no fiber can see a write before its store. The loan rule (item
+    12) goes with the loan. The cell loan rule of #3311 is declined.
+
+    **The messages** are §14's, amended 2026-12-29: `borrow_escapes` for (B), `stored_still_used` for
+    (S) and (L), `impure_callback` for (P).
+
+## 14. What a refusal says
+
+*Added 2026-12-28 (#3220).* A refused line that stops the build (§7) is an error diagnostic whose
+message is built by `src/own/Refusal.zig` from the refused lines, in the shape of `ownership-checker.md`
+§28.6 (a sentence, the places, the consequence, the fix). Before, the message was the report line
+(`call Main.addCard model.board.cards[*].tags= is refused: later-use: …`), with no excerpt, one diagnostic
+for each path the walk judged, and the notation of `dump --stage=ownership`. What a refusal says changes no
+verdict: the lines that the report prints are the same.
+
+The changes from §28.6:
+
+- **One message for each cause.** The refused lines of one write — the same token, the same operation, the
+  same cause and detail, the same later read, the same `Line.record` — are one diagnostic, whatever paths of
+  the value they are. Its code is the code each of the lines had: `record_still_used` for a record's
+  demand, else `list_still_used`. No refusal is added or dropped, and no code changes: the lines
+  `dump --stage=ownership` prints are the same, and so are the positions and codes of the diagnostics.
+- **The kind of value.** `list_still_used` is the code of a list's, a `Dict`'s and a `Set`'s write, and of a
+  field slot that a call which also writes lists writes (`Line.record` is false there, so the line stops on
+  every chain). A code has one title (`frontend.md` §1.1), so its title names no kind:
+  `VALUE CHANGED WHILE STILL IN USE` (it was `LIST CHANGED …`, which a record's write also showed);
+  `record_still_used` keeps `RECORD CHANGED WHILE STILL IN USE`. The message names the kind by the place
+  written: a field slot is a record's, and its fix is `Record.copy`; else the writer's (`Dict.copy` for a
+  `Dict.` writer, `Set.copy`, `List.copy`). A function value whose kind of write the line does not say names
+  each copy.
+- **The parts in words.** What a write changes is said from the base as the source writes it and the steps
+  below it: fields of a name stay code (`model.board.cards`), the items of a list or a dictionary are "each
+  item of …", the value in a cell "the value in the cell …", a constructor's argument "the value inside
+  `C` in …", what a function captured "what … captured". A message of several parts lists them. No label,
+  slot or path notation of the report (`[*]`, `◆`, `=`, `⟨…⟩`, `<call …>`) is printed.
+- **The places** are the write and, for a later read, the read; a read written before the write that runs
+  after it (an argument of the call that reads) says so.
+- **The fix** is code where the base is a name or a field of one and every part is reached by fields: the
+  line with the base replaced by its copy made down to the parts — `List.copy xs`, `Record.copy r`,
+  `{ Record.copy b | cards = List.copy b.cards }`. Elsewhere it is prose that names each level to copy,
+  since a copy is shallow: a copy of `b` alone shares `b.cards` and the records in it.
+- **An entry's lines** (`update` and the model, or a message) are one message at the program's entry for
+  each entry function: the parts of the model, that the runtime hands `update` the model that `init` or the
+  last `update` returned, and that each part must be held by nothing else there.
+- **The verdict line** is replaced by one sentence of the rule: a value of the kind written is changed in
+  place only where nothing else can still see it. The checker's lines do not say whether a refusal is exact.
+
+*Amended 2026-12-29 (#981; specified, not built: §13 item 14, slice R3).* **Three codes for the
+borrow.** §13 item 14's rules refuse at a call of `Ref`, not at a write, so each has its own code, with
+the shape above (a sentence, the places, the consequence, the fix as code where the base is a name or a
+field of one, else in prose). All three are errors, on every platform: no `Ref` operation exists
+without them.
+
+- **`borrow_escapes`**, `VALUE KEPT FROM A CELL` (rule (B)). The span is the function handed to `with`
+  or `modify`; the places are the part of the answer that holds the contents and, where it is named, the
+  name that keeps it. The consequence: the cell's next `update` changes the value in place, and the kept
+  value would change with it. The fix answers a copy, made down to the parts kept, or a value built from
+  them, and names the take where the cell can give the value up:
+
+  ```
+  -- VALUE KEPT FROM A CELL ------------------------------------------ Main.beni:12:22
+
+  The function handed to `Ref.with` answers the list in the cell `log` itself:
+
+  12|    saved = Ref.with log λxs → xs
+                                  ^^
+  The cell changes that list in place at its next `Ref.update`, and `saved` would
+  change with it. Answer a copy:
+
+  12|    saved = Ref.with log List.copy
+
+  or, to take the list out of the cell and leave it empty:
+
+  12|    saved = Ref.modify log λxs → ( xs, [] )
+  ```
+
+  The take is offered only where the contents' type has an empty value the fix can write (`[]`,
+  `Dict.empty ⊤`); a copy down to a record's list is prose, as for a write's fix.
+- **`stored_still_used`**, `VALUE STORED WHILE STILL IN USE` (rules (S) and (L)). The span is the stored
+  argument, or the function's answer; the places are the store and the later read, the holder (a
+  parameter's caller, a top-level value, a capture of a closure that can run again) or the second place
+  of one cell. The consequence: the cell owns what it stores and changes it in place, so the other holder
+  would see the change. The fix stores a copy, or reads before the store:
+
+  ```
+  -- VALUE STORED WHILE STILL IN USE --------------------------------- Main.beni:20:16
+
+  `Ref.set` gives the list `xs` to the cell `r`, but `xs` is read after:
+
+  20|    Ref.set r xs
+                   ^^
+  21|    total = List.sum xs
+                          ^^
+  The cell changes what it holds in place, so `xs` would change with it. Store a
+  copy:
+
+  20|    Ref.set r (List.copy xs)
+
+  or read `xs` before the store.
+  ```
+
+  For (L) the sentence names both places of the one value (`s.b` is stored at `a` and at `b`), and the
+  fix copies one of them.
+- **`impure_callback`**, `CELL FUNCTION NOT PURE` (rule (P)). The effect checker's, as `sync_boundary` is
+  (`transparent-effects-proposal.md` §15.4): at the function handed to `with`, `update` or `modify` (for a
+  partial application or a name, at the argument), naming the calls that make it impure or suspend,
+  within the module. A call into core `Debug` is never named and never refuses (rule (P), amended the
+  same day). The consequence: the function runs while the cell's contents are out of it, and an
+  impure call there could reach the same cell. The fix is prose and an example: do the impure work before
+  or after the call, with what the call answers:
+
+  ```
+  -- CELL FUNCTION NOT PURE ------------------------------------------- Main.beni:8:24
+
+  The function handed to `Ref.update` calls `Ref.update`, which is impure:
+
+  8|    Ref.update cell λn →
+  9|        Ref.update log λseen → List.push seen n
+            ^^^^^^^^^^
+  A function a cell hands its contents to must be pure: nothing may reach the
+  cell while its value is out of it. Do the other work after:
+
+  8|    n = Ref.modify cell λn → ( n, n + 1 )
+  9|    Ref.update log λseen → List.push seen n
+  ```
+
+*As built (2026-12-29, #3339):* `borrow_escapes` is built, by `Refusal.borrowMessage` from the places
+`Check.borrowPlaces` reads off the call: the span is the function handed, the excerpt underlines a
+lambda's body (else the function), and the sentence names the cell where it is a name and the contents
+by their type's head (a list, a dictionary, a set, a record, else a value). The fix is code where the
+answer is the lambda's parameter whole (the copy, then the take where the contents have an empty
+value); elsewhere it is prose that names the copies and the take. Two differences from the example
+above: the name that keeps the answer (`saved`) is not named (*the answer would change with it*), and a
+blank line follows the excerpt, as in every other message of this section, so that the consequence is
+wrapped. The `modify` pair, a captured function and a function the checker cannot see have sentences
+of their own.
+
+No `list_still_used` or `record_still_used` line names a cell's contents (`◆`) any more: a write of
+them is made only in a function a cell hands them, where it is judged as any write of a parameter's
+is. `dump --stage=ownership` prints the three as lines of the call (`call Ref.with`, `call Ref.set`),
+with the causes `borrow`, `stored` and `twice`; the effect checker's `impure_callback` is no ownership
+line.

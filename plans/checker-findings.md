@@ -6543,6 +6543,10 @@ compile-time error (R-5.12.3). `again` reads `r` itself (exact, `list_still_used
 which may be `a` (a limit, `list_may_be_shared`). v1 has no such rule and rejects each callback's push
 as a borrowed supply, a refusal the push must not get.
 
+*Fixed 2026-12-29 (#3338).* The function `Ref.update` runs is `pure`, so each `Ref` operation in it
+is refused by the effect checker, `impure_callback`, and the push is not refused. The fixture is now
+`tests/corpus/check/bad/inline/RefReentrant.beni`.
+
 ## CK-290 — an old field read through a wrapper is a whole use (2026-10-25)
 
 **Issue:** #394. **Fixture:** `tests/pending/ownership/RecordWrapperRead.beni`. `w = Just p` (or

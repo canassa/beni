@@ -1,0 +1,2 @@
+# Another module's view with a handler read at the event, shown through a helper and not as a piece: it stays published, and the reference outside a piece is refused (ownership-kernel.md §6 rule 12, *A handler read at the event*, fact 1 (b), amended 2026-12-28).
+19:37 writing_function_refused This

@@ -2833,7 +2833,7 @@ fn reportStatement(session: *Session, file: SourceStore.Index, item: CheckDiagno
 /// literal's opening quote stands for the whole literal: it spans to the
 /// closing quote. So does a multiline literal's first line: it spans to the
 /// end of its last.
-fn tokenSpan(session: *const Session, file: SourceStore.Index, token: u32) struct { diagnostic.Position, diagnostic.Position } {
+pub fn tokenSpan(session: *const Session, file: SourceStore.Index, token: u32) struct { diagnostic.Position, diagnostic.Position } {
     const line_starts = session.store.lineStarts(file);
     if (line_starts.len == 0) return .{ .{ .line = 1, .col = 1 }, .{ .line = 1, .col = 1 } };
     const tokens = session.artifacts.spans(file);
@@ -3379,7 +3379,7 @@ fn lookupSource(context: *const anyopaque, d: *const diagnostic.Diagnostic) ?[]c
     }
     // An ownership message holds its own places (`ownership-checker.md` §28.6).
     switch (d.code) {
-        .list_still_used, .top_level_list_changed, .view_changes_model, .list_may_be_shared, .record_still_used, .top_level_record_changed, .record_may_be_shared, .comparison_changes_value, .false_ownership_word, .worded_body_calls_javascript, .writing_function_refused => return null,
+        .list_still_used, .top_level_list_changed, .view_changes_model, .list_may_be_shared, .record_still_used, .top_level_record_changed, .record_may_be_shared, .comparison_changes_value, .false_ownership_word, .worded_body_calls_javascript, .borrow_escapes, .writing_function_refused => return null,
         else => {},
     }
     const index = session.store.find(d.span.file) orelse return null;

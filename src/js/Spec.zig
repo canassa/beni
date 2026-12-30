@@ -1366,6 +1366,12 @@ const Spec = struct {
     /// `nameScan`'s answers, per top-level statement, and its scratch.
     name_scans: KeyMap(NodeRef, *NameScan) = .empty,
     ns_slot: []u32 = &.{},
+    /// `foldAt`'s `Copy` tables (`foldTables`), all unset between
+    /// folds: each fold sets back the entries it set. One pair per fold,
+    /// each as long as the module's names, which every fold grows, was
+    /// memory quadratic in the folds of a module (#3268).
+    fold_renamed: std.ArrayList(u32) = .empty,
+    fold_subst: std.ArrayList(Node.OptionalIndex) = .empty,
     /// `sameFirstNames`' columns, by whole-program name.
     first_stamp: []u32 = &.{},
     first_name: []u32 = &.{},
@@ -5460,18 +5466,13 @@ const Spec = struct {
                     // `e` once `e` stands in `x`'s place (#2430).
                     if (firstUse(ir, re, x, try s.changingReads(m, re, x, .{ .top = .{ .top = top, .moved = v } }), 0) != .found) break :intoReturn;
                     if ((try s.usesOf(m, top, x)).?.idents != 1) break :intoReturn;
-                    var c: Copy = .{
-                        .s = s,
-                        .src = m,
-                        .dst = m,
-                        .cross = false,
-                        .renamed = try s.arena.alloc(u32, m.names.items.len),
-                        .subst = try s.arena.alloc(Node.OptionalIndex, m.names.items.len),
-                    };
-                    @memset(c.renamed, none);
-                    @memset(c.subst, .none);
+                    // No name is made afresh: of the tables, only `x`'s
+                    // entry is set.
+                    const tables = try s.foldTables(m.names.items.len);
+                    var c: Copy = .{ .s = s, .src = m, .dst = m, .cross = false, .renamed = tables.renamed, .subst = tables.subst };
                     c.subst[x.int()] = v.toOptional();
                     const e = try c.expr(re, 0);
+                    c.subst[x.int()] = .none;
                     const ret = try m.addNode(s.gpa, .return_stmt, ir.pos(r), e.int(), 0);
                     try work.replaceRange(s.arena, i, 2, &.{ret.int()});
                     return true;
@@ -5528,19 +5529,17 @@ const Spec = struct {
                             try pushChildren(s.arena, ir, node, &stack);
                         }
                         const x2 = try s.freshLocal(m);
-                        var copy: Copy = .{
-                            .s = s,
-                            .src = m,
-                            .dst = m,
-                            .cross = false,
-                            .renamed = try s.arena.alloc(u32, m.names.items.len),
-                            .subst = try s.arena.alloc(Node.OptionalIndex, m.names.items.len),
-                        };
-                        @memset(copy.renamed, none);
-                        @memset(copy.subst, .none);
+                        const tables = try s.foldTables(m.names.items.len);
+                        var copy: Copy = .{ .s = s, .src = m, .dst = m, .cross = false, .renamed = tables.renamed, .subst = tables.subst };
                         for (owned.items) |n| try copy.fresh(n, false);
                         copy.subst[x.int()] = (try m.addNode(s.gpa, .ident, Node.no_pos, x2.int(), 0)).toOptional();
                         const r2 = try copy.stmt(r, 0);
+                        // `fresh` sets only the entries of the names it is
+                        // given.
+                        for (owned.items) |n| if (n < copy.renamed.len) {
+                            copy.renamed[n] = none;
+                        };
+                        copy.subst[x.int()] = .none;
                         const then_decl = try m.addNode(s.gpa, ir.tag(stmt), ir.pos(stmt), x.int(), c.consequent.int());
                         const else_decl = try m.addNode(s.gpa, ir.tag(stmt), ir.pos(stmt), x2.int(), c.alternate.int());
                         // The two declarations stand where `stmt` stood and
@@ -5565,6 +5564,21 @@ const Spec = struct {
             },
             else => return false,
         }
+    }
+
+    /// `Copy`'s two tables for `len` names of a module, every entry unset:
+    /// the start of the pass's pool (`fold_renamed`, `fold_subst`), which
+    /// the caller hands back as it found it.
+    fn foldTables(s: *Spec, len: usize) Allocator.Error!struct { renamed: []u32, subst: []Node.OptionalIndex } {
+        if (s.fold_renamed.items.len < len) try s.fold_renamed.appendNTimes(s.arena, none, len - s.fold_renamed.items.len);
+        if (s.fold_subst.items.len < len) try s.fold_subst.appendNTimes(s.arena, .none, len - s.fold_subst.items.len);
+        // A test-sized module's tables are checked whole: a walk of them
+        // per fold is the quadratic cost the pool removes.
+        if (std.debug.runtime_safety and len <= max_checked_module) {
+            for (s.fold_renamed.items[0..len]) |x| std.debug.assert(x == none);
+            for (s.fold_subst.items[0..len]) |x| std.debug.assert(x == .none);
+        }
+        return .{ .renamed = s.fold_renamed.items[0..len], .subst = s.fold_subst.items[0..len] };
     }
 
     /// The small function call `v` calls by its whole-program name, or null.
@@ -5849,10 +5863,14 @@ const Spec = struct {
         if (!changed) return any;
         // Scalar replacement changes a list by the statements it drops and
         // the bindings it writes in their place, and nothing else: what is
-        // kept of `top` follows those (`retract`, `extend`).
+        // kept of `top` follows those (`retract`, `extend`). So does
+        // constructor folding, whose rules write new nodes and change a
+        // statement of the list in place only through `setData`, which
+        // leaves nothing kept for `retract` to update. Rescanning `top`
+        // after every list instead cost a walk of it per list (#3268).
         var delta: ?Retracted = null;
         var added: []const u32 = &.{};
-        if (s.list_mode == .scalars) {
+        if (s.list_mode == .scalars or s.list_mode == .constructors) {
             const removed = try s.multisetMinus(items, out.items);
             added = try s.multisetMinus(out.items, items);
             delta = try s.retract(m, top, removed);
@@ -14203,7 +14221,7 @@ const Pts = struct {
     /// `from` holds, which it does when its filter is wild or the same.
     /// Otherwise `to`'s summary folds the sites it holds one by one.
     ///
-    /// Two more kinds of edge link nothing (#562). Since a load cell can
+    /// Three more kinds of edge link nothing (#562, #3268). Since a load cell can
     /// have a summary — a name is a copy of it (`copySource`) — a summary
     /// can be made of the summary's var of a property that a field read's
     /// cell copies, and of the vars that feed that one: the same
@@ -14227,10 +14245,24 @@ const Pts = struct {
     ///   summary is of a name's var, a cell, or one of their summaries'
     ///   vars, so there are as many as the program has names, reads and
     ///   properties.
+    /// - An edge between two summaries' vars, both one deep: the copy a
+    ///   summary link makes from one summary's var of a property to the
+    ///   other's (`linkNow`). The summary of the target var then folds the
+    ///   sites it holds, once each, instead of linking one summary per
+    ///   source var, each folding its own sites. Where n objects' fields
+    ///   each hold the same m sites — `browser-inline`'s n regions, whose
+    ///   `r` each `armShown` sets to any of the page's m rows — the sources'
+    ///   summaries folded n·m sites, where the target's folds m (#3268).
+    ///   The trade: such a var no longer takes its one source's summary
+    ///   (`aliasSummary` asks this), so n of them that copy one source of m
+    ///   sites, each asked for a summary, fold n·m where they shared one.
+    ///   No program measured has that shape: the examples, and generated
+    ///   chains and fan-outs of copies of one model, made as many edges or
+    ///   fewer.
     inline fn linksAcross(p: *const Pts, from: VarId, to: VarId) bool {
         const f = p.links_of.items[from];
         const t = p.links_of.items[to];
-        if (f.site_var or t.site_var or f.depth > 1 or t.depth > 1) return false;
+        if (f.site_var or t.site_var or f.depth > 1 or t.depth > 1 or (f.depth == 1 and t.depth == 1)) return false;
         return t.allow == .wild or t.allow == f.allow;
     }
 

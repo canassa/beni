@@ -113,10 +113,10 @@ nothing reads the old list after a write. A write to a view (a pattern's `rest`,
 `List.drop`) first copies the view, O(n). The checker runs on every platform except `browser`
 and `browser-tea`:
 
-- A write to a list that is read again later is the error `list_still_used`
-  (title LIST CHANGED WHILE STILL IN USE). A write to a top-level list is
-  `top_level_list_changed`, and to a list whose holders the checker cannot all see
-  `list_may_be_shared` (`Dict` and `Set` too). The fix is `List.copy xs` where the old list stays.
+- A write to a list that is read again later is the error `list_still_used` (title VALUE CHANGED WHILE
+  STILL IN USE). A write to a top-level list is `top_level_list_changed`; to a list with holders the checker
+  cannot see, `list_may_be_shared` (`Dict`, `Set` too). The error shows the write, the read and the fix:
+  `List.copy xs` where the old list stays. A copy is shallow: copy each level the error names.
 - On `browser` and `browser-tea`, no write is refused, and every write copies the list: O(n).
 
 The same program checks on every platform when it copies where it keeps an old version. Keeping

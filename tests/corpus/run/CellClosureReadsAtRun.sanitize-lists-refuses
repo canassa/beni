@@ -2,6 +2,6 @@
 29:9 list_still_used List.push
 38:9 list_still_used List.push
 47:9 list_still_used List.push
-57:5 list_still_used call
-58:5 writing_function_refused value
+57:5 list_still_used Ref.update
+58:5 writing_function_refused apply
 66:9 list_still_used List.push

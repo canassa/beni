@@ -155,6 +155,16 @@ pub const Shared = struct {
     published: []?*Contract.Published,
 };
 
+/// One step of a written place below its base, as a diagnostic says it:
+/// a field, a tuple item, the items of a list or a dictionary, the value in
+/// a cell, a constructor's argument, what a function captured, or another
+/// part. `name` is the field's, the item's number, the constructor's or the
+/// type's.
+pub const TextStep = struct {
+    kind: Loc.LabelKind,
+    name: []const u8 = "",
+};
+
 pub const Line = struct {
     /// The instruction the lowering channel names, and the token of the position.
     inst: u32,
@@ -171,6 +181,21 @@ pub const Line = struct {
     /// A refusal of a function handed as evidence (`Frame.evidence`), which
     /// every package's build enforces (kernel §6 rule 11).
     evidence: bool = false,
+    /// What the diagnostic of a refused line says (`Refusal.zig`), in the
+    /// source's words: the base as `baseText` names it, the written place
+    /// below it as steps, the base's instruction, and the read after the
+    /// write (`later_use`) with its text. `base` and `detail` are the
+    /// report's (`dump --stage=ownership`).
+    root: []const u8 = "",
+    steps: []const TextStep = &.{},
+    base_inst: u32 = none,
+    read_inst: u32 = none,
+    read_token: u32 = none,
+    read_text: []const u8 = "",
+    /// The type of the value written, where its type says which copy makes
+    /// it anew: `List`, `Dict`, `Set` (its head's name) or `record`; empty
+    /// where the type does not say (`writtenKind`).
+    written: []const u8 = "",
     /// `update`: the later reads the lowering reads before the stores (kernel §11).
     hoists: []const OwnHoists.Read = &.{},
     /// A `callback_param` line of a lambda that rests on what the lambda
@@ -182,6 +207,27 @@ pub const Line = struct {
     /// is `top_level_list_changed` or `top_level_record_changed`
     /// (`language.md`, the table of codes).
     top_level: bool = false,
+    /// A `borrow` line (kernel §14, `borrow_escapes`): the call of `Ref`
+    /// whose function keeps a part of the contents. `token` is then the
+    /// function's; `borrow` holds the rest, where the call shows it.
+    borrow: Borrow = .{},
+};
+
+/// What a `borrow_escapes` message names (`Refusal.borrowMessage`).
+pub const Borrow = struct {
+    /// The callee's token (`Ref.with`), the cell's name where it is one,
+    /// the answer's token (a lambda's body), and the lambda's first token
+    /// where its answer is its parameter whole: the fix replaces the
+    /// lambda.
+    callee_token: u32 = none,
+    cell: []const u8 = "",
+    /// The local a binding of the call's answer names, where there is one.
+    kept: []const u8 = "",
+    answer_token: u32 = none,
+    whole_from: u32 = none,
+    /// The head of the contents' type (`List`, `Dict`, `record`), as
+    /// `Line.written` names it.
+    contents: []const u8 = "",
 };
 
 /// A limit line (kernel §8) and the token it points at: the name of the
@@ -262,6 +308,11 @@ pub const Options = struct {
     /// once in each evaluation of the function, ascending (kernel §6 rule
     /// 12, *A hole evaluated once*; `Enforce.keptByLowering`).
     holes_once: []const u32 = &.{},
+    /// The fields of a program's record that the build's lowering calls
+    /// only with arguments it makes for that call and keeps nothing of,
+    /// handing a message it answers to `update` once (kernel §6 rule 13,
+    /// *What the runtime hands*; `Lowering.hands_own`), by name.
+    hands_own: []const []const u8 = &.{},
     /// The call instructions that are not pure and total for certain,
     /// ascending (`Enforce.notTotalCalls`; kernel §6 rule 12, *A hole
     /// evaluated once*): only their writes are read with `holes_once`.
@@ -582,7 +633,7 @@ pub const Mod = struct {
     /// repeats of a run, by their places in the run (`Frame.RunSlots`): one
     /// table for the module, cleared for each run.
     uniq_seen: Frame.RunTable(void) = .empty,
-    /// The groups of readings of one name that `Frame.fewReadings` keeps
+    /// The groups of readings of one name that `Frame.fewIn` keeps
     /// while it thins a run, by the place of each group's first reading,
     /// with the group's index: one table for the module, cleared for each
     /// run. With it, for each reading its group (`read_gi`), its class
@@ -629,6 +680,8 @@ pub const Mod = struct {
     handlers_at_event: []const u32 = &.{},
     /// `Options.holes_once`.
     holes_once: []const u32 = &.{},
+    /// `Options.hands_own`.
+    hands_own: []const []const u8 = &.{},
     /// `Options.not_total_calls`.
     not_total_calls: []const u32 = &.{},
     /// Per instruction, whether it is a `markup` root that is the whole body
@@ -872,6 +925,11 @@ pub const Mod = struct {
     routed: std.DynamicBitSetUnmanaged = .{},
     /// Each refusal line by its instruction, cause and detail: its index in `lines` (`addRefusal`).
     refusals: Loc.FastMap(RefusalKey, u32) = .empty,
+    /// The read that each `later_use` detail names (`useText`), by the
+    /// address of the detail, which a demand keeps as it is: the read the
+    /// diagnostic shows (`Refusal.zig`, kernel §14). One for each such detail
+    /// made, outside every walk's bound: it is the text of a refusal.
+    use_reads: std.AutoHashMapUnmanaged(usize, u32) = .empty,
 
     /// Whether the declaration in work passed its own budget, or the module
     /// passed its own (kernel §8).
@@ -2031,18 +2089,76 @@ pub const Mod = struct {
     /// command's send (`cmd_sites`), and the module has no decoder (a
     /// derived codec, a schema), which makes a message that no construction
     /// made. A construction that no walk reached is none of those.
-    pub fn cmdBuilt(m: *Mod, ty_decl: u32, ordinal: u32, rest: ?[]const u64) Allocator.Error!bool {
-        if (m.in.dispatch) |dt| for (dt.terms) |t| if (t == .codec) return false;
-        for (m.bir.decls) |d| if (d.kind == .schema) return false;
-        if (ty_decl >= m.bir.decls.len) return false;
+    ///
+    /// A bare reference to the constructor, a function value that someone
+    /// applies to a value it was handed (`Cmd.map`'s or `Html.map`'s tag, a
+    /// function of the program it is handed to), makes `wraps`: the
+    /// construction puts that value in the message as it is, and the
+    /// location is `update`'s own only where the value's own location is,
+    /// read by the same rule (`Frame.msgBuilt`; *amended 2026-12-28*,
+    /// #3284).
+    pub const Built = enum { no, yes, wraps };
+
+    /// The function `keptScan` does not read: `update`, whose own
+    /// parameter fact 6 reads one location at a time (kernel §6.13, fact 4,
+    /// amended 2026-12-28). `inst`: a lambda; `decl`: a declaration read as
+    /// a value.
+    pub const KeptSkip = struct { inst: u32 = none, decl: ?[2]u32 = null };
+    pub fn cmdBuilt(m: *Mod, ty_decl: u32, ordinal: u32, arg: u32, rest: []const u64) Allocator.Error!Built {
+        const s = (try m.ctorSites(m.gpa, ty_decl, ordinal)) orelse return .no;
+        defer m.gpa.free(s.call_bad);
+        defer m.gpa.free(s.bare_bad);
+        return builtAt(s, arg, rest);
+    }
+
+    /// What `ctorSites` found, read at the location `rest` below the
+    /// constructor's argument `arg`. Each path of `call_bad` and `bare_bad`
+    /// is an argument, then the labels below it (amended 2026-12-28, #2987:
+    /// a send gives a construction up one location at a time, at any
+    /// argument; before, a path was below argument 0 of a constructor of one
+    /// argument, and any other was given up whole).
+    pub fn builtAt(s: Contract.MsgCtor, arg: u32, rest: []const u64) Built {
+        if (meetsAny(s.call_bad, arg, rest)) return .no;
+        if (s.bare_any or meetsAny(s.bare_bad, arg, rest)) return .wraps;
+        return .yes;
+    }
+
+    fn meetsAny(paths: []const []const u64, arg: u32, r: []const u64) bool {
+        for (paths) |p| {
+            if (p.len == 0 or p[0] != arg) continue;
+            const b = p[1..];
+            const n = @min(b.len, r.len);
+            if (std.mem.eql(u64, b[0..n], r[0..n])) return true;
+        }
+        return false;
+    }
+
+    /// The constructions of constructor `ordinal` of the type declared at
+    /// `ty_decl`, summed up as `Contract.MsgCtor` (its `type` left 0), its
+    /// paths in `a`; null where one gives up nothing (a construction of a
+    /// call that a walk did not see given up, or none reached), or the
+    /// module has a decoder.
+    pub fn ctorSites(m: *Mod, a: Allocator, ty_decl: u32, ordinal: u32) Allocator.Error!?Contract.MsgCtor {
+        if (m.in.dispatch) |dt| for (dt.terms) |t| if (t == .codec) return null;
+        if (ty_decl >= m.bir.decls.len) return null;
         const td = m.bir.decl(@fromBackingInt(@intCast(ty_decl)));
-        if (ordinal >= td.ctors_end - td.ctors_start) return false;
+        // A schema declaration makes values of the types it declares, whose
+        // constructors are its own, and of what its `via` conversions
+        // answer, code whose constructions are read here like any other
+        // (fact 3, amended 2026-12-28): it builds no value of a `type`.
+        if (td.kind != .type) return null;
+        if (ordinal >= td.ctors_end - td.ctors_start) return null;
         const want = td.ctors_start + ordinal;
         // The references that are a pattern's, or a call's callee, are not
         // read as bare ones.
         var not_bare: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
         defer not_bare.deinit(m.gpa);
         for (m.tags, m.datas) |t, d| if ((t == .pat_ctor or t == .call) and d.lhs < m.tags.len) not_bare.set(d.lhs);
+        var call_bad: std.ArrayList([]const u64) = .empty;
+        defer call_bad.deinit(a);
+        var bare_bad: std.ArrayList([]const u64) = .empty;
+        defer bare_bad.deinit(a);
+        var bare_any = false;
         for (m.tags, m.datas, 0..) |t, d, i| {
             const site = if (t == .call)
                 d.lhs < m.tags.len and m.tags[d.lhs] == .ctor and m.datas[d.lhs].lhs == want
@@ -2050,21 +2166,21 @@ pub const Mod = struct {
             if (!site) continue;
             switch (m.cmd_sites[i]) {
                 1 => {},
-                // Given up but at some locations of the constructor's one
-                // argument: the location asked is apart from each of them.
-                3 => {
-                    const r = rest orelse return false;
-                    const ct = m.bir.ctors[want];
-                    if (m.bir.extraSlice(.{ .start = ct.args_start, .end = ct.args_end }, Inst.Index).len != 1) return false;
-                    for (m.cmd_bad[i]) |b| {
-                        const n = @min(b.len, r.len);
-                        if (std.mem.eql(u64, b[0..n], r[0..n])) return false;
-                    }
-                },
-                else => return false,
+                // Given up but at some locations below the constructor's
+                // arguments: the location asked must be apart from each.
+                3 => try (if (t == .ctor) &bare_bad else &call_bad).appendSlice(a, m.cmd_bad[i]),
+                else => if (t == .ctor) {
+                    bare_any = true;
+                } else return null,
             }
         }
-        return true;
+        return .{
+            .type = 0,
+            .ordinal = ordinal,
+            .bare_any = bare_any,
+            .call_bad = try call_bad.toOwnedSlice(a),
+            .bare_bad = try bare_bad.toOwnedSlice(a),
+        };
     }
 
     /// Kernel §6.13, *A message a command builds*, fact 4: whether a
@@ -2077,17 +2193,68 @@ pub const Mod = struct {
     /// has no contract. So does a module it imports that published so
     /// (`Contract.Published.keeps_messages`); core's and a platform's
     /// functions are not the program's, and the platform's fact covers them.
-    pub fn keepsMessages(m: *Mod, msg: ?u32) Allocator.Error!bool {
+    pub fn keepsMessages(m: *Mod, msg: ?u32, skip: KeptSkip) Allocator.Error!bool {
         for (m.deps) |d| {
             if (m.in.isCore(d) or (d < m.platform.len and m.platform[d])) continue;
             if (d >= m.shared.published.len) return true;
             const p = m.publishedOf(d) orelse return true;
             if (p.keeps_messages) return true;
+            // A function of that module, or of one it imports, that keeps a
+            // value of the type (#3284): another module can name a type of
+            // a module that is not the entry's.
+            if (msg) |t| if (sortedHas(p.msg_kept, t)) return true;
         }
+        return m.keptScan(msg, null, skip);
+    }
+
+    /// The row and key functions of each `For` and `Show` in the markup at
+    /// `root`, set in `rows`.
+    fn noteRowFunctions(m: *const Mod, root: Bir.ExtraIndex, rows: *std.DynamicBitSetUnmanaged) void {
+        const bir = m.bir;
+        switch (bir.markupKind(root)) {
+            .element => {
+                const e = bir.extraData(root, Bir.MarkupElement);
+                for (bir.extraSlice(.{ .start = e.children_start, .end = e.children_end }, Bir.ExtraIndex)) |c| m.noteRowFunctions(c, rows);
+            },
+            .fragment => {
+                const fr = bir.extraData(root, Bir.MarkupFragment);
+                for (bir.extraSlice(.{ .start = fr.children_start, .end = fr.children_end }, Bir.ExtraIndex)) |c| m.noteRowFunctions(c, rows);
+            },
+            .component => {
+                const c = bir.extraData(root, Bir.MarkupComponent);
+                for (bir.extraSlice(.{ .start = c.children_start, .end = c.children_end }, Bir.ExtraIndex)) |ch| m.noteRowFunctions(ch, rows);
+            },
+            .text, .hole => {},
+            .@"for", .show => {
+                const form = bir.extraData(root, Bir.MarkupForm);
+                if (form.mode == .key_function) if (form.keyed.unwrap()) |kf| if (kf.int() < rows.bit_length) rows.set(kf.int());
+                if (form.row != Bir.none_extra) {
+                    const rf = bir.extraData(@fromBackingInt(@intCast(form.row)), Bir.MarkupRow).function.int();
+                    if (rf < rows.bit_length) rows.set(rf);
+                }
+            },
+        }
+    }
+
+    /// Kernel §6.13, fact 4, of this module's own functions: with `out`,
+    /// each nominal type at which one of them keeps a value it is handed is
+    /// appended to it, and true says that one keeps a value of any type (a
+    /// type variable, or a function with no contract); with no `out`, true
+    /// says that one keeps a value of `msg` or of a type variable.
+    pub fn keptScan(m: *Mod, msg: ?u32, out: ?*std.ArrayList(u32), skip: KeptSkip) Allocator.Error!bool {
         var callee: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
         defer callee.deinit(m.gpa);
         for (m.tags, m.datas) |t, d| if (t == .call and d.lhs < m.tags.len) callee.set(d.lhs);
+        // The row and key functions of a `For` or a `Show`: the markup
+        // runtime hands them an item of the list, or the value in `Just`,
+        // that the markup holds, a value of the program, and the walk
+        // applies them there as at a call site (kernel §6 rule 12). No
+        // platform hands them a message (fact 4, amended 2026-12-28).
+        var rows: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
+        defer rows.deinit(m.gpa);
+        for (m.tags, m.datas) |t, d| if (t == .markup) m.noteRowFunctions(@fromBackingInt(d.lhs), &rows);
         for (m.tags, 0..) |t, i| {
+            if (rows.isSet(i) or i == skip.inst) continue;
             // A lambda, or a declaration read as a value; every other
             // instruction makes no function value of the module.
             const c: *const Contract.Contract = if (t == .lambda)
@@ -2095,6 +2262,7 @@ pub const Mod = struct {
             else if ((t == .top or t == .ext_value) and !callee.isSet(i)) blk: {
                 if (m.fnType(m.typeOfInst(@intCast(i))) == null) continue;
                 const decl = m.calleeOf(@intCast(i)) orelse return true;
+                if (skip.decl) |sd| if (sd[0] == decl[0] and sd[1] == decl[1]) continue;
                 break :blk (try m.declContract(decl)) orelse return true;
             } else continue;
             const ft = m.fnType(m.typeOfInst(@intCast(i))) orelse return true;
@@ -2122,7 +2290,10 @@ pub const Mod = struct {
                     // The contract's own layout of the parameter can be
                     // wider than the type here: a kept location that the
                     // parameter's type can hold a message at is a keeper.
-                    if (try m.holdsMsg(pes, msg)) return true;
+                    if (out) |o| {
+                        if (try m.holdsMsg(pes, null)) return true;
+                        try m.typesBelow(pes, o);
+                    } else if (try m.holdsMsg(pes, msg)) return true;
                     break;
                 }
             }
@@ -2136,6 +2307,141 @@ pub const Mod = struct {
     /// builds*). A function's or a foreign value's entry is not: a message
     /// it holds is one a function captured or the host was handed, which
     /// that function kept.
+    /// Each nominal type below a constructor's argument of layout entries
+    /// `es` (`holdsMsg`'s types), appended to `out`.
+    fn typesBelow(m: *Mod, es: []const Loc.Entry, out: *std.ArrayList(u32)) Allocator.Error!void {
+        var ls: std.ArrayList(u64) = .empty;
+        defer ls.deinit(m.gpa);
+        for (es) |e| {
+            ls.clearRetainingCapacity();
+            try m.loc.labels(e.loc, &ls, m.gpa);
+            for (ls.items) |w| {
+                const l: Loc.Label = @bitCast(w);
+                if (l.kind == .ctor_arg) try out.append(m.gpa, l.head);
+            }
+        }
+    }
+
+    /// Kernel §6.13, *A message a command builds*, across modules (#3284):
+    /// each nominal type of another module whose constructor this module
+    /// writes outside a pattern, appended to `out`; true where one's type
+    /// cannot be read, or the module has a derived codec, which builds a
+    /// value of a type with no construction.
+    pub fn madeTypes(m: *Mod, out: *std.ArrayList(u32)) Allocator.Error!bool {
+        if (m.in.dispatch) |dt| for (dt.terms) |t| if (t == .codec) return true;
+        var pat: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
+        defer pat.deinit(m.gpa);
+        for (m.tags, m.datas) |t, d| if (t == .pat_ctor and d.lhs < m.tags.len) pat.set(d.lhs);
+        for (m.tags, 0..) |t, i| {
+            if (t != .ext_ctor or pat.isSet(i)) continue;
+            const ty = m.typeOfInst(@intCast(i));
+            const r = if (m.fnType(ty)) |ft| ft.result.toOptional() else ty;
+            const v = r.unwrap() orelse return true;
+            switch (m.in.store.resolvedContent(v)) {
+                .structure => |st| switch (st) {
+                    .app => |a| try out.append(m.gpa, a.type.int()),
+                    else => return true,
+                },
+                else => return true,
+            }
+        }
+        return false;
+    }
+
+    /// Fills `p.msg_ctors`, `p.msg_kept`, `p.msg_made` and `p.msg_decodes`
+    /// (`Contract.Published`), after every walk of the module has run. The
+    /// last three hold those of every module this one imports, at any
+    /// depth, through the modules it imports directly; a module of core or
+    /// of a platform is not the program's, and builds no type of it.
+    fn publishMsgFacts(m: *Mod, p: *Contract.Published) Allocator.Error!void {
+        const a = p.arena.allocator();
+        var ctors: std.ArrayList(Contract.MsgCtor) = .empty;
+        for (m.in.types.entries, 0..) |te, tid| {
+            if (te.package != .app or te.module.int() != m.in.module or te.kind != .adt or te.arity != 0) continue;
+            const di = te.decl.int();
+            if (di >= m.bir.decls.len) continue;
+            const td = m.bir.decl(te.decl);
+            // A private type is not published: no importer names it, and
+            // its facts would move every importer's key (kernel §7.1). An
+            // importer that meets one in a message finds no fact (`no`).
+            if (!td.is_pub) continue;
+            for (0..td.ctors_end - td.ctors_start) |ord| {
+                const s = (try m.ctorSites(m.gpa, di, @intCast(ord))) orelse continue;
+                defer m.gpa.free(s.call_bad);
+                defer m.gpa.free(s.bare_bad);
+                var c = s;
+                c.type = @intCast(tid);
+                c.call_bad = try dupePaths(a, s.call_bad);
+                c.bare_bad = try dupePaths(a, s.bare_bad);
+                try ctors.append(a, c);
+            }
+        }
+        p.msg_ctors = ctors.items;
+        var kept: std.ArrayList(u32) = .empty;
+        defer kept.deinit(m.gpa);
+        _ = try m.keptScan(null, &kept, .{});
+        var made: std.ArrayList(u32) = .empty;
+        defer made.deinit(m.gpa);
+        var decodes = try m.madeTypes(&made);
+        for (m.deps) |d| {
+            if (m.in.isCore(d) or (d < m.platform.len and m.platform[d])) continue;
+            const dp = m.publishedOf(d) orelse {
+                decodes = true;
+                continue;
+            };
+            try kept.appendSlice(m.gpa, dp.msg_kept);
+            try made.appendSlice(m.gpa, dp.msg_made);
+            if (dp.msg_decodes) decodes = true;
+        }
+        p.msg_kept = try m.pubSet(a, kept.items);
+        p.msg_made = try m.pubSet(a, made.items);
+        p.msg_decodes = decodes;
+    }
+
+    /// `xs` without this module's private types, sorted with no repeat, in
+    /// `a`. A fact of a private type reaches no importer: a message that
+    /// holds one has no published constructor fact there. A type of
+    /// another module is kept: the walk reads no declaration of it
+    /// (kernel §7.1 rule 1), and it moves no key unless this module's
+    /// code names it.
+    fn pubSet(m: *const Mod, a: Allocator, xs: []u32) Allocator.Error![]const u32 {
+        var n: usize = 0;
+        for (xs) |t| {
+            if (t >= m.in.types.entries.len) continue;
+            const te = m.in.types.entries[t];
+            if (te.module.int() == m.in.module and (te.decl.int() >= m.bir.decls.len or !m.bir.decl(te.decl).is_pub)) continue;
+            xs[n] = t;
+            n += 1;
+        }
+        return sortedSet(a, xs[0..n]);
+    }
+
+    fn dupePaths(a: Allocator, paths: []const []const u64) Allocator.Error![]const []const u64 {
+        const out = try a.alloc([]const u64, paths.len);
+        for (out, paths) |*o, x| o.* = try a.dupe(u64, x);
+        return out;
+    }
+
+    /// `xs` sorted with no repeat, in `a`.
+    pub fn sortedSet(a: Allocator, xs: []u32) Allocator.Error![]const u32 {
+        std.mem.sort(u32, xs, {}, std.sort.asc(u32));
+        var n: usize = 0;
+        for (xs) |x| {
+            if (n != 0 and xs[n - 1] == x) continue;
+            xs[n] = x;
+            n += 1;
+        }
+        return a.dupe(u32, xs[0..n]);
+    }
+
+    pub fn sortedHas(xs: []const u32, x: u32) bool {
+        return std.sort.binarySearch(u32, xs, x, struct {
+            fn order(want: u32, y: u32) std.math.Order {
+                return std.math.order(want, y);
+            }
+        }.order) != null;
+    }
+
     pub fn holdsMsg(m: *Mod, es: []const Loc.Entry, msg: ?u32) Allocator.Error!bool {
         var ls: std.ArrayList(u64) = .empty;
         defer ls.deinit(m.gpa);
@@ -2361,7 +2667,10 @@ pub const Mod = struct {
             const root = if (d.params != 0) body else if (m.tags[body] == .lambda) m.datas[body].rhs else continue;
             if (root < r.len and m.tags[root] == .markup) {
                 r[root] = true;
-                if (!by_entry[di]) absent[di] = true;
+                // Published only where the lowering reads a handler of the
+                // root at its event: a root with none is walked as any
+                // markup is, and an importer may show it anywhere (#3282).
+                if (!by_entry[di] and try m.readsHandlerAtEvent(root)) absent[di] = true;
             }
         }
         for (field, 0..) |is, i| if (is and m.tags[i] == .lambda) {
@@ -2532,6 +2841,27 @@ pub const Mod = struct {
                 return std.math.order(a, b);
             }
         }.order) != null;
+    }
+
+    /// Whether the build's lowering calls the program record's field named
+    /// `sym` only with arguments it makes for the call (`Options.hands_own`).
+    pub fn handsOwn(m: *const Mod, sym: InternPool.Symbol) bool {
+        const i = m.in.interner orelse return false;
+        for (m.hands_own) |name| if (i.find(name)) |s| if (s == sym) return true;
+        return false;
+    }
+
+    /// Whether the markup root `root` holds, among its own values, a handler
+    /// that the build's lowering reads where its event fires (kernel §6
+    /// rule 12, *A handler read at the event*): the only values whose walk a
+    /// view root changes (`Frame` reads `viewRoot` there alone).
+    fn readsHandlerAtEvent(m: *Mod, root: u32) Allocator.Error!bool {
+        if (m.handlers_at_event.len == 0) return false;
+        var ops: std.ArrayList(Bir.Inst.Index) = .empty;
+        defer ops.deinit(m.gpa);
+        try m.bir.markupValues(m.gpa, @fromBackingInt(m.datas[root].lhs), &ops);
+        for (ops.items) |o| if (m.handlerAtEvent(o.int())) return true;
+        return false;
     }
 
     /// Kernel §7, *A constant read once*: the one instruction of the module
@@ -2989,6 +3319,7 @@ pub const Mod = struct {
         for (m.bir.ownSlotsV2(d)) |s| {
             if (s[0] == Bir.own_result) rw = s[1] else if (s[0] < arity) pw[s[0]] = s[1];
         }
+        borrowWords(m.bir.ownSlotsWalk(d), pw);
         if (arity != 0 and has(pw[0], .entry)) {
             // An `entry` without the state protocol is no word: its record
             // goes to code that the checker does not see, and a function of
@@ -3027,7 +3358,7 @@ pub const Mod = struct {
             const is_fn = m.fnType(sig.vars[j].toOptional()) != null;
             if (is_fn) {
                 for (flags[c.off[j]..c.off[j + 1]]) |*x| x.* |= Contract.flag_r;
-                fns[j] = try m.wordedFn(sig, c, @intCast(j), w, iteratesParam(m.bir.ownSlotsWalk(d), @intCast(j)), res);
+                fns[j] = try m.wordedFn(sig, c, @intCast(j), w, iteratesParam(m.bir.ownSlotsWalk(d), @intCast(j)), cellborrowParam(m.bir.ownSlotsWalk(d), @intCast(j)), res);
                 if (fns[j]) |x| if (m.forksParam(di, @intCast(j))) {
                     @constCast(x).forks = true;
                 };
@@ -3384,6 +3715,23 @@ pub const Mod = struct {
     fn iteratesParam(slots: []const [2]u32, j: u32) bool {
         for (slots) |s| if (s[0] == j and s[1] & Ast.OwnWord3.iterates.bit() != 0) return true;
         return false;
+    }
+
+    /// Whether the word `cellborrow` stands on parameter `j`
+    /// (`Bir.ownSlotsWalk`, kernel §13 item 14, rule (B)).
+    fn cellborrowParam(slots: []const [2]u32, j: u32) bool {
+        for (slots) |s| if (s[0] == j and s[1] & Ast.OwnWord3.cellborrow.bit() != 0) return true;
+        return false;
+    }
+
+    /// The words that `cellborrow` says beside what it says of the cell
+    /// (kernel §13 item 14, rule (B)): the function runs once, within the
+    /// call, and its answer is the result, `once returned`. Every reader of a
+    /// parameter's words reads them so, so no two read the row two ways.
+    fn borrowWords(slots: []const [2]u32, pw: []u32) void {
+        for (slots) |s| if (s[0] < pw.len and s[1] & Ast.OwnWord3.cellborrow.bit() != 0) {
+            pw[s[0]] |= Ast.OwnWord.once.bit() | Ast.OwnWord.returned.bit();
+        };
     }
 
     /// Whether the word `shallow` stands on parameter `j` (`Bir.ownSlotsWalk`,
@@ -4029,6 +4377,7 @@ pub const Mod = struct {
                 if (has(s[1], .unknown)) return true;
             } else if (s[0] < c.arity) pw[s[0]] = s[1];
         }
+        borrowWords(m.in.birs.at(t[0]).ownSlotsWalk(d), pw);
         for (pw, 0..) |w, j| {
             if (w != 0 and !has(w, .unknown)) continue;
             if (c.fns[j] != null or m.loc.layoutEntries(c.layouts[j]).len != 0) return true;
@@ -4308,6 +4657,7 @@ pub const Mod = struct {
         for (m.bir.ownSlotsV2(d)) |s| {
             if (s[0] == Bir.own_result) rw = s[1] else if (s[0] < wc.arity) pw[s[0]] = s[1];
         }
+        borrowWords(m.bir.ownSlotsWalk(d), pw);
         const walk_words = m.bir.ownSlotsWalk(d);
         const name = m.names.declName(m.in.module, di);
         for (0..c.arity) |j| {
@@ -4434,6 +4784,17 @@ pub const Mod = struct {
         return null;
     }
 
+    /// Whether parameter `j` of declaration `di`'s annotation is a function
+    /// type that `pure` marks (`Bir.isPureMark`).
+    fn purePar(m: *const Mod, di: u32, j: u32) bool {
+        const bir = m.bir;
+        const t = bir.decls[di].annotation.unwrap() orelse return false;
+        if (bir.instTag(t) != .type_fn) return false;
+        const params = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(bir.instData(t).lhs))), Bir.Inst.Index);
+        if (j >= params.len) return false;
+        return bir.instTag(params[j]) == .type_fn and bir.isPureMark(params[j].int());
+    }
+
     /// The first fact of walk contract `c` about the points inside the call
     /// where code of the caller runs (kernel §13 item 11 (B), item 12) that
     /// the words `wc` do not state, as the text of a refusal, or null
@@ -4469,9 +4830,28 @@ pub const Mod = struct {
                 return try m.falseText(name, "the body keeps a value of the contents of parameter {d}{s} (one it read there or put there) across a point where another fiber can run, and no word says so: a caller would let that fiber write the value in place there (read the cell again after that point{s})", .{ j + 1, try m.atText(pe.loc), remedy });
             }
         };
+        // The function a cell hands or lends its contents to is `pure`
+        // (kernel §13 item 14, rule (P)): it reaches no cell and runs no
+        // other fiber, so a run of it shows a caller's code nothing, and
+        // what the cell holds while it runs (`Ref.taken`, `backend.md` §4,
+        // *`Ref.with` is its function's body*) is no news. A write in place
+        // before or after it still is.
+        var cell_fns: u64 = 0;
+        for (m.bir.ownSlotsV2(m.bir.decls[di])) |s| if (s[0] < c.arity and s[0] < 64 and s[1] & (Ast.OwnWord.cellupdate.bit() | Ast.OwnWord.cellmodify.bit()) != 0 and m.purePar(di, s[0])) {
+            cell_fns |= @as(u64, 1) << @intCast(s[0]);
+        };
+        for (m.bir.ownSlotsWalk(m.bir.decls[di])) |s| if (s[0] < c.arity and s[0] < 64 and s[1] & Ast.OwnWord3.cellborrow.bit() != 0 and m.purePar(di, s[0])) {
+            cell_fns |= @as(u64, 1) << @intCast(s[0]);
+        };
         for (c.moments) |mo| {
             if (mo.kind == .park and !parks) continue;
             if (mo.kind != .fork and !Frame.parkNews(c, mo)) continue;
+            if (mo.kind == .run and mo.wrote.len == 0 and mo.after.len == 0 and mo.h != none) if (paramOfLoc(c, mo.k)) |j| if (j < 64 and cell_fns & (@as(u64, 1) << @intCast(j)) != 0) {
+                const stale = for (mo.held) |x| {
+                    if (x.stale) break true;
+                } else false;
+                if (!stale) continue;
+            };
             if (mo.h == none) {
                 const forked = for (mo.pre) |x| {
                     if (x != 0 and x % 2 == 0) break true;
@@ -4848,7 +5228,7 @@ pub const Mod = struct {
         return false;
     }
 
-    fn wordedFn(m: *Mod, sig: Sig, c: *const Contract.Contract, j: u32, w: u32, iterates: bool, res: []std.ArrayList(Src)) Allocator.Error!?*const Contract.Fn {
+    fn wordedFn(m: *Mod, sig: Sig, c: *const Contract.Contract, j: u32, w: u32, iterates: bool, borrow: bool, res: []std.ArrayList(Src)) Allocator.Error!?*const Contract.Fn {
         const ft = m.fnType(sig.vars[j].toOptional()) orelse return null;
         const pvars = m.in.store.vars(ft.params);
         const arity: u32 = @intCast(pvars.len);
@@ -4907,6 +5287,19 @@ pub const Mod = struct {
                 supply[off[0] + e] = try Contract.normal(m.arena, srcs.items);
                 free[off[0] + e] = true;
                 for (srcs.items) |s| @constCast(c.flags)[c.off[0] + s.e] |= Contract.flag_s | Contract.flag_r;
+            }
+        };
+        // `with` lends the function the contents of parameter 0, not `free`:
+        // it reads them, and what its answer holds of them the call answers
+        // (kernel §13 item 14, rule (B), which `Fn.borrow` asks of it).
+        if (borrow and arity > 0 and sig.params.len > 0) if (try m.contentsOf(sig.params[0])) |pr| {
+            const child = m.loc.layoutEntries(try m.loc.layoutOf(pr.child));
+            for (m.loc.layoutEntries(layouts[0]), 0..) |fe, e| {
+                var srcs: std.ArrayList(Src) = .empty;
+                defer srcs.deinit(m.gpa);
+                try m.placeFrom(&srcs, child, pr.up, fe, .param, 0);
+                supply[off[0] + e] = try Contract.normal(m.arena, srcs.items);
+                for (srcs.items) |s| @constCast(c.flags)[c.off[0] + s.e] |= Contract.flag_r | Contract.flag_a;
             }
         };
         // What the row hands the function at a location of another type
@@ -4992,6 +5385,8 @@ pub const Mod = struct {
             .ans_escapes = unplaced or (ans.len != 0 and !has(w, .returned) and !has(w, .stored) and !has(w, .aliased)),
             .once = has(w, .cellupdate) or has(w, .cellmodify),
             .runs_once = has(w, .once) or has(w, .cellupdate) or has(w, .cellmodify),
+            .borrow = borrow,
+            .pair_apart = has(w, .cellmodify),
         };
         return fnc;
     }
@@ -5788,6 +6183,26 @@ pub const Mod = struct {
         return "<expression>";
     }
 
+    /// Location `loc` as the steps a diagnostic says (`TextStep`), outermost first.
+    pub fn locSteps(m: *Mod, loc: u32) Allocator.Error![]const TextStep {
+        if (loc == 0) return &.{};
+        var labels: std.ArrayList(u64) = .empty;
+        defer labels.deinit(m.gpa);
+        try m.loc.labels(loc, &labels, m.gpa);
+        const out = try m.arena.alloc(TextStep, labels.items.len);
+        for (labels.items, out) |lw, *s| {
+            const l: Loc.Label = @bitCast(lw);
+            s.* = .{ .kind = l.kind, .name = switch (l.kind) {
+                .field, .fslot => m.names.field(m.names.ctx, l.payload),
+                .index => try std.fmt.allocPrint(m.arena, "{d}", .{l.payload}),
+                .ctor_arg => m.names.ctor(m.names.ctx, l.head, l.payload >> 12),
+                .member => m.names.type_name(m.names.ctx, l.head),
+                .elem, .contents, .row, .env, .slot => "",
+            } };
+        }
+        return out;
+    }
+
     pub fn locText(m: *Mod, loc: u32) Allocator.Error![]const u8 {
         if (loc == 0) return "";
         var labels: std.ArrayList(u64) = .empty;
@@ -5814,7 +6229,9 @@ pub const Mod = struct {
 
     pub fn useText(m: *Mod, f: *const Frame, point: u32) Allocator.Error![]const u8 {
         const pos = m.names.position(m.names.ctx, m.in.module, m.tokens[point]);
-        return std.fmt.allocPrint(m.arena, "it is read again at {d}:{d} ({s})", .{ pos.line, pos.col, try m.baseText(f, point) });
+        const text = try std.fmt.allocPrint(m.arena, "it is read again at {d}:{d} ({s})", .{ pos.line, pos.col, try m.baseText(f, point) });
+        try m.use_reads.put(m.gpa, @intFromPtr(text.ptr), point);
+        return text;
     }
 
     pub fn addLine(m: *Mod, f: *const Frame, d: anytype, ground: Facts.Verdict.Accepted, captured: bool) Allocator.Error!void {
@@ -5824,15 +6241,20 @@ pub const Mod = struct {
             .update => "update",
             .call, .supply => if (d.kind == .send) "send" else if (d.kind == .callsite) try std.fmt.allocPrint(m.arena, "call {s}", .{try m.opName(f, d.callee_inst)}) else try m.opName(f, d.callee_inst),
         };
-        const base = try std.fmt.allocPrint(m.arena, "{s}{s}", .{ try m.baseText(f, d.base_inst), try m.locText(d.loc) });
+        const base_text = try m.baseText(f, d.base_inst);
+        const base = try std.fmt.allocPrint(m.arena, "{s}{s}", .{ base_text, try m.locText(d.loc) });
         const cause: Facts.Cause = d.refused orelse .unknown;
+        // What the diagnostic says, of a refused line alone: the walk of an
+        // accepted one pays nothing for it.
+        const refused = d.refused != null;
+        const read: u32 = if (refused and cause == .later_use and d.detail.len != 0) m.use_reads.get(@intFromPtr(d.detail.ptr)) orelse none else none;
         try m.lines.append(m.gpa, .{
             .inst = d.point,
             .token = d.token,
             .kind = d.kind,
             .op = op,
             .base = base,
-            .refused = d.refused != null,
+            .refused = refused,
             .accepted = ground,
             .cause = cause,
             .detail = if (d.detail.len != 0) d.detail else causeDetail(cause),
@@ -5840,7 +6262,31 @@ pub const Mod = struct {
             .hoists = if (@hasField(@TypeOf(d), "hoists")) try m.arena.dupe(OwnHoists.Read, d.hoists) else &.{},
             .captured = captured,
             .top_level = d.base_inst != none and (m.tags[d.base_inst] == .top or m.tags[d.base_inst] == .ext_value),
+            .root = if (refused) base_text else "",
+            .steps = if (refused) try m.locSteps(d.loc) else &.{},
+            .base_inst = if (refused) d.base_inst else none,
+            .read_inst = if (refused) read else none,
+            .read_token = if (refused and read != none) m.tokens[read] else none,
+            .read_text = if (refused and read != none) try m.baseText(f, read) else "",
+            .written = if (refused) try m.writtenKind(d.base_inst, d.loc) else "",
         });
+    }
+
+    /// The kind of the value at `loc` of the base `base`, by its type, for a
+    /// refusal's message (`Line.written`): the name of an applied type's
+    /// head, `record` for a record, or empty where no type is known.
+    fn writtenKind(m: *Mod, base: u32, loc: u32) Allocator.Error![]const u8 {
+        if (base == none) return "";
+        const v = m.typeOfInst(base).unwrap() orelse return "";
+        const t = (try m.typeAt(v, loc)) orelse return "";
+        return switch (m.in.store.resolvedContent(t)) {
+            .structure => |s| switch (s) {
+                .app => |ap| m.names.type_name(m.names.ctx, ap.type.int()),
+                .record, .empty_record => "record",
+                else => "",
+            },
+            else => "",
+        };
     }
 
     fn causeDetail(c: Facts.Cause) []const u8 {
@@ -5853,7 +6299,7 @@ pub const Mod = struct {
             .held_operand => "an operand that waits for its consumer holds it",
             .escaped => "it escaped before the write",
             // These carry the detail of their own line (`d.detail`).
-            .top_level, .captured_edit, .later_use, .alias, .supply, .need, .limit, .exclusive, .once, .payload, .read_only, .level, .comparison, .loan, .words => "",
+            .top_level, .captured_edit, .later_use, .alias, .supply, .need, .limit, .exclusive, .once, .payload, .read_only, .level, .comparison, .loan, .words, .borrow => "",
         };
     }
 
@@ -5887,7 +6333,68 @@ pub const Mod = struct {
             }
         }
         got.value_ptr.* = @intCast(m.lines.items.len);
-        try m.lines.append(m.gpa, .{ .inst = inst, .token = m.tokens[inst], .kind = .callsite, .op = "value", .base = try m.baseText(f, inst), .refused = true, .cause = cause, .detail = detail, .evidence = evidence, .record = record });
+        const base = try m.baseText(f, inst);
+        try m.lines.append(m.gpa, .{ .inst = inst, .token = m.tokens[inst], .kind = .callsite, .op = "value", .base = base, .root = base, .base_inst = inst, .refused = true, .cause = cause, .detail = detail, .evidence = evidence, .record = record });
+        if (cause == .borrow) try m.borrowPlaces(f, inst, &m.lines.items[m.lines.items.len - 1]);
+    }
+
+    /// The places of a `borrow` line at call `inst` of `Ref.with` or
+    /// `Ref.modify` (kernel §14, `borrow_escapes`): the function handed is
+    /// the span, the lambda's body its answer, the cell named where it is
+    /// a name, and whether the answer is the parameter whole.
+    fn borrowPlaces(m: *Mod, f: *const Frame, inst: u32, l: *Line) Allocator.Error!void {
+        const bir = m.bir;
+        if (inst >= bir.insts.len) return;
+        const call: Bir.Inst.Index = @fromBackingInt(inst);
+        if (bir.instTag(call) != .call) return;
+        const d = bir.instData(call);
+        const args = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(d.rhs))), Bir.Inst.Index);
+        if (args.len != 2) return;
+        const fn_inst = args[1];
+        l.token = m.tokens[fn_inst.int()];
+        l.borrow.callee_token = m.tokens[d.lhs];
+        if (bir.instTag(args[0]) == .local) l.borrow.cell = try m.baseText(f, args[0].int());
+        // The name a binding gives the answer: `saved = Ref.with log …`.
+        if (f.decl < bir.decls.len) {
+            const dd = bir.decls[f.decl];
+            var at = dd.inst_start.int();
+            while (at < dd.inst_end.int() and at < bir.insts.len) : (at += 1) {
+                const x: Bir.Inst.Index = @fromBackingInt(at);
+                const xd = bir.instData(x);
+                if (xd.rhs != inst) continue;
+                switch (bir.instTag(x)) {
+                    .let_def => {
+                        const def = bir.extraData(@fromBackingInt(@intCast(xd.lhs)), Bir.LetDef);
+                        if (def.params_start == def.params_end) l.borrow.kept = m.localName(dd, def.local);
+                    },
+                    .let_pattern => if (xd.lhs < bir.insts.len and bir.instTag(@fromBackingInt(xd.lhs)) == .pat_var) {
+                        l.borrow.kept = m.localName(dd, bir.instData(@fromBackingInt(xd.lhs)).lhs);
+                    },
+                    else => continue,
+                }
+                break;
+            }
+        }
+        if (m.fnType(m.typeOfInst(fn_inst.int()))) |ft| {
+            const ps = m.in.store.vars(ft.params);
+            if (ps.len == 1) l.borrow.contents = switch (m.in.store.resolvedContent(ps[0])) {
+                .structure => |s| switch (s) {
+                    .app => |ap| m.names.type_name(m.names.ctx, ap.type.int()),
+                    .record, .empty_record => "record",
+                    else => "",
+                },
+                else => "",
+            };
+        }
+        if (bir.instTag(fn_inst) != .lambda) return;
+        const ld = bir.instData(fn_inst);
+        const params = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(ld.lhs))), Bir.Inst.Index);
+        const body: Bir.Inst.Index = @fromBackingInt(@intCast(ld.rhs));
+        if (body.int() >= bir.insts.len) return;
+        l.borrow.answer_token = m.tokens[body.int()];
+        if (params.len == 1 and bir.instTag(params[0]) == .pat_var and bir.instTag(body) == .local and
+            bir.instData(body).lhs == bir.instData(params[0]).lhs and m.tokens[body.int()] > m.tokens[fn_inst.int()])
+            l.borrow.whole_from = m.tokens[fn_inst.int()];
     }
 
     pub fn addEntryLine(m: *Mod, f: *const Frame, inst: u32, code: anytype, model: bool, loc: u32, ok: bool) Allocator.Error!void {
@@ -5903,6 +6410,8 @@ pub const Mod = struct {
             .accepted = .entry,
             .cause = .unknown,
             .detail = if (ok) "" else "the runtime does not hand this as the function's own",
+            .root = if (ok) "" else if (model) "model" else "msg",
+            .steps = if (ok) &.{} else try m.locSteps(loc),
         });
     }
 
@@ -6227,6 +6736,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         .markup_reached = options.markup_reached,
         .kept_lets = options.kept_lets,
         .handlers_at_event = options.handlers_at_event,
+        .hands_own = options.hands_own,
         .holes_once = options.holes_once,
         .not_total_calls = options.not_total_calls,
         .schema_graph = options.schema_graph,
@@ -6265,6 +6775,7 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     defer m.loc.deinit();
     defer m.lines.deinit(gpa);
     defer m.refusals.deinit(gpa);
+    defer m.use_reads.deinit(gpa);
     defer m.arm_codes.deinit(gpa);
     defer m.ans_set.deinit(gpa);
     defer m.spread_root.deinit(gpa);
@@ -6538,7 +7049,11 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     // What an importer reads of whether a function of the program keeps a
     // message (kernel §6.13, *A message a command builds*, fact 4): every
     // walk of the module has run.
-    published.keeps_messages = options.rows or try m.keepsMessages(null);
+    published.keeps_messages = options.rows or try m.keepsMessages(null, .{});
+    // What an importer reads of the messages this module's constructions
+    // give up, and of the types its functions keep or build (kernel §6.13,
+    // *A message a command builds*, across modules, #3284).
+    if (!options.rows) try m.publishMsgFacts(published);
     // The views another module may show only as pieces, and this module's
     // references to such views of the modules it imports (kernel §6 rule
     // 12, *A handler read at the event*, fact 1 (b)).

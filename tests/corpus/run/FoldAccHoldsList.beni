@@ -1,0 +1,28 @@
+-- A fold over a list of the record that is its accumulator: the callback
+-- answers the accumulator and never the element, so the answer's sparks
+-- are the world's own, each at one position, and the burn-down after the
+-- fold writes each spark in place (ownership-kernel.md §4.4, *The parts a
+-- location's cells come from*; #3286).
+import Node
+
+
+type alias World =
+    n : Int
+    sparks : List { life : Int }
+
+
+count : World → World
+count w = List.foldl w.sparks w λ_ ww → { ww | n = ww.n + 1 }
+
+
+step : World → World
+step w =
+    w2 = count w
+    { w2 | sparks = List.map w2.sparks λs → { s | life = s.life - 1 } }
+
+
+main : Node.Program
+main =
+    w = step { n = 0, sparks = [ { life = 3 }, { life = 5 } ] }
+    lives = String.join (List.map w.sparks λs → String.fromInt s.life) ","
+    Node.print "${String.fromInt w.n}: ${lives}"

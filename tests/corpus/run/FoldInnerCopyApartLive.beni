@@ -1,0 +1,33 @@
+-- The live twin of `FoldInnerCopyApart`: the callback gives each copy the
+-- trail of the first ball, so two answers hold one trail, and a push in
+-- place would push onto it twice. The write is refused (ownership-kernel.md
+-- §4.4, *The parts a location's cells come from*; #3287).
+import Node
+
+
+type alias Ball =
+    id : Int
+    x : Int
+    trail : List Int
+
+
+collide : List Ball → List Ball
+collide balls = List.map balls λa →
+    List.foldl balls (Record.copy a) λc acc →
+        if c.id == 1 then
+            { acc | trail = c.trail }
+        else if c.id == a.id then
+            acc
+        else
+            { acc | x = acc.x + c.x }
+
+
+frame : List Ball → List Ball
+frame balls = List.map (collide balls) λb → { b | trail = List.push b.trail b.x }
+
+
+main : Node.Program
+main =
+    out = frame [ { id = 1, x = 1, trail = [] }, { id = 2, x = 2, trail = [] } ]
+    Node.print
+        (String.join (List.map out λb → String.join (List.map b.trail String.fromInt) ",") " ")

@@ -12,7 +12,7 @@ module BesideTupleHelper
   30:14 List.push l: accepted param
   36:9 call BesideTupleHelper.both <call BesideTupleHelper.both>: accepted call
   36:15 call BesideTupleHelper.both <literal>: accepted fresh
-  37:5 call List.update l[*].0: rejected element: one cell can be at two positions of it
+  37:5 call List.update l[*].0: accepted call
   37:5 call List.update l: accepted call
   37:28 List.push p.0: accepted callback-param
   45:9 call List.foldl <literal>: accepted fresh
@@ -31,6 +31,6 @@ module BesideTupleHelper
   summary otherField:; res [ fresh5] [[*].0 fresh6 fresh7 twice] [[*].1 fresh8 twice]
   summary folded:; res [ fresh9] [[*].0 fresh10 twice]
   summary foldedFresh:; res [ fresh12] [[*].0 fresh13]
-  demands 24: accepted 21 (fresh 5, call 10, param 3, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 3
-total 24: accepted 21 (fresh 5, call 10, param 3, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 3
-cause element 3
+  demands 24: accepted 22 (fresh 5, call 11, param 3, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 24: accepted 22 (fresh 5, call 11, param 3, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause element 2

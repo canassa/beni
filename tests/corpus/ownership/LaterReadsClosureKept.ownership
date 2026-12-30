@@ -1,0 +1,34 @@
+module LaterReadsClosureKept
+  23:12 update r: accepted param
+  29:29 call Maybe.map <value>.n=: accepted param
+  29:42 call LaterReadsClosureKept.bump r0.n=: accepted callback-param
+  38:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 40:15 (z.n)
+  38:42 call LaterReadsClosureKept.bump x.n=: accepted callback-param
+  41:26 call Maybe.map <value>.n=: accepted param
+  41:39 call LaterReadsClosureKept.bump r1.n=: accepted callback-param
+  47:29 call Maybe.map <value>.n=: accepted param
+  47:42 call LaterReadsClosureKept.bump r0.n=: accepted callback-param
+  57:29 call Maybe.map <value>.n=: accepted param
+  57:42 call LaterReadsClosureKept.bump r0.n=: accepted callback-param
+  58:29 call Maybe.map <value>.n=: accepted param
+  58:42 call LaterReadsClosureKept.bump r1.n=: accepted callback-param
+  59:29 call Maybe.map <value>.n=: accepted param
+  59:42 call LaterReadsClosureKept.bump r2.n=: accepted callback-param
+  60:29 call Maybe.map <value>.n=: accepted param
+  60:42 call LaterReadsClosureKept.bump r3.n=: accepted callback-param
+  61:29 call Maybe.map <value>.n=: accepted param
+  61:42 call LaterReadsClosureKept.bump r4.n=: accepted callback-param
+  62:29 call Maybe.map <value>.n=: accepted param
+  62:42 call LaterReadsClosureKept.bump r5.n=: accepted callback-param
+  63:29 call Maybe.map <value>.n=: accepted param
+  63:42 call LaterReadsClosureKept.bump r6.n=: accepted callback-param
+  64:29 call Maybe.map <value>.n=: accepted param
+  64:42 call LaterReadsClosureKept.bump r7.n=: accepted callback-param
+  summary bump: π1.n= W π1.xs=  π1.xs ; res [.n= π1@0] [.xs= π1@1] [.xs π1@2]
+  summary erased: π4.n= W π4.xs=  π4.xs  π5.n=  π5.xs=  π5.xs ; res
+  summary erasedLive: π4.n= W π4.xs=  π4.xs  π5.n= W π5.xs=  π5.xs ; res [.0.n= π4@0 π5@0] [.0.xs= π4@1 π5@1] [.0.xs π4@2 π5@2]
+  summary before: π2.n= W π2.xs=  π2.xs ; res
+  summary chain: π2.n= W π2.xs=  π2.xs ; res [.n= fresh0 fresh1 fresh2 fresh3 fresh4 fresh5 fresh6 fresh7 π2@0] [.xs= fresh8 fresh9 fresh10 fresh11 fresh12 fresh13 fresh14 fresh15 π2@1] [.xs fresh16 fresh17 fresh18 fresh19 fresh20 fresh21 fresh22 fresh23 π2@2]
+  demands 25: accepted 24 (fresh 0, call 0, param 12, callback-param 12, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 25: accepted 24 (fresh 0, call 0, param 12, callback-param 12, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause later-use 1

@@ -1,0 +1,4 @@
+# A record local whose type the check generalised, pushed onto a list read at `List Ball`: the ball kept in a second field is at two places when the map writes it, the list a cast put at the trail's elements escapes at the push, so its push after is refused, and a list a cast answers as an element of a list of lists escapes whole, so the push of the element is refused (ownership-kernel.md §3.4, amended 2026-12-29; #3315).
+40:19 record_may_be_shared List.map
+68:10 list_may_be_shared List.push
+78:17 list_may_be_shared List.push

@@ -1,0 +1,58 @@
+-- Two taggers whose message holds a list of the model: a lambda that
+-- captures it (`λ_ → Tagged model.names`), and a bare constructor that
+-- wraps another module's message whose command's work answers the list it
+-- was handed (`Page.reload model.names`). Neither list is update's own,
+-- and the model still shows it, so both pushes in place are refused
+-- (ownership-kernel.md §6 rule 13, *A message a command builds*, fact 2,
+-- amended 2026-12-28).
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Page
+import Sub
+import Tea
+
+
+type alias Model =
+    names : List String
+    count : Int
+
+
+type Msg
+    = GotPage Page.Msg
+    | Tagged (List String)
+    | Load
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        GotPage sub →
+            ( { model | count = Page.count sub }, Cmd.none )
+
+        Tagged loaded →
+            ( { model | count = List.length (List.push loaded "t") }, Cmd.none )
+
+        Load →
+            ( model
+            , Cmd.batch
+                [ Cmd.map (Page.reload model.names) ⊤ GotPage
+                , Cmd.task (λ⊤ → ⊤) λ_ → Tagged model.names
+                ]
+            )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="load" onClick={Load}>load</button><p>{String.join model.names ","}</p><p>{model.count}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { names = [ "a" ], count = 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

@@ -6,6 +6,8 @@
 -- `checkEmpty`, counting the new name of the accumulator's empty level as a
 -- cell (ownership-kernel.md §3.4, §9; #2773). Each bare list answered is
 -- then written in place, which the checker accepts: the answer is the function's own.
+-- The `Ref.modify` leaves the cell empty: a pair whose first part holds its
+-- second is `borrow_escapes` (ownership-kernel.md §13 item 14, rule (B)).
 import Dict
 import List
 import Node exposing (Program)
@@ -49,7 +51,7 @@ keyed n =
 
 modified : Int → List (List Int)
 modified n =
-    v = Ref.modify (Ref.make []) λo → ( o, o )
+    v = Ref.modify (Ref.make []) λo → ( o, [] )
     v
 
 

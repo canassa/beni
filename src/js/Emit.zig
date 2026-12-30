@@ -741,7 +741,13 @@ pub fn run(
     e.extra_roots = try e.withFuzzRoots(try e.coarseRuntimeRoots());
     // Which of `core/List`'s core-private values this build's core
     // declares: every module that would import one it lacks says so.
-    if (e.graph().lookup(.core, InternPool.WellKnown.List.symbol())) |list| e.core_private = Lower.corePrivateDeclared(e.bir(list));
+    {
+        var declared: Lower.CorePrivate = @splat(false);
+        for ([_]InternPool.WellKnown{ .List, .Ref }) |owner| {
+            if (e.graph().lookup(.core, owner.symbol())) |m| Lower.corePrivateDeclared(&declared, owner, e.bir(m));
+        }
+        e.core_private = declared;
+    }
     // Which modules write their record updates in place (§31.10).
     {
         const clean = try e.scratch.alloc(bool, e.session.graph.count());
@@ -5083,8 +5089,8 @@ const Emitter = struct {
                     .path = try a.dupe(u64, h.path),
                 };
             }
-            out.edges = all_holes[prog.vholes.len..][0..prog.vedges.len];
-            out.arguments = all_holes[prog.vholes.len + prog.vedges.len ..];
+            out.edges = try Lower.Direct.byPlace(a, all_holes[prog.vholes.len..][0..prog.vedges.len]);
+            out.arguments = try Lower.Direct.byPlace(a, all_holes[prog.vholes.len + prog.vedges.len ..]);
             // Version 1.10: each `let`'s read set, a group as a hole's is.
             const lets = try a.alloc(Lower.Direct.Let, prog.vlets.len);
             for (prog.vlets, lets) |h, *o| {

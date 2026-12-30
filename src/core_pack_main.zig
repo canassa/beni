@@ -348,10 +348,13 @@ fn addEmit(
         .what = what,
         .live = try canonicalLive(keep, session, birs),
         .birs = birs,
-        .core_private = if (session.graph.lookup(.core, InternPool.WellKnown.List.symbol())) |list|
-            Lower.corePrivateDeclared(session.artifacts.bir(session.graph.moduleFile(list)))
-        else
-            @splat(true),
+        .core_private = blk: {
+            var declared: Lower.CorePrivate = @splat(false);
+            for ([_]InternPool.WellKnown{ .List, .Ref }) |owner| {
+                if (session.graph.lookup(.core, owner.symbol())) |m| Lower.corePrivateDeclared(&declared, owner, session.artifacts.bir(session.graph.moduleFile(m)));
+            }
+            break :blk declared;
+        },
         .schemas = .{
             .graph = &session.graph,
             .plans = session.checked.plans,

@@ -97,9 +97,9 @@ module WideFieldConditions
   229:10 call WideFieldConditions.step m0.f37.b=: rejected limit: the walk of this declaration gave up
   229:10 call WideFieldConditions.step m0.f38.b=: rejected limit: the walk of this declaration gave up
   229:10 call WideFieldConditions.step m0.f39.b=: rejected limit: the walk of this declaration gave up
-  229:10 call WideFieldConditions.step m0.f4.b=: rejected later-use: it is read again at 230:10 (<call WideFieldConditions.step>)
+  229:10 call WideFieldConditions.step m0.f4.b=: rejected limit: the walk of this declaration gave up
   229:10 call WideFieldConditions.step m0.f40.b=: rejected limit: the walk of this declaration gave up
-  229:10 call WideFieldConditions.step m0.f41.b=: rejected limit: the walk of this declaration gave up
+  229:10 call WideFieldConditions.step m0.f41.b=: rejected later-use: it is read again at 236:10 (<call WideFieldConditions.step>)
   229:10 call WideFieldConditions.step m0.f42.b=: rejected limit: the walk of this declaration gave up
   229:10 call WideFieldConditions.step m0.f43.b=: rejected limit: the walk of this declaration gave up
   229:10 call WideFieldConditions.step m0.f44.b=: rejected limit: the walk of this declaration gave up

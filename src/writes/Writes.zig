@@ -3624,8 +3624,11 @@ fn readSubscriptions(a: *Writes, result: u32, keys: []const Key) Error!Subscript
 
 /// An application's subscription set (`browser-inline.md` §10.3): `sub`'s
 /// declarations, then those of the platform's `Navigation.onUrlRequest`
-/// and `Navigation.onUrlChange` applied to the record's fields of those
-/// names, read as any declaration is. Null-valued (`none`) when a part is
+/// and `Navigation.hookUrlChange` applied to the record's fields
+/// `onUrlRequest` and `onUrlChange`, read as any declaration is. The hook
+/// has a key of its own: a program's own `Navigation.onUrlChange` shares
+/// no listener, and no `Url`, with it (`boundary.md` §9.4.8, amended
+/// 2026-12-28). Null-valued (`none`) when a part is
 /// not a set, which `readSubscriptions` refuses as unknown.
 fn applicationSubscriptions(a: *Writes, frame: *Frame, fs: Fields, sub: u32) Error!u32 {
     const nav = a.moduleNamed(.platform, "Browser.Navigation") orelse return none;
@@ -3633,7 +3636,7 @@ fn applicationSubscriptions(a: *Writes, frame: *Frame, fs: Fields, sub: u32) Err
     try parts.appendSlice(a.arena(), a.effectParts(sub, .sub) orelse return none);
     const fields = [_]struct { name: []const u8, inst: ?Inst.Index }{
         .{ .name = "onUrlRequest", .inst = fs.on_url_request },
-        .{ .name = "onUrlChange", .inst = fs.on_url_change },
+        .{ .name = "hookUrlChange", .inst = fs.on_url_change },
     };
     for (fields) |field| {
         const inst = field.inst orelse return none;
@@ -5993,11 +5996,10 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
                 alone = for (allowlist) |n| {
                     if (std.mem.eql(u8, n, par.name)) break true;
                 } else false;
-                for (par.children, 0..) |sib, i| {
-                    if (i == par.index) continue;
-                    if (i + 1 != par.index and i != par.index + 1) continue;
-                    if (b.markupKind(sib) != .element) alone = false;
-                }
+                // Its two neighbours alone, not a scan of every sibling: a
+                // page of n holes in one element was quadratic (#3280).
+                if (par.index > 0 and b.markupKind(par.children[par.index - 1]) != .element) alone = false;
+                if (par.index + 1 < par.children.len and b.markupKind(par.children[par.index + 1]) != .element) alone = false;
             }
             try a.recordHole(f, h.token, .child, h.value, t, r.lets, alone);
         },
@@ -7821,7 +7823,7 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
         };
         // An application's set is the program's followed by
         // `Navigation.onUrlRequest onUrlRequest` and
-        // `Navigation.onUrlChange onUrlChange`, as `browser-tea`'s
+        // `Navigation.hookUrlChange onUrlChange`, as `browser-tea`'s
         // `Tea.application` batches them (`browser-inline.md` §10.3).
         // A set that reads the model is answered as one (`browser-inline.md`
         // §3, amended 2026-11-23), which the lowering refuses for an

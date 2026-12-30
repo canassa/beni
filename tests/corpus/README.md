@@ -328,7 +328,8 @@ A fixture or a page with a `<name>.sanitize-lists-refuses` file is a fixed
 soundness defect: the checker must refuse it under `--records-in-place`,
 which enforces list and record demands on any chain, with exactly the
 refusals the file names (below). Where its plain build refuses some of them —
-every one on `browser-inline`, every one but a record's (`record_still_used`)
+every one on `browser-inline`, every one but a record's (`record_still_used`,
+`record_may_be_shared`, `top_level_record_changed`, or a line marked `record`)
 on any other chain that enforces (`backend.md` §4, amended 2026-12-23) — the
 plain build must exit 1 with exactly those, and the fixture has no program to
 run: no run, no release pass, and no `.expected`, which the harness refuses
@@ -342,10 +343,17 @@ being refused fails.
 The `-refuses` file names the refusal it expects. A line that starts with `#`
 is the reason. Every other line is one refusal, `line:col code writer`: the
 position of its diagnostic, the ownership code, and the first word of its
-message, which is the writer (`List.push`, or the function that writes). The
-build's refusals, in the order it prints them, must equal those lines exactly,
-so a refusal of another write, or of one more write, fails the case even when
-the named write is accepted.
+message out of its backticks: the writer (`List.push`, or the function that
+writes) where the message names one, else the word that starts it (`This`,
+`The`). The build's refusals, in the order it prints them, must equal those
+lines exactly, so a refusal of another write, or of one more write, fails the
+case even when the named write is accepted. A line may end in the marker word `record`:
+`26:23 writing_function_refused This record`. It marks a write that only a
+chain that writes records in place refuses where the code does not say so: a
+function value that writes only record fields is `writing_function_refused`,
+the code of every function value. The harness takes the marker off before it
+compares, and leaves the line out of a plain build on a chain that enforces
+lists only (`plainRefusals` in `tests/blackbox/corpus_test.zig`).
 
 These files hold their reason, are written by hand and never blessed, and their
 passes' digests go to the run-hash cache as every pass's do. `BENI_IN_PLACE=all` (`zig build

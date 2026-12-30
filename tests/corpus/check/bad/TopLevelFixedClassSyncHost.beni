@@ -1,0 +1,58 @@
+-- check/bad: the `sync` twin of `TopLevelFixedClassSync`
+-- (transparent-effects-proposal.md §14.3 rule 3, amended 2026-11-06,
+-- #1662): the same fixed class, read by a `sync` demand, `Task.fromHost`'s.
+-- `apply`'s evaluation updates a cell, so its classes are fixed, and `slow`
+-- hands it a callback that suspends: the use inside `fromHost`'s `sync`
+-- function is refused, `sync_boundary`, once, where the demand is. The
+-- second case must still be refused at its use. A `sync` demand refuses
+-- suspension only: the cell writes inside are accepted.
+import Ref exposing (Ref)
+import Task
+
+
+loads : Ref Int
+loads = Ref.make 0
+
+
+apply : (Int → Int), Int → Int
+apply =
+    Ref.update loads λn → n + 1
+    λf x → f x
+
+
+slowDouble : Int → Int
+slowDouble x =
+    Task.yieldNow ⊤
+    x * 2
+
+
+pub slow : ⊤ → Int
+slow _ = apply slowDouble 2
+
+
+pub bump : Ref Int → ⊤
+bump cell = Task.fromHost λ⊤ → Ref.set cell (apply (λk → k + 1) 1)
+
+
+-- `runSync`'s callback class is not fixed, but `go` hands it the callback
+-- `held` holds, whose class is fixed and suspends (`setSlow`).
+held : Ref (⊤ → ⊤)
+held = Ref.make λ⊤ → ⊤
+
+
+counter : Ref Int
+counter = Ref.make 0
+
+
+runSync : (⊤ → ⊤) → ⊤
+runSync k = Task.fromHost λ⊤ →
+    k ⊤
+    Ref.set counter 1
+
+
+pub setSlow : ⊤ → ⊤
+setSlow _ = Ref.set held Task.yieldNow
+
+
+pub go : ⊤ → ⊤
+go _ = runSync (Ref.get held)

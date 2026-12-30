@@ -1,0 +1,36 @@
+-- load
+<body>
+  <main>
+    <button id="x">"x"</button>
+    <button id="y">"y"</button>
+    <button id="s">"s"</button>
+    <p>"editing "</p>
+  </main>
+</body>
+-- click #x
+<body>
+  <main>
+    <button id="x">"x"</button>
+    <button id="y">"y"</button>
+    <button id="s">"s"</button>
+    <p>"editing x"</p>
+  </main>
+</body>
+-- click #s
+<body>
+  <main>
+    <button id="x">"x"</button>
+    <button id="y">"y"</button>
+    <button id="s">"s"</button>
+    <p>"saving x"</p>
+  </main>
+</body>
+-- click #y
+<body>
+  <main>
+    <button id="x">"x"</button>
+    <button id="y">"y"</button>
+    <button id="s">"s"</button>
+    <p>"saving y"</p>
+  </main>
+</body>
