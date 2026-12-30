@@ -387,6 +387,44 @@ type Made
     | MadeNullable Workers
     | MadeConverted Workers Pair
     | MadeErased Workers
+    | MadeComposed Composed Js.Value
+
+
+-- What a runtime-composed schema was made of: data only, never a worker.
+-- Its workers are made from it when a run first needs one, and kept in the
+-- `MadeComposed`'s cache (`composedWorker`).
+type Composed
+    = ComposedRecord Fielded
+    | ComposedTagged Variants
+    | ComposedRecursive Recursion
+
+
+-- A runtime-composed record: its fields, a host array of `FieldNode`s,
+-- their schemas, a host array, and its mappings.
+type alias Fielded =
+    entries : Js.Value
+    children : Js.Value
+    maps : Maps
+
+
+-- A runtime-composed tagged union: its discriminator and its variants, a
+-- host array of `VariantNode`s.
+type alias Variants =
+    discriminator : String
+    variants : Js.Value
+
+
+-- A runtime-composed recursive schema: its name, the one body cache every
+-- operation shares (`stored`), the schema itself (`self`), the user's
+-- function that builds the body, the frame of the reference being entered
+-- (`active`, cycle detection), and its reference node.
+type alias Recursion =
+    name : String
+    stored : Js.Ref Js.Value
+    self : Js.Ref Js.Value
+    build : Js.Value
+    active : Js.Ref Js.Value
+    node : Node
 
 
 type alias Analysis =
@@ -565,6 +603,17 @@ madeNode origin =
 
         MadeErased source →
             NHost (madeNode source.made)
+
+        MadeComposed k _ →
+            case k of
+                ComposedRecord f →
+                    NRecord f.entries f.maps
+
+                ComposedTagged v →
+                    NTagged v.discriminator v.variants
+
+                ComposedRecursive r →
+                    r.node
 
 
 -- ---- A declaration's description ------------------------------------------
@@ -898,6 +947,9 @@ parserOf w =
         MadeErased source →
             parserOf source
 
+        MadeComposed k cache →
+            composedWorker k cache 0 parserOf
+
 
 -- A compiled schema's `print` worker, as `parserOf`.
 printerOf : Workers → Js.Value
@@ -920,6 +972,9 @@ printerOf w =
 
         MadeErased source →
             printerOf source
+
+        MadeComposed k cache →
+            composedWorker k cache 1 printerOf
 
 
 -- The operations a compiled schema runs besides `parse` and `print`, by
@@ -983,6 +1038,9 @@ parserIn w mode =
             else
                 parserIn source mode
 
+        MadeComposed k cache →
+            composedWorker k cache (mode + 2) (parserPick mode)
+
 
 -- A compiled schema's worker of encoding operation `mode`.
 printerIn : Workers, Int → Js.Value
@@ -1008,6 +1066,9 @@ printerIn w mode =
                 hostWorker (printerIn source writeMode)
             else
                 printerIn source mode
+
+        MadeComposed k cache →
+            composedWorker k cache (mode + 2) (printerPick mode)
 
 
 -- `NHost` over a compiled worker: the worker of `read` or `write`, run on
@@ -3736,31 +3797,78 @@ brokenSchema problem =
         (Js.array [ Js.null, Js.null, Js.null, Js.null, Js.null ])
 
 
-slotAt : Schema e a, Int → Js.Value
-slotAt child op =
-    case op of
-        0 →
-            readSlot child
-        1 →
-            writeSlot child
-        2 →
-            decodeSlot child
-        3 →
-            encodeSlot child
-        4 →
-            readValueSlot child
-        5 →
-            writeValueSlot child
-        _ →
-            readValidSlot child
+-- A host array of child schemas, each as its worker of one operation.
+-- `pick` is the same maker the parent was asked for (`parserOf`, …), so a
+-- child's worker is made, and cached, by its own maker.
+childWorkers : Js.Value, (Workers → Js.Value) → Js.Value
+childWorkers children pick = Js.call children "map" [ toHost λchild → pick (workersOf child) ]
 
 
-rawSchema : Js.Value → Schema Js.Value Js.Value
-rawSchema datum = fromHost datum
+workersOf : Js.Value → Workers
+workersOf child =
+    s : Schema Js.Value Js.Value
+    s = fromHost child
+    case (boxOf s).engine of
+        Compiled w →
+            w
 
 
-recordChildren : Js.Value, Int → Js.Value
-recordChildren children op = Js.call children "map" [ toHost λchild → slotAt (rawSchema child) op ]
+-- A composed schema's worker of operation `op` (`parserOf`'s 0,
+-- `printerOf`'s 1, `parserIn`'s and `printerIn`'s mode + 2), its
+-- children's made by `pick`: made the first time a run asks for it and
+-- kept in `cache`, so each schema makes each worker once. A composed
+-- schema's maker keeps only data, and its workers are made here, which only
+-- a runner or a slot maker reaches; an arm on a `Composed` constructor
+-- nothing builds is dropped (`backend.md` §9). So a build that composes
+-- and describes schemas and runs none keeps no worker, and one that runs
+-- them keeps the workers of the makers it calls (#2168).
+composedWorker : Composed, Js.Value, Int, (Workers → Js.Value) → Js.Value
+composedWorker k cache op pick = Js.pure λ⊤ →
+    found = Js.at cache op
+    if Js.isUndefined found then
+        worker =
+            case k of
+                ComposedRecord f →
+                    recordWorker f.entries (childWorkers f.children pick) f.maps
+
+                ComposedTagged v →
+                    taggedWorker v.discriminator v.variants (variantWorkers v.variants pick)
+
+                ComposedRecursive r →
+                    recursiveWorker r pick
+        Js.setAt cache op worker
+        worker
+    else
+        found
+
+
+-- `parserIn` and `printerIn` of one mode, as the maker of a child's worker.
+parserPick : Int → (Workers → Js.Value)
+parserPick mode = λc → parserIn c mode
+
+
+printerPick : Int → (Workers → Js.Value)
+printerPick mode = λc → printerIn c mode
+
+
+-- A composed schema's cache of workers, by operation: none yet.
+emptyCache : ⊤ → Js.Value
+emptyCache ⊤ = Js.array []
+
+
+-- A composed schema: the node `describe` and construction preflight read,
+-- and how it was made. Its workers are made from `origin` when a run needs
+-- them (`cachedWorker`).
+composedMade : Node, Made → Schema e a
+composedMade node origin = Js.pure λ⊤ →
+    stored = Js.ref Nothing
+    inspect : ⊤ → Analysis
+    inspect ⊤ = checkedNode stored node
+    w : Workers
+    w = { made = origin, parse = Js.null, print = Js.null, args = Js.array [ toHost inspect ] }
+    b : Box
+    b = { node = node, analysis = stored, engine = Compiled w }
+    cast b
 
 
 recordWorker : Js.Value, Js.Value, Maps → Js.Value
@@ -3777,20 +3885,22 @@ recordWorker entries children maps =
 
 composedRecord : Js.Value, Js.Value, Maps → Schema e a
 composedRecord entries children maps =
-    make op = recordWorker entries (recordChildren children op) maps
-    composed (NRecord entries maps) (make 0) (make 1)
-        (Js.array [ make 2, make 3, make 4, make 5, make 6 ])
+    f : Fielded
+    f = { entries = entries, children = children, maps = maps }
+    composedMade (NRecord entries maps) (MadeComposed (ComposedRecord f) (emptyCache ⊤))
 
 
-variantChildren : Js.Value, Int → Js.Value
-variantChildren variants op =
+-- A union's payload schemas, each as its worker of one operation; `null`
+-- for a nullary variant.
+variantWorkers : Js.Value, (Workers → Js.Value) → Js.Value
+variantWorkers variants pick =
     Js.call variants "map"
         [ toHost λraw →
             choice = asVariant raw
             if Js.isNull choice.schema then
                 Js.null
             else
-                slotAt (rawSchema choice.schema) op
+                pick (workersOf choice.schema)
         ]
 
 
@@ -3827,9 +3937,9 @@ taggedWorker discriminator variants children =
 
 composedTagged : String, Js.Value → Schema e a
 composedTagged discriminator variants =
-    make op = taggedWorker discriminator variants (variantChildren variants op)
-    composed (NTagged discriminator variants) (make 0) (make 1)
-        (Js.array [ make 2, make 3, make 4, make 5, make 6 ])
+    v : Variants
+    v = { discriminator = discriminator, variants = variants }
+    composedMade (NTagged discriminator variants) (MadeComposed (ComposedTagged v) (emptyCache ⊤))
 
 
 -- Claiming a discriminator changes only the payload record at this depth.
@@ -3882,39 +3992,38 @@ activeWorker current c depth =
         Js.same entered.issues c.issues && entered.depth == depth
 
 
-recursiveWorker :
-      String
-    , Js.Ref Js.Value
-    , Js.Ref Js.Value
-    , Js.Value
-    , Int
-    , Js.Ref Js.Value
-    → Js.Value
-recursiveWorker name stored self build op active =
+-- A recursive schema's worker of one operation: its body's worker, which
+-- `pick` makes the first time the reference is entered, so the user's
+-- function runs only when a value reaches it.
+recursiveWorker : Recursion, (Workers → Js.Value) → Js.Value
+recursiveWorker r pick =
     selected = Js.ref Js.null
     worker : Context, Int, Path, Js.Value, Js.Value, Js.Value → Js.Value
     worker c depth parent input output item =
-        previous = Js.read active
+        previous = Js.read r.active
         if activeWorker previous c depth then
-            compiledFail c parent input output 11
-                "the recursive schema ${name} refers to itself without reading into the value"
+            failAt
+                c
+                (pathAt parent input output)
+                InvalidSchema
+                "the recursive schema ${r.name} refers to itself without reading into the value"
                 item
                 False
         else
             ready = Js.read selected
             child =
                 if Js.isNull ready then
-                    found = slotAt (recursiveBody stored self build) op
+                    found = pick (workersOf (toHost (recursiveBody r.stored r.self r.build)))
                     Js.write selected found
                     found
                 else
                     ready
             frame : ActiveWorker
             frame = { issues = c.issues, depth = depth }
-            Js.write active (toHost frame)
+            Js.write r.active (toHost frame)
             Js.finally
                 (λ⊤ → Js.apply child [ toHost c, Js.from depth, parent, input, output, item ])
-                λ⊤ → Js.write active previous
+                λ⊤ → Js.write r.active previous
     toHost worker
 
 
@@ -3922,14 +4031,19 @@ composedRecursive : String, Js.Value → Schema e a
 composedRecursive name build = Js.pure λ⊤ →
     stored = Js.ref Js.null
     self = Js.ref Js.null
-    active = Js.ref Js.null
     nodeBody : Node → Node
     nodeBody _ = nodeOf (recursiveBody stored self build)
     node = NRef (cellOf name (toHost nodeBody))
-    make op = recursiveWorker name stored self build op active
-    schema =
-        composed node (make 0) (make 1)
-            (Js.array [ make 2, make 3, make 4, make 5, make 6 ])
+    r : Recursion
+    r =
+        { name = name
+        , stored = stored
+        , self = self
+        , build = build
+        , active = Js.ref Js.null
+        , node = node
+        }
+    schema = composedMade node (MadeComposed (ComposedRecursive r) (emptyCache ⊤))
     Js.write self (toHost schema)
     schema
 
