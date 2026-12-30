@@ -912,19 +912,23 @@ what a `--core-root` core is keyed by: it is not in the id, so an edit to it sti
 the modules that can observe it. `tests/blackbox/build_id_test.zig` runs two compilers that differ
 in their embedded core alone against one cache directory.)* *(Amended 2026-10-03, built: **the id
 is made by a step of the build, not when the build is configured.** Until now `build.zig` hashed the
-trees while it configured the build graph, and `zorg build --watch` does not configure again after an
+trees while it configured the build graph, and `zig build --watch` does not configure again after an
 edit (measured on Zig 0.17, with and without `-fincremental`): the rebuilt binary kept the id of the first build — a compiler claiming to be one that no
 longer existed, its cache entries and its checked core keyed for that one. The id is now the output
 of a program the build runs once per compiler, `src/build_id_main.zig`, whose output file is that
 compiler's `build_options` module and whose hex is the id the checked core's maker is given. **Its
-declared inputs are exactly what it hashes**: the recipe tag, the compiler's version (Zorg's, as `0.17.1+zorg.N`), the optimize mode, the
+declared inputs are exactly what it hashes**: the recipe tag, the Zig version, the optimize mode, the
 target triple and the backend as arguments; `build.zig` as a file; and `src/`, the core directory and
 each platform's directory as copies the build system makes of the trees, whose file sets and bytes
 it tracks — so the step re-runs whenever a file the id covers is edited, added or deleted, in a
-one-shot `zorg build` and under `--watch` alike. The recipe and its terms are unchanged (the tag stays
+one-shot `zig build` and under `--watch` alike. The recipe and its terms are unchanged (the tag stays
 v2, and an unchanged tree has the id it had): name then bytes in sorted path order, every name
 relative to its tree and never absolute, so two checkouts of one tree at different places have one
-id, and a file or directory whose name begins with `.` is not part of a tree, as before. **The
+id, and a file or directory whose name begins with `.` is not part of a tree, as before. *(Amended 2026-12-30: beni is built with Zorg, so the
+version term is Zorg's, `0.17.1+zorg.N`. The backend term is `self_hosted` or `llvm` when the build
+names the backend, and `-` when it leaves the choice to the compiler: `-Dbackend=llvm` makes a Debug
+LLVM binary, which must not share the id of the default Debug build, whose code is self-hosted on
+x86-64.)* **The
 property: a binary's id is always the hash of the sources that binary was built from.** The one case
 it does not reach is configuration itself — a platform directory added under `platforms/` while
 `--watch` runs is not a platform of the build until it is configured again, and then neither the
@@ -1480,7 +1484,7 @@ modules_checked` is every module of the graph, and a run over the embedded core 
 `modules_checked` equal to the project's modules alone (`tests/blackbox/cache_test.zig`, *The checked
 core the binary carries*; the `--core-root` half is the same file's next test).
 
-**One maker, one run per compiler.** The maker is built once per `zorg build`, ReleaseSafe on the
+**One maker, one run per compiler.** The maker is built once per `zig build`, ReleaseSafe on the
 self-hosted backend so every safety check fires while core is checked, for the host; its root reaches
 the front end and the checker and not the backend, the formatter or the development loop, which is
 why it is a program of its own and not a hidden command of `beni`. The pack it writes depends on the
@@ -1670,7 +1674,7 @@ user space, because the machine's load moved wall time by 2× between runs). **O
 moved** — every `run/` and `browser/` program's run hash matched, development and release, with no
 program run for want of one, and `bench/size.mjs`'s 386 lines are byte-identical. **A small program**
 (one module importing `Dict` and `Schema`): `beni check` 451 → 101 million (−78 %) on the ReleaseSafe
-compiler, and `zorg build bench`'s cold check 240 → 43 million (−82 %) on the ReleaseFast one, its
+compiler, and `zig build bench`'s cold check 240 → 43 million (−82 %) on the ReleaseFast one, its
 best cold check 11.4 → 1.9 ms; `beni build --platform=node` of `run/SchemaDeclKeys` 687 → 371 million
 (−46 %) and with `--release` 1 818 → 1 502 million (−17 %). **The 100k corpus**, whose 653 modules
 hold 9 of core: `beni check` 6 002 → 5 849 million (−2.5 %), the bench's check 3 045 → 2 939 million
@@ -1992,7 +1996,7 @@ and a constraint woken in a word already passed waited for the next sweep. On wa
 more sweeps than on x86-64 (99 against 89 on `browser/direct/KeySubscription`), and under
 `max_pts_sweeps` whether the fixpoint is reached may depend on the order; the bytes were the
 same only because no program came near the cap. The set is in 64-bit words on every target
-now, so the native count did not move, and `zorg build test-playground` checks that the shipped
+now, so the native count did not move, and `zig build test-playground` checks that the shipped
 `.wasm` takes the native compiler's sweep count on six programs. Every other format and every
 order that reaches output was audited for a `usize` that would differ (`playground.md` §2.1).
 

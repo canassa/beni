@@ -93,7 +93,7 @@ async function harnessBundle(file, contents, out) {
 const slug = (f) => f.replace(/[^\w]+/g, '-');
 
 if (mode === 'minify') {
-  const r = spawnSync('zig', ['build-exe', '--dep', 'beni', `-Mroot=${path.join(here, 'minify.zig')}`, `-Mbeni=${path.join(repo, 'src/beni.zig')}`, `-femit-bin=${MINIFY}`], { stdio: 'inherit', cwd: repo });
+  const r = spawnSync('zorg', ['build-exe', '--dep', 'beni', `-Mroot=${path.join(here, 'minify.zig')}`, `-Mbeni=${path.join(repo, 'src/beni.zig')}`, `-femit-bin=${MINIFY}`], { stdio: 'inherit', cwd: repo });
   process.exit(r.status);
 } else if (mode === 'test') {
   const files = process.argv.slice(3).length ? process.argv.slice(3) : ALL;

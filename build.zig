@@ -1714,7 +1714,7 @@ fn compilerBuildId(
     run.addArg(@import("builtin").zig_version_string);
     run.addArg(@tagName(optimize));
     run.addArg(target.result.zigTriple(b.allocator) catch @panic("OOM"));
-    run.addArg(if (backend == .self_hosted) "self_hosted" else "-");
+    run.addArg(if (backend) |named| @tagName(named) else "-");
     run.addFileArg(b.path("build.zig"));
     run.addDirectoryArg(treeCopy(b, "src", b.path("src")));
     run.addDirectoryArg(coreCopy(b, core));

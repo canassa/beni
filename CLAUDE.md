@@ -388,7 +388,7 @@ Options: `-Dtest-filter=<text>` (tests whose name contains it),
 `-Dcorpus=<text>` (corpus fixtures whose path contains it; matching nothing
 fails), `zorg build test-blackbox-<file>` (one black-box file), `-Dllvm` (see
 below), `-Dbackend=llvm|self_hosted` (the code generator of `zig-out/bin/beni`;
-unset, Zorg picks self-hosted for Debug and LLVM for release modes). `gates`
+unset, Zorg picks self-hosted for Debug on x86-64 and LLVM otherwise). `gates`
 refuses filters.
 
 **Large batch sweeps run on GitHub's hosted runners**, not on the local machines:
@@ -449,7 +449,8 @@ echo $! > zig-out/watch.pid            # stop it with: kill -- -$(cat zig-out/wa
   numbers until a restart. Never use `-fincremental` in CI or for a binary that
   ships.
 
-**Zorg, never upstream `zig`.** Every dev shell puts `zorg` on `PATH` and no
+**Zorg, never upstream `zig`.** Every dev shell puts `zorg` on `PATH` (except on Intel macOS, which has
+no Zorg release and so no compiler in the shells) and no
 `zig` (the `compare` shell adds one, for Roc's build only). Zorg is Zig 0.17
 with backports and fixes, so Zig's documentation and std apply; its binary is
 `zorg`, its library `lib/zorg`, and it reads `ZORG_*` variables and no `ZIG_*`

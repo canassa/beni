@@ -94,7 +94,7 @@ The toolchain is pinned: `flake.nix` + `.envrc` (`use flake`) use **Zorg**
 with Node 24 and jq from nixpkgs `nixos-26.05`. Zorg is the owner's fork of Zig
 0.17: Zig 0.17.1 with backports and fixes, above all to the self-hosted x86_64
 backend. The language and std are Zig 0.17's, so Zig's documentation and the
-notes here apply. Its binary is `zorg` (there is no `zig` in the shells), its
+notes here apply. Its binary is `zorg` (no shell has a `zig`, except `compare`, for Roc's build), its
 std is under `lib/zorg/std`, and it reads `ZORG_*` environment variables
 (`ZORG_GLOBAL_CACHE_DIR`), never `ZIG_*`. Its source is
 github.com/canassa/zorg; it is not vendored, and `references/zig` is upstream

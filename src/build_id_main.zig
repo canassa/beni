@@ -22,8 +22,8 @@
 //!
 //! The recipe is `SipHash128(1, 3)` — the compiler's one hash function
 //! (`src/resolve/iface_bytes.zig`) — over the recipe tag, the Zig version
-//! string, the optimize mode, the target triple, `self_hosted` when the
-//! backend is the self-hosted one, `build.zig`, every file under `src/`,
+//! string, the optimize mode, the target triple, `self_hosted` or `llvm`
+//! when the build names its backend, `build.zig`, every file under `src/`,
 //! every file of the core the binary embeds (its `.beni` modules sorted by
 //! path, then its other files sorted by path) and every file of every
 //! platform it carries, in the order given: each a name, then its bytes, in
@@ -106,10 +106,12 @@ fn digest(arena: Allocator, io: Io, terms: []const [:0]const u8) ![16]u8 {
     feed(&hasher, terms[0]);
     feed(&hasher, terms[1]);
     feed(&hasher, terms[2]);
-    // Only the self-hosted build adds a term, so every other id is what it
-    // was before the term existed.
-    if (std.mem.eql(u8, terms[3], "self_hosted")) {
-        feed(&hasher, "self_hosted");
+    // A backend named adds a term; `-` (the compiler's own choice) adds
+    // none, so those ids are what they were before the term existed. An
+    // `llvm` named apart from `-` keeps a Debug LLVM build (`-Dbackend=llvm`)
+    // from sharing the id of the default self-hosted Debug build.
+    if (std.mem.eql(u8, terms[3], "self_hosted") or std.mem.eql(u8, terms[3], "llvm")) {
+        feed(&hasher, terms[3]);
     } else if (!std.mem.eql(u8, terms[3], "-")) {
         return error.UnknownBackend;
     }

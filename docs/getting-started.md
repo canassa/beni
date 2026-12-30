@@ -7,7 +7,8 @@ It takes about five minutes, most of it compiling the compiler.
 
 beni is built from source for now. Its toolchain — Zorg (a fork of Zig 0.17) and Node 24 — is pinned by the
 repository's `flake.nix`, so the only thing you need installed is [Nix](https://nixos.org/download)
-with flakes enabled.
+with flakes enabled, on x86-64 or ARM Linux or on an ARM Mac. Zorg has no release for Intel Macs,
+so the shell there has no compiler.
 
 ```sh
 git clone https://github.com/canassa/beni

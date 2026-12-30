@@ -13,7 +13,7 @@
 #   timing    one page and fifty pages, whole process and in process
 #   determinism  five runs of each program per engine, distinct output hashes
 #   cross     cross-compile both hosts for every target from a cold cache
-#   ctime     compile time of each engine's C files with zig cc
+#   ctime     compile time of each engine's C files with zorg cc
 #   ubsan     both hosts under Zig's C sanitizer (ReleaseSafe and Debug)
 #
 # WORK (default ~/.cache/beni-engine-bench) holds everything written; BENI
@@ -163,7 +163,7 @@ ctime() {
         [ -f "$f" ] || continue
         local s e ms
         s=$(date +%s%N)
-        zig cc -c $opt -std=gnu11 -funsigned-char -w -D_GNU_SOURCE -DCONFIG_VERSION='"x"' -I "$d" "$f" -o "$o"
+        zorg cc -c $opt -std=gnu11 -funsigned-char -w -D_GNU_SOURCE -DCONFIG_VERSION='"x"' -I "$d" "$f" -o "$o"
         e=$(date +%s%N); ms=$(((e - s) / 1000000)); total=$((total + ms))
         line="$line $(basename "$f")=${ms}ms"
       done
