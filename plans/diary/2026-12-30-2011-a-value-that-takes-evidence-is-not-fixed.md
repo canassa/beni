@@ -26,7 +26,23 @@ share a cell pass the same evidence, "hence the same instance type".
 That is false for a method of a parameterised type: `make : Int → Box x`
 is one function for every `x`. So `zeroV` read at `Box Int` and at
 `Box String` gets one `Box` and the cell inside it, and a `String`
-read sees the `Int` written. It is the type rule's hole and the memo's,
-not the classes': it predates this change, and opened #3415 for it.
+read sees the `Int` written. It is the hole in the type rule and the memo,
+not the classes: it predates this change, and I opened #3415 for it.
 For the effect classes the argument holds: a function read out of a cell
 is unknown code to a pure function, whatever its class.
+
+**After the review.** The adversarial reader found two holes that the
+unfixing opened or left. When a fixed class joined the reads, the
+value's own `sync` demand reached its methods. Without that join, a
+method that suspends was accepted at a read and miscompiled (`NaN` in
+development). Each read now puts a `sync` demand of kind `read` on its
+copy of each method (`build/bad/ThunkReadSuspendingMethod`). An
+`applied` function in value position runs its body at the first call,
+and the read's type stayed pure. Now that type's class calls the
+methods too (`check/bad/AppliedReadInPureCallback`'s `t2` and `t3`,
+and `run/AppliedReadRunsEvidence`'s `t0`). The memo has one slot, so
+"once per evidence" holds only while consecutive reads pass the same
+evidence. The rule 3 text and `run/ThunkCellPerEvidence` now say so.
+`ThunkReadersApart` and its imported twin logged to stderr, which the
+harness does not compare. They now count on stdout, so master's
+release fails them.
