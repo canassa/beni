@@ -1,9 +1,9 @@
 -- The later reads of a root the frame made test the root's kept atoms
 -- first (ownership-kernel.md §8, *A later read of a local root reads the
--- root's kept atoms*): from the second later read of a root, the atoms of
--- the runs of all its entries are kept for the frame. Where none of them
--- reaches a cell of the write, the read reaches none; where one does, the
--- walk of the runs below the part decides. A safe build walks each such
+-- root's kept atoms*): from the third later read of a whole root, the
+-- atoms of the runs of all its entries are kept for the frame. Where none
+-- of them reaches a cell of the write, the read reaches none; where one
+-- does, the walk of the root's runs decides. A safe build walks each such
 -- "no" again (`checkRootKept`).
 
 type alias R =

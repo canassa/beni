@@ -1157,8 +1157,9 @@ later_runs: Loc.FastMap([3]u32, [3]u32) = .empty,
 /// While `finishDemands` judges the later reads (kernel §8, *A later read
 /// of a local root reads the root's kept atoms*): for each root the frame
 /// made that a later read tested by its runs, its kept list in
-/// `later_kepts` (`rootKept`), `later_once` after its first such read,
-/// or `none` where it keeps none (no atom, past the budget).
+/// `later_kepts` (`rootKept`); `none - c` after `c` such reads walked
+/// before the list is made (`root_walked`); or `none` where it keeps none
+/// (no atom, past the budget).
 later_root: Loc.FastMap(u32, u32) = .empty,
 /// The later reads of a root that a safe build walked again (`checkRootKept`).
 root_checked: u32 = 0,
@@ -5977,28 +5978,42 @@ fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
     return false;
 }
 
-/// The value of `later_root` for a root read once.
-const later_once = none - 1;
+/// The whole later reads of a root that are walked before its kept list is
+/// made (`rootKept`). A list made at the second read costs a copy and an
+/// index that a root read twice reads once: on the chains of #3298 that
+/// was 1.4 to 2.0% more units on the four forms whose roots are read
+/// twice, for 0.09 to 0.95 M fewer on the arms form (kernel §8.1).
+const root_walked = 2;
+
+/// The values of `later_root` above it count the reads walked (`none - c`).
+const later_walked = none - 64;
 
 /// The kept list of root `root` (`LaterKept`, an index of `later_kepts`),
-/// a root the frame made: made at its second later read (the first is
-/// walked and keeps nothing), the atoms of the run of each entry
-/// (`readLen`), a unit for each atom copied. It is made with one read
-/// counted, so that the read that makes it reads it (`laterIndex`). Only
-/// while `finishDemands` judges the later reads, not inside a check, which
-/// builds nothing (kernel §9), and only for a root whose entries are made
-/// (`deriveLinear` ran over them), which do not change after. Null for the
-/// first read, a root with no atom in its runs, and past the budget.
+/// a root the frame made: made at the whole later read after the
+/// `root_walked` first, which are walked and keep nothing; the atoms of the
+/// run of each entry (`readLen`), a unit for each atom copied. It is made
+/// with one read counted, so that the read that makes it reads it
+/// (`laterIndex`). Only while `finishDemands` judges the later reads, not
+/// inside a check, which builds nothing (kernel §9), and only for a root
+/// whose entries are made (`deriveLinear` ran over them), which do not
+/// change after. Null for the reads walked, a root with no atom in its
+/// runs, and past the budget.
 fn rootKept(f: *Frame, root: u32) Error!?u32 {
     if (!f.reach_no_on or f.quiet_n != 0 or f.m.loc.no_fill != 0 or f.m.steps_over) return null;
     const r = f.roots.items[root];
     if (r.linear == .undecided) return null;
     const got = try f.later_root.getOrPut(f.gpa, root);
     if (!got.found_existing) {
-        got.value_ptr.* = later_once;
+        got.value_ptr.* = none - 1;
         return null;
     }
-    if (got.value_ptr.* != later_once) return if (got.value_ptr.* == none) null else got.value_ptr.*;
+    const v = got.value_ptr.*;
+    if (v == none) return null;
+    if (v < later_walked) return v;
+    if (none - v < root_walked) {
+        got.value_ptr.* = v - 1;
+        return null;
+    }
     got.value_ptr.* = none;
     const len = f.m.loc.layouts.items[r.layout].len;
     var n: usize = 0;
@@ -6009,6 +6024,7 @@ fn rootKept(f: *Frame, root: u32) Error!?u32 {
     for (f.rents.items[r.ent..][0..len]) |ent| f.later_buf.appendSliceAssumeCapacity(f.atoms.items[ent.start..][0..ent.readLen()]);
     try f.later_kepts.append(f.gpa, .{ .start = @intCast(start), .len = @intCast(n), .reads = 1 });
     const ki: u32 = @intCast(f.later_kepts.items.len - 1);
+    std.debug.assert(ki < later_walked);
     try f.later_root.put(f.gpa, root, ki);
     f.heldNew(atom_bytes * n + 48);
     return ki;
