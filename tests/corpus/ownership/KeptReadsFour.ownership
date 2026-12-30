@@ -1,21 +1,21 @@
 module KeptReadsFour
-  19:12 update r: accepted param
-  24:29 call Maybe.map <value>.n=: accepted param
-  24:42 call KeptReadsFour.bump r0.n=: accepted callback-param
-  25:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 27:29 (<call Maybe.map>)
-  25:42 call KeptReadsFour.bump r1.n=: accepted callback-param
-  26:29 call Maybe.map <value>.n=: accepted param
-  26:42 call KeptReadsFour.bump r2.n=: accepted callback-param
+  22:12 update r: accepted param
   27:29 call Maybe.map <value>.n=: accepted param
-  27:42 call KeptReadsFour.bump r3.n=: accepted callback-param
-  33:29 call Maybe.map <value>.n=: accepted param
-  33:42 call KeptReadsFour.bump r0.n=: accepted callback-param
-  34:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 36:29 (<call Maybe.map>)
-  34:42 call KeptReadsFour.bump r1.n=: accepted callback-param
-  35:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 37:7 (r4.n)
-  35:42 call KeptReadsFour.bump r2.n=: accepted callback-param
-  36:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 37:14 (r1.n)
-  36:42 call KeptReadsFour.bump r3.n=: accepted callback-param
+  27:42 call KeptReadsFour.bump r0.n=: accepted callback-param
+  28:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 30:29 (<call Maybe.map>)
+  28:42 call KeptReadsFour.bump r1.n=: accepted callback-param
+  29:29 call Maybe.map <value>.n=: accepted param
+  29:42 call KeptReadsFour.bump r2.n=: accepted callback-param
+  30:29 call Maybe.map <value>.n=: accepted param
+  30:42 call KeptReadsFour.bump r3.n=: accepted callback-param
+  36:29 call Maybe.map <value>.n=: accepted param
+  36:42 call KeptReadsFour.bump r0.n=: accepted callback-param
+  37:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 39:29 (<call Maybe.map>)
+  37:42 call KeptReadsFour.bump r1.n=: accepted callback-param
+  38:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 40:7 (r4.n)
+  38:42 call KeptReadsFour.bump r2.n=: accepted callback-param
+  39:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 40:14 (r1.n)
+  39:42 call KeptReadsFour.bump r3.n=: accepted callback-param
   summary bump: π1.n= W π1.xs=  π1.xs ; res [.n= π1@0] [.xs= π1@1] [.xs π1@2]
   summary step: π2.n= W π2.xs=  π2.xs ; res [.n= π2@0] [.xs= π2@1] [.xs π2@2]
   summary stale: π2.n= W π2.xs=  π2.xs ; res

@@ -3663,7 +3663,7 @@ test "the release optimiser's work grows linearly with its input" {
 // The formatter. Not `deep`: the formatter breaks a nesting it cannot fit
 // on a line and indents each level by its depth, so its OUTPUT is n² for n
 // levels (167 kB at 400 levels, 2.6 MB at 1 600). Calibration: decls 8.1,
-// let_chain CAL, long_list CAL.
+// let_chain 8.1, long_list 8.1.
 test "the formatter's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
