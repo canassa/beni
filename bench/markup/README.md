@@ -15,7 +15,7 @@ Nothing past the lexer reads markup yet, so the directory is measured with
 the lexer alone:
 
 ```sh
-zig build bench -- --corpus=bench/markup --phases=lex
+zorg build bench -- --corpus=bench/markup --phases=lex
 ```
 
 It moves up the pipeline as the parser, the checker and a lowering learn

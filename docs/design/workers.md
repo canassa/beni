@@ -1056,14 +1056,14 @@ or published API. The prototype and its Chrome fixtures are saved with #2186.
 
 No implementation or browser performance claim is made by this document.
 Every slice lands with black-box fixtures and its diagnostic transcripts.
-`zig build gates` proves compiler checks, chosen wire-layout round trips,
+`zorg build gates` proves compiler checks, chosen wire-layout round trips,
 ownership rejections, interface invalidation, output shape and deterministic
 jobs 1/8 builds, and the Node-executable protocol state machine. Node workers
 are not a substitute for browser workers. happy-dom can drive UI/observer
 wiring; it cannot prove module-worker loading, CSP/COEP/CORS, agent clusters,
 real detachment, SharedWorker sharing, scheduling or termination semantics.
 
-`zig build test-browser` must run real headless Chrome with controlled HTTP
+`zorg build test-browser` must run real headless Chrome with controlled HTTP
 origins, headers and MIME types. Required cases: ready success; error/death
 before ready; module import/evaluation defect and post-ready defect reaching
 the page; wrong MIME, missing script, CSP worker-src fallback, COEP/CORS,

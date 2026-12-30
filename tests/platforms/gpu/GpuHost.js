@@ -1,5 +1,5 @@
 // The WebGPU fixtures' host (docs/design/webgpu.md §10). `inject` prepares
-// it once per page: under `zig build test-webgpu` the driver sets
+// it once per page: under `zorg build test-webgpu` the driver sets
 // `__beniWebGpuNative` and the host is Chrome's own WebGPU; anywhere else
 // it is the fake below, which keeps to the IDL's shapes and resolves every
 // promise on a microtask, so the gates' happy-dom can run the engine's

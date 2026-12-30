@@ -1512,7 +1512,7 @@ assigned before any thread starts.
 > Every nominal type visible while a module is checked is declared by the module itself or by a
 > transitive dependency of it.
 
-**Cost, measured.** On `zig build bench -- --generate=100000` (635 modules, 202k instructions):
+**Cost, measured.** On `zorg build bench -- --generate=100000` (635 modules, 202k instructions):
 **3837 edges before, 3938 after — +2.6 %** — and `resolve` **4.93 ms before, 4.85 ms after**,
 best-of-twelve interleaved ABBA against a build of the parent commit. The scan does not show. The
 first draft of this paragraph claimed the DAG narrows because "any module using `Dict String Int`
@@ -3196,7 +3196,7 @@ scheme is *not* printed for the same reason; §10.9 prints it because it is shor
 
 **Recovery is §6.4's**: the declaration promotes nothing, so its interface has no `where` suffix and
 the next link in the chain starts from zero. The bound this buys, measured 2026-09-18 on report 19
-§3's own generator (`zig build bench -- --pathological=constraint-chain=n --iterations=3`, then
+§3's own generator (`zorg build bench -- --pathological=constraint-chain=n --iterations=3`, then
 `command time` over `beni check --jobs=1 .zig-cache/bench-pathological`, ReleaseFast):
 
 | n | this error | `obligations` | `constraints_promoted` | `check` wall | peak RSS | before the cap (report 19 §3) |

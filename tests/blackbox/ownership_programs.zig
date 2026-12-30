@@ -3,7 +3,7 @@
 //! Each one is checked twice. `check_test.zig` asserts its verdict in the
 //! gates, under the 120-second hang guard only. `perf_test.zig` asserts
 //! that it ends within a bound of CPU time on the ReleaseFast compiler
-//! (`zig build test-perf`), where a bound on time belongs (CLAUDE.md,
+//! (`zorg build test-perf`), where a bound on time belongs (CLAUDE.md,
 //! *Every test has a 120-second wall-clock hang guard*). Before, the gates
 //! gave each of them 10 s of wall time on the ReleaseSafe compiler, and on
 //! a loaded runner they used half of it or more (#2737, #3064).

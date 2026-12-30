@@ -31,5 +31,5 @@ passes no such flag; nothing here asserts it, and a `Debug.log` in a fixture
 here is therefore not a claim that a user could build that program with
 `--release`.
 
-Bless with `BENI_WRITE_EXPECTED=1 zig build test-blackbox`, narrowed with
+Bless with `BENI_WRITE_EXPECTED=1 zorg build test-blackbox`, narrowed with
 `BENI_BLESS_ONLY=run/`.

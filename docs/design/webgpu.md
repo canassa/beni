@@ -66,7 +66,7 @@ foreign/type/arity/effect checks as other platform primitives.
 their private engine modules, and the media modules `Browser.Canvas`, `Browser.Image`,
 `Browser.Video` and `Browser.Source` are `browser-base`'s (`platforms/browser-base/`), the
 renderer-free platform that `browser` and `browser-inline` both layer on. Each renderer, and
-`browser-tea` above `browser`, re-exports the public modules. `zig build gpu-bindings` writes
+`browser-tea` above `browser`, re-exports the public modules. `zorg build gpu-bindings` writes
 `Gpu.Types`, `Gpu.Flags`, `Gpu.Limits` and `Gpu.Native` there, and its staleness check reads
 them there. §2.3's realm rule is unchanged.
 
@@ -227,7 +227,7 @@ ledger and the generated files together (§1). The archive also holds
 outside this contract (§4, `xrCompatible`).
 
 **One generator.** The existing Zig native-bindings tool (`src/native/`,
-`zig build native-bindings`) gains a WebGPU emitter over the dictionary, enum,
+`zorg build native-bindings`) gains a WebGPU emitter over the dictionary, enum,
 typedef, callback and constant-namespace rows it already retains. From
 `webgpu.idl` it writes:
 
@@ -246,11 +246,11 @@ convenience constructors, the engine) never lives in a generated file. There is
 no Python and no network access at generation time.
 
 **Staleness is a gate.** The generated files are committed. A test inside
-`zig build gates` regenerates them in memory from the pinned archive and fails
+`zorg build gates` regenerates them in memory from the pinned archive and fails
 when a committed file differs, as `skill-api`'s check does. (The existing check
 for the shipped `Browser.Host` modules runs in `test-native-bindings`, outside
 the gates; the GPU files need the gated check.) The step that writes them is
-`zig build gpu-bindings` (*As built — S1*, 2026-11-08: `tests/gpu_bindings.zig` holds
+`zorg build gpu-bindings` (*As built — S1*, 2026-11-08: `tests/gpu_bindings.zig` holds
 the staleness check, the census of every declaration and the exposure assertion, and
 runs in `test-blackbox`; `src/native/Gpu.zig` holds the name maps, version 1). The
 generated `Gpu.Types`, `Gpu.Flags`, `Gpu.Limits` and `Gpu.Native` are held to the
@@ -1592,7 +1592,7 @@ The section number is retained for existing references.
 
 The contract is adopted (2026-11-08). Implementation lands in the slices
 below, each with its own issue, a pull request, checked public API docs and
-`skills/beni/` updated with `zig build skill-api` where it adds a shipped
+`skills/beni/` updated with `zorg build skill-api` where it adds a shipped
 surface. **Before a slice's public signatures ship, the slice confirms their
 names with the owner** (§11 item 6). Delivery is main thread first (§2).
 Completeness is claimed only when
@@ -1620,7 +1620,7 @@ existing fixture changes because of this work.
 **The WebGPU runner.** The current browser harness commonly disables the GPU,
 and happy-dom is not a WebGPU implementation: it is useful for canvas
 mount/unmount and deterministic wrapper tests, **not evidence of GPU
-correctness**. S1 adds `zig build test-webgpu`, an opt-in runner (not a gate)
+correctness**. S1 adds `zorg build test-webgpu`, an opt-in runner (not a gate)
 in headless Chrome with a real WebGPU adapter (the owner, 2026-11-08; whether
 CI runs it is a later decision). Chrome's software adapter
 (SwiftShader) is allowed: it is the browser's own WebGPU implementation, not a
@@ -1664,7 +1664,7 @@ block and gains a table that binds every member — an attribute by its name, an
 operation by its name and parameter names, so each overload has a row — to
 public declarations and fixtures, or to a later slice listed at its top. A
 mixin's members are bound under each `includes`, because each including
-interface needs its own binding. `tests/gpu_coverage.zig`, run by `zig build
+interface needs its own binding. `tests/gpu_coverage.zig`, run by `zorg build
 test-blackbox` and so by the gates, reads the pinned IDL through the
 native-bindings catalogue and fails when a member has no row, a row names no
 member, a row has neither a binding nor a later slice the table lists, a
@@ -1725,7 +1725,7 @@ revision), one pull request:
    IDL of record, `research/webgpu/sources.json` for the prose, WGSL and CTS
    revisions, and the extract `research/webgpu/webgpu.idl`; repeats §2.2's
    token comparison of the two IDLs.
-2. Runs `zig build gpu-bindings`. The staleness check and the census of
+2. Runs `zorg build gpu-bindings`. The staleness check and the census of
    `tests/gpu_bindings.zig` then hold the generated modules to the new IDL;
    the uniform-exposure assertion (§2.3) refuses any declaration that is not
    `Exposed=(Window, Worker)`, which then needs a reviewed availability seed.
@@ -1796,7 +1796,7 @@ Items 1–6 were this document's recommendations and are now decisions; items
    [#1299](https://github.com/canassa/beni/issues/1299) and stay in the
    completeness scope as a later slice (§2, §10).
 
-10. **Decided 2026-11-08.** `zig build test-webgpu` is opt-in and not a gate;
+10. **Decided 2026-11-08.** `zorg build test-webgpu` is opt-in and not a gate;
     whether CI runs it is decided later (§10).
 
 Nothing in this contract is open for the owner as of 2026-11-08.

@@ -27,7 +27,7 @@
 // position, text, verdict), so the figure is measured against them. A
 // root whose sources moved since then compares against stale positions.
 //
-//     zig build -Doptimize=ReleaseFast -p zig-out/perf   # installs zig-out/perf/bin/beni
+//     zorg build -Doptimize=ReleaseFast -p zig-out/perf   # installs zig-out/perf/bin/beni
 //     TMPDIR=<a directory on disk> node bench/ownership-ledger.mjs [--beni=zig-out/perf/bin/beni] [--runs=5] [--jobs=2] [--roots=real] [--json=<file>]
 //
 // Timing runs are sequential per root (`--jobs` only spreads roots), so use

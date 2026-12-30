@@ -7,8 +7,8 @@ machine it was taken on, because a number without a machine is not a number.
 How to reproduce an entry:
 
 ```sh
-direnv exec . zig build -Doptimize=ReleaseFast
-direnv exec . zig build bench -- --generate=100000     # writes .zig-cache/bench-gen
+direnv exec . zorg build -Doptimize=ReleaseFast
+direnv exec . zorg build bench -- --generate=100000     # writes .zig-cache/bench-gen
 time ./zig-out/bin/beni check --jobs=1 .zig-cache/bench-gen
 ```
 
@@ -181,7 +181,7 @@ the line count unchanged. It exits successfully with 85 argument-order warnings,
 identical between the binaries; it is not the generator's unmodified error path.
 *Since #816 the generator writes current beni (`Int.mod`, `clamp` subject
 first): the same 100,082 lines check with no diagnostic and need no migration,
-and `zig build test-bench` checks a generated corpus in both modes.*
+and `zorg build test-bench` checks a generated corpus in both modes.*
 The small, handwritten `bench/corpus` is also measured separately in the retained
 JSON results.
 
@@ -249,7 +249,7 @@ on 32 threads, every run pinned with `taskset -c 7`. One binary for both sides: 
 corpus as it was, *after* the repaired one, interleaved run by run, 7 rounds. Instructions are
 `perf stat -e instructions:u`; a harness line's instructions are per iteration, the
 `--iterations=40` run minus the `--iterations=10` run, over 30, so reading and start-up cancel.
-Rates are the median of the 7 runs' `zig build bench` lines (`--iterations=40`).
+Rates are the median of the 7 runs' `zorg build bench` lines (`--iterations=40`).
 
 | phase | instructions before | after | per byte before | after | MB/s before | after |
 |---|---:|---:|---:|---:|---:|---:|
@@ -340,7 +340,7 @@ instructions, half of that from the same 22 codes, for cycles within the runs' s
 token after a `pub` word before reading its text took the vocabulary declarations' lookahead from
 +2.0 % to that.
 
-**Markup itself**, `zig build bench -- --corpus=bench/markup --phases=lex,parse,lower
+**Markup itself**, `zorg build bench -- --corpus=bench/markup --phases=lex,parse,lower
 --iterations=500` (4 files, 553 lines, 19 853 bytes, 4 085 tokens, 2 007 nodes, 718 instructions),
 three runs: lex **269–276 MB/s**; parse **420–430 MB/s, 12.3–12.6 M LOC/s**; lower **180–182 MB/s,
 5.3 M LOC/s**, text trimming and entity decoding included.
@@ -369,7 +369,7 @@ it are worth knowing: the markup states live in a function of their own so
 local of `tokenize` that the tokenizer points at, not a field copied into
 every file's tokenizer.
 
-**Markup itself**, `zig build bench -- --corpus=bench/markup --phases=lex`
+**Markup itself**, `zorg build bench -- --corpus=bench/markup --phases=lex`
 (4 files, 553 lines, 19 853 bytes, 4 085 tokens), five runs: **273–280 MB/s,
 7.99–8.19 M LOC/s** — 32× `fast-compiler.md` §2's 250 k LOC/s, which is a
 budget for the whole of checking and not for the lexer alone.
@@ -390,7 +390,7 @@ The one-line summary, so this file is not silent about its own budget: **check
 (196 ms at `--jobs=1`) against §2's 800 ms; **emit 59–62 MB/s** against
 `backend.md` §13's 5 MB/s; **an empty program ships 2 147 bytes** where it
 shipped 65 214 before reachability elimination. The slowest thing in the repo
-is now `zig build test-blackbox` at **78 s**.
+is now `zorg build test-blackbox` at **78 s**.
 
 ### `bench/runtime/` — one note about the programs, not a number
 
@@ -418,7 +418,7 @@ would void every row that quotes it. Only the sentences that claimed the loop
 **Machine:** Intel N100, 4 cores / 4 threads, 6 MiB L3, single memory
 channel, 16 GB RAM, Linux 7.2, Zig 0.16.0, ReleaseFast, load average 1.3.
 
-`zig build bench -- --generate=100000 --iterations=5`, the generated 624-file,
+`zorg build bench -- --generate=100000 --iterations=5`, the generated 624-file,
 100 159-line corpus plus core:
 
 | phase | ms | rate |
@@ -462,7 +462,7 @@ channel, 16 GB RAM, Linux 7.2, Zig 0.16.0, ReleaseFast, load average 1.8.
 
 ### The wide shape
 
-`zig build bench -- --wide=<n>` then `beni check --jobs=1 .zig-cache/bench-wide`:
+`zorg build bench -- --wide=<n>` then `beni check --jobs=1 .zig-cache/bench-wide`:
 
 | `--wide=` | before | after | ratio |
 |---:|---:|---:|---:|
@@ -694,7 +694,7 @@ the chain, so it is the term that arrives at `--wide=20000`'s 2 000 links.
 the 221 ms of the no-`pub` row. Both are worth fixing; neither is why this
 corpus takes 24 seconds.
 
-### Type-checking throughput (`zig build bench`, single-threaded)
+### Type-checking throughput (`zorg build bench`, single-threaded)
 
 ```
 bench: generated 2000 pub declarations (1758 simple, 200 chain links, 40 builders over 100 fields), 13713 lines, 197432 bytes under .zig-cache/bench-wide
@@ -727,8 +727,8 @@ the chain is still there for the fixpoint to walk.
 ### Reproduce
 
 ```sh
-direnv exec . zig build -Doptimize=ReleaseFast
-direnv exec . zig build bench -- --wide=8000     # writes .zig-cache/bench-wide
+direnv exec . zorg build -Doptimize=ReleaseFast
+direnv exec . zorg build bench -- --wide=8000     # writes .zig-cache/bench-wide
 time ./zig-out/bin/beni check --jobs=1 .zig-cache/bench-wide
 ```
 
@@ -806,7 +806,7 @@ the model. **The parallelism is kept**: 40 ms of wall time on the budget's own
 corpus, for one ready queue and one reverse-edge table, scaling as close to
 the machine's ceiling as the front end's does.
 
-### Type checking throughput (`zig build bench`, single-threaded)
+### Type checking throughput (`zorg build bench`, single-threaded)
 
 ```
 {"phase":"resolve","modules":635,"edges":3787,"interfaces":635,"ms":8.37,"cold_check_ms":44.3}
@@ -816,7 +816,7 @@ the machine's ceiling as the front end's does.
 
 **1.09 M LOC/s** for checking alone against the §2 target of 250 k LOC/s per
 core, and 70 ms of wall clock for the whole cold pipeline against the 800 ms
-budget. `zig build bench` runs the check single-threaded on purpose — the
+budget. `zorg build bench` runs the check single-threaded on purpose — the
 target is stated per core — and this line was taken under a neighbour's load,
 so read it as a floor.
 
@@ -990,7 +990,7 @@ limit stops the parse first. Peak RSS is 19 MB, three orders of magnitude
 under the 2 GB bar. A cap would only ever fire on input the nesting guard
 has already bounded, and it would cost every honest run a counter.
 
-### Per-phase throughput, single-threaded (`zig build bench`)
+### Per-phase throughput, single-threaded (`zorg build bench`)
 
 ```
 {"phase":"read","files":627,"bytes":1825939,"ms":2.1,"mb_per_s":815.9}

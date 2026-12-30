@@ -1,8 +1,8 @@
-//! The plain benchmark's generator (`bench/gen.zig`), run by `zig build
+//! The plain benchmark's generator (`bench/gen.zig`), run by `zorg build
 //! test-bench`. Benchmarks are not part of the gates, so neither is this
 //! file.
 //!
-//! `zig build bench -- --generate=<lines>` measures the 100 000-line
+//! `zorg build bench -- --generate=<lines>` measures the 100 000-line
 //! budget (`fast-compiler.md` §2) on the corpus this generator writes. It
 //! must be current beni, or the bench measures the error path, or a
 //! migration someone ran first: the generated tree, in both of its modes,

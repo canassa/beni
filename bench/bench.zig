@@ -1,4 +1,4 @@
-//! Throughput harness, `zig build bench` (docs/design/frontend.md §5,
+//! Throughput harness, `zorg build bench` (docs/design/frontend.md §5,
 //! fast-compiler.md §12).
 //!
 //! Runs each front-end phase over every file of a corpus, `iterations`
@@ -27,7 +27,7 @@
 //! is what loads the bytes). It is how an input that a later phase cannot
 //! read yet is measured at all — `bench/markup/`, whose markup the lexer
 //! reads and nothing after it does (`frontend.md` §9.3):
-//! `zig build bench -- --corpus=bench/markup --phases=lex`. The per-file
+//! `zorg build bench -- --corpus=bench/markup --phases=lex`. The per-file
 //! lines of pathological files are printed only when every phase runs.
 //!
 //! `--pathological=constraint-chain=<n>` is the §7 M2 case: `n` unannotated

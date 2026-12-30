@@ -550,7 +550,7 @@ message as a value: what keeps such a page from the value fuzz is a dump that li
 and host events meets neither. Its report names it `[oracle]`.
 
 D1 measured the value-fuzz case's two builds and dump at +100 to +126 s of CPU over the gates; the
-oracle adds about half of that again. The run slice measures `zig build gates -j2` before and
+oracle adds about half of that again. The run slice measures `zorg build gates -j2` before and
 after, warm and cold, reports both, and keeps every case within the test budget `write-tests` states: a
 case over it is split as that skill says, never given a longer hang guard. **The limit:** the run
 adds at most 10% to the warm gates' CPU time measured on `master` the same day; over that, the
@@ -589,5 +589,5 @@ slice's issue. A page is never left out of the run because the reference was not
 - How a page's text is split into text nodes, and where the comments are: the normal form (§7.3)
   joins and drops them. The text itself is compared, so a hole that is not written shows; a split
   in another place, which no user and no program reads, does not.
-- A behaviour no page and no seed reaches. `zig build fuzz`'s sweep (`BENI_FUZZ_SEEDS`) plays the
+- A behaviour no page and no seed reaches. `zorg build fuzz`'s sweep (`BENI_FUZZ_SEEDS`) plays the
   oracle with fifty seeds as it plays D1's pairs.

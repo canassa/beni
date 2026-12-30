@@ -3270,7 +3270,7 @@ for all four, its example call the table's.
 | **a blank line after a comment** | between a standalone `--` comment (a comment on a line of its own) and the next token, one blank line is kept when the source has one, so a comment that labels a section is not glued to the section's first line. Doc comments are unchanged. *Amended 2026-10-01:* the blank line is dropped where the comment has nothing to label or where §9 never puts one — before a closing bracket (`)`, `]`, `}`), an interpolation's end, a markup tag's end (`>`, `/>`, `</`), `then`, `else`, `in` and `of`, at the end of the file, and between an annotation and its definition, which stay adjacent |
 | **aligned parameters** | when a function type breaks (§9 *function types*), the first parameter is indented 6 rather than 4, so that every parameter starts in one column under the `, ` that leads the others: `update :` / `      Msg` / `    , Model` / `    -> Model` |
 
-**`beni fmt --check` is a gate.** `zig build gates` gains a step, `beni-fmt-check`, which runs the
+**`beni fmt --check` is a gate.** `zorg build gates` gains a step, `beni-fmt-check`, which runs the
 gates' own beni as `beni fmt --check` over every `.beni` file under `core/`, `platforms/`,
 `bench/`, `tests/corpus/` and `tests/platforms/`, except the files that `tests/fmt-exempt.txt`
 names. That file is one glob per line, each followed by `--` and its reason, and it starts with two

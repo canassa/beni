@@ -13,7 +13,7 @@
 //!   - `--listen=-`: the `std.zig.Server` protocol the build runner speaks,
 //!     reporting the shard's tests as the binary's whole list.
 //!   - no argument: run the shard and print one line per test with its wall
-//!     and CPU time in milliseconds (`zig build` does not show them),
+//!     and CPU time in milliseconds (`zorg build` does not show them),
 //!     then a summary; exit 1 on any
 //!     failure, leak or logged error.
 //!
@@ -22,7 +22,7 @@
 //!
 //! `BENI_TEST_TIMING=<dir>` makes the process record each test's wall and
 //! CPU time, and everything the black-box harness spawns, into `<dir>`
-//! (`timing.zig`); `zig build test-time-report` reads the records.
+//! (`timing.zig`); `zorg build test-time-report` reads the records.
 //!
 //! Each test gets a fresh `std.testing.allocator` (leaks are reported per
 //! test), a fresh `std.testing.io`, and `std.testing.environ`. Fuzz tests run
@@ -48,7 +48,7 @@ pub var node_version: []const u8 = "";
 pub var executable: []const u8 = "";
 
 /// `--cache-dir=<dir>`: the build's local cache, which the build runner
-/// hands every test. A test that runs a child `zig build` passes it on, so
+/// hands every test. A test that runs a child `zorg build` passes it on, so
 /// the child reuses what this build compiled
 /// (`tests/blackbox/gates_test.zig`). Empty when not given.
 pub var cache_dir: []const u8 = "";
@@ -107,7 +107,7 @@ pub fn main(init: std.process.Init.Minimal) void {
     readBudget(init.environ);
     timing.open(runner_io, init.environ, args[0]);
     // The tests run on a thread with a stack of their own rather than on the
-    // main thread, whose size is whatever the shell's limit is: `zig build`
+    // main thread, whose size is whatever the shell's limit is: `zorg build`
     // raises that limit for everything it spawns and a shell does not, so
     // the deep-tree tests passed under the build and overflowed when the
     // binary was run by hand.
@@ -456,7 +456,7 @@ const Probe = struct {
         overflow();
     }
     /// The main thread's stack grows on demand up to the soft stack limit,
-    /// which `zig build` raises and a shell can lift: hold the probe to 8 MiB.
+    /// which `zorg build` raises and a shell can lift: hold the probe to 8 MiB.
     /// Linux reads the limit at each growth; macOS fixes the main stack at
     /// exec, 8 MiB unless the limit was raised, and may refuse the call.
     fn boundMainStack() void {

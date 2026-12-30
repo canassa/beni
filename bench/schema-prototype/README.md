@@ -2,7 +2,7 @@
 
 **Dated research artifact — 2026-09-22.** Report 33 is the record; this code and
 the captured `results.json` are its evidence. This is not a supported library,
-is not wired into `zig build`, and is not a project gate. Limitation assertions
+is not wired into `zorg build`, and is not a project gate. Limitation assertions
 deliberately pin observed wrong behavior; green does not mean production-ready.
 
 An isolated ordinary-Beni experiment, not production schema syntax or an Effect

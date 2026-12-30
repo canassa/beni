@@ -7017,7 +7017,7 @@ test "fuzz: arbitrary bytes never panic and always lower in bounds" {
 // PRNG-driven stand-in for the fuzzer (the toolchain's fuzz mode does not
 // build on 0.16.0): corpus fixtures with random lines dropped, duplicated
 // and swapped, so half-valid programs of every shape reach lowering.
-// Opt-in (`zig build fuzz`, `fuzzing.zig`); the gates lower every
+// Opt-in (`zorg build fuzz`, `fuzzing.zig`); the gates lower every
 // fixture as written, above. `BENI_STRESS_ITERATIONS` raises the count.
 test "stress: mutated corpus fixtures never panic and always lower in bounds" {
     try @import("../fuzzing.zig").skipUnlessFuzzing();
