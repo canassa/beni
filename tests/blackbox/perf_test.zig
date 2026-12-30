@@ -1,5 +1,5 @@
 //! The performance scenarios that are FIXED: timing claims promoted out of
-//! `pending_test.zig` once they turned green. Run only by `zig build
+//! `pending_test.zig` once they turned green. Run only by `zorg build
 //! test-perf`, on the ReleaseFast compiler `zig-out/perf/bin/beni`
 //! (`BENI_EXE`), never by the three gates: rule 4 names those, and a timing
 //! claim measured on the ReleaseSafe binary the gates run measures a
@@ -1206,7 +1206,7 @@ const Perf = struct {
             // compiler than the one its sizes were calibrated on.
             const exe = world.exePath(scratch.allocator());
             if (!std.mem.endsWith(u8, exe, "perf/bin/beni")) {
-                std.debug.print("perf_test.zig times the ReleaseFast compiler `zig build test-perf` installs (BENI_EXE), never {s}\n", .{exe});
+                std.debug.print("perf_test.zig times the ReleaseFast compiler `zorg build test-perf` installs (BENI_EXE), never {s}\n", .{exe});
                 return error.PerfScenarioOnWrongBinary;
             }
         }

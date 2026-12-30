@@ -57,7 +57,7 @@ for arg in "$@"; do
 done
 
 if [ ! -x "$BENI" ]; then
-    echo "cutoff: $BENI is not executable; run 'zig build' first" >&2
+    echo "cutoff: $BENI is not executable; run 'zorg build' first" >&2
     exit 2
 fi
 

@@ -1,7 +1,7 @@
 //! The benchmark instruments, run on one tiny program each so their output
 //! cannot rot unnoticed: `bench/size.mjs` and `bench/runtime.mjs`.
 //! Benchmarks are not part of the gates, so neither is this file: it runs
-//! in `zig build test-bench`.
+//! in `zorg build test-bench`.
 //!
 //! Nothing here imports a compiler internal: `std` and the harness.
 

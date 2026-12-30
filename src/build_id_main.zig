@@ -2,7 +2,7 @@
 //! persistent cache, and its key*, amended 2026-10-03):
 //!
 //! ```
-//! build_id <options out> <hex out> <zig version> <optimize> <triple>
+//! build_id <options out> <hex out> <zorg version> <optimize> <triple>
 //!          <backend> <build.zig> <src dir> <core dir> [<name> <dir>]...
 //! ```
 //!
@@ -11,7 +11,7 @@
 //! as 32 lowercase hex digits for the checked core's maker.
 //!
 //! **A step of the build, not a value of its configuration**, because
-//! `zig build --watch` does not configure again after an edit: an id computed
+//! `zorg build --watch` does not configure again after an edit: an id computed
 //! while configuring stayed the first build's, and the rebuilt binary claimed
 //! to be a compiler that no longer existed. Here every term is a declared
 //! input of the step — the strings as arguments, `build.zig` as a file, and
@@ -22,8 +22,8 @@
 //!
 //! The recipe is `SipHash128(1, 3)` — the compiler's one hash function
 //! (`src/resolve/iface_bytes.zig`) — over the recipe tag, the Zig version
-//! string, the optimize mode, the target triple, `self_hosted` when the
-//! backend is the self-hosted one, `build.zig`, every file under `src/`,
+//! string, the optimize mode, the target triple, `self_hosted` or `llvm`
+//! when the build names its backend, `build.zig`, every file under `src/`,
 //! every file of the core the binary embeds (its `.beni` modules sorted by
 //! path, then its other files sorted by path) and every file of every
 //! platform it carries, in the order given: each a name, then its bytes, in
@@ -40,7 +40,7 @@
 //! Lasting coverage: `tests/blackbox/build_id_test.zig` runs two compilers
 //! whose ids this program made from two different cores. That it re-runs
 //! under `--watch` is a property of the build graph, not of this program,
-//! and is checked by hand: start `zig build --watch`, edit a file under
+//! and is checked by hand: start `zorg build --watch`, edit a file under
 //! `src/` (or add one), and `zig-out/bin/beni version` prints a new id, the
 //! one a one-shot build of the edited tree prints; undo the edit and it
 //! prints the old one. Not under `-fincremental --watch` yet: Zig 0.17 keeps
@@ -70,7 +70,7 @@ pub fn main(init: std.process.Init) u8 {
 
     const args = init.minimal.args.toSlice(arena) catch return fail(stderr, "out of memory", .{});
     if (args.len < 10 or (args.len - 10) % 2 != 0) return fail(stderr, "usage: build_id <options out> <hex out> " ++
-        "<zig version> <optimize> <triple> <backend> <build.zig> <src dir> <core dir> [<name> <dir>]...", .{});
+        "<zorg version> <optimize> <triple> <backend> <build.zig> <src dir> <core dir> [<name> <dir>]...", .{});
 
     const id = digest(arena, io, args[3..]) catch |err| switch (err) {
         error.OutOfMemory => return fail(stderr, "out of memory", .{}),
@@ -98,7 +98,7 @@ pub fn main(init: std.process.Init) u8 {
     return 0;
 }
 
-/// The id over `terms`: `<zig version> <optimize> <triple> <backend>
+/// The id over `terms`: `<zorg version> <optimize> <triple> <backend>
 /// <build.zig> <src dir> <core dir> [<name> <dir>]...`.
 fn digest(arena: Allocator, io: Io, terms: []const [:0]const u8) ![16]u8 {
     var hasher = Hasher.init(&@as([16]u8, @splat(0)));
@@ -106,10 +106,12 @@ fn digest(arena: Allocator, io: Io, terms: []const [:0]const u8) ![16]u8 {
     feed(&hasher, terms[0]);
     feed(&hasher, terms[1]);
     feed(&hasher, terms[2]);
-    // Only the self-hosted build adds a term, so every other id is what it
-    // was before the term existed.
-    if (std.mem.eql(u8, terms[3], "self_hosted")) {
-        feed(&hasher, "self_hosted");
+    // A backend named adds a term; `-` (the compiler's own choice) adds
+    // none, so those ids are what they were before the term existed. An
+    // `llvm` named apart from `-` keeps a Debug LLVM build (`-Dbackend=llvm`)
+    // from sharing the id of the default self-hosted Debug build.
+    if (std.mem.eql(u8, terms[3], "self_hosted") or std.mem.eql(u8, terms[3], "llvm")) {
+        feed(&hasher, terms[3]);
     } else if (!std.mem.eql(u8, terms[3], "-")) {
         return error.UnknownBackend;
     }

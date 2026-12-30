@@ -1,4 +1,4 @@
-//! The tables of `zig build test-time-report`: reads the records of
+//! The tables of `zorg build test-time-report`: reads the records of
 //! `tests/timing.zig` and renders them as Markdown.
 //!
 //! Every table is a pure function of the records and the run's `Meta`, and
@@ -186,7 +186,7 @@ fn renderRun(w: *Io.Writer, meta: Meta, processes: []const Process) !void {
     try w.print("- In test processes: {f} CPU-s over {d} processes", .{ secs(in_tests), processes.len });
     if (meta.wall_us != 0) {
         const total = meta.user_us + meta.sys_us;
-        try w.print("; outside them (the build runner, compiles, `zig fmt`): {f} CPU-s", .{secs(total -| in_tests)});
+        try w.print("; outside them (the build runner, compiles, `zorg fmt`): {f} CPU-s", .{secs(total -| in_tests)});
     }
     try w.writeAll(".\n");
     var unfinished: usize = 0;
@@ -928,7 +928,7 @@ test "the report of a small run is exactly these tables" {
     const processes = try sampleProcesses(arena);
     var out: Io.Writer.Allocating = .init(arena);
     try render(arena, &out.writer, .{
-        .command = &.{ "zig", "build", "gates" },
+        .command = &.{ "zorg", "build", "gates" },
         .started_unix_s = 1_790_000_000,
         .exit = 0,
         .wall_us = 1_000_000,
@@ -945,12 +945,12 @@ test "the report of a small run is exactly these tables" {
     try testing.expectEqualStrings(
         \\### The run
         \\
-        \\- Command: `zig build gates`, exit 0.
+        \\- Command: `zorg build gates`, exit 0.
         \\- Started: 2026-09-21 14:13 UTC.
         \\- Machine: Test CPU, 8 hardware threads.
         \\- Load average (1, 5, 15 min): 1.50 2.25 3.00 at the start, 4.00 5.00 6.00 at the end.
         \\- Whole run: 1.0 s wall, 0.4 CPU-s (0.3 user + 0.1 sys).
-        \\- In test processes: 0.1 CPU-s over 2 processes; outside them (the build runner, compiles, `zig fmt`): 0.3 CPU-s.
+        \\- In test processes: 0.1 CPU-s over 2 processes; outside them (the build runner, compiles, `zorg fmt`): 0.3 CPU-s.
         \\- 1 test processes wrote no exit record (they crashed or were killed); their figures are the sums of their tests.
         \\
         \\CPU time (user + sys, from `getrusage` and `wait4`) is the stable metric.

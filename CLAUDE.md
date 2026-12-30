@@ -41,8 +41,10 @@ rebuilds.
   Node is today's only platform because it is what the test harness needs, not because it is
   the goal: weigh every design choice — the fiber runtime's scheduler, output size, chunking,
   source maps, what `main` is — by what it does in a browser first.
-- **Compiler**: Zig 0.17, pinned with Node 24 by `flake.nix`; `direnv allow`
-  puts both on `PATH`.
+- **Compiler**: written in Zig 0.17 and built with **Zorg**, the owner's fork of
+  Zig 0.17 (github.com/canassa/zorg; the owner, 2026-12-30), pinned with Node 24
+  by `flake.nix`; `direnv allow` puts both on `PATH`. The command is `zorg`,
+  not `zig`: `zorg build gates`.
 - **Budgets**: >250k LOC/s cold per core for checking, an 800 ms cold build for
   100k lines ([`fast-compiler.md`](docs/design/fast-compiler.md) §2).
 
@@ -64,7 +66,7 @@ name. [`plans/checker-findings.md`](plans/checker-findings.md) catalogues every
 defect, [`plans/checker-rewrite.md`](plans/checker-rewrite.md) holds the
 rewrite's slices with an *As built* note each and §1.1's table of the old
 checker's six root causes. Red fixtures for open findings live in `tests/pending/`, run by
-`zig build test-pending` (never by the gates); timing scenarios by
+`zorg build test-pending` (never by the gates); timing scenarios by
 `test-pending-perf` and, once fixed, `test-perf`. Owner decisions D1–D16 and
 their amendments are `checker-v2.md` §21–§21.1. Declaration order never
 changes whether a program checks or what it prints (`ordering_test.zig`).
@@ -254,7 +256,7 @@ testers and one code reader on one head, was met on 2026-12-22
   (`backend.md` §4, *Ordered dictionaries*).
 - **The reference leg.** The hidden `--sanitize-lists` and `--sanitize-records` are stale-read
   sanitisers: a read of a value that an accepted write made old traps. The gates run the
-  `.sanitize-lists` fixtures; `zig build test-sanitize-lists` and `test-records-in-place` run
+  `.sanitize-lists` fixtures; `zorg build test-sanitize-lists` and `test-records-in-place` run
   every `run/` program and `browser/inline/` page so (not gates). Big sweeps:
   `bench/ownership-sweeps/`.
 
@@ -358,56 +360,58 @@ the shape `foldl` was — covered, since a well-known `eq` or `compare` is `sync
 ## Building
 
 ```sh
-zig build gates           # the gate: test + test-blackbox + fmt-check + beni-fmt-check (rule 4)
-zig build                 # install ./zig-out/bin/beni (-Doptimize, Debug by default)
-zig build test            # unit tests
-zig build test-blackbox   # black-box suites and the corpus
-zig build fmt-check       # zig fmt --check
-zig build beni-fmt-check  # .beni formatting is gated: beni fmt --check, exemptions in tests/fmt-exempt.txt
-zig build test-pending    # red fixtures of open findings (tests/pending/); not a gate
-zig build test-perf       # timing scenarios on a ReleaseFast beni; not a gate
-zig build test-browser    # the browser/ corpus in headless Chrome (nix develop .#browser); not a gate
-zig build test-workers    # the workers/ corpus under Miniflare (nix develop .#workers); not a gate, CI runs it
-zig build test-webgpu     # the browser/gpu/ corpus and browser/prerender/ pages marked _expected.webgpu, in headless Chrome on a real WebGPU adapter (nix develop .#browser); not a gate
-zig build gpu-bindings    # write the generated WebGPU modules from the pinned IDL; their staleness check is in test-blackbox
-zig build playground      # the playground site, beni as ReleaseSmall wasm -> zig-out/playground/ (docs/design/playground.md)
-zig build test-playground # that wasm against the native beni, byte for byte, on the corpus; not a gate, CI runs it
-zig build test-playground-page  # the playground in headless Chrome (nix develop .#browser); not a gate
-zig build test-pages      # the examples' site and its 404 stand-in at deep paths in headless Chrome (nix develop .#browser); not a gate, CI runs it
-zig build test-time-report  # where the gates' time goes -> plans/test-time-report.md
-zig build coverage        # lines of src/ the black-box tests reach -> zig-out/coverage/
-zig build fuzz            # random sweeps of the byte readers, lexer and parser; not a gate
-zig build test-bench      # the benchmarks' own tests; not a gate
-zig build bench -- --generate=100000   # per-phase throughput, ReleaseFast
-zig build --list-steps
+zorg build gates           # the gate: test + test-blackbox + fmt-check + beni-fmt-check (rule 4)
+zorg build                 # install ./zig-out/bin/beni (-Doptimize, Debug by default)
+zorg build test            # unit tests
+zorg build test-blackbox   # black-box suites and the corpus
+zorg build fmt-check       # zorg fmt --check
+zorg build beni-fmt-check  # .beni formatting is gated: beni fmt --check, exemptions in tests/fmt-exempt.txt
+zorg build test-pending    # red fixtures of open findings (tests/pending/); not a gate
+zorg build test-perf       # timing scenarios on a ReleaseFast beni; not a gate
+zorg build test-browser    # the browser/ corpus in headless Chrome (nix develop .#browser); not a gate
+zorg build test-workers    # the workers/ corpus under Miniflare (nix develop .#workers); not a gate, CI runs it
+zorg build test-webgpu     # the browser/gpu/ corpus and browser/prerender/ pages marked _expected.webgpu, in headless Chrome on a real WebGPU adapter (nix develop .#browser); not a gate
+zorg build gpu-bindings    # write the generated WebGPU modules from the pinned IDL; their staleness check is in test-blackbox
+zorg build playground      # the playground site, beni as ReleaseSmall wasm -> zig-out/playground/ (docs/design/playground.md)
+zorg build test-playground # that wasm against the native beni, byte for byte, on the corpus; not a gate, CI runs it
+zorg build test-playground-page  # the playground in headless Chrome (nix develop .#browser); not a gate
+zorg build test-pages      # the examples' site and its 404 stand-in at deep paths in headless Chrome (nix develop .#browser); not a gate, CI runs it
+zorg build test-time-report  # where the gates' time goes -> plans/test-time-report.md
+zorg build coverage        # lines of src/ the black-box tests reach -> zig-out/coverage/
+zorg build fuzz            # random sweeps of the byte readers, lexer and parser; not a gate
+zorg build test-bench      # the benchmarks' own tests; not a gate
+zorg build bench -- --generate=100000   # per-phase throughput, ReleaseFast
+zorg build --list-steps
 ```
 
 Options: `-Dtest-filter=<text>` (tests whose name contains it),
 `-Dcorpus=<text>` (corpus fixtures whose path contains it; matching nothing
-fails), `zig build test-blackbox-<file>` (one black-box file), `-Dllvm` (see
-below). `gates` refuses filters.
+fails), `zorg build test-blackbox-<file>` (one black-box file), `-Dllvm` (see
+below), `-Dbackend=llvm|self_hosted` (the code generator of `zig-out/bin/beni`;
+unset, Zorg picks self-hosted for Debug on x86-64 and LLVM otherwise). `gates`
+refuses filters.
 
 **Large batch sweeps run on GitHub's hosted runners**, not on the local machines:
 `.github/workflows/sweep.yml`, dispatched from a throwaway `sweep/<lane>` branch, up
 to 20 shards; how-to in `bench/ownership-sweeps/README.md`, *Sweeps on GitHub's runners*.
 
-**Running the tests.** `zig build gates` takes about 6 s with nothing changed
-and 10 s after an edit under `src/` (quiet machine), so run it whenever you
-want an answer; to iterate on one failing test, use `-Dtest-filter` or
-`-Dcorpus`. Three habits:
+**Running the tests.** `zorg build gates` takes 4.5 to 6 minutes on a loaded
+machine, with or without an edit: every black-box test runs again each time,
+and the run hashes skip only Node ([`research/173`](docs/design/research/173-zorg-vs-zig-measured.md) §5). To iterate on one
+failing test, use `-Dtest-filter` or `-Dcorpus`. Three habits:
 
 - never run two full suites at once — they fight for the same cores;
 - never re-run a green result to double-check it;
 - read a failure from the log (`… > zig-out/gates.log 2>&1`), don't re-run it.
 
 **Use the incremental watcher while you edit.** It is faster: a one-shot
-`zig build` after an edit under `src/` takes about 40 s on a loaded machine,
-the watcher about 4.5 s. Start it once per worktree, in the background, and
+`zorg build` after an edit under `src/` takes about 30 s on a loaded machine,
+the watcher about 1.5 s once it has rebuilt twice (`research/173` §4). Start it once per worktree, in the background, and
 leave it running:
 
 ```sh
 mkdir -p zig-out
-setsid zig build -Dstable-generated -fincremental --watch > zig-out/watch.log 2>&1 &
+setsid zorg build -Dstable-generated -fincremental --watch > zig-out/watch.log 2>&1 &
 echo $! > zig-out/watch.pid            # stop it with: kill -- -$(cat zig-out/watch.pid)
 ```
 
@@ -431,35 +435,45 @@ echo $! > zig-out/watch.pid            # stop it with: kill -- -$(cat zig-out/wa
   installs a beni that keeps the first build's build id, embedded core and
   platforms after every edit (`fast-compiler.md` §8).
 - The watcher builds only the installed Debug `beni`. It does not run tests.
-  The gate is still one-shot `zig build gates`, with no `--watch`.
+  The gate is still one-shot `zorg build gates`, with no `--watch`.
 - Run one watcher per worktree, and stop it (kill the process) when you are
   done. Do not run the gates while it builds: they fight for the same cores.
-- Incremental compilation is experimental in Zig 0.17. If a build gives an
+- Incremental compilation is experimental in Zorg, as in Zig 0.17. If a build gives an
   error or a behaviour that you cannot explain, stop the watcher, run a
-  one-shot `zig build` and compare before you believe it.
+  one-shot `zorg build` and compare before you believe it.
+- Restart the watcher after you edit `build.zig`, and when
+  `./zig-out/bin/beni version` fails (`Exec format error`) or the watcher stops
+  reacting to edits. Never use `-fincremental` in CI or for a binary that ships.
 
-**Never run `zig` on AArch64.** On an AArch64 host, Zig 0.17's self-hosted
-AArch64 backend uses all the memory and the machine stops (OOM). Use `zorg`
-there, from `nix develop .#ownership`, with the same commands (`zorg build
-gates`, `zorg build -Dstable-generated -fincremental --watch`). Zorg reads
-`ZORG_GLOBAL_CACHE_DIR`, not `ZIG_GLOBAL_CACHE_DIR`. When you capture
-`nix develop`'s output, ignore its `… has maximum number of links` lines.
-Also do not build beni for an AArch64 target with `zig` on any host.
+**Zorg, never upstream `zig`.** Every dev shell puts `zorg` on `PATH` (except on Intel macOS, which has
+no Zorg release and so no compiler in the shells) and no
+`zig` (the `compare` shell adds one, for Roc's build only). Zorg is Zig 0.17
+with backports and fixes, so Zig's documentation and std apply; its binary is
+`zorg`, its library `lib/zorg`, and it reads `ZORG_*` variables and no `ZIG_*`
+one. Never build beni with an upstream `zig`: on an AArch64 host, Zig 0.17's
+self-hosted AArch64 backend uses all the memory and the machine stops (OOM),
+and it does not have Zorg's x86_64 fixes. When you capture `nix develop`'s
+output, ignore its `… has maximum number of links` lines.
 
-**Which beni the tests run.** A ReleaseSafe beni built by Zig's self-hosted
-backend (`zig-out/safe/bin/`): it compiles in about 3 s, keeps debug info, and
-every safety check fires. Invariant checks in `src/` are gated on
+**Which beni the tests run.** A ReleaseSafe beni built by Zorg's self-hosted
+backend (`zig-out/safe/bin/`): it compiles in about 33 s, keeps debug info, and
+every safety check fires. It is 2.4 to 2.9 times slower than an LLVM
+ReleaseSafe beni, which does not repay an LLVM build per edit (`research/173`). Invariant checks in `src/` are gated on
 `std.debug.runtime_safety`, never on `builtin.mode == .Debug`. `-Dllvm`
 builds the same compiler with LLVM (`zig-out/safe-llvm/bin/`), the code users
-get: about 70 s of single-threaded compile after an edit, which no flag
-shortens. Run `zig build gates -Dllvm` when a change could make the two code
+get: about 7 minutes and 6 GB to compile after an edit here, which no flag
+shortens. Run `zorg build gates -Dllvm` when a change could make the two code
 generators disagree (safety checks, undefined-behaviour-shaped code, layouts,
 atomics, recursion depth), before a release, or when the owner asks.
 `-Dllvm` also builds the two compilers with no threads that `wasm_test.zig`
 runs (the native one and the `wasm32-wasi` one, `playground.md` §6) with LLVM:
 three LLVM ReleaseSafe compiles, which run in parallel and each hold an LLVM
 compile's memory, so check `free -g` first. `test-perf` and `bench` always
-time a ReleaseFast LLVM beni.
+time a ReleaseFast LLVM beni. Quote no timing from a self-hosted beni: a
+self-hosted ReleaseFast one is 2.6 to 3.1 times slower than LLVM's, by a factor
+that changes with the workload, so use it only to screen a change quickly. A
+sweep of more than about 700 programs repays an LLVM ReleaseSafe build
+(`-Doptimize=ReleaseSafe -Dbackend=llvm`); a smaller one uses the tests' beni.
 
 **The safety allocator is off by default** (the owner, 2026-11-01: "I don't see a
 reason to turn on the safety allocator unless we are running into memory
@@ -468,30 +482,30 @@ issues"). Every beni, the tests' ReleaseSafe one included, runs on
 chosen in `src/main.zig`, not by the build mode as `std/start.zig` would. The
 safety allocator cost 15-20% of CPU (#1586). `-Dsafe-allocator=true` turns it
 on in every beni the build makes, to debug memory issues: it catches leaks,
-double frees and use-after-free. Run `zig build gates -Dsafe-allocator=true`
+double frees and use-after-free. Run `zorg build gates -Dsafe-allocator=true`
 for that.
 
-**Zig's two caches.** Each worktree keeps its own LOCAL cache, `.zig-cache`.
+**Zorg's two caches.** Each worktree keeps its own LOCAL cache, `.zig-cache`.
 Never share one between git worktrees: a worktree was handed a stale binary
-built from another worktree's sources (commit `bfc234325`). Zig's GLOBAL cache
-holds the build runner, compiler-rt, the ZIR of Zig's library, each module's
+built from another worktree's sources (commit `bfc234325`). Zorg's GLOBAL cache
+holds the build runner, compiler-rt, the ZIR of Zorg's library, each module's
 generated `builtin.zig` and fetched packages by their hash, and no file of a
-worktree. No build step may put a file of the worktree into it: in Zig 0.17,
-that is a path with the base `.global_cache`, as in
-`b.graph.path(.global_cache, …)`. So every worktree of beni shares one global
-cache: every dev shell in `flake.nix` that has Zig, and so direnv, sets
-`ZIG_GLOBAL_CACHE_DIR` to `${XDG_CACHE_HOME:-~/.cache}/zig-beni`. In the
-default `~/.cache/zig`, another project's Nix build of Zig 0.17.0 evicted
-beni's build runner and compiler-rt, and the next `zig build` compiled them
-again for 1 to 3 minutes (#161). The shells keep a value that is set already,
-and CI sets `~/.cache/zig`, the path its cache entries hold. Outside a dev
-shell, set the variable yourself. `flake.nix`'s `zigGlobalCache` has the full
-argument.
+worktree. No build step may put a file of the worktree into it: that is a path
+with the base `.global_cache`, as in `b.graph.path(.global_cache, …)`. So
+every worktree of beni shares one global cache: every dev shell in `flake.nix`,
+and so direnv, sets `ZORG_GLOBAL_CACHE_DIR` to
+`${XDG_CACHE_HOME:-~/.cache}/zorg-beni`. In a shared default directory,
+another project's Nix build of Zig 0.17.0 evicted beni's build runner and
+compiler-rt, and the next build compiled them again for 1 to 3 minutes (#161);
+Zorg's own default, `~/.cache/zorg`, is the Zorg project's. The shells keep a
+value that is set already, and CI sets `~/.cache/zorg`, the path its cache
+entries hold. Outside a dev shell, set the variable yourself. `flake.nix`'s
+`zorgGlobalCache` has the full argument.
 
 **Every test has a 120-second wall-clock hang guard**, including each corpus
 case independently. A timeout fails with the test or case name. It kills hangs;
 performance belongs to `test-perf` and `bench`, outside the gates.
-`zig build gates` runs on macOS and hosts without hardware performance counters
+`zorg build gates` runs on macOS and hosts without hardware performance counters
 as well as Linux. Test binaries use the ordinary native target by default.
 
 **Node runs only on unverified JavaScript.** Each program a test runs has a
@@ -519,7 +533,7 @@ own, because one directory serves every worktree.
 a DOM, driven by a `.steps` script of clicks, input and keys, and compared as
 a transcript of the page after each step. The gates run it under happy-dom
 in Node — one vendored, checksummed file, `tests/browser/happy-dom.mjs`, no
-network — with run hashes like `run/`'s; `zig build test-browser` runs the
+network — with run hashes like `run/`'s; `zorg build test-browser` runs the
 same fixtures in headless Chrome, every page every time, with no run hash
 (the owner, 2026-10-28). Every `browser/tea/` and `browser/inline/` page's
 development build is fuzzed against its release build, and the page is also a
@@ -527,7 +541,7 @@ value-fuzz case unless the `no-value-fuzz.txt` beside it names it with a reason 
 since #2803). The page fuzzer and the value-fuzz cases
 run under happy-dom in the gates and not in Chrome (the owner, 2026-11-09,
 #2340). On Linux, run it as `nix develop .#browser
--c zig build test-browser`. The shell's Chromium is the flake's own, and it
+-c zorg build test-browser`. The shell's Chromium is the flake's own, and it
 ignores the caller's `LD_LIBRARY_PATH`. Thus a host library directory on
 that path, such as an `alsa-lib` for a newer glibc, cannot stop it. A
 directory that holds glibc's own libraries stops the shell's programs before
@@ -536,7 +550,7 @@ Chromium starts, and no wrapper can prevent that. `nix build
 `-Dchrome=` only where nixpkgs has no Chromium. `tests/corpus/README.md` has
 the script language and the known differences between the two DOMs.
 
-**Coverage** (`zig build coverage`, x86-64 Linux, about 4 s plus a two-minute
+**Coverage** (`zorg build coverage`, x86-64 Linux, about 4 s plus a two-minute
 instrumented LLVM compile after an edit) reports the lines the black-box tests
 reach in `zig-out/coverage/summary.md` and `lcov.info`
 (`nix develop .#coverage` has `genhtml`). A red line is untested; a green line
@@ -611,19 +625,19 @@ stashing the fix. Prefer `tests/corpus/run/`, which executes the emitted
 JavaScript, whenever behaviour is visible at runtime. In-source Zig tests are a
 supplement and never the coverage.
 
-A fully green `zig build test` has repeatedly coexisted with real defects that
+A fully green `zorg build test` has repeatedly coexisted with real defects that
 only a corpus fixture or a read-only review caught. Treat a green suite as the
 floor, not the evidence.
 
 ### 4. Three gates, and they pass on `master`
 
 ```sh
-zig build gates    # test, test-blackbox, fmt-check and beni-fmt-check in one build graph
+zorg build gates    # test, test-blackbox, fmt-check and beni-fmt-check in one build graph
 ```
 
 All three pass on `master`, so a failure is yours. Never commit red or
 unformatted code, and never commit a slice that is half-landed. The gate is
-`zig build gates` exactly, with no filter; a filtered run is not the gate.
+`zorg build gates` exactly, with no filter; a filtered run is not the gate.
 Add `-Dllvm` when *Building* says to.
 
 ### 5. Determinism is a requirement, not an aspiration
@@ -767,7 +781,7 @@ The owner, 2026-10-08: **all work is carried through pull requests on GitHub**
 (`canassa/beni`); nothing is pushed to `master` directly.
 
 1. Branch from an up-to-date `origin/master`, one slice per branch, named for
-   what it does. Run `zig build gates` green before opening the PR (rule 4).
+   what it does. Run `zorg build gates` green before opening the PR (rule 4).
 2. Open the PR with `gh pr create`. The body names its issue (`Closes #N` or
    `Part of #N`), says what changes and why, the
    measurements a claim rests on, any known debt accepted on purpose, and
@@ -799,7 +813,7 @@ public surface, a platform's API, a diagnostic, a command or a flag — updates
   accepts and `beni fmt --check` passes, or a `beni refused=<code>` block
   that fails with exactly that code; a fragment is tagged `text`. The gate
   `tests/blackbox/skill_test.zig` runs them against the binary of the commit.
-- `references/api-*.md` are generated: run `zig build skill-api` after a
+- `references/api-*.md` are generated: run `zorg build skill-api` after a
   change to a public signature of `core/` or a platform, and commit the
   result. The gate fails while they are stale.
 - `references/cli.md` names every command and flag of `beni help`; the
@@ -824,8 +838,9 @@ that logged a session conflicted in it, so it was split (issue #123,
 
 ### Skills
 
-`zig-developer` for any Zig syntax, stdlib or build-system question — Zig's API
-churns between releases, so do not answer from memory. `write-tests` for the
+`zig-developer` for any Zig syntax, stdlib or build-system question (beni's
+compiler is Zorg, a Zig 0.17 fork) — Zig's API churns between releases, so do
+not answer from memory. `write-tests` for the
 testing discipline above. `commit` for the repo's commit format. `roc-zulip` for
 primary-source evidence on how Roc's compiler works and why, and `hackernews`
 for what practitioners reported about shipping a technology — the users talking

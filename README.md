@@ -284,11 +284,11 @@ yet.
 
 ## Try it
 
-The toolchain (Zig 0.17 and Node 24) is pinned by `flake.nix`. Run
+The toolchain (Zorg, a fork of Zig 0.17, and Node 24) is pinned by `flake.nix`. Run
 `direnv allow` to put it on your `PATH`.
 
 ```sh
-zig build
+zorg build
 ./zig-out/bin/beni new --platform=browser-tea hello
 ./zig-out/bin/beni serve hello
 ```

@@ -286,7 +286,7 @@ tests over their instruction budget (`schema.md` §16, *As built — S3*). The r
   no other module's key.
 
 *Measured* (ReleaseSafe `beni`, instructions per process, an empty `node` program / `run/Adt` /
-`bench/corpus --library`): 338 M → 226 M, 349 M → 237 M, 938 M → 883 M. `zig build test-blackbox`
+`bench/corpus --library`): 338 M → 226 M, 349 M → 237 M, 938 M → 883 M. `zorg build test-blackbox`
 spends 985.6 G → 752.0 G instructions over its tests and fixtures (−24 %). Six copies of
 `core/Dict.beni` added as unimported core modules (3 546 lines) cost the empty program 250 M
 instructions and the suite 591 G and six tests over budget before; after, 0.3 M and 1 G and none.

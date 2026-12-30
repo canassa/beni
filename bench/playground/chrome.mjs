@@ -4,7 +4,7 @@
 //
 //   node bench/playground/chrome.mjs <chrome> <site> [--runs=10]
 //
-// <site> is what `zig build playground` writes (`zig-out/playground`). The
+// <site> is what `zorg build playground` writes (`zig-out/playground`). The
 // script serves it on 127.0.0.1, opens pages in a fresh headless Chrome over
 // the DevTools protocol, and prints, as JSON:
 //   - `load`: the worker's fetch and compile of `beni.wasm`, as the page

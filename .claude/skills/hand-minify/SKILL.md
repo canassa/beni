@@ -62,7 +62,7 @@ bytes (research 40 §4.2), only the sign and the large magnitudes carry informat
   (`bench/arrays/min/measure.mjs fuzz` is the model; check it by mutation — ten
   one-token mutants, all caught — because an LCG's low bits for `% n` caught only
   three of ten).
-- For anything beni ships: `zig build gates` (the `run/` corpus runs every
+- For anything beni ships: `zorg build gates` (the `run/` corpus runs every
   program twice, dev and `--release`, and `browser/` pages too); after a
   change to `core/` or a runtime every affected program runs under Node
   once, and the gates say how many did.
