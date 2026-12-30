@@ -2,7 +2,7 @@ module LambdaPassNeed
   40:15 List.push xs: accepted param
   49:5 entry LambdaPassNeed.update msg#Got.0: rejected unknown: the runtime does not hand this as the function's own
   summary shared:; res [ fresh0]
-  summary load: π1 E π1 fn called answer-escapes kept-out (1 fresh5); res [#Cmd.0 fresh6 fresh7] [#Cmd.0[*]#Perform.0 outside π1@0] [#Cmd.0[*]#Now.0 outside π1@0] [#Cmd.0[*]#Keyed.0] [#Cmd.0[*]#Keyed.0[*]] [#Cmd.0[*]#Keyed.2] [#Cmd.0[*]#KeyedNow.0] [#Cmd.0[*]#KeyedNow.0[*]] [#Cmd.0[*]#KeyedNow.2] [#Cmd.0[*]#Cancel.0] [#Cmd.0[*]#Cancel.0[*]] [#Cmd.0[*]#CancelAll.0] [#Cmd.0[*]#CancelAll.0[*]] [#Cmd.0[*]#After.0]
+  summary load: π1 E π1 fn called answer-escapes (1 fresh5); res [#Cmd.0 fresh6 fresh7] [#Cmd.0[*]#Perform.0 outside π1@0] [#Cmd.0[*]#Now.0 outside π1@0] [#Cmd.0[*]#Keyed.0] [#Cmd.0[*]#Keyed.0[*]] [#Cmd.0[*]#Keyed.2] [#Cmd.0[*]#KeyedNow.0] [#Cmd.0[*]#KeyedNow.0[*]] [#Cmd.0[*]#KeyedNow.2] [#Cmd.0[*]#Cancel.0] [#Cmd.0[*]#Cancel.0[*]] [#Cmd.0[*]#CancelAll.0] [#Cmd.0[*]#CancelAll.0[*]] [#Cmd.0[*]#After.0]
   summary update: π1#Got.0 W π2 ; res [.0 π1@0 π2@0] [.1#Cmd.0 outside fresh8 fresh9 fresh11 fresh12] [.1#Cmd.0[*]#Perform.0 outside] [.1#Cmd.0[*]#Now.0 outside] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
   summary view: π1 ; res [ outside π1@0]
   summary main:; res [ outside]

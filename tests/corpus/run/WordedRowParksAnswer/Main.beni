@@ -1,10 +1,9 @@
 -- A platform row with true ownership words whose beni body reaches no
 -- JavaScript, runs its function, and keeps the answer across a sleep of its
--- own. Its walk names the answer on its park of no handle (ownership-
--- kernel.md §13 item 11, amended 2026-12-17), which a caller plays against
--- its writers; a caller of the words plays no moment (item 11 (B)), and no
--- word states one, so the platform's build refuses the row (§6 rule 10,
--- *Below*, amended 2026-12-25; #3172).
+-- own. It was refused for a moment no word states (ownership-kernel.md §13
+-- item 11, amended 2026-12-17; #3172); since #3341 no row plays a moment
+-- (§13 item 14, *What goes*): no other fiber can hold a part of the answer,
+-- so it is accepted and runs in place.
 import Io
 import List
 import Node exposing (Program)

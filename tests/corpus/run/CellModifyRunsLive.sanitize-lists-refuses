@@ -1,5 +1,3 @@
 # The callback reads the world before its Ref.modify and the old list after it, which step pushed onto in place: refused (ownership-kernel.md §13 item 12, amended 2026-12-29; #3316). Its dead twin is CellModifyRuns.
 38:35 borrow_escapes The
-39:19 stored_still_used Ref.modify records-in-place
-39:19 stored_still_used Ref.modify
 42:26 borrow_escapes The

@@ -11,7 +11,7 @@ module PolyRec
   summary pushInner: π1 WE; res
   summary pushArg: π1 WE; res
   summary pushFresh:; res
-  summary callG: π1 W runs-on; res
+  summary callG: π1 W; res
   demands 4: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 total 4: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 cause unknown 2

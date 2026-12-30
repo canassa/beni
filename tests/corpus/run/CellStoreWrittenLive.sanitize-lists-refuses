@@ -1,11 +1,7 @@
 # Each function stores in its captured cell the list it wrote there, and another holder reads the old list or the stored one: a loan taken before the runs, a stored list the function also answers, a list stored in a second cell: refused (ownership-kernel.md §13 item 11, *A store of a new name*; #2569).
 19:27 borrow_escapes The
-20:9 list_still_used List.map
 20:63 borrow_escapes The
-27:12 list_still_used List.map
 28:37 borrow_escapes The
 29:9 stored_still_used Ref.set
-38:9 list_still_used List.map
 39:37 borrow_escapes The
 40:9 stored_still_used Ref.set
-41:9 stored_still_used Ref.set

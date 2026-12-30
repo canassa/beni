@@ -5,13 +5,13 @@ module SchemaCastSlot
   85:15 List.push row.values: rejected unknown: the checker has no claim on this value
   98:15 List.push row.values: rejected unknown: the checker has no claim on this value
   summary decimal:; res [ fresh0 fresh1]
-  summary read: π1#Reader.0 E π1#Reader.0 held0 called π2.count= E π2.other= E π2.values= E π2.count E π2.other E π2.values E runs-on; res [ held0@0]
-  summary outer: π1 WE runs-on; res [.0 fresh3! fresh4! fresh5! fresh6! fresh7! π1@0] [.0[*].count= fresh3! fresh4! fresh5! fresh6! fresh7! fresh8 π1@0 twice] [.0[*].other= fresh3! fresh4! fresh5! fresh6! fresh7! fresh9 π1@0 twice] [.0[*].values= fresh3! fresh4! fresh5! fresh6! fresh7! fresh10 π1@0 twice] [.0[*].count] [.0[*].other fresh3! fresh4! fresh5! fresh6! fresh7! fresh11 π1@0 twice] [.0[*].values fresh3! fresh4! fresh5! fresh6! fresh7! fresh12 π1@0 twice] [.1 π1@0]
-  summary separate: π1 WE runs-on; res [.0 outside fresh14! fresh15! fresh16! fresh17! fresh18! fresh19 π1@0] [.1 π1@0]
-  summary shared: π1 WE runs-on; res [.0 outside fresh21! fresh22! fresh23! fresh24! fresh25! fresh26 π1@0] [.1 π1@0]
-  summary readEncoded: π1#EncodedReader.0 E π1#EncodedReader.0 held0 called π2.count= E π2.other= E π2.values= E π2.other E π2.values E runs-on; res [ held0@0]
-  summary encodedSeparate: π1 WE runs-on; res [.0 outside fresh28! fresh29! fresh30! fresh31! fresh32! fresh33 π1@0] [.1 π1@0]
-  summary encodedShared: π1 WE runs-on; res [.0 outside fresh35! fresh36! fresh37! fresh38! fresh39! fresh40 π1@0] [.1 π1@0]
+  summary read: π1#Reader.0 E π1#Reader.0 held0 called π2.count= E π2.other= E π2.values= E π2.count E π2.other E π2.values E; res [ held0@0]
+  summary outer: π1 WE; res [.0 fresh3! fresh4! fresh5! fresh6! fresh7! π1@0] [.0[*].count= fresh3! fresh4! fresh5! fresh6! fresh7! fresh8 π1@0 twice] [.0[*].other= fresh3! fresh4! fresh5! fresh6! fresh7! fresh9 π1@0 twice] [.0[*].values= fresh3! fresh4! fresh5! fresh6! fresh7! fresh10 π1@0 twice] [.0[*].count] [.0[*].other fresh3! fresh4! fresh5! fresh6! fresh7! fresh11 π1@0 twice] [.0[*].values fresh3! fresh4! fresh5! fresh6! fresh7! fresh12 π1@0 twice] [.1 π1@0]
+  summary separate: π1 WE; res [.0 outside fresh14! fresh15! fresh16! fresh17! fresh18! fresh19 π1@0] [.1 π1@0]
+  summary shared: π1 WE; res [.0 outside fresh21! fresh22! fresh23! fresh24! fresh25! fresh26 π1@0] [.1 π1@0]
+  summary readEncoded: π1#EncodedReader.0 E π1#EncodedReader.0 held0 called π2.count= E π2.other= E π2.values= E π2.other E π2.values E; res [ held0@0]
+  summary encodedSeparate: π1 WE; res [.0 outside fresh28! fresh29! fresh30! fresh31! fresh32! fresh33 π1@0] [.1 π1@0]
+  summary encodedShared: π1 WE; res [.0 outside fresh35! fresh36! fresh37! fresh38! fresh39! fresh40 π1@0] [.1 π1@0]
   demands 5: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5
 total 5: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5
 cause unknown 4

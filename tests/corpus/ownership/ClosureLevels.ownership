@@ -2,8 +2,8 @@ module ClosureLevels
   16:10 List.push xs: rejected later-use: it is read again at 17:6 (<expression>)
   25:10 List.push xs: rejected later-use: it is read again at 26:6 (<expression>)
   37:10 List.push xs: rejected later-use: it is read again at 38:5 (<call ClosureLevels.apply>)
-  summary inRecord: π1 W runs-on; res
-  summary nested: π1 W runs-on; res
+  summary inRecord: π1 W; res
+  summary nested: π1 W; res
   summary apply: π1  π1 fn called; res
   summary through: π1 W; res
   demands 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3

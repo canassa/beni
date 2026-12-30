@@ -1,24 +1,14 @@
 # A closure a callee can run more than once stores a list it made in the cell it captured and lets the list escape (a Deferred, a spawned fiber, a queue, a callee that keeps it, the cell's contents, a second part of the cell, or puts one part's old contents at two parts); a later run writes it in place: refused (ownership-kernel.md §13 item 11, amended 2026-11-22). Its dead twin is CellClosureStoredEscapes.
 43:13 stored_still_used Ref.set
-46:9 list_still_used List.map
-54:5 list_still_used twice
 57:9 stored_still_used Ref.set
-67:9 list_still_used List.foldl
 70:9 stored_still_used Ref.set
 83:13 stored_still_used Ref.set
-87:10 list_still_used List.map
 99:13 stored_still_used Ref.set
-102:9 list_still_used List.map
 120:13 stored_still_used Ref.set
-122:9 list_still_used List.map
 134:49 borrow_escapes The
-136:9 list_still_used List.map
 151:17 stored_still_used Ref.set
-153:9 list_still_used List.map
 154:20 borrow_escapes The
 168:17 stored_still_used The
-170:9 list_still_used List.map
 171:20 borrow_escapes The
 182:33 borrow_escapes The
 185:13 stored_still_used The
-187:11 list_still_used twice2

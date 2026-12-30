@@ -19,8 +19,6 @@
 132:21 borrow_escapes The
 143:1 worded_body_calls_javascript eachReads
 144:21 borrow_escapes The
-153:1 worded_body_calls_javascript pureReads
 154:21 borrow_escapes The
-164:1 worded_body_calls_javascript finallyRunsNow
 165:21 borrow_escapes The
 179:1 worded_body_calls_javascript applyPeeks

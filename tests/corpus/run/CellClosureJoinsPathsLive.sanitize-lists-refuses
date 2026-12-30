@@ -1,24 +1,13 @@
 # A closure or local function stores into a cell it captured on some ways only (no else, a case arm, &&, a ? before the store, the first of two storing arms, a local function, a helper over its parameter's cell, record and Dict contents, a store then an update, a writer fiber beside a reader that parks): each later update in place writes what the old holder reads, and is refused (ownership-kernel.md §13 items 3, 6 and 11).
 45:24 stored_still_used Ref.set
 52:22 borrow_escapes The
-55:5 stored_still_used Ref.update
 62:22 borrow_escapes The
-71:5 stored_still_used Ref.update
 78:22 borrow_escapes The
-81:5 stored_still_used Ref.update
 88:22 borrow_escapes The
-95:5 stored_still_used Ref.update
 108:43 borrow_escapes The
 110:43 borrow_escapes The
-114:5 stored_still_used Ref.update
 121:22 borrow_escapes The
-125:5 stored_still_used Ref.update
 132:22 borrow_escapes The
-134:5 stored_still_used Ref.update
 141:22 borrow_escapes The
-144:5 stored_still_used Ref.update records-in-place
-144:5 stored_still_used Ref.update
 151:22 borrow_escapes The
-152:5 list_still_used apply
 162:26 borrow_escapes The
-165:9 list_still_used Task.spawn

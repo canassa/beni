@@ -1,11 +1,6 @@
 # A function loses its callback, hands it a list and pushes onto the list after, and the caller's callback keeps the list in a `Ref`: each call is refused where the callback meets the holder, as where a holder calls it (ownership-kernel.md §6 rule 2, *A holder that loses it*; #2862).
 57:9 list_still_used inJust
-57:9 list_still_used inJust
-64:9 list_still_used inRecord
 64:9 list_still_used inRecord
 71:16 list_still_used answered
-71:16 list_still_used answered
 78:9 list_still_used forward
-78:9 list_still_used forward
-85:9 list_still_used wrapped
 85:9 list_still_used wrapped

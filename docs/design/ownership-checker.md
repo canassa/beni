@@ -4435,6 +4435,14 @@ and only core may write that row (`own_companion`). Read again: `update` reads t
 first. So `cellwrite`, `cellupdate stored` and `cellmodify stored` stand, and word-bodies.txt pins the two
 helpers and the new bodies, and drops `get`.
 
+*Amended 2026-12-30 (#3341, #981):* no frame follows a cell (`ownership-kernel.md` §13 item 14,
+*What goes*), so the private `contents` and its `lent` row go. `update` and `modify` read with the private
+`current : Ref a → a`, which has no words and is `read` of the cell's array; the words of a cell's row
+read the handle alone, and a read of the contents through a `cellwrite` or `cellread` parameter is no false
+word (`Check.falseWord`). Read again: the bodies do what they did, with `current` for `contents`. So
+`cellwrite`, `cellupdate stored` and `cellmodify stored` stand, and word-bodies.txt pins `current` and the
+new bodies, and drops `contents`.
+
 ### 24.9 The decoder in `Expect`
 
 `Http.request r` calls the function `r.expect` holds — `transfer`'s pattern `(Expect accept read)` binds it and

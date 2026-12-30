@@ -11,7 +11,8 @@
 // - contents: `list`, `record`, `dict`, `pair` (its first part written in place);
 // - maker: `local` (the function that reads makes the cell) or `param` (`main` makes it and hands it);
 // - writer: `upd` (`Ref.update` with a function that writes its parameter), `mod` (`Ref.modify`),
-//   `getSet` (`Ref.set r (w (Ref.with r identity))`), `helper` (a function that takes the cell and updates it),
+//   `getSet` (`Ref.set r (w (Ref.with r copy))`, with a copy made down to the contents' parts),
+//   `helper` (a function that takes the cell and updates it),
 //   `getW` (a write of what `Ref.with` answered, not put back: the cell still holds the written value);
 //   a closure that captured the handle and updates the cell (kernel §13 item 11): `clos` (called
 //   directly), `closApply` (handed to a function that calls it), `closMap` (run by `List.map`),
@@ -43,7 +44,8 @@
 //   two three times: dead) and `pathsAlias` (an arm that puts the first part at both places, then its
 //   writing arm, the pair read after: live), with the same readers;
 // - reader: `none` (nothing old is read after the write), `cell` (`Ref.with r identity` after the write), `loan`
-//   (a value `Ref.with` answered before the write, read after it), `stored` (the value the cell was made
+//   (a value `Ref.with` answered before the write, read after it), `copied` (the same, a copy `Ref.with`
+//   answered down to the contents' parts: dead; kernel §13 item 14, (B)), `stored` (the value the cell was made
 //   with, read after the write), `mid` (a value `Ref.with` answered between two writes, read after the
 //   second), `name2` (a loan taken before the write through a second name of the handle, one a callee
 //   answers beside a number, read after it), `name2cell` (`Ref.with` through that second name after the
@@ -79,18 +81,18 @@ const ind = (s, n) => s.split('\n').map((l) => (l ? ' '.repeat(n) + l : l)).join
 
 // The type of the contents, a first value, a write of `v` that answers its new value, and a reader.
 const CONTENTS = {
-  list: { t: 'List Int', init: '[ 1, 2 ]', w: (v) => `List.push ${v} 5`, show: 'ints' },
-  record: { t: 'R', init: '{ items = [ 1 ], n = 0 }', w: (v) => `{ ${v} | n = ${v}.n + 1 }`, show: 'showR' },
-  dict: { t: 'Dict Int (List Int)', init: 'Dict.fromList [ ( 1, [ 1 ] ), ( 2, [ 2 ] ) ]', w: (v) => `Dict.insert ${v} 3 [ 30 ]`, show: 'render' },
+  list: { t: 'List Int', init: '[ 1, 2 ]', w: (v) => `List.push ${v} 5`, show: 'ints', copy: 'List.copy' },
+  record: { t: 'R', init: '{ items = [ 1 ], n = 0 }', w: (v) => `{ ${v} | n = ${v}.n + 1 }`, show: 'showR', copy: 'λs → { items = List.copy s.items, n = s.n }' },
+  dict: { t: 'Dict Int (List Int)', init: 'Dict.fromList [ ( 1, [ 1 ] ), ( 2, [ 2 ] ) ]', w: (v) => `Dict.insert ${v} 3 [ 30 ]`, show: 'render', copy: 'λd → Dict.map (Dict.copy d) λ_ l → List.copy l' },
   // A pair of lists whose first part is written in place (#2583: a part of a root reads its own entries).
-  pair: { t: 'List Int × List Int', init: '( [ 1 ], [ 2 ] )', w: (v) => `( List.push ${v}.0 5, ${v}.1 )`, show: 'showP' },
+  pair: { t: 'List Int × List Int', init: '( [ 1 ], [ 2 ] )', w: (v) => `( List.push ${v}.0 5, ${v}.1 )`, show: 'showP', copy: 'λp → ( List.copy p.0, List.copy p.1 )' },
 };
 
 // A writer: the lines that write the contents of `r`, and the text they leave to print.
 const WRITERS = {
   upd: (c, s = '') => ({ lines: [`Ref.update r λv → ${c.w('v')}`], shown: '"u"' }),
   mod: (c, s = '') => ({ lines: [`k${s} = Ref.modify r λv → ( 7, ${c.w('v')} )`], shown: 'String.fromInt k' }),
-  getSet: (c, s = '') => ({ lines: [`Ref.set r (${c.w('(Ref.with r identity)')})`], shown: '"s"' }),
+  getSet: (c, s = '') => ({ lines: [`Ref.set r (${c.w(`(Ref.with r (${c.copy}))`)})`], shown: '"s"' }),
   helper: (c, s = '') => ({ lines: ['bump r'], shown: '"h"' }),
   getW: (c, s = '') => ({ lines: [`w${s} = ${c.w('(Ref.with r identity)')}`], shown: `${c.show} w` }),
   clos: (c, s = '') => ({ lines: [`wr${s} = λ⊤ → Ref.update r λv → ${c.w('v')}`, `wr${s} ⊤`], shown: '"c"' }),
@@ -264,7 +266,7 @@ const HOLDERS = {
   list: { pre: 'h = [ old ]', get: 'firstOr h old' },
 };
 
-const READERS = ['none', 'cell', 'loan', 'stored', 'mid', 'name2', 'name2cell', 'store2', 'storeK', 'part0', 'part1'];
+const READERS = ['none', 'cell', 'loan', 'copied', 'stored', 'mid', 'name2', 'name2cell', 'store2', 'storeK', 'part0', 'part1'];
 // `part0` and `part1` take one part of a pair out of the cell before the write and read it after: the
 // written first part (live) or the second, which no write touches (dead).
 const PART_READERS = ['part0', 'part1'];
@@ -290,6 +292,8 @@ function isLive(writer, reader, fibers, holder) {
   // `peek`'s helper reads a value it took before its park, while the writer writes.
   if ((fibers === 'peek' || fibers === 'getter' || fibers === 'generic') && writer !== 'getW') return true;
   if (writer === 'closTwiceStore' || writer === 'closOther') return true;
+  // A copy that `Ref.with` answered holds no part of the contents (kernel §13 item 14, (B)).
+  if (reader === 'copied') return false;
   if (reader === 'loan' || reader === 'stored' || reader === 'mid' || reader === 'name2' || reader === 'store2' || reader === 'storeK') return true;
   if (reader === 'name2cell') return writer === 'getW';
   return reader === 'cell' && writer === 'getW';
@@ -300,8 +304,8 @@ function gen(cname, maker, writer, reader, holder, fibers) {
   const wr = WRITERS[writer](c);
   const h = HOLDERS[holder];
   // What the reader prints after the write.
-  const readOld = reader === 'loan' ? (h.len ? 'String.fromInt (List.length h)' : `${c.show} (${h.get})`) : reader === 'part0' || reader === 'part1' ? 'ints old' : reader === 'stored' ? `${c.show} v0` : reader === 'cell' ? `${c.show} (Ref.with r identity)` : reader === 'mid' || reader === 'name2' ? `${c.show} old` : reader === 'store2' || reader === 'storeK' ? `${c.show} v1` : reader === 'name2cell' ? `${c.show} (Ref.with r2 identity)` : '"-"';
-  const take = reader === 'loan' ? ['old = Ref.with r identity', ...(h.pre ? [h.pre] : [])] : reader === 'part0' ? ['( old, _ ) = Ref.with r identity'] : reader === 'part1' ? ['( _, old ) = Ref.with r identity'] : reader === 'mid' ? [...WRITERS[writer](c, '1').lines, 'old = Ref.with r identity'] : reader === 'name2' ? ['( r2, _ ) = withHandle r', 'old = Ref.with r2 identity'] : reader === 'name2cell' ? ['( r2, _ ) = withHandle r'] : reader === 'store2' ? ['( r2, _ ) = withHandle r', `v1 = ${c.init}`, 'Ref.set r2 v1'] : reader === 'storeK' ? [`v1 = ${c.init}`, 'put1 = λ⊤ → Ref.set r v1', 'put1 ⊤'] : [];
+  const readOld = reader === 'loan' ? (h.len ? 'String.fromInt (List.length h)' : `${c.show} (${h.get})`) : reader === 'part0' || reader === 'part1' ? 'ints old' : reader === 'stored' ? `${c.show} v0` : reader === 'cell' ? `${c.show} (Ref.with r identity)` : reader === 'mid' || reader === 'name2' || reader === 'copied' ? `${c.show} old` : reader === 'store2' || reader === 'storeK' ? `${c.show} v1` : reader === 'name2cell' ? `${c.show} (Ref.with r2 identity)` : '"-"';
+  const take = reader === 'loan' ? ['old = Ref.with r identity', ...(h.pre ? [h.pre] : [])] : reader === 'copied' ? [`old = Ref.with r ${c.copy}`] : reader === 'part0' ? ['( old, _ ) = Ref.with r identity'] : reader === 'part1' ? ['( _, old ) = Ref.with r identity'] : reader === 'mid' ? [...WRITERS[writer](c, '1').lines, 'old = Ref.with r identity'] : reader === 'name2' ? ['( r2, _ ) = withHandle r', 'old = Ref.with r2 identity'] : reader === 'name2cell' ? ['( r2, _ ) = withHandle r'] : reader === 'store2' ? ['( r2, _ ) = withHandle r', `v1 = ${c.init}`, 'Ref.set r2 v1'] : reader === 'storeK' ? [`v1 = ${c.init}`, 'put1 = λ⊤ → Ref.set r v1', 'put1 ⊤'] : [];
   const lines = [];
   if (maker === 'local') lines.push(`v0 = ${c.init}`, 'r = Ref.make v0');
   if (fibers === 'same') {

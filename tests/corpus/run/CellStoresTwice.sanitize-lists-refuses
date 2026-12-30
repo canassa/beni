@@ -1,23 +1,14 @@
 # A runtime catch for one object stored at two slots of a cell (ownership-v2.md §2.13.7, #1984, #1986): by Ref.set, a callback's answer, Ref.modify's .1, the old contents, a list, a record, a helper, a closure, and a call before a store. Built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit; were one accepted, the sanitised run would trap where the second slot is read. (The checker v2's marker until 2026-12-22.)
 27:21 borrow_escapes The
 43:5 stored_still_used Ref.set
-44:5 list_still_used edit
 51:5 stored_still_used The
-54:5 list_still_used edit
 61:9 stored_still_used The
-64:5 list_still_used edit
 71:5 stored_still_used The
-75:5 list_still_used edit
 82:5 stored_still_used The
-85:5 stored_still_used Ref.update
 92:5 stored_still_used The
-93:5 stored_still_used Ref.update
 94:25 borrow_escapes The
 94:59 borrow_escapes The
 98:16 stored_still_used Ref.set
-105:5 list_still_used edit
 113:14 stored_still_used Ref.set
 113:14 stored_still_used Ref.set
-115:5 list_still_used edit
 124:5 stored_still_used Ref.set
-132:9 list_still_used editThenStore

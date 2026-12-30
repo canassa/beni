@@ -6,13 +6,13 @@ module NominalHolds
   75:5 call NominalHolds.andMap <constructor …>#Invalid.0: rejected disjoint: another operand of the same operation reaches it
   82:7 List.push validators: accepted fresh
   90:15 List.push xs: rejected escaped: it escaped before the write
-  summary andMap: π1#Valid.0 E π1#Invalid.0 W π1#Valid.0 held0 called π2#Valid.0 E π2#Invalid.0  runs-on; res [#Valid.0 held0@0] [#Invalid.0 π1@1 π2@1]
+  summary andMap: π1#Valid.0 E π1#Invalid.0 W π1#Valid.0 held0 called π2#Valid.0 E π2#Invalid.0 ; res [#Valid.0 held0@0] [#Invalid.0 π1@1 π2@1]
   summary required:; res [#Invalid.0 fresh0]
   summary firstOf: π1  π1[*] E π1[*] held1 called answers1; res [ π1@0 π1@1]
-  summary check: runs-on; res [#Invalid.0 fresh1 fresh2 fresh3]
-  summary twice: runs-on; res [#Invalid.0 fresh4]
-  summary held: runs-on; res [.0 fresh5] [.0[*]] [.1#Invalid.0 fresh6]
-  summary heldLists: π1  π1[*] E π1[*] held1 called π2 WE runs-on; res [.0 π2@0] [.1 π2@0 held1@0]
+  summary check:; res [#Invalid.0 fresh1 fresh2 fresh3]
+  summary twice:; res [#Invalid.0 fresh4]
+  summary held:; res [.0 fresh5] [.0[*]] [.1#Invalid.0 fresh6]
+  summary heldLists: π1  π1[*] E π1[*] held1 called π2 WE; res [.0 π2@0] [.1 π2@0 held1@0]
   demands 7: accepted 5 (fresh 2, call 2, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 7: accepted 5 (fresh 2, call 2, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 cause escaped 1

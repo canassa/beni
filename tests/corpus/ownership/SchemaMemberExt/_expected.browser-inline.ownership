@@ -4,17 +4,17 @@ module Main
   40:13 List.push r.children: rejected unknown: the checker has no claim on this value
   49:13 List.push r.children: rejected unknown: the checker has no claim on this value
   summary apply: π1  π1 fn called (1 π2@0) π2 ; res [ answer1@0]
-  summary handed: runs-on; res [ outside fresh0]
-  summary chained: runs-on; res [ outside fresh1]
-  summary grownShared: runs-on; res [ outside fresh2! fresh3] [[*] outside fresh2! fresh4! twice]
-  summary grownFresh: runs-on; res [ outside fresh5! fresh6! fresh7] [[*] outside fresh5! fresh6! fresh8! twice]
-  summary view: runs-on; res [ outside]
+  summary handed:; res [ outside fresh0]
+  summary chained:; res [ outside fresh1]
+  summary grownShared:; res [ outside fresh2! fresh3] [[*] outside fresh2! fresh4! twice]
+  summary grownFresh:; res [ outside fresh5! fresh6! fresh7] [[*] outside fresh5! fresh6! fresh8! twice]
+  summary view:; res [ outside]
   summary main:; res [ outside]
   demands 4: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 module Schemas
   summary kept:; res [ fresh0]
   summary fixed:; res [ fresh1 fresh2]
-  summary forest: runs-on; res [ fresh3] [[*] outside fresh4!]
+  summary forest:; res [ fresh3] [[*] outside fresh4!]
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 4: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 cause unknown 4
