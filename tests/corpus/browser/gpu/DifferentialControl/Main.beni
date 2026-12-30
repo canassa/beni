@@ -7,7 +7,11 @@
 -- none in the native one, so beni's bytes are the shader's answer. Worked
 -- out by hand, from the words 1, 2, 3 and 0 in `b` or `a`: `affine` writes
 -- a[i] * 3 + i, so 3, 7, 11, 3; `scale` with a slope of 2 and a start of 5
--- writes 7, 9, 11, 5; `swap` gives `b` the words of `a`, 1, 2, 3, 0.
+-- writes 7, 9, 11, 5; `swap` gives `b` the words of `a`, 1, 2, 3, 0. The
+-- `wraps` lines pass 2³², where a word keeps the remainder: `affine` of
+-- 2³² - 1, 2³¹, 65537 and 0 writes 2³² - 3, 2³¹ + 1, 196613, 3; `scale` of
+-- 2³² - 1, 65536, 65537 and 0 with a slope of 65537 and a start of 2³² - 1
+-- writes 2³² - 65538, 65535, 131072, 2³² - 1. Words are little-endian.
 import GpuDiff
 import GpuHost
 import GpuPage
@@ -47,6 +51,14 @@ shaders ⊤ =
         "scale"
         "create 0 512 204 0;create 1 512 140 0;args 0 0 2 5 0;args 1 0 1 2 3;compute scale 0 0 -1 1 0 -1 -1 -1 1 1 1;fetch 1"
         "create 0 512 204 0;create 1 512 140 0;args 0 0 2 5 0;args 1 0 1 2 3;compute scale 0 0 -1 1 0 -1 -1 -1 0 1 1;fetch 1"
+    , GpuDiff.control
+        "affine wraps"
+        "create 0 512 140 0;create 1 512 140 0;args 0 0 4294967295 2147483648 65537;compute affine 0 0 -1 1 0 -1 -1 -1 1 1 1;fetch 1"
+        "create 0 512 140 0;create 1 512 140 0;args 0 0 4294967295 2147483648 65537;compute affine 0 0 -1 1 0 -1 -1 -1 0 1 1;fetch 1"
+    , GpuDiff.control
+        "scale wraps"
+        "create 0 512 204 0;create 1 512 140 0;args 0 0 65537 4294967295 0;args 1 0 4294967295 65536 65537;compute scale 0 0 -1 1 0 -1 -1 -1 1 1 1;fetch 1"
+        "create 0 512 204 0;create 1 512 140 0;args 0 0 65537 4294967295 0;args 1 0 4294967295 65536 65537;compute scale 0 0 -1 1 0 -1 -1 -1 0 1 1;fetch 1"
     , GpuDiff.control
         "swap"
         "create 0 512 140 0;create 1 512 140 0;args 0 0 1 2 3;compute swap 0 0 -1 1 0 -1 -1 -1 1 1 1;fetch 1"
