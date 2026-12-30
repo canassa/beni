@@ -1,0 +1,39 @@
+-- An `applied` function (no parameters, evidence, a function type and a
+-- body that is no `lambda`) runs its body at the read, once per evidence,
+-- as a thunk does: here `a.mk 0`, whose `mk` bumps a counter. The read
+-- `f = hV 1` is bound to a name nothing reads, and the release build
+-- keeps it as the development build runs it (transparent-effects-proposal.md
+-- §14.3 rule 1, amended 2026-12-30; backend.md §9 item 1; #2834). Before,
+-- the release build dropped it and printed 0.
+import Counts
+import Io
+import Node exposing (Program)
+import String
+
+
+pub type P
+    = P Int
+
+
+pub mk : Int → P
+mk n =
+    Counts.bump ⊤
+    P n
+
+
+hV : Int → a
+    where a.mk : Int → a
+hV =
+    t = a.mk 0
+    λn → t
+
+
+t1 : ⊤ → Int
+t1 ⊤ =
+    f : P
+    f = hV 1
+    Counts.count ⊤
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ String.fromInt (t1 ⊤) ]

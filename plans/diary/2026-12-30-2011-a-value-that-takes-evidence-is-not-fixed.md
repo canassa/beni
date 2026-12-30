@@ -1,0 +1,32 @@
+## 2026-12-30 20:11 CET — a value that takes evidence is not fixed
+
+**What I did.** I finished #3377 on the manager's decision on #3374.
+- A top-level value whose body runs at its read (a thunk, or an
+  `applied` function) is not fixed by §14.3 rule 3 (the amendment is
+  dated 2026-12-30).
+- Each read gets fresh copies of its method classes. The value's own
+  evaluation is joined as a class of the read's own, seeded at the level
+  the solve gave it. `Effects.run` solves again while a seed rises. The
+  first form joined the evaluation class itself, and the reviewer's
+  `p7` stayed refused. That class flows from the scheme's generic
+  method classes, so one reader's pure demand reached the scheme.
+- The interface publishes the evaluation's level and whether the body
+  runs at the read. A body that only calls `Debug` is `debug` in every
+  module, and `ofImport` is no longer called per reference.
+- An `applied` function is covered: release keeps its read, and a pure
+  function cannot read it when it is impure.
+- New fixtures: `run/ThunkReadersApart` and `run/ThunkReadersApartImported`
+  (the reviewer's `p7`/`p9`, accepted), `run/ThunkCellPerEvidence`,
+  `run/AppliedReadRunsEvidence`, `check/bad/AppliedReadInPureCallback`,
+  `run/ThunkReadDebugInPureCallback`, and two class-only cases in
+  `run/ThunkReadRunsEvidence`.
+
+**What I learned.** The decision's cell argument says that reads that
+share a cell pass the same evidence, "hence the same instance type".
+That is false for a method of a parameterised type: `make : Int → Box x`
+is one function for every `x`. So `zeroV` read at `Box Int` and at
+`Box String` gets one `Box` and the cell inside it, and a `String`
+read sees the `Int` written. It is the type rule's hole and the memo's,
+not the classes': it predates this change, and opened #3415 for it.
+For the effect classes the argument holds: a function read out of a cell
+is unknown code to a pure function, whatever its class.

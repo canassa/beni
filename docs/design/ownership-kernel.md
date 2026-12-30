@@ -8065,7 +8065,8 @@ contents of a cell are locations, and that a call can change what a location of 
       saw the write of a fiber that ran while the method slept (`run/CellTypeDispatchSwitchLive`;
       `cells.mjs`' `switch.*`).
       *Amended 2026-12-30 (#2834):* a read of a thunk (a value with a `where` clause, no
-      parameters and no function type, a `top` or `ext_value` reference) runs its initialiser with
+      parameters and no function type, a `top` or `ext_value` reference), or of an `applied`
+      function (the same with a function type and a body that is no `lambda`), runs its initialiser with
       the evidence the read hands it, and the effect checker writes an effect site there where that
       code may be impure (`transparent-effects-proposal.md` §14.3 rule 1, amended the same day): the
       walk asks there with no operands. Before, the read wrote no site and asked nothing, so a loan

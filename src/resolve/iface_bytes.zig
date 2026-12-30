@@ -109,10 +109,10 @@ pub const magic = "BENIIFC\x00";
 /// 25: an effect class word carries `effectful` in bit 12 and a `pure`
 /// demand in bit 13 (transparent-effects-proposal.md §15.1, amended
 /// 2026-12-29).
-/// 26: a scheme row's word at byte 16 carries `eval_impure` in bit 1: the
-/// value's evaluation class is above `pure`, so a read of it as a thunk
-/// runs impure code (transparent-effects-proposal.md §14.3 rule 1, amended
-/// 2026-12-30).
+/// 26: a scheme row's word at byte 16 carries `eval_level` in bits 1-2 and
+/// `runs_at_read` in bit 3: a value whose body runs at each read, and how
+/// effectful that body is (transparent-effects-proposal.md §14.3 rule 1,
+/// amended 2026-12-30).
 pub const format_version: u32 = 26;
 
 /// The columns, in this order and no other (`hidden_types` since
@@ -434,7 +434,7 @@ pub fn write(gpa: Allocator, iface: *const Interface, interner: *const InternPoo
             std.mem.writeInt(u32, row[8..12], @backingInt(s.body), .little);
             std.mem.writeInt(u32, row[12..16], s.effects, .little);
             std.mem.writeInt(u32, row[20..24], s.wire_paths, .little);
-            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total) | (@as(u32, @intFromBool(s.eval_impure)) << 1) | (@as(u32, s.eval_realms) << 8), .little);
+            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total) | (@as(u32, s.eval_level & 3) << 1) | (@as(u32, @intFromBool(s.runs_at_read)) << 3) | (@as(u32, s.eval_realms) << 8), .little);
         }
     }
     if (iface.terms.len != 0) {
@@ -763,7 +763,7 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
         iface.schemes = schemes;
         for (schemes, 0..) |*s, i| {
             const row = in[i * 24 ..][0..24];
-            if (std.mem.readInt(u32, row[16..20], .little) & ~@as(u32, 0x1f03) != 0) return error.BadRecord;
+            if (std.mem.readInt(u32, row[16..20], .little) & ~@as(u32, 0x1f0f) != 0) return error.BadRecord;
             s.* = .{
                 .quantified_start = std.mem.readInt(u32, row[0..4], .little),
                 .quantified_count = std.mem.readInt(u32, row[4..8], .little),
@@ -771,7 +771,8 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
                 .effects = std.mem.readInt(u32, row[12..16], .little),
                 .wire_paths = std.mem.readInt(u32, row[20..24], .little),
                 .total = row[16] & 1 != 0,
-                .eval_impure = row[16] & 2 != 0,
+                .eval_level = (row[16] >> 1) & 3,
+                .runs_at_read = row[16] & 8 != 0,
                 .eval_realms = row[17],
             };
         }
@@ -2013,7 +2014,7 @@ test "declaration totality round-trips and rejects old versions and non-bit word
     defer testing.allocator.free(bytes);
     const column = bytes[header_bytes + @backingInt(Column.schemes) * 8 ..][0..8];
     const start = std.mem.readInt(u32, column[0..4], .little);
-    std.mem.writeInt(u32, bytes[start + 16 ..][0..4], 4, .little);
+    std.mem.writeInt(u32, bytes[start + 16 ..][0..4], 16, .little);
     try testing.expectError(error.BadRecord, read(testing.allocator, bytes, &p.session.interner));
     std.mem.writeInt(u32, bytes[start + 16 ..][0..4], 1, .little);
     std.mem.writeInt(u32, bytes[8..12], format_version - 1, .little);

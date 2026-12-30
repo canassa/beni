@@ -3,7 +3,9 @@
 -- runs each method the body calls. Here every method bumps a counter, and
 -- each read is bound to a name that nothing reads: directly, through a
 -- helper that answers the thunk, of a thunk of another module, and of a
--- thunk whose own body bumps the counter, of this module and of another. The release build keeps each such
+-- thunk whose own body bumps the counter, of this module and of another.
+-- The last two read those two thunks at `Plain`, whose `far` is pure, so
+-- only the thunk's own body bumps. The release build keeps each such
 -- binding as the development build runs it, and both print the same counts
 -- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30;
 -- backend.md §9 item 1; #2834). Before, the checker took the read for
@@ -11,6 +13,7 @@
 import Counts
 import Io
 import Node exposing (Program)
+import Plain exposing (Plain)
 import String
 
 
@@ -99,6 +102,20 @@ importedSelf ⊤ =
     Counts.count ⊤
 
 
+ownBodyOnly : ⊤ → Int
+ownBodyOnly ⊤ =
+    p : Plain
+    p = selfV
+    Counts.count ⊤
+
+
+importedBodyOnly : ⊤ → Int
+importedBodyOnly ⊤ =
+    p : Plain
+    p = Counts.selfFarV
+    Counts.count ⊤
+
+
 main : Program
 main = Io.run λ⊤ →
     a = direct ⊤
@@ -106,4 +123,6 @@ main = Io.run λ⊤ →
     c = imported ⊤
     d = own ⊤
     g = importedSelf ⊤
-    Node.printLines (List.map [ a, b, c, d, g ] String.fromInt)
+    h = ownBodyOnly ⊤
+    i = importedBodyOnly ⊤
+    Node.printLines (List.map [ a, b, c, d, g, h, i ] String.fromInt)

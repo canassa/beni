@@ -5080,7 +5080,8 @@ walks), called by `Effects.zig` alone, and `Effects.zig` is 1 385. *2026-12-29 (
 `pure` demand took it over again; the ladder with its `debug` point moved to `EffectsLevel.zig`, and
 `Effects.zig` is 1 482. *2026-12-30 (#2834):* the reads of a thunk (`transparent-effects-proposal.md` §14.3
 rule 1, amended 2026-12-30) live in `ThunkReads.zig`, an instruction column allocated at a module's
-first read, and `Effects.zig` is 1 498.
+first read, and `Effects.zig` is 1 498. The same day (#3374) they took the published level, the
+seeds of an own read and the values not fixed, and `Effects.zig` is 1 497.
 
 ```
 check2/

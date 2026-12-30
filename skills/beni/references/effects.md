@@ -145,6 +145,40 @@ pub cells : Ref (List String)
 cells = Ref.make []
 ```
 
+A top-level value with a `where` clause and no parameters is computed at each read, once for
+each set of evidence that a read gives it. Its body is part of the read. When the body or a
+method that the read gives it is impure, the read is impure, so a pure function, such as the
+function that `Ref.update` calls, cannot read it. When the body and the methods are pure, the
+read is pure. Two reads that give the same evidence get the same value, and the same cells in
+it.
+
+```beni refused=impure_callback
+import Log
+import Ref exposing (Ref)
+
+
+pub type Tick
+    = Tick Int
+
+
+pub make : Int → Tick
+make n =
+    Log.info "make"
+    Tick n
+
+
+zero : a
+    where a.make : Int → a
+zero = a.make 0
+
+
+pub count : Ref Int → ⊤
+count r = Ref.update r λk →
+    t : Tick
+    t = zero
+    k + 1
+```
+
 ## Permits: `Semaphore`
 
 A `Semaphore` limits how many fibers do one thing at the same time. `Semaphore.make n` makes
@@ -296,4 +330,4 @@ save ms =
         Log.warn "saving took ${ms} ms"
 ```
 
-Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §15.1, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.
+Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.3, §14.7, §15.1, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.

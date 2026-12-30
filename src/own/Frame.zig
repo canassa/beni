@@ -11270,14 +11270,14 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
                 return v;
             }
             _ = try f.evidence(inst);
-            if (try m.isFunction(t)) return f.node(.{ .tag = .fnref, .a = t[0], .b = t[1] });
-            // A thunk (a value that takes evidence and is no function) runs
-            // its body here with the evidence the read hands it, which can
-            // be impure: a switch point as any call where the effect
+            // A value whose body runs at its read (a `thunk`, or an `applied`
+            // function) runs it here with the evidence the read hands it,
+            // which can be impure: a switch point as any call where the effect
             // checker says so (kernel §13 item 12, *A switch point*; #2834).
             // Before, a loan held across `z = zeroV` beside a writer fiber
             // was accepted, where `make 0` written out was refused.
             try f.switchPoint(inst, &.{}, null);
+            if (try m.isFunction(t)) return f.node(.{ .tag = .fnref, .a = t[0], .b = t[1] });
             // A schema value that decodes to new cells (kernel §6 rule 14).
             if (try f.topFreshSchema(t)) |v| return v;
             // A top-level value: every reader has it, so each cell of it is

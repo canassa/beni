@@ -6130,7 +6130,8 @@ day, and it is decided by lowering, not guessed by this pass:
   may be impure (`transparent-effects-proposal.md` §14.3 rule 1, amended the same day), and the
   walk asks the reference as it asks a call. Before, `z = zeroV` with nothing reading `z` and a
   `make` that logs was dropped, and so was a call of a helper that answers `zeroV`, which the
-  checker took for pure. `run/ThunkReadRunsEvidence`.
+  checker took for pure. `run/ThunkReadRunsEvidence`; an `applied` function's read the same,
+  `run/AppliedReadRunsEvidence`.
 
 The size cost is the bindings kept, which are exactly the ones a development build evaluates for an
 effect: `emit/release/ReleaseDropsPureBinding` shows both halves.

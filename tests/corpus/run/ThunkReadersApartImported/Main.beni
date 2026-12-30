@@ -1,0 +1,32 @@
+-- The imported twin of ThunkReadersApart: `Far.farV` is read in `Far` with
+-- a `make` that logs, and here with a pure one inside the pure function
+-- `Ref.update` calls. The interface publishes the level of `farV`'s own
+-- body, which is pure, not its readers' (transparent-effects-proposal.md
+-- §14.3 rules 1 and 3, amended 2026-12-30; #3374): accepted.
+import Far
+import Io
+import Node exposing (Program)
+import Ref
+import String
+
+
+pub type Quiet
+    = Quiet Int
+
+
+pub make : Int → Quiet
+make n = Quiet n
+
+
+quiet : ⊤ → Int
+quiet ⊤ =
+    r = Ref.make 0
+    Ref.update r λk →
+        q : Quiet
+        q = Far.farV
+        k + 1
+    Ref.with r identity
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ String.fromInt (quiet ⊤) ]

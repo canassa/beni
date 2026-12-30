@@ -284,16 +284,6 @@ pub fn call(e: *Effects, callee: Var, ambient: Var, site: Site) Error!void {
     try e.sites.append(e.gpa, site);
 }
 
-/// Whether top-level value `decl`'s evaluation class is above `pure`, as
-/// the last solve left it: published, so a read of an imported thunk knows
-/// whether its own body runs impure code (§14.3 rule 1, amended 2026-12-30).
-pub fn evalImpure(e: *Effects, decl: u32) bool {
-    if (decl >= e.eval.len) return false;
-    const v = e.eval[decl].unwrap() orelse return false;
-    const node = e.nodeOf(v) orelse return false;
-    return e.solved.level.items[node] != .pure;
-}
-
 /// §15.2: a boundary's demand on the class `d.v` carries.
 pub fn demand(e: *Effects, d: Demand) Error!void {
     try e.demands.append(e.gpa, d);
@@ -852,6 +842,9 @@ pub const Input = struct {
     /// make a cell, as `Js.ref` does, so its value's classes are fixed
     /// (§14.3 rule 3, amended 2026-11-15).
     expansive: []const bool,
+    /// Per declaration, whether its body runs at its read: not fixed (§14.3
+    /// rule 3, amended 2026-12-30).
+    at_read: []const bool = &.{},
     /// Per declaration, its binding group's root (`Groups.root`), so the
     /// members of one group, which share variables until it is generalised,
     /// are solved together.
@@ -864,6 +857,7 @@ pub const Input = struct {
 
 pub fn run(e: *Effects, in: Input) Error!void {
     // §14.3 rule 1, amended 2026-12-30: a read of a thunk runs its body.
+    e.thunk_reads.at_read = try e.gpa.dupe(bool, in.at_read);
     try e.thunk_reads.join(e);
     try e.solve(in, &.{});
     // §14.3 rule 3, amended 2026-11-06: a top-level value whose evaluation
@@ -873,15 +867,19 @@ pub fn run(e: *Effects, in: Input) Error!void {
     // with no such value is solved once. A solve writes `solved` and
     // `scheme_decl` and nothing else: every other list is recorded before
     // `run` and only read here. So those two are what a second solve resets.
+    // A read's seed rises with its value's level (`ThunkReads.seedOwn`), and
+    // levels only rise, so this ends too.
     var fixed = try e.fixedValues(in, &.{});
-    while (fixed.len != 0) {
+    var rose = try e.thunk_reads.seedOwn(e);
+    while (fixed.len != 0 or rose) {
         e.solved.deinit(e.gpa);
         e.solved = .{};
         e.gpa.free(e.scheme_decl);
         e.scheme_decl = &.{};
         try e.solve(in, fixed);
         const grown = try e.fixedValues(in, fixed);
-        if (grown.len == fixed.len) break;
+        rose = try e.thunk_reads.seedOwn(e);
+        if (grown.len == fixed.len and !rose) break;
         fixed = grown;
     }
 }
@@ -894,6 +892,7 @@ fn fixedValues(e: *Effects, in: Input, was: []const u32) Error![]const u32 {
     var out: std.ArrayList(u32) = .empty;
     for (e.eval, 0..) |ev, d| {
         const v = ev.unwrap() orelse continue;
+        if (d < in.at_read.len and in.at_read[d]) continue;
         const fixed_before = std.mem.indexOfScalar(u32, was, @intCast(d)) != null;
         if (!fixed_before) {
             const node = e.nodeOf(v) orelse continue;

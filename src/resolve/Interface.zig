@@ -202,10 +202,13 @@ pub const Scheme = struct {
     /// Optional block: count, then (quantifier, path length, field symbols).
     wire_paths: u32 = no_terms,
     eval_realms: u8 = 0,
-    /// A value with no parameters whose evaluation class is above `pure`
-    /// (transparent-effects-proposal.md §14.3 rule 1): where it takes
-    /// evidence, every read runs that code (amended 2026-12-30).
-    eval_impure: bool = false,
+    /// A value whose body runs at each read: no parameters, evidence, and a
+    /// body that is no `lambda` (a `thunk` or an `applied` function;
+    /// transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30).
+    runs_at_read: bool = false,
+    /// Such a value's evaluation level, `EffectsLevel.Level` as an integer
+    /// (pure 0, debug 1, impure 2, suspends 3); 0 for every other value.
+    eval_level: u8 = 0,
 };
 
 /// An effect block's words, read (transparent-effects-proposal.md §14.6).

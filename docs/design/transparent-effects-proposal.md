@@ -1320,19 +1320,27 @@ every group of the module has been checked (§14.4).
    A lambda that is only passed along joins nothing (§4.2 rule 4). A dot-call answered by a
    record's field (`api.log s`, static-dispatch-spike.md §11) calls the field's function, so the
    field joins the dot-call's own arrow, which the call joined into its ambient.
-   *Amended 2026-12-30 (#2834): **a read of a thunk is a call of its initialiser.*** A top-level
-   value with a `where` clause, no parameters and a type that is no function (a *thunk*,
-   checker-v2.md §12.5) runs its body at a read, with the evidence the read hands it
-   (`language.md` §6's table). So the read joins into its ambient the use's copy of each `where`
-   method of the value, and, for a value of this module, the value's evaluation class. Another
-   module's evaluation class is not published: its interface carries one bit, whether that class is
-   above `pure` (`Interface.Scheme.eval_impure`), and where it is the read joins an `impure` class
-   of its own. The read is an effect site (§16.2): a switch point (`ownership-kernel.md` §13 item 12)
-   and a binding the release optimiser keeps (`backend.md` §9 item 1). The precision lost: a thunk
-   that holds a method without calling it is read as calling it. Before, the read joined nothing,
-   so a helper `getZ ⊤ = zeroV` over an impure `make` was `pure`, a release build dropped an
-   unread call of it, and a loan held across the read beside a writer fiber was accepted
-   (`run/ThunkReadRunsEvidence`, `check/bad/ThunkReadInPureCallback`).
+   *Amended 2026-12-30 (#2834): **a read of a value whose body runs at its read is a call of its
+   initialiser.*** A top-level value with a `where` clause, no parameters and a body that is no
+   `lambda` runs that body at a read, with the evidence the read hands it, once per evidence
+   (`Lower.memoArrow`; `language.md` §6's table): a *thunk*, whose type is no function
+   (checker-v2.md §12.5), and an *applied* function such as `h = compose h g` (`Convention`). So the
+   read joins into its ambient the use's copy of each `where` method of the value, and a class of
+   its own at the level of the value's evaluation class. That is the level the last solve gave the
+   class, and `Effects.run` solves again while one rises (`ThunkReads.seedOwn`). It is not the class
+   itself: the class flows from the scheme's method classes, so a reader's demand would reach the
+   scheme and every other reader. Another module's evaluation class is not published: its
+   interface carries the level, pure, debug, impure or suspends (`Interface.Scheme.eval_level`), and
+   whether the body runs at the read (`runs_at_read`). So a body that only calls `Debug` is `debug`
+   in every module, which a pure function may call. The read is an effect site (§16.2): a switch
+   point (`ownership-kernel.md` §13 item 12) and a binding the release optimiser keeps
+   (`backend.md` §9 item 1). The precision lost: a value that holds a method without calling it
+   is read as calling it. Before, the read joined nothing, so a helper `getZ ⊤ = zeroV` over an
+   impure `make` was `pure`, a release build dropped an unread call of it, and the read of an
+   impure thunk or applied function inside a pure function was accepted
+   (`run/ThunkReadRunsEvidence`, `run/AppliedReadRunsEvidence`,
+   `check/bad/ThunkReadInPureCallback`, `check/bad/AppliedReadInPureCallback`,
+   `run/ThunkReadDebugInPureCallback`).
 2. **Unification joins.** Two function types that unify are one class, and so are the expansions
    of one alias applied to one argument list when unification merges the two names without
    meeting their expansions (`Unify.throughAlias`).
@@ -1384,6 +1392,26 @@ every group of the module has been checked (§14.4).
    own copy. `Js.ref` stays `pure`: as `impure` it makes core's own `Schema.derivedInt32`, a
    polymorphic value over a monomorphic memo cell, an `impure_polymorphic_value`, and the type
    rule's hole of the same root is #2520.
+
+   *Amended 2026-12-30 (#3374, the manager's decision; the owner may reverse it): **a value whose
+   body runs at its read is not fixed.*** The premise of the two amendments above is that a
+   top-level value with no parameters is evaluated once, when its module is loaded. That is false
+   for a value that takes evidence and whose body is no `lambda` (rule 1, amended 2026-12-30): it
+   is evaluated at each read, once per evidence. So each read gets fresh copies of its classes, as a
+   function's call does. Fixed, its classes were one class for every reader, and once rule 1 joined
+   the read, one reader that handed an impure method made every reader impure: a read with a pure
+   method inside a pure function was refused, in its own module and across modules
+   (`run/ThunkReadersApart`, `run/ThunkReadersApartImported`). A thunk that makes a cell makes one
+   per evidence. Two reads that pass the same evidence share it and see each other's writes, and a
+   read that passes other evidence has a cell of its own (`run/ThunkCellPerEvidence`). Copying the
+   classes per read stays sound for that cell for two reasons. First, checker-v2.md §8.4's value
+   restriction keeps a cell's type one type. Second, a function read out of a cell is unknown code
+   to a pure function, whatever its class. *Not closed:* the value restriction reads only the
+   quantified variables at non-covariant positions. A method of a parameterised type is one
+   function for every argument, `make : Int → Box x`, so `zeroV : a where a.make : Int → a` read at
+   `Box Int` and at `Box String` passes the same evidence, and both reads get the one `Box` and the
+   cell inside it: a write of `7` through the first is read through the second as a `String`
+   (#3415). That hole is the type rule's and the memo's, not the classes'.
 
    The set of fixed values is read off the evaluation classes that the solve gives, so
    `Effects.run` solves again with that set until the set stops growing. It can only grow, because

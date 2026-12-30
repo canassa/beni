@@ -1,0 +1,10 @@
+--! The third module of ThunkReadRunsEvidence: a type whose method `far`
+--! is pure, so a read of a thunk at it runs impure code only where the
+--! thunk's own body does.
+
+pub type Plain
+    = Plain Int
+
+
+pub far : Int → Plain
+far n = Plain n

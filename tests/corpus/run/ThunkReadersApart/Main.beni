@@ -1,0 +1,49 @@
+-- A value that takes evidence is evaluated at each read, once per
+-- evidence, so rule 3 does not fix its classes: each read has its own
+-- copy of the method's class (transparent-effects-proposal.md §14.3 rule 3,
+-- amended 2026-12-30; #3374). `loud` reads `zeroV` with a `make` that
+-- logs, and `quiet` reads it with a pure `make` inside the pure function
+-- `Ref.update` calls: accepted, and the release build keeps `loud`'s read.
+-- Fixed, one class served both reads, and `quiet` was refused.
+import Io
+import Log
+import Node exposing (Program)
+import Q exposing (Quiet)
+import Ref
+import String
+
+
+pub type Loud
+    = Loud Int
+
+
+pub make : Int → Loud
+make n =
+    Log.info "loud"
+    Loud n
+
+
+zeroV : a
+    where a.make : Int → a
+zeroV = a.make 0
+
+
+loud : ⊤ → Int
+loud ⊤ =
+    l : Loud
+    l = zeroV
+    1
+
+
+quiet : ⊤ → Int
+quiet ⊤ =
+    r = Ref.make 0
+    Ref.update r λk →
+        q : Quiet
+        q = zeroV
+        k + 1
+    Ref.with r identity
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ String.fromInt (loud ⊤), String.fromInt (quiet ⊤) ]

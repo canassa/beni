@@ -1,0 +1,35 @@
+-- check/bad: an `applied` function (no parameters, evidence, a function
+-- type and a body that is no `lambda`) runs its body at the read, once per
+-- evidence: here `a.mk 0`, whose `mk` bumps a counter, so the read is
+-- impure, and inside the pure function `Ref.update` calls it is refused,
+-- `impure_callback` (transparent-effects-proposal.md §14.3 rule 1, amended
+-- 2026-12-30; #2834). Before, the read joined nothing and it checked.
+import Counts
+import Ref
+
+
+pub type P
+    = P Int
+
+
+pub mk : Int → P
+mk n =
+    Counts.bump ⊤
+    P n
+
+
+hV : Int → a
+    where a.mk : Int → a
+hV =
+    t = a.mk 0
+    λn → t
+
+
+pub t1 : ⊤ → Int
+t1 ⊤ =
+    r = Ref.make 0
+    Ref.update r λk →
+        g : P
+        g = hV 1
+        k + 1
+    Counts.count ⊤
