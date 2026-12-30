@@ -1,0 +1,19 @@
+-- A negative control of the list sanitiser (`ownership-v2.md` §7.3): the platform's words say
+-- that `Keep.hold` only reads its list, and its JavaScript keeps it. Platform words are trusted
+-- (`ownership-kernel.md` §7), so the checker accepts the `List.set` and it runs in place; the
+-- read of the kept list after it is stale. The development build does not see it. The sanitised
+-- build must trap at that read, after the line printed before it.
+import Io
+import Keep
+import Node exposing (Program)
+import String
+
+
+main : Program
+main = Io.run λ⊤ →
+    xs = List.repeat 1 3
+    Keep.hold xs
+    ys = List.set xs 0 9
+    Keep.say (String.fromInt (List.length ys))
+    _ = Keep.first ⊤
+    Node.done

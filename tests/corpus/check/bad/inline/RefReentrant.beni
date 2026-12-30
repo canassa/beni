@@ -9,8 +9,8 @@ import Ref exposing (Ref)
 
 
 pub again : Ref (List Int) → ⊤
-again r = Ref.update r λxs → List.push xs (List.length (Ref.get r))
+again r = Ref.update r λxs → List.push xs (Ref.with r List.length)
 
 
 pub other : Ref (List Int), Ref (List Int) → ⊤
-other a b = Ref.update a λxs → List.push xs (List.length (Ref.get b))
+other a b = Ref.update a λxs → List.push xs (Ref.with b List.length)

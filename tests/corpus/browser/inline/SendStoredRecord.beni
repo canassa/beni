@@ -45,7 +45,7 @@ update msg model =
 view : Model → Html Msg
 view model =
     <main>
-        <button id="start" onClick={Start}>start</button><p>{String.fromInt (Ref.get model.c).n} {String.fromInt model.s.n}</p>
+        <button id="start" onClick={Start}>start</button><p>{String.fromInt (Ref.with model.c λgot → got.n)} {String.fromInt model.s.n}</p>
     </main>
 
 

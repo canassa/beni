@@ -1,2 +1,3 @@
 # The closure λ⊤ → y is handed to a callback that keeps its answer in a top-level cell: y escapes, and its push is refused (ownership-kernel.md §6 rule 8).
+23:11 list_still_used List.map
 30:9 list_still_used List.push

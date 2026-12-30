@@ -1,0 +1,5 @@
+module RefWithHostValue
+  value copies : Ref (List Item) → List Item !impure
+  value first : Ref (List Item) → Maybe Value !impure
+  value one : Ref Value → Value !impure
+  value values : Ref (List Item) → List Value !impure

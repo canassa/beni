@@ -28,7 +28,7 @@ foreign impure noted : ⊤ → Int
 --| the row read; `later` runs it after the park.
 pub finallyLater : cellread Ref (List Int), borrowed List Int → Int
 finallyLater r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Js.finally (λ⊤ → later λ⊤ → note (List.length l0)) λ⊤ → ⊤
     Io.sleep 30
     noted ⊤ + 0 * peek ys

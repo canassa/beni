@@ -73,7 +73,7 @@ hosting ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     Task.sleep (Duration.millis 5)
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -85,7 +85,7 @@ stashReader ⊤ =
     rd =
         λ⊤ →
             Task.sleep (Duration.millis 5)
-            ints (Ref.get r)
+            Ref.with r ints
     t = Task.spawn rd
     stash rd
     Task.yieldNow ⊤
@@ -101,7 +101,7 @@ stashWriter ⊤ =
         λ⊤ →
             Task.sleep (Duration.millis 5)
             Ref.update r λl → List.push l 7
-            ints (Ref.get r)
+            Ref.with r ints
     t = Task.spawn wr
     stash wr
     Task.yieldNow ⊤

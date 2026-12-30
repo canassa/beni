@@ -9,5 +9,5 @@ go ⊤ =
     g : Int → Int
     g n = f [ n ]
     f : Ref (List Int) → Int
-    f a = List.length (Ref.get a)
+    f a = Ref.with a List.length
     g 1

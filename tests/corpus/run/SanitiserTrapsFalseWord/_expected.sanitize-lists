@@ -1,0 +1,1 @@
+A negative control: the platform's false word lets the checker accept a write whose old list JavaScript still reads, and the list sanitiser must trap at that read (ownership-v2.md §7.3).

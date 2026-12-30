@@ -18,12 +18,12 @@ show l = String.join (List.map l String.fromInt) ","
 
 
 peek : Ref (List Int) → ⊤
-peek r = say ("peek " ++ show (Ref.get r))
+peek r = say ("peek " ++ Ref.with r show)
 
 
 keepCopy : Ref (List Int) → ⊤
 keepCopy r =
-    l = List.copy (Ref.get r)
+    l = Ref.with r List.copy
     _ = Task.soon λ⊤ → say ("kept " ++ show l)
     ⊤
 
@@ -33,7 +33,7 @@ direct ⊤ =
     r = Ref.make (List.push [ 0 ] 1)
     peek r
     Ref.update r λl → List.push l 2
-    say ("direct " ++ show (Ref.get r))
+    say ("direct " ++ Ref.with r show)
 
 
 handed : (Ref (List Int) → ⊤) → ⊤
@@ -41,7 +41,7 @@ handed g =
     r = Ref.make (List.push [ 0 ] 1)
     g r
     Ref.update r λl → List.push l 2
-    say ("handed " ++ show (Ref.get r))
+    say ("handed " ++ Ref.with r show)
 
 
 modified : (Ref (List Int) → ⊤) → ⊤
@@ -49,7 +49,7 @@ modified g =
     r = Ref.make (List.push [ 0 ] 1)
     g r
     n = Ref.modify r λl → ( 1, List.push l 2 )
-    say ("modified ${String.fromInt n} ${show (Ref.get r)}")
+    say ("modified ${String.fromInt n} ${Ref.with r show}")
 
 
 main : Program

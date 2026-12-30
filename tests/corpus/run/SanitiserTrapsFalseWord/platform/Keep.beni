@@ -1,0 +1,13 @@
+--! A test platform whose words are false: `hold` says that it only reads its list, and its
+--! JavaScript keeps it.
+
+--| Says that it only reads the list. Its JavaScript keeps it, which its words do not say.
+pub foreign impure hold : borrowed List Int → ⊤
+
+
+--| Reads the first element of the list that `hold` kept.
+pub foreign impure first : ⊤ → Int
+
+
+--| Writes one line on standard output.
+pub foreign impure say : String → ⊤

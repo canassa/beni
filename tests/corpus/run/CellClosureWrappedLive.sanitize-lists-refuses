@@ -1,6 +1,9 @@
 # A closure that writes a captured cell, handed to a callee that answers a wrapper of it (a helper, Random.map, a wrapper a fiber runs), runs where the checker does not follow it: refused (ownership-kernel.md §13 item 11).
 29:9 list_still_used wrapFn
+32:22 borrow_escapes The
 33:9 list_still_used g
 40:11 list_still_used Random.Pcg.map
+43:22 borrow_escapes The
 51:9 list_still_used wrapFn
+54:22 borrow_escapes The
 55:9 list_still_used Task.spawn

@@ -17,4 +17,4 @@ main =
     got = Ref.modify r λn →
         _ = Debug.log "inside modify" n
         ( n * 10, n + 1 )
-    Node.print "after modify ${String.fromInt got} ${String.fromInt (Ref.get r)}"
+    Node.print "after modify ${String.fromInt got} ${Ref.with r String.fromInt}"

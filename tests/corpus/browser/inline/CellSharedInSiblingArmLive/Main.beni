@@ -45,7 +45,7 @@ stored model =
             "q"
         else
             Ref.set r o
-            cur = Ref.get r
+            cur = Ref.with r identity
             o2 = { cur | a = 7 }
             String.fromInt o2.a ++ " " ++ String.fromInt o.a
     out
@@ -63,7 +63,7 @@ answered model =
 
             Nothing →
                 Ref.set r o
-                cur = Ref.get r
+                cur = Ref.with r identity
                 o2 = { cur | a = 7 }
                 String.fromInt o2.a ++ " " ++ String.fromInt o.a
     out

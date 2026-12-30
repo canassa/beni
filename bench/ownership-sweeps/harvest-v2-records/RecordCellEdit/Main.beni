@@ -36,7 +36,7 @@ run ⊤ =
     bump world
     (handler world).open ⊤
     grow world
-    w = Ref.get world
+    w = Ref.with world identity
     [ String.fromInt w.n, String.join (List.map w.xs String.fromInt) "," ]
 
 

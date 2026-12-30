@@ -41,7 +41,8 @@ pub const usage =
     \\  --root=<dir>              the source root module names are derived from
     \\  --core                    treat the files as the core package (`foreign` declarations are legal)
     \\  --core-root=<dir>         read the core package from this directory instead of the embedded copy
-    \\  --explain                 also emit unit_discarded, a `_ =` in front of a ⊤ (language.md §12.10)
+    \\  --explain                 also emit unit_discarded and prepend_in_loop for core and platform modules,
+    \\                            not only the program's (language.md §12.10)
     \\  --pattern-budget=<n>      work one `case` may spend proving exhaustiveness before it is refused
     \\
     \\check, build and serve options:
@@ -137,8 +138,10 @@ pub const Common = struct {
     ///
     /// The one diagnostic it first gated, `ambiguous_method_receiver`, has
     /// been emitted by default since 2026-09-18 (A.83). Since 2026-10-02 it
-    /// gates `unit_discarded` (language.md §12.10), until the enforce step
-    /// of `⊤` emits that by default; the `⊤` migration reads it.
+    /// gated `unit_discarded` (language.md §12.10). Now the root package
+    /// gets `unit_discarded` (since the enforce step of `⊤`) and
+    /// `prepend_in_loop` by default, and the flag extends both to every other package
+    /// (`cache/Key.zig`, `informationalReaches`; frontend.md §11.9).
     explain: bool = false,
     /// `--roundtrip-interfaces` — **hidden**, and hidden on purpose
     /// (`fast-compiler.md` §8's *The interface hash*).
@@ -333,7 +336,9 @@ pub const Build = struct {
     /// `--sanitize-records` — **hidden**, for `--allow-debug`'s reason:
     /// the stale-read sanitiser for records written in place
     /// (`ownership-checker.md` §31.12 slice 3, `Lower.Input.sanitize_records`).
-    /// Development builds only.
+    /// Development builds only, and only a build that writes records in place
+    /// (`browser-inline`, or `--records-in-place`): elsewhere it would judge
+    /// none (`build/Command.zig`).
     sanitize_records: bool = false,
     /// `--sanitize-lists` — **hidden**, for `--allow-debug`'s reason: the
     /// stale-read sanitiser for lists (`ownership-v2.md` §7.3,
@@ -1307,7 +1312,7 @@ const DumpSpecific = struct {
         } else if (std.mem.eql(u8, name, "--stage")) {
             const v = value orelse return needsValue(name, "tokens|ast|bir|interface|raw|types|graph|dispatch|writes|ownership");
             self.stage = std.meta.stringToEnum(Stage, v) orelse
-                return Usage.init("beni: invalid value '{s}' for --stage (expected tokens, ast, bir, interface, raw, types, graph, dispatch or writes)", .{v});
+                return Usage.init("beni: invalid value '{s}' for --stage (expected tokens, ast, bir, interface, raw, types, graph, dispatch, writes or ownership)", .{v});
             self.consumed = true;
         } else if (std.mem.eql(u8, name, "--positions")) {
             if (value != null) return noValue(name);
@@ -1507,7 +1512,7 @@ test "dump: stage, positions, exactly one file" {
     try expectCommand(.{ .dump = .{ .stage = .graph, .file = "src" } }, &.{ "dump", "--stage=graph", "src" });
     try expectUsage("beni: dump needs --stage=tokens|ast|bir|interface|raw|types|graph|dispatch|writes|ownership", &.{ "dump", "Main.beni" });
     try expectUsage("beni: option '--stage' needs a value: --stage=tokens|ast|bir|interface|raw|types|graph|dispatch|writes|ownership", &.{ "dump", "--stage", "Main.beni" });
-    try expectUsage("beni: invalid value 'cst' for --stage (expected tokens, ast, bir, interface, raw, types, graph, dispatch or writes)", &.{ "dump", "--stage=cst", "Main.beni" });
+    try expectUsage("beni: invalid value 'cst' for --stage (expected tokens, ast, bir, interface, raw, types, graph, dispatch, writes or ownership)", &.{ "dump", "--stage=cst", "Main.beni" });
     try expectUsage("beni: dump needs exactly one file", &.{ "dump", "--stage=ast" });
     try expectUsage("beni: dump needs exactly one file", &.{ "dump", "--stage=ast", "A.beni", "B.beni" });
     try expectUsage("beni: option '--positions' does not take a value", &.{ "dump", "--stage=ast", "--positions=1", "A.beni" });

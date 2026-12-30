@@ -36,7 +36,7 @@ setGet g =
     Ref.set g [ 6 ]
     Task.yieldNow ⊤
     Ref.update g λl → List.push l 102
-    Ref.get g
+    Ref.with g identity
 
 
 push7 : Ref (List Int) → ⊤
@@ -51,7 +51,7 @@ yielded ⊤ =
         Task.yieldNow ⊤
         Ref.update b λl → List.push l 7
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     ints r
 
@@ -64,7 +64,7 @@ slept ⊤ =
         Io.sleep 20
         Ref.update b λl → List.push l 7
     Io.sleep 5
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     ints r
 
@@ -78,7 +78,7 @@ waited ⊤ =
         Deferred.wait d
         Ref.update b λl → List.push l 7
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     _ = Deferred.complete d ⊤
     Task.join w
     ints r
@@ -89,7 +89,7 @@ helper ⊤ =
     b = Ref.make [ 2 ]
     w = Task.spawn λ⊤ → setPark b
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     ints r
 
@@ -111,7 +111,7 @@ answered ⊤ =
         Task.yieldNow ⊤
         Ref.update b λl → List.push l 7
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     ints r
 
@@ -124,7 +124,7 @@ modified ⊤ =
         Task.yieldNow ⊤
         Ref.update b λl → List.push l 7
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     ints r
 
@@ -137,7 +137,7 @@ copied ⊤ =
         Task.yieldNow ⊤
         Ref.update b λl → List.push l 7
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     ints r
 
@@ -150,7 +150,7 @@ record ⊤ =
         Task.yieldNow ⊤
         Ref.update b λk → { k | n = k.n + 1, items = List.push k.items 7 }
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     "${ints r.items} ${String.fromInt r.n}"
 
@@ -163,7 +163,7 @@ dict ⊤ =
         Task.yieldNow ⊤
         Ref.update b λd → Dict.insert d 3 3
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     ints (Dict.keys r)
 
@@ -176,7 +176,7 @@ counted ⊤ =
         Task.yieldNow ⊤
         Ref.update b λl → List.push l 7
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     String.fromInt (List.length r)
 
@@ -189,7 +189,7 @@ made ⊤ =
         Task.yieldNow ⊤
         Ref.update b λl → List.push l 7
     Task.yieldNow ⊤
-    Ref.get b
+    Ref.with b identity
 
 
 returned : ⊤ → String
@@ -208,7 +208,7 @@ viaHelper ⊤ =
         Task.yieldNow ⊤
         push7 b
     Task.yieldNow ⊤
-    r = Ref.get b
+    r = Ref.with b identity
     Task.join w
     ints r
 

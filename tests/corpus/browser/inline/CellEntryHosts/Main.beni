@@ -39,7 +39,7 @@ hosting ⊤ =
         Task.sleep (Duration.millis 1)
         Ref.update r λl → List.push (List.copy l) 5
     Task.sleep (Duration.millis 5)
-    _ = ints (Ref.get r)
+    _ = Ref.with r ints
     ⊤
 
 

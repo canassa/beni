@@ -54,4 +54,4 @@ main = Io.run λ⊤ →
             Log.info "from a child, after withSink returned"
     Log.info "after withSink"
     Task.join child
-    Node.printLines (Ref.get seen)
+    Node.printLines (Ref.with seen List.copy)

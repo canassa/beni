@@ -25,7 +25,7 @@ pushed : ⊤ → String
 pushed ⊤ =
     r = Ref.make [ 1, 2 ]
     Ref.update r λxs → List.push xs 5
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 bump : Ref (List Int) → ⊤
@@ -37,7 +37,7 @@ twice ⊤ =
     r = Ref.make [ 0 ]
     bump r
     bump r
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 stored : ⊤ → String
@@ -45,21 +45,21 @@ stored ⊤ =
     r = Ref.make [ 0 ]
     Ref.set r [ 7 ]
     Ref.update r λxs → List.push xs 8
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 taken : ⊤ → String
 taken ⊤ =
     r = Ref.make [ 1 ]
     old = Ref.modify r λxs → ( xs, [] )
-    "${ints (List.push old 2)} ${ints (Ref.get r)}"
+    "${ints (List.push old 2)} ${Ref.with r ints}"
 
 
 counted : ⊤ → String
 counted ⊤ =
     r = Ref.make { items = [ 1 ], n = 0 }
     Ref.update r λk → { k | items = List.push k.items 2, n = k.n + 1 }
-    c = Ref.get r
+    c = Ref.with r λcp1 → { items = List.copy cp1.items, n = cp1.n }
     "${ints c.items} ${String.fromInt c.n}"
 
 
@@ -67,7 +67,7 @@ keyed : ⊤ → String
 keyed ⊤ =
     r = Ref.make (Dict.fromList [ ( 1, [ 1 ] ) ])
     Ref.update r λd → Dict.insert d 2 [ 2 ]
-    String.fromInt (Dict.size (Ref.get r))
+    String.fromInt (Ref.with r Dict.size)
 
 
 branch : Bool → String
@@ -78,7 +78,7 @@ branch c =
     else
         ⊤
     Ref.update r λxs → List.push xs 3
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 main : Program

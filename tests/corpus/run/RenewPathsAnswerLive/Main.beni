@@ -33,7 +33,7 @@ go b =
     r1 = Ref.make [ 0 ]
     r2 = Ref.make [ 0 ]
     fill b r1 r2 λ⊤ → xs
-    a = Ref.get r1
+    a = Ref.with r1 identity
     Ref.update r2 λc → List.push c 3
     ints a
 

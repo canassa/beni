@@ -75,13 +75,13 @@ aliased ⊤ =
     r = mk ⊤
     aliasOnce r
     Ref.update r λh → { h | present = List.push h.present 5 }
-    showH (Ref.get r)
+    Ref.with r showH
 
 
 captured : ⊤ → String
 captured ⊤ =
     r = mk ⊤
-    x = (Ref.get r).present
+    x = (Ref.with r λgot → got.present)
     Ref.update r λh →
         case List.last h.past of
             Just p →
@@ -97,13 +97,13 @@ stored ⊤ =
     r = mk ⊤
     put r [ 7 ]
     Ref.update r λh → { h | present = List.push h.present 5 }
-    showH (Ref.get r)
+    Ref.with r showH
 
 
 loan : ⊤ → String
 loan ⊤ =
     r = mk ⊤
-    old = (Ref.get r).present
+    old = (Ref.with r λgot → got.present)
     undoOnce r
     Ref.update r λh → { h | present = List.push h.present 5 }
     ints old
@@ -112,7 +112,7 @@ loan ⊤ =
 loanNoMove : ⊤ → String
 loanNoMove ⊤ =
     r = Ref.make { past = [], present = [ 2 ], future = [] }
-    old = (Ref.get r).present
+    old = (Ref.with r λgot → got.present)
     undoOnce r
     Ref.update r λh → { h | present = List.push h.present 5 }
     ints old
@@ -124,7 +124,7 @@ byFunction ⊤ =
     g = second
     Ref.update r λv → ( g v, v.1 )
     Ref.update r λv → ( List.push v.0 5, v.1 )
-    showP (Ref.get r)
+    Ref.with r showP
 
 
 byCapture : ⊤ → String
@@ -134,7 +134,7 @@ byCapture ⊤ =
     g = λ⊤ → x
     Ref.update r λ_ → ( g ⊤, g ⊤ )
     Ref.update r λv → ( List.push v.0 5, v.1 )
-    showP (Ref.get r)
+    Ref.with r showP
 
 
 main : Program

@@ -120,7 +120,7 @@ function gen(idx) {
   const any = (kind) => vars[kind].length ? pick(vars[kind]) : null;
   const add = (kind, name) => vars[kind].push(name);
   const supersede = (kind, name) => { vars[kind] = vars[kind].filter((x) => x !== name); old.push([kind, name]); };
-  const reader = { L: (v) => `ints ${v}`, D: (v) => `showD ${v}`, S: (v) => `showS ${v}`, R: (v) => `ints ${v}.xs ++ "#" ++ String.fromInt ${v}.n`, LL: (v) => `showLL ${v}`, C: (v) => `ints (Ref.get ${v})`, F: (v) => `${v} ⊤`, T: (v) => `Task.join ${v}` };
+  const reader = { L: (v) => `ints ${v}`, D: (v) => `showD ${v}`, S: (v) => `showS ${v}`, R: (v) => `ints ${v}.xs ++ "#" ++ String.fromInt ${v}.n`, LL: (v) => `showLL ${v}`, C: (v) => `ints (Ref.with ${v} identity)`, F: (v) => `${v} ⊤`, T: (v) => `Task.join ${v}` };
   const read = (kind, v) => { const o = fresh('o'); lines.push(`${o} = ${reader[kind](v)}`); outs.push(o); };
   const makers = {
     L: () => pick([`[ ${n()}, ${n()}, ${n()} ]`, `List.range 1 ${n()}`, `List.repeat ${n()} 3`, ...(vars.L.length ? [`List.copy ${any('L')}`, `List.map ${any('L')} λv → v + 1`, `List.filter ${any('L')} λv → v > 2`] : [])]),

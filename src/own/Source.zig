@@ -522,7 +522,18 @@ pub const Adapter = struct {
             .foreign => {
                 // Its head, so a block names which type crosses (§2.1).
                 if (a.isPrimitive(t) or crossingWord(bir, decl)) return .{ .kind = .cross, .head = n.head };
-                return .{ .kind = .@"opaque", .head = n.head };
+                // A host value: its type arguments, where it has any, are
+                // primitives, so none of them is a part (kernel §13 item 14,
+                // *A part*, amended 2026-12-30). Any other argument can be
+                // one, and the value stays `opaque`.
+                var k: u32 = 0;
+                const host = while (true) : (k += 1) {
+                    const x = a.listAt(n.a, k);
+                    if (x == none) break true;
+                    const xn = a.nodes.items[x];
+                    if (xn.kind != .nominal or !a.isPrimitive(@fromBackingInt(xn.head))) break false;
+                };
+                return .{ .kind = if (host) .host else .@"opaque", .head = n.head };
             },
             .alias => return .{ .kind = .@"var" },
             .adt => {

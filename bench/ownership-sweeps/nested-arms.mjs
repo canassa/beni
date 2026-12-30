@@ -58,9 +58,9 @@ sink entry = Debug.log entry.message ⊤
 
 function arms(op, twin, i) {
   const loan = twin === 'liveArm';
-  const first = op === 'write' ? [`Ref.update c λl → List.push l ${i}`] : [`Log.info (ints (Ref.get c))`];
+  const first = op === 'write' ? [`Ref.update c λl → List.push l ${i}`] : [`Log.info (ints (Ref.with c identity))`];
   const second = op === 'write' ? [`Ref.set c [ ${i} ]`] : [`Log.info "${i}"`];
-  return [loan ? [`o${i} = Ref.get c`, ...first, `Log.info (ints o${i})`] : first, second];
+  return [loan ? [`o${i} = Ref.with c identity`, ...first, `Log.info (ints o${i})`] : first, second];
 }
 
 function nest(depth, form, op, twin, i, ind) {
@@ -78,13 +78,13 @@ function program(depth, form, cell, op, wrap, twin) {
   const sig = cell === 'made' ? 'go : ⊤ → String' : 'go : Ref (List Int) → String';
   lines.push(sig, cell === 'made' ? 'go ⊤ =' : 'go c =');
   if (cell === 'made') lines.push('    c = Ref.make [ 0 ]');
-  if (twin === 'live') lines.push('    old = Ref.get c');
+  if (twin === 'live') lines.push('    old = Ref.with c identity');
   if (wrap === 'local') {
     lines.push('    run ⊤ =', ...nest(depth, form, op, twin, 0, '        '), '    run ⊤');
   } else {
     lines.push(...nest(depth, form, op, twin, 0, '    '));
   }
-  lines.push(twin === 'live' ? '    ints old ++ ";" ++ ints (Ref.get c)' : '    ints (Ref.get c)');
+  lines.push(twin === 'live' ? '    ints old ++ ";" ++ ints (Ref.with c identity)' : '    ints (Ref.with c identity)');
   const main = cell === 'made'
     ? 'main = Io.run λ⊤ → Node.print (Log.withSink sink go)'
     : 'main = Io.run λ⊤ →\n    c = Ref.make [ 0 ]\n    Node.print (Log.withSink sink λ⊤ → go c)';

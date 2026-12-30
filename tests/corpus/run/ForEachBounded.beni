@@ -31,10 +31,10 @@ main = Io.run λ⊤ →
         Clock.run clock λ⊤ → Task.forEach (List.range 1 10) 3 λn → counted inside peak n
     _ = Clock.adjust clock (Duration.seconds 1)
     _ = Debug.log "answer" (Task.join caller)
-    _ = Debug.log "peak" (Ref.get peak)
+    _ = Debug.log "peak" (Ref.with peak identity)
     Ref.set peak 0
 
     one = Task.spawn λ⊤ → Clock.run clock λ⊤ → Task.forEach [ 1, 2, 3 ] 0 λn → counted inside peak n
     _ = Clock.adjust clock (Duration.seconds 1)
     _ = Debug.log "bound 0: answer" (Task.join one)
-    Node.print "bound 0: peak ${String.fromInt (Ref.get peak)}"
+    Node.print "bound 0: peak ${Ref.with peak String.fromInt}"

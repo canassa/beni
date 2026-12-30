@@ -19,7 +19,7 @@ madeM n =
     t = Task.spawn λ⊤ →
         Task.sleep (Duration.millis 1)
         Ref.update r λk → List.push k 5
-    l = Ref.get r
+    l = Ref.with r identity
     x = a.make n
     s = ints l
     Task.join t

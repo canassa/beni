@@ -18,7 +18,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 f3 : Ref (List Int), Int → Int
 f3 h n =
     Ref.update h λl → List.push l n
-    List.length (Ref.get h)
+    Ref.with h List.length
 
 
 keep : List Int, Int → String
@@ -28,7 +28,7 @@ keep xs n = "${ints xs}/${String.fromInt n}"
 loanByName : ⊤ → String
 loanByName ⊤ =
     a = Ref.make [ 1 ]
-    old = Ref.get a
+    old = Ref.with a identity
     y = 1 + f3 a 3
     "${String.fromInt y} ${ints old}"
 
@@ -36,14 +36,14 @@ loanByName ⊤ =
 inTuple : ⊤ → String
 inTuple ⊤ =
     a = Ref.make [ 1 ]
-    ( p, q ) = ( Ref.get a, f3 a 2 )
+    ( p, q ) = ( Ref.with a identity, f3 a 2 )
     "${ints p} ${String.fromInt q}"
 
 
 firstArg : ⊤ → String
 firstArg ⊤ =
     a = Ref.make [ 1 ]
-    keep (Ref.get a) (f3 a 2)
+    keep (Ref.with a identity) (f3 a 2)
 
 
 main : Program

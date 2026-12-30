@@ -65,4 +65,4 @@ main = Io.run λ⊤ →
             l
     r = viaEv (Tg 1) k
     Task.join w
-    Node.print (String.join [ r, ints (Ref.get c) ] " | ")
+    Node.print (String.join [ r, ints (Ref.with c identity) ] " | ")

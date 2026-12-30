@@ -63,6 +63,11 @@ pub const Kind = enum(u8) {
     ref,
     closure,
     @"opaque",
+    /// A foreign (host) value whose type arguments are primitives or none
+    /// (`Socket`, `Task.Restore`, `Task.Resume Int`): `opaque` in every
+    /// rule but one. No beni code writes it in place, so it is no part of a
+    /// cell's contents (kernel §13 item 14, *A part*, amended 2026-12-30).
+    host,
     @"var",
     cross,
 
@@ -74,7 +79,7 @@ pub const Kind = enum(u8) {
             .dict => .{ .dict = true },
             .ref => .{ .ref = true },
             .closure => .{ .closure = true },
-            .@"opaque" => .{ .@"opaque" = true },
+            .@"opaque", .host => .{ .@"opaque" = true },
             .@"var" => .{ .any = true },
             .tuple, .ctor, .cross => .{},
         };
@@ -611,7 +616,7 @@ pub const Table = struct {
                 for (stack.items[std.mem.lastIndexOfScalar(u32, stack.items, p).?..]) |m| {
                     const rg = ranges[m];
                     wild = wild or switch (t.places.col.kind[m]) {
-                        .@"var", .@"opaque", .closure => true,
+                        .@"var", .@"opaque", .host, .closure => true,
                         else => false,
                     };
                     for (children[rg.start..][0..rg.len]) |c| wild = wild or ((c.int() < first or !on_stack[c.int() - first]) and t.places.col.below[c.int()].wild);

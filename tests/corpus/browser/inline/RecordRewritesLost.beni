@@ -34,10 +34,10 @@ main =
             λ⊤ →
                 cell = Ref.make { title = "z", n = 0 }
                 w = hold λx → Ref.set cell (Record.copy x)
-                got = Ref.get cell
+                got = Ref.with cell Record.copy
                 other = Ref.make { title = "z", n = 0 }
                 v = forward λx → Ref.set other (Record.copy x)
-                kept = Ref.get other
+                kept = Ref.with other Record.copy
                 ( "${String.fromInt got.n} ${String.fromInt w.n}"
                 , "${String.fromInt kept.n} ${String.fromInt v.n}"
                 )

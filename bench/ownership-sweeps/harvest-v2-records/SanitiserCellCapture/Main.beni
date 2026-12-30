@@ -52,7 +52,7 @@ step w ms = ( List.map w.balls λb → b + ms, { w | balls = List.map w.balls λ
 
 simulate : Machine → ⊤
 simulate m = frames 3 λms →
-    now = Ref.get m.world
+    now = Ref.with m.world identity
     if now.sized ≠ now.atOnce then
         Ref.update m.world λw → { Record.copy w | sized = w.atOnce }
     signals = Ref.modify m.world λw → step (Record.copy w) ms
@@ -74,7 +74,7 @@ counted : List Int → Int
 counted xs =
     seen = Ref.make 0
     walk xs λx → Ref.update seen λn → n + x
-    Ref.get seen
+    Ref.with seen identity
 
 
 ints : List Int → String
@@ -89,7 +89,7 @@ main = Io.run λ⊤ →
     answer = retried calls
     m = { world = Ref.make { balls = [ 1, 2 ], sized = 0, atOnce = 2 }, log = Ref.make [] }
     simulate m
-    w = Ref.get m.world
-    last = String.concat (Ref.get m.log)
+    w = Ref.with m.world identity
+    last = Ref.with m.log String.concat
     Node.print
-        "${Debug.toString answer} after ${String.fromInt (Ref.get calls)}; balls ${ints w.balls}, sized ${String.fromInt w.sized}, last ${last}; counted ${String.fromInt (counted [ 1, 2, 3 ])}"
+        "${Debug.toString answer} after ${Ref.with calls String.fromInt}; balls ${ints w.balls}, sized ${String.fromInt w.sized}, last ${last}; counted ${String.fromInt (counted [ 1, 2, 3 ])}"

@@ -49,7 +49,7 @@ counted ⊤ =
         Ref.update n λi → i + 1
         List.push acc [ x ]
 
-    say ("counted " ++ String.fromInt (Ref.get n))
+    say ("counted " ++ Ref.with n String.fromInt)
     r
 
 

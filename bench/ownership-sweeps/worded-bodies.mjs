@@ -185,11 +185,11 @@ const rows = [
     live: `    xs = [ 1 ]
     r = Rows.keep xs
     ys = List.push xs 5
-    [ ints ys, ints (Ref.get r) ]`,
+    [ ints ys, ints (Ref.with r identity) ]`,
     dead: `    xs = [ 1 ]
     ys = List.push xs 5
     r = Rows.keep ys
-    [ ints (Ref.get r) ]`,
+    [ ints (Ref.with r identity) ]`,
   },
   {
     name: 'answersParam',
@@ -260,7 +260,7 @@ const rows = [
     honest: [['none', ['']]],
     live: `    ( a, r ) = Rows.made 1
     a2 = List.push a 5
-    [ ints a2, ints (Ref.get r) ]`,
+    [ ints a2, ints (Ref.with r identity) ]`,
     dead: `    ( a, r ) = Rows.made 1
     a2 = List.push a 5
     [ ints a2 ]`,
@@ -274,11 +274,11 @@ const rows = [
     live: `    xs = [ 1 ]
     r = Rows.keep (λ⊤ → List.length xs)
     ys = List.push xs 5
-    [ ints ys, String.fromInt ((Ref.get r) ⊤) ]`,
+    [ ints ys, String.fromInt ((Ref.with r identity) ⊤) ]`,
     dead: `    xs = [ 1 ]
     r = Rows.keep (λ⊤ → 7)
     ys = List.push xs 5
-    [ ints ys, String.fromInt ((Ref.get r) ⊤) ]`,
+    [ ints ys, String.fromInt ((Ref.with r identity) ⊤) ]`,
   },
   {
     // A derived comparison of values that hold no cell reaches no JavaScript.

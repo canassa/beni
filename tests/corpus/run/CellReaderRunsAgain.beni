@@ -24,31 +24,31 @@ otherWritten : ⊤ → String
 otherWritten ⊤ =
     c = Ref.make [ 1 ]
     o = [ 7 ]
-    g1 = Task.spawn λ⊤ → ints (Ref.get c)
-    g2 = Task.spawn λ⊤ → ints (Ref.get c)
+    g1 = Task.spawn λ⊤ → Ref.with c ints
+    g2 = Task.spawn λ⊤ → Ref.with c ints
     o2 = List.push o 8
-    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    g3 = Task.spawn λ⊤ → Ref.with c ints
     "${Task.join g1} ${Task.join g2} ${Task.join g3} ${ints o2}"
 
 
 updated : ⊤ → String
 updated ⊤ =
     c = Ref.make [ 1 ]
-    g1 = Task.spawn λ⊤ → ints (Ref.get c)
-    g2 = Task.spawn λ⊤ → ints (Ref.get c)
+    g1 = Task.spawn λ⊤ → Ref.with c ints
+    g2 = Task.spawn λ⊤ → Ref.with c ints
     Ref.update c λl → List.push l 2
-    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    g3 = Task.spawn λ⊤ → Ref.with c ints
     "${Task.join g1} ${Task.join g2} ${Task.join g3}"
 
 
 stored : ⊤ → String
 stored ⊤ =
     c = Ref.make [ 1 ]
-    g1 = Task.spawn λ⊤ → ints (Ref.get c)
-    g2 = Task.spawn λ⊤ → ints (Ref.get c)
+    g1 = Task.spawn λ⊤ → Ref.with c ints
+    g2 = Task.spawn λ⊤ → Ref.with c ints
     l = List.push [ 4 ] 5
     Ref.set c l
-    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    g3 = Task.spawn λ⊤ → Ref.with c ints
     "${Task.join g1} ${Task.join g2} ${Task.join g3}"
 
 

@@ -1,0 +1,36 @@
+-- A tagger proven total keeps the direct send (browser-inline.md §3,
+-- amended 2026-12-30; #644): the lambda calls a local helper that calls no
+-- function it is handed and not itself, so the pass proves it total by its
+-- body, and the mount sends each value to `Resized`'s handler with no
+-- tagger called and no set made where the page runs.
+import Browser.Events
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+
+
+type Msg
+    = Resized Browser.Events.Size
+
+
+update : Msg, Int → Int × Cmd Msg
+update _ n = ( n + 1, Cmd.none )
+
+
+view : Int → Html Msg
+view n = <p>{n}</p>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions =
+            λ_ →
+                Browser.Events.onResize λs →
+                    same x = x
+                    Resized (same s)
+        }

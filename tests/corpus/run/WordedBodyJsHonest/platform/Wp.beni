@@ -43,7 +43,7 @@ pub upd :
     , borrowed List Int
     → Int
 upd r f ys =
-    Ref.set r (f (Ref.get r))
+    Ref.set r (Ref.with r f)
     peek ys
 
 

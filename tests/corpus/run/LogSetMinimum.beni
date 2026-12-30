@@ -47,4 +47,4 @@ main = Io.run λ⊤ →
     Log.setMinimum Error
     Log.warn "NOT WRITTEN: warn after setMinimum Error"
     Log.error "error after setMinimum Error"
-    Node.printLines (Ref.get seen)
+    Node.printLines (Ref.with seen List.copy)

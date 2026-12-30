@@ -127,5 +127,5 @@ main = Io.run λ⊤ →
     looped keep
     answered keepBack
     Io.sleep 1
-    say ((Ref.get r) ⊤)
+    say ((Ref.with r identity) ⊤)
     Node.done

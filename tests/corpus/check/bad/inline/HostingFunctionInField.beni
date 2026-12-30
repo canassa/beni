@@ -39,7 +39,7 @@ hosting ⊤ =
             n = deep 0
             if n > 0 then l2 else l2
     Task.sleep (Duration.millis 5)
-    Log.info (ints (Ref.get r))
+    Log.info (Ref.with r ints)
 
 
 masker : ⊤ → ⊤

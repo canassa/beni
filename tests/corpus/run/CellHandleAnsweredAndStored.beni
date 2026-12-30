@@ -26,9 +26,9 @@ main =
     r = mk box
     Ref.set r [ 7 ]
     old =
-        case Ref.get box of
+        case Ref.with box identity of
             Just c →
-                Ref.get c
+                Ref.with c identity
 
             Nothing →
                 []

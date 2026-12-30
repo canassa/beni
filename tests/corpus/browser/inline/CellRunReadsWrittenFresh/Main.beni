@@ -24,11 +24,11 @@ type alias Doc =
 edit : Ref Doc, Ref Doc, (⊤ → ⊤) → ⊤
 edit doc draft onPreview =
     Ref.set doc { n = 1, last = 0 }
-    cur = Ref.get doc
+    cur = Ref.with doc Record.copy
     c2 = copyD cur
     Ref.set draft { c2 | n = c2.n + 1, last = 7 }
     onPreview ⊤
-    Ref.set doc (Ref.get draft)
+    Ref.set doc (Ref.with draft Record.copy)
 
 
 showD : Doc → String
@@ -40,8 +40,8 @@ work send =
     doc = Ref.make { n = 0, last = 0 }
     draft = Ref.make { n = 0, last = 0 }
     shown = Ref.make { n = 0, last = 0 }
-    edit doc draft λ⊤ → Ref.set shown (Ref.get doc)
-    send (Got ("shown " ++ showD (Ref.get shown) ++ " doc " ++ showD (Ref.get doc)))
+    edit doc draft λ⊤ → Ref.set shown (Ref.with doc Record.copy)
+    send (Got ("shown " ++ Ref.with shown showD ++ " doc " ++ Ref.with doc showD))
 
 
 update : Msg, String → String × Cmd Msg

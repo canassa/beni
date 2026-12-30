@@ -18,9 +18,9 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 inner : Ref (List Int), Ref (List Int), List Int → List Int
 inner r1 r2 ns =
-    old = Ref.get r2
+    old = Ref.with r2 identity
     _ = List.map ns λ_ →
-        o2 = Ref.get r2
+        o2 = Ref.with r2 identity
         Ref.set r1 o2
         Task.yieldNow ⊤
         Ref.set r1 [ 9 ]
@@ -33,7 +33,7 @@ ofParams : List Int → String
 ofParams ns =
     r1 = Ref.make [ 0 ]
     r2 = Ref.make [ 1, 2 ]
-    fib = Task.spawn λ⊤ → Ref.get r1
+    fib = Task.spawn λ⊤ → Ref.with r1 identity
     k = inner r1 r2 ns
     got = Task.join fib
     "${ints got} ${ints k}"
@@ -43,12 +43,12 @@ ofCaptures : List Int → String
 ofCaptures ns =
     r1 = Ref.make [ 0 ]
     r2 = Ref.make [ 1, 2 ]
-    fib = Task.spawn λ⊤ → Ref.get r1
+    fib = Task.spawn λ⊤ → Ref.with r1 identity
     go =
         λxs →
-            old = Ref.get r2
+            old = Ref.with r2 identity
             _ = List.map xs λ_ →
-                o2 = Ref.get r2
+                o2 = Ref.with r2 identity
                 Ref.set r1 o2
                 Task.yieldNow ⊤
                 Ref.set r1 [ 9 ]
