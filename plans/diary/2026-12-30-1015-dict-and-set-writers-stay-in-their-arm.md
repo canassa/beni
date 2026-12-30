@@ -14,3 +14,9 @@ runs now, `2 2` in each arm.
 **What I learned.** Through a helper or a `let`, the list version is refused
 too (a different rule), so the direct hole is the only shape where the two
 kinds disagreed.
+
+Two refusal fixtures pinned the old behaviour: `HoleOnceDispatchLive` and
+`HoleOnceEagerArmsLive` were refused only because a `Dict.insert` was
+total. Both are accepted now and run the same plain and sanitised, so they
+became `HoleOnceDispatchDict` and `HoleOnceEagerArmsDict`, accepted pages
+with transcripts. `boundary.md` names them, and says why they changed.

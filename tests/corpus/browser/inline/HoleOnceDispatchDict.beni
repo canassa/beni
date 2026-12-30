@@ -1,7 +1,9 @@
 -- A helper's argument that is pure and total is evaluated again where the
--- event fires (browser-inline.md §8.2), and `Dict.insert` is total: the hole
--- is not evaluated once, so the insert in place is refused under
--- the ownership checker (ownership-kernel.md §6 rule 12, *A hole evaluated once*).
+-- event fires (browser-inline.md §8.2). `Dict.insert` writes its argument in
+-- place, so it is not total (amended 2026-12-30; #1034): the argument is
+-- not evaluated again, the hole is evaluated once and the insert is in place
+-- (ownership-kernel.md §6 rule 12, *A hole evaluated once*). Until
+-- 2026-12-30 it was total and the page was a refusal fixture.
 import Browser
 import Dict exposing (Dict)
 import Html exposing (Html)

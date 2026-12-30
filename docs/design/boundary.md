@@ -3216,8 +3216,10 @@ again in that function each `let` and each helper's argument the hole reads (`br
 or, eagerly, for an arm whose values are proven pure and total (no list writer). A `For` row, a `Show`
 body and a component are not reached, and the `let`s of a root are memo nodes or values of one
 binding. The tests are `browser/inline/TotalCallBranchOwnership`, a page written in place under the
-sanitiser, and `browser/inline/HoleOnceDispatchLive` and `HoleOnceEagerArmsLive`, whose `Dict` inserts
-are pure and total and stay refused.
+sanitiser, and `browser/inline/HoleOnceDispatchDict` and `HoleOnceEagerArmsDict`, whose `Dict` inserts
+are in place: since 2026-12-30 (#1034) a `Dict` or `Set` writer is not total (`browser-inline.md` §8.2),
+so neither page evaluates its insert in an arm not taken or again at an event. Until then both were
+refusal fixtures.
 
 *Amended 2026-12-28 (#3280): what the checker asks.* The checker asks `Lowering.evaluates_hole_once`
 only of a hole that the root's markup reaches through elements and fragments alone, and
