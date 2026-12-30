@@ -110,7 +110,7 @@ pub const magic = "BENIIFC\x00";
 /// demand in bit 13 (transparent-effects-proposal.md §15.1, amended
 /// 2026-12-29).
 /// 26: a scheme row's word at byte 16 carries `eval_level` in bits 1-2 and
-/// `runs_at_read` in bit 3: a value whose body runs at each read, and how
+/// `runs_at_read` in bit 3 and `eval_methods` in bits 16-31: a value whose body runs at each read, and how
 /// effectful that body is (transparent-effects-proposal.md §14.3 rule 1,
 /// amended 2026-12-30).
 pub const format_version: u32 = 26;
@@ -434,7 +434,7 @@ pub fn write(gpa: Allocator, iface: *const Interface, interner: *const InternPoo
             std.mem.writeInt(u32, row[8..12], @backingInt(s.body), .little);
             std.mem.writeInt(u32, row[12..16], s.effects, .little);
             std.mem.writeInt(u32, row[20..24], s.wire_paths, .little);
-            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total) | (@as(u32, s.eval_level & 3) << 1) | (@as(u32, @intFromBool(s.runs_at_read)) << 3) | (@as(u32, s.eval_realms) << 8), .little);
+            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total) | (@as(u32, s.eval_level & 3) << 1) | (@as(u32, @intFromBool(s.runs_at_read)) << 3) | (@as(u32, s.eval_realms) << 8) | (@as(u32, s.eval_methods) << 16), .little);
         }
     }
     if (iface.terms.len != 0) {
@@ -763,7 +763,7 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
         iface.schemes = schemes;
         for (schemes, 0..) |*s, i| {
             const row = in[i * 24 ..][0..24];
-            if (std.mem.readInt(u32, row[16..20], .little) & ~@as(u32, 0x1f0f) != 0) return error.BadRecord;
+            if (std.mem.readInt(u32, row[16..20], .little) & ~@as(u32, 0xffff_1f0f) != 0) return error.BadRecord;
             s.* = .{
                 .quantified_start = std.mem.readInt(u32, row[0..4], .little),
                 .quantified_count = std.mem.readInt(u32, row[4..8], .little),
@@ -774,6 +774,7 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
                 .eval_level = (row[16] >> 1) & 3,
                 .runs_at_read = row[16] & 8 != 0,
                 .eval_realms = row[17],
+                .eval_methods = std.mem.readInt(u16, row[18..20], .little),
             };
         }
     }

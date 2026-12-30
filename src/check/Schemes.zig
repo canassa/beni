@@ -256,6 +256,7 @@ pub const Writer = struct {
             .eval_realms = if (w.effects) |p| p.effects.evalRealms(p.decl) else 0,
             .eval_level = if (w.effects) |p| @intFromEnum(ThunkReads.level(p.effects, p.decl)) else 0,
             .runs_at_read = if (w.effects) |p| ThunkReads.runsAtRead(p.effects, p.decl) else false,
+            .eval_methods = if (w.effects) |p| ThunkReads.publishedMethods(p.effects, p.decl) else 0,
             .total = if (w.effects) |p| p.decl < p.effects.total.len and p.effects.total[p.decl] else false,
         });
         try w.finish(mark);

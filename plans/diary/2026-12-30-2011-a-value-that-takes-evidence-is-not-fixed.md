@@ -46,3 +46,13 @@ evidence. The rule 3 text and `run/ThunkCellPerEvidence` now say so.
 `ThunkReadersApart` and its imported twin logged to stderr, which the
 harness does not compare. They now count on stdout, so master's
 release fails them.
+
+A second reader found that this demand, and the join into the code
+around the read, took every method the read hands over. So a method that
+the body only puts into a lambda that it returns, or into a list, was
+refused, although master runs those programs correctly. Now a read joins
+only the methods whose generic class reaches the evaluation class in the
+last solve (`ThunkReads.calledMask`). An interface publishes them for the
+first 16 evidence positions. An `applied` read joins them into its own
+type only, so a read that is never called runs nothing
+(`run/ThunkReadHandsMethodsOn`).

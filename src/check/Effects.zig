@@ -870,7 +870,7 @@ pub fn run(e: *Effects, in: Input) Error!void {
     // A read's seed rises with its value's level (`ThunkReads.seedOwn`), and
     // levels only rise, so this ends too.
     var fixed = try e.fixedValues(in, &.{});
-    var rose = try e.thunk_reads.seedOwn(e);
+    var rose = try e.thunk_reads.seedOwn(e, in);
     while (fixed.len != 0 or rose) {
         e.solved.deinit(e.gpa);
         e.solved = .{};
@@ -878,7 +878,7 @@ pub fn run(e: *Effects, in: Input) Error!void {
         e.scheme_decl = &.{};
         try e.solve(in, fixed);
         const grown = try e.fixedValues(in, fixed);
-        rose = try e.thunk_reads.seedOwn(e);
+        rose = try e.thunk_reads.seedOwn(e, in);
         if (grown.len == fixed.len and !rose) break;
         fixed = grown;
     }

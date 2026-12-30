@@ -1325,9 +1325,15 @@ every group of the module has been checked (§14.4).
    `lambda` runs that body at a read, with the evidence the read hands it, once per evidence
    (`Lower.memoArrow`; `language.md` §6's table): a *thunk*, whose type is no function
    (checker-v2.md §12.5), and an *applied* function such as `h = compose h g` (`Convention`). So the
-   read joins into its ambient the use's copy of each `where` method of the value, and a class of
-   its own at the level of the value's evaluation class. That is the level the last solve gave the
-   class, and `Effects.run` solves again while one rises (`ThunkReads.seedOwn`). It is not the class
+   read joins into its ambient the use's copy of each `where` method that the value's evaluation
+   calls, and a class of its own at the level of the value's evaluation class. A method the body
+   only hands on, in a lambda it returns or in a list, is called where that is called, through the
+   read's type, so it is not joined (`run/ThunkReadHandsMethodsOn`). Which methods the evaluation
+   calls is the set of generic method classes that reach the evaluation class in the last solve
+   (`ThunkReads.calledMask`); an interface publishes the first 16, by evidence position
+   (`Interface.Scheme.eval_methods`), and a read of an imported value joins every method past 16.
+   The level is the one the last solve gave the class, and `Effects.run` solves again while a level
+   rises or a method joins (`ThunkReads.seedOwn`). It is not the class
    itself: the class flows from the scheme's method classes, so a reader's demand would reach the
    scheme and every other reader. Another module's evaluation class is not published: its
    interface carries the level, pure, debug, impure or suspends (`Interface.Scheme.eval_level`), and
@@ -1341,8 +1347,9 @@ every group of the module has been checked (§14.4).
    (`run/ThunkReadRunsEvidence`, `run/AppliedReadRunsEvidence`,
    `check/bad/ThunkReadInPureCallback`, `check/bad/AppliedReadInPureCallback`,
    `run/ThunkReadDebugInPureCallback`). For an `applied` function the body runs at the first call
-   of what the read answers, so the class of the read's type calls the same methods: a helper that
-   answers the function, and a call of that answer, are calls of the body too. A method the read
+   of what the read answers, so the class of the read's type, not the read's ambient, calls those
+   methods: a direct call, a helper that answers the function, and a call of that answer are calls
+   of the body, and a read that is never called runs nothing. A method the read
    runs must not suspend, because a read has no suspendable form: each read puts a `sync` demand of
    kind `read` on its copy of each method (§15.2 item 7), `must_not_suspend` at the read. Without
    it, a suspending method printed `NaN` in development and `[object Object]1` in release
@@ -1813,7 +1820,7 @@ Six places, each a boundary where a beni function is called by something that ca
    checks today stops checking. *Amended 2026-12-30 (#2834, #3374):* a value that takes evidence
    runs its body at a read, not at load (§14.3 rule 1), and the classes of its methods are copied
    per read (rule 3), so the value's own demand no longer reaches them. Each read puts a `sync`
-   demand of kind `read` on its copy of each method instead: `must_not_suspend` at the read, which
+   demand of kind `read` on its copy of each method the evaluation calls instead: `must_not_suspend` at the read, which
    names the value (`build/bad/ThunkReadSuspendingMethod`).
 
 ### 15.3 How a demand travels

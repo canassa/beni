@@ -153,7 +153,9 @@ read is pure. The value keeps the result of the last evidence that it got. Thus 
 each other that give the same evidence get the same value, and the same cells in it. A read with
 different evidence computes the value again. If the value is a function, the body runs at the
 first call of that function, and that call is impure when the body is impure. A read cannot wait,
-so a method that a read gives the value must not suspend (`must_not_suspend` at the read).
+so a method that the body calls when it runs must not suspend (`must_not_suspend` at the read). A
+method that the body only puts in a lambda that it returns runs when that lambda is called, so it
+can suspend there.
 
 ```beni refused=impure_callback
 import Log

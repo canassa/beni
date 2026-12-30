@@ -75,7 +75,6 @@ const Instantiate = @import("Instantiate.zig");
 const InternPool = @import("../InternPool.zig");
 const Graph = @import("../resolve/Graph.zig");
 const Evidence = @import("Evidence.zig");
-const Effects = @import("Effects.zig");
 const Resolve = @import("Resolve.zig");
 const Contexts = @import("Contexts.zig");
 const Messages = @import("Messages.zig");
@@ -354,9 +353,9 @@ pub fn paired(s: *Solve, region: Bir.Inst.Index) Error!void {
 /// it. An entry the copy could not pair is `internal`.
 /// After `instantiated`: a reference `inst` that reads a value whose body
 /// runs at its read (a `thunk` or an `applied` function, `ThunkReads`) runs
-/// that body there, which may call each method it is handed, so each joins
-/// the class of the code the read is in (transparent-effects-proposal.md
-/// §14.3 rule 1, amended 2026-12-30).
+/// that body there: each method it is handed and the body calls joins the
+/// class of the code the read is in (transparent-effects-proposal.md §14.3
+/// rule 1, amended 2026-12-30). Here the read notes its copies.
 pub fn thunkRead(s: *Solve, inst: Bir.Inst.Index, copy: Var) Error!void {
     const e = s.cx.effects orelse return;
     const made = s.instantiate.made.items;
@@ -366,15 +365,11 @@ pub fn thunkRead(s: *Solve, inst: Bir.Inst.Index, copy: Var) Error!void {
     // An `applied` function's body runs at the first call of what the read
     // answers, so the copy's own class calls each method too.
     if (TypeStore.paramCount(s.store(), copy) != 0) t.copy = copy.toOptional();
-    const site: Effects.Site = .{ .call = t.inst, .ambient = t.ambient_site };
-    for (made) |id| {
-        const m = s.evidence.get(id).method_type;
-        try e.call(m, t.ambient, site);
-        if (t.copy.unwrap()) |c| try e.call(m, c, site);
-        // The read has no suspendable form: a method it runs must not
-        // suspend (§15.2 item 7, amended 2026-12-30).
-        try e.demand(.{ .v = m, .kind = .read, .site = t.inst, .decl = t.target });
-    }
+    // Which of them the body calls is known after a solve of the effect
+    // graph (`ThunkReads.joinMethods`).
+    t.methods_start = @intCast(e.thunk_reads.methods.items.len);
+    t.methods_len = @intCast(made.len);
+    for (made) |id| try e.thunk_reads.methods.append(e.gpa, s.evidence.get(id).method_type);
 }
 
 pub fn instantiated(s: *Solve, inst: Bir.Inst.Index) Error!void {
