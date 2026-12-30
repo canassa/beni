@@ -9879,7 +9879,12 @@ Cesar's to review and goes in a PR of its own. *Amended 2026-10-20 (M8, L3), the
   (and once the program's `alarm` ran, when its time had come), and one ending in
   `/__beni/alarms` answers `host <none|program|wake>, program <none|set>`. `/__beni/alarm`
   stays the program's alarm coming due: it clears the program's time and puts the `alarm` event
-  in the mailbox.* The five object fixtures are listed in (e.10)'s *as built* note. **#593 stays owed**:
+  in the mailbox.* *2026-12-30 (#2357): only a fixture whose script drives a hook is built with the
+  flag. Every other script begins with `{"hooks": false}` and is built as a user builds it, so its
+  development build takes the binary's emit rows (`backend.md` §9, *The join*). Such a Worker has
+  no mark: the driver prints its console lines after the last step, `out` before `err`, and a step
+  names with `"until"` the line it must cause.*
+  The five object fixtures are listed in (e.10)'s *as built* note. **#593 stays owed**:
   hibernation needs more than the 10 s delay, and a step is limited to 5 s. *2026-10-23: the fact
   is measured by a deployed probe, (e.5), and local workerd hibernates an idle object too (the
   review of #860: a new instance after 15 s and 25 s under Miniflare), so the corpus can hold it

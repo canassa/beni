@@ -3,7 +3,6 @@
 < location: http://127.0.0.1/there
 > GET /redirect-bad-target
 < 500
-| err: beni: invalid response: the redirect target "http://[" does not resolve against the request's URL
 > GET /redirect-fault
 < 500
 < content-length: 200
@@ -13,3 +12,4 @@
 > GET /redirect
 < 302
 < location: http://127.0.0.1/there
+| err: beni: invalid response: the redirect target "http://[" does not resolve against the request's URL
