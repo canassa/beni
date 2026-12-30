@@ -5011,6 +5011,8 @@ test "ownership: a JavaScript comparison can keep its operands" {
 // kernel judges cells at a later stage, §0), a model location that no
 // function reads (`entry-fresh-twice`), and the number of clicks
 // (`entry-message.dead` is the live program with one click fewer).
+// Since #3341 no frame follows a cell: the programs that store a part in a cell
+// (`entry-escaped-*`, `fold-escaped-answer`) are refused at the store, by rule (S).
 test "ownership: the faults of the fourth blind test, reader A, are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -5021,16 +5023,16 @@ test "ownership: the faults of the fourth blind test, reader A, are refused" {
     const cases = [_]Case{
         .{ .name = "derived-method.live", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = false, .why = "The comparison that beni derives here changes … after the change" },
         .{ .name = "derived-method.dead", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = true },
-        .{ .name = "entry-escaped-fresh.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
-        .{ .name = "entry-escaped-fresh.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
-        .{ .name = "entry-escaped-param.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
-        .{ .name = "entry-escaped-param.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
+        .{ .name = "entry-escaped-fresh.live", .platform = page, .accepted = false, .why = "`Ref.make` gives `xs` to a cell, which owns what it holds" },
+        .{ .name = "entry-escaped-fresh.dead", .platform = page, .accepted = false, .why = "`Ref.make` gives `xs` to a cell, which owns what it holds" },
+        .{ .name = "entry-escaped-param.live", .platform = page, .accepted = false, .why = "`Ref.set` gives `model.items` to a cell, which owns what it holds" },
+        .{ .name = "entry-escaped-param.dead", .platform = page, .accepted = false, .why = "`Ref.set` gives `model.items` to a cell, which owns what it holds" },
         .{ .name = "entry-fresh-twice.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
         .{ .name = "entry-fresh-twice.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
         .{ .name = "entry-message.live", .platform = page, .accepted = false, .why = "the message as its own" },
         .{ .name = "entry-message.dead", .platform = page, .accepted = false, .why = "the message as its own" },
-        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "where the function goes: the function answers a cell that it made and let go" },
-        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "where the function goes: the function answers a cell that it made and let go" },
+        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "`Ref.set` gives `k` to a cell, which owns what it holds" },
+        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "`Ref.set` gives `k` to a cell, which owns what it holds" },
     };
     for (cases) |c| {
         var argv: std.ArrayList([]const u8) = .empty;
@@ -5632,7 +5634,7 @@ test "ownership: the faults of the fifth blind test are refused: blind5c-faults/
 
 test "ownership: the faults of the fifth blind test are refused: blind5d-faults/for-row-keeps" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "in place, but before this it was handed on" },
+        .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "`Ref.set` gives `r` to a cell, which owns what it holds" },
         .{ .name = "blind5d-faults/for-row-keeps.dead", .platform = "node", .accepted = true },
     });
 }
@@ -5928,7 +5930,7 @@ test "ownership: the faults of the sixth blind test are refused" {
         .{ .name = "entry-row-update.live", .platform = page, .accepted = false, .why = "`settle` changes `model.items` in place … the runtime hands `settle`" },
         .{ .name = "entry-row-update.dead", .platform = page, .accepted = true },
         .{ .name = "top-rewrite", .platform = "node", .accepted = false, .why = "`body` changes a value in place … where the function goes: the function changes a value" },
-        .{ .name = "top-rewrite.live", .platform = "node", .accepted = false, .why = "`body` is handed a function here that changes a value in place … where the function goes: the function keeps a value" },
+        .{ .name = "top-rewrite.live", .platform = "node", .accepted = false, .why = "`body` is handed a function here that changes a value in place … where the function goes: the function writes a parameter that the callee reads again" },
         .{ .name = "top-rewrite.dead", .platform = "node", .accepted = true },
         .{ .name = "top-rewrite-send", .platform = tea, .accepted = false, .why = "`Cmd.perform` is handed a function here that changes a value in place … where the function goes: the function changes a value" },
         .{ .name = "top-rewrite-send.live", .platform = tea, .accepted = false, .why = "`Cmd.perform` is handed a function here that changes a value in place … where the function goes: the function changes a value" },
