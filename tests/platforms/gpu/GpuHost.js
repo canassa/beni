@@ -156,6 +156,7 @@ const mipTexels = (s, mip) => {
   return texels;
 };
 // One side of a texel copy: the texture's state, its mip level and origin.
+// Its aspect is checked in a copy between textures only.
 const copySide = (info) => ({ s: fakeTextures.get(info.texture), mip: info.mipLevel ?? 0, origin: originOf(info.origin), aspect: info.aspect ?? "all" });
 // "validating GPUTexelCopyTextureInfo", with its copy range.
 const sideValid = ({ s, mip, origin }, size) => {
@@ -258,6 +259,8 @@ const resolveView = (s, d) => {
 // the bound words: `run(bound, invocations)`. The fake knows a kernel by its
 // source. It checks the bindings and dispatches of these only; of any
 // other shader it sees no more than its entry points, and runs nothing.
+// A change to a source needs the same change to its function: the page
+// `DifferentialControl` pins the words each one writes, on both hosts.
 const kernelHead = `@compute @workgroup_size(4)
 fn main(@builtin(global_invocation_id) id : vec3u, @builtin(num_workgroups) groups : vec3u) {
   let i = id.x + 4u * groups.x * (id.y + groups.y * id.z);`;
@@ -336,7 +339,7 @@ const equivalent = (a, b) =>
 // the usage scope (an indirect buffer is read in it) and the aliasing of
 // writable ranges. `null` when one is unsatisfied.
 const dispatchRanges = (kernel, layout, group, offsets, indirect) => {
-  if (layout === undefined || group === undefined || !equivalent(group.layout, layout)) return null;
+  if (layout === undefined || group === undefined || !group.valid || !equivalent(group.layout, layout)) return null;
   const ranges = kernel.bindings.map((binding, k) => {
     const { s, offset, size } = group.resources.get(k);
     const start = offset + (offsets.get(k) ?? 0);

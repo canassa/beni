@@ -1,0 +1,62 @@
+-- The differential harness's own check (docs/design/webgpu.md §10;
+-- `GpuDiff`): each line gives beni's wrappers one sequence and raw WebGPU
+-- another that differs in one number, as a broken wrapper would, so every
+-- line but `equal` must say DISAGREE and name the operation that shows it.
+--
+-- The shader lines dispatch one workgroup, four words, in beni's half and
+-- none in the native one, so beni's bytes are the shader's answer. Worked
+-- out by hand, from the words 1, 2, 3 and 0 in `b` or `a`: `affine` writes
+-- a[i] * 3 + i, so 3, 7, 11, 3; `scale` with a slope of 2 and a start of 5
+-- writes 7, 9, 11, 5; `swap` gives `b` the words of `a`, 1, 2, 3, 0.
+import GpuDiff
+import GpuHost
+import GpuPage
+import Tea
+
+
+differing : ⊤ → List String
+differing ⊤ =
+    GpuHost.inject "none"
+    [ GpuDiff.control
+        "equal"
+        "create 0 16 9 0;write 0 4 4;read 0"
+        "create 0 16 9 0;write 0 4 4;read 0"
+    , GpuDiff.control
+        "a buffer offset"
+        "create 0 16 9 0;write 0 4 4;read 0"
+        "create 0 16 9 0;write 0 8 4;read 0"
+    , GpuDiff.control
+        "a mip level"
+        "texture 0 4 4 1 2 1 2d rgba8unorm 3 -;upload 0 1 0 0 0 2 2 1 0 8 -1 16;texels 0 1"
+        "texture 0 4 4 1 2 1 2d rgba8unorm 3 -;upload 0 0 0 0 0 2 2 1 0 8 -1 16;texels 0 1"
+    , GpuDiff.control
+        "a query past the set"
+        "queries 0 4;create 0 512 524 0;resolve 0 3 1 0 0"
+        "queries 0 4;create 0 512 524 0;resolve 0 4 1 0 0"
+    ]
+
+
+shaders : ⊤ → List String
+shaders ⊤ =
+    GpuHost.inject "none"
+    [ GpuDiff.control
+        "affine"
+        "create 0 512 140 0;create 1 512 140 0;args 0 0 1 2 3;compute affine 0 0 -1 1 0 -1 -1 -1 1 1 1;fetch 1"
+        "create 0 512 140 0;create 1 512 140 0;args 0 0 1 2 3;compute affine 0 0 -1 1 0 -1 -1 -1 0 1 1;fetch 1"
+    , GpuDiff.control
+        "scale"
+        "create 0 512 204 0;create 1 512 140 0;args 0 0 2 5 0;args 1 0 1 2 3;compute scale 0 0 -1 1 0 -1 -1 -1 1 1 1;fetch 1"
+        "create 0 512 204 0;create 1 512 140 0;args 0 0 2 5 0;args 1 0 1 2 3;compute scale 0 0 -1 1 0 -1 -1 -1 0 1 1;fetch 1"
+    , GpuDiff.control
+        "swap"
+        "create 0 512 140 0;create 1 512 140 0;args 0 0 1 2 3;compute swap 0 0 -1 1 0 -1 -1 -1 1 1 1;fetch 1"
+        "create 0 512 140 0;create 1 512 140 0;args 0 0 1 2 3;compute swap 0 0 -1 1 0 -1 -1 -1 0 1 1;fetch 1"
+    ]
+
+
+main : Tea.Program
+main =
+    GpuPage.program
+        [ ( "differing", differing )
+        , ( "shaders", shaders )
+        ]

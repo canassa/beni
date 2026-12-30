@@ -899,9 +899,16 @@ type alias Outcome =
 outcome : Family, Int, Int → Outcome
 outcome family seed count =
     ops = Gen.sequence family seed count
+    compared (Gen.name family ++ " seed " ++ String.fromInt seed) ops ops
+
+
+-- `ops` through the wrappers and `nativeOps` on raw WebGPU: the same text
+-- but in a control.
+compared : String, String, String → Outcome
+compared title ops nativeOps =
+    count = List.length (String.split ops ";")
     mine = runBeni ops
-    theirs = native ops
-    title = Gen.name family ++ " seed " ++ String.fromInt seed
+    theirs = native nativeOps
     if mine == theirs then
         tokens = String.split mine " "
         refused = List.length (List.filter tokens λt → t == "error")
@@ -934,6 +941,13 @@ outcome family seed count =
                 ++ shortened theirs
         , accepted = []
         }
+
+
+--| The report of a run whose halves are given different sequences: what the
+--| harness says when a wrapper does something else than the native call. It
+--| is the harness's own check, for a page that must show a difference.
+pub control : String, String, String → String
+control title ops nativeOps = (compared title ops nativeOps).line
 
 
 --| Run the seeds `first` to `last` of `family` both ways, `count`
