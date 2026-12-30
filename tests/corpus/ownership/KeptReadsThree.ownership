@@ -1,0 +1,20 @@
+module KeptReadsThree
+  19:12 update r: accepted param
+  24:29 call Maybe.map <value>.n=: accepted param
+  24:42 call KeptReadsThree.bump r0.n=: accepted callback-param
+  25:29 call Maybe.map <value>.n=: accepted param
+  25:42 call KeptReadsThree.bump r1.n=: accepted callback-param
+  26:29 call Maybe.map <value>.n=: accepted param
+  26:42 call KeptReadsThree.bump r2.n=: accepted callback-param
+  32:29 call Maybe.map <value>.n=: accepted param
+  32:42 call KeptReadsThree.bump r0.n=: accepted callback-param
+  33:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 35:7 (r3.n)
+  33:42 call KeptReadsThree.bump r1.n=: accepted callback-param
+  34:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 35:14 (r1.n)
+  34:42 call KeptReadsThree.bump r2.n=: accepted callback-param
+  summary bump: π1.n= W π1.xs=  π1.xs ; res [.n= π1@0] [.xs= π1@1] [.xs π1@2]
+  summary step: π2.n= W π2.xs=  π2.xs ; res [.n= π2@0] [.xs= π2@1] [.xs π2@2]
+  summary stale: π2.n= W π2.xs=  π2.xs ; res
+  demands 13: accepted 11 (fresh 0, call 0, param 5, callback-param 6, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 13: accepted 11 (fresh 0, call 0, param 5, callback-param 6, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause later-use 2

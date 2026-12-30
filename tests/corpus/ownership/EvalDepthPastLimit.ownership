@@ -1,0 +1,8 @@
+module EvalDepthPastLimit
+  1043:7 List.push <literal>: accepted fresh
+  summary x:; res
+  summary f:; res [ fresh0]
+  limit b: the walk gave up
+  demands 2: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
+total 2: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
+limits 1

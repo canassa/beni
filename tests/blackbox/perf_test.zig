@@ -3381,9 +3381,10 @@ const release_stage: Stage = .{
 const Shape = enum {
     /// n declarations `pub fK : Int, Int → Int` of one line of arithmetic.
     decls,
-    /// One list of n elements `K + 7K`, one per line.
+    /// `shape_copies` lists of n elements `K + 7K`, one per line (a list holds fewer
+    /// than 4 096: the parser's nesting bound).
     long_list,
-    /// One expression of n nested parentheses.
+    /// `shape_copies` expressions of n nested parentheses.
     deep,
     /// One function of n `xK = xK-1 + K` bindings.
     let_chain,
@@ -3414,6 +3415,11 @@ const Shape = enum {
     quadratic,
 };
 
+/// How many declarations `long_list` and `deep` repeat, whose n the
+/// parser bounds: enough work at n that the test's own share of a count (it
+/// reads the child's output) is small.
+const shape_copies = 8;
+
 /// Write `shape` at `n` as `<name>/…` and return what a command is run on.
 fn writeShape(s: *Perf, shape: Shape, n: usize, name: []const u8) ![]const u8 {
     const a = s.arena();
@@ -3421,17 +3427,17 @@ fn writeShape(s: *Perf, shape: Shape, n: usize, name: []const u8) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     switch (shape) {
         .decls => for (0..n) |i| try out.print(a, "pub f{d} : Int, Int → Int\nf{d} a b =\n    a * {d} + b - (a + {d})\n\n\n", .{ i, i, i, i }),
-        .long_list => {
-            try out.appendSlice(a, "pub xs : List Int\nxs =\n    [ 0\n");
+        .long_list => for (0..shape_copies) |c| {
+            try out.print(a, "pub xs{d} : List Int\nxs{d} =\n    [ 0\n", .{ c, c });
             for (1..n) |i| try out.print(a, "    , {d} + {d}\n", .{ i, i * 7 });
-            try out.appendSlice(a, "    ]\n");
+            try out.appendSlice(a, "    ]\n\n\n");
         },
-        .deep => {
-            try out.appendSlice(a, "pub x : Int\nx =\n    ");
+        .deep => for (0..shape_copies) |c| {
+            try out.print(a, "pub x{d} : Int\nx{d} =\n    ", .{ c, c });
             try out.appendNTimes(a, '(', n);
             try out.append(a, '1');
             for (0..n) |_| try out.appendSlice(a, " + 1)");
-            try out.append(a, '\n');
+            try out.appendSlice(a, "\n\n\n");
         },
         .let_chain => {
             try out.appendSlice(a, "pub f : Int → Int\nf x0 =\n");
@@ -3530,51 +3536,51 @@ fn expectGrowth(green: bool) !void {
 }
 
 // Lexing: a token stream as long as its input, one module or one line.
-// Calibration: decls 8.1, long_list 8.1, deep 8.1.
+// Calibration: decls 8.2, long_list 8.1, deep 8.0.
 test "the lexer's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
     try expectGrowth(try stageGrowth(&s, "lexing", lex_stage, &.{
         .{ .shape = .decls, .n = 1_000 },
         .{ .shape = .long_list, .n = 500 },
-        .{ .shape = .deep, .n = 400 },
+        .{ .shape = .deep, .n = 500 },
     }));
 }
 
 // Parsing. `deep` is parsed by `dump --stage=bir`, not `--stage=ast`: the
 // AST dump indents each level of nesting by its depth, so its OUTPUT is n²
 // for n levels (25 at 8n), and the lowering after the parse is linear.
-// Calibration: decls 8.0, long_list 8.1, deep 8.0, let_chain 8.0.
+// Calibration: decls 8.1, long_list 8.0, let_chain 8.1, deep 8.0.
 test "the parser's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
     const wide = try stageGrowth(&s, "parsing", parse_stage, &.{
         .{ .shape = .decls, .n = 1_000 },
         .{ .shape = .long_list, .n = 500 },
-        .{ .shape = .let_chain, .n = 500 },
+        .{ .shape = .let_chain, .n = 2_000 },
     });
     const deep = try stageGrowth(&s, "parsing nested input", lower_stage, &.{
-        .{ .shape = .deep, .n = 400 },
+        .{ .shape = .deep, .n = 500 },
     });
     try expectGrowth(wide and deep);
 }
 
-// Lowering to BIR. Calibration: decls 8.0, let_chain 8.0, wide_case 8.1.
+// Lowering to BIR. Calibration: decls 8.0, let_chain 8.1, wide_case 8.1.
 test "BIR lowering's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
     try expectGrowth(try stageGrowth(&s, "lowering", lower_stage, &.{
         .{ .shape = .decls, .n = 1_000 },
-        .{ .shape = .let_chain, .n = 500 },
-        .{ .shape = .wide_case, .n = 250 },
+        .{ .shape = .let_chain, .n = 2_000 },
+        .{ .shape = .wide_case, .n = 1_000 },
     }));
 }
 
 // The type checker: constrain and solve, the interface, over many
 // declarations, a long chain of bindings, many modules and record updates.
 // A `pub` type of n constructors is quadratic today (#3320, the interface
-// writer; 26 at 8n). Calibration: decls 8.0, let_chain 7.9, modules 8.6,
-// record_updates 8.0, pub_constructors 26.0.
+// writer). Calibration: decls 8.0, let_chain 7.9, modules 8.7,
+// record_updates 8.0, pub_constructors 26.1.
 test "the type checker's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
@@ -3588,10 +3594,9 @@ test "the type checker's work grows linearly with its input" {
 }
 
 // Exhaustiveness and redundancy: many small cases, and one case of n arms
-// over a type of n constructors, which is superlinear today (#3403;
-// with arguments 10.0 at 8n, with none 14.0). The type is private, so the
-// interface writer of #3320 is not in it. Calibration: small_cases 8.0,
-// wide_case 10.0, wide_enum_case 14.0.
+// over a type of n constructors, which is superlinear today (#3403). The
+// type is private, so the interface writer of #3320 is not in it.
+// Calibration: small_cases 8.0, wide_case 10.0, wide_enum_case 14.0.
 test "exhaustiveness checking's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
@@ -3602,57 +3607,62 @@ test "exhaustiveness checking's work grows linearly with its input" {
     }));
 }
 
-// The ownership checker: many declarations that write, and one function
-// of n writes in a straight line, quadratic today (#3169; 46 at 8n, and at
-// 2 000 writes the walk passes its held-bytes limit). Calibration: pushes
-// 8.0, push_chain 46.
+// The ownership checker: many declarations that write; one function of n
+// writes in a straight line, quadratic today (#3169; at 2 000 writes the walk
+// passes its held-bytes limit); one push of a record of n fields (#3405);
+// and #3298's chain of n `case`s on helpers that write, checked for `node`.
+// Calibration: pushes 8.0, push_chain 45.9, wide_record_push 16.4,
+// sequential_cases 49.4.
 test "the ownership checker's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
     const module = try stageGrowth(&s, "the ownership check", check_stage, &.{
         .{ .shape = .pushes, .n = 500 },
         .{ .shape = .push_chain, .n = 125, .gate = .{ .ceiling = 5_100, .issue = "#3169" } },
-        .{ .shape = .wide_record_push, .n = 50, .gate = .{ .ceiling = 99_999, .issue = "#3405" } },
+        .{ .shape = .wide_record_push, .n = 50, .gate = .{ .ceiling = 1_800, .issue = "#3405" } },
     });
     const program = try stageGrowth(&s, "the ownership check of a program", check_node_stage, &.{
-        .{ .shape = .sequential_cases, .n = 10, .gate = .{ .ceiling = 99_999, .issue = "#3298" } },
+        .{ .shape = .sequential_cases, .n = 10, .gate = .{ .ceiling = 5_450, .issue = "#3298" } },
     });
     try expectGrowth(module and program);
 }
 
 // JavaScript emission with source maps, less the check of the same build.
-// Calibration: decls 8.0, let_chain 7.9, wide_case 8.0.
+// One case over n constructors is superlinear today (#3408).
+// Calibration: decls 8.1, let_chain 8.2, wide_case 11.6.
 test "JavaScript emission's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
     try expectGrowth(try stageGrowth(&s, "emission", emit_stage, &.{
         .{ .shape = .decls, .n = 1_000 },
         .{ .shape = .let_chain, .n = 500 },
-        .{ .shape = .wide_case, .n = 250 },
+        .{ .shape = .wide_case, .n = 250, .gate = .{ .ceiling = 1_300, .issue = "#3408" } },
     }));
 }
 
 // The release optimiser, less the development build of the same program.
-// Many independent declarations are superlinear today (#3404; 20 at
-// 8n, the record updates 13). Calibration: let_chain 7.7, decls 20,
-// record_updates 13.
+// Many independent declarations are superlinear today (#3404).
+// Calibration: let_chain 7.9, decls 14.8, record_updates 13.2.
 test "the release optimiser's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
     try expectGrowth(try stageGrowth(&s, "the release optimiser", release_stage, &.{
         .{ .shape = .let_chain, .n = 500 },
-        .{ .shape = .decls, .n = 500, .gate = .{ .ceiling = 2_200, .issue = "#3404" } },
+        .{ .shape = .decls, .n = 500, .gate = .{ .ceiling = 1_650, .issue = "#3404" } },
         .{ .shape = .record_updates, .n = 500, .gate = .{ .ceiling = 1_450, .issue = "#3404" } },
     }));
 }
 
-// The formatter. Calibration: decls 8.1, deep 8.2, long_list 8.1.
+// The formatter. Not `deep`: the formatter breaks a nesting it cannot fit
+// on a line and indents each level by its depth, so its OUTPUT is n² for n
+// levels (167 kB at 400 levels, 2.6 MB at 1 600). Calibration: decls 8.1,
+// let_chain CAL, long_list CAL.
 test "the formatter's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
     try expectGrowth(try stageGrowth(&s, "formatting", fmt_stage, &.{
         .{ .shape = .decls, .n = 1_000 },
-        .{ .shape = .deep, .n = 400 },
+        .{ .shape = .let_chain, .n = 2_000 },
         .{ .shape = .long_list, .n = 500 },
     }));
 }
