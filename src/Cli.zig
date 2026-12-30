@@ -138,9 +138,9 @@ pub const Common = struct {
     ///
     /// The one diagnostic it first gated, `ambiguous_method_receiver`, has
     /// been emitted by default since 2026-09-18 (A.83). Since 2026-10-02 it
-    /// gated `unit_discarded` (language.md §12.10). Since the enforce step
-    /// of `⊤` the root package gets `unit_discarded` and `prepend_in_loop`
-    /// by default, and the flag extends both to every other package
+    /// gated `unit_discarded` (language.md §12.10). Now the root package
+    /// gets `unit_discarded` (since the enforce step of `⊤`) and
+    /// `prepend_in_loop` by default, and the flag extends both to every other package
     /// (`cache/Key.zig`, `informationalReaches`; frontend.md §11.9).
     explain: bool = false,
     /// `--roundtrip-interfaces` — **hidden**, and hidden on purpose
