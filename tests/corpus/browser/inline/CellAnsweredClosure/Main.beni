@@ -21,7 +21,7 @@ type alias R =
 
 
 mkReader : Ref R → (⊤ → String)
-mkReader c = λ⊤ → String.fromInt (Ref.get c).a
+mkReader c = λ⊤ → String.fromInt (Ref.with c λgot → got.a)
 
 
 helped : ⊤ → String
@@ -38,7 +38,7 @@ helped ⊤ =
 applied : ⊤ → String
 applied ⊤ =
     r = Ref.make { a = 1, b = 2 }
-    rd = (λ⊤ → λ⊤ → String.fromInt (Ref.get r).a) ⊤
+    rd = (λ⊤ → λ⊤ → String.fromInt (Ref.with r λgot → got.a)) ⊤
     before = rd ⊤
     o = { a = 9, b = 9 }
     Ref.set r o

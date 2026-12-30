@@ -30,7 +30,7 @@ hosting ⊤ =
     r = Ref.make [ 1, 2 ]
     _ = Task.spawn λ⊤ →
         Task.sleep (Duration.millis 5)
-        _ = ints (Ref.get r)
+        _ = Ref.with r ints
         ⊤
     ⊤
 

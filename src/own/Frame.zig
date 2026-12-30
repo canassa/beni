@@ -23807,8 +23807,23 @@ fn isPartAt(f: *Frame, lc: *const Contract, at: ?BorrowHanded, s: Src) bool {
     if (k == .closure or k == .cell) return false;
     if (s.a != 0) return true;
     const h = at orelse return true;
-    for (h.es, h.cov) |e, c| if (Loc.hits(c, s.e) and e.kind != .closure and e.kind != .cell) return true;
+    for (h.es, h.cov) |e, c| {
+        if (!Loc.hits(c, s.e) or e.kind == .closure or e.kind == .cell) continue;
+        // `Record.copy` answers a new object (`Contract.record_copy`): the
+        // slots of the record handed are not in the answer, only the values
+        // they hold (`recordCopy`). Its contract, one row over `{ r | }`,
+        // cannot say which, so the type at the call says it.
+        if (lc.record_copy and f.rootSlot(e.loc)) continue;
+        return true;
+    }
     return false;
+}
+
+/// Whether location `loc` of a layout is a field slot of the record at its root.
+fn rootSlot(f: *const Frame, loc: u32) bool {
+    const t = &f.m.loc;
+    const l: Loc.Label = @bitCast(t.loc_label.items[loc]);
+    return l.kind == .fslot and t.loc_parent.items[loc] == 0;
 }
 
 /// The part of a pair that location `loc` of it is below: 0, 1, or null.

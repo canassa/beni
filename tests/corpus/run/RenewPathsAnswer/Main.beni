@@ -28,7 +28,7 @@ go b =
     r2 = Ref.make [ 0 ]
     fill b r1 r2 λ⊤ → xs
     Ref.update r2 λc → List.push c 3
-    ints (Ref.get r2)
+    Ref.with r2 ints
 
 
 main : Program

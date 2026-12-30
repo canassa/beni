@@ -28,4 +28,4 @@ main =
         a = List.update acc 0 λl → List.push l x
         Ref.update r λold → [ [ List.length (Maybe.withDefault (List.get old 1) []) ], first a ]
         a
-    Node.printLines [ shows out, shows (Ref.get r) ]
+    Node.printLines [ shows out, shows (Ref.with r identity) ]

@@ -41,7 +41,7 @@ direct ⊤ =
     r = Ref.make [ 0 ]
     storeTop r
     Ref.update r λl → List.push l 1
-    ints big ++ " " ++ ints (Ref.get r)
+    ints big ++ " " ++ Ref.with r ints
 
 
 mapped : ⊤ → String
@@ -52,7 +52,7 @@ mapped ⊤ =
         Task.yieldNow ⊤
         Ref.set r [ 0 ]
     Ref.update r λl → List.push l 2
-    ints big ++ " " ++ ints (Ref.get r)
+    ints big ++ " " ++ Ref.with r ints
 
 
 record : ⊤ → String
@@ -63,7 +63,7 @@ record ⊤ =
         Io.sleep 1
         Ref.set r { items = [ 0 ], n = 0 }
     Ref.update r λv → { v | items = List.push v.items 3 }
-    ints topR.items ++ " " ++ ints (Ref.get r).items
+    ints topR.items ++ " " ++ ints (Ref.with r λcp1 → List.copy cp1.items)
 
 
 main : Program

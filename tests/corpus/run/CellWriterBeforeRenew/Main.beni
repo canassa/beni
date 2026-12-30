@@ -67,7 +67,7 @@ runSleep s =
 set : ⊤ → String
 set ⊤ =
     r = Ref.make [ 1, 2 ]
-    l = Ref.get r
+    l = Ref.with r List.copy
     forkSet r λ⊤ → Ref.update r λk → List.push (List.copy k) 5
     ints l
 
@@ -75,7 +75,7 @@ set ⊤ =
 update : ⊤ → String
 update ⊤ =
     r = Ref.make [ 1, 2 ]
-    l = Ref.get r
+    l = Ref.with r List.copy
     forkUpdate r λ⊤ → Ref.update r λk → List.push (List.copy k) 5
     ints l
 
@@ -83,7 +83,7 @@ update ⊤ =
 modify : ⊤ → String
 modify ⊤ =
     r = Ref.make [ 1, 2 ]
-    l = Ref.get r
+    l = Ref.with r List.copy
     _ = forkModify r λ⊤ → Ref.update r λk → List.push (List.copy k) 5
     ints l
 
@@ -91,7 +91,7 @@ modify ⊤ =
 record : ⊤ → String
 record ⊤ =
     r = Ref.make { n = 1, xs = [ 1, 2 ] }
-    l = (Ref.get r).xs
+    l = (Ref.with r λcp1 → List.copy cp1.xs)
     forkRecord r λ⊤ → Ref.update r λo → { o | xs = List.push (List.copy o.xs) 5 }
     ints l
 
@@ -99,7 +99,7 @@ record ⊤ =
 method : ⊤ → String
 method ⊤ =
     r = Ref.make [ 1, 2 ]
-    l = Ref.get r
+    l = Ref.with r List.copy
     (Box 0).forkSetM r λ⊤ → Ref.update r λk → List.push (List.copy k) 5
     ints l
 
@@ -107,7 +107,7 @@ method ⊤ =
 wrapper : ⊤ → String
 wrapper ⊤ =
     r = Ref.make [ 1, 2 ]
-    l = Ref.get r
+    l = Ref.with r List.copy
     outer r λ⊤ → Ref.update r λk → List.push (List.copy k) 5
     ints l
 
@@ -115,7 +115,7 @@ wrapper ⊤ =
 local : ⊤ → String
 local ⊤ =
     r = Ref.make [ 1, 2 ]
-    l = Ref.get r
+    l = Ref.with r List.copy
     w = λ⊤ → Ref.update r λk → List.push (List.copy k) 5
     forkSet r w
     Task.sleep (Duration.millis 5)
@@ -125,7 +125,7 @@ local ⊤ =
 module : ⊤ → String
 module ⊤ =
     r = Ref.make [ 1, 2 ]
-    l = Ref.get r
+    l = Ref.with r List.copy
     Second.forkSet r λ⊤ → Ref.update r λk → List.push (List.copy k) 5
     ints l
 
@@ -133,7 +133,7 @@ module ⊤ =
 pushed : ⊤ → String
 pushed ⊤ =
     r = Ref.make [ 1, 2 ]
-    l = List.push (List.copy (Ref.get r)) 3
+    l = List.push (Ref.with r List.copy) 3
     forkSet r λ⊤ → Ref.update r λk → List.push (List.copy k) 5
     ints l
 
@@ -141,8 +141,8 @@ pushed ⊤ =
 reader : ⊤ → String
 reader ⊤ =
     r = Ref.make [ 1, 2 ]
-    l = List.push (List.copy (Ref.get r)) 3
-    forkSet r λ⊤ → Log.info (ints (Ref.get r))
+    l = List.push (Ref.with r List.copy) 3
+    forkSet r λ⊤ → Log.info (Ref.with r ints)
     ints l
 
 

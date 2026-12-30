@@ -22,7 +22,7 @@ twoIfs n =
         Ref.update c λl → List.set l 0 18
     if n > 2 then
         Ref.update c λl → List.swap l 0 1
-    ints (Ref.get c)
+    Ref.with c ints
 
 
 bothArms : Int → String
@@ -36,7 +36,7 @@ bothArms n =
         Ref.update c λl → List.swap l 0 1
     else
         Ref.update c λl → List.push l 5
-    ints (Ref.get c)
+    Ref.with c ints
 
 
 fourIfs : Int → String
@@ -50,7 +50,7 @@ fourIfs n =
         Ref.set c [ 7, 8 ]
     if n > 1 then
         Ref.update c λl → List.push l 1
-    ints (Ref.get c)
+    Ref.with c ints
 
 
 nested : Int → String
@@ -61,7 +61,7 @@ nested n =
             Ref.update c λl → List.set l 0 18
     if n > 2 then
         Ref.update c λl → List.swap l 0 1
-    ints (Ref.get c)
+    Ref.with c ints
 
 
 plain : Int → String

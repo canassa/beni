@@ -50,9 +50,9 @@ both _ b = b
 
 rd : ⊤ → String
 rd _ =
-    case List.head (Ref.get grec) of
+    case Ref.with grec λl → Maybe.map (List.head l) λx → x.h of
         Just x →
-            ints (Ref.get x.h)
+            Ref.with x ints
 
         Nothing →
             "none"

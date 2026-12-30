@@ -26,31 +26,31 @@ storedThenWritten : ⊤ → String
 storedThenWritten ⊤ =
     c = Ref.make [ 1 ]
     l = [ 5 ]
-    g1 = Task.spawn λ⊤ → ints (Ref.get c)
-    g2 = Task.spawn λ⊤ → ints (Ref.get c)
+    g1 = Task.spawn λ⊤ → Ref.with c ints
+    g2 = Task.spawn λ⊤ → Ref.with c ints
     Ref.set c l
     l2 = List.push l 6
-    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    g3 = Task.spawn λ⊤ → Ref.with c ints
     "${Task.join g1} ${Task.join g2} ${Task.join g3} ${ints l2}"
 
 
 loanWritten : ⊤ → String
 loanWritten ⊤ =
     c = Ref.make [ 1 ]
-    g1 = Task.spawn λ⊤ → ints (Ref.get c)
-    g2 = Task.spawn λ⊤ → ints (Ref.get c)
-    l2 = List.push (Ref.get c) 6
-    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    g1 = Task.spawn λ⊤ → Ref.with c ints
+    g2 = Task.spawn λ⊤ → Ref.with c ints
+    l2 = List.push (Ref.with c identity) 6
+    g3 = Task.spawn λ⊤ → Ref.with c ints
     "${Task.join g1} ${Task.join g2} ${Task.join g3} ${ints l2}"
 
 
 inArm : Bool → String
 inArm b =
     c = Ref.make [ 1 ]
-    g1 = Task.spawn λ⊤ → ints (Ref.get c)
-    g2 = Task.spawn λ⊤ → ints (Ref.get c)
-    l2 = if b then List.push (Ref.get c) 6 else [ 0 ]
-    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    g1 = Task.spawn λ⊤ → Ref.with c ints
+    g2 = Task.spawn λ⊤ → Ref.with c ints
+    l2 = if b then List.push (Ref.with c identity) 6 else [ 0 ]
+    g3 = Task.spawn λ⊤ → Ref.with c ints
     "${Task.join g1} ${Task.join g2} ${Task.join g3} ${ints l2}"
 
 
@@ -58,11 +58,11 @@ inCallee : ⊤ → String
 inCallee ⊤ =
     c = Ref.make [ 1 ]
     l = [ 5 ]
-    g1 = Task.spawn λ⊤ → ints (Ref.get c)
-    g2 = Task.spawn λ⊤ → ints (Ref.get c)
+    g1 = Task.spawn λ⊤ → Ref.with c ints
+    g2 = Task.spawn λ⊤ → Ref.with c ints
     Ref.set c l
     l2 = push6 l
-    g3 = Task.spawn λ⊤ → ints (Ref.get c)
+    g3 = Task.spawn λ⊤ → Ref.with c ints
     "${Task.join g1} ${Task.join g2} ${Task.join g3} ${ints l2}"
 
 

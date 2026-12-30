@@ -11,13 +11,13 @@ import Ref exposing (Ref)
 pub rereads : cellread Ref (List Int) → Int
 rereads r =
     Io.sleep 20
-    List.length (Ref.get r)
+    Ref.with r List.length
 
 
 --| Keeps a copy of the contents across the sleep.
 pub copies : cellread Ref (List Int) → Int
 copies r =
-    l0 = List.copy (Ref.get r)
+    l0 = Ref.with r List.copy
     Io.sleep 20
     List.length l0
 
@@ -33,8 +33,8 @@ updatesLater r g =
 --| park: no other fiber runs inside the call.
 pub peeksTwice : cellread Ref (List Int) → Int
 peeksTwice r =
-    l0 = Ref.get r
-    n = List.length (Ref.get r)
+    l0 = Ref.with r identity
+    n = Ref.with r List.length
     List.length l0 * 10 + n
 
 
@@ -43,6 +43,6 @@ peeksTwice r =
 --| the cell in place is refused, and one whose fiber writes a copy stays.
 pub sleepsNoWords : Ref (List Int) → Int
 sleepsNoWords r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Io.sleep 20
     List.length l0

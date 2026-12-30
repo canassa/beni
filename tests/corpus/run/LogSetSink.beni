@@ -55,4 +55,4 @@ main = Io.run λ⊤ →
         Log.log Debug "by level, below the minimum"
     child = Task.spawn λ⊤ → Clock.run (Clock.virtual 5000) λ⊤ → Log.info "from a child"
     Task.join child
-    Node.printLines (Ref.get seen)
+    Node.printLines (Ref.with seen List.copy)

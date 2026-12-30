@@ -48,7 +48,7 @@ captured ⊤ =
             Ref.set c (List.copy p)
             p
     w = editAns g r
-    "captured " ++ ints (Ref.get r) ++ " " ++ ints w
+    "captured " ++ Ref.with r ints ++ " " ++ ints w
 
 
 handed : ⊤ → String
@@ -60,7 +60,7 @@ handed ⊤ =
             Ref.set c (List.copy p)
             p
     w = editAnsK g r λ⊤ → [ 9, 9 ]
-    "handed " ++ ints (Ref.get r) ++ " " ++ ints w
+    "handed " ++ Ref.with r ints ++ " " ++ ints w
 
 
 modify : ⊤ → String
@@ -73,7 +73,7 @@ modify ⊤ =
                 p = k ⊤
                 ( List.copy p, p )
     w = editAns g r
-    "modify " ++ ints (Ref.get r) ++ " " ++ ints w
+    "modify " ++ Ref.with r ints ++ " " ++ ints w
 
 
 update : ⊤ → String
@@ -86,7 +86,7 @@ update ⊤ =
             Ref.update c λ_ → List.copy p
             p
     w = editAns g r
-    "update " ++ ints (Ref.get r) ++ " " ++ ints w
+    "update " ++ Ref.with r ints ++ " " ++ ints w
 
 
 chain : ⊤ → String
@@ -101,7 +101,7 @@ chain ⊤ =
             Ref.set c (List.copy q)
             p
     w = editAns g r
-    "chain " ++ ints (Ref.get r) ++ " " ++ ints w
+    "chain " ++ Ref.with r ints ++ " " ++ ints w
 
 
 itemKept : ⊤ → String
@@ -114,7 +114,7 @@ itemKept ⊤ =
             Ref.set c (List.copy (Maybe.withDefault (List.head p) []))
             p
     w = editItems g r
-    "itemKept " ++ ints (Ref.get r) ++ " " ++ String.join (List.map w ints) ";"
+    "itemKept " ++ Ref.with r ints ++ " " ++ String.join (List.map w ints) ";"
 
 
 foldAnswer : ⊤ → String
@@ -127,7 +127,7 @@ foldAnswer ⊤ =
         p = k ⊤
         Ref.set c (List.copy p)
         if List.length a2 > 100 then a2 else p
-    "foldAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+    "foldAnswer " ++ Ref.with r ints ++ " " ++ ints w
 
 
 foldrAnswer : ⊤ → String
@@ -140,7 +140,7 @@ foldrAnswer ⊤ =
         p = k ⊤
         Ref.set c (List.copy p)
         if List.length a2 > 100 then a2 else p
-    "foldrAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+    "foldrAnswer " ++ Ref.with r ints ++ " " ++ ints w
 
 
 ownFold : ⊤ → String
@@ -153,7 +153,7 @@ ownFold ⊤ =
         p = k ⊤
         Ref.set c (List.copy p)
         if List.length a2 > 100 then a2 else p
-    "ownFold " ++ ints (Ref.get r) ++ " " ++ ints w
+    "ownFold " ++ Ref.with r ints ++ " " ++ ints w
 
 
 foldAcc : ⊤ → String
@@ -164,7 +164,7 @@ foldAcc ⊤ =
         a2 = List.push acc 1
         Ref.set c (List.copy a2)
         a2
-    "foldAcc " ++ ints (Ref.get r) ++ " " ++ ints w
+    "foldAcc " ++ Ref.with r ints ++ " " ++ ints w
 
 
 foldWhole : ⊤ → String
@@ -178,7 +178,7 @@ foldWhole ⊤ =
         Ref.set c (List.map p List.copy)
         if List.length a2 > 100 then a2 else p
     "foldWhole "
-        ++ String.join (List.map (Ref.get r) ints) ";"
+        ++ String.join (List.map (Ref.with r λcp3 → List.map cp3 λy224 → List.copy y224) ints) ";"
         ++ " "
         ++ String.join (List.map w ints) ";"
 
@@ -193,7 +193,7 @@ foldItem ⊤ =
         p = k ⊤
         Ref.set c (List.copy (Maybe.withDefault (List.head p) []))
         if List.length a2 > 100 then a2 else p
-    "foldItem " ++ ints (Ref.get r) ++ " " ++ String.join (List.map w ints) ";"
+    "foldItem " ++ Ref.with r ints ++ " " ++ String.join (List.map w ints) ";"
 
 
 foldCopy : ⊤ → String
@@ -207,7 +207,7 @@ foldCopy ⊤ =
         Ref.set c (List.map p List.copy)
         if List.length a2 > 100 then a2 else p
     "foldCopy "
-        ++ String.join (List.map (Ref.get r) ints) ";"
+        ++ String.join (List.map (Ref.with r λcp2 → List.map cp2 λy222 → List.copy y222) ints) ";"
         ++ " "
         ++ String.join (List.map w ints) ";"
 
@@ -234,7 +234,7 @@ boxed ⊤ =
             Ref.set c { xs = (List.copy p) }
             p
     w = editBox g r
-    "boxed " ++ ints (Ref.get r).xs ++ " " ++ ints w
+    "boxed " ++ ints (Ref.with r λcp2 → List.copy cp2.xs) ++ " " ++ ints w
 
 
 inDict : ⊤ → String
@@ -247,7 +247,13 @@ inDict ⊤ =
             Ref.set c (Dict.insert (Dict.empty ⊤) 1 (List.copy p))
             p
     w = editDict g r
-    "inDict " ++ ints (Maybe.withDefault (Dict.get (Ref.get r) 1) []) ++ " " ++ ints w
+    "inDict "
+        ++ ints
+            (Maybe.withDefault (Dict.get (Ref.with r λcp1 → Dict.map cp1 λ_ y52 → List.copy y52) 1)
+                []
+            )
+        ++ " "
+        ++ ints w
 
 
 main : Program

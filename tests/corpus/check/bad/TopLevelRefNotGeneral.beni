@@ -12,4 +12,4 @@ cells = Ref.make []
 pub read : ⊤ → List Int
 read ⊤ =
     Ref.set cells [ "x" ]
-    List.map (Ref.get cells) λk → k + 1
+    List.map (Ref.with cells identity) λk → k + 1

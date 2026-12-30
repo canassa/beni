@@ -28,7 +28,7 @@ pub fromSlot : Int → Int
 fromSlot n =
     xs = [ n ]
     r = Ref.make (Mk λ⊤ → xs)
-    ys = build (Ref.get r)
+    ys = Ref.with r build
     List.length xs + List.length ys
 
 
@@ -36,5 +36,5 @@ pub fromParam : Int → Int
 fromParam n =
     xs = [ n ]
     r = Ref.make λ⊤ → xs
-    ys = build2 (Ref.get r)
+    ys = Ref.with r build2
     List.length xs + List.length ys

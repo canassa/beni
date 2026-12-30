@@ -14,4 +14,4 @@ type alias Model =
 
 
 pub remember : Model → Model
-remember model = { model | items = Ref.get model.cell }
+remember model = { model | items = Ref.with model.cell identity }

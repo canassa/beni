@@ -50,7 +50,7 @@ made n =
     t = Task.spawn λ⊤ →
         Task.sleep (Duration.millis 1)
         Ref.update r λk → List.push (List.copy k) 5
-    l = Ref.get r
+    l = Ref.with r List.copy
     x = a.make n
     s = ints l
     Task.join t
@@ -60,7 +60,7 @@ made n =
 peek : Ref (List Int), Int → String × a
     where a.make : Int → a
 peek r n =
-    l = Ref.get r
+    l = Ref.with r List.copy
     x = a.make n
     ( ints l, x )
 
@@ -87,7 +87,7 @@ inLambda n =
         Task.sleep (Duration.millis 1)
         Ref.update r λk → List.push (List.copy k) 5
     ps = List.map [ n ] λk →
-        l = Ref.get r
+        l = Ref.with r List.copy
         x = a.make k
         ( ints l, x )
     Task.join t

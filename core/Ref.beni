@@ -65,9 +65,10 @@ read cell =
     if Js.same v taken then stale ⊤ else Js.to v
 
 
---| What the cell holds now.
-pub get : cellread Ref a → lent a
-get (Ref cell) = read cell
+-- What the cell holds, for `update` and `modify`, which hand it to their
+-- function `free` (kernel §13 item 14).
+contents : cellread Ref a → lent a
+contents (Ref cell) = read cell
 
 
 --| Lend the value to `f` and answer what `f` makes of it. The answer may
@@ -93,7 +94,7 @@ set (Ref cell) value = Js.setAt cell 0 (Js.from value)
 --| no value: a read of it after `f` threw is a defect.
 pub update : cellwrite Ref a, cellupdate stored pure (a → a) → ⊤
 update ref f =
-    v = get ref
+    v = contents ref
     set ref (Js.to taken)
     set ref (f v)
 
@@ -105,7 +106,7 @@ update ref f =
 --|     Ref.modify counter λn → ( n, 0 )
 pub modify : cellwrite Ref a, cellmodify stored pure (a → b × a) → b
 modify ref f =
-    v = get ref
+    v = contents ref
     set ref (Js.to taken)
     ( result, next ) = f v
     set ref next

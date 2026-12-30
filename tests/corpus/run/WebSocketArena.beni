@@ -30,9 +30,9 @@ plain arena _ = Server.text 200 (tick arena)
 
 tick : Arena → String
 tick arena =
-    n = Ref.get arena.ticks + 1
+    n = Ref.with arena.ticks identity + 1
     Ref.set arena.ticks n
-    players = Ref.get arena.players
+    players = Ref.with arena.players identity
     state = String.join (List.map players entry) " "
     sent = List.filter players λp → send p.socket "tick ${String.fromInt n}: ${state}"
     "tick ${String.fromInt n}: sent to ${String.fromInt (List.length sent)} of ${String.fromInt (List.length players)}"

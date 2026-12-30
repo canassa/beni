@@ -29,16 +29,16 @@ param g =
     v = [ 1, 2 ]
     g c v
     w = List.push (List.copy v) 9
-    ints w ++ "/" ++ ints (Ref.get c)
+    ints w ++ "/" ++ Ref.with c ints
 
 
 loan : (Ref (List Int), List Int → ⊤) → String
 loan g =
     c = Ref.make [ 1, 2 ]
     d = Ref.make [ 0 ]
-    g d (Ref.get c)
+    g d (Ref.with c List.copy)
     Ref.update c λl → List.push (List.copy l) 9
-    ints (Ref.get c) ++ "/" ++ ints (Ref.get d)
+    Ref.with c ints ++ "/" ++ Ref.with d ints
 
 
 folded : ⊤ → String
@@ -53,7 +53,7 @@ folded ⊤ =
             v = [ 1, 2 ]
             _ = List.foldl [ v ] c g
             w = List.push (List.copy v) 9
-            ints w ++ "/" ++ ints (Ref.get c)
+            ints w ++ "/" ++ Ref.with c ints
     k ⊤
 
 
@@ -66,7 +66,7 @@ mapped ⊤ =
             v = [ 1, 2 ]
             _ = List.map2 [ c ] [ v ] g
             w = List.push (List.copy v) 9
-            ints w ++ "/" ++ ints (Ref.get c)
+            ints w ++ "/" ++ Ref.with c ints
     k ⊤
 
 
@@ -79,7 +79,7 @@ helped ⊤ =
             v = [ 1, 2 ]
             app2 r.a.f c v
             w = List.push (List.copy v) 9
-            ints w ++ "/" ++ ints (Ref.get c)
+            ints w ++ "/" ++ Ref.with c ints
     k ⊤
 
 
@@ -95,7 +95,7 @@ counted note =
     xs = [ 1, 2 ]
     note st xs
     w = List.push xs 3
-    ints w ++ "/" ++ String.fromInt (Ref.get st).count
+    ints w ++ "/" ++ String.fromInt (Ref.with st λgot → got.count)
 
 
 main : Program

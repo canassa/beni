@@ -22,14 +22,14 @@ ints xs = String.join (List.map xs String.fromInt) ","
 handle : ⊤ → Ref (List Int) × Task.Fiber Int
 handle ⊤ =
     r = Ref.make [ 1 ]
-    a = Task.spawn λ⊤ → List.length (Ref.get r)
+    a = Task.spawn λ⊤ → Ref.with r List.length
     ( r, a )
 
 
 answered : ⊤ → String
 answered ⊤ =
     ( r, a ) = handle ⊤
-    ys = List.push (List.copy (Ref.get r)) 9
+    ys = List.push (Ref.with r List.copy) 9
     "${String.fromInt (Task.join a)} ${ints ys}"
 
 
@@ -38,8 +38,8 @@ lent ⊤ =
     r = Ref.make [ 1 ]
     a = Task.spawn λ⊤ →
         Task.yieldNow ⊤
-        List.length (Ref.get r)
-    ( Ref.get r, a )
+        Ref.with r List.length
+    ( Ref.with r List.copy, a )
 
 
 loan : ⊤ → String
@@ -52,8 +52,8 @@ loan ⊤ =
 into : Ref (List Int) → Task.Fiber Int
 into out =
     r = Ref.make [ 1 ]
-    a = Task.spawn λ⊤ → List.length (Ref.get r)
-    Ref.set out (Ref.get r)
+    a = Task.spawn λ⊤ → Ref.with r List.length
+    Ref.set out (Ref.with r List.copy)
     a
 
 
@@ -62,13 +62,13 @@ stored ⊤ =
     out = Ref.make [ 0 ]
     a = into out
     Ref.update out λl → List.push (List.copy l) 9
-    "${String.fromInt (Task.join a)} ${ints (Ref.get out)}"
+    "${String.fromInt (Task.join a)} ${Ref.with out ints}"
 
 
 boxed : ⊤ → H
 boxed ⊤ =
     r = Ref.make [ 1 ]
-    a = Task.spawn λ⊤ → List.length (Ref.get r)
+    a = Task.spawn λ⊤ → Ref.with r List.length
     { h = r, f = a }
 
 
@@ -76,14 +76,14 @@ record : ⊤ → String
 record ⊤ =
     x = boxed ⊤
     a = x.f
-    ys = List.push (List.copy (Ref.get x.h)) 9
+    ys = List.push (Ref.with x.h List.copy) 9
     "${String.fromInt (Task.join a)} ${ints ys}"
 
 
 over : List Int → Task.Fiber Int
 over xs =
     r = Ref.make xs
-    Task.spawn λ⊤ → List.length (Ref.get r)
+    Task.spawn λ⊤ → Ref.with r List.length
 
 
 param : ⊤ → String
@@ -98,14 +98,14 @@ both : ⊤ → Ref (List Int) × Task.Fiber Int
 both ⊤ =
     r = Ref.make [ 1 ]
     r2 = Ref.make [ 5 ]
-    a = Task.spawn λ⊤ → List.length (Ref.get r) + List.length (Ref.get r2)
+    a = Task.spawn λ⊤ → Ref.with r List.length + Ref.with r2 List.length
     ( r2, a )
 
 
 second : ⊤ → String
 second ⊤ =
     ( r, a ) = both ⊤
-    ys = List.push (List.copy (Ref.get r)) 9
+    ys = List.push (Ref.with r List.copy) 9
     "${String.fromInt (Task.join a)} ${ints ys}"
 
 

@@ -34,7 +34,7 @@ handle seen release stop request =
 
         "/stop" →
             _ = Deferred.complete stop ⊤
-            Server.text 200 ("handlers ran: " ++ String.fromInt (Ref.get seen))
+            Server.text 200 ("handlers ran: " ++ Ref.with seen String.fromInt)
 
         _ →
             Server.text 200 ("got " ++ request.body)

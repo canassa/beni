@@ -106,7 +106,7 @@ frame ⊤ =
     r = Ref.make [ 1, 2 ]
     _ = Task.spawn λ⊤ → Ref.update r λl → List.push l 5
     callSpawn masker
-    List.length (Ref.get r)
+    Ref.with r List.length
 
 
 plainFrame : ⊤ → Int
@@ -114,4 +114,4 @@ plainFrame ⊤ =
     r = Ref.make [ 1, 2 ]
     _ = Task.spawn λ⊤ → Ref.update r λl → List.push l 5
     plain masker
-    List.length (Ref.get r)
+    Ref.with r List.length

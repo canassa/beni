@@ -24,7 +24,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 mkF : ⊤ → Ref (List Int) × Task.Fiber (List Int)
 mkF ⊤ =
     c = Ref.make [ 0 ]
-    f = Task.spawn λ⊤ → Ref.get c
+    f = Task.spawn λ⊤ → Ref.with c List.copy
     ( c, f )
 
 

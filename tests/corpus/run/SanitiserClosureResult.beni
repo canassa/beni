@@ -88,12 +88,12 @@ main =
     b7 = handed y7 r7
     z7 = List.push y7 2
     lines =
-        [ show a ++ "|" ++ show z ++ "|" ++ shows (Ref.get r)
+        [ show a ++ "|" ++ show z ++ "|" ++ Ref.with r shows
         , show z2 ++ "|" ++ shows (List.map fs λq → q ⊤)
         , show z3 ++ "|" ++ shows (List.map gs λq → q ⊤)
         , show z4 ++ "|" ++ shows (List.map hs λq → q ⊤)
         , show z5 ++ "|" ++ shows (List.map is λq → q ⊤)
-        , show b6 ++ "|" ++ show z6 ++ "|" ++ show (Ref.get r6)
-        , show b7 ++ "|" ++ show z7 ++ "|" ++ shows (Ref.get r7)
+        , show b6 ++ "|" ++ show z6 ++ "|" ++ Ref.with r6 show
+        , show b7 ++ "|" ++ show z7 ++ "|" ++ Ref.with r7 shows
         ]
     Node.print (String.join lines "\n")

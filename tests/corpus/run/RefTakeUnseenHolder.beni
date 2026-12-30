@@ -34,7 +34,7 @@ labelFresh ⊤ =
     r = Ref.make [ 1 ]
     t = allocated r λx → x
     u = List.push t 2
-    "labelFresh ${ints u} ${ints (Ref.get r)}"
+    "labelFresh ${ints u} ${Ref.with r ints}"
 
 
 take : Ref (Maybe (List Int)) → Maybe (List Int)
@@ -108,9 +108,9 @@ labelStored : ⊤ → String
 labelStored ⊤ =
     a = Ref.make [ 1 ]
     b = Ref.make [ 2 ]
-    put b λ⊤ → Ref.get a
+    put b λ⊤ → Ref.with a identity
     u = List.push (emptied a) 3
-    "labelStored ${ints u} ${ints (Ref.get b)}"
+    "labelStored ${ints u} ${Ref.with b ints}"
 
 
 top : List Int × List Int

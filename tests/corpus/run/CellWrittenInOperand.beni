@@ -17,7 +17,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 f3 : Ref (List Int), Int → Int
 f3 h n =
     Ref.update h λl → List.push l n
-    List.length (Ref.get h)
+    Ref.with h List.length
 
 
 plus : ⊤ → String
@@ -25,28 +25,28 @@ plus ⊤ =
     a = Ref.make [ 1 ]
     x = f3 a 2
     y = x + f3 a 3
-    "${String.fromInt y} ${ints (Ref.get a)}"
+    "${String.fromInt y} ${Ref.with a ints}"
 
 
 times : ⊤ → String
 times ⊤ =
     a = Ref.make [ 1 ]
     y = f3 a 2 * f3 a 3
-    "${String.fromInt y} ${ints (Ref.get a)}"
+    "${String.fromInt y} ${Ref.with a ints}"
 
 
 inMax : ⊤ → String
 inMax ⊤ =
     a = Ref.make [ 1 ]
     y = max (f3 a 1) (f3 a 2)
-    "${String.fromInt y} ${ints (Ref.get a)}"
+    "${String.fromInt y} ${Ref.with a ints}"
 
 
 inPair : ⊤ → String
 inPair ⊤ =
     a = Ref.make [ 1 ]
     ( p, q ) = ( f3 a 1, f3 a 2 )
-    "${String.fromInt (p + q)} ${ints (Ref.get a)}"
+    "${String.fromInt (p + q)} ${Ref.with a ints}"
 
 
 main : Program

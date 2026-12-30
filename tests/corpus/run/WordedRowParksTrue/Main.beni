@@ -26,7 +26,7 @@ rereads ⊤ =
         Ref.update r λl → List.push l 9
     n = P.rereads r
     Task.join w
-    String.fromInt n ++ ";" ++ ints (Ref.get r)
+    String.fromInt n ++ ";" ++ Ref.with r ints
 
 
 copies : ⊤ → String
@@ -37,7 +37,7 @@ copies ⊤ =
         Ref.update r λl → List.push l 9
     n = P.copies r
     Task.join w
-    String.fromInt n ++ ";" ++ ints (Ref.get r)
+    String.fromInt n ++ ";" ++ Ref.with r ints
 
 
 peeksTwice : ⊤ → String
@@ -48,7 +48,7 @@ peeksTwice ⊤ =
         Ref.update r λl → List.push l 9
     n = P.peeksTwice r
     Task.join w
-    String.fromInt n ++ ";" ++ ints (Ref.get r)
+    String.fromInt n ++ ";" ++ Ref.with r ints
 
 
 updatesLater : ⊤ → String
@@ -59,7 +59,7 @@ updatesLater ⊤ =
         Ref.update r λl → List.push l 9
     P.updatesLater r λl → List.push l 4
     Task.join w
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 sleepsNoWords : ⊤ → String
@@ -70,7 +70,7 @@ sleepsNoWords ⊤ =
         Ref.update r λl → List.push (List.copy l) 9
     n = P.sleepsNoWords r
     Task.join w
-    String.fromInt n ++ ";" ++ ints (Ref.get r)
+    String.fromInt n ++ ";" ++ Ref.with r ints
 
 
 main : Program

@@ -44,7 +44,7 @@ go n =
     xs = [ n, 2 ]
     k24 xs
     ys = List.push xs 3
-    show ys ++ "|" ++ show (Ref.get cell)
+    show ys ++ "|" ++ Ref.with cell show
 
 
 main : Program

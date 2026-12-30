@@ -15,11 +15,11 @@ type Pair
 
 
 read : Pair → Int
-read ((Pair a b) as pair) = Ref.get a + Ref.get b
+read ((Pair a b) as pair) = Ref.with a identity + Ref.with b identity
 
 
 sum : Ref.Ref Int × Ref.Ref Int → Int
-sum (( a, b ) as both) = Ref.get a + Ref.get b
+sum (( a, b ) as both) = Ref.with a identity + Ref.with b identity
 
 
 main : Node.Program

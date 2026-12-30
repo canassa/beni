@@ -21,7 +21,7 @@ join room name id = Ref.update room.members λmembers → [ …members, ( name, 
 
 
 pub tellAll : Room, String → ⊤
-tellAll room event = tellEach (Ref.get room.members) event
+tellAll room event = tellEach (Ref.with room.members identity) event
 
 
 tellEach : List (String × Int), String → ⊤

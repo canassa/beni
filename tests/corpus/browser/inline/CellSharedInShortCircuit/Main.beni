@@ -53,9 +53,9 @@ keepB r =
 
 rd : ⊤ → String
 rd _ =
-    case List.head (Ref.get kept) of
+    case Ref.with kept λl → Maybe.map (List.head l) λx → x.h of
         Just x →
-            String.fromInt (Ref.get x.h).a
+            String.fromInt (Ref.with x λgot → got.a)
 
         Nothing →
             "none"

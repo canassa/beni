@@ -64,7 +64,7 @@ handle store method segments body =
 
 
 list : Ref Store → Response
-list store = json 200 (Schema.print Todos.list (Ref.get store).todos)
+list store = json 200 (Schema.print Todos.list (Ref.with store λs → List.map s.todos Record.copy))
 
 
 add : Ref Store, String → Response

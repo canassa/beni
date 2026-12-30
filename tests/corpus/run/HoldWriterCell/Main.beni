@@ -26,7 +26,7 @@ updated ⊤ =
     c = Ref.make [ 1, 2 ]
     k = (hold λl → List.push l 191) ⊤
     Ref.update c k
-    ints (Ref.get c)
+    Ref.with c ints
 
 
 modified : ⊤ → String
@@ -34,7 +34,7 @@ modified ⊤ =
     c = Ref.make [ 1, 2 ]
     k = (hold λl → List.push l 191) ⊤
     _ = Ref.modify c λl → ( 0, k l )
-    ints (Ref.get c)
+    Ref.with c ints
 
 
 stored : ⊤ → String
@@ -42,9 +42,9 @@ stored ⊤ =
     c = Ref.make [ 1, 2 ]
     k = (hold λl → List.push l 191) ⊤
     r = Ref.make [ 7 ]
-    Ref.set r (Ref.get c)
+    Ref.set r (Ref.with c List.copy)
     Ref.update r k
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 main : Program

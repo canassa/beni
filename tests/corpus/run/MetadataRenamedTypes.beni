@@ -35,4 +35,4 @@ main =
     cell : Cell
     cell = Ref.make (twice [ 1 ])
     Ref.update cell λrows → List.update rows 0 λl → List.push l 9
-    Node.print (show (Ref.get cell))
+    Node.print (Ref.with cell show)

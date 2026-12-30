@@ -31,22 +31,22 @@ swapPark r =
 direct : ⊤ → String
 direct ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    ( _, bb ) = Ref.get r
+    ( _, bb ) = Ref.with r λcp2 → ( List.copy cp2.0, List.copy cp2.1 )
     swapPark r
     Ref.update r λ( x, y ) → ( List.push x 9, y )
-    ints bb ++ " " ++ showP (Ref.get r)
+    ints bb ++ " " ++ Ref.with r showP
 
 
 copied : ⊤ → String
 copied ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    ( _, bb ) = Ref.get r
+    ( _, bb ) = Ref.with r λcp1 → ( List.copy cp1.0, List.copy cp1.1 )
     List.foldl [ ⊤ ] ⊤ λu acc →
         Ref.update r λ( x, y ) → ( y, y )
         Io.sleep 1
         Ref.update r λ( x, y ) → ( [ 1 ], y )
     Ref.update r λ( x, y ) → ( List.push x 7, y )
-    ints bb ++ " " ++ showP (Ref.get r)
+    ints bb ++ " " ++ Ref.with r showP
 
 
 main : Program

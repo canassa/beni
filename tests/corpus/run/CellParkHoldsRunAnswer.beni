@@ -124,7 +124,7 @@ atDropped ⊤ =
         Ref.set ce x
         x
     Task.join w
-    "${String.fromInt n} ${ints (Ref.get ce)}"
+    "${String.fromInt n} ${Ref.with ce ints}"
 
 
 atBefore : ⊤ → String
@@ -138,7 +138,7 @@ atBefore ⊤ =
         Ref.set ce x
         x
     Task.join w
-    "${String.fromInt n} ${ints (Ref.get ce)}"
+    "${String.fromInt n} ${Ref.with ce ints}"
 
 
 main : Program

@@ -6,12 +6,12 @@ import Ref exposing (Ref)
 
 get : Ref (List Int) → List Int
 get r =
-    v = Ref.get r
+    v = Ref.with r identity
     List.push v 1
 
 
 viaField : { c : Ref (List Int) } → List Int
-viaField h = List.push (Ref.get h.c) 1
+viaField h = List.push (Ref.with h.c identity) 1
 
 
 modify : Ref (List Int) → List Int
@@ -20,19 +20,19 @@ modify r = List.push (Ref.modify r λo → ( o, o )) 1
 
 outerCopy : Ref (List (List Int)) → List (List Int)
 outerCopy r =
-    c = List.copy (Ref.get r)
+    c = Ref.with r List.copy
     List.map c λl → List.push l 1
 
 
 outerEdit : Ref (List (List Int)) → List (List Int)
-outerEdit r = List.push (Ref.get r) [ 1 ]
+outerEdit r = List.push (Ref.with r identity) [ 1 ]
 
 
 twoLevels : Ref (List (List (List Int))) → List (List (List Int))
-twoLevels r = List.map (Ref.get r) λm → List.map m λl → List.push l 1
+twoLevels r = List.map (Ref.with r identity) λm → List.map m λl → List.push l 1
 
 
 deepCopy : Ref (List (List Int)) → List (List Int)
 deepCopy r =
-    c = List.map (Ref.get r) List.copy
+    c = List.map (Ref.with r identity) List.copy
     List.map c λl → List.push l 1

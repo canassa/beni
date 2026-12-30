@@ -47,7 +47,7 @@ spawnYield ⊤ =
         Task.yieldNow ⊤
         Ref.set r [ 3 ]
     Task.yieldNow ⊤
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join f
     s
 
@@ -55,7 +55,7 @@ spawnYield ⊤ =
 -- A fiber waits, by yields, until a flag cell holds 1.
 waitYield : Ref Int → ⊤
 waitYield flag =
-    if Ref.get flag == 1 then
+    if Ref.with flag identity == 1 then
         ⊤
     else
         Task.yieldNow ⊤
@@ -65,7 +65,7 @@ waitYield flag =
 -- A fiber waits, by sleeps, until a flag cell holds 1.
 waitSleep : Ref Int → ⊤
 waitSleep flag =
-    if Ref.get flag == 1 then
+    if Ref.with flag identity == 1 then
         ⊤
     else
         Io.sleep 1
@@ -96,7 +96,7 @@ helperSleep ⊤ =
     f = Task.spawn λ⊤ → storeUpdate r ready seen
     g = Task.spawn λ⊤ →
         waitYield ready
-        n = (Ref.get r).n
+        n = (Ref.with r λgot → got.n)
         Ref.set seen 1
         String.fromInt n
     Task.join f
@@ -121,7 +121,7 @@ raceSpan ⊤ =
             λ⊤ →
                 Io.sleep 1
                 2
-    "${String.fromInt k} ${showD (Ref.get r)}"
+    "${String.fromInt k} ${Ref.with r showD}"
 
 
 -- A `Task.par` half: a record whose field's list is pushed onto, then
@@ -139,7 +139,7 @@ parPermit ⊤ =
                 Semaphore.withPermit sem λ⊤ → Task.yieldNow ⊤
                 Ref.set r { xs = [ 3 ], n = 3 }
             )
-            λ⊤ → ints (Ref.get r).xs
+            λ⊤ → ints (Ref.with r λcp2 → List.copy cp2.xs)
     b
 
 
@@ -154,7 +154,7 @@ timeoutMethod ⊤ =
         Ref.set r b2
         Task.scope λ_ → Io.sleep 20
         Ref.set r (Bag.make [ 3 ])
-    ints (Ref.get r).items
+    ints (Ref.with r λgot → List.copy got.items)
 
 
 -- `Task.spawnIn` a scope: a push, a method that yields; the scope ends
@@ -172,7 +172,7 @@ spawnInScope ⊤ =
             Io.sleep 20
             Ref.set r [ 3 ]
         Io.sleep 1
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 -- The frame cancels the fiber at its park: the second store never runs.
@@ -187,7 +187,7 @@ cancelAtPark ⊤ =
         Ref.set r [ 3 ]
     Io.sleep 1
     Task.cancel f
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 -- The live twin's order in a helper called directly: the frame's cell has
@@ -205,7 +205,7 @@ helperDirect : ⊤ → String
 helperDirect ⊤ =
     r = Ref.make [ 0 ]
     storeWrite r
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 -- The cases run on a virtual clock: each sleep, and the timer of a

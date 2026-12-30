@@ -14,7 +14,7 @@ type alias F =
 viaCell : F, List Int → List Int
 viaCell f a =
     r = Ref.make { g = f }
-    u = Ref.get r
+    u = Ref.with r identity
     u.g a
 
 
@@ -23,7 +23,7 @@ inMaybe m a =
     case m of
         Just f →
             r = Ref.make f
-            g = Ref.get r
+            g = Ref.with r identity
             g a
 
         Nothing →

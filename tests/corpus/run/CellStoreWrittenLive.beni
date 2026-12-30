@@ -16,16 +16,16 @@ ints xs = String.join (List.map xs String.fromInt) ","
 kept : List Int → String
 kept xs =
     all = Ref.make [ 0 ]
-    before = Ref.get all
-    _ = List.map xs λx → Ref.set all (List.push (Ref.get all) x)
-    "${ints before} ${ints (Ref.get all)}"
+    before = Ref.with all identity
+    _ = List.map xs λx → Ref.set all (List.push (Ref.with all identity) x)
+    "${ints before} ${Ref.with all ints}"
 
 
 answered : List Int → String
 answered xs =
     all = Ref.make []
     seen = List.map xs λx →
-        l = List.push (Ref.get all) x
+        l = List.push (Ref.with all identity) x
         Ref.set all l
         l
     String.join (List.map seen ints) " "
@@ -36,10 +36,10 @@ second xs =
     all = Ref.make []
     other = Ref.make []
     _ = List.map xs λx →
-        l = List.push (Ref.get all) x
+        l = List.push (Ref.with all identity) x
         Ref.set all l
         Ref.set other l
-    "${ints (Ref.get all)} ${ints (Ref.get other)}"
+    "${Ref.with all ints} ${Ref.with other ints}"
 
 
 main : Program

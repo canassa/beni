@@ -17,7 +17,7 @@ collect : List Int → String
 collect xs =
     all = Ref.make []
     Each.forEach xs λn → Ref.update all λl → List.push l n
-    ints (Ref.get all)
+    Ref.with all ints
 
 
 main : Node.Program

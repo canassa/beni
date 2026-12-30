@@ -45,7 +45,7 @@ heldStored r =
 
 reader : Ref (List Int) → Task.Fiber String
 reader r = Task.spawn λ⊤ →
-    x = Ref.get r
+    x = Ref.with r identity
     Task.yieldNow ⊤
     Task.yieldNow ⊤
     ints x
@@ -95,22 +95,22 @@ callback : ⊤ → String
 callback ⊤ =
     r = Ref.make [ 1 ]
     out = Ref.make [ 0 ]
-    withCb r λ⊤ → Ref.set out (Ref.get r)
-    ints (Ref.get out)
+    withCb r λ⊤ → Ref.set out (Ref.with r identity)
+    Ref.with out ints
 
 
 twoClosures : ⊤ → String
 twoClosures ⊤ =
     r = Ref.make [ 1 ]
     out = Ref.make [ 0 ]
-    peek = λ⊤ → Ref.set out (Ref.get r)
+    peek = λ⊤ → Ref.set out (Ref.with r identity)
     go =
         λ⊤ →
             Ref.set r [ 4 ]
             peek ⊤
             Ref.update r λl → List.push l 5
     go ⊤
-    ints (Ref.get out)
+    Ref.with out ints
 
 
 asValue : ⊤ → String
@@ -136,7 +136,7 @@ handedStored ⊤ =
     storeSwitch r x
     s = ints x
     Task.join w
-    "${s}/${ints (Ref.get r)}"
+    "${s}/${Ref.with r ints}"
 
 
 main : Program

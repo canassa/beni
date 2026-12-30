@@ -60,9 +60,9 @@ main =
     Ref.set direct [ d, d ]
     Ref.update direct λr → List.update r 0 push1
     Node.printLines
-        [ shows (Ref.get stored)
-        , shows (Ref.get answered)
-        , shows (Ref.get param)
-        , shows (Ref.get state).rows
-        , shows (Ref.get direct)
+        [ Ref.with stored shows
+        , Ref.with answered shows
+        , Ref.with param shows
+        , shows (Ref.with state λgot → got.rows)
+        , Ref.with direct shows
         ]

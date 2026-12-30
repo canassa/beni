@@ -12,7 +12,7 @@ hosting ⊤ =
     r = Ref.make [ 1, 2 ]
     _ = Task.spawn λ⊤ →
         Task.sleep (Duration.millis 5)
-        _ = List.length (Ref.get r)
+        _ = Ref.with r List.length
         ⊤
     ⊤
 

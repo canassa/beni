@@ -36,7 +36,7 @@ main =
                 ( 0
                 , Cmd.perform λsend →
                     Task.sleep (Duration.millis 1)
-                    old = Ref.get c
+                    old = Ref.with c List.copy
                     send Grow
                     send Again
                     Task.sleep (Duration.millis 1)
@@ -47,11 +47,11 @@ main =
                 case msg of
                     Grow →
                         Ref.update c λl → List.push (List.copy l) 5
-                        ( model + List.length (Ref.get c), Cmd.none )
+                        ( model + Ref.with c List.length, Cmd.none )
 
                     Again →
                         grow c
-                        ( model + List.length (Ref.get c), Cmd.none )
+                        ( model + Ref.with c List.length, Cmd.none )
 
                     Seen n →
                         ( model * 10 + n, Cmd.none )

@@ -19,4 +19,4 @@ read ⊤ =
     b = Box
     r = b.fresh
     Ref.set r [ "x" ]
-    List.map (Ref.get r) λk → k + 1
+    List.map (Ref.with r identity) λk → k + 1

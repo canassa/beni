@@ -42,13 +42,13 @@ make r =
 work : (Msg → ⊤) → ⊤
 work send =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
     stash r l
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     q = Ref.make [ 0 ]
-    fq = Task.spawn λ⊤ → Ref.get q
+    fq = Task.spawn λ⊤ → Ref.with q List.copy
     k = make q
     k2 = List.push (List.copy k) 7
     gotq = Task.join fq

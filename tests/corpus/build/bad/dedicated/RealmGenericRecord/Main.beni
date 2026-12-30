@@ -19,7 +19,7 @@ put entry = Ref.set entry.r entry.v
 setIt _ = put { r = cell, v = pageCb }
 
 
-callIt _ = (Ref.get cell) ⊤
+callIt _ = (Ref.with cell identity) ⊤
 
 
 go _ =

@@ -25,7 +25,7 @@ type alias R =
 fresh : Ref R → R
 fresh c =
     Ref.set c { a = 9, b = 9 }
-    Ref.get c
+    Ref.with c Record.copy
 
 
 apply : (Ref R → R), Ref R → R
@@ -52,7 +52,7 @@ h2 f k c = f k c
 
 
 show : Ref R, R → String
-show r w = String.fromInt (Ref.get r).a ++ " " ++ String.fromInt w.a
+show r w = String.fromInt (Ref.with r λgot → got.a) ++ " " ++ String.fromInt w.a
 
 
 applied : ⊤ → String
