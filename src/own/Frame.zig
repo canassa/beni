@@ -14782,7 +14782,8 @@ fn siblingsReadEagerly(f: *Frame, p: u32, x: u32) Error!bool {
 /// once*): a value with no cell, too. Only a write made at a call that is
 /// not pure and total for certain counts (`Mod.notTotalCall`): a lowering
 /// can evaluate a pure, total value eagerly in an arm not taken, or again
-/// where an event fires (a `Dict` writer is total).
+/// where an event fires. No core writer is total since #1034
+/// (`Totality.isCoreWriter`), but a user's total call may still be.
 fn dropWritten(f: *Frame, held: *std.ArrayList(Val), from: usize, d0: usize) Error!void {
     if (f.demands.items.len == d0 or from >= held.items.len) return;
     var lv: std.ArrayList(Atom) = .empty;
