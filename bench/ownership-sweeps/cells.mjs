@@ -82,10 +82,10 @@ const ind = (s, n) => s.split('\n').map((l) => (l ? ' '.repeat(n) + l : l)).join
 // The type of the contents, a first value, a write of `v` that answers its new value, and a reader.
 const CONTENTS = {
   list: { t: 'List Int', init: '[ 1, 2 ]', w: (v) => `List.push ${v} 5`, show: 'ints', copy: 'List.copy' },
-  record: { t: 'R', init: '{ items = [ 1 ], n = 0 }', w: (v) => `{ ${v} | n = ${v}.n + 1 }`, show: 'showR', copy: 'λs → { items = List.copy s.items, n = s.n }' },
-  dict: { t: 'Dict Int (List Int)', init: 'Dict.fromList [ ( 1, [ 1 ] ), ( 2, [ 2 ] ) ]', w: (v) => `Dict.insert ${v} 3 [ 30 ]`, show: 'render', copy: 'λd → Dict.map (Dict.copy d) λ_ l → List.copy l' },
+  record: { t: 'R', init: '{ items = [ 1 ], n = 0 }', w: (v) => `{ ${v} | n = ${v}.n + 1 }`, show: 'showR', copy: 'λcs → { items = List.copy cs.items, n = cs.n }' },
+  dict: { t: 'Dict Int (List Int)', init: 'Dict.fromList [ ( 1, [ 1 ] ), ( 2, [ 2 ] ) ]', w: (v) => `Dict.insert ${v} 3 [ 30 ]`, show: 'render', copy: 'λcd → Dict.map (Dict.copy cd) λ_ cl → List.copy cl' },
   // A pair of lists whose first part is written in place (#2583: a part of a root reads its own entries).
-  pair: { t: 'List Int × List Int', init: '( [ 1 ], [ 2 ] )', w: (v) => `( List.push ${v}.0 5, ${v}.1 )`, show: 'showP', copy: 'λp → ( List.copy p.0, List.copy p.1 )' },
+  pair: { t: 'List Int × List Int', init: '( [ 1 ], [ 2 ] )', w: (v) => `( List.push ${v}.0 5, ${v}.1 )`, show: 'showP', copy: 'λcp → ( List.copy cp.0, List.copy cp.1 )' },
 };
 
 // A writer: the lines that write the contents of `r`, and the text they leave to print.
