@@ -22,8 +22,10 @@ copies r =
     List.length l0
 
 
---| Sleeps, then updates the cell with `g`.
-pub updatesLater : cellwrite Ref (List Int), cellupdate stored sync (List Int → List Int) → ⊤
+--| Sleeps, then updates the cell with `g`. No words: the words
+--| `cellupdate stored` do not ask a caller to judge what `g` answers at a
+--| `List`, so a caller reads the walk.
+pub updatesLater : Ref (List Int), (List Int → List Int) → ⊤
 updatesLater r g =
     Io.sleep 20
     Ref.update r g
