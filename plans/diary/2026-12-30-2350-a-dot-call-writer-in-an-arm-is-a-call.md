@@ -16,3 +16,11 @@ subset of what the lowering never evaluates eagerly; sharing the predicate is wh
 true, where a second copy in `src/own/` could drift. A local twin sweep of 120 generated pages
 (all writers by dot-call, then all by name) gave the same verdicts line for line on the branch;
 master refused every dot-call page.
+
+`check/bad/inline/TotalCallBranchForms` pinned the old refusal of `size (xs.push 2)` in an arm, in
+a header that called the hole "a pure, total call". It is the same defect: the page is now
+`browser/inline/BranchListWriteForms`, every arm stepped through under the sanitiser. The
+GitHub sweep (runs 52855920768 on the branch, 52855937309 on master; corpus, 2,000 dot-call
+pages, nested and answer arms; `--mode=both` and the oracle) changed only REFUSED verdicts:
+434 dot-call pages now run the same in both builds and in the oracle, 11 reach the lowering's
+existing NOT IMPLEMENTED limit for a hole read by several functions; no new fault.
