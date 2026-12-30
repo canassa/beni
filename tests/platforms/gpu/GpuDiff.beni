@@ -830,6 +830,65 @@ native ops = Task.callback λresume →
     λ⊤ → ⊤
 
 
+-- An outcome whose bytes are cut after the first 16.
+brief : String → String
+brief t =
+    length = String.length t
+    if length ≤ 38 then
+        t
+    else
+        String.slice t 0 38 ++ "…(" ++ String.fromInt ((length - 6) // 2) ++ ")"
+
+
+shortened : String → String
+shortened outcomes = String.join (List.map (String.split outcomes " ") brief) " "
+
+
+-- Where two byte outcomes part, as the place of the first byte that
+-- differs, and nothing for any other two.
+firstByte : String, String → Maybe Int
+firstByte a b =
+    if String.startsWith a "bytes:" && String.length a == String.length b then
+        places = List.range 0 ((String.length a - 6) // 2 - 1)
+        List.head
+            (List.filter places λi →
+                String.slice a (6 + i * 2) (8 + i * 2) ≠ String.slice b (6 + i * 2) (8 + i * 2)
+            )
+    else
+        Nothing
+
+
+-- The first operation the two halves answer differently, with both answers:
+-- the later ones may only follow from it.
+firstDifference : List String, List String, List String → String
+firstDifference ops mine theirs =
+    pairs = List.map2 mine theirs λa b → ( a, b )
+    all = List.map2 (List.indexedMap ops λi op → ( i, op )) pairs λ( i, op ) ( a, b ) →
+        ( i, op, ( a, b ) )
+    case List.head (List.filter all λ( _, _, ( a, b ) ) → a ≠ b) of
+        Just ( i, op, ( a, b ) ) →
+            place =
+                case firstByte a b of
+                    Just k →
+                        ", from byte " ++ String.fromInt k
+
+                    Nothing →
+                        ""
+            "\n  first:    operation "
+                ++ String.fromInt i
+                ++ " `"
+                ++ op
+                ++ "`"
+                ++ place
+                ++ ": beni "
+                ++ brief a
+                ++ ", native "
+                ++ brief b
+
+        Nothing →
+            ""
+
+
 -- One seed both ways: its line, and each operation's name with whether
 -- both halves accepted it (nothing when they differ).
 type alias Outcome =
@@ -862,12 +921,17 @@ outcome family seed count =
     else
         { line =
             title
-                ++ ": DISAGREE\n  sequence: "
+                ++ ": DISAGREE"
+                ++ firstDifference
+                    (String.split ops ";")
+                    (String.split mine " ")
+                    (String.split theirs " ")
+                ++ "\n  sequence: "
                 ++ ops
                 ++ "\n  beni:     "
-                ++ mine
+                ++ shortened mine
                 ++ "\n  native:   "
-                ++ theirs
+                ++ shortened theirs
         , accepted = []
         }
 
