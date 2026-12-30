@@ -1,0 +1,104 @@
+-- load
+<body>
+  <main>
+    <button id="checks">"checks"</button>
+    <button id="frames">"frames"</button>
+    <ol>
+      <li>"ready"</li>
+    </ol>
+  </main>
+</body>
+-- click #checks
+<body>
+  <main>
+    <button id="checks">"checks"</button>
+    <button id="frames">"frames"</button>
+    <ol>
+      <li>"detached: BufferBacking Detached"</li>
+      <li>"resizable: BufferBacking ResizableBacking"</li>
+      <li>"timestamp: InvalidBufferTimestamp 9007199254740992"</li>
+      <li>"negative timestamp: InvalidBufferTimestamp (-9007199254740992)"</li>
+      <li>"duration: InvalidBufferDuration (-1)"</li>
+      <li>"long duration: InvalidBufferDuration 9007199254740992"</li>
+      <li>"no width: InvalidCodedSize"</li>
+      <li>"negative height: InvalidCodedSize"</li>
+      <li>"wide: InvalidCodedSize"</li>
+      <li>"rotation: InvalidBufferRotation"</li>
+      <li>"display: InvalidDisplaySize"</li>
+      <li>"visible not finite: InvalidVisibleRect"</li>
+      <li>"visible negative: InvalidVisibleRect"</li>
+      <li>"visible empty: InvalidVisibleRect"</li>
+      <li>"visible under one: InvalidVisibleRect"</li>
+      <li>"visible too wide: InvalidVisibleRect"</li>
+      <li>"visible too high: InvalidVisibleRect"</li>
+      <li>"misaligned RGBA: MisalignedVisibleRect 1 1"</li>
+      <li>"misaligned I420 x: MisalignedVisibleRect 2 2"</li>
+      <li>"misaligned NV12 y: MisalignedVisibleRect 2 2"</li>
+      <li>"misaligned I422 x: MisalignedVisibleRect 2 1"</li>
+      <li>"plane count: WrongPlaneCount 3 1"</li>
+      <li>"no planes: WrongPlaneCount 1 0"</li>
+      <li>"negative offset: InvalidPlane 0"</li>
+      <li>"wide stride: InvalidPlane 0"</li>
+      <li>"short stride: StrideTooSmall 1 4"</li>
+      <li>"stride of the visible part: StrideTooSmall 0 16"</li>
+      <li>"plane too large: PlaneTooLarge 0"</li>
+      <li>"tight too large: PlaneTooLarge 0"</li>
+      <li>"largest coded size: PlaneTooLarge 0"</li>
+      <li>"overlap: PlanesOverlap 0 1"</li>
+      <li>"overlap of the third: PlanesOverlap 1 2"</li>
+      <li>"too small: BufferTooSmall 80 64"</li>
+      <li>"too small for the coded size: BufferTooSmall 64 16"</li>
+      <li>"too small at an offset: BufferTooSmall 65 64"</li>
+      <li>"too small I420AP12: BufferTooSmall 80 64"</li>
+      <li>"too small I422P10: BufferTooSmall 64 63"</li>
+      <li>"too small I444: BufferTooSmall 48 47"</li>
+      <li>"too small odd NV12: BufferTooSmall 27 26"</li>
+    </ol>
+  </main>
+</body>
+-- click #frames
+<body>
+  <main>
+    <button id="checks">"checks"</button>
+    <button id="frames">"frames"</button>
+    <ol>
+      <li>"I420: BufferUnsupported"</li>
+      <li>"I420P10: BufferUnsupported"</li>
+      <li>"I420P12: BufferUnsupported"</li>
+      <li>"I420A: BufferUnsupported"</li>
+      <li>"I420AP10: BufferUnsupported"</li>
+      <li>"I420AP12: BufferUnsupported"</li>
+      <li>"I422: BufferUnsupported"</li>
+      <li>"I422P10: BufferUnsupported"</li>
+      <li>"I422P12: BufferUnsupported"</li>
+      <li>"I422A: BufferUnsupported"</li>
+      <li>"I422AP10: BufferUnsupported"</li>
+      <li>"I422AP12: BufferUnsupported"</li>
+      <li>"I444: BufferUnsupported"</li>
+      <li>"I444P10: BufferUnsupported"</li>
+      <li>"I444P12: BufferUnsupported"</li>
+      <li>"I444A: BufferUnsupported"</li>
+      <li>"I444AP10: BufferUnsupported"</li>
+      <li>"I444AP12: BufferUnsupported"</li>
+      <li>"NV12: BufferUnsupported"</li>
+      <li>"RGBA: BufferUnsupported"</li>
+      <li>"RGBX: BufferUnsupported"</li>
+      <li>"BGRA: BufferUnsupported"</li>
+      <li>"BGRX: BufferUnsupported"</li>
+      <li>"every option: BufferUnsupported"</li>
+      <li>"colour space: BufferUnsupported"</li>
+      <li>"colour space: BufferUnsupported"</li>
+      <li>"colour space: BufferUnsupported"</li>
+      <li>"colour space: BufferUnsupported"</li>
+      <li>"colour space: BufferUnsupported"</li>
+      <li>"colour space: BufferUnsupported"</li>
+      <li>"exact NV12 5 × 3: BufferUnsupported"</li>
+      <li>"host limit: BufferUnsupported"</li>
+      <li>"display limit: BufferUnsupported"</li>
+      <li>"RGBA: BufferUnsupported"</li>
+      <li>"BGRA: BufferUnsupported"</li>
+      <li>"padded rows: BufferUnsupported"</li>
+      <li>"visible part: BufferUnsupported"</li>
+    </ol>
+  </main>
+</body>

@@ -162,8 +162,8 @@ The browser platforms export `Browser.Image`, `Browser.Video`, `Browser.Canvas` 
 
 - `Browser.Image`: `Element`, `Bitmap` and `Data` (ImageData). `byId`, `load`,
   `decodeElement`, `data`, `dataFromView`, `pixels`, `bitmap`, `bitmapFromBytes`, `close`.
-- `Browser.Video`: `Element` and `Frame` (VideoFrame). `byId`, `frame`, `clone`,
-  `close`, `closed`, `info`.
+- `Browser.Video`: `Element` and `Frame` (VideoFrame). `byId`, `frame`,
+  `frameFromBuffer`, `clone`, `close`, `closed`, `info`.
 - `Browser.Canvas`: `Canvas`, `OffscreenCanvas` and `BitmapRenderer`. `byId`,
   `create`, `offscreen`, `resize`, `resizeOffscreen`, `bitmapRenderer`, `present`,
   `snapshot`. A canvas
@@ -174,6 +174,28 @@ The browser platforms export `Browser.Image`, `Browser.Video`, `Browser.Canvas` 
 `load`, `decodeElement`, `bitmap` and `bitmapFromBytes` wait in a fiber. `bitmapFromBytes` decodes
 encoded image bytes (give the MIME type, for example `image/png`). Closing a bitmap or a frame closes it
 for all its aliases. `present` uses the bitmap: after it, the bitmap is closed.
+
+### A video frame from bytes
+
+`Video.frameFromBuffer source options` copies the pixels of a `Binary.Source` into a new
+`Frame`. `Video.bufferOptions format size timestamp` makes the options; the timestamp is in
+microseconds. Call it for each frame, and change the other fields with a record update:
+
+```text
+options = Video.bufferOptions Video.NV12 { width = 640, height = 480 } 0
+Video.frameFromBuffer (Binary.WholeBuffer pixels) { options | rotation = 90 }
+```
+
+- `format` is one of the 23 WebCodecs pixel formats (`I420`, `NV12`, `RGBA`, …).
+- With `layout = Nothing` the planes are tightly packed. With `Just`, give one
+  `{ offset, stride }` in bytes for each plane.
+- The source must hold all of `codedSize`, also when `visibleRect` shows a part of it.
+- For a format with sub-sampled planes, `x` and `y` of `visibleRect` must be multiples of
+  the numbers in `MisalignedVisibleRect`.
+- `FormatUnsupported` is a format that this browser does not know. `HostLimit` is a size
+  that only this browser refuses. Handle both; they are not defects of the program.
+- The browser can round the coded size up. Read `Video.info frame`.
+- Close each frame after use with `Video.close`.
 
 ## Errors
 

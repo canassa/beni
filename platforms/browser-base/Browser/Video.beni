@@ -1,6 +1,7 @@
 --! Native HTML video sources and reference-counted VideoFrame resources.
 --! This exposes GPU intake and lifetime controls, not codec configuration.
 
+import Binary
 import Browser.Host.HTMLVideoElement exposing (HTMLVideoElement)
 import Browser.Host.VideoFrame exposing (VideoFrame)
 import Browser.Source as Source
@@ -65,6 +66,132 @@ frameOptions ⊤ =
     }
 
 
+--| How a buffer holds its pixels: WebCodecs' VideoPixelFormat. A browser may not
+--| know every one of them (`FormatUnsupported`).
+pub type PixelFormat
+    = I420
+    | I420P10
+    | I420P12
+    | I420A
+    | I420AP10
+    | I420AP12
+    | I422
+    | I422P10
+    | I422P12
+    | I422A
+    | I422AP10
+    | I422AP12
+    | I444
+    | I444P10
+    | I444P12
+    | I444A
+    | I444AP10
+    | I444AP12
+    | NV12
+    | RGBA
+    | RGBX
+    | BGRA
+    | BGRX
+
+
+--| Where a plane starts in the source and how far apart its rows are, in bytes.
+pub type alias PlaneLayout =
+    offset : Int
+    stride : Int
+
+
+pub type ColorPrimaries
+    = PrimariesBt709
+    | PrimariesBt470bg
+    | PrimariesSmpte170m
+    | PrimariesBt2020
+    | PrimariesSmpte432
+
+
+--| `TransferSrgb` is IEC 61966-2-1.
+pub type TransferCharacteristics
+    = TransferBt709
+    | TransferSmpte170m
+    | TransferSrgb
+    | TransferLinear
+    | TransferPq
+    | TransferHlg
+
+
+pub type MatrixCoefficients
+    = MatrixRgb
+    | MatrixBt709
+    | MatrixBt470bg
+    | MatrixSmpte170m
+    | MatrixBt2020Ncl
+
+
+--| A `Nothing` leaves the member unspecified, and the browser may guess it.
+pub type alias ColorSpace =
+    primaries : Maybe ColorPrimaries
+    transfer : Maybe TransferCharacteristics
+    matrix : Maybe MatrixCoefficients
+    fullRange : Maybe Bool
+
+
+--| What a buffer's bytes are. Times are microseconds. With no `layout` the
+--| planes are tightly packed; with no `visibleRect` the whole coded size shows.
+pub type alias BufferOptions =
+    format : PixelFormat
+    codedSize :
+        width : Int
+        height : Int
+    timestamp : Int
+    duration : Maybe Int
+    layout : Maybe (List PlaneLayout)
+    visibleRect : Maybe Rect
+    rotation : Float
+    flip : Bool
+    displaySize : Maybe { width : Int, height : Int }
+    colorSpace : Maybe ColorSpace
+
+
+--| Why `frameFromBuffer` made no frame. A plane is named by its index:
+--| `WrongPlaneCount expected given`, `StrideTooSmall plane least`,
+--| `PlanesOverlap earlier plane`. `MisalignedVisibleRect` has the numbers that
+--| `x` and `y` must be multiples of, and `BufferTooSmall needed available`
+--| bytes. `HostLimit` is a size that only this browser refuses.
+pub type BufferError
+    = BufferUnsupported
+    | BufferBacking Binary.BackingError
+    | InvalidBufferTimestamp Int
+    | InvalidBufferDuration Int
+    | InvalidCodedSize
+    | InvalidBufferRotation
+    | InvalidDisplaySize
+    | InvalidVisibleRect
+    | MisalignedVisibleRect Int Int
+    | WrongPlaneCount Int Int
+    | InvalidPlane Int
+    | StrideTooSmall Int Int
+    | PlaneTooLarge Int
+    | PlanesOverlap Int Int
+    | BufferTooSmall Int Int
+    | FormatUnsupported PixelFormat
+    | HostLimit
+
+
+--| The options for a format, a coded size and a timestamp, the rest at its default.
+pub bufferOptions : PixelFormat, { width : Int, height : Int }, Int → BufferOptions
+bufferOptions format coded timestamp =
+    { format = format
+    , codedSize = coded
+    , timestamp = timestamp
+    , duration = Nothing
+    , layout = Nothing
+    , visibleRect = Nothing
+    , rotation = 0
+    , flip = False
+    , displaySize = Nothing
+    , colorSpace = Nothing
+    }
+
+
 --| Acquire the existing video element without replacing its current media resource.
 pub byId : String → Result Error Element
 byId id =
@@ -117,6 +244,26 @@ frame source options =
                     Err InvalidRectangle
                 else
                     Err InvalidSource
+
+
+--| Copy the pixels of a binary source into a new VideoFrame. The browser may
+--| round the coded size up: read the frame's `info`.
+pub frameFromBuffer : Binary.Source, BufferOptions → Result BufferError Frame
+frameFromBuffer source options =
+    bytes = Result.mapError (sourceBytes source) BufferBacking?
+    validateBuffer options (Js.to (Js.get bytes "byteLength"))?
+    constructor = Js.global "VideoFrame"
+    if not (Js.typeIs constructor "function") then
+        Err BufferUnsupported
+    else
+        Js.catchIf
+            (λ⊤ → Ok (Js.to (Js.construct constructor [ bytes, bufferValue options ])))
+            typeError
+            λ_ →
+                if formatKnown constructor options.format then
+                    Err HostLimit
+                else
+                    Err (FormatUnsupported options.format)
 
 
 --| Clone a VideoFrame's reference to the same media resource, without copying pixels.
@@ -195,18 +342,7 @@ validateOptions value source options =
         Nothing →
             ⊤
         Just dimensions →
-            (if
-                dimensions.width ≤ 0
-                    || dimensions.width > 4294967295
-                    || dimensions.height ≤ 0
-                    || dimensions.height > 4294967295
-                    || not (integer dimensions.width)
-                    || not (integer dimensions.height)
-             then
-                Err InvalidDimensions
-             else
-                Ok ⊤
-            )?
+            (if validSize dimensions then Ok ⊤ else Err InvalidDimensions)?
     (if not (finite options.rotation) then Err InvalidRotation else Ok ⊤)?
     case options.visibleRect of
         Nothing →
@@ -214,11 +350,7 @@ validateOptions value source options =
         Just rect →
             dimensions = codedSize value source
             (if
-                not (finite rect.x && finite rect.y && finite rect.width && finite rect.height)
-                    || rect.x < 0
-                    || rect.y < 0
-                    || rect.width ≤ 0
-                    || rect.height ≤ 0
+                not (validRect rect)
                     || (boundsObservable source
                            && (rect.x + rect.width > toFloat dimensions.width
                                   || rect.y + rect.height > toFloat dimensions.height
@@ -357,16 +489,7 @@ optionsValue options =
         Nothing →
             ⊤
         Just rect →
-            Js.set
-                value
-                "visibleRect"
-                (Js.object
-                    [ ( "x", Js.from rect.x )
-                    , ( "y", Js.from rect.y )
-                    , ( "width", Js.from rect.width )
-                    , ( "height", Js.from rect.height )
-                    ]
-                )
+            Js.set value "visibleRect" (rectValue rect)
     case options.displaySize of
         Nothing →
             ⊤
@@ -374,6 +497,377 @@ optionsValue options =
             Js.set value "displayWidth" (Js.from dimensions.width)
             Js.set value "displayHeight" (Js.from dimensions.height)
     value
+
+
+rectValue : Rect → Js.Value
+rectValue rect =
+    Js.object
+        [ ( "x", Js.from rect.x )
+        , ( "y", Js.from rect.y )
+        , ( "width", Js.from rect.width )
+        , ( "height", Js.from rect.height )
+        ]
+
+
+-- The bytes of a source over its own storage, whatever its kind; no copy.
+sourceBytes : Binary.Source → Result Binary.BackingError Js.Value
+sourceBytes source =
+    live = Binary.sourceInfo source?
+    storage =
+        case source of
+            Binary.WholeBuffer buffer →
+                Js.from buffer
+            Binary.WholeShared buffer →
+                Js.from buffer
+            Binary.ViewOf view →
+                case Binary.backing view? of
+                    Binary.Local buffer →
+                        Js.from buffer
+                    Binary.Shared buffer →
+                        Js.from buffer
+    Ok
+        (Js.construct (Js.global "Uint8Array")
+            [ storage, Js.from live.byteOffset, Js.from live.byteLength ]
+        )
+
+
+-- WebCodecs' checks of a VideoFrameBufferInit, in browser-sources.md's order.
+validateBuffer : BufferOptions, Int → Result BufferError ⊤
+validateBuffer options available =
+    (if safeInteger options.timestamp then Ok ⊤ else Err (InvalidBufferTimestamp options.timestamp))?
+    case options.duration of
+        Nothing →
+            ⊤
+        Just duration →
+            (if duration ≥ 0 && safeInteger duration then
+                Ok ⊤
+             else
+                Err (InvalidBufferDuration duration)
+            )?
+    (if validSize options.codedSize then Ok ⊤ else Err InvalidCodedSize)?
+    (if finite options.rotation then Ok ⊤ else Err InvalidBufferRotation)?
+    case options.displaySize of
+        Nothing →
+            ⊤
+        Just dimensions →
+            (if validSize dimensions then Ok ⊤ else Err InvalidDisplaySize)?
+    planes = (formatInfo options.format).planes
+    case options.visibleRect of
+        Nothing →
+            ⊤
+        Just rect →
+            validateVisible rect options.codedSize planes?
+    placed = placements planes options.layout?
+    needed = allocationSize placed options.codedSize 0 0 []?
+    if available < needed then Err (BufferTooSmall needed available) else Ok ⊤
+
+
+validateVisible : Rect, { width : Int, height : Int }, List Plane → Result BufferError ⊤
+validateVisible rect coded planes =
+    (if
+        validRect rect
+            && rect.width ≥ 1
+            && rect.height ≥ 1
+            && rect.x + rect.width ≤ toFloat coded.width
+            && rect.y + rect.height ≤ toFloat coded.height
+     then
+        Ok ⊤
+     else
+        Err InvalidVisibleRect
+    )?
+    horizontal = List.foldl planes 1 λplane most → max plane.horizontal most
+    vertical = List.foldl planes 1 λplane most → max plane.vertical most
+    if Js.rem rect.x (toFloat horizontal) == 0 && Js.rem rect.y (toFloat vertical) == 0 then
+        Ok ⊤
+    else
+        Err (MisalignedVisibleRect horizontal vertical)
+
+
+-- Each plane with the layout the program gave it, or none for tight packing.
+placements :
+      List Plane
+    , Maybe (List PlaneLayout)
+    → Result BufferError (List (Plane × Maybe PlaneLayout))
+placements planes layout =
+    case layout of
+        Nothing →
+            Ok (List.map planes λplane → ( plane, Nothing ))
+        Just given →
+            if List.length given ≠ List.length planes then
+                Err (WrongPlaneCount (List.length planes) (List.length given))
+            else
+                Ok (List.map2 planes given λplane one → ( plane, Just one ))
+
+
+-- Compute Layout and Allocation Size over the coded size, from the plane at
+-- `index`. Ends are compared as Float, because a stride times a row count can
+-- be above the exact integers.
+allocationSize :
+      List (Plane × Maybe PlaneLayout)
+    , { width : Int, height : Int }
+    , Int
+    , Int
+    , List Extent
+    → Result BufferError Int
+allocationSize placed coded index allocated earlier =
+    case placed of
+        [] →
+            Ok allocated
+        [ ( plane, given ), …rest ] →
+            least = divideUp coded.width plane.horizontal * plane.bytes
+            rows = divideUp coded.height plane.vertical
+            layout = Maybe.withDefault given { offset = allocated, stride = least }
+            (if unsignedLong layout.offset && (given == Nothing || unsignedLong layout.stride) then
+                Ok ⊤
+             else
+                Err (InvalidPlane index)
+            )?
+            (if layout.stride < least then Err (StrideTooSmall index least) else Ok ⊤)?
+            (if toFloat layout.offset + toFloat layout.stride * toFloat rows > 4294967295 then
+                Err (PlaneTooLarge index)
+             else
+                Ok ⊤
+            )?
+            extent =
+                { plane = index
+                , start = layout.offset
+                , end = layout.offset + layout.stride * rows
+                }
+            apart extent earlier?
+            allocationSize rest coded (index + 1) (max allocated extent.end) [ …earlier, extent ]
+
+
+apart : Extent, List Extent → Result BufferError ⊤
+apart extent earlier =
+    case earlier of
+        [] →
+            Ok ⊤
+        [ other, …rest ] →
+            if extent.end ≤ other.start || other.end ≤ extent.start then
+                apart extent rest
+            else
+                Err (PlanesOverlap other.plane extent.plane)
+
+
+type alias Extent =
+    plane : Int
+    start : Int
+    end : Int
+
+
+-- One plane of a format: the bytes stored at each position, and how many
+-- pixels across and down share a position.
+type alias Plane =
+    bytes : Int
+    horizontal : Int
+    vertical : Int
+
+
+formatInfo : PixelFormat → { name : String, planes : List Plane }
+formatInfo format =
+    case format of
+        I420 →
+            { name = "I420", planes = yuv 1 2 2 }
+        I420P10 →
+            { name = "I420P10", planes = yuv 2 2 2 }
+        I420P12 →
+            { name = "I420P12", planes = yuv 2 2 2 }
+        I420A →
+            { name = "I420A", planes = yuva 1 2 2 }
+        I420AP10 →
+            { name = "I420AP10", planes = yuva 2 2 2 }
+        I420AP12 →
+            { name = "I420AP12", planes = yuva 2 2 2 }
+        I422 →
+            { name = "I422", planes = yuv 1 2 1 }
+        I422P10 →
+            { name = "I422P10", planes = yuv 2 2 1 }
+        I422P12 →
+            { name = "I422P12", planes = yuv 2 2 1 }
+        I422A →
+            { name = "I422A", planes = yuva 1 2 1 }
+        I422AP10 →
+            { name = "I422AP10", planes = yuva 2 2 1 }
+        I422AP12 →
+            { name = "I422AP12", planes = yuva 2 2 1 }
+        I444 →
+            { name = "I444", planes = yuv 1 1 1 }
+        I444P10 →
+            { name = "I444P10", planes = yuv 2 1 1 }
+        I444P12 →
+            { name = "I444P12", planes = yuv 2 1 1 }
+        I444A →
+            { name = "I444A", planes = yuva 1 1 1 }
+        I444AP10 →
+            { name = "I444AP10", planes = yuva 2 1 1 }
+        I444AP12 →
+            { name = "I444AP12", planes = yuva 2 1 1 }
+        NV12 →
+            { name = "NV12"
+            , planes =
+                [ { bytes = 1, horizontal = 1, vertical = 1 }
+                , { bytes = 2, horizontal = 2, vertical = 2 }
+                ]
+            }
+        RGBA →
+            { name = "RGBA", planes = packed ⊤ }
+        RGBX →
+            { name = "RGBX", planes = packed ⊤ }
+        BGRA →
+            { name = "BGRA", planes = packed ⊤ }
+        BGRX →
+            { name = "BGRX", planes = packed ⊤ }
+
+
+packed : ⊤ → List Plane
+packed ⊤ = [ { bytes = 4, horizontal = 1, vertical = 1 } ]
+
+
+yuv : Int, Int, Int → List Plane
+yuv bytes horizontal vertical =
+    [ { bytes = bytes, horizontal = 1, vertical = 1 }
+    , { bytes = bytes, horizontal = horizontal, vertical = vertical }
+    , { bytes = bytes, horizontal = horizontal, vertical = vertical }
+    ]
+
+
+yuva : Int, Int, Int → List Plane
+yuva bytes horizontal vertical =
+    [ …yuv bytes horizontal vertical, { bytes = bytes, horizontal = 1, vertical = 1 } ]
+
+
+-- Whether this browser builds the smallest frame of a format: 2 × 2 pixels
+-- take at most 32 bytes. The one TypeError left is the enumeration's.
+formatKnown : Js.Value, PixelFormat → Bool
+formatKnown constructor format =
+    Js.catchIf
+        (λ⊤ →
+            made =
+                Js.construct constructor
+                    [ Js.construct (Js.global "Uint8Array") [ Js.from 32 ]
+                    , bufferValue (bufferOptions format { width = 2, height = 2 } 0)
+                    ]
+            _ = Js.call made "close" []
+            True
+        )
+        typeError
+        λ_ → False
+
+
+bufferValue : BufferOptions → Js.Value
+bufferValue options =
+    value =
+        Js.object
+            [ ( "format", Js.from (formatInfo options.format).name )
+            , ( "codedWidth", Js.from options.codedSize.width )
+            , ( "codedHeight", Js.from options.codedSize.height )
+            , ( "timestamp", Js.from options.timestamp )
+            , ( "rotation", Js.from options.rotation )
+            , ( "flip", Js.from options.flip )
+            ]
+    case options.duration of
+        Nothing →
+            ⊤
+        Just duration →
+            Js.set value "duration" (Js.from duration)
+    case options.layout of
+        Nothing →
+            ⊤
+        Just layout →
+            planes = Js.array []
+            List.foldl layout ⊤ λplane _ →
+                _ =
+                    Js.call planes "push"
+                        [ Js.object
+                            [ ( "offset", Js.from plane.offset )
+                            , ( "stride", Js.from plane.stride )
+                            ]
+                        ]
+                ⊤
+            Js.set value "layout" planes
+    case options.visibleRect of
+        Nothing →
+            ⊤
+        Just rect →
+            Js.set value "visibleRect" (rectValue rect)
+    case options.displaySize of
+        Nothing →
+            ⊤
+        Just dimensions →
+            Js.set value "displayWidth" (Js.from dimensions.width)
+            Js.set value "displayHeight" (Js.from dimensions.height)
+    case options.colorSpace of
+        Nothing →
+            ⊤
+        Just space →
+            Js.set value "colorSpace" (colorSpaceValue space)
+    value
+
+
+colorSpaceValue : ColorSpace → Js.Value
+colorSpaceValue space =
+    Js.object
+        [ ( "primaries", nullable space.primaries λone → Js.from (primariesName one) )
+        , ( "transfer", nullable space.transfer λone → Js.from (transferName one) )
+        , ( "matrix", nullable space.matrix λone → Js.from (matrixName one) )
+        , ( "fullRange", nullable space.fullRange λone → Js.from one )
+        ]
+
+
+nullable : Maybe a, (a → Js.Value) → Js.Value
+nullable value convert =
+    case value of
+        Nothing →
+            Js.null
+        Just one →
+            convert one
+
+
+primariesName : ColorPrimaries → String
+primariesName primaries =
+    case primaries of
+        PrimariesBt709 →
+            "bt709"
+        PrimariesBt470bg →
+            "bt470bg"
+        PrimariesSmpte170m →
+            "smpte170m"
+        PrimariesBt2020 →
+            "bt2020"
+        PrimariesSmpte432 →
+            "smpte432"
+
+
+transferName : TransferCharacteristics → String
+transferName transfer =
+    case transfer of
+        TransferBt709 →
+            "bt709"
+        TransferSmpte170m →
+            "smpte170m"
+        TransferSrgb →
+            "iec61966-2-1"
+        TransferLinear →
+            "linear"
+        TransferPq →
+            "pq"
+        TransferHlg →
+            "hlg"
+
+
+matrixName : MatrixCoefficients → String
+matrixName matrix =
+    case matrix of
+        MatrixRgb →
+            "rgb"
+        MatrixBt709 →
+            "bt709"
+        MatrixBt470bg →
+            "bt470bg"
+        MatrixSmpte170m →
+            "smpte170m"
+        MatrixBt2020Ncl →
+            "bt2020-ncl"
 
 
 sourceValue : Source.Input → Result Error Js.Value
@@ -400,12 +894,45 @@ formatPrefix value prefix =
     Js.typeIs value "string" && Js.to (Js.call value "startsWith" [ Js.from prefix ])
 
 
+validSize : { width : Int, height : Int } → Bool
+validSize size =
+    size.width > 0 && unsignedLong size.width && size.height > 0 && unsignedLong size.height
+
+
+validRect : Rect → Bool
+validRect rect =
+    finite rect.x
+        && finite rect.y
+        && finite rect.width
+        && finite rect.height
+        && rect.x ≥ 0
+        && rect.y ≥ 0
+        && rect.width > 0
+        && rect.height > 0
+
+
+unsignedLong : Int → Bool
+unsignedLong value = value ≥ 0 && value ≤ 4294967295 && integer value
+
+
+divideUp : Int, Int → Int
+divideUp value by = (value + by - 1) // by
+
+
+safeInteger : Int → Bool
+safeInteger value = Js.to (Js.call (Js.global "Number") "isSafeInteger" [ Js.from value ])
+
+
 integer : Int → Bool
 integer value = Js.to (Js.call (Js.global "Number") "isInteger" [ Js.from value ])
 
 
 finite : Float → Bool
 finite value = Js.to (Js.call (Js.global "Number") "isFinite" [ Js.from value ])
+
+
+typeError : Js.Value → Bool
+typeError error = Js.instanceOf error (Js.global "TypeError")
 
 
 domError : String, Js.Value → Bool

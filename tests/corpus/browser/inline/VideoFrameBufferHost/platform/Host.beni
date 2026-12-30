@@ -1,0 +1,30 @@
+--! Test hosts: a `VideoFrame` constructor that refuses in a chosen way.
+
+import Js
+
+
+--| Every later `new VideoFrame` throws a TypeError when its coded width is at
+--| least `width`.
+pub refuseFrom : Int → ⊤
+refuseFrom width = install λinit →
+    coded : Int
+    coded = Js.to (Js.get init "codedWidth")
+    if coded ≥ width then
+        Js.throw (Js.construct (Js.global "TypeError") [ Js.from "refused" ])
+    else
+        ⊤
+
+
+--| Every later `new VideoFrame` throws an error WebCodecs does not document.
+pub breakFrames : ⊤ → ⊤
+breakFrames ⊤ = install λ_ →
+    Js.throw (Js.construct (Js.global "RangeError") [ Js.from "the host fell over" ])
+
+
+install : (Js.Value → ⊤) → ⊤
+install check =
+    Js.set (Js.global "globalThis") "VideoFrame"
+        (Js.method λ_ _ init →
+            check init
+            Js.object [ ( "close", Js.from λ⊤ → ⊤ ) ]
+        )

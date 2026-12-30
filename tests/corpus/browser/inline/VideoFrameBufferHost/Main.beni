@@ -1,0 +1,58 @@
+-- What `Video.frameFromBuffer` makes of a host failure after its own checks
+-- (browser-sources.md, *A frame from a pixel buffer*; #2250). A TypeError is
+-- `HostLimit` when the host still builds a 2 × 2 frame of the format, and
+-- `FormatUnsupported` when it does not. Any other error is a defect (CLAUDE.md
+-- rule 9): the page stops, and no later click is applied.
+import Binary
+import Browser.Video as Video
+import Cmd exposing (Cmd)
+import Host
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type Msg
+    = Run (⊤ → List String)
+    | Lines (List String)
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [ "ready" ], Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
+
+
+update : Msg, List String → List String × Cmd Msg
+update message model =
+    case message of
+        Run work →
+            ( model, Cmd.perform λsend → send (Lines (work ⊤)) )
+        Lines lines →
+            ( lines, Cmd.none )
+
+
+view : List String → Html Msg
+view lines =
+    <main>
+        <button id="limit" onClick={Run λ⊤ → attempt λ⊤ → Host.refuseFrom 4}>limit</button>
+        <button id="format" onClick={Run λ⊤ → attempt λ⊤ → Host.refuseFrom 1}>format</button>
+        <button id="defect" onClick={Run λ⊤ → attempt Host.breakFrames}>defect</button>
+        <ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+attempt : (⊤ → ⊤) → List String
+attempt prepare =
+    prepare ⊤
+    case Binary.allocate 64 of
+        Err error →
+            [ Debug.toString error ]
+        Ok buffer →
+            options = Video.bufferOptions Video.RGBA { width = 4, height = 4 } 0
+            made = Video.frameFromBuffer (Binary.WholeBuffer buffer) options
+            [ Debug.toString (Result.map made λ_ → "frame") ]

@@ -1,0 +1,38 @@
+-- load
+<body>
+  <main>
+    <button id="limit">"limit"</button>
+    <button id="format">"format"</button>
+    <button id="defect">"defect"</button>
+    <ol>
+      <li>"ready"</li>
+    </ol>
+  </main>
+</body>
+-- click #limit
+<body>
+  <main>
+    <button id="limit">"limit"</button>
+    <button id="format">"format"</button>
+    <button id="defect">"defect"</button>
+    <ol>
+      <li>"Err HostLimit"</li>
+    </ol>
+  </main>
+</body>
+-- click #format
+<body>
+  <main>
+    <button id="limit">"limit"</button>
+    <button id="format">"format"</button>
+    <button id="defect">"defect"</button>
+    <ol>
+      <li>"Err (FormatUnsupported RGBA)"</li>
+    </ol>
+  </main>
+</body>
+-- throws click #defect
+(threw: RangeError: the host fell over)
+(the DOM did not change)
+-- click #limit
+(the DOM did not change)
