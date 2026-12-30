@@ -549,6 +549,18 @@ and containers. Further unknowns retain the obligation transitively.
 This applies to generic erasure in Task.host and Hosted.host as well as
 storage wrappers, cold and warm. It changes neither purity nor suspension.
 
+**Entry records, 2026-12-30 (#3390).** An `entry` record parameter of a beni
+declaration (`boundary.md` §5.2) has the rule of a `foreign`'s parameter:
+every callable in the record's type contributes its realms to the declaration's
+own class, and so does a nominal value that a callable returns, such as a `Cmd`
+or a `Sub`. The runtime calls them. The body of the declaration does not have
+to show it: `browser-inline`'s `Tea.sandbox`, `element`, `document` and
+`application` only throw, because the lowering compiles the call. Before this,
+a page of `browser-inline` could call a worker-only operation from `init`,
+`update`, `view`, `subscriptions` or a command. Like the rule above, this is a
+realm-only edge. Pinned by `tests/corpus/build/bad/inline/RealmUpdate` and
+`RealmCommand`.
+
 Platform-private raw host intake follows the existing precise-error adapter contract.
 Native identities and callback realm dependencies are preserved by typed bindings
 and the inferred realm summaries. This landing does not require a new raw-value

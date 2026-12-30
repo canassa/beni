@@ -938,6 +938,7 @@ fn solve(e: *Effects, in: Input, fixed_decls: []const u32) Error!void {
     };
     for (in.wanted_edges) |p| try e.addEdge(p.a, p.b, none);
     try @import("Realms.zig").connect(e, scratch);
+    try @import("Realms.zig").entries(e, in.bir, in.decl_scheme, scratch);
     var work: std.ArrayList(u32) = .empty;
     defer work.deinit(scratch);
     for (e.seeds.items) |sd| try e.raise(try e.nodeFor(sd.v), sd.rung, &work, scratch);
