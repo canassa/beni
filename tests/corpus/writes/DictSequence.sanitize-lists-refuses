@@ -1,5 +1,5 @@
 # A write-set fixture whose program browser-inline refuses (it shares on purpose, or it is a known precision gap). dump --stage=writes never enforces, so its write sets are dumped all the same.
 41:42 list_still_used Dict.insert
 42:24 list_still_used List.foldl
-48:5 list_still_used Tea.sandbox
-48:5 list_still_used update
+48:5 list_may_be_shared update
+48:5 writing_function_refused Tea.sandbox

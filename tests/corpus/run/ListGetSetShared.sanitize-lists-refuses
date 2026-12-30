@@ -1,3 +1,3 @@
 # A copy put at another index, or into another list, leaves the element it was read from where it was: the `coord` record is at two places and `move`'s write of it is refused (ownership-kernel.md §6 rule 10, *A position*).
-80:25 record_still_used move
+80:25 record_may_be_shared move
 80:42 record_still_used move

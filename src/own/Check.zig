@@ -203,6 +203,10 @@ pub const Line = struct {
     /// (`Frame.restsOnCapture`): the enclosing frame's ground
     /// (`untrustedWrites`).
     captured: bool = false,
+    /// The written value is a top-level value or a part of one: its refusal
+    /// is `top_level_list_changed` or `top_level_record_changed`
+    /// (`language.md`, the table of codes).
+    top_level: bool = false,
     /// A `borrow` line (kernel §14, `borrow_escapes`): the call of `Ref`
     /// whose function keeps a part of the contents. `token` is then the
     /// function's; `borrow` holds the rest, where the call shows it.
@@ -6257,6 +6261,7 @@ pub const Mod = struct {
             .record = d.record or d.kind == .update,
             .hoists = if (@hasField(@TypeOf(d), "hoists")) try m.arena.dupe(OwnHoists.Read, d.hoists) else &.{},
             .captured = captured,
+            .top_level = d.base_inst != none and (m.tags[d.base_inst] == .top or m.tags[d.base_inst] == .ext_value),
             .root = if (refused) base_text else "",
             .steps = if (refused) try m.locSteps(d.loc) else &.{},
             .base_inst = if (refused) d.base_inst else none,

@@ -1497,26 +1497,26 @@ test "ownership enforced: a node program that writes a top-level list is refused
     ;
     try w.write("Main.beni", "import Node\n\n\nmain : Node.Program\nmain = Node.printLines [ String.fromInt (bump 9) ]\n\n\n" ++ program);
     // A write of a top-level list is refused as every list write is, by
-    // `check` and by `build`, with no flag.
+    // `check` and by `build`, with no flag: `top_level_list_changed`.
     const checked = try w.run(&.{ "check", "--platform=node", "--cache-dir=c", "Main.beni" });
     try testing.expectEqual(@as(u8, 1), checked.exit_code);
     try testing.expectEqual(@as(usize, 1), checked.diagnostics.len);
-    try testing.expectEqual(diagnostic.Code.list_still_used, checked.diagnostics[0].code);
+    try testing.expectEqual(diagnostic.Code.top_level_list_changed, checked.diagnostics[0].code);
     const built = try w.run(&.{ "build", "--platform=node", "--no-cache", "--out=out", "Main.beni" });
     try testing.expectEqual(@as(u8, 1), built.exit_code);
-    try testing.expectEqual(diagnostic.Code.list_still_used, built.diagnostics[0].code);
+    try testing.expectEqual(diagnostic.Code.top_level_list_changed, built.diagnostics[0].code);
     // With no platform too.
     try w.write("Lib.beni", program);
     const bare = try w.run(&.{ "check", "--no-cache", "Lib.beni" });
     try testing.expectEqual(@as(u8, 1), bare.exit_code);
-    try testing.expectEqual(diagnostic.Code.list_still_used, bare.diagnostics[0].code);
+    try testing.expectEqual(diagnostic.Code.top_level_list_changed, bare.diagnostics[0].code);
     // `browser`'s `dom` lowering is exempt until #966 deletes it: nothing
     // is enforced there, unless `--records-in-place` says so.
     const exempt = try w.run(&.{ "check", "--platform=browser", "--no-cache", "Lib.beni" });
     try testing.expectEqual(@as(u8, 0), exempt.exit_code);
     const forced = try w.run(&.{ "check", "--platform=browser", "--records-in-place", "--no-cache", "Lib.beni" });
     try testing.expectEqual(@as(u8, 1), forced.exit_code);
-    try testing.expectEqual(diagnostic.Code.list_still_used, forced.diagnostics[0].code);
+    try testing.expectEqual(diagnostic.Code.top_level_list_changed, forced.diagnostics[0].code);
 }
 
 test "ownership enforced: a function value that writes only record fields stops only where records are enforced" {
@@ -1553,9 +1553,9 @@ test "ownership enforced: a function value that writes only record fields stops 
         const r = try w.runWith(&.{ "check", "--no-cache", platform, "Lib.beni" }, .{});
         try testing.expectEqual(@as(u8, 1), r.exit_code);
         try testing.expectEqual(n, r.diagnostics.len);
-        try testing.expectEqual(diagnostic.Code.list_still_used, r.diagnostics[n - 1].code);
+        try testing.expectEqual(diagnostic.Code.writing_function_refused, r.diagnostics[n - 1].code);
         try testing.expectEqual(@as(u32, 19), r.diagnostics[n - 1].span.start.line);
-        if (n == 2) try testing.expectEqual(diagnostic.Code.record_still_used, r.diagnostics[0].code);
+        if (n == 2) try testing.expectEqual(diagnostic.Code.writing_function_refused, r.diagnostics[0].code);
     }
 }
 
@@ -1675,7 +1675,7 @@ test "ownership enforced: a module past a limit that writes nothing checks, and 
             // The push, refused at line 5, and nothing else.
             try testing.expect(writer.diagnostics.len != 0);
             for (writer.diagnostics) |d| {
-                try testing.expectEqual(diagnostic.Code.list_still_used, d.code);
+                try testing.expectEqual(diagnostic.Code.list_may_be_shared, d.code);
                 try testing.expectEqual(@as(u32, 5), d.span.start.line);
             }
         }
@@ -1874,8 +1874,8 @@ fn expectHostedRefusal(path: []const u8) !void {
     const result = try w.runWith(&.{ "check", "--platform=browser", "--records-in-place", "--no-cache", path }, .{ .cwd = .inherit });
     try testing.expectEqual(@as(u8, 1), result.exit_code);
     try testing.expect(result.diagnostics.len != 0);
-    // The checker refuses every list write with one code.
-    for (result.diagnostics) |d| try testing.expectEqual(.list_still_used, d.code);
+    // Each write that the entry cannot own has a holder the checker cannot see.
+    for (result.diagnostics) |d| try testing.expectEqual(.list_may_be_shared, d.code);
 }
 
 test "ownership entry: update cannot share a duplicate state path" {
@@ -1908,7 +1908,7 @@ test "ownership entry: an unsupported settle shape leaves its writer pending" {
     const r = try w.runWith(&.{ "check", "--diagnostics=json", "--no-cache", "--platform=tests/platforms/entry-shape", "--records-in-place", "tests/corpus/ownership/EntryMalformedSettle.beni" }, .{ .cwd = .inherit });
     try testing.expectEqual(@as(u8, 1), r.exit_code);
     try testing.expect(r.diagnostics.len != 0);
-    for (r.diagnostics) |d| try testing.expectEqual(.list_still_used, d.code);
+    for (r.diagnostics) |d| try testing.expectEqual(.writing_function_refused, d.code);
 }
 
 test "ownership everywhere: Tea private key tables have no refused writer" {

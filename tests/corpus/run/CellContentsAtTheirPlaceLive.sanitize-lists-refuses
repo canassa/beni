@@ -6,6 +6,6 @@
 89:9 list_still_used touchD
 98:5 list_still_used put
 107:5 list_still_used bumpIn
-120:5 list_still_used twiceF
-131:9 list_still_used List.map
-145:9 list_still_used List.map
+120:5 list_may_be_shared twiceF
+131:9 list_may_be_shared List.map
+145:9 writing_function_refused List.map

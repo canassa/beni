@@ -1,7 +1,7 @@
 # The checker reads a family's place at no layout of its own: a write its concrete caller holds is refused, and the identity cover of a regular type does not apply to it (ownership-kernel.md §4.1, *A reading with the signature's own layout*)
-57:12 list_still_used wr
-57:12 list_still_used wr
-57:12 record_still_used wr
+57:12 list_may_be_shared wr
+57:12 list_may_be_shared wr
+57:12 record_may_be_shared wr
 127:10 list_still_used midway
 128:10 list_still_used paired
 128:10 record_still_used paired

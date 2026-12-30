@@ -1,5 +1,5 @@
 # The record form: a function stores a record it made, or one a function it is handed made, in the cell it is handed and answers it, a holder runs it on the cell (apply, two holders, Maybe.map), and update writes a field of the answer while the cell holds it: each update is refused (ownership-kernel.md §13 item 9, amended 2026-12-07; #2829).
-64:9 record_still_used This
-72:9 record_still_used This
-80:9 record_still_used This
-88:9 record_still_used This
+64:9 record_may_be_shared This
+72:9 record_may_be_shared This
+80:9 record_may_be_shared This
+88:9 record_may_be_shared This

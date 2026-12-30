@@ -1,10 +1,10 @@
 # A need's refusals (ownership-v2.md §2.11.3, a need): built again under the checker v2 and the sanitiser; each write named in the refusals is refused. (The checker v2's marker until 2026-12-22.)
-34:12 list_still_used List.push
-54:9 list_still_used push1
+34:12 list_may_be_shared List.push
+54:9 writing_function_refused push1
 61:9 list_still_used pushOf
-68:9 list_still_used fwd
-76:9 list_still_used stored
-83:10 list_still_used go
-90:9 list_still_used mk
-91:9 list_still_used This
-92:28 list_still_used This
+68:9 writing_function_refused fwd
+76:9 list_may_be_shared stored
+83:10 writing_function_refused go
+90:9 writing_function_refused mk
+91:9 writing_function_refused This
+92:28 writing_function_refused This

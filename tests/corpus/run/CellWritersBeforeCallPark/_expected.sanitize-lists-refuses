@@ -5,12 +5,12 @@
 72:5 list_still_used sp
 76:11 list_still_used step
 76:11 list_still_used step
-76:11 list_still_used step
+76:11 list_may_be_shared step
 76:11 record_still_used step
 77:11 list_still_used Ref.get
-77:11 list_still_used Ref.get
+77:11 list_may_be_shared Ref.get
 79:11 list_still_used step
 79:11 list_still_used step
-79:11 list_still_used step
+79:11 list_may_be_shared step
 79:11 record_still_used step
-80:5 list_still_used The
+80:5 list_may_be_shared The

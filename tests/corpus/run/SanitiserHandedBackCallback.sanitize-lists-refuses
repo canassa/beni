@@ -1,6 +1,6 @@
 # A runtime catch for a callback that writes its own parameter and that a callee hands back to its caller (ownership-v2.md §2.11.3, §2.11.4): built again under the checker v2 and the list stale-read sanitiser. v2 refuses the program; were it to accept it, the sanitised run would show the stale read of each pushed list. (The checker v2's marker until 2026-12-22.)
 48:9 list_still_used h
-55:9 list_still_used later
+55:9 writing_function_refused later
 56:9 list_still_used h
-63:11 list_still_used mkOps
-70:17 list_still_used defer
+63:11 writing_function_refused mkOps
+70:17 writing_function_refused defer

@@ -102,7 +102,7 @@ main =
   `λl → Got (Inner l)`), or `Cmd.map` with such a tag (`Cmd.map (Page.load ⊤) ⊤ GotPage`). The
   message can be of another module. A tag that captures a list of the model
   (`λ_ → Loaded model.items`), or that puts its value at two places (`λl → Two l l`), gives no
-  ownership: a write in place of that list is refused with `list_still_used`.
+  ownership: a write in place of that list is refused (`list_still_used` or `list_may_be_shared`).
 - A command's `send` can put a value that the command did not make (a top-level value, a value
   that the command's function captured) beside a list that it made:
   `send (Loaded [ 1, 2 ] base)`. `update` owns the list. A write in place of the other value is

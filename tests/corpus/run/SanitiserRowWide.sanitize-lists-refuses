@@ -1,5 +1,5 @@
 # A record row (ownership-v2.md §2.1, The row of a record): built again under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
-40:10 list_still_used mid3
-42:10 list_still_used inLambda
+40:10 list_may_be_shared mid3
+42:10 list_may_be_shared inLambda
 45:15 list_still_used up
-46:10 list_still_used h3
+46:10 list_may_be_shared h3

@@ -1,2 +1,2 @@
 # A helper puts what a function answers of a form at two fields of the model, which one model has both of: the form has two holders, so update's write of its title in place is refused (ownership-kernel.md §4.4, *One constructor of a value at a time*).
-75:5 list_still_used update
+75:5 list_may_be_shared update

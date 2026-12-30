@@ -1,2 +1,2 @@
 # A command sends a list it made beside a list of the model: the second is not update's own, so update's push onto it is refused (ownership-kernel.md §6 rule 13, *A message a command builds*, fact 2, amended 2026-12-28).
-44:5 list_still_used update
+44:5 list_may_be_shared update

@@ -1,5 +1,5 @@
 # A fold whose accumulator holds one list at two parts (ownership-v2.md §2.9.3, candidates of one object): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each fold; with the parts read as candidates of one object, each sanitised run showed the stale read. (The checker v2's marker until 2026-12-22.)
-51:16 list_still_used List.foldl
-52:16 list_still_used List.foldl
-53:16 list_still_used myFold
-54:9 list_still_used List.foldl
+51:16 list_may_be_shared List.foldl
+52:16 writing_function_refused List.foldl
+53:16 writing_function_refused myFold
+54:9 writing_function_refused List.foldl

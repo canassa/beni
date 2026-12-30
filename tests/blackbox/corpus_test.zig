@@ -2647,38 +2647,55 @@ const Case = struct {
         return text.items;
     }
 
+    /// The marker that ends a refusal line of a write that only a chain
+    /// that writes records in place refuses, where its code does not say
+    /// so: a function value that writes only record fields is
+    /// `writing_function_refused`, the code of every function value
+    /// (`language.md`, the table of codes). No writer is named `[record]`,
+    /// as one can be named `record`. `tests/corpus/README.md`.
+    const record_marker = " [record]";
+
     /// The lines of a `.sanitize-lists-refuses` file that name a refusal
     /// (`line:col code writer`); a line that starts with `#` is the reason.
+    /// The build prints no `record_marker`: it is taken off each line.
     fn expectedRefusals(c: Case, ext: []const u8) ![]const u8 {
+        return c.refusalLines(ext, .all);
+    }
+
+    /// The lines of the file `ext` that stop a plain build on a chain that
+    /// enforces `enforces` (`chainEnforces`): every line where record
+    /// demands are enforced, and elsewhere every line but a record's
+    /// (`record_still_used`, `record_may_be_shared`,
+    /// `top_level_record_changed`, or a line that ends in `record_marker`),
+    /// which only a chain that writes records in place refuses (`backend.md`
+    /// §4, amended 2026-12-23).
+    fn plainRefusals(c: Case, ext: []const u8, enforces: Enforces) ![]const u8 {
+        return switch (enforces) {
+            .nothing => "",
+            .records => c.refusalLines(ext, .all),
+            .lists => c.refusalLines(ext, .lists),
+        };
+    }
+
+    /// The one reader of a refuses file's lines, and of `record_marker`.
+    fn refusalLines(c: Case, ext: []const u8, which: enum { all, lists }) ![]const u8 {
         const text = try Io.Dir.cwd().readFileAlloc(testing.io, try c.goldenPath(ext), c.arena, .limited(1 << 20));
         var out: std.ArrayList(u8) = .empty;
         var lines = std.mem.splitScalar(u8, text, '\n');
         while (lines.next()) |raw| {
-            const line = std.mem.trim(u8, raw, " \r");
-            if (line.len == 0 or line[0] == '#') continue;
-            try out.print(c.arena, "{s}\n", .{line});
-        }
-        return out.items;
-    }
-
-    /// The lines of `want` (`expectedRefusals`) that stop a plain build on a
-    /// chain that enforces `enforces` (`chainEnforces`): every line where
-    /// record demands are enforced, and elsewhere every line but a record's
-    /// (`record_still_used`), which only a chain that writes records in
-    /// place refuses (`backend.md` §4, amended 2026-12-23).
-    fn plainRefusals(c: Case, want: []const u8, enforces: Enforces) ![]const u8 {
-        switch (enforces) {
-            .nothing => return "",
-            .records => return want,
-            .lists => {},
-        }
-        var out: std.ArrayList(u8) = .empty;
-        var lines = std.mem.splitScalar(u8, want, '\n');
-        while (lines.next()) |line| {
-            if (line.len == 0) continue;
-            var words = std.mem.tokenizeScalar(u8, line, ' ');
-            _ = words.next();
-            if (std.mem.eql(u8, words.next() orelse "", "record_still_used")) continue;
+            const marked = std.mem.trim(u8, raw, " \r");
+            if (marked.len == 0 or marked[0] == '#') continue;
+            const record_only = std.mem.endsWith(u8, marked, record_marker);
+            const line = if (record_only) marked[0 .. marked.len - record_marker.len] else marked;
+            if (which == .lists) {
+                var words = std.mem.tokenizeScalar(u8, line, ' ');
+                _ = words.next();
+                const code = words.next() orelse "";
+                const record = record_only or for ([_][]const u8{ "record_still_used", "record_may_be_shared", "top_level_record_changed" }) |r| {
+                    if (std.mem.eql(u8, code, r)) break true;
+                } else false;
+                if (record) continue;
+            }
             try out.print(c.arena, "{s}\n", .{line});
         }
         return out.items;
@@ -2694,7 +2711,7 @@ const Case = struct {
     fn refusedPlainly(c: Case, platform_arg: []const u8, spelling: []const u8, sources: []const []const u8, check: bool) !bool {
         if (!c.goldenExists("sanitize-lists-refuses")) return false;
         const want_all = try c.expectedRefusals("sanitize-lists-refuses");
-        const want = try c.plainRefusals(want_all, try chainEnforces(c.arena, spelling));
+        const want = try c.plainRefusals("sanitize-lists-refuses", try chainEnforces(c.arena, spelling));
         if (want.len == 0) return false;
         if (!check) return true;
         const flag_sets = [_][]const []const u8{ &.{}, lists_passes[0].flags };
@@ -2935,7 +2952,7 @@ const Case = struct {
     }
 
     fn ownershipOnly(stderr: []const u8) bool {
-        const codes = [_][]const u8{ "list_still_used", "top_level_list_changed", "view_changes_model", "list_may_be_shared", "record_still_used", "top_level_record_changed", "record_may_be_shared", "ownership_limit", "comparison_changes_value", "false_ownership_word", "worded_body_calls_javascript", "borrow_escapes" };
+        const codes = [_][]const u8{ "list_still_used", "top_level_list_changed", "view_changes_model", "list_may_be_shared", "record_still_used", "top_level_record_changed", "record_may_be_shared", "ownership_limit", "comparison_changes_value", "false_ownership_word", "worded_body_calls_javascript", "borrow_escapes", "writing_function_refused" };
         var any = false;
         var it = std.mem.splitSequence(u8, stderr, "\"code\":\"");
         _ = it.next();
@@ -4636,7 +4653,7 @@ const Case = struct {
     fn refusedShape(c: Case, platform: []const u8, flags: []const []const u8, sources: []const []const u8, exit: u8) !bool {
         if (!c.goldenExists("sanitize-lists-refuses")) return false;
         const want_all = try c.expectedRefusals("sanitize-lists-refuses");
-        const want = try c.plainRefusals(want_all, try chainEnforces(c.arena, platform));
+        const want = try c.plainRefusals("sanitize-lists-refuses", try chainEnforces(c.arena, platform));
         if (exit == 0 or want.len == 0) {
             detail("{s}: the checker accepts a program it must refuse (sanitize-lists-refuses)\n", .{c.fixture.name});
             because("[out] the checker accepts a program it must refuse", .{});

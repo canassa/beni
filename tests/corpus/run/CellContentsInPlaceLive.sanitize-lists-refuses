@@ -3,6 +3,6 @@
 37:5 list_still_used Ref.update
 45:5 list_still_used Ref.update
 54:5 list_still_used Ref.update
-67:5 list_still_used Ref.update
-81:5 list_still_used both
-92:5 list_still_used Ref.update
+67:5 list_may_be_shared Ref.update
+81:5 list_may_be_shared both
+92:5 list_may_be_shared Ref.update

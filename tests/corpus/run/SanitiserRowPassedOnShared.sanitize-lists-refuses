@@ -1,2 +1,2 @@
 # b and c are one list and the callback writes .b: refused (ownership-kernel.md §4.4).
-27:11 list_still_used app
+27:11 list_may_be_shared app

@@ -24,9 +24,9 @@ step w =
 ```
 
 When the callback also puts the element into the accumulator, the element is at two places, and
-the write is the error `record_still_used`:
+the write is the error `record_may_be_shared`:
 
-```beni platform=browser-inline refused=record_still_used
+```beni platform=browser-inline refused=record_may_be_shared
 type alias Spark =
     life : Int
 
@@ -82,10 +82,10 @@ step w =
     ( { w2 | balls = List.map balls λb → { b | x = b.x * 10 }, sparks = sparks }, seen )
 ```
 
-A push onto each ball's `trail` is the error `list_still_used`: the copies in `seen` hold the same
-lists. Copy the list too (`{ c | trail = List.copy ball.trail }` with `c = Record.copy ball`).
+A push onto each ball's `trail` is the error `list_may_be_shared`: the copies in `seen` hold the
+same lists. Copy the list too (`{ c | trail = List.copy ball.trail }` with `c = Record.copy ball`).
 
-```beni platform=browser-inline refused=list_still_used
+```beni platform=browser-inline refused=list_may_be_shared
 type alias Ball =
     x : Int
     trail : List Int

@@ -1,3 +1,3 @@
 # The same command helper, handed a turn that answers a record the model holds; update then writes that record in place, and the command stores it in the cell after the write: the write is refused (ownership-kernel.md §8, *A renewal that a holder the walk does not follow makes*; #3293).
-373:41 record_still_used This
-401:5 list_still_used update
+373:41 record_may_be_shared This
+401:5 list_may_be_shared update

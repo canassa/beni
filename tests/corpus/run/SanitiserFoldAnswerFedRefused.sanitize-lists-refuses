@@ -1,7 +1,7 @@
 # The unsafe twins of SanitiserFoldAnswerFed (ownership-v2.md §2.11.3, a label's answer handed back to it): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each fold; were the answer's own separation not asked, the sanitised run would show the stale read. (The checker v2's marker until 2026-12-22.)
-28:12 list_still_used List.foldl
-40:18 list_still_used List.foldl
-45:13 list_still_used List.foldl
-56:15 list_still_used List.foldr
-68:18 list_still_used List.foldl
-79:18 list_still_used element
+28:12 writing_function_refused List.foldl
+40:18 writing_function_refused List.foldl
+45:13 writing_function_refused List.foldl
+56:15 writing_function_refused List.foldr
+68:18 top_level_list_changed List.foldl
+79:18 list_may_be_shared element

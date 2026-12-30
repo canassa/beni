@@ -1,2 +1,2 @@
 # A command sends a list it made beside a function that captured it: the message holds the list at two locations, so update's push onto it is refused (ownership-kernel.md §6 rule 13, *A message a command builds*, fact 2, amended 2026-12-28). Before, a function value of a message was not compared, and the push ran in place.
-47:5 list_still_used update
+47:5 list_may_be_shared update

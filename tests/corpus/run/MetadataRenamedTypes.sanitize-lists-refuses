@@ -1,2 +1,2 @@
 # v2 refuses the write(s) below; the edit would change what the program prints. (The checker v2's marker until 2026-12-22.)
-37:5 list_still_used Ref.update
+37:5 list_may_be_shared Ref.update

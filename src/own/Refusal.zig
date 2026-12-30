@@ -702,12 +702,27 @@ fn spliced(a: Allocator, src: Src, first: u32, last: u32, with: []const u8) Allo
     return try std.fmt.allocPrint(a, "{d}|{s}{s}{s}", .{ s.line, ln[0..lo], with, ln[hi..] });
 }
 
-/// The code of the message for `lines`: a record's where every line is of
-/// a record, a list's otherwise.
+/// The code of the message for `lines` (`language.md`, the table of
+/// codes): a record's where every line is of a record, a list's otherwise
+/// (a `Dict` or a `Set` takes the list codes). A function value has its own
+/// code, and the other writes reuse the older ownership codes by meaning:
+/// the top-level value, a later read, or another holder. The lines are of
+/// one cause (`sameCause`): one write, one reason.
 pub fn codeOf(lines: []const Line) diagnostic.Code {
-    if (lines[0].cause == .borrow) return .borrow_escapes;
-    for (lines) |*l| if (!l.record) return .list_still_used;
-    return .record_still_used;
+    const d = &lines[0];
+    if (d.cause == .borrow) return .borrow_escapes;
+    if (std.mem.eql(u8, d.op, "value")) return .writing_function_refused;
+    var record = true;
+    var top_level = false;
+    for (lines) |*l| {
+        if (!l.record) record = false;
+        if (l.top_level) top_level = true;
+    }
+    if (top_level) return if (record) .top_level_record_changed else .top_level_list_changed;
+    return switch (d.cause) {
+        .later_use, .captured => if (record) .record_still_used else .list_still_used,
+        else => if (record) .record_may_be_shared else .list_may_be_shared,
+    };
 }
 
 /// The name of what an operation calls: `op` out of its `call ` (`Line.op`).

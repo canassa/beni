@@ -1,10 +1,10 @@
 # A function hands a list to a function its caller gives and edits it later, while the caller's function keeps it in a task, a fiber, a view or a stored closure (ownership-v2.md §2.11.3, a need on a supply): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each call that gives a keeping function; accepted, the sanitised run reads a stale list. (The checker v2's marker until 2026-12-22.)
-119:5 list_still_used direct
-120:5 list_still_used direct
-121:5 list_still_used direct
-123:5 list_still_used direct
-124:5 list_still_used passed
-125:5 list_still_used mapped
-126:5 list_still_used after
-127:5 list_still_used looped
-128:5 list_still_used answered
+119:5 writing_function_refused direct
+120:5 writing_function_refused direct
+121:5 writing_function_refused direct
+123:5 writing_function_refused direct
+124:5 writing_function_refused passed
+125:5 writing_function_refused mapped
+126:5 writing_function_refused after
+127:5 writing_function_refused looped
+128:5 writing_function_refused answered

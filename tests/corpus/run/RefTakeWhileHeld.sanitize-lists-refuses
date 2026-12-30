@@ -13,5 +13,5 @@
 134:9 list_still_used List.push
 141:22 borrow_escapes The
 142:9 list_still_used List.update
-159:18 list_still_used edit
-166:9 list_still_used Task.par
+159:18 list_may_be_shared edit
+166:9 writing_function_refused Task.par

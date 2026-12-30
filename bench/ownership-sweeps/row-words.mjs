@@ -143,8 +143,10 @@ function build(dir) {
 
 // What a checker of ownership reports, by code (`--diagnostics=json`, `diagnostics.mjs`); any other diagnostic drops
 // its row. These are the codes whose titles the text form was read for (`STILL IN USE`, `TOO LARGE`), and the two
-// whose titles it could not read (`TOP-LEVEL …`), which therefore never dropped a row.
-const checkerCodes = new Set(['list_still_used', 'record_still_used', 'ownership_limit', 'top_level_list_changed', 'top_level_record_changed']);
+// whose titles it could not read (`TOP-LEVEL …`), which therefore never dropped a row, and the codes that its refusals
+// take by meaning since #2904 (`language.md`, the table of codes).
+const checkerCodes = new Set(['list_still_used', 'record_still_used', 'ownership_limit', 'top_level_list_changed', 'top_level_record_changed',
+  'list_may_be_shared', 'record_may_be_shared', 'writing_function_refused']);
 const results = [];
 const tally = { checked: 0, dropped: 0, crashes: 0, builds: 0 };
 let serial = 0;

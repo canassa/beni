@@ -573,6 +573,12 @@ pub const Code = enum {
     /// a part of the second (`ownership-kernel.md` §13 item 14, rule (B);
     /// §14). The ownership checker's, at the call.
     borrow_escapes,
+    /// Appended 2026-12-30 (#2904, the owner's decisions of 2026-12-17):
+    /// a function value that changes a value in place where the ownership
+    /// checker cannot judge each of its runs (`language.md`, the table of
+    /// codes). The checker's other refusals of a write reuse the older
+    /// ownership codes by meaning.
+    writing_function_refused,
 };
 
 /// Every code has exactly one title (frontend.md §1.1). Titles are SHOUTING
@@ -581,6 +587,7 @@ pub fn title(code: Code) []const u8 {
     return switch (code) {
         .text_import_failed => "CANNOT IMPORT TEXT",
         .for_keyed_by_reference => "FOR KEYED BY REFERENCE",
+        .writing_function_refused => "FUNCTION THAT WRITES IN PLACE IS NOT SAFE HERE",
         .invalid_utf8 => "INVALID UTF-8",
         .invalid_module_path => "INVALID MODULE PATH",
         .bare_carriage_return => "BARE CARRIAGE RETURN",
