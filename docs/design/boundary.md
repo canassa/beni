@@ -1638,7 +1638,8 @@ choice, the smallest reading, and these are they:
   name, so its refusal keeps the file and ends with "The program reaches it through `M.f`." A
   refusal that prints the whole call chain (a native operation, `workers.md` §4) names the public
   function in the chain and does not change. The span of each refusal does not change. The path of
-  a realm check is a shortest one over the edges of the code the entry keeps; the path of
+  a realm check is one with the fewest edges in the code the entry keeps, and of two such paths the
+  first in the order of the code; the path of
   `prerender_impure` is the one its purity walk took, so it never names a function that the program
   only mentions.
 - **`check --platform` needs no `program`** from any chain; a program build needs both `program` and

@@ -406,8 +406,10 @@ fn canName(e: anytype, m: Graph.Index, decl: u32) bool {
 
 /// The last declaration a program can name on a shortest path from the entry
 /// to `decl` of `m`, over the edges and the survivors of this entry; from the
-/// entry's runtime when the entry itself does not reach it. Null when no path
-/// passes such a declaration. Only a refusal asks.
+/// entry's runtime when the entry itself does not reach it. Shortest is the
+/// fewest edges, and of two such paths the first in edge order, which is
+/// input-derived. Null when no path passes such a declaration, as a path from
+/// a private runtime may. Only a refusal asks.
 fn lastNamed(e: anytype, entry: Reach.Node, m: Graph.Index, decl: u32) std.mem.Allocator.Error!?Reach.Node {
     if (canName(e, m, decl)) return .{ .module = m, .kind = .decl, .index = decl };
     const Frame = struct { node: Reach.Node, named: ?Reach.Node };
@@ -450,26 +452,21 @@ fn lastNamed(e: anytype, entry: Reach.Node, m: Graph.Index, decl: u32) std.mem.A
 /// declaration a program can name on the path to the `foreign` whose export
 /// holds what is refused. That is the first of `names`, the kept ones of
 /// `decls`, which kept alone still shows the read or import at `offset`, or a
-/// file that cannot be read when `offset` is null.
+/// file that cannot be read when `offset` is null. Empty when none does: no
+/// sentence is better than one that names another function.
 fn reachedThrough(e: anytype, entry: Reach.Node, m: Graph.Index, bytes: []const u8, names: []const []const u8, decls: []const u32, offset: ?u32) std.mem.Allocator.Error![]const u8 {
-    var at: usize = 0;
-    find: for (names, 0..) |_, i| {
-        const alone = try Minify.globalReads(e.scratch, bytes, names[i..][0..1]);
-        if (alone) |found| {
-            const wanted = offset orelse continue;
-            if (found.import == wanted) {
-                at = i;
-                break;
-            }
-            for (found.reads) |read| if (read.offset == wanted) {
-                at = i;
-                break :find;
-            };
-        } else if (offset == null) {
-            at = i;
-            break;
-        }
-    }
+    const at = for (0..names.len) |i| {
+        const found = try Minify.globalReads(e.scratch, bytes, names[i..][0..1]) orelse {
+            if (offset == null) break i;
+            continue;
+        };
+        const wanted = offset orelse continue;
+        if (found.import == wanted) break i;
+        const reads_it = for (found.reads) |read| {
+            if (read.offset == wanted) break true;
+        } else false;
+        if (reads_it) break i;
+    } else return "";
     const named = try lastNamed(e, entry, m, decls[at]) orelse return "";
     return std.fmt.allocPrint(e.scratch, "\n\nThe program reaches it through `{s}`.", .{try declName(e, named.module, named.index)});
 }

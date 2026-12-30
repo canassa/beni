@@ -2353,9 +2353,12 @@ test "worker kept-code globals refuse raw page access through indirect routes" {
 /// refusal gives*.
 fn writePrivateEngine(w: *World) !void {
     try w.write("engine/beni.json", "{ \"platform\": true, \"name\": \"engine\" }\n");
-    try w.write("engine/Engine.js", "export const sibling = (_) => String(globalThis.document.title);\n");
+    try w.write("engine/Engine.js", "export const harmless = (_) => \"\";\nexport const sibling = (_) => String(globalThis.document.title);\n");
     try w.write("engine/Engine.beni",
         \\import Js
+        \\
+        \\
+        \\pub foreign impure harmless : ⊤ → String
         \\
         \\
         \\pub foreign impure sibling : ⊤ → String
@@ -2386,7 +2389,7 @@ fn writePrivateEngine(w: *World) !void {
     );
     var open: std.ArrayList(u8) = .empty;
     try open.appendSlice(w.arena.allocator(), "import Engine\n");
-    for ([_][]const u8{ "absent", "dynamic", "timer", "imports", "sibling", "seeded" }) |name| {
+    for ([_][]const u8{ "absent", "dynamic", "timer", "imports", "harmless", "sibling", "seeded" }) |name| {
         try open.print(w.arena.allocator(), "\n\npub {s} : ⊤ → String\n{s} ⊤ = Engine.{s} ⊤\n", .{ name, name, name });
     }
     try w.write("engine/Open.beni", open.items);
@@ -2408,12 +2411,14 @@ test "a worker refusal inside a private platform module names the public functio
     const manifest = try w.read("platform/beni.json");
     try w.write("platform/beni.json", try std.mem.replaceOwned(u8, a, manifest, "\"name\": \"worker-test\",", "\"name\": \"worker-test\",\"platforms\":[\"../engine\"],\"reexports\":[\"Open\"],"));
     for (scenarios) |scenario| {
+        // `Open.harmless` keeps another export of `Engine.js`, declared first:
+        // the sentence about the sibling must not name it.
         try w.write("Main.beni", try std.fmt.allocPrint(a,
             \\import Open
             \\import Page
             \\import Worker
             \\worker : Worker.Program String String ⊤
-            \\worker = Worker.program {{ init = λ_ _ → ⊤, start = λ_ _ → ⊤, handle = λ_ _ _ → Open.{s} ⊤ }}
+            \\worker = Worker.program {{ init = λ_ _ → ⊤, start = λ_ _ → ⊤, handle = λ_ _ _ → Open.harmless ⊤ ++ Open.{s} ⊤ }}
             \\main : Page.Program
             \\main = Page.program (λ_ →
             \\    _ = Worker.open worker
