@@ -3402,9 +3402,10 @@ const meet_split_depth = 64;
 /// each failing one: the split goes down through the maps and joins of `s`
 /// (`meetDown`), a `flat` part is cut at its failing atoms, and another
 /// one is cut into `part` segments. Exact by construction, since each map
-/// is of atoms the transform gives (`checkMeet` compares it too). It reads
-/// each atom of the run once, as `meetRun` did, and counts no unit: making
-/// a segment counts none (rule A).
+/// is of atoms the transform gives (`checkMeet` compares it too). It
+/// compares each atom of the run once and goes down at most
+/// `meet_split_depth` segments along the failing atoms; it counts no unit:
+/// making a segment counts none (rule A).
 fn segMeetSplit(f: *Frame, s: u32, arm: u32, pre: []const Atom, met: []const Atom) Error!u32 {
     const op = meetTf(arm);
     f.meet_fails.clearRetainingCapacity();

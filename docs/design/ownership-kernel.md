@@ -6045,7 +6045,8 @@ is made, so a test that a summary settles reads no atom:
 - a signature of the pairs (root, entry) of its atoms, a set of bits of fixed size: the union of the
   parts' for a `cat`, the part's for a `map` (no transform changes a root, a path or an entry);
 - an upper bound of the length of ⟦s⟧: a `flat` segment's length, a `map`'s part's, the sum of a
-  `cat`'s parts, a `kept`'s part's (a kept run is never longer), and the length once flattened.
+  `cat`'s parts, a `kept`'s part's (a kept run is never longer), a `part`'s length, and the length
+  once flattened.
 
 Under a `map` whose transform rewrites the atoms of root 0 (a via fill, a via2, a stamp, a `pos` of
 `leavesOwnWalk`), a part's `Zero.outside` becomes `Zero.other`: `outside_atom` with a field written is
@@ -6429,7 +6430,9 @@ flat atoms of the segments (`rseg_atoms`, of the largest frame), at 64, 128 and 
 
 Every form counts the same units at every size, and the corpus and the sweeps keep every verdict. At
 200 lines on the Result form, 4 356 meetings are split: 2 189 have failing atoms (2 200 atoms), and the
-other 2 167 have none, so they are one map, where the depth bound said no wrongly. The longest entry's
+other 2 167 have none, so each is one map. On master those runs were flat, and a flat run's summary is a
+scan; here 1 773 of them are `kept` segments, whose summary is their part's, which holds the atoms that
+`K` left out (item 6), and the depth bound reads that summary. The longest entry's
 run (2 372 atoms) reaches 7 524 segments, of which 1 192 atoms are flat: the history is shared. The
 segments' stores of that frame hold 5.7 MB at 128 lines. Peak memory (the lowest of 3, the two builds
 back to back, with `bee420f603` of #3337 beside them), at 64, 128 and 200 lines: the Result form 53,
