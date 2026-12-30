@@ -7,7 +7,7 @@
 //!   compare smoke size 1, both modes, one untimed run: acceptance only
 //!   compare render --from=FILE  rewrite the README tables from a results file
 //!
-//! `zig build compare-gen`, `zig build compare` and `zig build compare-smoke`
+//! `zorg build compare-gen`, `zorg build compare` and `zorg build compare-smoke`
 //! run these (§12). The generator does not import `src/`, and `src/` does not
 //! import it (§3.1).
 

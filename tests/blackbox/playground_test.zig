@@ -1,7 +1,7 @@
 //! The playground's shipped compiler writes what the native compiler writes
-//! (docs/design/playground.md §6): `zig build test-playground`, not a gate.
+//! (docs/design/playground.md §6): `zorg build test-playground`, not a gate.
 //!
-//! The `.wasm` that `zig build playground` ships (`ReleaseSmall`, LLVM) runs
+//! The `.wasm` that `zorg build playground` ships (`ReleaseSmall`, LLVM) runs
 //! under Node on the playground's own WASI host (`tests/wasm/beni.mjs`), on
 //! a hand-picked set of single-file programs (`programs`), each run the way
 //! the page runs a program of its kind:

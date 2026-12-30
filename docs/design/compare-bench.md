@@ -534,14 +534,14 @@ benchmark. `flake.nix` gains:
 alpha4 compiler, which is not measured. The Zig compiler is built from source by `--prepare`
 (§8.2): `roc-lang/roc` at the commit pinned in `bench/compare/gen/main.zig`
 (`a3ce7f1bb784b6cb0c3f5f05acd2cd8a762ed3e0`, `main` on 2026-09-27), fetched with `git`, and built
-with `zig build roc -Doptimize=ReleaseFast`. Its `build.zig.zon` requires Zig 0.16.0, which is
-exactly the Zig of beni's own pin, so the compare shell's `zig` builds it and beni's pin does not
+with `zig build roc -Doptimize=ReleaseFast`. Its `build.zig.zon` asks for Zig 0.16.0 or newer;
+the compare shell puts upstream Zig 0.17.0 on `PATH` for it (`flake.nix`; beni itself is built with Zorg since 2026-12-30), so beni's pin does not
 move. Zig's package hashes make the dependency fetch content-addressed. Roc's own flake
 (`src/flake.nix`) was not used: it is a development shell, and packaging the build in nix would
 fetch the LLVM archives of all eight of its targets. Bumping Roc means changing the pinned commit.
 The results file records it and `roc version`.
 
-`nix develop .#compare` enters it. `zig build compare` checks for every tool on `PATH` first, and
+`nix develop .#compare` enters it. `zorg build compare` checks for every tool on `PATH` first, and
 names the missing ones and that command if any are missing.
 
 Upgrading a compiler under test means bumping `nixpkgs-compare` alone, and the results file records
@@ -551,7 +551,7 @@ the locked revision (§13). The flake lock is read from `flake.lock` by the runn
 
 Dependencies are fetched once, online, and never during a timed run.
 
-`zig build compare -- --prepare` fills `bench/compare/work/deps/`, keyed on the templates' hash:
+`zorg build compare -- --prepare` fills `bench/compare/work/deps/`, keyed on the templates' hash:
 
 - `ELM_HOME` pointing there, not at `~/.elm`;
 - Gleam's `build/packages`;
@@ -669,7 +669,7 @@ or any error on stderr, during warm-up is a **generator bug**, by definition (O9
 - keeps the project directory;
 - prints the language, mode, family, size, seed, generator hash, the first failing module's path,
   the compiler's full output, and the exact reproduction command
-  (`zig build compare-gen -- --seed … --size … --families … --annotate … --langs …`).
+  (`zorg build compare-gen -- --seed … --size … --families … --annotate … --langs …`).
 
 There is no retry, skip or partial table. A compiler bug found this way is fixed in the generator
 by avoiding the construct, recorded in §19, and linked to an upstream issue.
@@ -688,12 +688,12 @@ over it fails loudly: an unmeasurable point is not silently dropped from a fit.
 
 | Command | What it does |
 |---|---|
-| `zig build compare-gen -- --seed=S --size=K [--families=…] [--langs=…] [--annotate=P] [--out=DIR]` | Writes one project per (language, family set) into `DIR`, which defaults to `bench/compare/work/gen/`. Prints the node and token counts. |
-| `zig build compare -- [--prepare] [--seed=S] [--sizes=1,2,4,8,16] [--runs=7] [--langs=…] [--modes=annotated,inferred] [--cpu=2] [--quick] [--label=…]` | Does everything: generate, prepare the dependencies if needed, warm up and confirm (§11), benchmark (§10), then write `bench/compare/results/<date>[-<label>].json` and rewrite the README table (§13). |
-| `zig build compare-smoke` | Size 1, both modes, runs 1: acceptance by all six compilers and no timing. It lives in the compare shell and is not in the three gates. |
-| `zig build compare -- --prepare` (amended 2026-09-27) | Fetches and builds the dependencies of §8.2, Roc included, and stops. A plain `zig build compare` also prepares whatever is missing first. |
-| `zig build compare-gen -- --golden` (added 2026-09-27) | Rewrites the printer goldens of §15 in `gen/print/golden/`. |
-| `zig build compare-render -- --from=bench/compare/results/<name>.json` (added 2026-09-28) | Rewrites the README block of §13.2 from a committed results file, with no compiler run. It prints the fits the run recorded, so a change to how the tables are worded reaches the published numbers without re-measuring; a figure recorded to one decimal more than the table prints can round differently in its last digit. |
+| `zorg build compare-gen -- --seed=S --size=K [--families=…] [--langs=…] [--annotate=P] [--out=DIR]` | Writes one project per (language, family set) into `DIR`, which defaults to `bench/compare/work/gen/`. Prints the node and token counts. |
+| `zorg build compare -- [--prepare] [--seed=S] [--sizes=1,2,4,8,16] [--runs=7] [--langs=…] [--modes=annotated,inferred] [--cpu=2] [--quick] [--label=…]` | Does everything: generate, prepare the dependencies if needed, warm up and confirm (§11), benchmark (§10), then write `bench/compare/results/<date>[-<label>].json` and rewrite the README table (§13). |
+| `zorg build compare-smoke` | Size 1, both modes, runs 1: acceptance by all six compilers and no timing. It lives in the compare shell and is not in the three gates. |
+| `zorg build compare -- --prepare` (amended 2026-09-27) | Fetches and builds the dependencies of §8.2, Roc included, and stops. A plain `zorg build compare` also prepares whatever is missing first. |
+| `zorg build compare-gen -- --golden` (added 2026-09-27) | Rewrites the printer goldens of §15 in `gen/print/golden/`. |
+| `zorg build compare-render -- --from=bench/compare/results/<name>.json` (added 2026-09-28) | Rewrites the README block of §13.2 from a committed results file, with no compiler run. It prints the fits the run recorded, so a change to how the tables are worded reaches the published numbers without re-measuring; a figure recorded to one decimal more than the table prints can round differently in its last digit. |
 
 - The default seed is fixed in `main.zig` (`0xBE11C0DE`), so the published tables are reproducible
   with no arguments.
@@ -796,7 +796,7 @@ the load, and the family units are lighter than §4's calibration, not heavier.
 
 ## 15. Testing the generator
 
-- **Unit tests** in `bench/compare/gen/`, run by `zig build test-bench`, as `bench/gen.zig`'s
+- **Unit tests** in `bench/compare/gen/`, run by `zorg build test-bench`, as `bench/gen.zig`'s
   are. Benchmarks are not part of the gates (the owner, 2026-09-28), so neither are their tests:
   - determinism (two generations hash equal) and the prefix property (§3.2);
   - the oracle accepts every family at sizes 1–4 over 16 seeds;
@@ -804,7 +804,7 @@ the load, and the family units are lighter than §4's calibration, not heavier.
   - the pattern split tree is exhaustive and non-redundant (§3.6);
   - every generated name lies outside the six keyword lists;
   - one small golden per printer, for a hand-built tree covering each node kind.
-- **`zig build compare-smoke`** (§12), run before any published measurement and in CI where the
+- **`zorg build compare-smoke`** (§12), run before any published measurement and in CI where the
   compare shell exists.
 - **beni's printer, in `test-bench`.** One black-box case: generate seed 1, size 1, both
   modes, beni only, and require `beni check` to exit 0. beni is the language that changes under
@@ -836,11 +836,11 @@ are a separate file label.
 | C1 | `flake.nix` compare shell, `Rng`, `Type`, `Tree`, `synth`, the oracle, `Base`, and the everyday family. The beni and Elm printers. `compare-gen`. Unit tests. | The oracle and unit tests are green, and beni and Elm accept size 4 in both modes. |
 | C2 | The Gleam, Roc, PureScript and TypeScript printers, templates and `--prepare`. `compare-smoke`. The `test-blackbox` case. | All six accept everyday at sizes 1–16. |
 | C3 | The other seven families. | The smoke run is green for every family. |
-| C4 | The runner, fit, JSON and README. The old ports are deleted (§16). The first published run. | `zig build compare` completes within §14's budget and the results are committed. |
+| C4 | The runner, fit, JSON and README. The old ports are deleted (§16). The first published run. | `zorg build compare` completes within §14's budget and the results are committed. |
 
 **Status, 2026-09-28.** C0–C4 have landed together: §19 has no "to verify"; the generator, the
 oracle, all six printers, the runner, the results file and the README tables exist;
-`zig build compare-smoke` passes and a full `zig build compare` has run once; the three gates are
+`zorg build compare-smoke` passes and a full `zorg build compare` has run once; the three gates are
 green. The published run is to be made from a clean commit. What is open: the family units are
 lighter than §4's 1 500-node calibration (542–1 560 nodes), and §14's budget was exceeded (73
 minutes on a loaded machine). Elm's additivity near 2 is explained by its runtime options: the
@@ -893,7 +893,7 @@ questions are kept as they were asked; each decision follows it.
    gates. *Recommended:* yes. It is one size-1 check that takes about 10 ms, and it keeps the only
    printer whose language changes weekly from rotting unnoticed. **Decided:** yes.
    **Reversed** (the owner, 2026-09-28): benchmarks are not part of the gates. The case and the
-   generators' unit tests run under `zig build test-bench`.
+   generators' unit tests run under `zorg build test-bench`.
 6. **Is TypeScript in the headline tables?** Its program differs more than the others' do: it
    always annotates parameters, it has no `Int`/`Float` split, and its assignability is structural.
    *Recommended:* yes, as the last column, with the footnote of §2.6 and §6.3 on every cell. Its

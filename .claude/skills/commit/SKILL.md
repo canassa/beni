@@ -56,7 +56,7 @@ two areas, choose the one that's the point of the commit — or split the commit
 | 📦 | Dependencies / lockfiles / submodules — `flake.nix`, `flake.lock`, `references/` |
 | 🤖 | AI tooling — skills, agents, prompts (`.claude/`) |
 | 📝 | Docs — `docs/design/`, research reports, `CLAUDE.md` |
-| 🎨 | Formatting / style only (`zig fmt`; no behaviour change) |
+| 🎨 | Formatting / style only (`zorg fmt`; no behaviour change) |
 | 🧹 | Cleanup — dead files, `.gitignore`, dedupe |
 | 🔧 | Config — settings, env, git plumbing |
 
@@ -72,7 +72,7 @@ If nothing fits, use ✨ and pick a clear subject.
    covers these), and never a Zulip API key or any `ZULIP_*` credential — those
    live in the environment, never in the repo. If something odd is staged, flag it
    rather than committing it blindly.
-3. **For code changes**, `zig build gates` must be green on exactly the tree
+3. **For code changes**, `zorg build gates` must be green on exactly the tree
    being committed (`direnv exec . …`; no filter). If it already passed on
    that tree, don't run it again. Add `-Dllvm` when CLAUDE.md's *Building*
    says to. Don't commit red or unformatted code.

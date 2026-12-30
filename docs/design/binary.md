@@ -146,7 +146,7 @@ detachment every alias then sees, and each named failure.
 growable and WebAssembly memory — and shows that an undocumented failure is
 thrown, not typed. `run/BinaryAtomicWords` and `run/WgslBinaryLayout` cover
 §2's atomics and §5. `browser/tea/WebGpuInputs` exercises the sources in
-headless Chrome (`zig build test-browser`); happy-dom has none of them.
+headless Chrome (`zorg build test-browser`); happy-dom has none of them.
 Mocks and happy-dom do not establish WebGPU or WebCodecs conformance.
 
 ## 5. Explicit WGSL layout

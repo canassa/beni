@@ -1,4 +1,4 @@
-//! The root of the compiler `zig build coverage` measures: beni's own
+//! The root of the compiler `zorg build coverage` measures: beni's own
 //! `main`, in a binary built with LLVM's SanitizerCoverage `trace-pc-guard`
 //! instrumentation, plus the two callbacks that instrumentation calls.
 //!

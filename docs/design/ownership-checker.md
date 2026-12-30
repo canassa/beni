@@ -1581,7 +1581,7 @@ level. Host round trips now fold only at a repeated full cast type. The existing
 recursive nominal rules and core Dict’s tree rule remain separate.
 
 *Amended 2026-10-22 (after the owner’s repository-wide budget retirement):*
-final validation uses ordinary `zig build gates` on current master. The earlier
+final validation uses ordinary `zorg build gates` on current master. The earlier
 `-Dtest-budget=0` runs above record the pre-retirement validation; that override
 is no longer needed or supported. Existing hang guards remain unchanged.
 
@@ -4965,7 +4965,7 @@ name. No in-place write existed for that to break.
   (§16.8's `view` row: `res ε = π₁, fresh₁`). `drop xs 0` is `xs` for the same reason.
 - **§16.4 item 6's type filter.** It was written with the identity promises as its example, and with none left
   in core it decides no line of any program research 90 measured: a binary with the filter disabled gives the same
-  verdict on every line of the 1 299 units of research 90 §2, and the whole of `zig build test-blackbox` passes
+  verdict on every line of the 1 299 units of research 90 §2, and the whole of `zorg build test-blackbox` passes
   without it: **no test reaches it now.** Only a summary whose result is a coercion through `Js` could make it
   fire, and only core and the platforms may import `Js`, so no fixture can be written for it from a program.
   It is known debt, kept for one reason: it is `instRes` and `applySummary`'s tail, the walk slice 4 is
@@ -6359,7 +6359,7 @@ turning enforcement on (O4):
 
 ### 30.7 The slices, in order
 
-No slice introduces a fallback. Every slice keeps `zig build gates` green on `master`. Until O5,
+No slice introduces a fallback. Every slice keeps `zorg build gates` green on `master`. Until O5,
 programs run on E1tp unchanged. O0–O4 only tighten what compiles, which is never a fallback, because no
 behaviour changes.
 
@@ -7253,7 +7253,7 @@ At an `update` demand, each `c ∈ C` must satisfy, in §8.1's order:
      (`ownership/RecordContentsEntry`, `RecordContentsTwice`).
    - **A caller's failed `rxreq`** is reported on the record demand the call makes of that argument, or on
      a record line of its own, cause `exclusive`.
-   - **No list verdict reads a record condition**, and `zig build test-records-lost` shows it mechanically:
+   - **No list verdict reads a record condition**, and `zorg build test-records-lost` shows it mechanically:
      every corpus program is checked again with every record condition failing (`--ownership-records-lost`,
      hidden and test-only), and its list lines must be the same, byte for byte. The one place the two
      tables met, the entry's rounds (§20.4), now settles them apart: a record table that does not settle
@@ -7903,7 +7903,7 @@ keeps nothing across renders.
    `[hoisted n]`, and each module and the run end in a `records` line: demands, accepted, pending,
    rejected by fix, the lines with hoists, and the eager reads of captured field paths (§31.6), counted
    once per lambda, local and path. The mutation controls are `-Downership-record-mutation=` (hidden),
-   run by `zig build test-record-mutations` outside the gates, which refuse the option: `hoist-whole`,
+   run by `zorg build test-record-mutations` outside the gates, which refuse the option: `hoist-whole`,
    `no-held-operand`, `no-disjoint` and `call-as-hoist` (a callee's read of a written field taken for a
    hoist), each caught by `ownership/RecordDemands`; the control of a hoist's placement waits for the
    hoist table (R5). A cell's key holds `nonlist`, so a top-level record's object is never the cell a
@@ -7968,9 +7968,9 @@ keeps nothing across renders.
    that show the stores (`OldValueAfterWrite`: `let a=e,b=a.a;a.a=a.a+1;a.b=b`) and `repkeys/inline/ArmPiece`'s
    spread objects, which are gone. The differential corpus is `run/RecordHoistValues` and
    `run/RecordInPlaceValues` (`tests/generate-record-hoists.mjs`, seed 315), whose answers were recorded under
-   spreads; `zig build test-records-in-place` builds every other `run/` program in place under the sanitiser
+   spreads; `zorg build test-records-in-place` builds every other `run/` program in place under the sanitiser
    against its golden, skipping the ones `--ownership-everywhere` refuses, and every one prints its golden.
-   The `wrong-placement` control (`zig build test-record-mutations`) is trapped by the sanitiser in
+   The `wrong-placement` control (`zorg build test-record-mutations`) is trapped by the sanitiser in
    `run/RecordHoistValues`. The research's generated `beni-inline` apps pass `./rr check` (`unique-components`
    and `big-component`, `--lists none`, sizes 1, 16, 64 and 256, seeds 1–3).
 

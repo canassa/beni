@@ -1,7 +1,7 @@
 # Builds the example programs into the site of GitHub Pages. ci.yml calls
 # this workflow on every pull request and every push, and deploys the site
 # from master in its job `deploy-pages`, after its `browser` job loads the
-# site in Chrome with Pages' 404 rule (`zig build test-pages`, issue #244).
+# site in Chrome with Pages' 404 rule (`zorg build test-pages`, issue #244).
 # The deploy is in ci.yml because a job cannot need a job of another
 # workflow. The build has no paths filter: it reads the compiler, core/,
 # the platforms, the flake, build.zig and build.zig.zon, the playground and
@@ -36,35 +36,35 @@ jobs:
       # As in ci.yml: Nix and the dev shell (.github/actions/nix).
       - name: Nix and the dev shell
         uses: ./.github/actions/nix
-      # As in ci.yml: the global cache stays `~/.cache/zig`, the path that
+      # As in ci.yml: the global cache stays `~/.cache/zorg`, the path that
       # ci.yml's cache entries hold.
-      - name: Zig's global cache
+      - name: Zorg's global cache
         run: |
-          echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
-          ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig nix develop --command zig env | grep -F ".global_cache_dir = \"$HOME/.cache/zig\""
-      # ci.yml's Zig caches, read only: this workflow saves nothing.
-      - name: restore the Zig caches
+          echo "ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg" >> "$GITHUB_ENV"
+          ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg nix develop --command zorg env | grep -F ".global_cache_dir = \"$HOME/.cache/zorg\""
+      # ci.yml's Zorg caches, read only: this workflow saves nothing.
+      - name: restore the Zorg caches
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .zig-cache
-            ~/.cache/zig
-          key: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
-          restore-keys: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
+            ~/.cache/zorg
+          key: zorg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ github.sha }}
+          restore-keys: zorg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-
 
-      - name: zig build
-        run: nix develop --command zig build
+      - name: zorg build
+        run: nix develop --command zorg build
 
       # The playground (issue #128) joins the site when its build step
       # exists. The step writes a static site to zig-out/playground/, which
       # the site build copies to /playground/. Until then, the index marks
       # the playground as coming.
-      - name: zig build playground
+      - name: zorg build playground
         id: playground
         run: |
-          steps=$(nix develop --command zig build --list-steps)
+          steps=$(nix develop --command zorg build --list-steps)
           if grep -q '^  playground ' <<<"$steps"; then
-            nix develop --command zig build playground
+            nix develop --command zorg build playground
             echo "args=--playground=zig-out/playground" >> "$GITHUB_OUTPUT"
           else
             echo "no playground step: the index marks the playground as coming"

@@ -1,11 +1,11 @@
 // Drive the playground in a headless Chrome (docs/design/playground.md §4,
-// §5): `zig build test-playground-page`, not a gate. It needs a Chrome,
+// §5): `zorg build test-playground-page`, not a gate. It needs a Chrome,
 // which `nix develop .#browser` puts on PATH, and no network: the editor's
 // modules are files of the site (§4.2).
 //
 //   node tests/browser/playground.mjs <site>
 //
-// <site> is what `zig build playground` writes. The Chrome is `BENI_CHROME`,
+// <site> is what `zorg build playground` writes. The Chrome is `BENI_CHROME`,
 // else the first of chromium, google-chrome-stable and google-chrome on
 // PATH; its profile goes under `BENI_CHROME_PROFILE_DIR`, else the system's
 // temporary directory. The script serves <site> on 127.0.0.1 and checks:

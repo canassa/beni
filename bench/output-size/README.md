@@ -19,7 +19,7 @@ Node zlib brotli quality 11 with the input-size hint (gzip 9 alongside).
 
 ```sh
 npm ci --prefix bench/output-size            # terser 5.51.2, esbuild 0.28.2, acorn, trace-mapping
-zig build -Doptimize=ReleaseFast             # or BENI=<a beni> for build.mjs/proto.mjs
+zorg build -Doptimize=ReleaseFast             # or BENI=<a beni> for build.mjs/proto.mjs
 node bench/output-size/build.mjs             # build + archive tea/direct, plain and mapped
 node bench/output-size/minify.mjs zig-out/output-size/tea.mjs zig-out/output-size/direct.mjs
 node bench/output-size/ablate.mjs zig-out/output-size/tea.mjs zig-out/output-size/direct.mjs

@@ -2,7 +2,7 @@
 --! (`docs/design/webgpu.md` §10): the failures a page cannot cause on its
 --! own, injected into the host before a fixture's GPU work. Under happy-dom
 --! and in a Chrome without WebGPU the host is a deterministic fake of
---! `navigator.gpu`; under `zig build test-webgpu` it is Chrome's own, and
+--! `navigator.gpu`; under `zorg build test-webgpu` it is Chrome's own, and
 --! each fault wraps the native method it is about.
 
 import Binary

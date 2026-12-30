@@ -8,7 +8,7 @@ scripts reproduce the earlier reports' own figures and share its pieces.
 ## Setup
 
 ```sh
-zig build                       # at the repository root: ../../zig-out/bin/beni
+zorg build                       # at the repository root: ../../zig-out/bin/beni
 cd bench/arrays && npm ci       # esbuild, immer, mutative, immutable, mori, funkia `list`, terser
 ```
 
