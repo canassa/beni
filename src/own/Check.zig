@@ -4934,6 +4934,18 @@ pub const Mod = struct {
         return false;
     }
 
+    /// Whether the answer of the function of use `g` holds something a write
+    /// edits in place: a list, a field slot, or a value of a type variable or
+    /// of JavaScript's, below no cell.
+    fn answerHolds(m: *Mod, g: *const Contract.Fn) bool {
+        const es = m.loc.layoutEntries(g.layouts[g.arity]);
+        for (es) |e| switch (e.kind) {
+            .list, .field, .@"var", .@"opaque" => return true,
+            .cell, .closure => {},
+        };
+        return false;
+    }
+
     /// The first fact of the walk's use `g` of function parameter `j` that a
     /// caller reads and that the words' use `wg` does not say, as the text of
     /// a refusal, or null (kernel §6 rule 10, *Below*, amended 2026-12-24;
@@ -4946,10 +4958,8 @@ pub const Mod = struct {
         // Kernel §6 rule 8, *A write of what a function parameter answers*:
         // the walk accepted the write on the caller's ground, and asks the
         // caller to judge the answer. No word asks it.
-        // A cell's callback (`cellupdate`, `cellmodify`): the cell keeps
-        // what it answers, and a store is a move (kernel §13 item 14, rule
-        // (S)), which its caller judges by the words.
-        if (g.ans_own and !wg.ans_own and !wg.once) return try m.falseText(name, "the body writes in place what function parameter {d} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{j + 1});
+        // An answer that holds nothing a write edits (an `Int`) asks nothing.
+        if (g.ans_own and !wg.ans_own and answerHolds(m, g)) return try m.falseText(name, "the body writes in place what function parameter {d} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{j + 1});
         // A caller reads a function that its holder loses or keeps as run
         // only past the call, unless the holder says that it runs it within
         // too (`Frame.ranWithin`, #3108); one it calls and neither loses nor

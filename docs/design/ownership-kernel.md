@@ -9633,10 +9633,11 @@ first renewal.
     questions of one wide answer (a record of 160 fields) are a table of at most 65 536, not 4 096
     (`Frame.Seen`). (8) A handle bound out of a parameter (`case bx of Box r →`) and handed to a
     callee that follows it is read through itself, as the parameter's own handle is: the callee
-    probes its contents and publishes the mark (`Frame.partHandleOf`). (9) A worded body that hands
-    its function parameter on to a cell's row (`bump r f = Ref.update r f`, words `cellupdate`) is
-    not refused for the answer the cell keeps: its words say that the cell stores it, and its caller
-    judges that store by (S) (`Mod.falseFnUse`). A deep copy of a recursive type that holds cells is
+    probes its contents and publishes the mark (`Frame.partHandleOf`). (9) A worded body whose function
+    answers a value that holds nothing a write edits (`bump r f = Ref.update r f` at `Int`) is not
+    refused for asking its caller to judge that answer (`Mod.falseFnUse`). At a `List`, no word says
+    it, so such a wrapper is a false word: a body that stores the answer and then writes the
+    contents in place would otherwise hide that write (`run/WordedCellUpdateWritesAnswer`). A deep copy of a recursive type that holds cells is
     still refused by (B): the collapsed layout puts the contents of its handles at the answer's own
     deep level (#3367). A module that calls `Ref.make` or `Ref.set` makes a write demand, the
     move of its argument: a limit in it is an error now, as in any module that writes a list.
