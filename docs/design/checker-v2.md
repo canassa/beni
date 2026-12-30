@@ -5078,7 +5078,9 @@ v1. *2026-11-06:* the fixed classes (§26, amended the same day) took `Effects.z
 reading a summary off the graph moved to `EffectsSummary.zig` (284 lines: `summarise` and its
 walks), called by `Effects.zig` alone, and `Effects.zig` is 1 385. *2026-12-29 (#3338):* the
 `pure` demand took it over again; the ladder with its `debug` point moved to `EffectsLevel.zig`, and
-`Effects.zig` is 1 482.
+`Effects.zig` is 1 482. *2026-12-30 (#2834):* the reads of a thunk (`transparent-effects-proposal.md` §14.3
+rule 1, amended 2026-12-30) live in `ThunkReads.zig`, an instruction column allocated at a module's
+first read, and `Effects.zig` is 1 498.
 
 ```
 check2/

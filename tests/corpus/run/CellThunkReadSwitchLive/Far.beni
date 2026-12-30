@@ -1,7 +1,6 @@
 --! The second module of CellThunkReadSwitchLive: a thunk another module
 --! reads.
 
-
 pub farV : a
     where a.make : Int → a
 farV = a.make 0

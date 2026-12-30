@@ -108,6 +108,7 @@ const files = [_]File{
     .{ .path = "Sync.zig", .text = @embedFile("Sync.zig") },
     .{ .path = "CallStyle.zig", .text = @embedFile("CallStyle.zig") },
     .{ .path = "Prepend.zig", .text = @embedFile("Prepend.zig") },
+    .{ .path = "ThunkReads.zig", .text = @embedFile("ThunkReads.zig") },
     .{ .path = "Totality.zig", .text = @embedFile("Totality.zig") },
     .{ .path = "TypeFacts.zig", .text = @embedFile("TypeFacts.zig") },
     .{ .path = "TypeKeys.zig", .text = @embedFile("TypeKeys.zig") },

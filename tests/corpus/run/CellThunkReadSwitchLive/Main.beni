@@ -91,5 +91,4 @@ imported ⊤ =
 
 
 main : Program
-main = Io.run λ⊤ →
-    Node.printLines [ direct ⊤, viaHelper ⊤, imported ⊤ ]
+main = Io.run λ⊤ → Node.printLines [ direct ⊤, viaHelper ⊤, imported ⊤ ]
