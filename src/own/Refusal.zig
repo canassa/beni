@@ -362,7 +362,7 @@ fn writePlaces(a: Allocator, out: *Out, src: Src, places: []Place) Allocator.Err
             const carets: usize = if (e.line == s.line and e.col > s.col) e.col - s.col else 1;
             try out.appendNTimes(a, ' ', width + 1 + @intFromBool(cut_left) + (s.col - from));
             try out.appendNTimes(a, '^', carets);
-            try put(out, a, " {s}\n", .{p.label});
+            if (p.label.len != 0) try put(out, a, " {s}\n", .{p.label}) else try out.appendSlice(a, "\n");
         }
     }
     return true;
@@ -414,6 +414,7 @@ fn detailText(l: *const Line) []const u8 {
 pub fn message(a: Allocator, src: Src, lines: []const Line) Allocator.Error![]const u8 {
     const d = &lines[0];
     if (d.kind == .entry) return entryMessage(a, src, lines);
+    if (d.cause == .borrow) return borrowMessage(a, src, lines);
     const value = std.mem.eql(u8, d.op, "value");
     const kind = try kindOf(a, lines);
     const copies = kind.copies;
@@ -619,9 +620,92 @@ fn entryMessage(a: Allocator, src: Src, lines: []const Line) Allocator.Error![]c
     return out.items;
 }
 
+/// The message for the refused lines of one call of a cell's borrow
+/// (`borrow_escapes`, kernel §13 item 14, rule (B); §14): the function a
+/// cell lends its contents answers a part of them, or the first part of
+/// what `Ref.modify`'s function answers holds a part of the second.
+fn borrowMessage(a: Allocator, src: Src, lines: []const Line) Allocator.Error![]const u8 {
+    const d = &lines[0];
+    const b = d.borrow;
+    const name: []const u8 = if (b.callee_token != none) (tokenName(src, b.callee_token) orelse "Ref.with") else "Ref.with";
+    const pair = std.mem.indexOf(u8, d.detail, "first part") != null;
+    const unseen = std.mem.indexOf(u8, d.detail, "does not know") != null;
+    const captured = std.mem.indexOf(u8, d.detail, "captured") != null;
+    const k = contentsKind(b.contents);
+    const cell: []const u8 = if (b.cell.len != 0 and isName(b.cell)) try std.fmt.allocPrint(a, "the cell `{s}`", .{local(src, b.cell)}) else "the cell";
+    var out: Out = .empty;
+    if (pair) {
+        try put(&out, a, "The function handed to `{s}` answers, in the first part of its pair, a part of the {s} that the second part leaves in {s}:\n\n", .{ name, k.noun, cell });
+    } else if (unseen) {
+        try put(&out, a, "`{s}` lends the {s} in {s} to a function whose answer the checker cannot see, so it cannot show that the answer keeps no part of it:\n\n", .{ name, k.noun, cell });
+    } else if (captured) {
+        try put(&out, a, "The function handed to `{s}` answers what a function it captured answers, and hands that function the {s} in {s}, so the answer can be a part of it:\n\n", .{ name, k.noun, cell });
+    } else if (b.whole_from != none) {
+        try put(&out, a, "The function handed to `{s}` answers the {s} in {s} itself:\n\n", .{ name, k.noun, cell });
+    } else {
+        try put(&out, a, "The function handed to `{s}` answers a part of the {s} in {s}, not a copy:\n\n", .{ name, k.noun, cell });
+    }
+    var places: std.ArrayList(Place) = .empty;
+    try places.append(a, .{ .tok = if (b.answer_token != none and !unseen) b.answer_token else d.token, .label = "" });
+    if (try writePlaces(a, &out, src, places.items)) try out.appendSlice(a, "\n");
+    if (pair) {
+        try put(&out, a, "The cell changes that {s} in place at its next `Ref.update`, and the first part would change with it. Answer a copy in one of the two parts, made with `List.copy`, `Dict.copy`, `Set.copy` or `Record.copy`, or a value built from it.", .{k.noun});
+        return out.items;
+    }
+    if (unseen) {
+        try put(&out, a, "The cell changes what it holds in place at its next `Ref.update`, and a part kept would change with it. Hand a function written at the call, a named function, or a function parameter of this declaration, whose answer is a number, a value built new or a copy.", .{});
+        return out.items;
+    }
+    const kept: []const u8 = if (b.kept.len != 0 and !std.mem.eql(u8, b.kept, "_")) try std.fmt.allocPrint(a, "`{s}`", .{b.kept}) else "the answer";
+    try put(&out, a, "The cell changes that {s} in place at its next `Ref.update`, and {s} would change with it. ", .{ k.noun, kept });
+    const param = if (b.answer_token != none) tokenName(src, b.answer_token) else null;
+    const is_with = std.mem.endsWith(u8, name, "with");
+    if (b.whole_from != none and k.copy.len != 0) if (try spliced(a, src, b.whole_from, b.answer_token, k.copy)) |copy_line| {
+        try put(&out, a, "Answer a copy:\n\n{s}", .{copy_line});
+        if (is_with and k.empty.len != 0 and b.cell.len != 0 and isName(b.cell) and param != null) {
+            const take = try std.fmt.allocPrint(a, "Ref.modify {s} λ{s} → ( {s}, {s} )", .{ local(src, b.cell), param.?, param.?, k.empty });
+            if (try spliced(a, src, b.callee_token, b.answer_token, take)) |take_line|
+                try put(&out, a, "\n\nor, to take the {s} out of the cell and leave it empty:\n\n{s}", .{ k.noun, take_line });
+        }
+        return out.items;
+    };
+    try put(&out, a, "Answer a copy, made down to the parts kept with `List.copy`, `Dict.copy`, `Set.copy` or `Record.copy`, or a value built from them.", .{});
+    if (is_with and k.empty.len != 0) {
+        const r: []const u8 = if (b.cell.len != 0 and isName(b.cell)) local(src, b.cell) else "r";
+        try put(&out, a, " To take the {s} out of the cell and leave it empty, answer it from `Ref.modify`: `Ref.modify {s} λxs → ( xs, {s} )`.", .{ k.noun, r, k.empty });
+    }
+    return out.items;
+}
+
+/// What a `borrow_escapes` message calls the contents of a cell, by the
+/// head of their type (`Check.Borrow.contents`): its noun, the copy that
+/// makes it anew, and the empty value a take leaves (kernel §14).
+fn contentsKind(head: []const u8) struct { noun: []const u8, copy: []const u8, empty: []const u8 } {
+    if (std.mem.eql(u8, head, "List")) return .{ .noun = "list", .copy = "List.copy", .empty = "[]" };
+    if (std.mem.eql(u8, head, "Dict")) return .{ .noun = "dictionary", .copy = "Dict.copy", .empty = "Dict.empty ⊤" };
+    if (std.mem.eql(u8, head, "Set")) return .{ .noun = "set", .copy = "Set.copy", .empty = "Set.empty ⊤" };
+    if (std.mem.eql(u8, head, "record")) return .{ .noun = "record", .copy = "Record.copy", .empty = "" };
+    return .{ .noun = "value", .copy = "", .empty = "" };
+}
+
+/// Line `N|…` of the source with the tokens `first` to `last` replaced by
+/// `with`, as written: no parentheses are added. Null where the two are not
+/// on one line.
+fn spliced(a: Allocator, src: Src, first: u32, last: u32, with: []const u8) Allocator.Error!?[]const u8 {
+    const s = src.span(src.ctx, first)[0];
+    const e = src.span(src.ctx, last)[1];
+    if (s.line == 0 or s.line != e.line) return null;
+    const ln = src.line(src.ctx, s.line);
+    const lo = diagnostic.codePointOffset(ln, s.col - 1);
+    const hi = diagnostic.codePointOffset(ln, e.col - 1);
+    if (lo >= hi or hi > ln.len) return null;
+    return try std.fmt.allocPrint(a, "{d}|{s}{s}{s}", .{ s.line, ln[0..lo], with, ln[hi..] });
+}
+
 /// The code of the message for `lines`: a record's where every line is of
 /// a record, a list's otherwise.
 pub fn codeOf(lines: []const Line) diagnostic.Code {
+    if (lines[0].cause == .borrow) return .borrow_escapes;
     for (lines) |*l| if (!l.record) return .list_still_used;
     return .record_still_used;
 }

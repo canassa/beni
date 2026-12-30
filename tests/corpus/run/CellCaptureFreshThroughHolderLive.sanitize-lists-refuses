@@ -11,6 +11,7 @@
 214:9 list_still_used Dict.insert
 226:9 list_still_used List.push
 238:9 list_still_used List.push
+247:26 borrow_escapes The
 251:9 list_still_used List.push
 265:9 list_still_used List.push
 279:9 list_still_used List.push

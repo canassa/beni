@@ -1,0 +1,1 @@
+Each form `Ref.with` accepts lends the contents and keeps no part of them, and an update then writes the contents in place: a value read before must not see that write (ownership-kernel.md §13 item 14, rule (B)).

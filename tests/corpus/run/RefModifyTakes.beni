@@ -1,0 +1,24 @@
+-- `Ref.modify r λxs → ( xs, [] )` takes the list out of the cell and
+-- answers it owned (ownership-kernel.md §13 item 14, rule (B): the first
+-- part holds no part of the second, which the cell keeps): a push onto
+-- the list taken is accepted and runs in place, and the cell, left empty,
+-- is not changed by it.
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs =
+    joined = String.join (List.map xs String.fromInt) ","
+    "[${joined}]"
+
+
+main : Program
+main =
+    r = Ref.make [ 1, 2, 3 ]
+    taken = Ref.modify r λxs → ( xs, [] )
+    grown = List.push taken 4
+    Ref.update r λxs → List.push xs 9
+    Node.printLines [ ints grown, ints (Ref.with r List.copy) ]

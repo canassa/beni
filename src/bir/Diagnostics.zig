@@ -125,6 +125,9 @@ pub const Item = struct {
         /// The checker's `iterates` (`ownership-kernel.md` §6 rule 10): not on
         /// one function parameter after the first parameter.
         own_iterates_word,
+        /// The checker's `cellborrow` (`ownership-kernel.md` §13 item 14): not on
+        /// a `pure` function parameter 1 beside a `cellread` parameter 0.
+        own_cellborrow_word,
         /// `invalid_ownership_summary_size` (ownership-v2.md §4.4): why.
         attr_unknown,
         attr_module_late,
@@ -393,6 +396,14 @@ pub fn message(item: Item, source: []const u8, line_starts: []const u32, w: *std
                 \\It stands in front of a function parameter after the first parameter, which
                 \\is a value and not a function, once in front of it: `each : escaped Value,
                 \\many iterates (Value → ⊤) → ⊤`.
+            , .{text}),
+            .own_cellborrow_word => try w.print(
+                \\`{s}` says that a function is lent what the cell in the first parameter
+                \\holds, and it cannot stand here.
+                \\
+                \\It stands in front of the second parameter, a `pure` function, once, beside
+                \\a `cellread` first parameter: `with : cellread Ref a, cellborrow pure (a → b)
+                \\→ b`.
             , .{text}),
             .own_position_word => try w.print(
                 \\`{s}` says that a parameter names one position of the first parameter, and

@@ -873,6 +873,7 @@ module Ref
   value modify : Ref a, (a → b × a) → b  -- impure
   value set : Ref a, a → ⊤  -- impure
   value update : Ref a, (a → a) → ⊤  -- impure
+  value with : Ref a, (a → b) → b  -- impure
 module Result
   type Result a b
     Ok

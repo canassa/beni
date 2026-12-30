@@ -4,7 +4,7 @@
 --!
 --!     counter = Ref.make 0
 --!     _ = Ref.update counter λn → n + 1
---!     Ref.get counter
+--!     Ref.with counter identity
 --!
 --! Every operation is `impure`, so `--release` keeps each one where it is
 --! written: two cells made by two calls are two cells, and two reads around
@@ -37,9 +37,48 @@ pub make : consumed a → cellnew Ref a
 make value = Ref (Js.array [ Js.from value ])
 
 
+-- What a cell holds while the function of an `update` or a `modify` of it
+-- runs (`backend.md` §4, *`Ref.with` is its function's body*): one frozen
+-- object, which no beni value is. Core-private: the code generator writes
+-- the three operations in place and imports it by its printed name
+-- (`Lower.core_private_values`).
+taken : Js.Value
+taken = Js.call (Js.global "Object") "freeze" [ Js.object [] ]
+
+
+-- The defect of a read that finds `taken`: an update of the cell threw
+-- while its function held the value, and code that ran after the throw
+-- reads the cell (CLAUDE.md rule 9: a crash, never a value). Core-private,
+-- as `taken` is.
+stale : ⊤ → a
+stale ⊤ =
+    Js.throw
+        (Js.construct (Js.global "Error")
+            [ Js.from "Ref: a cell was read after an update of it threw" ]
+        )
+
+
+-- What the cell's array holds, or the defect where it holds `taken`.
+read : Js.Value → a
+read cell =
+    v = Js.at cell 0
+    if Js.same v taken then stale ⊤ else Js.to v
+
+
 --| What the cell holds now.
 pub get : cellread Ref a → lent a
-get (Ref cell) = Js.to (Js.at cell 0)
+get (Ref cell) = read cell
+
+
+--| Lend the value to `f` and answer what `f` makes of it. The answer may
+--| hold no part of the value: the cell changes its value in place at its
+--| next `update`, and a part kept outside would change with it. A number,
+--| a value built new and a copy are fine (`List.length`, `List.map`,
+--| `List.copy`). `f` must be pure, except through calls into `Debug`.
+--|
+--|     total = Ref.with log List.length
+pub with : cellread Ref a, cellborrow pure (a → b) → b
+with (Ref cell) f = f (read cell)
 
 
 --| Make the cell hold `value`.
@@ -50,9 +89,13 @@ set (Ref cell) value = Js.setAt cell 0 (Js.from value)
 --| Replace the value with what `f` makes of it. `f` must be pure: it may
 --| neither suspend nor be impure, except through calls into `Debug`. So no
 --| other fiber runs between the read and the write, no update is lost, and
---| `f` cannot reach this cell or another one.
+--| `f` cannot reach this cell or another one. While `f` runs the cell holds
+--| no value: a read of it after `f` threw is a defect.
 pub update : cellwrite Ref a, cellupdate stored pure (a → a) → ⊤
-update ref f = set ref (f (get ref))
+update ref f =
+    v = get ref
+    set ref (Js.to taken)
+    set ref (f v)
 
 
 --| Like `update`, and also return something computed from the old value:
@@ -62,6 +105,8 @@ update ref f = set ref (f (get ref))
 --|     Ref.modify counter λn → ( n, 0 )
 pub modify : cellwrite Ref a, cellmodify stored pure (a → b × a) → b
 modify ref f =
-    ( result, next ) = f (get ref)
+    v = get ref
+    set ref (Js.to taken)
+    ( result, next ) = f v
     set ref next
     result

@@ -8,6 +8,7 @@ parameter's type or the result's type. Besides `unused`, `borrowed`,
 
 - on a parameter: `written`, `stored`, `cellread`, `cellwrite`, `cellstored`,
   `cellupdate`, `cellmodify`, `cellcomplete`;
+- on a function parameter: `cellborrow`;
 - on a function parameter or the result: `taken`;
 - on the result: `lent`, `lentoptional`, `cellnew`, `cellempty`,
   `builderdone`, `concatenated`, `elementof`, `copyof`, `prepended`;
@@ -20,7 +21,11 @@ parameter's type or the result's type. Besides `unused`, `borrowed`,
 
 Some words fix the role of another parameter. For example, `cellwrite` needs
 a second parameter that is `cellstored`, `cellupdate` or `cellmodify`, and
-`cellupdate` needs a `stored sync` or `stored pure` function.
+`cellupdate` needs a `stored sync` or `stored pure` function. `cellborrow`
+stands on the second parameter, a `pure` function, beside a `cellread` first
+parameter: `with : cellread Ref a, cellborrow pure (a → b) → b`. The
+function gets the contents for the run of the call, and its answer may hold
+no part of them (`borrow_escapes`).
 
 The result selectors and a stored callback need these words:
 

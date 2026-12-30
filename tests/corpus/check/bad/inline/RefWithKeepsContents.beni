@@ -1,0 +1,57 @@
+-- Each form `Ref.with` refuses, `borrow_escapes` (ownership-kernel.md §13
+-- item 14, rule (B); §14): the function's answer holds a part of what the
+-- cell lends it. The contents whole, by a lambda and by `identity`; an
+-- element of a list of lists; a field; a part in a tuple; a `Just`; a
+-- closure that captured the contents; a generic `Ref a`, whose contents
+-- can be anything; and the `Ref.modify` pair whose first part holds its
+-- second, also where the cell is new and empty and where the list paired
+-- is one the function made (master accepted both, through the loan rules;
+-- `run/FoldEmptyAccAnswered` and `run/CellCaptureFreshThroughHolder` now
+-- answer `( o, [] )` and `( l, List.copy l )`).
+import Ref exposing (Ref)
+
+
+pub whole : Ref (List Int) → List Int
+whole r = Ref.with r λxs → xs
+
+
+pub named : Ref (List Int) → List Int
+named r = Ref.with r identity
+
+
+pub element : Ref (List (List Int)) → Maybe (List Int)
+element r = Ref.with r λxss → List.get xss 0
+
+
+pub field : Ref { tags : List String } → List String
+field r = Ref.with r λrec → rec.tags
+
+
+pub inTuple : Ref (List Int) → Int × List Int
+inTuple r = Ref.with r λxs → ( 0, xs )
+
+
+pub inJust : Ref (List Int) → Maybe (List Int)
+inJust r = Ref.with r λxs → Just xs
+
+
+pub captured : Ref (List Int) → (⊤ → Int)
+captured r = Ref.with r λxs → λ⊤ → List.length xs
+
+
+pub generic : Ref a → a
+generic r = Ref.with r λx → x
+
+
+pub pairShares : Ref (List Int) → List Int
+pairShares r = Ref.modify r λxs → ( xs, xs )
+
+
+pub pairFreshCell : ⊤ → List (List Int)
+pairFreshCell ⊤ = Ref.modify (Ref.make []) λo → ( o, o )
+
+
+pub pairMade : Ref (List Int) → List Int
+pairMade r = Ref.modify r λ_ →
+    l = [ 9, 9 ]
+    ( l, l )

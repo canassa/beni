@@ -3078,7 +3078,7 @@ away under `--release` by whole-program specialisation (Â§9).
 
 ### `Ref.with` is its function's body
 
-*Specified 2026-12-29 (#981, the owner's decision; not built: slice R2, [`plans/ref-with.md`](../../plans/ref-with.md)).*
+*Specified 2026-12-29 (#981, the owner's decision; built in slice R2, [`plans/ref-with.md`](../../plans/ref-with.md)).*
 `Ref.with`, `Ref.update` and `Ref.modify` (`ownership-kernel.md` §13 item 14) are intrinsics, as
 `Js.finally` is: a call whose function is a lambda written at the call is that lambda's body, with
 its parameter bound to the cell's contents, and no closure is made. Today a dev build of
@@ -3108,6 +3108,23 @@ and its release twin (a lambda, a name, a partial application, each of the three
 discarded position); `run/RefUpdateThrows` (a throw inside an update that wrote in
 place, a stack overflow of a pure recursion, then a finaliser that reads the cell: the defect message,
 not the half-written list).
+
+*As built (2026-12-29, slice R2, #3339).* `Lower.refOperation`, for a saturated call whose callee is
+core `Ref`'s `with`, `update` or `modify` (`JsIntrinsic.refOf`). The cell's array is bound first,
+`const t = r.a`, or `r` itself under `--release`, where `Ref`'s one constructor of one field is its
+field (`CtorRep.unboxed`); then `const v = t[0]; if (v === Ref$taken) Ref$stale(null);`, where
+`taken` and `stale : ⊤ → a`, which throws the defect, are core-private: in no interface, and imported
+by their printed names as `core/List`'s `unsafeGet` is (`Lower.core_private_values`). A lambda of one parameter whose body cannot suspend is
+inlined: a variable pattern names `v`, any other pattern is bound from it. Any other function is
+evaluated after `r`, as the call would evaluate it, and called with `v`; a partial application written
+at the call is lowered by the ordinary call path, which writes the saturated call (`List$foldl(v, 0,
+…)`) and makes no closure. A `modify` lambda whose body is a pair literal binds the first part's value
+before it stores the second, in written order. Reachability marks the callee as written in place, so
+`Ref$with`, `Ref$update` and `Ref$modify` ship only where one is passed as a value, and keeps
+`Ref.taken` and `Ref.stale` for every declaration with such a call (`Reach.refEdges`). `core/Ref.beni`'s
+own bodies have the same shape, for a use as a value. Under `--release` the comparison keeps its read
+before the store of `Ref.taken` (`emit/release/core/RefWith`): a discarded `with` keeps its read and
+its comparison, `if (c.a[0] === b) a(null)`.
 
 ### `Debug.toString` reads the argument's type
 

@@ -297,6 +297,13 @@ pub const WellKnown = enum(u32) {
     // the code generator writes as a derived codec's own (§12.10).
     codec,
     Json,
+    // NOT prelude names: core's cell module and its two core-private
+    // values that the code generator writes into each `Ref.with`,
+    // `Ref.update` and `Ref.modify` it lowers in place
+    // (`docs/design/backend.md` §4, *`Ref.with` is its function's body*).
+    Ref,
+    taken,
+    stale,
 
     pub fn symbol(w: WellKnown) Symbol {
         return @fromBackingInt(@intCast(@backingInt(w)));

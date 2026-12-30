@@ -1,0 +1,45 @@
+-- A `Ref.modify` whose function answers, in one part, what a function
+-- parameter of the frame makes of the contents, while the other part
+-- keeps the contents (ownership-kernel.md §13 item 14, rule (B)): the
+-- parameter carries the borrow to the caller, which refuses `identity`,
+-- `borrow_escapes`, in either order and when both parts are what two such
+-- parameters answer. A copy (`List.copy`), or an empty second part, is
+-- accepted.
+import List
+import Ref exposing (Ref)
+
+
+pub first : Ref (List Int), (List Int → List Int) → List Int
+first r h = Ref.modify r λxs → ( h xs, xs )
+
+
+pub second : Ref (List Int), (List Int → List Int) → List Int
+second r h = Ref.modify r λxs → ( xs, h xs )
+
+
+pub both : Ref (List Int), (List Int → List Int), (List Int → List Int) → List Int
+both r h k = Ref.modify r λxs → ( h xs, k xs )
+
+
+pub emptied : Ref (List Int), (List Int → List Int) → List Int
+emptied r h = Ref.modify r λxs → ( h xs, [] )
+
+
+pub firstKept : Ref (List Int) → List Int
+firstKept r = first r identity
+
+
+pub secondKept : Ref (List Int) → List Int
+secondKept r = second r identity
+
+
+pub bothKept : Ref (List Int) → List Int
+bothKept r = both r identity List.copy
+
+
+pub copied : Ref (List Int) → List Int
+copied r = first r List.copy
+
+
+pub emptiedFine : Ref (List Int) → List Int
+emptiedFine r = emptied r identity

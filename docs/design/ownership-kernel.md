@@ -9241,6 +9241,26 @@ first renewal.
     and the parts of items 1 to 13 that it names under *What goes* are deleted with their code in R4.
     *As built (2026-12-29, #3338):* (P) is built: `Ref.update` and `Ref.modify` write `pure`, and the
     effect checker refuses an impure function there, `impure_callback`, but for calls into `Debug`.
+    *As built (2026-12-29, #3339):* (B) is built, with `with` and the lowering; `get` and items 1 to 13
+    still stand beside them. `cellborrow` is a word of the walk's column (`Ast.OwnWord3`), refused
+    anywhere but on the `pure` second parameter beside a `cellread` first (`own_cellborrow_word`). In a
+    contract it is `Fn.borrow` on that parameter, and `cellmodify`'s function carries `Fn.pair_apart`
+    (`Contract.Fn`; ownership block version 20). A use of a function whose `Fn` carries either is judged
+    at the function handed (`Frame.borrowAnswer`), cause `borrow`. A known function's answer is read at
+    the type the call hands it, the cover of its own parameter's layout by the argument's
+    (`Frame.handedAt`), so `List.copy` of a `List Int` answers no part, and a source in a part of its
+    parameter is refused. A source in a capture is refused where the frame does not know that capture's
+    function, or handed it the parameter, unless the capture is the frame's own function parameter,
+    which then takes the fact (`FnDraft.borrow`) as the frame's own function parameter handed directly
+    does. A function held below a parameter or a value, and one of no code, is refused. For
+    `pair_apart`, a source of the first part that meets one of the second (the same site, the same
+    location of the same parameter, or an answer and the parameter it came from) is refused. A write
+    of what `with` lends is refused as any write of a parameter its callee reads again (`supply`). A
+    run of the cell's function while `Ref.taken` is in the cell is no news to a caller, so core's
+    `update` and `modify`, which store it before the run, keep their words (`Check.falseSwitch`); and
+    `cellborrow` implies `once returned` when core's walk is compared with the words
+    (`Check.borrowWords`). On a chain that runs no checker (`platform.Chain.copiesLists`) nothing
+    refuses a kept part, and every write there copies.
 
     **The surface** (`core/Ref.beni`; `transparent-effects-proposal.md` §17.4, amended the same day):
 
@@ -9511,6 +9531,17 @@ without them.
   8|    n = Ref.modify cell λn → ( n, n + 1 )
   9|    Ref.update log λseen → List.push seen n
   ```
+
+*As built (2026-12-29, #3339):* `borrow_escapes` is built, by `Refusal.borrowMessage` from the places
+`Check.borrowPlaces` reads off the call: the span is the function handed, the excerpt underlines a
+lambda's body (else the function), and the sentence names the cell where it is a name and the contents
+by their type's head (a list, a dictionary, a set, a record, else a value). The fix is code where the
+answer is the lambda's parameter whole (the copy, then the take where the contents have an empty
+value); elsewhere it is prose that names the copies and the take. Two differences from the example
+above: the name that keeps the answer (`saved`) is not named (*the answer would change with it*), and a
+blank line follows the excerpt, as in every other message of this section, so that the consequence is
+wrapped. The `modify` pair, a captured function and a function the checker cannot see have sentences
+of their own.
 
 No `list_still_used` or `record_still_used` line names a cell's contents (`◆`) any more: a write of
 them is made only in a function a cell hands them, where it is judged as any write of a parameter's

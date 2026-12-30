@@ -3,6 +3,7 @@
 49:10 list_still_used List.push
 60:10 list_still_used List.push
 71:5 list_still_used Ref.update
+80:22 borrow_escapes The
 81:10 list_still_used List.push
 91:10 list_still_used List.push
 109:10 list_still_used List.push
