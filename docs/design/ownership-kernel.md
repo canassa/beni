@@ -5628,6 +5628,59 @@ paths:
   of a function parameter with the caller's location, as the answer of a known function is paired,
   would make that N; it is a rule of §3.4 and not a limit of this section.
 
+  *Amended 2026-12-30 (#3361): a run that read labels that were not there, and the run of a written
+  location, are kept too.* `answerOfCode` reads the caller's location only through the suffix. Where
+  the suffix is empty, the question is the same at each location of the caller with no labels below
+  the callee's entry: the location is below no such entry, or it is the entry itself. So such a read
+  sets `SrcState.suffix_read`, and a read of labels that are there sets `entry_read` as before. A
+  location takes a run that read an empty suffix only where its own suffix is empty too
+  (`Frame.noLabelsBelow`). A `version` run is kept as well, and a location that takes it is a
+  `version` entry. Its atoms are its old names, and those are the same for each location of the
+  entry. The rule that a written location has a name of its own is no longer needed, because each
+  location has its own entry in the result, which is the written location's own atom. The memo of
+  `heldLost` keeps `suffix_read` as it keeps `entry_read`.
+
+  **A callee's result entries with the same sources are asked once** (added 2026-12-30, #3361).
+  `answerOfCode` reads the result entries of a known function at one entry of the holder's answer,
+  and each entry asks its sources (`answerSrcs`). Where the entry's location is no part of the
+  question (`answerPart` is `none`), what its sources add depends on the entry only in three
+  places: a `fresh` or `decoded` source read at a held level (`freshOwn`), a wide parameter source
+  answered as it is at the entry's own location (`as_is`), and a source that is the answer of a
+  function, or held, whose question can be new at each entry and whose escape reads what the entry
+  added. `Frame.sameQuestion` tells that the entry has none of those. The first such entry with a
+  list of sources is asked; its sources must meet no question, new or asked already (neither
+  `SrcState.nseen` nor `SrcState.nold` grows), so that what they add reads nothing of the questions in
+  work. A question met again adds `beside` once it is done, and the entry's own question is done
+  after it, so a later entry whose sources met it would add what the first did not. A later entry whose list
+  of sources is the same, source for source, takes those atoms as they are, for one unit: they are in
+  the run already, and a run is a set (`uniqueThin`). The lists are compared only where a hash of
+  their fields is the same (`srcsHash`). The question of the later entry is still visited and
+  marked done, so its key is in `SrcState` as before.
+
+  The shape: a known function whose answer's deep level holds every location of a recursive type
+  below it, through a type variable of a signature (`List.map xs copyNode`, §4.1). Each of the D
+  locations of the level is `Loc.all` in the call map and holds the same D parameter sources, and
+  each of those resolves to D atoms: D³ at each location of the caller. `run/RecursiveTypeOfCellsCopied`
+  is a deep copy of a type of 12 constructors whose `Cell` holds two `Ref` cells.
+
+  **What a holder hands at a renewal is resolved once** (added 2026-12-30, #3361). `flowRenews`
+  reads each source of what a known function stores in a cell of a parameter, at each cell of that
+  parameter, and for each one it resolves what the holder hands at the source (`flowStored`'s
+  `EscSink`), and then at each handle what the holder hands there (`ShareSink`). A recursive type
+  has many cells, and each holds the same sources: the same `resolve` was made once for each cell.
+  An escape or a share is of a set of atoms at one point of the frame, and a second escape or share
+  of the same set adds nothing. So one walk of renewals resolves each source once for each sink
+  (`Frame.resolveOnce`), keyed by every field of the source, the sink and `resolve_exact`, which
+  are what `resolve` reads of the question besides its use, no suffix and no `deep`. A source met
+  again is one unit. The key is exact, and the map belongs to the one call of `flowRenews`.
+
+  Measured on `run/RecursiveTypeOfCellsCopied` with a build that has no budget: `copyNode`'s walks
+  needed 26.5 million units on `master` against a budget of 5.3 million, and need 2.0 million with
+  the three rules. The issue's program, `run/RecursiveTypeOfCellsWalked` with `copyNode` added,
+  needed 118.9 million and needs 4.0 million of 5.5 million. No rule alone was enough there: the
+  result entries asked once took it to 11.9 million, the shared runs alone to 10.8 million, and the
+  two together to 5.42 million, 99% of its budget.
+
   **Whether a cell the frame made escaped is asked once for each cell** (`freshSrc`, research report 146).
   Each atom of a frame's result that names a cell the frame made asks whether an escape holds it, and
   the test compared the atom with every atom of every escape. A result whose every location holds the
@@ -6482,6 +6535,9 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the index of the escape atoms that `freshSrc` reads, by root and entry, answers what a scan of the escape atoms the question has not tested answers, where at most 256 are new (#2832); the check counts no work | `Frame.freshSrc` | §8 |
 | the atoms of an operand's location that a call kept for its later writes are the atoms that a new read of the location finds, with their contexts, and the new read meets no chain of calls' paths that the frame has not made, for the first 256 copies of a call; the check counts no work | `Frame.otherLeaves` | §5, §8 |
 | the run that a location of a call's result took from an earlier location of the same entry of the callee is the run that the expansion at its own location makes, as sets of atoms with their contexts, with the same `twice` and `handed`, and that expansion meets no chain of calls' paths that the frame has not made, and that expansion reads nothing of the location and walks to no held function, for the first 16 locations that take each run; the check counts no work | `Frame.checkSharedRun`, in `applyAt` | §8 |
+| *Amended 2026-12-30 (#3361):* the run that a location takes from an earlier location is `version` exactly where the expansion at its own location writes (`SrcState.written`), and the run of an expansion that read an empty suffix (`SrcState.suffix_read`) is taken only by a location with an empty suffix (`Frame.noLabelsBelow`); `checkSharedRun` compares the first, and the second is the rule it relies on | `Frame.checkSharedRun`, `Frame.noLabelsBelow` | §8 |
+| the atoms that a result entry of a known function took from an earlier entry with the same sources are the atoms that its own sources add, as a set with their contexts, and its sources change no fact of the question's `SrcState` that the earlier entry's sources left (the questions seen and met again, `twice`, `written`, the old names, `beside`, `handed`, the reads of the entry and its suffix, a held walk, the arguments it came from), for the first 64 such entries of a frame; the check counts no work | `Frame.checkAskedAs`, in `answerOfCode` | §8 |
+| a source that one walk of a function's renewals resolved once resolves again to the same atoms, as a set with their contexts, each sink's run made unique as that sink makes it, for the first 64 sources met again in a frame, where the first resolve found at most 4096 atoms; the check counts no work | `Frame.checkResolved`, in `flowRenews` | §8 |
 | each kept read of an operand that a write did not mark (no atom at a root and entry of the written atoms) reaches none of them by the test that the write is spared (`atomsReach`, or each pair by `overlap` for a part of the written root), for the first 4 writes of a call that pass few locations and each 64th after them, up to 64 for a call; the check counts no work | `Frame.checkApartWrite` | §5, §8 |
 | each run of a root whose runs `runsReach` took in one step is an old name for the write in judgement by the test of one run (`runReaches`), for the first 64 such steps of a frame; the check reads the facts of the runs and counts no work | `Frame.checkRunsOld` | §5, §8 |
 | the entries of a part's map that bear a run are the entries of the root's list of runs that the scan of the list tests for the part (the marks of `entriesBelow`), in the same order, for the first 64 such tests of a frame; the check tests no run and counts no work | `Frame.checkPartRuns` | §5, §8 |

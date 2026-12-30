@@ -970,6 +970,12 @@ settled_checked: u32 = 0,
 dropped_checked: u32 = 0,
 /// Safe builds: how many runs `checkThin` kept again by the two passes.
 thin_checked: u32 = 0,
+/// The result entries asked once for their sources that the safe build asked
+/// again (`checkAskedAs`).
+asked_checked: u32 = 0,
+/// The sources met again in walks of renewals that the safe build resolved
+/// again (`checkResolved`).
+resolved_checked: u32 = 0,
 settled_seen: u32 = 0,
 /// Safe builds: the tests of a part's runs that `checkPartRuns` found again.
 part_runs_checked: u32 = 0,
@@ -16863,6 +16869,11 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
     if (!lc.renews() and lc.moments.len == 0) return;
     const inst = use.site.inst;
     var answered = false;
+    // What the holder hands at a source, escaped or shared once for the
+    // walk of the function's renewals (kernel §8, *What a holder hands at
+    // a renewal is resolved once*).
+    var once: Resolved = .{};
+    defer once.deinit(f.gpa);
     for (0..lc.arity) |k| {
         if (own_only and k >= code.own_params) break;
         const sig = lc.layouts[k];
@@ -16879,7 +16890,7 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
                 renewed = true;
                 for (srcs) |s| {
                     if (writer and s.kind == .param and s.a == k) continue;
-                    try f.flowStored(code, use, s, inst, &answered);
+                    try f.flowStored(code, use, s, inst, &answered, &once);
                 }
             };
             // What the function holds in the cell at a park of its own, other
@@ -16893,7 +16904,7 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
                 if (x.src.kind == .param and x.src.a == k and lc.off[k] + x.src.e == x.loc) continue;
                 if (writer and x.src.kind == .param and x.src.a == k) continue;
                 renewed = true;
-                try f.flowStored(code, use, x.src, inst, &answered);
+                try f.flowStored(code, use, x.src, inst, &answered, &once);
             };
             if (!renewed) continue;
             // The handle: what the holder hands there, or the captured value.
@@ -16908,18 +16919,116 @@ fn flowRenews(f: *Frame, code: Code, use: *const Use, own_only: bool) Error!void
                 defer slots.deinit(f.gpa);
                 var sink: ShareSink = .{ .inst = inst };
                 if (try f.slotsOf(use, @intCast(k), sig, @intCast(h), null, &slots)) {
-                    for (slots.items) |slot| for (slot.srcs) |ss| try f.resolve(use, ss, &.{}, false, &sink, 0);
+                    for (slots.items) |slot| for (slot.srcs) |ss| try f.resolveOnce(use, ss, &sink, .share, &once);
                 } else try sink.lost(f, use);
             }
         }
     }
 }
 
+/// The sources of what a holder hands that one walk of a function's
+/// renewals resolved (`flowRenews`), each with its sink: what the escape
+/// (`EscSink`) or the share (`ShareSink`) of a source does is done the
+/// first time (kernel §8, *What a holder hands at a renewal is resolved
+/// once*, added 2026-12-30). In safe builds, the atoms of the first
+/// `resolved_checks_max` sources, for `checkResolved`.
+const Resolved = struct {
+    seen: std.AutoHashMapUnmanaged(u64, [2]u32) = .empty,
+    atoms: std.ArrayList(Atom) = .empty,
+
+    const Sink = enum(u1) { escape, share };
+
+    fn deinit(r: *Resolved, gpa: Allocator) void {
+        r.seen.deinit(gpa);
+        r.atoms.deinit(gpa);
+    }
+
+    /// The source, its sink, and whether the walk reads the source exactly
+    /// (`resolve_exact`): every fact `resolve` reads of the question, which
+    /// its use, no suffix and no `deep` make the rest of.
+    fn key(s: Src, sink: Sink, exact: bool) u64 {
+        return s.key() | @as(u64, @backingInt(sink)) << 49 | @as(u64, @intFromBool(exact)) << 50;
+    }
+};
+
+/// `resolve(use, ss, no suffix, not deep, sink)` of a walk of renewals,
+/// once for each source and sink (`Resolved`): the escape and the share
+/// it makes are of a set of atoms at one point, which a second time adds
+/// nothing to. A source met again is a unit, where its resolve ticked.
+fn resolveOnce(f: *Frame, use: *const Use, ss: Src, sink: anytype, kind: Resolved.Sink, once: *Resolved) Error!void {
+    const key = Resolved.key(ss, kind, f.resolve_exact);
+    const got = try once.seen.getOrPut(f.gpa, key);
+    if (got.found_existing) {
+        _ = f.charge(1);
+        const at = got.value_ptr.*;
+        if (at[0] != none) try f.checkResolved(use, ss, kind, sink.inst, once.atoms.items[at[0]..at[1]]);
+        return;
+    }
+    got.value_ptr.* = .{ none, none };
+    const start = f.atoms.items.len;
+    try f.resolve(use, ss, &.{}, false, sink, 0);
+    const from = @min(start, f.atoms.items.len);
+    if (safety and f.resolved_checked < resolved_checks_max and !f.m.steps_over and f.atoms.items.len - from <= 4096) {
+        const at: u32 = @intCast(once.atoms.items.len);
+        try once.atoms.appendSlice(f.gpa, f.atoms.items[from..]);
+        once.seen.getPtr(key).?.* = .{ at, @intCast(once.atoms.items.len) };
+    }
+}
+
+/// In safe builds: a source that a walk of renewals resolved once
+/// (`resolveOnce`) resolves now to the atoms it resolved to then, as a set,
+/// each sink's run of atoms made unique as that sink makes it (an escape's
+/// `uniqueTail`, `noteEscape`). For the first `resolved_checks_max`
+/// sources met again in a frame; the check counts no work (kernel §9).
+fn checkResolved(f: *Frame, use: *const Use, ss: Src, kind: Resolved.Sink, inst: u32, first: []const Atom) Error!void {
+    if (!safety or f.m.steps_over or f.resolved_checked >= resolved_checks_max) return;
+    f.resolved_checked += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    const missed = f.quiet_missed;
+    f.quiet_missed = false;
+    defer f.quiet_missed = missed;
+    const start = f.atoms.items.len;
+    defer f.atomsTo(start);
+    var sink: CollectSink = .{ .unique = kind == .escape, .inst = inst };
+    try f.resolve(use, ss, &.{}, false, &sink, 0);
+    if (f.m.steps_over or f.quiet_missed) return;
+    if (!try f.sameAtoms(first, f.atoms.items[start..])) std.debug.panic("ownership: a source that a walk of renewals resolved once resolves to other atoms (kernel §8)", .{});
+}
+
+/// The sources of a frame's walks of renewals met again that its safe build
+/// resolves again (`checkResolved`).
+const resolved_checks_max = 64;
+
+/// The atoms that `EscSink` (`unique`) or `ShareSink` would escape or
+/// share, each run of them as the sink leaves it, and nothing escaped or
+/// shared (`checkResolved`).
+const CollectSink = struct {
+    unique: bool,
+    inst: u32,
+
+    fn outside(_: *CollectSink, _: *Frame) Error!void {}
+    fn held(_: *CollectSink, _: *Frame) Error!void {}
+    fn lost(_: *CollectSink, _: *Frame, _: *const Use) Error!void {}
+    fn atoms(s: *CollectSink, f: *Frame, h: Handed) Error!void {
+        if (s.unique) try f.uniqueTail(&f.atoms, h.start);
+    }
+    fn answer(s: *CollectSink, f: *Frame, level: *const Use, src: Src, suffix: []const u64, _: bool) Error!void {
+        if (s.unique and src.kind == .answer and src.a == level.j and level.held == none and level.code == null) return;
+        const start: u32 = @intCast(f.atoms.items.len);
+        var st: SrcState = .{ .inst = s.inst, .whole = true };
+        try f.answerOfParam(level, src, suffix, &st, 0);
+        if (s.unique) try f.uniqueTail(&f.atoms, start);
+    }
+};
+
 /// A source `s` of what the known function `code` stores in a cell, at
 /// `use`: it escapes. `answered`: whether a source that is an answer
 /// escaped what the holders handed at `use` already (kernel §8, *What a
 /// holder handed escapes once for each use*).
-fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32, answered: *bool) Error!void {
+/// `once`: a walk of renewals resolves what the holder hands at a source
+/// once (`resolveOnce`).
+fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32, answered: *bool, once: ?*Resolved) Error!void {
     const lc = code.contract;
     switch (s.kind) {
         .outside, .twice => {},
@@ -16938,7 +17047,9 @@ fn flowStored(f: *Frame, code: Code, use: *const Use, s: Src, inst: u32, answere
                 defer slots.deinit(f.gpa);
                 var sink: EscSink = .{ .inst = inst };
                 if (try f.slotsOf(use, s.a, lc.layouts[s.a], s.e, null, &slots)) {
-                    for (slots.items) |slot| for (slot.srcs) |ss| try f.resolve(use, ss, &.{}, false, &sink, 0);
+                    for (slots.items) |slot| for (slot.srcs) |ss| {
+                        if (once) |o| try f.resolveOnce(use, ss, &sink, .escape, o) else try f.resolve(use, ss, &.{}, false, &sink, 0);
+                    };
                 } else try sink.lost(f, use);
             }
         },
@@ -21264,7 +21375,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             has_answer[e] = true;
             continue;
         }
-        if (shared) |*kept| if (kept.cr == cr and !f.charge(1)) {
+        // A run that read the labels below the callee's entry, which were
+        // none, is the run of a location with none (`SrcState.suffix_read`).
+        if (shared) |*kept| if (kept.cr == cr and (!kept.suffix_read or f.noLabelsBelow(c.layouts[c.arity], cr, layout, @intCast(e))) and !f.charge(1)) {
             const sr = kept.*;
             // A check counts no work, so it has a bound of its own: the
             // first locations that take the run (kernel §9).
@@ -21273,7 +21386,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 try f.checkSharedRun(&base, cr, layout, @intCast(e), !casts, inst, sr);
             }
             const twice = !es[e].single and (sr.twice or sr.taint_twice);
-            f.rents.items[ent0 + e] = .{ .kind = .alias, .start = sr.start, .len = sr.len, .twice = twice };
+            f.rents.items[ent0 + e] = .{ .kind = sr.kind, .start = sr.start, .len = sr.len, .twice = twice };
             // The run of the earlier location, and its segment (kernel §8.1 item 2).
             if (sr.seg != none and f.segsOn() and f.rentSegSure(sr.ent) == sr.seg) try f.rentSegSet(ent0 + e, sr.seg);
             has_answer[e] = sr.answers or sr.tainted;
@@ -21350,8 +21463,12 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         has_answer[e] = answers or tainted;
         // A single location's run says nothing of the parts (`st.dups`), so
         // a location that is not single makes its own.
-        shared = if (!st.entry_read and !st.held_walk and !st.part_read and kind == .alias and !m.steps_over and !(single and dup_args.known))
-            .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .taint_twice = taint_twice, .answers = answers, .seg = f.rentSeg(ent0 + e), .ent = @intCast(ent0 + e) }
+        // A written location's run is its old names, and its own atom is
+        // its entry's: two locations of one entry of the callee have one run
+        // there too (kernel §8, *An expansion that reads nothing of its
+        // location*, amended 2026-12-30).
+        shared = if (!st.entry_read and !st.held_walk and !st.part_read and (kind == .alias or kind == .version) and !m.steps_over and !(single and dup_args.known))
+            .{ .cr = cr, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = st.twice, .handed = st.handed, .tainted = tainted, .taint_twice = taint_twice, .answers = answers, .seg = f.rentSeg(ent0 + e), .ent = @intCast(ent0 + e), .kind = kind, .suffix_read = st.suffix_read }
         else
             null;
     }
@@ -21550,7 +21667,21 @@ fn madeAt(f: *Frame, root: u32, inst: u32, c: *const Contract, code: Code, args:
 /// `handed` of the expansion's state, whether the run holds a cell that is
 /// twice in the arguments (`tainted`), whether such a cell can be twice at
 /// the location (`taint_twice`), and whether one of its sources is an answer.
-const SharedRun = struct { cr: u32, start: u32, len: u32, twice: bool, handed: bool, tainted: bool, taint_twice: bool, answers: bool, checked: u32 = 0, seg: u32 = none, ent: u32 = none };
+/// `kind`: `alias`, or `version` where the callee wrote what the location
+/// holds. `suffix_read`: the expansion read the labels below the callee's
+/// entry, and there were none (`SrcState.suffix_read`).
+const SharedRun = struct { cr: u32, start: u32, len: u32, twice: bool, handed: bool, tainted: bool, taint_twice: bool, answers: bool, checked: u32 = 0, seg: u32 = none, ent: u32 = none, kind: EKind = .alias, suffix_read: bool = false };
+
+/// Whether the caller's location `e` of layout `rlayout` has no labels below
+/// the callee's result entry `cr` of `rsig`: the suffix that `expandSrcs`
+/// reads there is empty (it is below no entry, or it is the entry).
+fn noLabelsBelow(f: *const Frame, rsig: u32, cr: u32, rlayout: u32, e: u32) bool {
+    if (cr == Loc.all) return false;
+    const m = f.m;
+    const rloc = m.loc.layoutEntries(rlayout)[e].loc;
+    const cloc = m.loc.layoutEntries(rsig)[cr].loc;
+    return !m.loc.isPrefix(cloc, rloc) or m.loc.loc_depth.items[rloc] == m.loc.loc_depth.items[cloc];
+}
 
 /// The locations that take one kept run and that a safe build expands again
 /// (`checkSharedRun`). Each expansion is the work that the kept run saves,
@@ -21587,7 +21718,7 @@ fn checkSharedRun(f: *Frame, base: *const Use, cr: u32, layout: u32, e: u32, typ
     const again = f.atoms.items[start..];
     const kept = f.atoms.items[sr.start..][0..sr.len];
     // As sets of atoms with their contexts (`checkOtherLeaves`).
-    var same = !f.quiet_missed and !st.entry_read and !st.held_walk and !st.written and st.twice == sr.twice and st.handed == sr.handed;
+    var same = !f.quiet_missed and !st.entry_read and !st.held_walk and st.written == (sr.kind == .version) and st.twice == sr.twice and st.handed == sr.handed;
     if (same) same = try f.sameAtoms(kept, again);
     if (!same) std.debug.panic("ownership: the run that a location of a call's result took from another location is not what its own expansion makes (kernel §8)", .{});
 }
@@ -22770,6 +22901,16 @@ const SrcState = struct {
     /// *An expansion that reads nothing of its location*). A new reader of
     /// either sets it; `checkSharedRun` finds one that does not.
     entry_read: bool = false,
+    /// The expansion read the labels below the callee's entry, and they were
+    /// none (`answerOfCode` with an empty `suffix`): it is the same at each
+    /// location that the same entry of the callee covers with no labels below
+    /// it, and at no other (kernel §8, *An expansion that reads nothing of its
+    /// location*, amended 2026-12-30). A read of labels that are there sets
+    /// `entry_read`.
+    suffix_read: bool = false,
+    /// The visits that met a question asked already (`visit`'s `old`):
+    /// what such a visit adds turns on whether that question is in work.
+    nold: u32 = 0,
     /// The expansion walked to a function held in a value (`answerOfHeld`,
     /// `heldLost`). The walk makes a value at each step and an index of a
     /// construction's parts at its second step (`heldVal`, `project`,
@@ -22811,7 +22952,10 @@ const SrcState = struct {
     /// `old`: asked already with a scope at least as large, at place `at`
     /// of `seen`.
     fn visit(st: *SrcState, key: [7]u64) union(enum) { new: u32, old: u32, full } {
-        for (st.seen[0..st.nseen], 0..) |x, i| if (std.mem.eql(u64, x[0..6], key[0..6]) and x[6] >= key[6]) return .{ .old = @intCast(i) };
+        for (st.seen[0..st.nseen], 0..) |x, i| if (std.mem.eql(u64, x[0..6], key[0..6]) and x[6] >= key[6]) {
+            st.nold += 1;
+            return .{ .old = @intCast(i) };
+        };
         if (st.nseen == st.seen.len) return .full;
         st.seen[st.nseen] = key;
         st.on[st.nseen] = true;
@@ -25671,7 +25815,7 @@ fn captureCells(f: *Frame, v: Val, code: Code, use: *const Use) Error!bool {
         try f.noteCapture(use.key, code, j, false);
         var answered = false;
         for (0..n) |e| if (lc.renewAt(lc.off[j] + e)) |srcs| {
-            for (srcs) |s| try f.flowStored(code, use, s, site.inst, &answered);
+            for (srcs) |s| try f.flowStored(code, use, s, site.inst, &answered, null);
         };
         const start = f.atoms.items.len;
         for (ses, 0..) |he, h| if (he.kind == .cell) {
@@ -28456,6 +28600,7 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
         }
         if (hit.flags & 4 != 0) st.beside = true;
         if (hit.flags & 8 != 0) st.entry_read = true;
+        if (hit.flags & 16 != 0) st.suffix_read = true;
         return;
     }
     const start = f.atoms.items.len;
@@ -28474,6 +28619,7 @@ fn heldLost(f: *Frame, v: Val, use: *const Use, st: *SrcState, depth: u32) Error
     if (st.olds and !before.olds) flags |= 2;
     if (st.beside and !before.beside) flags |= 4;
     if (st.entry_read and !before.entry_read) flags |= 8;
+    if (st.suffix_read and !before.suffix_read) flags |= 16;
     // In safe builds, the place in the memo of a name that covers the first
     // old name of this walk (`checkOldNames`), which a hit gives its state.
     var first: u32 = none;
@@ -28899,7 +29045,12 @@ fn paramDecodedContract(f: *Frame, c: *const Contract, inst: u32) Error!*const C
 
 /// What the known function `code`, in the location of `use`, answers at the entry `ae`.
 fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, depth: u32) Error!void {
-    st.entry_read = true;
+    // The caller's location reaches the question through `st.suffix` alone
+    // (`want` below, and `partAsked` in `answerSrcs`): with no labels
+    // there, the question is the same at every location with none (kernel
+    // §8, *An expansion that reads nothing of its location*, amended
+    // 2026-12-30).
+    if (st.suffix.len != 0) st.entry_read = true else st.suffix_read = true;
     if (f.tick()) return;
     const m = f.m;
     if (use.kind == .top or depth > 8 or code.own_params != use.fnc.arity) return f.lostAnswer(use, st);
@@ -28948,6 +29099,12 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
     var psuffix: std.ArrayList(u64) = .empty;
     defer psuffix.deinit(f.gpa);
     const meets = try AnswersAt.init(f, fnc.layouts[fnc.arity], ae, lc.layouts[lc.arity]);
+    // The result entries asked so far whose question reads nothing of the
+    // entry (`sameQuestion`), with the atoms their sources added: an entry
+    // with the same sources adds those atoms again (kernel §8, *Result
+    // entries with the same sources are asked once*).
+    var asked: std.ArrayList(AskedEntry) = .empty;
+    defer asked.deinit(f.gpa);
     for (cov, 0..) |cv, k| {
         if (!try meets.check(f, fnc.layouts[fnc.arity], lc.layouts[lc.arity], k, cv)) continue;
         if (exact) {
@@ -28976,7 +29133,8 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
         // `answerSrcs`), and each path of a callee, whose atoms are read in
         // its own context, asks its questions anew (`renewHandleOf`;
         // `run/RenewPathsAnswerLive`).
-        const key = st.keyOf(use, @intCast(k), code, answerPart(f, code, use, k, cv, ae));
+        const part = answerPart(f, code, use, k, cv, ae);
+        const key = st.keyOf(use, @intCast(k), code, part);
         const at = switch (st.visit(key)) {
             .new => |i| i,
             // In work already: it adds no cell (the least fixed point).
@@ -28986,10 +29144,116 @@ fn answerOfCode(f: *Frame, code: Code, use: *const Use, ae: u32, st: *SrcState, 
             },
             .full => return f.lostAnswer(use, st),
         };
+        const same = part == none and sameQuestion(m, code, @intCast(k), st);
+        const hash = if (same) srcsHash(lc.res[k]) else 0;
+        if (same) if (askedAs(lc, @intCast(k), hash, asked.items)) |x| {
+            // One unit for the entry found, where its own question counted any.
+            if (x.units != 0) _ = f.charge(1);
+            try f.checkAskedAs(code, use, k, cv, ae, st, depth, x);
+            st.on[at] = false;
+            continue;
+        };
+        const start: u32 = @intCast(f.atoms.items.len);
+        const nseen = st.nseen;
+        const nold = st.nold;
+        const steps = m.steps;
         try f.answerSrcs(code, use, k, cv, ae, st, depth, &psuffix);
         st.on[at] = false;
+        // An entry whose sources met no question, new or asked already (none
+        // is `visit`ed below it), so that what they add reads nothing of the
+        // questions in work: a question met again adds `beside` once it is
+        // done, and this entry's own question is done from here on.
+        if (same and st.nseen == nseen and st.nold == nold and !m.steps_over) try asked.append(f.gpa, .{ .k = @intCast(k), .hash = hash, .start = start, .end = @intCast(f.atoms.items.len), .units = m.steps - steps });
     }
 }
+
+/// A result entry of a known function that `answerOfCode` asked, and the
+/// atoms `f.atoms[start..end]` its sources added (`sameQuestion`).
+/// `units`: what asking it counted.
+const AskedEntry = struct { k: u32, hash: u64, start: u32, end: u32, units: u64 };
+
+/// Whether what `answerSrcs` adds for result entry `k` of `code`, asked
+/// with no part of the holder's answer below it (`answerPart` is `none`),
+/// depends on the entry only through its sources (kernel §8, *Result
+/// entries with the same sources are asked once*, added 2026-12-30). It
+/// reads the entry in three more places: a `fresh` or `decoded` source
+/// read at a held level (`freshOwn`), a wide parameter source answered as
+/// it is at the entry's own location (`as_is`), and a source that is the
+/// answer of a function, whose question can be a new one at each entry and
+/// whose escape reads the atoms the entry added (`noteEscape`). An entry
+/// with one of those is asked on its own. The test reads each source once,
+/// as `answerSrcs` does.
+fn sameQuestion(m: *Mod, code: Code, k: u32, st: *const SrcState) bool {
+    const lc = code.contract;
+    const srcs = lc.res[k];
+    const kloc = m.loc.layoutEntries(lc.layouts[lc.arity])[k].loc;
+    for (srcs) |ls| switch (ls.kind) {
+        .fresh, .decoded => if (st.held_level) return false,
+        .answer, .held => return false,
+        .param => if (ls.a < code.own_params and ls.a < lc.arity) {
+            const pent = m.loc.layoutEntries(lc.layouts[ls.a])[ls.e];
+            if (pent.kind.wide() and ls.same_place and pent.loc == kloc) return false;
+        },
+        .outside, .twice => {},
+    };
+    return true;
+}
+
+/// The entry of `asked` whose sources are those of result entry `k` of
+/// `lc`, source for source, or null: entries with another `hash` of their
+/// sources (`srcsHash`) are not compared.
+fn askedAs(lc: *const Contract, k: u32, hash: u64, asked: []const AskedEntry) ?AskedEntry {
+    const srcs = lc.res[k];
+    for (asked) |x| {
+        if (x.hash != hash) continue;
+        const other = lc.res[x.k];
+        if (other.len != srcs.len) continue;
+        for (other, srcs) |a, b| {
+            if (!a.eql(b)) break;
+        } else return x;
+    }
+    return null;
+}
+
+/// A hash of a list of sources, field by field (a source's padding is no part of it).
+fn srcsHash(srcs: []const Src) u64 {
+    var h: u64 = 0x243F6A8885A308D3 ^ @as(u64, srcs.len);
+    for (srcs) |s| h = std.math.rotl(u64, (h ^ s.key()) *% 0x9E3779B97F4A7C15, 29);
+    return h;
+}
+
+/// In safe builds: what `answerSrcs` adds for result entry `k` is the set
+/// of atoms that it added for the entry `x` with the same sources, and it
+/// changes no fact of `st` that `x`'s left (kernel §9), for the first
+/// `asked_checks_max` such entries of a frame. The check counts no work.
+fn checkAskedAs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: u32, st: *SrcState, depth: u32, x: AskedEntry) Error!void {
+    if (!safety or f.m.steps_over or f.asked_checked >= asked_checks_max) return;
+    f.asked_checked += 1;
+    const q = f.quiet();
+    defer f.loud(q);
+    const missed = f.quiet_missed;
+    f.quiet_missed = false;
+    defer f.quiet_missed = missed;
+    const start = f.atoms.items.len;
+    defer f.atomsTo(start);
+    const before = st.*;
+    var psuffix: std.ArrayList(u64) = .empty;
+    defer psuffix.deinit(f.gpa);
+    try f.answerSrcs(code, use, k, cv, ae, st, depth, &psuffix);
+    const after = st.*;
+    st.* = before;
+    if (f.m.steps_over or f.quiet_missed) return;
+    const same_state = after.nseen == before.nseen and after.nold == before.nold and after.twice == before.twice and after.written == before.written and
+        after.olds == before.olds and after.beside == before.beside and after.handed == before.handed and
+        after.entry_read == before.entry_read and after.suffix_read == before.suffix_read and after.part_read == before.part_read and
+        after.held_walk == before.held_walk and after.from == before.from and after.from_lost == before.from_lost;
+    if (!same_state or !try f.sameAtoms(f.atoms.items[x.start..x.end], f.atoms.items[start..])) std.debug.panic("ownership: a result entry asked once for its sources holds another run than its own question makes (kernel §8)", .{});
+}
+
+/// The result entries of a known function that a frame's safe build asks
+/// again (`checkAskedAs`). Each is the work that asking once saves, and no
+/// budget counts it.
+const asked_checks_max = 64;
 
 /// The location of the holder's answer entry `ae` where it is below result
 /// entry `k` of the known function `code` (`cv` its entry of the call map):
