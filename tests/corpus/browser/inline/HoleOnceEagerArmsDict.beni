@@ -1,7 +1,9 @@
--- Both arms of a branch whose values are pure and total are evaluated, one
--- after the other, on one dictionary (browser-inline.md §8.2): the inserts in
--- place are refused (ownership-kernel.md §6 rule 12,
--- *A hole evaluated once*).
+-- Each arm of a branch inserts into one dictionary. `Dict.insert` writes
+-- its argument in place, so it is not total and runs only in the arm the
+-- branch takes (browser-inline.md §8.2, amended 2026-12-30; #1034): the
+-- hole is evaluated once and the inserts are in place (ownership-kernel.md
+-- §6 rule 12, *A hole evaluated once*). Until 2026-12-30 it was total, both
+-- arms ran eagerly on one dictionary, and the page was a refusal fixture.
 import Browser
 import Dict exposing (Dict)
 import Html exposing (Html)

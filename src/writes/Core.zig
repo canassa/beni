@@ -188,6 +188,55 @@ test "list writers" {
     for ([_][]const u8{ "cons", "map", "take", "drop", "length", "reverse" }) |n| try std.testing.expect(!listWriter(n));
 }
 
+/// Whether core's `Dict.<name>` writes its first argument in place when the
+/// ownership checker accepts the call, as a list writer does (`listWriter`;
+/// `backend.md` §4, *Ordered dictionaries*): the four `written` rows of
+/// `core/Dict.beni` that the module exports, their two private siblings, and
+/// `update` and `sortBy`, whose bodies write their argument with them.
+pub fn dictWriter(name: []const u8) bool {
+    for ([_][]const u8{ "insert", "remove", "swap", "insertAt", "update", "sortBy", "put", "permute" }) |n| if (std.mem.eql(u8, n, name)) return true;
+    return false;
+}
+
+/// Whether core's `Set.<name>` writes its first argument in place: its five
+/// writers (`set_rows`).
+pub fn setWriter(name: []const u8) bool {
+    for (set_rows) |e| if (std.mem.eql(u8, e[0], name)) return true;
+    return false;
+}
+
+test "dict and set writers" {
+    for ([_][]const u8{ "insert", "remove", "swap", "insertAt", "update", "sortBy" }) |n| try std.testing.expect(dictWriter(n) and (setWriter(n) or std.mem.eql(u8, n, "update")));
+    for ([_][]const u8{ "get", "map", "filter", "fromList", "union", "copy", "empty", "size" }) |n| try std.testing.expect(!dictWriter(n) and !setWriter(n));
+}
+
+test "every Dict declaration with a written parameter is a dict writer" {
+    // A new one that `dictWriter` misses would stay total, and a lowering
+    // could evaluate it in an arm not taken (`Totality.isCoreWriter`).
+    const gpa = std.testing.allocator;
+    const text = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "core/Dict.beni", gpa, .limited(1 << 24));
+    defer gpa.free(text);
+    var name: []const u8 = "";
+    var found: usize = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        var rest = line;
+        if (std.mem.startsWith(u8, rest, "pub ")) rest = rest[4..];
+        if (std.mem.startsWith(u8, rest, "foreign ")) {
+            rest = rest[8..];
+            rest = rest[(std.mem.indexOfScalar(u8, rest, ' ') orelse continue) + 1 ..];
+        }
+        if (rest.len != 0 and std.ascii.isLower(rest[0])) {
+            if (std.mem.indexOf(u8, rest, " :")) |colon| name = rest[0..colon];
+        }
+        if (std.mem.indexOf(u8, line, "written ") != null) {
+            try std.testing.expect(dictWriter(name));
+            found += 1;
+        }
+    }
+    try std.testing.expect(found >= 4);
+}
+
 /// The `Dict` rows, by value name.
 const dict_rows = [_]Entry{
     .{ "insert", .dict_insert },
