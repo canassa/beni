@@ -7,7 +7,8 @@ Debug.log "tagger effect" v; Tick`) lost its log at every push, with no error. A
 that logged lost its log in the same way. Now `readSubscriptions` takes the direct send only when
 every tagger of a declaration is proven total. A constructor is total. A declaration is total when
 the checker's total bit is set. A lambda or local function is total when its body calls, compares
-and reads only things that are proven total (`Writes.bodyTotal`, which follows
+and reads only things that are proven total, and a local function it calls is proven by its own
+body unless it reaches a call of itself (`Writes.bodyTotal`, a conservative subset of
 `check/Totality.zig`'s walk). A set with a tagger that is not proven total is the new class
 `effect`. Its set is made where the page runs, as for `limit`, so the program's own tagger is
 called with each value. A `Tea.application` cannot have its set made there, so it refuses the set,
