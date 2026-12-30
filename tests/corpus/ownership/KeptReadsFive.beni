@@ -1,0 +1,42 @@
+-- ownership: a root's kept list (kernel §8, *A later read of a local root
+-- reads the root's kept atoms*, `root_walked`) is made at its third whole
+-- later read in a frame, and changes no verdict. #3298's chain of
+-- `Maybe.withDefault (Maybe.map k (bump r _)) r` lines makes two in `step`
+-- at 5 lines; `KeptReadsThree`, `KeptReadsFour` and `KeptReadsFive` are
+-- the two sides of the threshold. `stale` reads `r1` again after the chain:
+-- rejected. Every verdict here is the same with the kept list turned off
+-- (`root_walked` 100, measured 2026-12-30); `step`'s rejections from
+-- 4 lines on are a false alarm of the walk, #3406, and this golden changes
+-- when it is fixed. The tests' safe build checks each "no" of a kept list
+-- against the walk (`Frame.checkRootKept`, kernel §9), so a kept list that
+-- answered wrong here would stop the check.
+import Maybe
+
+
+type alias R =
+    n : Int
+    xs : List Int
+
+
+bump : R, Int → R
+bump r k = { r | n = r.n + k }
+
+
+pub step : Maybe Int, R → R
+step k r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) r0
+    r2 = Maybe.withDefault (Maybe.map k (bump r1 _)) r1
+    r3 = Maybe.withDefault (Maybe.map k (bump r2 _)) r2
+    r4 = Maybe.withDefault (Maybe.map k (bump r3 _)) r3
+    r5 = Maybe.withDefault (Maybe.map k (bump r4 _)) r4
+    r5
+
+
+pub stale : Maybe Int, R → Int
+stale k r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) r0
+    r2 = Maybe.withDefault (Maybe.map k (bump r1 _)) r1
+    r3 = Maybe.withDefault (Maybe.map k (bump r2 _)) r2
+    r4 = Maybe.withDefault (Maybe.map k (bump r3 _)) r3
+    r5 = Maybe.withDefault (Maybe.map k (bump r4 _)) r4
+    r5.n + r1.n
