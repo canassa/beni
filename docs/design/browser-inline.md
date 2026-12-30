@@ -105,7 +105,8 @@ of, in order: `batch` concatenates, `map` composes its function onto each declar
   default arm read a field of the value: `undefined` in a development build, where a constructor of
   one field is an object, and right only by chance in release, which unboxes it.
 - **`start` must not suspend**: `Sub.on`'s `start` is `sync`, so the checker refuses one that
-  does, before the lowering sees it.
+  does, before the lowering sees it. *Amended 2026-12-31 (#2519):* the remover it returns is `sync`
+  too, since `stop` calls it and waits for nothing.
 
 Each declaration compiles to the start applied to a send that enters the dispatch guard with the
 key's handler; what it returns, the remover, is one of the program's disposers (`stop`).

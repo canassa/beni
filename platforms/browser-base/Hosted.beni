@@ -252,7 +252,8 @@ tap body tag = guest (Js.array [ host (withSend body _), host tag ])
 --| A listener a subscription adds with no fiber, and its tagger
 --| (`boundary.md` §9.8.5): handed a function that sends values of type
 --| `a`, `start` adds the host's listener and returns what removes it.
-pub hook : sync ((a → ⊤) → (⊤ → ⊤)), sync (a → msg) → Tap msg
+--| Neither may wait: the page calls both synchronously.
+pub hook : sync ((a → ⊤) → sync (⊤ → ⊤)), sync (a → msg) → Tap msg
 hook start tag = guest (Js.array [ host (withSend start _), host tag ])
 
 
