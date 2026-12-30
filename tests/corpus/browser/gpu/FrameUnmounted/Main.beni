@@ -1,0 +1,122 @@
+-- The page's unmount cancels a frame's fiber (docs/design/webgpu.md §8,
+-- *page integration*; §8.1). `draw` runs a command whose fiber finds the
+-- page's canvas, draws one frame and sends the outcome to `update`. `hold`
+-- draws a second one whose scope pops never settle, so its fiber still waits
+-- in `Frame.submit` when the page is unmounted (`stop`): the bracket around
+-- the frame is released, told `Cancelled`, and no outcome is sent.
+import Cmd exposing (Cmd)
+import Gpu.Batch as Batch
+import Gpu.Error as Error exposing (InputError)
+import Gpu.Flags as Flags
+import Gpu.Frame as Frame
+import Gpu.Handle exposing (CommandEncoder, Device, Frame, Surface, TextureView)
+import Gpu.RenderPass as RenderPass
+import Gpu.Surface as Surface
+import Gpu.Types as Types
+import GpuHost
+import GpuKit
+import GpuShow
+import Html exposing (Html)
+import Log
+import Sub
+import Task exposing (Cancelled, Done)
+import Tea
+
+
+type Msg
+    = Draw
+    | Hold
+    | Drawn String
+
+
+clear : TextureView, CommandEncoder → Result InputError ⊤
+clear v enc =
+    attachment =
+        Types.renderPassColorAttachment (Types.AttachmentTextureView v) Types.Clear Types.Store
+    RenderPass.with enc (Types.renderPassDescriptor [ Just attachment ]) λ_ → Ok ⊤
+
+
+paint : Frame → Result Error.Error ⊤
+paint frame =
+    t = Frame.getCurrentTexture frame?
+    v = Batch.createView (Frame.batch frame) t (Types.textureViewDescriptor ⊤)?
+    encoded = Frame.encode frame (Types.commandEncoderDescriptor ⊤) (clear v _)?
+    _ = Frame.submitCommands frame [ encoded.commands ]?
+    Ok ⊤
+
+
+-- The page's surface, configured on a fresh device.
+ready : Device → Result Error.Error Surface
+ready d =
+    surface = Surface.fromElement "gpu"?
+    Surface.configure surface (Types.canvasConfiguration d Types.Rgba8unorm)?
+    Ok surface
+
+
+-- One frame inside a bracket whose release says how the frame ended.
+drawn : Surface → String
+drawn surface =
+    Task.bracket
+        (λ⊤ → ⊤)
+        (λ_ exit →
+            case exit of
+                Done _ →
+                    Log.info "released: Done"
+
+                Cancelled →
+                    Log.info "released: Cancelled"
+        )
+        λ_ →
+            GpuShow.checked (Frame.submit surface "page" paint) λr →
+                String.fromInt (List.length r.submissions) ++ " receipts"
+
+
+attempt : (⊤ → ⊤), ⊤ → String
+attempt prepare ⊤ =
+    case GpuKit.device "none" of
+        Err why →
+            why
+
+        Ok d →
+            case ready d of
+                Err problem →
+                    GpuShow.error problem
+
+                Ok surface →
+                    prepare ⊤
+                    drawn surface
+
+
+update : Msg, List String → List String × Cmd Msg
+update msg lines =
+    case msg of
+        Draw →
+            ( lines, Cmd.task (attempt (λ⊤ → ⊤) _) Drawn )
+
+        Hold →
+            -- From here on the device's scope pops never settle.
+            ( lines, Cmd.task (attempt (λ⊤ → GpuHost.inject "pops-held") _) Drawn )
+
+        Drawn line →
+            Log.info "update: ${line}"
+            ( [ …lines, line ], Cmd.none )
+
+
+view : List String → Html Msg
+view lines =
+    <main>
+        <canvas id="gpu" width={4} height={4} />
+        <button id="draw" onClick={Draw}>draw</button>
+        <button id="hold" onClick={Hold}>hold</button>
+        <ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [], Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
