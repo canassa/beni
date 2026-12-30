@@ -692,6 +692,10 @@ pub const Solved = struct {
     mask: std.ArrayList(u64) = .empty,
     stamp: std.ArrayList(u32) = .empty,
     epoch: u32 = 0,
+    /// Per node, its index in the list a pass last wrote here; anything in a
+    /// node of no such list. A reader checks the list at that index, so the
+    /// column is never cleared.
+    place: std.ArrayList(u32) = .empty,
     /// `schemeNodes`' stack, kept across declarations.
     walk: std.ArrayList(Var) = .empty,
     /// `summarise`'s list of one scheme's nodes, kept across declarations.
@@ -708,6 +712,7 @@ pub const Solved = struct {
         s.head.deinit(gpa);
         s.mask.deinit(gpa);
         s.stamp.deinit(gpa);
+        s.place.deinit(gpa);
         s.next.deinit(gpa);
         s.to.deinit(gpa);
         s.origin.deinit(gpa);
@@ -749,6 +754,7 @@ pub const Solved = struct {
         try s.head.append(gpa, none);
         try s.mask.append(gpa, 0);
         try s.stamp.append(gpa, 0);
+        try s.place.append(gpa, 0);
         try s.demanded.append(gpa, .none);
         at.* = id + 1;
         return id;

@@ -6020,6 +6020,17 @@ section says only where it sits in this checker.
   (a type row's byte 31 and a hidden row's byte 23, `eq` in bit 0 and `compare` in bit 1). The
   raw interface dump prints `impure eq` or `impure compare` under the row. Fixtures:
   `run/DerivedEqImpureField`, `build/bad/prerender/DerivedEqImpure`.
+- *Amended 2026-12-30 (#2332, #3409).* **The summaries, their uses and the effect block
+  do not scan a scheme's classes per variable, site or pair.** A scheme can have as many classes as
+  its type has leaves, so each such scan is quadratic in the type, and a scan inside a scan is
+  cubic. Two columns over the graph's nodes answer
+  instead: `Solved.mask`, under a fresh epoch, says whether a node is in the list being built;
+  `Solved.place` says at which index a node is in a list, and its reader checks the list at that
+  index, so nobody clears it. `dependencies` reads the bits of the nodes a chunk of 64 classes
+  reached, not of every class. The cost that stays is the size of the answer (the dependency lists)
+  and one walk of the reached graph per 64 classes. `Solved.classIndex`, the scan, stays where the
+  work is rare or bounded: `refresh`, only for a target with a class that rose; `Sync.check`, only
+  after a demand failed; and the dumps. No summary, format or dump changes.
 
 ### 26.1 Declaration totality (owner, 2026-10-21; #618)
 
