@@ -8122,18 +8122,22 @@ test "ownership: nested arms 9 deep are judged, and a loan read after them refus
     try expectNestedArms(9, true, true, "rejected 9\ncause later-use 9\n");
 }
 
-test "ownership: nested `if` arms 10 deep end in a limit" {
-    try expectNestedArms(10, false, false, "limits 1\n");
+// 10 deep were a limit until a later read of a root read its kept atoms
+// (kernel §8, *A later read of a local root reads the root's kept atoms*):
+// every push there is accepted now, and the sweep of `nested-arms.mjs`
+// runs them.
+test "ownership: nested `if` arms 11 deep end in a limit" {
+    try expectNestedArms(11, false, false, "limits 1\n");
 }
 
-test "ownership: nested `case` arms 10 deep end in a limit" {
-    try expectNestedArms(10, true, false, "limits 1\n");
+test "ownership: nested `case` arms 11 deep end in a limit" {
+    try expectNestedArms(11, true, false, "limits 1\n");
 }
 
 test "ownership: a limit is a pending demand in the totals of the dump" {
     // Before #2567 the total said `pending 0, rejected 0` beside `limits 1`,
     // which reads as a program that a build accepts; the build stops on it.
-    try expectNestedArms(10, false, false, "total 2047: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 2046\nlimits 1\n");
+    try expectNestedArms(11, false, false, "total 4095: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 4094\nlimits 1\n");
 }
 
 /// A loop over a `case` of `n` constructors with two lists each (#2567):

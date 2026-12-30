@@ -1,0 +1,44 @@
+-- The later reads of a root the frame made test the root's kept atoms
+-- first (ownership-kernel.md §8, *A later read of a local root reads the
+-- root's kept atoms*): from the third later read of a whole root, the
+-- atoms of the runs of all its entries are kept for the frame. Where none
+-- of them reaches a cell of the write, the read reaches none; where one
+-- does, the walk of the root's runs decides. A safe build walks each such
+-- "no" again (`checkRootKept`).
+
+type alias R =
+    n : Int
+    xs : List Int
+
+
+bump : R, Int → R
+bump r k = { r | n = r.n + k }
+
+
+-- Each line hands the record of the line before to `bump` through
+-- `Maybe.map`. The record that each line answers is a root whose runs the
+-- later lines read again for each later write: their kept atoms reach no
+-- cell of it, and every write is accepted.
+pub chain : Maybe Int, R → R
+chain k r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) { n = 1, xs = [] }
+    r2 = Maybe.withDefault (Maybe.map k (bump r1 _)) { n = 2, xs = [] }
+    r3 = Maybe.withDefault (Maybe.map k (bump r2 _)) { n = 3, xs = [] }
+    r4 = Maybe.withDefault (Maybe.map k (bump r3 _)) { n = 4, xs = [] }
+    r5 = Maybe.withDefault (Maybe.map k (bump r4 _)) { n = 5, xs = [] }
+    r6 = Maybe.withDefault (Maybe.map k (bump r5 _)) { n = 6, xs = [] }
+    r6
+
+
+-- The same chain, with `r2` answered beside `r6`: the writes of the lines
+-- after `r2`'s are read again by the answer, `later-use`, as before the
+-- kept atoms.
+pub chainLive : Maybe Int, R → R × R
+chainLive k r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) { n = 1, xs = [] }
+    r2 = Maybe.withDefault (Maybe.map k (bump r1 _)) { n = 2, xs = [] }
+    r3 = Maybe.withDefault (Maybe.map k (bump r2 _)) { n = 3, xs = [] }
+    r4 = Maybe.withDefault (Maybe.map k (bump r3 _)) { n = 4, xs = [] }
+    r5 = Maybe.withDefault (Maybe.map k (bump r4 _)) { n = 5, xs = [] }
+    r6 = Maybe.withDefault (Maybe.map k (bump r5 _)) { n = 6, xs = [] }
+    ( r6, r2 )

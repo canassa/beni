@@ -4647,6 +4647,36 @@ paths:
   million atoms) to 9.3% (3.18 M: 0.43 M for the first read's walks, 2.75 M for the lookups). The other four forms count the same units. What is
   left is the later reads that are not closures, 76% of the units at 128 lines, which grow 6× for each
   doubling (§8.1, *As built 2026-12-29, slice 3*).*
+- **A later read of a local root reads the root's kept atoms** (*added 2026-12-30*, #3349, #3298;
+  `rootKept`, `keptReaches`). After `rootDirect`, a later read of a root that the frame made
+  (`rootReach`, `.local`) tests the runs of the root's entries (`rootRuns`: `runsReach`,
+  `runReaches`): one walk of the root's runs for each write. From the third later read of the whole
+  root in the frame (`root_walked`: the first two are walked and keep nothing), the atoms of every
+  entry's run of the root (`readLen` of each) are kept for the frame, and each later read of the
+  whole root tests them first, by the index and the test of the kept atoms of a closure
+  (`laterIndex`, `keptReaches`, above). **Where none of them reaches a cell of the write, the read
+  reaches none**, and this is exact: the walk reads the runs of the entries, less the runs that
+  `runOld` finds all old for the write, which reach nothing, so a subset of the kept atoms; each kept
+  atom is tested by `atomsReach`'s own test (`isOld` with `judge_probe`'s `ren`, `atomLive`,
+  `pairLive`, the bases of answers, `skip_answer`), read when the pair is tested; and the runs of a
+  root do not change while `finishDemands` judges the later reads (the only time that the kept atoms
+  are made or read), since a root's entries do not change once `deriveLinear` ran over them, and only
+  such a root keeps atoms. **Where one of them reaches a cell of the write, the walk decides**, as
+  before. A read of a part of the root is walked, as before: it reads the runs of the part's entries
+  only, so the kept atoms of every entry would say "yes" where its walk says "no", and the test of
+  them would count more than the walk (§8.1 rule D; the safe check below found such pairs at up to 13
+  times the walk's units). The read that makes the kept list counts a unit for each atom copied, and
+  its index as a closure's. Two rules of `keptReaches`, for both kinds of kept list: where no key
+  holds an entry that is not old for the write (`laterLive`), the test is a step, since each kept atom
+  is old for it; and where the write is not indexed (`wIndexed`: at most 32 atoms) and fewer keys
+  than `Loc.lookup_units` hold such an entry, the entries of each such key are tested first, as
+  `atomsReach` tests them, and the write is scanned for the key's atoms, a unit for each of its
+  atoms, only where one of them is live for it: no lookup of the write atom by atom, and an entry of
+  another arm (`atomLive`) counts the step that the walk counts for it. The kept lists of roots (`later_root`) are stores of the frame
+  that the bound of what a walk holds counts, as the kept lists of closures are. Nothing is kept or
+  read inside a check (§9), past the budget, or for a root whose entries are not made. A safe build
+  tests the first 1 024 reads of a frame that the kept atoms of a root passed over again
+  (`checkRootKept`). *Measured in §8.1, *As built 2026-12-30, slice 6*.*
 - **A renewal that a holder the walk does not follow makes costs its width** (*added 2026-12-29*,
   #3293). `knob world turn = Cmd.perform λ_ → Ref.update world turn` over a `Ref` of a record of n
   fields: the closure renews every field of the cell with the answer of the captured `turn`, and
@@ -6328,6 +6358,33 @@ slice 4 plans. A release build still gives the arms form up at the budget at 128
 does. On a loaded machine (the lowest of 3, master and this slice back to back), at 64 lines it takes
 47 ms, not 86, and its peak memory is 24 MB, not 40; at 128 lines 39 MB, not 77.
 
+*As built 2026-12-30 (#3349, slice 6 of `plans/shared-runs-readers.md`): a later read of a whole
+local root reads its kept atoms.* The first of the two ways that the slice 3 note above names, for
+the reads of a root by its runs (§8, *A later read of a local root reads the root's kept atoms*). It
+is not a segment reader either: the root's atoms are copied flat, once for the frame, and read by
+key. The profile build of this plan (no budget), master `82e068f40c` against this slice: the arms
+form's units at 64, 128 and 200 lines are 6.23, 33.79 and 108.71 M before and 4.08, 18.93 and
+56.94 M after (−35%, −44%, −48%); from 64 to 128 lines they grow 4.64×, not 5.42×, and from 128 to
+200 lines 3.01×, not 3.22×. The Result, Maybe, other-module and page forms count the same units at
+every size: none of their roots makes a kept list (a root read whole three times, with an atom in its
+runs). Two variants were measured and left. Kept
+from the second read (`root_walked` 1), the arms form counts 3.99, 18.55 and 55.99 M, but the other
+four forms count 1.4% to 2.0% more, since a root read twice pays a copy and an index for one read.
+Kept for a read of a part too, the safe check of each "no" (`checkRootKept`) found pairs of the
+corpus and of the sweeps whose kept test counted up to 13 times the walk it replaced: a part reads
+the runs of its own entries, and the kept atoms are those of every entry. The same check found the
+two rules of `keptReaches` that §8 names (no live key; a few live keys of a write that is not
+indexed). At 200 lines (the lowest of 3, the two profile builds back to back on a loaded machine)
+the arms form takes 359 ms, not 545, and its peak memory is 99 MB, not 69 (1.43×): the copies grow
+as n², O(n) atoms for each of n roots, and an indexed copy holds each atom twice (`later_buf`,
+`later_ents`). A release build (budget on) now judges the arms form at 128 lines (110 ms, 52 MB),
+where master gave up at the budget (156 ms, 39 MB); at 64 lines it takes 29 ms, not 34, and at 200
+lines both still give up. The nested arms of `tests/blackbox/check_test.zig` (`nestedArms`) are
+judged at depth 10, every push accepted, where master gave up; depth 11 is still a limit. What is
+left of the arms form, by lane plan437's profile of its prototype, is about 46 M at 200 lines in the
+later-read tests, most of them the index's lookups: a pair reads O(n) keys, since the read and the
+write share most of their roots, so the n³ term stays, with a smaller constant.
+
 ## 9. Checks that run in safe builds
 
 Gated on `std.debug.runtime_safety`, so a drift between this text and the code fails the gates:
@@ -6374,6 +6431,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | a run that `thinIn` kept in one pass is what `uniqueTail` and then `fewReadings` keep of it, atom for atom and in order, for the first 256 runs of at most 4 096 atoms in a frame; the check counts no work (*added 2026-12-29*, #3343) | `Frame.checkThin` | §8 |
 | a later read that its floor passed over (`floorApart`) reaches no cell of the write, as the walk of the pair says (`useReaches`), for the first 1 024 such pairs of a frame whose walk reads parts of roots alone (`floorWalkMade`: a masked read of a part of a root, or a whole read of parts of roots and of constructions and joins of them), since a pair no step walked may need a node or a location that a check may not build; the check counts no work, and one that reached the budget tested nothing | `Frame.checkFloor` | §5, §8 |
 | a later read of a closure that its kept atoms passed over (`keptReaches`, §8, *A later read of a closure reads the closure's kept atoms*) reaches no cell of the write: no kept atom reaches one in a scan of them (`atomsReach`), nor does the walk with the write's context (`leaves`, then `atomsReach`), and the test, its index made once apart, counted at most twice the units of that walk (§8.1 rule D); for the first 1 024 such reads of a frame, none past the budget, and none where the walk would build an entry (`quiet_missed`); the check counts no work. *Added 2026-12-29 (#3331)* | `Frame.checkLaterKept` | §8 |
+| a later read of a whole root that its kept atoms passed over (`keptReaches`, §8, *A later read of a local root reads the root's kept atoms*) reaches no cell of the write: no kept atom reaches one in a scan of them (`atomsReach`), nor does the walk of the root's runs (`rootRuns`), and the test, its kept list and its index made apart, counted at most twice the units of that walk (§8.1 rule D); for the first 1 024 such reads of a frame, none past the budget, and none where the walk would build an entry (`quiet_missed`); the check counts no work. *Added 2026-12-30 (#3349)* | `Frame.checkRootKept` | §8 |
 | the marks of the reads that are read first, and the marks of the reads of a clash, answer what a scan of their list answers, for the first 64 lookups of each in a declaration's test of its rows | `Frame.hoistsApart` | §11 |
 | the first places of two operands of an instruction, from the column made with the parents, give the order that a scan of its operands gives, for the first 64 answers of a frame | `Frame.runsBefore` | §11 |
 | the same, for the item that binds a local and the item that holds an update, where a closure captures a field path of the local | `Frame.boundBefore` | §6, §11 |
