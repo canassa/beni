@@ -6529,11 +6529,17 @@ It must be refused, with the fix `List.copy (Ref.get room.members)`, while the j
 (R-5.12.3). v1 has no loans: it is silent at the walk and refuses the join. The code is
 `list_still_used` and the column is open: R-6.1 names neither for a loan.
 
+**Fixed 2026-12-30 (#3340):** `Ref.get` is gone, and `Ref.with` lends the contents to a pure function only;
+the fixture is promoted to `tests/corpus/check/bad/inline/RefLoanSuspends.beni`.
+
 ## CK-288 — a loan of `Ref.get` stored in a model is not refused (2026-10-25)
 
 **Issue:** #981. **Fixture:** `tests/pending/check/bad/inline/RefLoanEscapes.beni`. `{ model | items =
 Ref.get model.cell }` lets a loan escape, and must be refused with the fix `List.copy (Ref.get
 model.cell)` (R-5.12.3). v1 writes nothing there and reports nothing.
+
+**Fixed 2026-12-30 (#3340):** a function handed to `Ref.with` that answers a part of the contents is
+`borrow_escapes`; the fixture is promoted to `tests/corpus/check/bad/inline/RefLoanEscapes.beni`.
 
 ## CK-289 — a `Ref` operation inside `Ref.update`'s callback is not refused (2026-10-25)
 
