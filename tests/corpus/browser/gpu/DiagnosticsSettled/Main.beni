@@ -81,10 +81,10 @@ session : Device, (DiagnosticSession → ⊤) → String
 session d body = "session: " ++ GpuShow.sessionReport (Diagnostics.run d body) λ_ → "published"
 
 
--- What the callback kept in `cell`, shown by `show`.
-kept : String, Ref (Maybe a), (a → String) → String
-kept name cell show =
-    case Ref.get cell of
+-- What the callback kept in a cell, shown by `show`.
+kept : String, Maybe a, (a → String) → String
+kept name held show =
+    case held of
         Just made →
             name ++ ": " ++ show made
 
@@ -126,9 +126,9 @@ siblings ⊤ = GpuKit.with "none" λd →
         Ref.set refused (Just (under s Types.FilterValidation λ⊤ → spoil s d))
         Ref.set after (Just (under s Types.FilterValidation λ⊤ → target s d))
     [ ran
-    , kept "buffer before" before (written d _)
-    , kept "sampler" refused (bound d _)
-    , kept "buffer after" after (written d _)
+    , kept "buffer before" (Ref.with before identity) (written d _)
+    , kept "sampler" (Ref.with refused identity) (bound d _)
+    , kept "buffer after" (Ref.with after identity) (written d _)
     ]
 
 
@@ -143,7 +143,10 @@ shadowed ⊤ = GpuKit.with "none" λd →
                 Ref.set inside (Just (target s d))
                 _ = spoil s d
                 ⊤
-    [ ran, kept "outer buffer" outside (written d _), kept "inner buffer" inside (written d _) ]
+    [ ran
+    , kept "outer buffer" (Ref.with outside identity) (written d _)
+    , kept "inner buffer" (Ref.with inside identity) (written d _)
+    ]
 
 
 filters : ⊤ → List String
@@ -154,7 +157,7 @@ filters ⊤ = GpuKit.with "none" λd →
             under s Types.FilterOutOfMemory λ⊤ → Ref.set buffer (Just (target s d))
             _ = spoil s d
             ⊤
-    [ ran, kept "buffer" buffer (written d _) ]
+    [ ran, kept "buffer" (Ref.with buffer identity) (written d _) ]
 
 
 unclosed : ⊤ → List String
@@ -166,7 +169,10 @@ unclosed ⊤ = GpuKit.with "none" λd →
         Ref.set buffer (Just (target s d))
         open s Types.FilterValidation
         Ref.set refused (Just (spoil s d))
-    [ ran, kept "buffer" buffer (written d _), kept "sampler" refused (bound d _) ]
+    [ ran
+    , kept "buffer" (Ref.with buffer identity) (written d _)
+    , kept "sampler" (Ref.with refused identity) (bound d _)
+    ]
 
 
 -- A batch's handle and a buffer it made, kept for after the session.
@@ -211,10 +217,10 @@ batches ⊤ = GpuKit.with "none" λd →
             _ = Diagnostics.popErrorScope s
             ⊤
     [ ran
-    , kept "clean batch" cleanBatch ready
-    , kept "its buffer" cleanBuffer (written d _)
-    , kept "split batch" split ready
-    , kept "its buffer from before the push" splitBuffer (written d _)
+    , kept "clean batch" (Ref.with cleanBatch identity) ready
+    , kept "its buffer" (Ref.with cleanBuffer identity) (written d _)
+    , kept "split batch" (Ref.with split identity) ready
+    , kept "its buffer from before the push" (Ref.with splitBuffer identity) (written d _)
     ]
 
 
@@ -237,7 +243,10 @@ pipelines ⊤ = GpuKit.with "none" λd →
             Ref.set refused (Just (must (D.createComputePipelineAsync s d descriptor)))
             _ = spoil s d
             ⊤
-    [ ran, kept "clean pipeline" clean layoutOf, kept "other pipeline" refused layoutOf ]
+    [ ran
+    , kept "clean pipeline" (Ref.with clean identity) layoutOf
+    , kept "other pipeline" (Ref.with refused identity) layoutOf
+    ]
 
 
 layoutOf : ComputePipeline → String
@@ -261,13 +270,13 @@ reimported ⊤ = GpuKit.with "none" λd →
     group =
         λtexture → GpuShow.checked (Batch.run d "group" (GpuMedia.group _ r texture)) λ_ → "bound"
     same =
-        case ( Ref.get first, Ref.get second ) of
+        case ( Ref.with first identity, Ref.with second identity ) of
             ( Just a, Just b ) →
                 GpuKit.yesNo (GpuHost.sameObject a b)
 
             _ →
                 "not made"
-    [ ran, "one host object: " ++ same, kept "external texture" second group ]
+    [ ran, "one host object: " ++ same, kept "external texture" (Ref.with second identity) group ]
 
 
 imported :
@@ -288,7 +297,7 @@ outer ⊤ = GpuKit.with "none" λd →
         Ref.set buffer (Just (under s Types.FilterValidation λ⊤ → target s d))
         _ = spoil s d
         ⊤
-    [ ran, kept "buffer" buffer (written d _) ]
+    [ ran, kept "buffer" (Ref.with buffer identity) (written d _) ]
 
 
 surfaces : ⊤ → List String
