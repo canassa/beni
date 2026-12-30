@@ -3055,7 +3055,7 @@ line.
 | Item | Rule |
 |---|---|
 | a definition, `name params = body` | as a `let` definition was: in scope throughout the block, function or value (§7) |
-| an annotation, `name : Type` | must be followed by the definition of `name` as the next item, else `annotation_without_definition`; no `where` clause (static-dispatch-spike.md §2.1) |
+| an annotation, `name : Type` | must be followed by the definition of `name` as the next item, else `annotation_without_definition`; no `where` clause (static-dispatch-spike.md §2.1). *Enforced 2026-12-30 (#3376):* until then only an annotation above a bind was reported, and one followed by another binding, a statement, a second annotation or the block's value was dropped without a word (`parse/bad/LocalAnnotationApart`) |
 | a pattern binding, `pattern = body` | as a `let` pattern was: irrefutable (`refutable_let_pattern`), no annotation, no parameters. `_ = e` evaluates `e` and discards it, **whatever its type** — the explicit way to throw a value away |
 | a bind, `pattern <- call` | §6.7, unchanged: the rest of the block — every item after this one — is the callback's body. The bound pattern is a parameter (`refutable_parameter_pattern`) |
 | a **statement**, any expression that is not the last item | evaluated where it stands, for its effect, and its value is thrown away. **Its type must be `()`**: anything else is **`statement_not_unit`** (checker-v2.md §29), whose message names the type and the two fixes — bind it and use it, or write `_ =` to discard it on purpose. A statement is a value binding with no name for §7's initialisation rule, so it may not read a value written below it (`let_forward_reference`) |

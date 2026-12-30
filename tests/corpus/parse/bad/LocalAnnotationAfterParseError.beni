@@ -1,0 +1,19 @@
+-- unexpected_token at 12:5 and block_ends_in_binding at 19:5, alone: the
+-- line after `f : Int` is what the parser's recovery made of `1 +` (a
+-- statement whose operand runs into the next line), and `m : Int` ends its
+-- block. The build fails on those errors already, and
+-- `annotation_without_definition` is not added to them: in a file the lexer
+-- or the parser stopped on, it is reported only above a `←` (#3376; the
+-- general case is parse/bad/LocalAnnotationApart).
+c2 : ⊤ → Int
+c2 ⊤ =
+    f : Int
+    1 +
+    f = 1
+    f
+
+
+t5 : ⊤ → Int
+t5 ⊤ =
+    m = 1
+    m : Int
