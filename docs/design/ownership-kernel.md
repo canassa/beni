@@ -3475,7 +3475,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     total, or a list append), is no value the markup holds; the hole's value, a closure the hole makes,
     and every other value it read stay held. A pure, total value is evaluated where the lowering
     likes: eagerly in an arm the branch does not take, or again where an event fires from an argument
-    of a helper (`browser-inline.md` §8.2), and a `Dict` writer is total; so its writes do not count. The checker
+    of a helper (`browser-inline.md` §8.2); so its writes do not count. (Until 2026-12-30 a `Dict` writer was
+    total, and this was where its writes were dropped. Since #1034 a core `List`, `Dict` or `Set` writer is
+    not total, `Totality.isCoreWriter`, so no core writer is filtered here today.) The checker
     reads a hole so where two facts hold:
     1. the markup is the whole body of a declaration with parameters, or the markup of an arm of an
        `if` or a `case` (no `let` around it) that is a hole's value of such markup, itself read so,

@@ -3213,7 +3213,8 @@ that the root reaches through elements and fragments alone, in a root with no `l
 hole in the binding function of its group, once on each pass that runs that function, and it evaluates
 again in that function each `let` and each helper's argument the hole reads (`browser-inline.md` §8.2,
 *Evaluation order*); a branch's arm is a root of its own, evaluated only when its value takes the arm,
-or, eagerly, for an arm whose values are proven pure and total (no list writer). A `For` row, a `Show`
+or, eagerly, for an arm whose values are proven pure and total (no `List`, `Dict` or `Set` writer of core;
+the last two since 2026-12-30, #1034). A `For` row, a `Show`
 body and a component are not reached, and the `let`s of a root are memo nodes or values of one
 binding. The tests are `browser/inline/TotalCallBranchOwnership`, a page written in place under the
 sanitiser, and `browser/inline/HoleOnceDispatchDict` and `HoleOnceEagerArmsDict`, whose `Dict` inserts

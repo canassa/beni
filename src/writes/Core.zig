@@ -210,6 +210,33 @@ test "dict and set writers" {
     for ([_][]const u8{ "get", "map", "filter", "fromList", "union", "copy", "empty", "size" }) |n| try std.testing.expect(!dictWriter(n) and !setWriter(n));
 }
 
+test "every Dict declaration with a written parameter is a dict writer" {
+    // A new one that `dictWriter` misses would stay total, and a lowering
+    // could evaluate it in an arm not taken (`Totality.isCoreWriter`).
+    const gpa = std.testing.allocator;
+    const text = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "core/Dict.beni", gpa, .limited(1 << 24));
+    defer gpa.free(text);
+    var name: []const u8 = "";
+    var found: usize = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        var rest = line;
+        if (std.mem.startsWith(u8, rest, "pub ")) rest = rest[4..];
+        if (std.mem.startsWith(u8, rest, "foreign ")) {
+            rest = rest[8..];
+            rest = rest[(std.mem.indexOfScalar(u8, rest, ' ') orelse continue) + 1 ..];
+        }
+        if (rest.len != 0 and std.ascii.isLower(rest[0])) {
+            if (std.mem.indexOf(u8, rest, " :")) |colon| name = rest[0..colon];
+        }
+        if (std.mem.indexOf(u8, line, "written ") != null) {
+            try std.testing.expect(dictWriter(name));
+            found += 1;
+        }
+    }
+    try std.testing.expect(found >= 4);
+}
+
 /// The `Dict` rows, by value name.
 const dict_rows = [_]Entry{
     .{ "insert", .dict_insert },
