@@ -1,4 +1,5 @@
 click #limit
 click #format
+click #colour
 throws click #defect
 click #limit

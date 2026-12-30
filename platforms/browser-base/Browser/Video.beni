@@ -173,6 +173,7 @@ pub type BufferError
     | PlanesOverlap Int Int
     | BufferTooSmall Int Int
     | FormatUnsupported PixelFormat
+    | ColorSpaceUnsupported
     | HostLimit
 
 
@@ -246,8 +247,9 @@ frame source options =
                     Err InvalidSource
 
 
---| Copy the pixels of a binary source into a new VideoFrame. The browser may
---| round the coded size up: read the frame's `info`.
+--| Copy the pixels of a binary source into a new VideoFrame; a later write to
+--| the source does not change it. The browser may round the coded size up:
+--| read the frame's `info`.
 pub frameFromBuffer : Binary.Source, BufferOptions → Result BufferError Frame
 frameFromBuffer source options =
     bytes = Result.mapError (sourceBytes source) BufferBacking?
@@ -260,10 +262,14 @@ frameFromBuffer source options =
             (λ⊤ → Ok (Js.to (Js.construct constructor [ bytes, bufferValue options ])))
             typeError
             λ_ →
-                if formatKnown constructor options.format then
-                    Err HostLimit
-                else
+                -- Every other cause was refused above, so the host does not know
+                -- one of the enumerations' values, or has a limit of its own.
+                if not (buildsSmall constructor options.format Nothing) then
                     Err (FormatUnsupported options.format)
+                else if not (buildsSmall constructor options.format options.colorSpace) then
+                    Err ColorSpaceUnsupported
+                else
+                    Err HostLimit
 
 
 --| Clone a VideoFrame's reference to the same media resource, without copying pixels.
@@ -628,6 +634,7 @@ allocationSize placed coded index allocated earlier =
              else
                 Ok ⊤
             )?
+            -- Exact: the check above holds the end to 2^32 − 1.
             extent =
                 { plane = index
                 , start = layout.offset
@@ -736,16 +743,18 @@ yuva bytes horizontal vertical =
     [ …yuv bytes horizontal vertical, { bytes = bytes, horizontal = 1, vertical = 1 } ]
 
 
--- Whether this browser builds the smallest frame of a format: 2 × 2 pixels
--- take at most 32 bytes. The one TypeError left is the enumeration's.
-formatKnown : Js.Value, PixelFormat → Bool
-formatKnown constructor format =
+-- Whether this browser builds a 2 × 2 frame, at most 32 bytes, of a format and a
+-- colour space. No limit refuses that size, so a TypeError here is from the
+-- conversion of an enumeration's value that the browser does not know.
+buildsSmall : Js.Value, PixelFormat, Maybe ColorSpace → Bool
+buildsSmall constructor format colors =
+    options = { (bufferOptions format { width = 2, height = 2 } 0) | colorSpace = colors }
     Js.catchIf
         (λ⊤ →
             made =
                 Js.construct constructor
                     [ Js.construct (Js.global "Uint8Array") [ Js.from 32 ]
-                    , bufferValue (bufferOptions format { width = 2, height = 2 } 0)
+                    , bufferValue options
                     ]
             _ = Js.call made "close" []
             True

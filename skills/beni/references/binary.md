@@ -192,8 +192,9 @@ Video.frameFromBuffer (Binary.WholeBuffer pixels) { options | rotation = 90 }
 - The source must hold all of `codedSize`, also when `visibleRect` shows a part of it.
 - For a format with sub-sampled planes, `x` and `y` of `visibleRect` must be multiples of
   the numbers in `MisalignedVisibleRect`.
-- `FormatUnsupported` is a format that this browser does not know. `HostLimit` is a size
-  that only this browser refuses. Handle both; they are not defects of the program.
+- `FormatUnsupported` and `ColorSpaceUnsupported` are values that this browser does not
+  know. `HostLimit` is a size that only this browser refuses. Handle the three; they are
+  not defects of the program.
 - The browser can round the coded size up. Read `Video.info frame`.
 - Close each frame after use with `Video.close`.
 

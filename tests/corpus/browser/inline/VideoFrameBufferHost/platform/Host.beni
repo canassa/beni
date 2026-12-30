@@ -15,6 +15,15 @@ refuseFrom width = install λinit →
         ⊤
 
 
+--| Every later `new VideoFrame` throws a TypeError when it has a colour space.
+pub refuseColour : ⊤ → ⊤
+refuseColour ⊤ = install λinit →
+    if Js.isUndefined (Js.get init "colorSpace") then
+        ⊤
+    else
+        Js.throw (Js.construct (Js.global "TypeError") [ Js.from "refused" ])
+
+
 --| Every later `new VideoFrame` throws an error WebCodecs does not document.
 pub breakFrames : ⊤ → ⊤
 breakFrames ⊤ = install λ_ →

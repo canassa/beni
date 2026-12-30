@@ -109,16 +109,17 @@ Two readings of the algorithms:
   visible part of a row). A smaller answer would let a TypeError through.
 - **A visible side under 1 is `InvalidVisibleRect`.** The algorithms truncate
   the sides after the check for 0, so 0.5 would give a frame with an empty
-  visible rectangle; Chrome refuses it.
+  visible rectangle; Chrome refuses it. A side of 2.5 is 2, in both.
 
 After these checks one host failure is expected, a TypeError, with two causes.
-A browser that does not know a format throws it from the enumeration's
-conversion (Chrome 153 has no `I420AP12`, `I422AP12` or `I444AP12`), and a
-browser has limits of its own (Chrome 153 refuses a coded or a display side
-above 32767). Only a TypeError is caught; a 2 × 2 frame of the same format is
-then built and closed to tell the two apart. When that throws a TypeError as
-well, the answer is `FormatUnsupported format`; when it does not, `HostLimit`.
-Every other exception is a defect and goes on.
+A browser that does not know a format or a colour value throws it from the
+enumeration's conversion (Chrome 153 has no `I420AP12`, `I422AP12` or
+`I444AP12`, and knows every colour value), and a browser has limits of its own (Chrome 153 refuses a coded or a display side
+above 32767). Only a TypeError is caught; 2 × 2 frames, which no limit refuses, are
+then built and closed to tell the causes apart. When one of the same format
+throws a TypeError, the answer is `FormatUnsupported format`; when one of the
+same format and colour space does, `ColorSpaceUnsupported`; when neither does,
+`HostLimit`. Every other exception is a defect and goes on.
 
 A host may round the coded size up and may move the visible rectangle, as the
 specification allows: read the frame's `info`, not the options. Chrome 153 also

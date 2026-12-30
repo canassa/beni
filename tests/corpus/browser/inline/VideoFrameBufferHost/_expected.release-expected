@@ -3,6 +3,7 @@
   <main>
     <button id="limit">"limit"</button>
     <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
     <ol>
       <li>"ready"</li>
@@ -14,6 +15,7 @@
   <main>
     <button id="limit">"limit"</button>
     <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
     <ol>
       <li>"Err HostLimit"</li>
@@ -25,9 +27,22 @@
   <main>
     <button id="limit">"limit"</button>
     <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
     <ol>
       <li>"Err (FormatUnsupported RGBA)"</li>
+    </ol>
+  </main>
+</body>
+-- click #colour
+<body>
+  <main>
+    <button id="limit">"limit"</button>
+    <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
+    <button id="defect">"defect"</button>
+    <ol>
+      <li>"Err ColorSpaceUnsupported"</li>
     </ol>
   </main>
 </body>

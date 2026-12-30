@@ -92,6 +92,7 @@
       <li>"colour space: BufferUnsupported"</li>
       <li>"colour space: BufferUnsupported"</li>
       <li>"colour space: BufferUnsupported"</li>
+      <li>"rotated: BufferUnsupported"</li>
       <li>"exact NV12 5 × 3: BufferUnsupported"</li>
       <li>"host limit: BufferUnsupported"</li>
       <li>"display limit: BufferUnsupported"</li>

@@ -3,6 +3,7 @@
   <main>
     <button id="limit">"limit"</button>
     <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
     <ol>
       <li>"ready"</li>
@@ -14,6 +15,7 @@
   <main>
     <button id="limit">"limit"</button>
     <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
     <ol>
       <li>"Err HostLimit"</li>
@@ -25,9 +27,22 @@
   <main>
     <button id="limit">"limit"</button>
     <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
     <ol>
       <li>"Err (FormatUnsupported RGBA)"</li>
+    </ol>
+  </main>
+</body>
+-- click #colour
+<body>
+  <main>
+    <button id="limit">"limit"</button>
+    <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
+    <button id="defect">"defect"</button>
+    <ol>
+      <li>"Err ColorSpaceUnsupported"</li>
     </ol>
   </main>
 </body>
@@ -37,9 +52,10 @@
   <main>
     <button id="limit">"limit"</button>
     <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
     <ol>
-      <li>"Err (FormatUnsupported RGBA)"</li>
+      <li>"Err ColorSpaceUnsupported"</li>
     </ol>
   </main>
   <div style="position:fixed;inset:0;z-index:2147483647;overflow:auto;margin:0;padding:24px;background:#fff;color:#a00;font:14px/1.5 monospace;white-space:pre-wrap">"This program has stopped.\n\nSomething it ran threw an exception, so its state can no longer be trusted and nothing more of it runs. The exception is below, and in the console with its stack.\n\nRangeError: the host fell over"</div>

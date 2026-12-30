@@ -1,8 +1,9 @@
 -- What `Video.frameFromBuffer` makes of a host failure after its own checks
 -- (browser-sources.md, *A frame from a pixel buffer*; #2250). A TypeError is
--- `HostLimit` when the host still builds a 2 × 2 frame of the format, and
--- `FormatUnsupported` when it does not. Any other error is a defect (CLAUDE.md
--- rule 9): the page stops, and no later click is applied.
+-- `HostLimit` when the host still builds a 2 × 2 frame of the format and the
+-- colour space, `FormatUnsupported` when it builds none of the format, and
+-- `ColorSpaceUnsupported` when only the colour space stops it. Any other error is a
+-- defect (CLAUDE.md rule 9): the page stops, and no later click is applied.
 import Binary
 import Browser.Video as Video
 import Cmd exposing (Cmd)
@@ -41,6 +42,7 @@ view lines =
     <main>
         <button id="limit" onClick={Run λ⊤ → attempt λ⊤ → Host.refuseFrom 4}>limit</button>
         <button id="format" onClick={Run λ⊤ → attempt λ⊤ → Host.refuseFrom 1}>format</button>
+        <button id="colour" onClick={Run λ⊤ → attempt Host.refuseColour}>colour</button>
         <button id="defect" onClick={Run λ⊤ → attempt Host.breakFrames}>defect</button>
         <ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
     </main>
@@ -53,6 +55,15 @@ attempt prepare =
         Err error →
             [ Debug.toString error ]
         Ok buffer →
-            options = Video.bufferOptions Video.RGBA { width = 4, height = 4 } 0
+            options =
+                { (Video.bufferOptions Video.RGBA { width = 4, height = 4 } 0)
+                    | colorSpace =
+                        Just
+                            { primaries = Just Video.PrimariesSmpte432
+                            , transfer = Nothing
+                            , matrix = Nothing
+                            , fullRange = Nothing
+                            }
+                }
             made = Video.frameFromBuffer (Binary.WholeBuffer buffer) options
             [ Debug.toString (Result.map made λ_ → "frame") ]

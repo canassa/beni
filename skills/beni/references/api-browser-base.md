@@ -173,6 +173,7 @@ module Browser.Video
     PlanesOverlap
     BufferTooSmall
     FormatUnsupported
+    ColorSpaceUnsupported
     HostLimit
   alias BufferOptions
     BufferOptions
