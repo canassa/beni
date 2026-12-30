@@ -1,2 +1,2 @@
-# The page keeps the cell's own record (Stepped (Ref.with cell identity)) and the command then writes the cell in place: a later read of model.world sees the write. Must stay refused (the Ball machine's original m.send of the world it borrowed).
+# The page keeps the cell's own record (Stepped (Ref.with cell identity)) and the command then writes the cell in place: a later read of model.world would see the write. The borrow that answers the cell's record is refused (the Ball machine's original m.send of the world it read), whatever follows it; a record sent and then stored in the cell is SendStoredRecordLive.
 28:34 borrow_escapes The

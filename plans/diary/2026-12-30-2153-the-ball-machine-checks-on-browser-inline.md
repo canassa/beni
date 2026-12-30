@@ -10,11 +10,19 @@ gates run it plain and under the list stale-read sanitiser with records in place
 `SentCellContents`, the guard of the page keeping a cell's record, now borrows with `identity`
 and is pinned as `borrow_escapes`.
 
-**What I learned.** Every copy the inline copy keeps is asked for by a real later read, not a
-false alarm: taking each one out alone gives a refusal whose read is there in the code (`move`'s
-ball against `List.map2 w.balls`'s old positions, `collide`'s accumulator against the other
-balls' reads, a signal's ball and its trail against the world's next frame, the page's world).
+**What I learned.** No copy the inline copy keeps is a dodge of a false alarm: taking each one out
+alone is refused. Three are asked for by a later read in the code (`move`'s ball against
+`List.map2 w.balls`'s old positions, `collide`'s accumulator against the other balls' reads, a
+signal's ball, whose `attempts` the control fiber reads after the world's ball is written). Two
+are the contract of the cell's API: a signal ball's trail, which no consumer reads but which
+`Ref.modify`'s answer may not share with what the cell keeps, and the page's world, which a
+borrow may not answer.
 The 14 refusals the draft pinned (closures that write a captured cell, Machine 103, `knob`'s
 budget, Physics 299) are all gone with `Ref.with`, because no frame follows a cell now. The
 inline transcript differs from `browser-tea`'s only in comment markers and in text nodes the
 inline lowering joins; with those normalised the two are the same, step for step.
+
+The record sanitiser was quadratic: each update walked every older member of its in-place group,
+so the page's sanitised pass took 131 s and tripped the 120 s hang guard. The members whose field
+is not poisoned yet all hold one value, so one compare per field speaks for them (#3423): 8 s, and
+a differential of 3 000 random update and read sequences gives the same traps as before.
