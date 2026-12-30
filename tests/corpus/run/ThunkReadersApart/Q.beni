@@ -1,0 +1,8 @@
+--! The second module of ThunkReadersApart: a type whose `make` is pure.
+
+pub type Quiet
+    = Quiet Int
+
+
+pub make : Int → Quiet
+make n = Quiet n

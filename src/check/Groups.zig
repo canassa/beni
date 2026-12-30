@@ -457,6 +457,7 @@ pub fn demanded(s: *Solve, node: Tree.Node) Error!void {
         .refused, .missing => unreachable,
     };
     try s.instantiated(node.region);
+    try s.thunkRead(node.region, copy);
     _ = try s.unify(target, copy, node.region, node.category);
 }
 

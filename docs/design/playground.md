@@ -307,6 +307,18 @@ shared link that names it. The Counter and TodoMVC links the page writes name `b
 `test-playground` builds the pages it lists (the Counter, TodoMVC and the `browser/inline/`
 pages) for `browser-inline`, and the ball machine for `browser-tea`.
 
+*Amended 2026-12-28 (#966, slice B7, lane mig409):* the ball machine moves to `browser-inline`.
+Its modules are `tests/corpus/browser/inline/BallMachine/`, installed as
+`samples/browser-inline/BallMachine/`, with its CSS beside them
+(`playground/samples/browser-inline/BallMachine.css`); `samples/index.json` names
+`browser-inline`, and `test-playground` builds and dumps it for that platform. The inline copy
+differs from `tests/corpus/browser/tea/BallMachine/` in three copies the ownership checker
+asks for (a signal's ball, a ball `move` writes, a ball `collide` pushes), each a value a later
+read would see changed in place, and in the world the page keeps: a deep copy
+(`Physics.snapshot`, taken inside `Ref.with`), since the machine goes on writing its own in
+place between the page's updates. The `browser-tea` copy stays until that platform is deleted. The platform selector keeps
+`browser-tea` for a shared link that names it.
+
 *Amended 2026-10-15, issue #143:* a sample can have a CSS file next to its `.beni`, which opens in
 the CSS pane with it (§4.6, *The samples' CSS*).
 

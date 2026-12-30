@@ -374,7 +374,19 @@ pub fn check(in: Input) Error!Check.Counters {
         };
         x.* = !try makesNothing(&report.env, scratch, body);
     }
-    const effect_units = try solveEffects(&effects, scratch, bir, decl_scheme, expansive, &groups, &solver.evidence, &eager, &solver.contexts, &derived_impure);
+    // Per declaration, whether its body runs at its read: a value with no
+    // parameters that takes evidence and whose body is no `lambda`, a
+    // `thunk` or an `applied` function. It is evaluated at each read, once
+    // per evidence (`Lower.memoArrow`), not once when its module loads, so
+    // rule 3 does not fix its classes (transparent-effects-proposal.md §14.3
+    // rule 3, amended 2026-12-30). An annotation's evidence is its `where`
+    // clause's, an unannotated value's what promotion kept (`Resolve.close`).
+    const at_read = try scratch.alloc(bool, bir.decls.len);
+    for (bir.decls, at_read, solver.resolver.decl_requirements, 0..) |d, *x, kept, i| {
+        const takes = if (d.annotation != .none) d.where_start != d.where_end else kept.len != 0;
+        x.* = d.kind.isValue() and d.params == 0 and takes and !Convention.bodyIsLambda(bir, @intCast(i));
+    }
+    const effect_units = try solveEffects(&effects, scratch, bir, decl_scheme, expansive, at_read, &groups, &solver.evidence, &eager, &solver.contexts, &derived_impure);
     // What the lowering reads of the bits (transparent-effects-proposal.md
     // §16.2), before P8 publishes the sensitive classes it finds.
     const effect_plan = try EffectPlan.build(&effects, .{
@@ -645,7 +657,7 @@ fn makesNothing(env: *const EnvFile.Env, scratch: Allocator, inst: Bir.Inst.Inde
 /// was seeded from the row's published bit when it was answered. After the
 /// solve, each row's bit is written to `derived_impure` (per local type ×
 /// method) for P8.
-fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_scheme: []const Var.Optional, expansive: []const bool, groups: *Groups, evidence: *const Evidence, eager: *const Eager, contexts: *const Contexts, derived_impure: *[]const bool) Error![]const u32 {
+fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_scheme: []const Var.Optional, expansive: []const bool, at_read: []const bool, groups: *Groups, evidence: *const Evidence, eager: *const Eager, contexts: *const Contexts, derived_impure: *[]const bool) Error![]const u32 {
     // Each declaration's binding group, kept in `scratch` for `EffectPlan`.
     const unit = try scratch.alloc(u32, bir.decls.len);
     for (unit, 0..) |*u, d| {
@@ -693,6 +705,7 @@ fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_sch
         .bir = bir,
         .decl_scheme = decl_scheme,
         .expansive = expansive,
+        .at_read = at_read,
         .unit = unit,
         .wanted_edges = edges.items,
         .wanted_joins = joins.items,
