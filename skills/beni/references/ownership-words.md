@@ -44,7 +44,8 @@ The result selectors and a stored callback need these words:
   `i - 1`), or with a `borrowed shallow` row such as `List.length`. At any
   other call the checker reads the whole element: two takes at the same
   position, or a read of the list after the write, make the write
-  `list_still_used`. Two takes at two integer literals are two elements.
+  refused (`list_may_be_shared` or `list_still_used`). Two takes at two
+  integer literals are two elements.
 - `prepended`: the result is the first parameter in front of the second.
   There are exactly two parameters: `cons : stored a, returned List a →
   prepended List a`.
