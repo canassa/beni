@@ -7887,6 +7887,32 @@ fn escapesAfterWrite(c: *const Contract, worded: bool, i: usize) bool {
     return !worded and x & flag_w != 0 and x & CMod.flag_b == 0;
 }
 
+/// What each closure that value `v` holds captured escapes at `point`: a
+/// cell's row stores `v`, and a closure is no part of it, so its captures
+/// go to a holder the walk does not follow (kernel §13 item 14, *A part*).
+/// The contents of a cell `v` holds are that cell's.
+fn escapeStoredFns(f: *Frame, v: Val, point: u32) Error!void {
+    const n = f.nodes.items[v];
+    switch (n.tag) {
+        .none, .fnref, .outside => return,
+        .closure => {
+            const start: u32 = @intCast(f.atoms.items.len);
+            _ = try f.allLeaves(v, &f.atoms);
+            return f.noteEscape(start, point);
+        },
+        .ref, .built, .join, .unknown => {},
+        .later => unreachable, // read through `capVal` only
+    }
+    const es = f.m.loc.layoutEntries(try f.m.loc.layoutOf(n.place));
+    // A scan of the layout for each entry is work (kernel §8).
+    _ = f.charge(Loc.scanUnits(es.len) * es.len);
+    for (es, 0..) |e, i| if (e.kind == .closure and !f.belowCell(es, e.loc)) {
+        const start: u32 = @intCast(f.atoms.items.len);
+        _ = try f.leaves(v, @intCast(i), &f.atoms);
+        try f.noteEscape(start, point);
+    };
+}
+
 /// The atoms `f.atoms[start..]` escape at `point`: they are held by something
 /// the walk does not follow, so no later write of them is accepted (`demand`).
 fn noteEscape(f: *Frame, start: u32, point: u32) Error!void {
@@ -16262,6 +16288,17 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             try f.noteEscape(start, inst);
         };
     }
+    // A closure that a cell's row stores is no part, and the cell is a holder the
+    // walk does not follow: what the closure captured escapes at the store
+    // (kernel §13 item 14, *A part*).
+    if (c.cell_row) for (0..c.arity) |j| {
+        const n = c.off[j + 1] - c.off[j];
+        const es = m.loc.layoutEntries(c.layouts[j]);
+        for (0..n) |se| if (c.flags[c.off[j] + se] & flag_w != 0 and !f.belowCell(es, es[se].loc)) {
+            try f.escapeStoredFns(args[j], inst);
+            break;
+        };
+    };
     // What it reads.
     for (0..c.arity) |j| try f.readBy(args[j], inst, c.layouts[j], c.flags[c.off[j]..c.off[j + 1]]);
     // The level that the result's sources are read at: no function of it is in work.

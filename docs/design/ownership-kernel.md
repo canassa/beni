@@ -9712,6 +9712,13 @@ first renewal.
     - **A closure** that writes in place the contents of a cell it captured is refused wherever it goes
       (`Frame.writesCaptured`, cause `call`). None can be written: (B) lends `with`'s function nothing
       it may write, and `update`'s and `modify`'s function is a frame of its own.
+    - **A closure a cell's row stores** (`Ref.make`, `Ref.set`, at any depth of the value: a tuple, a
+      `Dict`) lets what it captured escape at the store (`Frame.escapeStoredFns`): the cell is a holder
+      the walk does not follow, and before, `captureCells` followed the closure into it. A later write
+      of a capture is refused (`run/CellStoredClosureCapturesLive`; the review of this slice found the
+      hole). A later read is not: *A part* reads a capture as a part, a move by (S), but no frame
+      writes a closure of the contents, so a read after the store sees what the closure sees. A
+      closure that `update` or `modify` stores is judged by `storedAnswer`, as before.
     What this accepts, each run under `--sanitize-lists` with the output of the copying build
     (`bench/ownership-sweeps/run.mjs --mode=both`): the live twins of `run/CellDefectHook`,
     `CellDefectReach`, `CellRunsOn`, `CellRunsOnHeld`, `CellRunsOnWays`, `CellRunsWithinKept`,
