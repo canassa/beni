@@ -441,13 +441,9 @@ echo $! > zig-out/watch.pid            # stop it with: kill -- -$(cat zig-out/wa
 - Incremental compilation is experimental in Zorg, as in Zig 0.17. If a build gives an
   error or a behaviour that you cannot explain, stop the watcher, run a
   one-shot `zorg build` and compare before you believe it.
-- Restart the watcher when `./zig-out/bin/beni version` fails with `Exec format
-  error`, when the watcher stops reacting to edits, and after you add or remove
-  an `@import` of a module. A Zorg defect (zorg.14, and Zig 0.17.1) can write a
-  broken binary and report success when an edit first pulls in a module with
-  other build options, and an added or removed module import loses debug line
-  numbers until a restart. Never use `-fincremental` in CI or for a binary that
-  ships.
+- Restart the watcher after you edit `build.zig`, and when
+  `./zig-out/bin/beni version` fails (`Exec format error`) or the watcher stops
+  reacting to edits. Never use `-fincremental` in CI or for a binary that ships.
 
 **Zorg, never upstream `zig`.** Every dev shell puts `zorg` on `PATH` (except on Intel macOS, which has
 no Zorg release and so no compiler in the shells) and no
