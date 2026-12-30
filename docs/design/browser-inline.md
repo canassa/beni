@@ -201,6 +201,22 @@ navigation subscriptions (§10.3): its class-4 texts are unchanged. `build/bad/i
 builds and is withdrawn into the page `browser/inline/TaggerWraps`. Pages copied from
 `browser/tea/` with their transcripts: `HttpTrackInit`, `TypedKeys`, `WebSocketEquality`.
 
+*Amended 2026-12-30 (#644): a direct send needs a tagger proven total.* The rule *a tagger resolves
+to a key* reads the tagger's constructor by applying it to π when the program is built, and the
+direct send then calls no tagger at run time. That is exact only when calling the tagger would
+change nothing: before, a tagger that logged (`choose v = _ = Debug.log "tagger" v; Tick`) had
+its log dropped at every value, with no error. A declaration's taggers — the tagger and each
+function a `Sub.map` composed onto it — must each be proven total (`transparent-effects-proposal.md`
+§14.9): a constructor; a declaration whose total bit the checker set; or a lambda or local function
+whose body calls only constructors and declarations proven total, compares only by a primitive or
+such a declaration, and reads only declarations proven total (`Writes.bodyTotal`, which follows
+`check/Totality.zig`'s walk). A set with a tagger not proven so is `Subscriptions.effect` and is
+made where the page runs, as `limit` is, so the tagger is the program's own code, applied to each
+value; a `Tea.application` refuses it, class 4 (interface 1.54's `tagger_effect`). A set whose
+taggers are all proven builds to the same bytes as before. The refusals of the rule above still come
+first: a tagger that gives no constructor is class 3 even when it has an effect. Page:
+`browser/inline/StaticTaggerEffects`, against `browser-tea`'s transcript.
+
 ## 4. Commands
 
 A polymorphic command body is checked with the actual synchronous sender and
