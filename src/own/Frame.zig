@@ -1584,6 +1584,7 @@ pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32
 /// its budget (`Check.Mod.overBudget`). Past it every walk returns at once,
 /// and the declaration gives up.
 noinline fn tick(f: *Frame) bool {
+    if (cr_mute) return f.m.steps_over;
     crSite(@returnAddress(), Check.call_units);
     const m = f.m;
     if (m.steps_over) return true;
@@ -1602,6 +1603,7 @@ noinline fn tick(f: *Frame) bool {
 /// it compares, so the budget counts them. True once the declaration is past
 /// it; the caller then answers on the pessimistic side.
 noinline fn charge(f: *const Frame, n: u64) bool {
+    if (cr_mute) return f.m.steps_over;
     if (!f.m.steps_over) crSite(@returnAddress(), n);
     const m = f.m;
     if (m.steps_over) return true;
@@ -32202,6 +32204,8 @@ const CrMemo = struct {
 threadlocal var cr_memo: [n_cr]CrMemo = @splat(.{});
 threadlocal var cr_wsig_key: [2]usize = .{ 0, 0 };
 threadlocal var cr_wsig: [2]u64 = .{ 0, 0 };
+/// While the counting reader asks the frame a question, nothing it asks counts.
+threadlocal var cr_mute: bool = false;
 threadlocal var cr_local: std.AutoHashMapUnmanaged(u64, void) = .empty;
 threadlocal var cr_stack: std.ArrayList(struct { u32, Tf }) = .empty;
 
@@ -32228,6 +32232,8 @@ fn crArm(f: *const Frame, r: CR, a: u32, w: []const Atom) u32 {
     if (!f.ctx_filter) return 1;
     const m = &cr_memo[@intFromEnum(r)];
     if (m.arms.get(a)) |id| return id;
+    cr_mute = true;
+    defer cr_mute = false;
     var h: u64 = if (f.judge_ctx == none or f.judgeCompat(a)) 0x1234 else 0x9876;
     for (w) |y| h = std.math.rotl(u64, h ^ @as(u64, @intFromBool(f.pairWith(a, y))), 5) *% 0x9E3779B97F4A7C15;
     const got = m.arm_ids.getOrPut(std.heap.page_allocator, h) catch @panic("oom");
@@ -32500,7 +32506,9 @@ fn crPiece(f: *const Frame, out: *const std.ArrayList(Atom), at: u32, src: u32, 
 
 fn crMet(f: *const Frame, out: *const std.ArrayList(Atom), before: usize, ctx: u32) void {
     const l = cr_pieces.getPtr(@intFromPtr(out)) orelse return;
+    cr_mute = true;
     const arm = f.caseArm(ctx);
+    cr_mute = false;
     for (l.items) |*p| {
         if (p.at + p.len <= before) continue;
         if (p.at < before or !arm) {
