@@ -7076,6 +7076,15 @@ const Floor = struct {
     wide: bool = false,
     sole: u32 = none,
     rest: FloorPart = .{},
+    /// What every group holds in common, of the whole floor and of
+    /// `rest` (`FloorLow`). Made once the floor is whole (`seal`).
+    low: FloorLow = .{},
+    rest_low: FloorLow = .{},
+
+    fn seal(a: *Floor) void {
+        a.low = .of(a.any, &a.groups);
+        a.rest_low = .of(a.rest.any, &a.rest.groups);
+    }
 
     fn add(a: *Floor, b: *const Floor) void {
         const sole = soleOf(a.sole, b.sole);
@@ -7099,9 +7108,11 @@ const Floor = struct {
     }
 
     /// What the test reads of the floor while a supply to the function of
-    /// answer root `skip` is judged (`skip_answer`, `none` for none).
-    fn readAt(a: *const Floor, skip: u32) FloorPart {
-        return if (skip != none and a.sole == skip) a.rest else .{ .any = a.any, .groups = a.groups };
+    /// answer root `skip` is judged (`skip_answer`, `none` for none): its
+    /// `any`, its groups and its lowest root, read in place.
+    fn readIn(a: *const Floor, skip: u32) struct { any: u32, groups: *const [floor_groups]FloorGroup, low: FloorLow } {
+        if (skip != none and a.sole == skip) return .{ .any = a.rest.any, .groups = &a.rest.groups, .low = a.rest_low };
+        return .{ .any = a.any, .groups = &a.groups, .low = a.low };
     }
 };
 
@@ -7117,6 +7128,32 @@ const FloorPart = struct {
             x.droot = @min(x.droot, y.droot);
             x.dead = @min(x.dead, y.dead);
         }
+    }
+};
+
+/// The lowest of `any` and of each group's `root` (`live`), of each
+/// group's `droot` and `dead`: where they pass the write's highest root
+/// and time, every group does (`floorBelow`), and its groups need no test.
+const FloorLow = struct {
+    live: u32 = none,
+    droot: u32 = none,
+    dead: u32 = none,
+
+    fn of(any: u32, groups: *const [floor_groups]FloorGroup) FloorLow {
+        var l: FloorLow = .{ .live = any };
+        for (groups) |g| {
+            l.live = @min(l.live, g.root);
+            l.droot = @min(l.droot, g.droot);
+            l.dead = @min(l.dead, g.dead);
+        }
+        return l;
+    }
+
+    /// Whether `floorBelow` of the floor says true by these alone: each of
+    /// its tests passes for every group, whatever the write's groups are.
+    fn below(l: FloorLow, tops: *const WriteTops, at: u32) bool {
+        if (l.live != none and l.live <= tops.top) return false;
+        return l.droot == none or l.droot > tops.top or at == none or at <= l.dead;
     }
 };
 
@@ -7237,6 +7274,7 @@ fn valFloor(f: *Frame, v: Val) Error!*const Floor {
         },
         .later => unreachable, // read through `capVal` only
     }
+    fl.seal();
     try f.floors.put(f.gpa, v, fl);
     f.heldNew(floor_bytes);
     return fl;
@@ -7358,7 +7396,15 @@ const floor_depth_max = 8;
 fn valApart(f: *Frame, v: Val, tops: *const WriteTops, depth: u32) Error!bool {
     const fl = try f.valFloor(v);
     if (fl.wide) return false;
-    if (floorBelow(fl.readAt(f.skip_answer), tops, f.judge_at)) return true;
+    const part = fl.readIn(f.skip_answer);
+    // What its groups hold in common passes each test: apart, as
+    // `floorBelow` says, with no test of each group.
+    if (part.low.below(tops, f.judge_at)) {
+        // In safe builds: the test of each group says the same (kernel §9).
+        if (safety and !floorBelow(part.any, part.groups, tops, f.judge_at)) @panic("ownership: what a floor's groups hold in common passed a write that one of its groups does not (kernel §8)");
+        return true;
+    }
+    if (floorBelow(part.any, part.groups, tops, f.judge_at)) return true;
     if (depth >= floor_depth_max) return false;
     const n = f.nodes.items[v];
     switch (n.tag) {
@@ -7386,9 +7432,9 @@ fn valApart(f: *Frame, v: Val, tops: *const WriteTops, depth: u32) Error!bool {
 /// Whether every atom a floor stands for is of a root above the write's
 /// roots of its group, or an old name at time `at` (`isOld`); and the
 /// roots it reads at any entry are above every root of the write.
-fn floorBelow(fl: FloorPart, tops: *const WriteTops, at: u32) bool {
-    if (fl.any != none and fl.any <= tops.top) return false;
-    for (fl.groups, tops.groups) |g, t| {
+fn floorBelow(any: u32, groups: *const [floor_groups]FloorGroup, tops: *const WriteTops, at: u32) bool {
+    if (any != none and any <= tops.top) return false;
+    for (groups, tops.groups) |g, t| {
         if (t == none) continue;
         if (g.root != none and g.root <= t) return false;
         if (g.dead != none and g.droot <= t and at != none and at > g.dead) return false;
