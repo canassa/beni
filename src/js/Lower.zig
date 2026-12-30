@@ -16267,7 +16267,7 @@ pub const Lowerer = struct {
         // effect aside.
         var verdicts = try l.newVerdicts();
         switch (try l.effectOf(l.ownFrame(), args[1], &verdicts)) {
-            .none, .debug => if (try l.constantRead(l.ownFrame(), args[1], &verdicts)) |read| try l.reportEffect(read,
+            .none, .debug => if (try l.constantRead(l.ownFrame(), args[1], &verdicts)) |read| try l.reportEffect(read, try l.readName(read),
                 \\This program prerenders, so its route list must be pure, and it may read this
                 \\value, which is computed where its module loads by code that may have an
                 \\effect: it may read or change something outside the program. The build
@@ -16275,20 +16275,23 @@ pub const Lowerer = struct {
                 \\the clock or randomness would make the site depend on when it was built
                 \\(`docs/design/prerender.md` §3.1). Compute it from values the program holds.
             , .{}),
-            .unread => |at| try l.reportEffect(at,
+            .unread => |at| try l.reportEffect(at, "",
                 \\This program prerenders, so its route list must be pure: the build computes it
                 \\once and writes a page for each route (`docs/design/prerender.md` §3.1). This is
                 \\a value the build cannot read the code of, so it cannot tell whether it is
                 \\computed purely. A limit of the build: write the list, or the value it is made
                 \\from, in a module of the program.
             , .{}),
-            .site => |at| try l.reportEffect(at,
-                \\This program prerenders, so its route list must be pure, and this may have an
-                \\effect: it may read or change something outside the program. The build computes
-                \\the routes once and writes a page for each, so a read of the host, the clock or
-                \\randomness would make the site depend on when it was built
-                \\(`docs/design/prerender.md` §3.1). Write the list from values the program holds.
-            , .{}),
+            .site => |at| {
+                const culprit = try l.effectName(at);
+                try l.reportEffect(at, culprit.closing,
+                    \\This program prerenders, so its route list must be pure, and {s} may have an
+                    \\effect: it may read or change something outside the program. The build computes
+                    \\the routes once and writes a page for each, so a read of the host, the clock or
+                    \\randomness would make the site depend on when it was built
+                    \\(`docs/design/prerender.md` §3.1). Write the list from values the program holds.
+                , .{culprit.subject});
+            },
         }
         return null;
     }
@@ -17020,7 +17023,7 @@ pub const Lowerer = struct {
         switch (found) {
             .none, .debug => {
                 const read = try l.constantRead(l.ownFrame(), field, &verdicts) orelse return true;
-                try l.reportEffect(read,
+                try l.reportEffect(read, try l.readName(read),
                     \\This program prerenders, so its `{s}` must be pure, and it may read this value,
                     \\which is computed where its module loads by code that may have an effect: it
                     \\may read or change something outside the program. The build and the browser
@@ -17029,27 +17032,49 @@ pub const Lowerer = struct {
                     \\Compute it from values the program holds, or in a command.
                 , .{part_name});
             },
-            .unread => |where| try l.reportEffect(where,
+            .unread => |where| try l.reportEffect(where, "",
                 \\This program prerenders, so its `{s}` must be pure: the build computes the page
                 \\from it, and the browser computes the same first render from it again
                 \\(`docs/design/prerender.md` §3.1). This is a value the build cannot read the code
                 \\of, so it cannot tell whether calling it is pure. A limit of the build: write a
                 \\function, `λ⊤ → …`, or name a top-level function of the program.
             , .{part_name}),
-            .site => |where| try l.reportEffect(where,
-                \\This program prerenders, so its `{s}` must be pure, and this may have an effect:
-                \\it may read or change something outside the program. The build computes the page
-                \\from `{s}`, and the browser computes the same first render from it again, so a
-                \\read of the host, the clock or randomness could make the two differ
-                \\(`docs/design/prerender.md` §3.1). Make the call where an effect may run — in
-                \\a command, after the first render — or leave it out.
-            , .{ part_name, part_name }),
+            .site => |where| {
+                const culprit = try l.effectName(where);
+                try l.reportEffect(where, culprit.closing,
+                    \\This program prerenders, so its `{s}` must be pure, and {s} may have an effect:
+                    \\it may read or change something outside the program. The build computes the page
+                    \\from `{s}`, and the browser computes the same first render from it again, so a
+                    \\read of the host, the clock or randomness could make the two differ
+                    \\(`docs/design/prerender.md` §3.1). Make the call where an effect may run — in
+                    \\a command, after the first render — or leave it out.
+                , .{ part_name, culprit.subject, part_name });
+            },
         }
         return false;
     }
 
     /// An instruction of some module: where an `Effect` was found.
-    const At = struct { m: Graph.Index, inst: Inst.Index };
+    const At = struct {
+        m: Graph.Index,
+        inst: Inst.Index,
+        /// The declaration whose code holds `inst`, once the walk knows it.
+        holder: ?DeclRef = null,
+        /// The last declaration the walk entered on its way to `inst` that a
+        /// program can name (`boundary.md` §9.1, *The name a refusal gives*).
+        named: ?DeclRef = null,
+
+        const DeclRef = struct { m: Graph.Index, d: u32 };
+    };
+
+    /// `at` in the code of declaration `d` of `f`'s module, which the walk
+    /// entered from the code `from` is in.
+    fn enteredAt(l: *Lowerer, f: CodeFrame, d: u32, from: At) At {
+        const here: At.DeclRef = .{ .m = f.m, .d = d };
+        const decl = f.b.decls[d];
+        const can_name = l.in.graph.programCanName(l.interner, f.m, f.b.symbol(decl.name), decl.is_pub);
+        return .{ .m = f.m, .inst = from.inst, .holder = here, .named = if (can_name) here else from.named };
+    }
 
     /// What evaluating some code may do, as `prerender.md` §3.1 reads it:
     /// nothing; only `Debug`'s effect; an effect at a site, named; or a
@@ -17236,10 +17261,46 @@ pub const Lowerer = struct {
         return .{ .m = m, .b = l.in.birs[i], .dispatch = &l.in.dispatches[i] };
     }
 
-    /// `prerender_impure` at `at`, in its own module's file.
-    fn reportEffect(l: *Lowerer, at: At, comptime fmt: []const u8, args: anytype) !void {
-        try l.report(.prerender_impure, at.inst, fmt, args);
+    /// `prerender_impure` at `at`, in its own module's file. `closing` is
+    /// `effectName`'s or `readName`'s last sentence.
+    fn reportEffect(l: *Lowerer, at: At, closing: []const u8, comptime fmt: []const u8, args: anytype) !void {
+        try l.report(.prerender_impure, at.inst, fmt ++ "{s}", args ++ .{closing});
         if (at.m != l.in.module) l.diagnostics.items[l.diagnostics.items.len - 1].region_module = at.m;
+    }
+
+    /// How a `prerender_impure` names the code that has the effect: `this`
+    /// in the program's own modules, where the span shows it; in a
+    /// platform's, the last declaration on the way there that a program can
+    /// name, and a closing sentence with the private one that holds the
+    /// effect when that is another one (`boundary.md` §9.1, *The name a
+    /// refusal gives*).
+    fn effectName(l: *Lowerer, at: At) Allocator.Error!struct { subject: []const u8, closing: []const u8 } {
+        const named = l.platformName(at) orelse return .{ .subject = "this", .closing = "" };
+        return .{
+            .subject = try std.fmt.allocPrint(l.scratch, "{s}, which it reaches,", .{try l.declText(named)}),
+            .closing = if (std.meta.eql(at.holder, named)) "" else try std.fmt.allocPrint(l.scratch, "\n\nThe effect is in {s}, which is private to the platform.", .{try l.declText(at.holder.?)}),
+        };
+    }
+
+    /// `effectName` for a read of a constant, whose text says "this value":
+    /// the closing sentence alone.
+    fn readName(l: *Lowerer, at: At) Allocator.Error![]const u8 {
+        const named = l.platformName(at) orelse return "";
+        const through = try std.fmt.allocPrint(l.scratch, "\n\nThe program reaches the read through {s}.", .{try l.declText(named)});
+        if (std.meta.eql(at.holder, named)) return through;
+        return std.fmt.allocPrint(l.scratch, "{s} It is in {s}, which is private to the platform.", .{ through, try l.declText(at.holder.?) });
+    }
+
+    /// The declaration a refusal at `at` names, or null when `at` is in the
+    /// program's own code, or no declaration on the way can be named.
+    fn platformName(l: *Lowerer, at: At) ?At.DeclRef {
+        if (l.in.graph.modulePackage(at.m) == .app or at.holder == null) return null;
+        return at.named;
+    }
+
+    fn declText(l: *Lowerer, ref: At.DeclRef) Allocator.Error![]const u8 {
+        const b = if (ref.m == l.in.module) l.bir else l.in.birs[ref.m.int()];
+        return std.fmt.allocPrint(l.scratch, "`{s}.{s}`", .{ l.text(l.in.graph.moduleName(ref.m)), l.text(b.symbol(b.decls[ref.d].name)) });
     }
 
     /// Declaration `d` of `f`'s module's body's `Effect`, walked once.
@@ -17254,7 +17315,17 @@ pub const Lowerer = struct {
             .unknown => {},
         }
         slots[d] = .visiting;
-        const e = try l.effectOf(f, bodyIn(f, d), verdicts);
+        var e = try l.effectOf(f, bodyIn(f, d), verdicts);
+        // The walk returns from the effect outwards, so the first
+        // declaration here that a program can name is the last on the path.
+        switch (e) {
+            .none, .debug => {},
+            inline .site, .unread => |*at| {
+                const here = l.enteredAt(f, d, at.*);
+                if (at.holder == null) at.holder = here.holder;
+                if (at.named == null) at.named = here.named;
+            },
+        }
         // `verdictsOf` may not move a module's slots once made.
         slots[d] = .{ .done = e };
         return e;
@@ -17468,8 +17539,10 @@ pub const Lowerer = struct {
     /// followed: each is the read when some constant of those modules may
     /// have an effect at all.
     fn constantRead(l: *Lowerer, f: CodeFrame, root: Inst.Index, verdicts: *Verdicts) Allocator.Error!?At {
-        const Visit = struct { f: CodeFrame, inst: Inst.Index };
-        const TermItem = struct { f: CodeFrame, term: Dispatch.TermIndex, at: Inst.Index };
+        // `at` is where the walk is: an instruction, and the declarations it
+        // came through.
+        const Visit = struct { f: CodeFrame, at: At };
+        const TermItem = struct { f: CodeFrame, term: Dispatch.TermIndex, at: At };
         const seen = try l.scratch.alloc([]bool, l.in.graph.count());
         @memset(seen, &.{});
         const seen_derived = try l.scratch.alloc([]bool, l.in.graph.count());
@@ -17478,7 +17551,7 @@ pub const Lowerer = struct {
         var terms: std.ArrayList(TermItem) = .empty;
         var children: std.ArrayList(Inst.Index) = .empty;
         var any_impure: ?bool = null;
-        try stack.append(l.scratch, .{ .f = f, .inst = root });
+        try stack.append(l.scratch, .{ .f = f, .at = .{ .m = f.m, .inst = root } });
         while (true) {
             if (terms.pop()) |t| {
                 const d = t.f.dispatch;
@@ -17508,49 +17581,53 @@ pub const Lowerer = struct {
                     .ext_derived => |u| blk: {
                         if (l.followed(u.module) == null) break :blk null;
                         if (any_impure == null) any_impure = try l.anyImpureConstant(verdicts);
-                        if (any_impure.?) return .{ .m = t.f.m, .inst = t.at };
+                        if (any_impure.?) return t.at;
                         break :blk null;
                     },
                     .codec => blk: {
                         if (any_impure == null) any_impure = try l.anyImpureConstant(verdicts);
-                        if (any_impure.?) return .{ .m = t.f.m, .inst = t.at };
+                        if (any_impure.?) return t.at;
                         break :blk null;
                     },
                     else => null,
                 };
-                if (decl) |x| if (try l.readDecl(x.f, x.d, .{ .m = t.f.m, .inst = t.at }, seen, verdicts, &stack)) |at| return at;
+                if (decl) |x| if (try l.readDecl(x.f, x.d, t.at, seen, verdicts, &stack)) |at| return at;
                 continue;
             }
             const item = stack.pop() orelse break;
             const b = item.f.b;
-            const at = item.inst;
+            const at = item.at.inst;
             const d = b.instData(at);
             switch (b.instTag(at)) {
-                .top => if (try l.readDecl(item.f, d.lhs, .{ .m = item.f.m, .inst = at }, seen, verdicts, &stack)) |r| return r,
+                .top => if (try l.readDecl(item.f, d.lhs, item.at, seen, verdicts, &stack)) |r| return r,
                 // A schema's member runs its conversions and checks, which
                 // its plan holds and no reference here names: not followed,
                 // as a codec is not.
                 .schema_member_top, .ext_schema_member => {
                     if (any_impure == null) any_impure = try l.anyImpureConstant(verdicts);
-                    if (any_impure.?) return .{ .m = item.f.m, .inst = at };
+                    if (any_impure.?) return item.at;
                 },
                 .ext_value => {
                     const m: Graph.Index = @fromBackingInt(@intCast(d.lhs));
                     if (l.followed(m)) |other| {
                         if (l.in.provenance[m.int()].valueDecl(d.rhs)) |vd| {
-                            if (try l.readDecl(other, vd.int(), .{ .m = item.f.m, .inst = at }, seen, verdicts, &stack)) |r| return r;
+                            if (try l.readDecl(other, vd.int(), item.at, seen, verdicts, &stack)) |r| return r;
                         }
                     }
                 },
                 else => {},
             }
             if (item.f.dispatch.siteOf(at)) |site| {
-                if (site.callee.unwrap()) |c| try terms.append(l.scratch, .{ .f = item.f, .term = c, .at = at });
-                for (item.f.dispatch.argsAt(site.evidence)) |a| try terms.append(l.scratch, .{ .f = item.f, .term = a, .at = at });
+                if (site.callee.unwrap()) |c| try terms.append(l.scratch, .{ .f = item.f, .term = c, .at = item.at });
+                for (item.f.dispatch.argsAt(site.evidence)) |a| try terms.append(l.scratch, .{ .f = item.f, .term = a, .at = item.at });
             }
             children.clearRetainingCapacity();
             try b.operands(l.scratch, at, &children);
-            for (children.items) |c| try stack.append(l.scratch, .{ .f = item.f, .inst = c });
+            for (children.items) |c| {
+                var next = item.at;
+                next.inst = c;
+                try stack.append(l.scratch, .{ .f = item.f, .at = next });
+            }
         }
         return null;
     }
@@ -17572,7 +17649,9 @@ pub const Lowerer = struct {
             .none, .debug => {},
             .site, .unread => return at,
         };
-        try stack.append(l.scratch, .{ .f = f, .inst = body });
+        var inner = l.enteredAt(f, d, at);
+        inner.inst = body;
+        try stack.append(l.scratch, .{ .f = f, .at = inner });
         return null;
     }
 

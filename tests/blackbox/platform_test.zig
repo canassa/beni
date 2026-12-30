@@ -2288,19 +2288,19 @@ test "worker realm obligations survive generic imported writers and warm interfa
 }
 
 test "worker kept-code globals refuse raw page access through indirect routes" {
-    // A refusal names the declaration that holds the raw access: since
-    // 2026-11-10 the navigation host operations are `browser-base`'s private
-    // `Browser.Address` (browser-capability-base.md §9, *Navigation*). Naming
-    // the public function the program called instead is #2448.
-    const scenarios = [_]struct { body: []const u8, owner: []const u8, global: []const u8 }{
+    // A refusal names the last declaration on the path that the program can
+    // name, and then the private one that holds the access (`boundary.md`
+    // §9.1, *The name a refusal gives*; #2448): `Browser.Address` is
+    // `browser-base`'s private module, and `Probe.page` is not `pub`.
+    const scenarios = [_]struct { body: []const u8, owner: []const u8, global: []const u8, private: ?[]const u8 = null }{
         .{ .body = "pub read _ = Js.to (Js.get (Js.global \"document\") \"title\")", .owner = "Probe.read", .global = "document" },
-        .{ .body = "pub read _ =\n    Navigation.reloadPage ⊤\n    \"ok\"", .owner = "Browser.Address.reload", .global = "location.reload" },
-        .{ .body = "pub read _ =\n    _ = Navigation.loadPage \"/worker\"\n    \"ok\"", .owner = "Browser.Address.load", .global = "location.assign" },
-        .{ .body = "page _ = Js.to (Js.get (Js.global \"document\") \"title\")\ninvoke f = f 0\npub read n = invoke page", .owner = "Probe.page", .global = "document" },
-        .{ .body = "page _ = Js.to (Js.get (Js.global \"document\") \"title\")\npub read n =\n    pair = { good = λ_ → \"ok\", bad = page }\n    pair.bad n", .owner = "Probe.page", .global = "document" },
-        .{ .body = "page _ = Js.to (Js.get (Js.global \"document\") \"title\")\npub read n = Task.join (Task.spawn (λ⊤ → page n))", .owner = "Probe.page", .global = "document" },
-        .{ .body = "page n = Js.to (Js.get (Js.global \"document\") \"title\")\npub read n = Js.to (Js.apply (Js.from page) [ Js.from n ])", .owner = "Probe.page", .global = "document" },
-        .{ .body = "title = Js.get (Js.global \"document\") \"title\"\npub read _ = Js.to title", .owner = "Probe.title", .global = "document" },
+        .{ .body = "pub read _ =\n    Navigation.reloadPage ⊤\n    \"ok\"", .owner = "Browser.Navigation.reloadPage", .global = "location.reload", .private = "Browser.Address.reload" },
+        .{ .body = "pub read _ =\n    _ = Navigation.loadPage \"/worker\"\n    \"ok\"", .owner = "Browser.Navigation.loadPage", .global = "location.assign", .private = "Browser.Address.load" },
+        .{ .body = "page _ = Js.to (Js.get (Js.global \"document\") \"title\")\ninvoke f = f 0\npub read n = invoke page", .owner = "Probe.read", .global = "document", .private = "Probe.page" },
+        .{ .body = "page _ = Js.to (Js.get (Js.global \"document\") \"title\")\npub read n =\n    pair = { good = λ_ → \"ok\", bad = page }\n    pair.bad n", .owner = "Probe.read", .global = "document", .private = "Probe.page" },
+        .{ .body = "page _ = Js.to (Js.get (Js.global \"document\") \"title\")\npub read n = Task.join (Task.spawn (λ⊤ → page n))", .owner = "Probe.read", .global = "document", .private = "Probe.page" },
+        .{ .body = "page n = Js.to (Js.get (Js.global \"document\") \"title\")\npub read n = Js.to (Js.apply (Js.from page) [ Js.from n ])", .owner = "Probe.read", .global = "document", .private = "Probe.page" },
+        .{ .body = "title = Js.get (Js.global \"document\") \"title\"\npub read _ = Js.to title", .owner = "Probe.read", .global = "document", .private = "Probe.title" },
         .{ .body = "pub read n = Js.to (Js.get (Js.global (if n == 0 then \"document\" else \"window\")) \"title\")", .owner = "Probe.read", .global = "(computed)" },
     };
     var unexpected_acceptance = false;
@@ -2309,7 +2309,7 @@ test "worker kept-code globals refuse raw page access through indirect routes" {
         defer w.deinit();
         try writeWorkerPlatform(&w);
         const manifest = try w.read("platform/beni.json");
-        try w.write("platform/beni.json", try std.mem.replaceOwned(u8, w.arena.allocator(), manifest, "\"name\": \"worker-test\",", "\"name\": \"worker-test\",\"platforms\":[\"browser\"],"));
+        try w.write("platform/beni.json", try std.mem.replaceOwned(u8, w.arena.allocator(), manifest, "\"name\": \"worker-test\",", "\"name\": \"worker-test\",\"platforms\":[\"browser\"],\"reexports\":[\"Browser.Navigation\"],"));
         try w.write("platform/Probe.beni", try std.fmt.allocPrint(w.arena.allocator(), "import Js\nimport Task\nimport Browser.Navigation as Navigation\n{s}\n", .{scenario.body}));
         try w.write("Main.beni",
             \\import Page
@@ -2334,17 +2334,143 @@ test "worker kept-code globals refuse raw page access through indirect routes" {
             try testing.expectEqual(@as(usize, 1), result.diagnostics.len);
             var actual = result.diagnostics[0];
             actual.message = try std.mem.replaceOwned(u8, w.arena.allocator(), actual.message, "\n", " ");
+            const note = if (scenario.private) |private| try std.fmt.allocPrint(w.arena.allocator(), "  The access is in `{s}`, which is private to the platform.", .{private}) else "";
             try testing.expectEqualDeep(diagnostic.Diagnostic{
                 .code = .worker_realm_violation,
                 .severity = .@"error",
                 .span = .{ .file = "Main.beni", .start = .{ .line = 5, .col = 1 }, .end = .{ .line = 5, .col = 7 } },
                 .title = "WORKER REALM VIOLATION",
-                .message = try std.fmt.allocPrint(w.arena.allocator(), "`{s}` uses JavaScript access `{s}`, which is not proved available in entry realm `dedicatedWorker`.", .{ scenario.owner, scenario.global }),
+                .message = try std.fmt.allocPrint(w.arena.allocator(), "`{s}` uses JavaScript access `{s}`, which is not proved available in entry realm `dedicatedWorker`.{s}", .{ scenario.owner, scenario.global, note }),
             }, actual);
             try testing.expect(!w.exists("out"));
         }
     }
     try testing.expect(!unexpected_acceptance);
+}
+
+/// A platform package with a private module `Engine` and a public one,
+/// `Open`, whose functions only call it: `boundary.md` §9.1, *The name a
+/// refusal gives*.
+fn writePrivateEngine(w: *World) !void {
+    try w.write("engine/beni.json", "{ \"platform\": true, \"name\": \"engine\" }\n");
+    try w.write("engine/Engine.js", "export const sibling = (_) => String(globalThis.document.title);\n");
+    try w.write("engine/Engine.beni",
+        \\import Js
+        \\
+        \\
+        \\pub foreign impure sibling : ⊤ → String
+        \\
+        \\
+        \\pub absent : ⊤ → String
+        \\absent ⊤ = Js.to (Js.get (Js.global "document") "title")
+        \\
+        \\
+        \\pub dynamic : ⊤ → String
+        \\dynamic ⊤ = Js.to (Js.apply (Js.global "eval") [ Js.from "1" ])
+        \\
+        \\
+        \\pub timer : ⊤ → String
+        \\timer ⊤ = Js.to (Js.apply (Js.global "setTimeout") [ Js.from "x()" ])
+        \\
+        \\
+        \\pub imports : ⊤ → String
+        \\imports ⊤ = Js.to (Js.apply (Js.global "importScripts") [ Js.from "/x.js" ])
+        \\
+        \\
+        \\pub seed : String
+        \\seed = Js.to (Js.get (Js.global "location") "href")
+        \\
+        \\
+        \\pub seeded : ⊤ → String
+        \\seeded ⊤ = seed
+    );
+    var open: std.ArrayList(u8) = .empty;
+    try open.appendSlice(w.arena.allocator(), "import Engine\n");
+    for ([_][]const u8{ "absent", "dynamic", "timer", "imports", "sibling", "seeded" }) |name| {
+        try open.print(w.arena.allocator(), "\n\npub {s} : ⊤ → String\n{s} ⊤ = Engine.{s} ⊤\n", .{ name, name, name });
+    }
+    try w.write("engine/Open.beni", open.items);
+}
+
+test "a worker refusal inside a private platform module names the public function" {
+    const scenarios = [_]struct { name: []const u8, code: diagnostic.Code = .worker_realm_violation, message: []const u8, sibling: bool = false }{
+        .{ .name = "absent", .message = "`Open.absent` uses JavaScript access `document`, which is not proved available in entry realm `dedicatedWorker`." },
+        .{ .name = "dynamic", .message = "`Open.dynamic` uses JavaScript access `eval`, which runs code the realm check cannot see. Dynamic code is refused in entry realm `dedicatedWorker`." },
+        .{ .name = "timer", .message = "`Open.timer` uses `setTimeout` without a first argument that is provably a function. A string there runs code the realm check cannot see. Dynamic code is refused in entry realm `dedicatedWorker`." },
+        .{ .name = "imports", .code = .module_worker_import_scripts, .message = "`Open.imports` uses JavaScript access `importScripts`. A module worker has no `importScripts`, so entry realm `dedicatedWorker` would throw `TypeError`. Use an ordinary static import." },
+        .{ .name = "sibling", .message = "This file is kept in entry realm `dedicatedWorker`, and it uses JavaScript access `globalThis.document`, which is not proved available there.", .sibling = true },
+    };
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    try writeWorkerPlatform(&w);
+    try writePrivateEngine(&w);
+    const manifest = try w.read("platform/beni.json");
+    try w.write("platform/beni.json", try std.mem.replaceOwned(u8, a, manifest, "\"name\": \"worker-test\",", "\"name\": \"worker-test\",\"platforms\":[\"../engine\"],\"reexports\":[\"Open\"],"));
+    for (scenarios) |scenario| {
+        try w.write("Main.beni", try std.fmt.allocPrint(a,
+            \\import Open
+            \\import Page
+            \\import Worker
+            \\worker : Worker.Program String String ⊤
+            \\worker = Worker.program {{ init = λ_ _ → ⊤, start = λ_ _ → ⊤, handle = λ_ _ _ → Open.{s} ⊤ }}
+            \\main : Page.Program
+            \\main = Page.program (λ_ →
+            \\    _ = Worker.open worker
+            \\    ⊤)
+        , .{scenario.name}));
+        const result = try w.run(&.{ "build", "--platform=platform", "--out=out", "Main.beni" });
+        try testing.expectEqual(@as(u8, 1), result.exit_code);
+        try testing.expectEqual(@as(usize, 1), result.diagnostics.len);
+        try testing.expectEqual(scenario.code, result.diagnostics[0].code);
+        const expected = if (scenario.sibling)
+            try std.fmt.allocPrint(a, "{s}  The program reaches it through `Open.{s}`.", .{ scenario.message, scenario.name })
+        else
+            try std.fmt.allocPrint(a, "{s}  The access is in `Engine.{s}`, which is private to the platform.", .{ scenario.message, scenario.name });
+        try testing.expectEqualStrings(expected, try std.mem.replaceOwned(u8, a, result.diagnostics[0].message, "\n", " "));
+        try testing.expect(!w.exists("out"));
+    }
+}
+
+test "prerender_impure inside a private platform module names the public function" {
+    const effect = "`Open.absent`, which it reaches, may have an effect:";
+    const effect_note = "  The effect is in `Engine.absent`, which is private to the platform.";
+    const read_note = "  The program reaches the read through `Open.seeded`. It is in `Engine.seeded`, which is private to the platform.";
+    const scenarios = [_]struct { view: []const u8, routes: []const u8, says: []const u8, ends: []const u8 }{
+        .{ .view = "Open.absent ⊤", .routes = "[ \"/\" ]", .says = "so its `view` must be pure, and " ++ effect, .ends = effect_note },
+        .{ .view = "Open.seeded ⊤", .routes = "[ \"/\" ]", .says = "so its `view` must be pure, and it may read this value,", .ends = read_note },
+        .{ .view = "\"x\"", .routes = "[ Open.absent ⊤ ]", .says = "so its route list must be pure, and " ++ effect, .ends = effect_note },
+        .{ .view = "\"x\"", .routes = "[ Open.seeded ⊤ ]", .says = "so its route list must be pure, and it may read this value,", .ends = read_note },
+    };
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    try writePrivateEngine(&w);
+    try w.write("site/beni.json",
+        \\{ "platform": true, "name": "site", "platforms": ["browser-inline", "../engine"], "reexports": ["Html", "Browser", "Tea", "Open"] }
+    );
+    for (scenarios) |scenario| {
+        // The handler mentions `Open.dynamic` and does not run it, so the
+        // message must not name it.
+        try w.write("Main.beni", try std.fmt.allocPrint(a,
+            \\import Browser
+            \\import Html exposing (Html)
+            \\import Open
+            \\import Tea
+            \\view : Int → Html String
+            \\view n = <main onClick={{λ_ → Open.dynamic ⊤}}>{{n}}{{{s}}}</main>
+            \\main : Tea.Program
+            \\main = Browser.prerender (Tea.sandbox {{ init = λ⊤ → 0, update = λ_ n → n, view = view }}) {s}
+        , .{ scenario.view, scenario.routes }));
+        const result = try w.run(&.{ "build", "--platform=site", "--out=out", "Main.beni" });
+        try testing.expectEqual(@as(u8, 1), result.exit_code);
+        try testing.expectEqual(@as(usize, 1), result.diagnostics.len);
+        try testing.expectEqual(diagnostic.Code.prerender_impure, result.diagnostics[0].code);
+        const message = try std.mem.replaceOwned(u8, a, result.diagnostics[0].message, "\n", " ");
+        try testing.expect(std.mem.indexOf(u8, message, scenario.says) != null);
+        try testing.expect(std.mem.endsWith(u8, message, scenario.ends));
+        try testing.expect(!w.exists("out"));
+    }
 }
 
 test "worker kept-code globals preserve shared reads and resolve private entry selectors across caches" {

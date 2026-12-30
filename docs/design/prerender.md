@@ -188,6 +188,15 @@ by the causes §3.3 names, none of which is in the program.
    another module's method that logs) and `build/bad/prerender/` `DispatchImpure` (another
    module's method that reads the clock, named in that module) and `DispatchEvidence` (the
    clock read by the evidence a `compare` is passed, named at its call in that `compare`).
+
+   *Amended 2026-12-30 (#2448).* An effect found in a platform's module is still reported where it
+   is, but its message names the function the program called: the last declaration on the walk's path
+   that the program can name, then the private one that holds the effect, in a last sentence
+   (`boundary.md` §9.1, *The name a refusal gives*). So `Gpu.available` in a `view` is refused as
+   `Gpu.available`, and the sentence names `Gpu.Engine`'s declaration. In the program's own modules
+   the span shows the call, and the message does not change (`build/bad/prerender/BaseGpuInView`,
+   `BaseNavigationInView`).
+
    *Approved 2026-11-09 (the owner, browser capability base).* A platform’s
    own command construction may appear in a prerendered `init`; the command
    is constructed only in the client. This is a staged init proof, not a

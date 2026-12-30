@@ -470,6 +470,15 @@ on the realm's list (`backend.md` §9 item 8, amended 2026-11-07); otherwise it
 keeps `globalThis.N`, which reads `undefined` where a bare N would throw.
 Page output does not change.
 
+**The name in the message** (amended 2026-12-30, #2448). A refusal of kept
+beni code names the last declaration on the path from the entry that the
+program can name, and the private one that holds the access in a last
+sentence; a refusal of a kept sibling ends with the declaration the program
+reaches it through. The rule is `boundary.md` §9.1, *The name a refusal
+gives*. Fixture: `build/bad/inline/WorkerPrivateAccess`
+(`Browser.Navigation.reloadPage`, whose access is in the private
+`Browser.Address`).
+
 Fixtures: `build/bad/dedicated/RealmJ*` (each refused access, siblings and
 `importScripts` included), `browser/dedicated/RealmProbeSafe` and
 `RealmAvailableSafe` (Chrome, development and release),

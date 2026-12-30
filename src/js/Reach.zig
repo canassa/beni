@@ -909,7 +909,7 @@ pub const ModuleEdges = struct {
 
     /// The first guard of `chain`, innermost arm first, that is not
     /// reached; null when every one is (or there is none).
-    fn blocker(e: ModuleEdges, modules: []const Live, chain: u32) ?Node {
+    pub fn blocker(e: ModuleEdges, modules: []const Live, chain: u32) ?Node {
         var c = chain;
         var depth: u32 = 0;
         while (c != 0 and c < e.chains.len and depth < chain_depth) : (depth += 1) {
