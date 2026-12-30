@@ -67,6 +67,7 @@ pub fn main(minimal: std.process.Init.Minimal) u8 {
     var environ_map = std.process.Environ.createMap(minimal.environ, gpa) catch |err|
         std.process.fatal("failed to parse environment variables: {t}", .{err});
     defer environ_map.deinit();
+    beni.own.Frame.prof_on = environ_map.get("BENI_PROF") != null;
 
     const preopens = std.process.Preopens.init(arena_allocator.allocator()) catch |err|
         std.process.fatal("failed to init preopens: {t}", .{err});

@@ -32072,7 +32072,17 @@ fn profFrame(f: *Frame) void {
     if (f.atoms.items.len < prof_frame[0]) return;
     prof_frame = .{ f.atoms.items.len, f.rsegs.items.len, f.rseg_atoms.items.len, f.ctxs.items.len, f.rents.items.len, f.roots.items.len, f.demands.items.len, f.uses.items.len, f.nodes.items.len, f.whole_buf.items.len, f.leaf_buf.items.len, f.join_buf.items.len, f.rseg_kids.items.len, 0, f.m.steps, 0 };
 }
+pub var prof_on: bool = false;
 pub fn profDump() void {
+    if (!prof_on) {
+        prof_units = @splat(@splat(0));
+        prof_ticks = @splat(@splat(0));
+        prof_calls = @splat(0);
+        prof_cnt = @splat(0);
+        prof_frame = @splat(0);
+        prof_last = 0;
+        return;
+    }
     profSwitch(prof_top, prof_leaf);
     var tot: u64 = 0;
     for (prof_units) |r| for (r) |x| {
