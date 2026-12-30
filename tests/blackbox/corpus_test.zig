@@ -2647,12 +2647,13 @@ const Case = struct {
         return text.items;
     }
 
-    /// The marker word that ends a refusal line of a write that only a
-    /// chain that writes records in place refuses, where its code does not
-    /// say so: a function value that writes only record fields is
+    /// The marker that ends a refusal line of a write that only a chain
+    /// that writes records in place refuses, where its code does not say
+    /// so: a function value that writes only record fields is
     /// `writing_function_refused`, the code of every function value
-    /// (`language.md`, the table of codes). `tests/corpus/README.md`.
-    const record_marker = " record";
+    /// (`language.md`, the table of codes). No writer is named `[record]`,
+    /// as one can be named `record`. `tests/corpus/README.md`.
+    const record_marker = " [record]";
 
     /// The lines of a `.sanitize-lists-refuses` file that name a refusal
     /// (`line:col code writer`); a line that starts with `#` is the reason.
