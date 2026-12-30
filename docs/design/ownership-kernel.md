@@ -5628,6 +5628,59 @@ paths:
   of a function parameter with the caller's location, as the answer of a known function is paired,
   would make that N; it is a rule of §3.4 and not a limit of this section.
 
+  *Amended 2026-12-30 (#3361): a run that read labels that were not there, and the run of a written
+  location, are kept too.* `answerOfCode` reads the caller's location only through the suffix. Where
+  the suffix is empty, the question is the same at each location of the caller with no labels below
+  the callee's entry: the location is below no such entry, or it is the entry itself. So such a read
+  sets `SrcState.suffix_read`, and a read of labels that are there sets `entry_read` as before. A
+  location takes a run that read an empty suffix only where its own suffix is empty too
+  (`Frame.noLabelsBelow`). A `version` run is kept as well, and a location that takes it is a
+  `version` entry. Its atoms are its old names, and those are the same for each location of the
+  entry. The rule that a written location has a name of its own is no longer needed, because each
+  location has its own entry in the result, which is the written location's own atom. The memo of
+  `heldLost` keeps `suffix_read` as it keeps `entry_read`.
+
+  **A callee's result entries with the same sources are asked once** (added 2026-12-30, #3361).
+  `answerOfCode` reads the result entries of a known function at one entry of the holder's answer,
+  and each entry asks its sources (`answerSrcs`). Where the entry's location is no part of the
+  question (`answerPart` is `none`), what its sources add depends on the entry only in three
+  places: a `fresh` or `decoded` source read at a held level (`freshOwn`), a wide parameter source
+  answered as it is at the entry's own location (`as_is`), and a source that is the answer of a
+  function, or held, whose question can be new at each entry and whose escape reads what the entry
+  added. `Frame.sameQuestion` tells that the entry has none of those. The first such entry with a
+  list of sources is asked; its sources must meet no question, new or asked already (neither
+  `SrcState.nseen` nor `SrcState.nold` grows), so that what they add reads nothing of the questions in
+  work. A question met again adds `beside` once it is done, and the entry's own question is done
+  after it, so a later entry whose sources met it would add what the first did not. A later entry whose list
+  of sources is the same, source for source, takes those atoms as they are, for one unit: they are in
+  the run already, and a run is a set (`uniqueThin`). The lists are compared only where a hash of
+  their fields is the same (`srcsHash`). The question of the later entry is still visited and
+  marked done, so its key is in `SrcState` as before.
+
+  The shape: a known function whose answer's deep level holds every location of a recursive type
+  below it, through a type variable of a signature (`List.map xs copyNode`, §4.1). Each of the D
+  locations of the level is `Loc.all` in the call map and holds the same D parameter sources, and
+  each of those resolves to D atoms: D³ at each location of the caller. `run/RecursiveTypeOfCellsCopied`
+  is a deep copy of a type of 12 constructors whose `Cell` holds two `Ref` cells.
+
+  **What a holder hands at a renewal is resolved once** (added 2026-12-30, #3361). `flowRenews`
+  reads each source of what a known function stores in a cell of a parameter, at each cell of that
+  parameter, and for each one it resolves what the holder hands at the source (`flowStored`'s
+  `EscSink`), and then at each handle what the holder hands there (`ShareSink`). A recursive type
+  has many cells, and each holds the same sources: the same `resolve` was made once for each cell.
+  An escape or a share is of a set of atoms at one point of the frame, and a second escape or share
+  of the same set adds nothing. So one walk of renewals resolves each source once for each sink
+  (`Frame.resolveOnce`), keyed by every field of the source, the sink and `resolve_exact`, which
+  are what `resolve` reads of the question besides its use, no suffix and no `deep`. A source met
+  again is one unit. The key is exact, and the map belongs to the one call of `flowRenews`.
+
+  Measured on `run/RecursiveTypeOfCellsCopied` with a build that has no budget: `copyNode`'s walks
+  needed 26.5 million units on `master` against a budget of 5.3 million, and need 2.0 million with
+  the three rules. The issue's program, `run/RecursiveTypeOfCellsWalked` with `copyNode` added,
+  needed 118.9 million and needs 4.0 million of 5.5 million. No rule alone was enough there: the
+  result entries asked once took it to 11.9 million, the shared runs alone to 10.8 million, and the
+  two together to 5.42 million, 99% of its budget.
+
   **Whether a cell the frame made escaped is asked once for each cell** (`freshSrc`, research report 146).
   Each atom of a frame's result that names a cell the frame made asks whether an escape holds it, and
   the test compared the atom with every atom of every escape. A result whose every location holds the
@@ -5843,6 +5896,9 @@ each line.
 - **`kept(s, K)`**: what the function `K` keeps of the atoms of `s`: `uniqueTail`, `uniqueThin`, or
   `uniqueJoin` with its plan of arms (`Seg`), each as §8 states it.
 
+*Amended 2026-12-30 (#3350): a fifth kind, **`part(s, i, n)`**, the `n` atoms of ⟦s⟧ from its place
+`i`, which a meeting's split makes (*As built 2026-12-30, slice 7*, at the end of this section).*
+
 A segment is made once and never changes. Its id is the order in which the walk made it; a frame's walk
 is one thread, so the id depends on the input alone (`fast-compiler.md` §10). One segment
 can be a part of many runs: a run is a DAG of segments, not a tree of copies. The *flat run* of a segment
@@ -6042,7 +6098,8 @@ is made, so a test that a summary settles reads no atom:
 - a signature of the pairs (root, entry) of its atoms, a set of bits of fixed size: the union of the
   parts' for a `cat`, the part's for a `map` (no transform changes a root, a path or an entry);
 - an upper bound of the length of ⟦s⟧: a `flat` segment's length, a `map`'s part's, the sum of a
-  `cat`'s parts, a `kept`'s part's (a kept run is never longer), and the length once flattened.
+  `cat`'s parts, a `kept`'s part's (a kept run is never longer), a `part`'s length, and the length
+  once flattened.
 
 Under a `map` whose transform rewrites the atoms of root 0 (a via fill, a via2, a stamp, a `pos` of
 `leavesOwnWalk`), a part's `Zero.outside` becomes `Zero.other`: `outside_atom` with a field written is
@@ -6385,6 +6442,62 @@ left of the arms form, by lane plan437's profile of its prototype, is about 46 M
 later-read tests, most of them the index's lookups: a pair reads O(n) keys, since the read and the
 write share most of their roots, so the n³ term stays, with a smaller constant.
 
+*As built 2026-12-30 (#3350, slice 7 of `plans/shared-runs-readers.md`): a meeting is a map for
+each part that passes.* Item 3, amended, flattened a run whose summary refused the meeting's transform,
+and every later segment over that run was flat too. Now the meeting is split (`segMeetSplit`). The walk
+keeps the run before the meeting; after `meetRun`, it compares each atom with what the transform gives
+it. An atom where the two differ is a *failing* atom. The segment of the met run is a `cat` of a `map`
+(the transform) of each part of the run's segment that holds no failing atom, and of a `flat` segment
+of the met atoms of each run of failing atoms. The split goes down through the `map`s and `cat`s of the
+segment, at most 64 segments deep (`meetDown`). There a `flat` segment is cut at its failing atoms into
+`flat` segments of the same stored atoms, and a segment of another kind is cut into `part`s
+(`meetCut`). A `part` is never of a `part`: a part of a part is a part of its segment. Its summary is
+its segment's, with no lowest time (item 6: a summary may say less). Each map is of atoms that the
+transform gives, so the split is exact by construction (rule A), and a safe build compares it with what
+`meet` gave, as it compares the other maps (`checkMeet`, §9). It counts no unit: making a segment
+counts none. The depth bound of slice 1 stays the first test: a meeting that it passes is one map, as
+before, and the walk keeps no run for it.
+
+*Why a fifth kind.* #3350 first said that the split goes down through the maps to the parts of the
+history, and cuts a `flat` segment at its failing atoms. Measured first: on the four Result forms, each
+meeting that the depth bound refused (2 189 at 200 lines, as on master) was of a `kept` segment, the
+`uniqueThin` of a join of two arms of which neither is settled, made before the meeting. Its failing
+atom was its first atom (in 11 runs, its first two): the record's own atom, whose first arm is around
+the join's arm. The rest of the run is the history, and the transform gives each of its atoms. A
+`kept` segment cannot be gone into: `K` is not a transform, and a meeting does not commute with it
+(two names that differ in their last arm only are one name after the meeting). So a split through
+maps and joins alone left each refused run flat, 1 024 280 atoms at 200 lines, as master did. A `part`
+cuts the `kept` segment, and its atoms are shared. A reader that is converted later reads a `part`
+as the atoms of its segment that it covers.
+
+*Measured*, the profile build of the plan (no budget), master `e81692cc03` against this slice. The
+flat atoms of the segments (`rseg_atoms`, of the largest frame), at 64, 128 and 200 lines:
+
+| form | 64 | 128 | 200 | at 200, a line |
+|---|---|---|---|---|
+| Result | 102 599 → 1 783 | 418 119 → 3 575 | 1 027 671 → 5 591 | 28 |
+| Maybe | 102 471 → 1 655 | 417 863 → 3 319 | 1 027 271 → 5 191 | 26 |
+| other module | 102 599 → 1 783 | 418 119 → 3 575 | 1 027 671 → 5 591 | 28 |
+| page | 102 603 → 1 787 | 418 123 → 3 579 | 1 027 675 → 5 595 | 28 |
+| arms | 12 355 → 389 | 49 283 → 773 | 120 203 → 1 205 | 6 |
+
+Every form counts the same units at every size, and the corpus and the sweeps keep every verdict. At
+200 lines on the Result form, 4 356 meetings are split: 2 189 have failing atoms (2 200 atoms), and the
+other 2 167 have none, so each is one map. On master those runs were flat, and a flat run's summary is a
+scan; here 1 773 of them are `kept` segments, whose summary is their part's, which holds the atoms that
+`K` left out (item 6), and the depth bound reads that summary. The longest entry's
+run (2 372 atoms) reaches 7 524 segments, of which 1 192 atoms are flat: the history is shared. The
+segments' stores of that frame hold 5.7 MB at 128 lines. Peak memory (the lowest of 3, the two builds
+back to back, with `bee420f603` of #3337 beside them), at 64, 128 and 200 lines: the Result form 53,
+146 and 314 MB before, 49, 124 and 260 MB after (`bee420f603`: 47, 121, 251); the Maybe form 53, 144,
+310 → 48, 123, 257 (46, 119, 247); the other-module form 54, 146, 312 → 49, 124, 259 (47, 120, 250);
+the page form 60, 152, 319 → 55, 131, 266 (52, 127, 256); the arms form 28, 52, 100 → 27, 50, 94 (38,
+158, 532). So at 128 lines the four Result forms are 3 to 4 MB (2.5% to 3.4%) above `bee420f603`. The
+segments no longer explain it: an atom is 56 bytes since slice 1, not 48, and `Frame.atoms` (832 043)
+and `join_buf` (271 799) hold 8.8 MB more at 128 lines than they would at 48 bytes, less the contexts
+that slice 1 removed. The time is the same: 0.36 against 0.37 s at 128 lines and 0.85 against 0.91 s
+at 200 on the Result form (a loaded machine).
+
 ## 9. Checks that run in safe builds
 
 Gated on `std.debug.runtime_safety`, so a drift between this text and the code fails the gates:
@@ -6422,6 +6535,9 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | the index of the escape atoms that `freshSrc` reads, by root and entry, answers what a scan of the escape atoms the question has not tested answers, where at most 256 are new (#2832); the check counts no work | `Frame.freshSrc` | §8 |
 | the atoms of an operand's location that a call kept for its later writes are the atoms that a new read of the location finds, with their contexts, and the new read meets no chain of calls' paths that the frame has not made, for the first 256 copies of a call; the check counts no work | `Frame.otherLeaves` | §5, §8 |
 | the run that a location of a call's result took from an earlier location of the same entry of the callee is the run that the expansion at its own location makes, as sets of atoms with their contexts, with the same `twice` and `handed`, and that expansion meets no chain of calls' paths that the frame has not made, and that expansion reads nothing of the location and walks to no held function, for the first 16 locations that take each run; the check counts no work | `Frame.checkSharedRun`, in `applyAt` | §8 |
+| *Amended 2026-12-30 (#3361):* the run that a location takes from an earlier location is `version` exactly where the expansion at its own location writes (`SrcState.written`), and the run of an expansion that read an empty suffix (`SrcState.suffix_read`) is taken only by a location with an empty suffix (`Frame.noLabelsBelow`); `checkSharedRun` compares the first, and the second is the rule it relies on | `Frame.checkSharedRun`, `Frame.noLabelsBelow` | §8 |
+| the atoms that a result entry of a known function took from an earlier entry with the same sources are the atoms that its own sources add, as a set with their contexts, and its sources change no fact of the question's `SrcState` that the earlier entry's sources left (the questions seen and met again, `twice`, `written`, the old names, `beside`, `handed`, the reads of the entry and its suffix, a held walk, the arguments it came from), for the first 64 such entries of a frame; the check counts no work | `Frame.checkAskedAs`, in `answerOfCode` | §8 |
+| a source that one walk of a function's renewals resolved once resolves again to the same atoms, as a set with their contexts, each sink's run made unique as that sink makes it, for the first 64 sources met again in a frame, where the first resolve found at most 4096 atoms; the check counts no work | `Frame.checkResolved`, in `flowRenews` | §8 |
 | each kept read of an operand that a write did not mark (no atom at a root and entry of the written atoms) reaches none of them by the test that the write is spared (`atomsReach`, or each pair by `overlap` for a part of the written root), for the first 4 writes of a call that pass few locations and each 64th after them, up to 64 for a call; the check counts no work | `Frame.checkApartWrite` | §5, §8 |
 | each run of a root whose runs `runsReach` took in one step is an old name for the write in judgement by the test of one run (`runReaches`), for the first 64 such steps of a frame; the check reads the facts of the runs and counts no work | `Frame.checkRunsOld` | §5, §8 |
 | the entries of a part's map that bear a run are the entries of the root's list of runs that the scan of the list tests for the part (the marks of `entriesBelow`), in the same order, for the first 64 such tests of a frame; the check tests no run and counts no work | `Frame.checkPartRuns` | §5, §8 |
@@ -6441,7 +6557,7 @@ Gated on `std.debug.runtime_safety`, so a drift between this text and the code f
 | a large block of a walk that is freed or moved (`Check.WalkArena`) is kept to the walk's end, its whole pages closed to reads on Linux (`retire`) and filled with a poison elsewhere and around them, so that a slice of a list held across its growth reads no live data; and the tests that hold a write's atoms, a slice of the list of atoms, find the list where it was when they end (at a call, and for its later reads), so that a release build, which gives the old block back, never reads freed memory there. A check that counts no work makes no index of a write (`wIndexed`) | `Check.WalkArena.free`, `remap`, `Frame.demand`, `Frame.finishDemands` | §8 |
 | a run that a join keeps in its first arm's run in place of a copy (the arm's run, kept last in the memo of the walk or of the frame, and the rest after it) is the run that the walk found, for runs of at most 4 096 atoms; the check counts no work | `Frame.checkKeptRun` | §8 |
 | the flattening of a run's segment, made of its parts, is the run that the flat code made, atom for atom, and flattening it made no context; its summary says no more than a scan of the run (each pair in the signature, no floor, zero fact or bound above the scan's, no highest arm below the scan's and no lowest depth of an arm above it); for runs of at most 4 096 atoms whose distinct parts hold at most 65 536 atoms, the first 64 of each kind of producer in a frame (§8.1 item 9, *As built, slice 2*); and the run of an entry whose segment a later run reuses is the run the segment was made with (a hash); the check counts no work. *Amended 2026-12-29 (#3329): the contexts of a segment (`C(s)`) went with slice 1 of §8.1's amended order* | `Frame.checkSeg`, `Frame.segCopied`, `Frame.rentSegSure` | §8.1 |
-| a meeting of a run with an arm of a `case` that its segment's summary lets be a transform (§8.1, *Item 3, amended*: the first fill and the last of the arm) gives each atom what `meet` gives it: the map's flattening is the run that `meetRun` met, atom for atom, for runs of at most 4 096 atoms whose distinct parts hold at most 65 536 atoms, the first 1 024 such maps of a frame. *Added 2026-12-29 (#3329).* The check counts no work | `Frame.checkMeet`, in `meetOut` | §6 rule 7, §8.1 |
+| a meeting of a run with an arm of a `case` that its segment's summary lets be a transform (§8.1, *Item 3, amended*: the first fill and the last of the arm) gives each atom what `meet` gives it: the map's flattening is the run that `meetRun` met, atom for atom, for runs of at most 4 096 atoms whose distinct parts hold at most 65 536 atoms, the first 1 024 such maps of a frame. *Added 2026-12-29 (#3329).* *Amended 2026-12-30 (#3350): a meeting that the summary refuses is split at its failing atoms (§8.1, *As built 2026-12-30, slice 7*), and the segment the split makes is compared the same way.* The check counts no work | `Frame.checkMeet`, in `meetOut` | §6 rule 7, §8.1 |
 | no store of a frame counts fewer elements for the bound of what a walk holds than at the test of that bound before, so the bytes of a walk never get smaller; the check counts no work | `Frame.heldGrew` | §8 |
 | two contracts of one arity that a round joins have one set of layouts: a join of two others would drop facts the rounds need. A contract of another arity (a local function whose walk found a capture an earlier walk did not) is replaced, and the rounds walk again at the new one. *Amended 2026-12-13 (#2979): this one runs in **every** build and gives up, where the others panic.* Nothing rules the case out by construction (a local function's captures are listed in the order its walk meets them) and no program is known to reach it, so the join answers no contract and the declaration gives up: a local function's (`Frame.solveCodes`) as a walk that gave up does, a group's member (`Check.solveGroup`) with the line `limit …: two rounds of its walk had other layouts`, and the functions two contracts answer (`joinMade`) as no fact of what they answer. Before, a safe build panicked only where the first contract had a flag or a source, and every build answered the second contract where it did not panic, dropping the first one's other facts (a renewal, a function parameter's supply, `switches`), and in a release build all of them, `flag_q` among them. *Amended 2026-12-14 (#2991): and so does one function parameter, or one function held below a parameter, read at two arities or layouts* (`joinFn`): a supply names the locations of one reading, so no union keeps both. Before, every other fact of the two took its pessimistic side and the supply was the first one's alone, so a source of the second, which `escapeSupplies` and `applyMarks` read, was dropped: a cell that did not escape or a handle that was not marked. No program is known to reach it | `Contract.join`, `joinFn` | §6.9 |
 | a use of the frame's own function made at the type of one use (`FnDraft.one_type`) is at a type whose parameters and answer are the draft's readings (`sameReading`): a reading of an argument or an answer at a draft of another instance has locations placed nowhere (§3.4). *Added 2026-12-19 (#3030): this one runs in **every** build and gives up, where `checkPlaced` panics.* The scan of a code's text makes the draft of a local named at two instances at the local's own type, and follows a binding of one local to another (§6 rule 2, *A draft is made at one type*), so no program is known to reach it; one that does loses the function there, a call of it answers no claim (`giveUp`), and the declaration gives up. Before, a safe build stopped and a release build dropped the locations, so a write through the answer was judged against no loan of the cell it wrote (`run/PolyLocalInClosureLive`). It counts a step for each reading it compares. *Amended 2026-12-19 (#3034): it runs at a call of a function held below a parameter or a capture and of an early field path too, and every use that hands a draft something reads each entry at which it hands a cell at an entry of the draft (`draftCoversUse`); a use that does not gives up in every build, and safe builds assert that `draftSupply` read every such entry of the use.* | `Frame.otherType`, in `callParam`, `callHeld` and `flowOwn`; `Frame.draftCoversUse` and its assertion, in `draftSupply` | §6 rule 2 |

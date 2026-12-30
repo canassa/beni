@@ -1,0 +1,1 @@
+A deep copy of a recursive type that holds core `Ref` cells, whose `List.map` callbacks answer the copy's own answer: the walk is judged within its budget, and the push is accepted and written in place (ownership-kernel.md §8, *Result entries with the same sources are asked once*; #3361). Before, the walk of `copyNode` passed its budget and the build stopped on the limit.

@@ -1,0 +1,130 @@
+-- A deep copy of a recursive type that holds core `Ref` cells: `copyNode`
+-- builds each part again and copies a cell's record. Each callback of
+-- `List.map` answers `copyNode`'s own answer, whose deep level holds every
+-- location of the type below it, so the call reads each of those locations
+-- at each location of its own answer. Before #3361 the walk of `copyNode`
+-- passed its budget and the build stopped on the limit. Now a callee's
+-- result entries with the same sources are asked once, the locations of one
+-- entry of the callee share one run, and what a renewal's holder hands is
+-- resolved once (ownership-kernel.md §8), and the push is accepted and
+-- written in place.
+import Node
+import Ref
+
+
+type Node
+    = NPrim Int
+    | NList Node
+    | NNullable Node
+    | NRecord (List Field)
+    | NTagged String (List Variant)
+    | NConverted Node
+    | NRef Cell
+    | NBroken String
+    | NTuple (List Node)
+    | NCtors (List Ctor)
+    | NMaybe Node Int
+    | NHost Node
+
+
+type alias Field =
+    name : String
+    key : String
+    optional : Bool
+    node : Node
+
+
+type alias Variant =
+    name : String
+    tag : String
+    payload : Maybe Node
+
+
+type alias Ctor =
+    name : String
+    nodes : List Node
+
+
+type alias Cell =
+    name : String
+    build : ⊤ → Node
+    state : Ref.Ref Int
+    body : Ref.Ref (Maybe Node)
+
+
+copyNode : Node → Node
+copyNode n =
+    case n of
+        NPrim k →
+            NPrim k
+        NList c →
+            NList (copyNode c)
+        NNullable c →
+            NNullable (copyNode c)
+        NRecord fs →
+            NRecord
+                (List.map fs λf →
+                    { name = f.name, key = f.key, optional = f.optional, node = copyNode f.node }
+                )
+        NTagged d vs →
+            NTagged
+                d
+                (List.map vs λv →
+                    { name = v.name, tag = v.tag, payload = Maybe.map v.payload copyNode }
+                )
+        NConverted c →
+            NConverted (copyNode c)
+        NRef c →
+            NRef (Record.copy c)
+        NBroken p →
+            NBroken p
+        NTuple xs →
+            NTuple (List.map xs copyNode)
+        NCtors cs →
+            NCtors (List.map cs λk → { name = k.name, nodes = List.map k.nodes copyNode })
+        NMaybe c i →
+            NMaybe (copyNode c) i
+        NHost c →
+            NHost (copyNode c)
+
+
+describe : Node → String
+describe n =
+    case n of
+        NPrim k →
+            "prim ${String.fromInt k}"
+        NList c →
+            "list of ${describe c}"
+        NRecord fs →
+            "record " ++ String.join (List.map fs field) ", "
+        NTuple xs →
+            "tuple " ++ String.join (List.map xs describe) ", "
+        NRef c →
+            "ref ${c.name} at ${String.fromInt (Ref.get c.state)}"
+        _ →
+            "other"
+
+
+field : Field → String
+field f = "${f.name}: ${describe f.node}"
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+main : Node.Program
+main =
+    cell =
+        { name = "c"
+        , build = λ⊤ → NPrim 2
+        , state = Ref.make 1
+        , body = Ref.make Nothing
+        }
+    node =
+        NRecord
+            [ { name = "a", key = "a", optional = False, node = NList (NRef cell) }
+            , { name = "b", key = "b", optional = True, node = NTuple [ NPrim 1, NPrim 2 ] }
+            ]
+    copied = copyNode node
+    Node.printLines [ describe node, describe copied, ints (List.push [ 1 ] 2) ]
