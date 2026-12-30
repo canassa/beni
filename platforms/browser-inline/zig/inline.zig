@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 53 },
+    .targets = .{ .major = 1, .minor = 54 },
     // A project under Trusted Types gets its templates built and its
     // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
     .trusted_types = true,
@@ -5152,6 +5152,15 @@ const Page = struct {
                     \\handler chosen when the program is built (`docs/design/browser-inline.md` §3; §5,
                     \\class 4). Tag the value with a constructor of the message that takes it as it is,
                     \\and match on what it holds in a helper that `update` calls.
+                , .{where})),
+                .tagger_effect => |where| return cx.programReport(.call, .not_implemented, try std.fmt.allocPrint(cx.arena,
+                    \\A limit of the compiler: the subscription at {s} tags its values with a function that
+                    \\the compiler does not prove total — it may have an effect, such as `Debug.log`, or
+                    \\call code whose end is not proven — and `browser-inline` calls no tagger when it sends
+                    \\a value to a key chosen when the program is built, which `Tea.application` needs
+                    \\for its navigation subscriptions (`docs/design/browser-inline.md` §3, §10.3; §5,
+                    \\class 4). Tag the value with a constructor of the message, and do the work in
+                    \\`update`.
                 , .{where})),
                 else => return cx.programReport(.call, .not_implemented,
                     \\A limit of the compiler: the write-set pass could not read this program's

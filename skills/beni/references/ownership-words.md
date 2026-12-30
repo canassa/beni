@@ -107,7 +107,7 @@ the program. The first parameter is a value, not a function. At another
 place it causes `misplaced_ownership_word`.
 
 ```text
-pub foreign impure each : escaped Value, many iterates (Value → ⊤) → ⊤
+pub foreign impure each : escaped Value, many iterates sync (Value → ⊤) → ⊤
 ```
 
 The checker trusts the ownership words that a platform package writes,

@@ -5,7 +5,8 @@ The inventory that slice 3 (#3313) converts, group by group. The contract is
 Made on master `12640d3eea` (2026-12-29). The cost was measured by group and the order
 amended on master `e7fe2706b1` the same day (*The cost on the chains, measured 2026-12-29*, *The
 order, amended 2026-12-29*). The next step was weighed on master `79538f82a1` the same day (*The next step,
-weighed 2026-12-29*).
+weighed 2026-12-29*). What a reader of segments visits was measured on master `4b45c78289` (*What a reader of
+segments visits, measured 2026-12-30*).
 
 ## How it was counted
 
@@ -438,10 +439,205 @@ choices of §8.1 item 11 lands.
    when* the numbers at 64, 128 and 200 lines are on #3298 and this plan says either "(a), all
    readers at once" (each reading visits a bounded number of segments a line) or "the owner's
    choice" (it does not), with those numbers.
+   *As built 2026-12-30:* measured, and the answer is **the owner's choice**. No reading costs a
+   bounded amount a line: on the Result forms the visits of each reading of the three tests and the
+   write set grow with the line, and the keep functions visit 12 segments a reading but then read
+   the flat run of a `kept` segment, which grows with it; almost no visit is a memo hit (*What a
+   reader of segments visits, measured 2026-12-30*, below). Slice 4 (#3313) is not started.
 
 Slices 1 to 4 of *The order, amended 2026-12-29* keep their numbers, and these three come after
 them. Slice 4 (#3313) waits for slice 8, and that order's item 5 (*What is left*) is what slice 8
 leads to where its answer is "the owner's choice".
+
+## What a reader of segments visits, measured 2026-12-30
+
+Lane meas444 measured slice 8 (#3351) on master `4b45c78289`, which has slice 7. It used the
+profile build of this plan (no budget, units by scope) and a *counting reader*: code that no
+verdict reads, on branch `meas-segment-reader-visits` (not for merge). The tables of the readers
+come from its commit `c193d71192`; the units and the callers' own work from `2eb7fb2e8c`, which
+only mutes the reader's own questions (`compatible` counts its climbs, so `c193d71192`'s unit
+totals are not the profile build's; its counts of visits are). With the questions muted, the units
+of each form at each size are the profile build's (the Result form 11.12, 43.99 and 107.13 M at
+64, 128 and 200 lines; the arms form 4.08, 18.93 and 56.94 M). The branch's last commits add
+counters and keep the frame's memos by frame; at 64 lines, in a Debug build, they give the same
+visits and hits.
+
+**What it counts.** For each reading by one of the four readers, the counting reader walks the
+segments of the run that the flat reader reads, from the top, with the transform of each path.
+At each segment it makes the residual of item 5, as amended: what the reader reads of the
+overwritten fields, by value. For a test of a holder (the later-read test, the operand tests),
+that is `dead` (and `ren` while a probe is judged) as old or not old for the write, `pos`, and
+each arm of a first fill or a last as the query's answers for it (`judgeCompat`, and `pairWith`
+for each atom of the write); a via fill and a via2 are not read. For the write set it is `pos` and
+the two arms. For a keep function it is the whole transform, since `nameKey` reads every field.
+A `(segment, residual)` pair is a *visit* where it is computed, and a *hit* where a memo has it:
+the memo of the reading itself (a DAG reaches one segment by two paths), or the memo of the
+query. For the later-read test the query is one write, as item 5 says. For the operand tests it is
+one write too, narrower than item 5's writes of one call (1 200 readings in 603 writes at 200
+lines, so little is lost). For the write set and the keep functions the counting reader keeps a
+memo for the frame, which item 5 does not give them: an allowance. The reading then goes down as
+§8.1 says, but where it is marked as an allowance of the counting reader:
+
+- a `map` composes its transform, a `cat` goes into each part, and a `flat` segment reads its
+  atoms;
+- a `kept` segment is read through by the tests of a holder (rule C), and by the write set (an
+  allowance: rule C does not name it); a keep function reads ⟦kept⟧ flat where a via fill or a
+  via2 is above it, and reads through it elsewhere (an allowance too: a keep function is not in
+  rule C, so §8.1 sends it to ⟦kept⟧ every time);
+- a `part` of a `kept` segment is a part of ⟦kept⟧, which no rule lets a reader pass: it is read
+  flat (`part` of another kind is read through, which only adds visits);
+- a segment whose transform stamps every atom old for the write, or whose summary says every atom
+  is old, answers at once. On the Result forms none did, for any reader at any size: `runOld` and
+  the floors had settled those runs before the readings that reach these tests.
+
+The tests of these chains answer "no" (each program is accepted), so a reading reads to its end;
+the counting reader has no early exit.
+
+*Atoms read* counts the atoms of the `flat` segments visited and of each ⟦kept⟧ and ⟦part⟧ read
+flat. A *variant* (`_p` on the branch) reads past every `part` and, for a keep function, past every
+`kept` segment, and stops at a segment whose signature has no pair (root, entry) of the write. No
+rule of §8.1 allows those three; the variant is a bound of what a rule that allowed them could
+give.
+
+The four readers are the keep functions of `applyAt` and its answers (`uniqueThin` and
+`uniqueTail` of a run of `atoms` under `applyAt` or `expandSrcs`/`answerSrcs`), the operand tests
+(`otherReaches`' `atomsReach` of each operand's atoms), the write set (`demand`'s atoms after its
+`uniqueTail`), and the later-read test (`runReaches`' `atomsReach` of an entry's run, the reads that
+the floors and `runOld` leave). The operand's atoms are a scratch list, and slice 2 makes no
+segment for one (#3323); the counting reader follows each copy of an entry's run into it
+(`copyAtoms`) and each meeting of it with an arm of a `case`, and reads a piece only where the
+list still holds its atoms; the rest it reads flat. So it found the segments of 43% of the
+operands' atoms, and its visits there are a lower bound. 45% of the write sets have no segment of
+their own at 200 lines (806 of 1 803); at 64 lines, counted, 257 of the 262 are list writes, whose
+filter is no transform (item 3), so their segment is `flat`, and 5 are runs of fewer than two
+atoms.
+
+**The Result form** (the other-module and page forms count the same within 2%; the Maybe form
+makes fewer readings of the keep functions and of the later-read test, each longer, with the same
+growth). *Visits a reading* is over the readings with a segment.
+
+| reader | lines | readings | flat atoms | visits | visits a reading | hits: reading, query | atoms read |
+|---|---|---|---|---|---|---|---|
+| keep functions of `applyAt` | 64 | 319 | 114 753 | 3 716 | 11.6 | 63, 0 | 114 753 |
+| | 128 | 639 | 475 073 | 7 492 | 11.7 | 127, 0 | 475 073 |
+| | 200 | 999 | 1 174 193 | 11 740 | 11.8 | 199, 0 | 1 174 193 |
+| operand tests | 64 | 384 | 161 012 | 91 339 | 362 | 4, 0 | 818 098 |
+| | 128 | 768 | 665 844 | 375 083 | 738 | 4, 0 | 6 424 338 |
+| | 200 | 1 200 | 1 645 044 | 924 407 | 1 161 | 4, 0 | 24 329 982 |
+| write set | 64 | 579 | 94 036 | 48 952 | 154 | 0, 63 | 349 823 |
+| | 128 | 1 155 | 384 596 | 196 216 | 308 | 0, 127 | 2 796 799 |
+| | 200 | 1 803 | 946 484 | 479 392 | 481 | 0, 199 | 10 667 599 |
+| later-read test | 64 | 315 | 68 963 | 44 733 | 142 | 0, 61 | 496 815 |
+| | 128 | 635 | 285 283 | 179 581 | 283 | 0, 125 | 4 082 031 |
+| | 200 | 995 | 704 899 | 438 997 | 441 | 0, 197 | 15 723 783 |
+
+The variant, at 200 lines: the keep functions 7.56 M visits (7 568 a reading, 6.4 for each flat
+atom; 541 k hits in the reading, none in the frame); the operand tests 2.53 M (3 184 a reading, 3.6
+for each atom with a segment; 222 k segments passed by their signature); the write set 2.51 M
+(2 520 a reading, 5.3); the later-read test 2.17 M (2 183 a reading, 3.1; 225 k passed by their
+signature). Each grows 4.1× to 4.2× from 64 to 128 lines and 2.4× to 2.5× from 128 to 200, which
+is n², as the flat readings do.
+
+The arms form is not the Result forms' shape. Its later reads by `runReaches` visit 5.7 segments
+a reading at every size (17 883 visits for 3 138 readings at 200 lines, and 3 922 hits of the
+query), but those reads are not where its cost is: slice 6's kept atoms are. Its operand tests
+visit 298, 602 and 944 segments a reading, for 33, 64 and 100 atoms.
+
+**What the numbers show.**
+
+- **No reading stops at the previous line's segment.** On the Result forms, the visits of a reading
+  of the later-read test, the operand tests and the write set grow as the line: 142, 283 and 441 a
+  reading at 64, 128 and 200 lines for the later-read test (2.0× and 1.56×, the ratio of the lines).
+  In all, the visits of the three tests and the write set grow 4.0× to 4.1× and 2.44× to 2.46×: n². A memo of the query answers 0 to 199 visits
+  of 0.44 to 0.92 M, about one a line. No stamp and no summary answered a segment at once.
+- **The history is in `part`s of `kept` segments, which a reader must read flat.** Slice 7 shares
+  the history by cutting each refused meeting's `kept` segment into `part`s. A test of a holder
+  can read through a `kept` segment (rule C), but not through a part of one: the part leaves out the
+  `kept` run's first atom (in a few runs, two), and a test of the whole run answers for that atom
+  too. So each reading that reaches one reads the part's atoms of ⟦kept⟧. At 200 lines the later-read test reads 15.6 M such atoms,
+  22 times the 0.70 M that its flat reading reads; the operand tests 23.2 M, 33 times the 0.70 M
+  atoms of their readings with a segment; the write set 10.6 M, 22 times its 0.47 M.
+- **The keep functions read the flat run every time.** Of the 1 588 `kept` segments that they reach
+  at 200 lines, 792 are below a via fill or a via2 (a copy through a root, `copyAtoms`), and the
+  others hold a `part` of a `kept` segment, 792 of them; each of those is read flat. So each
+  reading reads ⟦kept⟧, even with the allowance above (§8.1 would send it there at once): the keep functions visit 12 segments a reading and read every atom that they
+  read flat. A segment reader saves them nothing.
+- **A memo of the query has one or two readings to answer.** The later-read test made 995 readings
+  in 798 queries at 200 lines, the operand tests 1 200 in 603: a write's later reads and operands
+  are few, and each reads its own roots' runs. A memo keyed by the query cannot answer for the
+  history once for all writes, and a key without the query would not be the answer (the answer is
+  the overlap with the write's atoms).
+- **Read past the rules, the segments cost more than the atoms.** The variant visits 3.1 to 6.4
+  segments for each atom that the flat reading reads. Slice 7's longest entry, 2 372 atoms, reaches
+  7 524 segments (38 for each line), and the frame makes 174 segments a line (34 814 at 200 lines). With item 7's amended bound, a converted reader would
+  stop at twice the flat reading and read ⟦s⟧: it would cost the flat reading, up to twice.
+
+So (a) is not what slice 8 asked for, and the plan does not convert the readers (#3313 waits on
+the owner's choice below).
+
+**The callers' own work.** The Result form's callers count 2.22, 8.47 and 20.34 M units at 64,
+128 and 200 lines outside each named function (`self` in the profile), n². The counting build
+kept the return address of each `charge` and `tick` there: 22 places count 99.6% of it. By the
+place, at 200 lines:
+
+| what | where | M | grows |
+|---|---|---|---|
+| a lookup for each atom of two runs that may share a cell (the duplicate tests) | `runsShare`/`shareWith`, from `applyAt` (4.37) and `deriveLinearSplit` (1.26) | 5.63 | n² |
+| a pass over an entry's run (marks, sources, grounds) | `markAtoms` from `finish` (1.73) and `demand` (1.09), `atomSrcsIn` (1.11), `runGround` (1.09) | 5.03 | n² |
+| a step for each pair of a write and an escape | `demand`, the escapes' loop (3.19), its count (0.10), their climbs (0.14) | 3.43 | n² |
+| the index of each write, and each operand's scan of the write | `makeIndex` (1.86), `otherReaches`' targets (1.02) | 2.88 | n² |
+| the copy of an operand's kept atoms | `otherLeaves`' memo hit | 0.82 | n² |
+| a unit for each later read that a write passes over, and the climbs | `finishDemands` (0.80, 0.46) | 1.26 | n² |
+| the pairs of a callee's arms | `finishDemands`' arms (0.30) | 0.30 | n² |
+| the walk's own steps | `partsOf`, `eval`, `expandSrcs`, `projectOf` | 0.85 | n |
+
+Two places count the last 0.05 M (a `tick` of `finishDemands`, a `runsShare` of `finish`).
+
+Most of it (14.4 M, the first, second, fourth and fifth rows) is a pass over the history that is
+not in a named function: what would remove it is what would remove the named readers' passes. Two
+of the second row's walks keep a mark for the frame: `markAtoms` (`RunFact.marked`, each entry
+once for each flag) and `runGround` (`RunFact.ground`, each entry once). That is the one kind of
+reader whose memo needs no query: on segments, a mark on each segment would read each segment
+once, so their cost would follow the segments, O(n). That was not measured. `atomSrcsIn`'s mark
+is for one visit (`newVisit`), as a query's memo is. The rest (5.0 M, the third, sixth and seventh
+rows) are pairs that kernel §8 counts a unit each: a write and an escape, a write and a later read
+it passes over. No segment removes them. An index of the escapes and of the reads by root would;
+it changes what kernel §8 counts for each pair, so it is a change of §8, and a limit can become a
+judgment, but it changes no verdict of a program that is judged.
+
+**The choice for the owner** (kernel §8.1 item 11, amended; slice 5 of *The order, amended
+2026-12-29*). The five forms at 200 lines count 57 to 110 M units on master, and the bar
+(tens of milliseconds, read as at most about 9 M) needs a factor of 6 to 12. Readers on segments do
+not give it: on these chains a reading of segments costs at least the flat reading. What is left:
+
+1. **Change the bar.** Take these chains as n² with the constant measured: about 2 700 n² units on
+   the Result forms, so 128 lines at about 44 M and 200 lines at about 107 M. A declaration's budget
+   is at most 33 554 432 units (`max_walk_steps`): a release build judges 64 lines and gives up at
+   128 (lane plan437), and by the units the limit is near 110 lines. The units of the whole module
+   at 200 lines (107 M on the Result form, 110 M on the page form) are below the module's cap
+   (`module_cap`, 2²⁷, 134 M). A declaration earns its budget by its instructions
+   (`declBudget`: 32 768 units at most for each, past a floor), and `step` holds 5 008
+   instructions at 200 lines, so it can earn up to about 165 M; a cap of 128 M would then let it
+   be judged, in about 1 s on this machine (the profile build took 1.02 s at 200 lines, 0.55 s at
+   128). Not measured: what `step` and the module earn exactly, and the bytes that the walk holds against
+   `held_limit` (2²⁸ bytes), since the process's peak is 260 MB at 200 lines (slice 7). It newly refuses nothing: a limit becomes a judgment. It costs time where a
+   program is at the limit today: a declaration that gives up does so after four times the work.
+2. **Change what the checker accepts.** Make the history shorter, for example: an old name gives up
+   its first arm once the arm's `case` is left, so that `uniqueTail` makes one name of the readings
+   that differ only by it. That can newly refuse a program (a write that the first arm kept apart
+   from a read), so it needs a sweep that measures what it refuses first. It does not change the
+   growth: the history still holds a name of each line, so it lowers the constant of the n², by how
+   much is not measured.
+3. **Make the passes cheaper without a choice.** Not a choice of the owner, and not the bar: the
+   mark walks on segments (the second row above) and an index of the escapes by root, each measured
+   before it is built. Together they are at most 8.5 M of the 107 M.
+
+**Recommendation: 1, with 3 after it.** The verdicts the checker gives on these chains are right
+today; what is wrong is that it gives up. A larger budget turns those limits into verdicts and
+refuses nothing, which is the guarantee that matters (`CLAUDE.md` rule 7). Choice 2 trades
+programs the checker accepts for a constant factor, and still does not reach the bar. If the owner
+wants the bar as it is written, no measured candidate reaches it, and the next step is a design
+question (a run that does not hold every older name of its cells), not a slice.
 
 ## The order, and why
 

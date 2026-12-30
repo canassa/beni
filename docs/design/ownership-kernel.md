@@ -6498,6 +6498,21 @@ and `join_buf` (271 799) hold 8.8 MB more at 128 lines than they would at 48 byt
 that slice 1 removed. The time is the same: 0.36 against 0.37 s at 128 lines and 0.85 against 0.91 s
 at 200 on the Result form (a loaded machine).
 
+*Measured 2026-12-30 (#3351, slice 8 of `plans/shared-runs-readers.md`): what a reader of the shared
+segments visits.* A counting reader, which no verdict reads, walked the segments of each reading of
+the four largest readers of the Result forms (the keep functions of `applyAt`, the operand tests,
+the write set, the later-read test) with item 5's amended residuals. No reading costs a bounded
+amount a line: at 200 lines the later-read test visits 441 segments a reading (142 at 64 lines), the
+keep functions visit 12 but then read ⟦kept⟧ flat, and memos answer about one visit a line. A `part`
+of a `kept` segment (slice 7) is a part of ⟦kept⟧, which rule C does not let a test of a holder
+pass, so the history is read flat there: 15.6 M atoms at 200 lines against the flat reading's 0.70
+M. A keep function is not in rule C, and half the `kept` segments it reaches are under a via fill
+and the others hold such a part, so it reads ⟦kept⟧ every time. A query holds one or two readings,
+so its memo has little to answer. Read past those rules, the segments cost 3 to 6 visits for each
+atom of the flat reading. So item 7's bound would send each converted reading to ⟦s⟧, and slice 3's
+readers are not converted: item 11's choices go to the owner, with the plan's numbers (*What a
+reader of segments visits, measured 2026-12-30*).
+
 ## 9. Checks that run in safe builds
 
 Gated on `std.debug.runtime_safety`, so a drift between this text and the code fails the gates:

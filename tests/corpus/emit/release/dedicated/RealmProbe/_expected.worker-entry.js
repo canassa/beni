@@ -1,4 +1,4 @@
-globalThis.__beniWorkerFingerprint = "0f4ca8236b4c0769-78e412bd1d8bbac1";
+globalThis.__beniWorkerFingerprint = "2fe90cc3c1a715e2-78e412bd1d8bbac1";
 const report = event => {
   const cause = event.error ?? event.reason;
   globalThis.postMessage({worker: 1, kind: "Defect", payload: {
