@@ -673,20 +673,27 @@ const Handed = struct {
 /// guards reads of its question (kernel §6 rule 8, *A question in work is
 /// one part of the answer*): the code is one of them, since two functions
 /// at one location (the arms of a join, `fnsAnswerOwn`) have two contracts,
-/// and each answers its own or not (#2771).
+/// and each answers its own or not (#2771). A wide record's answer asks
+/// one question for each of its fields (`ui/WideRecordCellCommand`, 160
+/// of them), so the set grows; past `seen_max` questions it is full, a
+/// resource limit and no precision one (kernel §8).
 const Seen = struct {
-    n: u32 = 0,
-    keys: [32][8]u64 = undefined,
+    keys: std.AutoHashMapUnmanaged([8]u64, void) = .empty,
+    fn deinit(s: *Seen, gpa: Allocator) void {
+        s.keys.deinit(gpa);
+    }
     /// `part`: the part of entry `e` that is asked about (`answerOwn`), or `none`.
-    fn visit(s: *Seen, use: *const Use, code: Code, k: u32, e: u32, part: u32) enum { new, old, full } {
+    fn visit(s: *Seen, gpa: Allocator, use: *const Use, code: Code, k: u32, e: u32, part: u32) Error!enum { new, old, full } {
         const key: [8]u64 = .{ use.id, use.j, use.held, code.id(), @as(u64, code.caps) << 32 | code.ncaps, k, e, part };
-        for (s.keys[0..s.n]) |x| if (std.mem.eql(u64, &x, &key)) return .old;
-        if (s.n == s.keys.len) return .full;
-        s.keys[s.n] = key;
-        s.n += 1;
+        if (s.keys.contains(key)) return .old;
+        if (s.keys.count() >= seen_max) return .full;
+        try s.keys.put(gpa, key, {});
         return .new;
     }
 };
+
+/// The most questions one `Seen` holds.
+const seen_max = 1 << 16;
 
 /// The answer of one call of a function parameter: a root, and what the
 /// function was handed there (its answer can hold it).
@@ -8957,6 +8964,24 @@ fn checkOtherLeaves(f: *Frame, v: Val, k: u32, hit: OtherHit) Error!void {
     if (!same) std.debug.panic("ownership: the atoms that a call kept for an operand's location are not what a new read finds (kernel §8)", .{});
 }
 
+/// `otherReaches` for a value the callee stores (`DemandIn.moved`): a
+/// handle among the operands, or one a closure among them captured, holds
+/// the stored value only as the cell's contents after the store, which the
+/// plays of the call's moments put there (kernel §13 item 11); the cell owns
+/// it then (§13 item 14, rule (S)), so that is no other holder at the call.
+fn movedOtherReaches(f: *Frame, o: Other, ws: []const Atom) Error!bool {
+    if (o.atoms != null or o.v == v_none or o.v == v_outside) return f.otherReaches(o, ws, none, &.{});
+    if (f.wholeHandle(o.v)) return false;
+    if (f.nodes.items[o.v].tag != .closure) return f.otherReaches(o, ws, none, &.{});
+    const code = f.codes.items[f.nodes.items[o.v].a];
+    for (0..code.ncaps) |k| {
+        const cv = try f.capVal(code, k);
+        if (f.wholeHandle(cv)) continue;
+        if (try f.otherReaches(.{ .v = cv }, ws, none, &.{})) return true;
+    }
+    return false;
+}
+
 /// What the operation reads of operand `o` reaches the targets `ws`; `skip`
 /// is the written entry of the written operand itself, and `suffix` the
 /// written part below it. Another part below the same entry is another
@@ -9411,7 +9436,8 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         defer f.apart_arg = none;
         for (in.others, 0..) |o, k| {
             f.apart_arg = @intCast(k);
-            if (try f.otherReaches(o, targets, if (k == in.arg) in.se else none, if (k == in.arg) in.suffix else &.{})) {
+            const hit = if (in.moved and k != in.arg) try f.movedOtherReaches(o, targets) else try f.otherReaches(o, targets, if (k == in.arg) in.se else none, if (k == in.arg) in.suffix else &.{});
+            if (hit) {
                 d.refused = .disjoint;
                 break;
             }
@@ -19443,10 +19469,13 @@ fn registerWriter(f: *Frame, v: Val, code: Code, k: u32, site: u32) Error!bool {
     const ci = f.nodes.items[v].a;
     for (os.items) |o| try f.writers.append(f.gpa, .{ .code = ci, .k = k, .o = o[0], .e = o[1], .site = site, .reader = reader });
     // A writer's throw while this fiber is parked masked leaves its write
-    // for the frame's code after; a reader, started where the frame runs
-    // lent to another scheduler, outlives the frame's own throw on the
-    // program's drain (kernel §13 item 12, *A defect*, (d)).
-    f.hosts = true;
+    // for the frame's code after (kernel §13 item 12, *A defect*, (d)). A
+    // reader, started where the frame runs lent to another scheduler,
+    // outlives the frame's own throw on the program's drain, but what it can
+    // read there is what plain code would: a throw in `update`'s or
+    // `modify`'s function leaves the cell taken, which a read finds as a
+    // defect (`core/Ref.beni`, kernel §13 item 14, *A defect*).
+    if (!reader) f.hosts = true;
     return true;
 }
 
@@ -21324,6 +21353,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
         const j = paramOfLoc(c, @intCast(i)).?;
         const use: Use = .{ .kind = .call, .id = f.useId(), .key = inst, .holder = code.id(), .c = c, .fnc = hf, .j = j, .held = @intCast(i), .args = args, .site = &site };
         var seen: Seen = .{};
+        defer seen.deinit(f.gpa);
         try f.fnsAnswerOwn(try f.heldVal(args[j], c.layouts[j], @intCast(i - c.off[j])), &use, hf.ans_own_at, &seen);
     };
     // The parks after a run or a fork (kernel §13 item 11, (C) 3).
@@ -25364,6 +25394,7 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
     // write of what a function parameter answers*, amended 2026-12-23).
     if (use.fnc.ans_own) {
         var seen: Seen = .{};
+        defer seen.deinit(f.gpa);
         const n_ans = f.m.loc.layoutEntries(use.fnc.layouts[use.fnc.arity]).len;
         for (0..n_ans) |ae| if (askedAt(use.fnc.ans_own_at, n_ans, ae)) try f.answerOwn(&use, @intCast(ae), &.{}, false, &seen);
     }
@@ -25390,6 +25421,7 @@ fn flowCode(f: *Frame, v: Val, code: Code, use_in: *const Use) Error!void {
             const fl = lc.flags[lc.off[k] + le] | (if (ans_esc or recv) flag_e else 0);
             if (fl & flag_w != 0) {
                 var seen: Seen = .{};
+                defer seen.deinit(f.gpa);
                 try f.ownSupply(&use, code, @intCast(k), @intCast(le), &seen);
             }
             if (fl & flag_e != 0) {
@@ -26931,6 +26963,7 @@ fn flowCaptures(f: *Frame, code: Code, use: *const Use, flowed: bool) Error!void
             var inner = try f.innerUse(code, @intCast(j), hf, use);
             inner.held = @intCast(i);
             var seen: Seen = .{};
+            defer seen.deinit(f.gpa);
             try f.fnsAnswerOwn(try f.heldVal(try f.capVal(code, k), lc.layouts[j], @intCast(i - lc.off[j])), &inner, hf.ans_own_at, &seen);
         };
         // One it calls as a method of the capture (`Fn.receiver`).
@@ -27732,7 +27765,7 @@ fn ownSupply(f: *Frame, level: *const Use, code: Code, k: u32, le: u32, seen: *S
     if (!try f.slotsOf(level, k, lc.layouts[k], le, null, &slots)) return f.refuse(level, .supply, not_own);
     for (slots.items) |slot| if (!slot.free) return f.refuse(level, .supply, not_own);
     if (slots.items.len == 0) return;
-    switch (seen.visit(level, code, k, le, none)) {
+    switch (try seen.visit(f.gpa, level, code, k, le, none)) {
         .new => {},
         .old => return,
         .full => return f.refuse(level, .supply, "the supply of a function parameter is too deep to follow"),
@@ -27936,7 +27969,7 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
     // `.0[*]` read as in work once `.1` was, and a captured cell that came
     // back at `.0[*]` was never asked about (`run/FoldCaptureComesBackLive`).
     const part: u32 = if (deep) none - 1 else if (exact) want.? else none;
-    switch (seen.visit(level, code, none, e, part)) {
+    switch (try seen.visit(f.gpa, level, code, none, e, part)) {
         .new => {},
         // In work already: it is `own` if the rest is (the largest solution).
         .old => return,

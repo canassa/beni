@@ -395,7 +395,7 @@ main = Io.run λ⊤ →
         (λk u →
             ( x, y ) = k u
             _ = Queue.offer gq (List.copy x)
-            y
+            List.copy y
         )
         rs
     w23 = List.push (Ref.with rs List.copy) 7

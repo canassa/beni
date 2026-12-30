@@ -89,7 +89,7 @@ over xs =
 param : ⊤ → String
 param ⊤ =
     xs = [ 1 ]
-    a = over xs
+    a = over (List.copy xs)
     ys = List.push (List.copy xs) 9
     "${String.fromInt (Task.join a)} ${ints ys}"
 

@@ -564,7 +564,7 @@ main =
         { init =
             λ⊤ →
                 ( { world = Nothing, saved = start, text = "" }
-                , Cmd.perform λsend → send (Built (Ref.make start))
+                , Cmd.perform λsend → send (Built (Ref.make (Record.copy start)))
                 )
         , update = update
         , view = view

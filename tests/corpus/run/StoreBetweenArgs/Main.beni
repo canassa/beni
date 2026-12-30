@@ -27,7 +27,7 @@ param : (Ref (List Int), List Int → ⊤) → String
 param g =
     c = Ref.make [ 0 ]
     v = [ 1, 2 ]
-    g c v
+    g c (List.copy v)
     w = List.push (List.copy v) 9
     ints w ++ "/" ++ Ref.with c ints
 
@@ -51,7 +51,7 @@ folded ⊤ =
         λ⊤ →
             c = Ref.make [ 0 ]
             v = [ 1, 2 ]
-            _ = List.foldl [ v ] c g
+            _ = List.foldl [ List.copy v ] c g
             w = List.push (List.copy v) 9
             ints w ++ "/" ++ Ref.with c ints
     k ⊤
@@ -64,7 +64,7 @@ mapped ⊤ =
         λ⊤ →
             c = Ref.make [ 0 ]
             v = [ 1, 2 ]
-            _ = List.map2 [ c ] [ v ] g
+            _ = List.map2 [ c ] [ List.copy v ] g
             w = List.push (List.copy v) 9
             ints w ++ "/" ++ Ref.with c ints
     k ⊤
@@ -72,12 +72,14 @@ mapped ⊤ =
 
 helped : ⊤ → String
 helped ⊤ =
-    r = { a = { f = λcc xx → Ref.set cc xx } }
+    put : Ref (List Int), List Int → ⊤
+    put cc xx = Ref.set cc (List.copy xx)
+    r = { a = { f = put } }
     k =
         λ⊤ →
             c = Ref.make [ 0 ]
             v = [ 1, 2 ]
-            app2 r.a.f c v
+            app2 r.a.f c (List.copy v)
             w = List.push (List.copy v) 9
             ints w ++ "/" ++ Ref.with c ints
     k ⊤

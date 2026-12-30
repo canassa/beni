@@ -99,7 +99,7 @@ runS : Ref (List Int), Maybe ((⊤ → List Int), (List Int → ⊤), ⊤ → Li
 runS r mf =
     case mf of
         Just f →
-            f mk (λl → Ref.set r l) ⊤
+            f mk (λl → Ref.set r (List.copy l)) ⊤
 
         Nothing →
             []
