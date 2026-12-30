@@ -142,9 +142,10 @@ const textureStep = (device, { slots, textures }, i, kind, f, n) => {
   return null;
 };
 
-// ---- Compute ----
+// ---- Compute and query sets ----
 
 const VISIBLE_IN_COMPUTE = 4;
+const RENDER_ATTACHMENT = 16;
 
 // A whole buffer, copied into a mappable one and read back.
 const fetched = (device, source) => {
@@ -162,8 +163,14 @@ const fetched = (device, source) => {
 };
 
 const firstBinding = { affine: "read-only-storage", scale: "uniform", swap: "storage" };
-const computeKinds = ["args", "fetch", "compute"];
-const computeStep = (device, { slots, kernel }, kind, f, n) => {
+const computeKinds = ["args", "fetch", "compute", "queries", "unquery", "occlude", "resolve"];
+const computeStep = (device, { slots, queries, kernel }, kind, f, n) => {
+  if (kind === "queries") {
+    queries[n[0]] = null;
+    return scoped(device, () => {
+      queries[n[0]] = device.createQuerySet({ type: "occlusion", count: n[1] });
+    });
+  }
   if (kind === "compute") {
     const [, a, offsetA, sizeA, b, offsetB, sizeB, dynamic, indirect, x, y, z] = n;
     if (slots[a] === null || slots[b] === null || (indirect !== -1 && slots[indirect] === null)) return globalThis.Promise.resolve("error");
@@ -187,10 +194,35 @@ const computeStep = (device, { slots, kernel }, kind, f, n) => {
       device.queue.submit([encoder.finish()]);
     });
   }
-  // args and fetch
-  const buffer = slots[n[0]];
+  if (kind === "args" || kind === "fetch") {
+    const buffer = slots[n[0]];
+    if (buffer === null) return globalThis.Promise.resolve("error");
+    return kind === "fetch" ? fetched(device, buffer) : scoped(device, () => device.queue.writeBuffer(buffer, n[1], new globalThis.Uint32Array(n.slice(2, 5))));
+  }
+  const set = queries[n[0]];
+  if (kind === "unquery") {
+    set?.destroy();
+    return globalThis.Promise.resolve("ok");
+  }
+  if (set === null) return globalThis.Promise.resolve("error");
+  if (kind === "occlude") {
+    const target = device.createTexture({ size: [4, 4], format: "rgba8unorm", usage: RENDER_ATTACHMENT });
+    return encoded(device, (encoder) => {
+      const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: "clear", storeOp: "store" }], occlusionQuerySet: set });
+      for (const index of n.slice(1, 3)) {
+        pass.beginOcclusionQuery(index);
+        pass.endOcclusionQuery();
+      }
+      pass.end();
+    }).then((token) => {
+      target.destroy();
+      return token;
+    });
+  }
+  // resolve
+  const buffer = slots[n[3]];
   if (buffer === null) return globalThis.Promise.resolve("error");
-  return kind === "fetch" ? fetched(device, buffer) : scoped(device, () => device.queue.writeBuffer(buffer, n[1], new globalThis.Uint32Array(n.slice(2, 5))));
+  return encoded(device, (encoder) => encoder.resolveQuerySet(set, n[1], n[2], buffer, n[4]));
 };
 
 const step = (device, state, i, text) => {
@@ -272,7 +304,7 @@ const step = (device, state, i, text) => {
 // the comparison fails and names it.
 export const runNative = (text, kernel, done) => {
   const ops = text === "" ? [] : text.split(";");
-  const state = { slots: [null, null, null, null, null, null], textures: [null, null, null], kernel };
+  const state = { slots: [null, null, null, null, null, null], textures: [null, null, null], queries: [null, null, null], kernel };
   const out = [];
   let device = null;
   let chain = globalThis.navigator.gpu

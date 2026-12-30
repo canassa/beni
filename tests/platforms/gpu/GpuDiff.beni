@@ -16,9 +16,11 @@ import Gpu.Device
 import Gpu.Encode
 import Gpu.Error
 import Gpu.Flags as Flags
-import Gpu.Handle exposing (Buffer, CommandEncoder, Device, Texture)
+import Gpu.Handle exposing (Buffer, CommandEncoder, Device, QuerySet, Texture)
 import Gpu.MappedRange
+import Gpu.QuerySet
 import Gpu.Queue
+import Gpu.RenderPass
 import Gpu.Scalar as Scalar
 import Gpu.Texture
 import Gpu.Types as Types exposing (Default, Value)
@@ -88,6 +90,7 @@ descriptor size bits = Types.bufferDescriptor (must (Scalar.size64 size)) (usage
 type alias Run =
     slots : List (Maybe Buffer)
     textures : List (Maybe Texture)
+    queries : List (Maybe QuerySet)
     out : List String
 
 
@@ -533,7 +536,7 @@ texels d t mip =
     out
 
 
--- ---- Compute ----------------------------------------------------------------
+-- ---- Compute and query sets --------------------------------------------------
 
 -- A whole buffer, copied into a mappable one and read back.
 fetched : Device, Buffer → String
@@ -661,6 +664,58 @@ dispatched d fields a b indirect =
     Result.map (Gpu.Queue.submit (Gpu.Device.queue d) [ ran.commands ]) λ_ → ⊤
 
 
+queriesAt : Run, Int → Maybe QuerySet
+queriesAt run k = Maybe.withDefault (List.head (List.drop run.queries k)) Nothing
+
+
+oneQuery : Gpu.Handle.RenderPass, Int → Result Gpu.Error.InputError ⊤
+oneQuery pass index =
+    Gpu.RenderPass.beginOcclusionQuery pass (u32 index)?
+    Gpu.RenderPass.endOcclusionQuery pass
+
+
+-- A render pass on a texture of its own, with `queries` as its occlusion
+-- query set, and in it one query after another, none with a draw.
+occluded : Device, QuerySet, List Int → Result Gpu.Error.Error ⊤
+occluded d queries indices =
+    target =
+        must
+            (Gpu.Device.createTexture d
+                (Types.textureDescriptor
+                    (Types.Extent3DFields
+                        { width = u32 4, height = Value (u32 4), depthOrArrayLayers = Default }
+                    )
+                    Types.Rgba8unorm
+                    (textureUsages 16)
+                )
+            )
+    view = must (Gpu.Texture.createView target (Types.textureViewDescriptor ⊤))
+    pass =
+        { (Types.renderPassDescriptor
+              [ Just
+                  (Types.renderPassColorAttachment
+                      (Types.AttachmentTextureView view)
+                      Types.Clear
+                      Types.Store
+                  )
+              ]
+          )
+            | occlusionQuerySet = Value queries
+        }
+    ran = Gpu.Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
+        Gpu.RenderPass.with encoder pass λp →
+            List.foldl indices (Ok ⊤) λindex before → Result.andThen before λ⊤ → oneQuery p index
+    out =
+        case ran of
+            Ok done →
+                Result.map (Gpu.Queue.submit (Gpu.Device.queue d) [ done.commands ]) λ_ → ⊤
+
+            Err problem →
+                Err problem
+    Gpu.Texture.destroy target
+    out
+
+
 computeStep : Device, Run, Int, List String → Run
 computeStep d run i fields =
     n = number fields _
@@ -697,6 +752,54 @@ computeStep d run i fields =
                 _ →
                     emit run "error"
 
+        [ "queries", …_ ] →
+            made =
+                Gpu.Device.createQuerySet
+                    d
+                    (Types.querySetDescriptor Types.Occlusion (u32 (n 2)))
+            emit
+                { run
+                    | queries =
+                        List.indexedMap run.queries λk old →
+                            if k == n 1 then Result.toMaybe made else old
+                }
+                (token made)
+
+        [ "unquery", …_ ] →
+            case queriesAt run (n 1) of
+                Just q →
+                    Gpu.QuerySet.destroy q
+
+                Nothing →
+                    ⊤
+            emit run "ok"
+
+        [ "occlude", …_ ] →
+            case queriesAt run (n 1) of
+                Just q →
+                    emit run (token (occluded d q [ n 2, n 3 ]))
+
+                Nothing →
+                    emit run "error"
+
+        [ "resolve", …_ ] →
+            case ( queriesAt run (n 1), at run (n 4) ) of
+                ( Just q, Just b ) →
+                    emit
+                        run
+                        (encoded d λencoder →
+                            Gpu.CommandEncoder.resolveQuerySet
+                                encoder
+                                q
+                                (u32 (n 2))
+                                (u32 (n 3))
+                                b
+                                (n 5)
+                        )
+
+                _ →
+                    emit run "error"
+
         _ →
             Debug.todo ("GpuDiff: no operation " ++ String.join fields " ")
 
@@ -712,6 +815,7 @@ runBeni ops =
             (List.indexedMap texts λi t → ( i, t ))
             { slots = List.repeat Nothing 6
             , textures = List.repeat Nothing 3
+            , queries = List.repeat Nothing 3
             , out = []
             }
             λ( i, t ) acc → step d acc i t

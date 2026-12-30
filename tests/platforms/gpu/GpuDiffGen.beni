@@ -23,6 +23,7 @@ pub type Family
     = Buffers
     | Textures
     | Compute
+    | Queries
 
 
 --| The family's name, as a report prints it.
@@ -37,6 +38,9 @@ name family =
 
         Compute →
             "compute"
+
+        Queries →
+            "queries"
 
 
 -- What a slot holds. `sound` says that its creation was meant to be
@@ -61,11 +65,18 @@ type alias TextureFacts =
     gone : Bool
 
 
+type alias QueryFacts =
+    count : Int
+    sound : Bool
+    gone : Bool
+
+
 type alias Gen =
     family : Family
     seed : Int
     buffers : List BufferFacts
     textures : List TextureFacts
+    queries : List QueryFacts
 
 
 -- ---- Drawing ----------------------------------------------------------------
@@ -150,6 +161,7 @@ sequence family seed count =
         , seed = Int.mod (seed * 7919 + 1) 2147483647
         , buffers = []
         , textures = []
+        , queries = []
         }
     reads = [ "read 0", "read 1", "read 2", "read 3" ]
     fetches = [ "read 0", "fetch 1", "fetch 2", "fetch 3", "fetch 4", "fetch 5" ]
@@ -162,6 +174,9 @@ sequence family seed count =
                 [ …reads, "texels 0 0", "texels 1 0", "texels 2 0" ]
 
             Compute →
+                fetches
+
+            Queries →
                 fetches
     String.join (List.append (generate start (count - List.length closing) []) closing) ";"
 
@@ -200,11 +215,21 @@ operation g dice =
             else
                 computeOperation g dice
 
+        Queries →
+            if List.length g.buffers < 3 then
+                create g dice
+            else if List.isEmpty g.queries then
+                createQueries g dice
+            else if die dice 23 4 == 0 then
+                bufferOperation g dice
+            else
+                queryOperation g dice
+
 
 -- ---- Buffers ----------------------------------------------------------------
 
 -- GPUBufferUsage: MAP_READ 1, MAP_WRITE 2, COPY_SRC 4, COPY_DST 8,
--- UNIFORM 64, STORAGE 128, INDIRECT 256.
+-- UNIFORM 64, STORAGE 128, INDIRECT 256, QUERY_RESOLVE 512.
 bufferWith : Gen, Dice, Int, Int → Int
 bufferWith g dice i usage = slotOf dice i g.buffers λf → f.sound && not f.gone && has f.usage usage
 
@@ -309,7 +334,7 @@ copy g dice kind =
 
 -- The sizes and usages a family's buffers have: rows 256 bytes apart fit
 -- where texels are copied, and two bindings 256 bytes apart where a shader
--- writes.
+-- or a query set writes.
 sizesOf : Family → List Int
 sizesOf family =
     case family of
@@ -320,6 +345,9 @@ sizesOf family =
             [ 2048, 4096 ]
 
         Compute →
+            [ 512, 1024 ]
+
+        Queries →
             [ 512, 1024 ]
 
 
@@ -334,6 +362,9 @@ usagesOf family =
 
         Compute →
             [ 140, 396, 204, 140 ]
+
+        Queries →
+            [ 524, 12, 524, 9 ]
 
 
 slotCount : Family → Int
@@ -465,6 +496,71 @@ dispatch g dice =
         , numbers [ a, offsetA, boundA, b, offsetB, boundB, dynamic, indirect ]
         , numbers counts
         ]
+
+
+-- ---- Query sets -------------------------------------------------------------
+
+createQueries : Gen, Dice → String × Gen
+createQueries g dice =
+    made = List.length g.queries
+    k = if made < 3 then made else die dice 3 3
+    fault = spoiled dice 1
+    count = if fault == 1 then 4097 else pick dice 4 [ 1, 4, 32 ]
+    ( words [ "queries", numbers [ k, count ] ]
+    , { g | queries = store g.queries k { count = count, sound = fault == 0, gone = False } }
+    )
+
+
+-- `occlude`: a render pass with the set, and in it two occlusion queries
+-- with no draw between, so both results are zero. `resolve`: the set, the
+-- first query and the count, the buffer and the offset.
+queryOperation : Gen, Dice → String × Gen
+queryOperation g dice =
+    kind = die dice 2 16
+    k = slotOf dice 3 g.queries λf → f.sound && not f.gone
+    count =
+        case List.get g.queries k of
+            Just f →
+                f.count
+
+            Nothing →
+                0
+    if kind < 2 then
+        create g dice
+    else if kind < 4 then
+        createQueries g dice
+    else if kind == 4 then
+        ( words [ "unquery", String.fromInt k ]
+        , { g
+            | queries = List.indexedMap g.queries λi f → if i == k then { f | gone = True } else f
+          }
+        )
+    else if kind == 5 then
+        ( words [ "fetch", String.fromInt (bufferWith g dice 5 4) ], g )
+    else if kind < 9 then
+        fault = spoiled dice 2
+        first = die dice 5 count
+        second =
+            if fault == 1 then
+                first
+            else if fault == 2 then
+                count
+            else
+                Int.mod (first + 1) (max 1 count)
+        ( words [ "occlude", numbers [ k, first, second ] ], g )
+    else
+        b = bufferWith g dice 5 512
+        fault = spoiled dice 4
+        first = if fault == 1 then count else die dice 7 count
+        many = if fault == 2 then count - first + 1 else pick dice 8 [ count - first, 1, 0 ]
+        offset =
+            if fault == 3 then
+                8
+            else if fault == 4 then
+                sizeOf g b
+            else
+                pick dice 9 [ 0, 256, sizeOf g b - 256 ]
+        ( words [ "resolve", numbers [ k, first, many, b, max 0 offset ] ], g )
 
 
 -- ---- Textures ---------------------------------------------------------------
