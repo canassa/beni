@@ -1030,6 +1030,12 @@ join_ks: std.ArrayList(u32) = .empty,
 /// the `kept` ones of a join, and the floors of their summaries (item 6).
 rsegs: std.ArrayList(RunSeg) = .empty,
 rseg_atoms: std.ArrayList(Atom) = .empty,
+/// Scratch of a meeting that a segment's summary refused (`segMeetSplit`):
+/// the run before the meeting, the places of the atoms that the transform
+/// does not give, and the pieces of the split.
+meet_pre: std.ArrayList(Atom) = .empty,
+meet_fails: std.ArrayList(u32) = .empty,
+meet_pieces: std.ArrayList(u32) = .empty,
 rseg_kids: std.ArrayList(u32) = .empty,
 rseg_tfs: std.ArrayList(Tf) = .empty,
 rseg_plans: std.ArrayList(Seg) = .empty,
@@ -2980,7 +2986,9 @@ fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u3
 // reads it today, so no verdict, limit or unit count changes. Making a
 // segment and its summary (item 6) counts no unit and no byte of the bound
 // (item 7 applies to a group of readers once it is converted). A meeting
-// with an arm is a transform (item 3, amended), or the part is flattened.
+// with an arm of a `case` is a transform (item 3, amended), or a map for
+// each part that the transform gives and a `flat` segment of the others
+// (`segMeetSplit`).
 // Safe builds check that the flattening of a segment is the flat run, atom
 // for atom, with its summary (item 9, `checkSeg`), and that a meeting's
 // transform gives what `meet` gives (`checkMeet`). Inside a check that counts no work nothing of this
@@ -2992,6 +3000,7 @@ fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u3
 /// transform `rseg_tfs[b]`. `cat`: the `b` segments of `rseg_kids` at `a`.
 /// `kept`: what `keep` keeps of segment `a`; a join's plan is the `plan_n`
 /// arms of `rseg_plans` at `b`, their places relative to the run's start.
+/// `part`: the `len` atoms of ⟦a⟧ at `b`, where `a` is no `part`.
 pub const RunSeg = struct {
     kind: SegKind,
     keep: SegKeep = .tail,
@@ -3009,7 +3018,7 @@ pub const RunSeg = struct {
     kept_at: u32 = none,
     sum: SegSum,
 };
-const SegKind = enum(u8) { flat, map, cat, kept };
+const SegKind = enum(u8) { flat, map, cat, kept, part };
 /// What a `kept` segment keeps of its part: `uniqueTail`, `uniqueThin`, or
 /// `uniqueJoin` with its plan of arms.
 const SegKeep = enum(u8) { tail, thin, join };
@@ -3359,15 +3368,137 @@ fn segThrough(f: *Frame, s: u32, op: Tf) Error!u32 {
 /// and where no first arm and no arm of a chain of paths of them is around
 /// `arm` (each is at its depth or below: an arm around another is above
 /// it, and one at its depth made before it is another). Each test can only
-/// say no wrongly. Else null: the part is flattened.
+/// say no wrongly. Else null (`segMeetSplit` splits it).
 fn segMeet(f: *Frame, s: u32, arm: u32) Error!?u32 {
-    if (!f.caseArm(arm)) return null;
-    const x = f.rsegs.items[s].sum;
-    if (x.arm_max >= arm or (x.arm_low != none and x.arm_low < f.ctxs.items[arm].depth)) return null;
+    if (!f.caseArm(arm) or !f.meetPasses(f.rsegs.items[s].sum, arm)) return null;
+    return try f.segThrough(s, meetTf(arm));
+}
+
+/// Whether summary `x` shows that `meet` with arm `arm` of a `case` gives
+/// each atom the first fill and the last of `arm` (`segMeet`).
+fn meetPasses(f: *const Frame, x: SegSum, arm: u32) bool {
+    return !(x.arm_max >= arm or (x.arm_low != none and x.arm_low < f.ctxs.items[arm].depth));
+}
+
+/// The transform of a meeting with arm `arm` of a `case`: its first fill
+/// and its last (kernel §8.1, *Item 3, amended*).
+fn meetTf(arm: u32) Tf {
     var op: Tf = .{};
     op.put(.first, 0b01, .{ arm, 0, 0 });
     op.put(.last, 0b01, .{ arm, 0, 0 });
-    return try f.segThrough(s, op);
+    return op;
+}
+
+/// How deep `meetDown` goes into the maps and joins of a segment before it
+/// cuts the segment it is at into parts (`part`): a bound of its recursion.
+const meet_split_depth = 64;
+
+/// Segment `s` met with arm `arm` of a `case`, where its summary refused
+/// the transform (`segMeet`, kernel §8.1, *A meeting is a map for each part
+/// that passes*): `pre` is ⟦s⟧, the run before `meetRun`, and `met` the run
+/// it met. An atom is a failing one where the transform does not give it
+/// what `meet` gave it. The segment is made of a `map` of each part of `s`
+/// that holds no failing atom and a `flat` segment of the met atoms of
+/// each failing one: the split goes down through the maps and joins of `s`
+/// (`meetDown`), a `flat` part is cut at its failing atoms, and another
+/// one is cut into `part` segments. Exact by construction, since each map
+/// is of atoms the transform gives (`checkMeet` compares it too). It
+/// compares each atom of the run once and goes down at most
+/// `meet_split_depth` segments along the failing atoms; it counts no unit:
+/// making a segment counts none (rule A).
+fn segMeetSplit(f: *Frame, s: u32, arm: u32, pre: []const Atom, met: []const Atom) Error!u32 {
+    const op = meetTf(arm);
+    f.meet_fails.clearRetainingCapacity();
+    for (pre, met, 0..) |p, m, i| {
+        var a = p;
+        tfApply(&op, &a);
+        if (!atomEql(a, m)) try f.meet_fails.append(f.gpa, @intCast(i));
+    }
+    f.meet_pieces.clearRetainingCapacity();
+    try f.meetDown(s, .{}, &op, 0, met, 0);
+    const pieces = f.meet_pieces.items;
+    if (pieces.len == 1) return pieces[0];
+    const kids_at: u32 = @intCast(f.rseg_kids.items.len);
+    try f.rseg_kids.appendSlice(f.gpa, pieces);
+    return f.segCat(kids_at);
+}
+
+/// The index in `meet_fails` of the first failing place at or after `lo`.
+fn meetFailFrom(f: *const Frame, lo: u32) usize {
+    return std.sort.lowerBound(u32, f.meet_fails.items, lo, struct {
+        fn order(k: u32, x: u32) std.math.Order {
+            return std.math.order(k, x);
+        }
+    }.order);
+}
+
+/// `segMeetSplit`'s pieces of segment `n` through the transform `pre` (of
+/// the maps above it), at place `lo` of the met run, appended to
+/// `meet_pieces`: a `map` where `n` holds no failing atom, else `n`'s own
+/// parts, at most `meet_split_depth` segments down.
+fn meetDown(f: *Frame, n: u32, pre: Tf, op: *const Tf, lo: u32, met: []const Atom, depth: u32) Error!void {
+    const x = f.rsegs.items[n];
+    const fi = f.meetFailFrom(lo);
+    const fails = f.meet_fails.items;
+    if (fi == fails.len or fails[fi] >= lo + x.len) return f.meet_pieces.append(f.gpa, try f.segThrough(n, tfThen(pre, op.*)));
+    if (depth < meet_split_depth) switch (x.kind) {
+        .map => return f.meetDown(x.a, tfThen(f.rseg_tfs.items[x.b], pre), op, lo, met, depth + 1),
+        .cat => {
+            var at = lo;
+            for (0..x.b) |k| {
+                const kid = f.rseg_kids.items[x.a + k];
+                try f.meetDown(kid, pre, op, at, met, depth + 1);
+                at += f.rsegs.items[kid].len;
+            }
+            return;
+        },
+        .flat, .kept, .part => {},
+    };
+    try f.meetCut(n, pre, op, lo, met, fi);
+}
+
+/// Segment `n`, through `pre`, at place `lo` of the met run, cut at its
+/// failing atoms (`segMeetSplit`): each run of failing atoms a `flat`
+/// segment of the met atoms, each run of others a `map` of the atoms of
+/// `n` there, which are a `flat` segment of the same atoms of
+/// `rseg_atoms` where `n` is `flat`, else a `part` of `n` (of the segment
+/// that `n` is a part of, where it is a `part`).
+fn meetCut(f: *Frame, n: u32, pre: Tf, op: *const Tf, lo: u32, met: []const Atom, fi: usize) Error!void {
+    const x = f.rsegs.items[n];
+    const tf = tfThen(pre, op.*);
+    var k = fi;
+    var i: u32 = 0;
+    while (i < x.len) {
+        const fails = f.meet_fails.items;
+        var j = i;
+        if (k < fails.len and fails[k] == lo + i) {
+            while (j < x.len and k < fails.len and fails[k] == lo + j) : (k += 1) j += 1;
+            try f.meet_pieces.append(f.gpa, try f.segFlat(met[lo + i ..][0 .. j - i]));
+        } else {
+            j = if (k < fails.len and fails[k] < lo + x.len) fails[k] - lo else x.len;
+            const sub = switch (x.kind) {
+                .flat => blk: {
+                    var y = try f.segScan(f.rseg_atoms.items[x.a + i ..][0 .. j - i]);
+                    y.a = x.a + i;
+                    break :blk try f.segNew(y);
+                },
+                .part => try f.segPart(x.a, x.b + i, j - i, x.sum),
+                else => try f.segPart(n, i, j - i, x.sum),
+            };
+            try f.meet_pieces.append(f.gpa, try f.segThrough(sub, tf));
+        }
+        i = j;
+    }
+}
+
+/// A `part` segment of the `len` atoms of ⟦base⟧ at `at` (kernel §8.1
+/// item 1, *amended*): its summary is `sum`, the summary of a segment that
+/// holds those atoms, with no lowest time (item 6: a summary may say less).
+fn segPart(f: *Frame, base: u32, at: u32, len: u32, sum: SegSum) Error!u32 {
+    var s = sum;
+    s.never = true;
+    s.low = 0;
+    return f.segNew(.{ .kind = .part, .a = base, .b = at, .len = len, .bound = len, .sum = s });
 }
 
 /// The part of `atoms[start..]` through `op`, which the caller applied to
@@ -3674,6 +3805,12 @@ fn flattenParts(f: *Frame, seg: u32, out: *std.ArrayList(Atom)) Error!void {
             const tf = &f.rseg_tfs.items[s.b];
             for (out.items[at..]) |*a| tfApply(tf, a);
         },
+        .part => {
+            const at = out.items.len;
+            try f.flatten(s.a, out);
+            std.mem.copyForwards(Atom, out.items[at..][0..s.len], out.items[at + s.b ..][0..s.len]);
+            out.shrinkRetainingCapacity(at + s.len);
+        },
         .kept => {
             const at = out.items.len;
             try f.flatten(s.a, out);
@@ -3737,7 +3874,7 @@ fn segWork(f: *Frame, seg: u32, seen: *Loc.FastMap(u32, [2]u32)) Error!bool {
         switch (s.kind) {
             .flat => {},
             .cat => try stack.appendSlice(f.m.gpa, f.rseg_kids.items[s.a..][0..s.b]),
-            .map, .kept => try stack.append(f.m.gpa, s.a),
+            .map, .kept, .part => try stack.append(f.m.gpa, s.a),
         }
     }
     return true;
@@ -6456,9 +6593,17 @@ fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!
         return f.partsTo(before);
     }
     const s = try f.segRange(before);
+    // A meeting of an arm of a `case` that the summary refuses is split
+    // at the atoms that the transform does not give (`segMeetSplit`): the
+    // run before the meeting is kept to find them.
+    const split = f.caseArm(ctx) and !f.meetPasses(f.rsegs.items[s].sum, ctx);
+    if (split) {
+        f.meet_pre.clearRetainingCapacity();
+        try f.meet_pre.appendSlice(f.gpa, out.items[before..]);
+    }
     try f.meetRun(out.items[before..], ctx);
     if (!f.segsOn()) return f.partsTo(before);
-    const met = (try f.segMeet(s, ctx)) orelse return f.partsTo(before);
+    const met = if (split) try f.segMeetSplit(s, ctx, f.meet_pre.items, out.items[before..]) else (try f.segMeet(s, ctx)) orelse return f.partsTo(before);
     const ps = &f.rseg_parts;
     ps.items[ps.items.len - 1].seg = met;
     try f.checkMeet(met, out.items[before..]);
