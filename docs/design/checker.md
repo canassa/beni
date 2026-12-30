@@ -717,8 +717,8 @@ it is written:
   `case ( a, b ) of ( 1, _ ) -> …`, a **table with a per-row default**: 2n², measured at
   **5 087 257** steps for 1 580 rows. And what this repository spends, leaving out the two fixtures
   that exist to BE tables: the costliest `case` in `core/` is **71**, in `bench/corpus` **402**, in
-  `tests/corpus` **529** (`check/depth/PatternNestOk`, 511 levels of `Just`, which exists to sit
-  one under the depth guard); `parse/good/ManyBranches.beni`, the old champion at ~10 500, spends
+  `tests/corpus` **528** (`check/depth/PatternNestOk`, 512 levels of `Just`, which exists to sit
+  at the depth guard; *corrected 2026-12-30*, #3407); `parse/good/ManyBranches.beni`, the old champion at ~10 500, spends
   **202**. The two tables themselves are `check/good/LookupTable.beni` at **922** and
   `check/good/PairLookupTable.beni` — 1 800 pair rows that the default REFUSED before pair tables became keys, at
   6 587 936 — at **10 802**. Each tree's maximum is one step above what the first lookup-table measurement read, because

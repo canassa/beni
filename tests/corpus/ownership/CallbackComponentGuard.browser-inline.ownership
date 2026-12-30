@@ -6,8 +6,8 @@ module CallbackComponentGuard
   summary pushOne: π1 W; res [ π1@0]
   summary split: π1 ; res [.0 outside] [.1 π1@0]
   summary pass: π1 ; res [ π1@0]
-  summary selfStep: π1  ‖park !1: answer2@0 !2: answer3@0 pre0 pre3 pre5 π1 fn called after-call (1 answer3@0) π2  π2 fn called after-call before-π1 before-π3 (1 π4@0 answer2@0) π3  π3 fn called after-call before-π1 (1 answer2@1) π4 ; res [ answer1@0]
-  summary cycleStep: π1  ‖park !1: answer2@0 !2: answer3@0 !3: answer4@0 pre0 pre3 pre5 pre7 π1 fn called after-call (1 answer4@0) π2  π2 fn called after-call before-π1 before-π4 (1 π5@0 answer3@0) π3  π3 fn called after-call before-π1 before-π4 (1 answer2@0) π4  π4 fn called after-call before-π1 (1 answer2@1) π5 ; res [ answer1@0]
+  summary selfStep: π1  π1 fn called (1 answer3@0) π2  π2 fn called before-π1 before-π3 (1 π4@0 answer2@0) π3  π3 fn called before-π1 (1 answer2@1) π4 ; res [ answer1@0]
+  summary cycleStep: π1  π1 fn called (1 answer4@0) π2  π2 fn called before-π1 before-π4 (1 π5@0 answer3@0) π3  π3 fn called before-π1 before-π4 (1 answer2@0) π4  π4 fn called before-π1 (1 answer2@1) π5 ; res [ answer1@0]
   summary self:; res [ outside fresh1]
   summary cycle:; res [ outside fresh2]
   demands 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2

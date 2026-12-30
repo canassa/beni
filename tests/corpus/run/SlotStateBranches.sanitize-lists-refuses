@@ -1,7 +1,4 @@
 # Appendix B's SlotStateBranches (ownership-v2.md §2.13.7), built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit the rule names; were one accepted, the sanitised run would read the edited list. (The checker v2's marker until 2026-12-22.)
 20:5 stored_still_used Ref.set
-21:5 stored_still_used Ref.update
 29:15 stored_still_used Ref.set
-30:5 stored_still_used Ref.update
 39:5 stored_still_used Ref.set
-40:5 stored_still_used Ref.update

@@ -139,9 +139,7 @@ facts, because no word can say them:
   gives back. Write a copy (`List.copy`) of it;
 - a call of a function parameter that has no word or `escaped`. Use `many`,
   or `once`, if the body does not keep the function;
-- a call of a function in a parameter (a field of a record);
-- a call, while the fiber is masked, of a function parameter or of code
-  that parks the fiber (`Task.uninterruptible`).
+- a call of a function in a parameter (a field of a record).
 
 `once` is compared too: the body must call the function one time, or give
 it to one declaration that calls it one time, such as `Ref.update`. A body

@@ -17,7 +17,7 @@ module RecordRecursive
   summary k1:; res [.0.x= fresh9] [.0.y= fresh10] [.1.x= fresh9] [.1.y= fresh10]
   summary k3:; res [.0.x= fresh11] [.0.y= fresh12] [.1.x= fresh11] [.1.y= fresh12]
   summary l1:; res [.0.x= fresh13] [.0.y= fresh14] [.1.x= fresh13 fresh15 fresh16] [.1.y= fresh14 fresh16 fresh17]
-  summary tick: ‖park pre0 pre1 π2  π2 fn called after-call (1.x= fresh18 fresh20) (1.y= fresh19 fresh20); res
+  summary tick: π2  π2 fn called (1.x= fresh18 fresh20) (1.y= fresh19 fresh20); res
   demands 6: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 total 6: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 cause unknown 1

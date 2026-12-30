@@ -1,15 +1,6 @@
 # The live twins of CellWriterStoresFresh: a loan of an element of a list of lists in a cell, or of a value of a `Dict` in a cell, taken before a function that `Ref.update` runs writes it in place, in a writer fiber or in the frame, and read after; a loan of an element stored back in the cell beside it, in a list of lists or a `Dict`, and written there in place. Each read sees the old value, so each write is refused; and, the pessimistic side, a writer fiber that inserts a fresh list into the cell in a fold, which stores a value there before the fold's next switch point (#2698).
 33:31 borrow_escapes The
-34:9 list_still_used Task.spawn
-35:5 list_still_used Task.join
-36:8 list_still_used Ref.with
 42:30 borrow_escapes The
-43:9 list_still_used Task.spawn
-44:5 list_still_used Task.join
-45:8 list_still_used Ref.with
 51:31 borrow_escapes The
-52:5 stored_still_used Ref.update
 59:50 borrow_escapes The
-61:5 stored_still_used Ref.update
 69:50 borrow_escapes The
-70:5 stored_still_used Ref.update

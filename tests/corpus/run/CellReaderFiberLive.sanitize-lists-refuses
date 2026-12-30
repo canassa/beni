@@ -1,18 +1,7 @@
 # The live twins of CellReaderFiber: a reader fiber that holds a loan across its own switch point, answers it, stores it in another cell or completes a `Deferred` with it; a reader beside a writer fiber whose reader holds its loan across a park; a loan the frame holds across its own write while a reader runs. Each read sees the old value, so each write is refused.
 24:24 borrow_escapes The
-28:5 stored_still_used Ref.update
 36:36 borrow_escapes The
-39:5 stored_still_used Ref.update
 47:47 borrow_escapes The
-49:5 stored_still_used Ref.update
 58:58 borrow_escapes The
-60:5 stored_still_used Ref.update
-68:9 list_still_used Task.spawn
 70:24 borrow_escapes The
-73:5 list_still_used Task.yieldNow
-74:5 list_still_used Task.join
-75:9 list_still_used Task.join
-76:5 list_still_used The
-76:13 list_still_used Ref.with
 83:20 borrow_escapes The
-84:5 stored_still_used Ref.update

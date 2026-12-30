@@ -1,12 +1,7 @@
 # A traversal's callback edits the elements of a list a cell holds (ownership-v2.md §2.11.3, a taken supply; §2.13.7): built again under the checker v2 and the list stale-read sanitiser. v2 keeps no slot state, so it refuses each edit; asked of the stale contents, the sanitised run traps. (The checker v2's marker until 2026-12-22.)
 34:5 stored_still_used Ref.set
-35:5 stored_still_used Ref.update
 37:5 stored_still_used The
-44:5 stored_still_used Ref.update
 47:5 stored_still_used Ref.set
-48:5 list_still_used viaParam
 50:5 stored_still_used The
-57:5 stored_still_used Ref.update
 60:5 stored_still_used Ref.set
-61:5 stored_still_used Ref.update
 66:33 borrow_escapes The

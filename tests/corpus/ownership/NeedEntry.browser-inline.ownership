@@ -3,7 +3,7 @@ module NeedEntry
   21:36 List.push <expression>: accepted param
   35:8 value <call Tea.sandbox>: rejected supply: the function hands back what a function it is handed answers, and goes where the checker does not follow what it is handed
   35:8 entry NeedEntry.update model.out=: rejected unknown: the runtime does not hand this as the function's own
-  summary update: π2.get=  π2.out= W π2.get E π2.get held2 called answer-own receiver runs-on; res [.get= π2@0] [.out= π2@1] [.get π2@2] [.out held2@0]
+  summary update: π2.get=  π2.out= W π2.get E π2.get held2 called answer-own receiver; res [.get= π2@0] [.out= π2@1] [.get π2@2] [.out held2@0]
   summary view:; res [ outside]
   summary shared:; res [.get= fresh0] [.out= fresh1] [.get fresh2] [.out fresh3]
   summary main:; res [ outside]
