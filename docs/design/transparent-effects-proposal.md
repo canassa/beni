@@ -1340,10 +1340,9 @@ every group of the module has been checked (§14.4).
    whether a read of it does anything (`runs_at_read`): a level above `pure` or a method it calls.
    So `h = maxOf`, `h = λa b → maxOf a b` and `h =` a block that ends in `maxOf` publish the same
    interface, and a rewrite among them moves no importer. So a body that only calls `Debug` is `debug`
-   in every module, which a pure function may call. The read is an effect site (§16.2): a switch
-   point (`ownership-kernel.md` §13 item 12) and a binding the release optimiser keeps
-   (`backend.md` §9 item 1). The precision lost: a value that holds a method without calling it
-   is read as calling it. Before, the read joined nothing, so a helper `getZ ⊤ = zeroV` over an
+   in every module, which a pure function may call. The read is an effect site (§16.2), a binding the
+   release optimiser keeps (`backend.md` §9 item 1); it was a switch point of the ownership walk
+   too (`ownership-kernel.md` §13 item 12) until that item was withdrawn the same day (#3341). Before, the read joined nothing, so a helper `getZ ⊤ = zeroV` over an
    impure `make` was `pure`, a release build dropped an unread call of it, and the read of an
    impure thunk or applied function inside a pure function was accepted
    (`run/ThunkReadRunsEvidence`, `run/AppliedReadRunsEvidence`,

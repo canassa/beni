@@ -8094,7 +8094,10 @@ contents of a cell are locations, and that a call can change what a location of 
       bound to a method that sleeps, no writer ran there and no handle was probed, and the loan
       saw the write of a fiber that ran while the method slept (`run/CellTypeDispatchSwitchLive`;
       `cells.mjs`' `switch.*`).
-      *Amended 2026-12-30 (#2834):* a read of a thunk (a value with a `where` clause, no
+      *Amended 2026-12-30 (#2834), and withdrawn the same day with item 12 (#3341): no frame follows
+      a cell (§13 item 14), so the walk asks nothing at the read. The effect checker keeps the read's
+      effect site (`transparent-effects-proposal.md` §14.3 rule 1), which `Ref.with`'s pure function
+      refuses when the read is impure. The text as amended:* a read of a thunk (a value with a `where` clause, no
       parameters and no function type, a `top` or `ext_value` reference), or of an `applied`
       function (the same with a function type and a body that is no `lambda`), runs its initialiser with
       the evidence the read hands it, and the effect checker writes an effect site there where that

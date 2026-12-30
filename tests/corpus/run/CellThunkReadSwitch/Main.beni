@@ -4,7 +4,7 @@
 -- `Ref.with` borrows a cell's list to, beside a fiber that writes the cell
 -- in place, the read is accepted, and the fiber runs at the join
 -- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30;
--- ownership-kernel.md §13 item 12, *A switch point*; #2834).
+-- #2834).
 import Far
 import Io
 import List

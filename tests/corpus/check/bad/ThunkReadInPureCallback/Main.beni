@@ -5,8 +5,7 @@
 -- cell's list to, which must be pure because another fiber writes the cell
 -- in place, it is refused: direct, in a helper that answers the thunk, and
 -- of a thunk of another module (transparent-effects-proposal.md §14.3 rule
--- 1, amended 2026-12-30; ownership-kernel.md §13 item 12, *A switch point*;
--- #2834). Before, the read joined nothing, each function was pure, and all
+-- 1, amended 2026-12-30; #2834). Before, the read joined nothing, each function was pure, and all
 -- three were accepted. Its twin with a pure method is
 -- run/CellThunkReadSwitch.
 import Far
