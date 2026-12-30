@@ -17,8 +17,9 @@ are the profile build's, so the counting reader changed nothing it measured. The
 - Slice 7's `part`s cut the `kept` segments that hold the history, and a test of a holder cannot
   read through a part of a `kept` run (it leaves out the first atom), so the history is read flat
   there: 22 times the flat reading's atoms for the later-read test at 200 lines.
-- Every `kept` segment that the keep functions reach is under a via fill: fact 3 sends them to the
-  flat run every time.
+- The keep functions read the flat run every time: half the `kept` segments they reach are under
+  a via fill, and the others hold a `part` of a `kept` segment. (A keep function is not in rule C,
+  so §8.1 sends it to the flat run anyway; the counting reader was more generous.)
 - A write has one or two later reads that the floors leave, so a memo keyed by the query has
   almost nothing to answer. Even read past the rules, the segments cost 3 to 6 visits for each atom.
 - The callers' own work is mostly passes over the history outside named functions (duplicate
@@ -28,5 +29,6 @@ are the profile build's, so the counting reader changed nothing it measured. The
 - A first build panicked in core's check: a piece of a scratch list from another frame named a
   segment past the end of `rsegs`. Pieces now carry their frame and are bounded.
 - A Debug build's profile counted 19 M units at 64 lines, ReleaseFast 11 M (the profile adds
-  every `charge`, the safe builds' checks too, probably); unit counts come from ReleaseFast only. And `compatible` counts its climbs through a
-  `*const Frame`, so the reader's own questions must be muted.
+  every `charge`, the safe builds' checks too, probably): unit counts come from ReleaseFast only.
+  And `compatible` counts its climbs through a `*const Frame`, so the reader's own questions must
+  be muted.
