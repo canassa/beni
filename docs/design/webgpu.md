@@ -1141,7 +1141,9 @@ holds the session's authority. Five rules made precise here:
   and releases what it rejects. The report's `value` is `Nothing` when a user scope reported an
   error. An error only the session's own scopes caught is the run's `Err`, as for a
   checked operation. The engine keeps a record per user scope; `Gpu.Engine.section` starts a
-  call's list with the innermost ones, and a push or a pop inside the section adds to it. A batch run under a session hands what it made to the session, and
+  call's list with the innermost ones, and a push inside the section adds to it. A pop cannot come
+  there: it suspends, and a section's callback is `sync`. A batch run under a session hands what it
+  made to the session, and
   `Gpu.Batch.awaitReady` wakes when the session settles; `Gpu.Batch.segment` there only names,
   since the batch has no scopes of its own. A surface configured under a session is configured
   at once, and unconfigured for frames again if the session rejects that call.

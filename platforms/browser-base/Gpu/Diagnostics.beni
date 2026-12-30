@@ -12,7 +12,8 @@
 --! session's scopes: what they make is provisional, usable by the session,
 --! until the session ends. Each call is settled then by the scopes it ran
 --! under, the innermost open one of each filter: what it made is accepted
---! when none of them reported an error, and rejected otherwise. What makes no error scope runs as usual under a lease: teardown (`destroy`,
+--! when none of them reported an error, and rejected otherwise. What makes
+--! no error scope runs as usual under a lease: teardown (`destroy`,
 --! `unmap`, `unconfigure`), reads of state (`features`, `limits`, `label`,
 --! `mapState`, `currentMapping`, `loss`, …), mapped memory
 --! (`getMappedRange`, `Gpu.MappedRange`), and waits on work issued before

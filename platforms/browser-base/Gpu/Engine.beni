@@ -637,8 +637,9 @@ releaseLease device = Js.set (recordOf device) "leased" (Js.from False)
 -- (a record each, innermost last), the engine's three outer scopes (a
 -- scope record as a checked operation's), every error its user scopes
 -- reported, what its forwarding calls made and what waits for them to
--- settle, each with the user scopes its call ran under. The device's lease is held while any session of it is live; the
--- live session with no open nested session is the one that may act.
+-- settle, each with the user scopes its call ran under. The device's
+-- lease is held while any session of it is live; the live session with no
+-- open nested session is the one that may act.
 
 --| Open a diagnostic session of `device` (a native device): with `parent`
 --| null, a new lease, taken at once or refused — `DeviceLost` once a loss
@@ -785,17 +786,24 @@ pushUserScope s filter =
 
         Ok _ →
             Js.call (Js.get s "native") "pushErrorScope" [ filterName filter ] ▷ ignore
-            Js.call (Js.get s "open") "push"
-                [ Js.object
+            scope =
+                Js.object
                     [ ( "filter", Js.from filter )
                     , ( "reported", Js.from False )
                     , ( "settled", Js.from False )
                     , ( "outcome", Js.null )
                     , ( "waiter", Js.null )
                     ]
-                ]
-                ▷ ignore
-            noteScopes s
+            Js.call (Js.get s "open") "push" [ scope ] ▷ ignore
+            -- Pushed by the callback of a forwarding call (a batch's, an
+            -- encoder's): the rest of that call runs under this scope too.
+            -- A pop never comes there: it suspends, and the callback is
+            -- `sync`.
+            call = Js.get (Js.get s "device") "sectionScopes"
+            if Js.isNullish call then
+                ⊤
+            else
+                Js.call (Js.get call "under") "push" [ scope ] ▷ ignore
             Ok ⊤
 
 
@@ -816,19 +824,6 @@ scopesNow s =
             [ Js.from λscope → not (Js.isUndefined scope) ]
 
 
--- The session's user scopes changed: a forwarding call whose section is
--- open (a batch's or an encoder's callback pushed one) runs under those of
--- before and those of now.
-noteScopes : V → ⊤
-noteScopes s =
-    call = Js.get (Js.get s "device") "sectionScopes"
-    if Js.isNullish call then
-        ⊤
-    else
-        under = Js.get call "under"
-        Js.each (scopesNow s) λscope → Js.call under "push" [ scope ] ▷ ignore
-
-
 --| Pop the session's innermost user scope and wait for what it reports:
 --| `Nothing` for no error, which is not proof of no loss. A session with no
 --| user scope open is `ScopeUnderflow`, and the engine's own scopes are
@@ -847,7 +842,6 @@ popUserScope s =
                 Err Error.ScopeUnderflow
             else
                 p = Js.call open "pop" []
-                noteScopes s
                 popUser s p
                 outcome =
                     if Js.to (Js.get p "settled") then
@@ -915,10 +909,9 @@ gpuError filter message =
 
 
 -- A user pop settled: its error is the session's, the scope is marked as
--- one that reported, and the fiber that
--- waits for it, if any, takes the outcome; an unexpected outcome nobody
--- waits for is the session's to throw, or its program's once the session
--- settled.
+-- one that reported, and the fiber that waits for it, if any, takes the
+-- outcome; an unexpected outcome nobody waits for is the session's to
+-- throw, or its program's once the session settled.
 userPopped : V, V, Outcome (Maybe Error.GpuError) → ⊤
 userPopped s p outcome =
     r = Js.get s "device"
@@ -1004,12 +997,12 @@ closeSession s abandoned =
 --| scope did — the failure, as a checked operation's; otherwise the
 --| errors its user scopes reported, in the order they arrived. With a
 --| loss or a failure everything the session made is rejected; otherwise
---| each call is settled by the user scopes it ran under. A cancelled wait rejects it. An unexpected outcome is a
---| defect, thrown once what the session made is rejected. A session its
---| parent abandoned — closed with it, cancelled or ended by a defect — is
---| `SessionState SessionEnded` at once, never waited for: its pops drain
---| to the device's program, and what it made was rejected already. May
---| suspend.
+--| each call is settled by the user scopes it ran under. A cancelled wait
+--| rejects everything. An unexpected outcome is a defect, thrown once what
+--| the session made is rejected. A session its parent abandoned — closed
+--| with it, cancelled or ended by a defect — is `SessionState
+--| SessionEnded` at once, never waited for: its pops drain to the device's
+--| program, and what it made was rejected already. May suspend.
 pub finishSession : V → Result Error.Error (List Error.GpuError)
 finishSession s =
     r = Js.get s "device"
