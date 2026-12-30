@@ -5855,14 +5855,36 @@ fn keptReaches(f: *Frame, ki: u32, w: []const Atom) Error!bool {
     // `w_index_min` atoms), so the index's lookups count no more; the scan
     // of a small write counts a unit at least for each atom.
     if (!indexed and Loc.lookup_units * @min(nc, nw) >= all.len) return f.atomsReach(all, w);
-    if (!indexed and nc < Loc.lookup_units) {
-        // Fewer keys with a live entry than a lookup counts: a scan of the
-        // write for each of them, a unit for each atom of the write.
+    if (!indexed and nc < Loc.lookup_units and w.len <= w_index_min) {
+        // Fewer keys with an entry not old for the write than a lookup
+        // counts: the entries of each are tested as `atomsReach` tests them,
+        // and the write is scanned for the key's atoms (a unit for each atom
+        // of the write) only where one of them is live for it, so an entry of
+        // another arm (`atomLive`) counts the step that the walk counts.
+        var buf: [w_index_min]Atom = undefined;
         for (f.later_cands.items[k.cands..][0..nc]) |c| {
-            if (f.charge(w.len)) return true;
-            for (w) |y| {
-                if (y.root != c.key[0] or y.e != c.key[1]) continue;
-                if (f.keptGroupReaches(f.laterGroup(k, c.key, at), &.{y})) return true;
+            var ys: ?[]const Atom = null;
+            for (f.laterGroup(k, c.key, at)) |e| {
+                if (e.via != none) {
+                    const x = f.later_buf.items[e.via];
+                    if (x.root == f.skip_answer or f.isOld(x) or !f.atomLive(x)) continue;
+                }
+                if (f.isOld(e.a) or !f.atomLive(e.a)) {
+                    if (f.charge(1)) return true;
+                    continue;
+                }
+                const got = ys orelse blk: {
+                    if (f.charge(w.len)) return true;
+                    var n: usize = 0;
+                    for (w) |y| if (y.root == c.key[0] and y.e == c.key[1]) {
+                        buf[n] = y;
+                        n += 1;
+                    };
+                    ys = buf[0..n];
+                    break :blk buf[0..n];
+                };
+                if (f.charge(got.len + 1)) return true;
+                for (got) |y| if (f.overlap(e.a, y) and f.pairLive(e.a, y)) return true;
             }
         }
     } else if (!indexed) {

@@ -4668,9 +4668,11 @@ paths:
   times the walk's units). The read that makes the kept list counts a unit for each atom copied, and
   its index as a closure's. Two rules of `keptReaches`, for both kinds of kept list: where no key
   holds an entry that is not old for the write (`laterLive`), the test is a step, since each kept atom
-  is old for it; and a write of at most 32 atoms that is not indexed, where fewer keys than
-  `Loc.lookup_units` hold such an entry, is scanned for each of those keys, a unit for each of its
-  atoms, not looked up atom by atom. The kept lists of roots (`later_root`) are stores of the frame
+  is old for it; and where the write is not indexed (`wIndexed`: at most 32 atoms) and fewer keys
+  than `Loc.lookup_units` hold such an entry, the entries of each such key are tested first, as
+  `atomsReach` tests them, and the write is scanned for the key's atoms, a unit for each of its
+  atoms, only where one of them is live for it: no lookup of the write atom by atom, and an entry of
+  another arm (`atomLive`) counts the step that the walk counts for it. The kept lists of roots (`later_root`) are stores of the frame
   that the bound of what a walk holds counts, as the kept lists of closures are. Nothing is kept or
   read inside a check (§9), past the budget, or for a root whose entries are not made. A safe build
   tests the first 1 024 reads of a frame that the kept atoms of a root passed over again
