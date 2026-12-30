@@ -1797,6 +1797,12 @@ beni over `Js` in `Inline.beni`:
   first argument in place once the ownership checker accepts the call, so two arms' writes would
   meet in one array if either ran ahead of the branch. It stays inside its arm, guarded like an
   impure call (`Totality.zig`; core's own callers are exempt).
+  *Amended 2026-12-30 (#1034):* so is a call of core's `Dict.insert`, `remove`, `swap`, `insertAt`,
+  `update` or `sortBy`, or `Set.insert`, `remove`, `swap`, `insertAt` or `sortBy`, or of a declaration
+  that calls one: each edits its first argument in place too (`backend.md` §4, *Ordered
+  dictionaries*). Before, they were total, so both arms' inserts ran ahead of the branch, and the
+  ownership checker refused a program whose every arm wrote its dictionary once, which the list
+  twin of the same program passes (`browser/inline/TotalCallBranchDict`).
   *Amended 2026-10-23 (#844):* it includes a well-known `==`, `≠`, `<`, `≤`, `>` or `≥`, or a
   dot-call — a `method_call` — with no hidden evidence whose callee the checker proves total
   (`checker-v2.md` §26, `Totality.termTarget`): a primitive comparison (`===`, a number's or a
