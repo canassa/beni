@@ -32,7 +32,7 @@ tick : Arena → String
 tick arena =
     n = Ref.with arena.ticks identity + 1
     Ref.set arena.ticks n
-    players = Ref.with arena.players identity
+    players = Ref.with arena.players λps → List.map ps λp → { name = p.name, socket = p.socket, input = p.input }
     state = String.join (List.map players entry) " "
     sent = List.filter players λp → send p.socket "tick ${String.fromInt n}: ${state}"
     "tick ${String.fromInt n}: sent to ${String.fromInt (List.length sent)} of ${String.fromInt (List.length players)}"

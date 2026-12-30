@@ -1048,7 +1048,7 @@ pub const Mod = struct {
             .list => "a list",
             .dict => "a dictionary",
             .closure => "a function",
-            .ref, .@"opaque", .@"var", .cross => "a type",
+            .ref, .@"opaque", .host, .@"var", .cross => "a type",
         };
         const by: []const u8 = if (m.over_decl) |di| try std.fmt.allocPrint(m.arena, ", met by `{s}`", .{m.names.declName(m.in.module, di)}) else "";
         return .{
@@ -1822,7 +1822,7 @@ pub const Mod = struct {
             .ctor => return try m.ctorStep(info.ordinal, k),
             .record => return m.recordAliasStep(ref, k),
             // No step is known from any other place.
-            .tuple, .list, .dict, .ref, .closure, .@"opaque", .@"var", .cross => return null,
+            .tuple, .list, .dict, .ref, .closure, .@"opaque", .host, .@"var", .cross => return null,
         }
     }
 
@@ -3383,8 +3383,11 @@ pub const Mod = struct {
             for (pes, 0..) |pe, e| {
                 const fl = &flags[c.off[j] + e];
                 if (!has(w, .unused) and !(shallow and pe.loc != pself) and !(handle_only and pe.loc != pself)) fl.* |= Contract.flag_r;
-                // What goes into a cell is not written: it is held there.
-                if (has(w, .consumed) and !(has(w, .cellstored) or has(rw, .cellnew))) fl.* |= Contract.flag_w;
+                // What goes into a `Ref` is moved there (kernel §13 item 14,
+                // rule (S)): each part is a demand at the call, judged as a
+                // write of its atoms. What completes a `Deferred` is held
+                // there and escapes (`cellcomplete`), and is not written.
+                if (has(w, .consumed) and !(has(w, .cellstored) and !has(pw[0], .cellwrite))) fl.* |= Contract.flag_w;
                 if (has(w, .written) and pe.loc == pself) fl.* |= Contract.flag_w;
                 // A cell's handle is never `own`: a write of the cell asks nothing of the caller.
                 if (has(w, .escaped) or into_cell or unknown) fl.* |= Contract.flag_e;

@@ -10814,7 +10814,7 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
                 const pl = try m.placeOfInst(inst);
                 const h = m.places.holds(pl);
                 const n_ents = m.loc.layoutEntries(try m.loc.layoutOf(pl)).len;
-                const js_object = m.places.kind(pl) == .@"opaque" and n_ents == 1 and !h.closure and !h.any and !try f.topNamesOutside(t);
+                const js_object = (m.places.kind(pl) == .@"opaque" or m.places.kind(pl) == .host) and n_ents == 1 and !h.closure and !h.any and !try f.topNamesOutside(t);
                 if (!js_object and (n_ents != 0 or h.closure or h.any)) f.own_outside = true;
             }
             // A value of JavaScript's (`Mod.jsCallee`: a value of `Js`, a
@@ -20223,7 +20223,7 @@ fn slotsLost(f: *Frame, view: u32, own: PlaceId, js: []const u32) Error!bool {
 /// variable, an opaque type) is a wide entry, which holds the object.
 fn rootSlotLost(f: *Frame, own: PlaceId, rank: u32) Error!bool {
     switch (f.m.places.kind(own)) {
-        .@"var", .@"opaque", .cross => return false,
+        .@"var", .@"opaque", .host, .cross => return false,
         .record => return try f.slotEntry(own, rank) == none,
         .tuple, .ctor, .list, .dict, .ref, .closure => return true,
     }
@@ -20584,6 +20584,12 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     }
     // `Record.copy` (kernel §11): a new object whose fields hold the argument's values.
     if (c.record_copy and args.len == 1) return f.recordCopy(args[0], inst, place);
+    // What a cell's row stores holds each cell once (kernel §13 item 14,
+    // rule (L)): `( xs, xs )`, a closure beside the list it captured.
+    if (c.cell_row) for (0..@min(c.arity, args.len)) |j| {
+        if (c.off[j] == c.off[j + 1] or c.flags[c.off[j]] & flag_w == 0) continue;
+        if (!try f.argsApart(args[j .. j + 1])) try m.addRefusal(f, inst, .element, stored_twice_arg);
+    };
     // A callee whose arms tell its runs apart (kernel §6 rule 7, *A
     // callee's arms*): the call is a `case` of its arms.
     if (c.arms.len >= 2 and !f.arms_on and f.markup_reads == null and c.paths.len == 0 and code.ncaps == 0) {
@@ -21782,7 +21788,7 @@ fn escapeWide(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []con
                 // A value of the caller's own type variable: the caller's caller
                 // fills it in and reads it there.
                 .closure, .@"var" => continue,
-                .record, .tuple, .ctor, .list, .dict, .ref, .cross, .@"opaque" => {},
+                .record, .tuple, .ctor, .list, .dict, .ref, .cross, .@"opaque", .host => {},
             }
             // A path the argument's own place does not name by steps (a deep
             // level of a cycle, a row, the inside of a `Dict`) is left to the
@@ -21793,7 +21799,7 @@ fn escapeWide(f: *Frame, c: *const Contract, args: []const Val, arg_insts: []con
             // than the variable: the frame casts, and its caller reads it
             // (`escapeHidden`). A `Js.Value` is read above.
             if (m.places.kind(read_at) == .@"var") switch (m.places.kind(own_at)) {
-                .@"var", .@"opaque", .closure => {},
+                .@"var", .@"opaque", .host, .closure => {},
                 .record, .tuple, .ctor, .list, .dict, .ref, .cross => f.castNow(),
             };
             if (!try f.hides(own_at, read_at)) continue;
@@ -21948,7 +21954,7 @@ fn readAtVar(f: *Frame, v: Val, inst: u32) Error!void {
     const own = f.placeOfVal(v) orelse return;
     switch (f.m.places.kind(own)) {
         .@"var" => {},
-        .@"opaque" => if (try f.madeOfParts(v, 0)) {
+        .@"opaque", .host => if (try f.madeOfParts(v, 0)) {
             try f.escape(v, inst);
             if (std.debug.runtime_safety) try f.checkMadeEscaped(v);
         },
@@ -22061,7 +22067,7 @@ fn partAt(f: *Frame, v: Val, loc: u32) Error!?Val {
 fn hides(f: *Frame, own: PlaceId, view: PlaceId) Error!bool {
     const m = f.m;
     switch (m.places.kind(view)) {
-        .@"var", .@"opaque" => return false,
+        .@"var", .@"opaque", .host => return false,
         .record, .tuple, .ctor, .list, .dict, .ref, .closure, .cross => {},
     }
     const ol = try m.loc.layoutOf(own);
@@ -23106,7 +23112,7 @@ fn punned(f: *Frame, v: Val, arg_inst: u32, place: PlaceId) Error!bool {
     // type with a list or a record names cells it does not (research report
     // 148).
     for ([_]PlaceId{ own, place }) |p| switch (m.places.kind(p)) {
-        .@"var", .@"opaque" => return false,
+        .@"var", .@"opaque", .host => return false,
         .record, .tuple, .ctor, .list, .dict, .ref, .closure, .cross => {},
     };
     // Each location of the reading that a location of the value's own
@@ -23192,7 +23198,7 @@ fn narrowedAs(f: *Frame, v: Val, inst: u32, place: PlaceId, rty: ?Var, arg_ty: ?
             try f.readAtVar(v, inst);
             return;
         },
-        .@"opaque" => return,
+        .@"opaque", .host => return,
         .record, .tuple, .ctor, .list, .dict, .ref, .closure, .cross => {},
     }
     const own_layout = try m.loc.layoutOf(own);
@@ -23617,6 +23623,10 @@ fn judge(f: *Frame, v: Val, use: *const Use) Error!void {
     // part of its answer: what the answer holds is judged (kernel §13 item
     // 14, rule (B)).
     if (use.kind != .top and (use.fnc.borrow or use.fnc.pair_apart)) try f.borrowAnswer(v, use);
+    // The holder stores what the function answers in a cell (`Ref.update`,
+    // the second part of `Ref.modify`'s): a move (kernel §13 item 14, rules
+    // (S) and (L)).
+    if (use.kind != .top and use.fnc.once and !use.fnc.borrow) try f.storedAnswer(v, use);
     // The holder lets the function's answer escape: each cell that the answer can hold escapes here.
     if (use.kind != .top and use.fnc.ans_escapes) try f.escapeAnswer(v, use);
     if (defectAt(use)) try f.defectUse(v, use);
@@ -23745,6 +23755,92 @@ fn borrowAnswer(f: *Frame, v: Val, use: *const Use) Error!void {
     if (use.fnc.pair_apart) f.drafts.items[di].pair_apart = true;
 }
 
+const stored_not_own = "the function answers a value that it does not own, and the cell stores it";
+const stored_twice = "the function answers one value at two places, and the cell stores it";
+const stored_twice_arg = "the value holds one value at two places, and the cell stores it";
+const stored_unseen = "a cell stores what a function answers, and the checker does not know the function";
+
+/// Kernel §13 item 14, rules (S) and (L): the function `v` (no join), at a
+/// holder that stores its answer in a cell (`Fn.once` without `Fn.borrow`:
+/// `Ref.update`, and the second part of `Ref.modify`'s answer, where
+/// `Fn.pair_apart`). The store is a move. Each part of the stored answer is
+/// a part of the old contents, which the function was handed `free`; a
+/// value it made and let go of nowhere; or a value it captured, which is a
+/// write demand at the call, as a capture written by a function the holder
+/// runs once within the call is (`captureSlots`). No source is at two
+/// parts of the answer that do not hold each other. The frame's own
+/// function parameter carries the demand to its caller (`Fn.ans_own`); any
+/// other function is refused.
+fn storedAnswer(f: *Frame, v: Val, use: *const Use) Error!void {
+    if (v == v_none or v == v_outside) return;
+    const m = f.m;
+    const code = (try f.codeOf(v)) orelse {
+        if (try f.heldOf(v) != null) return f.refuse(use, .supply, stored_unseen);
+        const root = f.ownFnRoot(v);
+        if (!f.isFnRoot(root)) return f.refuse(use, .supply, stored_unseen);
+        const di = try f.draftOf(root, null);
+        f.drafts.items[di].ans_own = true;
+        return;
+    };
+    if (code.own_params != use.fnc.arity) return f.refuse(use, .supply, stored_unseen);
+    const lc = code.contract;
+    const ans = m.loc.layoutEntries(lc.layouts[lc.arity]);
+    _ = f.charge(Loc.scanUnits(ans.len) + Loc.scanUnits(lc.flags.len));
+    const stored = struct {
+        fn at(fr: *const Frame, u: *const Use, loc: u32) bool {
+            return !u.fnc.pair_apart or fr.pairPart(loc) == 1;
+        }
+    };
+    // (L): a source at two parts of the answer that do not hold each other.
+    for (ans, 0..) |ae, e| if (stored.at(f, use, ae.loc)) for (lc.res[e]) |s| {
+        if (s.kind != .param) continue;
+        for (ans[e + 1 ..], e + 1..) |oe, o| if (stored.at(f, use, oe.loc) and !m.loc.isPrefix(ae.loc, oe.loc) and !m.loc.isPrefix(oe.loc, ae.loc)) for (lc.res[o]) |x| {
+            if (x.kind == .param and x.a == s.a and x.e == s.e) return f.refuse(use, .element, stored_twice);
+        };
+    };
+    var others: std.ArrayList(Other) = .empty;
+    defer others.deinit(f.gpa);
+    for (use.site.others, 0..) |o, i| try others.append(f.gpa, if (i == use.j) .{ .v = v_none } else o);
+    const first: usize = others.items.len;
+    for (0..code.ncaps) |k| {
+        const j = code.own_params + k;
+        if (j >= lc.arity) break;
+        try others.append(f.gpa, .{ .v = try f.capVal(code, k), .sig = lc.layouts[j], .flags = lc.flags[lc.off[j]..lc.off[j + 1]] });
+    }
+    for (ans, 0..) |ae, e| if (stored.at(f, use, ae.loc)) for (lc.res[e]) |s| switch (s.kind) {
+        .fresh => if (!freshOwn(m, lc, @intCast(e), s)) return f.refuse(use, .supply, stored_not_own),
+        .param => {
+            // A part of the old contents, handed `free`: the cell takes it back.
+            if (s.a < code.own_params) {
+                if (lc.flags[lc.off[s.a] + s.e] & flag_e != 0 or renewNames(m, lc, s)) return f.refuse(use, .supply, stored_not_own);
+                continue;
+            }
+            const k = s.a - code.own_params;
+            if (k >= code.ncaps or s.a >= lc.arity) return f.refuse(use, .supply, stored_not_own);
+            // A captured value: a write demand at the call, where the holder
+            // runs the function once within it.
+            const top = runsWithin(use) orelse return f.refuse(use, .supply, stored_not_own);
+            if (top != use) return f.refuse(use, .supply, stored_not_own);
+            const sig = lc.layouts[s.a];
+            const se = m.loc.layoutEntries(sig)[s.e];
+            const w: u32 = @intCast(f.atoms.items.len);
+            const dup = try f.argLeaves(others.items[first + k].v, sig, s.e, &.{}, true, &f.atoms);
+            try f.demand(w, .{
+                .point = use.site.inst,
+                .callee_inst = use.site.callee,
+                .loc = se.loc,
+                .others = others.items,
+                .arg = first + k,
+                .se = s.e,
+                .dup = dup and !se.single,
+                .field_only = se.kind == .field,
+                .kind = .callsite,
+            });
+        },
+        else => return f.refuse(use, .supply, stored_not_own),
+    };
+}
+
 /// A refusal of rule (B) at `use`: a record's line where the part kept is
 /// field slots alone, which stops a build only where record writes are
 /// judged (`Check.Line.record`, `Enforce`).
@@ -23787,15 +23883,29 @@ fn capturedAnswer(f: *const Frame, code: Code, s: Src) bool {
 /// known function's contract is written at its own type (`List.copy`'s
 /// `List a`), where a type variable holds every location; at the call the
 /// value can hold none there (`List Int`).
-const BorrowHanded = struct { es: []const Loc.Entry, cov: []const u32 };
+const BorrowHanded = struct {
+    es: []const Loc.Entry,
+    cov: []const u32,
+    /// Per entry of `es`: a host value (`Place.Kind.host`), no part.
+    host: []const bool,
+};
 
 fn handedAt(f: *Frame, use: *const Use, lc: *const Contract) Error!?BorrowHanded {
     if (use.kind != .call or use.held != none or use.j >= use.site.arg_insts.len) return null;
     const ft = f.m.fnType(f.m.typeOfInst(use.site.arg_insts[use.j].int())) orelse return null;
     const pv = f.m.in.store.vars(ft.params);
     if (pv.len == 0 or lc.arity == 0) return null;
-    const layout = try f.m.loc.layoutOf(try f.m.placeOf(pv[0].toOptional()));
-    return .{ .es = f.m.loc.layoutEntries(layout), .cov = try f.m.loc.cover(lc.layouts[0], layout) };
+    const place = try f.m.placeOf(pv[0].toOptional());
+    const layout = try f.m.loc.layoutOf(place);
+    const es = f.m.loc.layoutEntries(layout);
+    const host = try f.m.arena.alloc(bool, es.len);
+    for (es, host) |e, *h| {
+        h.* = false;
+        if (e.kind != .@"opaque") continue;
+        const p = (try f.m.loc.placeAt(place, e.loc)) orelse continue;
+        h.* = f.m.places.kind(p) == .host;
+    }
+    return .{ .es = es, .cov = try f.m.loc.cover(lc.layouts[0], layout), .host = host };
 }
 
 /// Whether location `s.e` of the known function's parameter `s.a` is a
@@ -23807,8 +23917,11 @@ fn isPartAt(f: *Frame, lc: *const Contract, at: ?BorrowHanded, s: Src) bool {
     if (k == .closure or k == .cell) return false;
     if (s.a != 0) return true;
     const h = at orelse return true;
-    for (h.es, h.cov) |e, c| {
+    for (h.es, h.cov, h.host) |e, c, host| {
         if (!Loc.hits(c, s.e) or e.kind == .closure or e.kind == .cell) continue;
+        // A host value: no beni code writes it in place (kernel §13 item
+        // 14, *A part*, amended 2026-12-30).
+        if (host) continue;
         // `Record.copy` answers a new object (`Contract.record_copy`): the
         // slots of the record handed are not in the answer, only the values
         // they hold (`recordCopy`). Its contract, one row over `{ r | }`,
@@ -28867,7 +28980,11 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                         // answers are the written ones under a new name, as a
                         // direct call's answer of a written parameter is
                         // (kernel §11 item 11, *The answer of the run*).
-                        if (lc.flags[lc.off[ls.a] + ls.e] & flag_w != 0 and use.kind == .call and (fnc.once or fnc.single) and (if (runsWithin(use)) |t| t == use else false)) try f.oldNames(at, st);
+                        // A capture that the holder stores in a cell is
+                        // written there too (`storedAnswer`; kernel §13
+                        // item 14, rule (S)).
+                        const stored_cap = fnc.once and !fnc.borrow and (!fnc.pair_apart or f.pairPart(m.loc.layoutEntries(lc.layouts[lc.arity])[k].loc) == 1);
+                        if ((lc.flags[lc.off[ls.a] + ls.e] & flag_w != 0 or stored_cap) and use.kind == .call and (fnc.once or fnc.single) and (if (runsWithin(use)) |t| t == use else false)) try f.oldNames(at, st);
                         const own_run = fnc.once and for (f.atoms.items[at..]) |a| {
                             const rk = f.roots.items[a.root].kind;
                             if (rk != .local and rk != .fresh) break false;
