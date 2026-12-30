@@ -13,14 +13,14 @@
     <button id="seeds-9-16">"seeds-9-16"</button>
     <ol>
       <li>"buffers seed 1, 24 operations: agree, 12 refused, 3 read back"</li>
-      <li>"buffers seed 2, 24 operations: agree, 14 refused, 3 read back"</li>
-      <li>"buffers seed 3, 24 operations: agree, 8 refused, 5 read back"</li>
-      <li>"buffers seed 4, 24 operations: agree, 10 refused, 4 read back"</li>
+      <li>"buffers seed 2, 24 operations: agree, 13 refused, 4 read back"</li>
+      <li>"buffers seed 3, 24 operations: agree, 8 refused, 4 read back"</li>
+      <li>"buffers seed 4, 24 operations: agree, 9 refused, 5 read back"</li>
       <li>"buffers seed 5, 24 operations: agree, 5 refused, 6 read back"</li>
-      <li>"buffers seed 6, 24 operations: agree, 7 refused, 3 read back"</li>
-      <li>"buffers seed 7, 24 operations: agree, 7 refused, 8 read back"</li>
+      <li>"buffers seed 6, 24 operations: agree, 7 refused, 4 read back"</li>
+      <li>"buffers seed 7, 24 operations: agree, 8 refused, 7 read back"</li>
       <li>"buffers seed 8, 24 operations: agree, 7 refused, 4 read back"</li>
-      <li>"accepted: create 40/44, copy 9/27, clear 5/7, write 16/21, map 14/23, read 36/57, late 0/11, destroy 2/2"</li>
+      <li>"accepted: create 41/44, copy 9/27, clear 5/7, write 15/21, map 14/23, read 37/57, late 0/11, destroy 2/2"</li>
     </ol>
   </main>
 </body>
@@ -31,23 +31,23 @@
     <button id="seeds-9-16">"seeds-9-16"</button>
     <ol>
       <li>"buffers seed 1, 24 operations: agree, 12 refused, 3 read back"</li>
-      <li>"buffers seed 2, 24 operations: agree, 14 refused, 3 read back"</li>
-      <li>"buffers seed 3, 24 operations: agree, 8 refused, 5 read back"</li>
-      <li>"buffers seed 4, 24 operations: agree, 10 refused, 4 read back"</li>
+      <li>"buffers seed 2, 24 operations: agree, 13 refused, 4 read back"</li>
+      <li>"buffers seed 3, 24 operations: agree, 8 refused, 4 read back"</li>
+      <li>"buffers seed 4, 24 operations: agree, 9 refused, 5 read back"</li>
       <li>"buffers seed 5, 24 operations: agree, 5 refused, 6 read back"</li>
-      <li>"buffers seed 6, 24 operations: agree, 7 refused, 3 read back"</li>
-      <li>"buffers seed 7, 24 operations: agree, 7 refused, 8 read back"</li>
+      <li>"buffers seed 6, 24 operations: agree, 7 refused, 4 read back"</li>
+      <li>"buffers seed 7, 24 operations: agree, 8 refused, 7 read back"</li>
       <li>"buffers seed 8, 24 operations: agree, 7 refused, 4 read back"</li>
-      <li>"accepted: create 40/44, copy 9/27, clear 5/7, write 16/21, map 14/23, read 36/57, late 0/11, destroy 2/2"</li>
-      <li>"buffers seed 9, 24 operations: agree, 7 refused, 6 read back"</li>
-      <li>"buffers seed 10, 24 operations: agree, 5 refused, 7 read back"</li>
-      <li>"buffers seed 11, 24 operations: agree, 12 refused, 2 read back"</li>
-      <li>"buffers seed 12, 24 operations: agree, 7 refused, 4 read back"</li>
-      <li>"buffers seed 13, 24 operations: agree, 11 refused, 5 read back"</li>
+      <li>"accepted: create 41/44, copy 9/27, clear 5/7, write 15/21, map 14/23, read 37/57, late 0/11, destroy 2/2"</li>
+      <li>"buffers seed 9, 24 operations: agree, 6 refused, 7 read back"</li>
+      <li>"buffers seed 10, 24 operations: agree, 7 refused, 5 read back"</li>
+      <li>"buffers seed 11, 24 operations: agree, 12 refused, 3 read back"</li>
+      <li>"buffers seed 12, 24 operations: agree, 6 refused, 3 read back"</li>
+      <li>"buffers seed 13, 24 operations: agree, 10 refused, 5 read back"</li>
       <li>"buffers seed 14, 24 operations: agree, 10 refused, 4 read back"</li>
-      <li>"buffers seed 15, 24 operations: agree, 6 refused, 4 read back"</li>
-      <li>"buffers seed 16, 24 operations: agree, 11 refused, 4 read back"</li>
-      <li>"accepted: create 36/39, read 36/55, copy 16/40, clear 6/11, write 22/31, map 6/11, late 0/4, destroy 1/1"</li>
+      <li>"buffers seed 15, 24 operations: agree, 6 refused, 5 read back"</li>
+      <li>"buffers seed 16, 24 operations: agree, 10 refused, 5 read back"</li>
+      <li>"accepted: create 38/39, read 37/55, copy 14/40, clear 6/11, write 23/31, map 6/11, late 0/4, destroy 1/1"</li>
     </ol>
   </main>
 </body>

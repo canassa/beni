@@ -251,6 +251,113 @@ const resolveView = (s, d) => {
 
 // Every render command the page issued, as text, for a fixture to read with
 // `GpuHost.commands`: a handle shows its label, a list its length.
+// ---- Kernels ----------------------------------------------------------------
+//
+// The compute shaders the differential harness runs, each with what it
+// binds in group 0 and, for the fake, the same function in JavaScript over
+// the bound words: `run(bound, invocations)`. The fake knows a kernel by its
+// source. It checks the bindings and dispatches of these only; of any
+// other shader it sees no more than its entry points, and runs nothing.
+const kernelHead = `@compute @workgroup_size(4)
+fn main(@builtin(global_invocation_id) id : vec3u, @builtin(num_workgroups) groups : vec3u) {
+  let i = id.x + 4u * groups.x * (id.y + groups.y * id.z);`;
+const kernels = {
+  affine: {
+    wgsl: `@group(0) @binding(0) var<storage, read> a : array<u32>;
+@group(0) @binding(1) var<storage, read_write> b : array<u32>;
+${kernelHead}
+  if (i < min(arrayLength(&a), arrayLength(&b))) { b[i] = a[i] * 3u + i; }
+}`,
+    bindings: [{ type: "read-only-storage", min: 4 }, { type: "storage", min: 4 }],
+    run: ([a, b], invocations) => {
+      for (let i = 0; i < globalThis.Math.min(invocations, a.length, b.length); i += 1) b[i] = globalThis.Math.imul(a[i], 3) + i;
+    },
+  },
+  scale: {
+    wgsl: `struct Line { slope : u32, start : u32 }
+@group(0) @binding(0) var<uniform> a : Line;
+@group(0) @binding(1) var<storage, read_write> b : array<u32>;
+${kernelHead}
+  if (i < arrayLength(&b)) { b[i] = b[i] * a.slope + a.start; }
+}`,
+    bindings: [{ type: "uniform", min: 8 }, { type: "storage", min: 4 }],
+    run: ([a, b], invocations) => {
+      for (let i = 0; i < globalThis.Math.min(invocations, b.length); i += 1) b[i] = globalThis.Math.imul(b[i], a[0]) + a[1];
+    },
+  },
+  swap: {
+    wgsl: `@group(0) @binding(0) var<storage, read_write> a : array<u32>;
+@group(0) @binding(1) var<storage, read_write> b : array<u32>;
+${kernelHead}
+  if (i < min(arrayLength(&a), arrayLength(&b))) { let old = a[i]; a[i] = b[i]; b[i] = old; }
+}`,
+    bindings: [{ type: "storage", min: 4 }, { type: "storage", min: 4 }],
+    run: ([a, b], invocations) => {
+      for (let i = 0; i < globalThis.Math.min(invocations, a.length, b.length); i += 1) [a[i], b[i]] = [b[i], a[i]];
+    },
+  },
+};
+export const kernel = (name) => kernels[name].wgsl;
+const kernelOf = (code) => globalThis.Object.values(kernels).find((k) => k.wgsl === code);
+
+// The state of the fake's binding objects. A layout holds its buffer
+// entries by binding, `null` where the fake does not know them, and the
+// pipeline an automatic layout belongs to; a group its layout and its
+// resources by binding.
+const fakeLayouts = new globalThis.WeakMap();
+const fakePipelineLayouts = new globalThis.WeakMap();
+const fakeGroups = new globalThis.WeakMap();
+const fakePipelines = new globalThis.WeakMap();
+const fakeQueries = new globalThis.WeakMap();
+const STORAGE = 128;
+const UNIFORM = 64;
+const INDIRECT = 256;
+const QUERY_RESOLVE = 512;
+
+const boundSize = (s, offset, size) => size ?? globalThis.Math.max(0, s.size - offset);
+
+// "createBindGroup" for one buffer entry.
+const bindingValid = (device, entry, { s, offset, size }) => {
+  const bound = boundSize(s, offset, size);
+  if (!s.valid || s.device !== device || bound === 0 || offset + bound > s.size || bound < entry.min) return false;
+  if (entry.type === "uniform") return (s.usage & UNIFORM) !== 0 && bound <= limitDefaults.maxUniformBufferBindingSize && offset % limitDefaults.minUniformBufferOffsetAlignment === 0;
+  return (s.usage & STORAGE) !== 0 && bound <= limitDefaults.maxStorageBufferBindingSize && bound % 4 === 0 && offset % limitDefaults.minStorageBufferOffsetAlignment === 0;
+};
+
+// Two layouts are group-equivalent: the same entries, and both of the same
+// pipeline's automatic layout or neither of one.
+const equivalent = (a, b) =>
+  a === b || (a.owner === b.owner && a.entries.size === b.entries.size && [...a.entries].every(([k, x]) => {
+    const y = b.entries.get(k);
+    return y !== undefined && x.type === y.type && x.min === y.min && x.dynamic === y.dynamic;
+  }));
+
+// A dispatch's checks and its bound ranges: "Validate encoder bind groups",
+// the usage scope (an indirect buffer is read in it) and the aliasing of
+// writable ranges. `null` when one is unsatisfied.
+const dispatchRanges = (kernel, layout, group, offsets, indirect) => {
+  if (layout === undefined || group === undefined || !equivalent(group.layout, layout)) return null;
+  const ranges = kernel.bindings.map((binding, k) => {
+    const { s, offset, size } = group.resources.get(k);
+    const start = offset + (offsets.get(k) ?? 0);
+    return { s, start, length: boundSize(s, start, size), type: binding.type, min: binding.min };
+  });
+  if (ranges.some((r) => r.length < r.min)) return null;
+  const writes = (r) => r.type === "storage";
+  for (const a of ranges) {
+    if (writes(a) && a.s === indirect) return null;
+    for (const b of ranges) {
+      if (a === b || a.s !== b.s) continue;
+      if (writes(a) !== writes(b)) return null;
+      if (writes(a) && a.start < b.start + b.length && b.start < a.start + a.length) return null;
+    }
+  }
+  return ranges;
+};
+const runKernel = (kernel, ranges, [x, y, z]) => {
+  kernel.run(ranges.map((r) => new globalThis.Uint32Array(r.s.storage.buffer, r.start, r.length >> 2)), 4 * x * y * z);
+};
+
 const renderLog = [];
 const shown = (arg) => {
   if (arg === null) return "null";
@@ -468,18 +575,54 @@ const fakeDevice = (adapter, descriptor) => {
     fakeModules.set(module, descriptor.code);
     return module;
   };
-  device.createBindGroupLayout = (descriptor) => plainObject(descriptor.label);
-  device.createPipelineLayout = (descriptor) => plainObject(descriptor.label);
-  device.createBindGroup = (descriptor) => plainObject(descriptor.label);
+  device.createBindGroupLayout = (descriptor) => {
+    const layout = plainObject(descriptor.label);
+    const entries = globalThis.Array.from(descriptor.entries, ({ binding, buffer }) => [binding, buffer === undefined ? null : { type: buffer.type ?? "uniform", min: buffer.minBindingSize ?? 0, dynamic: buffer.hasDynamicOffset === true }]);
+    fakeLayouts.set(layout, { owner: null, entries: new globalThis.Map(entries) });
+    return layout;
+  };
+  device.createPipelineLayout = (descriptor) => {
+    const layout = plainObject(descriptor.label);
+    fakePipelineLayouts.set(layout, globalThis.Array.from(descriptor.bindGroupLayouts, (l) => fakeLayouts.get(l)));
+    return layout;
+  };
+  // The layout's entries, each with one resource of the descriptor, and
+  // the rules of a buffer binding; a layout or a resource of another kind
+  // is taken as it is.
+  device.createBindGroup = (descriptor) => {
+    const group = plainObject(descriptor.label);
+    const layout = fakeLayouts.get(descriptor.layout);
+    if (layout === undefined) return group;
+    const resources = new globalThis.Map();
+    let valid = layout.entries.size === descriptor.entries.length;
+    for (const { binding, resource } of descriptor.entries) {
+      const entry = layout.entries.get(binding);
+      if (entry === undefined || resources.has(binding)) valid = false;
+      const whole = fakeBuffers.get(resource);
+      const bound = whole !== undefined ? { s: whole, offset: 0, size: undefined } : { s: fakeBuffers.get(resource.buffer), offset: resource.offset ?? 0, size: resource.size };
+      resources.set(binding, bound);
+      if (entry && (bound.s === undefined || !bindingValid(device, entry, bound))) valid = false;
+    }
+    if (!valid) report("validation", new globalThis.GPUValidationError("invalid bind group"));
+    fakeGroups.set(group, { valid, layout, resources });
+    return group;
+  };
   const pipelineValid = (descriptor) => {
     const code = fakeModules.get(descriptor.compute.module);
     return code !== undefined && wgslValid(code) && hasEntry(code, descriptor.compute.entryPoint);
   };
   const pipeline = (descriptor) => {
     const p = plainObject(descriptor.label);
+    const known = descriptor.compute === undefined ? undefined : kernelOf(fakeModules.get(descriptor.compute.module));
+    if (known !== undefined) {
+      const automatic = { owner: p, entries: new globalThis.Map(known.bindings.map(({ type, min }, k) => [k, { type, min, dynamic: false }])) };
+      fakePipelines.set(p, { kernel: known, layout: descriptor.layout === "auto" ? automatic : fakePipelineLayouts.get(descriptor.layout)[0] });
+    }
     p.getBindGroupLayout = (index) => {
-      if (index >= limitDefaults.maxBindGroups) report("validation", new globalThis.GPUValidationError("no bind group at that index"));
-      return plainObject("");
+      if (index >= (known === undefined ? limitDefaults.maxBindGroups : 1)) report("validation", new globalThis.GPUValidationError("no bind group at that index"));
+      const layout = plainObject("");
+      if (known !== undefined && index === 0) fakeLayouts.set(layout, fakePipelines.get(p).layout);
+      return layout;
     };
     return p;
   };
@@ -496,7 +639,12 @@ const fakeDevice = (adapter, descriptor) => {
     const q = plainObject(descriptor.label);
     q.type = descriptor.type;
     q.count = descriptor.count;
-    q.destroy = () => {};
+    const s = { valid: descriptor.count <= 4096, destroyed: false, device, count: descriptor.count, type: descriptor.type, results: new globalThis.BigUint64Array(globalThis.Math.min(descriptor.count, 4096)) };
+    if (!s.valid) report("validation", new globalThis.GPUValidationError("a query set holds 4096 queries at most"));
+    fakeQueries.set(q, s);
+    q.destroy = () => {
+      s.destroyed = true;
+    };
     return q;
   };
   device.createTexture = (descriptor) => {
@@ -564,8 +712,12 @@ const fakeDevice = (adapter, descriptor) => {
       commands.push(() => s.storage.fill(0, offset, offset + length));
     };
     encoder.resolveQuerySet = (querySet, first, count, destination, offset) => {
-      if (offset % 256 !== 0) invalid = true;
-      commands.push(() => fakeBuffers.get(destination).storage.fill(0, offset, offset + count * 8));
+      const q = fakeQueries.get(querySet);
+      const b = fakeBuffers.get(destination);
+      if (!q.valid || q.device !== device || !b.valid || b.device !== device || (b.usage & QUERY_RESOLVE) === 0) invalid = true;
+      if (first >= q.count || first + count > q.count || offset % 256 !== 0 || offset + 8 * count > b.size) invalid = true;
+      used.push(q, b);
+      commands.push(() => b.storage.set(new globalThis.Uint8Array(q.results.buffer, first * 8, count * 8), offset));
     };
     // A texel copy between a buffer and a texture: "validating
     // GPUTexelCopyBufferInfo", the buffer's usage, and the layout.
@@ -604,7 +756,54 @@ const fakeDevice = (adapter, descriptor) => {
     encoder.insertDebugMarker = () => {};
     encoder.beginComputePass = (passDescriptor) => {
       const pass = plainObject(passDescriptor?.label);
-      for (const name of ["setPipeline", "setBindGroup", "dispatchWorkgroups", "dispatchWorkgroupsIndirect", "pushDebugGroup", "popDebugGroup", "insertDebugMarker", "end"]) pass[name] = () => {};
+      for (const name of ["pushDebugGroup", "popDebugGroup", "insertDebugMarker", "end"]) pass[name] = () => {};
+      let current = null;
+      let bound = undefined;
+      let offsets = new globalThis.Map();
+      pass.setPipeline = (p) => {
+        current = fakePipelines.get(p) ?? null;
+      };
+      // "setBindGroup", for the buffers of a layout the fake knows; the
+      // offsets are a list, or part of a `Uint32Array`.
+      pass.setBindGroup = (index, group, given = [], start = 0, length = given.length) => {
+        if (index >= limitDefaults.maxBindGroups) invalid = true;
+        const g = group === null ? undefined : fakeGroups.get(group);
+        if (index === 0) bound = g;
+        if (index === 0) offsets = new globalThis.Map();
+        if (g === undefined) return;
+        if (!g.valid) invalid = true;
+        for (const r of g.resources.values()) if (r.s !== undefined) used.push(r.s);
+        const dynamic = [...g.layout.entries].filter(([, entry]) => entry !== null && entry.dynamic).sort(([a], [b]) => a - b);
+        const values = globalThis.Array.from(given).slice(start, start + length);
+        if (dynamic.length !== values.length) invalid = true;
+        else
+          dynamic.forEach(([binding, entry], k) => {
+            const { s, offset } = g.resources.get(binding);
+            if (values[k] % 256 !== 0 || offset + values[k] + entry.min > s.size) invalid = true;
+            if (index === 0) offsets.set(binding, values[k]);
+          });
+      };
+      const dispatch = (indirect, counts) => {
+        if (current === null) return;
+        const { kernel: known, layout } = current;
+        const ranges = dispatchRanges(known, layout, bound, offsets, indirect);
+        if (ranges === null) invalid = true;
+        else commands.push(() => runKernel(known, ranges, counts()));
+      };
+      pass.dispatchWorkgroups = (x, y = 1, z = 1) => {
+        if (globalThis.Math.max(x, y, z) > limitDefaults.maxComputeWorkgroupsPerDimension) invalid = true;
+        dispatch(undefined, () => [x, y, z]);
+      };
+      // Counts past the limit run nothing, and are no error.
+      pass.dispatchWorkgroupsIndirect = (buffer, offset) => {
+        const s = fakeBuffers.get(buffer);
+        used.push(s);
+        if (!s.valid || s.device !== device || (s.usage & INDIRECT) === 0 || offset % 4 !== 0 || offset + 12 > s.size) invalid = true;
+        dispatch(s, () => {
+          const counts = new globalThis.Uint32Array(s.storage.buffer, offset, 3);
+          return counts.some((n) => n > limitDefaults.maxComputeWorkgroupsPerDimension) ? [0, 0, 0] : counts;
+        });
+      };
       pass.setImmediates = (rangeOffset, data, dataOffset = 0, size = undefined) => {
         const per = data instanceof globalThis.ArrayBuffer || data instanceof globalThis.DataView ? 1 : data.BYTES_PER_ELEMENT;
         const available = data.byteLength / per;
@@ -619,8 +818,32 @@ const fakeDevice = (adapter, descriptor) => {
       const pass = renderEncoder(passDescriptor?.label, () => {
         invalid = true;
       });
-      pass.end = () => logged("end", []);
-      for (const name of ["setViewport", "setScissorRect", "setBlendConstant", "setStencilReference", "beginOcclusionQuery", "endOcclusionQuery"]) pass[name] = (...args) => logged(name, args);
+      pass.end = () => {
+        logged("end", []);
+        if (active !== null) invalid = true;
+      };
+      for (const name of ["setViewport", "setScissorRect", "setBlendConstant", "setStencilReference"]) pass[name] = (...args) => logged(name, args);
+      const queries = fakeQueries.get(passDescriptor.occlusionQuerySet);
+      const written = new globalThis.Set();
+      let active = null;
+      if (queries !== undefined) {
+        used.push(queries);
+        if (!queries.valid || queries.device !== device || queries.type !== "occlusion") invalid = true;
+      }
+      pass.beginOcclusionQuery = (index) => {
+        logged("beginOcclusionQuery", [index]);
+        if (queries === undefined || index >= queries.count || written.has(index) || active !== null) invalid = true;
+        written.add(index);
+        active = index;
+      };
+      // No fragment passes: the fake draws none.
+      pass.endOcclusionQuery = () => {
+        logged("endOcclusionQuery", []);
+        const index = active;
+        if (index === null) invalid = true;
+        else commands.push(() => (queries.results[index] = 0n));
+        active = null;
+      };
       pass.executeBundles = (bundles) => logged("executeBundles", [bundles.length]);
       return pass;
     };

@@ -142,12 +142,64 @@ const textureStep = (device, { slots, textures }, i, kind, f, n) => {
   return null;
 };
 
+// ---- Compute ----
+
+const VISIBLE_IN_COMPUTE = 4;
+
+// A whole buffer, copied into a mappable one and read back.
+const fetched = (device, source) => {
+  let buffer = null;
+  return scoped(device, () => {
+    buffer = device.createBuffer({ size: source.size, usage: MAP_READ | COPY_DST });
+    const encoder = device.createCommandEncoder();
+    encoder.copyBufferToBuffer(source, 0, buffer, 0, source.size);
+    device.queue.submit([encoder.finish()]);
+    return buffer.mapAsync(MAP_READ).then(() => "bytes:" + hex(new globalThis.Uint8Array(buffer.getMappedRange())));
+  }).then((token) => {
+    buffer?.destroy();
+    return token;
+  });
+};
+
+const firstBinding = { affine: "read-only-storage", scale: "uniform", swap: "storage" };
+const computeKinds = ["args", "fetch", "compute"];
+const computeStep = (device, { slots, kernel }, kind, f, n) => {
+  if (kind === "compute") {
+    const [, a, offsetA, sizeA, b, offsetB, sizeB, dynamic, indirect, x, y, z] = n;
+    if (slots[a] === null || slots[b] === null || (indirect !== -1 && slots[indirect] === null)) return globalThis.Promise.resolve("error");
+    return scoped(device, () => {
+      const module = device.createShaderModule({ code: kernel(f[0]) });
+      const entry = (binding, type, size) => ({ binding, visibility: VISIBLE_IN_COMPUTE, buffer: { type, hasDynamicOffset: binding === 1, minBindingSize: globalThis.Math.max(0, size) } });
+      const explicit = dynamic < 0 ? null : device.createBindGroupLayout({ entries: [entry(0, firstBinding[f[0]], sizeA), entry(1, "storage", sizeB)] });
+      const pipeline = device.createComputePipeline({ layout: explicit === null ? "auto" : device.createPipelineLayout({ bindGroupLayouts: [explicit] }), compute: { module } });
+      const resource = (buffer, offset, size) => ({ buffer, offset, ...given([["size", size]]) });
+      const group = device.createBindGroup({
+        layout: explicit ?? pipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: resource(slots[a], offsetA, sizeA) }, { binding: 1, resource: resource(slots[b], offsetB, sizeB) }],
+      });
+      const encoder = device.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(pipeline);
+      if (dynamic !== -2) pass.setBindGroup(0, group, dynamic < 0 ? [] : [dynamic]);
+      if (indirect === -1) pass.dispatchWorkgroups(x, y, z);
+      else pass.dispatchWorkgroupsIndirect(slots[indirect], x);
+      pass.end();
+      device.queue.submit([encoder.finish()]);
+    });
+  }
+  // args and fetch
+  const buffer = slots[n[0]];
+  if (buffer === null) return globalThis.Promise.resolve("error");
+  return kind === "fetch" ? fetched(device, buffer) : scoped(device, () => device.queue.writeBuffer(buffer, n[1], new globalThis.Uint32Array(n.slice(2, 5))));
+};
+
 const step = (device, state, i, text) => {
   const { slots } = state;
   const [kind, ...rest] = text.split(" ");
   const n = rest.map(globalThis.Number);
   const other = textureKinds.includes(kind) ? textureStep(device, state, i, kind, rest, n) : null;
   if (other !== null) return other;
+  if (computeKinds.includes(kind)) return computeStep(device, state, kind, rest, n);
   if (kind === "create") {
     const [k, size, usage, atCreation] = n;
     slots[k] = null;
@@ -215,12 +267,12 @@ const step = (device, state, i, text) => {
   throw new globalThis.Error(`GpuDiff: no operation "${kind}"`);
 };
 
-// Run `text` natively and call `done` with the outcomes, one token per
+// Run `text` natively, `kernel` giving a shader's WGSL by its name, and call `done` with the outcomes, one token per
 // operation. A fault of the harness itself is reported as its outcome, so
 // the comparison fails and names it.
-export const runNative = (text, done) => {
+export const runNative = (text, kernel, done) => {
   const ops = text === "" ? [] : text.split(";");
-  const state = { slots: [null, null, null, null], textures: [null, null, null] };
+  const state = { slots: [null, null, null, null, null, null], textures: [null, null, null], kernel };
   const out = [];
   let device = null;
   let chain = globalThis.navigator.gpu

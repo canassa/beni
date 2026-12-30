@@ -10,6 +10,8 @@ import Gpu
 import Gpu.Adapter
 import Gpu.Buffer
 import Gpu.CommandEncoder
+import Gpu.ComputePass
+import Gpu.ComputePipeline
 import Gpu.Device
 import Gpu.Encode
 import Gpu.Error
@@ -21,12 +23,14 @@ import Gpu.Scalar as Scalar
 import Gpu.Texture
 import Gpu.Types as Types exposing (Default, Value)
 import GpuDiffGen as Gen exposing (Family)
+import GpuHost
 import Int
 import Task
 
 
---| Run `ops` on raw WebGPU and call back with the outcomes.
-pub foreign impure runNative : String, sync (String → ⊤) → ⊤
+--| Run `ops` on raw WebGPU, with the WGSL each shader's name stands for,
+--| and call back with the outcomes.
+pub foreign impure runNative : String, sync (String → String), sync (String → ⊤) → ⊤
 
 
 -- ---- The beni half ----------------------------------------------------------
@@ -453,7 +457,7 @@ textureStep d run i fields =
             withTexture run (n 1) λt → texels d t (n 2)
 
         _ →
-            Debug.todo ("GpuDiff: no operation " ++ String.join fields " ")
+            computeStep d run i fields
 
 
 optional : Maybe a → Types.Option a
@@ -529,6 +533,174 @@ texels d t mip =
     out
 
 
+-- ---- Compute ----------------------------------------------------------------
+
+-- A whole buffer, copied into a mappable one and read back.
+fetched : Device, Buffer → String
+fetched d b =
+    size = Gpu.Buffer.size b
+    buffer = must (Gpu.Device.createBuffer d (descriptor size 9))
+    copied = encoded d λencoder →
+        Gpu.CommandEncoder.copyBufferToBuffer encoder b 0 buffer 0 (Just size)
+    out =
+        if copied == "error" then
+            copied
+        else
+            case Gpu.Buffer.withMapped buffer Gpu.Buffer.mapRead readAll of
+                Ok bytes →
+                    "bytes:" ++ hexOf bytes
+
+                Err _ →
+                    "error"
+    Gpu.Buffer.destroy buffer
+    out
+
+
+binding : Buffer, Int, Int → Types.BindingResource
+binding b offset size =
+    Types.BufferRangeBinding
+        { (Types.bufferBinding b)
+            | offset = Value (must (Scalar.size64 offset))
+            , size = if size == -1 then Default else Value (must (Scalar.size64 size))
+        }
+
+
+-- The kernel's pipeline and the layout of its group: the pipeline's own,
+-- or, with a dynamic offset, one whose second binding takes it.
+type alias Prepared =
+    pipeline : Gpu.Handle.ComputePipeline
+    layout : Gpu.Handle.BindGroupLayout
+
+
+prepare : Device, String, Int, Int, Int → Result Gpu.Error.Error Prepared
+prepare d kernel dynamic boundA boundB =
+    shader = Gpu.Device.createShaderModule d (Types.shaderModuleDescriptor (GpuHost.kernel kernel))?
+    stage = Types.programmableStage shader
+    if dynamic < 0 then
+        pipeline =
+            Gpu.Device.createComputePipeline d (Types.computePipelineDescriptor Types.Auto stage)?
+        layout = Gpu.ComputePipeline.getBindGroupLayout pipeline (u32 0)?
+        Ok { pipeline = pipeline, layout = layout }
+    else
+        first =
+            case kernel of
+                "affine" →
+                    Types.ReadOnlyStorage
+
+                "scale" →
+                    Types.Uniform
+
+                _ →
+                    Types.Storage
+        entry : Int, Types.BufferBindingType, Int → Types.BindGroupLayoutEntry
+        entry k type_ size =
+            { (Types.bindGroupLayoutEntry (u32 k) (Flags.shaderStages [ Flags.ComputeStage ]))
+                | buffer =
+                    Value
+                        { type_ = Value type_
+                        , hasDynamicOffset = Value (k == 1)
+                        , minBindingSize = Value (must (Scalar.size64 (max 0 size)))
+                        }
+            }
+        layout =
+            Gpu.Device.createBindGroupLayout
+                d
+                (Types.bindGroupLayoutDescriptor
+                    [ entry 0 first boundA, entry 1 Types.Storage boundB ]
+                )?
+        layouts =
+            Gpu.Device.createPipelineLayout d (Types.pipelineLayoutDescriptor [ Just layout ])?
+        pipeline =
+            Gpu.Device.createComputePipeline
+                d
+                (Types.computePipelineDescriptor (Types.Explicit layouts) stage)?
+        Ok { pipeline = pipeline, layout = layout }
+
+
+-- The commands of the pass: the pipeline, the group unless the operation
+-- leaves it out, and one dispatch.
+dispatchIn :
+      Gpu.Handle.ComputePipeline
+    , Gpu.Handle.BindGroup
+    , Maybe Buffer
+    , List String
+    , Gpu.Handle.ComputePass
+    → Result Gpu.Error.InputError ⊤
+dispatchIn pipeline group indirect fields pass =
+    n = number fields _
+    dynamic = n 8
+    Gpu.ComputePass.setPipeline pass pipeline?
+    if dynamic ≠ -2 then
+        offsets = if dynamic ≥ 0 then [ u32 dynamic ] else []
+        Gpu.ComputePass.setBindGroup pass (u32 0) (Just group) offsets?
+    case indirect of
+        Just counts →
+            Gpu.ComputePass.dispatchWorkgroupsIndirect pass counts (n 10)
+
+        Nothing →
+            Gpu.ComputePass.dispatchWorkgroups pass (u32 (n 10)) (u32 (n 11)) (u32 (n 12))
+
+
+-- `compute kernel a offset size b offset size dynamic indirect x y z`.
+dispatched : Device, List String, Buffer, Buffer, Maybe Buffer → Result Gpu.Error.Error ⊤
+dispatched d fields a b indirect =
+    n = number fields _
+    dynamic = n 8
+    ready = prepare d (field fields 1) dynamic (n 4) (n 7)?
+    group =
+        Gpu.Device.createBindGroup
+            d
+            (Types.bindGroupDescriptor ready.layout
+                [ Types.bindGroupEntry (u32 0) (binding a (n 3) (n 4))
+                , Types.bindGroupEntry (u32 1) (binding b (n 6) (n 7))
+                ]
+            )?
+    recorded = dispatchIn ready.pipeline group indirect fields _
+    pass = Gpu.ComputePass.with _ (Types.computePassDescriptor ⊤) recorded
+    ran = Gpu.Encode.run d (Types.commandEncoderDescriptor ⊤) pass?
+    Result.map (Gpu.Queue.submit (Gpu.Device.queue d) [ ran.commands ]) λ_ → ⊤
+
+
+computeStep : Device, Run, Int, List String → Run
+computeStep d run i fields =
+    n = number fields _
+    case fields of
+        [ "args", …_ ] →
+            withSlot run (n 1) λb →
+                storage = must (Binary.allocate 12)
+                view = must (Binary.dataView (Binary.Local storage))
+                List.foldl [ 0, 1, 2 ] ⊤ λk _ →
+                    must (Binary.writeU32 view (k * 4) Binary.Little (n (k + 3)))
+                token
+                    (Gpu.Queue.writeBuffer
+                        (Gpu.Device.queue d)
+                        b
+                        (Gpu.Queue.bufferWrite (n 2) (Binary.WholeBuffer storage))
+                    )
+
+        [ "fetch", …_ ] →
+            withSlot run (n 1) λb → fetched d b
+
+        [ "compute", …_ ] →
+            case ( at run (n 2), at run (n 5) ) of
+                ( Just a, Just b ) →
+                    case ( n 9, at run (n 9) ) of
+                        ( -1, _ ) →
+                            emit run (token (dispatched d fields a b Nothing))
+
+                        ( _, Just counts ) →
+                            emit run (token (dispatched d fields a b (Just counts)))
+
+                        _ →
+                            emit run "error"
+
+                _ →
+                    emit run "error"
+
+        _ →
+            Debug.todo ("GpuDiff: no operation " ++ String.join fields " ")
+
+
 --| The outcomes of `ops` through beni's wrappers, on a device of its own.
 pub runBeni : String → String
 runBeni ops =
@@ -538,8 +710,8 @@ runBeni ops =
     run =
         List.foldl
             (List.indexedMap texts λi t → ( i, t ))
-            { slots = [ Nothing, Nothing, Nothing, Nothing ]
-            , textures = [ Nothing, Nothing, Nothing ]
+            { slots = List.repeat Nothing 6
+            , textures = List.repeat Nothing 3
             , out = []
             }
             λ( i, t ) acc → step d acc i t
@@ -550,7 +722,7 @@ runBeni ops =
 --| The outcomes of `ops` on raw WebGPU, waited for in the calling fiber.
 pub native : String → String
 native ops = Task.callback λresume →
-    runNative ops λout → Task.resume resume out
+    runNative ops GpuHost.kernel λout → Task.resume resume out
     λ⊤ → ⊤
 
 

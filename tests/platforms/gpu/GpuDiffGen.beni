@@ -22,6 +22,7 @@ next s = Int.mod (s * 48271) 2147483647
 pub type Family
     = Buffers
     | Textures
+    | Compute
 
 
 --| The family's name, as a report prints it.
@@ -33,6 +34,9 @@ name family =
 
         Textures →
             "textures"
+
+        Compute →
+            "compute"
 
 
 -- What a slot holds. `sound` says that its creation was meant to be
@@ -148,6 +152,7 @@ sequence family seed count =
         , textures = []
         }
     reads = [ "read 0", "read 1", "read 2", "read 3" ]
+    fetches = [ "read 0", "fetch 1", "fetch 2", "fetch 3", "fetch 4", "fetch 5" ]
     closing =
         case family of
             Buffers →
@@ -155,6 +160,9 @@ sequence family seed count =
 
             Textures →
                 [ …reads, "texels 0 0", "texels 1 0", "texels 2 0" ]
+
+            Compute →
+                fetches
     String.join (List.append (generate start (count - List.length closing) []) closing) ";"
 
 
@@ -184,10 +192,19 @@ operation g dice =
             else
                 textureOperation g dice
 
+        Compute →
+            if List.length g.buffers < 4 then
+                create g dice
+            else if die dice 23 4 == 0 then
+                bufferOperation g dice
+            else
+                computeOperation g dice
+
 
 -- ---- Buffers ----------------------------------------------------------------
 
--- GPUBufferUsage: MAP_READ 1, MAP_WRITE 2, COPY_SRC 4, COPY_DST 8.
+-- GPUBufferUsage: MAP_READ 1, MAP_WRITE 2, COPY_SRC 4, COPY_DST 8,
+-- UNIFORM 64, STORAGE 128, INDIRECT 256.
 bufferWith : Gen, Dice, Int, Int → Int
 bufferWith g dice i usage = slotOf dice i g.buffers λf → f.sound && not f.gone && has f.usage usage
 
@@ -290,37 +307,164 @@ copy g dice kind =
         ( words [ "copy", text ], g )
 
 
+-- The sizes and usages a family's buffers have: rows 256 bytes apart fit
+-- where texels are copied, and two bindings 256 bytes apart where a shader
+-- writes.
+sizesOf : Family → List Int
+sizesOf family =
+    case family of
+        Buffers →
+            [ 32, 64, 16 ]
+
+        Textures →
+            [ 2048, 4096 ]
+
+        Compute →
+            [ 512, 1024 ]
+
+
+usagesOf : Family → List Int
+usagesOf family =
+    case family of
+        Buffers →
+            [ 12, 9, 6, 12 ]
+
+        Textures →
+            [ 12, 9, 6, 12 ]
+
+        Compute →
+            [ 140, 396, 204, 140 ]
+
+
+slotCount : Family → Int
+slotCount family = if family == Buffers || family == Textures then 4 else 6
+
+
 -- Slot 0 is always a readable buffer (MAP_READ | COPY_DST, a valid size)
 -- that is never destroyed, so the closing reads compare bytes on every
--- seed, and slot 1 begins as a copy source. A family with texel copies has
--- buffers that hold rows 256 bytes apart.
+-- seed, and slots 1 and 2 begin valid, slot 1 with the family's first
+-- usage.
 create : Gen, Dice → String × Gen
 create g dice =
     made = List.length g.buffers
-    slot = if made < 4 then made else 1 + die dice 3 3
-    fault = if made < 2 then 0 else spoiled dice 2
-    size =
-        if fault == 1 then
-            18
-        else if g.family == Buffers then
-            pick dice 4 [ 32, 64, 16 ]
-        else
-            pick dice 4 [ 2048, 4096 ]
+    count = slotCount g.family
+    slot = if made < count then made else 1 + die dice 3 (count - 1)
+    fault = if made < 3 then 0 else spoiled dice 2
+    size = if fault == 1 then 18 else pick dice 4 (sizesOf g.family)
+    options = usagesOf g.family
     usage =
         if made == 0 then
             9
-        else if made == 1 then
-            12
+        else if made < 3 then
+            pick [ 0, made - 1 ] 1 options
         else if fault == 2 then
             pick dice 5 [ 0, 5 ]
         else
-            pick dice 5 [ 9, 12, 6, 12 ]
+            pick dice 5 options
     ( words [ "create", numbers [ slot, size, usage, die dice 6 2 ] ]
     , { g
         | buffers =
             store g.buffers slot { size = size, usage = usage, sound = fault == 0, gone = False }
       }
     )
+
+
+-- ---- Compute ----------------------------------------------------------------
+
+-- `compute`: a kernel (`GpuHost.kernel`), the slot, offset and size of its
+-- two bindings (`-1` leaves a size out), the second one's dynamic offset
+-- (`-1`: an automatic layout with none, `-2`: no bind group at all), and
+-- the slot of indirect counts with their offset, or `-1` and the three
+-- counts. A dispatch covers 4 words per workgroup, up to all of a buffer.
+computeOperation : Gen, Dice → String × Gen
+computeOperation g dice =
+    kind = die dice 2 16
+    if kind < 2 then
+        create g dice
+    else if kind < 5 then
+        k = bufferWith g dice 3 256
+        fault = spoiled dice 2
+        last = sizeOf g k - 12
+        offset = if fault == 1 then last + 4 else pick dice 5 [ 0, 4, last ]
+        many = if fault == 2 then 65536 else pick dice 6 [ 1, 2, 3 ]
+        ( words
+            [ "args"
+            , numbers [ k, max 0 offset, many, pick dice 7 [ 1, 2, 0 ], pick dice 8 [ 1, 2 ] ]
+            ]
+        , g
+        )
+    else if kind < 7 then
+        ( words [ "fetch", String.fromInt (bufferWith g dice 3 4) ], g )
+    else
+        ( dispatch g dice, g )
+
+
+dispatch : Gen, Dice → String
+dispatch g dice =
+    kernel = oneOf dice 3 [ "affine", "scale", "swap" ] ""
+    fault = spoiled dice 12
+    a = bufferWith g dice 4 (if kernel == "scale" then 64 else 128)
+    apart = kernel == "swap" && die dice 6 2 == 0
+    b =
+        if fault == 1 || apart then
+            a
+        else
+            bufferWith (wreckBuffer g a) dice 7 128
+    sizeB = sizeOf g b
+    dynamic =
+        if fault == 2 then
+            -2
+        else if fault == 3 then
+            128
+        else if fault == 4 then
+            sizeB
+        else if apart then
+            -1
+        else
+            pick dice 9 [ -1, -1, 0, sizeB - 256 ]
+    offsetA =
+        if fault == 5 then
+            sizeOf g a
+        else if fault == 6 then
+            4
+        else if apart then
+            0
+        else
+            pick dice 10 [ 0, 256 ]
+    boundA =
+        if fault == 7 then
+            6
+        else if fault == 8 then
+            sizeOf g a - offsetA + 4
+        else if apart then
+            256
+        else
+            pick dice 11 [ -1, 256, 8 ]
+    offsetB = if apart || (dynamic == -1 && die dice 12 2 == 0) then 256 else 0
+    boundB = if fault == 9 then 0 else pick dice 13 [ 256, if dynamic > 0 then 256 else -1, 16 ]
+    indirect = if die dice 14 3 == 0 then bufferWith g dice 15 256 else -1
+    counts =
+        if indirect == -1 then
+            [ if fault == 10 then 65536 else pick dice 17 [ 1, 16, 33, 0 ]
+            , pick dice 18 [ 1, 2 ]
+            , pick dice 19 [ 1, 1, 3 ]
+            ]
+        else
+            last = sizeOf g indirect - 12
+            offset =
+                if fault == 11 then
+                    last + 4
+                else if fault == 12 then
+                    2
+                else
+                    pick dice 17 [ 0, 4, last ]
+            [ max 0 offset, 0, 0 ]
+    words
+        [ "compute"
+        , kernel
+        , numbers [ a, offsetA, boundA, b, offsetB, boundB, dynamic, indirect ]
+        , numbers counts
+        ]
 
 
 -- ---- Textures ---------------------------------------------------------------

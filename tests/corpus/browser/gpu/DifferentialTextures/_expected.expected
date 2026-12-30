@@ -12,15 +12,15 @@
     <button id="seeds-1-8">"seeds-1-8"</button>
     <button id="seeds-9-16">"seeds-9-16"</button>
     <ol>
-      <li>"textures seed 1, 48 operations: agree, 13 refused, 8 read back"</li>
-      <li>"textures seed 2, 48 operations: agree, 14 refused, 6 read back"</li>
-      <li>"textures seed 3, 48 operations: agree, 14 refused, 6 read back"</li>
+      <li>"textures seed 1, 48 operations: agree, 15 refused, 8 read back"</li>
+      <li>"textures seed 2, 48 operations: agree, 14 refused, 7 read back"</li>
+      <li>"textures seed 3, 48 operations: agree, 13 refused, 6 read back"</li>
       <li>"textures seed 4, 48 operations: agree, 16 refused, 5 read back"</li>
-      <li>"textures seed 5, 48 operations: agree, 15 refused, 4 read back"</li>
+      <li>"textures seed 5, 48 operations: agree, 13 refused, 6 read back"</li>
       <li>"textures seed 6, 48 operations: agree, 18 refused, 5 read back"</li>
-      <li>"textures seed 7, 48 operations: agree, 16 refused, 8 read back"</li>
-      <li>"textures seed 8, 48 operations: agree, 16 refused, 8 read back"</li>
-      <li>"accepted: create 33/35, texture 42/52, upload 34/41, map 2/9, read 22/42, late 0/5, texels 28/49, t2b 13/18, wreck 13/13, view 26/31, b2t 16/25, write 10/11, t2t 10/29, copy 10/19, clear 2/4, destroy 1/1"</li>
+      <li>"textures seed 7, 48 operations: agree, 17 refused, 7 read back"</li>
+      <li>"textures seed 8, 48 operations: agree, 15 refused, 9 read back"</li>
+      <li>"accepted: create 34/35, texture 42/52, upload 34/41, map 2/9, read 25/42, late 0/5, texels 28/49, t2b 13/18, wreck 13/13, view 26/31, b2t 13/25, write 10/11, t2t 10/29, copy 10/19, clear 2/4, destroy 1/1"</li>
     </ol>
   </main>
 </body>
@@ -30,24 +30,24 @@
     <button id="seeds-1-8">"seeds-1-8"</button>
     <button id="seeds-9-16">"seeds-9-16"</button>
     <ol>
-      <li>"textures seed 1, 48 operations: agree, 13 refused, 8 read back"</li>
-      <li>"textures seed 2, 48 operations: agree, 14 refused, 6 read back"</li>
-      <li>"textures seed 3, 48 operations: agree, 14 refused, 6 read back"</li>
+      <li>"textures seed 1, 48 operations: agree, 15 refused, 8 read back"</li>
+      <li>"textures seed 2, 48 operations: agree, 14 refused, 7 read back"</li>
+      <li>"textures seed 3, 48 operations: agree, 13 refused, 6 read back"</li>
       <li>"textures seed 4, 48 operations: agree, 16 refused, 5 read back"</li>
-      <li>"textures seed 5, 48 operations: agree, 15 refused, 4 read back"</li>
+      <li>"textures seed 5, 48 operations: agree, 13 refused, 6 read back"</li>
       <li>"textures seed 6, 48 operations: agree, 18 refused, 5 read back"</li>
-      <li>"textures seed 7, 48 operations: agree, 16 refused, 8 read back"</li>
-      <li>"textures seed 8, 48 operations: agree, 16 refused, 8 read back"</li>
-      <li>"accepted: create 33/35, texture 42/52, upload 34/41, map 2/9, read 22/42, late 0/5, texels 28/49, t2b 13/18, wreck 13/13, view 26/31, b2t 16/25, write 10/11, t2t 10/29, copy 10/19, clear 2/4, destroy 1/1"</li>
-      <li>"textures seed 9, 48 operations: agree, 17 refused, 6 read back"</li>
+      <li>"textures seed 7, 48 operations: agree, 17 refused, 7 read back"</li>
+      <li>"textures seed 8, 48 operations: agree, 15 refused, 9 read back"</li>
+      <li>"accepted: create 34/35, texture 42/52, upload 34/41, map 2/9, read 25/42, late 0/5, texels 28/49, t2b 13/18, wreck 13/13, view 26/31, b2t 13/25, write 10/11, t2t 10/29, copy 10/19, clear 2/4, destroy 1/1"</li>
+      <li>"textures seed 9, 48 operations: agree, 15 refused, 8 read back"</li>
       <li>"textures seed 10, 48 operations: agree, 17 refused, 5 read back"</li>
-      <li>"textures seed 11, 48 operations: agree, 8 refused, 10 read back"</li>
-      <li>"textures seed 12, 48 operations: agree, 13 refused, 5 read back"</li>
-      <li>"textures seed 13, 48 operations: agree, 14 refused, 8 read back"</li>
-      <li>"textures seed 14, 48 operations: agree, 18 refused, 7 read back"</li>
-      <li>"textures seed 15, 48 operations: agree, 14 refused, 10 read back"</li>
+      <li>"textures seed 11, 48 operations: agree, 7 refused, 11 read back"</li>
+      <li>"textures seed 12, 48 operations: agree, 11 refused, 6 read back"</li>
+      <li>"textures seed 13, 48 operations: agree, 12 refused, 9 read back"</li>
+      <li>"textures seed 14, 48 operations: agree, 19 refused, 8 read back"</li>
+      <li>"textures seed 15, 48 operations: agree, 16 refused, 8 read back"</li>
       <li>"textures seed 16, 48 operations: agree, 14 refused, 7 read back"</li>
-      <li>"accepted: create 26/29, texture 53/56, t2b 14/21, texels 29/39, read 29/50, copy 11/18, upload 28/38, write 16/22, b2t 18/35, t2t 8/26, clear 3/6, wreck 16/16, view 12/20, map 3/5, destroy 3/3"</li>
+      <li>"accepted: create 28/29, texture 53/56, t2b 14/21, texels 29/39, read 33/50, copy 10/18, upload 28/38, write 16/22, b2t 17/35, t2t 8/26, clear 3/6, wreck 16/16, view 12/20, map 3/5, destroy 3/3"</li>
     </ol>
   </main>
 </body>
