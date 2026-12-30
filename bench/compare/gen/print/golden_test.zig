@@ -1,6 +1,6 @@
 //! One small golden per printer (docs/design/compare-bench.md §15): a
 //! hand-built module covering every expression and pattern kind, printed in
-//! each language. `zig build compare-gen -- --golden` rewrites the files
+//! each language. `zorg build compare-gen -- --golden` rewrites the files
 //! under `print/golden/` from the current printers.
 
 const std = @import("std");
@@ -129,7 +129,7 @@ test "every printer matches its golden" {
     for (print.Lang.all, goldens) |lang, want| {
         const got = try render(a, &prog, lang);
         std.testing.expectEqualStrings(want, got) catch |err| {
-            std.debug.print("golden for {t} differs; rewrite with `zig build compare-gen -- --golden`\n", .{lang});
+            std.debug.print("golden for {t} differs; rewrite with `zorg build compare-gen -- --golden`\n", .{lang});
             return err;
         };
     }

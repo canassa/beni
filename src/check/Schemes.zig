@@ -1398,7 +1398,7 @@ test "a random solved type renders the same after a round trip through the inter
     for (0..32) |seed| try expectRoundTrip(seed);
 }
 
-// Opt-in (`zig build fuzz`, `fuzzing.zig`): eight times the shapes.
+// Opt-in (`zorg build fuzz`, `fuzzing.zig`): eight times the shapes.
 test "stress: 256 random solved types render the same after a round trip through the interface" {
     try @import("../fuzzing.zig").skipUnlessFuzzing();
     for (0..256) |seed| try expectRoundTrip(seed);

@@ -41,7 +41,7 @@ what that fixture is about is the module graph's EDGES
 (`static-dispatch-spike.md` §6.8) and not its interfaces. It blesses with
 the same switch.
 
-Bless with `BENI_WRITE_EXPECTED=1 zig build test-blackbox`; check the blessed
+Bless with `BENI_WRITE_EXPECTED=1 zorg build test-blackbox`; check the blessed
 golden against the fixture's intent comment before committing it.
 
 The inferred scheme of every value is in these goldens; the interface dump

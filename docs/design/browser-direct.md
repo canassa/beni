@@ -940,7 +940,7 @@ from S1**, before any guarantee machinery is built on the design:
    constructor that exists in neither the type table nor the tree — cannot arise, since the
    tree is built from the table. The gates run it with fixed seeds within the test budget on
    every `browser/direct/` program, as the determinism test runs the corpus at `--jobs=1` and
-   `--jobs=8`; `zig build fuzz` runs long sweeps. A difference is a defect with a red-first
+   `--jobs=8`; `zorg build fuzz` runs long sweeps. A difference is a defect with a red-first
    fixture and a rule corrected in `write-sets.md`.
 3. **A development-only verify mode, from S1.** A development build of this platform emits,
    beside the handlers, `verifyAll()`, which `send` calls at the end of every dispatch in
@@ -1672,7 +1672,7 @@ not compared is listed, never what is**.
 - **Where it runs.** `tests/browser/fuzz.mjs` is a module of the page driver: `node driver.mjs
   --dom=… --fuzz=<spec.json>@<report.json>` runs it in the driver's process, after any `--page`
   of the same run, so a fixture pays for Node and the DOM once. Every page it makes is the
-  driver's (`happyDomPage`, or `chromePage` under `zig build test-browser`), driven by the
+  driver's (`happyDomPage`, or `chromePage` under `zorg build test-browser`), driven by the
   driver's `step` and printed by its `serialise`. The spec names two builds' entry files, how
   the report calls them, the message types file, whether both builds take messages as values,
   the fixture's `.steps`, the log lines the builds may differ on, whether their crash screens
@@ -1759,7 +1759,7 @@ not compared is listed, never what is**.
   both output trees, the driver, the fuzzer, the message types,
   the fixture's script and the spec. One seed and not two of fifteen, because a page and its
   module graph cost more than fifteen steps: `browser/tea/ApiAndRoutes`'s two builds take 3.4
-  of its 4.3 billion instructions, and the fuzz with two pages brings it to 4.14. `zig build
+  of its 4.3 billion instructions, and the fuzz with two pages brings it to 4.14. `zorg build
   fuzz` runs fifty seeds of sixty steps (`BENI_FUZZ_SEEDS`, `BENI_FUZZ_STEPS`), with no record
   and no budget. Each page loads a copy of its build at a path made of the build's content and
   the page's number (`zig-out/browser-fuzz-pages/`, pruned after an hour), so the driver's
@@ -1895,7 +1895,7 @@ pair) and a `--msg-types` dump, and on the `browser/tea/` pages that pushed 55 o
 - **The gates** (`fuzzPair`) send values only on the `browser/direct/` pairs (`browser-tea`
   against `browser-direct`, development builds, built again with `--fuzz`). A `browser/tea/`
   pair (development against release) keeps its event-only fuzz in the gates.
-- **`zig build fuzz`'s sweep** sends values on both kinds of pair.
+- **`zorg build fuzz`'s sweep** sends values on both kinds of pair.
 - **A value enters through the defect guard on both platforms**, as an event does: on
   `browser-direct` through `__beniFuzz.send` (`send`); on `browser-tea` through
   `globalThis.__beniFuzzSend(node, msg)`, which a `--fuzz` build's markup installs
@@ -1926,7 +1926,7 @@ the value computed again from the model and compared, as text, with what `init` 
 instruction budget keeps **event-only fuzzing in the gates** and gets its **value fuzzing in `zig
 build fuzz`**. It is an explicit, named opt-out: the list `value_fuzz_in_sweep` in
 `tests/blackbox/corpus_test.zig`, each page with its reason (today `Holes`, `MessageKeys` and
-`VerifyQuiet`), and the gate's fuzz report for such a page begins `value fuzz: in \`zig build fuzz\`
+`VerifyQuiet`), and the gate's fuzz report for such a page begins `value fuzz: in \`zorg build fuzz\`
 (budget)`. No budget is raised and no `.budget` file is added.
 
 ### *Amended 2026-10-09 (PR #36's review): the verify mode reads the page*
@@ -1947,7 +1947,7 @@ to `write-sets.md` §9.1's quoting rule below).
 
 With the page read back, three more pages go over the budget with the value fuzz on a fresh run:
 `BakedQuoting` (4 315 million instructions), `BakedValues` (4 339) and `UnitHoles` (4 331). By
-the owner's rule above they join `value_fuzz_in_sweep`: events in the gates, values in `zig build
+the owner's rule above they join `value_fuzz_in_sweep`: events in the gates, values in `zorg build
 fuzz`, which passes on every `browser/direct/` page.
 
 ### *Amended 2026-10-09 (slice S2, as specified):* rows, before they are built
@@ -2170,7 +2170,7 @@ the intended behaviour, and a documented difference between the two platforms**,
 either: a click on a row's button that removes the row, its input focused, sends the button's
 message, then the blur's, then the row's on `browser-direct` (`" remove 1 blur 2 row 2"`), and
 the button's, the row's, then the blur's on `browser-tea` (`" remove 1 row 2 blur 2"`).
-happy-dom fires no blur on a removal, so the gates see neither order; `zig build test-browser`
+happy-dom fires no blur on a removal, so the gates see neither order; `zorg build test-browser`
 sees both. `browser/direct/BlurBetweenHandlers` pins it with a golden per platform for Chrome
 (`tests/corpus/README.md`, *Which DOM*): its `.chrome-expected` is `browser-direct`'s order, its
 `.tea-chrome-expected` `browser-tea`'s, and its `.expected` the happy-dom page both platforms
@@ -2908,7 +2908,7 @@ settled:
   given; `browser/direct/SvgRoot` mounts a `<g>` at an `<svg>` another program renders, and draws in
   both DOMs. A MathML root stays refused, and no page reaches the refusal: no vocabulary declares
   MathML, so the checker refuses the element first.
-- **Chrome**: every `browser/direct/` page and its value fuzz pass in Chrome (`zig build
+- **Chrome**: every `browser/direct/` page and its value fuzz pass in Chrome (`zorg build
   test-browser -Dchrome=…` with the host's Chrome; the flake's `nix develop .#browser` Chromium
   does not start on this host, a glibc mismatch).
 

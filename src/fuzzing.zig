@@ -4,7 +4,7 @@
 //! scanner makes, each shown to fail when its check is taken away. Random
 //! exploration finds the case nobody thought of, and costs seconds a run
 //! every time without finding anything on most of them, so it is opt-in:
-//! `zig build fuzz` runs the unit tests with `BENI_FUZZ=1`, and a test that
+//! `zorg build fuzz` runs the unit tests with `BENI_FUZZ=1`, and a test that
 //! explores calls `skipUnlessFuzzing` first. `BENI_STRESS_ITERATIONS` raises
 //! the count of the tests that take it.
 //!

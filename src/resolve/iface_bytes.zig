@@ -1873,7 +1873,7 @@ test "each check the reader makes refuses the one mutation aimed at it" {
     try testing.expectEqual(@as(usize, 0), loaded);
 }
 
-// **The fuzz sweep**, opt-in (`zig build fuzz`, `fuzzing.zig`): the record
+// **The fuzz sweep**, opt-in (`zorg build fuzz`, `fuzzing.zig`): the record
 // above, mutated exhaustively at every place the format has a boundary, and
 // then at random; every mutation must end in an error or in a record that
 // `verify` accepts, and never in an out-of-bounds read. Debug, so `std`'s

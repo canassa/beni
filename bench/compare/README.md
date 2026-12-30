@@ -37,12 +37,12 @@ them.
 
 ```sh
 nix develop .#compare                      # the compilers under test (§8)
-zig build compare -- --prepare             # fetch dependencies, build Roc (once, online)
-zig build compare-smoke                    # size 1, both modes: acceptance only
-zig build compare                          # the full run: results/<date>.json and the tables below
-zig build compare -- --quick --langs=beni,elm,gleam,roc,typescript
-zig build compare-gen -- --seed=0x1 --size=2 --annotate=0 --langs=roc
-zig build compare-render -- --from=bench/compare/results/2026-09-27.json   # the tables again, no run
+zorg build compare -- --prepare             # fetch dependencies, build Roc (once, online)
+zorg build compare-smoke                    # size 1, both modes: acceptance only
+zorg build compare                          # the full run: results/<date>.json and the tables below
+zorg build compare -- --quick --langs=beni,elm,gleam,roc,typescript
+zorg build compare-gen -- --seed=0x1 --size=2 --annotate=0 --langs=roc
+zorg build compare-render -- --from=bench/compare/results/2026-09-27.json   # the tables again, no run
 ```
 
 ## Results
@@ -109,7 +109,7 @@ Signatures and typed binders written in the inferred mode, total project at size
 
 | tool | how it is pinned | timed command (§9) |
 |---|---|---|
-| beni | this repository, ReleaseFast, built by `zig build compare` | `beni check --no-cache --jobs=1 --platform=node .` |
+| beni | this repository, ReleaseFast, built by `zorg build compare` | `beni check --no-cache --jobs=1 --platform=node .` |
 | Elm 0.19.2 | `nixpkgs-compare` (`flake.lock`) | `elm make src/Main.elm --output=/dev/null +RTS -N1 -RTS` |
 | Gleam 1.18.1 | `nixpkgs-compare` | `gleam check` |
 | Roc, the Zig compiler | `roc-lang/roc` at the commit pinned in `gen/main.zig`, built by `--prepare` | `roc check --no-cache --jobs=1 Main.roc` |

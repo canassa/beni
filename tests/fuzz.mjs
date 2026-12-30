@@ -1,5 +1,5 @@
 // A deterministic mutation fuzzer for the front end. NOT part of any gate —
-// a useful campaign takes minutes, and `zig build test-blackbox` must stay
+// a useful campaign takes minutes, and `zorg build test-blackbox` must stay
 // fast. Run it by hand when the lexer, parser, layout or formatter changes.
 //
 //   node tests/fuzz.mjs ./zig-out/bin/beni <scratch-dir> check 110

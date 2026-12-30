@@ -1702,7 +1702,7 @@ test "each check the reader makes refuses the one mutation aimed at it" {
     try testing.expectEqual(@as(usize, 0), loaded);
 }
 
-// **The fuzz sweep**, opt-in (`zig build fuzz`, `fuzzing.zig`), in
+// **The fuzz sweep**, opt-in (`zorg build fuzz`, `fuzzing.zig`), in
 // `resolve/iface_bytes.zig`'s shape: the sidecar above mutated
 // exhaustively at every boundary and then at random, with every mutation
 // required to end in an error or in a table that `verify` accepts.

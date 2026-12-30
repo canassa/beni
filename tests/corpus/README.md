@@ -27,10 +27,10 @@ outputs: stdout, the JSON diagnostics on stderr, and the exit code.
 | `run/` | `build --platform=node`, then `node out/_main.mjs` | `<name>.expected` | **the second boundary**: the emitted program's stdout |
 | `run/`, with `<name>.requests` | `build --platform=node`, then `node tests/serve/driver.mjs out/_main.mjs <name>.requests` | `<name>.expected` | a server program driven by the script: the transcript of its answers, then its streams and exit (*A server program*) |
 | `browser/` | `build --platform=tests/platforms/page`, then the program in a page, driven by `<name>.steps` | `<name>.expected` | the second boundary in a DOM: the page after the load and after each step |
-| `browser/gpu/<Dir>/` | `build --platform=tests/platforms/gpu` (`gpu-test`, over `browser-inline` since A10 of `plans/966-port.md`), then the page as above | `_expected.expected`, a defect's `_expected.release-expected` | WebGPU (`docs/design/webgpu.md` §10): the gates run each page on the platform's fake host, whose `GpuHost.inject` injects the faults the ledger names; `zig build test-webgpu` runs the same pages in Chrome on a real adapter (SwiftShader), with `_expected.webgpu-expected` where Chrome's page differs and `_expected.webgpu-skip` (its reason) for a page it cannot run, and counts `passed`, `unsupported` and `skipped` apart |
+| `browser/gpu/<Dir>/` | `build --platform=tests/platforms/gpu` (`gpu-test`, over `browser-inline` since A10 of `plans/966-port.md`), then the page as above | `_expected.expected`, a defect's `_expected.release-expected` | WebGPU (`docs/design/webgpu.md` §10): the gates run each page on the platform's fake host, whose `GpuHost.inject` injects the faults the ledger names; `zorg build test-webgpu` runs the same pages in Chrome on a real adapter (SwiftShader), with `_expected.webgpu-expected` where Chrome's page differs and `_expected.webgpu-skip` (its reason) for a page it cannot run, and counts `passed`, `unsupported` and `skipped` apart |
 | `browser/prerender/<Dir>/` | `build --platform=browser-inline`, with and without the hidden `--no-prerender`, each in both modes, then each page opened on the file it wrote that a host answers the script's address with | `_expected/<page>.html`, `_expected.expected` | a prerendered page (`prerender.md`): the page the build writes, and one transcript for the page with no view and the prerendered one (*Prerendered pages*) |
 | `browser/reference/` | `build --platform=browser-reference` by the compiler that carries `tests/platforms/reference` (`BENI_REFERENCE_EXE`, the toy compiler), then the page as above | `<name>.expected` | the test-only oracle for `browser-inline` (`docs/design/browser-reference.md`): its own pages, each golden read against the normative section its header names, never against `browser-inline`; never shipped, so no other compiler builds them |
-| `workers/` | `build --platform=cloudflare`, then `node tests/workers/driver.mjs out _expected.steps` under Miniflare | `_expected.expected` | a Worker (`boundary.md` §9.12 (k)): the transcript of each request's answer and the Worker's console; a fixture's `host-faults.mjs` makes a host call fail (*A host fault*); projects only, two cases each (the development build, and `--release --allow-debug`, each with a digest of its own); not a gate — `zig build test-workers` in `nix develop .#workers` (*A Worker*) |
+| `workers/` | `build --platform=cloudflare`, then `node tests/workers/driver.mjs out _expected.steps` under Miniflare | `_expected.expected` | a Worker (`boundary.md` §9.12 (k)): the transcript of each request's answer and the Worker's console; a fixture's `host-faults.mjs` makes a host call fail (*A host fault*); projects only, two cases each (the development build, and `--release --allow-debug`, each with a digest of its own); not a gate — `zorg build test-workers` in `nix develop .#workers` (*A Worker*) |
 | `regress/` | as above, by subdirectory | as above | named after the bug they pin, e.g. `Shadowing2.beni` |
 
 **Warnings on a fixture that compiles.** A `check/good/`, `writes/`,
@@ -114,7 +114,7 @@ harness (`tests/blackbox/`, `tests/browser/`, `tests/serve/`,
 2026-10-28), so a pull request that changes what "passed" means restores
 nothing it recorded with the old meaning. Locally one directory serves
 every worktree, so run a branch that changes the harness with a
-`BENI_RUN_HASH_DIR` of its own. Headless Chrome (`zig build test-browser`)
+`BENI_RUN_HASH_DIR` of its own. Headless Chrome (`zorg build test-browser`)
 looks nothing up and records nothing: it runs every page, every time (the
 owner, 2026-10-28), and no page fuzz (the owner, 2026-11-09, #2340).
 The code is
@@ -353,7 +353,7 @@ word left out, and the plain build on a chain that enforces lists only does
 not, as with a `record_still_used` line.
 
 These files hold their reason, are written by hand and never blessed, and their
-passes' digests go to the run-hash cache as every pass's do. `BENI_IN_PLACE=all` (`zig build
+passes' digests go to the run-hash cache as every pass's do. `BENI_IN_PLACE=all` (`zorg build
 test-records-in-place`) gives every `run/` fixture and every
 `browser/inline/` page the record passes, and `BENI_IN_PLACE=lists` (`zig
 build test-sanitize-lists`) the list pass; there a program the ownership
@@ -374,7 +374,7 @@ sets `BENI_MINIFLARE`), with `cf: false`, on 127.0.0.1, disposed at the end.
 Nothing is deployed and no account is used. The transcript is the golden,
 `_expected.expected`; the port never appears in it. Each of the two cases
 has a digest of its own in the run-hash cache, covering the driver, the
-script and the Wrangler configuration as well: `zig build test-workers`
+script and the Wrangler configuration as well: `zorg build test-workers`
 skips a build whose digest is there and records a build that matched. The
 script is one JSON object per line, `#` for a comment:
 
@@ -985,7 +985,7 @@ an hour — among the first 128 it reads. A run never reads more than 1 025
 names, so what a page spends on pruning does not grow with the cache: a
 fuzz sweep leaves about 116 000 entries, which the gates' runs then clear
 128 at a time. Deleting the directory is always safe; a missing entry is
-compiled again. `zig build test-browser` runs the
+compiled again. `zorg build test-browser` runs the
 same fixtures in one headless Chrome (a fresh target per page) against the
 same goldens, with no page fuzz and no value-fuzz case; Chrome comes
 from `-Dchrome=` or `PATH` (`nix develop
@@ -1156,7 +1156,7 @@ happy-dom, its module and `src` scripts left out and its inline scripts run — 
 `_expected.expected`, so the page from the shell with no view and the
 prerendered page give one transcript. No build may leave its prerender tree,
 `.<out>.prerender`. A project that holds `_expected.webgpu` (its reason) draws with a
-real adapter: `zig build test-webgpu` runs it too, beside `browser/gpu/`, and compares all
+real adapter: `zorg build test-webgpu` runs it too, beside `browser/gpu/`, and compares all
 four builds with one golden, `_expected.webgpu-expected`, which a blessing run of
 `test-webgpu` writes from the first build (`browser-capability-base.md` §6). The gates
 compare its page with no adapter against `_expected.expected`. `build/bad/prerender/` projects are refused
@@ -1256,7 +1256,7 @@ driver's process after the fixture's pages. A difference fails the case
 with the seed, the step, the sequence shrunk, and what differs; a
 sequence of view events is printed as a `.steps` script, the red-first
 fixture of the defect. A fuzz that agreed has a digest of its own in the
-run-hash cache. `zig build fuzz` runs fifty seeds of sixty steps.
+run-hash cache. `zorg build fuzz` runs fifty seeds of sixty steps.
 Every `browser/tea/` and `browser/inline/` page has a value-fuzz case of its own as well,
 `<page> [value fuzz]`, budgeted apart from the page's: it builds the two
 `--fuzz` builds, development and release, dumps the message types and
@@ -1268,7 +1268,7 @@ project by its directory's name), and the file fails closed: a line that
 names no page, or gives no reason, fails the walk, so a page that comes
 back is fuzzed until someone writes down again why it cannot be.
 The page fuzz and the value-fuzz cases run under happy-dom in the gates
-and not in Chrome: `zig build test-browser` runs each page's pages and
+and not in Chrome: `zorg build test-browser` runs each page's pages and
 no fuzz (the owner, 2026-11-09, #2340). The fuzzer cost about half of the
 Chrome job's CPU.
 
@@ -1383,7 +1383,7 @@ reason this corpus does not rot the way Elm's did:
   error. We assert the whole diagnostic list: code, severity, span, title,
   message.
 - **Goldens come from real runs, never from hand-writing.** Bless with
-  `BENI_WRITE_EXPECTED=1 zig build test-blackbox`. The failure message says
+  `BENI_WRITE_EXPECTED=1 zorg build test-blackbox`. The failure message says
   so. The value is fully materialised before any golden is written, so an
   error cannot truncate a golden to empty.
 - **Check every blessed golden against the fixture's intent comment** before

@@ -6,7 +6,7 @@
 //   mkdir idl && tar xzf docs/design/research/workers/webref-idl-3.86.0.tgz -C idl
 //   npm pack webidl2@24.5.0 && mkdir wi && tar xzf webidl2-24.5.0.tgz -C wi
 //   node scripts/worker-globals.mjs idl/package wi/package > src/js/WorkerGlobals.zig
-//   zig fmt src/js/WorkerGlobals.zig
+//   zorg fmt src/js/WorkerGlobals.zig
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";

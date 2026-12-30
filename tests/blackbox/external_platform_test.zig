@@ -1,6 +1,6 @@
 //! A platform compiled into beni from outside its source tree
 //! (docs/design/boundary.md §9.5). `build.zig` builds a beni with
-//! `tests/platforms/toy` compiled in, exactly as `zig build
+//! `tests/platforms/toy` compiled in, exactly as `zorg build
 //! -Dplatform=tests/platforms/toy` does, and runs this file against that
 //! binary: `--platform=toy` finds the platform by name as it finds one that
 //! ships, its `toy` markup lowering — Zig written against interface 1.0 and

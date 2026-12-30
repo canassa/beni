@@ -3,8 +3,8 @@
 //! fixture cannot state, because its claim is about TIME, or about a program
 //! too wide or deep to check in (generated, as `abuse_test.zig` generates
 //! its inputs), or because the scenario costs more than the gates' test
-//! behavior. Run only by `zig build test-pending`
-//! and `zig build test-pending-perf`, never by the gates: every scenario here
+//! behavior. Run only by `zorg build test-pending`
+//! and `zorg build test-pending-perf`, never by the gates: every scenario here
 //! is expected to be RED on the checker the gates run.
 //!
 //! Each scenario generates its program into a `World`, times the installed
@@ -15,7 +15,7 @@
 //! and fails the step only under the walker's rules:
 //!   (b) GREEN: it is fixed on the checker the gates run, so it moves
 //!       VERBATIM now — a timing scenario into `perf_test.zig`
-//!       (`zig build test-perf`), any other into `abuse_test.zig`;
+//!       (`zorg build test-perf`), any other into `abuse_test.zig`;
 //!   (d) RED with another signature than `tests/pending/RED` records
 //!       (`scenario/CK-NN <signature>`), or with no record at all.
 //!
@@ -35,10 +35,10 @@
 //! `--jobs=1`. The wall clock only bounds how long a run may take before it
 //! is killed.
 //!
-//! **Two steps.** The scenarios whose claim is about TIME run in `zig build
+//! **Two steps.** The scenarios whose claim is about TIME run in `zorg build
 //! test-pending-perf`, on a ReleaseFast compiler (`BENI_EXE`), because the
 //! budgets they guard (`fast-compiler.md` §2) are ReleaseFast budgets; the
-//! rest run in `zig build test-pending`, on the ReleaseSafe binary the gates
+//! rest run in `zorg build test-pending`, on the ReleaseSafe binary the gates
 //! run.
 //! The `scenarios` table decides which; both steps apply rules (a)–(d).
 //!
@@ -64,9 +64,9 @@ const pending_root = "tests/pending";
 /// Every scenario of this file, by the `scenario/<id>` name `RED` uses for
 /// it, and the step that runs it (`plans/checker-rewrite.md` §2.5):
 ///
-///   .perf  `zig build test-pending-perf`: a claim about TIME, measured on
+///   .perf  `zorg build test-pending-perf`: a claim about TIME, measured on
 ///          the ReleaseFast compiler (`BENI_EXE`), alone, sized for it;
-///   .fast  `zig build test-pending`: a claim about what the compiler SAYS,
+///   .fast  `zorg build test-pending`: a claim about what the compiler SAYS,
 ///          on the ReleaseSafe binary the gates run — whose safety checks
 ///          are part of the claim (an overflowing cast is a panic there; in
 ///          ReleaseFast the same overflow is silent undefined behaviour).
@@ -91,7 +91,7 @@ const Step = enum { fast, perf };
 fn selectedStep(arena: std.mem.Allocator) !Step {
     const text = testing.environ.getAlloc(arena, "BENI_PENDING_SCENARIOS") catch "";
     return std.meta.stringToEnum(Step, text) orelse {
-        std.debug.print("BENI_PENDING_SCENARIOS must be `fast` or `perf`, not `{s}`: run `zig build test-pending` or `zig build test-pending-perf`\n", .{text});
+        std.debug.print("BENI_PENDING_SCENARIOS must be `fast` or `perf`, not `{s}`: run `zorg build test-pending` or `zorg build test-pending-perf`\n", .{text});
         return error.BadPendingScenarios;
     };
 }
@@ -163,7 +163,7 @@ const Scenario = struct {
             // compiler than the one its sizes were calibrated on.
             const exe = world.exePath(scratch.allocator());
             if (step == .perf and !std.mem.endsWith(u8, exe, "perf/bin/beni")) {
-                std.debug.print("scenario/{s} is a timing scenario: it runs on the ReleaseFast compiler `zig build test-pending-perf` installs (BENI_EXE), never on {s}\n", .{ id, exe });
+                std.debug.print("scenario/{s} is a timing scenario: it runs on the ReleaseFast compiler `zorg build test-pending-perf` installs (BENI_EXE), never on {s}\n", .{ id, exe });
                 return error.PerfScenarioOnWrongBinary;
             }
         }
