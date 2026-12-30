@@ -54,7 +54,7 @@ const BASES = {
   list: { t: 'List Int', mk: '[ 1, 2 ]', write: 'List.push l 5', read: 'List.map l λx → x + 1', show: (v) => `ints ${v}` },
   rec: { t: 'R', mk: '{ n = 1, m = 2 }', write: '{ l | n = 5 }', read: '{ n = l.n + 1, m = l.m }', show: (v) => `showR ${v}` },
   dict: { t: 'Dict Int Int', mk: 'Dict.fromList [ ( 1, 10 ), ( 2, 20 ) ]', write: 'Dict.insert l 3 30', read: 'Dict.fromList (Dict.toList l)', show: (v) => `renderD ${v}` },
-  cell: { t: 'Ref (List Int)', mk: 'Ref.make [ 1, 2 ]', write: 'Ref.update l λc → List.push c 5\nl', read: 'Ref.make (List.map (Ref.get l) λx → x + 1)', show: (v) => `ints (Ref.get ${v})` },
+  cell: { t: 'Ref (List Int)', mk: 'Ref.make [ 1, 2 ]', write: 'Ref.update l λc → List.push c 5\nl', read: 'Ref.make (List.map (Ref.with l identity) λx → x + 1)', show: (v) => `ints (Ref.with ${v} identity)` },
 };
 
 // How the method reaches the call: lines of `go` that bind `x`, and top-level helpers.
@@ -77,7 +77,7 @@ function method(base, act, form, live) {
   const b = BASES[base];
   const t = b.t;
   const lines = ['b0 = ' + b.mk];
-  if (base === 'cell') lines.push('y = Ref.get b0');
+  if (base === 'cell') lines.push('y = Ref.with b0 identity');
   lines.push(...FORMS[form].lines);
   const shown = [b.show('x')];
   if (live) shown.push(base === 'cell' ? 'ints y' : b.show('b0'));

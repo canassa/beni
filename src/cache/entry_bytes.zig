@@ -602,7 +602,7 @@ test "a diagnostics section whose row overruns its blob is a miss" {
     try testing.expectError(error.BadEntry, readDiagnostics(gpa, bytes[0..4]));
 }
 
-// **The fuzz sweep**, opt-in (`zig build fuzz`, `fuzzing.zig`), in the shape
+// **The fuzz sweep**, opt-in (`zorg build fuzz`, `fuzzing.zig`), in the shape
 // `resolve/iface_bytes.zig` established: a real entry's bytes mutated at
 // every place the format has a boundary and then at random, with every
 // mutation required to end in an error or in an entry whose sections are

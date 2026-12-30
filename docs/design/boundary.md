@@ -2977,6 +2977,13 @@ makes for that call and keeps nothing of, handing a message such a field answers
 (§9.4.8, *What a program hook hands*). Its default names none. `inline` targets 1.53 and names `init`
 and `onUrlChange`.
 
+**Version 1.54** (*added 2026-12-30*, additive, gated on nothing; #644): `Program.Subscriptions.tagger_effect`,
+the place of a subscription whose tagger, or a function a `Sub.map` composed onto it, the compiler
+does not prove total (`transparent-effects-proposal.md` §14.9), in a program whose set is not made
+where the page runs (a `Tea.application`, `browser-inline.md` §10.3). A direct send calls no tagger, so
+it would drop what the tagger does. Every other program with such a tagger has its set made where the
+page runs (`model`), as for `limit`. `inline` targets 1.54 and refuses it, class 4.
+
 #### 9.4.7 Diagnostics
 
 `cx.report(node, message)` reports **`markup_restructured`**, an error, at the markup node's source
@@ -3213,11 +3220,14 @@ that the root reaches through elements and fragments alone, in a root with no `l
 hole in the binding function of its group, once on each pass that runs that function, and it evaluates
 again in that function each `let` and each helper's argument the hole reads (`browser-inline.md` §8.2,
 *Evaluation order*); a branch's arm is a root of its own, evaluated only when its value takes the arm,
-or, eagerly, for an arm whose values are proven pure and total (no list writer). A `For` row, a `Show`
+or, eagerly, for an arm whose values are proven pure and total (no `List`, `Dict` or `Set` writer of core;
+the last two since 2026-12-30, #1034). A `For` row, a `Show`
 body and a component are not reached, and the `let`s of a root are memo nodes or values of one
 binding. The tests are `browser/inline/TotalCallBranchOwnership`, a page written in place under the
-sanitiser, and `browser/inline/HoleOnceDispatchLive` and `HoleOnceEagerArmsLive`, whose `Dict` inserts
-are pure and total and stay refused.
+sanitiser, and `browser/inline/HoleOnceDispatchDict` and `HoleOnceEagerArmsDict`, whose `Dict` inserts
+are in place: since 2026-12-30 (#1034) a `Dict` or `Set` writer is not total (`browser-inline.md` §8.2),
+so neither page evaluates its insert in an arm not taken or again at an event. Until then both were
+refusal fixtures.
 
 *Amended 2026-12-28 (#3280): what the checker asks.* The checker asks `Lowering.evaluates_hole_once`
 only of a hole that the root's markup reaches through elements and fragments alone, and
@@ -3309,7 +3319,7 @@ not a sandbox.
   `"zig"` key, adds its module with those imports. It then generates the registry the compiler reads —
   every lowering of every platform module, sorted by name, a duplicate name a build error.
 - **External.** Anyone may add a platform to their own beni without editing its source, in two
-  equivalent ways: `zig build -Dplatform=<dir>` (repeatable), where `<dir>` holds the platform's
+  equivalent ways: `zorg build -Dplatform=<dir>` (repeatable), where `<dir>` holds the platform's
   `beni.json`, its modules, siblings and the Zig its `"zig"` key names; or, from a build that depends
   on beni, `beni.addPlatform(b, .{ .dir = … })`, which does the same. The platform then ships in that
   binary exactly as a built-in one does: `--platform=<name>` finds it, its assets are embedded, its
@@ -5451,7 +5461,7 @@ pass needs no exemption), which prints the `Exit` it was given.
 | `run/TaskDefectOnNode` (Node, `.crash`) | the unchanged Node path: a fiber's throw exits 1 with the report, its release unrun |
 
 `browser/tea/DefectInFiber`'s golden gains a `timers` step after the throw, now 0 where the timer
-used to fire into a stopped scheduler. Every page also runs under `zig build test-browser` in Chrome.
+used to fire into a stopped scheduler. Every page also runs under `zorg build test-browser` in Chrome.
 
 **(o) Choices for the owner.** Each was taken here as recommended, so the slices can proceed.
 *Confirmed 2026-10-02: the owner took all eight as recommended.*
@@ -5491,7 +5501,7 @@ used to fire into a stopped scheduler. Every page also runs under `zig build tes
 - Driver steps `timers` and `listeners` (`tests/corpus/README.md`); fixtures as (n) lists, plus
   `browser/tea/WindowEvents`' listener counts. `DefectRunsReleases` and `DefectQueuedDropped` pass
   on the kernel alone (a fiber's or `soon` work's throw); the four of the synchronous path were red
-  until the wiring. Every page passes `zig build test-browser` in Chrome.
+  until the wiring. Every page passes `zorg build test-browser` in Chrome.
 
 **Against Effect, where it still falls short.** A fiber parked inside an uninterruptible acquire
 that never answers keeps the teardown from ending (`done` is never called), as it would keep an
@@ -6422,7 +6432,7 @@ Solid's choice (dom-expressions `packages/runtime/src/client.js`, `eventHandler`
 - A prerendered page's takeover hands the events it recorded to the same listeners
   (`prerender.md` §6.5): a handler on a control that is disabled at the takeover does not run.
 - What the browser dispatches to a disabled control is the browser's, and the two DOMs of the
-  tests differ. Measured with `zig build test-browser` (headless Chrome) on 2026-12-11, with the
+  tests differ. Measured with `zorg build test-browser` (headless Chrome) on 2026-12-11, with the
   check taken out of the runtime: a `pointerdown` and a `contextmenu` that a script dispatches reach
   a disabled button in Chrome as in happy-dom, and the button's handler ran
   (`browser/inline/PointerNestedDom`, `PointerButtonsDom`, `DisabledHandlers`); a `keydown` that a
@@ -6526,7 +6536,7 @@ minifier's export pruning remove the readers and the extractor when no handler r
 
 **(g) Proofs.** The `.steps` language gains `pointer`, a pointer event at a point given in an
 element's box (`tests/corpus/README.md`). Under happy-dom, which has no layout, every box is at 0,
-so only Chrome (`zig build test-browser`) shows the conversion of (c); a step names its point in
+so only Chrome (`zorg build test-browser`) shows the conversion of (c); a step names its point in
 the box of the handler's element, so both DOMs print the same transcript. That step is neither a
 gate nor a CI job, so today no automatic check sees the conversion (issue #558). `browser/tea/PointerInput`
 pins movement, up, cancel, enter and leave, identity and type, `preventDefault`, a handler on an
@@ -9843,7 +9853,7 @@ Cesar's to review and goes in a PR of its own. *Amended 2026-10-20 (M8, L3), the
   `BENI_MINIFLARE` (`nix develop .#workers`, #698) or `-Dminiflare=`, because a program the harness
   spawns gets an empty environment; it maps `compatibility_date`, `compatibility_flags`, `vars`
   and `durable_objects` with `migrations` to Miniflare's options, passes `cf: false`, listens on
-  127.0.0.1 and disposes at the end. `zig build test-workers` runs the kind; it is not a gate, and
+  127.0.0.1 and disposes at the end. `zorg build test-workers` runs the kind; it is not a gate, and
   no CI job runs it yet (#697; *2026-11-03: CI's `workers` job runs it on every pull request, and
   `check` needs it*). The transcript prints each request, its answer with the headers
   sorted as the host keeps them, and the Worker's console lines after each step. The script's

@@ -1966,9 +1966,12 @@ fn isRung(text: []const u8) bool {
     return std.mem.eql(u8, text, "pure") or std.mem.eql(u8, text, "impure") or std.mem.eql(u8, text, "suspends");
 }
 
-/// True when token `t` is the contextual word `sync`.
+/// True when token `t` is the contextual word `sync`, or `pure`, which
+/// marks a function as `sync` does and also refuses an impure one
+/// (transparent-effects-proposal.md §15.1, amended 2026-12-29).
 fn isSyncToken(p: *const Parse, t: TokenIndex) bool {
-    return std.mem.eql(u8, Tokenizer.slice(p.source, p.raw_tags[t], p.starts[t]), "sync");
+    const text = Tokenizer.slice(p.source, p.raw_tags[t], p.starts[t]);
+    return std.mem.eql(u8, text, "sync") or std.mem.eql(u8, text, "pure");
 }
 
 fn isEquatableToken(p: *const Parse, t: TokenIndex) bool {
@@ -2019,8 +2022,9 @@ fn parseTypeAtom(p: *Parse) Allocator.Error!Index {
     const as_argument = p.type_argument;
     p.type_argument = false;
     switch (p.peek()) {
-        // `sync (…)` in a top-level signature: a contextual word, like the
-        // rung, and only there (transparent-effects-proposal.md §15.2).
+        // `sync (…)` or `pure (…)` in a top-level signature: a contextual
+        // word, like the rung, and only there (transparent-effects-proposal.md
+        // §15.2; §15.1, amended 2026-12-29).
         // What it may mark, and in which package, is lowering's to decide.
         .lower_ident => if (p.in_signature and p.peekAt(1) == .l_paren and p.isSyncToken(p.tok_i)) {
             const word = p.next();
@@ -6469,7 +6473,7 @@ const fragment_pieces = [_][]const u8{
 
 // PRNG-driven stand-in for the fuzzer (the toolchain's fuzz mode does not
 // build on 0.16.0): token soup and grammar fragments, mixed at random.
-// Opt-in (`zig build fuzz`, `fuzzing.zig`); the gates run the inputs above,
+// Opt-in (`zorg build fuzz`, `fuzzing.zig`); the gates run the inputs above,
 // one per check. `BENI_STRESS_ITERATIONS` raises the count for a long run.
 test "stress: token soup and grammar fragments never panic and always yield a well-formed tree" {
     try fuzzing.skipUnlessFuzzing();

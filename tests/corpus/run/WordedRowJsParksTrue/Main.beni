@@ -38,7 +38,7 @@ rereads ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.rereads r [ 5 ])
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 copies : ⊤ → String
@@ -49,7 +49,7 @@ copies ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.copies r [ 5 ])
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 peeksBefore : ⊤ → String
@@ -60,7 +60,7 @@ peeksBefore ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.peeksBefore r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 peeksAfter : ⊤ → String
@@ -71,7 +71,7 @@ peeksAfter ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.peeksAfter r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 waitsThenReads : ⊤ → String
@@ -86,7 +86,7 @@ waitsThenReads ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.waitsThenReads r d [ 5 ])
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 joinsThenReads : ⊤ → String
@@ -97,7 +97,7 @@ joinsThenReads ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.joinsThenReads r [ 5 ])
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 mapPeeks : ⊤ → String
@@ -108,7 +108,7 @@ mapPeeks ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.mapPeeks r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 callbackPeeks : ⊤ → String
@@ -119,7 +119,7 @@ callbackPeeks ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.callbackPeeks r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 updatesLater : ⊤ → String
@@ -130,7 +130,7 @@ updatesLater ⊤ =
         Ref.update r λl → List.push l 9
     P.updatesLater r (λl → List.push l 4) [ 5 ]
     Task.join w
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 finallyPeeks : ⊤ → String
@@ -141,7 +141,7 @@ finallyPeeks ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.finallyPeeks r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 finallyLaterReads : ⊤ → String
@@ -152,7 +152,7 @@ finallyLaterReads ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.finallyLaterReads r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 finallyLaterCounts : ⊤ → String
@@ -163,7 +163,7 @@ finallyLaterCounts ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.finallyLaterCounts r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 eachReads : ⊤ → String
@@ -174,7 +174,7 @@ eachReads ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.eachReads r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 pureReads : ⊤ → String
@@ -185,7 +185,7 @@ pureReads ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.pureReads r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 finallyRunsNow : ⊤ → String
@@ -196,7 +196,7 @@ finallyRunsNow ⊤ =
         Ref.update r λl → List.push l 9
     n = String.fromInt (P.finallyRunsNow r)
     Task.join w
-    n ++ ";" ++ ints (Ref.get r)
+    n ++ ";" ++ Ref.with r ints
 
 
 applyPeeks : ⊤ → String

@@ -32,7 +32,7 @@ bumpL r = Ref.update r λv → List.push v [ 30 ]
 touchD : Ref (Dict Int (List Int)), Int → Int
 touchD c key =
     Ref.update c λd → Dict.remove d key
-    Dict.size (Ref.get c)
+    Ref.with c Dict.size
 
 
 threeCalls : ⊤ → String
@@ -41,14 +41,14 @@ threeCalls ⊤ =
     bumpL r
     bumpL r
     bumpL r
-    showN (Ref.get r)
+    Ref.with r showN
 
 
 dictHelper : ⊤ → String
 dictHelper ⊤ =
     cd = Ref.make (Dict.fromList [ ( 1, [ 38 ] ), ( 2, [ 39 ] ) ])
     n = touchD cd 1
-    "${String.fromInt n} ${showD (Ref.get cd)}"
+    "${String.fromInt n} ${Ref.with cd showD}"
 
 
 cache : ⊤ → String
@@ -56,7 +56,7 @@ cache ⊤ =
     c = Ref.make (Dict.fromList [ ( 0, [ 0 ] ) ])
     lookup =
         λk →
-            case Dict.get (Ref.get c) k of
+            case Dict.get (Ref.with c λcp1 → Dict.map cp1 λ_ y4 → List.copy y4) k of
                 Just v →
                     List.length v
 
@@ -64,7 +64,7 @@ cache ⊤ =
                     Ref.update c λd → Dict.insert d k (List.range 1 k)
                     k
     ns = List.map [ 3, 4, 3, 5 ] lookup
-    "${ints ns} ${showD (Ref.get c)}"
+    "${ints ns} ${Ref.with c showD}"
 
 
 undo : ⊤ → String
@@ -73,18 +73,18 @@ undo ⊤ =
     hist = Ref.make [ [ 0 ] ]
     _ = List.foldl (List.range 1 12) 0 λi acc →
         if Int.mod i 5 == 0 then
-            case List.last (Ref.get hist) of
+            case Ref.with hist λh → Maybe.map (List.last h) List.copy of
                 Just prev →
                     Ref.set cur (List.copy prev)
 
                 Nothing →
                     ⊤
         else
-            snap = List.copy (Ref.get cur)
+            snap = Ref.with cur List.copy
             Ref.update hist λh → List.push h snap
             Ref.update cur λl → List.push l i
         acc + 1
-    "${ints (Ref.get cur)} ${String.fromInt (List.length (Ref.get hist))}"
+    "${Ref.with cur ints} ${String.fromInt (Ref.with hist List.length)}"
 
 
 closureInsert : ⊤ → String
@@ -93,7 +93,7 @@ closureInsert ⊤ =
     put = λx → Ref.update cd λl → Dict.insert l x [ x ]
     put 60
     put 61
-    showD (Ref.get cd)
+    Ref.with cd showD
 
 
 main : Program

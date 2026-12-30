@@ -28,7 +28,7 @@ pub type alias Machine =
 
 
 pub perBatch : Machine -> Int
-perBatch m = (Ref.get m.world).perBatch
+perBatch m = (Ref.with m.world λgot → got.perBatch)
 
 
 pub make : (World -> ()) -> Machine
@@ -77,7 +77,7 @@ debugging () =
 
 closeBucket : Ref World -> ()
 closeBucket world =
-    w = Ref.get world
+    w = Ref.with world identity
     bucket = List.filter w.balls \b -> b.bucketed
     first = Maybe.withDefault (List.minimum (List.map bucket \b -> b.landedAt)) w.now
     Log.debug "batch: ${List.length bucket} of ${w.asked}, the first in for ${clock () - first} ms"
@@ -86,7 +86,7 @@ closeBucket world =
 
 openBay : Ref World -> ()
 openBay world =
-    w = Ref.get world
+    w = Ref.with world identity
     waiting = List.sortBy (List.filter w.balls \b -> b.stage == Returning && b.sensed) \b ->
         b.arrivedAt
     case waiting of
@@ -101,16 +101,19 @@ openBay world =
 
 simulate : Machine, Semaphore -> ()
 simulate m room = Browser.Events.eachAnimationFrameDelta \ms ->
-    now = Ref.get m.world
+    now = Ref.with m.world identity
     if now.sized /= now.atOnce then
         Semaphore.resize room now.atOnce
         Ref.update m.world \w -> { w | sized = w.atOnce }
-    signals = Ref.modify m.world \w -> step w (min (1 / 30) (ms / 1000)) (clock ())
+    -- The clock is read before the update: the function `Ref.modify` runs is
+    -- pure.
+    t = clock ()
+    signals = Ref.modify m.world \w -> step w (min (1 / 30) (ms / 1000)) t
     _ = List.map signals \s -> signal m s
     if List.any signals isEntered then
-        w = Ref.get m.world
+        w = Ref.with m.world identity
         Log.debug "in: ${held w} of ${w.atOnce} in the machine"
-    m.send (Ref.get m.world)
+    m.send (Ref.with m.world identity)
 
 
 isEntered : Signal -> Bool

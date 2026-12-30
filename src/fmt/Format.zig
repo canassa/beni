@@ -6133,7 +6133,7 @@ const stress_imports = [_][]const u8{
 // imports — between them. Every module parses clean by construction, so
 // the formatter must round-trip it (PRNG-driven, like the parser's
 // stress test: the toolchain's fuzz mode does not build on 0.16.0).
-// Opt-in (`zig build fuzz`, `fuzzing.zig`); the gates run the one module
+// Opt-in (`zorg build fuzz`, `fuzzing.zig`); the gates run the one module
 // below that holds every construct with every kind of trivia.
 // `BENI_STRESS_ITERATIONS` raises the count for a long run.
 test "stress: random modules of every construct round-trip" {

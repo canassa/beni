@@ -1,0 +1,58 @@
+-- Each form `Ref.with` accepts (ownership-kernel.md §13 item 14, rule (B);
+-- backend.md §4, *`Ref.with` is its function's body*): the function is lent
+-- the contents and its answer holds no part of them. A scalar read of the
+-- contents (`List.length`, a sum, a field); a copy (`List.copy`, a list
+-- built from the elements); a closure or a cell handle that the answer
+-- holds, which are no part; a function of the frame handed on, whose
+-- caller is judged; a lambda, a name and a partial application. After
+-- each, an update writes the contents in place, and the values read
+-- before are unchanged.
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs =
+    joined = String.join (List.map xs String.fromInt) ","
+    "[${joined}]"
+
+
+sum : List Int → Int
+sum xs = List.foldl xs 0 λacc x → acc + x
+
+
+-- The frame's own function is lent the contents: its callers are judged
+-- by rule (B) in its place.
+peek : Ref (List Int), (List Int → Int) → Int
+peek r f = Ref.with r f
+
+
+main : Program
+main =
+    r = Ref.make [ 1, 2, 3 ]
+    n = Ref.with r List.length
+    s = Ref.with r λxs → sum xs
+    c = Ref.with r List.copy
+    doubled = Ref.with r λxs → List.map xs λx → x * 2
+    total = Ref.with r (List.foldl _ 0 λacc x → acc + x)
+    held = Ref.with r λxs → λ⊤ → 7
+    viaPeek = peek r List.length
+    Ref.update r λxs → List.push xs 4
+    Ref.update r (List.push _ 5)
+    record = Ref.make { count = 1, tags = [ "a" ] }
+    count = Ref.with record λrec → rec.count
+    Ref.update record λrec → { rec | count = rec.count + 1 }
+    Node.printLines
+        [ String.fromInt n
+        , String.fromInt s
+        , ints c
+        , ints doubled
+        , String.fromInt total
+        , String.fromInt (held ⊤)
+        , String.fromInt viaPeek
+        , ints (Ref.with r List.copy)
+        , String.fromInt count
+        , String.fromInt (Ref.with record λrec → rec.count)
+        ]

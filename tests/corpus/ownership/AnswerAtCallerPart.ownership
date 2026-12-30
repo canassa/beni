@@ -1,0 +1,23 @@
+module AnswerAtCallerPart
+  26:22 List.push r.x: accepted param
+  33:22 List.push r.x: rejected later-use: it is read again at 34:9 (<call List.length>)
+  41:30 List.push r.x: accepted param
+  52:30 List.push r.x: rejected later-use: it is read again at 53:17 (<call List.length>)
+  70:5 value <call AnswerAtCallerPart.writeXReadY>: rejected supply: the function can answer one cell at two places, and the callee hands the answer back
+  84:5 value <call AnswerAtCallerPart.maybeXReadY>: rejected supply: the function can answer one cell at two places, and the callee hands the answer back
+  summary apply: π1  π1 fn called; res [ answer1@0]
+  summary applyM: π1  π1 fn called; res [#Just.0 answer1@0]
+  summary writeXReadY: π1  π1 fn called answer-own; res
+  summary writeXReadX: π1  π1 fn called answer-own; res
+  summary maybeXReadY: π1  π1 fn called answer-own; res
+  summary maybeXReadX: π1  π1 fn called answer-own; res
+  summary e1:; res
+  summary e2:; res
+  summary e3:; res
+  summary e4:; res
+  summary e5:; res
+  summary e6:; res
+  demands 6: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
+total 6: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
+cause later-use 2
+cause supply 2

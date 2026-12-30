@@ -61,11 +61,15 @@ pub fn summarise(e: *Effects, in: Input, members: []const u32) Error!bool {
                 continue;
             }
             const nd = nodes.items[0];
-            const sync = demands and nd != root and s.level.items[nd] != .suspends and try reachesDemand(e, nd, scratch);
+            const reached: Effects.Demanded = if (demands and nd != root) try reachesDemand(e, nd, scratch) else .none;
+            // A class that already breaks a demand publishes none (§15.3):
+            // one that suspends no `sync`, one that is effectful no `pure`.
+            const sync = reached != .none and s.level.items[nd] != .suspends;
+            const pure = reached == .pure and !s.level.items[nd].effectful();
             const outs = try fixedReached(e, nd, scratch);
             defer scratch.free(outs);
             if (old.len == 1 and old[0].node == nd and old[0].rung == s.level.items[nd] and old[0].realms == e.realmOf(nd) and
-                old[0].erased == Erasure.of(e, nd) and old[0].sync == sync and std.mem.eql(u32, s.outsOf(old[0]), outs)) continue;
+                old[0].erased == Erasure.of(e, nd) and old[0].sync == sync and old[0].pure == pure and std.mem.eql(u32, s.outsOf(old[0]), outs)) continue;
             changed = true;
             s.summaries[d] = .{ .start = @intCast(s.classes.items.len), .len = 1 };
             const outs_start: u32 = @intCast(s.outs.items.len);
@@ -78,18 +82,26 @@ pub fn summarise(e: *Effects, in: Input, members: []const u32) Error!bool {
                 .outs_start = outs_start,
                 .outs_len = @intCast(outs.len),
                 .sync = sync,
+                .pure = pure,
             });
             continue;
         }
-        const reach = try scratch.alloc(bool, nodes.items.len);
+        const reach = try scratch.alloc(Effects.Demanded, nodes.items.len);
         defer scratch.free(reach);
-        @memset(reach, false);
+        @memset(reach, .none);
         const deps = try @import("Realms.zig").dependencies(e, nodes.items, scratch, if (demands) reach else null);
         defer {
             for (deps) |list| scratch.free(list);
             scratch.free(deps);
         }
-        for (nodes.items, reach) |nd, *r| r.* = r.* and nd != root and s.level.items[nd] != .suspends;
+        const syncs = try scratch.alloc(bool, nodes.items.len);
+        defer scratch.free(syncs);
+        const pures = try scratch.alloc(bool, nodes.items.len);
+        defer scratch.free(pures);
+        for (nodes.items, reach, syncs, pures) |nd, r, *sy, *pu| {
+            sy.* = r != .none and nd != root and s.level.items[nd] != .suspends;
+            pu.* = r == .pure and nd != root and !s.level.items[nd].effectful();
+        }
         // The fixed classes each class reaches (§14.3 rule 3, amended
         // 2026-11-06): none in a module with no fixed class.
         const outs = try scratch.alloc([]const u32, nodes.items.len);
@@ -102,15 +114,15 @@ pub fn summarise(e: *Effects, in: Input, members: []const u32) Error!bool {
         const old = s.classesOf(d);
         var same = old.len == nodes.items.len;
         if (same) {
-            for (old, nodes.items, deps, reach, outs) |c, nd, ds, sync, os| {
+            for (old, nodes.items, deps, syncs, pures, outs) |c, nd, ds, sync, pure, os| {
                 if (c.node != nd or c.rung != s.level.items[nd] or c.realms != e.realmOf(nd) or c.erased != Erasure.of(e, nd) or
-                    c.sync != sync or !std.mem.eql(u32, s.depsOf(c), ds) or !std.mem.eql(u32, s.outsOf(c), os)) same = false;
+                    c.sync != sync or c.pure != pure or !std.mem.eql(u32, s.depsOf(c), ds) or !std.mem.eql(u32, s.outsOf(c), os)) same = false;
             }
         }
         if (same) continue;
         changed = true;
         const start: u32 = @intCast(s.classes.items.len);
-        for (nodes.items, deps, reach, outs) |nd, ds, sync, os| {
+        for (nodes.items, deps, syncs, pures, outs) |nd, ds, sync, pure, os| {
             const deps_start: u32 = @intCast(s.deps.items.len);
             try s.deps.appendSlice(e.gpa, ds);
             const outs_start: u32 = @intCast(s.outs.items.len);
@@ -125,6 +137,7 @@ pub fn summarise(e: *Effects, in: Input, members: []const u32) Error!bool {
                 .outs_start = outs_start,
                 .outs_len = @intCast(os.len),
                 .sync = sync,
+                .pure = pure,
             });
         }
         s.summaries[d] = .{ .start = start, .len = @intCast(nodes.items.len) };
@@ -165,17 +178,25 @@ fn fixedReached(e: *Effects, nd: u32, scratch: Allocator) Error![]const u32 {
     return out.toOwnedSlice(scratch);
 }
 
-/// Whether node `nd` reaches a demand along the edges, itself included
-/// (§15.3): one walk under a fresh epoch.
-fn reachesDemand(e: *Effects, nd: u32, scratch: Allocator) Error!bool {
+/// The strongest demand node `nd` reaches along the edges, itself included
+/// (§15.3): one walk under a fresh epoch, cut short at a `pure` one.
+fn reachesDemand(e: *Effects, nd: u32, scratch: Allocator) Error!Effects.Demanded {
     const s = &e.solved;
     s.nextEpoch();
     var work: std.ArrayList(u32) = .empty;
     defer work.deinit(scratch);
+    var best: Effects.Demanded = .none;
     s.orMask(nd, 1);
     try work.append(scratch, nd);
     while (work.pop()) |x| {
-        if (s.demanded.items[x]) return true;
+        switch (s.demanded.items[x]) {
+            .none => {},
+            // With no `pure` demand in the module, the first is the strongest.
+            .sync => if (s.any_pure) {
+                best = .sync;
+            } else return .sync,
+            .pure => return .pure,
+        }
         var at = s.head.items[x];
         while (at != none) : (at = s.next.items[at]) {
             if (s.origin.items[at] == realm_origin) continue;
@@ -185,14 +206,14 @@ fn reachesDemand(e: *Effects, nd: u32, scratch: Allocator) Error!bool {
             try work.append(scratch, y);
         }
     }
-    return false;
+    return best;
 }
 
 /// For each of `nodes`, the indices of the others that reach it, ascending;
-/// and, into `reach` when given, whether each reaches a demand (§15.3) —
+/// and, into `reach` when given, the strongest demand each reaches (§15.3) —
 /// the same pass, since a node's bits are the nodes that reach it. Realm
 /// edges count only when `realms` is set (`Realms.dependencies`).
-pub fn dependencies(e: *Effects, nodes: []const u32, scratch: Allocator, reach: ?[]bool, realms: bool) Error![][]u32 {
+pub fn dependencies(e: *Effects, nodes: []const u32, scratch: Allocator, reach: ?[]Effects.Demanded, realms: bool) Error![][]u32 {
     const s = &e.solved;
     const out = try scratch.alloc([]u32, nodes.len);
     for (out) |*o| o.* = &.{};
@@ -218,7 +239,7 @@ pub fn dependencies(e: *Effects, nodes: []const u32, scratch: Allocator, reach: 
             try work.append(scratch, nd);
         }
         while (work.pop()) |x| {
-            if (reach != null and s.demanded.items[x]) try met.append(scratch, x);
+            if (reach != null and s.demanded.items[x] != .none) try met.append(scratch, x);
             const bits = s.maskOf(x);
             var at = s.head.items[x];
             while (at != none) : (at = s.next.items[at]) {
@@ -241,9 +262,16 @@ pub fn dependencies(e: *Effects, nodes: []const u32, scratch: Allocator, reach: 
             // A demanded node's bits are the nodes of the chunk that reach
             // it; its bits are final once the walk is done.
             var reaching: u64 = 0;
-            for (met.items) |x| reaching |= s.maskOf(x);
+            var reaching_pure: u64 = 0;
+            for (met.items) |x| {
+                reaching |= s.maskOf(x);
+                if (s.demanded.items[x] == .pure) reaching_pure |= s.maskOf(x);
+            }
             for (chunk..end) |j| {
-                if (reaching & (@as(u64, 1) << @intCast(j - chunk)) != 0) out_reach[j] = true;
+                const bit = @as(u64, 1) << @intCast(j - chunk);
+                if (reaching_pure & bit != 0) {
+                    out_reach[j] = .pure;
+                } else if (reaching & bit != 0 and out_reach[j] == .none) out_reach[j] = .sync;
             }
         }
     }

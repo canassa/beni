@@ -2,8 +2,8 @@
 -- 2026-11-06 (#1662). `apply`'s evaluation updates a cell, so it is not
 -- `pure`, and its classes are fixed: one class for the whole module. `slow`
 -- hands it a callback that suspends, so the callback class suspends at every
--- use, and the use inside `Ref.update`'s `sync` function is refused:
--- `sync_boundary`, once, where the demand is, and not at `slow`. Before the
+-- use, and the use inside `Ref.update`'s `pure` function is refused:
+-- `impure_callback`, once, where the demand is, and not at `slow`. Before the
 -- amendment this checked, because each use had its own copy. The escape
 -- hatch is a parameter: `apply f x = …` is a function, and generalises its
 -- classes. The second case below must still be refused at its use.
@@ -57,4 +57,4 @@ setSlow _ = Ref.set held Task.yieldNow
 
 
 pub go : ⊤ → ⊤
-go _ = runSync (Ref.get held)
+go _ = Ref.with held runSync

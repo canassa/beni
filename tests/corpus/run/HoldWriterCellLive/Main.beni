@@ -25,41 +25,41 @@ hold x = λ⊤ → x
 updated : ⊤ → String
 updated ⊤ =
     c = Ref.make [ 1, 2 ]
-    o = Ref.get c
+    o = Ref.with c identity
     k = (hold λl → List.push l 191) ⊤
     Ref.update c k
-    ints o ++ "/" ++ ints (Ref.get c)
+    ints o ++ "/" ++ Ref.with c ints
 
 
 modified : ⊤ → String
 modified ⊤ =
     c = Ref.make [ 1, 2 ]
-    o = Ref.get c
+    o = Ref.with c identity
     k = (hold λl → List.push l 191) ⊤
     _ = Ref.modify c λl → ( 0, k l )
-    ints o ++ "/" ++ ints (Ref.get c)
+    ints o ++ "/" ++ Ref.with c ints
 
 
 forked : ⊤ → String
 forked ⊤ =
     c = Ref.make [ 1, 2 ]
-    o = Ref.get c
+    o = Ref.with c identity
     k = (hold λl → List.push l 191) ⊤
     fb = Task.spawn λ⊤ → Ref.update c k
     Task.yieldNow ⊤
     Task.join fb
-    ints o ++ "/" ++ ints (Ref.get c)
+    ints o ++ "/" ++ Ref.with c ints
 
 
 stored : ⊤ → String
 stored ⊤ =
     c = Ref.make [ 1, 2 ]
-    o = Ref.get c
+    o = Ref.with c identity
     k = (hold λl → List.push l 191) ⊤
     r = Ref.make [ 7 ]
     Ref.set r o
     Ref.update r k
-    ints o ++ "/" ++ ints (Ref.get c)
+    ints o ++ "/" ++ Ref.with c ints
 
 
 main : Program

@@ -322,7 +322,7 @@ const NODE = {
   'ssr.lazyfn': (T) => `xs = List.copy [ 1, 2 ]\nc = ${T('xs')}\nmk = λ⊤ → card c\nys = List.push xs 3\nNode.print "\${Ssr.render (mk ⊤)}/\${show ys}"`,
   'ssr.maybe': (T) => `xs = List.copy [ 1, 2 ]\nh = Maybe.map (Just ${T('xs')}) card\nys = List.push xs 3\ntxt = Maybe.withDefault (Maybe.map h Ssr.render) "-"\nNode.print "\${txt}/\${show ys}"`,
   'ssr.list': (T) => `xs = List.copy [ 1, 2 ]\nhs = List.map [ 1, 2 ] λ_ → card ${T('xs')}\nys = List.push xs 3\ntxt = String.join (List.map hs Ssr.render) "+"\nNode.print "\${txt}/\${show ys}"`,
-  'ssr.ref': (T) => `xs = List.copy [ 1, 2 ]\nr = Ref.make (card ${T('xs')})\nys = List.push xs 3\nNode.print "\${Ssr.render (Ref.get r)}/\${show ys}"`,
+  'ssr.ref': (T) => `xs = List.copy [ 1, 2 ]\nr = Ref.make (card ${T('xs')})\nys = List.push xs 3\nNode.print "\${Ssr.render (Ref.with r identity)}/\${show ys}"`,
   'ssr.for': (T) => `xs = List.copy [ 1, 2 ]\nc = ${T('xs')}\nh = <ul><For each={c} keyed={False}>{λx → <li>{x}</li>}</For></ul>\nys = List.push xs 3\nNode.print "\${Ssr.render h}/\${show ys}"`,
   'ssr.rowcap': (T) => `xs = List.copy [ 1, 2 ]\nc = ${T('xs')}\nh = <ul><For each={[ 7 ]} keyed={False}>{λx → card c}</For></ul>\nys = List.push xs 3\nNode.print "\${Ssr.render h}/\${show ys}"`,
   // fibers that wait
@@ -341,16 +341,16 @@ const NODE = {
   'random.uniform': (T) => `rows = [ List.copy [ 1 ], List.copy [ 2 ] ]\n( picked, _ ) = Pcg.step (Pcg.uniform [ 0 ] ${T('rows')}) (Pcg.initialSeed 3)\nqs = List.push picked 9\nNode.printLines [ shows rows, show qs ]`,
   'random.constant': (T) => `xs = List.copy [ 1, 2 ]\n( got, _ ) = Pcg.step (Pcg.constant ${T('xs')}) (Pcg.initialSeed 3)\nys = List.push got 9\nNode.printLines [ show xs, show ys ]`,
   'random.map': (T) => `xs = List.copy [ 1, 2 ]\n( got, _ ) = Pcg.step (Pcg.map (Pcg.int 0 1) λ_ → ${T('xs')}) (Pcg.initialSeed 3)\nys = List.push got 9\nNode.printLines [ show xs, show ys ]`,
-  'ssr.rowkeep': (T) => `rows = [ List.copy [ 1 ], List.copy [ 2 ] ]\nseen = Ref.make []\nh = <ul><For each={rows} keyed={False}>{λr → keepRow seen ${T('r')}}</For></ul>\ntxt = Ssr.render h\nzs = List.update rows 1 λr → List.push r 9\nNode.printLines [ txt, shows (Ref.get seen), shows zs ]`,
-  'ssr.showkeep': (T) => `rows = [ List.copy [ 1 ], List.copy [ 2 ] ]\nseen = Ref.make []\nh = <Show when={List.head rows} keyed={λ_ → 0}>{λr → keepRow seen ${T('r')}}</Show>\ntxt = Ssr.render h\nzs = List.update rows 0 λr → List.push r 9\nNode.printLines [ txt, shows (Ref.get seen), shows zs ]`,
-  'ssr.keykeep': (T) => `rows = [ List.copy [ 1 ], List.copy [ 2 ] ]\nseen = Ref.make []\nh = <ul><For each={rows} keyed={λr → keyOf seen ${T('r')}}>{λr → <li>{show r}</li>}</For></ul>\ntxt = Ssr.render h\nzs = List.update rows 1 λr → List.push r 9\nNode.printLines [ txt, shows (Ref.get seen), shows zs ]`,
-  'ssr.showkeykeep': (T) => `rows = [ List.copy [ 1 ], List.copy [ 2 ] ]\nseen = Ref.make []\nh = <Show when={List.head rows} keyed={λr → List.length (keyRow seen ${T('r')})}>{λr → <li>{show r}</li>}</Show>\ntxt = Ssr.render h\nzs = List.update rows 0 λr → List.push r 9\nNode.printLines [ txt, shows (Ref.get seen), shows zs ]`,
+  'ssr.rowkeep': (T) => `rows = [ List.copy [ 1 ], List.copy [ 2 ] ]\nseen = Ref.make []\nh = <ul><For each={rows} keyed={False}>{λr → keepRow seen ${T('r')}}</For></ul>\ntxt = Ssr.render h\nzs = List.update rows 1 λr → List.push r 9\nNode.printLines [ txt, shows (Ref.with seen identity), shows zs ]`,
+  'ssr.showkeep': (T) => `rows = [ List.copy [ 1 ], List.copy [ 2 ] ]\nseen = Ref.make []\nh = <Show when={List.head rows} keyed={λ_ → 0}>{λr → keepRow seen ${T('r')}}</Show>\ntxt = Ssr.render h\nzs = List.update rows 0 λr → List.push r 9\nNode.printLines [ txt, shows (Ref.with seen identity), shows zs ]`,
+  'ssr.keykeep': (T) => `rows = [ List.copy [ 1 ], List.copy [ 2 ] ]\nseen = Ref.make []\nh = <ul><For each={rows} keyed={λr → keyOf seen ${T('r')}}>{λr → <li>{show r}</li>}</For></ul>\ntxt = Ssr.render h\nzs = List.update rows 1 λr → List.push r 9\nNode.printLines [ txt, shows (Ref.with seen identity), shows zs ]`,
+  'ssr.showkeykeep': (T) => `rows = [ List.copy [ 1 ], List.copy [ 2 ] ]\nseen = Ref.make []\nh = <Show when={List.head rows} keyed={λr → List.length (keyRow seen ${T('r')})}>{λr → <li>{show r}</li>}</Show>\ntxt = Ssr.render h\nzs = List.update rows 0 λr → List.push r 9\nNode.printLines [ txt, shows (Ref.with seen identity), shows zs ]`,
   'json.encode': (T) => `xs : List Int\nxs = List.copy [ 1, 2 ]\ns = Result.withDefault (Json.encode ${T('xs')}) "-"\nys = List.push xs 3\nNode.printLines [ s, show ys ]`,
   'json.decode': (T) => `got : List Int\ngot = Result.withDefault (Json.decode "[1,2]") []\nkept = ${T('got')}\nys = List.push got 3\nNode.printLines [ show kept, show ys ]`,
   // Ref cells
-  'ref.get': (T) => `r = Ref.make (List.copy [ 1, 2 ])\nxs = ${T('(Ref.get r)')}\nRef.update r λl → List.push l 3\nNode.printLines [ show xs, show (Ref.get r) ]`,
-  'ref.modify': (T) => `r = Ref.make (List.copy [ 1, 2 ])\nold = Ref.modify r λl → ( ${T('l')}, List.push l 3 )\nNode.printLines [ show old, show (Ref.get r) ]`,
-  'ref.set': (T) => `xs = List.copy [ 1, 2 ]\nr = Ref.make []\nRef.set r ${T('xs')}\nys = List.push xs 3\nNode.printLines [ show (Ref.get r), show ys ]`,
+  'ref.get': (T) => `r = Ref.make (List.copy [ 1, 2 ])\nxs = ${T('(Ref.with r identity)')}\nRef.update r λl → List.push l 3\nNode.printLines [ show xs, show (Ref.with r identity) ]`,
+  'ref.modify': (T) => `r = Ref.make (List.copy [ 1, 2 ])\nold = Ref.modify r λl → ( ${T('l')}, List.push l 3 )\nNode.printLines [ show old, show (Ref.with r identity) ]`,
+  'ref.set': (T) => `xs = List.copy [ 1, 2 ]\nr = Ref.make []\nRef.set r ${T('xs')}\nys = List.push xs 3\nNode.printLines [ show (Ref.with r identity), show ys ]`,
 };
 
 const NODE_FNS = `

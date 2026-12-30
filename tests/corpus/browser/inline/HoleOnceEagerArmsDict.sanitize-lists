@@ -1,0 +1,1 @@
+Each arm's insert is a writer of a `Dict`, not total, so it runs only in the arm the branch takes: the hole is evaluated once and the insert is in place (ownership-kernel.md §6 rule 12, *A hole evaluated once*; browser-inline.md §8.2, amended 2026-12-30; #1034).

@@ -176,7 +176,10 @@ const std = @import("std");
 /// that the lowering's program hook calls only with arguments it makes for
 /// that call and keeps nothing of (`boundary.md` §9.4.8, *What a program hook
 /// hands*).
-pub const version: Version = .{ .major = 1, .minor = 53 };
+/// Version 1.54 adds `Program.Subscriptions.tagger_effect`: a subscription
+/// whose tagger is not proven total, in a program whose set the lowering
+/// cannot make where the page runs (`boundary.md` §9.4.6, #644).
+pub const version: Version = .{ .major = 1, .minor = 54 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -908,6 +911,11 @@ pub const Program = struct {
         /// tree splits again on its payload, or that wraps the value: a
         /// limit of the compiler.
         limit: []const u8,
+        /// 1.54: the declaration at this place has a tagger, or a function a
+        /// `map` composed onto it, that is not proven total, in a program
+        /// whose set the lowering cannot make where the page runs: a direct
+        /// send would call no tagger and drop what it does.
+        tagger_effect: []const u8,
     };
 
     /// 1.14: what `Context.programCommand` says of a key's command, or of

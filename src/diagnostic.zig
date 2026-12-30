@@ -561,6 +561,23 @@ pub const Code = enum {
     /// of a platform does not reach JavaScript*). The checker's, at the
     /// declaration's name, in the package that declares it.
     worded_body_calls_javascript,
+    /// Appended 2026-12-29 (#3338, the owner's decision on #981): a
+    /// function handed to a `pure` parameter that may be impure, through
+    /// more than core `Debug`, or suspend (`language.md` §5.4 and §10,
+    /// `transparent-effects-proposal.md` §15.4). The effect checker's, at
+    /// the argument.
+    impure_callback,
+    /// Appended 2026-12-29 (#3339, the owner's decision on #981): the
+    /// function a cell lends its contents (`Ref.with`) answers a part of
+    /// them, or the first part of what `Ref.modify`'s function answers holds
+    /// a part of the second (`ownership-kernel.md` §13 item 14, rule (B);
+    /// §14). The ownership checker's, at the call.
+    borrow_escapes,
+    /// Appended 2026-12-30 (#3340): what `Ref.make`, `Ref.set` or the
+    /// function of `Ref.update` or `Ref.modify` stores in a cell has another
+    /// holder, or holds one value at two places (`ownership-kernel.md` §13
+    /// item 14, rules (S) and (L); §14). The ownership checker's, at the store.
+    stored_still_used,
 };
 
 /// Every code has exactly one title (frontend.md §1.1). Titles are SHOUTING
@@ -671,6 +688,9 @@ pub fn title(code: Code) []const u8 {
         .trusted_types_sink => "TRUSTED TYPES SINK",
         .false_ownership_word => "OWNERSHIP WORD NOT TRUE",
         .worded_body_calls_javascript => "WORDED BODY CALLS JAVASCRIPT",
+        .impure_callback => "CELL FUNCTION NOT PURE",
+        .borrow_escapes => "VALUE KEPT FROM A CELL",
+        .stored_still_used => "VALUE STORED WHILE STILL IN USE",
         .module_worker_import_scripts => "IMPORTSCRIPTS IN A MODULE WORKER",
         .invalid_native_binding => "INVALID NATIVE BINDING",
         .obsolete_host_promise => "OBSOLETE HOST PROMISE",

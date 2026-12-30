@@ -1,0 +1,44 @@
+-- The live twin of `CellModifyRuns`: the program reads the world before
+-- the map and its old list after it, which a run of the callback changed
+-- in place. Refused (ownership-kernel.md §13 item 12, amended 2026-12-29;
+-- #3316).
+import Io
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+
+
+type alias World =
+    t : Int
+    events : List (Int × Bool)
+
+
+type alias Machine =
+    world : Ref World
+    out : Queue (List Int)
+
+
+step : World, Int → List Int × World
+step w0 dt =
+    pushed = List.push w0.events ( w0.t, True )
+    ( [ dt ], { w0 | t = w0.t + dt, events = List.filter pushed λev → ev.0 < 10 } )
+
+
+tick : Machine, Int → ⊤
+tick m dt =
+    signals = Ref.modify m.world λw1 → step w1 dt
+    _ = Queue.offer m.out signals
+    ⊤
+
+
+main : Program
+main = Io.run λ⊤ →
+    m = { world = Ref.make { t = 1, events = [] }, out = Queue.unbounded ⊤ }
+    before = Ref.with m.world identity
+    _ = List.map [ 3, 4 ] λdt →
+        signals = Ref.modify m.world λw1 → step w1 dt
+        _ = Queue.offer m.out signals
+        ⊤
+    w = Ref.with m.world identity
+    Debug.log (String.fromInt (List.length before.events)) ⊤
+    Node.print (String.join (List.map w.events λev → String.fromInt ev.0) ",")

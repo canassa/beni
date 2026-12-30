@@ -1,10 +1,13 @@
 module RefSetThenWrite
+  48:17 Ref.set <literal>: accepted fresh
+  53:5 Ref.set xs: rejected later-use: it is read again at 55:5 (<call List.length>)
   summary poke: π1 ; res
   summary setThen: π1 ; res
   summary setSet: π1 ; res
   summary pokeTwice: π1 ; res
   summary aliasSet: π1 ; res
-  summary pokeList: π1  π1◆ := fresh0 π1 ‖park 1: π1@1; res
-  summary storedReadAfter: π1 M π1◆ := fresh1 π1 ‖park 1: π1@1 1: π2@0 pre0 π2 ; res
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+  summary pokeList: π1 ; res
+  summary storedReadAfter: π1  π2 W; res
+  demands 2: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 2: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause later-use 1

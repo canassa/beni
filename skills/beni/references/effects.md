@@ -17,7 +17,7 @@ and you call it like any other.
   (an event handler, a `view`). You never write the word.
 - A generated reference writes a signature with no effect mark: `List a, (a → b) → List b`. A
   value whose result reaches the host ends in the comment `-- impure`; one that can wait ends in
-  `-- suspends`: `Task.sleep : Duration → ⊤  -- suspends`, `Ref.get : Ref a → a  -- impure`.
+  `-- suspends`: `Task.sleep : Duration → ⊤  -- suspends`, `Ref.set : Ref a, a → ⊤  -- impure`.
 
 ## Fibers: `Task`
 
@@ -83,23 +83,26 @@ apart left right =
 
 ## Cells and signals
 
-- `Ref a`: a mutable cell. `Ref.make v`, `Ref.get r`, `Ref.set r v`, `Ref.update r f`,
-  `Ref.modify r λv → ( result, v2 )`.
-- A `Ref` owns its contents. `Ref.get r` gives a loan of the contents, not a copy.
-  `Ref.update` and `Ref.modify` give their function the contents, and the checker lets the
-  function change a list, a record or a `Dict` in them in place. Today only a record update on
-  `browser-inline` is made in place; the other writes copy. On a platform that judges ownership
-  (`browser-inline`), the ownership checker refuses such a change while a loan of the old
-  contents is still read later. Read the loan before the change, or keep a copy:
-  `snapshot = List.copy (Ref.get names)`.
-- A `Ref` can be a field of a record. The checker judges `Ref.update m.world f` as it judges
-  `Ref.update world f` with a bare `Ref`: the same writes in place are accepted, and the same
-  loans read later are refused.
-- A fiber can change a cell that another fiber holds. So a loan must not stay alive across a
-  call that can run other fibers while a fiber that writes the cell is waiting: `Task.yieldNow`,
-  `Task.sleep`, `Task.join`, `Log.info` and every other impure or suspending call. The checker
-  refuses a read of the loan after such a call. Take the loan again after the call, or copy it
-  before.
+- `Ref a`: a mutable cell. `Ref.make v`, `Ref.with r f`, `Ref.set r v`, `Ref.update r f`,
+  `Ref.modify r λv → ( result, v2 )`. `Ref.with counter identity` reads an `Int`.
+- `Ref.with r f` lends the contents to `f` and answers what `f` answers, which must hold no part
+  of them (`borrow_escapes`): answer a copy, `Ref.with names List.copy`, or take the list out,
+  `Ref.modify names λxs → ( xs, [] )`. `modify`'s first part must hold no part of its second.
+- The function `Ref.with`, `Ref.update` and `Ref.modify` run is pure, except for calls into
+  `Debug`: no `Ref` operation, no `Log`, no wait (`impure_callback`). Read what it needs before
+  the call: `v = Ref.with source identity`, then `Ref.update target λ_ → v`. If it throws, a
+  later read of the cell stops the program: "a cell was read after an update of it threw".
+- A `Ref` owns its contents: `Ref.update` and `Ref.modify` change them in place, wherever they run.
+- A store is a move. What `Ref.make` and `Ref.set` store, and what the function of `Ref.update`
+  (or the second part of `Ref.modify`'s) answers, goes into the cell. Nothing else may still
+  hold it: no read after the store, no top-level value, no caller that reads it later, no
+  closure that stores it again (`stored_still_used`). Store a copy, `Ref.set r (List.copy xs)`,
+  or read the value before the store.
+- A stored value holds each value once: `Ref.make ( xs, xs )`, `Ref.update r λs → { s | a = s.b }`
+  and a closure beside the list it captured are refused (`stored_still_used`).
+- A cell handle, a function and a value of a host type (a `Socket`) are no part of the contents:
+  `Ref.with` may answer them, and a store asks nothing of them.
+- A handle can go anywhere: a record field (`Ref.update m.world f`), a list, a closure, a fiber.
 - `Deferred a`: a value set once. `Deferred.make ⊤`, `Deferred.complete d v`, `Deferred.wait d`
   waits until it is set, `Deferred.poll d`.
 - `Clock.now ⊤` is the time in milliseconds on the calling fiber's clock. A test can run a fiber on
@@ -293,4 +296,4 @@ save ms =
         Log.warn "saving took ${ms} ms"
 ```
 
-Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §16, §17.3, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.
+Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §15.1, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.

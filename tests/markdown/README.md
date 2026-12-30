@@ -25,7 +25,7 @@ After a change to `spec.txt` or `differences.txt`:
 ```sh
 node tests/markdown/generate.mjs
 zig-out/bin/beni fmt tests/corpus/run/MarkdownSpec.beni
-BENI_WRITE_EXPECTED=1 zig build test-blackbox -Dcorpus=run/MarkdownSpec
+BENI_WRITE_EXPECTED=1 zorg build test-blackbox -Dcorpus=run/MarkdownSpec
 ```
 
 Read every changed line of the golden: a line that is not `ok` and not in `differences.txt` is a

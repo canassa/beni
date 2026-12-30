@@ -1,5 +1,5 @@
 //! The performance scenarios that are FIXED: timing claims promoted out of
-//! `pending_test.zig` once they turned green. Run only by `zig build
+//! `pending_test.zig` once they turned green. Run only by `zorg build
 //! test-perf`, on the ReleaseFast compiler `zig-out/perf/bin/beni`
 //! (`BENI_EXE`), never by the three gates: rule 4 names those, and a timing
 //! claim measured on the ReleaseSafe binary the gates run measures a
@@ -1206,7 +1206,7 @@ const Perf = struct {
             // compiler than the one its sizes were calibrated on.
             const exe = world.exePath(scratch.allocator());
             if (!std.mem.endsWith(u8, exe, "perf/bin/beni")) {
-                std.debug.print("perf_test.zig times the ReleaseFast compiler `zig build test-perf` installs (BENI_EXE), never {s}\n", .{exe});
+                std.debug.print("perf_test.zig times the ReleaseFast compiler `zorg build test-perf` installs (BENI_EXE), never {s}\n", .{exe});
                 return error.PerfScenarioOnWrongBinary;
             }
         }
@@ -1323,6 +1323,56 @@ const Perf = struct {
         return .{
             .green = large_cost <= bound,
             .detail = try std.fmt.allocPrint(s.arena(), "n={d}: {s}; 2n: {s}; ratio {d}.{d:0>2}", .{ n, try s.show(small_cost, unit), try s.show(large_cost, unit), hundredths / 100, hundredths % 100 }),
+        };
+    }
+
+    /// The retired instructions of one run of `args` then `target`, which
+    /// must answer (`expectAnswered`). Null where no counter opens.
+    fn work(s: *Perf, args: []const []const u8, target: []const u8) !?u64 {
+        var argv: std.ArrayList([]const u8) = .empty;
+        try argv.appendSlice(s.arena(), args);
+        try argv.append(s.arena(), target);
+        const run = try s.timed(argv.items, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+        try s.expectAnswered(run.result);
+        return if (run.unit == .instructions) run.cost else null;
+    }
+
+    /// The growth of a stage's work from `small` to `large`, the program at
+    /// 8n against n (`StageGrowth`). The work of a target is the
+    /// instructions of `stage.args` on it less those on `empty`, a program
+    /// of one small declaration, so the fixed cost of a run (core, the
+    /// platform, the process) does not dilute the ratio. With `stage.prev`,
+    /// the command that runs every stage before this one, the stage's own
+    /// work is that difference again less `prev`'s: what the stage adds.
+    /// Judged in instructions only: a ratio of differences of CPU times is
+    /// the load's, so with no counter the scenario is skipped.
+    fn growth(s: *Perf, stage: Stage, empty: []const u8, small: []const u8, large: []const u8) !?Growth {
+        var cost: [3]u64 = undefined;
+        for ([_][]const u8{ empty, small, large }, &cost) |target, *slot| {
+            slot.* = try s.work(stage.args, target) orelse return null;
+            if (stage.prev) |prev| {
+                const before = try s.work(prev, target) orelse return null;
+                // A stage adds work: its command runs `prev`'s and more.
+                slot.* -|= before;
+            }
+        }
+        const small_work = cost[1] -| cost[0];
+        const large_work = cost[2] -| cost[0];
+        return .{ .small = small_work, .large = large_work, .hundredths = large_work * 100 / @max(small_work, 1) };
+    }
+
+    /// `growth`, judged: green when the ratio is at most `gate.ceiling`
+    /// hundredths. A stage that is superlinear today names its issue,
+    /// and its ceiling is today's growth.
+    fn growthVerdict(s: *Perf, stage: Stage, gate: Gate, empty: []const u8, small: []const u8, large: []const u8, n: usize) !?Verdict {
+        const g = try s.growth(stage, empty, small, large) orelse return null;
+        return .{
+            .green = g.hundredths <= gate.ceiling,
+            .detail = try std.fmt.allocPrint(s.arena(), "n={d}: {s}; 8n: {s}; ratio {d}.{d:0>2}, ceiling {d}.{d:0>2}{s}{s}", .{
+                n,                  try s.show(g.small, .instructions),                       try s.show(g.large, .instructions),
+                g.hundredths / 100, g.hundredths % 100,                                       gate.ceiling / 100,
+                gate.ceiling % 100, if (gate.issue.len != 0) ", superlinear today: " else "", gate.issue,
+            }),
         };
     }
 
@@ -2032,6 +2082,40 @@ fn wideEmptyLists(arena: std.mem.Allocator, lists: usize) ![]const u8 {
     return out.items;
 }
 
+/// The command helper of #3293 over a `Ref` of a record of `fields`
+/// number fields: `knob world turn = Cmd.perform λ_ → Ref.update world turn`.
+fn wideCellHelper(arena: std.mem.Allocator, fields: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Cmd exposing (Cmd)\nimport Ref exposing (Ref)\n\n\ntype alias World =\n");
+    for (0..fields) |i| try out.print(arena, "    f{d} : Int\n", .{i});
+    try out.appendSlice(arena, "\n\npub knob : Ref World, (World → World) → Cmd ()\nknob world turn = Cmd.perform λ_ → Ref.update world turn\n");
+    return out.items;
+}
+
+// #3293: a command helper over a `Ref` of a record of n fields. The
+// closure renews every field of the cell with the answer of the `turn`
+// it captured, and `Cmd.perform` is a holder the walk does not follow.
+// Each field read every entry of the answer, so the supply of each slot and
+// each later read cost n² and the walk n³: 32 fields were a limit
+// (ownership-kernel.md §8, *A renewal that a holder the walk does not
+// follow makes*). Now 256 fields are judged with no limit line, and the
+// walk is about linear. Calibration (ReleaseFast, the `ownership_module`
+// event of the file, best of 3): before, a limit from 32 fields on, reached
+// in 14.4 ms at 256; after, 5.8 ms at 256 with no limit. The bound is
+// 60 ms.
+test "the ownership check of a command helper over a cell of a wide record is judged within its budget" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("W.beni", try wideCellHelper(s.arena(), 256));
+    const args = [_][]const u8{ "dump", "--stage=ownership", "--jobs=1", "--platform=browser-inline", "--self-profile=trace.json", "W.beni" };
+    const run = try s.timed(&args, world.bulk_timeout_ms) orelse return error.PerfRunTimedOut;
+    if (run.result.exit_code != 0 or std.mem.indexOf(u8, run.result.stdout, "limit ") != null) {
+        std.debug.print("256 fields: wanted no limit; exit {d}:\n{s}{s}\n", .{ run.result.exit_code, run.result.stdout[0..@min(run.result.stdout.len, 600)], run.result.stderr[0..@min(run.result.stderr.len, 600)] });
+        return error.PerfRunFailed;
+    }
+    try s.finish("the checker on a command helper over a cell of 256 fields", try s.eventBound(&args, "W.beni", "ownership_module", 60));
+}
+
 // #2711: the writers of a cell run to a fixed point at each switch point
 // (`runWritersFix`), and between two runs the state of each cell is made
 // again (`cellAtoms`): the atoms of its latest version, each once, in one
@@ -2088,7 +2172,7 @@ test "the ownership check of many fibers that read one cell does not run each re
 fn readersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    r = Ref.make [ 0 ]\n");
-    for (0..n) |i| try out.print(arena, "    g{d} = Task.spawn λ⊤ → List.length (Ref.get r)\n", .{i});
+    for (0..n) |i| try out.print(arena, "    g{d} = Task.spawn λ⊤ → Ref.with r List.length\n", .{i});
     try out.appendSlice(arena, "    ");
     for (0..n) |i| try out.print(arena, "{s}Task.join g{d}", .{ if (i == 0) "" else " + ", i });
     try out.appendSlice(arena, "\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
@@ -2107,7 +2191,7 @@ fn cellsOnlyRead(arena: std.mem.Allocator, cells: usize, fields: usize) ![]const
         for (0..fields) |i| try out.print(arena, "{s} g{d} = [ {d} ]", .{ if (i == 0) " {" else ",", i, i });
         try out.appendSlice(arena, " }\n");
     }
-    for (0..cells) |c| try out.print(arena, "    f{d} = Task.spawn λ⊤ → List.length (Ref.get r{d}).g{d}\n", .{ c, c, c % fields });
+    for (0..cells) |c| try out.print(arena, "    f{d} = Task.spawn λ⊤ → Ref.with r{d} λx → List.length x.g{d}\n", .{ c, c, c % fields });
     try out.appendSlice(arena, "    Task.yieldNow ⊤\n    ");
     for (0..cells) |c| try out.print(arena, "{s}Task.join f{d}", .{ if (c == 0) "" else " + ", c });
     try out.appendSlice(arena, "\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
@@ -2143,7 +2227,7 @@ fn fibersThatPush(arena: std.mem.Allocator, n: usize) ![]const u8 {
     try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    log = Ref.make [ 0 ]\n");
     for (0..n) |i| try out.print(arena, "    f{d} = Task.spawn λ⊤ → Ref.update log λl → List.push l {d}\n", .{ i, i });
     for (0..n) |i| try out.print(arena, "    Task.join f{d}\n", .{i});
-    try out.appendSlice(arena, "    List.length (Ref.get log)\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    try out.appendSlice(arena, "    Ref.with log List.length\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
     return out.items;
 }
 
@@ -2154,7 +2238,7 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
     try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    r = Ref.make ( [ 0 ], [ 1 ] )\n");
     for (0..n) |i| try out.print(arena, "    f{d} = Task.spawn λ⊤ → Ref.update r λ( a, b ) → ( b, List.push a {d} )\n", .{ i, i });
     for (0..n) |i| try out.print(arena, "    Task.join f{d}\n", .{i});
-    try out.appendSlice(arena, "    case Ref.get r of\n        ( a, b ) →\n            List.length a + List.length b\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    try out.appendSlice(arena, "    Ref.with r λp →\n        case p of\n            ( a, b ) →\n                List.length a + List.length b\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
     return out.items;
 }
 
@@ -2201,7 +2285,7 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
         } else try out.print(arena, "if k > {d} then\n", .{i});
     }
     try out.appendNTimes(arena, ' ', 4 + n * step);
-    try out.appendSlice(arena, "List.length (Ref.get r)\n");
+    try out.appendSlice(arena, "Ref.with r List.length\n");
     var i = n;
     while (i >= 1) : (i -= 1) {
         const ind = 4 + (i - 1) * step;
@@ -2222,24 +2306,45 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
 // of a part copied that run for each write before it: n³ units. A run that
 // is old for the write is a unit now (ownership-kernel.md §8, *A later read
 // leaves out the runs that are old for the write*); what is left is
-// quadratic (#3298). Four forms: a `Result`, a `Maybe`, helpers of another module,
+// quadratic (#3298). A later read whose floor holds no name of the write is
+// a unit too (*A later read that holds no name the write can have is no
+// pair*). Four forms: a `Result`, a `Maybe`, helpers of another module,
 // and a page's `update`. Calibration (ReleaseFast, the `ownership_module`
-// event of the file's module): before, each a limit from about 34 lines;
-// after, 60 lines of each form in 87, 78, 80 and 84 ms. The bound
-// is 250 ms.
+// event of the file's module): before the old-run rule, each a limit from
+// about 34 lines; after it, 60 lines of each form in 87, 78, 80 and 84 ms,
+// and 80 lines a limit (129-137 ms to it; 64 lines in 103-109 ms). With
+// the floors, 80 lines of each form in 127-137 ms, 64 in 79-83 ms. The
+// bound is 250 ms.
 test "the ownership check of sequential cases on helpers that write is bounded in time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
-    try s.w.write("R.beni", try sequentialCases(s.arena(), 60, .result));
-    try s.w.write("M.beni", try sequentialCases(s.arena(), 60, .maybe));
-    try s.w.write("C/Main.beni", try sequentialCases(s.arena(), 60, .other_module));
-    try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 60, .helpers));
-    try s.w.write("P.beni", try sequentialCases(s.arena(), 60, .page));
+    try s.w.write("R.beni", try sequentialCases(s.arena(), 80, .result));
+    try s.w.write("M.beni", try sequentialCases(s.arena(), 80, .maybe));
+    try s.w.write("C/Main.beni", try sequentialCases(s.arena(), 80, .other_module));
+    try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 80, .helpers));
+    try s.w.write("P.beni", try sequentialCases(s.arena(), 80, .page));
     const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json" };
-    try s.finish("the checker on 60 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 250));
-    try s.finish("the checker on 60 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 250));
-    try s.finish("the checker on 60 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 250));
-    try s.finish("the checker on 60 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 250));
+    try s.finish("the checker on 80 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 250));
+}
+
+// #3343: the same chain on a `Result`, 108 lines. `fewReadings` left out no
+// reading of any run of it and counted a lookup for each atom of each run
+// it read; one pass now keeps a run's names and finds the groups of its
+// readings (ownership-kernel.md §8, *A run keeps few readings of a name*,
+// amended 2026-12-29). Calibration (ReleaseFast, the `ownership_module`
+// event, azathoth): before, 104 lines were judged and 106 a limit; after,
+// 112 lines are judged and 114 a limit, and 108 lines take 190 ms on a
+// loaded machine. The run must exit 0, so a limit fails the scenario. The
+// bound is 400 ms.
+test "the ownership check of 108 sequential cases on a Result is judged in bounded time" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("R.beni", try sequentialCases(s.arena(), 108, .result));
+    const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json", "--platform=node", "R.beni" };
+    try s.finish("the checker on 108 cases on a Result", try s.eventBound(&args, "R.beni", "ownership_module", 400));
 }
 
 const CasesForm = enum { result, maybe, other_module, helpers, page };
@@ -2489,7 +2594,7 @@ fn ifChain(arena: std.mem.Allocator, kind: enum { list, record, store }, lines: 
     switch (kind) {
         .list => try out.print(arena, "    String.fromInt (List.length e{d})\n", .{lines}),
         .record => try out.print(arena, "    String.fromInt e{d}.t\n", .{lines}),
-        .store => try out.appendSlice(arena, "    String.fromInt (List.length (Ref.get r))\n"),
+        .store => try out.appendSlice(arena, "    String.fromInt (Ref.with r List.length)\n"),
     }
     try out.appendSlice(arena, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.printLines [ t 3, t 200 ]\n");
     return out.toOwnedSlice(arena);
@@ -2621,7 +2726,7 @@ test "a chain of two-arm helpers read at many call sites reaches its ownership l
 // (`ownership_programs.zig`): two sweeps' programs that walk to their step limit
 // (research reports 129, 138), a module of 30 records of 1 000 lists (130),
 // 1 000 results of nested pairs of 4 096 lists (130), the chains of case
-// reads and writes (135), eighteen chains of 400 writes against the most
+// reads and writes (135), seventy-two chains of 400 writes against the most
 // for any module (135), six literals beside wide pairs (136) and 2 000
 // nominal types (130, 131). The gates gave each 10 s of wall time on their
 // ReleaseSafe compiler, where they took 1 to 6 s on a quiet machine and
@@ -2636,7 +2741,7 @@ test "the ownership checks whose claim is a bound on time end within 2 s" {
     // Several programs write `Main.beni`, so each is written just before
     // it runs.
     var red = false;
-    for (ownership_programs.sweep_limits) |dir| red = !try boundOwnership(&s, try ownership_programs.sweep(&s.w, dir)) or red;
+    for (ownership_programs.sweep_limits) |l| red = !try boundOwnership(&s, try ownership_programs.sweep(&s.w, l)) or red;
     red = !try boundOwnership(&s, try ownership_programs.budgetModule(&s.w)) or red;
     red = !try boundOwnership(&s, try ownership_programs.resultPairs(&s.w)) or red;
     red = !try boundOwnership(&s, try ownership_programs.moduleCap(&s.w)) or red;
@@ -3212,6 +3317,380 @@ fn twoTriesCopies(arena: std.mem.Allocator, count: usize) ![]const u8 {
     for (1..count) |i| try out.print(arena, "        , step{d} {{ log = [ \"s\" ], n = 0 }} {d}\n", .{ i, i % 12 });
     try out.appendSlice(arena, "        ]\n");
     return out.items;
+}
+
+// ┌─────────────────────────────────────────────────────────────────────────┐
+// │ THE GROWTH OF EACH STAGE                                                │
+// └─────────────────────────────────────────────────────────────────────────┘
+//
+// One scenario per stage of the compiler, so that a stage whose work grows
+// faster than its input is found by a test, not by hand (#3298's quadratic
+// chains were found late). Each runs inputs of several shapes at n and at
+// 8n, where the cost models differ (a long file and many files, deep
+// nesting and wide, a long chain and many declarations), and judges the
+// growth of the WORK (`Perf.growth`): retired instructions, less those of a
+// run on a program of one small declaration, and less the stages before
+// where a command can run them alone (`Stage.prev`). A stage that is linear
+// or n log n costs at most 9.5 times as much at 8n. A stage that is
+// superlinear today has today's growth as its ceiling, rounded up by about
+// a tenth, and names its issue: it cannot get worse unnoticed, and the
+// issue lowers the ceiling to 9.5 when it is fixed. The sizes put the 8n
+// run under about 1.5 G instructions (half a second). Calibration
+// (ReleaseFast, 2026-12-30) is the ratio beside each case.
+//
+// What a green verdict says: no LARGE superlinear term at this n. A
+// quadratic term under about 2.7% of the work at n stays under 9.5 at 8n,
+// so the sizes put each 1x run at millions of instructions of the stage's
+// own work. The count includes this test's thread, which reads the child's
+// output (linear in it): an output that is itself superlinear, such as a
+// dump that indents by depth, is not a stage's growth, and is left out.
+//
+// The scenario "the growth gate rejects a quadratic input" is the negative
+// control: an input whose size is n², through the same gate, must be red.
+
+/// What a growth scenario runs: the command, and the command that runs the
+/// stages before it alone (null where none does).
+const Stage = struct {
+    args: []const []const u8,
+    prev: ?[]const []const u8 = null,
+};
+
+/// The work of a stage on n and on 8n (`Perf.growth`), and their ratio.
+const Growth = struct { small: u64, large: u64, hundredths: u64 };
+
+/// A growth gate: the ceiling of the ratio, in hundredths, and the issue of
+/// a stage that is superlinear today (empty for a linear one).
+const Gate = struct {
+    ceiling: u64 = linear_ceiling,
+    issue: []const u8 = "",
+};
+
+/// 9.5: a linear stage at 8n with room for an n log n term.
+const linear_ceiling = 950;
+
+const lex_stage: Stage = .{ .args = &.{ "dump", "--stage=tokens" } };
+const parse_stage: Stage = .{ .args = &.{ "dump", "--stage=ast" } };
+const lower_stage: Stage = .{ .args = &.{ "dump", "--stage=bir" } };
+const check_stage: Stage = .{ .args = &.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json" } };
+const check_node_stage: Stage = .{ .args = &.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--platform=node" } };
+const fmt_stage: Stage = .{ .args = &.{ "fmt", "--stdout" } };
+const emit_stage: Stage = .{
+    .args = &.{ "build", "--library", "--platform=node", "--out=out", "--no-cache", "--jobs=1", "--diagnostics=json" },
+    .prev = &.{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--platform=node" },
+};
+const release_stage: Stage = .{
+    .args = &.{ "build", "--release", "--library", "--platform=node", "--out=out", "--no-cache", "--jobs=1", "--diagnostics=json" },
+    .prev = &.{ "build", "--library", "--platform=node", "--out=out", "--no-cache", "--jobs=1", "--diagnostics=json", "--no-source-maps" },
+};
+
+/// The inputs of the growth scenarios. Each is one module `M.beni`, except
+/// `modules`, a project of n.
+const Shape = enum {
+    /// n declarations `pub fK : Int, Int → Int` of one line of arithmetic.
+    decls,
+    /// `shape_copies` lists of n elements `K + 7K`, one per line (a list holds fewer
+    /// than 4 096: the parser's nesting bound).
+    long_list,
+    /// `shape_copies` expressions of n nested parentheses.
+    deep,
+    /// One function of n `xK = xK-1 + K` bindings.
+    let_chain,
+    /// n modules, each calling the one before it.
+    modules,
+    /// n declarations, each a `case` of four arms on a pair of patterns.
+    small_cases,
+    /// A private type of n constructors with an `Int`, and one `case` of n
+    /// arms over it.
+    wide_case,
+    /// The same with constructors that take nothing.
+    wide_enum_case,
+    /// A `pub` type of n constructors, and nothing else.
+    pub_constructors,
+    /// n declarations, each pushing twice onto a list it makes.
+    pushes,
+    /// A record alias of n `Int` fields, and one push of a record onto a list.
+    wide_record_push,
+    /// One function of n `lK = List.push lK-1 K` bindings.
+    push_chain,
+    /// n declarations, each updating two fields of a record.
+    record_updates,
+    /// `sequentialCases(.result)`: one function of n `case`s on helpers that
+    /// write the record they are handed (#3298), checked for `node`.
+    sequential_cases,
+    /// The negative control: n declarations of a list of n elements, an
+    /// input of n² elements.
+    quadratic,
+};
+
+/// How many declarations `long_list` and `deep` repeat, whose n the
+/// parser bounds: enough work at n that the test's own share of a count (it
+/// reads the child's output) is small.
+const shape_copies = 8;
+
+/// Write `shape` at `n` as `<name>/…` and return what a command is run on.
+fn writeShape(s: *Perf, shape: Shape, n: usize, name: []const u8) ![]const u8 {
+    const a = s.arena();
+    const file = try std.fmt.allocPrint(a, "{s}/M.beni", .{name});
+    var out: std.ArrayList(u8) = .empty;
+    switch (shape) {
+        .decls => for (0..n) |i| try out.print(a, "pub f{d} : Int, Int → Int\nf{d} a b =\n    a * {d} + b - (a + {d})\n\n\n", .{ i, i, i, i }),
+        .long_list => for (0..shape_copies) |c| {
+            try out.print(a, "pub xs{d} : List Int\nxs{d} =\n    [ 0\n", .{ c, c });
+            for (1..n) |i| try out.print(a, "    , {d} + {d}\n", .{ i, i * 7 });
+            try out.appendSlice(a, "    ]\n\n\n");
+        },
+        .deep => for (0..shape_copies) |c| {
+            try out.print(a, "pub x{d} : Int\nx{d} =\n    ", .{ c, c });
+            try out.appendNTimes(a, '(', n);
+            try out.append(a, '1');
+            for (0..n) |_| try out.appendSlice(a, " + 1)");
+            try out.appendSlice(a, "\n\n\n");
+        },
+        .let_chain => {
+            try out.appendSlice(a, "pub f : Int → Int\nf x0 =\n");
+            for (1..n + 1) |i| try out.print(a, "    x{d} = x{d} + {d}\n", .{ i, i - 1, i });
+            try out.print(a, "    x{d}\n", .{n});
+        },
+        .modules => {
+            for (0..n) |i| {
+                var m: std.ArrayList(u8) = .empty;
+                if (i == 0) {
+                    try m.appendSlice(a, "pub g0 : Int → Int\ng0 x =\n    x\n");
+                } else {
+                    try m.print(a, "import M{d}\n\n\npub g{d} : Int → Int\ng{d} x =\n    M{d}.g{d} x + 1\n", .{ i - 1, i, i, i - 1, i - 1 });
+                }
+                try s.w.write(try std.fmt.allocPrint(a, "{s}/M{d}.beni", .{ name, i }), m.items);
+            }
+            return name;
+        },
+        .small_cases => {
+            try out.appendSlice(a, "pub type T\n    = A Int\n    | B (Maybe Int)\n    | C\n\n\n");
+            for (0..n) |i| try out.print(a, "pub f{d} : T, T → Int\nf{d} t u =\n    case ( t, u ) of\n        ( A x, B (Just y) ) →\n            x + y\n\n        ( B Nothing, _ ) →\n            {d}\n\n        ( C, C ) →\n            1\n\n        _ →\n            0\n\n\n", .{ i, i, i });
+        },
+        .wide_case, .wide_enum_case => {
+            const arg: []const u8 = if (shape == .wide_case) " Int" else "";
+            try out.print(a, "type T\n    = C0{s}\n", .{arg});
+            for (1..n) |i| try out.print(a, "    | C{d}{s}\n", .{ i, arg });
+            try out.appendSlice(a, "\n\nf : T → Int\nf t =\n    case t of\n");
+            for (0..n) |i| try out.print(a, "        C{d}{s} →\n            {s}{d}\n\n", .{ i, if (shape == .wide_case) " x" else "", if (shape == .wide_case) "x + " else "", i });
+            try out.print(a, "\npub g : Int → Int\ng x =\n    f {s}\n", .{if (shape == .wide_case) "(C0 x)" else "C0 + x"});
+        },
+        .pub_constructors => {
+            try out.appendSlice(a, "pub type T\n    = C0 Int\n");
+            for (1..n) |i| try out.print(a, "    | C{d} Int\n", .{i});
+        },
+        .pushes => {
+            try out.appendSlice(a, "import List\n\n\n");
+            for (0..n) |i| try out.print(a, "pub f{d} : Int → List Int\nf{d} k =\n    ys = List.push [ k ] {d}\n    List.push ys {d}\n\n\n", .{ i, i, i, i + 1 });
+        },
+        .push_chain => {
+            try out.appendSlice(a, "import List\n\n\npub f : Int → List Int\nf k =\n    l0 = [ k ]\n");
+            for (1..n + 1) |i| try out.print(a, "    l{d} = List.push l{d} {d}\n", .{ i, i - 1, i });
+            try out.print(a, "    l{d}\n", .{n});
+        },
+        .wide_record_push => {
+            try out.appendSlice(a, "import List\n\n\ntype alias R =\n");
+            for (0..n) |i| try out.print(a, "    f{d} : Int\n", .{i});
+            try out.appendSlice(a, "\n\npub g : List R, R → List R\ng rs r =\n    List.push (List.copy rs) r\n");
+        },
+        .record_updates => {
+            try out.appendSlice(a, "type alias R =\n    a : Int\n    b : Int\n\n\n");
+            for (0..n) |i| try out.print(a, "pub f{d} : R → R\nf{d} r =\n    {{ r | a = r.a + {d}, b = r.b * 2 }}\n\n\n", .{ i, i, i });
+        },
+        .sequential_cases => try out.appendSlice(a, try sequentialCases(a, n, .result)),
+        .quadratic => for (0..n) |j| {
+            try out.print(a, "pub q{d} : List Int\nq{d} =\n    [ 0", .{ j, j });
+            for (1..n) |i| try out.print(a, ", {d}", .{i});
+            try out.appendSlice(a, " ]\n\n\n");
+        },
+    }
+    try s.w.write(file, out.items);
+    return file;
+}
+
+/// One case of a growth scenario: a shape, its n, and its gate.
+const GrowthCase = struct {
+    shape: Shape,
+    n: usize,
+    gate: Gate = .{},
+};
+
+/// Run every case of `stage` and print each verdict: whether all are green.
+/// One `Perf` per test, made by the test, so that every process counts the
+/// same scenarios (`inShard`).
+fn stageGrowth(s: *Perf, name: []const u8, stage: Stage, cases: []const GrowthCase) !bool {
+    try s.w.write("empty/M.beni", "pub x : Int\nx =\n    1\n");
+    var green = true;
+    for (cases) |c| {
+        const small = try writeShape(s, c.shape, c.n, try std.fmt.allocPrint(s.arena(), "{t}-{d}", .{ c.shape, c.n }));
+        const large = try writeShape(s, c.shape, c.n * 8, try std.fmt.allocPrint(s.arena(), "{t}-{d}", .{ c.shape, c.n * 8 }));
+        const empty: []const u8 = if (c.shape == .modules) "empty" else "empty/M.beni";
+        const id = try std.fmt.allocPrint(s.arena(), "the growth of {s}, {t}", .{ name, c.shape });
+        const verdict = try s.growthVerdict(stage, c.gate, empty, small, large, c.n) orelse {
+            std.debug.print("PERF  SKIP   {s}  no instruction counter on this host\n", .{id});
+            return error.SkipZigTest;
+        };
+        s.finish(id, verdict) catch |err| switch (err) {
+            error.PerfRegression => green = false,
+        };
+    }
+    return green;
+}
+
+/// Red when a growth scenario was.
+fn expectGrowth(green: bool) !void {
+    if (!green) return error.PerfRegression;
+}
+
+// Lexing: a token stream as long as its input, one module or one line.
+// Calibration: decls 8.2, long_list 8.1, deep 8.0.
+test "the lexer's work grows linearly with its input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try expectGrowth(try stageGrowth(&s, "lexing", lex_stage, &.{
+        .{ .shape = .decls, .n = 1_000 },
+        .{ .shape = .long_list, .n = 500 },
+        .{ .shape = .deep, .n = 500 },
+    }));
+}
+
+// Parsing. `deep` is parsed by `dump --stage=bir`, not `--stage=ast`: the
+// AST dump indents each level of nesting by its depth, so its OUTPUT is n²
+// for n levels (25 at 8n), and the lowering after the parse is linear.
+// Calibration: decls 8.1, long_list 8.0, let_chain 8.1, deep 8.0.
+test "the parser's work grows linearly with its input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    const wide = try stageGrowth(&s, "parsing", parse_stage, &.{
+        .{ .shape = .decls, .n = 1_000 },
+        .{ .shape = .long_list, .n = 500 },
+        .{ .shape = .let_chain, .n = 2_000 },
+    });
+    const deep = try stageGrowth(&s, "parsing nested input", lower_stage, &.{
+        .{ .shape = .deep, .n = 500 },
+    });
+    try expectGrowth(wide and deep);
+}
+
+// Lowering to BIR. Calibration: decls 8.0, let_chain 8.1, wide_case 8.1.
+test "BIR lowering's work grows linearly with its input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try expectGrowth(try stageGrowth(&s, "lowering", lower_stage, &.{
+        .{ .shape = .decls, .n = 1_000 },
+        .{ .shape = .let_chain, .n = 2_000 },
+        .{ .shape = .wide_case, .n = 1_000 },
+    }));
+}
+
+// The type checker: constrain and solve, the interface, over many
+// declarations, a long chain of bindings, many modules and record updates.
+// A `pub` type of n constructors is quadratic today (#3320, the interface
+// writer). Calibration: decls 8.0, let_chain 7.9, modules 8.7,
+// record_updates 8.0, pub_constructors 26.1.
+test "the type checker's work grows linearly with its input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try expectGrowth(try stageGrowth(&s, "type checking", check_stage, &.{
+        .{ .shape = .decls, .n = 1_000 },
+        .{ .shape = .let_chain, .n = 500 },
+        .{ .shape = .modules, .n = 50 },
+        .{ .shape = .record_updates, .n = 500 },
+        .{ .shape = .pub_constructors, .n = 250, .gate = .{ .ceiling = 2_900, .issue = "#3320" } },
+    }));
+}
+
+// Exhaustiveness and redundancy: many small cases, and one case of n arms
+// over a type of n constructors, which is superlinear today (#3403). The
+// type is private, so the interface writer of #3320 is not in it.
+// Calibration: small_cases 8.0, wide_case 10.0, wide_enum_case 14.0.
+test "exhaustiveness checking's work grows linearly with its input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try expectGrowth(try stageGrowth(&s, "exhaustiveness", check_stage, &.{
+        .{ .shape = .small_cases, .n = 300 },
+        .{ .shape = .wide_case, .n = 250, .gate = .{ .ceiling = 1_100, .issue = "#3403" } },
+        .{ .shape = .wide_enum_case, .n = 250, .gate = .{ .ceiling = 1_550, .issue = "#3403" } },
+    }));
+}
+
+// The ownership checker: many declarations that write; one function of n
+// writes in a straight line, quadratic today (#3169; at 2 000 writes the walk
+// passes its held-bytes limit); one push of a record of n fields (#3405);
+// and #3298's chain of n `case`s on helpers that write, checked for `node`.
+// Calibration: pushes 8.0, push_chain 45.9, wide_record_push 16.4,
+// sequential_cases 49.4.
+test "the ownership checker's work grows linearly with its input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    const module = try stageGrowth(&s, "the ownership check", check_stage, &.{
+        .{ .shape = .pushes, .n = 500 },
+        .{ .shape = .push_chain, .n = 125, .gate = .{ .ceiling = 5_100, .issue = "#3169" } },
+        .{ .shape = .wide_record_push, .n = 50, .gate = .{ .ceiling = 1_800, .issue = "#3405" } },
+    });
+    const program = try stageGrowth(&s, "the ownership check of a program", check_node_stage, &.{
+        .{ .shape = .sequential_cases, .n = 10, .gate = .{ .ceiling = 5_450, .issue = "#3298" } },
+    });
+    try expectGrowth(module and program);
+}
+
+// JavaScript emission with source maps, less the check of the same build.
+// One case over n constructors is superlinear today (#3408).
+// Calibration: decls 8.1, let_chain 8.2, wide_case 11.6.
+test "JavaScript emission's work grows linearly with its input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try expectGrowth(try stageGrowth(&s, "emission", emit_stage, &.{
+        .{ .shape = .decls, .n = 1_000 },
+        .{ .shape = .let_chain, .n = 500 },
+        .{ .shape = .wide_case, .n = 250, .gate = .{ .ceiling = 1_300, .issue = "#3408" } },
+    }));
+}
+
+// The release optimiser, less the development build of the same program.
+// Many independent declarations are superlinear today (#3404).
+// Calibration: let_chain 7.9, decls 14.8, record_updates 13.2.
+test "the release optimiser's work grows linearly with its input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try expectGrowth(try stageGrowth(&s, "the release optimiser", release_stage, &.{
+        .{ .shape = .let_chain, .n = 500 },
+        .{ .shape = .decls, .n = 500, .gate = .{ .ceiling = 1_650, .issue = "#3404" } },
+        .{ .shape = .record_updates, .n = 500, .gate = .{ .ceiling = 1_450, .issue = "#3404" } },
+    }));
+}
+
+// The formatter. Not `deep`: the formatter breaks a nesting it cannot fit
+// on a line and indents each level by its depth, so its OUTPUT is n² for n
+// levels (167 kB at 400 levels, 2.6 MB at 1 600). Calibration: decls 8.1,
+// let_chain 8.1, long_list 8.1.
+test "the formatter's work grows linearly with its input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try expectGrowth(try stageGrowth(&s, "formatting", fmt_stage, &.{
+        .{ .shape = .decls, .n = 1_000 },
+        .{ .shape = .let_chain, .n = 2_000 },
+        .{ .shape = .long_list, .n = 500 },
+    }));
+}
+
+// The negative control: an input of n² elements, through the same gate on
+// two stages, must be red, or the gate could not see a quadratic stage.
+// Calibration: 60 at 8n parsing, 45 checking.
+test "the growth gate rejects a quadratic input" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("empty/M.beni", "pub x : Int\nx =\n    1\n");
+    const small = try writeShape(&s, .quadratic, 30, "small");
+    const large = try writeShape(&s, .quadratic, 240, "large");
+    for ([_]Stage{ parse_stage, check_stage }) |stage| {
+        const verdict = try s.growthVerdict(stage, .{}, "empty/M.beni", small, large, 30) orelse return error.SkipZigTest;
+        // Green here is the control's failure: the gate let n² through.
+        try s.finish(try std.fmt.allocPrint(s.arena(), "the negative control, {s}, is rejected", .{stage.args[0]}), .{
+            .green = !verdict.green,
+            .detail = verdict.detail,
+        });
+    }
 }
 
 /// Optional performance instrumentation, used only by test-perf.

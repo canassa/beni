@@ -22,9 +22,9 @@ ints xs =
 direct : ⊤ → String
 direct ⊤ =
     r = Ref.make [ 0 ]
-    v = Ref.get r
+    v = Ref.with r identity
     Ref.update r λxs → List.push xs 1
-    "${ints v} ${ints (Ref.get r)}"
+    "${ints v} ${Ref.with r ints}"
 
 
 modified : ⊤ → String
@@ -32,32 +32,32 @@ modified ⊤ =
     r = Ref.make [ 0 ]
     old = Ref.modify r λxs → ( xs, xs )
     Ref.update r λxs → List.push xs 1
-    "${ints old} ${ints (Ref.get r)}"
+    "${ints old} ${Ref.with r ints}"
 
 
 kept : ⊤ → String
 kept ⊤ =
     r = Ref.make [ 0 ]
-    m = { v = Ref.get r, n = 1 }
+    m = { v = Ref.with r identity, n = 1 }
     Ref.update r λxs → List.push xs 1
-    "${ints m.v} ${ints (Ref.get r)}"
+    "${ints m.v} ${Ref.with r ints}"
 
 
 captured : ⊤ → String
 captured ⊤ =
     r = Ref.make [ 0 ]
-    v = Ref.get r
+    v = Ref.with r identity
     g = λ⊤ → ints v
     _ = Ref.modify r λxs → ( List.length xs, List.push xs 1 )
-    "${g ⊤} ${ints (Ref.get r)}"
+    "${g ⊤} ${Ref.with r ints}"
 
 
 field : ⊤ → String
 field ⊤ =
     r = Ref.make { items = [ 0 ], n = 0 }
-    v = (Ref.get r).items
+    v = (Ref.with r λgot → got.items)
     Ref.update r λs → { s | items = List.push s.items 1 }
-    "${ints v} ${ints (Ref.get r).items}"
+    "${ints v} ${ints (Ref.with r λgot → got.items)}"
 
 
 bump : Ref (List Int) → ⊤
@@ -67,9 +67,9 @@ bump r = Ref.update r λxs → List.push xs 1
 called : ⊤ → String
 called ⊤ =
     r = Ref.make [ 0 ]
-    v = Ref.get r
+    v = Ref.with r identity
     bump r
-    "${ints v} ${ints (Ref.get r)}"
+    "${ints v} ${Ref.with r ints}"
 
 
 stored : ⊤ → String
@@ -78,19 +78,25 @@ stored ⊤ =
     r = Ref.make [ 0 ]
     Ref.update r λ_ → ys
     Ref.update r λxs → List.push xs 1
-    "${ints ys} ${ints (Ref.get r)}"
+    "${ints ys} ${Ref.with r ints}"
 
 
 shared : ⊤ → String
 shared ⊤ =
     a = Ref.make [ 0 ]
     b = Ref.make [ 7 ]
-    Ref.update b λ_ → Ref.get a
+    storeIn b (Ref.with a identity)
     Ref.update b λys → List.push ys 1
-    "${ints (Ref.get a)} ${ints (Ref.get b)}"
+    "${Ref.with a ints} ${Ref.with b ints}"
 
 
 main : Program
 main =
     Node.print
         "${direct ⊤}; ${modified ⊤}; ${kept ⊤}; ${captured ⊤}; ${field ⊤}; ${called ⊤}; ${stored ⊤}; ${shared ⊤}"
+
+
+-- A store by `Ref.update`, the value read before the call: the function `Ref.update` runs is pure,
+-- so it cannot read a cell itself.
+storeIn : Ref (List Int), List Int → ⊤
+storeIn r v = Ref.update r λ_ → v

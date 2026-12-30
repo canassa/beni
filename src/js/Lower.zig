@@ -491,11 +491,15 @@ pub const Input = struct {
     rep_keys: ?*const RepKeys = null,
 };
 
-/// `core/List`'s core-private values the emitter calls from other modules
-/// (`backend.md` §4, *The emitter's imports of the core-private exports*):
-/// in no interface, so no program names them, and imported by their printed
-/// name.
-pub const core_private_values = [_]InternPool.WellKnown{ .unsafeGet, .view, .base, .offset, .close };
+/// The core-private values the emitter calls from other modules (`backend.md`
+/// §4, *The emitter's imports of the core-private exports*): `core/List`'s,
+/// then `core/Ref`'s sentinel and its defect (*`Ref.with` is its function's
+/// body*). In no interface, so no program names them, and imported by
+/// their printed name.
+pub const core_private_values = [_]InternPool.WellKnown{ .unsafeGet, .view, .base, .offset, .close, .taken, .stale };
+
+/// The core module that declares each of `core_private_values`.
+pub const core_private_owners = [_]InternPool.WellKnown{ .List, .List, .List, .List, .List, .Ref, .Ref };
 
 /// One flag per `core_private_values`.
 pub const CorePrivate = [core_private_values.len]bool;
@@ -508,15 +512,16 @@ fn corePrivateSlot(symbol: Symbol) ?usize {
     return null;
 }
 
-/// Which of `core_private_values` `list`, the build's `core/List`, declares
-/// as a value — a `foreign` one or one with a beni body alike.
-pub fn corePrivateDeclared(list: *const Bir) CorePrivate {
-    var out: CorePrivate = @splat(false);
-    for (list.decls) |d| {
+/// Which of `core_private_values` that `owner` declares, `bir` the build's
+/// core module of that name, declares as a value — a `foreign` one or one
+/// with a beni body alike; ORed into `out`.
+pub fn corePrivateDeclared(out: *CorePrivate, owner: InternPool.WellKnown, bir: *const Bir) void {
+    for (bir.decls) |d| {
         if (!d.kind.isValue()) continue;
-        if (corePrivateSlot(list.symbol(d.name))) |slot| out[slot] = true;
+        if (corePrivateSlot(bir.symbol(d.name))) |slot| {
+            if (core_private_owners[slot] == owner) out[slot] = true;
+        }
     }
-    return out;
 }
 
 pub const Markup = struct {
@@ -4233,9 +4238,9 @@ pub const Lowerer = struct {
             const spelling = l.text(l.bir.symbol(d.name));
             if (std.mem.eql(u8, spelling, "workerStop") or std.mem.eql(u8, spelling, "workerStopped")) return true;
         }
-        if (l.in.graph.lookup(.core, InternPool.WellKnown.List.symbol()) != l.in.module) return false;
         if (!d.kind.isValue()) return false;
-        return corePrivateSlot(l.bir.symbol(d.name)) != null;
+        const slot = corePrivateSlot(l.bir.symbol(d.name)) orelse return false;
+        return l.in.graph.lookup(.core, core_private_owners[slot].symbol()) == l.in.module;
     }
 
     /// The `import` statements, built once the reference list is complete
@@ -7100,14 +7105,16 @@ pub const Lowerer = struct {
     /// derived function (`needDerived`), and `core/List` exports what
     /// survives of them (`exports`).
     fn corePrivate(l: *Lowerer, function: InternPool.WellKnown, p: u32) !Node.Index {
-        const module = l.in.graph.lookup(.core, InternPool.WellKnown.List.symbol()) orelse
-            return l.missingCoreValue(p, "List", l.interner.slice(function.symbol()), "there is no such module in the core package");
+        const owner: InternPool.WellKnown = if (corePrivateSlot(function.symbol())) |slot| core_private_owners[slot] else .List;
+        const owner_name = l.interner.slice(owner.symbol());
+        const module = l.in.graph.lookup(.core, owner.symbol()) orelse
+            return l.missingCoreValue(p, owner_name, l.interner.slice(function.symbol()), "there is no such module in the core package");
         if (module == l.in.module) {
             for (l.bir.decls, 0..) |d, i| {
                 if (l.bir.symbol(d.name) != function.symbol()) continue;
                 return l.ident(try l.topName(@intCast(i)), p);
             }
-            return l.missingCoreValue(p, "List", l.interner.slice(function.symbol()), "this module IS that module, and it does not declare it");
+            return l.missingCoreValue(p, owner_name, l.interner.slice(function.symbol()), "this module IS that module, and it does not declare it");
         }
         // Imported by its printed name, so a core that does not declare it
         // would give this module an import `core/List` does not export, and
@@ -7119,7 +7126,7 @@ pub const Lowerer = struct {
             if (!declared) {
                 if (l.core_private_reported[slot]) return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
                 l.core_private_reported[slot] = true;
-                return l.missingCoreValue(p, "List", l.interner.slice(function.symbol()), "that module does not declare it");
+                return l.missingCoreValue(p, owner_name, l.interner.slice(function.symbol()), "that module does not declare it");
             }
         }
         const entry: Needed = .{ .module = module, .base = function.symbol().toOptional() };
@@ -11906,6 +11913,13 @@ pub const Lowerer = struct {
         }
 
         if (try l.nativeCallExpr(out, callee_inst, arg_insts, p)) |native| return .{ .value = native };
+        // `Ref.with`, `Ref.update` and `Ref.modify` are their function's
+        // body where it is a lambda written at the call, and a call of it
+        // otherwise, around the cell's array (`backend.md` §4, *`Ref.with` is
+        // its function's body*).
+        if (arg_insts.len == 2 and roots.len == 0) if (JsIntrinsic.refOf(l.in.graph, l.in.interfaces, l.bir, callee_inst, l.interner)) |op| {
+            return .{ .value = try l.refOperation(out, op, callee_inst, arg_insts[0], arg_insts[1], p) };
+        };
         // A `Js` intrinsic is the JavaScript it names, written in place,
         // with no call and no import (research 47).
         if (l.jsIntrinsicOf(callee_inst)) |which| {
@@ -12113,6 +12127,106 @@ pub const Lowerer = struct {
         const applied = try l.call(v[1], &.{try l.ident(n, p)}, p);
         const stmt = try l.add(.expr_stmt, p, applied.int(), Node.Data.unused);
         return l.forOf(out, n, v[0], &.{stmt}, p);
+    }
+
+    /// The cell's array of `Ref` value `v`: its constructor's one field, by
+    /// the constructor's representation (`--release` makes the value its
+    /// field, `CtorRep.unboxed`).
+    fn refCell(l: *Lowerer, module: Graph.Index, v: Node.Index, p: u32) !Node.Index {
+        const iface = &l.in.interfaces[module.int()];
+        if (l.interner.global.find("Ref")) |ref_name| for (iface.types, 0..) |t, i| {
+            if (iface.symbols[@backingInt(t.name)] != ref_name) continue;
+            // One constructor of one field: the value is its field where
+            // the type's tags are integers (`ctorRepLocal`).
+            if (l.integerTags(l.in.types.ofInterface(module, @fromBackingInt(@intCast(i))))) return v;
+            break;
+        };
+        return l.member(v, try l.slotName(0), p);
+    }
+
+    /// `Ref.with r f`, `Ref.update r f` and `Ref.modify r f` (`backend.md`
+    /// §4, *`Ref.with` is its function's body*). With `c` the cell's array
+    /// and `v` the function's parameter: `const c = r.a; const v = c[0];`,
+    /// and the defect where `v` is `Ref$taken`; then `with` is `f`'s body,
+    /// `update` stores `Ref$taken`, then the body's value, and `modify`
+    /// stores `Ref$taken`, then the pair's second part, and is its first.
+    /// A lambda of one parameter written at the call is its body, with no
+    /// closure made; any other function is evaluated after `r`, as the
+    /// call would, and called with `v`. The function is `pure`, so its body
+    /// cannot suspend, and nothing but a throw leaves it.
+    fn refOperation(l: *Lowerer, out: *StmtList, op: JsIntrinsic.RefOp, callee: Inst.Index, ref: Inst.Index, f: Inst.Index, p: u32) !Node.Index {
+        const module: Graph.Index = @fromBackingInt(@intCast(l.bir.instData(callee).lhs));
+        const lambda: ?struct { param: Inst.Index, body: Inst.Index } = if (l.bir.instTag(f) == .lambda and !l.functionSuspends(f)) blk: {
+            const ld = l.bir.instData(f);
+            const params = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(ld.lhs))), Inst.Index);
+            if (params.len != 1) break :blk null;
+            break :blk .{ .param = params[0], .body = @fromBackingInt(@intCast(ld.rhs)) };
+        } else null;
+        const v = if (lambda == null) try l.orderedExprs(out, &.{ ref, f }, false) else try l.orderedExprs(out, &.{ref}, false);
+        // The cell first, then the function: the arguments run in written
+        // order, and `orderedExprs` leaves the first unbound.
+        const cell = try l.fresh(l.well.temp);
+        try l.constDecl(out, cell, try l.refCell(module, v[0], p), p);
+        // Where the closure would have been made: the record reads the
+        // channel places at it (`own/Reads.zig`, a field path a closure
+        // captured, read where it is made) are bound here, before its body.
+        if (lambda != null) try l.placeHoists(out, f, 0);
+        const function: ?Node.Index = if (lambda == null) try l.bindSubject(out, v[1], p) else null;
+        const slot = struct {
+            fn at(lw: *Lowerer, c: JsIr.NameIndex, q: u32) !Node.Index {
+                return lw.add(.index_get, q, (try lw.ident(c, q)).int(), (try lw.numberNode("0", q)).int());
+            }
+        };
+        // The parameter, bound to what the cell holds.
+        const param: JsIr.NameIndex = if (lambda) |lm| switch (l.bir.instTag(lm.param)) {
+            .pat_var => try l.localName(l.bir.instData(lm.param).lhs),
+            else => try l.fresh(l.well.param),
+        } else try l.fresh(l.well.param);
+        try l.constDecl(out, param, try slot.at(l, cell, p), p);
+        // A read that finds the sentinel is the defect (`Ref.stale`).
+        const stale = try l.call(try l.corePrivate(.stale, p), &.{try l.nullNode(p)}, p);
+        const stale_stmt = try l.add(.expr_stmt, p, stale.int(), Node.Data.unused);
+        try l.ifStatement(out, try l.binary(.strict_eq, try l.ident(param, p), try l.corePrivate(.taken, p), p), &.{stale_stmt}, p);
+        if (lambda) |lm| switch (l.bir.instTag(lm.param)) {
+            .pat_var, .pat_wild => {},
+            else => try l.bindings(out, lm.param, try l.ident(param, p)),
+        };
+        if (op != .with) {
+            const target = try slot.at(l, cell, p);
+            try out.append(l.scratch, try l.add(.assign_stmt, p, target.int(), (try l.corePrivate(.taken, p)).int()));
+        }
+        // What the function answers.
+        const answer = struct {
+            fn of(lw: *Lowerer, o: *StmtList, lm: anytype, fv: ?Node.Index, pn: JsIr.NameIndex, q: u32) !Node.Index {
+                if (lm) |x| return lw.expr(o, x.body);
+                return lw.call(fv.?, &.{try lw.ident(pn, q)}, q);
+            }
+        };
+        switch (op) {
+            .with => return answer.of(l, out, lambda, function, param, p),
+            .update => {
+                const value = try answer.of(l, out, lambda, function, param, p);
+                const target = try slot.at(l, cell, p);
+                try out.append(l.scratch, try l.add(.assign_stmt, p, target.int(), value.int()));
+                return l.nullNode(p);
+            },
+            .modify => {
+                // A pair written at the end of the body is not built: its
+                // two parts are made in order, the second stored.
+                if (lambda) |lm| if (l.bir.instTag(lm.body) == .tuple and Bir.inlineRange(l.bir.instData(lm.body)).len() == 2) {
+                    const parts = l.bir.extraSlice(Bir.inlineRange(l.bir.instData(lm.body)), Inst.Index);
+                    const pv = try l.orderedExprs(out, parts, false);
+                    const first = try l.bindSubject(out, pv[0], p);
+                    const target = try slot.at(l, cell, p);
+                    try out.append(l.scratch, try l.add(.assign_stmt, p, target.int(), pv[1].int()));
+                    return first;
+                };
+                const pair = try l.bindSubject(out, try answer.of(l, out, lambda, function, param, p), p);
+                const target = try slot.at(l, cell, p);
+                try out.append(l.scratch, try l.add(.assign_stmt, p, target.int(), (try l.member(pair, try l.slotName(1), p)).int()));
+                return l.member(pair, try l.slotName(0), p);
+            },
+        }
     }
 
     /// Where a `Js.finally`'s value goes (`backend.md` §4, *`Js.finally` is

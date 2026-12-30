@@ -20,7 +20,7 @@ poke cell = Ref.set cell 0
 
 pub setThen : Ref Int, Int → ⊤
 setThen cell n =
-    k = Ref.get cell
+    k = Ref.with cell identity
     Ref.set cell (k + n)
     poke cell
 

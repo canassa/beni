@@ -49,7 +49,7 @@ module FoldAnswerFed
   summary upd: π1 W π1[*] W; res [ π1@0] [[*] π1@1]
   summary viaHelper: π1 ; res [ fresh8] [[*] fresh9 fresh10]
   summary viaRight: π1 ; res [ fresh11] [[*] fresh12 fresh13]
-  summary myFold: π1  π1[*]  ‖park !3: answer3@0 pre0 pre7 π2  π3  π3 fn called after-call (1 π1@1) (2 π2@0 answer3@0); res [ π2@0 answer3@0]
+  summary myFold: π1  π1[*]  π2  π3  π3 fn called (1 π1@1) (2 π2@0 answer3@0); res [ π2@0 answer3@0]
   summary viaUser: π1 ; res [ fresh14] [[*] fresh15 fresh16]
   summary chain:; res [ fresh17] [[*] fresh18 fresh19]
   summary recur: π1  π2 W π2[*] W; res [ π2@0] [[*] π2@1]

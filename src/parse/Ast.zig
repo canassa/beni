@@ -275,7 +275,8 @@ pub const Node = struct {
         record_type_field,
         /// `sync ( Type )` in a `foreign` value's signature
         /// (transparent-effects-proposal.md §15.2). `main_token` is the
-        /// word `sync`; `lhs` is the parenthesised type after it.
+        /// word `sync`, or `pure` (§15.1, amended 2026-12-29); `lhs` is the
+        /// parenthesised type after it.
         type_sync,
         /// An ownership word in front of a parameter's or the result's type
         /// in a top-level signature (ownership-checker.md §24.3):
@@ -728,6 +729,12 @@ pub const OwnWord3 = enum(u5) {
     /// `for (const x of xs) f(x)` (`ownership-kernel.md` §6 rule 10,
     /// *What a function is handed*).
     iterates,
+    /// The function parameter is handed the contents of the cell that
+    /// parameter 0 is, `borrowed`, at once and once, and its answer is the
+    /// result: an answer that holds a part of them is `borrow_escapes`
+    /// (`ownership-kernel.md` §13 item 14, rule (B)). On a `pure` function
+    /// parameter 1 beside a `cellread` parameter 0.
+    cellborrow,
 
     pub fn inSignature(text: []const u8) ?OwnWord3 {
         return std.meta.stringToEnum(OwnWord3, text);

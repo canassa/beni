@@ -20,7 +20,7 @@ ints xs =
 
 slotText : Ref (Maybe (List Int)) → String
 slotText slot =
-    case Ref.get slot of
+    case Ref.with slot λcp2 → Maybe.map cp2 λy187 → List.copy y187 of
         Just ys →
             ints ys
         Nothing →
@@ -60,7 +60,7 @@ emptied ⊤ =
     r = Ref.make [ 1 ]
     xs = Ref.modify r λold → ( old, [] )
     ys = List.push xs 2
-    "emptied ${ints ys} ${ints (Ref.get r)}"
+    "emptied ${ints ys} ${Ref.with r ints}"
 
 
 moved : ⊤ → String
@@ -73,7 +73,7 @@ moved ⊤ =
         Nothing →
             ⊤
     Ref.update other λys → List.push ys 3
-    "moved ${ints (Ref.get other)} ${slotText slot}"
+    "moved ${Ref.with other ints} ${slotText slot}"
 
 
 grow : Ref (List Int) → List Int
@@ -84,17 +84,17 @@ grown : ⊤ → String
 grown ⊤ =
     r = Ref.make [ 1 ]
     g = grow r
-    "grown ${ints g} ${ints (Ref.get r)}"
+    "grown ${ints g} ${Ref.with r ints}"
 
 
 otherLoan : ⊤ → String
 otherLoan ⊤ =
     a = Ref.make [ 1 ]
     b = Ref.make [ 5 ]
-    v = Ref.get b
+    v = Ref.with b List.copy
     t = Ref.modify a λold → ( old, [] )
     u = List.push t 2
-    "otherLoan ${ints u} ${ints v} ${ints (Ref.get a)}"
+    "otherLoan ${ints u} ${ints v} ${Ref.with a ints}"
 
 
 pairTake : ⊤ → String

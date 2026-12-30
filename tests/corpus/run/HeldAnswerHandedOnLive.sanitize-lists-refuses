@@ -1,0 +1,4 @@
+# A closure pushes in place onto what the function held in its record answers, and the caller's function answers the list in its cell: refused (#3327).
+28:12 list_still_used apply
+36:51 borrow_escapes The
+37:63 borrow_escapes The

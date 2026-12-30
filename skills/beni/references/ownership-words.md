@@ -8,6 +8,7 @@ parameter's type or the result's type. Besides `unused`, `borrowed`,
 
 - on a parameter: `written`, `stored`, `cellread`, `cellwrite`, `cellstored`,
   `cellupdate`, `cellmodify`, `cellcomplete`;
+- on a function parameter: `cellborrow`;
 - on a function parameter or the result: `taken`;
 - on the result: `lent`, `lentoptional`, `cellnew`, `cellempty`,
   `builderdone`, `concatenated`, `elementof`, `copyof`, `prepended`;
@@ -20,7 +21,14 @@ parameter's type or the result's type. Besides `unused`, `borrowed`,
 
 Some words fix the role of another parameter. For example, `cellwrite` needs
 a second parameter that is `cellstored`, `cellupdate` or `cellmodify`, and
-`cellupdate` needs a `stored sync` function.
+`cellupdate` needs a `stored sync` or `stored pure` function. `cellborrow`
+stands on the second parameter, a `pure` function, beside a `cellread` first
+parameter: `with : cellread Ref a, cellborrow pure (a → b) → b`. The
+function gets the contents for the run of the call, and its answer may hold
+no part of them (`borrow_escapes`). A `consumed cellstored` or `consumed`
+value stored by `cellnew` is moved into the cell, and so is the answer of a
+`cellupdate` or `cellmodify` function: nothing else may hold it, and it
+holds each value once (`stored_still_used`).
 
 The result selectors and a stored callback need these words:
 
@@ -46,8 +54,8 @@ The result selectors and a stored callback need these words:
 - `stored` on a callback: the answer goes back where the element came from.
   The callback is `once taken stored`, and the first parameter is `written
   returned`: `focus : written returned List a, borrowed Int, once taken
-  stored (a → a) → List a`. With `cellupdate stored sync` the answer goes
-  into the cell, and with `cellmodify stored sync` its second part goes into
+  stored (a → a) → List a`. With `cellupdate stored pure` the answer goes
+  into the cell, and with `cellmodify stored pure` its second part goes into
   the cell.
 
 A value passed to an `escaped` parameter can remain in storage after the call.
@@ -99,7 +107,7 @@ the program. The first parameter is a value, not a function. At another
 place it causes `misplaced_ownership_word`.
 
 ```text
-pub foreign impure each : escaped Value, many iterates (Value → ⊤) → ⊤
+pub foreign impure each : escaped Value, many iterates sync (Value → ⊤) → ⊤
 ```
 
 The checker trusts the ownership words that a platform package writes,
@@ -131,9 +139,7 @@ facts, because no word can say them:
   gives back. Write a copy (`List.copy`) of it;
 - a call of a function parameter that has no word or `escaped`. Use `many`,
   or `once`, if the body does not keep the function;
-- a call of a function in a parameter (a field of a record);
-- a call, while the fiber is masked, of a function parameter or of code
-  that parks the fiber (`Task.uninterruptible`).
+- a call of a function in a parameter (a field of a record).
 
 `once` is compared too: the body must call the function one time, or give
 it to one declaration that calls it one time, such as `Ref.update`. A body

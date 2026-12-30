@@ -36,9 +36,9 @@ swapped p =
 
 got : Ref (List Int × List Int) → String
 got r =
-    case Ref.get r of
+    case Ref.with r identity of
         ( a, b ) →
-            "got ${ints (List.push a 8)} ${ints b} ${ints (Ref.get r).0}"
+            "got ${ints (List.push a 8)} ${ints b} ${ints (Ref.with r identity).0}"
 
 
 deep : (List Int × List Int) × List Int → (List Int × List Int) × List Int

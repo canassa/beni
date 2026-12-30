@@ -19,7 +19,7 @@ ints xs =
 
 pair : Ref (List Int × List Int) → String
 pair r =
-    case Ref.get r of
+    case Ref.with r identity of
         ( a, b ) →
             "${ints a} ${ints b}"
 
@@ -41,7 +41,7 @@ edit r = Ref.update r λp →
 swapped : ⊤ → String
 swapped ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    case Ref.get r of
+    case Ref.with r identity of
         ( _, b ) →
             Ref.update r swap
             edit r
@@ -51,7 +51,7 @@ swapped ⊤ =
 taken : ⊤ → String
 taken ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    case Ref.get r of
+    case Ref.with r identity of
         ( _, b ) →
             Ref.update r swap
             case Ref.modify r λp → ( p, ( [], [] ) ) of
@@ -63,7 +63,7 @@ taken ⊤ =
 dropped : ⊤ → String
 dropped ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    case Ref.get r of
+    case Ref.with r identity of
         ( _, b ) →
             Ref.update r λp →
                 case p of
@@ -76,7 +76,7 @@ dropped ⊤ =
 viaModify : ⊤ → String
 viaModify ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    case Ref.get r of
+    case Ref.with r identity of
         ( _, b ) →
             _ = Ref.modify r λp → ( 0, swap p )
             edit r
@@ -90,7 +90,7 @@ swapIn r = Ref.update r swap
 viaHelper : ⊤ → String
 viaHelper ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    case Ref.get r of
+    case Ref.with r identity of
         ( _, b ) →
             swapIn r
             edit r
@@ -100,10 +100,10 @@ viaHelper ⊤ =
 record : ⊤ → String
 record ⊤ =
     c = Ref.make { p = [ 1 ], q = [ 2 ] }
-    v = (Ref.get c).q
+    v = (Ref.with c λgot → got.q)
     Ref.update c λw → { p = w.q, q = w.p }
     Ref.update c λw → { p = List.push w.p 9, q = w.q }
-    "${ints v} ${ints (Ref.get c).p}"
+    "${ints v} ${ints (Ref.with c λgot → got.p)}"
 
 
 noLoan : ⊤ → String

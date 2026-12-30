@@ -1,6 +1,6 @@
 -- check/bad: the same demand through a program's own wrapper
 -- (transparent-effects-proposal.md §17.2, §15.3). `adjust` hands its
--- parameter to `Ref.update`, so its summary publishes the parameter `sync`
+-- parameter to `Ref.update`, so its summary publishes the parameter `pure`
 -- with nothing written; `slowly` passes it a function that may suspend and
 -- is refused at that argument, not inside `adjust`. `quickly` passes one
 -- that cannot, and checks.

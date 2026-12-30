@@ -1,0 +1,2 @@
+# A fiber pushes onto the list that helper stored in the cell and that b.send offered to a queue, after helper yields: refused (#3328: the safe build panicked in the check of a later read that left out the old runs).
+43:35 borrow_escapes The

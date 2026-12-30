@@ -1,0 +1,77 @@
+-- The forms of `CellSendStoredWriterParks` where the function captures the
+-- cell inside a record, or inside an `if` of two cells: a fiber pushes onto
+-- the list that `helper` stored and that `b.send` offered to a queue, after
+-- `helper` yields. Refused. The safe build's check of a later read that left
+-- out the old runs read the capture at the cells' latest versions, a value
+-- of its own, and panicked (ownership-kernel.md §9, amended 2026-12-29; #3328).
+import Io
+import List
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+type alias Box =
+    cell : Ref (List Int)
+    send : ⊤ → ⊤
+
+
+type alias H =
+    c : Ref (List Int)
+    t : Int
+
+
+keepIn : Queue (List Int), H → ⊤
+keepIn q h =
+    _ = Queue.offer q (Ref.with h.c identity)
+    ⊤
+
+
+keepFrom : Queue (List Int), Ref (List Int) → ⊤
+keepFrom q r =
+    _ = Queue.offer q (Ref.with r identity)
+    ⊤
+
+
+helper : Box → ⊤
+helper b =
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    b.send ⊤
+    Task.yieldNow ⊤
+    Task.yieldNow ⊤
+
+
+inRecord : ⊤ → String
+inRecord ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λxs → List.push xs 9
+    h = { c = r, t = 1 }
+    helper { cell = r, send = λ⊤ → keepIn q h }
+    String.join [ Ref.with r ints, String.join (List.map (Queue.takeAll q) ints) "/" ] " "
+
+
+inJoin : ⊤ → String
+inJoin ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.update r λxs → List.push xs 9
+    r2 = Ref.make [ 3 ]
+    h = if Ref.with r List.length > 1 then r else r2
+    helper { cell = r, send = λ⊤ → keepFrom q h }
+    String.join [ Ref.with r ints, String.join (List.map (Queue.takeAll q) ints) "/" ] " "
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ inRecord ⊤, inJoin ⊤ ]

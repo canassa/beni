@@ -25,7 +25,7 @@ run ⊤ =
             Ref.set cell ys
             ys
     zs = List.push (callAll [ g ]) 3
-    [ List.length zs, List.length (Ref.get cell) ]
+    [ List.length zs, List.length (Ref.with cell identity) ]
 
 
 main : Program

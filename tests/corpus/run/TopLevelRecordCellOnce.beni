@@ -23,7 +23,7 @@ read _ =
     s = state
     steps = [ s.cb, Task.yieldNow ]
     _ = List.map steps λstep → step ⊤
-    Ref.get s.cell
+    Ref.with s.cell identity
 
 
 main : Program

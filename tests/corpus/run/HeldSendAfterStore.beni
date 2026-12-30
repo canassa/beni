@@ -1,0 +1,294 @@
+-- A body stores a list in a cell of its parameter, then runs the function
+-- held beside it, as `b.send ⊤`, `(b.send) ⊤` or `s = b.send; s ⊤`, inside a
+-- closure that `twice`, `List.map` or `List.foldl` runs, or hands it to
+-- `twice` as it is, and then pushes onto the stored list in place. The
+-- function is the frame's own parameter `k`. Here it does nothing, so the
+-- push changes a list that nothing else holds: accepted (ownership-kernel.md
+-- §6 rule 2, *A function held in a value*, amended 2026-12-29; #3327).
+import Io
+import List
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+show : Ref (List Int), Queue (List Int) → String
+show r q = String.join [ Ref.with r ints, String.join (List.map (Queue.takeAll q) ints) "/" ] " "
+
+
+type alias Box =
+    cell : Ref (List Int)
+    send : ⊤ → ⊤
+
+
+keepFrom : Queue (List Int), Ref (List Int) → ⊤
+keepFrom q r =
+    _ = Queue.offer q (Ref.with r List.copy)
+    ⊤
+
+
+twice : (⊤ → ⊤) → ⊤
+twice g = g ⊤
+
+
+twiceMeth : Box → ⊤
+twiceMeth b = twice λ⊤ →
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    b.send ⊤
+    Ref.update b.cell λxs → List.push xs 8
+
+
+twiceMethFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+twiceMethFrame k r = twiceMeth { cell = r, send = k }
+
+
+twiceMethRun : ⊤ → String
+twiceMethRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    twiceMethFrame (λ⊤ → ⊤) r
+    show r q
+
+
+twiceParen : Box → ⊤
+twiceParen b = twice λ⊤ →
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    (b.send) ⊤
+    Ref.update b.cell λxs → List.push xs 8
+
+
+twiceParenFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+twiceParenFrame k r = twiceParen { cell = r, send = k }
+
+
+twiceParenRun : ⊤ → String
+twiceParenRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    twiceParenFrame (λ⊤ → ⊤) r
+    show r q
+
+
+twiceLocal : Box → ⊤
+twiceLocal b = twice λ⊤ →
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    s = b.send
+    s ⊤
+    Ref.update b.cell λxs → List.push xs 8
+
+
+twiceLocalFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+twiceLocalFrame k r = twiceLocal { cell = r, send = k }
+
+
+twiceLocalRun : ⊤ → String
+twiceLocalRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    twiceLocalFrame (λ⊤ → ⊤) r
+    show r q
+
+
+mapMeth : Box → ⊤
+mapMeth b =
+    _ = List.map [ 1, 2 ] λ_ →
+        l = [ 5, 5 ]
+        Ref.set b.cell l
+        b.send ⊤
+        Ref.update b.cell λxs → List.push xs 8
+    ⊤
+
+
+mapMethFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+mapMethFrame k r = mapMeth { cell = r, send = k }
+
+
+mapMethRun : ⊤ → String
+mapMethRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    mapMethFrame (λ⊤ → ⊤) r
+    show r q
+
+
+mapParen : Box → ⊤
+mapParen b =
+    _ = List.map [ 1, 2 ] λ_ →
+        l = [ 5, 5 ]
+        Ref.set b.cell l
+        (b.send) ⊤
+        Ref.update b.cell λxs → List.push xs 8
+    ⊤
+
+
+mapParenFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+mapParenFrame k r = mapParen { cell = r, send = k }
+
+
+mapParenRun : ⊤ → String
+mapParenRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    mapParenFrame (λ⊤ → ⊤) r
+    show r q
+
+
+mapLocal : Box → ⊤
+mapLocal b =
+    _ = List.map [ 1, 2 ] λ_ →
+        l = [ 5, 5 ]
+        Ref.set b.cell l
+        s = b.send
+        s ⊤
+        Ref.update b.cell λxs → List.push xs 8
+    ⊤
+
+
+mapLocalFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+mapLocalFrame k r = mapLocal { cell = r, send = k }
+
+
+mapLocalRun : ⊤ → String
+mapLocalRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    mapLocalFrame (λ⊤ → ⊤) r
+    show r q
+
+
+foldlMeth : Box → ⊤
+foldlMeth b = List.foldl [ 1, 2 ] ⊤ λ_ _ →
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    b.send ⊤
+    Ref.update b.cell λxs → List.push xs 8
+
+
+foldlMethFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+foldlMethFrame k r = foldlMeth { cell = r, send = k }
+
+
+foldlMethRun : ⊤ → String
+foldlMethRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    foldlMethFrame (λ⊤ → ⊤) r
+    show r q
+
+
+foldlParen : Box → ⊤
+foldlParen b = List.foldl [ 1, 2 ] ⊤ λ_ _ →
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    (b.send) ⊤
+    Ref.update b.cell λxs → List.push xs 8
+
+
+foldlParenFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+foldlParenFrame k r = foldlParen { cell = r, send = k }
+
+
+foldlParenRun : ⊤ → String
+foldlParenRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    foldlParenFrame (λ⊤ → ⊤) r
+    show r q
+
+
+foldlLocal : Box → ⊤
+foldlLocal b = List.foldl [ 1, 2 ] ⊤ λ_ _ →
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    s = b.send
+    s ⊤
+    Ref.update b.cell λxs → List.push xs 8
+
+
+foldlLocalFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+foldlLocalFrame k r = foldlLocal { cell = r, send = k }
+
+
+foldlLocalRun : ⊤ → String
+foldlLocalRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    foldlLocalFrame (λ⊤ → ⊤) r
+    show r q
+
+
+argField : Box → ⊤
+argField b =
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    twice b.send
+    Ref.update b.cell λxs → List.push xs 8
+
+
+argFieldFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+argFieldFrame k r = argField { cell = r, send = k }
+
+
+argFieldRun : ⊤ → String
+argFieldRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    argFieldFrame (λ⊤ → ⊤) r
+    show r q
+
+
+argLocal : Box → ⊤
+argLocal b =
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    s = b.send
+    twice s
+    Ref.update b.cell λxs → List.push xs 8
+
+
+argLocalFrame : (⊤ → ⊤), Ref (List Int) → ⊤
+argLocalFrame k r = argLocal { cell = r, send = k }
+
+
+argLocalRun : ⊤ → String
+argLocalRun ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    _ = Queue.offer q [ 0 ]
+    argLocalFrame (λ⊤ → ⊤) r
+    show r q
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines
+        [ twiceMethRun ⊤
+        , twiceParenRun ⊤
+        , twiceLocalRun ⊤
+        , mapMethRun ⊤
+        , mapParenRun ⊤
+        , mapLocalRun ⊤
+        , foldlMethRun ⊤
+        , foldlParenRun ⊤
+        , foldlLocalRun ⊤
+        , argFieldRun ⊤
+        , argLocalRun ⊤
+        ]

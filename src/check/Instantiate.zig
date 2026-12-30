@@ -28,6 +28,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Bir = @import("../bir/Bir.zig");
 const Graph = @import("../resolve/Graph.zig");
+const InternPool = @import("../InternPool.zig");
 const Interface = @import("../resolve/Interface.zig");
 const TypeStore = @import("TypeStore.zig");
 const Types = @import("Types.zig");
@@ -545,7 +546,12 @@ fn imported(in: *Instantiate, module: Graph.Index, which: Imported, index: u32) 
     try in.wantImported(mark, v);
     // A value's summary, read from its record (transparent-effects-proposal.md
     // §14.3 rule 3): the use's classes get its rungs and dependencies now.
-    if (which == .value) if (cx.effects) |e| try e.applyImported(iface, iface.schemes[@backingInt(scheme)], v, in.quantified.items, @backingInt(in.origin));
+    // A value core's `Debug` exports is impure only through `Debug`
+    // (§15.1, amended 2026-12-29).
+    if (which == .value) if (cx.effects) |e| {
+        const debug_module = cx.graph.modulePackage(module) == .core and cx.graph.moduleName(module) == InternPool.WellKnown.Debug.symbol();
+        try e.applyImported(iface, iface.schemes[@backingInt(scheme)], v, in.quantified.items, @backingInt(in.origin), debug_module);
+    };
     if (which == .value and in.track_crossing) {
         const s = iface.schemes[@backingInt(scheme)];
         for (in.quantified.items, 0..) |q, i| {

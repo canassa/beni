@@ -40,46 +40,46 @@ emitClear : ⊤ → String
 emitClear ⊤ =
     buf = Ref.make [ 1, 2 ]
     out = Ref.make [ 0 ]
-    flush buf λ⊤ → Ref.set out (Ref.get buf)
+    flush buf λ⊤ → Ref.set out (Ref.with buf identity)
     Ref.update buf λl → List.push l 3
-    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+    "${Ref.with buf ints} ${Ref.with out ints}"
 
 
 snapCommit : ⊤ → String
 snapCommit ⊤ =
     r = Ref.make [ 4 ]
     snap = Ref.make [ 0 ]
-    commit r (λ⊤ → Ref.set snap (Ref.get r)) [ 5, 6 ]
+    commit r (λ⊤ → Ref.set snap (Ref.with r identity)) [ 5, 6 ]
     Ref.update r λl → List.push l 7
-    "${ints (Ref.get r)} ${ints (Ref.get snap)}"
+    "${Ref.with r ints} ${Ref.with snap ints}"
 
 
 wrapped : ⊤ → String
 wrapped ⊤ =
     buf = Ref.make [ 1 ]
     out = Ref.make [ 0 ]
-    viaFlush buf λ⊤ → Ref.set out (Ref.get buf)
+    viaFlush buf λ⊤ → Ref.set out (Ref.with buf identity)
     Ref.update buf λl → List.push l 2
-    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+    "${Ref.with buf ints} ${Ref.with out ints}"
 
 
 mapped : ⊤ → String
 mapped ⊤ =
     buf = Ref.make [ 8 ]
     out = Ref.make [ 0 ]
-    mapThenClear buf λ⊤ → Ref.set out (Ref.get buf)
+    mapThenClear buf λ⊤ → Ref.set out (Ref.with buf identity)
     Ref.update buf λl → List.push l 9
-    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+    "${Ref.with buf ints} ${Ref.with out ints}"
 
 
 local : ⊤ → String
 local ⊤ =
     buf = Ref.make [ 3 ]
     out = Ref.make [ 0 ]
-    keep = λ⊤ → Ref.set out (Ref.get buf)
+    keep = λ⊤ → Ref.set out (Ref.with buf identity)
     flush buf keep
     Ref.update buf λl → List.push l 4
-    "${ints (Ref.get buf)} ${ints (Ref.get out)}"
+    "${Ref.with buf ints} ${Ref.with out ints}"
 
 
 main : Program

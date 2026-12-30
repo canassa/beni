@@ -1,0 +1,54 @@
+-- A closure that `twice` runs hands the function held in its record,
+-- `b.keep`, to `rw`, which runs it on a list and then pushes onto that list
+-- in place; the caller's function offers the list to a queue, so the push
+-- changes a list the queue keeps. The function handed on as a value is still
+-- unknown code: the callee changes a value after it handed it to the
+-- function, and that is refused (ownership-kernel.md §6 rule 2, *A function
+-- held in a value*, amended 2026-12-29; #3327).
+import Io
+import List
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+type alias Box =
+    cell : Ref (List Int)
+    keep : List Int → ⊤
+
+
+rw : (List Int → ⊤), List Int → List Int
+rw g xs =
+    g xs
+    List.push xs 1
+
+
+twice : (⊤ → List Int) → List Int
+twice g = g ⊤
+
+
+offer : Queue (List Int), List Int → ⊤
+offer q x =
+    _ = Queue.offer q x
+    ⊤
+
+
+helper : Box → List Int
+helper b = twice λ⊤ → rw b.keep [ 5 ]
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    ys = helper { cell = r, keep = λx → offer q x }
+    Node.printLines
+        [ String.join
+            [ ints ys, Ref.with r ints, String.join (List.map (Queue.takeAll q) ints) "/" ]
+            " "
+        ]

@@ -1,7 +1,7 @@
 //! `beni skill` (docs/design/frontend.md §12.3): where the skill for coding
 //! agents is installed, and putting it into a harness directory.
 //!
-//! The skill is a folder of Markdown files that `zig build install` puts
+//! The skill is a folder of Markdown files that `zorg build install` puts
 //! beside the binary, at `<prefix>/share/beni/skills/beni/`, and that is
 //! never compiled into `beni` (§12.2). The command finds it from the
 //! running executable's own path, with every symlink resolved, so a `beni`
@@ -33,7 +33,7 @@ pub fn run(io: Io, stdout: *Io.Writer, stderr: *Io.Writer, skill: Cli.Skill) u8 
     };
     const index = std.fs.path.join(arena, &.{ folder, "SKILL.md" }) catch return oom(stderr);
     Io.Dir.cwd().access(io, index, .{}) catch
-        return fail(stderr, "beni: no skill at '{s}'; 'zig build install' puts it beside the binary", .{folder});
+        return fail(stderr, "beni: no skill at '{s}'; 'zorg build install' puts it beside the binary", .{folder});
 
     switch (skill) {
         .locate => {

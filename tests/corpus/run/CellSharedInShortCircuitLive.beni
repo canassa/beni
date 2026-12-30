@@ -55,9 +55,9 @@ both _ b = b
 
 rd : ⊤ → String
 rd _ =
-    case List.head (Ref.get grec) of
+    case Ref.with grec List.head of
         Just x →
-            ints (Ref.get x.h)
+            Ref.with x.h ints
 
         Nothing →
             "none"

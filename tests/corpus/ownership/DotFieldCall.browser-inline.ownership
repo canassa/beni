@@ -7,17 +7,17 @@ module DotFieldCall
   52:15 List.push <call>: accepted param
   64:21 value <call DotFieldCall.extDotted>: rejected supply: the function answers a value that it does not own, and the callee hands it back
   68:21 value <call DotFieldCall.extParens>: rejected supply: the function answers a value that it does not own, and the callee hands it back
-  summary dottedLater: π1.items=  π1.load=  π1.items W π1.load E π1.load held3 called receiver runs-on; res [.0 π1@2] [.1 held3@0]
-  summary parensLater: π1.items=  π1.load=  π1.items W π1.load E π1.load held3 called runs-on; res [.0 π1@2] [.1 held3@0]
-  summary dottedCaptured: π1 W runs-on; res [.0 π1@0] [.1 π1@0]
+  summary dottedLater: π1.items=  π1.load=  π1.items W π1.load E π1.load held3 called receiver; res [.0 π1@2] [.1 held3@0]
+  summary parensLater: π1.items=  π1.load=  π1.items W π1.load E π1.load held3 called; res [.0 π1@2] [.1 held3@0]
+  summary dottedCaptured: π1 W; res [.0 π1@0] [.1 π1@0]
   summary parensCaptured: π1 W; res [.0 π1@0] [.1 π1@0]
   summary shared:; res [ fresh0]
-  summary extDotted: π1.load=  π1.load E π1.load held1 called answer-own receiver runs-on; res [ held1@0]
-  summary extParens: π1.load=  π1.load E π1.load held1 called answer-own runs-on; res [ held1@0]
-  summary extDottedFresh: runs-on; res [ fresh2]
-  summary extParensFresh: runs-on; res [ fresh4]
-  summary extDottedShared: runs-on; res [ outside]
-  summary extParensShared: runs-on; res [ outside]
+  summary extDotted: π1.load=  π1.load E π1.load held1 called answer-own receiver; res [ held1@0]
+  summary extParens: π1.load=  π1.load E π1.load held1 called answer-own; res [ held1@0]
+  summary extDottedFresh:; res [ fresh2]
+  summary extParensFresh:; res [ fresh4]
+  summary extDottedShared:; res [ outside]
+  summary extParensShared:; res [ outside]
   demands 8: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 total 8: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 cause later-use 2

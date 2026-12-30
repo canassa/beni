@@ -51,7 +51,7 @@
 //! unless it is wide enough to hold an id of a session (more than 16 bits):
 //! then `local` must name it, or this file does not compile. A field that a
 //! block dropped would read as its default at the importer, and the default
-//! of a fact such as `switches`, `hosts` or `casts` is the optimistic side.
+//! of a fact such as `casts` or `nonlinear` is the optimistic side.
 //!
 //! The reader trusts no byte. The digest is checked first: a block with a
 //! changed, a missing or an added byte is `error.BadBlock`, a miss, and the
@@ -103,7 +103,10 @@ pub const magic = "OWN3BLK\x00";
 /// 2026-12-28, #3284). 19: a path of `msg_ctors` starts with the
 /// constructor's argument, and `one_arg` is gone (kernel §6.13, amended
 /// 2026-12-28, #2987).
-pub const version: u32 = 19;
+/// 20: `Fn.borrow` and `Fn.pair_apart` (kernel §13 item 14, rule (B)).
+/// 21: no frame follows a cell (kernel §13 item 14, *What goes*): no
+/// renewal, no moment, no path, no mark, and none of item 12's facts.
+pub const version: u32 = 21;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
@@ -215,13 +218,6 @@ fn local(comptime T: type, comptime name: []const u8) bool {
         .{ Contract.Fn, "arity" },
         .{ Contract.Fn, "layouts" },
         .{ Contract.Fn, "off" },
-        // Indices of a contract's `flags`, and kinds of point over them
-        // (kernel §13 item 11, amended 2026-12-16).
-        .{ Contract.Moment, "h" },
-        .{ Contract.Moment, "k" },
-        .{ Contract.Moment, "wrote" },
-        .{ Contract.Moment, "pre" },
-        .{ Contract.Held, "loc" },
         // One bit for each parameter of the owner.
         .{ Contract.Fn, "before" },
         // Instructions, declarations and locals of the module's BIR.
@@ -252,7 +248,7 @@ fn Base(comptime T: type) type {
 
 /// The structs that `putStruct` writes field by field.
 fn fieldwise(comptime T: type) bool {
-    return T == Contract.Contract or T == Contract.Fn or T == Contract.Src or T == Contract.Moment or T == Contract.Held or T == Contract.Path or T == Contract.Effect or T == Hoists.Write or T == Reads.Read;
+    return T == Contract.Contract or T == Contract.Fn or T == Contract.Src or T == Contract.Effect or T == Hoists.Write or T == Reads.Read;
 }
 
 /// The structs that a block writes by hand: each holds an id of a session.
@@ -1026,12 +1022,6 @@ fn srcsValid(p: *const Contract.Published, c: *const Contract.Contract, srcs: []
     return true;
 }
 
-fn renewValid(p: *const Contract.Published, c: *const Contract.Contract, renew: []const ?[]const Contract.Src) bool {
-    if (renew.len != 0 and renew.len != c.flags.len) return false;
-    for (renew) |r| if (r) |srcs| if (!srcsValid(p, c, srcs)) return false;
-    return true;
-}
-
 /// Whether every index that a reader of contract `c` of `p` takes from it
 /// is inside what it names (`Contract.Reader`, `Frame.applyAt`,
 /// `Frame.madeVal`): its layouts are layouts of the block, its offsets are
@@ -1062,20 +1052,6 @@ fn contractValid(p: *const Contract.Published, c: *const Contract.Contract, dept
         const g = fo orelse continue;
         for (g.supply) |srcs| if (!srcsValid(p, c, srcs)) return false;
     };
-    if (!renewValid(p, c, c.renew)) return false;
-    // The moments (kernel §13 item 11): each index is one of `flags`.
-    for (c.moments) |mo| {
-        if ((mo.h != Contract.none and mo.h >= c.flags.len) or mo.k >= c.flags.len) return false;
-        for ([_][]const Contract.Held{ mo.held, mo.after }) |hs| for (hs) |x| {
-            if (x.loc >= c.flags.len) return false;
-            if (!srcsValid(p, c, &.{x.src})) return false;
-        };
-        for (mo.wrote) |w| if (w >= c.flags.len) return false;
-    }
-    for (c.paths) |path| {
-        if (path.writes.len != 0 and path.writes.len != c.flags.len) return false;
-        if (!renewValid(p, c, path.renew)) return false;
-    }
     if (c.answers_at.len != 0 and c.answers_at.len != c.res.len) return false;
     // The arms (kernel §6 rule 7, *A callee's arms*): one constructor fact
     // of each kind for each arm, a parameter of the contract, and a
@@ -1247,7 +1223,7 @@ test "the derived facts of a block are in the order of the reader's type ids" {
     const m = try testModule(arena_state.allocator());
     @constCast(m.published.?).derived = try arena_state.allocator().dupe(Contract.DerivedFact, &.{
         .{ .type = 5, .kind = 0, .effect = .{ .writes = true } },
-        .{ .type = 5, .kind = 1, .effect = .{ .hosts = true } },
+        .{ .type = 5, .kind = 1, .effect = .{ .rewrites = true } },
         .{ .type = 9, .kind = 0, .effect = .{ .keeps = true } },
     });
     var s: TestSession = .{};
@@ -1261,7 +1237,7 @@ test "the derived facts of a block are in the order of the reader's type ids" {
     try testing.expectEqual(@as(u32, 991), p.derived[0].type);
     try testing.expect(Contract.derivedFact(p, 991, 0).?.keeps);
     try testing.expect(Contract.derivedFact(p, 995, 0).?.writes);
-    try testing.expect(Contract.derivedFact(p, 995, 1).?.hosts);
+    try testing.expect(Contract.derivedFact(p, 995, 1).?.rewrites);
 }
 
 /// A module with one contract over two layouts: `{ f7 : List a }` and a
@@ -1290,7 +1266,7 @@ fn testModule(arena: Allocator) Allocator.Error!Module {
         .supply = try arena.dupe([]const Contract.Src, &.{try arena.dupe(Contract.Src, &.{.{ .kind = .param, .a = 0, .e = 1 }})}),
         .free = try arena.dupe(bool, &.{true}),
         .called = true,
-        .kept_out = true,
+        .rewrites = true,
     };
     // A function that the contract answers: a lambda of the module with two
     // captures, and a declaration of module 4.
@@ -1313,17 +1289,12 @@ fn testModule(arena: Allocator) Allocator.Error!Module {
         .fns = try arena.dupe(?*const Contract.Fn, &.{ null, g }),
         .nonlinear = true,
         .old_result = false,
-        .hosts = true,
+        .casts = true,
         .held = try arena.dupe(?*const Contract.Fn, &.{ null, null, g }),
         .fn_known = try arena.dupe(bool, &.{true}),
         .answers = try arena.dupe(Contract.Made, &.{
             .{ .contract = inner, .inst = 12, .decl = .{ Contract.none, Contract.none }, .own_params = 1, .caps = try arena.dupe(u32, &.{ 0, Contract.none }) },
             .{ .contract = inner, .inst = Contract.none, .decl = .{ 4, 2 }, .own_params = 0, .caps = &.{} },
-        }),
-        .renew = try arena.dupe(?[]const Contract.Src, &.{ null, try arena.dupe(Contract.Src, &.{.twice}), null }),
-        .paths = try arena.dupe(Contract.Path, &.{
-            .{ .writes = try arena.dupe(bool, &.{ true, false, false }) },
-            .{ .writes = try arena.dupe(bool, &.{ false, false, false }), .renew = try arena.dupe(?[]const Contract.Src, &.{ null, null, &.{} }) },
         }),
     };
     const p = try arena.create(Contract.Published);
@@ -1331,7 +1302,7 @@ fn testModule(arena: Allocator) Allocator.Error!Module {
         .arena = undefined,
         .layouts = layouts,
         .contracts = try arena.dupe(?*const Contract.Contract, &.{ null, c }),
-        .derived = try arena.dupe(Contract.DerivedFact, &.{ .{ .type = 5, .kind = 0, .effect = .{ .writes = true } }, .{ .type = 5, .kind = 1, .effect = .{ .hosts = true } } }),
+        .derived = try arena.dupe(Contract.DerivedFact, &.{ .{ .type = 5, .kind = 0, .effect = .{ .writes = true } }, .{ .type = 5, .kind = 1, .effect = .{ .rewrites = true } } }),
         .js = try arena.dupe(bool, &.{ true, false }),
         .keeps_messages = false,
         .views = try arena.dupe(bool, &.{ false, true }),
@@ -1355,7 +1326,7 @@ test "a block read back in the session that wrote it is what was written" {
     defer back.deinit(testing.allocator);
     try testing.expect(same(m, &back));
     // A field that differs is seen.
-    @constCast(back.published.?.contracts[1].?).hosts = false;
+    @constCast(back.published.?.contracts[1].?).casts = false;
     try testing.expect(!same(m, &back));
 }
 

@@ -6,7 +6,7 @@ module CallbackAnswerInList
   21:12 call List.update <call CallbackAnswerInList.two>: accepted call
   21:48 List.push l: accepted callback-param
   summary one: π1  π1 fn called; res [ fresh0] [[*] answer1@0]
-  summary two: π1  ‖park !0: answer1@0 pre0 pre1 π1 fn called after-call; res [ fresh1] [[*] answer1@0]
+  summary two: π1  π1 fn called; res [ fresh1] [[*] answer1@0]
   summary viaOne:; res [ fresh3] [[*] fresh4]
   summary viaTwo:; res [ fresh6] [[*] fresh7]
   demands 6: accepted 6 (fresh 0, call 4, param 0, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 0

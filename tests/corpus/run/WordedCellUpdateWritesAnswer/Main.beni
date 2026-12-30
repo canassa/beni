@@ -1,0 +1,44 @@
+-- A worded body that stores its function's answer in a cell (`Ref.update`,
+-- `Ref.modify`) and then writes the contents in place changes what the
+-- function answered: the function can answer its argument, the old contents,
+-- which a caller holds (`W.peek`'s loan). Its words `cellupdate stored` and
+-- `cellmodify stored` do not ask the caller to judge that answer, so each is
+-- a false word (ownership-kernel.md §6 rule 10, *Below*; §13 item 14). Its
+-- run under the stale-read sanitiser trapped where the words were trusted.
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import W
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+viaWrap : ⊤ → String
+viaWrap ⊤ =
+    r = Ref.make [ 1 ]
+    v = W.peek r
+    W.bumpPush r identity
+    ints v ++ " " ++ Ref.with r ints
+
+
+viaPair : ⊤ → String
+viaPair ⊤ =
+    r = Ref.make ( [ 1 ], [ 2 ] )
+    ( x, _ ) = W.peekPair r
+    W.pairBump r identity
+    ints x ++ " " ++ Ref.with r λ( a, b ) → ints a ++ ";" ++ ints b
+
+
+viaTake : ⊤ → String
+viaTake ⊤ =
+    r = Ref.make [ 1 ]
+    v = W.peek r
+    n = W.takePush r λl → ( List.length l, l )
+    ints v ++ " " ++ String.fromInt n ++ " " ++ Ref.with r ints
+
+
+main : Program
+main = Node.printLines [ viaWrap ⊤, viaPair ⊤, viaTake ⊤ ]

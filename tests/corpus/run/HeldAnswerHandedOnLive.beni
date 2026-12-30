@@ -1,0 +1,37 @@
+-- A closure that `apply` runs reads the function held in its record, `b.get`,
+-- and pushes onto what it answers in place; the caller's function answers
+-- what its cell holds, so the push changes the list in the cell. The function
+-- handed on as a value is still unknown code: the callee hands back what it
+-- answers, and that is refused (ownership-kernel.md §6 rule 2, *A function
+-- held in a value*, amended 2026-12-29; #3327).
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+type alias Box =
+    cell : Ref (List Int)
+    get : ⊤ → List Int
+
+
+apply : (⊤ → List Int) → List Int
+apply g = g ⊤
+
+
+helper : Box → List Int
+helper b = apply λ⊤ →
+    xs = (b.get) ⊤
+    List.push xs 9
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = Ref.make [ 1, 2 ]
+    ys = helper { cell = r, get = λ⊤ → Ref.with r identity }
+    Node.printLines [ String.join [ ints ys, ints (Ref.with r identity) ] " " ]

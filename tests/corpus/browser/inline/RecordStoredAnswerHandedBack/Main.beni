@@ -27,7 +27,7 @@ editAns f c =
 
 
 show : Ref R, R → String
-show r w = String.fromInt (Ref.get r).a ++ " " ++ String.fromInt w.a
+show r w = String.fromInt (Ref.with r λgot → got.a) ++ " " ++ String.fromInt w.a
 
 
 captured : ⊤ → String

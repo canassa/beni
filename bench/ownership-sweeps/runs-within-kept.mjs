@@ -54,7 +54,7 @@ const FNS = {
 };
 
 const WRITER = ['r = Ref.make [ 1, 2 ]', 't = Task.spawn λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r'];
-const READ = ['Task.join t', 'ints (Ref.get r)'];
+const READ = ['Task.join t', 'ints (Ref.with r identity)'];
 const FRAMES = {
   writer: { sig: 'frame : ⊤ → String', head: 'frame ⊤ =', body: (h) => [...WRITER, h.call('parker'), ...READ], run: 'frame ⊤' },
   wrap: { sig: 'frame : ⊤ → String', head: 'frame ⊤ =', body: () => [...WRITER, 'wrapped ⊤', ...READ], run: 'frame ⊤' },

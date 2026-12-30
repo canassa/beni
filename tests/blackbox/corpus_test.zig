@@ -78,7 +78,7 @@
 //! `Config`, and `tests/pending/README.md` for `.codes` and `RED`.
 //! `BENI_CORPUS_PART` runs one part of `corpus_parts.zig` only, which is how
 //! `test-blackbox` spreads the corpus over parallel processes.
-//! `BENI_CORPUS_ONLY=<substring>` (`zig build … -Dcorpus=<substring>`) runs
+//! `BENI_CORPUS_ONLY=<substring>` (`zorg build … -Dcorpus=<substring>`) runs
 //! only the fixtures whose repo-relative path contains it, in either mode;
 //! one that matches no fixture at all is a failure.
 //!
@@ -94,7 +94,7 @@
 //! digests covering their page or driver as well (`browser.zig`,
 //! `workers.zig`), and are counted with them.
 //!
-//! `BENI_BROWSER=chrome` (`zig build test-browser`) walks `browser/` alone
+//! `BENI_BROWSER=chrome` (`zorg build test-browser`) walks `browser/` alone
 //! and runs every page in one headless Chrome instead of happy-dom, against
 //! the same goldens — or a fixture's `.chrome-expected`, where the two DOMs
 //! are known to differ — never skipping a page and never recording. It runs
@@ -390,7 +390,7 @@ test "corpus: browser" {
 
 // A Worker under Miniflare (`workers.zig`, `boundary.md` §9.12 (k)): each
 // build of a `cloudflare` program, driven by a script of requests, and the
-// transcript of its answers is the golden. Not a gate: `zig build
+// transcript of its answers is the golden. Not a gate: `zorg build
 // test-workers` in `nix develop .#workers`.
 test "corpus: workers" {
     try walk(.workers);
@@ -1250,9 +1250,9 @@ const Config = struct {
     /// runs, or null for every part. `test-blackbox` runs each part in its
     /// own process, in parallel.
     part: ?Part,
-    /// `BENI_CORPUS_EXCEPT` (`zig build -Dcorpus-except=<a,b>`): fixtures left out.
+    /// `BENI_CORPUS_EXCEPT` (`zorg build -Dcorpus-except=<a,b>`): fixtures left out.
     except: ?[]const u8 = null,
-    /// `BENI_CORPUS_ONLY` (`zig build -Dcorpus=<text>`): run only the
+    /// `BENI_CORPUS_ONLY` (`zorg build -Dcorpus=<text>`): run only the
     /// fixtures whose repo-relative path contains the text, or every
     /// fixture when null. Strict and pending mode alike.
     only: ?[]const u8,
@@ -1265,22 +1265,22 @@ const Config = struct {
     /// `BENI_BROWSER=chrome`: the Chrome every `browser/` page runs in
     /// (`browser.findChrome`), or null for happy-dom.
     chrome: ?[]const u8,
-    /// `BENI_BROWSER=webgpu` (`zig build test-webgpu`): Chrome with a real
+    /// `BENI_BROWSER=webgpu` (`zorg build test-webgpu`): Chrome with a real
     /// WebGPU adapter, running the `browser/gpu/` pages alone against the
     /// native host (`browser.webgpu`).
     webgpu: bool = false,
     /// `BENI_FUZZ_SEEDS` (`1,2,…`) and `BENI_FUZZ_STEPS`: a longer page
     /// fuzz than the gates' (`browser.gate_seeds`, `browser.gate_steps`),
-    /// for `zig build fuzz`; such a run is never skipped for a record.
+    /// for `zorg build fuzz`; such a run is never skipped for a record.
     fuzz_seeds: ?[]const u8 = null,
     fuzz_steps: ?u32 = null,
     /// `BENI_IN_PLACE`: the differential passes every `run/` fixture and
     /// every `browser/inline/` page gets, whatever its tokens say; those
     /// the ownership checker refuses under the pass's flags are skipped.
-    /// `all` (`zig build test-records-in-place`): the three passes a
+    /// `all` (`zorg build test-records-in-place`): the three passes a
     /// `.in-place` fixture has, records written in place
     /// (`ownership-checker.md` §31.12 slice 3). `lists`
-    /// (`zig build test-sanitize-lists`): the pass a `.sanitize-lists`
+    /// (`zorg build test-sanitize-lists`): the pass a `.sanitize-lists`
     /// fixture has, under the list sanitiser (`ownership-v2.md` §7.3).
     in_place: InPlace = .none,
 
@@ -2649,33 +2649,49 @@ const Case = struct {
 
     /// The lines of a `.sanitize-lists-refuses` file that name a refusal
     /// (`line:col code writer`); a line that starts with `#` is the reason.
+    /// A line's last word `records-in-place` (`plainRefusals`) is not part of it.
     fn expectedRefusals(c: Case, ext: []const u8) ![]const u8 {
+        return c.refusalLines(ext, false);
+    }
+
+    /// `expectedRefusals`, or with `raw` the lines as written, `records-in-place`
+    /// and all.
+    fn refusalLines(c: Case, ext: []const u8, raw: bool) ![]const u8 {
         const text = try Io.Dir.cwd().readFileAlloc(testing.io, try c.goldenPath(ext), c.arena, .limited(1 << 20));
         var out: std.ArrayList(u8) = .empty;
         var lines = std.mem.splitScalar(u8, text, '\n');
-        while (lines.next()) |raw| {
-            const line = std.mem.trim(u8, raw, " \r");
+        while (lines.next()) |l| {
+            var line = std.mem.trim(u8, l, " \r");
             if (line.len == 0 or line[0] == '#') continue;
+            if (!raw and std.mem.endsWith(u8, line, record_mark)) line = line[0 .. line.len - record_mark.len];
             try out.print(c.arena, "{s}\n", .{line});
         }
         return out.items;
     }
 
-    /// The lines of `want` (`expectedRefusals`) that stop a plain build on a
-    /// chain that enforces `enforces` (`chainEnforces`): every line where
-    /// record demands are enforced, and elsewhere every line but a record's
-    /// (`record_still_used`), which only a chain that writes records in
-    /// place refuses (`backend.md` §4, amended 2026-12-23).
-    fn plainRefusals(c: Case, want: []const u8, enforces: Enforces) ![]const u8 {
+    /// The last word of a `.sanitize-lists-refuses` line that refuses a
+    /// record stored in a cell (`stored_still_used`), as only a chain that
+    /// writes records in place refuses it.
+    const record_mark = " records-in-place";
+
+    /// The lines of the fixture's `.sanitize-lists-refuses` that stop a
+    /// plain build on a chain that enforces `enforces` (`chainEnforces`):
+    /// every line where record demands are enforced, and elsewhere every line
+    /// but a record's (`record_still_used`, or a line whose last word is
+    /// `records-in-place`), which only a chain that writes records in place refuses
+    /// (`backend.md` §4, amended 2026-12-23).
+    fn plainRefusals(c: Case, enforces: Enforces) ![]const u8 {
         switch (enforces) {
             .nothing => return "",
-            .records => return want,
+            .records => return c.expectedRefusals("sanitize-lists-refuses"),
             .lists => {},
         }
+        const want = try c.refusalLines("sanitize-lists-refuses", true);
         var out: std.ArrayList(u8) = .empty;
         var lines = std.mem.splitScalar(u8, want, '\n');
         while (lines.next()) |line| {
             if (line.len == 0) continue;
+            if (std.mem.endsWith(u8, line, record_mark)) continue;
             var words = std.mem.tokenizeScalar(u8, line, ' ');
             _ = words.next();
             if (std.mem.eql(u8, words.next() orelse "", "record_still_used")) continue;
@@ -2694,7 +2710,7 @@ const Case = struct {
     fn refusedPlainly(c: Case, platform_arg: []const u8, spelling: []const u8, sources: []const []const u8, check: bool) !bool {
         if (!c.goldenExists("sanitize-lists-refuses")) return false;
         const want_all = try c.expectedRefusals("sanitize-lists-refuses");
-        const want = try c.plainRefusals(want_all, try chainEnforces(c.arena, spelling));
+        const want = try c.plainRefusals(try chainEnforces(c.arena, spelling));
         if (want.len == 0) return false;
         if (!check) return true;
         const flag_sets = [_][]const []const u8{ &.{}, lists_passes[0].flags };
@@ -2935,7 +2951,7 @@ const Case = struct {
     }
 
     fn ownershipOnly(stderr: []const u8) bool {
-        const codes = [_][]const u8{ "list_still_used", "top_level_list_changed", "view_changes_model", "list_may_be_shared", "record_still_used", "top_level_record_changed", "record_may_be_shared", "ownership_limit", "comparison_changes_value", "false_ownership_word", "worded_body_calls_javascript" };
+        const codes = [_][]const u8{ "list_still_used", "top_level_list_changed", "view_changes_model", "list_may_be_shared", "record_still_used", "top_level_record_changed", "record_may_be_shared", "ownership_limit", "comparison_changes_value", "false_ownership_word", "worded_body_calls_javascript", "borrow_escapes", "stored_still_used", "impure_callback" };
         var any = false;
         var it = std.mem.splitSequence(u8, stderr, "\"code\":\"");
         _ = it.next();
@@ -3031,7 +3047,7 @@ const Case = struct {
     /// *Testing*, §12): the failure mode of a minifier is a wrong answer in
     /// a program nobody thought to mark, so the guard has to be the corpus
     /// and not a guess. Measured cost: about 7 seconds, +11% of
-    /// `zig build test-blackbox`.
+    /// `zorg build test-blackbox`.
     ///
     /// The two builds go to different `--out` directories so that neither
     /// can read the other's `out/`, and the release pass asserts the SAME
@@ -4063,7 +4079,7 @@ const Case = struct {
     /// dumped; until then it is two development builds, and the fuzz is
     /// view and host events.
     ///
-    /// Null under Chrome (`zig build test-browser`), which fuzzes nothing.
+    /// Null under Chrome (`zorg build test-browser`), which fuzzes nothing.
     fn fuzzPair(c: Case, pages: [3]?PagePlan, script: Script, sources: []const []const u8, platform_arg: []const u8) !?browser.Fuzz {
         // Chrome runs a page case's pages and no fuzz: the fuzz runs under
         // happy-dom in the gates alone (the owner, 2026-11-09, #2340).
@@ -4079,7 +4095,7 @@ const Case = struct {
         pair.script = script.name;
         // Messages as values cost a page two more builds and a dump
         // (browser-direct.md §8.3, amended for S1): the gates send them on
-        // a `browser/tea/` pair in its value-fuzz case, and in `zig build
+        // a `browser/tea/` pair in its value-fuzz case, and in `zorg build
         // fuzz`'s sweep.
         const sweep = c.cfg.fuzz_seeds != null or c.cfg.fuzz_steps != null;
         if (!c.fixture.values and !sweep) return pair;
@@ -4636,7 +4652,7 @@ const Case = struct {
     fn refusedShape(c: Case, platform: []const u8, flags: []const []const u8, sources: []const []const u8, exit: u8) !bool {
         if (!c.goldenExists("sanitize-lists-refuses")) return false;
         const want_all = try c.expectedRefusals("sanitize-lists-refuses");
-        const want = try c.plainRefusals(want_all, try chainEnforces(c.arena, platform));
+        const want = try c.plainRefusals(try chainEnforces(c.arena, platform));
         if (exit == 0 or want.len == 0) {
             detail("{s}: the checker accepts a program it must refuse (sanitize-lists-refuses)\n", .{c.fixture.name});
             because("[out] the checker accepts a program it must refuse", .{});

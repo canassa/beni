@@ -1,0 +1,4 @@
+module LogfmtPure
+  value echo : Entry → String !impure
+  value line : Entry → String
+  value lines : List Entry → String

@@ -105,7 +105,7 @@ atWrap ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = wrap λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     s = ints a
     Task.join w
@@ -120,7 +120,7 @@ atSecond ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = second λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     s = ints a
     Task.join w
@@ -135,7 +135,7 @@ atLocal ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = local λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     s = ints a
     Task.join w
@@ -150,7 +150,7 @@ atPartial ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = partial λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     s = ints a
     Task.join w
@@ -165,7 +165,7 @@ atMethod ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = method λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     s = ints a
     Task.join w
@@ -180,7 +180,7 @@ atOther ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = other λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     s = ints a
     Task.join w
@@ -195,7 +195,7 @@ atClosure ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = closure λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     s = ints a
     Task.join w
@@ -210,7 +210,7 @@ atForked ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = forked λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     s = ints a
     Task.join w
@@ -225,7 +225,7 @@ atScoped ⊤ =
         Ref.update ce λl → List.push (List.copy l) 3
     a = scoped λ⊤ →
         x = [ 1, 2 ]
-        Ref.set ce x
+        Ref.set ce (List.copy x)
         x
     s = ints a
     Task.join w

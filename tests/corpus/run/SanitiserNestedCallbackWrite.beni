@@ -24,4 +24,4 @@ main =
                 ( s, _ ) = List.foldl [ 1 ] ( w.sparks, 0 ) λ_ ( acc, k ) → ( List.push acc 9, k )
                 { w | sparks = s }
     _ = List.map [ 1, 2 ] λ_ → openIt ⊤
-    Node.print (String.fromInt (List.length (Ref.get r).sparks))
+    Node.print (String.fromInt (List.length (Ref.with r λcp1 → List.copy cp1.sparks)))

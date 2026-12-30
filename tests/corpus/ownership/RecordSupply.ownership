@@ -10,15 +10,15 @@ module RecordSupply
   76:7 call RecordSupply.e6 r.x=: rejected later-use: it is read again at 76:5 (<tuple>)
   summary shift: π1.x= W π1.y= ; res [.x= π1@0] [.y= π1@1]
   summary applyTo: π1  π1 fn called (1.x= π2@0) (1.y= π2@1) π2.x=  π2.y= ; res [.x= answer1@0] [.y= answer1@1]
-  summary twice: π1  ‖park !0: answer1@0 pre0 pre1 π1 fn called after-call (1.x= π2@0 answer1@0) (1.y= π2@1 answer1@1) π2.x=  π2.y= ; res [.x= answer1@0] [.y= answer1@1]
+  summary twice: π1  π1 fn called (1.x= π2@0 answer1@0) (1.y= π2@1 answer1@1) π2.x=  π2.y= ; res [.x= answer1@0] [.y= answer1@1]
   summary both: π1  π1 fn called (1.x= held π2@0) (1.y= held π2@1) π2.x=  π2.y= ; res [.0.x= answer1@0] [.0.y= answer1@1] [.1.x= π2@0] [.1.y= π2@1]
   summary keepIt: π1.x=  π1.y=  answers1; res [ π1@0 π1@1]
-  summary mapBoth: π1  ‖park !0: answer1@0 pre0 pre1 π1 fn called (1.x= π2@1) (1.y= π2@2) π2  π2[*].x=  π2[*].y= ; res [ fresh0] [[*].x= answer1@0 answer1@1] [[*].y= answer1@0 answer1@1]
+  summary mapBoth: π1  π1 fn called (1.x= π2@1) (1.y= π2@2) π2  π2[*].x=  π2[*].y= ; res [ fresh0] [[*].x= answer1@0] [[*].y= answer1@1]
   summary e1:; res [.0.x= fresh1] [.0.y= fresh2] [.1.x= fresh1] [.1.y= fresh2]
   summary e2:; res [.0.x= fresh3] [.0.y= fresh4] [.1.x= fresh3] [.1.y= fresh4]
   summary e3:; res [.0.x= fresh5] [.0.y= fresh6] [.1.x= fresh5] [.1.y= fresh6]
   summary e4:; res [.0.x= fresh7] [.0.y= fresh8] [.1.x= fresh7] [.1.y= fresh8]
-  summary e5:; res [.0 fresh9] [.0[*].x= fresh10 fresh11] [.0[*].y= fresh10 fresh11] [.1 fresh12] [.1[*].x= fresh11] [.1[*].y= fresh10]
+  summary e5:; res [.0 fresh9] [.0[*].x= fresh10] [.0[*].y= fresh11] [.1 fresh12] [.1[*].x= fresh10] [.1[*].y= fresh11]
   summary e6: π1.x= W π1.y= ; res [.x= π1@0] [.y= π1@1]
   summary e7:; res [.0.x= fresh13] [.0.y= fresh14] [.1.x= fresh13] [.1.y= fresh14]
   demands 9: accepted 3 (fresh 0, call 0, param 2, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 6

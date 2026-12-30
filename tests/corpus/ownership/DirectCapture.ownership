@@ -6,13 +6,13 @@ module DirectCapture
   62:27 List.push xs: rejected captured: a function captured it
   70:27 List.push xs: rejected captured: a function captured it
   summary inner: π1 ; res [ π1@0]
-  summary wrap: π1  π1 fn called kept-out answers1; res [ π1@0]
-  summary reads: π1 E runs-on; res
-  summary writesLive: π1 WE runs-on; res
-  summary writesAfter: π1 WE runs-on; res
-  summary writesWrapped: π1 W runs-on; res
+  summary wrap: π1  π1 fn called answers1; res [ π1@0]
+  summary reads: π1 E; res
+  summary writesLive: π1 WE; res
+  summary writesAfter: π1 WE; res
+  summary writesWrapped: π1 W; res
   summary stores: π1 ; res [ fresh0] [[*] π1@0 twice]
-  summary fresh: runs-on; res
+  summary fresh:; res
   summary writesInside: π1 ; res
   summary writesInsideFresh:; res
   demands 6: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5

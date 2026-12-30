@@ -169,8 +169,8 @@ pub const max_examples = 3;
 /// Leaving out the two fixtures that exist to BE tables, the costliest
 /// `case` in `core/` is **112** (122 before `Useful`), in `bench/corpus`
 /// **262** (387), and in `tests/corpus` **528** (532) —
-/// `check/depth/PatternNestOk`, 511 levels of `Just`, which exists to sit one
-/// under the depth guard. `parse/good/ManyBranches`, 100 `Int` branches and
+/// `check/depth/PatternNestOk`, 512 levels of `Just`, which exists to sit at
+/// the depth guard. `parse/good/ManyBranches`, 100 `Int` branches and
 /// the old champion at ~10 500, spends **202**. The two tables themselves:
 /// `check/good/LookupTable`, 460 `Int` branches, **922**, and
 /// `check/good/PairLookupTable`, 1 800 pair rows, **10 802**. (`Flat` charges

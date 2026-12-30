@@ -53,7 +53,7 @@ stampVia c k = { (via c) | a = k }
 
 
 show : Ref R, R → String
-show c w = String.fromInt (Ref.get c).a ++ " " ++ String.fromInt w.a
+show c w = String.fromInt (Ref.with c λgot → got.a) ++ " " ++ String.fromInt w.a
 
 
 param : (Ref R, Int → R) → String

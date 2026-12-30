@@ -147,7 +147,10 @@ pub const magic = "BENIFE\x00\x00";
 /// import path (`language.md` §5.5), one more word.
 /// 32 (2026-12-03): the two 31s merged — the checker's column and the text import
 /// path in one declaration row.
-pub const format_version: u32 = 32;
+/// 33 (2026-12-29): the flags section carries, after its two words, the
+/// `type_fn` instructions a `pure` marks (`Bir.pure_marks`,
+/// transparent-effects-proposal.md §15.1, amended 2026-12-29).
+pub const format_version: u32 = 33;
 
 /// The sections, in this order and no other (`fast-compiler.md` §8).
 ///
@@ -183,7 +186,8 @@ pub const Section = enum(u32) {
     strings,
     bir_module_doc,
     /// Two words: flags, bit 0 `Bir.uses_markup` (frontend.md §9.7); then
-    /// `Bir.summary_size`, the module's raised ownership growth allowance.
+    /// `Bir.summary_size`, the module's raised ownership growth allowance;
+    /// then `Bir.pure_marks`, one word each.
     bir_flags,
 
     pub const count: u32 = @typeInfo(Section).@"enum".field_names.len;
@@ -332,7 +336,7 @@ pub fn write(gpa: Allocator, scratch: Allocator, in: Input) Allocator.Error![]u8
     lengths[@backingInt(Section.diagnostics)] = diagnosticsLen(in.diagnostics);
     lengths[@backingInt(Section.strings)] = Strings.header + distinct * Strings.row + blob_len;
     lengths[@backingInt(Section.bir_module_doc)] = 8;
-    lengths[@backingInt(Section.bir_flags)] = 8;
+    lengths[@backingInt(Section.bir_flags)] = @intCast(8 + bir.pure_marks.len * 4);
 
     var offsets: [Section.count]u32 = @splat(0);
     var at: u32 = body_start;
@@ -419,6 +423,7 @@ pub fn write(gpa: Allocator, scratch: Allocator, in: Input) Allocator.Error![]u8
     }
     std.mem.writeInt(u32, s(out, offsets, lengths, .bir_flags)[0..4], @intFromBool(bir.uses_markup), .little);
     std.mem.writeInt(u32, s(out, offsets, lengths, .bir_flags)[4..8], bir.summary_size, .little);
+    for (bir.pure_marks, 0..) |m, i| std.mem.writeInt(u32, s(out, offsets, lengths, .bir_flags)[8 + i * 4 ..][0..4], m, .little);
 
     // 4. The body hash, last, over everything it covers.
     const digest = iface_bytes.hash(out[hashed_from..]);
@@ -689,7 +694,7 @@ pub fn read(gpa: Allocator, bytes: []const u8, key: [16]u8) ReadError!Loaded {
     if (lengths[@backingInt(Section.bir_interface)] % 4 != 0) return error.BadArtifact;
     if (lengths[@backingInt(Section.line_starts)] % 4 != 0) return error.BadArtifact;
     if (lengths[@backingInt(Section.bir_module_doc)] != 8) return error.BadArtifact;
-    if (lengths[@backingInt(Section.bir_flags)] != 8) return error.BadArtifact;
+    if (lengths[@backingInt(Section.bir_flags)] < 8 or lengths[@backingInt(Section.bir_flags)] % 4 != 0) return error.BadArtifact;
     inline for (.{
         .{ Section.bir_decls, Bir.Decl },
         .{ Section.bir_ctors, Bir.Ctor },
@@ -771,6 +776,10 @@ pub fn read(gpa: Allocator, bytes: []const u8, key: [16]u8) ReadError!Loaded {
         if (flags > 1) return error.BadArtifact;
         out.bir.uses_markup = flags == 1;
         out.bir.summary_size = std.mem.readInt(u32, sec(bytes, offsets, lengths, .bir_flags)[4..8], .little);
+        const marks = sec(bytes, offsets, lengths, .bir_flags)[8..];
+        const list = try gpa.alloc(u32, marks.len / 4);
+        out.bir.pure_marks = list;
+        readU32s(list, marks);
     }
 
     try out.spans.setCapacity(gpa, token_count);
@@ -1299,7 +1308,7 @@ test "the corrupt-artifact table: each shape is a miss, never a crash" {
 // `0xFF`, with every outcome either a load `verify` accepts or a refusal —
 // never a trap, never a read past the buffer. Deterministic and bounded, in
 // Debug so a read past a slice is a panic rather than a silent wrong answer;
-// opt-in (`zig build fuzz`, `fuzzing.zig`): the gates run the corrupt-artifact
+// opt-in (`zorg build fuzz`, `fuzzing.zig`): the gates run the corrupt-artifact
 // table above, one hand-picked shape per check.
 //
 // **It runs twice, and the two halves answer two different questions.**

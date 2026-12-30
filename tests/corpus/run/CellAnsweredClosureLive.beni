@@ -28,15 +28,15 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 
 mkReader : Ref (List Int) → (⊤ → String)
-mkReader c = λ⊤ → ints (Ref.get c)
+mkReader c = λ⊤ → Ref.with c ints
 
 
 showC : Ref (List Int), ⊤ → String
-showC c _ = ints (Ref.get c)
+showC c _ = Ref.with c ints
 
 
 mkMaybe : Ref (List Int) → Maybe (⊤ → String)
-mkMaybe c = Just λ⊤ → ints (Ref.get c)
+mkMaybe c = Just λ⊤ → Ref.with c ints
 
 
 type alias Reporter =
@@ -44,15 +44,15 @@ type alias Reporter =
 
 
 mkReporter : Ref (List Int) → Reporter
-mkReporter c = { report = λ⊤ → ints (Ref.get c) }
+mkReporter c = { report = λ⊤ → ints (Ref.with c Basics.identity) }
 
 
 mkList : Ref (List Int) → List (⊤ → String)
-mkList c = [ λ⊤ → ints (Ref.get c) ]
+mkList c = [ λ⊤ → ints (Ref.with c Basics.identity) ]
 
 
 errRd : Ref (List Int) → Result (⊤ → String) Int
-errRd c = Err λ⊤ → ints (Ref.get c)
+errRd c = Err λ⊤ → Ref.with c ints
 
 
 passErr : Ref (List Int) → Result (⊤ → String) (List Int)
@@ -62,19 +62,19 @@ passErr c =
 
 
 stash : Ref (List Int), Ref (⊤ → String) → ⊤
-stash c d = Ref.set d λ⊤ → ints (Ref.get c)
+stash c d = Ref.set d λ⊤ → Ref.with c ints
 
 
 mkPair : Ref (List Int) → (Int × (⊤ → String))
-mkPair c = ( 1, λ⊤ → ints (Ref.get c) )
+mkPair c = ( 1, λ⊤ → ints (Ref.with c Basics.identity) )
 
 
 mkDict : Ref (List Int) → Dict Int (⊤ → String)
-mkDict c = Dict.fromList [ ( 1, λ⊤ → ints (Ref.get c) ) ]
+mkDict c = Dict.fromList [ ( 1, λ⊤ → ints (Ref.with c Basics.identity) ) ]
 
 
 mkNested : Ref (List Int) → Maybe Reporter
-mkNested c = Just { report = λ⊤ → ints (Ref.get c) }
+mkNested c = Just { report = λ⊤ → ints (Ref.with c Basics.identity) }
 
 
 pickIf : Bool, Ref (List Int) → (⊤ → String)
@@ -85,9 +85,9 @@ pickCase : Int, Ref (List Int) → (⊤ → String)
 pickCase n c =
     case n of
         0 →
-            λ⊤ → ints (Ref.get c)
+            λ⊤ → Ref.with c ints
         _ →
-            λ⊤ → String.fromInt (List.length (Ref.get c))
+            λ⊤ → String.fromInt (Ref.with c List.length)
 
 
 ident : a → a
@@ -99,7 +99,7 @@ wrapR f = λ⊤ → f ⊤
 
 
 mkCell : Ref (List Int) → Ref (⊤ → String)
-mkCell c = Ref.make λ⊤ → ints (Ref.get c)
+mkCell c = Ref.make λ⊤ → Ref.with c ints
 
 
 delay : (a → b), a → Int × (⊤ → b)
@@ -117,13 +117,13 @@ compose a b = λ⊤ → a ⊤ ++ b ⊤
 viaThunk : (⊤ → Ref (List Int)) → (⊤ → String)
 viaThunk g =
     c = g ⊤
-    λ⊤ → ints (Ref.get c)
+    λ⊤ → Ref.with c ints
 
 
 lambdaAnswer : ⊤ → String
 lambdaAnswer ⊤ =
     r = Ref.make [ 2 ]
-    rd = (λ⊤ → λ⊤ → ints (Ref.get r)) ⊤
+    rd = (λ⊤ → λ⊤ → Ref.with r ints) ⊤
     l = [ 9, 9 ]
     Ref.set r l
     w = List.push l 7
@@ -144,7 +144,7 @@ localAnswer : ⊤ → String
 localAnswer ⊤ =
     r = Ref.make [ 2 ]
     mk : Int → (⊤ → String)
-    mk _ = λ⊤ → ints (Ref.get r)
+    mk _ = λ⊤ → Ref.with r ints
     rd = mk 0
     l = [ 9, 9 ]
     Ref.update r λ_ → l
@@ -167,7 +167,7 @@ readBack ⊤ =
     r = Ref.make [ 2 ]
     rd = mkReader r
     Ref.set r [ 9, 9 ]
-    w = List.push (Ref.get r) 7
+    w = List.push (Ref.with r Basics.identity) 7
     ints w ++ " " ++ rd ⊤
 
 
@@ -204,7 +204,7 @@ inList ⊤ =
 spanned : ⊤ → String
 spanned ⊤ =
     r = Ref.make [ 2 ]
-    rd = Log.span "s" λ⊤ → λ⊤ → ints (Ref.get r)
+    rd = Log.span "s" λ⊤ → λ⊤ → Ref.with r ints
     l = [ 9, 9 ]
     Ref.set r l
     w = List.push l 7
@@ -233,7 +233,7 @@ stored ⊤ =
     l = [ 9, 9 ]
     Ref.set r l
     w = List.push l 7
-    ints w ++ " " ++ (Ref.get d) ⊤
+    ints w ++ " " ++ (Ref.with d Basics.identity) ⊤
 
 
 inPair : ⊤ → String
@@ -289,7 +289,7 @@ caseArm ⊤ =
 annotated : ⊤ → String
 annotated ⊤ =
     r = Ref.make [ 2 ]
-    rd = Log.annotate "k" "v" λ⊤ → λ⊤ → ints (Ref.get r)
+    rd = Log.annotate "k" "v" λ⊤ → λ⊤ → Ref.with r ints
     l = [ 9, 9 ]
     Ref.set r l
     w = List.push l 7
@@ -299,7 +299,7 @@ annotated ⊤ =
 sunk : ⊤ → String
 sunk ⊤ =
     r = Ref.make [ 2 ]
-    rd = Log.withSink (λ_ → ⊤) λ⊤ → λ⊤ → ints (Ref.get r)
+    rd = Log.withSink (λ_ → ⊤) λ⊤ → λ⊤ → Ref.with r ints
     l = [ 9, 9 ]
     Ref.set r l
     w = List.push l 7
@@ -330,11 +330,11 @@ storedHere : ⊤ → String
 storedHere ⊤ =
     r = Ref.make [ 2 ]
     h = Ref.make λ⊤ → ""
-    Ref.update h λ_ → λ⊤ → ints (Ref.get r)
+    Ref.update h λ_ → λ⊤ → Ref.with r ints
     l = [ 9, 9 ]
     Ref.set r l
     w = List.push l 7
-    ints w ++ " " ++ (Ref.get h) ⊤
+    ints w ++ " " ++ (Ref.with h Basics.identity) ⊤
 
 
 inNewCell : ⊤ → String
@@ -344,13 +344,13 @@ inNewCell ⊤ =
     l = [ 9, 9 ]
     Ref.set r l
     w = List.push l 7
-    ints w ++ " " ++ (Ref.get rc) ⊤
+    ints w ++ " " ++ (Ref.with rc Basics.identity) ⊤
 
 
 delayed : ⊤ → String
 delayed ⊤ =
     r = Ref.make [ 2 ]
-    ( _, rd ) = delay (λc → ints (Ref.get c)) r
+    ( _, rd ) = delay (λc → Ref.with c ints) r
     l = [ 9, 9 ]
     Ref.set r l
     w = List.push l 7

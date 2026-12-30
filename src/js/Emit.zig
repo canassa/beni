@@ -741,7 +741,13 @@ pub fn run(
     e.extra_roots = try e.withFuzzRoots(try e.coarseRuntimeRoots());
     // Which of `core/List`'s core-private values this build's core
     // declares: every module that would import one it lacks says so.
-    if (e.graph().lookup(.core, InternPool.WellKnown.List.symbol())) |list| e.core_private = Lower.corePrivateDeclared(e.bir(list));
+    {
+        var declared: Lower.CorePrivate = @splat(false);
+        for ([_]InternPool.WellKnown{ .List, .Ref }) |owner| {
+            if (e.graph().lookup(.core, owner.symbol())) |m| Lower.corePrivateDeclared(&declared, owner, e.bir(m));
+        }
+        e.core_private = declared;
+    }
     // Which modules write their record updates in place (§31.10).
     {
         const clean = try e.scratch.alloc(bool, e.session.graph.count());
@@ -4981,6 +4987,7 @@ const Emitter = struct {
                     .unknown => out.subscriptions = .unknown,
                     .no_key => out.subscriptions = .{ .no_key = try where(e, a, subs.decls[subs.bad].module, subs.decls[subs.bad].inst) },
                     .limit => out.subscriptions = .{ .limit = try where(e, a, subs.decls[subs.bad].module, subs.decls[subs.bad].inst) },
+                    .effect => out.subscriptions = .{ .tagger_effect = try where(e, a, subs.decls[subs.bad].module, subs.decls[subs.bad].inst) },
                     .set => {
                         const set = try a.alloc(beni_markup.Program.Subscription, subs.decls.len);
                         const starts = try a.alloc(Lower.Direct.Start, subs.decls.len);
@@ -5508,7 +5515,8 @@ const Emitter = struct {
     /// reads the model, and, amended 2026-12-10, a fixed set whose values
     /// the pass cannot hand a key chosen when the program is built — a
     /// tagger whose key splits on its payload, or a set the pass cannot
-    /// read as `Sub.on` declarations of constant keys. Every message of
+    /// read as `Sub.on` declarations of constant keys, and, amended
+    /// 2026-12-30 (#644), a tagger not proven total. Every message of
     /// such a set goes through the dispatcher, and the set is made again
     /// only by a key whose writes conflict with what it reads. Not for an
     /// application, whose set the pass alone gives its navigation
@@ -5516,7 +5524,7 @@ const Emitter = struct {
     fn runtimeSet(prog: *const Writes.Program) bool {
         return switch (prog.subscriptions.class) {
             .model => true,
-            .limit, .unknown => prog.subscriptions_inst != Writes.none and prog.kind != .application,
+            .limit, .unknown, .effect => prog.subscriptions_inst != Writes.none and prog.kind != .application,
             else => false,
         };
     }

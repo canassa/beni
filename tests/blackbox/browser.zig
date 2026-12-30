@@ -1,5 +1,5 @@
 //! The `browser/` corpus kind's harness: where its driver, its DOM and its
-//! test platform are, and the headless Chrome `zig build test-browser`
+//! test platform are, and the headless Chrome `zorg build test-browser`
 //! runs the same fixtures in (tests/corpus/README.md, `browser/`).
 //!
 //! A fixture is built like a `run/` one, for the `page` test platform
@@ -80,7 +80,7 @@ pub const platform_path = "tests/platforms/page";
 /// or Chrome's own under `test-webgpu` (docs/design/webgpu.md §10).
 pub const gpu_platform_path = "tests/platforms/gpu";
 
-/// `zig build test-webgpu`: Chrome starts with a real WebGPU adapter
+/// `zorg build test-webgpu`: Chrome starts with a real WebGPU adapter
 /// (SwiftShader, Chrome's own software implementation, where there is no
 /// GPU), and the driver gives each page the native host (`--webgpu`). Set
 /// once by the walk before any page runs.
@@ -371,7 +371,7 @@ pub const Fuzz = struct {
 /// and not two of fifteen: a page and its module graph cost more than
 /// fifteen steps, and `browser/tea/ApiItems`, whose two builds take most
 /// of its 4.3 billion instructions, has room for two pages only.
-/// `zig build fuzz` runs fifty seeds (`BENI_FUZZ_SEEDS`, `BENI_FUZZ_STEPS`).
+/// `zorg build fuzz` runs fifty seeds (`BENI_FUZZ_SEEDS`, `BENI_FUZZ_STEPS`).
 pub const gate_seeds = "1";
 pub const gate_steps = 30;
 

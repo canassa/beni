@@ -1,9 +1,9 @@
 -- A take whose other holder the frame has no name for
 -- (`ownership-v2.md` §2.13.7, #1977). With no slot state these are the
 -- cases where `.0` must not read as owned: a label's answer at `.0` that
--- `.1` also holds, through re-entry or an allocation; a capture stored at a
+-- `.1` also holds, through an allocation; a capture stored at a
 -- slot the first contents never named; one object at two slots of the
--- contents; a loan stored by a helper's callback, from a label; and a
+-- contents; a loan a helper stores from its callback, a label; and a
 -- top-level pair answered whole. Each line prints the edited take, then
 -- the other holder: were an edit accepted, that holder would read it.
 import List
@@ -23,22 +23,6 @@ emptied : Ref (List Int) → List Int
 emptied r = Ref.modify r λold → ( old, [] )
 
 
-steal : Ref (List Int) → List Int
-steal r = Ref.modify r λo → ( o, [ 9 ] )
-
-
-keep : Ref (List Int), (⊤ → List Int) → List Int
-keep r g = Ref.modify r λold → ( g ⊤, old )
-
-
-reentered : ⊤ → String
-reentered ⊤ =
-    r = Ref.make [ 1 ]
-    t = keep r λ⊤ → steal r
-    u = List.push t 2
-    "reentered ${ints u} ${ints (Ref.get r)}"
-
-
 allocated : Ref (List Int), (List Int → List Int) → List Int
 allocated r f = Ref.modify r λ_ →
     n = [ 7 ]
@@ -50,7 +34,7 @@ labelFresh ⊤ =
     r = Ref.make [ 1 ]
     t = allocated r λx → x
     u = List.push t 2
-    "labelFresh ${ints u} ${ints (Ref.get r)}"
+    "labelFresh ${ints u} ${Ref.with r ints}"
 
 
 take : Ref (Maybe (List Int)) → Maybe (List Int)
@@ -117,16 +101,16 @@ twoSlotsSet ⊤ =
 
 
 put : Ref (List Int), (⊤ → List Int) → ⊤
-put b f = Ref.update b λ_ → f ⊤
+put b f = Ref.set b (f ⊤)
 
 
 labelStored : ⊤ → String
 labelStored ⊤ =
     a = Ref.make [ 1 ]
     b = Ref.make [ 2 ]
-    put b λ⊤ → Ref.get a
+    put b λ⊤ → Ref.with a identity
     u = List.push (emptied a) 3
-    "labelStored ${ints u} ${ints (Ref.get b)}"
+    "labelStored ${ints u} ${Ref.with b ints}"
 
 
 top : List Int × List Int
@@ -160,8 +144,7 @@ topPicked ⊤ =
 main : Program
 main =
     Node.printLines
-        [ reentered ⊤
-        , labelFresh ⊤
+        [ labelFresh ⊤
         , unnamedSlot ⊤
         , otherTag ⊤
         , twoSlots ⊤

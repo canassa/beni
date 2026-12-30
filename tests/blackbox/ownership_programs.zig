@@ -3,7 +3,7 @@
 //! Each one is checked twice. `check_test.zig` asserts its verdict in the
 //! gates, under the 120-second hang guard only. `perf_test.zig` asserts
 //! that it ends within a bound of CPU time on the ReleaseFast compiler
-//! (`zig build test-perf`), where a bound on time belongs (CLAUDE.md,
+//! (`zorg build test-perf`), where a bound on time belongs (CLAUDE.md,
 //! *Every test has a 120-second wall-clock hang guard*). Before, the gates
 //! gave each of them 10 s of wall time on the ReleaseSafe compiler, and on
 //! a loaded runner they used half of it or more (#2737, #3064).
@@ -37,23 +37,30 @@ pub const Program = struct {
 /// The text of the limit of one declaration's walk.
 pub const step_limit = "the walk took more than 33554432 steps";
 
+/// A sweep's program: its directory under `bench/ownership-sweeps/`, and
+/// whether its limit is an error.
+pub const SweepLimit = struct { dir: []const u8, refused: bool };
+
 /// The sweeps' programs whose walks reach the step limit of their
-/// declaration (research report 129 §10, report 138). Their directories
-/// under `bench/ownership-sweeps/`.
-pub const sweep_limits = [_][]const u8{
-    "blind8g-faults/group-rounds-slow.dead",
-    "runtime-calls-faults/locals-after-limit.dead",
+/// declaration (research report 129 §10, report 138). The limit is an
+/// error only in a module that writes (kernel §8, amended 2026-12-23):
+/// `locals-after-limit.dead` writes nothing, so it is accepted, as
+/// `check_test.zig` asserts, and the claim is the time.
+pub const sweep_limits = [_]SweepLimit{
+    .{ .dir = "blind8g-faults/group-rounds-slow.dead", .refused = true },
+    .{ .dir = "runtime-calls-faults/locals-after-limit.dead", .refused = false },
 };
 
 /// Copy a sweep's program into the world, as `<dir>/Main.beni`.
-pub fn sweep(w: *World, dir: []const u8) !Program {
+pub fn sweep(w: *World, limit: SweepLimit) !Program {
+    const dir = limit.dir;
     const a = w.arena.allocator();
     const from = try std.fmt.allocPrint(a, "bench/ownership-sweeps/{s}/Main.beni", .{dir});
     const text = try std.Io.Dir.cwd().readFileAlloc(w.io, from, a, .limited(1 << 24));
     const name = std.fs.path.basename(dir);
     const to = try std.fmt.allocPrint(a, "{s}/Main.beni", .{name});
     try w.write(to, text);
-    return .{ .name = name, .files = try a.dupe([]const u8, &.{ try std.fmt.allocPrint(a, "--root={s}", .{name}), to }), .verdict = .{ .refused = step_limit } };
+    return .{ .name = name, .files = try a.dupe([]const u8, &.{ try std.fmt.allocPrint(a, "--root={s}", .{name}), to }), .verdict = if (limit.refused) .{ .refused = step_limit } else .accepted };
 }
 
 /// Research report 130: one module instantiates a record of 1 000 lists,
@@ -166,13 +173,13 @@ pub fn chain(w: *World, c: Chain) !Program {
     };
 }
 
-/// The review of research report 135: eighteen chains of 400 writes, each
-/// accepted alone, do more than `Check.module_cap` together.
+/// The review of research report 135: seventy-two chains of 400 writes,
+/// each accepted alone, do more than `Check.module_cap` together.
 pub fn moduleCap(w: *World) !Program {
     const a = w.arena.allocator();
     var src: std.ArrayList(u8) = .empty;
     try src.appendSlice(a, "import List\nimport Node exposing (Program)\nimport String\n");
-    for (0..18) |d| {
+    for (0..72) |d| {
         try src.print(a, "\n\ng{d} : Int → Int\ng{d} n =\n    l0 = [ n ]\n", .{ d, d });
         for (1..401) |k| try src.print(a, "    l{d} = List.push l{d} {d}\n", .{ k, k - 1, k });
         try src.appendSlice(a, "    List.length l400\n");

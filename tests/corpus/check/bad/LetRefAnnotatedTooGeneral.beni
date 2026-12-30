@@ -9,4 +9,4 @@ pub cell : ⊤ → List String
 cell ⊤ =
     r : Ref (List a)
     r = Ref.make []
-    Ref.get r
+    Ref.with r identity

@@ -15,14 +15,14 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 
 keepInto : Ref (List Int), Ref (List Int), ⊤ → ⊤
-keepInto out a _ = Ref.set out (Ref.get a)
+keepInto out a _ = Ref.set out (Ref.with a identity)
 
 
 -- The callee stores a list it made, writes it in place, runs `k`, then stores another.
 g : Ref (List Int), (⊤ → ⊤) → ⊤
 g c k =
     Ref.set c [ 1, 2 ]
-    x = Ref.get c
+    x = Ref.with c identity
     _ = List.push x 5
     k ⊤
     Ref.set c [ 9 ]
@@ -41,7 +41,7 @@ ownName c k =
 mapped : Ref (List Int), (⊤ → ⊤) → ⊤
 mapped c k =
     Ref.set c [ 1, 2 ]
-    x = Ref.get c
+    x = Ref.with c identity
     _ = List.push x 5
     _ = List.map [ 1 ] λ_ → k ⊤
     Ref.set c [ 9 ]
@@ -50,7 +50,7 @@ mapped c k =
 scoped : Ref (List Int), (⊤ → ⊤) → ⊤
 scoped c k =
     Ref.set c [ 1, 2 ]
-    x = Ref.get c
+    x = Ref.with c identity
     _ = List.push x 5
     Task.scope λ_ → k ⊤
     Ref.set c [ 9 ]
@@ -58,7 +58,7 @@ scoped c k =
 
 h : Ref (List Int) → Int
 h c =
-    x = Ref.get c
+    x = Ref.with c identity
     List.length (List.push x 5)
 
 
@@ -74,50 +74,50 @@ nested c k =
 storeBack : Ref (List Int), Ref (List Int), (⊤ → ⊤) → ⊤
 storeBack c d k =
     Ref.set c [ 1, 2 ]
-    x = Ref.get c
+    x = Ref.with c identity
     Ref.set d (List.push x 5)
     k ⊤
-    Ref.set c (Ref.get d)
+    Ref.set c (Ref.with d identity)
 
 
 direct : ⊤ → String
 direct ⊤ =
     a = Ref.make [ 1, 2 ]
     out = Ref.make [ 0 ]
-    g a λ⊤ → Ref.set out (Ref.get a)
-    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+    g a λ⊤ → Ref.set out (Ref.with a identity)
+    "${Ref.with out ints}|${Ref.with a ints}"
 
 
 own : ⊤ → String
 own ⊤ =
     a = Ref.make [ 0 ]
     out = Ref.make [ 0 ]
-    ownName a λ⊤ → Ref.set out (Ref.get a)
-    ints (Ref.get out)
+    ownName a λ⊤ → Ref.set out (Ref.with a identity)
+    Ref.with out ints
 
 
 held : ⊤ → String
 held ⊤ =
     a = Ref.make [ 1, 2 ]
     out = Ref.make [ 0 ]
-    mapped a λ⊤ → Ref.set out (Ref.get a)
-    ints (Ref.get out)
+    mapped a λ⊤ → Ref.set out (Ref.with a identity)
+    Ref.with out ints
 
 
 scope : ⊤ → String
 scope ⊤ =
     a = Ref.make [ 1, 2 ]
     out = Ref.make [ 0 ]
-    scoped a λ⊤ → Ref.set out (Ref.get a)
-    ints (Ref.get out)
+    scoped a λ⊤ → Ref.set out (Ref.with a identity)
+    Ref.with out ints
 
 
 helper : ⊤ → String
 helper ⊤ =
     a = Ref.make [ 1, 2 ]
     out = Ref.make [ 0 ]
-    nested a λ⊤ → Ref.set out (Ref.get a)
-    ints (Ref.get out)
+    nested a λ⊤ → Ref.set out (Ref.with a identity)
+    Ref.with out ints
 
 
 partial : ⊤ → String
@@ -125,7 +125,7 @@ partial ⊤ =
     a = Ref.make [ 1, 2 ]
     out = Ref.make [ 0 ]
     g a (keepInto out a _)
-    ints (Ref.get out)
+    Ref.with out ints
 
 
 back : ⊤ → String
@@ -133,27 +133,33 @@ back ⊤ =
     a = Ref.make [ 1, 2 ]
     b = Ref.make [ 0 ]
     hist = Ref.make []
-    storeBack a b λ⊤ → Ref.update hist λh2 → List.push h2 (Ref.get a)
-    hs = String.join (List.map (Ref.get hist) ints) ";"
-    "${hs}|${ints (Ref.get a)}"
+    storeBack a b λ⊤ → pushOnto hist (Ref.with a identity)
+    hs = String.join (List.map (Ref.with hist identity) ints) ";"
+    "${hs}|${Ref.with a ints}"
 
 
 closureOnly : ⊤ → String
 closureOnly ⊤ =
     a = Ref.make [ 1, 2 ]
     out = Ref.make [ 0 ]
-    k0 = λ⊤ → Ref.set out (Ref.get a)
+    k0 = λ⊤ → Ref.set out (Ref.with a identity)
     k1 =
         λ⊤ →
             Ref.set a [ 1, 2 ]
-            x = Ref.get a
+            x = Ref.with a identity
             _ = List.push x 5
             k0 ⊤
             Ref.set a [ 9 ]
     k1 ⊤
-    ints (Ref.get out)
+    Ref.with out ints
 
 
 main : Program
 main = Io.run λ⊤ →
     Node.printLines [ direct ⊤, own ⊤, held ⊤, scope ⊤, helper ⊤, partial ⊤, back ⊤, closureOnly ⊤ ]
+
+
+-- The history's store, the contents read before the call: the function `Ref.update` runs is pure,
+-- so it cannot read a cell itself.
+pushOnto : Ref (List (List Int)), List Int → ⊤
+pushOnto r v = Ref.update r λl → List.push l v

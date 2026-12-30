@@ -1,0 +1,20 @@
+-- run: the function handed to `Ref.update` or `Ref.modify` is `pure` but
+-- for core's `Debug` (transparent-effects-proposal.md §15.1, §17.4, amended
+-- 2026-12-29; #981), and a `Debug.log` in it runs inside the call: its line
+-- comes after the one logged before the call and before the one logged
+-- after it, in the development build and under `--release --allow-debug`,
+-- which keeps a `Debug` call where it was.
+import Node exposing (Program)
+import Ref exposing (Ref)
+
+
+main : Program
+main =
+    r = Ref.make 1
+    Debug.log "before update" ⊤
+    Ref.update r λn → Debug.log "inside update" (n + 1)
+    Debug.log "after update" ⊤
+    got = Ref.modify r λn →
+        _ = Debug.log "inside modify" n
+        ( n * 10, n + 1 )
+    Node.print "after modify ${String.fromInt got} ${Ref.with r String.fromInt}"

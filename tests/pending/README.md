@@ -7,12 +7,12 @@ each fixture are [`plans/checker-rewrite.md`](../../plans/checker-rewrite.md) §
 short version.
 
 ```sh
-zig build test-pending        # NOT a gate: the fixtures here and the non-timing scenarios, on
+zorg build test-pending        # NOT a gate: the fixtures here and the non-timing scenarios, on
                               # the ReleaseSafe beni (zig-out/safe/bin/beni) the black-box
                               # gate runs; passes when every one is red for its recorded reason
-zig build test-pending-perf   # NOT a gate: the timing scenarios, on a ReleaseFast beni
+zorg build test-pending-perf   # NOT a gate: the timing scenarios, on a ReleaseFast beni
                               # (zig-out/perf/bin/beni); same rules
-zig build test-perf           # NOT a gate: the timing scenarios that were FIXED and promoted
+zorg build test-perf           # NOT a gate: the timing scenarios that were FIXED and promoted
                               # (tests/blackbox/perf_test.zig), same compiler, same method;
                               # a red one fails the step
 ```
@@ -68,7 +68,7 @@ The same kinds, files and conventions as `tests/corpus/` (`run/`, `check/bad/`, 
   line, or a duplicate line in `RED`;
 - **(b)** a fixture GREEN: promote it now (`git mv` into
   `tests/corpus/`, `.codes` → blessed `.diag`; a TIMING scenario moves verbatim into
-  `perf_test.zig`, run by `zig build test-perf` on the same ReleaseFast compiler, and any other
+  `perf_test.zig`, run by `zorg build test-perf` on the same ReleaseFast compiler, and any other
   scenario into `abuse_test.zig`) and delete its `RED` line;
 - **(c)**, a `CLAIMED` fixture RED under `v2`, went with `CLAIMED` and v1 at R12;
 - **(d)** a RED fixture whose signature differs from its `RED` line. A slice that changes why a

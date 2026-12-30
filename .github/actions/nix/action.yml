@@ -1,5 +1,5 @@
 # Nix on a GitHub-hosted runner, and the dev shell of the repository's
-# flake.nix, so a job gets the Zig and Node that the gates use. A hosted
+# flake.nix, so a job gets the Zorg and Node that the gates use. A hosted
 # runner has no Nix: cachix/install-nix-action installs it (a pinned
 # version, its installer checked against the SHA-256 that the action
 # carries) with flakes on. Then `nix develop` fetches the shell's closure
@@ -14,10 +14,11 @@
 # are public, and fetched without a token.
 #
 # No Nix store cache: from cache.nixos.org a cold dev shell takes 22 s
-# (28 s for `workers`), Zig's download from ziglang.org included. The
+# (28 s for `workers`), measured with Zig's download from ziglang.org, before
+# the shells moved to Zorg, which comes from its GitHub release. The
 # store cache of the hosted setup before 2026-11-08 took 13 s to restore
 # the default shell and 36 s for `workers`, and its entries (up to 2 and
-# 4 GiB) took room from the Zig caches in the repository's 10 GB of
+# 4 GiB) took room from the Zorg caches in the repository's 10 GB of
 # actions/cache.
 #
 #   - uses: ./.github/actions/nix

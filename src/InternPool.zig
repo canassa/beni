@@ -79,7 +79,7 @@ pub const Symbol = enum(u32) {
 pub const unmapped: Symbol = @fromBackingInt(@intCast(std.math.maxInt(u32)));
 
 /// Which streaming hash `Hasher` is. Measured on the generated
-/// 100k-line corpus (`zig build bench -- --generate=100000`: 626 files,
+/// 100k-line corpus (`zorg build bench -- --generate=100000`: 626 files,
 /// 1.82 MB, 299k tokens; lex phase including interning, ReleaseFast, best
 /// of 5, three runs each):
 ///
@@ -297,6 +297,13 @@ pub const WellKnown = enum(u32) {
     // the code generator writes as a derived codec's own (§12.10).
     codec,
     Json,
+    // NOT prelude names: core's cell module and its two core-private
+    // values that the code generator writes into each `Ref.with`,
+    // `Ref.update` and `Ref.modify` it lowers in place
+    // (`docs/design/backend.md` §4, *`Ref.with` is its function's body*).
+    Ref,
+    taken,
+    stale,
 
     pub fn symbol(w: WellKnown) Symbol {
         return @fromBackingInt(@intCast(@backingInt(w)));

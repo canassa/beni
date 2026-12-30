@@ -1,0 +1,80 @@
+-- A cell stores a closure over a list, and the frame then pushes onto the
+-- list in place and runs the closure out of the cell: `Ref.make` of a
+-- closure, `Ref.set` of one, a closure in a tuple, a part applied
+-- (`List.get l _`), a helper that stores its function parameter, and a
+-- `Dict` of closures. A closure is no part of what a cell stores, and the
+-- cell is a holder the walk does not follow, so what the closure captured
+-- escapes at the store and each push is refused (ownership-kernel.md §13
+-- item 14, *A part*; #3341). Accepted, the closure read the pushed list:
+-- `1,2` where the copying program prints `1`. Its dead twin is
+-- `CellStoredClosureCaptures`.
+import Dict exposing (Dict)
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+made : ⊤ → String
+made ⊤ =
+    l = [ 1 ]
+    r = Ref.make λ⊤ → ints l
+    w = List.push l 2
+    ints w ++ " " ++ (Ref.with r identity) ⊤
+
+
+set : ⊤ → String
+set ⊤ =
+    l = [ 1 ]
+    r = Ref.make λ⊤ → "-"
+    Ref.set r λ⊤ → ints l
+    w = List.push l 2
+    ints w ++ " " ++ (Ref.with r identity) ⊤
+
+
+tuple : ⊤ → String
+tuple ⊤ =
+    l = [ 1 ]
+    r = Ref.make ( 0, λ⊤ → ints l )
+    w = List.push l 2
+    ( _, g ) = Ref.with r identity
+    ints w ++ " " ++ g ⊤
+
+
+partial : ⊤ → String
+partial ⊤ =
+    l = [ 1 ]
+    r = Ref.make (List.get l _)
+    w = List.push l 2
+    ints w ++ " " ++ String.fromInt (Maybe.withDefault ((Ref.with r identity) 1) 0)
+
+
+keep : Ref (⊤ → String), (⊤ → String) → ⊤
+keep r g = Ref.set r g
+
+
+helper : ⊤ → String
+helper ⊤ =
+    l = [ 1 ]
+    r = Ref.make λ⊤ → "-"
+    keep r λ⊤ → ints l
+    w = List.push l 2
+    ints w ++ " " ++ (Ref.with r identity) ⊤
+
+
+dict : ⊤ → String
+dict ⊤ =
+    l = [ 1 ]
+    r : Ref (Dict Int (⊤ → String))
+    r = Ref.make (Dict.insert (Dict.empty ⊤) 1 λ⊤ → ints l)
+    w = List.push l 2
+    shown = Ref.with r λd → Maybe.withDefault (Dict.get d 1) λ⊤ → "-"
+    ints w ++ " " ++ shown ⊤
+
+
+main : Program
+main = Node.printLines [ made ⊤, set ⊤, tuple ⊤, partial ⊤, helper ⊤, dict ⊤ ]

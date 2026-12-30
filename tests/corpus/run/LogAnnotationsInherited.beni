@@ -38,4 +38,4 @@ main = Io.run λ⊤ →
                 Log.info "from the child, after annotate returned"
         Log.info "from the caller, after annotate returned"
         Task.join child
-    Node.printLines (Ref.get seen)
+    Node.printLines (Ref.with seen List.copy)

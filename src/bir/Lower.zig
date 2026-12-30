@@ -213,6 +213,8 @@ cur_inst_start: u32 = 0,
 uses_markup: bool = false,
 /// `@ownership_summary_size(module, n)` (ownership-v2.md §4.4), or 0.
 module_summary_size: u32 = 0,
+/// The `type_fn` instructions a `pure` marks, ascending (`Bir.pure_marks`).
+pure_marks: std.ArrayList(u32) = .empty,
 /// Every `For` row and `Show` body lowered, for the captures and inputs
 /// that `finishRows` computes once every declaration is lowered.
 rows: std.ArrayList(PendingRow) = .empty,
@@ -391,6 +393,7 @@ pub fn lower(
         l.exposed.deinit(gpa);
         l.interface.deinit(gpa);
         l.diagnostics.deinit(gpa);
+        l.pure_marks.deinit(gpa);
     }
     // Free on an arena is a no-op; on a testing allocator it is the leak check.
     defer {
@@ -458,6 +461,7 @@ pub fn lower(
     bir.exposed = try l.exposed.toOwnedSlice(gpa);
     bir.interface = try l.interface.toOwnedSlice(gpa);
     bir.diagnostics = try l.diagnostics.toOwnedSlice(gpa);
+    bir.pure_marks = try l.pure_marks.toOwnedSlice(gpa);
     return bir;
 }
 
@@ -2309,8 +2313,10 @@ fn recordOwnWords(l: *Lower, t: Index) Allocator.Error!void {
         // A function written out itself, not a `List` of them: what
         // `taken`, `cellupdate` and `cellmodify` describe.
         const param_arrow = if (param_type) |inst| l.insts.items(.tag)[inst] == .type_fn else false;
+        // `sync`, or `pure`, which implies it (§15.1, amended 2026-12-29).
         const param_sync = if (param_type) |inst| param_arrow and l.tags[l.insts.items(.main_token)[inst]] == .lower_ident and
-            std.mem.eql(u8, l.tokenText(l.insts.items(.main_token)[inst]), "sync") else false;
+            (std.mem.eql(u8, l.tokenText(l.insts.items(.main_token)[inst]), "sync") or
+                std.mem.eql(u8, l.tokenText(l.insts.items(.main_token)[inst]), "pure")) else false;
         const param_entry = if (param_type) |inst| l.entryRecord(inst) else false;
         var bits: u32 = 0;
         var firsts: [32]TokenIndex = undefined;
@@ -2495,6 +2501,32 @@ fn recordOwnWords3(l: *Lower, t: Index) Allocator.Error!void {
             try l.pushScratch(Ast.OwnWord3.iterates.bit());
             continue;
         }
+        // `cellborrow` (kernel §13 item 14, rule (B)): on parameter 1 of
+        // two, a `pure` function written out with no other word, once,
+        // beside a `cellread` parameter 0.
+        if (@as(Ast.OwnWord3, @fromBackingInt(@intCast(s[1]))) == .cellborrow) {
+            const ok = blk: {
+                if (!is_fn_type or slot != 1 or arity != 2) break :blk false;
+                if (first & W.cellread.bit() == 0) break :blk false;
+                const at_ = l.insts.items(.data)[t.int()].lhs;
+                const param_type = l.extra.items[l.extra.items[at_] + slot];
+                if (l.insts.items(.tag)[param_type] != .type_fn) break :blk false;
+                const mt = l.insts.items(.main_token)[param_type];
+                if (l.tags[mt] != .lower_ident or !std.mem.eql(u8, l.tokenText(mt), "pure")) break :blk false;
+                var k: usize = 0;
+                while (k + 1 < recorded.len) : (k += 2) if (recorded[k] == slot and recorded[k + 1] != 0) break :blk false;
+                if (result != 0) break :blk false;
+                for (seen[0..si]) |o| if (o[0] == slot and o[1] == s[1]) break :blk false;
+                break :blk true;
+            };
+            if (!ok) {
+                try l.reportOwn(s[2], .own_cellborrow_word);
+                continue;
+            }
+            try l.pushScratch(slot);
+            try l.pushScratch(Ast.OwnWord3.cellborrow.bit());
+            continue;
+        }
         // `shallow` (kernel §12): on a parameter, a value, that the words
         // read, once.
         if (@as(Ast.OwnWord3, @fromBackingInt(@intCast(s[1]))) == .shallow) {
@@ -2572,7 +2604,12 @@ fn checkOwnCompanions(l: *Lower, slots: anytype, arity: u32) Allocator.Error!voi
     for (slots) |*s| {
         if (s.slot == Bir.own_result) continue;
         const first = S.at(slots, 0);
-        if (s.bits & W.cellstored.bit() != 0 and (s.bits & W.consumed.bit() == 0 or first & (W.cellwrite.bit() | W.cellcomplete.bit()) == 0)) {
+        // `cellstored` without `consumed` is a store that is no move (kernel
+        // §13 item 14, rule (S)): core's private `store`, by which `update`
+        // and `modify` keep what their function answered, which their caller
+        // judges. Only core may write it.
+        const moved = s.bits & W.consumed.bit() != 0 or l.options.core;
+        if (s.bits & W.cellstored.bit() != 0 and (!moved or first & (W.cellwrite.bit() | W.cellcomplete.bit()) == 0)) {
             try l.reportOwn(s.firsts[@backingInt(W.cellstored)], .own_companion);
             s.bits &= ~W.cellstored.bit();
         }
@@ -2763,6 +2800,11 @@ fn lowerType(l: *Lower, node: NodeIndex) Allocator.Error!Index {
                 .sync_handed_back
             else {
                 l.insts.items(.main_token)[inner.int()] = main_token;
+                // `pure (…)` (§15.1, amended 2026-12-29): the same mark,
+                // and the instruction listed, since the word's token tag
+                // is `sync`'s.
+                const marks = l.pure_marks.items;
+                if (std.mem.eql(u8, l.tokenText(main_token), "pure") and (marks.len == 0 or marks[marks.len - 1] != inner.int())) try l.pure_marks.append(l.gpa, inner.int());
                 return inner;
             };
             try l.diagnostics.append(l.gpa, .{ .code = .misplaced_sync, .start = l.starts[main_token], .end = l.tokenEnd(main_token), .markup = reading });
@@ -6975,7 +7017,7 @@ test "fuzz: arbitrary bytes never panic and always lower in bounds" {
 // PRNG-driven stand-in for the fuzzer (the toolchain's fuzz mode does not
 // build on 0.16.0): corpus fixtures with random lines dropped, duplicated
 // and swapped, so half-valid programs of every shape reach lowering.
-// Opt-in (`zig build fuzz`, `fuzzing.zig`); the gates lower every
+// Opt-in (`zorg build fuzz`, `fuzzing.zig`); the gates lower every
 // fixture as written, above. `BENI_STRESS_ITERATIONS` raises the count.
 test "stress: mutated corpus fixtures never panic and always lower in bounds" {
     try @import("../fuzzing.zig").skipUnlessFuzzing();

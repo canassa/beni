@@ -30,5 +30,5 @@ main : Program
 main = Io.run λ⊤ →
     r = Ref.make []
     n = grow r [ 1, 2 ]
-    Debug.log (String.fromInt (List.length (Ref.get r))) ⊤
+    Debug.log (String.fromInt (Ref.with r List.length)) ⊤
     Node.done

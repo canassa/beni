@@ -1,0 +1,1 @@
+The row keeps its function's answer across a sleep of its own; no fiber holds a part of it, so the build is accepted and runs in place (ownership-kernel.md §13 item 14).

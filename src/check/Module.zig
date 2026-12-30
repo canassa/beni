@@ -251,8 +251,8 @@ pub fn check(in: Input) Error!Check.Counters {
         b.syncs = null;
         for (syncs.items) |m| {
             if (d.kind == .foreign_value) {
-                try effects.foreignSync(@intCast(i), m.v);
-            } else try effects.demand(.{ .v = m.v, .kind = .signature, .site = m.inst, .decl = @intCast(i) });
+                try effects.foreignSync(@intCast(i), m.v, m.pure);
+            } else try effects.demand(.{ .v = m.v, .kind = .signature, .site = m.inst, .decl = @intCast(i), .pure = m.pure });
         }
         // The `where` clause is read with the SAME builder, so a variable a
         // requirement names is the annotation's (static-dispatch-spike.md

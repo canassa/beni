@@ -26,7 +26,7 @@ viaUpdate ⊤ =
     r = Ref.make [ 0 ]
     Ref.update r λ_ → put
     n = List.length (List.push put 1)
-    n * 10 + List.length (Ref.get r)
+    n * 10 + Ref.with r List.length
 
 
 viaModify : ⊤ → Int
@@ -35,7 +35,7 @@ viaModify ⊤ =
     r = Ref.make [ 0 ]
     _ = Ref.modify r λxs → ( List.length xs, put )
     n = List.length (List.push put 1)
-    n * 10 + List.length (Ref.get r)
+    n * 10 + Ref.with r List.length
 
 
 viaHelper : ⊤ → Int
@@ -44,7 +44,7 @@ viaHelper ⊤ =
     r = Ref.make [ 0 ]
     upd r λ_ → put
     n = List.length (List.push put 1)
-    n * 10 + List.length (Ref.get r)
+    n * 10 + Ref.with r List.length
 
 
 viaWrapped : ⊤ → Int
@@ -53,7 +53,7 @@ viaWrapped ⊤ =
     r = Ref.make [ 0 ]
     wrapped r λ_ → put
     n = List.length (List.push put 1)
-    n * 10 + List.length (Ref.get r)
+    n * 10 + Ref.with r List.length
 
 
 main : Program

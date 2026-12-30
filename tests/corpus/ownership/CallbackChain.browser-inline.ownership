@@ -6,10 +6,10 @@ module CallbackChain
   68:7 List.push xs: rejected later-use: it is read again at 68:5 (<tuple>)
   74:7 List.push xs: rejected later-use: it is read again at 74:5 (<tuple>)
   summary id: π1 ; res [ π1@0]
-  summary pushed4: π1  ‖park !0: answer1@0 !1: answer2@0 !2: answer3@0 pre0 pre1 pre3 pre5 π1 fn called before-π2 before-π3 before-π4 (1 π5@0) π2  π2 fn called after-call before-π3 before-π4 (1 answer1@0) π3  π3 fn called after-call before-π4 (1 answer2@0) π4  π4 fn called answer-own after-call (1 answer3@0) π5 ; res [ answer4@0]
-  summary pushed5: π1  ‖park !0: answer1@0 !1: answer2@0 !2: answer3@0 !3: answer4@0 pre0 pre1 pre3 pre5 pre7 π1 fn called before-π2 before-π3 before-π4 before-π5 (1 π6@0) π2  π2 fn called after-call before-π3 before-π4 before-π5 (1 answer1@0) π3  π3 fn called after-call before-π4 before-π5 (1 answer2@0) π4  π4 fn called after-call before-π5 (1 answer3@0) π5  π5 fn called answer-own after-call (1 answer4@0) π6 ; res [ answer5@0]
-  summary returned4: π1  ‖park !0: answer1@0 !1: answer2@0 !2: answer3@0 pre0 pre1 pre3 pre5 π1 fn called before-π2 before-π3 before-π4 (1 π5@0) π2  π2 fn called after-call before-π3 before-π4 (1 answer1@0) π3  π3 fn called after-call before-π4 (1 answer2@0) π4  π4 fn called after-call (1 answer3@0) π5 ; res [ answer4@0]
-  summary returned5: π1  ‖park !0: answer1@0 !1: answer2@0 !2: answer3@0 !3: answer4@0 pre0 pre1 pre3 pre5 pre7 π1 fn called before-π2 before-π3 before-π4 before-π5 (1 π6@0) π2  π2 fn called after-call before-π3 before-π4 before-π5 (1 answer1@0) π3  π3 fn called after-call before-π4 before-π5 (1 answer2@0) π4  π4 fn called after-call before-π5 (1 answer3@0) π5  π5 fn called after-call (1 answer4@0) π6 ; res [ answer5@0]
+  summary pushed4: π1  π1 fn called before-π2 before-π3 before-π4 (1 π5@0) π2  π2 fn called before-π3 before-π4 (1 answer1@0) π3  π3 fn called before-π4 (1 answer2@0) π4  π4 fn called answer-own (1 answer3@0) π5 ; res [ answer4@0]
+  summary pushed5: π1  π1 fn called before-π2 before-π3 before-π4 before-π5 (1 π6@0) π2  π2 fn called before-π3 before-π4 before-π5 (1 answer1@0) π3  π3 fn called before-π4 before-π5 (1 answer2@0) π4  π4 fn called before-π5 (1 answer3@0) π5  π5 fn called answer-own (1 answer4@0) π6 ; res [ answer5@0]
+  summary returned4: π1  π1 fn called before-π2 before-π3 before-π4 (1 π5@0) π2  π2 fn called before-π3 before-π4 (1 answer1@0) π3  π3 fn called before-π4 (1 answer2@0) π4  π4 fn called (1 answer3@0) π5 ; res [ answer4@0]
+  summary returned5: π1  π1 fn called before-π2 before-π3 before-π4 before-π5 (1 π6@0) π2  π2 fn called before-π3 before-π4 before-π5 (1 answer1@0) π3  π3 fn called before-π4 before-π5 (1 answer2@0) π4  π4 fn called before-π5 (1 answer3@0) π5  π5 fn called (1 answer4@0) π6 ; res [ answer5@0]
   summary four: π1 ; res [.0 π1@0] [.1 π1@0]
   summary five: π1 ; res [.0 π1@0] [.1 π1@0]
   summary kept4: π1 W; res [.0 π1@0] [.1 π1@0]

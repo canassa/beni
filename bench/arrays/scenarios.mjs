@@ -1,7 +1,7 @@
 // Realistic Array scenarios as beni compiles them (research/38 §15), Node only.
 //
 //   node scenarios.mjs build            compile scenarios/src/*.beni with ../../zig-out/bin/beni (build it
-//                                       first: `zig build`) against a copy of core/ plus
+//                                       first: `zorg build`) against a copy of core/ plus
 //                                       scenarios/Array.{beni,js}, into dist/beni; then write the
 //                                       proven-plain rewrite of it into dist/beniP
 //   node scenarios.mjs test             every candidate runs every scenario once; all must agree

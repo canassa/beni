@@ -1,0 +1,65 @@
+-- The later reads of a closure test the closure's kept atoms first
+-- (ownership-kernel.md §8, *A later read of a closure reads the closure's
+-- kept atoms*). The kept atoms are of every arm of the joins the closure
+-- holds; the walk with the write's context reads only the arms that can be
+-- the value while the write runs. Where a kept atom reaches a cell of the
+-- write, the walk decides. In `erased`, `z` holds `r0` through the arm of
+-- `c` and the arm of `d`, and the arm of `withDefault`'s `Nothing`, where
+-- `r1` is `x`, is not one of its fields: the kept atoms, of every arm,
+-- can hold `r0` where the walk with the write's context does not, and
+-- every write is accepted.
+-- In `erasedLive`, `z` can be `x` while `map` writes it, and the closure
+-- reads it after: the write is `later-use`. In `before`, the closure reads
+-- `r0` before `map` writes it, through no join.
+import Maybe
+
+
+type alias R =
+    n : Int
+    xs : List Int
+
+
+bump : R, Int → R
+bump r k = { r | n = r.n + k }
+
+
+pub erased : Maybe Int, Bool, Bool, R, R → Int
+erased k c d r0 s =
+    x = if c then r0 else s
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) x
+    z = if d then r1 else s
+    g = λ⊤ → z.n
+    g ⊤
+
+
+pub erasedLive : Maybe Int, Bool, Bool, R, R → R × Int
+erasedLive k c d r0 s =
+    x = if c then r0 else s
+    r1 = Maybe.withDefault (Maybe.map k (bump x _)) s
+    z = if d then x else r1
+    g = λ⊤ → z.n
+    ( Maybe.withDefault (Maybe.map k (bump r1 _)) s, g ⊤ )
+
+
+pub before : Maybe Int, R → Int
+before k r0 =
+    g = λ⊤ → r0.n
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) { n = 0, xs = [] }
+    g ⊤ + r1.n
+
+
+-- Each line hands the record of the line before to `bump` through
+-- `Maybe.map`, a closure that the later lines read again: the kept atoms of
+-- each closure are tested against each later write, and a safe build walks
+-- the first of them again (`checkLaterKept`).
+pub chain : Maybe Int, R → R
+chain k r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) { n = 1, xs = [] }
+    r2 = Maybe.withDefault (Maybe.map k (bump r1 _)) { n = 2, xs = [] }
+    r3 = Maybe.withDefault (Maybe.map k (bump r2 _)) { n = 3, xs = [] }
+    r4 = Maybe.withDefault (Maybe.map k (bump r3 _)) { n = 4, xs = [] }
+    r5 = Maybe.withDefault (Maybe.map k (bump r4 _)) { n = 5, xs = [] }
+    r6 = Maybe.withDefault (Maybe.map k (bump r5 _)) { n = 6, xs = [] }
+    r7 = Maybe.withDefault (Maybe.map k (bump r6 _)) { n = 7, xs = [] }
+    r8 = Maybe.withDefault (Maybe.map k (bump r7 _)) { n = 8, xs = [] }
+    r8

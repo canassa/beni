@@ -59,7 +59,7 @@ inCell _ =
     out = edit [ 1 ] λl →
         Ref.set cell l
         l
-    "${ints (Ref.get cell)} ${ints out}"
+    "${Ref.with cell ints} ${ints out}"
 
 
 readAfter : ⊤ → String

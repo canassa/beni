@@ -252,7 +252,7 @@ main = Io.run λ⊤ →
         , ints w12
         , ints (Maybe.withDefault (Maybe.andThen (Queue.poll qd) λd → Dict.get d 1) [])
         , ints w13
-        , Ref.get out
+        , Ref.with out identity
         , ints w14
         , polled gq
         , ints w15
@@ -260,5 +260,5 @@ main = Io.run λ⊤ →
         , ints w16
         , polled gq
         , ints w17
-        , ints (Ref.get rs)
+        , Ref.with rs ints
         ]

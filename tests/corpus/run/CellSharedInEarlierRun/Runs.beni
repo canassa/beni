@@ -22,7 +22,7 @@ gs = Ref.make "-"
 
 pub hold : Ref (List Int) → ⊤
 hold c =
-    l = Ref.get c
+    l = Ref.with c List.copy
     Task.sleep (Duration.millis 3)
     Ref.set gs (ints l)
 
@@ -40,7 +40,7 @@ takeHold q =
 pub after : Ref (List Int) → String
 after r =
     Task.sleep (Duration.millis 8)
-    Ref.get gs ++ " " ++ ints (Ref.get r)
+    Ref.with gs identity ++ " " ++ Ref.with r ints
 
 
 pub twiceRun : (Int → Int) → ⊤

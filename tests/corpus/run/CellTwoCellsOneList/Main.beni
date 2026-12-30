@@ -19,12 +19,12 @@ ints xs = String.join (List.map xs String.fromInt) ","
 madeOfOne : ⊤ → String
 madeOfOne ⊤ =
     l = [ 1 ]
-    r1 = Ref.make l
+    r1 = Ref.make (List.copy l)
     r2 = Ref.make (List.copy l)
     _ = Task.spawn λ⊤ → Ref.update r1 λx → List.push x 5
     _ = Task.spawn λ⊤ → Ref.update r2 λx → List.push x 6
     Task.sleep (Duration.millis 5)
-    "${ints (Ref.get r1)} ${ints (Ref.get r2)}"
+    "${Ref.with r1 ints} ${Ref.with r2 ints}"
 
 
 setAfter : ⊤ → String
@@ -33,15 +33,15 @@ setAfter ⊤ =
     r2 = Ref.make [ 0 ]
     _ = Task.spawn λ⊤ → Ref.update r1 λx → List.push x 5
     _ = Task.spawn λ⊤ → Ref.update r2 λx → List.push x 6
-    Ref.set r2 (List.copy (Ref.get r1))
+    Ref.set r2 (Ref.with r1 List.copy)
     Task.sleep (Duration.millis 5)
-    "${ints (Ref.get r1)} ${ints (Ref.get r2)}"
+    "${Ref.with r1 ints} ${Ref.with r2 ints}"
 
 
 raced : ⊤ → String
 raced ⊤ =
     l = [ 1 ]
-    r1 = Ref.make l
+    r1 = Ref.make (List.copy l)
     r2 = Ref.make (List.copy l)
     w1 =
         λ⊤ →
@@ -52,7 +52,7 @@ raced ⊤ =
             Ref.update r2 λx → List.push x 6
             Task.sleep (Duration.millis 3)
     Task.race w1 w2
-    "${ints (Ref.get r1)} ${ints (Ref.get r2)}"
+    "${Ref.with r1 ints} ${Ref.with r2 ints}"
 
 
 main : Program

@@ -1,9 +1,18 @@
 # A callee stores a list it made in the caller's cell, writes it in place, runs the caller's k, which keeps what the cell holds, then stores another list (directly, its own name, a holder, a scope, a helper, a partial, a store back, a closure the frame runs): each call is refused (ownership-kernel.md §13 item 11, amended 2026-12-17; #3007).
-87:5 list_still_used g
-95:5 list_still_used ownName
-103:5 list_still_used mapped
-111:5 list_still_used scoped
-119:5 list_still_used nested
-127:5 list_still_used g
-136:5 list_still_used storeBack
-153:5 list_still_used This
+18:44 borrow_escapes The
+25:20 borrow_escapes The
+35:5 stored_still_used Ref.set
+44:20 borrow_escapes The
+53:20 borrow_escapes The
+61:20 borrow_escapes The
+77:20 borrow_escapes The
+80:27 borrow_escapes The
+87:38 borrow_escapes The
+95:44 borrow_escapes The
+103:43 borrow_escapes The
+111:43 borrow_escapes The
+119:43 borrow_escapes The
+136:50 borrow_escapes The
+137:47 borrow_escapes The
+145:39 borrow_escapes The
+149:28 borrow_escapes The

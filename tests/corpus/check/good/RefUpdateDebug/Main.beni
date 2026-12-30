@@ -1,0 +1,34 @@
+-- check/good: the function handed to `Ref.with`, `Ref.update` or
+-- `Ref.modify` is `pure`, except that it may call into core's `Debug`
+-- (transparent-effects-proposal.md §15.1, §17.4, amended 2026-12-29; #981):
+-- `Debug.log` and `Debug.toString` directly in each, and through `Trace`,
+-- another module whose functions call nothing but `Debug`. Each is
+-- accepted; each function publishes `impure`, as a `Ref` operation does.
+import Ref exposing (Ref)
+import Trace
+
+
+pub bump : Ref Int → ⊤
+bump cell = Ref.update cell λn → Debug.log "bumped" (n + 1)
+
+
+pub bumpTraced : Ref Int → ⊤
+bumpTraced cell = Ref.update cell λn → Trace.traced "traced" (n + 1)
+
+
+pub take : Ref Int → String
+take cell = Ref.modify cell λn → ( Debug.toString n, 0 )
+
+
+pub takeShown : Ref (List Int) → String
+takeShown cell = Ref.modify cell λxs →
+    _ = Debug.log "taking" (List.length xs)
+    ( Trace.shown xs, [] )
+
+
+pub peek : Ref Int → Int
+peek cell = Ref.with cell λn → Debug.log "peeked" n
+
+
+pub peekShown : Ref (List Int) → String
+peekShown cell = Ref.with cell Trace.shown

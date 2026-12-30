@@ -164,7 +164,7 @@ fn nodeOf(p: *Plan, v: Var) ?u32 {
 }
 
 fn level(p: *const Plan, node: u32) Effects.Rung {
-    return p.e.solved.level.items[node];
+    return p.e.solved.level.items[node].rung();
 }
 
 /// Every call's callee, every function's arrow and every reference whose

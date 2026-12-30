@@ -192,7 +192,7 @@ foldKeep v = List.foldl [ 1, 2, 3 ] v λ_ acc → acc
 viaRef : a → a
 viaRef v =
     r = Ref.make v
-    Ref.get r
+    Ref.with r identity
 
 
 viaDict : a → Maybe a
@@ -399,7 +399,7 @@ for (const [k, [mk, lst]] of Object.entries(TREES)) {
 // The holder: how the function is run (`direct` is a control): lines, given the function parameter `k`.
 const DFLT_HOLDERS = {
   direct: (k) => [`w = work (${k}) [ n, 2 ]`],
-  ref: (k) => ["holder = Ref.make work", `w = (Ref.get holder) (${k}) [ n, 2 ]`],
+  ref: (k) => ["holder = Ref.make work", `w = (Ref.with holder identity) (${k}) [ n, 2 ]`],
   record: (k) => ["r = { f = work }", `w = r.f (${k}) [ n, 2 ]`],
   withDefault: (k) => [`w = (Maybe.withDefault (Just work) work) (${k}) [ n, 2 ]`],
   listOf: (k) => [`w = (Maybe.withDefault (List.head [ work ]) work) (${k}) [ n, 2 ]`],
@@ -420,7 +420,7 @@ for (const [hk, h] of Object.entries(DFLT_HOLDERS)) {
     for (const mode of ["live", "dead"]) {
       const decls = `twice : List Int → List Int\ntwice l = bump (bump l)\n\n\nwork : (List Int → ⊤), List Int → List Int\nwork g xs =\n    ${wb}\n`;
       const keeper = mode === "live" ? "λl → Ref.set cell l" : "λl → Ref.set cell (List.copy l)";
-      const last = wk === "answer" ? "show (bump w) ++ \"|\" ++ show (Ref.get cell)" : "show w ++ \"|\" ++ show (Ref.get cell)";
+      const last = wk === "answer" ? "show (bump w) ++ \"|\" ++ show (Ref.with cell identity)" : "show w ++ \"|\" ++ show (Ref.with cell identity)";
       const body = ["cell = Ref.make []", ...h(keeper), last].join("\n");
       emit(`dflt.${hk}.${wk}.${mode}`, { "Main.beni": nodeMain(decls, body) });
     }
@@ -479,7 +479,7 @@ const MODELS = {
 const HOLDERS = {
   copyOther: { upd: (M) => `( ${M.setOther(M.items)}, Cmd.none )` },
   cmdLater: { upd: (M) => `( m, Cmd.perform λsend →\n    Time.sleep (Time.millis 5)\n    send (Saw (List.sum ${M.items})) )` },
-  refKeep: { upd: (M) => `( m, Cmd.perform λsend →\n    Ref.set cell ${M.items}\n    send (Saw 0) )`, view: '<p id="cell">{show (Ref.get cell)}</p>' },
+  refKeep: { upd: (M) => `( m, Cmd.perform λsend →\n    Ref.set cell ${M.items}\n    send (Saw 0) )`, view: '<p id="cell">{show (Ref.with cell identity)}</p>' },
   message: { upd: (M) => `( m, Cmd.none )`, view: (M) => `<button id="keep2" onClick={Got ${M.items}}>got</button>`, got: (M) => `( ${M.setOther('l')}, Cmd.none )` },
   sub: { upd: (M) => `( m, Cmd.none )`, subs: (M) => `Time.every (Time.millis 7) λ_ → Saw (List.length ${M.items})` },
   initTwice: { upd: (M) => `( m, Cmd.none )`, init: { rec: 'xs = [ 1 ]\n( { items = xs, other = xs, seen = 0 }, Cmd.none )', row: 'xs = [ 1 ]\n( { items = xs, other = xs, seen = 0 }, Cmd.none )', pair: 'xs = [ 1 ]\n( ( xs, xs, 0 ), Cmd.none )', generic: 'xs = [ 1 ]\n( ( xs, xs, 0 ), Cmd.none )' } },
@@ -522,7 +522,7 @@ for (const holder of ['call', 'ref']) {
       const p = i - 1;
       lines.push(`a${i} = λl → a${p} (b${p} (c${p} l))`, `b${i} = λl → b${p} (c${p} (a${p} l))`, `c${i} = λl → c${p} (a${p} (b${p} l))`);
     }
-    const f = holder === 'ref' ? `(Ref.get (Ref.make a${levels}))` : `a${levels}`;
+    const f = holder === 'ref' ? `(Ref.with (Ref.make a${levels}) identity)` : `a${levels}`;
     lines.push('xs = [ n, 2 ]', 'ys = List.push xs 3', `show ys ++ show (${f} [ 4, 5 ])${mode === 'live' ? ' ++ show xs' : ''}`);
     emit(`blowup.${holder}.l${levels}.${mode}`, { 'Main.beni': nodeMain('', lines.join('\n')) });
   }

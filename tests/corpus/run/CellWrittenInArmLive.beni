@@ -23,7 +23,7 @@ idl l = l
 loanBefore : Int → String
 loanBefore x =
     cl = Ref.make [ 1 ]
-    y = Ref.get cl
+    y = Ref.with cl identity
     if x > 0 then
         Ref.update cl λl → List.push l 7
     ints y
@@ -32,7 +32,7 @@ loanBefore x =
 loanBoth : Int → String
 loanBoth x =
     cl = Ref.make [ 1 ]
-    y = Ref.get cl
+    y = Ref.with cl identity
     if x > 0 then
         Ref.update cl λl → List.push l 7
     else
@@ -51,7 +51,7 @@ picked : Int → String
 picked x =
     c1 = Ref.make [ 1 ]
     c2 = Ref.make [ 2 ]
-    y = Ref.get c1
+    y = Ref.with c1 identity
     r = if x > 0 then c1 else c2
     Ref.update r λl → List.push l 7
     ints y
@@ -62,7 +62,7 @@ armLoan x =
     cl = Ref.make [ 1 ]
     z =
         if x > 0 then
-            y = Ref.get cl
+            y = Ref.with cl identity
             Ref.update cl λl → List.push l 7
             y
         else
@@ -75,7 +75,7 @@ innerArm x =
     cl = Ref.make [ 1 ]
     z =
         if x > 0 then
-            w = if x > 1 then Ref.get cl else [ 0 ]
+            w = if x > 1 then Ref.with cl identity else [ 0 ]
             Ref.update cl λl → List.push l 7
             w
         else
@@ -91,7 +91,7 @@ otherArmLoan x =
             Ref.update cl λl → List.push l 7
             [ 0 ]
         else
-            Ref.get cl
+            Ref.with cl identity
     Ref.update cl λl → List.push l 8
     ints z
 
@@ -99,7 +99,7 @@ otherArmLoan x =
 dictLoan : Int → String
 dictLoan x =
     cd = Ref.make (Dict.fromList [ ( 1, [ 1 ] ) ])
-    d0 = Ref.get cd
+    d0 = Ref.with cd identity
     if x > 0 then
         Ref.update cd λd → Dict.insert d 2 [ 2 ]
     String.fromInt (Dict.size d0)

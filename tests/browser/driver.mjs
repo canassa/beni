@@ -7,7 +7,7 @@
 //   node driver.mjs --chrome=<ws://…/devtools/browser/…> <entry.mjs> [<steps>]
 //
 // The first runs the page in Node under happy-dom (the gates); the second in
-// a headless Chrome the caller launched, as a fresh target (`zig build
+// a headless Chrome the caller launched, as a fresh target (`zorg build
 // test-browser`). Both run the same page code below — the prelude, the step
 // runner and the serialiser — so a transcript differs between them only
 // where the two DOMs do.
@@ -2636,12 +2636,21 @@ function parseStep(written, where) {
 }
 
 // The page the program runs in: an empty document whose address is
-// `http://127.0.0.1:<port>/_page.html`, so that it is an `http` page as a
-// deployed one is (`Url.fromString` reads no `file:` address) and its path
-// is the same on every machine. Chrome loads it, and the program's files,
-// from a server the driver starts (`/fs/<absolute path>` serves a file);
-// happy-dom only names the address and imports the program from disk.
-// Only the port differs between the two, so no fixture shows it.
+// `http://127.0.0.1:8000/_page.html` (`pageOrigin`), so that it is an
+// `http` page as a deployed one is (`Url.fromString` reads no `file:`
+// address) and its address is the same on every machine and in both DOMs:
+// a fixture may show `location.href`. Chrome loads it, and the program's
+// files, from a server the driver starts (`/fs/<absolute path>` serves a
+// file); happy-dom only names the address and imports the program from
+// disk. The server listens on a port it picks, so pages can run in
+// parallel, and nothing listens on port 8000: each Chrome page is in a
+// browser context of its own whose proxy is its server, and the server
+// answers for `pageOrigin` (`chromePage`), and for the same port under the
+// loopback's other names (`ownHost`): `localhost` is another origin, which
+// a fixture reaches as one (`tests/platforms/gpu/GpuHost.js`'s "cross"
+// image).
+const pageOrigin = "127.0.0.1:8000";
+const ownHost = (host) => ["127.0.0.1:8000", "localhost:8000", "[::1]:8000"].includes(host);
 // Each page's, set before it is made (`runPage`).
 let entryFile = "";
 // `--webgpu`: the line `webgpuProbe` gave for the latest page.
@@ -2654,10 +2663,23 @@ let entryUrl = "";
 const blank = "<!DOCTYPE html><html><head></head><body></body></html>";
 
 async function serve() {
-  const { createServer } = await import("node:http");
+  const { createServer, request: onward } = await import("node:http");
   const { createHash } = await import("node:crypto");
+  const { connect } = await import("node:net");
   const types = { ".mjs": "text/javascript", ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".json": "application/json" };
   const server = createServer((request, response) => {
+    // Chrome sends the page's requests here as to its proxy, with the
+    // address whole. One for another host goes on to that host, as it
+    // would with no proxy; a failure there is the page's failed load.
+    if (/^http:/.test(request.url) && !ownHost(request.headers.host)) {
+      const next = onward(request.url, { method: request.method, headers: request.headers }, (answer) => {
+        response.writeHead(answer.statusCode, answer.headers);
+        answer.on("error", () => response.destroy());
+        answer.pipe(response);
+      });
+      next.on("error", () => response.destroy());
+      return void request.pipe(next);
+    }
     const path = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
     // The worker-network fixture resolves both transports relative to its entry.
     if (path.includes("/_workers/") && path.endsWith("/worker-network")) {
@@ -2754,8 +2776,31 @@ async function serve() {
     });
     if (head.length) receive(Buffer.alloc(0));
   });
+  // A tunnel asked of the proxy: Chrome tunnels a `ws:` connection through
+  // one. A tunnel to `ownHost` comes back to this server, where the
+  // reset of a closing page is the one error expected (#2527); one to
+  // another host goes there, as it would with no proxy, and a failure
+  // there is the page's failed connection.
+  server.on("connect", (request, client, head) => {
+    const own = ownHost(request.url);
+    const at = /^\[?(.*?)\]?:([0-9]+)$/.exec(request.url);
+    if (!own && at === null) return void client.destroy();
+    const tunnel = own ? connect(server.address().port, "127.0.0.1") : connect(Number(at[2]), at[1]);
+    tunnel.on("connect", () => {
+      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      tunnel.write(head);
+      tunnel.pipe(client);
+      client.pipe(tunnel);
+    });
+    const failed = (other) => (error) => {
+      if (own && error?.code !== "ECONNRESET") throw error;
+      other.destroy();
+    };
+    tunnel.on("error", failed(client));
+    client.on("error", failed(tunnel));
+  });
   await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  const origin = `http://${pageOrigin}`;
   pageUrl = `${origin}/_page.html`;
   if (fromFile) {
     const dir = join(tmpdir(), "beni-browser-file");
@@ -2887,7 +2932,11 @@ async function chromePage(endpoint) {
       waiting.set(next, { method, done, failed });
       socket.send(JSON.stringify({ id: next, method, params, sessionId }));
     });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  // The page's own browser context, whose proxy is the page's server with
+  // no exception for the loopback interface (`<-loopback>`), so the page is
+  // at `pageOrigin` while other pages run; its storage is its own too.
+  const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true, proxyServer: `http://127.0.0.1:${server.address().port}`, proxyBypassList: "<-loopback>" });
+  const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   await send("Page.enable", {}, sessionId);
   // A headless target is never the focused window, so `focus()` would move
@@ -2934,6 +2983,7 @@ async function chromePage(endpoint) {
     },
     close: async () => {
       await send("Target.closeTarget", { targetId });
+      await send("Target.disposeBrowserContext", { browserContextId });
       socket.close();
       server.close();
     },
@@ -2965,7 +3015,7 @@ async function runPage(entry, fiber, html = false) {
   // A script that begins with `file` opens the page from a file.
   fromFile = script.length !== 0 && script[0].command === "file";
   if (fromFile) transcript.push(`-- ${script.shift().line}`);
-  pageUrl = fromFile ? "file:///_page.html" : `http://${options.server ?? "127.0.0.1:8000"}/_page.html`;
+  pageUrl = fromFile ? "file:///_page.html" : `http://${options.server ?? pageOrigin}/_page.html`;
   entryUrl = pathToFileURL(entryFile).href;
   const page = options.dom !== undefined ? await happyDomPage(options.dom) : await chromePage(options.chrome);
   // `--webgpu`: the adapter the page will have, asked for before anything
@@ -3145,7 +3195,7 @@ async function runFuzz(specPath) {
   const open = async (entry) => {
     entryFile = resolve(entry);
     fromFile = false;
-    pageUrl = "http://127.0.0.1:8000/_page.html";
+    pageUrl = `http://${pageOrigin}/_page.html`;
     entryUrl = pathToFileURL(entryFile).href;
     if (options.dom !== undefined) {
       const page = await happyDomPage(options.dom);

@@ -28,7 +28,7 @@ madeOfOne ⊤ =
     _ = Task.spawn λ⊤ → Ref.update r1 λx → List.push x 5
     _ = Task.spawn λ⊤ → Ref.update r2 λx → List.push x 6
     Task.sleep (Duration.millis 5)
-    "${ints (Ref.get r1)} ${ints (Ref.get r2)}"
+    "${Ref.with r1 ints} ${Ref.with r2 ints}"
 
 
 setAfter : ⊤ → String
@@ -37,9 +37,9 @@ setAfter ⊤ =
     r2 = Ref.make [ 0 ]
     _ = Task.spawn λ⊤ → Ref.update r1 λx → List.push x 5
     _ = Task.spawn λ⊤ → Ref.update r2 λx → List.push x 6
-    Ref.set r2 (Ref.get r1)
+    Ref.set r2 (Ref.with r1 identity)
     Task.sleep (Duration.millis 5)
-    "${ints (Ref.get r1)} ${ints (Ref.get r2)}"
+    "${Ref.with r1 ints} ${Ref.with r2 ints}"
 
 
 updAfter : ⊤ → String
@@ -48,9 +48,9 @@ updAfter ⊤ =
     r2 = Ref.make [ 0 ]
     _ = Task.spawn λ⊤ → Ref.update r1 λx → List.push x 5
     _ = Task.spawn λ⊤ → Ref.update r2 λx → List.push x 6
-    Ref.update r2 λ_ → Ref.get r1
+    storeIn r2 (Ref.with r1 identity)
     Task.sleep (Duration.millis 5)
-    "${ints (Ref.get r1)} ${ints (Ref.get r2)}"
+    "${Ref.with r1 ints} ${Ref.with r2 ints}"
 
 
 raced : ⊤ → String
@@ -67,7 +67,7 @@ raced ⊤ =
             Ref.update r2 λx → List.push x 6
             Task.sleep (Duration.millis 3)
     Task.race w1 w2
-    "${ints (Ref.get r1)} ${ints (Ref.get r2)}"
+    "${Ref.with r1 ints} ${Ref.with r2 ints}"
 
 
 main : Program
@@ -78,3 +78,9 @@ main = Io.run λ⊤ →
         , updAfter ⊤
         , raced ⊤
         ]
+
+
+-- A store by `Ref.update`, the value read before the call: the function `Ref.update` runs is pure,
+-- so it cannot read a cell itself.
+storeIn : Ref (List Int), List Int → ⊤
+storeIn r v = Ref.update r λ_ → v

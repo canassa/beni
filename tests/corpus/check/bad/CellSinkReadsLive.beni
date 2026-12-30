@@ -1,0 +1,55 @@
+-- check/bad: a sink that `Log.setSink` was handed reads a cell, and the
+-- function `Ref.update` or `Ref.modify` runs writes the contents in place and
+-- then logs, so the sink would read the cell before the store-back: the
+-- frame, `Ref.modify`, a closure, a helper that logs (#2604, #2605). The
+-- function is `pure` and a log through `Log` is impure, so each is refused
+-- at the function, `impure_callback` (transparent-effects-proposal.md §15.1,
+-- §17.4, amended 2026-12-29; #981). `run/CellSinkReads` logs outside it.
+import List
+import Log
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+say : ⊤ → ⊤
+say ⊤ = Log.info "mid"
+
+
+pub go : ⊤ → String
+go ⊤ =
+    r = Ref.make [ 1, 2 ]
+    Log.setSink λent → Debug.log "sink ${Ref.with r ints}" ⊤
+    Ref.update r λl →
+        l2 = List.push l 5
+        Log.info "mid"
+        l2
+    Ref.with r ints
+
+
+pub modify : ⊤ → String
+modify ⊤ =
+    r = Ref.make [ 1, 2 ]
+    Log.setSink λent → Debug.log "sink ${Ref.with r ints}" ⊤
+    n = Ref.modify r λl →
+        l2 = List.push l 6
+        Log.info "mid"
+        ( List.length l2, l2 )
+    "${String.fromInt n} ${Ref.with r ints}"
+
+
+pub closure : ⊤ → String
+closure ⊤ =
+    r = Ref.make [ 1, 2 ]
+    Log.setSink λent → Debug.log "sink ${Ref.with r ints}" ⊤
+    bump =
+        λ⊤ →
+            Ref.update r λl →
+                l2 = List.push l 7
+                say ⊤
+                l2
+    bump ⊤
+    Ref.with r ints
