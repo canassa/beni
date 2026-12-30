@@ -4946,7 +4946,10 @@ pub const Mod = struct {
         // Kernel §6 rule 8, *A write of what a function parameter answers*:
         // the walk accepted the write on the caller's ground, and asks the
         // caller to judge the answer. No word asks it.
-        if (g.ans_own and !wg.ans_own) return try m.falseText(name, "the body writes in place what function parameter {d} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{j + 1});
+        // A cell's callback (`cellupdate`, `cellmodify`): the cell keeps
+        // what it answers, and a store is a move (kernel §13 item 14, rule
+        // (S)), which its caller judges by the words.
+        if (g.ans_own and !wg.ans_own and !wg.once) return try m.falseText(name, "the body writes in place what function parameter {d} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{j + 1});
         // A caller reads a function that its holder loses or keeps as run
         // only past the call, unless the holder says that it runs it within
         // too (`Frame.ranWithin`, #3108); one it calls and neither loses nor

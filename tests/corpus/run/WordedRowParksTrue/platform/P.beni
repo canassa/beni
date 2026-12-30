@@ -29,20 +29,22 @@ updatesLater r g =
     Ref.update r g
 
 
---| Keeps the contents across a second read, which is impure and cannot
---| park: no other fiber runs inside the call.
+--| Keeps a copy of the contents across a second read, which is impure
+--| and cannot park: no other fiber runs inside the call. The contents
+--| themselves are lent to a function only (`Ref.with`).
 pub peeksTwice : cellread Ref (List Int) → Int
 peeksTwice r =
-    l0 = Ref.with r identity
+    l0 = Ref.with r List.copy
     n = Ref.with r List.length
     List.length l0 * 10 + n
 
 
 --| `run/WordedRowParksLoan`'s `sleeps` with no words: a caller reads its
---| walk, which marks the handle, so a caller beside a fiber that writes
---| the cell in place is refused, and one whose fiber writes a copy stays.
+--| walk. It keeps a copy across the sleep, as `Ref.with` lends the
+--| contents to a function only, so a caller beside a fiber that writes the
+--| cell in place stays too.
 pub sleepsNoWords : Ref (List Int) → Int
 sleepsNoWords r =
-    l0 = Ref.with r identity
+    l0 = Ref.with r List.copy
     Io.sleep 20
     List.length l0

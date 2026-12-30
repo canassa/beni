@@ -1,6 +1,7 @@
 -- ownership: a callee that writes what a function hands it back (`need`,
 -- §16.2) is checked against that function's class; when no class is known —
--- a function read out of a `Ref`, out of JavaScript — nothing shows that the
+-- a function read out of a `Ref` (no part of its contents, which `Ref.with`
+-- may answer whole), out of JavaScript — nothing shows that the
 -- function returns a list it owns, so the write is rejected `need`,
 -- approximately (§24.9), never accepted. `fromSlot` hands the function in a
 -- constructor (a function slot of `build`), `fromParam` hands it directly (a
@@ -28,7 +29,7 @@ pub fromSlot : Int → Int
 fromSlot n =
     xs = [ n ]
     r = Ref.make (Mk λ⊤ → xs)
-    ys = Ref.with r build
+    ys = build (Ref.with r identity)
     List.length xs + List.length ys
 
 
@@ -36,5 +37,5 @@ pub fromParam : Int → Int
 fromParam n =
     xs = [ n ]
     r = Ref.make λ⊤ → xs
-    ys = Ref.with r build2
+    ys = build2 (Ref.with r identity)
     List.length xs + List.length ys

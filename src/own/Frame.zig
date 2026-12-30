@@ -18457,7 +18457,7 @@ fn followedOps(f: *Frame, n: usize, c: ?*const Contract) Error![]bool {
 /// the cell of tracked root `root`: a handle read through itself, and a
 /// closure's capture of it, read the contents where they read them.
 fn opReaches(f: *Frame, o: Val, ws: []const Atom, root: u32, follow: bool) Error!bool {
-    if (o == v_none or o == v_outside or (follow and f.isHandleOf(o, root))) return false;
+    if (o == v_none or o == v_outside or (follow and (f.isHandleOf(o, root) or try f.partHandleOf(o, root)))) return false;
     if (f.nodes.items[o].tag == .closure) {
         const code = f.codes.items[f.nodes.items[o].a];
         for (0..code.ncaps) |k| {
@@ -18557,6 +18557,20 @@ fn isHandleOf(f: *const Frame, v: Val, o: u32) bool {
     if (v == v_none or v == v_outside) return false;
     var x: u32 = none;
     return f.wholeTracked(v, &x, 0) and x == o;
+}
+
+/// Whether `v` is a handle at a part of tracked root `o` (a `Ref` bound
+/// out of a record or a constructor the frame was handed): a callee that
+/// follows it probes its contents and publishes the mark, as for the root's
+/// own handle (`isHandleOf`; kernel §13 item 12).
+fn partHandleOf(f: *Frame, v: Val, o: u32) Error!bool {
+    if (v == v_none or v == v_outside) return false;
+    var x: u32 = none;
+    var path: u32 = none;
+    if (!f.trackedAt(v, &x, &path, 0) or x != o) return false;
+    const place = f.placeOfVal(v) orelse return false;
+    const es = f.m.loc.layoutEntries(try f.m.loc.layoutOf(place));
+    return es.len != 0 and es[0].kind == .cell;
 }
 
 /// Kernel §13 item 12, the probe: at the switch point `inst`, the contents of

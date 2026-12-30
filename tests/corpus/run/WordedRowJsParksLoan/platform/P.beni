@@ -172,7 +172,7 @@ localParks r ys =
     g xs =
         Io.sleep 20
         List.length xs + 0 * peek ys
-    Ref.with r g
+    g (Ref.with r List.copy)
 
 
 --| Hands a lambda that keeps what it read to `Task.scope`, which runs it.

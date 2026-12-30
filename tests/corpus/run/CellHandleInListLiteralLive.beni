@@ -109,7 +109,7 @@ bothArmsLocalCell _ =
         Ref.set r [ 7 ]
     ys = List.push (Ref.with r identity) 9
     Ref.set holder [ r ]
-    Ref.with holder seen ++ " " ++ ints ys
+    seen (Ref.with holder List.copy) ++ " " ++ ints ys
 
 
 topCell : ⊤ → String
@@ -118,7 +118,7 @@ topCell _ =
     Ref.set r [ 5, 6 ]
     ys = List.push (Ref.with r identity) 9
     Ref.set gr [ r ]
-    Ref.with gr seen ++ " " ++ ints ys
+    seen (Ref.with gr List.copy) ++ " " ++ ints ys
 
 
 spread : ⊤ → String
