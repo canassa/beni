@@ -25,38 +25,38 @@ apply g = g ⊤
 mapped : ⊤ → String
 mapped ⊤ =
     r = Ref.make [ 1 ]
-    xs = Ref.get r
+    xs = Ref.with r identity
     _ = List.push xs 1
     _ = List.map [ 0 ] λ_ → Ref.update r λl → List.push l 2
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 applied : ⊤ → String
 applied ⊤ =
     r = Ref.make [ 1 ]
-    xs = Ref.get r
+    xs = Ref.with r identity
     _ = List.push xs 1
     apply λ⊤ → Ref.update r λl → List.push l 2
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 scoped : ⊤ → String
 scoped ⊤ =
     r = Ref.make [ 1 ]
-    xs = Ref.get r
+    xs = Ref.with r identity
     _ = List.push xs 1
     Task.scope λ_ → Ref.update r λl → List.push l 2
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 otherCell : ⊤ → String
 otherCell ⊤ =
     a = Ref.make [ 0 ]
     b = Ref.make [ 10 ]
-    Ref.set b (Ref.get a)
+    Ref.set b (Ref.with a identity)
     Ref.update a λxs → List.push xs 4
     apply λ⊤ → Ref.update b λxs → List.push xs 2
-    ints (Ref.get b)
+    Ref.with b ints
 
 
 localList : ⊤ → String
@@ -65,7 +65,7 @@ localList ⊤ =
     b = Ref.make ys
     _ = List.push ys 4
     apply λ⊤ → Ref.update b λxs → List.push xs 2
-    ints (Ref.get b)
+    Ref.with b ints
 
 
 main : Program

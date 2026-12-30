@@ -16,13 +16,13 @@ main = Io.run λ⊤ →
     runs = Ref.make 0
     loop = Task.spawn λ⊤ → Task.forever λ⊤ → Ref.update runs λn → n + 1
     other = Task.spawn λ⊤ →
-        _ = Debug.log "other ran after runs" (Ref.get runs)
+        _ = Debug.log "other ran after runs" (Ref.with runs identity)
         Task.yieldNow ⊤
-        _ = Debug.log "other ran again after runs" (Ref.get runs)
+        _ = Debug.log "other ran again after runs" (Ref.with runs identity)
         ⊤
     Task.join other
     Task.sleep (Duration.millis 1)
-    _ = Debug.log "the timer fired while the loop ran" (Ref.get runs > 2)
+    _ = Debug.log "the timer fired while the loop ran" (Ref.with runs identity > 2)
     Task.cancel loop
     _ = Debug.log "loop ended" (Task.poll loop)
     Node.print "done"

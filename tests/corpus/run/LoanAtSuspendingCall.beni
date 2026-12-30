@@ -33,8 +33,8 @@ edit r _ =
 loaned : ⊤ → String
 loaned ⊤ =
     r = Ref.make [ 0 ]
-    ( a, _ ) = Task.par (λ⊤ → slowShow (Ref.get r)) (edit r _)
-    "loaned ${a} ${ints (Ref.get r)}"
+    ( a, _ ) = Task.par (λ⊤ → Ref.with r slowShow) (edit r _)
+    "loaned ${a} ${Ref.with r ints}"
 
 
 main : Program

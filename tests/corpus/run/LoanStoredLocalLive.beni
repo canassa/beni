@@ -10,7 +10,7 @@ import String
 
 returned : Ref (List Int) → List (List Int)
 returned r =
-    xs = Ref.get r
+    xs = Ref.with r identity
     List.push [] xs
 
 
@@ -27,7 +27,7 @@ count ⊤ =
     r = Ref.make [ 0 ]
     ys = returned r
     Ref.update r λxs → List.push xs 1
-    String.fromInt (List.length ys + List.length (Ref.get r))
+    String.fromInt (List.length ys + Ref.with r List.length)
 
 
 main : Program

@@ -1,2 +1,5 @@
 # A function the command is mapped with keeps the message in a cell: the list in it is not update's own, so the write is refused (ownership-kernel.md §6 rule 13, *A message a command builds*, fact 4).
+32:5 stored_still_used Ref.set
+37:16 list_still_used Cmd.map
+63:59 borrow_escapes The
 79:5 list_still_used update

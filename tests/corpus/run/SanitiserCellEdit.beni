@@ -21,22 +21,22 @@ direct ⊤ =
     r = Ref.make [ 0 ]
     Ref.update r λxs → List.push xs 1
     Ref.update r λxs → List.push xs 2
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 before : ⊤ → String
 before ⊤ =
     r = Ref.make [ 0 ]
-    n = List.length (Ref.get r)
+    n = Ref.with r List.length
     Ref.update r λxs → List.push xs 1
-    "${String.fromInt n} ${ints (Ref.get r)}"
+    "${String.fromInt n} ${Ref.with r ints}"
 
 
 modified : ⊤ → String
 modified ⊤ =
     r = Ref.make [ 0 ]
     n = Ref.modify r λxs → ( List.length xs, List.push xs 1 )
-    "${String.fromInt n} ${ints (Ref.get r)}"
+    "${String.fromInt n} ${Ref.with r ints}"
 
 
 field : ⊤ → String
@@ -44,7 +44,7 @@ field ⊤ =
     r = Ref.make { items = [ 0 ], n = 0 }
     Ref.update r λs → { s | items = List.push s.items 1 }
     Ref.update r λs → { s | items = List.push s.items 2, n = 1 }
-    ints (Ref.get r).items
+    ints (Ref.with r λcp1 → List.copy cp1.items)
 
 
 bump : Ref (List Int) → ⊤
@@ -56,7 +56,7 @@ called ⊤ =
     r = Ref.make [ 0 ]
     bump r
     bump r
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 counted : ⊤ → String
@@ -66,7 +66,7 @@ counted ⊤ =
         Ref.update count λn → n + k
         k * 2
     ys = List.push xs 7
-    "${ints ys} ${String.fromInt (Ref.get count)}"
+    "${ints ys} ${Ref.with count String.fromInt}"
 
 
 main : Program

@@ -1,0 +1,39 @@
+--! A test platform: worded bodies that store their function's answer in a
+--! cell and then write the contents in place, and two `foreign` rows that
+--! lend the contents.
+
+import List
+import Ref exposing (Ref)
+
+
+--| update then push, list
+pub bumpPush : cellwrite Ref (List Int), cellupdate stored pure (List Int → List Int) → ⊤
+bumpPush r f =
+    Ref.update r f
+    Ref.update r λl → List.push l 1
+
+
+--| pair: update, then push onto the first part
+pub pairBump :
+      cellwrite Ref (List Int × List Int)
+    , cellupdate stored pure (List Int × List Int → List Int × List Int)
+    → ⊤
+pairBump r f =
+    Ref.update r f
+    Ref.update r λ( x, y ) → ( List.push x 9, y )
+
+
+--| JavaScript `(r) => r.a[0]`: the contents, lent.
+pub foreign pure peek : cellread Ref (List Int) → lent (List Int)
+
+
+--| JavaScript `(r) => r.a[0]`: the contents, lent.
+pub foreign pure peekPair : cellread Ref (List Int × List Int) → lent (List Int × List Int)
+
+
+--| modify then push
+pub takePush : cellwrite Ref (List Int), cellmodify stored pure (List Int → Int × List Int) → Int
+takePush r f =
+    n = Ref.modify r f
+    Ref.update r λl → List.push l 1
+    n

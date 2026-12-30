@@ -24,7 +24,7 @@ setIt _ = put cell pageCb
 
 
 callIt _ =
-    case Ref.get cell of
+    case Ref.with cell identity of
         Box callback →
             callback ⊤
 

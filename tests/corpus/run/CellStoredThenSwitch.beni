@@ -24,7 +24,7 @@ stepOk k = if k > 0 then Ok ⊤ else Err "x"
 storeRead : Ref (List Int) → ⊤
 storeRead r =
     Ref.set r [ 9 ]
-    _ = List.length (Ref.get r)
+    _ = Ref.with r List.length
     ⊤
 
 
@@ -50,7 +50,7 @@ issue ⊤ =
     r = Ref.make [ 1 ]
     storeRead r
     Ref.update r λl → List.push l 3
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 updated : ⊤ → String
@@ -58,7 +58,7 @@ updated ⊤ =
     r = Ref.make [ 1 ]
     storeUpdate r
     Ref.update r λl → List.push l 2
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 parked : ⊤ → String
@@ -67,7 +67,7 @@ parked ⊤ =
     storePark r
     viaHelper r
     Ref.update r λl → List.push l 6
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 recur : ⊤ → String
@@ -83,7 +83,7 @@ recur ⊤ =
             loop (n - 1)
     _ = loop 3
     Ref.update r λl → List.push l 7
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 scoped : ⊤ → String
@@ -93,7 +93,7 @@ scoped ⊤ =
         Ref.set r [ 3 ]
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 4
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 main : Program

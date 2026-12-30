@@ -24,7 +24,7 @@ lists xs =
 
 pair : Ref (List Int × List Int) → String
 pair r =
-    case Ref.get r of
+    case Ref.with r identity of
         ( a, b ) →
             "${ints a} ${ints b}"
 
@@ -83,7 +83,7 @@ viaList ⊤ =
         n = [ 7 ]
         [ n, n ]
     Ref.update r λl → List.update l 0 λi → List.push i 8
-    lists (Ref.get r)
+    Ref.with r lists
 
 
 viaField : ⊤ → String
@@ -91,7 +91,7 @@ viaField ⊤ =
     c = Ref.make { p = [ 1 ], q = [ 2 ] }
     Ref.update c λs → { p = s.p, q = s.p }
     Ref.update c λs → { p = List.push s.p 9, q = s.q }
-    "${ints (Ref.get c).p} ${ints (Ref.get c).q}"
+    "${ints (Ref.with c λgot → got.p)} ${ints (Ref.with c λgot → got.q)}"
 
 
 putTwice : Ref (List Int × List Int), List Int → ⊤

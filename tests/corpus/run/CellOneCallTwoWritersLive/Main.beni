@@ -61,7 +61,7 @@ forks : Ref (List Int), (⊤ → Int), (⊤ → Int) → Int
 forks c a b =
     fa = Task.spawn a
     fb = Task.spawn b
-    Task.join fa + Task.join fb + List.length (Ref.get c)
+    Task.join fa + Task.join fb + Ref.with c List.length
 
 
 gap : (⊤ → Int), (⊤ → Int) → Int
@@ -84,67 +84,67 @@ three a b d =
 race : ⊤ → String
 race ⊤ =
     c = Ref.make [ 1, 2 ]
-    s = Task.race (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+    s = Task.race (λ⊤ → List.sum (List.push (Ref.with c identity) 6)) λ⊤ →
         Ref.update c λl → List.push l 11
         0
-    "race ${String.fromInt s} ${ints (Ref.get c)}"
+    "race ${String.fromInt s} ${Ref.with c ints}"
 
 
 joined : ⊤ → String
 joined ⊤ =
     c = Ref.make [ 1, 2 ]
-    s = both (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+    s = both (λ⊤ → List.sum (List.push (Ref.with c identity) 6)) λ⊤ →
         Ref.update c λl → List.push l 11
         0
-    "joined ${String.fromInt s} ${ints (Ref.get c)}"
+    "joined ${String.fromInt s} ${Ref.with c ints}"
 
 
 noJoin : ⊤ → String
 noJoin ⊤ =
     c = Ref.make [ 1, 2 ]
-    s = bothNoJoin (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+    s = bothNoJoin (λ⊤ → List.sum (List.push (Ref.with c identity) 6)) λ⊤ →
         Ref.update c λl → List.push l 11
         0
     Task.yieldNow ⊤
-    "noJoin ${String.fromInt s} ${ints (Ref.get c)}"
+    "noJoin ${String.fromInt s} ${Ref.with c ints}"
 
 
 nested : ⊤ → String
 nested ⊤ =
     c = Ref.make [ 1, 2 ]
-    s = nest (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+    s = nest (λ⊤ → List.sum (List.push (Ref.with c identity) 6)) λ⊤ →
         Ref.update c λl → List.push l 11
         0
     Task.yieldNow ⊤
-    "nested ${String.fromInt s} ${ints (Ref.get c)}"
+    "nested ${String.fromInt s} ${Ref.with c ints}"
 
 
 method : ⊤ → String
 method ⊤ =
     c = Ref.make [ 1, 2 ]
-    s = (Tg 0).both2 (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+    s = (Tg 0).both2 (λ⊤ → List.sum (List.push (Ref.with c identity) 6)) λ⊤ →
         Ref.update c λl → List.push l 11
         0
-    "method ${String.fromInt s} ${ints (Ref.get c)}"
+    "method ${String.fromInt s} ${Ref.with c ints}"
 
 
 applied : ⊤ → String
 applied ⊤ =
     c = Ref.make [ 1, 2 ]
-    s = (λa b → both a b) (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+    s = (λa b → both a b) (λ⊤ → List.sum (List.push (Ref.with c identity) 6)) λ⊤ →
         Ref.update c λl → List.push l 11
         0
-    "applied ${String.fromInt s} ${ints (Ref.get c)}"
+    "applied ${String.fromInt s} ${Ref.with c ints}"
 
 
 callee : ⊤ → String
 callee ⊤ =
     c = Ref.make [ 1, 2 ]
-    s = forks c (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+    s = forks c (λ⊤ → List.sum (List.push (Ref.with c identity) 6)) λ⊤ →
         Task.yieldNow ⊤
         Ref.update c λl → List.push l 11
         0
-    "callee ${String.fromInt s} ${ints (Ref.get c)}"
+    "callee ${String.fromInt s} ${Ref.with c ints}"
 
 
 loserFirst : ⊤ → String
@@ -154,50 +154,51 @@ loserFirst ⊤ =
         Task.race
             (λ⊤ →
                 Task.yieldNow ⊤
-                List.sum (List.push (Ref.get c) 6)
+                List.sum (List.push (Ref.with c identity) 6)
             )
             λ⊤ →
                 Ref.update c λl → List.push l 11
                 Task.yieldNow ⊤
                 Task.yieldNow ⊤
                 0
-    "loserFirst ${String.fromInt s} ${ints (Ref.get c)}"
+    "loserFirst ${String.fromInt s} ${Ref.with c ints}"
 
 
 modify : ⊤ → String
 modify ⊤ =
     c = Ref.make [ 1, 2 ]
-    s = both (λ⊤ → List.sum (List.set (Ref.get c) 0 6)) λ⊤ → Ref.modify c λl → ( 0, List.push l 11 )
-    "modify ${String.fromInt s} ${ints (Ref.get c)}"
+    s = both (λ⊤ → List.sum (List.set (Ref.with c identity) 0 6)) λ⊤ →
+        Ref.modify c λl → ( 0, List.push l 11 )
+    "modify ${String.fromInt s} ${Ref.with c ints}"
 
 
 dict : ⊤ → String
 dict ⊤ =
     c = Ref.make (Dict.insert (Dict.empty ⊤) 1 1)
-    s = both (λ⊤ → Dict.size (Dict.insert (Ref.get c) 6 6)) λ⊤ →
+    s = both (λ⊤ → Dict.size (Dict.insert (Ref.with c identity) 6 6)) λ⊤ →
         Ref.update c λd → Dict.insert d 11 11
         0
-    "dict ${String.fromInt s} ${ints (Dict.keys (Ref.get c))}"
+    "dict ${String.fromInt s} ${ints (Ref.with c Dict.keys)}"
 
 
 record : ⊤ → String
 record ⊤ =
     c = Ref.make { xs = [ 1, 2 ] }
-    s = both (λ⊤ → List.sum (List.push (Ref.get c).xs 6)) λ⊤ →
+    s = both (λ⊤ → List.sum (List.push (Ref.with c λgot → got.xs) 6)) λ⊤ →
         Ref.update c λo → { o | xs = List.push o.xs 11 }
         0
-    "record ${String.fromInt s} ${ints (Ref.get c).xs}"
+    "record ${String.fromInt s} ${ints (Ref.with c λgot → got.xs)}"
 
 
 parked : ⊤ → String
 parked ⊤ =
     c = Ref.make [ 1, 2 ]
-    s = gap (λ⊤ → List.sum (List.push (Ref.get c) 6)) λ⊤ →
+    s = gap (λ⊤ → List.sum (List.push (Ref.with c identity) 6)) λ⊤ →
         Ref.update c λl → List.push l 11
         0
     Task.yieldNow ⊤
     Task.yieldNow ⊤
-    "parked ${String.fromInt s} ${ints (Ref.get c)}"
+    "parked ${String.fromInt s} ${Ref.with c ints}"
 
 
 threeWriters : ⊤ → String
@@ -205,12 +206,12 @@ threeWriters ⊤ =
     c = Ref.make [ 1, 2 ]
     s =
         three
-            (λ⊤ → List.sum (List.push (Ref.get c) 6))
+            (λ⊤ → List.sum (List.push (Ref.with c identity) 6))
             (λ⊤ → Ref.modify c λl → ( 0, List.push l 12 ))
             λ⊤ →
                 Ref.update c λl → List.push l 11
                 0
-    "threeWriters ${String.fromInt s} ${ints (Ref.get c)}"
+    "threeWriters ${String.fromInt s} ${Ref.with c ints}"
 
 
 main : Program

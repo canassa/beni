@@ -38,14 +38,14 @@ pushVia m x =
 callerLoan : ⊤ → String
 callerLoan _ =
     r = Ref.make [ 1, 2 ]
-    l = Ref.get r
+    l = Ref.with r identity
     push { items = r, n = 0 } 3
     ints l
 
 
 keep : M → String
 keep m =
-    l = Ref.get m.items
+    l = Ref.with m.items identity
     push m 3
     ints l
 
@@ -56,7 +56,7 @@ calleeLoan _ = keep { items = Ref.make [ 1, 2 ], n = 0 }
 
 both : P → String
 both p =
-    x = Ref.get p.b
+    x = Ref.with p.b identity
     Ref.update p.a λl → List.push l 9
     ints x
 
@@ -69,7 +69,7 @@ twoFields _ =
 
 mixed : M, Ref (List Int) → String
 mixed m q =
-    x = Ref.get q
+    x = Ref.with q identity
     push m 9
     ints x
 
@@ -83,14 +83,14 @@ fieldAndBare _ =
 localName : ⊤ → String
 localName _ =
     m = { items = Ref.make [ 1, 2 ], n = 0 }
-    l = Ref.get m.items
+    l = Ref.with m.items identity
     pushVia m 3
     ints l
 
 
 stash : M, Ref (List Int) → ⊤
 stash m out =
-    Ref.set out (Ref.get m.items)
+    Ref.set out (Ref.with m.items identity)
     push m 4
 
 
@@ -98,7 +98,7 @@ stored : ⊤ → String
 stored _ =
     out = Ref.make []
     stash { items = Ref.make [ 1, 2 ], n = 0 } out
-    ints (Ref.get out)
+    Ref.with out ints
 
 
 main : Program

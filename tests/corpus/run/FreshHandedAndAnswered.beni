@@ -34,4 +34,4 @@ main : Program
 main =
     t = viaMap λx → Ref.set holder x
     u = List.push t 2
-    Node.print "${ints u} ${ints (Ref.get holder)}"
+    Node.print "${ints u} ${Ref.with holder ints}"

@@ -18,13 +18,13 @@ foreign pure peek : List Int → Int
 pub rereads : cellread Ref (List Int), borrowed List Int → Int
 rereads r ys =
     Io.sleep 20
-    List.length (Ref.get r) + 0 * peek ys
+    Ref.with r List.length + 0 * peek ys
 
 
 --| Keeps a copy of the contents across the sleep.
 pub copies : cellread Ref (List Int), borrowed List Int → Int
 copies r ys =
-    l0 = List.copy (Ref.get r)
+    l0 = Ref.with r List.copy
     Io.sleep 20
     List.length l0 + 0 * peek ys
 
@@ -33,7 +33,7 @@ copies r ys =
 --| its answer.
 pub peeksBefore : cellread Ref (List Int) → Int
 peeksBefore r =
-    n = peek (Ref.get r)
+    n = Ref.with r peek
     Io.sleep 20
     n
 
@@ -42,7 +42,7 @@ peeksBefore r =
 pub peeksAfter : cellread Ref (List Int) → Int
 peeksAfter r =
     Io.sleep 20
-    peek (Ref.get r)
+    Ref.with r peek
 
 
 --| Sleeps, then updates the cell with `g`.
@@ -62,7 +62,7 @@ updatesLater r g ys =
 pub waitsThenReads : cellread Ref (List Int), borrowed Deferred Int, borrowed List Int → Int
 waitsThenReads r d ys =
     k = Deferred.wait d
-    List.length (Ref.get r) + k + 0 * peek ys
+    Ref.with r List.length + k + 0 * peek ys
 
 
 --| Starts a fiber and joins it, then reads the cell.
@@ -72,7 +72,7 @@ joinsThenReads r ys =
         Io.sleep 20
         0
     k = Task.join v
-    List.length (Ref.get r) + k + 0 * peek ys
+    Ref.with r List.length + k + 0 * peek ys
 
 
 --| Parks in `Task.callback`, whose register function hands JavaScript the
@@ -80,9 +80,9 @@ joinsThenReads r ys =
 pub callbackPeeks : cellread Ref (List Int) → Int
 callbackPeeks r =
     k = Task.callback λres →
-        Task.resume res (peek (Ref.get r))
+        Task.resume res (Ref.with r peek)
         λ⊤ → ⊤
-    k + List.length (Ref.get r)
+    k + Ref.with r List.length
 
 
 --| Hands `List.map` a lambda that sleeps, then hands JavaScript the cell's
@@ -91,7 +91,7 @@ pub mapPeeks : cellread Ref (List Int) → Int
 mapPeeks r =
     xs = List.map [ 1 ] λx →
         Io.sleep 20
-        x + peek (Ref.get r)
+        x + Ref.with r peek
     List.sum xs
 
 
@@ -111,17 +111,17 @@ foreign impure noted : ⊤ → Int
 --| after the sleep the row reads the cell again.
 pub finallyPeeks : cellread Ref (List Int) → Int
 finallyPeeks r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     k = Js.finally (λ⊤ → peek l0) λ⊤ → ⊤
     Io.sleep 20
-    k + List.length (Ref.get r)
+    k + Ref.with r List.length
 
 
 --| `Js.finally` runs a lambda that hands `later` a lambda that reads the
 --| cell when it runs.
 pub finallyLaterReads : cellread Ref (List Int) → Int
 finallyLaterReads r =
-    Js.finally (λ⊤ → later λ⊤ → note (List.length (Ref.get r))) λ⊤ → ⊤
+    Js.finally (λ⊤ → later λ⊤ → note (Ref.with r List.length)) λ⊤ → ⊤
     Io.sleep 30
     noted ⊤
 
@@ -129,7 +129,7 @@ finallyLaterReads r =
 --| The lambda `later` keeps holds a number the row counted, and a copy.
 pub finallyLaterCounts : cellread Ref (List Int) → Int
 finallyLaterCounts r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     n = List.length l0
     c = List.copy l0
     Js.finally (λ⊤ → later λ⊤ → note (n + List.length c)) λ⊤ → ⊤
@@ -141,20 +141,20 @@ finallyLaterCounts r =
 --| after the sleep the row reads the cell again.
 pub eachReads : cellread Ref (List Int) → Int
 eachReads r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Js.each (Js.from [ 1 ]) λx → note (Js.to x + List.length l0)
     Io.sleep 20
-    noted ⊤ + List.length (Ref.get r)
+    noted ⊤ + Ref.with r List.length
 
 
 --| `Js.pure` runs a lambda that counts what the row read; after the sleep
 --| the row reads the cell again.
 pub pureReads : cellread Ref (List Int) → Int
 pureReads r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     k = Js.pure λ⊤ → List.length l0
     Io.sleep 20
-    k + List.length (Ref.get r)
+    k + Ref.with r List.length
 
 
 --| `Js.finally` runs a lambda that hands a local function of the row a
@@ -162,11 +162,11 @@ pureReads r =
 --| sleep the row reads the cell again.
 pub finallyRunsNow : cellread Ref (List Int) → Int
 finallyRunsNow r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     run k h = k h
     Js.finally (λ⊤ → run runNow λ⊤ → note (List.length l0)) λ⊤ → ⊤
     Io.sleep 20
-    noted ⊤ + List.length (Ref.get r)
+    noted ⊤ + Ref.with r List.length
 
 
 runNow : (⊤ → ⊤) → ⊤

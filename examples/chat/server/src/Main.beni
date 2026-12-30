@@ -90,7 +90,7 @@ sameSite request =
 -- however its session ends.
 member : Room, Socket → ⊤
 member room socket =
-    n = Ref.get room.next
+    n = Ref.with room.next identity
     Ref.set room.next (n + 1)
     name = "guest${String.fromInt n}"
     tellOthers room socket (Chat.Joined name)
@@ -121,7 +121,7 @@ listen room name socket =
 -- is closing misses it, which is what it would see anyway.
 tellOthers : Room, Socket, Chat.Event → ⊤
 tellOthers room self event =
-    tellEach (List.filter (Ref.get room.members) λ( _, s ) → s ≠ self) event
+    tellEach (List.filter (Ref.with room.members List.copy) λ( _, s ) → s ≠ self) event
 
 
 tellEach : List (String × Socket), Chat.Event → ⊤

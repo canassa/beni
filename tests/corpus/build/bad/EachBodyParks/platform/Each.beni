@@ -15,8 +15,8 @@ counted ⊤ =
     acc = Ref.make 0
     Js.each (Js.array [ Js.from 1, Js.from 2 ]) λv →
         Io.sleep 10
-        Ref.set acc (Ref.get acc + 1)
-    Ref.get acc
+        Ref.set acc (Ref.with acc identity + 1)
+    Ref.with acc identity
 
 
 --| Each number of `xs`, handed to `f` in order: `f` is `sync` too, by the

@@ -50,7 +50,7 @@ detachedThenThrow ⊤ =
     q = Ref.make [ 1, 2 ]
     _ = Task.spawnDetached λ⊤ →
         Task.sleep (Duration.millis 5)
-        Log.info (ints (Ref.get q))
+        Log.info (Ref.with q ints)
     Ref.update q λl →
         l2 = List.push l 5
         n = deep 0
@@ -64,7 +64,7 @@ hosting ⊤ =
         Task.sleep (Duration.millis 1)
         bump r
     Task.sleep (Duration.millis 5)
-    Log.info (ints (Ref.get r))
+    Log.info (Ref.with r ints)
 
 
 pub type H

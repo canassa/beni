@@ -25,7 +25,7 @@ storeOnly ⊤ =
     g =
         λu →
             l = [ 7 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             _ = Deferred.complete d l
             u
     _ = List.map [ ⊤, ⊤ ] g
@@ -40,7 +40,7 @@ direct ⊤ =
         λu →
             Ref.update r λxs → List.push xs 1
             l = [ 7 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             _ = Deferred.complete d l
             u
     g ⊤

@@ -9,6 +9,6 @@ import Task
 --| Reads the cell, runs `g` under `Task.fromHost`, and reads what it read.
 pub drains : cellread Ref (List Int), once sync (⊤ → ⊤) → Int
 drains r g =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Task.fromHost g
     List.length l0

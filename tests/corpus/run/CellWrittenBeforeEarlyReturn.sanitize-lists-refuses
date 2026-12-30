@@ -1,2 +1,3 @@
 # The cell written in place before an early return is read there by the caller: the push is refused (ownership-kernel.md §13, item 7).
+19:22 borrow_escapes The
 20:10 list_still_used List.push

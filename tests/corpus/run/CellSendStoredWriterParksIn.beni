@@ -29,13 +29,13 @@ type alias H =
 
 keepIn : Queue (List Int), H → ⊤
 keepIn q h =
-    _ = Queue.offer q (Ref.get h.c)
+    _ = Queue.offer q (Ref.with h.c identity)
     ⊤
 
 
 keepFrom : Queue (List Int), Ref (List Int) → ⊤
 keepFrom q r =
-    _ = Queue.offer q (Ref.get r)
+    _ = Queue.offer q (Ref.with r identity)
     ⊤
 
 
@@ -57,7 +57,7 @@ inRecord ⊤ =
         Ref.update r λxs → List.push xs 9
     h = { c = r, t = 1 }
     helper { cell = r, send = λ⊤ → keepIn q h }
-    String.join [ ints (Ref.get r), String.join (List.map (Queue.takeAll q) ints) "/" ] " "
+    String.join [ Ref.with r ints, String.join (List.map (Queue.takeAll q) ints) "/" ] " "
 
 
 inJoin : ⊤ → String
@@ -68,9 +68,9 @@ inJoin ⊤ =
         Task.yieldNow ⊤
         Ref.update r λxs → List.push xs 9
     r2 = Ref.make [ 3 ]
-    h = if List.length (Ref.get r) > 1 then r else r2
+    h = if Ref.with r List.length > 1 then r else r2
     helper { cell = r, send = λ⊤ → keepFrom q h }
-    String.join [ ints (Ref.get r), String.join (List.map (Queue.takeAll q) ints) "/" ] " "
+    String.join [ Ref.with r ints, String.join (List.map (Queue.takeAll q) ints) "/" ] " "
 
 
 main : Program

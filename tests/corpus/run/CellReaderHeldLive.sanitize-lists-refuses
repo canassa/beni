@@ -1,7 +1,14 @@
 # The live twins of CellReaderHeld: the caller writes in place what a pending reader fiber still reads (the answered handle's contents, an answered loan, a loan stored in the caller's cell, a handle in a record, the list the cell was made with, its second cell). The fiber then reads the written list, so each write is refused (#2604).
 34:10 list_still_used List.push
+34:32 borrow_escapes The
+44:18 borrow_escapes The
 50:10 list_still_used List.push
-66:5 list_still_used Ref.update
+58:5 stored_still_used Ref.set
+58:29 borrow_escapes The
+66:5 stored_still_used Ref.update
 81:10 list_still_used List.push
+81:34 borrow_escapes The
+94:9 list_still_used over
 95:10 list_still_used List.push
 110:10 list_still_used List.push
+110:32 borrow_escapes The

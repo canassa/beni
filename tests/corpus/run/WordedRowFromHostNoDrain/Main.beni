@@ -41,14 +41,14 @@ go ⊤ =
         Ref.update r λl → List.push l k
     Io.sleep 5
     n = P.drains r λ⊤ →
-        case Ref.get gate of
+        case Ref.with gate identity of
             Just res →
                 Task.resume res 9
 
             Nothing →
                 ⊤
     Task.join w
-    String.fromInt n ++ ";" ++ ints (Ref.get r)
+    String.fromInt n ++ ";" ++ Ref.with r ints
 
 
 main : Program

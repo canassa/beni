@@ -25,8 +25,8 @@ const KEEPS = {
   soon: { body: (sh) => `_ = Task.soon λ⊤ → say ("k " ++ str v)\n⊤` },
   spawn: { body: (sh) => `_ = Task.spawn λ⊤ → say ("k " ++ str v)\n⊤` },
   view: { body: (sh) => `w = List.drop (${sh.part('v')}) 0\n_ = Task.soon λ⊤ → say ("k " ++ ${sh.sp} w)\n⊤` },
-  ref: { cap: true, rT: (sh) => `Ref ${sh.PT}`, rInit: (sh) => `Ref.make ${sh.lit.includes(' ') ? `(${sh.lit})` : sh.lit}`, body: () => 'Ref.set r v', read: 'say ("r " ++ str (Ref.get r))' },
-  clos: { cap: true, rT: () => 'Ref (⊤ → String)', rInit: () => 'Ref.make λ⊤ → "-"', body: () => 'Ref.set r λ⊤ → str v', read: 'f = Ref.get r\nsay ("r " ++ f ⊤)' },
+  ref: { cap: true, rT: (sh) => `Ref ${sh.PT}`, rInit: (sh) => `Ref.make ${sh.lit.includes(' ') ? `(${sh.lit})` : sh.lit}`, body: () => 'Ref.set r v', read: 'say ("r " ++ str (Ref.with r identity))' },
+  clos: { cap: true, rT: () => 'Ref (⊤ → String)', rInit: () => 'Ref.make λ⊤ → "-"', body: () => 'Ref.set r λ⊤ → str v', read: 'f = Ref.with r identity\nsay ("r " ++ f ⊤)' },
   none: { body: () => '⊤' },
 };
 // Where the code comes from at the top (main).

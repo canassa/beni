@@ -1,14 +1,15 @@
 # The caller stores a value in a cell, a reader fiber holds the cell, and a callee writes the value in place, parks, then stores its new name in the cell (a helper, the cell made with the value, a yield, a helper's helper, a method and a helper of another module, a local function, a helper that runs the function it is handed; a list, a record, a Dict; a writer fiber in place of the reader): each call is refused (ownership-kernel.md §13 item 12, *A write the callee parks after*; #2977).
-84:5 list_still_used pushPark
-97:5 list_still_used pushPark
-111:5 list_still_used yieldPark
-125:5 list_still_used mid
-139:17 list_still_used Nap.poke
-153:5 list_still_used Nap.pushPark
-172:5 list_still_used This
+80:5 stored_still_used Ref.set
+93:9 stored_still_used Ref.make
+107:5 stored_still_used Ref.set
+121:5 stored_still_used Ref.set
+135:5 stored_still_used Ref.set
+149:5 stored_still_used Ref.set
+163:5 stored_still_used Ref.set
+182:5 stored_still_used Ref.set
 186:5 list_still_used applyPark
-186:5 list_still_used applyPark
-200:5 list_still_used recPark
-214:5 list_still_used dictPark
+196:5 stored_still_used Ref.set
+210:5 stored_still_used Ref.set
+224:5 stored_still_used Ref.set
 225:9 list_still_used Task.spawn
 229:5 list_still_used pushPark

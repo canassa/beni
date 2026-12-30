@@ -100,7 +100,7 @@ describe n =
         NTuple xs →
             "tuple " ++ String.join (List.map xs describe) ", "
         NRef c →
-            "ref ${c.name} at ${String.fromInt (Ref.get c.state)}"
+            "ref ${c.name} at ${String.fromInt (Ref.with c.state identity)}"
         _ →
             "other"
 

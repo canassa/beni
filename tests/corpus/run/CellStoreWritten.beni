@@ -18,25 +18,27 @@ ints xs = String.join (List.map xs String.fromInt) ","
 collect : List Int → String
 collect xs =
     all = Ref.make []
-    _ = List.map xs λx → Ref.set all (List.push (Ref.get all) x)
-    ints (Ref.get all)
+    _ = List.map xs λx → Ref.set all (List.push (Ref.with all List.copy) x)
+    Ref.with all ints
 
 
 twice : ⊤ → String
 twice ⊤ =
     all = Ref.make [ 1 ]
-    g = λn → Ref.set all (List.push (Ref.get all) n)
+    g = λn → Ref.set all (List.push (Ref.with all List.copy) n)
     g 2
     g 3
-    ints (Ref.get all)
+    Ref.with all ints
 
 
 keyed : List String → String
 keyed names =
     all = Ref.make (Dict.empty ⊤)
     _ = List.map names λname →
-        Ref.set all (Dict.update (Ref.get all) name λold → Just (Maybe.withDefault old 0 + 1))
-    String.join (List.map (Dict.toList (Ref.get all)) λ( k, n ) → "${k}=${String.fromInt n}") ","
+        Ref.set
+            all
+            (Dict.update (Ref.with all Dict.copy) name λold → Just (Maybe.withDefault old 0 + 1))
+    String.join (List.map (Ref.with all Dict.toList) λ( k, n ) → "${k}=${String.fromInt n}") ","
 
 
 main : Program

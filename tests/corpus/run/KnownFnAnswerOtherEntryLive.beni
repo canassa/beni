@@ -257,7 +257,7 @@ main = Io.run λ⊤ →
                 y
             )
             7
-    s8 = [ ints w8, ints (Ref.get rr) ]
+    s8 = [ ints w8, ints (Ref.with rr identity) ]
     rp = Ref.make []
     w9 =
         List.push
@@ -270,7 +270,7 @@ main = Io.run λ⊤ →
                 rp
             )
             7
-    s9 = [ ints w9, ints (Ref.get rp) ]
+    s9 = [ ints w9, ints (Ref.with rp identity) ]
     w10 =
         List.push
             (runT λk u →
@@ -279,7 +279,7 @@ main = Io.run λ⊤ →
                 y
             )
             7
-    s10 = [ ints w10, ints (Ref.get gr) ]
+    s10 = [ ints w10, ints (Ref.with gr identity) ]
     -- A Maybe beside the list, either way round.
     w11 =
         List.push
@@ -305,7 +305,7 @@ main = Io.run λ⊤ →
             (runC λk u →
                 ( c, y ) = k u
                 _ = Queue.offer gq y
-                Ref.get c
+                Ref.with c identity
             )
             7
     s13 = [ ints w13, polled ⊤ ]
@@ -313,7 +313,7 @@ main = Io.run λ⊤ →
         List.push
             (runC λk u →
                 ( c, y ) = k u
-                _ = Queue.offer gq (Ref.get c)
+                _ = Queue.offer gq (Ref.with c identity)
                 y
             )
             7
@@ -359,7 +359,7 @@ main = Io.run λ⊤ →
             )
             7
     Task.sleep (Duration.millis 5)
-    s18 = [ ints w18, Ref.get out ]
+    s18 = [ ints w18, Ref.with out identity ]
     -- A constructor of two lists, a record beside its field's list, a
     -- join of two known functions, a holder generic in both, and a holder
     -- that stores the callback's answer in a cell.
@@ -401,7 +401,7 @@ main = Io.run λ⊤ →
             y
         )
         rs
-    w23 = List.push (Ref.get rs) 7
+    w23 = List.push (Ref.with rs identity) 7
     s23 = [ ints w23, polled ⊤ ]
     Node.printLines
         (s1

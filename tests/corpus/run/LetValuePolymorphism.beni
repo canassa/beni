@@ -54,9 +54,9 @@ main = Io.run λ⊤ →
         , same "same"
         , String.join (List.map (lengths [ [ 1 ], [ 2, 3 ] ]) String.fromInt) ","
         , String.join (List.map (lengths [ [ "a" ] ]) String.fromInt) ","
-        , String.fromInt (List.sum (Ref.get ints))
-        , String.join (Ref.get words) ","
-        , String.fromInt (List.sum (Ref.get late)) ++ String.join (Ref.get early) ","
+        , String.fromInt (Ref.with ints List.sum)
+        , String.join (Ref.with words List.copy) ","
+        , String.fromInt (Ref.with late List.sum) ++ String.join (Ref.with early List.copy) ","
         , String.fromInt
             (List.length (List.copy empties.0 ++ [ 1 ])
                 + List.length (List.copy empties.1 ++ [ "x" ])

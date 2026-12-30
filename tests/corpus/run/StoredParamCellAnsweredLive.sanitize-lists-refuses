@@ -1,5 +1,13 @@
 # A callee stores a value in a cell it is handed and answers it, and the caller's body is a write of that answer, where the cell is the caller's parameter or a capture of a lambda run at once, a local function or a lambda List.map runs (Ref.set, Ref.update, Ref.modify, also of the cell's own contents, a second callee, a renewal answered; List.push, List.set, a pipe, identity first, a Maybe.map or a fold callback, Dict.insert, Set.insert, a record update): the caller reads what the call left in the cell where its body ends, after the write, so each write is refused (ownership-kernel.md §5.3, A return point is a time of its own; #2866). Its dead twin is StoredParamCellAnswered.
+30:5 stored_still_used Ref.set
+36:5 stored_still_used Ref.update
+41:14 stored_still_used The
 41:27 borrow_escapes The
+50:31 borrow_escapes The
+51:5 stored_still_used Ref.set
+57:5 stored_still_used Ref.set
+63:5 stored_still_used Ref.set
+74:5 stored_still_used Ref.set records-in-place
 79:13 list_still_used List.push
 83:14 list_still_used List.push
 87:14 list_still_used List.push
@@ -11,6 +19,7 @@
 111:12 list_still_used Set.insert
 119:18 list_still_used List.push
 123:18 list_still_used List.push
+123:29 stored_still_used The
 123:42 borrow_escapes The
 127:38 list_still_used Maybe.map
 131:14 list_still_used List.foldl

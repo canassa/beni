@@ -2122,7 +2122,7 @@ test "the ownership check of many fibers that read one cell does not run each re
 fn readersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    r = Ref.make [ 0 ]\n");
-    for (0..n) |i| try out.print(arena, "    g{d} = Task.spawn λ⊤ → List.length (Ref.get r)\n", .{i});
+    for (0..n) |i| try out.print(arena, "    g{d} = Task.spawn λ⊤ → Ref.with r List.length\n", .{i});
     try out.appendSlice(arena, "    ");
     for (0..n) |i| try out.print(arena, "{s}Task.join g{d}", .{ if (i == 0) "" else " + ", i });
     try out.appendSlice(arena, "\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
@@ -2141,7 +2141,7 @@ fn cellsOnlyRead(arena: std.mem.Allocator, cells: usize, fields: usize) ![]const
         for (0..fields) |i| try out.print(arena, "{s} g{d} = [ {d} ]", .{ if (i == 0) " {" else ",", i, i });
         try out.appendSlice(arena, " }\n");
     }
-    for (0..cells) |c| try out.print(arena, "    f{d} = Task.spawn λ⊤ → List.length (Ref.get r{d}).g{d}\n", .{ c, c, c % fields });
+    for (0..cells) |c| try out.print(arena, "    f{d} = Task.spawn λ⊤ → Ref.with r{d} λx → List.length x.g{d}\n", .{ c, c, c % fields });
     try out.appendSlice(arena, "    Task.yieldNow ⊤\n    ");
     for (0..cells) |c| try out.print(arena, "{s}Task.join f{d}", .{ if (c == 0) "" else " + ", c });
     try out.appendSlice(arena, "\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
@@ -2177,7 +2177,7 @@ fn fibersThatPush(arena: std.mem.Allocator, n: usize) ![]const u8 {
     try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    log = Ref.make [ 0 ]\n");
     for (0..n) |i| try out.print(arena, "    f{d} = Task.spawn λ⊤ → Ref.update log λl → List.push l {d}\n", .{ i, i });
     for (0..n) |i| try out.print(arena, "    Task.join f{d}\n", .{i});
-    try out.appendSlice(arena, "    List.length (Ref.get log)\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    try out.appendSlice(arena, "    Ref.with log List.length\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
     return out.items;
 }
 
@@ -2188,7 +2188,7 @@ fn fibersOfOneCell(arena: std.mem.Allocator, n: usize) ![]const u8 {
     try out.appendSlice(arena, "import Io\nimport List\nimport Node exposing (Program)\nimport Ref exposing (Ref)\nimport String\nimport Task\n\n\nrun : ⊤ → Int\nrun ⊤ =\n    r = Ref.make ( [ 0 ], [ 1 ] )\n");
     for (0..n) |i| try out.print(arena, "    f{d} = Task.spawn λ⊤ → Ref.update r λ( a, b ) → ( b, List.push a {d} )\n", .{ i, i });
     for (0..n) |i| try out.print(arena, "    Task.join f{d}\n", .{i});
-    try out.appendSlice(arena, "    case Ref.get r of\n        ( a, b ) →\n            List.length a + List.length b\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
+    try out.appendSlice(arena, "    Ref.with r λp →\n        case p of\n            ( a, b ) →\n                List.length a + List.length b\n\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (String.fromInt (run ⊤))\n");
     return out.items;
 }
 
@@ -2235,7 +2235,7 @@ fn nestedArmWrites(arena: std.mem.Allocator, n: usize, list: bool) ![]const u8 {
         } else try out.print(arena, "if k > {d} then\n", .{i});
     }
     try out.appendNTimes(arena, ' ', 4 + n * step);
-    try out.appendSlice(arena, "List.length (Ref.get r)\n");
+    try out.appendSlice(arena, "Ref.with r List.length\n");
     var i = n;
     while (i >= 1) : (i -= 1) {
         const ind = 4 + (i - 1) * step;
@@ -2544,7 +2544,7 @@ fn ifChain(arena: std.mem.Allocator, kind: enum { list, record, store }, lines: 
     switch (kind) {
         .list => try out.print(arena, "    String.fromInt (List.length e{d})\n", .{lines}),
         .record => try out.print(arena, "    String.fromInt e{d}.t\n", .{lines}),
-        .store => try out.appendSlice(arena, "    String.fromInt (List.length (Ref.get r))\n"),
+        .store => try out.appendSlice(arena, "    String.fromInt (Ref.with r List.length)\n"),
     }
     try out.appendSlice(arena, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.printLines [ t 3, t 200 ]\n");
     return out.toOwnedSlice(arena);

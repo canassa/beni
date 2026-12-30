@@ -26,9 +26,9 @@ go b =
     xs = List.push [ 1 ] 2
     r1 = Ref.make [ 0 ]
     r2 = Ref.make [ 0 ]
-    fill b r1 r2 λ⊤ → xs
+    fill b r1 r2 λ⊤ → List.copy xs
     Ref.update r2 λc → List.push c 3
-    ints (Ref.get r2)
+    Ref.with r2 ints
 
 
 main : Program

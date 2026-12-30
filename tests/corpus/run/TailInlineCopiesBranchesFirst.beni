@@ -57,11 +57,11 @@ go ⊤ =
     h2 a p k1 k2
     Task.join fw
     String.join
-        [ ints (Ref.get a)
-        , ints (Ref.get b)
-        , String.fromInt (Ref.get n)
-        , showD (Ref.get d)
-        , String.join (List.map (Ref.get nn) ints) ";"
+        [ Ref.with a ints
+        , Ref.with b ints
+        , Ref.with n String.fromInt
+        , Ref.with d showD
+        , String.join (List.map (Ref.with nn λcp1 → List.map cp1 λy228 → List.copy y228) ints) ";"
         , ints p
         ]
         " | "

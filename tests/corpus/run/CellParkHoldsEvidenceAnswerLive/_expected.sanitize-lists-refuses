@@ -1,5 +1,7 @@
 # A generic function hands its where evidence, which keeps its answer across a park, a lambda over its own function k: k goes where no rule follows it, and the caller's writer fiber of the cell k stores into is refused (ownership-kernel.md §13 item 11, (C) 7, amended 2026-12-17; blind round II).
 60:9 list_still_used Task.spawn
+64:13 stored_still_used Ref.set
 67:5 list_still_used Task.join
 68:5 list_still_used Node.print
-68:40 list_still_used Ref.get
+68:40 list_still_used Ref.with
+68:51 borrow_escapes The

@@ -15,4 +15,4 @@ main =
     n = List.length s
     w = List.update xss 0 λm → List.set m 0 9
     w2 = List.update w 1 λm → List.set m 0 9
-    Node.print (String.fromInt (n + List.length w2 + List.sum (Ref.get cell)))
+    Node.print (String.fromInt (n + List.length w2 + Ref.with cell List.sum))

@@ -20,12 +20,12 @@ main = Io.run λ⊤ →
     loop = Task.spawn λ⊤ →
         Task.forever λ⊤ →
             Ref.update count λn → n + 1
-            if Ref.get count == 100000 then
+            if Ref.with count identity == 100000 then
                 _ = Deferred.complete reached ⊤
                 ⊤
     Deferred.wait reached
     Task.cancel loop
-    _ = Debug.log "runs" (Ref.get count)
+    _ = Debug.log "runs" (Ref.with count identity)
 
     q : Queue Int
     q = Queue.bounded 1
@@ -47,7 +47,7 @@ main = Io.run λ⊤ →
     Deferred.wait drained
     Task.cancel taker
     Task.join producer
-    _ = Debug.log "sum" (Ref.get sum)
+    _ = Debug.log "sum" (Ref.with sum identity)
     Node.print "done"
 
 

@@ -99,7 +99,7 @@ runS : Ref (List Int), Maybe ((⊤ → List Int), (List Int → ⊤), ⊤ → Li
 runS r mf =
     case mf of
         Just f →
-            f mk (λl → Ref.set r l) ⊤
+            f mk (λl → Ref.set r (List.copy l)) ⊤
 
         Nothing →
             []
@@ -253,7 +253,7 @@ main = Io.run λ⊤ →
         , ints w12
         , ints (Maybe.withDefault (Maybe.andThen (Queue.poll qd) λd → Dict.get d 1) [])
         , ints w13
-        , Ref.get out
+        , Ref.with out identity
         , ints w14
         , polled gq
         , ints w15
@@ -261,5 +261,5 @@ main = Io.run λ⊤ →
         , ints w16
         , polled gq
         , ints w17
-        , ints (Ref.get rs)
+        , Ref.with rs ints
         ]

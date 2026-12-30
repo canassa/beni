@@ -92,7 +92,7 @@ cell : Int → String
 cell n =
     c = Ref.make [ sel n λq → List.push q 191 ]
     y = [ 1, 2 ]
-    z = first (Ref.get c) y
+    z = first (Ref.with c identity) y
     ints y ++ "/" ++ ints z
 
 

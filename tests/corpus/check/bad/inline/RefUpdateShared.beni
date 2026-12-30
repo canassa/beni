@@ -9,6 +9,6 @@ import Ref
 pub run : ⊤ → List String × List String
 run ⊤ =
     names = Ref.make [ "a" ]
-    snapshot = Ref.get names
+    snapshot = Ref.with names identity
     Ref.update names λns → List.push ns "b"
-    ( snapshot, Ref.get names )
+    ( snapshot, Ref.with names identity )

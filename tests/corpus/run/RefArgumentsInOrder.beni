@@ -35,8 +35,8 @@ main =
     seen = Ref.with (pickCell count r) (addFn count)
     old = Ref.modify (pickCell count r) (pairFn count)
     Node.printLines
-        [ String.fromInt (Ref.get count)
-        , String.fromInt (Ref.get r)
+        [ Ref.with count String.fromInt
+        , Ref.with r String.fromInt
         , String.fromInt seen
         , String.fromInt old
         ]

@@ -11,8 +11,8 @@
 // - contents: `list`, `record`, `dict`, `pair` (its first part written in place);
 // - maker: `local` (the function that reads makes the cell) or `param` (`main` makes it and hands it);
 // - writer: `upd` (`Ref.update` with a function that writes its parameter), `mod` (`Ref.modify`),
-//   `getSet` (`Ref.set r (w (Ref.get r))`), `helper` (a function that takes the cell and updates it),
-//   `getW` (a write of what `Ref.get` answered, not put back: the cell still holds the written value);
+//   `getSet` (`Ref.set r (w (Ref.with r identity))`), `helper` (a function that takes the cell and updates it),
+//   `getW` (a write of what `Ref.with` answered, not put back: the cell still holds the written value);
 //   a closure that captured the handle and updates the cell (kernel §13 item 11): `clos` (called
 //   directly), `closApply` (handed to a function that calls it), `closMap` (run by `List.map`),
 //   `closScope` (run by `Task.scope`); `closTwice` (run twice by a helper), `closTwiceStore` and
@@ -42,11 +42,11 @@
 //   `pathsMove` (its moving arm, then its writing arm, then the frame's write: dead), `pathsChain` (the
 //   two three times: dead) and `pathsAlias` (an arm that puts the first part at both places, then its
 //   writing arm, the pair read after: live), with the same readers;
-// - reader: `none` (nothing old is read after the write), `cell` (`Ref.get r` after the write), `loan`
-//   (a value `Ref.get` answered before the write, read after it), `stored` (the value the cell was made
-//   with, read after the write), `mid` (a value `Ref.get` answered between two writes, read after the
+// - reader: `none` (nothing old is read after the write), `cell` (`Ref.with r identity` after the write), `loan`
+//   (a value `Ref.with` answered before the write, read after it), `stored` (the value the cell was made
+//   with, read after the write), `mid` (a value `Ref.with` answered between two writes, read after the
 //   second), `name2` (a loan taken before the write through a second name of the handle, one a callee
-//   answers beside a number, read after it), `name2cell` (`Ref.get` through that second name after the
+//   answers beside a number, read after it), `name2cell` (`Ref.with` through that second name after the
 //   write: dead), `store2` (a value stored through that second name before the write, read after it),
 //   `storeK` (the same, stored by a closure that captured the handle; research report 166); `part0` and
 //   `part1` (`pair` only: one part taken out before the write and read after, the written part or the
@@ -90,9 +90,9 @@ const CONTENTS = {
 const WRITERS = {
   upd: (c, s = '') => ({ lines: [`Ref.update r λv → ${c.w('v')}`], shown: '"u"' }),
   mod: (c, s = '') => ({ lines: [`k${s} = Ref.modify r λv → ( 7, ${c.w('v')} )`], shown: 'String.fromInt k' }),
-  getSet: (c, s = '') => ({ lines: [`Ref.set r (${c.w('(Ref.get r)')})`], shown: '"s"' }),
+  getSet: (c, s = '') => ({ lines: [`Ref.set r (${c.w('(Ref.with r identity)')})`], shown: '"s"' }),
   helper: (c, s = '') => ({ lines: ['bump r'], shown: '"h"' }),
-  getW: (c, s = '') => ({ lines: [`w${s} = ${c.w('(Ref.get r)')}`], shown: `${c.show} w` }),
+  getW: (c, s = '') => ({ lines: [`w${s} = ${c.w('(Ref.with r identity)')}`], shown: `${c.show} w` }),
   clos: (c, s = '') => ({ lines: [`wr${s} = λ⊤ → Ref.update r λv → ${c.w('v')}`, `wr${s} ⊤`], shown: '"c"' }),
   closApply: (c, s = '') => ({ lines: [`apply λ⊤ → Ref.update r λv → ${c.w('v')}`], shown: '"a"' }),
   closMap: (c, s = '') => ({ lines: [`_ = List.map [ 1 ] λ_ → Ref.update r λv → ${c.w('v')}`], shown: '"m"' }),
@@ -104,7 +104,7 @@ const WRITERS = {
   closTwiceStore: (c, s = '') => ({ lines: [`v9${s} = ${c.init}`, `twice λ⊤ →\n    Ref.update r λv → ${c.w('v')}\n    Ref.set r v9${s}`], shown: `${c.show} v9${s}` }),
   closTwiceStoreDead: (c, s = '') => ({ lines: [`v9${s} = ${c.init}`, `twice λ⊤ →\n    Ref.update r λv → ${c.w('v')}\n    Ref.set r v9${s}`], shown: '"d"' }),
   closWrap: (c, s = '') => ({ lines: [`g${s} = wrapFn λx →\n    Ref.update r λv → ${c.w('v')}\n    x`, `_ = g${s} 1`], shown: '"w"' }),
-  closOther: (c, s = '') => ({ lines: [`r9${s} = Ref.make (${c.init})`, `Ref.set r9${s} (Ref.get r)`, `Ref.update r λv → ${c.w('v')}`, `apply λ⊤ → Ref.update r9${s} λv → ${c.w('v')}`], shown: `${c.show} (Ref.get r9${s})` }),
+  closOther: (c, s = '') => ({ lines: [`r9${s} = Ref.make (${c.init})`, `Ref.set r9${s} (Ref.with r identity)`, `Ref.update r λv → ${c.w('v')}`, `apply λ⊤ → Ref.update r9${s} λv → ${c.w('v')}`], shown: `${c.show} (Ref.with r9 identity${s})` }),
   // #2590: a closure or local function stores a new value into the cell it captured on one way of its
   // body only (the condition is false when it runs), then the cell is updated: an `if` with no `else`, a
   // `case` arm, `&&`, a `?` before the store, a local function with a parameter, a helper that closes over
@@ -145,7 +145,7 @@ const WRITERS = {
   moveOn: (c, s = '') => ({ lines: ['moveArm r (on 1)', `Ref.update r λv → ${c.w('v')}`], shown: '"mo"' }),
   moveOff: (c, s = '') => ({ lines: ['moveArm r (off 1)', `Ref.update r λv → ${c.w('v')}`], shown: '"mf"' }),
   moveDirect: (c, s = '') => ({ lines: [`Ref.update r λv →\n    if on 1 then\n        ( List.copy v.1, v.0 )\n\n    else\n        v`, `Ref.update r λv → ${c.w('v')}`], shown: '"md"' }),
-  moveAlias: (c, s = '') => ({ lines: ['aliasArm r (on 1)', `Ref.update r λv → ${c.w('v')}`], shown: 'showP (Ref.get r)' }),
+  moveAlias: (c, s = '') => ({ lines: ['aliasArm r (on 1)', `Ref.update r λv → ${c.w('v')}`], shown: 'showP (Ref.with r identity)' }),
   // Kernel §13 item 13: a helper whose `case` arms are paths its caller tells apart (`pair` only).
   // `pathArm` writes the first part in place on arm 0, moves it to the second on arm 1 and leaves the
   // pair on any other. `pathsMove` runs arm 1 then arm 0, then the frame writes the first part: each
@@ -154,7 +154,7 @@ const WRITERS = {
   // pair after: live.
   pathsMove: (c, s = '') => ({ lines: ['pathArm r 1', 'pathArm r 0', `Ref.update r λv → ${c.w('v')}`], shown: '"pm"' }),
   pathsChain: (c, s = '') => ({ lines: ['pathArm r 1', 'pathArm r 0', 'pathArm r 1', 'pathArm r 0', 'pathArm r 1', 'pathArm r 0', `Ref.update r λv → ${c.w('v')}`], shown: '"pc"' }),
-  pathsAlias: (c, s = '') => ({ lines: ['aliasPathArm r 2', 'aliasPathArm r 0', `Ref.update r λv → ${c.w('v')}`], shown: 'showP (Ref.get r)' }),
+  pathsAlias: (c, s = '') => ({ lines: ['aliasPathArm r 2', 'aliasPathArm r 0', `Ref.update r λv → ${c.w('v')}`], shown: 'showP (Ref.with r identity)' }),
 };
 const MOVE = new Set(['moveOn', 'moveOff', 'moveDirect', 'moveAlias', 'pathsMove', 'pathsChain', 'pathsAlias']);
 const MOVE_READERS = ['none', 'cell', 'loan', 'stored', 'mid', 'part0', 'part1'];
@@ -300,8 +300,8 @@ function gen(cname, maker, writer, reader, holder, fibers) {
   const wr = WRITERS[writer](c);
   const h = HOLDERS[holder];
   // What the reader prints after the write.
-  const readOld = reader === 'loan' ? (h.len ? 'String.fromInt (List.length h)' : `${c.show} (${h.get})`) : reader === 'part0' || reader === 'part1' ? 'ints old' : reader === 'stored' ? `${c.show} v0` : reader === 'cell' ? `${c.show} (Ref.get r)` : reader === 'mid' || reader === 'name2' ? `${c.show} old` : reader === 'store2' || reader === 'storeK' ? `${c.show} v1` : reader === 'name2cell' ? `${c.show} (Ref.get r2)` : '"-"';
-  const take = reader === 'loan' ? ['old = Ref.get r', ...(h.pre ? [h.pre] : [])] : reader === 'part0' ? ['( old, _ ) = Ref.get r'] : reader === 'part1' ? ['( _, old ) = Ref.get r'] : reader === 'mid' ? [...WRITERS[writer](c, '1').lines, 'old = Ref.get r'] : reader === 'name2' ? ['( r2, _ ) = withHandle r', 'old = Ref.get r2'] : reader === 'name2cell' ? ['( r2, _ ) = withHandle r'] : reader === 'store2' ? ['( r2, _ ) = withHandle r', `v1 = ${c.init}`, 'Ref.set r2 v1'] : reader === 'storeK' ? [`v1 = ${c.init}`, 'put1 = λ⊤ → Ref.set r v1', 'put1 ⊤'] : [];
+  const readOld = reader === 'loan' ? (h.len ? 'String.fromInt (List.length h)' : `${c.show} (${h.get})`) : reader === 'part0' || reader === 'part1' ? 'ints old' : reader === 'stored' ? `${c.show} v0` : reader === 'cell' ? `${c.show} (Ref.with r identity)` : reader === 'mid' || reader === 'name2' ? `${c.show} old` : reader === 'store2' || reader === 'storeK' ? `${c.show} v1` : reader === 'name2cell' ? `${c.show} (Ref.with r2 identity)` : '"-"';
+  const take = reader === 'loan' ? ['old = Ref.with r identity', ...(h.pre ? [h.pre] : [])] : reader === 'part0' ? ['( old, _ ) = Ref.with r identity'] : reader === 'part1' ? ['( _, old ) = Ref.with r identity'] : reader === 'mid' ? [...WRITERS[writer](c, '1').lines, 'old = Ref.with r identity'] : reader === 'name2' ? ['( r2, _ ) = withHandle r', 'old = Ref.with r2 identity'] : reader === 'name2cell' ? ['( r2, _ ) = withHandle r'] : reader === 'store2' ? ['( r2, _ ) = withHandle r', `v1 = ${c.init}`, 'Ref.set r2 v1'] : reader === 'storeK' ? [`v1 = ${c.init}`, 'put1 = λ⊤ → Ref.set r v1', 'put1 ⊤'] : [];
   const lines = [];
   if (maker === 'local') lines.push(`v0 = ${c.init}`, 'r = Ref.make v0');
   if (fibers === 'same') {
@@ -317,7 +317,7 @@ function gen(cname, maker, writer, reader, holder, fibers) {
     lines.push('ra = Task.join a', 'rb = Task.join b', '[ rb, ra ]');
   } else if (fibers === 'midPark') {
     // The writer's fiber spawned; the frame parks, takes a loan of the cell, and reads it after the join.
-    lines.push(`b = Task.spawn λ⊤ →\n${ind([...wr.lines, wr.shown].join('\n'), 4)}`, 'Task.yieldNow ⊤', 'old = Ref.get r', 'rb = Task.join b', `[ rb, ${c.show} old ]`);
+    lines.push(`b = Task.spawn λ⊤ →\n${ind([...wr.lines, wr.shown].join('\n'), 4)}`, 'Task.yieldNow ⊤', 'old = Ref.with r identity', 'rb = Task.join b', `[ rb, ${c.show} old ]`);
   } else if (fibers === 'parkLater') {
     // `park` with the writer's fiber spawned first: the reader's fiber holds the cell after it.
     const readerBody = [...take, 'Io.sleep 5', readOld];
@@ -330,10 +330,10 @@ function gen(cname, maker, writer, reader, holder, fibers) {
     lines.push(`b = Task.spawn λ⊤ →\n${ind(['Io.sleep 1', ...wr.lines, wr.shown].join('\n'), 4)}`, 'ra = peek r', 'rb = Task.join b', '[ rb, ra ]');
   } else if (fibers === 'generic') {
     // `peek` through a generic helper handed the cell at a type variable.
-    lines.push(`b = Task.spawn λ⊤ →\n${ind(['Io.sleep 1', ...wr.lines, wr.shown].join('\n'), 4)}`, 'ra = holdAt r λh → Ref.get h', 'rb = Task.join b', '[ rb, ra ]');
+    lines.push(`b = Task.spawn λ⊤ →\n${ind(['Io.sleep 1', ...wr.lines, wr.shown].join('\n'), 4)}`, 'ra = holdAt r λh → Ref.with h identity', 'rb = Task.join b', '[ rb, ra ]');
   } else if (fibers === 'getter') {
     // `peek` through a function that answers a value taken out of the cell.
-    lines.push(`b = Task.spawn λ⊤ →\n${ind(['Io.sleep 1', ...wr.lines, wr.shown].join('\n'), 4)}`, 'ra = peekWith λ⊤ → Ref.get r', 'rb = Task.join b', '[ rb, ra ]');
+    lines.push(`b = Task.spawn λ⊤ →\n${ind(['Io.sleep 1', ...wr.lines, wr.shown].join('\n'), 4)}`, 'ra = peekWith λ⊤ → Ref.with r identity', 'rb = Task.join b', '[ rb, ra ]');
   } else if (fibers === 'par') {
     // The reader and the writer as the two halves of `Task.par`.
     const readerBody = [...take, 'Io.sleep 5', readOld];
@@ -362,7 +362,7 @@ function gen(cname, maker, writer, reader, holder, fibers) {
   }
   const holdAt = fibers === 'generic' ? `holdAt : a, (a → ${c.t}) → String\nholdAt x g =\n    old = g x\n    Io.sleep 5\n    ${c.show} old\n\n\n` : '';
   const peekWith = fibers === 'getter' ? `peekWith : (⊤ → ${c.t}) → String\npeekWith g =\n    old = g ⊤\n    Io.sleep 5\n    ${c.show} old\n\n\n` : '';
-  const peek = fibers === 'peek' ? `peek : Ref ${/\s/.test(c.t) ? `(${c.t})` : c.t} → String\npeek h =\n    old = Ref.get h\n    Io.sleep 5\n    ${c.show} old\n\n\n` : '';
+  const peek = fibers === 'peek' ? `peek : Ref ${/\s/.test(c.t) ? `(${c.t})` : c.t} → String\npeek h =\n    old = Ref.with h identity\n    Io.sleep 5\n    ${c.show} old\n\n\n` : '';
   const fromQueue = fibers === 'queue' ? `fromQueue : Queue (Ref ${/\s/.test(c.t) ? `(${c.t})` : c.t}) → String\nfromQueue q =\n    case Queue.take q of\n        Just r →\n${ind([...wr.lines, wr.shown].join('\n'), 12)}\n\n        Nothing →\n            "-"\n\n\n` : '';
   const sig = maker === 'local' ? `go : ⊤ → List String\ngo ⊤ =` : `go : Ref ${/ /.test(c.t) ? `(${c.t})` : c.t}, ${c.t} → List String\ngo r v0 =`;
   const call = maker === 'local' ? 'go ⊤' : `go (Ref.make v0) v0`;
@@ -472,7 +472,7 @@ function genTry(cname, wrap, op, site, use) {
   else if (site === 'park') fn = `f : ${c.t} → ${ansT}\nf a =\n    Task.yieldNow ⊤\n${ind(body('a'), 4)}`;
   else if (site === 'arm') fn = `f : ${c.t} → ${ansT}\nf a =\n    case List.length [ 1 ] of\n        0 →\n            ${fail}\n\n        _ →\n${ind(body('a'), 12)}`;
   else fn = `f : ${c.t} → ${ansT}\nf a =\n    inner b =\n${ind(body('b'), 8)}\n    inner a`;
-  const showCell = op === 'err' ? 'String.fromInt (Ref.get c)' : `${c.show} (Ref.get c)`;
+  const showCell = op === 'err' ? 'String.fromInt (Ref.with c identity)' : `${c.show} (Ref.with c identity)`;
   const errArm = op === 'err' ? `Err ee →\n    [ ${c.show} ee ]` : wrap === 'maybe' ? 'Nothing →\n    [ "-" ]' : 'Err m →\n    [ m ]';
   const upd = op === 'err' ? 'Ref.update c λw → w + 1' : `Ref.update c λw → ${c.w('w')}`;
   let lines;
@@ -551,15 +551,15 @@ const ESC_WRITES = {
   mod: '_ = Ref.modify r λxs → ( 1, List.push xs 1 )',
 };
 const ESC = {
-  none: { body: [], ans: '⊤', show: 'ints (Ref.get r)' },
+  none: { body: [], ans: '⊤', show: 'ints (Ref.with r identity)' },
   deferred: { body: ['_ = Deferred.complete d l'], ans: '⊤', show: 'ints (Deferred.wait d)' },
   spawn: { body: [], ans: 'Task.spawn λ⊤ →\n    Io.sleep 5\n    ints l', show: 'String.join (List.map outs Task.join) " "' },
   queue: { body: ['_ = Queue.offer q l'], ans: '⊤', show: 'String.join (List.map (Queue.takeAll q) ints) " "' },
-  list: { body: ['Ref.update acc λls → List.push ls l'], ans: '⊤', show: 'String.join (List.map (Ref.get acc) ints) " "' },
+  list: { body: ['Ref.update acc λls → List.push ls l'], ans: '⊤', show: 'String.join (List.map (Ref.with acc identity) ints) " "' },
   record: { body: [], ans: '{ xs = l, n = 1 }', show: 'String.join (List.map outs λo → ints o.xs) " "' },
   answer: { body: [], ans: 'l', show: 'String.join (List.map outs ints) " "' },
-  cell2: { body: ['k = Ref.get cnt', 'Ref.set cnt (k + 1)', 'if k == 0 then Ref.set r2 l'], ans: '⊤', show: 'ints (Ref.get r2)' },
-  cell2last: { body: ['Ref.set r2 l'], ans: '⊤', show: 'ints (Ref.get r2)' },
+  cell2: { body: ['k = Ref.with cnt identity', 'Ref.set cnt (k + 1)', 'if k == 0 then Ref.set r2 l'], ans: '⊤', show: 'ints (Ref.with r2 identity)' },
+  cell2last: { body: ['Ref.set r2 l'], ans: '⊤', show: 'ints (Ref.with r2 identity)' },
 };
 const ESC_RUNNERS = {
   map: (n) => `outs = List.map ${n === 2 ? '[ ⊤, ⊤ ]' : '[ ⊤ ]'} g`,
@@ -632,13 +632,13 @@ const ESC2 = {
 function genEsc2(shape, runner, n) {
   const s = ESC2[shape];
   const store = s.line ?? (shape === 'callee' ? `Ref.set r (${s.store})` : `l = [ 7 ]\nRef.set r (${s.store})`);
-  const g = [`Ref.update r ${s.upd}`, 'k = Ref.get cnt', 'Ref.set cnt (k + 1)', `if k == 0 then\n${ind(store, 4)}`, '⊤'].join('\n');
+  const g = [`Ref.update r ${s.upd}`, 'k = Ref.with cnt identity', 'Ref.set cnt (k + 1)', `if k == 0 then\n${ind(store, 4)}`, '⊤'].join('\n');
   const lines = [
     `r = Ref.make (${s.init})`,
     'cnt = Ref.make 0',
     `g = λu →\n${ind(g, 4)}`,
     ESC_RUNNERS[runner](n),
-    `v = Ref.get r`,
+    `v = Ref.with r identity`,
     `[ ints (${s.second('v')}), String.fromInt (List.length outs) ]`,
   ];
   return `-- esc2.${shape}.${runner}: see bench/ownership-sweeps/cells.mjs.
@@ -696,16 +696,16 @@ main = Io.run λ⊤ → Node.printLines (go ⊤)
 // `live` where the frame reads the outside value or the old part after, `dead` otherwise. `copy` reads
 // the cell after too, so its dead twin can differ as well.
 const PARK_STORED = {
-  topList: { t: 'List Int', init: '[ 0 ]', store: 'Ref.set r big', restore: 'Ref.set r [ 0 ]', w: 'Ref.update r λl → List.push l 1', old: 'ints big', show: 'ints (Ref.get r)' },
-  topRecord: { t: 'R', init: '{ items = [ 0 ], n = 0 }', store: 'Ref.set r topR', restore: 'Ref.set r { items = [ 0 ], n = 0 }', w: 'Ref.update r λv → { v | n = v.n + 1 }', old: 'String.fromInt topR.n', show: 'String.fromInt (Ref.get r).n' },
-  topDict: { t: 'Dict Int (List Int)', init: 'Dict.fromList [ ( 1, [ 1 ] ) ]', store: 'Ref.set r topD', restore: 'Ref.set r (Dict.fromList [ ( 1, [ 1 ] ) ])', w: 'Ref.update r λdd → Dict.insert dd 3 [ 30 ]', old: 'String.fromInt (Dict.size topD)', show: 'String.fromInt (Dict.size (Ref.get r))' },
-  topCtor: { t: 'List Int', init: '[ 0 ]', store: 'Ref.set r (unbox boxed)', restore: 'Ref.set r [ 0 ]', w: 'Ref.update r λl → List.push l 1', old: 'ints (unbox boxed)', show: 'ints (Ref.get r)' },
-  nested: { t: 'Ref (List Int)', init: 'Ref.make [ 0 ]', store: 'Ref.set r (Ref.make big)', restore: 'Ref.set r (Ref.make [ 0 ])', w: 'Ref.update (Ref.get r) λl → List.push l 1', old: 'ints big', show: 'ints (Ref.get (Ref.get r))' },
-  nestedSet: { t: 'Ref (List Int)', init: 'Ref.make [ 0 ]', store: 'Ref.set (Ref.get r) big', restore: 'Ref.set (Ref.get r) [ 0 ]', w: 'Ref.update (Ref.get r) λl → List.push l 1', old: 'ints big', show: 'ints (Ref.get (Ref.get r))' },
-  swap: { t: 'List Int × List Int', init: '( [ 1 ], [ 2 ] )', pre: '( _, bb ) = Ref.get r', store: 'Ref.update r λ( x, y ) → ( y, x )', restore: 'Ref.update r λ( x, y ) → ( y, x )', w: 'Ref.update r λ( x, y ) → ( List.push x 9, y )', old: 'ints bb', show: 'showP (Ref.get r)' },
-  swapRec: { t: 'P', init: '{ a = [ 1 ], b = [ 2 ] }', pre: 'bb = (Ref.get r).b', store: 'Ref.update r λo → { a = o.b, b = o.a }', restore: 'Ref.update r λo → { a = o.b, b = o.a }', w: 'Ref.update r λo → { o | a = List.push o.a 9 }', old: 'ints bb', show: 'showRec (Ref.get r)' },
-  copy: { t: 'List Int × List Int', init: '( [ 1 ], [ 2 ] )', pre: '( _, bb ) = Ref.get r', store: 'Ref.update r λ( x, y ) → ( y, y )', restore: 'Ref.update r λ( x, y ) → ( [ 1 ], y )', w: 'Ref.update r λ( x, y ) → ( List.push x 9, y )', old: 'ints bb', show: 'showP (Ref.get r)' },
-  nestedSwap: { t: 'Ref (List Int) × Ref (List Int)', init: '( Ref.make [ 1 ], Ref.make [ 2 ] )', pre: '( _, ib ) = Ref.get r\nbb = Ref.get ib', store: 'Ref.update r λ( x, y ) → ( y, x )', restore: 'Ref.update r λ( x, y ) → ( y, x )', w: 'Ref.update (Ref.get r).0 λl → List.push l 9', old: 'ints bb', show: 'showRefs (Ref.get r)' },
+  topList: { t: 'List Int', init: '[ 0 ]', store: 'Ref.set r big', restore: 'Ref.set r [ 0 ]', w: 'Ref.update r λl → List.push l 1', old: 'ints big', show: 'ints (Ref.with r identity)' },
+  topRecord: { t: 'R', init: '{ items = [ 0 ], n = 0 }', store: 'Ref.set r topR', restore: 'Ref.set r { items = [ 0 ], n = 0 }', w: 'Ref.update r λv → { v | n = v.n + 1 }', old: 'String.fromInt topR.n', show: 'String.fromInt (Ref.with r identity).n' },
+  topDict: { t: 'Dict Int (List Int)', init: 'Dict.fromList [ ( 1, [ 1 ] ) ]', store: 'Ref.set r topD', restore: 'Ref.set r (Dict.fromList [ ( 1, [ 1 ] ) ])', w: 'Ref.update r λdd → Dict.insert dd 3 [ 30 ]', old: 'String.fromInt (Dict.size topD)', show: 'String.fromInt (Dict.size (Ref.with r identity))' },
+  topCtor: { t: 'List Int', init: '[ 0 ]', store: 'Ref.set r (unbox boxed)', restore: 'Ref.set r [ 0 ]', w: 'Ref.update r λl → List.push l 1', old: 'ints (unbox boxed)', show: 'ints (Ref.with r identity)' },
+  nested: { t: 'Ref (List Int)', init: 'Ref.make [ 0 ]', store: 'Ref.set r (Ref.make big)', restore: 'Ref.set r (Ref.make [ 0 ])', w: 'Ref.update (Ref.with r identity) λl → List.push l 1', old: 'ints big', show: 'ints (Ref.with (Ref.with r identity) identity)' },
+  nestedSet: { t: 'Ref (List Int)', init: 'Ref.make [ 0 ]', store: 'Ref.set (Ref.with r identity) big', restore: 'Ref.set (Ref.with r identity) [ 0 ]', w: 'Ref.update (Ref.with r identity) λl → List.push l 1', old: 'ints big', show: 'ints (Ref.with (Ref.with r identity) identity)' },
+  swap: { t: 'List Int × List Int', init: '( [ 1 ], [ 2 ] )', pre: '( _, bb ) = Ref.with r identity', store: 'Ref.update r λ( x, y ) → ( y, x )', restore: 'Ref.update r λ( x, y ) → ( y, x )', w: 'Ref.update r λ( x, y ) → ( List.push x 9, y )', old: 'ints bb', show: 'showP (Ref.with r identity)' },
+  swapRec: { t: 'P', init: '{ a = [ 1 ], b = [ 2 ] }', pre: 'bb = (Ref.with r identity).b', store: 'Ref.update r λo → { a = o.b, b = o.a }', restore: 'Ref.update r λo → { a = o.b, b = o.a }', w: 'Ref.update r λo → { o | a = List.push o.a 9 }', old: 'ints bb', show: 'showRec (Ref.with r identity)' },
+  copy: { t: 'List Int × List Int', init: '( [ 1 ], [ 2 ] )', pre: '( _, bb ) = Ref.with r identity', store: 'Ref.update r λ( x, y ) → ( y, y )', restore: 'Ref.update r λ( x, y ) → ( [ 1 ], y )', w: 'Ref.update r λ( x, y ) → ( List.push x 9, y )', old: 'ints bb', show: 'showP (Ref.with r identity)' },
+  nestedSwap: { t: 'Ref (List Int) × Ref (List Int)', init: '( Ref.make [ 1 ], Ref.make [ 2 ] )', pre: '( _, ib ) = Ref.with r identity\nbb = Ref.with ib identity', store: 'Ref.update r λ( x, y ) → ( y, x )', restore: 'Ref.update r λ( x, y ) → ( y, x )', w: 'Ref.update (Ref.with r identity).0 λl → List.push l 9', old: 'ints bb', show: 'showRefs (Ref.with r identity)' },
 };
 const PARK_POINTS = {
   yield: { line: 'Task.yieldNow ⊤', signal: [], ready: [] },
@@ -771,7 +771,7 @@ showRec o = ints o.a ++ " " ++ ints o.b
 
 
 showRefs : Ref (List Int) × Ref (List Int) → String
-showRefs ( x, y ) = ints (Ref.get x) ++ " " ++ ints (Ref.get y)
+showRefs ( x, y ) = ints (Ref.with x identity) ++ " " ++ ints (Ref.with y identity)
 
 
 unbox : Box → List Int
@@ -813,7 +813,7 @@ main = Io.run λ⊤ → Node.printLines (go ⊤)
 // #2604: a fiber that only reads a cell (a reader, kernel §13 item 12) still reads it after the frame
 // that spawned it returns, and a holder then writes in place what it reads. Programs are
 // `reader.<out>.<read>.<twin>`: `out` how the contents leave the frame `mk` that made the cell and
-// spawned the reader (`answered`, the handle answered; `loan`, a value `Ref.get` answered; `record`,
+// spawned the reader (`answered`, the handle answered; `loan`, a value `Ref.with` answered; `record`,
 // `list`, `maybe`, `dict`, `cell`, the handle in a record, a list, a `Just`, a dictionary, another
 // cell; `loanRecord`, a loan in a record; `loanCell`, a loan as another cell's contents; `stored`, a
 // loan stored in a parameter's cell; `storedCap`, in a cell a closure captured; `deferred`, `queue`, a
@@ -836,10 +836,10 @@ main = Io.run λ⊤ → Node.printLines (go ⊤)
 // in place, `dead` where it writes a `List.copy`.
 const READER_OUTS = ['answered', 'loan', 'record', 'list', 'maybe', 'dict', 'cell', 'loanRecord', 'loanCell', 'stored', 'storedCap', 'deferred', 'queue', 'tryErr', 'nested', 'helperSpawn', 'scope', 'race', 'par', 'forEach', 'alias', 'aliasFirst', 'param', 'second', 'loanFirst', 'storedFirst', 'readHelper', 'arm', 'setLoan', 'storedHandle', 'getter', 'mapped', 'cellUpd', 'joined'];
 const READER_READS = {
-  plain: 'List.length (Ref.get r)',
-  park: 'Task.yieldNow ⊤\nList.length (Ref.get r)',
-  sleep: 'Io.sleep 1\nList.length (Ref.get r)',
-  two: 'List.length (Ref.get r) + List.length (Ref.get r2)',
+  plain: 'List.length (Ref.with r identity)',
+  park: 'Task.yieldNow ⊤\nList.length (Ref.with r identity)',
+  sleep: 'Io.sleep 1\nList.length (Ref.with r identity)',
+  two: 'List.length (Ref.with r identity) + List.length (Ref.with r2 identity)',
 };
 
 function genReader(outKind, read, live) {
@@ -855,7 +855,7 @@ function genReader(outKind, read, live) {
     : outKind === 'readHelper'
       ? 'a = Task.spawn λ⊤ → readIt r r2'
       : outKind === 'arm'
-        ? `a =\n    if List.length (Ref.get r2) > 0 then\n        Task.spawn λ⊤ →\n${ind(body, 12)}\n\n    else\n        Task.spawn λ⊤ → 0`
+        ? `a =\n    if List.length (Ref.with r2 identity) > 0 then\n        Task.spawn λ⊤ →\n${ind(body, 12)}\n\n    else\n        Task.spawn λ⊤ → 0`
         : `a = Task.spawn λ⊤ →\n${ind(body, 4)}`;
   const make = ['r = Ref.make [ 1 ]', 'r2 = Ref.make [ 5 ]', spawn];
   let mk;
@@ -867,121 +867,121 @@ function genReader(outKind, read, live) {
     case 'helperSpawn':
       mk = `mk : ⊤ → Ref (List Int) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( r, a )'].join('\n'), 4)}`;
       if (outKind === 'nested') mk += `\n\n\nmk2 : ⊤ → Ref (List Int) × Task.Fiber Int\nmk2 ⊤ =\n    ( r, a ) = mk ⊤\n    ( r, a )`;
-      probe = [`( r, a ) = ${outKind === 'nested' ? 'mk2' : 'mk'} ⊤`, `ys = ${w('(Ref.get r)')}`, tail('ys')];
+      probe = [`( r, a ) = ${outKind === 'nested' ? 'mk2' : 'mk'} ⊤`, `ys = ${w('(Ref.with r identity)')}`, tail('ys')];
       break;
     case 'loanFirst':
-      mk = `mk : ⊤ → List Int × Task.Fiber Int\nmk ⊤ =\n${ind([...make.slice(0, 2), 'l = Ref.get r', make[2], '( l, a )'].join('\n'), 4)}`;
+      mk = `mk : ⊤ → List Int × Task.Fiber Int\nmk ⊤ =\n${ind([...make.slice(0, 2), 'l = Ref.with r identity', make[2], '( l, a )'].join('\n'), 4)}`;
       probe = ['( l, a ) = mk ⊤', `ys = ${w('l')}`, tail('ys')];
       break;
     case 'storedFirst':
-      mk = `mk : Ref (List Int) → Task.Fiber Int\nmk out =\n${ind([...make.slice(0, 2), 'Ref.set out (Ref.get r)', make[2], 'a'].join('\n'), 4)}`;
-      probe = ['out = Ref.make [ 0 ]', 'a = mk out', `Ref.update out λl → ${w('l')}`, tail('(Ref.get out)')];
+      mk = `mk : Ref (List Int) → Task.Fiber Int\nmk out =\n${ind([...make.slice(0, 2), 'Ref.set out (Ref.with r identity)', make[2], 'a'].join('\n'), 4)}`;
+      probe = ['out = Ref.make [ 0 ]', 'a = mk out', `Ref.update out λl → ${w('l')}`, tail('(Ref.with out identity)')];
       break;
     case 'readHelper':
       mk = `readIt : Ref (List Int), Ref (List Int) → Int\nreadIt r r2 =\n${ind(rd, 4)}\n\n\nmk : ⊤ → Ref (List Int) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( r, a )'].join('\n'), 4)}`;
-      probe = ['( r, a ) = mk ⊤', `ys = ${w('(Ref.get r)')}`, tail('ys')];
+      probe = ['( r, a ) = mk ⊤', `ys = ${w('(Ref.with r identity)')}`, tail('ys')];
       break;
     case 'arm':
-      mk = `mk : ⊤ → List Int × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( Ref.get r, a )'].join('\n'), 4)}`;
+      mk = `mk : ⊤ → List Int × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( Ref.with r identity, a )'].join('\n'), 4)}`;
       probe = ['( l, a ) = mk ⊤', `ys = ${w('l')}`, tail('ys')];
       break;
     case 'setLoan':
-      mk = `mk : ⊤ → List Int × Task.Fiber Int\nmk ⊤ =\n${ind([...make, 'Ref.set r [ 7 ]', '( Ref.get r, a )'].join('\n'), 4)}`;
+      mk = `mk : ⊤ → List Int × Task.Fiber Int\nmk ⊤ =\n${ind([...make, 'Ref.set r [ 7 ]', '( Ref.with r identity, a )'].join('\n'), 4)}`;
       probe = ['( l, a ) = mk ⊤', `ys = ${w('l')}`, tail('ys')];
       break;
     case 'storedHandle':
       mk = `mk : Ref (Ref (List Int)) → Task.Fiber Int\nmk out =\n${ind([...make, 'Ref.set out r', 'a'].join('\n'), 4)}`;
-      probe = ['out = Ref.make (Ref.make [ 0 ])', 'a = mk out', `ys = ${w('(Ref.get (Ref.get out))')}`, tail('ys')];
+      probe = ['out = Ref.make (Ref.make [ 0 ])', 'a = mk out', `ys = ${w('(Ref.with (Ref.with out identity) identity)')}`, tail('ys')];
       break;
     case 'getter':
-      mk = `mk : ⊤ → (⊤ → List Int) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( λ⊤ → Ref.get r, a )'].join('\n'), 4)}`;
+      mk = `mk : ⊤ → (⊤ → List Int) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( λ⊤ → Ref.with r identity, a )'].join('\n'), 4)}`;
       probe = ['( g, a ) = mk ⊤', `ys = ${w('(g ⊤)')}`, tail('ys')];
       break;
     case 'mapped':
       mk = '';
-      probe = [`ps =\n    List.map [ 1 ] λk →\n${ind([...make, '( Ref.get r, a )'].join('\n'), 8)}`, `case ps of\n    [ ( l, a ) ] →\n        ys = ${w('l')}\n        ${tail('ys')}\n\n    _ → ""`];
+      probe = [`ps =\n    List.map [ 1 ] λk →\n${ind([...make, '( Ref.with r identity, a )'].join('\n'), 8)}`, `case ps of\n    [ ( l, a ) ] →\n        ys = ${w('l')}\n        ${tail('ys')}\n\n    _ → ""`];
       break;
     case 'second':
       mk = `mk : ⊤ → Ref (List Int) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( r2, a )'].join('\n'), 4)}`;
-      probe = ['( r, a ) = mk ⊤', `ys = ${w('(Ref.get r)')}`, tail('ys')];
+      probe = ['( r, a ) = mk ⊤', `ys = ${w('(Ref.with r identity)')}`, tail('ys')];
       break;
     case 'param':
       mk = `mk : List Int → Task.Fiber Int\nmk xs =\n${ind(['r = Ref.make xs', ...make.slice(1), 'a'].join('\n'), 4)}`;
       probe = ['xs = [ 1 ]', 'a = mk xs', `ys = ${w('xs')}`, tail('ys')];
       break;
     case 'joined':
-      mk = `mk : ⊤ → List Int × Int\nmk ⊤ =\n${ind([...make, 'n = Task.join a', '( Ref.get r, n )'].join('\n'), 4)}`;
+      mk = `mk : ⊤ → List Int × Int\nmk ⊤ =\n${ind([...make, 'n = Task.join a', '( Ref.with r identity, n )'].join('\n'), 4)}`;
       probe = ['( l, n ) = mk ⊤', 'ys = List.push l 9', '"${String.fromInt n} ${ints ys}"'];
       break;
     case 'cellUpd':
       mk = `mk : ⊤ → Ref (List Int) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( r, a )'].join('\n'), 4)}`;
-      probe = ['( r, a ) = mk ⊤', `Ref.update r λl → ${w('l')}`, tail('(Ref.get r)')];
+      probe = ['( r, a ) = mk ⊤', `Ref.update r λl → ${w('l')}`, tail('(Ref.with r identity)')];
       break;
     case 'loan':
-      mk = `mk : ⊤ → List Int × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( Ref.get r, a )'].join('\n'), 4)}`;
+      mk = `mk : ⊤ → List Int × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( Ref.with r identity, a )'].join('\n'), 4)}`;
       probe = ['( l, a ) = mk ⊤', `ys = ${w('l')}`, tail('ys')];
       break;
     case 'record':
       mk = `mk : ⊤ → H\nmk ⊤ =\n${ind([...make, '{ h = r, f = a }'].join('\n'), 4)}`;
-      probe = ['x = mk ⊤', 'a = x.f', `ys = ${w('(Ref.get x.h)')}`, tail('ys')];
+      probe = ['x = mk ⊤', 'a = x.f', `ys = ${w('(Ref.with x.h identity)')}`, tail('ys')];
       break;
     case 'loanRecord':
-      mk = `mk : ⊤ → L\nmk ⊤ =\n${ind([...make, '{ l = Ref.get r, f = a }'].join('\n'), 4)}`;
+      mk = `mk : ⊤ → L\nmk ⊤ =\n${ind([...make, '{ l = Ref.with r identity, f = a }'].join('\n'), 4)}`;
       probe = ['x = mk ⊤', 'a = x.f', `ys = ${w('x.l')}`, tail('ys')];
       break;
     case 'list':
       mk = `mk : ⊤ → List (Ref (List Int)) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( [ r ], a )'].join('\n'), 4)}`;
-      probe = ['( hs, a ) = mk ⊤', `ys =\n    case hs of\n        [ h ] → ${w('(Ref.get h)')}\n        _ → []`, tail('ys')];
+      probe = ['( hs, a ) = mk ⊤', `ys =\n    case hs of\n        [ h ] → ${w('(Ref.with h identity)')}\n        _ → []`, tail('ys')];
       break;
     case 'maybe':
       mk = `mk : ⊤ → Maybe (Ref (List Int)) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( Just r, a )'].join('\n'), 4)}`;
-      probe = ['( m, a ) = mk ⊤', `ys =\n    case m of\n        Just h → ${w('(Ref.get h)')}\n        Nothing → []`, tail('ys')];
+      probe = ['( m, a ) = mk ⊤', `ys =\n    case m of\n        Just h → ${w('(Ref.with h identity)')}\n        Nothing → []`, tail('ys')];
       break;
     case 'dict':
       mk = `mk : ⊤ → Dict Int (Ref (List Int)) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( Dict.fromList [ ( 1, r ) ], a )'].join('\n'), 4)}`;
-      probe = ['( d, a ) = mk ⊤', `ys =\n    case Dict.get d 1 of\n        Just h → ${w('(Ref.get h)')}\n        Nothing → []`, tail('ys')];
+      probe = ['( d, a ) = mk ⊤', `ys =\n    case Dict.get d 1 of\n        Just h → ${w('(Ref.with h identity)')}\n        Nothing → []`, tail('ys')];
       break;
     case 'cell':
       mk = `mk : ⊤ → Ref (Ref (List Int)) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( Ref.make r, a )'].join('\n'), 4)}`;
-      probe = ['( c, a ) = mk ⊤', `ys = ${w('(Ref.get (Ref.get c))')}`, tail('ys')];
+      probe = ['( c, a ) = mk ⊤', `ys = ${w('(Ref.with (Ref.with c identity) identity)')}`, tail('ys')];
       break;
     case 'loanCell':
-      mk = `mk : ⊤ → Ref (List Int) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( Ref.make (Ref.get r), a )'].join('\n'), 4)}`;
-      probe = ['( c, a ) = mk ⊤', `Ref.update c λl → ${w('l')}`, tail('(Ref.get c)')];
+      mk = `mk : ⊤ → Ref (List Int) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( Ref.make (Ref.with r identity), a )'].join('\n'), 4)}`;
+      probe = ['( c, a ) = mk ⊤', `Ref.update c λl → ${w('l')}`, tail('(Ref.with c identity)')];
       break;
     case 'stored':
-      mk = `mk : Ref (List Int) → Task.Fiber Int\nmk out =\n${ind([...make, 'Ref.set out (Ref.get r)', 'a'].join('\n'), 4)}`;
-      probe = ['out = Ref.make [ 0 ]', 'a = mk out', `Ref.update out λl → ${w('l')}`, tail('(Ref.get out)')];
+      mk = `mk : Ref (List Int) → Task.Fiber Int\nmk out =\n${ind([...make, 'Ref.set out (Ref.with r identity)', 'a'].join('\n'), 4)}`;
+      probe = ['out = Ref.make [ 0 ]', 'a = mk out', `Ref.update out λl → ${w('l')}`, tail('(Ref.with out identity)')];
       break;
     case 'storedCap':
       mk = '';
-      probe = ['out = Ref.make [ 0 ]', `fill = λ⊤ →\n${ind([...make, 'Ref.set out (Ref.get r)', 'a'].join('\n'), 4)}`, 'fa = fill ⊤', `Ref.update out λl → ${w('l')}`, '"${String.fromInt (Task.join fa)} ${ints (Ref.get out)}"'];
+      probe = ['out = Ref.make [ 0 ]', `fill = λ⊤ →\n${ind([...make, 'Ref.set out (Ref.with r identity)', 'a'].join('\n'), 4)}`, 'fa = fill ⊤', `Ref.update out λl → ${w('l')}`, '"${String.fromInt (Task.join fa)} ${ints (Ref.with out identity)}"'];
       break;
     case 'deferred':
-      mk = `mk : Deferred (List Int) → Task.Fiber Int\nmk d =\n${ind([...make, '_ = Deferred.complete d (Ref.get r)', 'a'].join('\n'), 4)}`;
+      mk = `mk : Deferred (List Int) → Task.Fiber Int\nmk d =\n${ind([...make, '_ = Deferred.complete d (Ref.with r identity)', 'a'].join('\n'), 4)}`;
       probe = ['d = Deferred.make ⊤', 'a = mk d', `ys = ${w('(Deferred.wait d)')}`, tail('ys')];
       break;
     case 'queue':
-      mk = `mk : Queue (List Int) → Task.Fiber Int\nmk q =\n${ind([...make, '_ = Queue.offer q (Ref.get r)', 'a'].join('\n'), 4)}`;
+      mk = `mk : Queue (List Int) → Task.Fiber Int\nmk q =\n${ind([...make, '_ = Queue.offer q (Ref.with r identity)', 'a'].join('\n'), 4)}`;
       probe = ['q = Queue.unbounded ⊤', 'a = mk q', `ys =\n    case Queue.take q of\n        Just l → ${w('l')}\n        Nothing → []`, tail('ys')];
       break;
     case 'tryErr':
-      mk = `mk : Bool → Result (List Int × Task.Fiber Int) Int\nmk b =\n${ind([...make, '_ = (if b then Err ( Ref.get r, a ) else Ok 0) ?', 'Ok (Task.join a)'].join('\n'), 4)}`;
+      mk = `mk : Bool → Result (List Int × Task.Fiber Int) Int\nmk b =\n${ind([...make, '_ = (if b then Err ( Ref.with r identity, a ) else Ok 0) ?', 'Ok (Task.join a)'].join('\n'), 4)}`;
       probe = [`case mk True of\n    Err ( l, a ) →\n        ys = ${w('l')}\n        ${tail('ys')}\n\n    Ok _ → ""`];
       break;
     case 'scope':
       mk = `mk : ⊤ → Ref (List Int) × Task.Fiber Int\nmk ⊤ =\n    Task.scope λsc →\n${ind([...make, '( r, a )'].join('\n'), 8)}`;
-      probe = ['( r, a ) = mk ⊤', `ys = ${w('(Ref.get r)')}`, tail('ys')];
+      probe = ['( r, a ) = mk ⊤', `ys = ${w('(Ref.with r identity)')}`, tail('ys')];
       break;
     case 'race':
     case 'par':
     case 'forEach':
       mk = `mk : ⊤ → Ref (List Int) × Task.Fiber Int\nmk ⊤ =\n${ind([...make, '( r, a )'].join('\n'), 4)}`;
-      probe = ['( r, a ) = mk ⊤', `ys = ${w('(Ref.get r)')}`, tail('ys')];
+      probe = ['( r, a ) = mk ⊤', `ys = ${w('(Ref.with r identity)')}`, tail('ys')];
       break;
     case 'alias':
     case 'aliasFirst': {
-      const sw = ['s = Ref.make (Ref.get r)', `w = Task.spawn λ⊤ → Ref.update s λl → ${w('l')}`];
+      const sw = ['s = Ref.make (Ref.with r identity)', `w = Task.spawn λ⊤ → Ref.update s λl → ${w('l')}`];
       const lines = outKind === 'alias' ? [...make, ...sw] : [...make.slice(0, 2), ...sw, make[2]];
       mk = `mk : ⊤ → Task.Fiber Int × Task.Fiber ⊤\nmk ⊤ =\n${ind([...lines, '( a, w )'].join('\n'), 4)}`;
       probe = ['( a, w ) = mk ⊤', 'Task.join w', '"${String.fromInt (Task.join a)}"'];
@@ -1118,12 +1118,12 @@ main = Io.run λ⊤ → Node.printLines [ go ⊤ ]
 `;
 
 function genMarked(log, at, live) {
-  const lines = ['r = Ref.make [ 1, 2 ]', 'Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤', updateAt(at, MARK_LOGS[log], live), 'ints (Ref.get r)'];
+  const lines = ['r = Ref.make [ 1, 2 ]', 'Log.setSink λent → Debug.log "sink ${ints (Ref.with r identity)}" ⊤', updateAt(at, MARK_LOGS[log], live), 'ints (Ref.with r identity)'];
   return mdMain(`marked.${log}.${at}`, lines);
 }
 
 function genDefect(hook, at, live) {
-  const read = 'Log.info "hook ${ints (Ref.get r)}"';
+  const read = 'Log.info "hook ${ints (Ref.with r identity)}"';
   const install = {
     onDefect: [`Task.onDefect λ⊤ → ${read}`],
     wrapper: [`install λ⊤ → ${read}`],
@@ -1131,13 +1131,13 @@ function genDefect(hook, at, live) {
     field: [`hs = { h = λ⊤ → ${read} }`, 'Task.onDefect hs.h'],
   }[hook];
   const cleanup = {
-    bracket: 'Task.bracket (λ⊤ → r) (λq _ → Log.info "cleanup ${ints (Ref.get q)}") λq → boom q',
-    onExit: 'Task.onExit (λ⊤ → boom r) λ_ → Log.info "exit ${ints (Ref.get r)}"',
-    defer: 'Task.scope λsc →\n    Task.defer sc λ_ → Log.info "defer ${ints (Ref.get r)}"\n    boom r',
+    bracket: 'Task.bracket (λ⊤ → r) (λq _ → Log.info "cleanup ${ints (Ref.with q identity)}") λq → boom q',
+    onExit: 'Task.onExit (λ⊤ → boom r) λ_ → Log.info "exit ${ints (Ref.with r identity)}"',
+    defer: 'Task.scope λsc →\n    Task.defer sc λ_ → Log.info "defer ${ints (Ref.with r identity)}"\n    boom r',
   }[hook];
   const lines = install
-    ? ['r = Ref.make [ 1, 2 ]', ...install, updateAt(at, 'n = deep 0', live, 'if n > 0 then l2 else l2'), 'ints (Ref.get r)']
-    : ['r = Ref.make [ 1, 2 ]', cleanup, 'ints (Ref.get r)'];
+    ? ['r = Ref.make [ 1, 2 ]', ...install, updateAt(at, 'n = deep 0', live, 'if n > 0 then l2 else l2'), 'ints (Ref.with r identity)']
+    : ['r = Ref.make [ 1, 2 ]', cleanup, 'ints (Ref.with r identity)'];
   return mdMain(`defect.${hook}.${at}`, lines);
 }
 
@@ -1156,24 +1156,24 @@ const REACH = {
   nested: ['inst : (⊤ → ⊤) → ⊤\ninst f =\n    g = λ⊤ → f ⊤\n    Task.onDefect λ⊤ → g ⊤', (rd) => `inst ${rd}`],
   record: ['inst : (⊤ → ⊤) → ⊤\ninst f =\n    b = { h = f }\n    Task.onDefect λ⊤ → b.h ⊤', (rd) => `inst ${rd}`],
   list: ['inst : (⊤ → ⊤) → ⊤\ninst f =\n    fs = [ f ]\n    Task.onDefect λ⊤ → List.foldl fs ⊤ λg _ → g ⊤', (rd) => `inst ${rd}`],
-  cell: ['inst : (⊤ → ⊤) → ⊤\ninst f =\n    c = Ref.make f\n    Task.onDefect λ⊤ → (Ref.get c) ⊤', (rd) => `inst ${rd}`],
-  cellLater: ['inst : (⊤ → ⊤) → ⊤\ninst f =\n    c = Ref.make λ⊤ → ⊤\n    Task.onDefect λ⊤ → (Ref.get c) ⊤\n    Ref.set c f', (rd) => `inst ${rd}`],
+  cell: ['inst : (⊤ → ⊤) → ⊤\ninst f =\n    c = Ref.make f\n    Task.onDefect λ⊤ → (Ref.with c identity) ⊤', (rd) => `inst ${rd}`],
+  cellLater: ['inst : (⊤ → ⊤) → ⊤\ninst f =\n    c = Ref.make λ⊤ → ⊤\n    Task.onDefect λ⊤ → (Ref.with c identity) ⊤\n    Ref.set c f', (rd) => `inst ${rd}`],
   dict: ['inst : (⊤ → ⊤) → ⊤\ninst f =\n    d = Dict.singleton 1 f\n    Task.onDefect λ⊤ →\n        case Dict.get d 1 of\n            Just g →\n                g ⊤\n            Nothing →\n                ⊤', (rd) => `inst ${rd}`],
   box: ['inst : (⊤ → ⊤) → ⊤\ninst f =\n    b = { h = λ⊤ → f ⊤ }\n    Task.onDefect λ⊤ → b.h ⊤', (rd) => `inst ${rd}`],
   partial: ['call : (⊤ → ⊤), ⊤ → ⊤\ncall f x = f x\n\n\ninst : (⊤ → ⊤) → ⊤\ninst f = Task.onDefect (call f _)', (rd) => `inst ${rd}`],
   callerRecord: ['inst : Hooks → ⊤\ninst b = Task.onDefect λ⊤ → b.h ⊤', (rd) => `inst { h = ${rd} }`],
   handed: ['reg : ((⊤ → ⊤) → ⊤), (⊤ → ⊤) → ⊤\nreg hr f = hr f', (rd) => `reg Task.onDefect ${rd}`],
   field: ['type alias Cfg =\n    { install : (⊤ → ⊤) → ⊤ }', (rd) => `cfg : Cfg\ncfg = { install = Task.onDefect }\ncfg.install ${rd}`],
-  join: ['', (rd) => `reg = if List.length (Ref.get r) > 0 then Task.onDefect else λ_ → ⊤\nreg ${rd}`],
-  cellFn: ['', (rd) => `fr = Ref.make Task.onDefect\n(Ref.get fr) ${rd}`],
+  join: ['', (rd) => `reg = if List.length (Ref.with r identity) > 0 then Task.onDefect else λ_ → ⊤\nreg ${rd}`],
+  cellFn: ['', (rd) => `fr = Ref.make Task.onDefect\n(Ref.with fr identity) ${rd}`],
   listPattern: ['', (rd) => `case [ Task.onDefect ] of\n    [ g, …_ ] →\n        g ${rd}\n    _ →\n        ⊤`],
-  sinkField: ['type alias Sinks =\n    { sink : (Log.Entry → ⊤) → ⊤ }', () => 'cfg : Sinks\ncfg = { sink = Log.setSink }\ncfg.sink λ_ → Debug.log "sink ${ints (Ref.get r)}" ⊤\nTask.onDefect λ⊤ → Log.info "defect"'],
+  sinkField: ['type alias Sinks =\n    { sink : (Log.Entry → ⊤) → ⊤ }', () => 'cfg : Sinks\ncfg = { sink = Log.setSink }\ncfg.sink λ_ → Debug.log "sink ${ints (Ref.with r identity)}" ⊤\nTask.onDefect λ⊤ → Log.info "defect"'],
   folded: ['inst : (⊤ → ⊤) → ⊤\ninst f = List.foldl [ Task.onDefect ] ⊤ λh _ → h f', (rd) => `inst ${rd}`],
 };
 
 function genReach(shape, at, live) {
   const [defs, inst] = REACH[shape];
-  const lines = ['r = Ref.make [ 1, 2 ]', inst('λ⊤ → Log.info "hook ${ints (Ref.get r)}"'), updateAt(at, 'n = deep 0', live, 'if n > 0 then l2 else l2'), 'ints (Ref.get r)'];
+  const lines = ['r = Ref.make [ 1, 2 ]', inst('λ⊤ → Log.info "hook ${ints (Ref.with r identity)}"'), updateAt(at, 'n = deep 0', live, 'if n > 0 then l2 else l2'), 'ints (Ref.with r identity)'];
   return mdMain(`reach.${shape}.${at}`, lines).replace('import Io\n', 'import Dict\nimport Io\n').replace('\n\ngo : ⊤ → String', `\n\n${defs}\n\n\ngo : ⊤ → String`);
 }
 
@@ -1195,31 +1195,31 @@ function genReach(shape, at, live) {
 // Before #2613 the checker accepted the live twins and they trapped (but `detachedRead` and `rootRead`, which pass).
 // The twin is `live` where the write is in place.
 const RUNON_OTHERS = {
-  maskRead: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptible λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.get r))'],
-  maskWrite: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptible λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Ref.update r λl → List.push l 7', '        Log.info (ints (Ref.get r))'],
-  maskMaskRead: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptibleMask λ_ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.get r))'],
-  maskHelperRead: ['_ = Task.spawn λ⊤ →', '    masked λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.get r))'],
+  maskRead: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptible λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.with r identity))'],
+  maskWrite: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptible λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Ref.update r λl → List.push l 7', '        Log.info (ints (Ref.with r identity))'],
+  maskMaskRead: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptibleMask λ_ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.with r identity))'],
+  maskHelperRead: ['_ = Task.spawn λ⊤ →', '    masked λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.with r identity))'],
 };
 const RUNON_WRITERS = {
   frame: (push) => ['Task.sleep (Duration.millis 1)', 'Ref.update r λl →', `    l2 = ${push}`, '    n = deep 0', '    if n > 0 then l2 else l2'],
   closure: (push) => ['Task.sleep (Duration.millis 1)', 'bumpIt = λ⊤ →', '    Ref.update r λl →', `        l2 = ${push}`, '        n = deep 0', '        if n > 0 then l2 else l2', 'bumpIt ⊤'],
   helper: () => ['Task.sleep (Duration.millis 1)', 'bump r'],
   sched: (push) => ['Task.withScheduler sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    Ref.update r λl →', `        l2 = ${push}`, '        n = deep 0', '        if n > 0 then l2 else l2'],
-  spawnSched: () => ['_ = Task.spawn λ⊤ → Task.withScheduler sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r', 'Task.sleep (Duration.millis 5)', 'Log.info (ints (Ref.get r))'],
-  spawnSchedHelper: () => ['_ = Task.spawn λ⊤ → under sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r', 'Task.sleep (Duration.millis 5)', 'Log.info (ints (Ref.get r))'],
+  spawnSched: () => ['_ = Task.spawn λ⊤ → Task.withScheduler sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r', 'Task.sleep (Duration.millis 5)', 'Log.info (ints (Ref.with r identity))'],
+  spawnSchedHelper: () => ['_ = Task.spawn λ⊤ → under sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r', 'Task.sleep (Duration.millis 5)', 'Log.info (ints (Ref.with r identity))'],
 };
 
 const RUNON_WRITER_FIBER = ['_ = Task.spawn λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r'];
-const RUNON_READ_LATER = ['    Task.sleep (Duration.millis 5)', '    Log.info (ints (Ref.get r))'];
+const RUNON_READ_LATER = ['    Task.sleep (Duration.millis 5)', '    Log.info (ints (Ref.with r identity))'];
 const RUNON_THROWS = (push) => ['Ref.update r λl →', `    l2 = ${push}`, '    n = deep 0', '    if n > 0 then l2 else l2'];
 // A shape in a fiber of its own, with a cell `q` of its own: `work` is handed to `Cmd.perform`,
 // which runs it where no rule follows it, so `work` itself may host no reader or writer.
 const held = (lines) => ['_ = Task.spawn λ⊤ →', '    q = Ref.make [ 1, 2 ]', ...lines.map((x) => '    ' + x.replace(/\br\b/g, 'q'))];
 const RUNON_READER = ['rd = λ⊤ →', ...RUNON_READ_LATER.map((x) => x.trim()).map((x) => '    ' + x)];
-const RUNON_WRITER = ['rd = λ⊤ →', '    Task.sleep (Duration.millis 5)', '    Ref.update r λl → List.push l 7', '    Log.info (ints (Ref.get r))'];
+const RUNON_WRITER = ['rd = λ⊤ →', '    Task.sleep (Duration.millis 5)', '    Ref.update r λl → List.push l 7', '    Log.info (ints (Ref.with r identity))'];
 const RUNON_FRAMES = {
   selfMask: () => [...RUNON_WRITER_FIBER, 'Task.uninterruptible λ⊤ →', ...RUNON_READ_LATER],
-  afterMask: () => [...RUNON_WRITER_FIBER, 'Task.uninterruptible λ⊤ → Task.sleep (Duration.millis 5)', 'Log.info (ints (Ref.get r))'],
+  afterMask: () => [...RUNON_WRITER_FIBER, 'Task.uninterruptible λ⊤ → Task.sleep (Duration.millis 5)', 'Log.info (ints (Ref.with r identity))'],
   callerMask: () => ['Task.uninterruptible λ⊤ → hosting ⊤'],
   callerMaskHelper: () => ['masked λ⊤ → hosting ⊤'],
   schedDetached: (push) => ['_ = Task.spawnDetached λ⊤ →', ...RUNON_READ_LATER, 'Task.withScheduler sc λ⊤ →', '    Task.sleep (Duration.millis 1)', ...RUNON_THROWS(push).map((x) => '    ' + x)],
@@ -1295,7 +1295,7 @@ const RUNON_FRAMES = {
   partArg: () => ['_ = Task.spawn λ⊤ →', '    p = maskArg hosting _', '    p 1', 'Task.sleep (Duration.millis 50)'],
   ansHost: () => ['_ = Task.spawn λ⊤ → Task.uninterruptible (pick ⊤)', 'Task.sleep (Duration.millis 50)'],
   ansIf: () => ['_ = Task.spawn λ⊤ → Task.uninterruptible (pickIf True)', 'Task.sleep (Duration.millis 50)'],
-  cellHost: () => ['_ = Task.spawn λ⊤ →', '    c = Ref.make hosting', '    Task.uninterruptible (Ref.get c)', 'Task.sleep (Duration.millis 50)'],
+  cellHost: () => ['_ = Task.spawn λ⊤ →', '    c = Ref.make hosting', '    Task.uninterruptible (Ref.with c identity)', 'Task.sleep (Duration.millis 50)'],
   maybeHost: () => ['_ = Task.spawn λ⊤ →', '    case Just hosting of', '        Just g →', '            Task.uninterruptible g', '        Nothing →', '            ⊤', 'Task.sleep (Duration.millis 50)'],
   aliasHost: () => ['_ = Task.spawn λ⊤ →', '    g = hosting', '    Task.uninterruptible g', 'Task.sleep (Duration.millis 50)'],
   ownCallHost: () => ['_ = Task.spawn λ⊤ → app masked', 'Task.sleep (Duration.millis 50)'],
@@ -1415,7 +1415,7 @@ const capMain = (upd, view) => [
   '            ( 0',
   '            , Cmd.perform λsend →',
   '                Task.sleep (Duration.millis 1)',
-  '                old = Ref.get c',
+  '                old = Ref.with c identity',
   '                send Go',
   '                Task.sleep (Duration.millis 1)',
   '                Log.info (ints old)',
@@ -1552,13 +1552,13 @@ hostingN n ⊤ =
         Task.sleep (Duration.millis 1)
         bump r
     Task.sleep (Duration.millis 5)
-    Log.info (ints (Ref.get r))`,
+    Log.info (ints (Ref.with r identity))`,
   detachedThenThrowN: `detachedThenThrowN : Int, ⊤ → ⊤
 detachedThenThrowN n ⊤ =
     q = Ref.make [ 1, n ]
     _ = Task.spawnDetached λ⊤ →
         Task.sleep (Duration.millis 5)
-        Log.info (ints (Ref.get q))
+        Log.info (ints (Ref.with q identity))
     Ref.update q λl →
         l2 = ${push}
         k = deep 0
@@ -1590,7 +1590,7 @@ evWriter x =
     q = Ref.make [ 1, 2 ]
     _ = Task.spawnDetached λ⊤ →
         Task.sleep (Duration.millis 5)
-        Log.info (ints (Ref.get q))
+        Log.info (ints (Ref.with q identity))
     x.lendS
     Ref.update q λl →
         l2 = ${push}
@@ -1685,7 +1685,7 @@ hosting2 ⊤ =
         bump q
     _ = Task.spawn λ⊤ →
         Task.sleep (Duration.millis 5)
-        Log.info (ints (Ref.get q))
+        Log.info (ints (Ref.with q identity))
     ⊤`,
 });
 // The second module of `evMod` and `evModKeep`: a type whose method hosts a writer.
@@ -1721,7 +1721,7 @@ hosting ⊤ =
         Task.sleep (Duration.millis 1)
         bump r
     Task.sleep (Duration.millis 5)
-    Log.info (ints (Ref.get r))
+    Log.info (ints (Ref.with r identity))
 
 
 pub type HH
@@ -1877,7 +1877,7 @@ detachedThenThrow ⊤ =
     q = Ref.make [ 1, 2 ]
     _ = Task.spawnDetached λ⊤ →
         Task.sleep (Duration.millis 5)
-        Log.info (ints (Ref.get q))
+        Log.info (ints (Ref.with q identity))
     Ref.update q λl →
         l2 = ${push}
         n = deep 0
@@ -1891,7 +1891,7 @@ hosting ⊤ =
         Task.sleep (Duration.millis 1)
         bump r
     Task.sleep (Duration.millis 5)
-    Log.info (ints (Ref.get r))
+    Log.info (ints (Ref.with r identity))
 ${RUNON_HELD.includes(writer) ? RUNON_HELD_DEFS : ''}${writer in RUNON_WAYS && RUNON_WAYS[writer].length ? '\n\n' + RUNON_WAYS[writer].map((n) => RUNON_WAYS_DEFS(push)[n]).join('\n\n\n') + '\n' : ''}
 
 work : (Msg → ⊤) → ⊤
@@ -1948,14 +1948,14 @@ function genSwitchFn(form, shape, live) {
   switch (shape) {
     case 'made':
     case 'module':
-      return `${shape === 'module' ? 'pub ' : ''}made : ${sig('Int')}\nmade n =\n    r = Ref.make [ 1, 2 ]\n${ind(switchWriter(live), 4)}\n    l = Ref.get r\n    x = ${f.run('n')}\n    s = ints l\n    Task.join t\n    ( s, x )`;
+      return `${shape === 'module' ? 'pub ' : ''}made : ${sig('Int')}\nmade n =\n    r = Ref.make [ 1, 2 ]\n${ind(switchWriter(live), 4)}\n    l = Ref.with r identity\n    x = ${f.run('n')}\n    s = ints l\n    Task.join t\n    ( s, x )`;
     case 'peek':
     case 'via':
-      return `peek : ${sig('Ref (List Int), Int')}\npeek r n =\n    l = Ref.get r\n    x = ${f.run('n')}\n    ( ints l, x )` + (shape === 'via' ? `\n\n\nvia : ${sig('Ref (List Int), Int')}\nvia r n = peek r n` : '');
+      return `peek : ${sig('Ref (List Int), Int')}\npeek r n =\n    l = Ref.with r identity\n    x = ${f.run('n')}\n    ( ints l, x )` + (shape === 'via' ? `\n\n\nvia : ${sig('Ref (List Int), Int')}\nvia r n = peek r n` : '');
     case 'stash':
       return `stash : ${sig('Ref (List Int), Int')}\nstash r n =\n    mine = [ 7, 8 ]\n    Ref.set r mine\n    x = ${f.run('n')}\n    ( ints mine, x )`;
     case 'lambda':
-      return `inLambda : ${sig('Int')}\ninLambda n =\n    r = Ref.make [ 1, 2 ]\n${ind(switchWriter(live), 4)}\n    ps = List.map [ n ] λk →\n        l = Ref.get r\n        x = ${f.run('k')}\n        ( ints l, x )\n    Task.join t\n    case ps of\n        [ p ] →\n            p\n\n        _ →\n            ( "none", ${f.run('0')} )`;
+      return `inLambda : ${sig('Int')}\ninLambda n =\n    r = Ref.make [ 1, 2 ]\n${ind(switchWriter(live), 4)}\n    ps = List.map [ n ] λk →\n        l = Ref.with r identity\n        x = ${f.run('k')}\n        ( ints l, x )\n    Task.join t\n    case ps of\n        [ p ] →\n            p\n\n        _ →\n            ( "none", ${f.run('0')} )`;
   }
 }
 
@@ -2065,7 +2065,7 @@ body ⊤ =
 ${ind(switchWriter(live), 4)}
     Ref.update r later
     Task.join t
-    ints (Ref.get r)
+    ints (Ref.with r identity)
 
 
 main : Program
@@ -2117,7 +2117,7 @@ function renewParts(kind, store, live) {
   const writer = rec
     ? `λ⊤ → Ref.update r λo → { o | xs = List.push ${cp('o.xs')} 5 }`
     : `λ⊤ → Ref.update r λk → List.push ${cp('k')} 5`;
-  const reader = `λ⊤ → Log.info (ints ${xsOf('Ref.get r')})`;
+  const reader = `λ⊤ → Log.info (ints ${xsOf('Ref.with r identity')})`;
   // What the callee or the closure stores: `v`, a value of the contents.
   const put = (v) => ({
     set: `Ref.set r ${v}`,
@@ -2142,7 +2142,7 @@ function renewParts(kind, store, live) {
       init,
     };
   }
-  const loan = kind === 'forked' ? `l = ${xsOf('Ref.get r')}` : `l = List.push ${cp(xsOf('Ref.get r'))} 3`;
+  const loan = kind === 'forked' ? `l = ${xsOf('Ref.with r identity')}` : `l = List.push ${cp(xsOf('Ref.with r identity'))} 3`;
   return {
     C,
     sig: `Ref ${rec ? C : `(${C})`}, (⊤ → ⊤) → ⊤`,
@@ -2260,7 +2260,7 @@ function genFixed(shape, live) {
     const fn = rec
       ? `λo → { a = o.d, b = List.push ${cp('o.a')} 0, c = o.b, d = o.c }`
       : `λ( ${xs.join(', ')} ) → ( ${xs[n - 1]}, List.push ${cp('a')} 0, ${xs.slice(1, n - 1).join(', ')} )`;
-    const take = rec ? 'y = (Ref.get r).b' : `( _, y${', _'.repeat(n - 2)} ) = Ref.get r`;
+    const take = rec ? 'y = (Ref.with r identity).b' : `( _, y${', _'.repeat(n - 2)} ) = Ref.with r identity`;
     const runs = Array.from({ length: n }, (_, i) => i + 1).join(', ');
     const fold = `List.foldl [ ${runs} ] ⊤ λ_ _ → Ref.update r ${fn}`;
     defs.push(`spinAll : Ref ${rec ? T : `(${T})`} → ⊤\nspinAll r = ${fold}`);
@@ -2273,7 +2273,7 @@ function genFixed(shape, live) {
     }[via];
     body = `r = Ref.make ${init}\n${take}\n${run}\nNode.print (ints y)`;
   } else if (kind === 'chain4') {
-    body = `r = Ref.make ( [ 1 ], [ 2 ], [ 3 ], [ 4 ] )\nList.foldl [ 1, 2, 3, 4 ] ⊤ λ_ _ → Ref.update r λ( a, b, c, d ) → ( List.push ${cp('b')} 0, c, d, d )\n( w, x, y, z ) = Ref.get r\nNode.print (ints w ++ "|" ++ ints x ++ "|" ++ ints y ++ "|" ++ ints z)`;
+    body = `r = Ref.make ( [ 1 ], [ 2 ], [ 3 ], [ 4 ] )\nList.foldl [ 1, 2, 3, 4 ] ⊤ λ_ _ → Ref.update r λ( a, b, c, d ) → ( List.push ${cp('b')} 0, c, d, d )\n( w, x, y, z ) = Ref.with r identity\nNode.print (ints w ++ "|" ++ ints x ++ "|" ++ ints y ++ "|" ++ ints z)`;
   } else if (['oldNew', 'newOld', 'three1', 'three2'].includes(kind)) {
     const C = 'Ref (List Int × List Int × List Int)';
     defs.push(`late : ${C} → ⊤\nlate r =\n    Task.sleep (Duration.millis 2)\n    Ref.update r λ( a, b, c ) → ( List.push ${cp('a')} 0, b, c )`);
@@ -2282,10 +2282,10 @@ function genFixed(shape, live) {
     const swap = `λ⊤ → Ref.update r λ( a, b, c ) → ( b, a, List.push ${cp('c')} 1 )`;
     const rot = `λ⊤ → Ref.update r λ( a, b, c ) → ( c, a, List.push ${cp('b')} 1 )`;
     const steps = {
-      oldNew: ['( _, y, _ ) = Ref.get r', '_ = Task.spawn λ⊤ → late r', `spawnSleep ${swap}`],
-      newOld: ['( _, y, _ ) = Ref.get r', `_ = Task.spawn ${swap}`, 'spawnSleep λ⊤ → late r'],
-      three1: ['( _, _, y ) = Ref.get r', '_ = Task.spawn λ⊤ → late r', '_ = Task.spawn λ⊤ → later r', `spawnSleep ${rot}`],
-      three2: ['( _, _, y ) = Ref.get r', `_ = Task.spawn ${rot}`, '_ = Task.spawn λ⊤ → later r', 'spawnSleep λ⊤ → late r'],
+      oldNew: ['( _, y, _ ) = Ref.with r identity', '_ = Task.spawn λ⊤ → late r', `spawnSleep ${swap}`],
+      newOld: ['( _, y, _ ) = Ref.with r identity', `_ = Task.spawn ${swap}`, 'spawnSleep λ⊤ → late r'],
+      three1: ['( _, _, y ) = Ref.with r identity', '_ = Task.spawn λ⊤ → late r', '_ = Task.spawn λ⊤ → later r', `spawnSleep ${rot}`],
+      three2: ['( _, _, y ) = Ref.with r identity', `_ = Task.spawn ${rot}`, '_ = Task.spawn λ⊤ → later r', 'spawnSleep λ⊤ → late r'],
     }[kind];
     body = `r = Ref.make ( [ 1 ], [ 2 ], [ 3 ] )\n${steps.join('\n')}\nNode.print (ints y)`;
   } else if (kind === 'kept') {
@@ -2293,10 +2293,10 @@ function genFixed(shape, live) {
     defs.push('twice : (⊤ → String) → List String\ntwice f =\n    a = f ⊤\n    b = f ⊤\n    [ a, b ]');
     const init = held === 'record' ? '{ xs = [ 1 ], n = 0 }' : '[ 1 ]';
     const step = {
-      list: `l = Ref.get r\ns = ints l\n_ = List.push ${cp('l')} 45\ns`,
-      record: `q = Ref.get r\ns = ints q.xs\n_ = List.push ${cp('q.xs')} 45\ns`,
-      length: `l = Ref.get r\nn = List.length l\n_ = List.push ${cp('l')} 45\nString.fromInt n`,
-      stored: `Ref.update r λl → List.push ${cp('l')} 45\nints (Ref.get r)`,
+      list: `l = Ref.with r identity\ns = ints l\n_ = List.push ${cp('l')} 45\ns`,
+      record: `q = Ref.with r identity\ns = ints q.xs\n_ = List.push ${cp('q.xs')} 45\ns`,
+      length: `l = Ref.with r identity\nn = List.length l\n_ = List.push ${cp('l')} 45\nString.fromInt n`,
+      stored: `Ref.update r λl → List.push ${cp('l')} 45\nints (Ref.with r identity)`,
     }[held];
     const lam = (ps) => `λ${ps} →\n${ind(step, 4)}`;
     const run = {
@@ -2317,7 +2317,7 @@ function genFixed(shape, live) {
       partial: `k = runWith l _\nn = k ${w}`,
       nested: `m = λ⊤ → List.length l\nk = λw →\n    _ = Task.spawn w\n    Task.sleep (Duration.millis 5)\n    m ⊤\nn = k ${w}`,
     }[via];
-    body = `r = Ref.make [ 1, 2 ]\nl = Ref.get r\n${call}\nNode.print (String.fromInt n)`;
+    body = `r = Ref.make [ 1, 2 ]\nl = Ref.with r identity\n${call}\nNode.print (String.fromInt n)`;
   }
   return `-- fixed.${shape}: see bench/ownership-sweeps/cells.mjs.
 ${kind === 'kept' && via === 'dict' ? 'import Dict\n' : ''}import Duration
@@ -2384,7 +2384,7 @@ function genTwice(shape, live) {
     }[mover]];
   }
   const steps = mover === 'fiberBefore' ? [...movers, ...writers] : [...writers, ...movers];
-  const show = rec ? 'fin = Ref.get r\nNode.print "${ints fin.x} ${ints fin.y} ${ints fin.z}"' : '( p, q, s ) = Ref.get r\nNode.print "${ints p} ${ints q} ${ints s}"';
+  const show = rec ? 'fin = Ref.with r identity\nNode.print "${ints fin.x} ${ints fin.y} ${ints fin.z}"' : '( p, q, s ) = Ref.with r identity\nNode.print "${ints p} ${ints q} ${ints s}"';
   const body = `r = Ref.make ${init}\n${steps.join('\n')}\nTask.sleep (Duration.millis 5)\n${show}`;
   return `-- twice.${shape}: see bench/ownership-sweeps/cells.mjs.
 import Duration

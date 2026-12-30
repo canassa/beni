@@ -11,19 +11,19 @@ edit ls = List.map ls λl → List.push l 9
 
 byCore : List (Ref (List Int)) → List (List Int)
 byCore rs =
-    r = List.map rs Ref.get
+    r = List.map rs (Ref.with _ identity)
     edit r
 
 
 byLocal : List (Ref (List Int)) → List (List Int)
 byLocal rs =
-    g = Ref.get
+    g = Ref.with _ identity
     r = List.map rs g
     edit r
 
 
 read : Ref (List Int) → List Int
-read = Ref.get
+read = Ref.with _ identity
 
 
 byAlias : List (Ref (List Int)) → List (List Int)
@@ -34,5 +34,5 @@ byAlias rs =
 
 byLambda : List (Ref (List Int)) → List (List Int)
 byLambda rs =
-    r = List.map rs λq → Ref.get q
+    r = List.map rs λq → Ref.with q identity
     edit r

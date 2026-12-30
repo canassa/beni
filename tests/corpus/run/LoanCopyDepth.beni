@@ -15,25 +15,25 @@ lists xs = String.join (List.map xs λl → String.join (List.map l String.fromI
 outer : ⊤ → String
 outer ⊤ =
     r = Ref.make [ [ 0 ] ]
-    c = List.copy (Ref.get r)
+    c = Ref.with r List.copy
     d = List.map c λl → List.push l 1
-    "${lists d} ${lists (Ref.get r)}"
+    "${lists d} ${Ref.with r lists}"
 
 
 filtered : ⊤ → String
 filtered ⊤ =
     r = Ref.make [ [ 0 ], [] ]
-    c = List.filter (Ref.get r) λl → List.length l > 0
+    c = List.filter (Ref.with r identity) λl → List.length l > 0
     d = List.map c λl → List.push l 1
-    "${lists d} ${lists (Ref.get r)}"
+    "${lists d} ${Ref.with r lists}"
 
 
 inner : ⊤ → String
 inner ⊤ =
     r = Ref.make [ [ 0 ] ]
-    c = List.map (Ref.get r) List.copy
+    c = List.map (Ref.with r identity) List.copy
     d = List.map c λl → List.push l 1
-    "${lists d} ${lists (Ref.get r)}"
+    "${lists d} ${Ref.with r lists}"
 
 
 main : Program

@@ -350,7 +350,7 @@ go ⊤ =
                         else
                             Ref.set c [ 5 ]
                             Log.info "end"
-    ints (Ref.get c)
+    Ref.with c ints
 
 
 main : Program

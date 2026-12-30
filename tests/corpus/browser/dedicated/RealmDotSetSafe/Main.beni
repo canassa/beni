@@ -15,7 +15,7 @@ cell = Ref.make λ⊤ → ⊤
 setIt _ = cell.set pageCb
 
 
-callIt _ = (Ref.get cell) ⊤
+callIt _ = (Ref.with cell identity) ⊤
 
 
 go _ =

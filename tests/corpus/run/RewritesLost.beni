@@ -54,35 +54,35 @@ direct : ⊤ → String
 direct _ =
     cell = Ref.make []
     w = inJust λx → Ref.set cell (List.copy x)
-    "${ints (Ref.get cell)} ${ints w}"
+    "${Ref.with cell ints} ${ints w}"
 
 
 record : ⊤ → String
 record _ =
     cell = Ref.make []
     w = inRecord λx → Ref.set cell (List.copy x)
-    "${ints (Ref.get cell)} ${ints w}"
+    "${Ref.with cell ints} ${ints w}"
 
 
 answer : ⊤ → String
 answer _ =
     cell = Ref.make []
     ( w, _ ) = answered λx → Ref.set cell (List.copy x)
-    "${ints (Ref.get cell)} ${ints w}"
+    "${Ref.with cell ints} ${ints w}"
 
 
 forwarded : ⊤ → String
 forwarded _ =
     cell = Ref.make []
     w = forward λx → Ref.set cell (List.copy x)
-    "${ints (Ref.get cell)} ${ints w}"
+    "${Ref.with cell ints} ${ints w}"
 
 
 captured : ⊤ → String
 captured _ =
     cell = Ref.make []
     w = wrapped λx → Ref.set cell (List.copy x)
-    "${ints (Ref.get cell)} ${ints w}"
+    "${Ref.with cell ints} ${ints w}"
 
 
 main : Program

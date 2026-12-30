@@ -32,37 +32,37 @@ swapPark r =
 direct : ⊤ → String
 direct ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    ( _, bb ) = Ref.get r
+    ( _, bb ) = Ref.with r identity
     a = Task.spawn λ⊤ → Ref.update r λ( x, y ) → ( List.push x 9, y )
     swapPark r
     Task.join a
-    ints bb ++ " " ++ showP (Ref.get r)
+    ints bb ++ " " ++ Ref.with r showP
 
 
 mapped : ⊤ → String
 mapped ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    ( _, bb ) = Ref.get r
+    ( _, bb ) = Ref.with r identity
     a = Task.spawn λ⊤ → Ref.update r λ( x, y ) → ( List.push x 8, y )
     _ = List.map [ ⊤ ] λ⊤ →
         Ref.update r λ( x, y ) → ( y, x )
         Task.yieldNow ⊤
         Ref.update r λ( x, y ) → ( y, x )
     Task.join a
-    ints bb ++ " " ++ showP (Ref.get r)
+    ints bb ++ " " ++ Ref.with r showP
 
 
 copied : ⊤ → String
 copied ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
-    ( _, bb ) = Ref.get r
+    ( _, bb ) = Ref.with r identity
     a = Task.spawn λ⊤ → Ref.update r λ( x, y ) → ( List.push x 7, y )
     List.foldl [ ⊤ ] ⊤ λu acc →
         Ref.update r λ( x, y ) → ( y, y )
         Io.sleep 1
         Ref.update r λ( x, y ) → ( [ 1 ], y )
     Task.join a
-    ints bb ++ " " ++ showP (Ref.get r)
+    ints bb ++ " " ++ Ref.with r showP
 
 
 main : Program

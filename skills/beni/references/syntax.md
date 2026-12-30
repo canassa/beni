@@ -122,7 +122,7 @@ import Ref exposing (Ref)
 
 pub bump : Ref Int → ⊤
 bump counter =
-    n = Ref.get counter
+    n = Ref.with counter identity
     if n < 10 then
         Ref.set counter (n + 1)
 

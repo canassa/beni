@@ -9483,6 +9483,17 @@ first renewal.
     No frame writes it in place or stores it (§5 test 1), and a closure of the contents is the only way
     to it. A tuple and a constructor are no part, and their locations below them are.
 
+    *Amended 2026-12-30 (#3360; manager's decision 2026-12-30 following the owner's rule that safe
+    code is not refused; the owner may reverse):* **a value of a foreign (host) type is no part**, as a
+    handle is no part. (B) protects only what beni writes in place, and no beni code writes a host
+    value: a `WebSocket` or a `Request` is written only by the host, through `foreign` rows whose words
+    are trusted (§6 rule 10). So `Ref.with r identity` of a `Ref (List Socket)`'s element, or a
+    record of a name and a socket built from the contents, keeps no part. Where a foreign type has
+    type arguments, the arguments' parts still count: a `Js.Array (List Int)` keeps the lists. The
+    checker gives such a value its own place kind (`Place.Kind.host`), read as `opaque` everywhere
+    but in (B) (`Frame.isPartAt`) and (S) (`Frame.noPartAtom`, `Frame.holdsPart`);
+    `check/good/RefWithHostValue` and `run/WebSocketArena` pin it.
+
     **The invariant (I).** Outside the run of the function that `with`, `update` or `modify` hands the
     contents, no value of the program holds a part of a cell's contents; and the contents hold no cell
     at two of their parts. Four rules make it. Each is judged in the frame of the call, by §5 and §4.4
@@ -9600,6 +9611,51 @@ first renewal.
 
     **The messages** are §14's, amended 2026-12-29: `borrow_escapes` for (B), `stored_still_used` for
     (S) and (L), `impure_callback` for (P).
+
+    *As built (2026-12-30, #3340):* (S) and (L) are built, and `get` is gone. A `consumed` parameter
+    beside `cellnew` or `cellstored` (`make`, `set`) writes each of its locations (`flag_w`), and a
+    row with a `cellstored` parameter is a cell's row (`Contract.cell_row`) as one with `cellnew`
+    is; the demands of a cell's row drop each atom that is no part (`DemandIn.parts_only`: a handle,
+    a closure, a host value) and ask nothing of a value whose type holds no part (a number). A
+    `cellstored` parameter with no `consumed` beside it is core's alone (`own_companion` elsewhere):
+    core's private `store`, by which `update` and `modify` keep their function's answer, which
+    their caller judges. That caller judges it at the function handed (`Frame.storedAnswer`, at
+    `Fn.once` without `Fn.borrow`; the second part where `Fn.pair_apart`): a source in the old
+    contents is the cell's; a value the function made is its own where the contract names no other
+    holder of it (`freshOwn`); a capture is a write demand at the call, with its atoms renamed in the
+    renewal (`answerSrcs`), as a capture written by a function run once within the call is; any other
+    source is refused, and the frame's own function parameter takes `Fn.ans_own` for its caller.
+    (L) is two tests: a source at two parts of the stored answer that do not hold each other, and, at
+    a cell's row, an argument stored whose parts are not apart (`Frame.argsApart`). Each refusal
+    whose operation is a `Ref` store is `stored_still_used` (`Refusal.isStore`); a caller of a
+    function that stores its parameter is refused through that function's contract, with the code of
+    a write (`list_still_used`), since the contract does not say the write is a store (#3366).
+
+    *As built, the corpus pass (2026-12-30, #3340):* the corpus and the examples, migrated, showed
+    these programs of no hazard refused, and each is now accepted. (1) `Record.copy`'s answer: one
+    fresh object at the field slots of one record is not two parts (`Frame.partApart` under
+    `store_apart`), and the slots the copy builds are not the record handed (`Frame.copiedSlots`).
+    (2) A store is a move at its own point: the escape of the stored value at that point and the
+    other holders of it through a handle or a closure's handle capture are not a second holder
+    (`DemandIn.moved`, `Frame.movedOtherReaches`); a capture of the value itself still is. (3) A
+    value stored before a park is not marked at the park (item 12's mark): (S) and (L) already
+    show that nothing else holds it, and the park's escape still judges it (`Frame.escapeStored`).
+    (4) The contents of a cell that a stored value holds are no part of it (`Frame.noPartAtom`,
+    `holdsPart`, `holdsList`): `Ref.make r` stores a handle. (5) A cell's row runs its function
+    pure and parks no fiber, so a function of core's handed to it (`Ref.with c List.copy`) marks
+    nothing (`Frame.applyMarks`). (6) A read of a cell's contents is no host: the `taken` lowering
+    makes a read after a throw a defect, so `registerWriter` sets `hosts` for a writer only. (7) The
+    questions of one wide answer (a record of 160 fields) are a table of at most 65 536, not 4 096
+    (`Frame.Seen`). (8) A handle bound out of a parameter (`case bx of Box r →`) and handed to a
+    callee that follows it is read through itself, as the parameter's own handle is: the callee
+    probes its contents and publishes the mark (`Frame.partHandleOf`). (9) A worded body whose function
+    answers a value that holds nothing a write edits (`bump r f = Ref.update r f` at `Int`) is not
+    refused for asking its caller to judge that answer (`Mod.falseFnUse`). At a `List`, no word says
+    it, so such a wrapper is a false word: a body that stores the answer and then writes the
+    contents in place would otherwise hide that write (`run/WordedCellUpdateWritesAnswer`). A deep copy of a recursive type that holds cells is
+    still refused by (B): the collapsed layout puts the contents of its handles at the answer's own
+    deep level (#3367). A module that calls `Ref.make` or `Ref.set` makes a write demand, the
+    move of its argument: a limit in it is an error now, as in any module that writes a list.
 
 ## 14. What a refusal says
 

@@ -28,7 +28,7 @@ hosting ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push (List.copy l) 5
     Task.sleep (Duration.millis 5)
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -40,7 +40,7 @@ maskedReader ⊤ =
     t = Task.spawn λ⊤ →
         Task.uninterruptible λ⊤ →
             Task.sleep (Duration.millis 5)
-            ints (Ref.get r)
+            Ref.with r ints
     Task.yieldNow ⊤
     Ref.update r λl → List.push (List.copy l) 5
     Task.join t
@@ -54,7 +54,7 @@ maskedWriter ⊤ =
         Task.uninterruptible λ⊤ →
             Task.sleep (Duration.millis 5)
             Ref.update r λl → List.push (List.copy l) 7
-            ints (Ref.get r)
+            Ref.with r ints
     Task.yieldNow ⊤
     Ref.update r λl → List.push (List.copy l) 5
     Task.join t
@@ -67,7 +67,7 @@ maskedHelper ⊤ =
     t = Task.spawn λ⊤ →
         masked λ⊤ →
             Task.sleep (Duration.millis 5)
-            ints (Ref.get r)
+            Ref.with r ints
     Task.yieldNow ⊤
     Ref.update r λl → List.push (List.copy l) 5
     Task.join t
@@ -80,7 +80,7 @@ maskMask ⊤ =
     t = Task.spawn λ⊤ →
         Task.uninterruptibleMask λ_ →
             Task.sleep (Duration.millis 5)
-            ints (Ref.get r)
+            Ref.with r ints
     Task.yieldNow ⊤
     Ref.update r λl → List.push (List.copy l) 5
     Task.join t
@@ -96,7 +96,7 @@ spawnSched ⊤ =
             Task.yieldNow ⊤
             Ref.update r λl → List.push (List.copy l) 5
     Task.sleep (Duration.millis 5)
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -110,7 +110,7 @@ selfMask ⊤ =
         Ref.update r λl → List.push (List.copy l) 5
     s = Task.uninterruptible λ⊤ →
         Task.sleep (Duration.millis 5)
-        ints (Ref.get r)
+        Ref.with r ints
     Task.join t
     s
 
@@ -123,7 +123,7 @@ afterMask ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push (List.copy l) 5
     Task.uninterruptible λ⊤ → Task.sleep (Duration.millis 5)
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -145,7 +145,7 @@ schedDetached ⊤ =
     sc = Task.scheduler λ⊤ → ⊤
     t = Task.spawnDetached λ⊤ →
         Task.sleep (Duration.millis 5)
-        ints (Ref.get r)
+        Ref.with r ints
     Task.withScheduler sc λ⊤ →
         Task.yieldNow ⊤
         Ref.update r λl → List.push (List.copy l) 5

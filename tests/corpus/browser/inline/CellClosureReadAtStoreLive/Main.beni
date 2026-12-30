@@ -38,9 +38,9 @@ reset c = Ref.set c { a = 66, b = 0 }
 called : ⊤ → String
 called ⊤ =
     r = Ref.make { a = 1, b = 2 }
-    g = Ref.get r
+    g = Ref.with r identity
     g2 = { g | a = 24 }
-    n = callS λ⊤ → String.fromInt (Ref.get r).a
+    n = callS λ⊤ → String.fromInt (Ref.with r λgot → got.a)
     Ref.set r { a = 55, b = 0 }
     n ++ " " ++ String.fromInt g2.a
 
@@ -48,16 +48,16 @@ called ⊤ =
 mapped : ⊤ → String
 mapped ⊤ =
     r = Ref.make { a = 1, b = 2 }
-    g = Ref.get r
+    g = Ref.with r identity
     g2 = { g | a = 24 }
-    n = String.concat (List.map [ 1 ] λ_ → String.fromInt (Ref.get r).a)
+    n = String.concat (List.map [ 1 ] λ_ → String.fromInt (Ref.with r λgot → got.a))
     reset r
     n ++ " " ++ String.fromInt g2.a
 
 
 readThenReset : Ref R → String
 readThenReset c =
-    n = callS λ⊤ → String.fromInt (Ref.get c).a
+    n = callS λ⊤ → String.fromInt (Ref.with c λgot → got.a)
     reset c
     n
 
@@ -65,7 +65,7 @@ readThenReset c =
 helped : ⊤ → String
 helped ⊤ =
     r = Ref.make { a = 1, b = 2 }
-    g = Ref.get r
+    g = Ref.with r identity
     g2 = { g | a = 24 }
     n = readThenReset r
     n ++ " " ++ String.fromInt g2.a
