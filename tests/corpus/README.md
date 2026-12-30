@@ -1389,6 +1389,17 @@ reason this corpus does not rot the way Elm's did:
   formatting change to a fixture does not churn its `.ast`.
 - **A golden diff is a review item, not noise.** If a change to the compiler
   changes many goldens, that is information about the change.
+- **One value of a build is masked in an `emit/` golden: the build part of a
+  worker fingerprint.** A fingerprint is `"<build>-<root>"`, two 16-digit
+  hashes, and its build part covers the bytes of every module in the graph,
+  core and platforms included. Thus each change to `core/` or a platform made
+  the goldens stale (#2285). `maskWorkerBuild` in
+  `tests/blackbox/corpus_test.zig` reads the build part from the worker entry
+  that the build wrote and writes `<worker-build>` in its place, in the
+  `.js` and `.worker-entry.js` goldens, when it compares and when it blesses.
+  It masks nothing else: the root part stays, and a page whose build part is
+  not its worker's still fails. `tests/blackbox/platform_test.zig` proves
+  that the build part changes when a module or a foreign sibling changes.
 - **Never golden what running would prove.** The AST, diagnostic and BIR
   dumps here are shape claims that cannot be observed by running a program;
   semantic claims go in `run/`, whose `.expected` is what the emitted program
