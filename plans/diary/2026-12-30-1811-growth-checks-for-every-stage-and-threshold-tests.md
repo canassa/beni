@@ -10,16 +10,17 @@ ceiling, and names its issue. A negative control (an input of n² elements) must
 through the same gate: 60 and 45. `threshold_test.zig` and corpus fixtures pin
 `--pattern-budget` (527 refused, 528 and 529 pass), the `--release` chain of #2757 (226 `if`s
 build, 227 are `nesting_too_deep`), the summary-size attribute's bounds, the ownership
-evaluation depth (1 023 calls walked, 1 024 a limit) and the kept list of #3357 (none at 3
-lines, one at 4, three at 5, the same verdicts).
+evaluation depth (1 023 calls walked, 1 024 a limit) and the kept list of #3357 (in the
+whole file none at 3 lines, one at 4, three at 5; the same verdicts).
 
 **What I learned.** Six stages grow faster than their input, four of them new: one `case`
 over n constructors in exhaustiveness (#3403) and in emission (#3408); `--release` over many
 plain declarations (#3404, about quadratic); one push of a wide record in the ownership
 check (#3405, a limit at 654 `Int` fields). The known ones are #3320, #3169 and #3298.
-Instruction counts must be large at 1x (some millions): the test reads the child's output,
-and at 1.5 M instructions that alone moved a linear ratio from 8.2 to 9.25. The AST dump
-indents by depth, so its output is quadratic for deep nesting: the parser's deep shape is
+The count includes the test reading the child's output, so an output that is itself
+superlinear is not a stage's growth: the AST dump and the formatter both indent deep
+nesting by its depth (the formatter's deep shape read 9.25, then overflowed the test's
+pipe at 8 copies), so the parser's deep shape is
 judged through `--stage=bir`. The kept list changes no verdict (checked with
 `root_walked` = 100 in a local build), but the arms chain is refused from 4 lines on where 3
 are accepted, a false alarm (#3406). checker.md's figures for PatternNestOk were 511 levels

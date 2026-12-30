@@ -3338,6 +3338,13 @@ fn twoTriesCopies(arena: std.mem.Allocator, count: usize) ![]const u8 {
 // run under about 1.5 G instructions (half a second). Calibration
 // (ReleaseFast, 2026-12-30) is the ratio beside each case.
 //
+// What a green verdict says: no LARGE superlinear term at this n. A
+// quadratic term under about 2.7% of the work at n stays under 9.5 at 8n,
+// so the sizes put each 1x run at millions of instructions of the stage's
+// own work. The count includes this test's thread, which reads the child's
+// output (linear in it): an output that is itself superlinear, such as a
+// dump that indents by depth, is not a stage's growth, and is left out.
+//
 // The scenario "the growth gate rejects a quadratic input" is the negative
 // control: an input whose size is n², through the same gate, must be red.
 
@@ -3669,7 +3676,7 @@ test "the formatter's work grows linearly with its input" {
 
 // The negative control: an input of n² elements, through the same gate on
 // two stages, must be red, or the gate could not see a quadratic stage.
-// Calibration: 55 at 8n parsing, 45 checking.
+// Calibration: 60 at 8n parsing, 45 checking.
 test "the growth gate rejects a quadratic input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
