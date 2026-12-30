@@ -74,7 +74,7 @@ modifyNested : ⊤ → String
 modifyNested _ =
     r = Ref.make [ 1, 2 ]
     _ = Ref.modify r λl → ( 0, [ 5, 6 ] )
-    cur = Ref.with r identity
+    cur = Ref.with r List.copy
     ys = List.push (List.copy cur) 9
     hs = [ [ r ] ]
     seen (List.concat hs) ++ " " ++ ints ys
@@ -104,7 +104,7 @@ bothArmsLocalCell _ =
         Ref.set r [ 7 ]
     ys = List.push (Ref.with r List.copy) 9
     Ref.set holder [ r ]
-    Ref.with holder seen ++ " " ++ ints ys
+    seen (Ref.with holder List.copy) ++ " " ++ ints ys
 
 
 topCell : ⊤ → String
@@ -113,7 +113,7 @@ topCell _ =
     Ref.set r [ 5, 6 ]
     ys = List.push (Ref.with r List.copy) 9
     Ref.set gr [ r ]
-    Ref.with gr seen ++ " " ++ ints ys
+    seen (Ref.with gr List.copy) ++ " " ++ ints ys
 
 
 spread : ⊤ → String
@@ -130,7 +130,7 @@ recordContents : ⊤ → String
 recordContents _ =
     r = Ref.make { n = 0, items = [ 1 ] }
     Ref.set r { n = 1, items = [ 5, 6 ] }
-    s = Ref.with r identity
+    s = Ref.with r λg → { n = g.n, items = List.copy g.items }
     s2 = { Record.copy s | n = 7 }
     z =
         case [ r ] of
@@ -145,11 +145,11 @@ recordListField : ⊤ → String
 recordListField _ =
     r = Ref.make { n = 0, items = [ 1 ] }
     Ref.set r { n = 1, items = [ 5, 6 ] }
-    ys = List.push (List.copy (Ref.with r λgot → got.items)) 9
+    ys = List.push (Ref.with r λgot → List.copy got.items) 9
     z =
         case [ r ] of
             [ h ] →
-                ints (Ref.with h λgot → got.items)
+                Ref.with h λgot → ints got.items
             _ →
                 "-"
     z ++ " " ++ ints ys

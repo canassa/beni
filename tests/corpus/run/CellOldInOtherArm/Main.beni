@@ -136,7 +136,7 @@ recordSlot : List Int → String
 recordSlot ys =
     c = Ref.make { xs = [ 1, 2 ], n = 0 }
     if List.length ys < 5 then
-        o = Ref.with c Record.copy
+        o = Ref.with c λcp → { Record.copy cp | xs = List.copy cp.xs }
         _ = { o | n = 5 }
         ⊤
     else

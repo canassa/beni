@@ -35,4 +35,4 @@ main =
     old = Ref.make [ "old" ]
     m = run { n = 1, kept = old }
     Node.printLines
-        [ String.join (Ref.with m.kept identity) ",", String.join (Ref.with old identity) "," ]
+        [ Ref.with m.kept λk → String.join k ",", Ref.with old λo → String.join o "," ]

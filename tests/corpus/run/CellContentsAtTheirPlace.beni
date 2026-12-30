@@ -73,7 +73,7 @@ undo ⊤ =
     hist = Ref.make [ [ 0 ] ]
     _ = List.foldl (List.range 1 12) 0 λi acc →
         if Int.mod i 5 == 0 then
-            case Ref.with hist List.last of
+            case Ref.with hist λh → Maybe.map (List.last h) List.copy of
                 Just prev →
                     Ref.set cur (List.copy prev)
 

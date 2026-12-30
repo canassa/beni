@@ -22,13 +22,13 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 completeWith : Deferred (List Int), Ref (List Int) → ⊤
 completeWith d r =
-    _ = Deferred.complete d (Ref.with r identity)
+    _ = Deferred.complete d (Ref.with r List.copy)
     ⊤
 
 
 offerFrom : Queue (List Int), Ref (List Int) → ⊤
 offerFrom q r =
-    _ = Queue.offer q (Ref.with r identity)
+    _ = Queue.offer q (Ref.with r List.copy)
     ⊤
 
 
@@ -124,7 +124,7 @@ stash c l k =
 made : Ref (List Int), (⊤ → ⊤) → List Int
 made c k =
     l = [ 1, 2 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     k ⊤
     Ref.set c [ 9 ]
     l
@@ -135,7 +135,7 @@ viaParam c k =
     Ref.set c [ 5, 5 ]
     d = Ref.make [ 0 ]
     k d
-    Ref.with d identity
+    Ref.with d List.copy
 
 
 into : Ref (List Int), Ref (List Int), (Ref (List Int) → ⊤) → ⊤
@@ -154,8 +154,8 @@ putBack : Ref (List Int), ((List Int → ⊤) → ⊤) → List Int
 putBack c k =
     Ref.set c [ 5, 5 ]
     d = Ref.make [ 0 ]
-    k λxs → Ref.set d xs
-    Ref.with d identity
+    k λxs → Ref.set d (List.copy xs)
+    Ref.with d List.copy
 
 
 got : Ref (List Int), List Int, (⊤ → List Int) → List Int
@@ -171,7 +171,7 @@ setThenRun : ⊤ → String
 setThenRun ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    setRun a λ⊤ → Ref.set b (Ref.with a identity)
+    setRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -181,7 +181,7 @@ updateCopy : ⊤ → String
 updateCopy ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    updRun a λ⊤ → Ref.set b (Ref.with a identity)
+    updRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -191,7 +191,7 @@ modifyCopy : ⊤ → String
 modifyCopy ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    modRun a λ⊤ → Ref.set b (Ref.with a identity)
+    modRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -201,9 +201,9 @@ swapPair : ⊤ → String
 swapPair ⊤ =
     a = Ref.make ( [ 1, 4 ], [ 2 ] )
     b = Ref.make [ 0 ]
-    swapRun a λ⊤ → Ref.set b (Ref.with a identity).0
+    swapRun a λ⊤ → Ref.set b (Ref.with a λp → List.copy p.0)
     Ref.update a λp → ( List.push p.0 8, p.1 )
-    ints (Ref.with a identity).0
+    Ref.with a λp → ints p.0
 
 
 -- A nested callee makes the renewal.
@@ -211,7 +211,7 @@ nestedCallee : ⊤ → String
 nestedCallee ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    nestRun a λ⊤ → Ref.set b (Ref.with a identity)
+    nestRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -221,7 +221,7 @@ twoLevel : ⊤ → String
 twoLevel ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    wrapRun a λ⊤ → Ref.set b (Ref.with a identity)
+    wrapRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -232,7 +232,7 @@ partial ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
     sr = setRun a _
-    sr λ⊤ → Ref.set b (Ref.with a identity)
+    sr λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -242,7 +242,7 @@ recordHandle : ⊤ → String
 recordHandle ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    recRun { h = a } λ⊤ → Ref.set b (Ref.with a identity)
+    recRun { h = a } λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
     Ref.with a ints
 
@@ -252,7 +252,7 @@ namedClosure : ⊤ → String
 namedClosure ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    k = λ⊤ → Ref.set b (Ref.with a identity)
+    k = λ⊤ → Ref.set b (Ref.with a List.copy)
     setRun a k
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
@@ -267,7 +267,7 @@ localClosure ⊤ =
         λk →
             Ref.set a [ 5, 5 ]
             k ⊤
-    h λ⊤ → Ref.set b (Ref.with a identity)
+    h λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -277,7 +277,7 @@ oneFrame : ⊤ → String
 oneFrame ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    k = λ⊤ → Ref.set b (Ref.with a identity)
+    k = λ⊤ → Ref.set b (Ref.with a List.copy)
     st =
         λ⊤ →
             Ref.set a [ 5, 5 ]
@@ -292,7 +292,7 @@ listMap : ⊤ → String
 listMap ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    mapRun a λ⊤ → Ref.set b (Ref.with a identity)
+    mapRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -302,7 +302,7 @@ maybeMap : ⊤ → String
 maybeMap ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    maybeRun a λ⊤ → Ref.set b (Ref.with a identity)
+    maybeRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
     Ref.with a ints
 
@@ -312,7 +312,7 @@ scope : ⊤ → String
 scope ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    scopeRun a λ⊤ → Ref.set b (Ref.with a identity)
+    scopeRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -322,7 +322,7 @@ span : ⊤ → String
 span ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    spanRun a λ⊤ → Ref.set b (Ref.with a identity)
+    spanRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -332,7 +332,7 @@ yieldFirst : ⊤ → String
 yieldFirst ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    yieldRun a λ⊤ → Ref.set b (Ref.with a identity)
+    yieldRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -342,7 +342,7 @@ appliedAtOnce : ⊤ → String
 appliedAtOnce ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    lamRun a λ⊤ → Ref.set b (Ref.with a identity)
+    lamRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -352,7 +352,7 @@ dictSink : ⊤ → String
 dictSink ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make (Dict.fromList [ ( "x", [ 0 ] ) ])
-    setRun a λ⊤ → insertIn b "k" (Ref.with a identity)
+    setRun a λ⊤ → insertIn b "k" (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -362,7 +362,7 @@ recordSink : ⊤ → String
 recordSink ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make { xs = [ 0 ], n = 1 }
-    setRun a λ⊤ → setXs b (Ref.with a identity)
+    setRun a λ⊤ → setXs b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -372,7 +372,7 @@ nestedSink : ⊤ → String
 nestedSink ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ [ 0 ] ]
-    setRun a λ⊤ → pushOnto b (Ref.with a identity)
+    setRun a λ⊤ → pushOnto b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     Ref.with a ints
 
@@ -402,7 +402,7 @@ cellOfCell : ⊤ → String
 cellOfCell ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make (Ref.make [ 0 ])
-    setRun a λ⊤ → Ref.set (Ref.with b identity) (Ref.with a identity)
+    setRun a λ⊤ → Ref.set (Ref.with b identity) (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
     Ref.with a ints
 
@@ -413,7 +413,7 @@ callersList ⊤ =
     a = Ref.make [ 0 ]
     b = Ref.make [ 0 ]
     l = [ 1, 2 ]
-    stash a l λ⊤ → Ref.set b (Ref.with a identity)
+    stash a (List.copy l) λ⊤ → Ref.set b (Ref.with a List.copy)
     l2 = List.push l 7
     ints l2
 
@@ -423,7 +423,7 @@ madeAndAnswered : ⊤ → String
 madeAndAnswered ⊤ =
     a = Ref.make [ 0 ]
     b = Ref.make [ 0 ]
-    l = made a λ⊤ → Ref.set b (Ref.with a identity)
+    l = made a λ⊤ → Ref.set b (Ref.with a List.copy)
     l2 = List.push l 7
     ints l2
 
@@ -432,7 +432,7 @@ madeAndAnswered ⊤ =
 ownParamCell : ⊤ → String
 ownParamCell ⊤ =
     a = Ref.make [ 1, 4 ]
-    r = viaParam a λd → Ref.set d (Ref.with a identity)
+    r = viaParam a λd → Ref.set d (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
     Ref.with a ints
 
@@ -442,7 +442,7 @@ callersCellArg : ⊤ → String
 callersCellArg ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    into a b λd → Ref.set d (Ref.with a identity)
+    into a b λd → Ref.set d (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
     Ref.with a ints
 
@@ -452,7 +452,7 @@ answerHandedOn : ⊤ → String
 answerHandedOn ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    pass a (λ⊤ → Ref.with a identity) λxs → Ref.set b xs
+    pass a (λ⊤ → Ref.with a List.copy) λxs → Ref.set b (List.copy xs)
     Ref.update a λxs → List.push (List.copy xs) 8
     Ref.with a ints
 
@@ -462,7 +462,7 @@ answerToPartial : ⊤ → String
 answerToPartial ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    pass a (λ⊤ → Ref.with a identity) (Ref.set b _)
+    pass a (λ⊤ → Ref.with a List.copy) λxs → Ref.set b (List.copy xs)
     Ref.update a λxs → List.push (List.copy xs) 8
     Ref.with a ints
 
@@ -471,7 +471,7 @@ answerToPartial ⊤ =
 handedToPut : ⊤ → String
 handedToPut ⊤ =
     a = Ref.make [ 1, 4 ]
-    r = putBack a λput → Ref.with a put
+    r = putBack a λput → put (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
     Ref.with a ints
 
@@ -481,7 +481,7 @@ answered : ⊤ → String
 answered ⊤ =
     a = Ref.make [ 0 ]
     l = [ 1, 2 ]
-    seen = got a l λ⊤ → Ref.with a identity
+    seen = got a (List.copy l) λ⊤ → Ref.with a List.copy
     l2 = List.push l 7
     ints l2
 

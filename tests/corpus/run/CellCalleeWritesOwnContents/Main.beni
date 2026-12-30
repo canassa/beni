@@ -44,7 +44,7 @@ nap ⊤ = Task.yieldNow ⊤
 
 fw : Ref (List Int) → ⊤
 fw c =
-    _ = List.push (Ref.with c identity) 3
+    Ref.update c λl → List.push l 3
     Task.yieldNow ⊤
     Ref.set c [ 5 ]
     ⊤
@@ -56,7 +56,7 @@ via c = fw c
 
 fwBound : Ref (List Int) → ⊤
 fwBound c =
-    w = List.push (Ref.with c identity) 3
+    Ref.update c λl → List.push l 3
     Io.sleep 1
     Ref.set c [ 5 ]
     ⊤
@@ -64,7 +64,7 @@ fwBound c =
 
 fwView : Ref (List Int) → ⊤
 fwView c =
-    case Ref.with c identity of
+    case Ref.with c List.copy of
         [ _, …rest ] →
             _ = List.set rest 0 9
             ⊤
@@ -77,7 +77,7 @@ fwView c =
 
 fwCopy : Ref (List Int) → ⊤
 fwCopy c =
-    _ = List.set (Ref.with c identity) 0 9
+    Ref.update c λl → List.set l 0 9
     Task.join (Task.spawn λ⊤ → Io.sleep 1)
     Ref.set c (List.copy [ 5, 6 ])
 
@@ -85,32 +85,32 @@ fwCopy c =
 fwOtherCell : Ref (List Int) → ⊤
 fwOtherCell c =
     d = Ref.make [ 5 ]
-    _ = List.push (Ref.with c identity) 3
+    Ref.update c λl → List.push l 3
     Task.yieldNow ⊤
-    Ref.set c (Ref.with d identity)
+    Ref.set c (Ref.with d List.copy)
 
 
 push1 : Ref (List Int) → ⊤
-push1 c = Ref.set c (List.push (Ref.with c identity) 1)
+push1 c = Ref.update c λl → List.push l 1
 
 
 fwRec : Ref Rec → ⊤
 fwRec c =
-    _ = List.push (Ref.with c λgot → got.a) 3
+    Ref.update c λgot → { got | a = List.push got.a 3 }
     Task.yieldNow ⊤
     Ref.set c { a = [ 5 ], n = 5 }
 
 
 fwSet : Ref (Set Int) → ⊤
 fwSet c =
-    _ = Set.insert (Ref.with c identity) 3
+    Ref.update c λl → Set.insert l 3
     Task.yieldNow ⊤
     Ref.set c (Set.fromList [ 5 ])
 
 
 fwDict : Ref (Dict Int Int) → ⊤
 fwDict c =
-    _ = Dict.insert (Ref.with c identity) 3 3
+    Ref.update c λl → Dict.insert l 3 3
     Task.yieldNow ⊤
     Ref.set c (Dict.fromList [ ( 5, 5 ) ])
 
@@ -118,7 +118,7 @@ fwDict c =
 updWrite : Ref (List Int) → ⊤
 updWrite c =
     Ref.update c λl → List.push l 3
-    _ = List.push (Ref.with c identity) 8
+    Ref.update c λl → List.push l 8
     Task.yieldNow ⊤
     Ref.set c [ 5 ]
 
@@ -163,7 +163,7 @@ closure ⊤ =
     r = Ref.make ([ 4 ])
     k =
         λ⊤ →
-            _ = List.push (Ref.with r identity) 3
+            Ref.update r λl → List.push l 3
             Task.yieldNow ⊤
             Ref.set r [ 5 ]
     k ⊤
