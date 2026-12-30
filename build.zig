@@ -228,6 +228,11 @@ pub fn build(b: *std.Build) void {
     const timing_target = if (target_given) target else b.graph.host;
     const optimize = b.standardOptimizeOption(.{});
     const llvm = b.option(bool, "llvm", "Build the ReleaseSafe compiler the black-box suites spawn with LLVM, the code users get, instead of Zig's self-hosted backend: about a minute's compile instead of seconds") orelse false;
+    // The code generator of the `-Doptimize` binary, `zig-out/bin/beni`.
+    // Unset, Zorg chooses: its self-hosted backend for Debug on x86-64, LLVM
+    // for the release modes. `self_hosted` makes a ReleaseFast or
+    // ReleaseSafe binary in seconds instead of LLVM's minutes.
+    const installed_backend = b.option(Backend, "backend", "The code generator of the -Doptimize binary at zig-out/bin/beni: llvm or self_hosted (default: Zorg's choice, self-hosted for Debug on x86-64 and LLVM for the release modes)");
     const test_filters = b.option([]const []const u8, "test-filter", "Compile only the tests whose name contains this text (repeatable); `gates` refuses it") orelse &.{};
     const corpus_except = b.option([]const u8, "corpus-except", "Leave out the corpus fixtures whose path holds one of these comma-separated texts; unlike -Dcorpus the net still runs. `gates` refuses it") orelse "";
     const corpus_only = b.option([]const u8, "corpus", "Run only the corpus fixtures whose repo-relative path contains this text; `gates` refuses it") orelse "";
@@ -286,7 +291,7 @@ pub fn build(b: *std.Build) void {
     // "which compiler produced this entry". Made by a step of the build
     // (`compilerBuildId`) rather than by hashing the installed binary at run
     // time, which is correct and costs ~2 ms of a 15 ms warm budget.
-    const default_id = compilerBuildId(b, target, optimize, null, shipped_core, platform_sources);
+    const default_id = compilerBuildId(b, target, optimize, installed_backend, shipped_core, platform_sources);
     beni_mod.addImport("build_options", default_id.options);
     beni_mod.addImport("emit_options", emit_options.?);
     // The hermetic suite's library carries no checked core: its tests build
@@ -317,6 +322,7 @@ pub fn build(b: *std.Build) void {
 
     const exe = b.addExecutable(.{
         .name = "beni",
+        .use_llvm = if (installed_backend) |backend| backend == .llvm else null,
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,

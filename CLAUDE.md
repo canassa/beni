@@ -387,7 +387,9 @@ zorg build --list-steps
 Options: `-Dtest-filter=<text>` (tests whose name contains it),
 `-Dcorpus=<text>` (corpus fixtures whose path contains it; matching nothing
 fails), `zorg build test-blackbox-<file>` (one black-box file), `-Dllvm` (see
-below). `gates` refuses filters.
+below), `-Dbackend=llvm|self_hosted` (the code generator of `zig-out/bin/beni`;
+unset, Zorg picks self-hosted for Debug and LLVM for release modes). `gates`
+refuses filters.
 
 **Large batch sweeps run on GitHub's hosted runners**, not on the local machines:
 `.github/workflows/sweep.yml`, dispatched from a throwaway `sweep/<lane>` branch, up
