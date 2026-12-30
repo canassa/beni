@@ -426,8 +426,8 @@ pub fn check(in: Input) Error!Check.Counters {
     // argument, so two reads at two instance types can pass the same
     // evidence; a memo would hand both one value, and a cell inside it
     // would be read at the wrong type (language.md §6's table, amended
-    // 2026-12-30; #3415). Any other such value runs its body at each read,
-    // as a call of a function of its evidence does.
+    // 2026-12-30; #3415). Any other such value runs its body at each read of
+    // a thunk and at each call of an applied function (#3429).
     const memo = try scratch.alloc(bool, bir.decls.len);
     for (memo, 0..) |*m, i| {
         m.* = at_read[i] and !expansive[i] and

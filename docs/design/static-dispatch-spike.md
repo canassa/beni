@@ -4733,8 +4733,9 @@ blocks, whose evaluation class is `pure`, and that reads no other value that tak
 (`Dispatch.DeclInfo.memo`, decided by the checker and carried in the dispatch table's
 declaration row, byte 11). Sharing such a value is unobservable. Every other thunk is
 `($m…) => { …; return <body>; }`, run at each read, and every other `applied` value
-`($m…, $p…) => { …; return <body>($p…); }`, run at each call: as a call of a function of its
-evidence. `run/ThunkCellPerType`; `run/EvidenceFunctionBodyPerCall.beni` prints three
+`($m…, $p…) => { …; return <body>($p…); }`, run at each call (a read in value position is the
+eta-expansion over it, so a read called twice runs it twice; per read instead is #3429, the owner's
+decision). `run/ThunkCellPerType`; `run/EvidenceFunctionBodyPerCall.beni` prints three
 `table (where)` lines again; `run/EvidenceThunkOncePerEvidence.beni` is now
 `run/EvidenceThunkImpurePerRead.beni`, and its `Debug.log` fires at each read;
 `emit/ThunkMemoPureOnly.beni` pins both shapes.
