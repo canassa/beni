@@ -2741,7 +2741,7 @@ test "the ownership checks whose claim is a bound on time end within 2 s" {
     // Several programs write `Main.beni`, so each is written just before
     // it runs.
     var red = false;
-    for (ownership_programs.sweep_limits) |dir| red = !try boundOwnership(&s, try ownership_programs.sweep(&s.w, dir)) or red;
+    for (ownership_programs.sweep_limits) |l| red = !try boundOwnership(&s, try ownership_programs.sweep(&s.w, l)) or red;
     red = !try boundOwnership(&s, try ownership_programs.budgetModule(&s.w)) or red;
     red = !try boundOwnership(&s, try ownership_programs.resultPairs(&s.w)) or red;
     red = !try boundOwnership(&s, try ownership_programs.moduleCap(&s.w)) or red;
