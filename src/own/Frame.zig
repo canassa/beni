@@ -1253,6 +1253,10 @@ cell_inner: std.ArrayList(?*CellTree) = .empty,
 /// The calls applied by their arms so far (`applyArms`): each names the
 /// `case` of its arms (`arm_case`).
 arm_serial: u32 = 0,
+/// For each call applied by its arms, by its serial less one: the local
+/// its arms match, and the constructor each arm matches (`ArmCall`;
+/// kernel §6 rule 7, *Two calls' arms on one local*).
+arm_calls: std.ArrayList(ArmCall) = .empty,
 /// A call is applied arm by arm (kernel §6 rule 7, *A callee's arms*):
 /// no arm of it is applied by its arms again.
 arms_on: bool = false,
@@ -1295,6 +1299,11 @@ const path_case: u32 = 1 << 30;
 const arm_case: u32 = 1 << 29;
 
 const FreshKey = struct { key: u64, holder: u64, k: u32 };
+
+/// A call applied by its arms (`Frame.arm_calls`): the local of the frame's
+/// declaration that is the argument its arms match, or `none`, and the
+/// constructor each arm matches (`Contract.arm_sel`, one for each arm).
+const ArmCall = struct { local: u32, sel: [*]const u16 };
 const PairedHit = struct { start: u32, len: u32, dup: bool, hit_all: bool };
 
 pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32) Error!Frame {
@@ -1370,7 +1379,7 @@ pub const held_sizes = [held_parts.len]u8{
     120, 28, 88, 4,  40, 52, 4,  48,  52, 4,  8,  12, 12, 12,
     56,  12, 8,  28, 20, 20, 8,  28,  52, 8,  52, 32, 32, 4,
     8,   48, 52, 12, 16, 16, 8,  8,   8,  40, 52, 60, 12, 24,
-    8,
+    8,   16,
 };
 
 /// The size of `held_sizes` for the store `name`.
@@ -2502,7 +2511,7 @@ const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize
 /// of a walk are those of the flat runs alone.
 const quiet_parts = held_parts ++ rseg_parts_names;
 const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs" };
-const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "run_facts", "meet_index", "cover_index", "cell_inner", "scope_memo", "later_kept", "later_kepts", "later_buf", "later_ents", "later_cands", "later_runs", "later_root" };
+const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "run_facts", "meet_index", "cover_index", "cell_inner", "scope_memo", "later_kept", "later_kepts", "later_buf", "later_ents", "later_cands", "later_runs", "later_root", "arm_calls" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -6912,7 +6921,7 @@ fn compatible(f: *const Frame, a0: u32, b0: u32) bool {
     // the children of the lowest arm around both, by a jump of each where
     // the two jumps differ (each is then below that arm), else by a parent.
     const ok = while (a != b) : (climbed += 2) {
-        if (cs[a].parent == cs[b].parent) break cs[a].case != cs[b].case;
+        if (cs[a].parent == cs[b].parent) break !f.armsApart(cs[a], cs[b]);
         const ja = cs[a].jump;
         const jb = cs[b].jump;
         if (ja != jb and ja != none and jb != none and cs[ja].depth == cs[jb].depth) {
@@ -6931,7 +6940,7 @@ fn compatible(f: *const Frame, a0: u32, b0: u32) bool {
         while (cs[x].depth > cs[y].depth) x = cs[x].parent;
         while (cs[y].depth > cs[x].depth) y = cs[y].parent;
         const by_parents = while (x != y) {
-            if (cs[x].parent == cs[y].parent) break cs[x].case != cs[y].case;
+            if (cs[x].parent == cs[y].parent) break !f.armsApart(cs[x], cs[y]);
             x = cs[x].parent;
             y = cs[y].parent;
         } else true;
@@ -6939,6 +6948,40 @@ fn compatible(f: *const Frame, a0: u32, b0: u32) bool {
     }
     if (f.charge(climbed)) return true;
     return ok;
+}
+
+/// Whether two arms of one context, `x` and `y`, are on no run together:
+/// two arms of one `case`, or arms of two calls applied by their arms
+/// whose arms match one local of the frame and that match two constructors
+/// (kernel §6 rule 7, *Two calls' arms on one local*): a run that takes
+/// an arm of such a call has a value of that arm's constructor in the
+/// local, and a local holds one value, whose constructor never changes.
+fn armsApart(f: *const Frame, x: Ctx, y: Ctx) bool {
+    if (x.case == y.case) return true;
+    const cx = f.armCall(x.case) orelse return false;
+    const cy = f.armCall(y.case) orelse return false;
+    if (cx.local == none or cx.local != cy.local) return false;
+    const kx = cx.sel[x.arm];
+    const ky = cy.sel[y.arm];
+    return kx != CMod.arm_any and ky != CMod.arm_any and kx != ky;
+}
+
+/// The call applied by its arms whose `case` is `case` (`arm_case`), or
+/// null for a `case` of the frame's own.
+fn armCall(f: *const Frame, case: u32) ?ArmCall {
+    if (case == none or case & path_case != 0 or case & arm_case == 0) return null;
+    const serial = case & ~arm_case;
+    if (serial == 0 or serial > f.arm_calls.items.len) return null;
+    return f.arm_calls.items[serial - 1];
+}
+
+/// The local of the frame's declaration that the argument `pj` of a call
+/// is, read as it is (an instruction `local`), or `none`.
+fn argLocal(f: *const Frame, pj: u32, arg_insts: []const Inst.Index) u32 {
+    if (pj == CMod.arm_any or pj >= arg_insts.len) return none;
+    const x = arg_insts[pj].int();
+    if (x >= f.m.tags.len or f.m.tags[x] != .local) return none;
+    return f.m.datas[x].lhs;
 }
 
 /// All of `v` is read at `point`.
@@ -15942,6 +15985,8 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
     if (f.charge(n * Loc.scanUnits(c.flags.len))) return null;
     f.arm_serial += 1;
     const serial = f.arm_serial;
+    try f.arm_calls.append(f.gpa, .{ .local = f.argLocal(pj, arg_insts), .sel = c.arm_sel.ptr });
+    f.heldNew(heldSize("arm_calls"));
     var results: std.ArrayList(Val) = .empty;
     defer results.deinit(f.gpa);
     var ctxs: std.ArrayList(u32) = .empty;
