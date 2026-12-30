@@ -105,7 +105,7 @@ pattern_nest() {
     repeat "$1" ')'
     printf ' →\n            x\n\n        _ →\n            0\n'
 }
-pattern_nest 512 'one under Exhaustive.max_depth: the `case` is decided, and complete.' \
+pattern_nest 512 'at Exhaustive.max_depth (512 levels): the `case` is decided, and complete.' \
     > "$dir/PatternNestOk.beni"
 pattern_nest 513 'one over: a `case` the analysis cannot decide is REFUSED, not skipped.' \
     > "$dir/PatternNestDeep.beni"
