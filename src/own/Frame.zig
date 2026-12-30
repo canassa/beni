@@ -5846,12 +5846,25 @@ fn keptReaches(f: *Frame, ki: u32, w: []const Atom) Error!bool {
     const at = f.judge_at;
     const nc = f.laterLive(k, at);
     const nw = if (indexed) f.w_ix.keys.items.len else w.len;
+    // Every key holds only entries that are old for the write: no kept atom
+    // is compared with any (`isOld`), and the test is a step.
+    if (nc == 0) return f.charge(1);
     // The scan of an indexed write counts a lookup at least for each atom
     // of a key with an entry not old for it (`overlapIndexed`, past
     // `w_index_min` atoms), so the index's lookups count no more; the scan
     // of a small write counts a unit at least for each atom.
     if (!indexed and Loc.lookup_units * @min(nc, nw) >= all.len) return f.atomsReach(all, w);
-    if (!indexed) {
+    if (!indexed and nc < Loc.lookup_units) {
+        // Fewer keys with a live entry than a lookup counts: a scan of the
+        // write for each of them, a unit for each atom of the write.
+        for (f.later_cands.items[k.cands..][0..nc]) |c| {
+            if (f.charge(w.len)) return true;
+            for (w) |y| {
+                if (y.root != c.key[0] or y.e != c.key[1]) continue;
+                if (f.keptGroupReaches(f.laterGroup(k, c.key, at), &.{y})) return true;
+            }
+        }
+    } else if (!indexed) {
         for (w) |y| {
             if (f.charge(Loc.lookup_units)) return true;
             const xs = f.laterGroup(k, .{ y.root, y.e }, at);
@@ -5944,7 +5957,7 @@ fn rootReach(f: *Frame, root: u32, path: u32, w: []const Atom) Error!bool {
             // reach no cell of the write, neither do the runs of the entries
             // below the part (kernel §8, *A later read of a local root reads
             // the root's kept atoms*). Where they reach one, the walk says.
-            if (try f.rootKept(root)) |ki| if (try f.laterIndex(ki)) {
+            if (p.depth == 0) if (try f.rootKept(root)) |ki| if (try f.laterIndex(ki)) {
                 const before = f.m.steps;
                 if (!try f.keptReaches(ki, w)) {
                     f.later_kepts.items[ki].no += 1;
