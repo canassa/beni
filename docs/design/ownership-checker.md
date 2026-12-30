@@ -4425,6 +4425,16 @@ the run is no news to a caller of the words: `f` is `pure`, so it reads no cell 
 (`Check.falseSwitch`). So `cellwrite`, `cellupdate stored` and `cellmodify stored` stand, and
 word-bodies.txt pins the new bodies and the three helpers.
 
+*Amended 2026-12-30 (#3340, #981):* `get` is gone, and `set` and `make` take their value `consumed
+cellstored` (rule (S), `ownership-kernel.md` §13 item 14). `update` and `modify` read with the private
+`contents : cellread Ref a → lent a`, which is `read`, and store with the private `store : cellwrite Ref
+a, cellstored a → ⊤`, which is `Js.setAt cell 0`; `store` takes no `consumed`, because what it stores is
+the answer of the function handed, which the caller of `update` or `modify` judges (`Frame.storedAnswer`),
+and only core may write that row (`own_companion`). Read again: `update` reads the contents once, stores
+`taken`, then stores `f`'s answer; `modify` does the same and stores the pair's second part and answers its
+first. So `cellwrite`, `cellupdate stored` and `cellmodify stored` stand, and word-bodies.txt pins the two
+helpers and the new bodies, and drops `get`.
+
 ### 24.9 The decoder in `Expect`
 
 `Http.request r` calls the function `r.expect` holds — `transfer`'s pattern `(Expect accept read)` binds it and

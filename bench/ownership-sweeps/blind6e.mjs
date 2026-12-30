@@ -213,7 +213,7 @@ const SSR = {
 for (const [holder, mk] of Object.entries(SSR)) for (const twin of ['live', 'dead']) {
   const render = 'Debug.log (Ssr.render h) ⊤';
   const write = 'ys = List.push xs 9\nDebug.log (show ys) ⊤';
-  const order = holder === 'forkeep' ? `${render}\n${write}${twin === 'live' ? '\nDebug.log (show (Ref.get r)) ⊤' : ''}` : (twin === 'live' ? `${write}\n${render}` : `${render}\n${write}`);
+  const order = holder === 'forkeep' ? `${render}\n${write}${twin === 'live' ? '\nDebug.log (show (Ref.with r identity)) ⊤' : ''}` : (twin === 'live' ? `${write}\n${render}` : `${render}\n${write}`);
   const body = `r = Ref.make [ 0 ]\nxs = [ 1, 2 ]\nh = ${ind(mk, 4).trimStart()}\n${order}\nNode.done`;
   const files = { 'Main.beni': `${holder === 'children' ? 'import Card\n' : ''}${SSR_HDR}\n\nmain : Program\nmain =\n    Io.run λ⊤ →\n${ind(body, 8)}\n` };
   if (holder === 'children') files['Card.beni'] = 'import Html exposing (Html)\n\n\npub view : { children : Html msg } → Html msg\nview props = <section>{props.children}</section>\n';
@@ -246,20 +246,20 @@ for (const [shape, mk] of Object.entries(FIBERS)) for (const twin of ['live', 'd
 // handed (the default use, kernel §6.8). Names: `top.<route>.<twin>`.
 const TOP_BODY = (twin) => `body : Out → ⊤\nbody send =\n    xs = [ 1 ]\n    send xs\n    ys = List.push ${twin === 'live' ? 'xs' : '(List.copy xs)'} 2\n    send ys\n`;
 const TOP_NODE = (route, twin) => {
-  const keep = 'λl → Ref.set r (List.concat [ Ref.get r, [ l ] ])';
+  const keep = 'λl → Ref.set r (List.concat [ Ref.with r identity, [ l ] ])';
   const routes = {
     // A known keeper handed straight to `body`: the control, refused when live.
     direct: `body ${keep}`,
     // Through a cell: the code that calls `body` is unknown.
-    ref: `cell = Ref.make body\ng = Ref.get cell\ng ${keep}`,
+    ref: `cell = Ref.make body\ng = Ref.with cell identity\ng ${keep}`,
     // Through a record in a cell.
-    refrec: `cell = Ref.make { run = body }\nh = Ref.get cell\nh.run ${keep}`,
+    refrec: `cell = Ref.make { run = body }\nh = Ref.with cell identity\nh.run ${keep}`,
     // Through `Maybe.withDefault` of a cell's contents.
-    refmaybe: `cell = Ref.make (Just body)\ng = Maybe.withDefault (Ref.get cell) λ_ → ⊤\ng ${keep}`,
+    refmaybe: `cell = Ref.make (Just body)\ng = Maybe.withDefault (Ref.with cell identity) λ_ → ⊤\ng ${keep}`,
     // Through a list of functions in a cell.
-    reflist: `cell = Ref.make [ body ]\nList.foldl (Ref.get cell) ⊤ λg _ → g ${keep}`,
+    reflist: `cell = Ref.make [ body ]\nList.foldl (Ref.with cell identity) ⊤ λg _ → g ${keep}`,
   };
-  return `import Io\nimport List\nimport Maybe\nimport Node exposing (Program)\nimport Ref exposing (Ref)\n\n\ntype alias Out =\n    List Int → ⊤\n\n\n${TOP_BODY(twin)}\n\nmain : Program\nmain =\n    Io.run λ⊤ →\n        r = Ref.make []\n${ind(routes[route], 8)}\n        Debug.log (Debug.toString (Ref.get r)) ⊤\n        Node.done\n`;
+  return `import Io\nimport List\nimport Maybe\nimport Node exposing (Program)\nimport Ref exposing (Ref)\n\n\ntype alias Out =\n    List Int → ⊤\n\n\n${TOP_BODY(twin)}\n\nmain : Program\nmain =\n    Io.run λ⊤ →\n        r = Ref.make []\n${ind(routes[route], 8)}\n        Debug.log (Debug.toString (Ref.with r identity)) ⊤\n        Node.done\n`;
 };
 for (const route of ['direct', 'ref', 'refrec', 'refmaybe', 'reflist']) for (const twin of ['live', 'dead']) {
   add(`top.${route}.${twin}`, { 'Main.beni': TOP_NODE(route, twin) }, null, null);

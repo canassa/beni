@@ -44,7 +44,7 @@ nap ⊤ = Task.yieldNow ⊤
 
 fw : Ref (List Int) → ⊤
 fw c =
-    _ = List.push (Ref.get c) 3
+    Ref.update c λl → List.push l 3
     Task.yieldNow ⊤
     Ref.set c [ 5 ]
     ⊤
@@ -56,7 +56,7 @@ via c = fw c
 
 fwBound : Ref (List Int) → ⊤
 fwBound c =
-    w = List.push (Ref.get c) 3
+    Ref.update c λl → List.push l 3
     Io.sleep 1
     Ref.set c [ 5 ]
     ⊤
@@ -64,7 +64,7 @@ fwBound c =
 
 fwView : Ref (List Int) → ⊤
 fwView c =
-    case Ref.get c of
+    case Ref.with c List.copy of
         [ _, …rest ] →
             _ = List.set rest 0 9
             ⊤
@@ -77,7 +77,7 @@ fwView c =
 
 fwCopy : Ref (List Int) → ⊤
 fwCopy c =
-    _ = List.set (Ref.get c) 0 9
+    Ref.update c λl → List.set l 0 9
     Task.join (Task.spawn λ⊤ → Io.sleep 1)
     Ref.set c (List.copy [ 5, 6 ])
 
@@ -85,32 +85,32 @@ fwCopy c =
 fwOtherCell : Ref (List Int) → ⊤
 fwOtherCell c =
     d = Ref.make [ 5 ]
-    _ = List.push (Ref.get c) 3
+    Ref.update c λl → List.push l 3
     Task.yieldNow ⊤
-    Ref.set c (Ref.get d)
+    Ref.set c (Ref.with d List.copy)
 
 
 push1 : Ref (List Int) → ⊤
-push1 c = Ref.set c (List.push (Ref.get c) 1)
+push1 c = Ref.update c λl → List.push l 1
 
 
 fwRec : Ref Rec → ⊤
 fwRec c =
-    _ = List.push (Ref.get c).a 3
+    Ref.update c λgot → { got | a = List.push got.a 3 }
     Task.yieldNow ⊤
     Ref.set c { a = [ 5 ], n = 5 }
 
 
 fwSet : Ref (Set Int) → ⊤
 fwSet c =
-    _ = Set.insert (Ref.get c) 3
+    Ref.update c λl → Set.insert l 3
     Task.yieldNow ⊤
     Ref.set c (Set.fromList [ 5 ])
 
 
 fwDict : Ref (Dict Int Int) → ⊤
 fwDict c =
-    _ = Dict.insert (Ref.get c) 3 3
+    Ref.update c λl → Dict.insert l 3 3
     Task.yieldNow ⊤
     Ref.set c (Dict.fromList [ ( 5, 5 ) ])
 
@@ -118,7 +118,7 @@ fwDict c =
 updWrite : Ref (List Int) → ⊤
 updWrite c =
     Ref.update c λl → List.push l 3
-    _ = List.push (Ref.get c) 8
+    Ref.update c λl → List.push l 8
     Task.yieldNow ⊤
     Ref.set c [ 5 ]
 
@@ -135,8 +135,8 @@ helper : ⊤ → String
 helper ⊤ =
     r = Ref.make ([ 4 ])
     fw r
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- A helper reaches the first through a second helper.
@@ -144,8 +144,8 @@ nested : ⊤ → String
 nested ⊤ =
     r = Ref.make ([ 4 ])
     via r
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- A helper of another module.
@@ -153,8 +153,8 @@ other : ⊤ → String
 other ⊤ =
     r = Ref.make ([ 4 ])
     Own.fw r
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- A local closure called directly.
@@ -163,12 +163,12 @@ closure ⊤ =
     r = Ref.make ([ 4 ])
     k =
         λ⊤ →
-            _ = List.push (Ref.get r) 3
+            Ref.update r λl → List.push l 3
             Task.yieldNow ⊤
             Ref.set r [ 5 ]
     k ⊤
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- The answer bound and never stored; the park a sleep.
@@ -176,8 +176,8 @@ bound : ⊤ → String
 bound ⊤ =
     r = Ref.make ([ 4 ])
     fwBound r
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- A write through a view of the contents; the park a helper that yields.
@@ -185,8 +185,8 @@ view : ⊤ → String
 view ⊤ =
     r = Ref.make ([ 4, 6 ])
     fwView r
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- The store a copy of another list; the park a join.
@@ -194,8 +194,8 @@ copy : ⊤ → String
 copy ⊤ =
     r = Ref.make ([ 4 ])
     fwCopy r
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- The store another cell's contents.
@@ -203,8 +203,8 @@ otherCell : ⊤ → String
 otherCell ⊤ =
     r = Ref.make ([ 4 ])
     fwOtherCell r
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- The store the written list's own answer: the store is the switch point.
@@ -212,8 +212,8 @@ setOwn : ⊤ → String
 setOwn ⊤ =
     r = Ref.make ([ 4 ])
     push1 r
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- A field of a record in the cell.
@@ -221,8 +221,8 @@ record : ⊤ → String
 record ⊤ =
     r = Ref.make ({ a = [ 4 ], n = 4 })
     fwRec r
-    f = Task.spawn λ⊤ → showR (Ref.get r)
-    Task.join f ++ " " ++ showR (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r showR
+    Task.join f ++ " " ++ Ref.with r showR
 
 
 -- A `Set` in the cell.
@@ -230,8 +230,8 @@ set : ⊤ → String
 set ⊤ =
     r = Ref.make (Set.fromList [ 4 ])
     fwSet r
-    f = Task.spawn λ⊤ → showS (Ref.get r)
-    Task.join f ++ " " ++ showS (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r showS
+    Task.join f ++ " " ++ Ref.with r showS
 
 
 -- A `Dict` in the cell.
@@ -239,8 +239,8 @@ dict : ⊤ → String
 dict ⊤ =
     r = Ref.make (Dict.fromList [ ( 4, 4 ) ])
     fwDict r
-    f = Task.spawn λ⊤ → showD (Ref.get r)
-    Task.join f ++ " " ++ showD (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r showD
+    Task.join f ++ " " ++ Ref.with r showD
 
 
 -- A type of another module in the cell, written by its method; the park a method that yields.
@@ -248,8 +248,8 @@ method : ⊤ → String
 method ⊤ =
     r = Ref.make (Own.make 4)
     Own.fwBag r
-    f = Task.spawn λ⊤ → Own.show (Ref.get r)
-    Task.join f ++ " " ++ Own.show (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r Own.show
+    Task.join f ++ " " ++ Ref.with r Own.show
 
 
 -- The contents stored back by `Ref.update`, then written again in place before the park.
@@ -257,8 +257,8 @@ updThenWrite : ⊤ → String
 updThenWrite ⊤ =
     r = Ref.make ([ 4 ])
     updWrite r
-    f = Task.spawn λ⊤ → ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- A writer fiber in place of the reader.
@@ -268,8 +268,8 @@ writer ⊤ =
     fw r
     f = Task.spawn λ⊤ →
         Ref.update r λq → List.push q 7
-        ints (Ref.get r)
-    Task.join f ++ " " ++ ints (Ref.get r)
+        Ref.with r ints
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- A writer fiber of another cell, spawned before a call that writes, parks and stores.
@@ -279,18 +279,18 @@ otherWriter ⊤ =
     s = Ref.make [ 1 ]
     f = Task.spawn λ⊤ →
         Ref.update s λq → List.push q 7
-        ints (Ref.get s)
+        Ref.with s ints
     fw r
-    Task.join f ++ " " ++ ints (Ref.get r)
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 -- A helper writes the contents through `Ref.update`, yields, then stores, while a reader spawned before reads.
 updated : ⊤ → String
 updated ⊤ =
     r = Ref.make ([ 4 ])
-    f = Task.spawn λ⊤ → ints (Ref.get r)
+    f = Task.spawn λ⊤ → Ref.with r ints
     updPark r
-    Task.join f ++ " " ++ ints (Ref.get r)
+    Task.join f ++ " " ++ Ref.with r ints
 
 
 main : Program

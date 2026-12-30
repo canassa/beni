@@ -72,7 +72,7 @@ inCell t a =
     case t of
         Wrap (Leaf [ f ]) →
             r = Ref.make f
-            g = Ref.get r
+            g = Ref.with r identity
             g a
         _ →
             a

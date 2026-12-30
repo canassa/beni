@@ -241,8 +241,8 @@ function gen(kindName, target, shapeName, edit, action, origin, mode) {
   if (resStr) lines.push(`say ("res " ++ ${resStr})`);
   else lines.push(bind('rs', `case res of\n    Just w →\n        ${strR} w\n\n    Nothing →\n        "-"`), 'say ("res " ++ rs)');
   if (live) lines.push('say ("s " ++ str s)');
-  if (mode !== 'dead' && action === 'ref') lines.push('say ("ref " ++ str (Ref.get r))');
-  if (mode !== 'dead' && action === 'clos') lines.push('f = Ref.get r', 'say ("clos " ++ f ⊤)');
+  if (mode !== 'dead' && action === 'ref') lines.push('say ("ref " ++ str (Ref.with r identity))');
+  if (mode !== 'dead' && action === 'clos') lines.push('f = Ref.with r identity', 'say ("clos " ++ f ⊤)');
   lines.push('⊤');
   const scen = act.param ? fn('scenario', `(${PT} → ⊤) → ⊤`, 'g', lines.join('\n')) : fn('scenario', '⊤ → ⊤', '⊤', lines.join('\n'));
   const mainArg = act.param ? (mode === 'dead' ? 'nokeep' : 'keep') : '⊤';

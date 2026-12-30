@@ -28,4 +28,4 @@ main =
     y = [ 1 ]
     _ = stash y
     z = List.push y 2
-    Node.print "${ints z} ${ints (Ref.get holder)}"
+    Node.print "${ints z} ${Ref.with holder ints}"

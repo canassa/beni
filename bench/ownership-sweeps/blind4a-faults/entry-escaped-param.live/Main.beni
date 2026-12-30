@@ -29,7 +29,7 @@ view model =
     Page.element "main" []
         [ Page.element "button" [ Page.attribute "id" "keep", Page.onClick 0 ] [ Page.text "keep" ]
         , Page.element "button" [ Page.attribute "id" "add", Page.onClick 7 ]
-            [ Page.text (String.fromInt (List.length (Ref.get model.keep))) ]
+            [ Page.text (String.fromInt (Ref.with model.keep List.length)) ]
         ]
 
 

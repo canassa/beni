@@ -37,12 +37,12 @@ compute ⊤ =
     c = Ref.make [ 1, 2 ]
     ys = [ 1, 2, 3 ]
     if List.length ys < 5 then
-        _ = List.push (Ref.get c) 5
+        _ = List.push (Ref.with c identity) 5
         ⊤
     else
         Ref.update c λl → List.push l 3
     s = g c λ⊤ → 0
-    "${String.fromInt s} ${ints (Ref.get c)}"
+    "${String.fromInt s} ${Ref.with c ints}"
 
 
 update : Msg, String → String × Cmd Msg

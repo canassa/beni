@@ -56,7 +56,7 @@ inList f =
 inCell : (⊤ → ⊤) → ⊤
 inCell f =
     c = Ref.make f
-    Task.onDefect λ⊤ → (Ref.get c) ⊤
+    Task.onDefect λ⊤ → (Ref.with c identity) ⊤
 
 
 inDict : (⊤ → ⊤) → ⊤
@@ -96,89 +96,89 @@ type alias Cfg =
 wrappedProbe : ⊤ → String
 wrappedProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    wrapped λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    wrapped λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 6
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 wrappedTwoProbe : ⊤ → String
 wrappedTwoProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    wrappedTwo λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    wrappedTwo λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 7
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 nestedProbe : ⊤ → String
 nestedProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    nested λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    nested λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 8
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 inRecordProbe : ⊤ → String
 inRecordProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    inRecord λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    inRecord λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 9
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 inListProbe : ⊤ → String
 inListProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    inList λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    inList λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 10
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 inCellProbe : ⊤ → String
 inCellProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    inCell λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    inCell λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 11
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 inDictProbe : ⊤ → String
 inDictProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    inDict λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    inDict λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 12
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 partialProbe : ⊤ → String
 partialProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    partial λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    partial λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 13
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 inBoxProbe : ⊤ → String
 inBoxProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    inBox λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    inBox λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 14
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 handedProbe : ⊤ → String
 handedProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    handed Task.onDefect λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    handed Task.onDefect λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 15
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 foldedProbe : ⊤ → String
 foldedProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    folded λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    folded λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 16
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 fieldProbe : ⊤ → String
@@ -186,27 +186,27 @@ fieldProbe ⊤ =
     r = Ref.make [ 1, 2 ]
     cfg : Cfg
     cfg = { install = Task.onDefect, sink = Log.setSink }
-    cfg.install λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    cfg.install λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 17
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 joinProbe : ⊤ → String
 joinProbe ⊤ =
     r = Ref.make [ 1, 2 ]
-    reg = if List.isEmpty (Ref.get r) then λ_ → ⊤ else Task.onDefect
-    reg λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    reg = if Ref.with r List.isEmpty then λ_ → ⊤ else Task.onDefect
+    reg λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 18
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 cellFnProbe : ⊤ → String
 cellFnProbe ⊤ =
     r = Ref.make [ 1, 2 ]
     fr = Ref.make Task.onDefect
-    (Ref.get fr) λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    (Ref.with fr identity) λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 19
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 sinkFieldProbe : ⊤ → String
@@ -214,9 +214,9 @@ sinkFieldProbe ⊤ =
     r = Ref.make [ 1, 2 ]
     cfg : Cfg
     cfg = { install = Task.onDefect, sink = Log.setSink }
-    cfg.sink λ_ → Debug.log "sink ${ints (Ref.get r)}" ⊤
+    cfg.sink λ_ → Debug.log "sink ${Ref.with r ints}" ⊤
     Ref.update r λl → List.push l 20
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 main : Program

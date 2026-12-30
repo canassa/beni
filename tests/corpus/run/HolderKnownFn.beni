@@ -89,5 +89,5 @@ main = Io.run λ⊤ →
         , "${ints wc}"
         , "${ints wd}"
         , "${ints we} ${ints (Maybe.withDefault (Queue.poll qu) [])}"
-        , "${ints wh} ${ints (Ref.get cell)}"
+        , "${ints wh} ${Ref.with cell ints}"
         ]

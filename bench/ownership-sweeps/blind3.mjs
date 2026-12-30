@@ -111,7 +111,7 @@ const H_CALLEES = {
 for (const [an, act] of Object.entries(H_ACTS)) for (const [cn, callee] of Object.entries(H_CALLEES)) for (const twin of ['live', 'dead']) {
   const get = cn === 'pair' ? '.0' : '';
   const body = `cell = Ref.make [ 0 ]\ny = both (λ_ → [ n, 1 ]) (${act})${get ? '' : ''}\nw = List.set y${get} 0 9\n` +
-    (twin === 'live' ? '"${ints w} ${ints (Ref.get cell)}"' : '"${ints w}"');
+    (twin === 'live' ? '"${ints w} ${ints (Ref.with cell identity)}"' : '"${ints w}"');
   add(`handon.${an}.${cn}.${an === 'read' && twin === 'live' ? 'none' : twin}`, program([callee], body));
 }
 
@@ -135,7 +135,7 @@ for (const [on, op] of Object.entries(OPS)) for (const [an, act] of Object.entri
   const head = vis === 'annot' ? `pub ${op.m} : Bag, Bag → ${ret}\n${op.m} a b =` : `${vis === 'pub' ? 'pub ' : ''}${op.m} a b =`;
   const decls = ['type Bag = Bag (List Int)', 'cell : Ref (List Int)\ncell =\n    Ref.make [ 0 ]', `${head}\n${ind(bodyM, 4)}`];
   const tail = an === 'keep'
-    ? (twin === 'live' ? 'w = List.set q 0 9\n"${t} ${ints w} ${ints (Ref.get cell)}"' : 'w = List.set q 0 9\n"${t} ${ints w}"')
+    ? (twin === 'live' ? 'w = List.set q 0 9\n"${t} ${ints w} ${ints (Ref.with cell identity)}"' : 'w = List.set q 0 9\n"${t} ${ints w}"')
     : (twin === 'live' ? '"${t} ${ints q}"' : '"${t}"');
   add(`compare.${on}.${an}.${vis}.${an === 'read' && twin === 'live' ? 'none' : twin}`, program(decls, `q = [ n, 1 ]\nt = if ${op.e} then "y" else "n"\n${tail}`));
 }
@@ -150,7 +150,7 @@ const S_ACTS = {
 for (const [an, act] of Object.entries(S_ACTS)) for (const twin of ['live', 'dead']) {
   const body = `r = Ref.make [ 0 ]\nxss = [ [ n, 1, 1 ], [ n, 2 ] ]\ns = List.sortWith xss λa b →\n    ${act}\n    compare (List.length a) (List.length b)\n` +
     'k = String.fromInt (List.length s)\nw = List.update xss 0 λm → List.set m 0 9\nw2 = List.update w 1 λm → List.set m 0 9\n' +
-    (twin === 'live' ? '"${k} ${ints (Ref.get r)} ${String.fromInt (List.length w2)}"' : '"${k} ${String.fromInt (List.length w2)}"');
+    (twin === 'live' ? '"${k} ${ints (Ref.with r identity)} ${String.fromInt (List.length w2)}"' : '"${k} ${String.fromInt (List.length w2)}"');
   add(`sortwith.${an}.${an === 'read' && twin === 'live' ? 'none' : twin}`, program([], body));
 }
 

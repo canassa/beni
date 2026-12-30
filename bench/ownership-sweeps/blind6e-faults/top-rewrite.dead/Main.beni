@@ -16,7 +16,7 @@ main : Program
 main = Io.run λ⊤ →
     r = Ref.make []
     cell = Ref.make body
-    g = Ref.get cell
-    g λl → Ref.set r (List.concat [ Ref.get r, [ l ] ])
-    Debug.log (Debug.toString (Ref.get r)) ⊤
+    g = Ref.with cell identity
+    g λl → Ref.set r (List.push (Ref.with r λxs → List.map xs List.copy) (List.copy l))
+    Debug.log (Ref.with r Debug.toString) ⊤
     Node.done

@@ -18,7 +18,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 
 mkReader : Ref (List Int) → (⊤ → String)
-mkReader c = λ⊤ → ints (Ref.get c)
+mkReader c = λ⊤ → Ref.with c ints
 
 
 ident : a → a
@@ -32,10 +32,10 @@ wrapR f = λ⊤ → f ⊤
 lambdaAnswer : ⊤ → String
 lambdaAnswer ⊤ =
     r = Ref.make [ 2 ]
-    rd = (λ⊤ → λ⊤ → ints (Ref.get r)) ⊤
+    rd = (λ⊤ → λ⊤ → Ref.with r ints) ⊤
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.set r l
+    Ref.set r (List.copy l)
     w = List.push l 7
     before ++ " " ++ ints w
 
@@ -46,7 +46,7 @@ helperAnswer ⊤ =
     rd = mkReader r
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.set r l
+    Ref.set r (List.copy l)
     w = List.push l 7
     before ++ " " ++ ints w
 
@@ -55,11 +55,11 @@ localAnswer : ⊤ → String
 localAnswer ⊤ =
     r = Ref.make [ 2 ]
     mk : Int → (⊤ → String)
-    mk _ = λ⊤ → ints (Ref.get r)
+    mk _ = λ⊤ → Ref.with r ints
     rd = mk 0
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.update r λ_ → l
+    Ref.update r λ_ → List.copy l
     w = List.push l 7
     before ++ " " ++ ints w
 
@@ -70,7 +70,7 @@ modified ⊤ =
     rd = mkReader r
     before = rd ⊤
     l = [ 9, 9 ]
-    _ = Ref.modify r λ_ → ( 0, l )
+    _ = Ref.modify r λ_ → ( 0, List.copy l )
     w = List.push l 7
     before ++ " " ++ ints w
 
@@ -81,7 +81,7 @@ readBack ⊤ =
     rd = mkReader r
     before = rd ⊤
     Ref.set r [ 9, 9 ]
-    w = List.push (Ref.get r) 7
+    w = List.push (Ref.with r List.copy) 7
     before ++ " " ++ ints w
 
 
@@ -91,7 +91,7 @@ identity ⊤ =
     rd = ident (mkReader r)
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.set r l
+    Ref.set r (List.copy l)
     w = List.push l 7
     before ++ " " ++ ints w
 
@@ -102,7 +102,7 @@ wrapped ⊤ =
     rd = wrapR (mkReader r)
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.set r l
+    Ref.set r (List.copy l)
     w = List.push l 7
     before ++ " " ++ ints w
 

@@ -80,7 +80,7 @@ const CARRIERS = {
   lst2: (act, dead) => ({ lines: [...local(act, dead), 'fs = [ cb, cb ]', 'g = λx a → List.foldl fs a λh b → h x b'], f: 'g' }),
   may: (act, dead) => ({ lines: [...local(act, dead), 'mg = Just cb', 'g =\n    λx a →\n        case mg of\n            Just h →\n                h x a\n\n            Nothing →\n                a'], f: 'g' }),
   mayarg: (act, dead) => ({ lines: [...local(act, dead), partial('runMay (Just cb)')], f: 'g', uses: ['runMay'] }),
-  ref: (act, dead) => ({ lines: [...local(act, dead), 'rf = Ref.make cb', 'g =\n    λx a →\n        h = Ref.get rf\n        h x a'], f: 'g' }),
+  ref: (act, dead) => ({ lines: [...local(act, dead), 'rf = Ref.make cb', 'g =\n    λx a →\n        h = Ref.with rf identity\n        h x a'], f: 'g' }),
   // One of two functions.
   join: (act, dead) => ({ lines: [...local(act, dead), `g = if n == 0 then cb else ${idf}`], f: 'g' }),
   // Partial application: of a function that runs the callback, and of a top-level function with the act.

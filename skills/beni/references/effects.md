@@ -92,17 +92,17 @@ apart left right =
   `Debug`: no `Ref` operation, no `Log`, no wait (`impure_callback`). Read what it needs before
   the call: `v = Ref.with source identity`, then `Ref.update target λ_ → v`. If it throws, a
   later read of the cell stops the program: "a cell was read after an update of it threw".
-- A `Ref` owns its contents. `Ref.update` and `Ref.modify` give their function the contents, and
-  it may change a list, a record or a `Dict` in them in place. `Ref.get r` gives a loan of the
-  contents: the checker refuses such a change while a loan of the old contents is read later.
-- A `Ref` can be a field of a record. The checker judges `Ref.update m.world f` as it judges
-  `Ref.update world f` with a bare `Ref`: the same writes in place are accepted, and the same
-  loans read later are refused.
-- A fiber can change a cell that another fiber holds. So a loan must not stay alive across a
-  call that can run other fibers while a fiber that writes the cell is waiting: `Task.yieldNow`,
-  `Task.sleep`, `Task.join`, `Log.info` and every other impure or suspending call. The checker
-  refuses a read of the loan after such a call. Take the loan again after the call, or copy it
-  before.
+- A `Ref` owns its contents: the function of `Ref.update` or `Ref.modify` may change them in place.
+- A store is a move. What `Ref.make` and `Ref.set` store, and what the function of `Ref.update`
+  (or the second part of `Ref.modify`'s) answers, goes into the cell. Nothing else may still
+  hold it: no read after the store, no top-level value, no caller that reads it later, no
+  closure that stores it again (`stored_still_used`). Store a copy, `Ref.set r (List.copy xs)`,
+  or read the value before the store.
+- A stored value holds each value once: `Ref.make ( xs, xs )`, `Ref.update r λs → { s | a = s.b }`
+  and a closure beside the list it captured are refused (`stored_still_used`).
+- A cell handle, a function and a value of a host type (a `Socket`) are no part of the contents:
+  `Ref.with` may answer them, and a store asks nothing of them.
+- A `Ref` can be a field of a record: `Ref.update m.world f` is judged as `Ref.update world f`.
 - `Deferred a`: a value set once. `Deferred.make ⊤`, `Deferred.complete d v`, `Deferred.wait d`
   waits until it is set, `Deferred.poll d`.
 - `Clock.now ⊤` is the time in milliseconds on the calling fiber's clock. A test can run a fiber on

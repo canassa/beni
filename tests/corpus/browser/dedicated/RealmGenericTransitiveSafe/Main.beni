@@ -22,7 +22,7 @@ forward r x = store r x
 setIt _ = forward cell pageCb
 
 
-callIt _ = (Ref.get cell) ⊤
+callIt _ = (Ref.with cell identity) ⊤
 
 
 go _ =

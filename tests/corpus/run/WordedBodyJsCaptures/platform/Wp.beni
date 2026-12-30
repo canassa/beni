@@ -148,7 +148,7 @@ stash c g z =
 fire : Ref (⊤ → ⊤), List Int → ⊤
 fire c z =
     _ = peek z
-    (Ref.get c) ⊤
+    (Ref.with c identity) ⊤
 
 
 --| The parameter kept in a cell by a lambda that one helper stores and another runs.
@@ -188,7 +188,7 @@ putOnShared r ys = runOn (λy → Ref.set r y) (λ⊤ → shared) ys
 
 --| The contents of another cell kept in a cell by a lambda that a helper hands what another lambda answers.
 pub putOnCell : borrowed Ref (List Int), borrowed Ref (List Int), borrowed List Int → ⊤
-putOnCell r r2 ys = runOn (λy → Ref.set r y) (λ⊤ → Ref.get r2) ys
+putOnCell r r2 ys = runOn (λy → Ref.set r y) (λ⊤ → Ref.with r2 identity) ys
 
 
 -- Runs a function on a value, after JavaScript read a list.

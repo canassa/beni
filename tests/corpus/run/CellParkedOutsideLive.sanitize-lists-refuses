@@ -1,9 +1,10 @@
 # The live twins of CellParkedOutside (#2600): a body stores a top-level list, record or constructor's list in its cell and parks, while a writer fiber its caller spawned writes the contents in place: the top-level value changes. The body is a helper, a closure List.map or Task.scope runs, or a helper that waits on a Deferred. Each writer is refused.
-60:9 list_still_used Task.spawn
+52:5 stored_still_used Ref.set
 61:5 list_still_used storeTop
-69:9 list_still_used Task.spawn
 70:9 list_still_used List.map
+71:9 stored_still_used Ref.set
 81:9 list_still_used Task.spawn
 82:5 record_still_used Task.scope
-101:9 list_still_used Task.spawn
+83:9 stored_still_used Ref.set
+92:5 stored_still_used Ref.set
 105:5 list_still_used storeBoxed

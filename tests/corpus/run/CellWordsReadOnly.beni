@@ -17,9 +17,9 @@ ints xs = String.join (List.map xs String.fromInt) ","
 viaGet : ⊤ → String
 viaGet ⊤ =
     r = Ref.make [ 1 ]
-    n = List.length (Ref.get r)
+    n = Ref.with r List.length
     Ref.update r λxs → List.push xs n
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 viaUpdate : ⊤ → String
@@ -27,7 +27,7 @@ viaUpdate ⊤ =
     r = Ref.make [ 1 ]
     Ref.update r λxs → xs
     Ref.update r λxs → List.push xs 2
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 viaModify : ⊤ → String
@@ -35,7 +35,7 @@ viaModify ⊤ =
     r = Ref.make [ 1 ]
     n = Ref.modify r λxs → ( List.length xs, xs )
     Ref.update r λxs → List.push xs n
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 viaWait : ⊤ → String

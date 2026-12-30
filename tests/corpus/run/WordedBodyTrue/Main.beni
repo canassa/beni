@@ -41,7 +41,7 @@ go ⊤ =
     , ints a
     , ints b
     , ints c
-    , String.fromInt ((Ref.get r) ⊤)
+    , String.fromInt ((Ref.with r identity) ⊤)
     , ints es
     , String.fromInt (m1 + m2 + m3)
     , ints f

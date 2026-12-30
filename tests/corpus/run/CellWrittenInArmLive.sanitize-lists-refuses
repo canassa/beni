@@ -1,10 +1,17 @@
 # The live twins of CellWrittenInArm (#2594): a loan taken before an arm writes the cell, in the writing arm, in an arm inside it, a cell picked by an `if` read by its other name, and a list read by its own name after an arm wrote it. Each read sees the old value, so each write is refused; the write in the arm whose loan the other arm takes is accepted.
-28:9 list_still_used Ref.update
-37:9 list_still_used Ref.update
-39:9 list_still_used Ref.update
+26:21 borrow_escapes The
+28:9 stored_still_used Ref.update
+35:21 borrow_escapes The
+37:9 stored_still_used Ref.update
+39:9 stored_still_used Ref.update
 46:24 list_still_used List.set
-56:5 list_still_used Ref.update
-66:13 list_still_used Ref.update
-79:13 list_still_used Ref.update
-95:5 list_still_used Ref.update
-104:9 list_still_used Ref.update
+54:21 borrow_escapes The
+56:5 stored_still_used Ref.update
+65:29 borrow_escapes The
+66:13 stored_still_used Ref.update
+78:43 borrow_escapes The
+79:13 stored_still_used Ref.update
+94:25 borrow_escapes The
+95:5 stored_still_used Ref.update
+102:22 borrow_escapes The
+104:9 stored_still_used Ref.update

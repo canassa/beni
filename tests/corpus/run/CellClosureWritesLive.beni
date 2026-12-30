@@ -41,7 +41,7 @@ never _ = ⊤
 
 reenter : Ref (List Int), (⊤ → ⊤) → Int
 reenter r f =
-    v = Ref.get r
+    v = Ref.with r identity
     f ⊤
     List.length v
 
@@ -55,7 +55,7 @@ hold v f =
 direct : ⊤ → Int
 direct ⊤ =
     r = Ref.make [ 0 ]
-    old = Ref.get r
+    old = Ref.with r identity
     c = λ⊤ → Ref.update r λxs → List.push xs 1
     c ⊤
     List.length old
@@ -64,7 +64,7 @@ direct ⊤ =
 handed : ⊤ → Int
 handed ⊤ =
     r = Ref.make [ 0 ]
-    old = Ref.get r
+    old = Ref.with r identity
     apply λ⊤ → Ref.update r λxs → List.push xs 1
     List.length old
 
@@ -78,13 +78,13 @@ sameCell ⊤ =
 loanBeside : ⊤ → Int
 loanBeside ⊤ =
     r = Ref.make [ 0 ]
-    hold (Ref.get r) λ⊤ → Ref.update r λxs → List.push xs 1
+    hold (Ref.with r identity) λ⊤ → Ref.update r λxs → List.push xs 1
 
 
 capturedLoan : ⊤ → Int
 capturedLoan ⊤ =
     r = Ref.make [ 0 ]
-    old = Ref.get r
+    old = Ref.with r identity
     c =
         λ⊤ →
             Ref.update r λxs → List.push xs 1
@@ -96,7 +96,7 @@ neverRuns : ⊤ → Int
 neverRuns ⊤ =
     r = Ref.make [ 0 ]
     xs = [ 7 ]
-    old = Ref.get r
+    old = Ref.with r identity
     never λ⊤ → Ref.set r xs
     Ref.update r λys → List.push ys 1
     List.length old
@@ -105,7 +105,7 @@ neverRuns ⊤ =
 inList : ⊤ → Int
 inList ⊤ =
     r = Ref.make [ 0 ]
-    old = Ref.get r
+    old = Ref.with r identity
     fs = [ λ⊤ → Ref.update r λxs → List.push xs 1 ]
     _ = List.map fs λg → g ⊤
     List.length old
@@ -117,7 +117,7 @@ nested ⊤ =
     c = λ⊤ → Ref.update r λxs → List.push xs 1
     d =
         λ⊤ →
-            v = Ref.get r
+            v = Ref.with r identity
             apply c
             List.length v
     applyInt d
@@ -126,7 +126,7 @@ nested ⊤ =
 ownParam : ((⊤ → ⊤) → ⊤) → Int
 ownParam h =
     r = Ref.make [ 0 ]
-    old = Ref.get r
+    old = Ref.with r identity
     h λ⊤ → Ref.update r λxs → List.push xs 1
     List.length old
 
@@ -134,7 +134,7 @@ ownParam h =
 spawned : ⊤ → Int
 spawned ⊤ =
     r = Ref.make [ 0 ]
-    old = Ref.get r
+    old = Ref.with r identity
     f = Task.spawn λ⊤ → Ref.update r λxs → List.push xs 1
     Io.sleep 5
     Task.join f
@@ -163,7 +163,7 @@ withCell : (Ref (List Int) → ⊤) → Int
 withCell f =
     c = Ref.make [ 0 ]
     f c
-    a = Ref.get c
+    a = Ref.with c identity
     f c
     List.length a
 
@@ -173,7 +173,7 @@ mappedLoans ⊤ =
     r = Ref.make [ 1 ]
     zs = List.map [ 1, 2 ] λx →
         Ref.update r λys → List.push ys x
-        Ref.get r
+        Ref.with r identity
     List.length (Maybe.withDefault (List.get zs 0) [])
 
 
@@ -183,7 +183,7 @@ fedBack ⊤ =
     feed λp →
         before = List.length p
         Ref.update r λys → List.push ys 2
-        if List.length p == before then Ref.get r else [ 99 ]
+        if List.length p == before then Ref.with r identity else [ 99 ]
 
 
 storedInHanded : ⊤ → Int
@@ -191,7 +191,7 @@ storedInHanded ⊤ =
     r = Ref.make [ 1 ]
     withCell λc →
         Ref.update r λys → List.push ys 2
-        Ref.set c (Ref.get r)
+        Ref.set c (Ref.with r identity)
 
 
 storedTwice : ⊤ → Int

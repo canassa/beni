@@ -25,7 +25,7 @@ main = Io.run λ⊤ →
         Debug.log "waiter woke with" v
     Task.yieldNow ⊤
 
-    case Ref.get slot of
+    case Ref.with slot identity of
         Just r →
             Task.resume r 1
             Task.resume r 2

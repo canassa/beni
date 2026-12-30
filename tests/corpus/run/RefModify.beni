@@ -14,16 +14,16 @@ import Ref exposing (Ref)
 main : Program
 main =
     counter = Ref.make 10
-    first = Ref.get counter
+    first = Ref.with counter identity
     Ref.set counter 20
-    afterSet = Ref.get counter
+    afterSet = Ref.with counter identity
     Ref.update counter λn → n + 1
-    afterUpdate = Ref.get counter
+    afterUpdate = Ref.with counter identity
     old = Ref.modify counter λn → ( n * 100, 0 )
-    afterModify = Ref.get counter
+    afterModify = Ref.with counter identity
     names = Ref.make [ "a" ]
     Ref.update names λns → List.push (List.copy ns) "b"
-    joined = String.join (Ref.get names) ","
+    joined = String.join (Ref.with names List.copy) ","
 
     Node.printLines
         [ "made ${String.fromInt first}"

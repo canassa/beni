@@ -8,9 +8,9 @@ import Ref exposing (Ref)
 
 readTwice : Ref Int → Int × Int
 readTwice cell =
-    before = Ref.get cell
+    before = Ref.with cell identity
     Ref.set cell (before + 1)
-    after = Ref.get cell
+    after = Ref.with cell identity
     ( before, after )
 
 

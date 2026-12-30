@@ -207,7 +207,7 @@ function program(seed) {
           case 0: return `applyTo ${L()} ${fn()}`;
           case 1: return `twice ${L()} ${fn()}`;
           case 2: return f ? `${f} ${L()}` : `applyTo ${L()} (λl → ${L()})`;
-          case 3: return c ? `Ref.get ${c}` : `twice ${L()} (λl → ${L()})`;
+          case 3: return c ? `Ref.with ${c} identity` : `twice ${L()} (λl → ${L()})`;
           case 4: return c ? `keepIn ${c} ${L()}` : `applyTo ${L()} (λl → if List.length l > ${int(4)} then l else ${L()})`;
           case 5: return `(swapFold ${L()} ${L()}).${int(2)}`;
           case 6: return `(callBoth ${fn()} ${fn()} ${L()}).${int(2)}`;
@@ -290,7 +290,7 @@ function program(seed) {
   }
   // What the function answers: a few of its bindings, as text.
   const shown = [];
-  const shows = { L: (v) => `\${show ${v}}`, P: (v) => `\${show ${v}.0}\${show ${v}.1}`, R: (v) => `\${show ${v}.a}\${show ${v}.b}`, LL: (v) => `\${showLL ${v}}`, T: (v) => `\${showT ${v}}`, C: (v) => `\${show (Ref.get ${v})}` };
+  const shows = { L: (v) => `\${show ${v}}`, P: (v) => `\${show ${v}.0}\${show ${v}.1}`, R: (v) => `\${show ${v}.a}\${show ${v}.b}`, LL: (v) => `\${showLL ${v}}`, T: (v) => `\${showT ${v}}`, C: (v) => `\${show (Ref.with ${v} identity)}` };
   const all = Object.entries(vars).flatMap(([t, vs]) => (t === "F" ? [] : vs.map((v) => [t, v])));
   const picks = 1 + int(3);
   for (let i = 0; i < picks; i += 1) {

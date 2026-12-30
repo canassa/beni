@@ -30,9 +30,9 @@ work : (Msg → ⊤) → ⊤
 work send =
     buf = Ref.make [ 1, 2 ]
     out = Ref.make [ 0 ]
-    flush buf λ⊤ → Ref.set out (Ref.get buf)
+    flush buf λ⊤ → Ref.set out (Ref.with buf identity)
     Ref.update buf λl → List.push l 3
-    send (Got (ints (Ref.get buf) ++ " " ++ ints (Ref.get out)))
+    send (Got (Ref.with buf ints ++ " " ++ Ref.with out ints))
 
 
 update : Msg, String → String × Cmd Msg

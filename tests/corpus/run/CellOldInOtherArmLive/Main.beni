@@ -52,27 +52,27 @@ armOrder : List Int → String
 armOrder ys =
     c = Ref.make [ 1, 2 ]
     if List.length ys < 5 then
-        _ = List.push (Ref.get c) 5
+        _ = List.push (Ref.with c identity) 5
         ⊤
     else
         Ref.update c λl → List.push l 3
     s = g c λ⊤ → 0
     Io.sleep 1
-    "armOrder ${String.fromInt s} ${ints (Ref.get c)}"
+    "armOrder ${String.fromInt s} ${Ref.with c ints}"
 
 
 modify : List Int → String
 modify ys =
     c = Ref.make [ 1, 2 ]
     if List.length ys < 5 then
-        _ = List.push (Ref.get c) 5
+        _ = List.push (Ref.with c identity) 5
         ⊤
     else
         _ = Ref.modify c λl → ( 0, List.push l 3 )
         ⊤
     s = g c λ⊤ → 0
     Io.sleep 1
-    "modify ${String.fromInt s} ${ints (Ref.get c)}"
+    "modify ${String.fromInt s} ${Ref.with c ints}"
 
 
 caseOf : List Int → String
@@ -80,14 +80,14 @@ caseOf ys =
     c = Ref.make [ 1, 2 ]
     case List.head ys of
         Just _ →
-            _ = List.push (Ref.get c) 5
+            _ = List.push (Ref.with c identity) 5
             ⊤
 
         Nothing →
             upd c
     s = g c λ⊤ → 0
     Io.sleep 1
-    "caseOf ${String.fromInt s} ${ints (Ref.get c)}"
+    "caseOf ${String.fromInt s} ${Ref.with c ints}"
 
 
 otherWriter : List Int → String
@@ -95,7 +95,7 @@ otherWriter ys =
     c = Ref.make [ 1, 2 ]
     d = Ref.make [ 0 ]
     if List.length ys < 5 then
-        _ = List.push (Ref.get c) 5
+        _ = List.push (Ref.with c identity) 5
         ⊤
     else
         Ref.update c λl → List.push l 3
@@ -103,47 +103,47 @@ otherWriter ys =
         Ref.update d λl → List.push l 4
         0
     Io.sleep 1
-    "otherWriter ${String.fromInt s} ${ints (Ref.get c)} ${ints (Ref.get d)}"
+    "otherWriter ${String.fromInt s} ${Ref.with c ints} ${Ref.with d ints}"
 
 
 onePark1 : List Int → String
 onePark1 ys =
     c = Ref.make [ 1, 2 ]
     if List.length ys < 5 then
-        _ = List.push (Ref.get c) 5
+        _ = List.push (Ref.with c identity) 5
         ⊤
     else
         Ref.update c λl → List.push l 3
     s = onePark c λ⊤ → 0
     Io.sleep 1
-    "onePark ${String.fromInt s} ${ints (Ref.get c)}"
+    "onePark ${String.fromInt s} ${Ref.with c ints}"
 
 
 record : List Int → String
 record ys =
     c = Ref.make { xs = [ 1, 2 ], n = 0 }
     if List.length ys < 5 then
-        _ = List.push (Ref.get c).xs 5
+        _ = List.push (Ref.with c λgot → got.xs) 5
         ⊤
     else
         Ref.update c λo → { o | xs = List.push o.xs 3 }
     s = gr c λ⊤ → 0
     Io.sleep 1
-    "record ${String.fromInt s} ${ints (Ref.get c).xs}"
+    "record ${String.fromInt s} ${ints (Ref.with c λgot → got.xs)}"
 
 
 recordSlot : List Int → String
 recordSlot ys =
     c = Ref.make { xs = [ 1, 2 ], n = 0 }
     if List.length ys < 5 then
-        o = Ref.get c
+        o = Ref.with c identity
         _ = { o | n = 5 }
         ⊤
     else
         Ref.update c λo → { o | n = 3 }
     s = gr c λ⊤ → 0
     Io.sleep 1
-    "recordSlot ${String.fromInt s} ${String.fromInt (Ref.get c).n}"
+    "recordSlot ${String.fromInt s} ${String.fromInt (Ref.with c λgot → got.n)}"
 
 
 main : Program

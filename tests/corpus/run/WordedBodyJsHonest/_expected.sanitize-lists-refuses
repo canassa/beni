@@ -2,7 +2,9 @@
 15:1 worded_body_calls_javascript same
 29:1 worded_body_calls_javascript viaIdPeek
 34:1 worded_body_calls_javascript put
+35:5 stored_still_used Ref.set
 45:1 worded_body_calls_javascript upd
+46:5 stored_still_used Ref.set
 52:1 worded_body_calls_javascript mapPeek
 71:1 worded_body_calls_javascript lengthWith
 83:1 worded_body_calls_javascript lengthOfShared

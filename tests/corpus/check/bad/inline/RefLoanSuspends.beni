@@ -1,0 +1,31 @@
+-- check/bad: CK-287 (#981), fixed by rule (B) (ownership-kernel.md §13
+-- item 14): what `Ref.with` answers is no part of the cell's contents, so
+-- the walk of `tellEach`, which yields at each member while another
+-- fiber's `join` may edit the list in place, cannot be handed the list
+-- itself: `borrow_escapes` at the function handed. With `Ref.get` it was a
+-- loan alive across a park, which no rule refused.
+import Ref exposing (Ref)
+import Task
+
+
+type alias Room =
+    members : Ref (List (String × Int))
+
+
+pub join : Room, String, Int → ⊤
+join room name id = Ref.update room.members λmembers → [ …members, ( name, id ) ]
+
+
+pub tellAll : Room, String → ⊤
+tellAll room event = tellEach (Ref.with room.members identity) event
+
+
+tellEach : List (String × Int), String → ⊤
+tellEach members event =
+    case members of
+        [] →
+            ⊤
+
+        [ _, …rest ] →
+            Task.yieldNow ⊤
+            tellEach rest event

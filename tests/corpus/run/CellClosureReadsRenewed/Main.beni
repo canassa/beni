@@ -22,13 +22,13 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 completeWith : Deferred (List Int), Ref (List Int) → ⊤
 completeWith d r =
-    _ = Deferred.complete d (Ref.get r)
+    _ = Deferred.complete d (Ref.with r List.copy)
     ⊤
 
 
 offerFrom : Queue (List Int), Ref (List Int) → ⊤
 offerFrom q r =
-    _ = Queue.offer q (Ref.get r)
+    _ = Queue.offer q (Ref.with r List.copy)
     ⊤
 
 
@@ -124,7 +124,7 @@ stash c l k =
 made : Ref (List Int), (⊤ → ⊤) → List Int
 made c k =
     l = [ 1, 2 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     k ⊤
     Ref.set c [ 9 ]
     l
@@ -135,7 +135,7 @@ viaParam c k =
     Ref.set c [ 5, 5 ]
     d = Ref.make [ 0 ]
     k d
-    Ref.get d
+    Ref.with d List.copy
 
 
 into : Ref (List Int), Ref (List Int), (Ref (List Int) → ⊤) → ⊤
@@ -154,8 +154,8 @@ putBack : Ref (List Int), ((List Int → ⊤) → ⊤) → List Int
 putBack c k =
     Ref.set c [ 5, 5 ]
     d = Ref.make [ 0 ]
-    k λxs → Ref.set d xs
-    Ref.get d
+    k λxs → Ref.set d (List.copy xs)
+    Ref.with d List.copy
 
 
 got : Ref (List Int), List Int, (⊤ → List Int) → List Int
@@ -171,9 +171,9 @@ setThenRun : ⊤ → String
 setThenRun ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    setRun a λ⊤ → Ref.set b (Ref.get a)
+    setRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The renewal is `Ref.update` storing a copy.
@@ -181,9 +181,9 @@ updateCopy : ⊤ → String
 updateCopy ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    updRun a λ⊤ → Ref.set b (Ref.get a)
+    updRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The renewal is `Ref.modify` storing a copy.
@@ -191,9 +191,9 @@ modifyCopy : ⊤ → String
 modifyCopy ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    modRun a λ⊤ → Ref.set b (Ref.get a)
+    modRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The renewal swaps the parts of a pair.
@@ -201,9 +201,9 @@ swapPair : ⊤ → String
 swapPair ⊤ =
     a = Ref.make ( [ 1, 4 ], [ 2 ] )
     b = Ref.make [ 0 ]
-    swapRun a λ⊤ → Ref.set b (Ref.get a).0
+    swapRun a λ⊤ → Ref.set b (Ref.with a λp → List.copy p.0)
     Ref.update a λp → ( List.push p.0 8, p.1 )
-    ints (Ref.get a).0
+    Ref.with a λp → ints p.0
 
 
 -- A nested callee makes the renewal.
@@ -211,9 +211,9 @@ nestedCallee : ⊤ → String
 nestedCallee ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    nestRun a λ⊤ → Ref.set b (Ref.get a)
+    nestRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- A wrapper of the callee.
@@ -221,9 +221,9 @@ twoLevel : ⊤ → String
 twoLevel ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    wrapRun a λ⊤ → Ref.set b (Ref.get a)
+    wrapRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- A partial application of the callee.
@@ -232,9 +232,9 @@ partial ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
     sr = setRun a _
-    sr λ⊤ → Ref.set b (Ref.get a)
+    sr λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The handle reaches the callee in a record field.
@@ -242,9 +242,9 @@ recordHandle : ⊤ → String
 recordHandle ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    recRun { h = a } λ⊤ → Ref.set b (Ref.get a)
+    recRun { h = a } λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure is bound to a name first.
@@ -252,10 +252,10 @@ namedClosure : ⊤ → String
 namedClosure ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    k = λ⊤ → Ref.set b (Ref.get a)
+    k = λ⊤ → Ref.set b (Ref.with a List.copy)
     setRun a k
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- No parameter: a local closure that captured the cell stores into it and runs the closure.
@@ -267,9 +267,9 @@ localClosure ⊤ =
         λk →
             Ref.set a [ 5, 5 ]
             k ⊤
-    h λ⊤ → Ref.set b (Ref.get a)
+    h λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The whole shape in one frame: a local closure runs another local closure.
@@ -277,14 +277,14 @@ oneFrame : ⊤ → String
 oneFrame ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    k = λ⊤ → Ref.set b (Ref.get a)
+    k = λ⊤ → Ref.set b (Ref.with a List.copy)
     st =
         λ⊤ →
             Ref.set a [ 5, 5 ]
             k ⊤
     st ⊤
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- `List.map` runs the closure.
@@ -292,9 +292,9 @@ listMap : ⊤ → String
 listMap ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    mapRun a λ⊤ → Ref.set b (Ref.get a)
+    mapRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- `Maybe.map` runs the closure.
@@ -302,9 +302,9 @@ maybeMap : ⊤ → String
 maybeMap ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    maybeRun a λ⊤ → Ref.set b (Ref.get a)
+    maybeRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- `Task.scope` runs the closure.
@@ -312,9 +312,9 @@ scope : ⊤ → String
 scope ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    scopeRun a λ⊤ → Ref.set b (Ref.get a)
+    scopeRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- `Log.span` runs the closure.
@@ -322,9 +322,9 @@ span : ⊤ → String
 span ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    spanRun a λ⊤ → Ref.set b (Ref.get a)
+    spanRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The callee yields before it runs the closure.
@@ -332,9 +332,9 @@ yieldFirst : ⊤ → String
 yieldFirst ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    yieldRun a λ⊤ → Ref.set b (Ref.get a)
+    yieldRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- A lambda applied at once runs the closure.
@@ -342,9 +342,9 @@ appliedAtOnce : ⊤ → String
 appliedAtOnce ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    lamRun a λ⊤ → Ref.set b (Ref.get a)
+    lamRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure stores the contents in a `Dict` in a cell.
@@ -352,9 +352,9 @@ dictSink : ⊤ → String
 dictSink ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make (Dict.fromList [ ( "x", [ 0 ] ) ])
-    setRun a λ⊤ → insertIn b "k" (Ref.get a)
+    setRun a λ⊤ → insertIn b "k" (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure stores the contents in a record in a cell.
@@ -362,9 +362,9 @@ recordSink : ⊤ → String
 recordSink ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make { xs = [ 0 ], n = 1 }
-    setRun a λ⊤ → setXs b (Ref.get a)
+    setRun a λ⊤ → setXs b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure pushes the contents onto a list of lists in a cell.
@@ -372,9 +372,9 @@ nestedSink : ⊤ → String
 nestedSink ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ [ 0 ] ]
-    setRun a λ⊤ → pushOnto b (Ref.get a)
+    setRun a λ⊤ → pushOnto b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure completes a `Deferred` with the contents.
@@ -384,7 +384,7 @@ deferredSink ⊤ =
     b = Deferred.make ⊤
     setRun a λ⊤ → completeWith b a
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure offers the contents to a `Queue`.
@@ -394,7 +394,7 @@ queueSink ⊤ =
     b = Queue.unbounded ⊤
     setRun a λ⊤ → offerFrom b a
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure stores the contents in a cell held in a cell.
@@ -402,9 +402,9 @@ cellOfCell : ⊤ → String
 cellOfCell ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make (Ref.make [ 0 ])
-    setRun a λ⊤ → Ref.set (Ref.get b) (Ref.get a)
+    setRun a λ⊤ → Ref.set (Ref.with b identity) (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The callee stores the caller's own list; the caller pushes onto that list.
@@ -413,7 +413,7 @@ callersList ⊤ =
     a = Ref.make [ 0 ]
     b = Ref.make [ 0 ]
     l = [ 1, 2 ]
-    stash a l λ⊤ → Ref.set b (Ref.get a)
+    stash a (List.copy l) λ⊤ → Ref.set b (Ref.with a List.copy)
     l2 = List.push l 7
     ints l2
 
@@ -423,7 +423,7 @@ madeAndAnswered : ⊤ → String
 madeAndAnswered ⊤ =
     a = Ref.make [ 0 ]
     b = Ref.make [ 0 ]
-    l = made a λ⊤ → Ref.set b (Ref.get a)
+    l = made a λ⊤ → Ref.set b (Ref.with a List.copy)
     l2 = List.push l 7
     ints l2
 
@@ -432,9 +432,9 @@ madeAndAnswered ⊤ =
 ownParamCell : ⊤ → String
 ownParamCell ⊤ =
     a = Ref.make [ 1, 4 ]
-    r = viaParam a λd → Ref.set d (Ref.get a)
+    r = viaParam a λd → Ref.set d (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure stores the contents in the caller's cell, which the callee hands it.
@@ -442,9 +442,9 @@ callersCellArg : ⊤ → String
 callersCellArg ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    into a b λd → Ref.set d (Ref.get a)
+    into a b λd → Ref.set d (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure answers the contents, and the callee hands its answer to a second function, which stores it.
@@ -452,9 +452,9 @@ answerHandedOn : ⊤ → String
 answerHandedOn ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    pass a (λ⊤ → Ref.get a) λxs → Ref.set b xs
+    pass a (λ⊤ → Ref.with a List.copy) λxs → Ref.set b (List.copy xs)
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- As `answerHandedOn`, the second function a partial application.
@@ -462,18 +462,18 @@ answerToPartial : ⊤ → String
 answerToPartial ⊤ =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    pass a (λ⊤ → Ref.get a) (Ref.set b _)
+    pass a (λ⊤ → Ref.with a List.copy) λxs → Ref.set b (List.copy xs)
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure hands the contents to a function the callee gives it, which stores them in a cell the callee answers.
 handedToPut : ⊤ → String
 handedToPut ⊤ =
     a = Ref.make [ 1, 4 ]
-    r = putBack a λput → put (Ref.get a)
+    r = putBack a λput → put (Ref.with a List.copy)
     Ref.update a λxs → List.push (List.copy xs) 8
-    ints (Ref.get a)
+    Ref.with a ints
 
 
 -- The closure answers the contents, and the callee answers what it answered.
@@ -481,7 +481,7 @@ answered : ⊤ → String
 answered ⊤ =
     a = Ref.make [ 0 ]
     l = [ 1, 2 ]
-    seen = got a l λ⊤ → Ref.get a
+    seen = got a (List.copy l) λ⊤ → Ref.with a List.copy
     l2 = List.push l 7
     ints l2
 

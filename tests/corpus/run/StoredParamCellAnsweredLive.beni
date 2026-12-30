@@ -47,7 +47,7 @@ via c = store c [ 1, 2 ]
 
 renew : Ref (List Int) → List Int
 renew c =
-    l = List.push (Ref.get c) 2
+    l = List.push (Ref.with c Basics.identity) 2
     Ref.set c l
     l
 
@@ -136,7 +136,7 @@ record c k = { (storeP c { x = 1, y = 2 }) | x = k }
 
 
 show : String, Ref (List Int), List Int → String
-show name c w = name ++ " " ++ ints w ++ " " ++ ints (Ref.get c)
+show name c w = name ++ " " ++ ints w ++ " " ++ Ref.with c ints
 
 
 paramLine : ⊤ → String
@@ -221,7 +221,7 @@ captured ⊤ =
     c = Ref.make [ 1 ]
     run = λk → List.push (store c [ 1, 2 ]) k
     w = run 7
-    "captured " ++ ints w ++ " " ++ ints (Ref.get c)
+    "captured " ++ ints w ++ " " ++ Ref.with c ints
 
 
 local : ⊤ → String
@@ -229,35 +229,35 @@ local ⊤ =
     c = Ref.make [ 1 ]
     run k = List.push (store c [ 1, 2 ]) k
     w = run 7
-    "local " ++ ints w ++ " " ++ ints (Ref.get c)
+    "local " ++ ints w ++ " " ++ Ref.with c ints
 
 
 mapped : ⊤ → String
 mapped ⊤ =
     c = Ref.make [ 1 ]
     ws = List.map [ 7 ] λk → List.push (store c [ 1, 2 ]) k
-    "mapped " ++ String.join (List.map ws ints) ";" ++ " " ++ ints (Ref.get c)
+    "mapped " ++ String.join (List.map ws ints) ";" ++ " " ++ Ref.with c ints
 
 
 dictLine : ⊤ → String
 dictLine ⊤ =
     c = Ref.make (Dict.empty ⊤)
     w = dict c 7
-    "dict " ++ String.fromInt (Dict.size w) ++ " " ++ String.fromInt (Dict.size (Ref.get c))
+    "dict " ++ String.fromInt (Dict.size w) ++ " " ++ String.fromInt (Ref.with c Dict.size)
 
 
 setLine : ⊤ → String
 setLine ⊤ =
     c = Ref.make (Set.empty ⊤)
     w = set2 c 7
-    "set " ++ String.fromInt (Set.size w) ++ " " ++ String.fromInt (Set.size (Ref.get c))
+    "set " ++ String.fromInt (Set.size w) ++ " " ++ String.fromInt (Ref.with c Set.size)
 
 
 recordLine : ⊤ → String
 recordLine ⊤ =
     c = Ref.make { x = 0, y = 0 }
     w = record c 7
-    "record " ++ String.fromInt w.x ++ " " ++ String.fromInt (Ref.get c).x
+    "record " ++ String.fromInt w.x ++ " " ++ String.fromInt (Ref.with c λgot → got.x)
 
 
 main : Program

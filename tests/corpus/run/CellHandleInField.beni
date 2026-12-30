@@ -62,7 +62,7 @@ pushTwice : M → List Int
 pushTwice m =
     push m 7
     push m 8
-    Ref.get m.items
+    Ref.with m.items List.copy
 
 
 built : ⊤ → String
@@ -70,7 +70,7 @@ built _ =
     r = Ref.make [ 1, 2 ]
     push { items = r, n = 0 } 3
     pushVia { items = r, n = 1 } 4
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 local : ⊤ → String
@@ -80,7 +80,7 @@ local _ =
     push m 2
     k = count m
     closed m
-    "${String.fromInt k} ${ints (Ref.get m.items)}"
+    "${String.fromInt k} ${Ref.with m.items ints}"
 
 
 again : ⊤ → String
@@ -93,7 +93,7 @@ record _ =
     m = { world = w, name = "m" }
     tick m
     tick m
-    String.fromInt (Ref.get w).t
+    String.fromInt (Ref.with w λgot → got.t)
 
 
 main : Program

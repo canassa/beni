@@ -346,7 +346,11 @@ message out of its backticks: the writer (`List.push`, or the function that
 writes) where the message names one, else the word that starts it (`This`,
 `The`). The build's refusals, in the order it prints them, must equal those
 lines exactly, so a refusal of another write, or of one more write, fails the
-case even when the named write is accepted.
+case even when the named write is accepted. A line whose last word is
+`records-in-place` (`39:19 stored_still_used Ref.modify records-in-place`) is
+a record stored in a cell: the build under `--records-in-place` refuses it, the
+word left out, and the plain build on a chain that enforces lists only does
+not, as with a `record_still_used` line.
 
 These files hold their reason, are written by hand and never blessed, and their
 passes' digests go to the run-hash cache as every pass's do. `BENI_IN_PLACE=all` (`zig build

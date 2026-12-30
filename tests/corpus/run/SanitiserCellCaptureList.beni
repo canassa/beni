@@ -30,15 +30,15 @@ twice xs =
     each [ 1, 2 ] λk →
         Ref.update count λn → n + 1
         Ref.set last (List.push xs k)
-    "${ints xs} ${ints (Ref.get last)} ${String.fromInt (Ref.get count)}"
+    "${ints xs} ${Ref.with last ints} ${Ref.with count String.fromInt}"
 
 
 loaned : ⊤ → String
 loaned ⊤ =
     r = Ref.make [ 0 ]
-    v = Ref.get r
+    v = Ref.with r identity
     each [ 1, 2 ] λk → Ref.update r λys → List.push ys k
-    "${ints v} ${ints (Ref.get r)}"
+    "${ints v} ${Ref.with r ints}"
 
 
 main : Program

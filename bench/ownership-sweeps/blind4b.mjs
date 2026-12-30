@@ -173,10 +173,10 @@ const CELL_IN = {
   modify: { pre: 'r = Ref.make []\n_ = Ref.modify r λ_ → ( 0, xs )' },
 };
 const CELL_EDIT = {
-  update: { e: 'Ref.update r λl → List.push l 9', after: 'show (Ref.get r)' },
+  update: { e: 'Ref.update r λl → List.push l 9', after: 'show (Ref.with r identity)' },
   modify: { e: 'old = Ref.modify r λl → ( l, [] )\na = List.push old 9', after: 'show a' },
-  get: { e: 'a = List.push (Ref.get r) 9', after: 'show a' },
-  modifyIn: { e: 'k = Ref.modify r λl → ( 0, List.push l 9 )', after: 'show (Ref.get r)' },
+  get: { e: 'a = List.push (Ref.with r identity) 9', after: 'show a' },
+  modifyIn: { e: 'k = Ref.modify r λl → ( 0, List.push l 9 )', after: 'show (Ref.with r identity)' },
 };
 function cellProgram(how, edit, twin) {
   const I = CELL_IN[how], E = CELL_EDIT[edit];

@@ -30,7 +30,7 @@ emptied r = Ref.modify r λold → ( old, [] )
 before : ⊤ → String
 before ⊤ =
     r = Ref.make [ 0 ]
-    v = Ref.get r
+    v = Ref.with r identity
     u = List.push (emptied r) 1
     "before ${ints u} ${ints v}"
 
@@ -42,7 +42,7 @@ grow r = List.push (emptied r) 9
 grown : ⊤ → String
 grown ⊤ =
     r = Ref.make [ 1, 2 ]
-    v = Ref.get r
+    v = Ref.with r identity
     g = grow r
     "grown ${ints g} ${ints v}"
 
@@ -54,23 +54,23 @@ capture ⊤ =
     t = Ref.modify r λold → ( old, ys )
     u = List.push t 1
     w = List.push ys 6
-    "capture ${ints u} ${ints w} ${ints (Ref.get r)}"
+    "capture ${ints u} ${ints w} ${Ref.with r ints}"
 
 
 loanKept : ⊤ → String
 loanKept ⊤ =
     r = Ref.make [ 0 ]
-    v = Ref.get r
+    v = Ref.with r identity
     t = Ref.modify r λold → ( old, v )
     u = List.push t 1
-    "loanKept ${ints u} ${ints (Ref.get r)}"
+    "loanKept ${ints u} ${Ref.with r ints}"
 
 
 aliased : ⊤ → String
 aliased ⊤ =
     a = Ref.make [ 1 ]
     c = a
-    v = Ref.get c
+    v = Ref.with c identity
     u = List.push (emptied a) 2
     "aliased ${ints u} ${ints v}"
 
@@ -80,7 +80,7 @@ branch p =
     a = Ref.make [ 1 ]
     b = Ref.make [ 2 ]
     c = if p then a else b
-    v = Ref.get c
+    v = Ref.with c identity
     u = List.push (emptied b) 3
     "branch ${ints u} ${ints v}"
 
@@ -88,7 +88,7 @@ branch p =
 record : ⊤ → String
 record ⊤ =
     a = Ref.make [ 1 ]
-    box = { v = Ref.get a, n = 1 }
+    box = { v = Ref.with a identity, n = 1 }
     u = List.push (emptied a) 4
     "record ${ints u} ${ints box.v}"
 
@@ -96,14 +96,14 @@ record ⊤ =
 closure : ⊤ → String
 closure ⊤ =
     a = Ref.make [ 1 ]
-    g = λ⊤ → Ref.get a
+    g = λ⊤ → Ref.with a identity
     v = g ⊤
     u = List.push (emptied a) 2
     "closure ${ints u} ${ints v}"
 
 
 peek : Ref (List Int) → List Int
-peek r = Ref.get r
+peek r = Ref.with r identity
 
 
 peeked : ⊤ → String
@@ -123,16 +123,16 @@ passed ⊤ =
     a = Ref.make [ 1 ]
     t = modifyWith a λold → ( old, old )
     u = List.push t 2
-    "passed ${ints u} ${ints (Ref.get a)}"
+    "passed ${ints u} ${Ref.with a ints}"
 
 
 stored : ⊤ → String
 stored ⊤ =
     a = Ref.make [ 1 ]
     b = Ref.make []
-    Ref.set b (Ref.get a)
+    Ref.set b (Ref.with a identity)
     u = List.push (emptied a) 2
-    "stored ${ints u} ${ints (Ref.get b)}"
+    "stored ${ints u} ${Ref.with b ints}"
 
 
 nested : ⊤ → String
@@ -142,13 +142,13 @@ nested ⊤ =
     u = List.update t 0 λl → List.push l 9
     sep = ";"
     a = String.join (List.map u ints) sep
-    b = String.join (List.map (Ref.get r) ints) sep
+    b = String.join (List.map (Ref.with r identity) ints) sep
     "nested ${a} ${b}"
 
 
 edit : Ref (List Int), Ref (List Int) → String
 edit a b =
-    v = Ref.get a
+    v = Ref.with a identity
     Ref.update b λxs → List.push xs 1
     ints v
 
@@ -156,7 +156,7 @@ edit a b =
 oneForTwo : ⊤ → String
 oneForTwo ⊤ =
     c = Ref.make [ 0 ]
-    "oneForTwo ${edit c c} ${ints (Ref.get c)}"
+    "oneForTwo ${edit c c} ${Ref.with c ints}"
 
 
 fibered : ⊤ → String
@@ -165,7 +165,7 @@ fibered ⊤ =
     ( a, _ ) =
         Task.par
             (λ⊤ →
-                v = Ref.get r
+                v = Ref.with r identity
                 Io.sleep 10
                 ints v
             )

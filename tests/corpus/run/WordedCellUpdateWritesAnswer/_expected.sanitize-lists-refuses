@@ -1,0 +1,4 @@
+# Worded bodies that store their function's answer and then write the cell's contents in place hide the write from their callers: false words (#3340). The sanitised run of the caller trapped while the words were trusted.
+11:1 false_ownership_word bumpPush
+21:1 false_ownership_word pairBump
+36:1 false_ownership_word takePush

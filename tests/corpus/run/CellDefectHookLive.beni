@@ -32,25 +32,25 @@ install2 f = install f
 direct : ⊤ → String
 direct ⊤ =
     r = Ref.make [ 1, 2 ]
-    Task.onDefect λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    Task.onDefect λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 5
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 wrapped : ⊤ → String
 wrapped ⊤ =
     r = Ref.make [ 1, 2 ]
-    install λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    install λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 6
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 wrapped2 : ⊤ → String
 wrapped2 ⊤ =
     r = Ref.make [ 1, 2 ]
-    install2 λ⊤ → Log.info "hook ${ints (Ref.get r)}"
+    install2 λ⊤ → Log.info "hook ${Ref.with r ints}"
     Ref.update r λl → List.push l 7
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 main : Program

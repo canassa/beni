@@ -29,7 +29,7 @@ setDirect _ = Ref.set direct replacement
 
 
 callDirect : ⊤ → String
-callDirect _ = (Ref.get direct) ⊤
+callDirect _ = (Ref.with direct identity) ⊤
 
 
 viaSetter : Ref (⊤ → String)
@@ -41,7 +41,7 @@ put callback = Ref.set viaSetter callback
 
 
 callViaSetter : ⊤ → String
-callViaSetter _ = (Ref.get viaSetter) ⊤
+callViaSetter _ = (Ref.with viaSetter identity) ⊤
 
 
 wrapped : Ref (⊤ → String)
@@ -53,7 +53,7 @@ wrap callback = Ref.set wrapped λ⊤ → "${callback ⊤}, wrapped"
 
 
 callWrapped : ⊤ → String
-callWrapped _ = (Ref.get wrapped) ⊤
+callWrapped _ = (Ref.with wrapped identity) ⊤
 
 
 -- A reader of a reader: what it calls suspends only because of a write that

@@ -25,7 +25,10 @@ a second parameter that is `cellstored`, `cellupdate` or `cellmodify`, and
 stands on the second parameter, a `pure` function, beside a `cellread` first
 parameter: `with : cellread Ref a, cellborrow pure (a → b) → b`. The
 function gets the contents for the run of the call, and its answer may hold
-no part of them (`borrow_escapes`).
+no part of them (`borrow_escapes`). A `consumed cellstored` or `consumed`
+value stored by `cellnew` is moved into the cell, and so is the answer of a
+`cellupdate` or `cellmodify` function: nothing else may hold it, and it
+holds each value once (`stored_still_used`).
 
 The result selectors and a stored callback need these words:
 

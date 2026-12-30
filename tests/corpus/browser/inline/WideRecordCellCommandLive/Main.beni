@@ -378,7 +378,7 @@ update msg model =
         Show →
             case model.world of
                 Just r →
-                    ( model, Cmd.perform λsend → send (Shown (show (Ref.get r))) )
+                    ( model, Cmd.perform λsend → send (Shown (Ref.with r show)) )
 
                 Nothing →
                     ( model, Cmd.none )

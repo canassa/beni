@@ -1,0 +1,9 @@
+module RefStoreMoves
+  value armsApart : Bool → Ref (List Int) !impure
+  value copyAcross : Ref Doc, Ref Doc → ⊤ !impure
+  value firstCell : Ref (List Holder) → Maybe (Ref (List Int)) !impure
+  value handleTwice : ⊤ → Int !suspends
+  value holders : ⊤ → Ref (List Holder) !impure
+  value sizes : Ref (List Int) → Int × List Int !impure
+  value storeThenPark : ⊤ → List Int !suspends
+  value storeThenRead : ⊤ → List Int !impure
