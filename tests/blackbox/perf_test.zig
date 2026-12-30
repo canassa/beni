@@ -1044,6 +1044,32 @@ test "writing the interface of a doubling tuple chain is linear in the size of i
     try s.finish("a doubling tuple chain's interface", try s.ratioWith("U14.beni", "U15.beni", 1 << 14, &.{}));
 }
 
+// The same chain with a `sync` demand on each leaf: a use of `d{i}` looked for
+// each demanded class's copy by a scan of its pairs, each looked up by a scan
+// of the classes, which is cubic (#3409). Calibration (as above): 1 404 /
+// 10 226 / 79 820 M at depth 10 / 11 / 12 before, 178 / 278 M at 12 / 13 after.
+test "checking a doubling tuple chain with a sync demand on each leaf is linear in the size of its type" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    const leaf = "import Schema\n\n\nd0 f =\n    m = Schema.mapping f f\n    0\n";
+    try s.w.write("V12.beni", try doublingTuples(s.arena(), 12, "", leaf));
+    try s.w.write("V13.beni", try doublingTuples(s.arena(), 13, "", leaf));
+    try s.finish("a doubling tuple chain of sync leaves", try s.ratioWith("V12.beni", "V13.beni", 1 << 12, &.{}));
+}
+
+// The same chain where a leaf is called through a local generic function, so
+// the module has realm edges: the class of `d{i}` depends on every leaf, and
+// `Realms.dependencies` scanned that list per realm dependency (#3409).
+// Calibration (as above): 692 / 2 005 / 6 778 M at depth 14 / 15 / 16 before.
+test "checking a doubling tuple chain of called leaves is linear in the size of its type" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    const leaf = "d0 f =\n    g = λh → h ⊤\n    g f + 1\n";
+    try s.w.write("W15.beni", try doublingTuples(s.arena(), 15, "", leaf));
+    try s.w.write("W16.beni", try doublingTuples(s.arena(), 16, "", leaf));
+    try s.finish("a doubling tuple chain of called leaves", try s.ratioWith("W15.beni", "W16.beni", 1 << 15, &.{}));
+}
+
 const list_leaf = "d0 xs =\n    List.length xs\n";
 
 /// `leaf`, which declares `d0`, and `d{i} ( a, b ) = d{i-1} a + d{i-1} b` up

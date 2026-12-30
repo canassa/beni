@@ -71,8 +71,12 @@ pub fn dependencies(e: *Effects, nodes: []const u32, scratch: std.mem.Allocator,
         defer scratch.free(realm);
         var merged: std.ArrayList(u32) = .empty;
         try merged.appendSlice(scratch, effect.*);
+        // Both lists ascend: one pass of each, not a scan per index (#3409).
+        var at: usize = 0;
         for (realm) |index| {
-            if (std.mem.indexOfScalar(u32, effect.*, index) == null) try merged.append(scratch, index | realm_only);
+            while (at < effect.len and effect.*[at] < index) at += 1;
+            if (at < effect.len and effect.*[at] == index) continue;
+            try merged.append(scratch, index | realm_only);
         }
         scratch.free(effect.*);
         effect.* = try merged.toOwnedSlice(scratch);
