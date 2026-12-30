@@ -32,7 +32,7 @@ go ⊤ =
         Ref.update r λl → List.push l 9
     n = P.finallyLater r [ 5 ]
     Task.join w
-    String.fromInt n ++ ";" ++ ints (Ref.get r)
+    String.fromInt n ++ ";" ++ Ref.with r ints
 
 
 main : Program

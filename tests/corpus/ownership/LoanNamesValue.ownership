@@ -1,15 +1,20 @@
 module LoanNamesValue
   9:11 call List.map ls[*]: accepted param
   9:28 List.push l: accepted callback-param
+  14:33 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
   15:5 call LoanNamesValue.edit r[*]: accepted param
+  20:20 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
   22:5 call LoanNamesValue.edit r[*]: accepted param
+  26:19 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
   32:5 call LoanNamesValue.edit r[*]: accepted param
+  37:37 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
   38:5 call LoanNamesValue.edit r[*]: accepted param
   summary edit: π1  π1[*] W; res [ fresh0] [[*] π1@1]
   summary byCore: π1  π1[*] M π1[*]◆ W π1[*] ‖park 2: π1@2 !2: π1@2 pre0; res [ fresh1] [[*] π1@2]
   summary byLocal: π1  π1[*] M π1[*]◆ W π1[*] ‖park 2: π1@2 !2: π1@2 pre0; res [ fresh2] [[*] π1@2]
-  summary read: answers1; res []
+  summary read: π1  π1◆  π1 ‖park 1: π1@1; res [ π1@1]
   summary byAlias: π1  π1[*] M π1[*]◆ W π1[*] ‖park 2: π1@2 !2: π1@2 pre0; res [ fresh3] [[*] π1@2]
   summary byLambda: π1  π1[*] M π1[*]◆ W π1[*] ‖park 2: π1@2 !2: π1@2 pre0; res [ fresh4] [[*] π1@2]
-  demands 6: accepted 6 (fresh 0, call 0, param 5, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 6: accepted 6 (fresh 0, call 0, param 5, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0
+  demands 10: accepted 6 (fresh 0, call 0, param 5, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 4
+total 10: accepted 6 (fresh 0, call 0, param 5, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 4
+cause borrow 4

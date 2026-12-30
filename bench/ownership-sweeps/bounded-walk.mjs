@@ -70,7 +70,7 @@ for (const k of [2, 3]) {
     for (const mode of ['live', 'dead']) {
       const lines = dagLines(k, (j) => leaves[j]);
       const f = `a${L}`;
-      const use = holder === 'call' ? `${f} [ 4, 5 ]` : holder === 'ref' ? `(Ref.get (Ref.make ${f})) [ 4, 5 ]` : `List.concat (List.map [ [ 4 ], [ 5 ] ] ${f})`;
+      const use = holder === 'call' ? `${f} [ 4, 5 ]` : holder === 'ref' ? `(Ref.with (Ref.make ${f}) identity) [ 4, 5 ]` : `List.concat (List.map [ [ 4 ], [ 5 ] ] ${f})`;
       lines.push('xs = [ n, 2 ]', 'ys = List.push xs 3', `show ys ++ show (${use})${tail(mode)}`);
       emit(`dag.${k}.${holder}.${mode}`, main('', lines.join('\n')));
     }
@@ -110,7 +110,7 @@ for (const mode of ['live', 'dead']) {
       lines.push(`${names[j]}${i} = λl → ${x} (${y} (${z} [ ${i}, ${j} ]))`);
     }
   }
-  const last = mode === 'live' ? 'w = List.push v 9\nshow w ++ show (Ref.get cell)' : 'show (List.push v 9)';
+  const last = mode === 'live' ? 'w = List.push v 9\nshow w ++ show (Ref.with cell identity)' : 'show (List.push v 9)';
   lines.push(`v = a${L} [ n ]`, last);
   emit(`fresh.${mode}`, main('', lines.join('\n')));
 }
@@ -158,11 +158,11 @@ for (const mode of ['live', 'dead']) {
   const lines = ['ra0 = Ref.make (λl → List.take l n)', 'rb0 = Ref.make (λl → List.reverse l)', 'rc0 = Ref.make (λl → List.drop l 1)'];
   for (let i = 1; i <= L; i++) {
     for (let j = 0; j < 3; j++) {
-      const [x, y, z] = [0, 1, 2].map((r) => `(Ref.get r${names[(j + r) % 3]}${i - 1})`);
+      const [x, y, z] = [0, 1, 2].map((r) => `(Ref.with r identity${names[(j + r) % 3]}${i - 1})`);
       lines.push(`r${names[j]}${i} = Ref.make (λl → ${x} (${y} (${z} l)))`);
     }
   }
-  lines.push('xs = [ n, 2 ]', 'ys = List.push xs 3', `show ys ++ show ((Ref.get ra${L}) [ 4, 5 ])${tail(mode)}`);
+  lines.push('xs = [ n, 2 ]', 'ys = List.push xs 3', `show ys ++ show ((Ref.with ra identity${L}) [ 4, 5 ])${tail(mode)}`);
   emit(`refs.${mode}`, main('', lines.join('\n')));
 }
 

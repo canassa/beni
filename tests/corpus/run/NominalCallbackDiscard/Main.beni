@@ -14,7 +14,7 @@ main = Io.run λ⊤ →
             Ref.set seen "pure callback"
             "ready"
         )
-    first = Ref.get seen
+    first = Ref.with seen identity
     Ref.set seen "before yield"
     Holder.invoke
         (Holder.make λ⊤ →
@@ -22,4 +22,4 @@ main = Io.run λ⊤ →
             Ref.set seen "after yield"
             "ready"
         )
-    Node.printLines [ first, Ref.get seen ]
+    Node.printLines [ first, Ref.with seen identity ]

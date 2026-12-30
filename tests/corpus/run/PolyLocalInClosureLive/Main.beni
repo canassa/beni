@@ -31,7 +31,7 @@ lambda ⊤ =
         λ⊤ →
             c = Ref.make [ 1 ]
             _ = idL [ 0 ]
-            l = Ref.get c
+            l = Ref.with c identity
             Ref.update (idL c) λv → List.push v 9
             ints l
     rd ⊤
@@ -44,7 +44,7 @@ local ⊤ =
     rd u =
         c = Ref.make [ u ]
         _ = idL [ 0 ]
-        l = Ref.get c
+        l = Ref.with c identity
         Ref.update (idL c) λv → List.push v 9
         ints l
     rd 1
@@ -56,7 +56,7 @@ fiber ⊤ =
     f1 = Task.spawn λ⊤ →
         c = Ref.make [ 1 ]
         n = List.length (idL [ 0 ])
-        l = Ref.get c
+        l = Ref.with c identity
         Ref.update (idL c) λv → List.push v 9
         ints l ++ String.fromInt (n - 1)
     Task.join f1
@@ -68,7 +68,7 @@ mapped ⊤ =
     out = List.map [ 1 ] λk →
         c = Ref.make [ k ]
         _ = idL [ 0 ]
-        l = Ref.get c
+        l = Ref.with c identity
         Ref.update (idL c) λv → List.push v 9
         ints l
     String.join out ""

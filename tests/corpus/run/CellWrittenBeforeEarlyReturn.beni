@@ -16,7 +16,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 grow : Ref (List Int), Int → Result String Int
 grow r n =
-    cur = Ref.get r
+    cur = Ref.with r identity
     ys = List.push cur n
     _ = (if n == 2 then Err "x" else Ok 1)?
     Ref.set r [ 7 ]
@@ -27,4 +27,4 @@ main : Program
 main =
     r = Ref.make [ 0 ]
     _ = grow r 2
-    Node.print (ints (Ref.get r))
+    Node.print (Ref.with r ints)

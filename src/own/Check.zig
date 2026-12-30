@@ -1048,7 +1048,7 @@ pub const Mod = struct {
             .list => "a list",
             .dict => "a dictionary",
             .closure => "a function",
-            .ref, .@"opaque", .@"var", .cross => "a type",
+            .ref, .@"opaque", .host, .@"var", .cross => "a type",
         };
         const by: []const u8 = if (m.over_decl) |di| try std.fmt.allocPrint(m.arena, ", met by `{s}`", .{m.names.declName(m.in.module, di)}) else "";
         return .{
@@ -1822,7 +1822,7 @@ pub const Mod = struct {
             .ctor => return try m.ctorStep(info.ordinal, k),
             .record => return m.recordAliasStep(ref, k),
             // No step is known from any other place.
-            .tuple, .list, .dict, .ref, .closure, .@"opaque", .@"var", .cross => return null,
+            .tuple, .list, .dict, .ref, .closure, .@"opaque", .host, .@"var", .cross => return null,
         }
     }
 
@@ -3383,8 +3383,11 @@ pub const Mod = struct {
             for (pes, 0..) |pe, e| {
                 const fl = &flags[c.off[j] + e];
                 if (!has(w, .unused) and !(shallow and pe.loc != pself) and !(handle_only and pe.loc != pself)) fl.* |= Contract.flag_r;
-                // What goes into a cell is not written: it is held there.
-                if (has(w, .consumed) and !(has(w, .cellstored) or has(rw, .cellnew))) fl.* |= Contract.flag_w;
+                // What goes into a `Ref` is moved there (kernel §13 item 14,
+                // rule (S)): each part is a demand at the call, judged as a
+                // write of its atoms. What completes a `Deferred` is held
+                // there and escapes (`cellcomplete`), and is not written.
+                if (has(w, .consumed) and !(has(w, .cellstored) and !has(pw[0], .cellwrite))) fl.* |= Contract.flag_w;
                 if (has(w, .written) and pe.loc == pself) fl.* |= Contract.flag_w;
                 // A cell's handle is never `own`: a write of the cell asks nothing of the caller.
                 if (has(w, .escaped) or into_cell or unknown) fl.* |= Contract.flag_e;
@@ -3460,6 +3463,12 @@ pub const Mod = struct {
             described = true;
             c.cell_row = true;
         }
+        // A store is a row of a cell too, though it answers nothing: what it
+        // stores at a type variable is the value there as it is, and each
+        // part of it is a demand (kernel §13 item 14, rule (S); `Frame.apply`).
+        for (pw) |w| if (has(w, .cellstored)) {
+            c.cell_row = true;
+        };
         // `copyof` of a record (`Record.copy`, kernel §11): a new object
         // whose fields hold parameter 0's values. The result's locations
         // are one row here, which cannot say which of them are the new
@@ -4925,6 +4934,18 @@ pub const Mod = struct {
         return false;
     }
 
+    /// Whether the answer of the function of use `g` holds something a write
+    /// edits in place: a list, a field slot, or a value of a type variable or
+    /// of JavaScript's, below no cell.
+    fn answerHolds(m: *Mod, g: *const Contract.Fn) bool {
+        const es = m.loc.layoutEntries(g.layouts[g.arity]);
+        for (es) |e| switch (e.kind) {
+            .list, .field, .@"var", .@"opaque" => return true,
+            .cell, .closure => {},
+        };
+        return false;
+    }
+
     /// The first fact of the walk's use `g` of function parameter `j` that a
     /// caller reads and that the words' use `wg` does not say, as the text of
     /// a refusal, or null (kernel §6 rule 10, *Below*, amended 2026-12-24;
@@ -4937,7 +4958,8 @@ pub const Mod = struct {
         // Kernel §6 rule 8, *A write of what a function parameter answers*:
         // the walk accepted the write on the caller's ground, and asks the
         // caller to judge the answer. No word asks it.
-        if (g.ans_own and !wg.ans_own) return try m.falseText(name, "the body writes in place what function parameter {d} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{j + 1});
+        // An answer that holds nothing a write edits (an `Int`) asks nothing.
+        if (g.ans_own and !wg.ans_own and answerHolds(m, g)) return try m.falseText(name, "the body writes in place what function parameter {d} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{j + 1});
         // A caller reads a function that its holder loses or keeps as run
         // only past the call, unless the holder says that it runs it within
         // too (`Frame.ranWithin`, #3108); one it calls and neither loses nor

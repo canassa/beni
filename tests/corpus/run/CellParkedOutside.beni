@@ -2,7 +2,8 @@
 -- a top-level record), parks, and stores a new value (#2600). Its caller
 -- has no writer fiber of the cell, so the mark the park puts on the handle
 -- refuses nothing: the caller writes the cell's new contents in place
--- after the call, and the top-level values stay as they were. Its live
+-- after the call, and the top-level values stay as they were. The stores
+-- are of copies (kernel §13 item 14, rule (S)). Its live
 -- twin is CellParkedOutsideLive.
 import Io
 import List
@@ -31,7 +32,7 @@ topR = { items = [ 100 ], n = 0 }
 
 storeTop : Ref (List Int) → ⊤
 storeTop r =
-    Ref.set r big
+    Ref.set r (List.copy big)
     Task.yieldNow ⊤
     Ref.set r [ 0 ]
 
@@ -41,29 +42,29 @@ direct ⊤ =
     r = Ref.make [ 0 ]
     storeTop r
     Ref.update r λl → List.push l 1
-    ints big ++ " " ++ ints (Ref.get r)
+    ints big ++ " " ++ Ref.with r ints
 
 
 mapped : ⊤ → String
 mapped ⊤ =
     r = Ref.make [ 0 ]
     _ = List.map [ ⊤ ] λ⊤ →
-        Ref.set r big
+        Ref.set r (List.copy big)
         Task.yieldNow ⊤
         Ref.set r [ 0 ]
     Ref.update r λl → List.push l 2
-    ints big ++ " " ++ ints (Ref.get r)
+    ints big ++ " " ++ Ref.with r ints
 
 
 record : ⊤ → String
 record ⊤ =
     r = Ref.make { items = [ 0 ], n = 0 }
     Task.scope λs →
-        Ref.set r topR
+        Ref.set r { items = List.copy topR.items, n = topR.n }
         Io.sleep 1
         Ref.set r { items = [ 0 ], n = 0 }
     Ref.update r λv → { v | items = List.push v.items 3 }
-    ints topR.items ++ " " ++ ints (Ref.get r).items
+    ints topR.items ++ " " ++ ints (Ref.with r λcp1 → List.copy cp1.items)
 
 
 main : Program

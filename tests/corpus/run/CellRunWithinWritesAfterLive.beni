@@ -16,7 +16,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 
 keepInto : Ref (List Int), Ref (List Int), ⊤ → ⊤
-keepInto out a _ = Ref.set out (Ref.get a)
+keepInto out a _ = Ref.set out (Ref.with a identity)
 
 
 once : (⊤ → a) → a
@@ -46,7 +46,7 @@ onced c k =
     Ref.set c [ 0 ]
     once λ⊤ →
         k ⊤
-        x = Ref.get c
+        x = Ref.with c identity
         Ref.set c (List.push x 2)
 
 
@@ -56,7 +56,7 @@ twoRuns r =
     r2 = Ref.make [ 1, 2 ]
     ns = List.map [ 1, 2 ] λi →
         if i == 1 then
-            Ref.set r (Ref.get r2)
+            Ref.set r (Ref.with r2 identity)
             Task.yieldNow ⊤
             Ref.set r [ 9 ]
             0
@@ -70,8 +70,8 @@ holder : ⊤ → String
 holder ⊤ =
     a = Ref.make [ 1 ]
     out = Ref.make [ 0 ]
-    mapped a λ⊤ → Ref.set out (Ref.get a)
-    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+    mapped a λ⊤ → Ref.set out (Ref.with a identity)
+    "${Ref.with out ints}|${Ref.with a ints}"
 
 
 fold : ⊤ → String
@@ -79,15 +79,15 @@ fold ⊤ =
     a = Ref.make [ 1 ]
     l = [ 5, 6 ]
     folded a λ⊤ → Ref.set a l
-    "${ints l}|${ints (Ref.get a)}"
+    "${ints l}|${Ref.with a ints}"
 
 
 user : ⊤ → String
 user ⊤ =
     a = Ref.make [ 1 ]
     out = Ref.make [ 0 ]
-    onced a λ⊤ → Ref.set out (Ref.get a)
-    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+    onced a λ⊤ → Ref.set out (Ref.with a identity)
+    "${Ref.with out ints}|${Ref.with a ints}"
 
 
 partial : ⊤ → String
@@ -95,14 +95,14 @@ partial ⊤ =
     a = Ref.make [ 1, 2 ]
     out = Ref.make [ 0 ]
     mapped a (keepInto out a _)
-    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+    "${Ref.with out ints}|${Ref.with a ints}"
 
 
 closureOnly : ⊤ → String
 closureOnly ⊤ =
     a = Ref.make [ 1 ]
     out = Ref.make [ 9 ]
-    k0 = λ⊤ → Ref.set out (Ref.get a)
+    k0 = λ⊤ → Ref.set out (Ref.with a identity)
     k1 =
         λ⊤ →
             Ref.set a [ 0 ]
@@ -111,13 +111,13 @@ closureOnly ⊤ =
                 Ref.update a λv → List.push v 2
             ⊤
     k1 ⊤
-    "${ints (Ref.get out)}|${ints (Ref.get a)}"
+    "${Ref.with out ints}|${Ref.with a ints}"
 
 
 parked : ⊤ → String
 parked ⊤ =
     c = Ref.make [ 0 ]
-    f = Task.spawn λ⊤ → Ref.get c
+    f = Task.spawn λ⊤ → Ref.with c identity
     k = twoRuns c
     got = Task.join f
     "${ints got} ${String.fromInt k}"

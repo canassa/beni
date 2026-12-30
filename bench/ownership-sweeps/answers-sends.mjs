@@ -252,14 +252,14 @@ ${ind(body, 4)}
 `;
 const late = 'f27';
 const cellCases = [
-  ['fresh', 'dead', '', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell λ_ → blank ⊤\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.get cell).${late}}"`],
-  ['topfn', 'dead', '\n\nreset : Wide → Wide\nreset _ = blank ⊤\n', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell reset\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.get cell).${late}}"`],
-  ['captured', 'live', '', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell λw → { w | ${late} = xs }\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.get cell).${late}}"`],
-  ['first', 'live', '', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell λw → { w | f0 = xs }\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.get cell).f0}"`],
-  ['helper', 'live', '\n\nput : List Int, Wide → Wide\nput k w = { w | f29 = k }\n', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell λw → put xs w\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.get cell).f29}"`],
-  ['partial', 'live', '\n\nput : List Int, Wide → Wide\nput k w = { w | f29 = k }\n', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell (put xs _)\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.get cell).f29}"`],
-  ['capfn', 'live', '', `xs = [ 1 ]\ng = λ⊤ → xs\ncell = Ref.make (blank ⊤)\nRef.update cell λw → { w | ${late} = g ⊤ }\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.get cell).${late}}"`],
-  ['modify', 'live', '', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nn = Ref.modify cell λw → ( 0, { w | ${late} = xs } )\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.get cell).${late}} \${String.fromInt n}"`],
+  ['fresh', 'dead', '', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell λ_ → blank ⊤\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.with cell identity).${late}}"`],
+  ['topfn', 'dead', '\n\nreset : Wide → Wide\nreset _ = blank ⊤\n', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell reset\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.with cell identity).${late}}"`],
+  ['captured', 'live', '', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell λw → { w | ${late} = xs }\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.with cell identity).${late}}"`],
+  ['first', 'live', '', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell λw → { w | f0 = xs }\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.with cell identity).f0}"`],
+  ['helper', 'live', '\n\nput : List Int, Wide → Wide\nput k w = { w | f29 = k }\n', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell λw → put xs w\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.with cell identity).f29}"`],
+  ['partial', 'live', '\n\nput : List Int, Wide → Wide\nput k w = { w | f29 = k }\n', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nRef.update cell (put xs _)\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.with cell identity).f29}"`],
+  ['capfn', 'live', '', `xs = [ 1 ]\ng = λ⊤ → xs\ncell = Ref.make (blank ⊤)\nRef.update cell λw → { w | ${late} = g ⊤ }\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.with cell identity).${late}}"`],
+  ['modify', 'live', '', `xs = [ 1 ]\ncell = Ref.make (blank ⊤)\nn = Ref.modify cell λw → ( 0, { w | ${late} = xs } )\nys = List.push xs 2\nNode.print "\${show ys} \${show (Ref.with cell identity).${late}} \${String.fromInt n}"`],
 ];
 for (const [name, twin, decls, body] of cellCases) add(`cell.${name}.${twin}`, { 'Main.beni': cellProg(decls, body) }, null, null);
 

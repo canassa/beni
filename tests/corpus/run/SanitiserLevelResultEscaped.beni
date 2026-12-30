@@ -80,5 +80,5 @@ main : Program
 main =
     r = Ref.make nil
     a = rn λc → Ref.set r c
-    d = (Ref.get r) ⊤
+    d = (Ref.with r identity) ⊤
     Node.print (String.fromInt (a * 10 + rdL d 0))

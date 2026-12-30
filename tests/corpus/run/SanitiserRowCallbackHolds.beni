@@ -48,7 +48,7 @@ cell ⊤ =
     a = g []
     y = List.push a 9
     Ref.update r g
-    "${show y} ${show (Ref.get r)}"
+    "${show y} ${Ref.with r show}"
 
 
 type alias Box =

@@ -37,14 +37,14 @@ work : (Msg → ⊤) → ⊤
 work send =
     a = Ref.make [ 1, 4 ]
     b = Ref.make [ 0 ]
-    setRun a λ⊤ → Ref.set b (Ref.get a)
+    setRun a λ⊤ → Ref.set b (Ref.with a List.copy)
     Ref.update a λxs → List.push xs 8
     c = Ref.make [ 0 ]
     o = Ref.make [ 0 ]
     l = [ 1, 2 ]
-    stash c l λ⊤ → Ref.set o (Ref.get c)
+    stash c (List.copy l) λ⊤ → Ref.set o (Ref.with c List.copy)
     l2 = List.push l 7
-    send (Got (ints (Ref.get a) ++ " " ++ ints l2))
+    send (Got (Ref.with a ints ++ " " ++ ints l2))
 
 
 update : Msg, String → String × Cmd Msg

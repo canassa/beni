@@ -20,14 +20,14 @@ apply f = f ⊤
 
 reenter : Ref (List Int), (⊤ → ⊤) → Int
 reenter r f =
-    v = Ref.get r
+    v = Ref.with r List.copy
     f ⊤
     List.length v
 
 
 passed : Ref (List Int), (⊤ → ⊤) → Int
 passed r f =
-    v = Ref.get r
+    v = Ref.with r List.copy
     apply f
     List.length v
 
@@ -37,7 +37,7 @@ direct ⊤ =
     r = Ref.make [ 0 ]
     q = Ref.make [ 5 ]
     n = reenter r λ⊤ → Ref.update q λxs → List.push xs 1
-    n * 10 + List.length (Ref.get q)
+    n * 10 + Ref.with q List.length
 
 
 helper : ⊤ → Int
@@ -45,7 +45,7 @@ helper ⊤ =
     r = Ref.make [ 0 ]
     q = Ref.make [ 5 ]
     n = reenter r λ⊤ → bump q
-    n * 10 + List.length (Ref.get q)
+    n * 10 + Ref.with q List.length
 
 
 passedOn : ⊤ → Int
@@ -53,7 +53,7 @@ passedOn ⊤ =
     r = Ref.make [ 0 ]
     q = Ref.make [ 5 ]
     n = passed r λ⊤ → bump q
-    n * 10 + List.length (Ref.get q)
+    n * 10 + Ref.with q List.length
 
 
 main : Program

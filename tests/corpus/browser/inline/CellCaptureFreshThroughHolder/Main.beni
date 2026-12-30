@@ -27,7 +27,7 @@ type alias R =
 
 hold : (⊤ → R), Ref R → R
 hold f c =
-    _ = Ref.get c
+    Ref.with c λ_ → ⊤
     f ⊤
 
 
@@ -45,12 +45,12 @@ handTo s =
 ffC : Ref R, ⊤ → R
 ffC c _ =
     x = { a = 9, b = 9 }
-    Ref.set c x
+    Ref.set c (Record.copy x)
     x
 
 
 show : Ref R, R → String
-show r w = String.fromInt (Ref.get r).a ++ " " ++ String.fromInt w.a
+show r w = String.fromInt (Ref.with r λgot → got.a) ++ " " ++ String.fromInt w.a
 
 
 heldByHolder : ⊤ → String
@@ -59,7 +59,7 @@ heldByHolder ⊤ =
     g =
         λ⊤ →
             x = { a = 9, b = 9 }
-            Ref.set r x
+            Ref.set r (Record.copy x)
             x
     out = hold g r
     o2 = Record.copy out
@@ -73,7 +73,7 @@ foldClosures ⊤ =
     g =
         λ⊤ →
             x = { a = 9, b = 9 }
-            Ref.set r x
+            Ref.set r (Record.copy x)
             x
     out = List.foldl [ g ] { a = 0, b = 0 } λh _ → h ⊤
     o2 = Record.copy out
@@ -96,7 +96,7 @@ answeredToo ⊤ =
     g =
         λ⊤ →
             x = { a = 9, b = 9 }
-            Ref.set r x
+            Ref.set r (Record.copy x)
             x
     ( out, _ ) = runAns g
     o2 = Record.copy out
@@ -107,7 +107,9 @@ answeredToo ⊤ =
 handedStorer : ⊤ → String
 handedStorer ⊤ =
     r = Ref.make { a = 1, b = 2 }
-    out = Maybe.withDefault (Maybe.map (Just handTo) λh → h (Ref.set r _)) { a = 0, b = 0 }
+    out =
+        Maybe.withDefault (Maybe.map (Just handTo) λh → h λv → Ref.set r (Record.copy v))
+            { a = 0, b = 0 }
     o2 = Record.copy out
     w = { o2 | a = 7 }
     show r w

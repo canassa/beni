@@ -2604,7 +2604,12 @@ fn checkOwnCompanions(l: *Lower, slots: anytype, arity: u32) Allocator.Error!voi
     for (slots) |*s| {
         if (s.slot == Bir.own_result) continue;
         const first = S.at(slots, 0);
-        if (s.bits & W.cellstored.bit() != 0 and (s.bits & W.consumed.bit() == 0 or first & (W.cellwrite.bit() | W.cellcomplete.bit()) == 0)) {
+        // `cellstored` without `consumed` is a store that is no move (kernel
+        // §13 item 14, rule (S)): core's private `store`, by which `update`
+        // and `modify` keep what their function answered, which their caller
+        // judges. Only core may write it.
+        const moved = s.bits & W.consumed.bit() != 0 or l.options.core;
+        if (s.bits & W.cellstored.bit() != 0 and (!moved or first & (W.cellwrite.bit() | W.cellcomplete.bit()) == 0)) {
             try l.reportOwn(s.firsts[@backingInt(W.cellstored)], .own_companion);
             s.bits &= ~W.cellstored.bit();
         }

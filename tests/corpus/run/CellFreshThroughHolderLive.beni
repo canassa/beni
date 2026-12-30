@@ -40,7 +40,7 @@ applyD f c d = f c d
 ff : Ref (List Int) → List Int
 ff c =
     Ref.set c [ 9, 9 ]
-    Ref.get c
+    Ref.with c identity
 
 
 ffLet : Ref (List Int) → List Int
@@ -103,7 +103,7 @@ runCaptured k r =
 ffUpd : Ref (List Int) → List Int
 ffUpd c =
     Ref.update c λ_ → [ 9, 9 ]
-    Ref.get c
+    Ref.with c identity
 
 
 type alias R =
@@ -114,7 +114,7 @@ type alias R =
 fresh : Ref R → R
 fresh c =
     Ref.set c { a = 9, b = 9 }
-    Ref.get c
+    Ref.with c identity
 
 
 ffDict : Ref (Dict Int Int) → Dict Int Int
@@ -129,7 +129,7 @@ applied ⊤ =
     r = Ref.make [ 2 ]
     out = apply ff r
     w = List.push out 7
-    "applied " ++ ints (Ref.get r) ++ " " ++ ints w
+    "applied " ++ Ref.with r ints ++ " " ++ ints w
 
 
 appliedLet : ⊤ → String
@@ -137,7 +137,7 @@ appliedLet ⊤ =
     r = Ref.make [ 2 ]
     out = apply ffLet r
     w = List.push out 7
-    "appliedLet " ++ ints (Ref.get r) ++ " " ++ ints w
+    "appliedLet " ++ Ref.with r ints ++ " " ++ ints w
 
 
 twoHolders : ⊤ → String
@@ -145,7 +145,7 @@ twoHolders ⊤ =
     r = Ref.make [ 2 ]
     out = apply2 ff r
     w = List.push out 7
-    "twoHolders " ++ ints (Ref.get r) ++ " " ++ ints w
+    "twoHolders " ++ Ref.with r ints ++ " " ++ ints w
 
 
 heldInList : ⊤ → String
@@ -153,7 +153,7 @@ heldInList ⊤ =
     r = Ref.make [ 2 ]
     out = List.foldl [ ff ] [] λg _ → g r
     w = List.push out 7
-    "heldInList " ++ ints (Ref.get r) ++ " " ++ ints w
+    "heldInList " ++ Ref.with r ints ++ " " ++ ints w
 
 
 maybeMap : ⊤ → String
@@ -161,7 +161,7 @@ maybeMap ⊤ =
     r = Ref.make [ 2 ]
     out = Maybe.withDefault (Maybe.map (Just r) ff) []
     w = List.push out 7
-    "maybeMap " ++ ints (Ref.get r) ++ " " ++ ints w
+    "maybeMap " ++ Ref.with r ints ++ " " ++ ints w
 
 
 listMap : ⊤ → String
@@ -169,7 +169,7 @@ listMap ⊤ =
     r = Ref.make [ 2 ]
     out = Maybe.withDefault (List.head (List.map [ r ] ff)) []
     w = List.push out 7
-    "listMap " ++ ints (Ref.get r) ++ " " ++ ints w
+    "listMap " ++ Ref.with r ints ++ " " ++ ints w
 
 
 foldCells : ⊤ → String
@@ -177,7 +177,7 @@ foldCells ⊤ =
     r = Ref.make [ 2 ]
     out = List.foldl [ r ] [] λc _ → ffLet c
     w = List.push out 7
-    "foldCells " ++ ints (Ref.get r) ++ " " ++ ints w
+    "foldCells " ++ Ref.with r ints ++ " " ++ ints w
 
 
 span : ⊤ → String
@@ -185,7 +185,7 @@ span ⊤ =
     r = Ref.make [ 2 ]
     out = Log.span "s" λ⊤ → apply ff r
     w = List.push out 7
-    "span " ++ ints (Ref.get r) ++ " " ++ ints w
+    "span " ++ Ref.with r ints ++ " " ++ ints w
 
 
 lambda : ⊤ → String
@@ -193,7 +193,7 @@ lambda ⊤ =
     r = Ref.make [ 2 ]
     out = (λ⊤ → apply ffLet r) ⊤
     w = List.push out 7
-    "lambda " ++ ints (Ref.get r) ++ " " ++ ints w
+    "lambda " ++ Ref.with r ints ++ " " ++ ints w
 
 
 local : ⊤ → String
@@ -205,7 +205,7 @@ local ⊤ =
         l
     out = Log.span "s" λ⊤ → g r
     w = List.push out 7
-    "local " ++ ints (Ref.get r) ++ " " ++ ints w
+    "local " ++ Ref.with r ints ++ " " ++ ints w
 
 
 pair : ⊤ → String
@@ -213,7 +213,7 @@ pair ⊤ =
     r = Ref.make [ 2 ]
     ( out, _ ) = apply ffPair r
     w = List.push out 7
-    "pair " ++ ints (Ref.get r) ++ " " ++ ints w
+    "pair " ++ Ref.with r ints ++ " " ++ ints w
 
 
 box : ⊤ → String
@@ -221,7 +221,7 @@ box ⊤ =
     r = Ref.make [ 2 ]
     out = (apply ffBox r).xs
     w = List.push out 7
-    "box " ++ ints (Ref.get r) ++ " " ++ ints w
+    "box " ++ Ref.with r ints ++ " " ++ ints w
 
 
 update : ⊤ → String
@@ -229,7 +229,7 @@ update ⊤ =
     r = Ref.make [ 2 ]
     out = apply ffUpd r
     w = List.push out 7
-    "update " ++ ints (Ref.get r) ++ " " ++ ints w
+    "update " ++ Ref.with r ints ++ " " ++ ints w
 
 
 handedMaker : ⊤ → String
@@ -237,7 +237,7 @@ handedMaker ⊤ =
     r = Ref.make [ 2 ]
     out = h2 ffK mkl r
     w = List.push out 7
-    "handedMaker " ++ ints (Ref.get r) ++ " " ++ ints w
+    "handedMaker " ++ Ref.with r ints ++ " " ++ ints w
 
 
 capturedMaker : ⊤ → String
@@ -245,7 +245,7 @@ capturedMaker ⊤ =
     r = Ref.make [ 2 ]
     out = runCaptured mkl r
     w = List.push out 7
-    "capturedMaker " ++ ints (Ref.get r) ++ " " ++ ints w
+    "capturedMaker " ++ Ref.with r ints ++ " " ++ ints w
 
 
 secondCell : ⊤ → String
@@ -254,7 +254,7 @@ secondCell ⊤ =
     q = Ref.make [ 3 ]
     out = applyD ffD r q
     w = List.push out 7
-    "secondCell " ++ ints (Ref.get q) ++ " " ++ ints w
+    "secondCell " ++ Ref.with q ints ++ " " ++ ints w
 
 
 record : ⊤ → String
@@ -262,7 +262,7 @@ record ⊤ =
     r = Ref.make { a = 1, b = 2 }
     out = Maybe.withDefault (Maybe.map (Just r) fresh) { a = 0, b = 0 }
     w = { out | a = 7 }
-    "record " ++ String.fromInt (Ref.get r).a ++ " " ++ String.fromInt w.a
+    "record " ++ String.fromInt (Ref.with r λgot → got.a) ++ " " ++ String.fromInt w.a
 
 
 dict : ⊤ → String
@@ -270,7 +270,7 @@ dict ⊤ =
     r = Ref.make (Dict.insert (Dict.empty ⊤) 5 5)
     out = apply ffDict r
     w = Dict.insert out 2 7
-    "dict " ++ String.fromInt (Dict.size (Ref.get r)) ++ " " ++ String.fromInt (Dict.size w)
+    "dict " ++ String.fromInt (Ref.with r Dict.size) ++ " " ++ String.fromInt (Dict.size w)
 
 
 main : Program

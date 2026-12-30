@@ -8,14 +8,14 @@ import Ref
 pub update : ⊤ → List Int × List Int
 update ⊤ =
     cell = Ref.make [ 1 ]
-    snapshot = Ref.get cell
+    snapshot = Ref.with cell identity
     Ref.update cell λxs → [ …xs, 2 ]
-    ( snapshot, Ref.get cell )
+    ( snapshot, Ref.with cell identity )
 
 
 pub modify : ⊤ → List Int × List Int
 modify ⊤ =
     cell = Ref.make { items = [ 1 ] }
-    snapshot = (Ref.get cell).items
+    snapshot = (Ref.with cell λgot → got.items)
     _ = Ref.modify cell λs → ( snapshot, { items = [ …s.items, 2 ] } )
-    ( snapshot, (Ref.get cell).items )
+    ( snapshot, (Ref.with cell λgot → got.items) )

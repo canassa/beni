@@ -14,7 +14,7 @@ same x = if x == x then x else x
 
 cell =
     c = Ref.make (same [])
-    { get = λ⊤ → Ref.get c, set = λv → Ref.set c v }
+    { get = λ⊤ → Ref.with c identity, set = λv → Ref.set c v }
 
 
 pub read : ⊤ → List Int

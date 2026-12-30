@@ -42,17 +42,17 @@ fa g = comp (Maybe.withDefault Nothing g) g
 go : ⊤ → String
 go ⊤ =
     c = Ref.make [ 5, 6 ]
-    lo = Ref.get c
+    lo = Ref.with c identity
     v = { f = λq → tapU q (Ref.update c λl → List.push l 7) }
     y = [ 268, 269 ]
     lf pw =
         _ = fa pw
-        lo2 = Ref.get c
+        lo2 = Ref.with c identity
         h = pw y
         _ = v.f h
         List.append h lo2
     r = apply lf (apply (if List.length y > 3 then λq → List.copy q else λq → List.push q 3) _)
-    ints y ++ "/" ++ ints r ++ "/" ++ ints lo ++ "/" ++ ints (Ref.get c)
+    ints y ++ "/" ++ ints r ++ "/" ++ ints lo ++ "/" ++ Ref.with c ints
 
 
 main : Program

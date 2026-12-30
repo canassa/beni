@@ -22,7 +22,7 @@ ints xs =
 
 slotText : Ref (Maybe (List Int)) → String
 slotText slot =
-    case Ref.get slot of
+    case Ref.with slot identity of
         Just ys →
             ints ys
         Nothing →
@@ -67,7 +67,7 @@ moved ⊤ =
         Nothing →
             ⊤
     Ref.update other λys → List.push ys 3
-    "moved ${ints (Ref.get other)} ${slotText slot}"
+    "moved ${Ref.with other ints} ${slotText slot}"
 
 
 twice : ⊤ → String
@@ -77,7 +77,7 @@ twice ⊤ =
         n = [ 7 ]
         ( n, n )
     b = List.push a 1
-    "twice ${ints b} ${ints (Ref.get r)}"
+    "twice ${ints b} ${Ref.with r ints}"
 
 
 keepBoth : List Int → List Int × List Int
@@ -89,7 +89,7 @@ named ⊤ =
     r = Ref.make [ 1 ]
     t = Ref.modify r keepBoth
     u = List.push t 2
-    "named ${ints u} ${ints (Ref.get r)}"
+    "named ${ints u} ${Ref.with r ints}"
 
 
 half : ⊤ → String
@@ -101,7 +101,7 @@ half ⊤ =
                 ( x, ( [], x ) )
     u = List.push t 3
     after =
-        case Ref.get r of
+        case Ref.with r identity of
             ( p, q ) →
                 "${ints p}/${ints q}"
     "half ${ints u} ${after}"

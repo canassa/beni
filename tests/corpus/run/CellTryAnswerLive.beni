@@ -54,7 +54,7 @@ cellThenArg ⊤ =
     case inCell xs of
         Just c →
             Ref.update c λl → List.set l 0 9
-            [ ints xs, ints (Ref.get c) ]
+            [ ints xs, ints (Ref.with c identity) ]
 
         Nothing →
             [ "none" ]
@@ -69,7 +69,7 @@ fiberThenArg ⊤ =
             Task.yieldNow ⊤
             s = ints xs
             Task.join b
-            [ s, ints (Ref.get c) ]
+            [ s, ints (Ref.with c identity) ]
 
         Err msg →
             [ msg ]
@@ -85,7 +85,7 @@ argThenErr ⊤ =
             [ ints ys, ints l ]
 
         Ok c →
-            [ String.fromInt (Ref.get c) ]
+            [ String.fromInt (Ref.with c identity) ]
 
 
 main : Program

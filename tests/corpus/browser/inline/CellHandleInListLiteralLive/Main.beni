@@ -31,10 +31,10 @@ field : List String → String
 field model =
     r = Ref.make { a = 1, items = [ 1 ] }
     Ref.set r { a = List.length model, items = [ 5 ] }
-    cur = Ref.get r
+    cur = Ref.with r identity
     o2 = { cur | a = 7 }
     hs = [ { h = r } ]
-    seen = String.join (List.map hs λx → String.fromInt (Ref.get x.h).a) "/"
+    seen = String.join (List.map hs λx → String.fromInt (Ref.with x.h λgot → got.a)) "/"
     seen ++ " " ++ String.fromInt o2.a
 
 
@@ -42,11 +42,11 @@ pushed : List String → String
 pushed model =
     r = Ref.make { a = 1, items = [ 1 ] }
     Ref.update r λo → { a = 2, items = [ List.length model ] }
-    ys = List.push (Ref.get r).items 9
+    ys = List.push (Ref.with r λgot → got.items) 9
     z =
         case [ r ] of
             [ h ] →
-                ints (Ref.get h).items
+                ints (Ref.with h λgot → got.items)
             _ →
                 "-"
     z ++ " " ++ ints ys

@@ -29,7 +29,7 @@ wrapped ⊤ =
     g = wrapFn λx →
         Ref.update r λxs → List.push xs 5
         x
-    old = Ref.get r
+    old = Ref.with r identity
     _ = g 1
     ints old
 
@@ -40,7 +40,7 @@ generated ⊤ =
     gen = Random.map (Random.constant 1) λx →
         Ref.update r λxs → List.push xs 5
         x
-    old = Ref.get r
+    old = Ref.with r identity
     _ = Random.value gen
     ints old
 
@@ -51,7 +51,7 @@ spawned ⊤ =
     g = wrapFn λx →
         Ref.update r λxs → List.push xs 5
         x
-    old = Ref.get r
+    old = Ref.with r identity
     f = Task.spawn λ⊤ → g 1
     _ = Task.join f
     ints old

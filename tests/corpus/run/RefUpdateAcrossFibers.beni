@@ -26,7 +26,7 @@ bumpRacily cell n =
     if n == 0 then
         ⊤
     else
-        k = Ref.get cell
+        k = Ref.with cell identity
         Task.yieldNow ⊤
         Ref.set cell (k + 1)
         bumpRacily cell (n - 1)
@@ -39,7 +39,7 @@ twice work =
     b = Task.spawn λ⊤ → work cell 1000
     Task.join a
     Task.join b
-    Ref.get cell
+    Ref.with cell identity
 
 
 main : Program

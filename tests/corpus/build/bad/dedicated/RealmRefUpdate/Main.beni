@@ -14,7 +14,7 @@ cell = Ref.make λ⊤ → ⊤
 
 go _ =
     Ref.update cell λ_ → pageCb
-    (Ref.get cell) ⊤
+    (Ref.with cell identity) ⊤
 
 
 worker : Worker.Program String String ⊤

@@ -22,13 +22,13 @@ rotate ns =
     r1 = Ref.make [ 3 ]
     r2 = Ref.make [ 4 ]
     _ = List.map ns λ_ →
-        o2 = Ref.get r2
+        o2 = Ref.with r2 identity
         Ref.set r1 l
         Task.yieldNow ⊤
         Ref.set r1 o2
         Ref.set r2 l
     l2 = List.push l 7
-    ints (Ref.get r1) ++ " " ++ ints l2
+    Ref.with r1 ints ++ " " ++ ints l2
 
 
 rotateNoPark : List Int → String
@@ -37,12 +37,12 @@ rotateNoPark ns =
     r1 = Ref.make [ 3 ]
     r2 = Ref.make [ 4 ]
     _ = List.map ns λ_ →
-        o2 = Ref.get r2
+        o2 = Ref.with r2 identity
         Ref.set r1 l
         Ref.set r1 o2
         Ref.set r2 l
     l2 = List.push l 7
-    ints (Ref.get r1) ++ " " ++ ints l2
+    Ref.with r1 ints ++ " " ++ ints l2
 
 
 rotateFold : List Int → String
@@ -51,14 +51,14 @@ rotateFold ns =
     r1 = Ref.make [ 3 ]
     r2 = Ref.make [ 4 ]
     n = List.foldl ns 0 λ_ a →
-        o2 = Ref.get r2
+        o2 = Ref.with r2 identity
         Ref.set r1 l
         Task.yieldNow ⊤
         Ref.set r1 o2
         Ref.set r2 l
         a
     l2 = List.push l 7
-    ints (Ref.get r1) ++ " " ++ ints l2 ++ " " ++ String.fromInt n
+    Ref.with r1 ints ++ " " ++ ints l2 ++ " " ++ String.fromInt n
 
 
 main : Program

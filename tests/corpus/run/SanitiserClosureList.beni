@@ -64,13 +64,13 @@ stored y g r =
     h = λ⊤ → g y
     w = λ⊤ → h ⊤
     _ = List.map [ w, (λ⊤ → []) ] λq → save r q
-    ( List.map (Ref.get r) λq → q ⊤, y )
+    ( List.map (Ref.with r identity) λq → q ⊤, y )
 
 
 storedWriter : List Int, Ref (List (List Int → List Int)) → List (List Int) × List Int
 storedWriter y r =
     _ = List.map [ (λl → List.push l 1), (λl → l) ] λq → save r q
-    ( List.map (Ref.get r) λq → q y, y )
+    ( List.map (Ref.with r identity) λq → q y, y )
 
 
 type alias W =
@@ -125,7 +125,7 @@ main =
         , shows (nested [ 1 ] push1)
         , shows c ++ "|" ++ show d
         , String.fromInt (List.length t) ++ "|" ++ show u
-        , show a9 ++ "|" ++ show z9 ++ "|" ++ shows (Ref.get r9)
+        , show a9 ++ "|" ++ show z9 ++ "|" ++ Ref.with r9 shows
         , shows s1 ++ "|" ++ show s2
         , shows w1 ++ "|" ++ show w2
         , shows d1 ++ "|" ++ show d2

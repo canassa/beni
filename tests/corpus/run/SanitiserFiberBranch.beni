@@ -23,7 +23,7 @@ ints xs =
 
 look : Ref (List Int), ⊤ → String
 look r _ =
-    v = Ref.get r
+    v = Ref.with r identity
     Io.sleep 10
     ints v
 
@@ -40,7 +40,7 @@ inline ⊤ =
     ( a, _ ) =
         Task.par
             (λ⊤ →
-                v = Ref.get r
+                v = Ref.with r identity
                 Io.sleep 10
                 ints v
             )

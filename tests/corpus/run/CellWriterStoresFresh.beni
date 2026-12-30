@@ -32,7 +32,7 @@ nested ⊤ =
     c = Ref.make [ [ 0 ] ]
     a = Task.spawn λ⊤ → Ref.update c λd → List.push d [ 1 ]
     Task.join a
-    showN (Ref.get c)
+    Ref.with c showN
 
 
 cache : ⊤ → String
@@ -41,18 +41,18 @@ cache ⊤ =
     w = Task.spawn λ⊤ →
         Task.yieldNow ⊤
         Ref.update c λd → Dict.insert d 7 [ 7 ]
-    s = showD (Ref.get c)
+    s = Ref.with c showD
     Task.yieldNow ⊤
     Task.join w
-    "${s} ${showD (Ref.get c)}"
+    "${s} ${Ref.with c showD}"
 
 
 elementKept : ⊤ → String
 elementKept ⊤ =
     c = Ref.make [ [ 0 ] ]
-    el = List.get (Ref.get c) 0
+    el = List.get (Ref.with c λcp1 → List.map cp1 λy158 → List.copy y158) 0
     Ref.update c λd → List.push d [ 9 ]
-    "${showN (Ref.get c)} ${ints (Maybe.withDefault el [])}"
+    "${Ref.with c showN} ${ints (Maybe.withDefault el [])}"
 
 
 main : Program

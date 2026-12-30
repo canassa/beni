@@ -27,7 +27,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 joined : ⊤ → String
 joined ⊤ =
     log = Ref.make [ 0 ]
-    old = Ref.get log
+    old = Ref.with log identity
     a = Task.spawn λ⊤ → Ref.update log λl → List.push l 1
     Task.join a
     ints old
@@ -37,7 +37,7 @@ writerLoan : ⊤ → String
 writerLoan ⊤ =
     log = Ref.make [ 0 ]
     a = Task.spawn λ⊤ →
-        old = Ref.get log
+        old = Ref.with log identity
         Io.sleep 2
         ints old
     b = Task.spawn λ⊤ →
@@ -54,7 +54,7 @@ readerLater ⊤ =
         Io.sleep 1
         Ref.update log λl → List.push l 2
     a = Task.spawn λ⊤ →
-        old = Ref.get log
+        old = Ref.with log identity
         Io.sleep 2
         ints old
     Task.join b
@@ -63,7 +63,7 @@ readerLater ⊤ =
 
 peek : Ref (List Int) → String
 peek h =
-    old = Ref.get h
+    old = Ref.with h identity
     Io.sleep 2
     ints old
 
@@ -82,7 +82,7 @@ helper ⊤ =
 answered : ⊤ → String
 answered ⊤ =
     log = Ref.make [ 0 ]
-    a = Task.spawn λ⊤ → Ref.get log
+    a = Task.spawn λ⊤ → Ref.with log identity
     b = Task.spawn λ⊤ →
         Io.sleep 1
         Ref.update log λl → List.push l 2
@@ -104,7 +104,7 @@ getter ⊤ =
     b = Task.spawn λ⊤ →
         Io.sleep 1
         Ref.update log λl → List.push l 2
-    got = peekWith λ⊤ → Ref.get log
+    got = peekWith λ⊤ → Ref.with log identity
     Task.join b
     got
 
@@ -112,7 +112,7 @@ getter ⊤ =
 peekCell : (⊤ → Ref (List Int)) → String
 peekCell hx =
     h = hx ⊤
-    old = Ref.get h
+    old = Ref.with h identity
     Io.sleep 2
     ints old
 
@@ -139,7 +139,7 @@ generic : ⊤ → String
 generic ⊤ =
     log = Ref.make [ 0 ]
     b = Task.spawn λ⊤ → Ref.update log λl → List.push l 2
-    got = holdAt log λh → Ref.get h
+    got = holdAt log λh → Ref.with h identity
     Task.join b
     got
 
@@ -153,7 +153,7 @@ handedOn ⊤ =
     log = Ref.make [ 0 ]
     b = Task.spawn λ⊤ → Ref.update log λl → List.push l 2
     got = withIt log λh →
-        old = Ref.get h
+        old = Ref.with h identity
         Task.yieldNow ⊤
         ints old
     Task.join b

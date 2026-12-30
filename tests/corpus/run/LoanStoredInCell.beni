@@ -18,35 +18,35 @@ setLoan : ⊤ → String
 setLoan ⊤ =
     r1 = Ref.make [ 0 ]
     r2 = Ref.make []
-    Ref.set r2 (Ref.get r1)
+    Ref.set r2 (Ref.with r1 identity)
     Ref.update r1 λxs → List.push xs 1
-    ints (Ref.get r2)
+    Ref.with r2 ints
 
 
 makeLoan : ⊤ → String
 makeLoan ⊤ =
     r1 = Ref.make [ 0 ]
-    r2 = Ref.make (Ref.get r1)
+    r2 = Ref.make (Ref.with r1 identity)
     Ref.update r1 λxs → List.push xs 1
-    ints (Ref.get r2)
+    Ref.with r2 ints
 
 
 setCopy : ⊤ → String
 setCopy ⊤ =
     r1 = Ref.make [ 0 ]
     r2 = Ref.make []
-    Ref.set r2 (List.copy (Ref.get r1))
+    Ref.set r2 (Ref.with r1 List.copy)
     Ref.update r1 λxs → List.push xs 1
-    ints (Ref.get r2)
+    Ref.with r2 ints
 
 
 outerCopy : ⊤ → String
 outerCopy ⊤ =
     r1 = Ref.make [ 0 ]
     r2 = Ref.make []
-    Ref.set r2 (List.copy [ Ref.get r1 ])
+    Ref.set r2 (List.copy [ Ref.with r1 identity ])
     Ref.update r1 λxs → List.push xs 1
-    String.join (List.map (Ref.get r2) ints) ";"
+    String.join (List.map (Ref.with r2 identity) ints) ";"
 
 
 main : Program

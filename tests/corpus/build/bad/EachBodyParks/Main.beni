@@ -11,8 +11,8 @@ wrapped ⊤ =
     acc = Ref.make 0
     Each.forEach [ 1, 2 ] λn →
         Io.sleep 10
-        Ref.set acc (Ref.get acc + n)
-    Ref.get acc
+        Ref.set acc (Ref.with acc identity + n)
+    Ref.with acc identity
 
 
 main : Node.Program

@@ -44,7 +44,7 @@ route ctx request =
 
         [ "", "short" ] →
             yields 10
-            Worker.text 200 "the long request is ${Ref.get long}"
+            Worker.text 200 "the long request is ${Ref.with long identity}"
 
         _ →
             Worker.text 404 "no such page"

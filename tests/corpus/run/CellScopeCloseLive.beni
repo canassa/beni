@@ -31,7 +31,7 @@ hosting ⊤ =
         Task.yieldNow ⊤
         Ref.update r λl → List.push l 5
     Task.sleep (Duration.millis 5)
-    s = ints (Ref.get r)
+    s = Ref.with r ints
     Task.join t
     s
 
@@ -46,7 +46,7 @@ hostAndLeave ⊤ =
         Ref.update q λl → List.push l 5
     _ = Task.spawn λ⊤ →
         Task.sleep (Duration.millis 5)
-        _ = ints (Ref.get q)
+        _ = Ref.with q ints
         ⊤
     ⊤
 
