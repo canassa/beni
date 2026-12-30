@@ -3315,12 +3315,17 @@ private `Composed` of three constructors, one per builder). `parserOf`, `printer
 the worker of a builder it never calls (`backend.md` §9). The raw worker ABI, the construction
 checks, the lazy recursive body and `describe`'s output do not change.
 
-- **Size** (release brotli 11, master f59d2e2edd → head): `run/SchemaDescribe` 5 797 →
-  **3 259**; `SchemaDeclGeneric` −243, `SchemaReadKeys` −214, `SchemaErrorUnreadShapes` −7.
+- **Size** (release brotli 11, master 796251b0cb → head; `bench/size.mjs`, 1 146 rows): only
+  15 `run/Schema*` rows move, and the release total falls 2 712. `run/SchemaDescribe` 5 592 →
+  **3 010**; `SchemaDeclGeneric` −264, `SchemaReadKeys` −216, `SchemaErrorUnreadShapes` −20.
   A program that builds a runtime schema AND runs it grows by the cache and one arm per maker:
-  +11 to +63 (`SchemaConstruction` +41, `SchemaDepth` +36, `SchemaDirections` +47,
-  `SchemaFailures` +46, `SchemaJson` +63, `SchemaLaziness` +47, `SchemaPresence` +15,
-  `SchemaProtoKeys` +62, `SchemaRuntimeTaggedOnly` +11, `SchemaTagged` +44).
+  +3 to +68 (`SchemaConstruction` +40, `SchemaDepth` +34, `SchemaDirections` +51,
+  `SchemaFailures` +33, `SchemaJson` +68, `SchemaLaziness` +42, `SchemaPresence` +3,
+  `SchemaProtoKeys` +50, `SchemaRuntimeTaggedOnly` +16, `SchemaTagged` +33). Conduit does
+  not move by one byte.
+- A `--library` build keeps every constructor (`backend.md` §9), `Composed`'s too, so a
+  library that runs any schema keeps every composed worker: `emit/SchemaWorkers` 3 986 → 5 760
+  (#3380).
 - `emit/release/app/SchemaDescribeOnly` pins it: a recursive tagged schema that is only
   described ships no "expected an …" failure.
 - A `--fuzz` build roots every constructor, so `compiledClaim` can live under the coarse
