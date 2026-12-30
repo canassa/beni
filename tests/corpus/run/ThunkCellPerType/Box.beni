@@ -1,0 +1,35 @@
+--! The second module of ThunkCellPerType: a box over a cell, one `make`
+--! for every element type.
+
+import List
+import Ref exposing (Ref)
+import String
+
+
+pub type Box x
+    = Box (Ref (List x))
+
+
+pub make : Int → Box x
+make _ = Box (Ref.make [])
+
+
+pub put : Box x, x → ⊤
+put b v =
+    case b of
+        Box r →
+            Ref.set r [ v ]
+
+
+pub size : Box x → Int
+size b =
+    case b of
+        Box r →
+            Ref.with r List.length
+
+
+pub lengths : Box String → String
+lengths b =
+    case b of
+        Box r →
+            Ref.with r λl → String.join (List.map l λs → String.fromInt (String.length s)) ","

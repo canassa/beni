@@ -1828,7 +1828,9 @@ at one type and read at another, a silent wrong answer. `Queue.unbounded ⊤` an
   declaration's quantifiers: in its scheme, or a rigid of the reading an annotated body is
   checked against. Then the evaluation made nothing at a quantified type. (A top-level value with
   a `where` is evaluated once per evidence, and `Int` and `String` share one `eq`, so a held
-  constrained variable is no exception.) A variable a `let` function of the body generalises is
+  constrained variable is no exception. *Amended 2026-12-30:* since #3415 such a value whose
+  evaluation makes something runs at each read instead, so it shares nothing between reads; the
+  rule is kept as it is.) A variable a `let` function of the body generalises is
   that function's, a new one per call, and a `number` nothing fixed is quantified in no type. So `cells = Ref.make []` is refused, `cells : Ref (List Int)`
   over the same body checks, `header = Html.text "x"` is pure and stays polymorphic, and a value
   whose block logs and then is a `λ` (`run/EvidenceFunctionBodyPerCall`) checks. The refusal is

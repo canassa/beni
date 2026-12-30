@@ -376,10 +376,10 @@ pub fn check(in: Input) Error!Check.Counters {
     }
     // Per declaration, whether its body runs at its read: a value with no
     // parameters that takes evidence and whose body is no `lambda`, a
-    // `thunk` or an `applied` function. It is evaluated at each read, once
-    // per evidence (`Lower.memoArrow`), not once when its module loads, so
-    // rule 3 does not fix its classes (transparent-effects-proposal.md §14.3
-    // rule 3, amended 2026-12-30). An annotation's evidence is its `where`
+    // `thunk` or an `applied` function. It is evaluated at each read (once
+    // per evidence where `DeclInfo.memo` keeps it), not once when its module
+    // loads, so rule 3 does not fix its classes
+    // (transparent-effects-proposal.md §14.3 rule 3, amended 2026-12-30). An annotation's evidence is its `where`
     // clause's, an unannotated value's what promotion kept (`Resolve.close`).
     const at_read = try scratch.alloc(bool, bir.decls.len);
     for (bir.decls, at_read, solver.resolver.decl_requirements, 0..) |d, *x, kept, i| {
@@ -419,8 +419,23 @@ pub fn check(in: Input) Error!Check.Counters {
         try unitDiscarded(&report, store, list.items);
     };
     if (in.profile) |p| p.end(in.tid, effects_token.?, .effects, file.int(), 0);
+    // Per declaration whose body runs at its read, whether its value is kept
+    // per evidence (`Dispatch.DeclInfo.memo`): only when its evaluation is
+    // pure, makes nothing and reads no other value that takes evidence. A
+    // method of a parameterised type is one function for every type
+    // argument, so two reads at two instance types can pass the same
+    // evidence; a memo would hand both one value, and a cell inside it
+    // would be read at the wrong type (language.md §6's table, amended
+    // 2026-12-30; #3415). Any other such value runs its body at each read,
+    // as a call of a function of its evidence does.
+    const memo = try scratch.alloc(bool, bir.decls.len);
+    for (memo, 0..) |*m, i| {
+        m.* = at_read[i] and !expansive[i] and
+            @import("ThunkReads.zig").level(&effects, @intCast(i)) == .pure and
+            !readsEvidenceValue(bir, in.interfaces, at_read, bir.decls[i]);
+    }
     const p6_token = if (in.profile) |p| p.begin() else null;
-    const p6 = try elaborate(in, bir, store, decl_scheme, &groups, &solver, &eager, &report);
+    const p6 = try elaborate(in, bir, store, decl_scheme, memo, &groups, &solver, &eager, &report);
     // `prepend_in_loop` (checker-v2.md §35): the root package's, and under
     // `--explain` every package's, on a module that checked clean. After
     // elaboration, which is what says which function a method call runs.
@@ -645,6 +660,25 @@ fn makesNothing(env: *const EnvFile.Env, scratch: Allocator, inst: Bir.Inst.Inde
         at = @fromBackingInt(@intCast(data.rhs));
     }
     return Generalize.isValue(env, scratch, at);
+}
+
+/// Whether declaration `d`'s instructions read a value whose body runs at
+/// its read (`at_read`), or an imported value that takes evidence: such a
+/// read may make something, so a memo of `d` would share it (`memo` in
+/// `check`). A read inside a `lambda` counts too, which costs a memo and
+/// never an answer.
+fn readsEvidenceValue(bir: *const Bir, interfaces: []const Interface, at_read: []const bool, d: Bir.Decl) bool {
+    var at = d.inst_start.int();
+    while (at < d.inst_end.int() and at < bir.insts.len) : (at += 1) {
+        const inst: Bir.Inst.Index = @fromBackingInt(at);
+        const data = bir.instData(inst);
+        switch (bir.instTag(inst)) {
+            .top => if (data.lhs < at_read.len and at_read[data.lhs]) return true,
+            .ext_value => if (Dispatch.extRequirementCount(interfaces, @fromBackingInt(@intCast(data.lhs)), data.rhs) != 0) return true,
+            else => {},
+        }
+    }
+    return false;
 }
 
 /// Effect inference's solve (transparent-effects-proposal.md §14.4): each
@@ -1054,7 +1088,7 @@ const P6Faults = struct {
 ///     givens, on the rigid reading its body was checked against, or what
 ///     promotion recorded;
 ///   - the trees, sites and derived rows (`Elaborate.run`), and the `tries`.
-fn elaborate(in: Input, bir: *const Bir, store: *TypeStore, decl_scheme: []const Var.Optional, groups: *Groups, solver: *Solve, eager: *const Eager, report: *Report) Error!P6Faults {
+fn elaborate(in: Input, bir: *const Bir, store: *TypeStore, decl_scheme: []const Var.Optional, memo: []const bool, groups: *Groups, solver: *Solve, eager: *const Eager, report: *Report) Error!P6Faults {
     const gpa = in.gpa;
     const scratch = in.scratch.allocator();
     const decls = try gpa.alloc(Dispatch.DeclInfo, bir.decls.len);
@@ -1109,10 +1143,12 @@ fn elaborate(in: Input, bir: *const Bir, store: *TypeStore, decl_scheme: []const
             try roots.appendSlice(scratch, solver.resolver.requirement_roots.items[kept.start..][0..kept.len]);
         }
         const count: u32 = @intCast(requirements.items.len - start);
+        const convention = Convention.of(bir.decls[i].params, Convention.bodyIsLambda(bir, @intCast(i)), arity, count);
         info.* = .{
             .requirements = .{ .start = start, .len = count },
             .value_arity = arity,
-            .convention = Convention.of(bir.decls[i].params, Convention.bodyIsLambda(bir, @intCast(i)), arity, count),
+            .convention = convention,
+            .memo = memo[i] and convention != .plain,
         };
     }
     // The promoting `let` function bindings (§8.4),

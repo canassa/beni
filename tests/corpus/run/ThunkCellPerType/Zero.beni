@@ -1,0 +1,5 @@
+--! The third module of ThunkCellPerType: the thunk read from another module.
+
+pub zeroW : a
+    where a.make : Int → a
+zeroW = a.make 0
