@@ -3821,7 +3821,10 @@ workersOf child =
 -- a runner or a slot maker reaches; an arm on a `Composed` constructor
 -- nothing builds is dropped (`backend.md` §9). So a build that composes
 -- and describes schemas and runs none keeps no worker, and one that runs
--- them keeps the workers of the makers it calls (#2168).
+-- them keeps the workers of the makers it calls (#2168). The slot `op` is
+-- 0 for `parserOf`, 1 for `printerOf` and `mode + 2` for `parserIn` and
+-- `printerIn`, whose parser and printer modes never meet: keep them apart. The
+-- write to `cache` is memoisation no run can see, so the function stays pure.
 composedWorker : Composed, Js.Value, Int, (Workers → Js.Value) → Js.Value
 composedWorker k cache op pick = Js.pure λ⊤ →
     found = Js.at cache op
