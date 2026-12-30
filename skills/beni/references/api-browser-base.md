@@ -2016,6 +2016,7 @@ module Http
     BodyNotAllowed
     MultipartContentType
     UnprintableBody
+    UnreadableBytes
   type Progress
     Sending
     Receiving
@@ -2026,6 +2027,8 @@ module Http
     NetworkError_
     BadStatus_
     GoodStatus_
+  value bytesBody : String, Buffer → Body  -- impure
+  value bytesPart : String, String, Buffer → Part  -- impure
   value emptyBody : Body
   value expectJson : Expect Error a where a.codec : ⊤ → Codec a  -- impure
   value expectSchema : Schema e a → Expect Error a

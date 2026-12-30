@@ -4499,6 +4499,7 @@ pub type Problem
     | BodyNotAllowed String  -- a body on GET or HEAD; the method is the payload
     | MultipartContentType   -- a `Content-Type` header on a multipart body, whose boundary is the host's
     | UnprintableBody (List Schema.Issue)   -- `jsonBody`'s value the schema does not print
+    | UnreadableBytes Binary.CopyError      -- `bytesBody`'s or `bytesPart`'s buffer could not be copied
 
 pub type Header                -- opaque
 pub header : String, String → Header
@@ -4507,9 +4508,11 @@ pub type Body                  -- opaque
 pub emptyBody : Body
 pub stringBody : String, String → Body          -- the MIME type, then the text
 pub jsonBody : Schema e a, a → Body              -- `Schema.print`, sent as application/json
+pub bytesBody : String, Binary.Buffer → Body     -- the MIME type, then the bytes, copied ((h))
 pub multipartBody : List Part → Body
 pub type Part                  -- opaque
 pub stringPart : String, String → Part           -- the field's name, then its value
+pub bytesPart : String, String, Binary.Buffer → Part   -- the field's name, the MIME type, the bytes, copied ((h))
 
 pub type Expect x a            -- opaque: how the answer is read
 pub expectString : Expect Error String
@@ -4713,6 +4716,35 @@ timeout code, each of which is reached only from a constructor or a branch the p
 (`backend.md` §9, *A `case` arm on a constructor nothing builds*). The slices measure each against
 the `Http` + `Time` page of §9.8.9.
 
+**(h) Sending bytes** (*added 2026-12-30*, #2454). `bytesBody mime buffer` is a body of bytes and
+`bytesPart name mime buffer` a part of one, elm/http's names and argument order. They are `Http`'s, so
+`browser`, `browser-tea`, `browser-inline` and a dedicated worker have them; `node` has no client
+`Http` (*Not in this version*, below).
+
+- **The bytes are copied when the body or the part is made**, by `Binary.copy`. A body is then a
+  value, as a command's data must be (§9.8.16 (b)): a write to the buffer after the call, or a
+  `Binary.transfer` of it, changes nothing that is sent, and one body can be sent twice. The buffer
+  stays the program's: `Http` never detaches it, keeps it or writes it. No program can reach the
+  copy, so nothing can detach it before the request goes.
+- **A buffer that cannot be copied is found then and reported by the request**, as `jsonBody`'s
+  issues are: `BadRequest (UnreadableBytes error)`, `error` being `Binary.copy`'s own —
+  `CopyBacking Detached`, `CopyBacking ResizableBacking`, or `CopyAllocation` when the host has no
+  memory for the copy. Nothing is sent. *Why test it:* the Fetch standard reads a detached buffer as
+  no bytes, so the host could send an empty body and report nothing (rule 7). `bytesBody` and
+  `bytesPart` read mutable storage, so they are `impure`, where (g) says that a builder is pure.
+- **The body's MIME type** is a `stringBody`'s: the default `Content-Type`, which a header of the
+  program's replaces, and `BadRequest (InvalidHeader "Content-Type")` when it is needed and no header
+  can hold it.
+- **A part's MIME type** is the type of the `Blob` the part is sent as. The File API replaces a type
+  that holds a character outside U+0020–U+007E with the empty one and reports nothing, so such a type is
+  the same `InvalidHeader "Content-Type"`. The File API lower-cases a type, parameters included; an
+  empty one is sent as `application/octet-stream`. The host sends every such part with the filename
+  `blob`, as elm/http's.
+- **The checks of a multipart body** (step 4) are in this order: `BodyNotAllowed`,
+  `MultipartContentType`, then the first part, in the order given, that has a problem.
+- **The tracker's `size`** is the number of bytes: a `bytesBody`'s length, and for a multipart body the
+  UTF-8 length of the names and the string values plus the length of the bytes.
+
 **Where this departs from elm/http, and why.**
 
 - **The direct form takes Elm's command names, and `Expect` has the error type, not a message.**
@@ -4747,8 +4779,9 @@ the `Http` + `Time` page of §9.8.9.
   does.
 - **The tracker is a function, and `Sending` is coarse.** `fetch` has no upload progress; beni says
   so in the two `Sending` calls rather than inventing a curve (H4).
-- **No `bytesBody`, `fileBody`, `filePart`, `bytesPart`, `expectBytes`, `expectBytesResponse`**:
-  beni has no `Bytes` or `File` type yet. Each arrives with the type, under Elm's name.
+- **No `fileBody`, `filePart`, `expectBytes`, `expectBytesResponse`**: beni has no `File` type yet,
+  and receiving bytes is #1887. Each arrives under Elm's name. *Amended 2026-12-30 (#2454):* bytes
+  are `Binary.Buffer`, and `bytesBody` and `bytesPart` are built ((h)).
 - **The program's `Content-Type` wins over the body's**, where Elm's XHR sent both joined.
 - **Requests use `fetch`, not `XMLHttpRequest`**: `fetch` is what cancellation (`AbortController`)
   and streaming are built on, and the only HTTP API a Worker has.
