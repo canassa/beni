@@ -56,3 +56,12 @@ last solve (`ThunkReads.calledMask`). An interface publishes them for the
 first 16 evidence positions. An `applied` read joins them into its own
 type only, so a read that is never called runs nothing
 (`run/ThunkReadHandsMethodsOn`).
+
+`cache_test` then caught one more defect. The `runs_at_read` bit followed
+the body's shape, so `h = maxOf` rewritten as a block moved its
+importers. Now the bit is set only when a read of the value does
+something: its level is above pure, or it calls a method. A second
+review of the precision change found no defects in about 45 generated
+probes. The ownership sweeps of this head and its base (four
+generators, 20 shards, with the oracle) give the same verdicts. The
+only differences are this PR's new fixtures and timing on the runners.
