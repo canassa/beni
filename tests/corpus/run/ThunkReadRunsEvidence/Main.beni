@@ -1,0 +1,109 @@
+-- A read of a thunk (a value with a `where` clause, no parameters and no
+-- function type) runs its body with the evidence the read hands it, and so
+-- runs each method the body calls. Here every method bumps a counter, and
+-- each read is bound to a name that nothing reads: directly, through a
+-- helper that answers the thunk, of a thunk of another module, and of a
+-- thunk whose own body bumps the counter, of this module and of another. The release build keeps each such
+-- binding as the development build runs it, and both print the same counts
+-- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30;
+-- backend.md §9 item 1; #2834). Before, the checker took the read for
+-- pure, and the release build dropped every binding.
+import Counts
+import Io
+import Node exposing (Program)
+import String
+
+
+pub type Near
+    = Near Int
+
+
+pub near : Int → Near
+near n =
+    Counts.bump ⊤
+    Near n
+
+
+pub type Mid
+    = Mid Int
+
+
+pub mid : Int → Mid
+mid n =
+    Counts.bump ⊤
+    Mid n
+
+
+pub type Far
+    = Far Int
+
+
+pub far : Int → Far
+far n =
+    Counts.bump ⊤
+    Far n
+
+
+nearV : a
+    where a.near : Int → a
+nearV = a.near 0
+
+
+midV : a
+    where a.mid : Int → a
+midV = a.mid 1
+
+
+selfV : a
+    where a.far : Int → a
+selfV =
+    Counts.bump ⊤
+    a.far 2
+
+
+direct : ⊤ → Int
+direct ⊤ =
+    n : Near
+    n = nearV
+    Counts.count ⊤
+
+
+helper : ⊤ → Mid
+helper ⊤ = midV
+
+
+viaHelper : ⊤ → Int
+viaHelper ⊤ =
+    m = helper ⊤
+    Counts.count ⊤
+
+
+imported : ⊤ → Int
+imported ⊤ =
+    f : Far
+    f = Counts.farV
+    Counts.count ⊤
+
+
+own : ⊤ → Int
+own ⊤ =
+    f : Far
+    f = selfV
+    Counts.count ⊤
+
+
+importedSelf : ⊤ → Int
+importedSelf ⊤ =
+    f : Far
+    f = Counts.selfFarV
+    Counts.count ⊤
+
+
+main : Program
+main = Io.run λ⊤ →
+    a = direct ⊤
+    b = viaHelper ⊤
+    c = imported ⊤
+    d = own ⊤
+    g = importedSelf ⊤
+    Node.printLines (List.map [ a, b, c, d, g ] String.fromInt)

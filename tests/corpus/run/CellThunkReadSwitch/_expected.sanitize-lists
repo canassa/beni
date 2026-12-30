@@ -1,0 +1,1 @@
+A read of a thunk whose every method is pure is no switch point: the list taken out of the cell before the read is read after it, and the fiber that writes the cell in place runs at the join; accepted, and every write runs in place (ownership-kernel.md §13 item 12, *A switch point*; #2834). Its live twin is CellThunkReadSwitchLive.

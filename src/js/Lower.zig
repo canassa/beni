@@ -4903,6 +4903,11 @@ pub const Lowerer = struct {
                     // point is refused (§16.3). For an effect it is yes, which costs
                     // a release build only the binding of a view nothing reads.
                     .markup => return probe == .effect,
+                    // A read of a thunk runs its body with the evidence the
+                    // read hands it, which the checker marks where it may be
+                    // impure (transparent-effects-proposal.md §14.3 rule 1,
+                    // amended 2026-12-30; #2834).
+                    .top, .ext_value => return l.callHits(inst, probe),
                     else => return false,
                 }
             }

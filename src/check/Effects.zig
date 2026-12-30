@@ -82,6 +82,10 @@ pub const no_owner = std.math.maxInt(u32);
 /// no call wrote.
 pub const Site = struct { call: u32 = none, ambient: u32 = none };
 
+/// A reference `inst` that may read a thunk: own declaration `target`, or
+/// `none` for an imported one; `ambient` and `ambient_site` as a call's.
+pub const ThunkRead = struct { inst: u32, target: u32, ambient: Var, ambient_site: u32, live: bool = false, impure: bool = false };
+
 /// Which boundary put a demand on its class (§15.2).
 /// `.value` is a top-level value other than `main` (§15.2 item 7).
 pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor };
@@ -170,6 +174,12 @@ uses: std.ArrayList(Use) = .empty,
 /// Every `Js.maySuspend` call and its argument: a class the lowering
 /// reads, whose answer is the call's value (`backend.md` §4).
 probes: std.ArrayList(Fn) = .empty,
+/// Every reference that may read a thunk (a top-level value that takes
+/// evidence and is no function, `Convention`), with the class of the code
+/// it is in, by instruction: its body runs at the read (§14.3 rule 1,
+/// amended 2026-12-30). `live` once the solve found it takes evidence.
+thunk_reads: std.ArrayList(ThunkRead) = .empty,
+thunk_read_at: std.AutoHashMapUnmanaged(u32, u32) = .empty,
 /// Every own declaration by its scheme's root, `(root, declaration)`
 /// ascending, as the run found them.
 scheme_decl: []const [2]u32 = &.{},
@@ -260,6 +270,8 @@ pub fn deinit(e: *Effects) void {
     e.fns.deinit(gpa);
     e.uses.deinit(gpa);
     e.probes.deinit(gpa);
+    e.thunk_reads.deinit(gpa);
+    e.thunk_read_at.deinit(gpa);
     gpa.free(e.scheme_decl);
     gpa.free(e.eval);
     gpa.free(e.total);
@@ -278,6 +290,31 @@ pub fn deinit(e: *Effects) void {
 pub fn call(e: *Effects, callee: Var, ambient: Var, site: Site) Error!void {
     try e.edges.append(e.gpa, .{ .a = callee, .b = ambient });
     try e.sites.append(e.gpa, site);
+}
+
+/// A reference `inst`, of own declaration `target` (`none` for an
+/// imported one), that may read a thunk, from a body whose class is
+/// `ambient` (§14.3 rule 1, amended 2026-12-30). The solve says whether it
+/// does (`thunkReadAt`).
+pub fn thunkRead(e: *Effects, inst: u32, target: u32, ambient: Var, ambient_site: u32, impure: bool) Error!void {
+    try e.thunk_read_at.put(e.gpa, inst, @intCast(e.thunk_reads.items.len));
+    try e.thunk_reads.append(e.gpa, .{ .inst = inst, .target = target, .ambient = ambient, .ambient_site = ambient_site, .impure = impure });
+}
+
+/// Whether top-level value `decl`'s evaluation class is above `pure`, as
+/// the last solve left it: published, so a read of an imported thunk knows
+/// whether its own body runs impure code (§14.3 rule 1, amended 2026-12-30).
+pub fn evalImpure(e: *Effects, decl: u32) bool {
+    if (decl >= e.eval.len) return false;
+    const v = e.eval[decl].unwrap() orelse return false;
+    const node = e.nodeOf(v) orelse return false;
+    return e.solved.level.items[node] != .pure;
+}
+
+/// The reference at `inst` that may read a thunk, if one was recorded.
+pub fn thunkReadAt(e: *Effects, inst: u32) ?*ThunkRead {
+    const i = e.thunk_read_at.get(inst) orelse return null;
+    return &e.thunk_reads.items[i];
 }
 
 /// §15.2: a boundary's demand on the class `d.v` carries.
@@ -849,6 +886,22 @@ pub const Input = struct {
 };
 
 pub fn run(e: *Effects, in: Input) Error!void {
+    // §14.3 rule 1, amended 2026-12-30: a read of a thunk runs its body.
+    // Each method it is handed joined the reader at the solve
+    // (`Solve.thunkRead`); its own evaluation class joins it here. An
+    // imported thunk's evaluation class is not published, only whether it
+    // is above `pure` (`Interface.Scheme.eval_impure`): where it is, the
+    // read is `impure`, a class of its own seeded so.
+    for (e.thunk_reads.items) |t| {
+        if (!t.live) continue;
+        if (t.target == none and !t.impure) continue;
+        const callee: Var = if (t.target != none) (if (t.target < e.eval.len) e.eval[t.target].unwrap() else null) orelse continue else blk: {
+            const v = try e.store.fresh(.{ .flex = .{} }, TypeStore.generalized);
+            try e.seed(v, .impure);
+            break :blk v;
+        };
+        try e.call(callee, t.ambient, .{ .call = t.inst, .ambient = t.ambient_site });
+    }
     try e.solve(in, &.{});
     // §14.3 rule 3, amended 2026-11-06: a top-level value whose evaluation
     // is not `pure` does not generalise its classes. Which values those are

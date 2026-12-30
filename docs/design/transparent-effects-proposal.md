@@ -1320,6 +1320,19 @@ every group of the module has been checked (§14.4).
    A lambda that is only passed along joins nothing (§4.2 rule 4). A dot-call answered by a
    record's field (`api.log s`, static-dispatch-spike.md §11) calls the field's function, so the
    field joins the dot-call's own arrow, which the call joined into its ambient.
+   *Amended 2026-12-30 (#2834): **a read of a thunk is a call of its initialiser.*** A top-level
+   value with a `where` clause, no parameters and a type that is no function (a *thunk*,
+   checker-v2.md §12.5) runs its body at a read, with the evidence the read hands it
+   (`language.md` §6's table). So the read joins into its ambient the use's copy of each `where`
+   method of the value, and, for a value of this module, the value's evaluation class. Another
+   module's evaluation class is not published: its interface carries one bit, whether that class is
+   above `pure` (`Interface.Scheme.eval_impure`), and where it is the read joins an `impure` class
+   of its own. The read is an effect site (§16.2): a switch point (`ownership-kernel.md` §13 item 12)
+   and a binding the release optimiser keeps (`backend.md` §9 item 1). The precision lost: a thunk
+   that holds a method without calling it is read as calling it. Before, the read joined nothing,
+   so a helper `getZ ⊤ = zeroV` over an impure `make` was `pure`, a release build dropped an
+   unread call of it, and a loan held across the read beside a writer fiber was accepted
+   (`run/ThunkReadRunsEvidence`, `run/CellThunkReadSwitchLive`).
 2. **Unification joins.** Two function types that unify are one class, and so are the expansions
    of one alias applied to one argument list when unification merges the two names without
    meeting their expansions (`Unify.throughAlias`).

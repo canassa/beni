@@ -253,6 +253,7 @@ pub const Writer = struct {
             .effects = effects,
             .wire_paths = wire_paths,
             .eval_realms = if (w.effects) |p| p.effects.evalRealms(p.decl) else 0,
+            .eval_impure = if (w.effects) |p| p.effects.evalImpure(p.decl) else false,
             .total = if (w.effects) |p| p.decl < p.effects.total.len and p.effects.total[p.decl] else false,
         });
         try w.finish(mark);

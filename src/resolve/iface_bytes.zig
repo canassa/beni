@@ -109,7 +109,11 @@ pub const magic = "BENIIFC\x00";
 /// 25: an effect class word carries `effectful` in bit 12 and a `pure`
 /// demand in bit 13 (transparent-effects-proposal.md §15.1, amended
 /// 2026-12-29).
-pub const format_version: u32 = 25;
+/// 26: a scheme row's word at byte 16 carries `eval_impure` in bit 1: the
+/// value's evaluation class is above `pure`, so a read of it as a thunk
+/// runs impure code (transparent-effects-proposal.md §14.3 rule 1, amended
+/// 2026-12-30).
+pub const format_version: u32 = 26;
 
 /// The columns, in this order and no other (`hidden_types` since
 /// format 4, the vocabulary tables since format 8, `checker-v2.md` §14.2,
@@ -430,7 +434,7 @@ pub fn write(gpa: Allocator, iface: *const Interface, interner: *const InternPoo
             std.mem.writeInt(u32, row[8..12], @backingInt(s.body), .little);
             std.mem.writeInt(u32, row[12..16], s.effects, .little);
             std.mem.writeInt(u32, row[20..24], s.wire_paths, .little);
-            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total) | (@as(u32, s.eval_realms) << 8), .little);
+            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total) | (@as(u32, @intFromBool(s.eval_impure)) << 1) | (@as(u32, s.eval_realms) << 8), .little);
         }
     }
     if (iface.terms.len != 0) {
@@ -759,14 +763,15 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
         iface.schemes = schemes;
         for (schemes, 0..) |*s, i| {
             const row = in[i * 24 ..][0..24];
-            if (std.mem.readInt(u32, row[16..20], .little) & ~@as(u32, 0x1f01) != 0) return error.BadRecord;
+            if (std.mem.readInt(u32, row[16..20], .little) & ~@as(u32, 0x1f03) != 0) return error.BadRecord;
             s.* = .{
                 .quantified_start = std.mem.readInt(u32, row[0..4], .little),
                 .quantified_count = std.mem.readInt(u32, row[4..8], .little),
                 .body = @fromBackingInt(@intCast(std.mem.readInt(u32, row[8..12], .little))),
                 .effects = std.mem.readInt(u32, row[12..16], .little),
                 .wire_paths = std.mem.readInt(u32, row[20..24], .little),
-                .total = row[16] == 1,
+                .total = row[16] & 1 != 0,
+                .eval_impure = row[16] & 2 != 0,
                 .eval_realms = row[17],
             };
         }

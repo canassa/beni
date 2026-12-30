@@ -202,6 +202,10 @@ pub const Scheme = struct {
     /// Optional block: count, then (quantifier, path length, field symbols).
     wire_paths: u32 = no_terms,
     eval_realms: u8 = 0,
+    /// A value with no parameters whose evaluation class is above `pure`
+    /// (transparent-effects-proposal.md §14.3 rule 1): where it takes
+    /// evidence, every read runs that code (amended 2026-12-30).
+    eval_impure: bool = false,
 };
 
 /// An effect block's words, read (transparent-effects-proposal.md §14.6).
