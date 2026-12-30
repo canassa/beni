@@ -1,21 +1,12 @@
 # Each row keeps a value of a cell's contents across a point of its own where another fiber runs, which no word states: the platform's build refuses each (ownership-kernel.md §6 rule 10, *Below*, amended 2026-12-25; #3172).
-15:1 false_ownership_word sleeps
 16:21 borrow_escapes The
-23:1 false_ownership_word borrowedCell
 24:21 borrow_escapes The
-31:1 false_ownership_word yields
 32:21 borrow_escapes The
-39:1 false_ownership_word waits
 40:21 borrow_escapes The
-47:1 false_ownership_word joins
 48:21 borrow_escapes The
-58:1 false_ownership_word runs
 59:21 borrow_escapes The
-66:1 false_ownership_word viaHelper
 67:21 borrow_escapes The
-78:1 false_ownership_word viaRow
 79:21 borrow_escapes The
-86:1 false_ownership_word storeThenRead
 87:5 stored_still_used Ref.set
 94:1 false_ownership_word updateThenRead
 96:20 borrow_escapes The

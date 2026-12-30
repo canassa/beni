@@ -1,3 +1,2 @@
 # v2 refuses the write(s) below; the edit would change what the program prints. (The checker v2's marker until 2026-12-22.)
 36:12 stored_still_used Ref.make
-37:5 stored_still_used Ref.update

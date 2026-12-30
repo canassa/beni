@@ -6,8 +6,8 @@ module RefSetThenWrite
   summary setSet: π1 ; res
   summary pokeTwice: π1 ; res
   summary aliasSet: π1 ; res
-  summary pokeList: π1  π1◆ := fresh0 π1 ‖park 1: π1@1; res
-  summary storedReadAfter: π1 M π1◆ := fresh1 π1 ‖park 1: π1@1 1: π2@0 1: π2@0 pre0 π2 W; res
+  summary pokeList: π1 ; res
+  summary storedReadAfter: π1  π2 W; res
   demands 2: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 2: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 cause later-use 1

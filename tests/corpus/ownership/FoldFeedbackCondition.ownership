@@ -2,7 +2,7 @@ module FoldFeedbackCondition
   47:5 List.push rows: accepted param
   52:12 call FoldFeedbackCondition.fold <literal>: accepted fresh
   52:40 call FoldFeedbackCondition.put acc: accepted callback-param
-  summary fold: π1  π1[*]  ‖park !3: answer3@0 pre0 pre7 π2  π3  π3 fn called after-call (1 π1@1) (2 π2@0 answer3@0); res [ π2@0 answer3@0]
+  summary fold: π1  π1[*]  π2  π3  π3 fn called (1 π1@1) (2 π2@0 answer3@0); res [ π2@0 answer3@0]
   summary first: π1  π1[*] ; res [#Just.0 π1@1]
   summary orElse: π1#Just.0  π2 ; res [ π1@0 π2@0]
   summary put: π1 W π1[*] E; res [ π1@0] [[*] fresh0 π1@1]

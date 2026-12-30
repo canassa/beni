@@ -1,16 +1,9 @@
 # The live twins of CellRenewalArmsApart: an arm that pushes `present` onto `future` and keeps it, so one run leaves one list at two places; a list taken out of the cell and captured by the move; one list a helper stores at two places; a value taken out of the cell before the move, or where the move does not run, read after the write; a callback that answers one list at two places through a function it calls, an alias of a top-level function or a closure. Each read sees the old value, so each write is refused.
 49:15 stored_still_used The
 58:11 stored_still_used The
-77:5 stored_still_used Ref.update
 84:21 borrow_escapes The
 85:5 stored_still_used Ref.update
-91:5 stored_still_used Ref.update
-99:5 stored_still_used Ref.update
 106:23 borrow_escapes The
-108:5 stored_still_used Ref.update
 115:23 borrow_escapes The
-117:5 stored_still_used Ref.update
 125:5 stored_still_used The
-126:5 stored_still_used Ref.update
 135:5 stored_still_used The
-136:5 stored_still_used Ref.update

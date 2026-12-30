@@ -19,7 +19,7 @@ module EntryTakenElement
   summary direct:; res [ outside fresh4!]
   summary helper:; res [ outside fresh6!]
   summary inView:; res [ outside]
-  summary captured: π1 E π1 fn called kept-out (1 outside) (1[*] outside); res [ outside π1@0]
+  summary captured: π1 E π1 fn called (1 outside) (1[*] outside); res [ outside π1@0]
   summary viaCapture:; res [ outside]
   summary inList:; res [ outside fresh12! fresh13!]
   summary main:; res [ outside fresh14!]

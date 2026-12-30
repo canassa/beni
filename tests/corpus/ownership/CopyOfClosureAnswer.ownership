@@ -6,6 +6,6 @@ module CopyOfClosureAnswer
   summary viaMk:; res [.0 fresh0] [.1 fresh1]
   summary viaParam: π1  π1 fn called; res [.0 fresh2] [.1 answer1@0]
   summary grow: π2 ; res [ π2@0]
-  summary copyAlias: runs-on; res [.0 fresh3] [.1 outside fresh4!]
+  summary copyAlias:; res [.0 fresh3] [.1 outside fresh4!]
   demands 3: accepted 3 (fresh 0, call 3, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 3: accepted 3 (fresh 0, call 3, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0

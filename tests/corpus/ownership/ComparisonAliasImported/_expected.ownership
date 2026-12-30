@@ -9,8 +9,8 @@ module Inner
   summary compare: answers1; res []
   demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 module Main
-  summary same: π1#T.0 E π2#T.0 E runs-on; res
-  summary less: π1#T.0 E π2#T.0 E runs-on; res
+  summary same: π1#T.0 E π2#T.0 E; res
+  summary less: π1#T.0 E π2#T.0 E; res
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 cause call 1

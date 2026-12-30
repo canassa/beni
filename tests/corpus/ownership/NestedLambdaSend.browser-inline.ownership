@@ -4,8 +4,8 @@ module NestedLambdaSend
   47:15 List.push hits: accepted param
   56:5 entry NestedLambdaSend.update msg#Got.1: rejected unknown: the runtime does not hand this as the function's own
   summary shared:; res [ fresh0]
-  summary search: ‖park pre0 pre1 π2  π2 fn called runs-on (1#Got.1 fresh3) runs-on; res
-  summary leak: ‖park pre0 pre1 π2  π2 fn called runs-on (1#Got.1 held outside) runs-on; res
+  summary search: π2  π2 fn called (1#Got.1 fresh3); res
+  summary leak: π2  π2 fn called (1#Got.1 held outside); res
   summary update: π1#Got.1 W π2 ; res [.0 π1@0 π2@0] [.1#Cmd.0 outside fresh5 fresh6 fresh7 fresh8] [.1#Cmd.0[*]#Perform.0 outside] [.1#Cmd.0[*]#Now.0 outside] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
   summary view: π1 ; res [ outside π1@0]
   summary main:; res [ outside]

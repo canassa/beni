@@ -1,4 +1,3 @@
 # A function held in a list keeps the new list it answers in a cell: the push of the answer is refused (ownership-kernel.md §6 rule 2, *A function held in a value*).
 25:13 stored_still_used Ref.set
-27:10 list_still_used List.push
 28:50 borrow_escapes The

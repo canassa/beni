@@ -8,22 +8,5 @@
 57:5 stored_still_used Ref.set
 63:5 stored_still_used Ref.set
 74:5 stored_still_used Ref.set records-in-place
-79:13 list_still_used List.push
-83:14 list_still_used List.push
-87:14 list_still_used List.push
-91:18 list_still_used List.push
-95:15 list_still_used List.push
-99:15 list_still_used List.set
-103:32 list_still_used List.push
-107:12 list_still_used Dict.insert
-111:12 list_still_used Set.insert
-119:18 list_still_used List.push
-123:18 list_still_used List.push
 123:29 stored_still_used The
 123:42 borrow_escapes The
-127:38 list_still_used Maybe.map
-131:14 list_still_used List.foldl
-135:14 record_still_used This
-222:16 list_still_used List.push
-230:13 list_still_used List.push
-238:30 list_still_used List.push

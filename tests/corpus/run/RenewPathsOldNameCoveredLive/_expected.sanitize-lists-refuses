@@ -29,7 +29,3 @@
 91:13 list_still_used loop
 93:13 stored_still_used Ref.set
 94:5 list_still_used loop
-104:9 list_still_used tuple
-105:9 list_still_used record
-106:28 list_still_used maybe
-107:29 list_still_used result

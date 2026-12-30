@@ -3,9 +3,9 @@ module GrowingReturnedFunction
   29:15 List.push ys: rejected unknown: the checker has no claim on this value
   46:7 List.push decoded: rejected unknown: the checker has no claim on this value
   summary build: π2 ; res [ fresh1 fresh2 π2@0]
-  summary outer: π1 WE runs-on; res [.0 outside fresh3! fresh4! fresh5! fresh6! π1@0] [.0[*] outside fresh3! fresh4! fresh5! fresh6! fresh7 π1@0 twice] [.0[*][*] outside fresh3! fresh4! fresh5! fresh6! π1@0 twice] [.1 π1@0]
-  summary shared: π1 WE runs-on; res [.0 outside fresh8! fresh9! fresh10! fresh11! fresh12 π1@0] [.1 π1@0]
-  summary mixed: π2 WE π3 WE runs-on; res [.0 outside fresh13! fresh14! fresh15! fresh16! π2@0 π3@0] [.0[*] outside fresh13! fresh14! fresh15! fresh16! fresh17 π2@0 π3@0 twice] [.0[*][*] outside fresh13! fresh14! fresh15! fresh16! π2@0 π3@0 twice] [.1 π3@0]
+  summary outer: π1 WE; res [.0 outside fresh3! fresh4! fresh5! fresh6! π1@0] [.0[*] outside fresh3! fresh4! fresh5! fresh6! fresh7 π1@0 twice] [.0[*][*] outside fresh3! fresh4! fresh5! fresh6! π1@0 twice] [.1 π1@0]
+  summary shared: π1 WE; res [.0 outside fresh8! fresh9! fresh10! fresh11! fresh12 π1@0] [.1 π1@0]
+  summary mixed: π2 WE π3 WE; res [.0 outside fresh13! fresh14! fresh15! fresh16! π2@0 π3@0] [.0[*] outside fresh13! fresh14! fresh15! fresh16! fresh17 π2@0 π3@0 twice] [.0[*][*] outside fresh13! fresh14! fresh15! fresh16! π2@0 π3@0 twice] [.1 π3@0]
   demands 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 total 3: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 cause unknown 3

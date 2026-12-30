@@ -3,7 +3,6 @@
 54:9 list_still_used push1
 61:9 list_still_used pushOf
 68:9 list_still_used fwd
-76:9 list_still_used stored
 83:10 list_still_used go
 90:9 list_still_used mk
 91:9 list_still_used This

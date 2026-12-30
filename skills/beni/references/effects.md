@@ -92,7 +92,7 @@ apart left right =
   `Debug`: no `Ref` operation, no `Log`, no wait (`impure_callback`). Read what it needs before
   the call: `v = Ref.with source identity`, then `Ref.update target λ_ → v`. If it throws, a
   later read of the cell stops the program: "a cell was read after an update of it threw".
-- A `Ref` owns its contents: the function of `Ref.update` or `Ref.modify` may change them in place.
+- A `Ref` owns its contents: `Ref.update` and `Ref.modify` change them in place, wherever they run.
 - A store is a move. What `Ref.make` and `Ref.set` store, and what the function of `Ref.update`
   (or the second part of `Ref.modify`'s) answers, goes into the cell. Nothing else may still
   hold it: no read after the store, no top-level value, no caller that reads it later, no
@@ -102,7 +102,7 @@ apart left right =
   and a closure beside the list it captured are refused (`stored_still_used`).
 - A cell handle, a function and a value of a host type (a `Socket`) are no part of the contents:
   `Ref.with` may answer them, and a store asks nothing of them.
-- A `Ref` can be a field of a record: `Ref.update m.world f` is judged as `Ref.update world f`.
+- A handle can go anywhere: a record field (`Ref.update m.world f`), a list, a closure, a fiber.
 - `Deferred a`: a value set once. `Deferred.make ⊤`, `Deferred.complete d v`, `Deferred.wait d`
   waits until it is set, `Deferred.poll d`.
 - `Clock.now ⊤` is the time in milliseconds on the calling fiber's clock. A test can run a fiber on

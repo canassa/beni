@@ -3,7 +3,7 @@ module ForeignNoWords
   24:16 construction names: rejected escaped: it escaped before the write
   32:16 construction parts: accepted fresh
   summary children:; res [ outside fresh0! fresh1! fresh2! fresh3! fresh4!]
-  summary handled: π1 E π1 fn called kept-out; res [ outside fresh5! fresh6! fresh7! fresh8! fresh9! π1@0]
+  summary handled: π1 E π1 fn called; res [ outside fresh5! fresh6! fresh7! fresh8! fresh9! π1@0]
   summary joined:; res
   demands 3: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 3: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2

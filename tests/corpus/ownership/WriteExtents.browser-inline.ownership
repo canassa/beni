@@ -18,7 +18,7 @@ module WriteExtents
   summary keptStorage: π1 W; res [.0 π1@0] [.1 π1@0]
   summary keepThenWrite: π1 W π2  π2 fn called rewrites (1 held π1@0); res [.0 π1@0] [.1 answer2@0]
   summary keptValueWritten: π1 W; res [.0 π1@0] [.1 π1@0]
-  summary keepThenCallback: π1  ‖park !1: answer2@0 pre0 pre3 π2  π2 fn called before-π3 (1 held π1@0) π3  π3 fn called after-call (1 held π1@0); res [.0 answer3@0] [.1 answer2@0]
+  summary keepThenCallback: π1  π2  π2 fn called before-π3 (1 held π1@0) π3  π3 fn called (1 held π1@0); res [.0 answer3@0] [.1 answer2@0]
   summary keptValueWrittenByCallback: π1 ; res [.0 π1@0] [.1 π1@0]
   summary borrowThenEdit: π1 W π1[*] W π2  π2 fn called rewrites (1 held π1@1); res [.0 π1@0] [.0[*] π1@1] [.1#Just.0 answer2@0]
   summary keptElementWritten: π1 W π1[*] W; res [.0 π1@0] [.0[*] π1@1] [.1#Just.0 π1@1]

@@ -2,10 +2,6 @@
 21:23 borrow_escapes The
 23:26 borrow_escapes The
 36:39 borrow_escapes The
-37:9 list_still_used inner
-37:9 list_still_used inner
 46:39 borrow_escapes The
 49:31 borrow_escapes The
 51:34 borrow_escapes The
-58:9 list_still_used This
-58:9 list_still_used go

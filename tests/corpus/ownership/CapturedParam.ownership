@@ -5,10 +5,10 @@ module CapturedParam
   21:59 construction acc: accepted callback-param
   29:16 value <call CapturedParam.stored>: rejected supply: the callee hands the function a value that it does not own
   29:34 construction acc: accepted callback-param
-  summary sumBy: π1  ‖park !2: answer3@0 pre0 pre5 π2  π3  π3 fn called (2 π2@0 answer3@0); res [ π2@0 answer3@0]
+  summary sumBy: π1  π2  π3  π3 fn called (2 π2@0 answer3@0); res [ π2@0 answer3@0]
   summary collect: π1 ; res [ fresh0]
   summary collectSet: π1 ; res [ fresh1]
-  summary stored: π1  π1 fn called kept-out (2 outside) answers1@1; res [.run= fresh2] [.run π1@0]
+  summary stored: π1  π1 fn called (2 outside) answers1@1; res [.run= fresh2] [.run π1@0]
   summary usesStored:; res [.run= fresh3] [.run]
   demands 6: accepted 5 (fresh 2, call 0, param 0, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 6: accepted 5 (fresh 2, call 0, param 0, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 1
