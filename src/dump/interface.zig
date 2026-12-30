@@ -381,6 +381,7 @@ pub fn writeRaw(
             }
         }
     }
+    if (iface.native_table) |digest| try w.print("native_table {x}\n", .{&digest});
     // The types the terms name, printed as the record says them: a package,
     // a declaring module and a type name, never a session index. An `app`
     // or `alias` operand below is a row of THIS table, so an unrelated

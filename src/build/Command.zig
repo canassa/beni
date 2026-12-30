@@ -44,6 +44,7 @@ pub fn run(gpa: Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Writer, optio
     options.core_package = true;
     options.platform = build.platform;
     options.cache_build_id = build.cache.build_id;
+    options.cache_native_revision = build.cache.native_revision;
     options.manifest_root = build.common.root orelse ".";
     // `check` and `build` are the two subcommands that emit the
     // informational warnings of static-dispatch-spike.md §10 (A.83) — which
@@ -623,6 +624,7 @@ fn buildData(gpa: Allocator, io: Io, arena: Allocator, options_in: Session.Optio
     options.core_package = true;
     options.platform = "node";
     options.cache_build_id = build.cache.build_id;
+    options.cache_native_revision = build.cache.native_revision;
     options.manifest_root = app_root;
     // Its paths are below the project root and each its own source root:
     // the site's `--root`, which names the site's modules, is not theirs.

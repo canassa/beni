@@ -1007,6 +1007,11 @@ effect block, or `no_terms` — the bits the checker infers for every function, 
 refuses a block that leaves `extra`, names a class or a step kind that does not exist, or a field
 step that is not a symbol slot.
 
+**`format_version` 26** (2026-12-30, #2252) adds one column, last: `native_table`, of 1-byte elements.
+It holds the 16 bytes of the native table's digest in the record of a core `Browser.Host.*` module and
+nothing in every other record; `read` refuses each other length. The digest and why it is there:
+[`workers-native-bindings.md`](workers-native-bindings.md), *The table digest*.
+
 **Every scalar is little-endian by definition of the format**, converted on write and on read, so the
 bytes and therefore the hash are a function of the source on any host. What is host-specific is the
 *cache*, not the record: §8.3's zero-copy map wants the host's own byte order and alignment, so a

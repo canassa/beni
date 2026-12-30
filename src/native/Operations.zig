@@ -36,6 +36,10 @@ pub const rows = [_]Row{
     .{ .owner = "WindowOrWorkerGlobalScope", .member = "setTimeout", .module = "Browser.Host.Timers", .name = "setTimeout", .signature = "sync (⊤ → ⊤), Int → Int", .recipe = .timeout, .allowed = browser, .algorithm = "https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#dom-settimeout" },
     .{ .owner = "WorkerGlobalScope", .member = "self", .module = "Browser.Host.WorkerGlobalScope", .name = "self", .signature = "⊤ → WorkerGlobalScope", .recipe = .worker_self, .allowed = workers, .algorithm = "https://html.spec.whatwg.org/multipage/workers.html#dom-workerglobalscope-self" },
 };
+/// The revision of the intrinsic table: `intrinsic_types` and what the
+/// compiler takes an ECMAScript intrinsic to be. Bump it when the meaning of
+/// the table changes and no row does. It is a term of `tableDigest`.
+pub const intrinsic_revision: u32 = 2;
 /// ECMAScript buffer and view types, intrinsic revision 2: ordinary nominal
 /// native types with no operations of their own (ECMA-262 2025 §25.1
 /// ArrayBuffer, §25.2 SharedArrayBuffer, §25.3 DataView, §23.2 TypedArray
@@ -47,6 +51,54 @@ pub fn lookup(module: []const u8, name: []const u8) ?Row {
     for (rows) |row| if (std.mem.eql(u8, row.module, module) and std.mem.eql(u8, row.name, name)) return row;
     return null;
 }
+pub const TableDigest = [16]u8;
+/// SipHash128(1, 3), zero key, over the revision, every reviewed row and
+/// every intrinsic type (workers.md §4, workers-native-bindings.md *The table
+/// digest*). The interface record of each native module holds it, and so does
+/// that module's cache key. `Row.algorithm` is not a term: it is a citation.
+pub fn tableDigest(revision: u32) TableDigest {
+    return digestOf(revision, &rows, &intrinsic_types);
+}
+fn digestOf(revision: u32, table: []const Row, types: []const []const u8) TableDigest {
+    var h: std.hash.SipHash128(1, 3) = .init(&@splat(0));
+    word(&h, revision);
+    word(&h, @intCast(table.len));
+    for (table) |row| {
+        for ([_][]const u8{ row.owner, row.member, row.module, row.name, row.signature, @tagName(row.recipe), @tagName(row.adapter), @tagName(row.effect) }) |s| text(&h, s);
+        word(&h, row.allowed);
+    }
+    word(&h, @intCast(types.len));
+    for (types) |name| text(&h, name);
+    var out: TableDigest = undefined;
+    h.final(&out);
+    return out;
+}
+fn word(h: *std.hash.SipHash128(1, 3), value: u32) void {
+    var bytes: [4]u8 = undefined;
+    std.mem.writeInt(u32, &bytes, value, .little);
+    h.update(&bytes);
+}
+fn text(h: *std.hash.SipHash128(1, 3), s: []const u8) void {
+    word(h, @intCast(s.len));
+    h.update(s);
+}
 pub fn nativeModule(module: []const u8) bool {
     return std.mem.startsWith(u8, module, "Browser.Host.");
+}
+
+test "the table digest moves with the revision, a row's facts and the intrinsic types, and not with a citation" {
+    const base = digestOf(2, &rows, &intrinsic_types);
+    try std.testing.expectEqual(base, tableDigest(intrinsic_revision));
+    try std.testing.expect(!std.mem.eql(u8, &base, &digestOf(3, &rows, &intrinsic_types)));
+    try std.testing.expect(!std.mem.eql(u8, &base, &digestOf(2, rows[1..], &intrinsic_types)));
+    try std.testing.expect(!std.mem.eql(u8, &base, &digestOf(2, &rows, intrinsic_types[1..])));
+    var changed = rows;
+    changed[0].allowed = all;
+    try std.testing.expect(!std.mem.eql(u8, &base, &digestOf(2, &changed, &intrinsic_types)));
+    changed = rows;
+    changed[0].effect = .pure;
+    try std.testing.expect(!std.mem.eql(u8, &base, &digestOf(2, &changed, &intrinsic_types)));
+    changed = rows;
+    changed[0].algorithm = "elsewhere";
+    try std.testing.expectEqual(base, digestOf(2, &changed, &intrinsic_types));
 }

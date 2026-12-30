@@ -121,6 +121,35 @@ with that nominal identity. Type inference and ordinary callback summaries keep
 the identities visible. This seam will not be enabled until the complete row
 validation and direct-lowering consumer are implemented together.
 
+### The table digest
+
+*Added 2026-12-30 (#2252).* [workers.md](workers.md) §4 says that interfaces hash
+native binding identity and table revision. The **table digest** is that term:
+SipHash128(1, 3) with a zero key over the intrinsic revision
+(`Operations.intrinsic_revision`), every reviewed row of
+`src/native/Operations.zig` (owner, member, module, name, signature, recipe,
+adapter, effect and allowed realms) and every intrinsic type name. A row's
+algorithm link is a citation and is not a term. The catalogue's
+`intrinsic_revision` field is the same constant.
+
+- The interface record of each core `Browser.Host.*` module holds the digest
+  (interface format 26, column `native_table`). So a change to the table moves
+  the interface hash of each native module, and each importer re-checks.
+- The cache key of the same modules holds the digest too, in the option string
+  (`fast-compiler.md` §8). Without it, a native module would hit an entry whose
+  record has the digest of the old table, and its importers would hit too.
+- Every other module has no term of its own. The change reaches a module that
+  imports a native module through other modules by the dependency digest
+  (`checker.md` §7), as each interface change does. A module that reaches no
+  native module does not re-check.
+
+Bump the revision when the meaning of the intrinsic table changes and no row and
+no type name does. A change to a row or a name moves the digest without a bump.
+The table is part of the compiler, so a real change also moves the compiler build
+id and discards the whole cache. The digest states the dependency in the record
+itself, where the build id is not. The hidden `--cache-native-revision=<n>` of
+`check` and `build` changes the revision and keeps the build id, for the tests.
+
 ## Diagnostics and validation
 
 Generator diagnostics distinguish source mismatch, invalid archive, invalid IDL,

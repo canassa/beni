@@ -199,10 +199,12 @@ embedded core installs every core file and module it reaches from the binary, `-
 and writes none of them to the directory; `embedded_files` and `embedded_modules` count them, apart
 from `frontend_hits` and `cache_hits`. `--core-root` turns it off for that run.
 
-Three more flags are hidden, like `--roundtrip-interfaces` and `--iface-hash`, and for the same
+More flags are hidden, like `--roundtrip-interfaces` and `--iface-hash`, and for the same
 reason — they are diagnostic surface, absent from `beni help` and from [`checker.md`](checker.md)
 §2's table. `--cache-build-id=<s>` replaces the compiler build id in the key, so a test can prove
-that a compiler change discards the cache. `--cache-keys` makes `check` print one
+that a compiler change discards the cache. `--cache-native-revision=<n>` (2026-12-30, #2252) replaces
+one term, the native intrinsic table's revision, and keeps the build id
+([`workers-native-bindings.md`](workers-native-bindings.md), *The table digest*). `--cache-keys` makes `check` print one
 `<package>:<Module> <32 hex digits>` line per module on stdout, sorted by that key, exactly as
 `--iface-hash` prints the record's — it is how an edit-scenario fixture asserts *which* modules a
 change reached, with no cache directory involved. `--roundtrip-dispatch` is `--roundtrip-interfaces`'

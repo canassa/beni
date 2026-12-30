@@ -546,6 +546,9 @@ pub const Options = struct {
     informational: bool,
     explain: bool = false,
     pattern_budget: u32,
+    /// `native/Operations.tableDigest`, in the option string of each native
+    /// module and of no other.
+    native_table: [16]u8,
     /// `OptionBits.crossing`, for every module of the run.
     crossing: bool = true,
     /// Per FILE index: `Lower.Options`' two bits as that file's lowering
@@ -705,7 +708,15 @@ fn ownTermsOf(
         try std.fmt.allocPrint(scratch, "{s};entry_constructors={s}", .{ base_options, try std.mem.join(scratch, ",", options.entry_constructors) })
     else
         base_options;
-    const option_string = if (options.entry_roles.len != 0) try std.fmt.allocPrint(scratch, "{s};entry_roles={s}", .{ constructor_options, options.entry_roles }) else constructor_options;
+    const role_options = if (options.entry_roles.len != 0) try std.fmt.allocPrint(scratch, "{s};entry_roles={s}", .{ constructor_options, options.entry_roles }) else constructor_options;
+    // The native table (workers-native-bindings.md, *The table digest*): a
+    // native module is checked against it and its record holds the digest,
+    // so without this term an entry would keep the digest of an old table.
+    // Its importers see the change through the record.
+    const option_string = if (graph.isNative(m))
+        try std.fmt.allocPrint(scratch, "{s};native={s}", .{ role_options, iface_bytes.hashHex(options.native_table) })
+    else
+        role_options;
     // The markup term (`frontend.md` §9.8):
     // a module that writes markup, and
     // the vocabulary module, are checked against the chain's markup
