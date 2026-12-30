@@ -1,2 +1,2 @@
 # The page keeps the cell's own record (Stepped (Ref.with cell identity)) and the command then writes the cell in place: a later read of model.world sees the write. Must stay refused (the Ball machine's original m.send of the world it borrowed).
-28:34 borrow_escapes Ref.with
+28:34 borrow_escapes The
