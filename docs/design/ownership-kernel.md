@@ -9614,7 +9614,25 @@ first renewal.
     a cell's row, an argument stored whose parts are not apart (`Frame.argsApart`). Each refusal
     whose operation is a `Ref` store is `stored_still_used` (`Refusal.isStore`); a caller of a
     function that stores its parameter is refused through that function's contract, with the code of
-    a write (`list_still_used`), since the contract does not say the write is a store.
+    a write (`list_still_used`), since the contract does not say the write is a store (#3366).
+
+    *As built, the corpus pass (2026-12-30, #3340):* the corpus and the examples, migrated, showed
+    these programs of no hazard refused, and each is now accepted. (1) `Record.copy`'s answer: one
+    fresh object at the field slots of one record is not two parts (`Frame.partApart` under
+    `store_apart`), and the slots the copy builds are not the record handed (`Frame.copiedSlots`).
+    (2) A store is a move at its own point: the escape of the stored value at that point and the
+    other holders of it through a handle or a closure's handle capture are not a second holder
+    (`DemandIn.moved`, `Frame.movedOtherReaches`); a capture of the value itself still is. (3) A
+    value stored before a park is not marked at the park (item 12's mark): (S) and (L) already
+    show that nothing else holds it, and the park's escape still judges it (`Frame.escapeStored`).
+    (4) The contents of a cell that a stored value holds are no part of it (`Frame.noPartAtom`,
+    `holdsPart`, `holdsList`): `Ref.make r` stores a handle. (5) A cell's row runs its function
+    pure and parks no fiber, so a function of core's handed to it (`Ref.with c List.copy`) marks
+    nothing (`Frame.applyMarks`). (6) A read of a cell's contents is no host: the `taken` lowering
+    makes a read after a throw a defect, so `registerWriter` sets `hosts` for a writer only. (7) The
+    questions of one wide answer (a record of 160 fields) are a table of at most 65 536, not 4 096
+    (`Frame.Seen`). A deep copy of a recursive type that holds cells is still refused by (B): the
+    collapsed layout puts the contents of its handles at the answer's own deep level (#3367).
 
 ## 14. What a refusal says
 

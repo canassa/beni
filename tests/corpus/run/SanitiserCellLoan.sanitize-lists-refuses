@@ -1,10 +1,20 @@
 # A runtime catch for the loan rule at a cell callback (ownership-v2.md §2.13.7): a Ref.update or Ref.modify callback edits the contents in place while a loan of them is live. Built again under the checker v2 and the list stale-read sanitiser. v2 refuses each edit; were it to accept one, the sanitised run would show the stale read of the loan, or of the list the cell shares. (The checker v2's marker until 2026-12-22.)
-26:5 list_still_used Ref.update
+25:20 borrow_escapes The
+26:5 stored_still_used Ref.update
+33:11 stored_still_used The
 33:24 borrow_escapes The
-34:5 list_still_used Ref.update
-42:5 list_still_used Ref.update
-51:9 list_still_used Ref.modify
-59:5 list_still_used Ref.update
+34:5 stored_still_used Ref.update
+41:26 borrow_escapes The
+42:5 stored_still_used Ref.update
+49:20 borrow_escapes The
+51:9 stored_still_used Ref.modify
+58:21 borrow_escapes The
+59:5 stored_still_used Ref.update
+60:35 borrow_escapes The
+70:20 borrow_escapes The
 71:5 list_still_used bump
-80:5 list_still_used Ref.update
-89:5 list_still_used Ref.update
+79:5 stored_still_used Ref.update
+80:5 stored_still_used Ref.update
+88:5 list_still_used storeIn
+88:27 borrow_escapes The
+89:5 stored_still_used Ref.update

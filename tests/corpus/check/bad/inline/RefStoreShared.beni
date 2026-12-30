@@ -4,7 +4,9 @@
 -- else can still see, or one value at two places of what it stores:
 -- a read after the store, a top-level value, a parameter whose caller
 -- reads it, a closure that stores a capture and runs again, `{ s | a = s.b }`,
--- `( xs, xs )`, and a closure beside the list it captured. Each is
+-- `( xs, xs )`, a closure beside the list it captured, the copy of a
+-- top-level record, a function handed beside the list it captured, one list
+-- at two fields, and a list stored beside a handle. Each is
 -- refused at the store.
 import Ref exposing (Ref)
 
@@ -71,3 +73,45 @@ updateReadAfter ⊤ =
     r = Ref.make [ 0 ]
     Ref.update r λ_ → xs
     List.length xs
+
+
+type alias Box =
+    todos : List Int
+
+
+emptyBox : Box
+emptyBox = { todos = [] }
+
+
+-- The copy of a top-level record still holds its list.
+pub topInCopy : ⊤ → Ref Box
+topInCopy ⊤ = Ref.make (Record.copy emptyBox)
+
+
+stashThen : Ref (List Int), List Int, (⊤ → Int) → Int
+stashThen c l k =
+    Ref.set c l
+    k ⊤
+
+
+-- The function handed beside the stored list captured it.
+pub capturedBeside : ⊤ → Int
+capturedBeside ⊤ =
+    c = Ref.make [ 0 ]
+    l = [ 1, 2 ]
+    stashThen c l λ⊤ → List.length l
+
+
+-- One list at two fields of the record stored.
+pub twoFields : ⊤ → Ref Pair
+twoFields ⊤ =
+    l = [ 1 ]
+    Ref.make { a = l, b = l }
+
+
+-- A list stored beside a handle, then read.
+pub besideHandle : Ref (List Int) → Int
+besideHandle r =
+    l = [ 1 ]
+    _ = Ref.make { c = r, xs = l }
+    List.length l

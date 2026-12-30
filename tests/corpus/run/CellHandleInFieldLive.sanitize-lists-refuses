@@ -1,8 +1,14 @@
 # A cell's handle is a field of a record, a function writes the contents through the field, and a loan of the old contents is read after the write (taken by the caller before it hands the record, by the callee before its write, through a local name of the field, kept in another cell), or one handle is at two fields, or at a field and a parameter of its own: each write is refused (ownership-kernel.md §13 item 4, amended 2026-12-28; #2589).
+41:20 borrow_escapes The
 42:5 list_still_used push
+48:26 borrow_escapes The
 49:5 list_still_used push
+59:22 borrow_escapes The
 67:5 list_still_used both
+72:20 borrow_escapes The
 80:5 list_still_used mixed
+86:26 borrow_escapes The
 87:5 list_still_used pushVia
+93:35 borrow_escapes The
 94:5 list_still_used push
 100:5 list_still_used stash

@@ -6734,3 +6734,15 @@ fixture uses a scope the checker cannot identify.
 --stage=ownership` recurse without end (`instCb` → `passOn`) and die of a stack overflow; `check`
 passes. R-7.12: every input ends in a report or `ownership_limit`. The golden is the report of the same
 program with the lambda named (`twice f x`); the slice that turns it green blesses the real one.
+
+## CK-320 — a copy of a recursive type that holds cells is refused by the borrow rule (2026-12-30)
+
+**Issue:** #3367. **Fixture:** `tests/pending/run/RecursiveTypeOfCellsWalked.beni`, the corpus fixture of
+#2832 with `Ref.get` gone (#3340): `resolve` answers `Ref.with cell.body λb → Maybe.map b copyNode`, and
+stores `Just (copyNode n)`. `copyNode` builds every part of a `Node` again and shares only the handles of
+its `Ref` cells, which are no part (kernel §13 item 14). Rule (B) refuses the first (`borrow_escapes`)
+and rule (S) the second (`stored_still_used`), and a caller of `resolve` is refused for its answer. The
+cause is the layout, not the rules: the type is recursive through a cell, so the contents of a cell
+are the type's own deep level; a handle handed to any call renews its contents with `outside`
+(`idCall n = idNode n` on a record holding a `Ref (List Int)` shows `π1.r◆ E … := outside`), and in the
+collapsed layout that renewal lands on the answer's own locations. The golden is the program's run.

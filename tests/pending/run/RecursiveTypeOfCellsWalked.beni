@@ -1,3 +1,11 @@
+-- CK-320: #3367. A copy of a recursive type that holds `Ref` cells, made
+-- down to its parts and answered from `Ref.with`, is refused by rule (B),
+-- and the copy of a node stored in a cell is refused by rule (S): through
+-- the collapsed layout of the type, the contents of the cells the answer
+-- holds are at the answer's own deep level, and a handle handed to a call
+-- renews them, so `copyNode` answers its parameter's parts. The program
+-- shares nothing. It was a corpus fixture until `Ref.get` went (#3340).
+--
 -- A recursive type that holds core `Ref` cells, as `core/Schema`'s nodes do
 -- once `Js.Ref` is a cell (#969): a `Cell` keeps its state, its body and six
 -- memo cells, and `resolve` builds the body once and stores it. `shapeOf`
@@ -133,7 +141,7 @@ resolve cell =
         _ →
             Ref.set cell.state 1
             n = cell.build ⊤
-            Ref.set cell.body (Just n)
+            Ref.set cell.body (Just (copyNode n))
             Ref.set cell.state 2
             Just n
 

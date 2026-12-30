@@ -1,7 +1,13 @@
 # A closure a callee can run more than once writes in place, on a later run, what an earlier run stored in the cell (a captured list, another cell's contents, an answer of the update's function; twice, List.map, List.foldl, a spawned reader): refused (ownership-kernel.md §13 item 11).
 33:5 list_still_used twice
+35:9 stored_still_used Ref.set
 43:5 list_still_used twice
+45:31 borrow_escapes The
 53:5 list_still_used twice
+53:16 stored_still_used Ref.update
 61:9 list_still_used List.map
+63:9 stored_still_used Ref.set
 71:9 list_still_used List.foldl
+73:9 stored_still_used Ref.set
 85:5 list_still_used twice
+87:9 stored_still_used Ref.set

@@ -1,8 +1,19 @@
 # A body stores a value it made in a cell, writes it in place and reaches a switch point where another fiber or the frame after a cancel reads the cell (a spawned closure, a spawned helper, a race branch, a Task.par half, a timeout body, Task.spawnIn): each is refused where the body goes out of sight (ownership-kernel.md §13 item 12, *What the body stored*, amended 2026-12-13; #2976).
 46:9 list_still_used Task.spawn
+48:9 stored_still_used Ref.set
+86:5 stored_still_used Ref.update
+86:5 stored_still_used Ref.update
 99:9 list_still_used Task.spawn
 115:9 list_still_used Task.race
+118:21 stored_still_used Ref.modify
+118:21 stored_still_used Ref.modify
 137:9 list_still_used Task.par
+140:17 stored_still_used Ref.set
+145:35 borrow_escapes The
 154:9 list_still_used Task.timeout
+156:9 stored_still_used Ref.set
+160:22 borrow_escapes The
 170:13 list_still_used Task.spawnIn
+172:13 stored_still_used Ref.set
 185:9 list_still_used Task.spawn
+187:9 stored_still_used Ref.set

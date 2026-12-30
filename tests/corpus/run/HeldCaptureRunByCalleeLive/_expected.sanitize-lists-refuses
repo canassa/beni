@@ -2,4 +2,6 @@
 31:9 list_still_used This
 40:9 list_still_used This
 57:9 list_still_used This
+65:20 borrow_escapes The
+66:15 stored_still_used The
 67:5 list_still_used This

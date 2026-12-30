@@ -17,3 +17,8 @@ snapshot cell = Ref.with cell Record.copy
 
 pub snapshots : Ref (List Counter) → List Counter
 snapshots cell = Ref.with cell λxs → List.map xs λc → Record.copy c
+
+
+-- The same with `Record.copy` handed to `List.map` itself.
+pub snapshotsFree : Ref (List Counter) → List Counter
+snapshotsFree cell = Ref.with cell λxs → List.map xs Record.copy

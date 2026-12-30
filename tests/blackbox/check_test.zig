@@ -2561,7 +2561,7 @@ fn readerBehindJoins(a: std.mem.Allocator, m: u32) ![]const u8 {
     for (0..m) |i| try out.print(a, "{s}l{d}", .{ if (i == 0) "" else ", ", i });
     try out.appendSlice(a, " ]\n    v = Ref.make [ ");
     for (m..2 * m) |i| try out.print(a, "{s}l{d}", .{ if (i == m) "" else ", ", i });
-    try out.appendSlice(a, " ]\n    c1 = if k > 0 then r else s\n    c2 = if k > 1 then c1 else c1\n    cu = if k > 5 then u else v\n    c3 =\n        case k of\n            0 →\n                c2\n\n            1 →\n                c2\n\n            _ →\n                cu\n    c4 = if k > 3 then c3 else w\n    g = Task.spawn λ⊤ → showAll (Ref.get c4)\n    Task.yieldNow ⊤\n    Task.join g\n\n\nmain : Program\nmain = Io.run λ⊤ →\n    Node.printLines [ go 1 ]\n");
+    try out.appendSlice(a, " ]\n    c1 = if k > 0 then r else s\n    c2 = if k > 1 then c1 else c1\n    cu = if k > 5 then u else v\n    c3 =\n        case k of\n            0 →\n                c2\n\n            1 →\n                c2\n\n            _ →\n                cu\n    c4 = if k > 3 then c3 else w\n    g = Task.spawn λ⊤ → Ref.with c4 showAll\n    Task.yieldNow ⊤\n    Task.join g\n\n\nmain : Program\nmain = Io.run λ⊤ →\n    Node.printLines [ go 1 ]\n");
     return out.items;
 }
 
@@ -3223,7 +3223,7 @@ test "ownership: the faults of round 2 are refused" {
         \\            Ref.set r k
         \\            x
         \\    k2 = List.push k 9
-        \\    List.length k2 + List.length (Ref.get r)
+        \\    List.length k2 + Ref.with r List.length
         \\
         \\
         \\keepIn : Ref (List Int), List Int → (Int → Int)
@@ -3239,7 +3239,7 @@ test "ownership: the faults of round 2 are refused" {
         \\    r = Ref.make []
         \\    _ = List.map [ 1 ] (keepIn r k)
         \\    k2 = List.push k 9
-        \\    List.length k2 + List.length (Ref.get r)
+        \\    List.length k2 + Ref.with r List.length
         \\
         \\
         \\dupTwice : (List Int → List Int), List Int → List (List Int)
@@ -4759,7 +4759,7 @@ test "ownership: the faults of the third blind test are refused" {
         \\    cell = Ref.make [ 0 ]
         \\    y = both λl → Ref.set cell l
         \\    w = List.set y 0 n
-        \\    List.sum w + List.sum (Ref.get cell)
+        \\    List.sum w + Ref.with cell List.sum
         \\
         \\
         \\pub bothDead : Int → Int
@@ -4792,7 +4792,7 @@ test "ownership: the faults of the third blind test are refused" {
         \\        Ref.set cell a
         \\        EQ
         \\    w = List.update xss 0 λm → List.set m 0 9
-        \\    List.length s + List.length w + List.sum (Ref.get cell)
+        \\    List.length s + List.length w + Ref.with cell List.sum
         \\
     );
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Third.beni" }, .{ .raw_diagnostics = true });
@@ -4872,7 +4872,7 @@ test "ownership: the faults that the review of the kernel proved are refused" {
         \\answerKept n =
         \\    cell = Ref.make [ 0 ]
         \\    w = keep cell (λl → l) [ n, 2 ]
-        \\    List.sum w + List.sum (Ref.get cell)
+        \\    List.sum w + Ref.with cell List.sum
     );
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Fourth.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
@@ -5214,7 +5214,7 @@ test "ownership: the entry's siblings and markup's inputs are refused" {
         \\        , update = update
         \\        , view =
         \\            λmodel →
-        \\                t = String.fromInt (List.length (Ref.get cell))
+        \\                t = String.fromInt (Ref.with cell List.length)
         \\                g model.items
         \\                Page.element "button" [ Page.attribute "id" "add", Page.onClick 7 ] [ Page.text t ]
         \\        }
@@ -5742,7 +5742,7 @@ test "ownership: the siblings of the fifth blind test are refused" {
         \\view : Model → Html Msg
         \\view model =
         \\    <main>
-        \\        <p id="kept">{List.length (Ref.get model.cell)}</p>
+        \\        <p id="kept">{Ref.with model.cell List.length}</p>
         \\        <button class="add" onClick={Add}>add</button>
         \\        <For each={model.rows} keyed={key model.cell _}>{λr → <p>{List.length r}</p>}</For>
         \\    </main>
@@ -5997,14 +5997,14 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\
         \\
         \\runWith : ((List Int → ⊤) → ⊤), Ref (List (List Int)) → ⊤
-        \\runWith b r = b λl → Ref.set r (List.concat [ Ref.get r, [ l ] ])
+        \\runWith b r = b λl → Ref.set r (List.concat [ Ref.with r List.copy, [ l ] ])
         \\
         \\
         \\main : Program
         \\main = Io.run λ⊤ →
         \\    r = Ref.make []
         \\    runWith body r
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Node.done
         \\
         },
@@ -6031,7 +6031,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    ys = runWith body r
         \\    zs = List.push ys 2
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (Debug.toString zs) ⊤
         \\    Node.done
         \\
@@ -6084,9 +6084,9 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\main = Io.run λ⊤ →
         \\    r = Ref.make []
         \\    cell = Ref.make (body 1 _)
-        \\    g = Ref.get cell
-        \\    g λl → Ref.set r (List.concat [ Ref.get r, [ l ] ])
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    g = Ref.with cell identity
+        \\    g λl → Ref.set r (List.concat [ Ref.with r List.copy, [ l ] ])
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Node.done
         \\
         },
@@ -6116,8 +6116,8 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\main : Program
         \\main = Io.run λ⊤ →
         \\    r = Ref.make []
-        \\    walk (Box 1) λl → Ref.set r (List.concat [ Ref.get r, [ l ] ])
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    walk (Box 1) λl → Ref.set r (List.concat [ Ref.with r List.copy, [ l ] ])
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Node.done
         \\
         },
@@ -6216,7 +6216,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepA r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
@@ -6259,7 +6259,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepA r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (Debug.toString g) ⊤
         \\    Node.done
         \\
@@ -6305,7 +6305,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepR r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
@@ -6353,7 +6353,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepA r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (Debug.toString g) ⊤
         \\    Node.done
         \\
@@ -6404,7 +6404,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepNested r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
@@ -6473,7 +6473,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepB r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
@@ -6519,7 +6519,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepA r l
         \\    g = grow l
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
@@ -8065,9 +8065,9 @@ fn nestedArms(a: std.mem.Allocator, depth: u32, case: bool, live: bool) ![]const
         \\    c = Ref.make [ 0 ]
         \\
     );
-    if (live) try out.appendSlice(a, "    old = Ref.get c\n");
+    if (live) try out.appendSlice(a, "    old = Ref.with c List.copy\n");
     try nestedLevel(a, &out, depth, case, 0, 4);
-    try out.appendSlice(a, if (live) "    ints old ++ \";\" ++ ints (Ref.get c)\n" else "    ints (Ref.get c)\n");
+    try out.appendSlice(a, if (live) "    ints old ++ \";\" ++ Ref.with c ints\n" else "    Ref.with c ints\n");
     try out.appendSlice(a, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (go ⊤)\n");
     return out.items;
 }
