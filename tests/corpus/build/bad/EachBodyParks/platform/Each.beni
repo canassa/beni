@@ -1,0 +1,25 @@
+--! `Js.each` calls its function synchronously and waits for nothing, so
+--! its function is `sync` (#3177). Before, a body that parked was
+--! accepted: the loop dropped the task the body's call returned, and the
+--! rest of the body never ran.
+
+import Io
+import Js
+import Ref
+
+
+--| How many elements a loop whose body parks counted: refused, where it
+--| printed `0` and not `2`.
+pub counted : ⊤ → Int
+counted ⊤ =
+    acc = Ref.make 0
+    Js.each (Js.array [ Js.from 1, Js.from 2 ]) λv →
+        Io.sleep 10
+        Ref.set acc (Ref.get acc + 1)
+    Ref.get acc
+
+
+--| Each number of `xs`, handed to `f` in order: `f` is `sync` too, by the
+--| demand `Js.each` puts on the lambda that calls it.
+pub forEach : List Int, (Int → ⊤) → ⊤
+forEach xs f = Js.each (Js.from xs) λx → f (Js.to x)
