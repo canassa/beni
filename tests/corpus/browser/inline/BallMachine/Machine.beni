@@ -28,7 +28,7 @@ pub type alias Machine =
 
 
 pub perBatch : Machine -> Int
-perBatch m = (Ref.get m.world).perBatch
+perBatch m = Ref.with m.world λgot → got.perBatch
 
 
 pub make : (World -> ()) -> Machine
@@ -77,40 +77,54 @@ debugging () =
 
 closeBucket : Ref World -> ()
 closeBucket world =
-    w = Ref.get world
-    bucket = List.filter w.balls \b -> b.bucketed
-    first = Maybe.withDefault (List.minimum (List.map bucket \b -> b.landedAt)) w.now
-    Log.debug "batch: ${List.length bucket} of ${w.asked}, the first in for ${clock () - first} ms"
+    now = clock ()
+    line = Ref.with world \w ->
+        bucket = List.filter w.balls \b -> b.bucketed
+        first = Maybe.withDefault (List.minimum (List.map bucket \b -> b.landedAt)) w.now
+        "batch: ${List.length bucket} of ${w.asked}, the first in for ${now - first} ms"
+    Log.debug line
     Ref.update world \v -> { v | bucketDoor = 0, settling = True }
 
 
 openBay : Ref World -> ()
 openBay world =
-    w = Ref.get world
-    waiting = List.sortBy (List.filter w.balls \b -> b.stage == Returning && b.sensed) \b ->
-        b.arrivedAt
-    case waiting of
-        [ b, ..._ ] ->
-            Log.debug
-                "retry: ball ${b.id} went round ${b.attempts} times before and waited ${clock () - max b.arrivedAt w.bayFreeAt} ms"
+    now = clock ()
+    line = Ref.with world \w ->
+        waiting = List.sortBy (List.filter w.balls \b -> b.stage == Returning && b.sensed) \b ->
+            b.arrivedAt
+        case waiting of
+            [ b, ..._ ] ->
+                Just
+                    "retry: ball ${b.id} went round ${b.attempts} times before and waited ${now - max b.arrivedAt w.bayFreeAt} ms"
 
-        [] ->
+            [] ->
+                Nothing
+    case line of
+        Just text ->
+            Log.debug text
+
+        Nothing ->
             ()
     Ref.update world \v -> { v | bayDoor = v.bayDoor + 1 }
 
 
 simulate : Machine, Semaphore -> ()
 simulate m room = Browser.Events.eachAnimationFrameDelta \ms ->
-    now = Ref.get m.world
-    if now.sized /= now.atOnce then
-        Semaphore.resize room now.atOnce
+    ( sized, atOnce ) = Ref.with m.world \w -> ( w.sized, w.atOnce )
+    if sized /= atOnce then
+        Semaphore.resize room atOnce
         Ref.update m.world \w -> { w | sized = w.atOnce }
-    signals = Ref.modify m.world \w -> step w (min (1 / 30) (ms / 1000)) (clock ())
+    -- The clock is read before the update: the function `Ref.modify` runs is
+    -- pure.
+    t = clock ()
+    signals = Ref.modify m.world \w -> step w (min (1 / 30) (ms / 1000)) t
     _ = List.map signals \s -> signal m s
     if List.any signals isEntered then
-        w = Ref.get m.world
-        Log.debug "in: ${held w} of ${w.atOnce} in the machine"
-    m.send (Physics.snapshot (Ref.get m.world))
+        line = Ref.with m.world \w -> "in: ${held w} of ${w.atOnce} in the machine"
+        Log.debug line
+    -- The page keeps the world it is sent while the machine goes on writing
+    -- its own, so it gets a copy.
+    m.send (Ref.with m.world Physics.snapshot)
 
 
 isEntered : Signal -> Bool

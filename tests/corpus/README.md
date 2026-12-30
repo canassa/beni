@@ -353,8 +353,8 @@ word left out, and the plain build on a chain that enforces lists only does
 not, as with a `record_still_used` line.
 
 The same file also pins a safe program that the checker refuses for want of
-precision, until the issue its reason names is fixed (`browser/inline/MarkupValues`,
-`browser/inline/BallMachine`): its reason says it is safe
+precision, until the issue its reason names is fixed (`browser/inline/MarkupValues`):
+its reason says it is safe
 and names the issue, and the case fails, as for a soundness pin, the day the
 checker stops refusing it, so the pull request that wins the precision back
 removes the file and gives the page its golden.

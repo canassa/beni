@@ -311,16 +311,13 @@ pages) for `browser-inline`, and the ball machine for `browser-tea`.
 Its modules are `tests/corpus/browser/inline/BallMachine/`, installed as
 `samples/browser-inline/BallMachine/`, with its CSS beside them
 (`playground/samples/browser-inline/BallMachine.css`); `samples/index.json` names
-`browser-inline`, and `test-playground` builds and dumps it for that platform (and fails while
-the sample is refused, below). The inline copy
+`browser-inline`, and `test-playground` builds and dumps it for that platform. The inline copy
 differs from `tests/corpus/browser/tea/BallMachine/` in three copies the ownership checker
 asks for (a signal's ball, a ball `move` writes, a ball `collide` pushes), each a value a later
 read would see changed in place, and in the world the page keeps: a deep copy
-(`Physics.snapshot`), since the machine goes on writing its own in place between the page's
-updates. The `browser-tea` copy stays until that platform is deleted. The platform selector keeps
-`browser-tea` for a shared link that names it. Until the checker's precision issues that the
-fixture's `_expected.sanitize-lists-refuses` names are fixed, and the two lowering limits it names
-are lifted, the sample does not build on the page.
+(`Physics.snapshot`, taken inside `Ref.with`), since the machine goes on writing its own in
+place between the page's updates. The `browser-tea` copy stays until that platform is deleted. The platform selector keeps
+`browser-tea` for a shared link that names it.
 
 *Amended 2026-10-15, issue #143:* a sample can have a CSS file next to its `.beni`, which opens in
 the CSS pane with it (§4.6, *The samples' CSS*).

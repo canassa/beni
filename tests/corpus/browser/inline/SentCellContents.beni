@@ -1,6 +1,6 @@
 -- A command sends the page its cell's own record, then writes the cell in place: the page's
 -- model.world would change without update. The ownership checker must refuse it (the Ball
--- machine's original `m.send (Ref.get m.world)`, #2589); `Record.copy (Ref.get cell)` is accepted.
+-- machine's original `m.send` of the world it borrowed); `Ref.with cell Record.copy` is accepted.
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import Ref exposing (Ref)
@@ -25,7 +25,7 @@ type alias Model =
 run : Cmd.Send Msg → ⊤
 run send =
     cell = Ref.make { n = 0 }
-    send (Stepped (Ref.get cell))
+    send (Stepped (Ref.with cell identity))
     Ref.update cell λw → { w | n = w.n + 1 }
 
 
