@@ -981,7 +981,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .handlers_at_event = lowered.handlers_at_event,
         .holes_once = lowered.holes_once,
         .hands_own = handsOwn(session),
-        .not_total_calls = if (lowered.holes_once.len != 0) try notTotalCalls(arena, d, m, bir) else &.{},
+        .not_total_calls = if (lowered.holes_once.len != 0) try notTotalCalls(arena, session, d, m, bir) else &.{},
         .library = libraryOf(session, m),
         .rows = session.graph.modulePackage(m) != .app,
         .deps = try depsOf(arena, session, m),
@@ -1263,19 +1263,27 @@ const Lowered = struct {
     holes_once: []const u32 = &.{},
 };
 
-/// The call instructions of module `m` that are not pure and total for
+/// The call and method call instructions of module `m` that are not pure and total for
 /// certain: a call of a declaration the checker did not prove total (this
 /// module's `Dispatch.EffectDecl.total`, an import's `Interface.Scheme.total`),
 /// a call of something else, and a list append. Ascending. A markup lowering
 /// evaluates such a call once, where its value stands, never eagerly in an
 /// arm not taken nor again at an event (`browser-inline.md` §8.2), so only
 /// its writes are read with *A hole evaluated once* (kernel §6 rule 12).
-fn notTotalCalls(arena: Allocator, d: *const Driver, m: Graph.Index, bir: *const Bir) Allocator.Error![]const u32 {
+fn notTotalCalls(arena: Allocator, session: *const Session, d: *const Driver, m: Graph.Index, bir: *const Bir) Allocator.Error![]const u32 {
     const mi = m.int();
     const dispatch: ?*const Dispatch = if (mi < d.dispatch.len) &d.dispatch[mi] else null;
     var out: std.ArrayList(u32) = .empty;
     for (0..bir.insts.len) |i| {
         const at: Bir.Inst.Index = @fromBackingInt(@intCast(i));
+        // A dot-call or an operator's method call (`d.insert k v`,
+        // `xs.push x`): the lowering's own answer (`Dispatch.methodCallTotal`),
+        // so a writer by dot-call is read as the same call by name (#3386).
+        if (bir.instTag(at) == .method_call) {
+            const total = if (dispatch) |dt| Dispatch.methodCallTotal(dt, &session.graph, d.interfaces, &session.interner, bir, m, at) else false;
+            if (!total) try out.append(arena, @intCast(i));
+            continue;
+        }
         if (bir.instTag(at) != .call) continue;
         const callee: Bir.Inst.Index = @fromBackingInt(@intCast(bir.instData(at).lhs));
         const c = bir.instData(callee);
