@@ -107,7 +107,9 @@ answeredToo ⊤ =
 handedStorer : ⊤ → String
 handedStorer ⊤ =
     r = Ref.make { a = 1, b = 2 }
-    out = Maybe.withDefault (Maybe.map (Just handTo) λh → h (Ref.set r _)) { a = 0, b = 0 }
+    out =
+        Maybe.withDefault (Maybe.map (Just handTo) λh → h λv → Ref.set r (Record.copy v))
+            { a = 0, b = 0 }
     o2 = Record.copy out
     w = { o2 | a = 7 }
     show r w

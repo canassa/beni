@@ -31,7 +31,7 @@ helper ⊤ =
     r = Ref.make [ 0 ]
     fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -98,7 +98,7 @@ other ⊤ =
     r = Ref.make [ 0 ]
     fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    Stash.stash r l
+    Stash.stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -114,7 +114,7 @@ second ⊤ =
     r = Ref.make [ 0 ]
     fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    via r l
+    via r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -127,7 +127,7 @@ method ⊤ =
     fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
     bx = Stash.Box r
-    bx.put l
+    bx.put (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -146,7 +146,7 @@ sink ⊤ =
     r = Ref.make [ 0 ]
     keep = Ref.make [ 0 ]
     l = [ 1, 2 ]
-    Log.withSink (λen → Ref.set keep (Ref.with r List.copy)) λ⊤ → logStash r l
+    Log.withSink (λen → Ref.set keep (Ref.with r List.copy)) λ⊤ → logStash r (List.copy l)
     l2 = List.push (List.copy l) 7
     Ref.with keep ints ++ " " ++ ints l2
 
@@ -158,7 +158,7 @@ soon ⊤ =
     keep = Ref.make [ 0 ]
     _ = Task.soon λ⊤ → Ref.set keep (Ref.with r List.copy)
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     Ref.with keep ints ++ " " ++ ints l2
 
@@ -181,7 +181,7 @@ record ⊤ =
     r = Ref.make { a = [ 0 ], b = 0 }
     fb = Task.spawn λ⊤ → (Ref.with r λcp2 → List.copy cp2.a)
     l = [ 1, 2 ]
-    stashRec r l
+    stashRec r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -200,7 +200,7 @@ pair ⊤ =
     r = Ref.make ( [ 0 ], [ 0 ] )
     fb = Task.spawn λ⊤ → (Ref.with r λcp14 → ( List.copy cp14.0, List.copy cp14.1 )).0
     l = [ 1, 2 ]
-    stashPair r l
+    stashPair r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -219,7 +219,7 @@ nested ⊤ =
     r = Ref.make [ [ 0 ] ]
     fb = Task.spawn λ⊤ → Ref.with r λcp13 → List.map cp13 λy130 → List.copy y130
     l = [ 1, 2 ]
-    stashNested r l
+    stashNested r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = List.concat (Task.join fb)
     ints got ++ " " ++ ints l2
@@ -238,7 +238,7 @@ update ⊤ =
     r = Ref.make [ 0 ]
     fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    stashUpd r l
+    stashUpd r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -288,7 +288,7 @@ twoCalls ⊤ =
     r = Ref.make [ 0 ]
     fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    putClear r l
+    putClear r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -323,7 +323,7 @@ mapped ⊤ =
     r = Ref.make [ 0 ]
     fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    _ = List.map [ 1 ] λi → stash r l
+    _ = List.map [ 1 ] λi → stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -335,7 +335,7 @@ spanned ⊤ =
     r = Ref.make [ 0 ]
     fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    Log.span "s" λ⊤ → stash r l
+    Log.span "s" λ⊤ → stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -348,7 +348,7 @@ partial ⊤ =
     fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
     p = stash r _
-    p l
+    p (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -368,7 +368,7 @@ queued ⊤ =
                 []
     _ = Queue.offer q r
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -384,7 +384,7 @@ deferred ⊤ =
         Ref.with h List.copy
     _ = Deferred.complete dv r
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -397,7 +397,7 @@ cellOfCell ⊤ =
     hc = Ref.make r
     fb = Task.spawn λ⊤ → Ref.with (Ref.with hc identity) List.copy
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -410,7 +410,7 @@ keeper ⊤ =
     keep = Ref.make [ 0 ]
     fb = Task.spawn λ⊤ → Ref.set keep (Ref.with r List.copy)
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     Task.join fb
     Ref.with keep ints ++ " " ++ ints l2
@@ -424,7 +424,7 @@ parHalf ⊤ =
         ( a, b ) = Task.par (λ⊤ → Ref.with r List.copy) λ⊤ → [ 5 ]
         a
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2

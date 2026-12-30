@@ -84,7 +84,7 @@ chain : ⊤ → String
 chain ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ], [ 3 ], [ 4 ] )
     List.foldl [ 1, 2, 3, 4 ] ⊤ λ_ _ →
-        Ref.update r λ( a, b, c, d ) → ( List.push (List.copy b) 0, c, d, d )
+        Ref.update r λ( a, b, c, d ) → ( List.push (List.copy b) 0, c, d, List.copy d )
     ( w, x, y, z ) = Ref.with r λcp12 →
         ( List.copy cp12.0, List.copy cp12.1, List.copy cp12.2, List.copy cp12.3 )
     ints w ++ "|" ++ ints x ++ "|" ++ ints y ++ "|" ++ ints z

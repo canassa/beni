@@ -42,7 +42,7 @@ copied ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
     ( _, bb ) = Ref.with r λcp1 → ( List.copy cp1.0, List.copy cp1.1 )
     List.foldl [ ⊤ ] ⊤ λu acc →
-        Ref.update r λ( x, y ) → ( y, y )
+        Ref.update r λ( x, y ) → ( y, List.copy y )
         Io.sleep 1
         Ref.update r λ( x, y ) → ( [ 1 ], y )
     Ref.update r λ( x, y ) → ( List.push x 7, y )

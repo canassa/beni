@@ -146,7 +146,7 @@ ownParam ⊤ =
     g =
         λx →
             l = [ 9, 9 ]
-            Ref.set r (if n > 5 then x else l)
+            Ref.set r (if n > 5 then x else List.copy l)
             l
     out = apply1 g [ 5 ]
     w = List.push (List.copy out) 7
@@ -161,7 +161,7 @@ capturedMaker ⊤ =
     g =
         λx →
             l = k ⊤
-            Ref.set r (if n > 5 then x else l)
+            Ref.set r (if n > 5 then x else List.copy l)
             l
     out = apply1 g [ 5 ]
     w = List.push (List.copy out) 7
@@ -348,7 +348,7 @@ timeout ⊤ =
 handedStorer : ⊤ → String
 handedStorer ⊤ =
     r = Ref.make [ 2 ]
-    out = Maybe.withDefault (Maybe.map (Just handTo) λh → h (Ref.set r _)) []
+    out = Maybe.withDefault (Maybe.map (Just handTo) λh → h λl → Ref.set r (List.copy l)) []
     w = List.push (List.copy out) 7
     "handedStorer " ++ Ref.with r ints ++ " " ++ ints w
 
@@ -356,7 +356,7 @@ handedStorer ⊤ =
 capturedStorer : ⊤ → String
 capturedStorer ⊤ =
     r = Ref.make [ 2 ]
-    k = λl → Ref.set r l
+    k = λl → Ref.set r (List.copy l)
     g =
         λ⊤ →
             l = [ 9, 9 ]
@@ -370,7 +370,7 @@ capturedStorer ⊤ =
 paramStorer : ⊤ → String
 paramStorer ⊤ =
     r = Ref.make [ 2 ]
-    k = λl → Ref.set r l
+    k = λl → Ref.set r (List.copy l)
     g =
         λs →
             l = [ 9, 9 ]

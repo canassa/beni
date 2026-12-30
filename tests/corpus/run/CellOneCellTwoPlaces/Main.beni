@@ -77,7 +77,7 @@ thirdAfter ⊤ =
         yields 3
         Ref.update r λk → { k | done = List.push (List.copy k.done) 5 }
     b = Task.spawn λ⊤ → Ref.update r λk → { k | audit = List.push (List.copy k.audit) 6 }
-    c = Task.spawn λ⊤ → Ref.update r λk → { k | audit = k.done }
+    c = Task.spawn λ⊤ → Ref.update r λk → { k | audit = List.copy k.done }
     Task.join a
     Task.join b
     Task.join c
@@ -88,7 +88,7 @@ thirdAfter ⊤ =
 thirdBefore : ⊤ → String
 thirdBefore ⊤ =
     r = Ref.make { done = [ 1 ], audit = [ 2 ] }
-    c = Task.spawn λ⊤ → Ref.update r λk → { k | audit = k.done }
+    c = Task.spawn λ⊤ → Ref.update r λk → { k | audit = List.copy k.done }
     a = Task.spawn λ⊤ →
         yields 3
         Ref.update r λk → { k | done = List.push (List.copy k.done) 5 }
@@ -117,7 +117,7 @@ raceMover ⊤ =
         yields 3
         Ref.update r λk → { k | done = List.push (List.copy k.done) 5 }
     Task.race (λ⊤ → Ref.update r λk → { k | audit = List.push (List.copy k.audit) 6 }) λ⊤ → yields 1
-    Task.race (λ⊤ → Ref.update r λk → { k | audit = k.done }) λ⊤ → yields 1
+    Task.race (λ⊤ → Ref.update r λk → { k | audit = List.copy k.done }) λ⊤ → yields 1
     Task.join a
     o = Ref.with r λcp2 → { audit = List.copy cp2.audit, done = List.copy cp2.done }
     ints o.done ++ " " ++ ints o.audit
@@ -214,7 +214,7 @@ foldWithin ⊤ =
 foldRotate : ⊤ → String
 foldRotate ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ], [ 3 ] )
-    Ref.update r λ( a, b, _ ) → ( a, b, b )
+    Ref.update r λ( a, b, _ ) → ( a, b, List.copy b )
     List.foldl [ 1, 2 ] ⊤ λ_ _ → Ref.update r λ( a, b, c ) → ( c, List.push (List.copy a) 0, b )
     Ref.with r triple
 

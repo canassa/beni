@@ -40,7 +40,7 @@ work : (Msg → ⊤) → ⊤
 work send =
     doc = Ref.make { n = 9, last = 9 }
     undo = Ref.make []
-    applyEdits doc [ 1, 2, 3 ] λ⊤ → pushOnto undo (Ref.with doc Record.copy)
+    applyEdits doc [ 1, 2, 3 ] λ⊤ → pushOnto undo (Ref.with doc copyD)
     send
         (Got
             (String.join

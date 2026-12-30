@@ -54,6 +54,7 @@ captured ⊤ =
 handed : ⊤ → String
 handed ⊤ =
     r = Ref.make [ 2 ]
+    g : Ref (List Int), (⊤ → List Int) → List Int
     g =
         λc k →
             p = k ⊤
@@ -71,7 +72,7 @@ modify ⊤ =
         λc →
             Ref.modify c λ_ →
                 p = k ⊤
-                ( List.copy p, p )
+                ( p, List.copy p )
     w = editAns g r
     "modify " ++ Ref.with r ints ++ " " ++ ints w
 

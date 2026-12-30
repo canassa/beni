@@ -59,7 +59,7 @@ localAnswer ⊤ =
     rd = mk 0
     before = rd ⊤
     l = [ 9, 9 ]
-    Ref.update r λ_ → l
+    Ref.update r λ_ → List.copy l
     w = List.push l 7
     before ++ " " ++ ints w
 
@@ -70,7 +70,7 @@ modified ⊤ =
     rd = mkReader r
     before = rd ⊤
     l = [ 9, 9 ]
-    _ = Ref.modify r λ_ → ( 0, l )
+    _ = Ref.modify r λ_ → ( 0, List.copy l )
     w = List.push l 7
     before ++ " " ++ ints w
 

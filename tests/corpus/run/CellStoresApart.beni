@@ -80,7 +80,7 @@ onlyRead : ⊤ → String
 onlyRead ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
     n = [ 7 ]
-    Ref.set r ( n, n )
+    Ref.set r ( n, List.copy n )
     pair r
 
 

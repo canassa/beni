@@ -752,6 +752,9 @@ const Demand = struct {
     /// A write a play of a callee's moment makes (kernel §13 item 11, (C)
     /// 2): one line with the call's own write at its point, where there is one.
     play: bool = false,
+    /// A store into a cell (`DemandIn.store`): a move, no change in place,
+    /// so no write a park's moment names (`wrote`).
+    store: bool = false,
     /// A write of a call after its plays (`afterPlays`): the time its old
     /// names are judged at (`isOld`), after every store-back of the plays
     /// and at the call's renewal; `none`: `at`.
@@ -886,6 +889,15 @@ suffix_fallback: bool = false,
 /// suffix below the callee's wide location even where the suffix is empty,
 /// the cell at that place and not every cell below it (`argEntries`).
 paired_exact: bool = false,
+/// Set by `applyAt` around the test of what a cell's row stores (kernel §13
+/// item 14, rule (L)): `partApart` reads the field slots of one record as
+/// one part.
+store_apart: bool = false,
+/// Set by `answerSrcs` around a `resolve` of what a holder hands
+/// `Record.copy` (`Contract.record_copy`): the next `argLeaves` leaves out
+/// the field slots of the record it reads, which the copy makes new
+/// (`copiedSlots`).
+copy_slots: bool = false,
 /// Set by `answerSrcs` around a `resolve` of what a holder hands a
 /// parameter the answer names at the same place: the handed cell at that
 /// place, read as `paired_exact` reads it.
@@ -8426,6 +8438,21 @@ const DemandIn = struct {
     /// of the value are written. A cell's handle, a closure and a host
     /// value are no part (*A part*), and are dropped from the atoms.
     parts_only: bool = false,
+    /// The value a cell's row stores, not its contents (kernel §13 item 14,
+    /// rule (S)): it moves into the cell and nothing of it changes, so a
+    /// reader the callee parks for sees what it saw before (`Demand.store`).
+    store: bool = false,
+    /// A write of a call's argument that the callee stores in a cell it
+    /// leaves (`movedByCallee`): the store comes before every park at which
+    /// the cell's holders see it, so an escape that a park of this call notes
+    /// (`playMoments`) does not refuse it, as one the callee notes after a
+    /// write first does not (`escapesAfterWrite`). A later write of the value
+    /// in the callee is refused there (kernel §13 item 14, rule (S)).
+    moved: bool = false,
+    /// Of a store: the value stored can hold a list (`holdsList`), so a
+    /// cell outside the frame among the atoms can be one, and the line is no
+    /// record's alone.
+    holds_list: bool = true,
 };
 
 const OtherKey = struct { v: Val, k: u32, ctx: u32, at: u32 };
@@ -9017,14 +9044,15 @@ fn chargeIn(f: *const Frame, room: *u64, n: u64) bool {
     return f.charge(c);
 }
 
-/// Whether atom `a` names a record's field slot (kernel §11).
 /// Whether atom `a` is no part of a value (kernel §13 item 14, *A part*,
-/// amended 2026-12-30): a cell's handle, a closure, or a host value.
+/// amended 2026-12-30): a cell's handle, a closure, a host value, or the
+/// contents of a cell the value holds, which stay that cell's.
 fn noPartAtom(f: *Frame, a: Atom) Error!bool {
     const r = f.roots.items[a.root];
     if (r.kind == .outside or r.kind == .fresh) return false;
     const es = f.m.loc.layoutEntries(r.layout);
     if (a.e >= es.len) return false;
+    if (f.belowCell(es, es[a.e].loc)) return true;
     switch (es[a.e].kind) {
         .cell, .closure => return true,
         .@"opaque" => {
@@ -9035,12 +9063,36 @@ fn noPartAtom(f: *Frame, a: Atom) Error!bool {
     }
 }
 
+/// Whether a value at `place` can hold a list, or a value of a type
+/// variable or a foreign type that can be one (`DemandIn.holds_list`).
+fn holdsList(f: *Frame, place: PlaceId) Error!bool {
+    const m = f.m;
+    const es = m.loc.layoutEntries(try m.loc.layoutOf(place));
+    // A scan of the layout for each entry is work (kernel §8).
+    _ = f.charge(Loc.scanUnits(es.len) * es.len);
+    // The contents of a cell the value holds are no part of it (`holdsPart`).
+    for (es) |e| if (!f.belowCell(es, e.loc)) switch (e.kind) {
+        .list, .@"var" => return true,
+        .@"opaque" => {
+            const p = (try m.loc.placeAt(place, e.loc)) orelse return true;
+            const k = m.places.kind(p);
+            if (k != .host and k != .cross) return true;
+        },
+        .field, .cell, .closure => {},
+    };
+    return false;
+}
+
 /// Whether a value at `place` can hold a part (kernel §13 item 14, *A
 /// part*): a list, a record's field slot, a type variable, or a foreign
-/// value that is not a host value or a primitive.
+/// value that is not a host value or a primitive. The contents of a cell
+/// the value holds are that cell's, no part of the value.
 fn holdsPart(f: *Frame, place: PlaceId) Error!bool {
     const m = f.m;
-    for (m.loc.layoutEntries(try m.loc.layoutOf(place))) |e| switch (e.kind) {
+    const es = m.loc.layoutEntries(try m.loc.layoutOf(place));
+    // A scan of the layout for each entry is work (kernel §8).
+    _ = f.charge(Loc.scanUnits(es.len) * es.len);
+    for (es) |e| if (!f.belowCell(es, e.loc)) switch (e.kind) {
         .list, .field, .@"var" => return true,
         .@"opaque" => {
             const p = (try m.loc.placeAt(place, e.loc)) orelse return true;
@@ -9052,6 +9104,7 @@ fn holdsPart(f: *Frame, place: PlaceId) Error!bool {
     return false;
 }
 
+/// Whether atom `a` names a record's field slot (kernel §11).
 fn isSlotAtom(f: *const Frame, a: Atom) bool {
     const r = f.roots.items[a.root];
     if (r.kind == .outside or r.kind == .fresh) return false;
@@ -9114,6 +9167,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         .paths = in.paths,
         .arms = f.arms_call,
         .play = in.play,
+        .store = in.store,
         .old_at = in.old_at,
     };
     if (f.chain_root != none and in.op == .call) {
@@ -9146,6 +9200,10 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
     for (f.atoms.items[w..][0..wn]) |a| {
         const rk = f.roots.items[a.root].kind;
         if (f.isSlotAtom(a)) slots = true else if (rk != .outside and rk != .fresh) lists = true;
+        // What a store moves into a cell (kernel §13 item 14, rule (S)) of a
+        // cell outside the frame: a list's line where the value can hold one.
+        // `Ref.make (Record.copy top)` holds `top`'s list in a new record.
+        if (in.parts_only and in.holds_list and rk == .outside) lists = true;
     }
     d.record = in.op == .update or in.field_only or (slots and !lists);
     // The permission (kernel §5, test 1): a cell outside the frame, a
@@ -9241,6 +9299,7 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
             ei -= 1;
             const e = f.escapes.items[ei];
             if (!f.compatible(e.ctx, f.cur_ctx)) continue;
+            if (in.moved and e.point == in.point) continue;
             // Each pair of a write and an escape is a step (kernel §8).
             if (f.tick()) {
                 d.refused = .limit;
@@ -17098,6 +17157,11 @@ fn publishMoments(f: *Frame, off: []const u32) Error![]const CMod.Moment {
     if (handles) {
         for (f.demands.items) |d| {
             locs.clearRetainingCapacity();
+            // A store moves the value and changes none of it (`Demand.store`).
+            if (d.store) {
+                try wlocs.append(f.gpa, &.{});
+                continue;
+            }
             try f.paramLocsOf(f.atoms.items[d.w..][0..d.wn], &locs);
             var is: std.ArrayList(u32) = .empty;
             for (locs.items) |x| {
@@ -18310,20 +18374,15 @@ fn probeCells(f: *Frame, inst: u32, ops: []const Val, followed: []const bool) Er
             // fiber is the only one that can, and the park's moment names it
             // for the holder (item 11, amended 2026-12-16).
             // A writer of the cell that runs while the body is parked writes
-            // the stored value in place, where another holder of it (a value
-            // the body was handed or captured, another cell it stored it in,
-            // its answer) sees the write: the holder's writers of the cell are
-            // refused (the mark).
+            // the stored value in place. No other holder of it sees the write:
+            // a store is a move (kernel §13 item 14, rules (S) and (L)), so
+            // the value the body was handed or captured is the caller's own
+            // and no longer read, no other cell holds it, and the body does
+            // not answer it. Before (S), the holder's writers of the cell were
+            // refused (the mark of item 12, *What the body stored*).
             // What a fiber reads there, and the writes before and after it,
             // are the park's moment (kernel §13 item 11, amended 2026-12-16).
-            if (ops_hit) {
-                try f.escapeStored(stored.items, inst);
-            } else if (stored.items.len != 0) {
-                f.pflags.items[r.ent + h] |= CMod.flag_m;
-                // At such a call, the mark is the body's where what is
-                // stored there came through no value such a call made.
-                if (!js_switch or f.ownStored(stored.items)) try f.ownMark(r.ent + @as(u32, @intCast(h)));
-            }
+            if (ops_hit) try f.escapeStored(stored.items, inst);
         }
         if (probed) try f.renameContents(root, cur, inst, at);
     }
@@ -20226,12 +20285,66 @@ fn argLeaves(f: *Frame, v: Val, sig: u32, se: u32, suffix: []const u64, deep: bo
     var ks: Entries = .{};
     f.coarse_hit = false;
     f.slot_lost = false;
+    const copy_slots = f.copy_slots;
+    f.copy_slots = false;
     if (!try f.argEntries(v, sig, se, suffix, deep, &ks)) return f.leaves(v, 0, out);
     // A slot of the record at the argument's root that its own place has no
     // slot for: no cell of the frame names the object (`rootSlotLost`).
     if (f.slot_lost) try out.append(f.gpa, outside_atom);
     const coarse_hit = f.coarse_hit;
+    if (copy_slots) {
+        var kept: Entries = .{};
+        try f.copiedSlots(v, ks.slice(), &kept);
+        return try f.leavesOwn(v, kept.slice(), out) or coarse_hit;
+    }
     const dup = try f.leavesOwn(v, ks.slice(), out);
+    return dup or coarse_hit;
+}
+
+/// The entries `ks` of `v`'s own layout, read for what `Record.copy`
+/// answers of the record there (`Contract.record_copy`, `recordCopy`):
+/// not the record's own field slots, which the copy makes new, but the
+/// values below them. Its contract, one row over `{ r | }`, answers every
+/// location of the record handed, so where it is a callback (`List.map xs
+/// Record.copy`) or a cell lends it the record (`Ref.with c Record.copy`)
+/// the slots are cut here. The record's own slots are the field slots at the
+/// least depth of the entries read, or, where an entry there is no slot,
+/// those whose parent it is. A slot deeper is a record the copy shares.
+fn copiedSlots(f: *Frame, v: Val, ks: []const u32, out: *Entries) Error!void {
+    const t = &f.m.loc;
+    const es = t.layoutEntries(try t.layoutOf(f.nodes.items[v].place));
+    // Two scans of the entries read are work (kernel §8).
+    _ = f.charge(2 * Loc.scanUnits(ks.len));
+    var dmin: u32 = std.math.maxInt(u32);
+    for (ks) |k| dmin = @min(dmin, t.loc_depth.items[es[k].loc]);
+    var parent: u32 = none;
+    for (ks) |k| if (t.loc_depth.items[es[k].loc] == dmin and es[k].kind != .field) {
+        parent = es[k].loc;
+    };
+    for (ks) |k| {
+        const own = es[k].kind == .field and if (parent != none) t.loc_parent.items[es[k].loc] == parent else t.loc_depth.items[es[k].loc] == dmin;
+        if (!own) try out.add(f.gpa, k);
+    }
+}
+
+/// `argLeaves` of a value a store moves into a cell (kernel §13 item 14,
+/// rule (S), *A part*): not the contents of a cell the value holds, which
+/// that cell owns, and which the store does not move. A list of records that
+/// hold handles read its handles' contents as cells outside the frame.
+fn storedLeaves(f: *Frame, v: Val, sig: u32, se: u32, out: *std.ArrayList(Atom)) Error!bool {
+    const m = f.m;
+    var ks: Entries = .{};
+    f.coarse_hit = false;
+    f.slot_lost = false;
+    if (!try f.argEntries(v, sig, se, &.{}, false, &ks)) return f.leaves(v, 0, out);
+    if (f.slot_lost) try out.append(f.gpa, outside_atom);
+    const coarse_hit = f.coarse_hit;
+    const es = m.loc.layoutEntries(try m.loc.layoutOf(f.nodes.items[v].place));
+    var kept: Entries = .{};
+    // A scan of the entries for each entry is work (kernel §8).
+    _ = f.charge(Loc.scanUnits(es.len) * Loc.scanUnits(ks.slice().len));
+    for (ks.slice()) |k| if (!f.belowCell(es, es[k].loc)) try kept.add(f.gpa, k);
+    const dup = try f.leavesOwn(v, kept.slice(), out);
     return dup or coarse_hit;
 }
 
@@ -20791,7 +20904,10 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     // rule (L)): `( xs, xs )`, a closure beside the list it captured.
     if (c.cell_row) for (0..@min(c.arity, args.len)) |j| {
         if (c.off[j] == c.off[j + 1] or c.flags[c.off[j]] & flag_w == 0) continue;
-        if (!try f.argsApart(args[j .. j + 1])) try m.addRefusal(f, inst, .element, stored_twice_arg);
+        f.store_apart = true;
+        const apart = f.argsApart(args[j .. j + 1]);
+        f.store_apart = false;
+        if (!try apart) try m.addRefusal(f, inst, .element, stored_twice_arg);
     };
     // A callee whose arms tell its runs apart (kernel §6 rule 7, *A
     // callee's arms*): the call is a `case` of its arms.
@@ -21003,7 +21119,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
             // part*) asks nothing.
             if (c.cell_row and j < arg_insts.len and !try f.holdsPart(try m.placeOfInst(arg_insts[j].int()))) continue;
             const w: u32 = @intCast(f.atoms.items.len);
-            const dup = try f.argLeaves(args[j], sig, @intCast(se), &.{}, false, &f.atoms);
+            const dup = if (c.cell_row) try f.storedLeaves(args[j], sig, @intCast(se), &f.atoms) else try f.argLeaves(args[j], sig, @intCast(se), &.{}, false, &f.atoms);
             // A written argument of no cell asks nothing, and is accepted;
             // but the slot of the record at its root is the record's object,
             // which a record always holds (kernel §11.2): a written one that
@@ -21029,6 +21145,9 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 .old_at = old_at,
                 .others_at = call_at,
                 .parts_only = c.cell_row,
+                .store = c.cell_row and !f.belowCell(m.loc.layoutEntries(sig), m.loc.layoutEntries(sig)[se].loc),
+                .moved = !f.belowCell(m.loc.layoutEntries(sig), m.loc.layoutEntries(sig)[se].loc) and movedByCallee(c, j, se),
+                .holds_list = !c.cell_row or j >= arg_insts.len or try f.holdsList(try m.placeOfInst(arg_insts[j].int())),
             });
         };
     }
@@ -22595,13 +22714,35 @@ fn partApart(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList(
     var each: std.ArrayList([2]u32) = .empty;
     defer each.deinit(f.gpa);
     const len = try f.layoutLen(f.nodes.items[v].place);
-    for (0..len) |e| {
-        const at: u32 = @intCast(buf.items.len);
-        if (try f.leaves(v, @intCast(e), buf)) {
-            buf.shrinkRetainingCapacity(start);
-            return false;
+    const es = f.m.loc.layoutEntries(try f.m.loc.layoutOf(f.nodes.items[v].place));
+    // The field slots of one record are one part: each names the record's
+    // object (kernel §11), which a record's answer made new by a call
+    // (`Record.copy`'s, one cell at each slot) holds at each of them; so
+    // where a store is tested (`store_apart`). Elsewhere each entry is one.
+    var parents: std.ArrayList(u32) = .empty;
+    defer parents.deinit(f.gpa);
+    if (f.store_apart) for (0..len) |e| if (e < es.len and es[e].kind == .field) {
+        const p = f.m.loc.loc_parent.items[es[e].loc];
+        if (std.mem.indexOfScalar(u32, parents.items, p) == null) try parents.append(f.gpa, p);
+    };
+    // A scan of the layout for each record is work (kernel §8).
+    if (parents.items.len != 0) _ = f.charge(Loc.scanUnits(len) * parents.items.len);
+    for (0..parents.items.len + 1) |pi| {
+        // Each record's slots, then each other entry alone.
+        const run_at: u32 = @intCast(buf.items.len);
+        for (0..len) |e| {
+            const slot = e < es.len and es[e].kind == .field;
+            if (pi < parents.items.len) {
+                if (!slot or f.m.loc.loc_parent.items[es[e].loc] != parents.items[pi]) continue;
+            } else if (slot and f.store_apart) continue;
+            const at: u32 = @intCast(buf.items.len);
+            if (try f.leaves(v, @intCast(e), buf)) {
+                buf.shrinkRetainingCapacity(start);
+                return false;
+            }
+            if (pi == parents.items.len and buf.items.len != at) try each.append(f.gpa, .{ at, @intCast(buf.items.len) });
         }
-        if (buf.items.len != at) try each.append(f.gpa, .{ at, @intCast(buf.items.len) });
+        if (pi < parents.items.len and buf.items.len != run_at) try each.append(f.gpa, .{ run_at, @intCast(buf.items.len) });
     }
     if (!try f.runsApart(buf.items, each.items)) {
         buf.shrinkRetainingCapacity(start);
@@ -24001,22 +24142,13 @@ fn storedAnswer(f: *Frame, v: Val, use: *const Use) Error!void {
             return !u.fnc.pair_apart or fr.pairPart(loc) == 1;
         }
     };
-    // (L): a source at two parts of the answer that do not hold each other.
-    for (ans, 0..) |ae, e| if (stored.at(f, use, ae.loc)) for (lc.res[e]) |s| {
-        if (s.kind != .param) continue;
-        for (ans[e + 1 ..], e + 1..) |oe, o| if (stored.at(f, use, oe.loc) and !m.loc.isPrefix(ae.loc, oe.loc) and !m.loc.isPrefix(oe.loc, ae.loc)) for (lc.res[o]) |x| {
-            if (x.kind == .param and x.a == s.a and x.e == s.e) return f.refuse(use, .element, stored_twice);
-        };
+    // (L): a cell of a parameter or a capture at two places of the stored
+    // answer, or twice at one (`Contract.nonlinear`): in some value of the
+    // answer's join, so the arms of a `case` are apart (`dup_at`, as
+    // `Frame.markShared` finds it).
+    if (lc.nonlinear) for (ans, 0..) |ae, e| if (stored.at(f, use, ae.loc)) {
+        if (lc.dup_at.len != ans.len or lc.dup_at[e]) return f.refuse(use, .element, stored_twice);
     };
-    var others: std.ArrayList(Other) = .empty;
-    defer others.deinit(f.gpa);
-    for (use.site.others, 0..) |o, i| try others.append(f.gpa, if (i == use.j) .{ .v = v_none } else o);
-    const first: usize = others.items.len;
-    for (0..code.ncaps) |k| {
-        const j = code.own_params + k;
-        if (j >= lc.arity) break;
-        try others.append(f.gpa, .{ .v = try f.capVal(code, k), .sig = lc.layouts[j], .flags = lc.flags[lc.off[j]..lc.off[j + 1]] });
-    }
     for (ans, 0..) |ae, e| if (stored.at(f, use, ae.loc)) for (lc.res[e]) |s| switch (s.kind) {
         .fresh => if (!freshOwn(m, lc, @intCast(e), s)) return f.refuse(use, .supply, stored_not_own),
         .param => {
@@ -24025,31 +24157,54 @@ fn storedAnswer(f: *Frame, v: Val, use: *const Use) Error!void {
                 if (lc.flags[lc.off[s.a] + s.e] & flag_e != 0 or renewNames(m, lc, s)) return f.refuse(use, .supply, stored_not_own);
                 continue;
             }
-            const k = s.a - code.own_params;
-            if (k >= code.ncaps or s.a >= lc.arity) return f.refuse(use, .supply, stored_not_own);
             // A captured value: a write demand at the call, where the holder
             // runs the function once within it.
-            const top = runsWithin(use) orelse return f.refuse(use, .supply, stored_not_own);
-            if (top != use) return f.refuse(use, .supply, stored_not_own);
-            const sig = lc.layouts[s.a];
-            const se = m.loc.layoutEntries(sig)[s.e];
-            const w: u32 = @intCast(f.atoms.items.len);
-            const dup = try f.argLeaves(others.items[first + k].v, sig, s.e, &.{}, true, &f.atoms);
-            try f.demand(w, .{
-                .point = use.site.inst,
-                .callee_inst = use.site.callee,
-                .loc = se.loc,
-                .others = others.items,
-                .arg = first + k,
-                .se = s.e,
-                .dup = dup and !se.single,
-                .field_only = se.kind == .field,
-                .kind = .callsite,
-                .parts_only = true,
-            });
+            if (!try f.captureMoved(use, code, s)) return f.refuse(use, .supply, stored_not_own);
         },
         else => return f.refuse(use, .supply, stored_not_own),
     };
+}
+
+/// The known function `code` at `use` answers its capture `s`, and the
+/// holder stores that answer in a cell (kernel §13 item 14, rule (S)):
+/// where the holder runs the function once within the call (`Fn.once`, a
+/// cell's row), the capture is a write demand at the call, of its parts, as
+/// a capture written by such a run is (`captureSlots`). False where it
+/// does not, and no demand is made.
+fn captureMoved(f: *Frame, use: *const Use, code: Code, s: Src) Error!bool {
+    const m = f.m;
+    const lc = code.contract;
+    if (s.a < code.own_params or s.a >= lc.arity) return false;
+    const k = s.a - code.own_params;
+    if (k >= code.ncaps or use.kind != .call or !use.fnc.once) return false;
+    const top = runsWithin(use) orelse return false;
+    if (top != use) return false;
+    var others: std.ArrayList(Other) = .empty;
+    defer others.deinit(f.gpa);
+    for (use.site.others, 0..) |o, i| try others.append(f.gpa, if (i == use.j) .{ .v = v_none } else o);
+    const first: usize = others.items.len;
+    for (0..code.ncaps) |c| {
+        const j = code.own_params + c;
+        if (j >= lc.arity) break;
+        try others.append(f.gpa, .{ .v = try f.capVal(code, c), .sig = lc.layouts[j], .flags = lc.flags[lc.off[j]..lc.off[j + 1]] });
+    }
+    const sig = lc.layouts[s.a];
+    const se = m.loc.layoutEntries(sig)[s.e];
+    const w: u32 = @intCast(f.atoms.items.len);
+    const dup = try f.argLeaves(others.items[first + k].v, sig, s.e, &.{}, true, &f.atoms);
+    try f.demand(w, .{
+        .point = use.site.inst,
+        .callee_inst = use.site.callee,
+        .loc = se.loc,
+        .others = others.items,
+        .arg = first + k,
+        .se = s.e,
+        .dup = dup and !se.single,
+        .field_only = se.kind == .field,
+        .kind = .callsite,
+        .parts_only = true,
+    });
+    return true;
 }
 
 /// A refusal of rule (B) at `use`: a record's line where the part kept is
@@ -24124,12 +24279,16 @@ fn handedAt(f: *Frame, use: *const Use, lc: *const Contract) Error!?BorrowHanded
 /// field, opaque or var, at the type the call hands it where that is
 /// known (`handedAt`). A closure and a cell's handle are no part.
 fn isPartAt(f: *Frame, lc: *const Contract, at: ?BorrowHanded, s: Src) bool {
-    const k = f.m.loc.layoutEntries(lc.layouts[s.a])[s.e].kind;
+    const pes = f.m.loc.layoutEntries(lc.layouts[s.a]);
+    const k = pes[s.e].kind;
     if (k == .closure or k == .cell) return false;
+    // The contents of a cell the value holds are that cell's (*A part*).
+    if (f.belowCell(pes, pes[s.e].loc)) return false;
     if (s.a != 0) return true;
     const h = at orelse return true;
     for (h.es, h.cov, h.host) |e, c, host| {
         if (!Loc.hits(c, s.e) or e.kind == .closure or e.kind == .cell) continue;
+        if (f.belowCell(h.es, e.loc)) continue;
         // A host value: no beni code writes it in place (kernel §13 item
         // 14, *A part*, amended 2026-12-30).
         if (host) continue;
@@ -24140,6 +24299,34 @@ fn isPartAt(f: *Frame, lc: *const Contract, at: ?BorrowHanded, s: Src) bool {
         if (lc.record_copy and f.rootSlot(e.loc)) continue;
         return true;
     }
+    return false;
+}
+
+/// Whether the contract `c` names, in a cell of an argument, the value its
+/// parameter `j` holds at entry `se`: in what the call leaves there
+/// (`Contract.renewAt`) or at a moment (`Moment.held`). Only a store of the
+/// callee puts it there (`DemandIn.moved`), where the entry is no cell's
+/// contents.
+fn movedByCallee(c: *const Contract, j: usize, se: usize) bool {
+    const is = struct {
+        fn it(x: CMod.Src, jj: usize, ee: usize) bool {
+            return x.kind == .param and x.a == jj and x.e == ee;
+        }
+    };
+    for (c.renew) |got| if (got) |srcs| for (srcs) |x| {
+        if (is.it(x, j, se)) return true;
+    };
+    for (c.moments) |mo| for (mo.held) |h| {
+        if (is.it(h.src, j, se)) return true;
+    };
+    return false;
+}
+
+/// Whether location `loc` is below a cell's handle among the entries `es`:
+/// the contents of a cell that a value holds, which no part of the value is
+/// (kernel §13 item 14, *A part*).
+fn belowCell(f: *const Frame, es: []const Loc.Entry, loc: u32) bool {
+    for (es) |c| if (c.kind == .cell and c.loc != loc and f.m.loc.isPrefix(c.loc, loc)) return true;
     return false;
 }
 
@@ -26949,6 +27136,9 @@ const AnswersAt = struct {
 /// location). A parameter of a known function that has the location is what
 /// that function's own use hands it: this is the composition.
 fn resolve(f: *Frame, use: *const Use, src: Src, suffix: []const u64, deep: bool, sink: anytype, depth: u32) Error!void {
+    // Read by the one `argLeaves` of what is handed at this source (`copy_slots`).
+    const copy_slots = f.copy_slots;
+    f.copy_slots = false;
     if (f.tick()) return;
     switch (src.kind) {
         // A cell the holder made: its one root at this call, an atom like any other (kernel §4.2).
@@ -27004,7 +27194,10 @@ fn resolve(f: *Frame, use: *const Use, src: Src, suffix: []const u64, deep: bool
                     // The part of the use's entry that the function's entry is. An
                     // entry of the use below the function's entry is all of it.
                     const part = try f.partBelow(lc.layouts[src.a], src.e, up.fnc.layouts[src.a], slot.fe, suffix, &labels);
-                    for (slot.srcs) |ss| try f.resolve(up, ss, part, wide, sink, depth + 1);
+                    for (slot.srcs) |ss| {
+                        f.copy_slots = copy_slots;
+                        try f.resolve(up, ss, part, wide, sink, depth + 1);
+                    }
                 }
                 return;
             }
@@ -27012,6 +27205,7 @@ fn resolve(f: *Frame, use: *const Use, src: Src, suffix: []const u64, deep: bool
             f.paired_exact = f.resolve_exact and depth == 0;
             f.resolve_exact = false;
             const exact = f.paired_exact;
+            f.copy_slots = copy_slots;
             const dup = try f.argLeaves(use.args[src.a], use.c.layouts[src.a], src.e, suffix, deep, &f.atoms);
             // At positions of the argument's list (kernel §6 rule 10, *A
             // position*), as a result's source is read (`atPositions`): a
@@ -29260,6 +29454,8 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 for (slots.items) |slot| {
                     // The holder can hand one cell to two calls: two answers can be that cell.
                     if (!slot.free) st.twice = true;
+                    // `Record.copy`'s answer holds no slot of the record it is handed (`copiedSlots`).
+                    const copy_slots = lc.record_copy and ls.a == 0;
                     // The part of what is handed that the function's parameter entry is.
                     const at_part = if (as_on) try f.partAsked(lc.layouts[ls.a], ls.e, fnc.layouts[ls.a], slot.fe, as_rel.items, st.suffix) else null;
                     const part = at_part orelse try f.partBelow(lc.layouts[ls.a], ls.e, fnc.layouts[ls.a], slot.fe, &.{}, psuffix);
@@ -29275,6 +29471,8 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                         // source it marks (`Src.same_place`, kernel §3.4).
                         f.resolve_exact = exact and (fnc.once or ss.same_place);
                         defer f.resolve_exact = false;
+                        f.copy_slots = copy_slots;
+                        defer f.copy_slots = false;
                         try f.resolve(use, ss, part, if (at_part != null) st.whole else wide, &sink, 0);
                     }
                 }

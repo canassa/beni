@@ -572,7 +572,10 @@ pub fn message(a: Allocator, src: Src, lines: []const Line) Allocator.Error![]co
         };
         if (!wrote) {
             if (store) {
-                try put(&out, a, "Store a copy, made with {s}{s}.\n\n", .{ copies, if (levels.items.len > 1) " down to each level the cell holds" else "" });
+                // A record copied alone keeps the lists it holds (`Ref.make
+                // (Record.copy top)`): the copy goes down to them.
+                const down: []const u8 = if (levels.items.len > 1) " down to each level the cell holds" else if (std.mem.eql(u8, noun, "record")) ", and of each list, dictionary or set it holds with `List.copy`, `Dict.copy` or `Set.copy`" else "";
+                try put(&out, a, "Store a copy, made with {s}{s}.\n\n", .{ copies, down });
             } else if (d.cause == .top_level) {
                 try put(&out, a, "Make it a function that builds a fresh value at each call, or change a copy, made with {s}.\n\n", .{copies});
             } else if (levels.items.len > 1) {

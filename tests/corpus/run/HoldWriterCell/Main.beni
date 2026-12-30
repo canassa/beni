@@ -33,7 +33,7 @@ modified : ⊤ → String
 modified ⊤ =
     c = Ref.make [ 1, 2 ]
     k = (hold λl → List.push l 191) ⊤
-    _ = Ref.modify c λl → ( 0, k l )
+    _ = Ref.modify c λl → ( 0, List.copy (k l) )
     Ref.with c ints
 
 

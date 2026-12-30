@@ -21,7 +21,7 @@ readOnly : ⊤ → Int
 readOnly ⊤ =
     put = [ 7 ]
     r = Ref.make [ 0 ]
-    Ref.update r λ_ → put
+    Ref.update r λ_ → List.copy put
     n = List.length put
     n * 10 + Ref.with r List.length
 

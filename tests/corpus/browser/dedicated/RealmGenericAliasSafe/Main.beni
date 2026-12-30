@@ -12,7 +12,7 @@ cell : Ref.Ref (⊤ → ⊤)
 cell = Ref.make λ⊤ → ⊤
 
 
-w = Ref.set
+w r v = Ref.set r v
 
 
 setIt _ = w cell pageCb
