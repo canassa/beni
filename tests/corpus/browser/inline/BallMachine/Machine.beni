@@ -1,0 +1,174 @@
+--! The simulated hardware: connect its parts to the physics and page.
+
+import Browser.Events
+import Browser.Navigation
+import Bucket exposing (Bucket)
+import Gate exposing (Gate)
+import Log
+import Physics exposing (World, Ball, Signal, AtHopper, Entered, Landed, Settled, Emptied, Exited, AtBay, Returned, Returning, fresh, clock, openTrap, step, held)
+import Queue
+import Ref exposing (Ref)
+import Semaphore exposing (Semaphore)
+import Sensor exposing (Sensor)
+import Task
+import Trapdoor exposing (Trapdoor)
+
+
+--| The parts of one machine.
+pub type alias Machine =
+    world : Ref World
+    hopper : Sensor
+    exit : Sensor
+    bay : Sensor
+    entry : Gate
+    bayGate : Gate
+    bucket : Bucket
+    trapdoor : Trapdoor
+    send : World -> ()
+
+
+pub perBatch : Machine -> Int
+perBatch m = Ref.with m.world λgot → got.perBatch
+
+
+pub make : (World -> ()) -> Machine
+make send =
+    world : Ref World
+    world = Ref.make (fresh ())
+    { world = world
+    , hopper = Queue.unbounded ()
+    , exit = Queue.unbounded ()
+    , bay = Queue.unbounded ()
+    , entry =
+        { open = \() -> Ref.update world \w -> { w | entry = w.entry + 1 }
+        , through = Queue.unbounded ()
+        }
+    , bayGate =
+        { open = \() -> openBay world
+        , through = Queue.unbounded ()
+        }
+    , bucket =
+        { open = \n -> Ref.update world \w -> { w | bucketDoor = n, asked = n }
+        , close = \() -> closeBucket world
+        , landed = Queue.unbounded ()
+        , settled = Queue.unbounded ()
+        }
+    , trapdoor =
+        { open = \() -> Ref.update world openTrap
+        , close = \() -> Ref.update world \w -> { w | trapOpen = False, armed = False }
+        , emptied = Queue.unbounded ()
+        }
+    , send = send
+    }
+
+
+-- With `?debug` in the page's address, as on the flow page, the machine
+-- logs each ball it lets in, each batch it drops and each retry, with the
+-- times on the page's clock.
+pub debugging : () -> Bool
+debugging () =
+    case Browser.Navigation.currentUrl () of
+        Just url ->
+            url.query == Just "debug"
+
+        Nothing ->
+            False
+
+
+closeBucket : Ref World -> ()
+closeBucket world =
+    now = clock ()
+    line = Ref.with world \w ->
+        bucket = List.filter w.balls \b -> b.bucketed
+        first = Maybe.withDefault (List.minimum (List.map bucket \b -> b.landedAt)) w.now
+        "batch: ${List.length bucket} of ${w.asked}, the first in for ${now - first} ms"
+    Log.debug line
+    Ref.update world \v -> { v | bucketDoor = 0, settling = True }
+
+
+openBay : Ref World -> ()
+openBay world =
+    now = clock ()
+    line = Ref.with world \w ->
+        waiting = List.sortBy (List.filter w.balls \b -> b.stage == Returning && b.sensed) \b ->
+            b.arrivedAt
+        case waiting of
+            [ b, ..._ ] ->
+                Just
+                    "retry: ball ${b.id} went round ${b.attempts} times before and waited ${now - max b.arrivedAt w.bayFreeAt} ms"
+
+            [] ->
+                Nothing
+    case line of
+        Just text ->
+            Log.debug text
+
+        Nothing ->
+            ()
+    Ref.update world \v -> { v | bayDoor = v.bayDoor + 1 }
+
+
+simulate : Machine, Semaphore -> ()
+simulate m room = Browser.Events.eachAnimationFrameDelta \ms ->
+    ( sized, atOnce ) = Ref.with m.world \w -> ( w.sized, w.atOnce )
+    if sized /= atOnce then
+        Semaphore.resize room atOnce
+        Ref.update m.world \w -> { w | sized = w.atOnce }
+    -- The clock is read before the update: the function `Ref.modify` runs is
+    -- pure.
+    t = clock ()
+    signals = Ref.modify m.world \w -> step w (min (1 / 30) (ms / 1000)) t
+    _ = List.map signals \s -> signal m s
+    if List.any signals isEntered then
+        line = Ref.with m.world \w -> "in: ${held w} of ${w.atOnce} in the machine"
+        Log.debug line
+    -- The page keeps the world it is sent while the machine goes on writing
+    -- its own, so it gets a copy.
+    m.send (Ref.with m.world Physics.snapshot)
+
+
+isEntered : Signal -> Bool
+isEntered s =
+    case s of
+        Entered _ ->
+            True
+
+        _ ->
+            False
+
+
+signal : Machine, Signal -> ()
+signal m s =
+    _ =
+        case s of
+            AtHopper ball ->
+                Queue.offer m.hopper ball
+
+            Entered ball ->
+                Queue.offer m.entry.through ball
+
+            Landed ball ->
+                Queue.offer m.bucket.landed ball
+
+            Settled ->
+                Queue.offer m.bucket.settled ()
+
+            Emptied ->
+                Queue.offer m.trapdoor.emptied ()
+
+            Exited ball ->
+                Queue.offer m.exit ball
+
+            AtBay ball ->
+                Queue.offer m.bay ball
+
+            Returned ball ->
+                Queue.offer m.bayGate.through ball
+    ()
+
+
+--| Run the simulation in the same scope as the four control fibers.
+pub simulateIn : Task.Scope, Machine, Semaphore -> ()
+simulateIn scope m room =
+    _ = Task.spawnIn scope \() -> simulate m room
+    ()

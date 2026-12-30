@@ -1,0 +1,31 @@
+--! The second module of ThunkReadersApartImported: a thunk read here with
+--! a `make` that bumps a counter.
+
+import Ref exposing (Ref)
+
+
+pub type Loud
+    = Loud Int
+
+
+counter : Ref Int
+counter = Ref.make 0
+
+
+pub count : ⊤ → Int
+count ⊤ = Ref.with counter identity
+
+
+pub make : Int → Loud
+make n =
+    Ref.update counter λk → k + 1
+    Loud n
+
+
+pub farV : a
+    where a.make : Int → a
+farV = a.make 0
+
+
+pub loud : ⊤ → Loud
+loud ⊤ = farV

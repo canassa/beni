@@ -1,0 +1,61 @@
+-- A thunk that makes a cell makes one each time its body runs, and its
+-- memo keeps one slot keyed on the evidence (`Lower.memoArrow`, language.md
+-- §6's table). Reads that pass the same evidence, `Tick.make`, with no
+-- other read between share one cell and see each other's writes: 2. A read
+-- that passes `Quiet.make` makes a cell of its own, 0, and evicts the slot,
+-- so the next `Tick` read makes a new cell, 0. Rule 3 does not fix the
+-- thunk's classes (transparent-effects-proposal.md §14.3 rule 3, amended
+-- 2026-12-30; #3374), and the cell's type is one type, so the value
+-- restriction holds.
+import Io
+import Node exposing (Program)
+import Q exposing (Quiet)
+import Ref exposing (Ref)
+import String
+
+
+pub type Tick
+    = Tick Int
+
+
+pub make : Int → Tick
+make n = Tick n
+
+
+cellV : Ref Int × a
+    where a.make : Int → a
+cellV = ( Ref.make 0, a.make 0 )
+
+
+bumpTick : ⊤ → ⊤
+bumpTick ⊤ =
+    pair : Ref Int × Tick
+    pair = cellV
+    ( c, _ ) = pair
+    Ref.update c λk → k + 1
+
+
+readTick : ⊤ → Int
+readTick ⊤ =
+    pair : Ref Int × Tick
+    pair = cellV
+    ( c, _ ) = pair
+    Ref.with c identity
+
+
+readQuiet : ⊤ → Int
+readQuiet ⊤ =
+    pair : Ref Int × Quiet
+    pair = cellV
+    ( c, _ ) = pair
+    Ref.with c identity
+
+
+main : Program
+main = Io.run λ⊤ →
+    bumpTick ⊤
+    bumpTick ⊤
+    a = readTick ⊤
+    b = readQuiet ⊤
+    c = readTick ⊤
+    Node.printLines (List.map [ a, b, c ] String.fromInt)

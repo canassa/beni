@@ -1,0 +1,93 @@
+-- A value whose body runs at its read calls at the read only the methods
+-- its body calls when it runs. A method the body only hands on, in a lambda
+-- it returns or a list, is called where that lambda is called. So these are
+-- accepted:
+-- * `hV`, an `applied` function whose `mk` suspends inside the lambda it
+--   returns, read and called where a fiber can wait;
+-- * `holder`, a thunk that holds lambdas over a `mk` that suspends;
+-- * `holder` read with an impure `mk` inside the pure function
+--   `Ref.update` calls, which only counts the list;
+-- * `hI`, an `applied` function whose body calls an impure `mk`, read
+--   inside that pure function and not called there.
+-- (transparent-effects-proposal.md §14.3 rule 1 and §15.2 item 7, amended
+-- 2026-12-30; #2834, #3374.) An earlier change refused all four.
+import Io
+import Loud exposing (Loud, counter)
+import Node exposing (Program)
+import Ref
+import String
+
+
+pub type S
+    = S Int
+
+
+pub mk : Int → S
+mk n =
+    Io.sleep 5
+    S n
+
+
+unS : S → Int
+unS s =
+    case s of
+        S n →
+            n
+
+
+hV : Int → a
+    where a.mk : Int → a
+hV =
+    t = 1
+    λn → a.mk (n + t)
+
+
+holder : List (Int → a)
+    where a.mk : Int → a
+holder = [ λn → a.mk n ]
+
+
+hI : Int → a
+    where a.mk : Int → a
+hI =
+    t = a.mk 0
+    λn → t
+
+
+handedOn : ⊤ → Int
+handedOn ⊤ =
+    g : Int → S
+    g = hV
+    unS (g 4)
+
+
+held : ⊤ → Int
+held ⊤ =
+    fs : List (Int → S)
+    fs = holder
+    List.foldl fs 0 λf acc → acc + unS (f 3)
+
+
+counted : ⊤ → Int
+counted ⊤ =
+    r = Ref.make 0
+    Ref.update r λk →
+        fs : List (Int → Loud)
+        fs = holder
+        k + List.length fs
+    Ref.with r identity
+
+
+notCalled : ⊤ → Int
+notCalled ⊤ =
+    r = Ref.make 0
+    Ref.update r λk →
+        g : Int → Loud
+        g = hI
+        k + 1
+    Ref.with r identity + Ref.with counter identity
+
+
+main : Program
+main = Io.run λ⊤ →
+    Node.printLines (List.map [ handedOn ⊤, held ⊤, counted ⊤, notCalled ⊤ ] String.fromInt)
