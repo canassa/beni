@@ -420,6 +420,17 @@ choices of §8.1 item 11 lands.
    and the units of every form unchanged; the segments' flat atoms at most 32 a line at 200 lines on
    the five forms, or the finding above; the peak memory at 128 lines at or below master
    `bee420f603`'s (#3337).
+   *As built 2026-12-30:* the failing atoms are not in the shared history, but each refused run is a
+   `kept` segment made before the meeting (the `uniqueThin` of a join of two unsettled arms), and
+   its failing atom is its first, the record's own atom. A `kept` segment cannot be gone into, so the
+   split cuts it with a fifth kind of segment, `part` (kernel §8.1 item 1, amended; *As built
+   2026-12-30, slice 7*). The flat atoms at 200 lines fall 1 027 671 → 5 591 on the Result form (28 a
+   line; 26 to 28 on the other three) and 120 203 → 1 205 on the arms form (6); the units and the
+   verdicts do not change; `checkMeet` compares every map the split makes, under its bounds. Not
+   met: the peak memory at 128 lines is 124, 123, 124 and 131 MB on the four Result forms, against
+   121, 119, 120 and 127 for `bee420f603` (146, 144, 146, 152 on master); the arms form is 50 against
+   158. The rest is the atom's 8 bytes of slice 1, not the segments (5.7 MB at 128 lines). Slice 8
+   can read a shared history now.
 8. **What a reader of the shared segments visits** (#3351, a measurement, after slice 7). A counting
    reader, which no verdict reads, for the largest readers of the Result forms (the keep functions of
    `applyAt`, the operand tests' lookups, the write set, the later-read test): the `(segment,
