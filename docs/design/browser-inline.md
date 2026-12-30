@@ -208,9 +208,10 @@ change nothing: before, a tagger that logged (`choose v = _ = Debug.log "tagger"
 its log dropped at every value, with no error. A declaration's taggers — the tagger and each
 function a `Sub.map` composed onto it — must each be proven total (`transparent-effects-proposal.md`
 §14.9): a constructor; a declaration whose total bit the checker set; or a lambda or local function
-whose body calls only constructors and declarations proven total, compares only by a primitive or
-such a declaration, and reads only declarations proven total (`Writes.bodyTotal`, which follows
-`check/Totality.zig`'s walk). A set with a tagger not proven so is `Subscriptions.effect` and is
+whose body calls only constructors, declarations proven total and local functions whose bodies are
+proven so and that reach no call of themselves, compares only by a primitive or such a declaration,
+and reads only declarations proven total (`Writes.bodyTotal`, a conservative subset of
+`check/Totality.zig`'s walk: a call of a function it is handed is no proof). A set with a tagger not proven so is `Subscriptions.effect` and is
 made where the page runs, as `limit` is, so the tagger is the program's own code, applied to each
 value; a `Tea.application` refuses it, class 4 (interface 1.54's `tagger_effect`). A set whose
 taggers are all proven builds to the same bytes as before. The refusals of the rule above still come

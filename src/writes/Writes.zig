@@ -3648,12 +3648,25 @@ fn funTotal(a: *Writes, fun: u32) Allocator.Error!bool {
     if (a.termTag(fun) != .fun) return false;
     const kind: FunKind = @fromBackingInt(a.termWord(fun, 1));
     const m = a.termWord(fun, 2);
-    return switch (kind) {
-        .ctor => true,
-        .top => a.declTotal(m, a.termWord(fun, 3)),
-        .lambda, .letdef => a.bodyTotal(m, @fromBackingInt(a.bir(m).instData(@fromBackingInt(a.termWord(fun, 4))).rhs)),
-    };
+    const d = a.termWord(fun, 3);
+    switch (kind) {
+        .ctor => return true,
+        .top => return a.declTotal(m, d),
+        .lambda, .letdef => {
+            var locals: LocalProofs = .empty;
+            defer locals.deinit(a.gpa);
+            const inst: Inst.Index = @fromBackingInt(a.termWord(fun, 4));
+            // A local function is walked as a call of it is (`localTotal`),
+            // so a body that calls itself is no proof.
+            if (kind == .letdef) return a.localTotal(m, d, inst, &locals);
+            return a.bodyTotal(m, d, @fromBackingInt(a.bir(m).instData(inst).rhs), &locals);
+        },
+    }
 }
+
+/// Per `let_def` instruction of a local function: whether its body is
+/// proven total, or `busy` while it is being walked.
+const LocalProofs = std.AutoHashMapUnmanaged(u32, enum { busy, yes, no });
 
 /// The checker's totality bit of declaration `d` of module `m`
 /// (`Dispatch.EffectDecl.total`); false for a module it did not check.
@@ -3662,15 +3675,33 @@ fn declTotal(a: *const Writes, m: u32, d: u32) bool {
     return dispatch.effectDecl(d).total;
 }
 
-/// Whether evaluating `body` of module `m` is proven total, as the
-/// checker's walk of a declaration's body proves it (`check/Totality.zig`):
-/// every call is of a constructor or of a declaration proven total, every
-/// method call's callee a primitive comparison or a declaration proven
-/// total, and every value read a declaration proven total. A function the
-/// body makes is not run by making it. Conservative: false is no proof.
-fn bodyTotal(a: *Writes, m: u32, body: Inst.Index) Allocator.Error!bool {
+/// Whether calling the local function that `let_def` instruction `def`
+/// of declaration `d` defines is proven total: its body is, and no call
+/// on the way reaches it again — a recursive local function, or one of a
+/// cycle, is no proof, as a recursive declaration is none to the checker.
+fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: *LocalProofs) Allocator.Error!bool {
+    const gop = try locals.getOrPut(a.gpa, def.int());
+    if (gop.found_existing) return gop.value_ptr.* == .yes;
+    gop.value_ptr.* = .busy;
+    const proven = try a.bodyTotal(m, d, @fromBackingInt(a.bir(m).instData(def).rhs), locals);
+    // Looked up again: the walk may have grown the map.
+    locals.getPtr(def.int()).?.* = if (proven) .yes else .no;
+    return proven;
+}
+
+/// Whether evaluating `body`, of declaration `d` of module `m`, is proven
+/// total: a conservative subset of what the checker's walk of a
+/// declaration's body proves (`check/Totality.zig`). Every call is of a
+/// constructor, of a declaration proven total or of a local function whose
+/// body is proven total (`localTotal`); every method call's callee is a
+/// primitive comparison of numbers, characters or by `===`, or a
+/// declaration proven total; and every declaration read is proven total,
+/// a function's reference too. A function the body makes is not run by
+/// making it. False is no proof.
+fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: *LocalProofs) Allocator.Error!bool {
     const b = a.bir(m);
     const dispatch = a.dispatchOf(m) orelse return false;
+    if (d >= b.decls.len) return false;
     var stack: std.ArrayList(Inst.Index) = .empty;
     defer stack.deinit(a.gpa);
     var ops: std.ArrayList(Inst.Index) = .empty;
@@ -3694,6 +3725,17 @@ fn bodyTotal(a: *Writes, m: u32, body: Inst.Index) Allocator.Error!bool {
                         const t = a.valueTarget(m, callee) orelse return false;
                         if (!a.declTotal(t.m, t.d)) return false;
                     },
+                    // A local function a `let` defines: proven by its body.
+                    // A parameter, a pattern's variable or a `let` constant
+                    // holding a function is code this walk cannot see.
+                    .local => {
+                        const ls = b.declLocals(b.decls[d]);
+                        const li = b.instData(callee).lhs;
+                        if (li >= ls.len or ls[li].kind != .let or b.instTag(ls[li].inst) != .let_def) return false;
+                        const def = b.extraData(@fromBackingInt(b.instData(ls[li].inst).lhs), Bir.LetDef);
+                        if (def.params_start == def.params_end) return false;
+                        if (!try a.localTotal(m, d, ls[li].inst, locals)) return false;
+                    },
                     else => return false,
                 }
                 try stack.appendSlice(a.gpa, b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index));
@@ -3709,8 +3751,8 @@ fn bodyTotal(a: *Writes, m: u32, body: Inst.Index) Allocator.Error!bool {
                     .ext => |t| blk: {
                         const m2 = t.module.int();
                         if (m2 >= a.in.provenance.len) break :blk false;
-                        const d = a.in.provenance[m2].valueDecl(@backingInt(t.value)) orelse break :blk false;
-                        break :blk a.declTotal(m2, d.int());
+                        const vd = a.in.provenance[m2].valueDecl(@backingInt(t.value)) orelse break :blk false;
+                        break :blk a.declTotal(m2, vd.int());
                     },
                     else => false,
                 };
