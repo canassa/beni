@@ -202,6 +202,17 @@ pub const Scheme = struct {
     /// Optional block: count, then (quantifier, path length, field symbols).
     wire_paths: u32 = no_terms,
     eval_realms: u8 = 0,
+    /// A value whose body runs at each read: no parameters, evidence, and a
+    /// body that is no `lambda` (a `thunk` or an `applied` function;
+    /// transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30).
+    runs_at_read: bool = false,
+    /// Such a value's evaluation level, `EffectsLevel.Level` as an integer
+    /// (pure 0, debug 1, impure 2, suspends 3); 0 for every other value.
+    eval_level: u8 = 0,
+    /// Where `runs_at_read`: the first 16 `where` methods, by evidence
+    /// position, that the body calls when it runs; a read joins its copies
+    /// of those, and of every method past 16 (`ThunkReads.joinMethods`).
+    eval_methods: u16 = 0,
 };
 
 /// An effect block's words, read (transparent-effects-proposal.md §14.6).

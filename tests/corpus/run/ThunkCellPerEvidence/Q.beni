@@ -1,0 +1,15 @@
+--! The second module of ThunkCellPerEvidence: the other evidence.
+
+pub type Quiet
+    = Quiet Int
+
+
+pub make : Int → Quiet
+make n = Quiet n
+
+
+pub unQuiet : Quiet → Int
+unQuiet q =
+    case q of
+        Quiet n →
+            n

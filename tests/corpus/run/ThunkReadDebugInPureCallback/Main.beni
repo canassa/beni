@@ -1,0 +1,38 @@
+-- A thunk whose own body only calls `Debug` is `debug`, not impure, and
+-- a pure function may call `Debug`: read inside the pure function
+-- `Ref.update` calls, of this module and of another, it is accepted. The
+-- interface publishes the level, not only whether it is above `pure`
+-- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30;
+-- #2834).
+import Far
+import Io
+import Node exposing (Program)
+import Ref
+import String
+
+
+pub type Tick
+    = Tick Int
+
+
+pub make : Int → Tick
+make n = Tick n
+
+
+nearV : a
+    where a.make : Int → a
+nearV =
+    _ = Debug.log "near" 0
+    a.make 0
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = Ref.make 0
+    Ref.update r λk →
+        t : Tick
+        t = Far.farV
+        u : Tick
+        u = nearV
+        k + 1
+    Node.printLines [ String.fromInt (Ref.with r identity) ]

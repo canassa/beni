@@ -26,6 +26,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const InternPool = @import("../InternPool.zig");
 const Interface = @import("../resolve/Interface.zig");
+const ThunkReads = @import("ThunkReads.zig");
 const TypeStore = @import("TypeStore.zig");
 const Evidence = @import("Evidence.zig");
 const int_hash = @import("int_hash.zig");
@@ -253,6 +254,9 @@ pub const Writer = struct {
             .effects = effects,
             .wire_paths = wire_paths,
             .eval_realms = if (w.effects) |p| p.effects.evalRealms(p.decl) else 0,
+            .eval_level = if (w.effects) |p| @backingInt(ThunkReads.level(p.effects, p.decl)) else 0,
+            .runs_at_read = if (w.effects) |p| ThunkReads.runsAtRead(p.effects, p.decl) else false,
+            .eval_methods = if (w.effects) |p| ThunkReads.publishedMethods(p.effects, p.decl) else 0,
             .total = if (w.effects) |p| p.decl < p.effects.total.len and p.effects.total[p.decl] else false,
         });
         try w.finish(mark);

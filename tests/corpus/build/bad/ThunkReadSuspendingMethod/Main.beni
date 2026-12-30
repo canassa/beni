@@ -1,0 +1,66 @@
+-- build/bad: a read of a value whose body runs at its read (a thunk, or an
+-- `applied` function) runs each method it is handed there, and a read has
+-- no suspendable form: a method that suspends is `must_not_suspend` at the
+-- read. Direct, an `applied` function's, and another module's thunk
+-- (transparent-effects-proposal.md §14.3 rules 1 and 3 and §15.2 item 7,
+-- amended 2026-12-30; #2834, #3374). Before rule 3 stopped fixing these
+-- values, the value's own demand caught the first two, and the third
+-- printed `NaN` in development and `[object Object]1` in release.
+import Far
+import Io
+import Node exposing (Program)
+import String
+
+
+pub type P
+    = P Int
+
+
+pub mk : Int → P
+mk n =
+    Io.sleep 10
+    P n
+
+
+unP : P → Int
+unP p =
+    case p of
+        P n →
+            n
+
+
+zeroV : a
+    where a.mk : Int → a
+zeroV = a.mk 5
+
+
+hV : Int → a
+    where a.mk : Int → a
+hV =
+    t = a.mk 5
+    λn → t
+
+
+direct : ⊤ → Int
+direct ⊤ =
+    p : P
+    p = zeroV
+    unP p + 1
+
+
+applied : ⊤ → Int
+applied ⊤ =
+    g : Int → P
+    g = hV
+    unP (g 1) + 1
+
+
+imported : ⊤ → Int
+imported ⊤ =
+    p : P
+    p = Far.farV
+    unP p + 1
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines (List.map [ direct ⊤, applied ⊤, imported ⊤ ] String.fromInt)
