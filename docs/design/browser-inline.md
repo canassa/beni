@@ -216,7 +216,8 @@ made where the page runs, as `limit` is, so the tagger is the program's own code
 value; a `Tea.application` refuses it, class 4 (interface 1.54's `tagger_effect`). A set whose
 taggers are all proven builds to the same bytes as before. The refusals of the rule above still come
 first: a tagger that gives no constructor is class 3 even when it has an effect. Page:
-`browser/inline/StaticTaggerEffects`, against `browser-tea`'s transcript.
+`browser/inline/StaticTaggerEffects`, against `browser-tea`'s transcript; a tagger whose local helper
+is proven keeps the direct send, `emit/release/inline/SubscriptionTaggerHelper`.
 
 ## 4. Commands
 

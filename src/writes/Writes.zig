@@ -3653,20 +3653,25 @@ fn funTotal(a: *Writes, fun: u32) Allocator.Error!bool {
         .ctor => return true,
         .top => return a.declTotal(m, d),
         .lambda, .letdef => {
-            var locals: LocalProofs = .empty;
-            defer locals.deinit(a.gpa);
+            const b = a.bir(m);
+            if (d >= b.decls.len) return false;
+            // One state per local of the declaration: every function the
+            // walk reaches by a local is one of its `let`s.
+            const locals = try a.gpa.alloc(LocalProof, b.declLocals(b.decls[d]).len);
+            defer a.gpa.free(locals);
+            @memset(locals, .unseen);
             const inst: Inst.Index = @fromBackingInt(a.termWord(fun, 4));
             // A local function is walked as a call of it is (`localTotal`),
             // so a body that calls itself is no proof.
-            if (kind == .letdef) return a.localTotal(m, d, inst, &locals);
-            return a.bodyTotal(m, d, @fromBackingInt(a.bir(m).instData(inst).rhs), &locals);
+            if (kind == .letdef) return a.localTotal(m, d, inst, locals);
+            return a.bodyTotal(m, d, @fromBackingInt(b.instData(inst).rhs), locals);
         },
     }
 }
 
-/// Per `let_def` instruction of a local function: whether its body is
-/// proven total, or `busy` while it is being walked.
-const LocalProofs = std.AutoHashMapUnmanaged(u32, enum { busy, yes, no });
+/// Per local of a declaration that names a local function: whether its
+/// body is proven total, or `busy` while it is being walked.
+const LocalProof = enum { unseen, busy, yes, no };
 
 /// The checker's totality bit of declaration `d` of module `m`
 /// (`Dispatch.EffectDecl.total`); false for a module it did not check.
@@ -3679,13 +3684,18 @@ fn declTotal(a: *const Writes, m: u32, d: u32) bool {
 /// of declaration `d` defines is proven total: its body is, and no call
 /// on the way reaches it again — a recursive local function, or one of a
 /// cycle, is no proof, as a recursive declaration is none to the checker.
-fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: *LocalProofs) Allocator.Error!bool {
-    const gop = try locals.getOrPut(a.gpa, def.int());
-    if (gop.found_existing) return gop.value_ptr.* == .yes;
-    gop.value_ptr.* = .busy;
-    const proven = try a.bodyTotal(m, d, @fromBackingInt(a.bir(m).instData(def).rhs), locals);
-    // Looked up again: the walk may have grown the map.
-    locals.getPtr(def.int()).?.* = if (proven) .yes else .no;
+fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: []LocalProof) Allocator.Error!bool {
+    const b = a.bir(m);
+    const li = b.extraData(@fromBackingInt(b.instData(def).lhs), Bir.LetDef).local;
+    if (li >= locals.len) return false;
+    switch (locals[li]) {
+        .unseen => {},
+        .yes => return true,
+        .busy, .no => return false,
+    }
+    locals[li] = .busy;
+    const proven = try a.bodyTotal(m, d, @fromBackingInt(b.instData(def).rhs), locals);
+    locals[li] = if (proven) .yes else .no;
     return proven;
 }
 
@@ -3698,7 +3708,7 @@ fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: *LocalProofs)
 /// declaration proven total; and every declaration read is proven total,
 /// a function's reference too. A function the body makes is not run by
 /// making it. False is no proof.
-fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: *LocalProofs) Allocator.Error!bool {
+fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof) Allocator.Error!bool {
     const b = a.bir(m);
     const dispatch = a.dispatchOf(m) orelse return false;
     if (d >= b.decls.len) return false;
