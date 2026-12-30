@@ -2,6 +2,7 @@
 119:5 list_still_used direct
 120:5 list_still_used direct
 121:5 list_still_used direct
+123:5 list_still_used direct
 124:5 list_still_used passed
 125:5 list_still_used mapped
 126:5 list_still_used after
