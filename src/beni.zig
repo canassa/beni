@@ -1,5 +1,5 @@
 //! Library root (docs/design/frontend.md §2): re-exports every internal
-//! module and is the root of the hermetic test suite (`zig build test`).
+//! module and is the root of the hermetic test suite (`zorg build test`).
 //! `main.zig` is a thin shell over this; the bench harness imports it too.
 
 const std = @import("std");

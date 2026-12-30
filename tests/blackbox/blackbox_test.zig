@@ -2971,7 +2971,7 @@ test "fmt refuses a file it cannot write and leaves every byte of it alone" {
 // back as a regular file holding the formatted text while the module it
 // pointed at kept its old bytes — the link destroyed, the real file
 // unformatted, exit 0. The link is now followed to the file it names, which
-// is what `gofmt` and `zig fmt` do.
+// is what `gofmt` and `zorg fmt` do.
 test "fmt writes through a symlink and leaves the link itself alone" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
@@ -6879,7 +6879,7 @@ test "dump --stage=graph prints the type edges, identically at --jobs=1 and --jo
     // │ VERIFY SIDE EFFECTS                     │
     // └─────────────────────────────────────────┘
     // The whole edge set, core included, against the golden next to the
-    // fixture. Bless with `BENI_WRITE_EXPECTED=1 zig build test-blackbox`.
+    // fixture. Bless with `BENI_WRITE_EXPECTED=1 zorg build test-blackbox`.
     try expectGolden(type_owner_edges ++ "/_expected.graph", dumps[0]);
 }
 
@@ -6899,7 +6899,7 @@ fn expectGolden(path: []const u8, actual: []const u8) !void {
         return;
     }
     const expected = std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(world.max_stream_bytes)) catch |err| {
-        std.debug.print("{s}: {t} (bless with BENI_WRITE_EXPECTED=1 zig build test-blackbox)\n", .{ path, err });
+        std.debug.print("{s}: {t} (bless with BENI_WRITE_EXPECTED=1 zorg build test-blackbox)\n", .{ path, err });
         return err;
     };
     defer gpa.free(expected);

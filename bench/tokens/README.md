@@ -4,7 +4,7 @@
 spelling and in its ASCII spelling), Elm, TypeScript and JavaScript frameworks and OCaml, with
 three public tokenizers. The method and the results are
 [`docs/design/research/128-llm-token-cost.md`](../../docs/design/research/128-llm-token-cost.md).
-This directory is in no gate and is no dependency of `zig build`.
+This directory is in no gate and is no dependency of `zorg build`.
 
 ## What is here
 
@@ -29,7 +29,7 @@ for f in tokenizer.json tokenizer_config.json; do
   curl -sL -o models/llama3/$f https://huggingface.co/Xenova/llama-3-tokenizer/resolve/main/$f
 done
 cd -   # back to the repository
-zig build
+zorg build
 node bench/tokens/count.mjs --deps=$d --cache=$d/cache [--json=<file>]
 ```
 

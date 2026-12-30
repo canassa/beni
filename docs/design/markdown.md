@@ -353,7 +353,7 @@ The owner took all three on 2026-11-04 (Cesar, dashboard).
 ## 10. Slices
 
 - **M1 — the parser.** `core/Markdown.beni`: §4's tree and `parse`, the HTML5 reference table,
-  §7's limits. Fixtures: the tree, the limits. `skills/beni/` and `zig build skill-api`.
+  §7's limits. Fixtures: the tree, the limits. `skills/beni/` and `zorg build skill-api`.
   *As built 2026-11-05:* `run/MarkdownTree` and `run/MarkdownLimits`. A harness outside the tree
   rendered `parse`'s tree with commonmark.js's HTML rules (raw HTML as it is) and matched all 652
   examples of the spec, in a development and a `--release` build; slice M2 makes that the

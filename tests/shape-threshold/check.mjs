@@ -4,7 +4,7 @@
 // two lowerings. It comes back once the renamer orders its short names by use.
 // Run by hand: node tests/shape-threshold/check.mjs <beni> <scratch dir>
 //
-// Formerly `zig build test-shape-threshold` (`schema.md` §6, *How a program chooses between shapes and
+// Formerly `zorg build test-shape-threshold` (`schema.md` §6, *How a program chooses between shapes and
 // workers*): builds the dashboard-shaped programs of `gen.mjs` both ways, each seed, and fails
 // when T = `SchemaValid.shape_threshold` has stopped being their crossover: workers must be
 // smaller at T − 4 runs and shapes at T runs, for every seed. It prints every measurement, so

@@ -5,7 +5,7 @@
 # tests/pending/README.md).
 #
 #   <repo-relative path or scenario/<id>> <signature>
-# `zig build test-pending` fails when a fixture is red with no line here, or
+# `zorg build test-pending` fails when a fixture is red with no line here, or
 # for a different signature than the one recorded. A slice that changes WHY a
 # fixture is red updates its line in the same commit, and the reviewer checks
 # it. One line per fixture; a duplicate is malformed. Recorded on 7427828 by R0; each was checked against its CK's

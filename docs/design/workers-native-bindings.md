@@ -9,7 +9,7 @@ raw wrappers or hidden native-shape flow.
 
 ## Pinned input and the first usable generator stage
 
-`zig build native-bindings -- <idl-archive.tgz> <output-directory>` runs the Zig
+`zorg build native-bindings -- <idl-archive.tgz> <output-directory>` runs the Zig
 generator. It accepts exactly the @webref/idl 3.86.0 archive pinned by
 [the receipt](research/workers/sources.json). It verifies its SHA-256 before
 reading IDL. Generation is offline; this command never downloads a dependency.

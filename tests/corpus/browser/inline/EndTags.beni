@@ -10,7 +10,7 @@
 -- their search for an open one at the inner element. happy-dom closes the
 -- elements either way, so the gates build the inserted markup's tree with
 -- parse5, the standard's parser (`tests/browser/parse5.mjs`), and the page
--- shows the fault there as Chrome (`zig build test-browser`) does.
+-- shows the fault there as Chrome (`zorg build test-browser`) does.
 import Browser
 import Html exposing (Html)
 import Tea

@@ -1,5 +1,5 @@
 // Report 40: how small the adaptive `_core/Array.foreign.mjs` gets under brotli 11, and what
-// buys it. Node only. From bench/arrays: `npm ci`, `zig build` at the root, then
+// buys it. Node only. From bench/arrays: `npm ci`, `zorg build` at the root, then
 // `node scenarios.mjs build && node scenarios.mjs test` (the compiled scenarios, and cow's sibling
 // that `test` compares with), then:
 //
@@ -135,7 +135,7 @@ if (mode === 'minify') {
     console.log(file, lines.length, 'cells', ((Date.now() - t0) / 1000).toFixed(1), 's');
   }
 } else if (mode === 'release') {
-  // the real compiler: `beni build --release` (zig-out/bin/beni, `zig build` first) of the scenario
+  // the real compiler: `beni build --release` (zig-out/bin/beni, `zorg build` first) of the scenario
   // modules against a copy of core/ whose Array is min/Array.beni with each sibling as Array.js;
   // what is measured is the `_core/Array.foreign.mjs` the build writes
   const beniBin = path.join(repo, 'zig-out/bin/beni');

@@ -7,7 +7,7 @@
 //   node driver.mjs --chrome=<ws://…/devtools/browser/…> <entry.mjs> [<steps>]
 //
 // The first runs the page in Node under happy-dom (the gates); the second in
-// a headless Chrome the caller launched, as a fresh target (`zig build
+// a headless Chrome the caller launched, as a fresh target (`zorg build
 // test-browser`). Both run the same page code below — the prelude, the step
 // runner and the serialiser — so a transcript differs between them only
 // where the two DOMs do.

@@ -24,7 +24,7 @@ those sections.
 |---|---|---|---|
 | Q3 | Does v1 have defaults? **Answered 2026-10-02 (A.7): yes, Effect-class defaults in the declaration.** | No declaration modifier and no implicit defaults in v1; explicit fallible transformations may deliberately recover missing data. | More application code. Alternatively add Effect-style directional defaults with separate missing/null/failure triggers and encode omission rules. Report 34's no-defaults protocol is evidence scope, not an owner decision about the language. |
 | Q6 | What metadata must descriptions carry, and do JSON Schema output and generators ship in v1? **Answered 2026-10-02 (A.9): everything.** | Carry both endpoints (including opaque conversion targets), external keys, presence/nullability, tag literals, named recursive definitions, check identifiers/parameters, annotations and an explicit opaque-check marker now. Ship inspection in v1; ship JSON Schema and generators later as libraries with fallible results. | Larger descriptions when retained. Omitting metadata now makes later tooling incomplete. Arbitrary functions cannot be translated to JSON Schema or guaranteed to yield a sample; never silently weaken a check. |
-| Q9 | Where does differential testing enter the gates? **Answered 2026-10-02 (A.9): in the gates, as recommended.** | Every schema semantic fixture runs compiled and forced-library paths inside `zig build test-blackbox`, in development/release, with exact values and Issue lists; jobs 1/8 determinism remains mandatory. | Additional runtime; measure the gate cost with specialisation. A separate optional job is cheaper locally but can let the two semantics drift. Differential agreement alone is insufficient: both also assert an independent expected answer. |
+| Q9 | Where does differential testing enter the gates? **Answered 2026-10-02 (A.9): in the gates, as recommended.** | Every schema semantic fixture runs compiled and forced-library paths inside `zorg build test-blackbox`, in development/release, with exact values and Issue lists; jobs 1/8 determinism remains mandatory. | Additional runtime; measure the gate cost with specialisation. A separate optional job is cheaper locally but can let the two semantics drift. Differential agreement alone is insufficient: both also assert an independent expected answer. |
 | Q11 | What is the stored-function abstraction after P2? **Answered 2026-10-02 (A.9): conversions may suspend; inferred per schema.** | Keep two explicit endpoint semantics and separate directional callbacks, but do not freeze an opaque `Schema e a` ABI until H4's seven cases pass. Investigate inferred directional bits across the abstraction/interface boundary. | The library is synchronous and an internal representation may change. Making every schema call suspending is an alternative only with measured cost and owner acceptance; this spec chooses neither an effects runtime nor that alternative. |
 
 The source of settled decisions is [the queue](../../plans/queue.md), *Owner
@@ -802,7 +802,7 @@ the builders and runners over it as `foreign`s — §6's and A.1's "library inte
 privileged core foreign primitives over the same host value". It was first written in beni over
 core's `Js`, and that version is measured in §16's *As built* note: **core is checked whole by every
 compilation**, the engine's 1 300 lines of beni added about 33 ms (a ReleaseSafe compiler) to every
-`beni` process whether or not the program imported `Schema`, and `zig build test-blackbox` went
+`beni` process whether or not the program imported `Schema`, and `zorg build test-blackbox` went
 from 563 to 1 142 user-seconds. Declared as `foreign`s, the same surface costs 2.7 ms. The
 sibling builds and reads the beni values it shares with the program — `Ok` and `Err`, `Present` and
 `Missing`, `Null` and `NonNull`, `Just` and `Nothing`, an `Issue`, a `Shape`, a tuple, a list —
@@ -1888,8 +1888,8 @@ boundaries. Emitted shapes and direction reachability remain separate assertions
 byte-compare diagnostics and complete output trees; interface/cache round trips remain required.
 A.14 removes the forced-library flag and the interpreter differential passes.
 
-The three existing gates remain `zig build test`, `zig build test-blackbox`,
-`zig build fmt-check`. Q9 recommends putting differential execution in the
+The three existing gates remain `zorg build test`, `zorg build test-blackbox`,
+`zorg build fmt-check`. Q9 recommends putting differential execution in the
 second; it is **not wired by this spec commit**. Chrome semantic checks and
 report 34 performance measurements are specialisation evidence, not timing thresholds in
 an otherwise deterministic correctness gate. A failing test is investigated,
@@ -2985,7 +2985,7 @@ program that only builds schemas with the library builds and runs, under `--rele
   it: core is checked whole by every `beni` process, whether or not the program imports `Schema`,
   and the module's check went from 0.34 ms to 34 ms (ReleaseSafe compiler, `--self-profile`,
   best of 5; 1 300 lines of code, the solver alone 15 ms). Four tests already near their budget
-  went over it, and `zig build test-blackbox` went from 563 to 1 142 user-seconds in one A/B at
+  went over it, and `zorg build test-blackbox` went from 563 to 1 142 user-seconds in one A/B at
   moderate load. As `foreign`s over a JavaScript engine the module checks in 2.7 ms, every test is
   inside its budget, and the `typeof` intrinsic was withdrawn with the beni engine. **Core's
   checking cost is per process** — the persistent cache does not help a test's fresh directory —

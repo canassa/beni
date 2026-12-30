@@ -15,7 +15,7 @@
 # a guard moves, re-run this and bless the goldens:
 #
 #   sh tests/corpus/check/depth/generate.sh
-#   BENI_WRITE_EXPECTED=1 BENI_BLESS_ONLY=check/depth zig build test-blackbox
+#   BENI_WRITE_EXPECTED=1 BENI_BLESS_ONLY=check/depth zorg build test-blackbox
 #
 # Everything written here is a few kilobytes, well under the 256 KB the
 # repository is willing to carry (`bench/pathological/`'s rule); the guards

@@ -1,4 +1,4 @@
-//! `zig build beni-fmt-check`'s tool (`tests/fmt_check.zig`), driven on a
+//! `zorg build beni-fmt-check`'s tool (`tests/fmt_check.zig`), driven on a
 //! world of its own (`docs/design/frontend.md` §11.6): a file `beni fmt`
 //! would change fails it, a file that does not parse fails it, and so does
 //! every stale exemption — an entry naming a file that does not exist, one

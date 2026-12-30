@@ -1308,7 +1308,7 @@ test "the corrupt-artifact table: each shape is a miss, never a crash" {
 // `0xFF`, with every outcome either a load `verify` accepts or a refusal —
 // never a trap, never a read past the buffer. Deterministic and bounded, in
 // Debug so a read past a slice is a panic rather than a silent wrong answer;
-// opt-in (`zig build fuzz`, `fuzzing.zig`): the gates run the corrupt-artifact
+// opt-in (`zorg build fuzz`, `fuzzing.zig`): the gates run the corrupt-artifact
 // table above, one hand-picked shape per check.
 //
 // **It runs twice, and the two halves answer two different questions.**

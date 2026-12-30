@@ -1,6 +1,6 @@
 ---
 name: zig-developer
-description: Use when writing, reviewing, debugging, or answering questions about Zig code in beni (an Elm-like language compiled to JavaScript, compiler written in Zig). Provides a Zig 0.16-to-0.17 change summary, an offline 0.16 language reference, and the vendored Zig compiler source for architecture. Check the installed Zig 0.17 standard library for exact APIs rather than relying on memory.
+description: Use when writing, reviewing, debugging, or answering questions about Zig code in beni (an Elm-like language compiled to JavaScript, compiler written in Zig 0.17 and built with Zorg, the owner's Zig 0.17 fork). Provides a Zig 0.16-to-0.17 change summary, an offline 0.16 language reference, and the vendored Zig compiler source for architecture. Check the installed Zorg standard library (`zorg env` → lib_dir) for exact APIs rather than relying on memory.
 ---
 
 # Zig developer for beni
@@ -89,42 +89,51 @@ These are architectural invariants, not style preferences. Flag violations in re
 
 ## Commands
 
-The toolchain is pinned: `flake.nix` + `.envrc` (`use flake`) use Zig **0.17.0**
-from `zig-overlay`, with Node 24 and jq from nixpkgs `nixos-26.05`. ZLS is
-absent because Zig 0.17's new build protocol does not yet provide what ZLS
-needs. Direnv puts Zig on `PATH`; `direnv exec . zig version` should print
-`0.17.0`.
+The toolchain is pinned: `flake.nix` + `.envrc` (`use flake`) use **Zorg**
+(`zorgRelease` in `flake.nix`, a published release of github.com/canassa/zorg),
+with Node 24 and jq from nixpkgs `nixos-26.05`. Zorg is the owner's fork of Zig
+0.17: Zig 0.17.1 with backports and fixes, above all to the self-hosted x86_64
+backend. The language and std are Zig 0.17's, so Zig's documentation and the
+notes here apply. Its binary is `zorg` (there is no `zig` in the shells), its
+std is under `lib/zorg/std`, and it reads `ZORG_*` environment variables
+(`ZORG_GLOBAL_CACHE_DIR`), never `ZIG_*`. Its source is
+github.com/canassa/zorg; it is not vendored, and `references/zig` is upstream
+Zig. A defect in Zorg (a miscompile, a crash, wrong debug info) goes to the
+Zorg project with a reduced reproduction: never work around it in beni's
+code. ZLS is absent because Zig 0.17's new build protocol does not yet provide
+what ZLS needs. Direnv puts Zorg on `PATH`; `direnv exec . zorg version`
+prints its version, `0.17.1+zorg.N`.
 
 **The build graph exists** (M0–M1 shipped: lexer, parser, formatter, BIR lowering;
 see `docs/design/frontend.md` for the contract and `git log` for the milestones).
 Steps:
 
 ```sh
-zig build                  # install zig-out/bin/beni
-zig build test             # hermetic suite (Debug; add -Doptimize=ReleaseSafe too)
-zig build test-blackbox    # spawns the installed binary; runs the corpus walker
-zig build bench -- --generate=100000   # ReleaseFast per-phase throughput
-zig build fmt-check        # zig fmt --check over src build.zig tests bench
-zig build gates            # test, test-blackbox and fmt-check, concurrently
-BENI_WRITE_EXPECTED=1 zig build test-blackbox   # bless corpus goldens (BENI_BLESS_ONLY=<substr>)
+zorg build                  # install zig-out/bin/beni
+zorg build test             # hermetic suite (Debug; add -Doptimize=ReleaseSafe too)
+zorg build test-blackbox    # spawns the installed binary; runs the corpus walker
+zorg build bench -- --generate=100000   # ReleaseFast per-phase throughput
+zorg build fmt-check        # zorg fmt --check over src build.zig tests bench
+zorg build gates            # test, test-blackbox and fmt-check, concurrently
+BENI_WRITE_EXPECTED=1 zorg build test-blackbox   # bless corpus goldens (BENI_BLESS_ONLY=<substr>)
 ```
 
-`zig build gates` takes about 10 s; run it whenever you want an answer, and
+`zorg build gates` takes about 10 s; run it whenever you want an answer, and
 use `-Dtest-filter=` or `-Dcorpus=` to iterate on one failing test. See
 CLAUDE.md's *Building* for `-Dllvm`.
 
 **Submodule vs. toolchain — know which to trust for what.** The vendored
-`references/zig` submodule follows master and may differ from the pinned 0.17
+`references/zig` submodule follows master and may differ from the pinned Zorg
 toolchain. The bundled language reference describes 0.16. So:
 
 - **Architecture** (how the compiler is structured — the table above): read the
   submodule. That is what it is for, and master is the better reference.
 - **API signatures** (what compiles against our toolchain): trust the installed
-  std, which `zig env` locates. It prints **ZON, not JSON** — do not pipe it to
+  std, which `zorg env` locates. It prints **ZON, not JSON** — do not pipe it to
   `jq`:
 
   ```sh
-  STD=$(zig env | sed -n 's/.*\.std_dir = "\(.*\)".*/\1/p')
+  STD=$(zorg env | sed -n 's/.*\.std_dir = "\(.*\)".*/\1/p')
   grep -n "pub fn getEmittedDocs" "$STD/Build/Step/Compile.zig"
   ```
 

@@ -24,7 +24,7 @@ const testing = std.testing;
 const ownership_programs = @import("ownership_programs.zig");
 
 /// The verdict of one of `ownership_programs`, under the hang guard only: its
-/// bound on time is a scenario of `perf_test.zig`, run by `zig build
+/// bound on time is a scenario of `perf_test.zig`, run by `zorg build
 /// test-perf` on the ReleaseFast compiler (#2737, #3064).
 fn expectOwnership(w: *World, p: ownership_programs.Program) !void {
     const r = try w.runWith(try ownership_programs.args(w, p), .{ .raw_diagnostics = true });

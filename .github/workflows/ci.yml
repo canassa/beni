@@ -1,13 +1,13 @@
 # The tests of the gates (CLAUDE.md rule 4) on every pull request and every
-# push to master, with the Zig and Node that flake.nix pins, so CI and every
+# push to master, with the Zorg and Node that flake.nix pins, so CI and every
 # developer run the same toolchain.
 #
 # Every job runs on GitHub's hosted runners, `ubuntu-latest` (the owner,
 # 2026-12-22). Each job that needs Nix installs it and fetches its dev
-# shell from cache.nixos.org (.github/actions/nix). The Zig and run-hash
+# shell from cache.nixos.org (.github/actions/nix). The Zorg and run-hash
 # caches are actions/cache entries: every job restores master's, only a
 # push to master saves them, and the nightly run also saves the Chrome
-# job's Zig caches. A pull request's run saves no entry, so it cannot
+# job's Zorg caches. A pull request's run saves no entry, so it cannot
 # change what master restores.
 #
 name: ci
@@ -60,24 +60,24 @@ jobs:
         id: dev-shell
         uses: ./.github/actions/nix
 
-      # The dev shell puts Zig's global cache in `~/.cache/zig-beni` unless
-      # ZIG_GLOBAL_CACHE_DIR is set already (flake.nix, `zigGlobalCache`).
-      # A runner has one Zig, so nothing evicts its build runner. Here the
-      # global cache stays `~/.cache/zig`: the path that the cache steps
+      # The dev shell puts Zorg's global cache in `~/.cache/zorg-beni` unless
+      # ZORG_GLOBAL_CACHE_DIR is set already (flake.nix, `zorgGlobalCache`).
+      # A runner has one Zorg, so nothing evicts its build runner. Here the
+      # global cache stays `~/.cache/zorg`: the path that the cache steps
       # restore and save, so the entries that master saved still restore.
       # If the shell stops keeping the value, this step fails. Without it
-      # the job saves a directory that Zig does not use.
-      - name: Zig's global cache
+      # the job saves a directory that Zorg does not use.
+      - name: Zorg's global cache
         run: |
-          echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
-          ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig nix develop --command zig env | grep -F ".global_cache_dir = \"$HOME/.cache/zig\""
+          echo "ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg" >> "$GITHUB_ENV"
+          ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg nix develop --command zorg env | grep -F ".global_cache_dir = \"$HOME/.cache/zorg\""
 
       # The run-hash cache (tests/blackbox/run_hash.zig): one empty file
       # per emitted program that ran under Node and matched its golden,
       # named by the digest of everything the verdict depended on. The
       # gates skip Node for a program whose digest is there. The dev shell
       # puts it in `~/.cache/beni-run-hashes` unless BENI_RUN_HASH_DIR is
-      # set already (flake.nix, `runHashCache`); pinned here, as the Zig
+      # set already (flake.nix, `runHashCache`); pinned here, as the Zorg
       # cache is, to the path the cache steps restore and save. If the
       # shell stops keeping the value, this step fails.
       - name: the run-hash cache's directory
@@ -85,31 +85,31 @@ jobs:
           echo "BENI_RUN_HASH_DIR=$HOME/.cache/beni-run-hashes" >> "$GITHUB_ENV"
           BENI_RUN_HASH_DIR=$HOME/.cache/beni-run-hashes nix develop --command sh -c 'test "$BENI_RUN_HASH_DIR" = "$HOME/.cache/beni-run-hashes"'
 
-      # Zig's local and global caches, from master's newest build. A pull
+      # Zorg's local and global caches, from master's newest build. A pull
       # request restores from its own scope and from master's, and it saves
       # nothing; master never restores from a pull request's scope.
-      - name: restore the Zig caches
+      - name: restore the Zorg caches
         id: zig-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .zig-cache
-            ~/.cache/zig
-          key: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
-          restore-keys: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
+            ~/.cache/zorg
+          key: zorg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ github.sha }}
+          restore-keys: zorg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-
 
-      # Zig never prunes its cache, and each master run saves the restored
+      # Zorg never prunes its cache, and each master run saves the restored
       # cache plus its own additions. When a master run restores more than
       # 3 GiB, it starts from nothing, so a saved entry is at most 3 GiB plus
       # one run's additions. A pull request saves nothing and keeps what it
       # restored.
-      - name: bound the Zig caches
+      - name: bound the Zorg caches
         if: ${{ github.event_name == 'push' }}
         run: |
-          du -sh .zig-cache ~/.cache/zig 2>/dev/null || true
-          if [ "$(du -sc .zig-cache ~/.cache/zig 2>/dev/null | tail -1 | cut -f1)" -gt $((3 * 1024 * 1024)) ]; then
-            echo "Zig caches over 3 GiB: removed"
-            rm -rf .zig-cache ~/.cache/zig
+          du -sh .zig-cache ~/.cache/zorg 2>/dev/null || true
+          if [ "$(du -sc .zig-cache ~/.cache/zorg 2>/dev/null | tail -1 | cut -f1)" -gt $((3 * 1024 * 1024)) ]; then
+            echo "Zorg caches over 3 GiB: removed"
+            rm -rf .zig-cache ~/.cache/zorg
           fi
 
       # The run-hash cache, from master's newest run. Restoring takes
@@ -142,22 +142,22 @@ jobs:
             rm -rf ~/.cache/beni-run-hashes
           fi
 
-      - name: zig build gates
-        run: nix develop --command zig build gates
+      - name: zorg build gates
+        run: nix develop --command zorg build gates
 
       # Only a push to master saves, also when a test fails, so every pull
       # request starts from master's newest build. A pull request's run
       # writes no cache entry: it cannot change what master restores. The
       # key is new for each commit: it exists already only on a re-run, and
       # then there is nothing to save.
-      - name: save the Zig caches
+      - name: save the Zorg caches
         if: ${{ !cancelled() && github.event_name == 'push' && steps.zig-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .zig-cache
-            ~/.cache/zig
-          key: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+            ~/.cache/zorg
+          key: zorg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ github.sha }}
 
       # The run-hash cache is saved by a push to master, also when a test
       # fails: a failed program writes no digest, and the programs that
@@ -170,10 +170,10 @@ jobs:
           key: run-hashes-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/blackbox/**', 'tests/browser/**', 'tests/serve/**', 'tests/workers/**', 'tests/test_runner.zig', 'build.zig') }}-${{ github.sha }}
 
   # The playground's shipped compiler against the native one, byte for
-  # byte, on the corpus (docs/design/playground.md §6): `zig build
+  # byte, on the corpus (docs/design/playground.md §6): `zorg build
   # test-playground`. It compiles the LLVM ReleaseSmall `.wasm` and the native
   # ReleaseSafe compiler, and `check` needs it, so a difference blocks a
-  # merge. Its Zig caches are its own (`zig-playground-`), first filled from
+  # merge. Its Zorg caches are its own (`zorg-playground-`), first filled from
   # the `tests` job's, so the two jobs never save one key.
   playground:
     name: playground (wasm against native)
@@ -189,46 +189,46 @@ jobs:
       - name: Nix and the dev shell
         uses: ./.github/actions/nix
 
-      # As in `tests`: the global cache stays `~/.cache/zig`.
-      - name: Zig's global cache
+      # As in `tests`: the global cache stays `~/.cache/zorg`.
+      - name: Zorg's global cache
         run: |
-          echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
-          ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig nix develop --command zig env | grep -F ".global_cache_dir = \"$HOME/.cache/zig\""
+          echo "ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg" >> "$GITHUB_ENV"
+          ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg nix develop --command zorg env | grep -F ".global_cache_dir = \"$HOME/.cache/zorg\""
 
-      - name: restore the Zig caches
+      - name: restore the Zorg caches
         id: zig-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .zig-cache
-            ~/.cache/zig
-          key: zig-playground-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+            ~/.cache/zorg
+          key: zorg-playground-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ github.sha }}
           restore-keys: |
-            zig-playground-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
-            zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
+            zorg-playground-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-
+            zorg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-
 
       # As in `tests`: a master run that restores more than 3 GiB starts
       # from nothing.
-      - name: bound the Zig caches
+      - name: bound the Zorg caches
         if: ${{ github.event_name == 'push' }}
         run: |
-          du -sh .zig-cache ~/.cache/zig 2>/dev/null || true
-          if [ "$(du -sc .zig-cache ~/.cache/zig 2>/dev/null | tail -1 | cut -f1)" -gt $((3 * 1024 * 1024)) ]; then
-            echo "Zig caches over 3 GiB: removed"
-            rm -rf .zig-cache ~/.cache/zig
+          du -sh .zig-cache ~/.cache/zorg 2>/dev/null || true
+          if [ "$(du -sc .zig-cache ~/.cache/zorg 2>/dev/null | tail -1 | cut -f1)" -gt $((3 * 1024 * 1024)) ]; then
+            echo "Zorg caches over 3 GiB: removed"
+            rm -rf .zig-cache ~/.cache/zorg
           fi
 
-      - name: zig build test-playground
-        run: nix develop --command zig build test-playground
+      - name: zorg build test-playground
+        run: nix develop --command zorg build test-playground
 
-      - name: save the Zig caches
+      - name: save the Zorg caches
         if: ${{ !cancelled() && github.event_name == 'push' && steps.zig-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .zig-cache
-            ~/.cache/zig
-          key: zig-playground-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+            ~/.cache/zorg
+          key: zorg-playground-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ github.sha }}
 
   # The Lean ownership proofs (proofs/ownership/README.md):
   # `scripts/audit.sh`, the independent audit, then `lake build`, the
@@ -343,7 +343,7 @@ jobs:
   # avoid installing Chromium. Pushes/nightlies run the whole corpus and
   # the site check. Two outputs, one per step of `browser`: `run` says
   # whether the Chrome corpus runs, `pages` whether the site check
-  # (`zig build test-pages`, issue #244) runs. The job runs when one of
+  # (`zorg build test-pages`, issue #244) runs. The job runs when one of
   # them is true, and each step has its own `if:`, so a pull request that
   # changes only the examples runs only the site check (the owner,
   # 2026-11-05).
@@ -451,28 +451,28 @@ jobs:
         uses: ./.github/actions/nix
         with:
           shell: browser
-      - name: Zig's global cache
+      - name: Zorg's global cache
         run: |
-          echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
-          ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig nix develop .#browser --command zig env | grep -F ".global_cache_dir = \"$HOME/.cache/zig\""
-      - name: restore the Zig caches
+          echo "ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg" >> "$GITHUB_ENV"
+          ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg nix develop .#browser --command zorg env | grep -F ".global_cache_dir = \"$HOME/.cache/zorg\""
+      - name: restore the Zorg caches
         id: zig-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .zig-cache
-            ~/.cache/zig
-          key: zig-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+            ~/.cache/zorg
+          key: zorg-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ github.sha }}
           restore-keys: |
-            zig-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
-            zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
-      - name: bound the Zig caches
+            zorg-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-
+            zorg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-
+      - name: bound the Zorg caches
         if: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}
         run: |
-          du -sh .zig-cache ~/.cache/zig 2>/dev/null || true
-          if [ "$(du -sc .zig-cache ~/.cache/zig 2>/dev/null | tail -1 | cut -f1)" -gt $((3 * 1024 * 1024)) ]; then
-            echo "Zig caches over 3 GiB: removed"
-            rm -rf .zig-cache ~/.cache/zig
+          du -sh .zig-cache ~/.cache/zorg 2>/dev/null || true
+          if [ "$(du -sc .zig-cache ~/.cache/zorg 2>/dev/null | tail -1 | cut -f1)" -gt $((3 * 1024 * 1024)) ]; then
+            echo "Zorg caches over 3 GiB: removed"
+            rm -rf .zig-cache ~/.cache/zorg
           fi
       - name: build and test Chrome fixtures
         if: ${{ needs.browser-plan.outputs.run == 'true' }}
@@ -482,10 +482,10 @@ jobs:
           if [ "$CORPUS" = managed ]; then
             # The worker pages: `browser/managed/` on `browser`, and their
             # ports to `browser-inline`, `browser/inline/Worker*` (#2794).
-            nix develop .#browser --command zig build test-browser -Dcorpus=browser/managed --summary all
-            nix develop .#browser --command zig build test-browser -Dcorpus=browser/inline/Worker --summary all
+            nix develop .#browser --command zorg build test-browser -Dcorpus=browser/managed --summary all
+            nix develop .#browser --command zorg build test-browser -Dcorpus=browser/inline/Worker --summary all
           else
-            nix develop .#browser --command zig build test-browser --summary all
+            nix develop .#browser --command zorg build test-browser --summary all
           fi
       # The examples' site as GitHub Pages serves it (issue #244): built
       # with the beni of the step above, served on 127.0.0.1 with Pages'
@@ -495,27 +495,27 @@ jobs:
       - name: load the site's pages and deep paths
         id: site
         if: ${{ !cancelled() && steps.dev-shell.outcome == 'success' && needs.browser-plan.outputs.pages == 'true' }}
-        run: nix develop .#browser --command zig build test-pages --summary all
-      - name: save the Zig caches
+        run: nix develop .#browser --command zorg build test-pages --summary all
+      - name: save the Zorg caches
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && steps.zig-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .zig-cache
-            ~/.cache/zig
-          key: zig-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+            ~/.cache/zorg
+          key: zorg-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ github.sha }}
 
   # The `workers/` corpus (docs/design/boundary.md §9.12 (k)): Workers
   # built for the `cloudflare` platform, run under Miniflare's `workerd` by
   # tests/workers/driver.mjs, on 127.0.0.1, with nothing deployed and no
-  # account used: `zig build test-workers`. Its shell, `.#workers`, adds
+  # account used: `zorg build test-workers`. Its shell, `.#workers`, adds
   # nixpkgs' wrangler to the default shell (a closure of 3.05 GB, against
   # 1.0 GB), from cache.nixos.org. It runs on every pull request, because
   # a change to `core/`, the emitter or the platform can break a
   # Worker, and `check` needs it. It uses no run-hash cache: an empty
   # BENI_RUN_HASH_DIR, which the shell keeps, so every program runs every
   # time, 34 s for the corpus locally. It builds the beni the `tests` job
-  # builds, so it restores that job's Zig caches and saves none.
+  # builds, so it restores that job's Zorg caches and saves none.
   workers:
     name: workers
     runs-on: ubuntu-latest
@@ -531,28 +531,28 @@ jobs:
         uses: ./.github/actions/nix
         with:
           shell: workers
-      - name: Zig's global cache
+      - name: Zorg's global cache
         run: |
-          echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
-          ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig nix develop .#workers --command zig env | grep -F ".global_cache_dir = \"$HOME/.cache/zig\""
+          echo "ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg" >> "$GITHUB_ENV"
+          ZORG_GLOBAL_CACHE_DIR=$HOME/.cache/zorg nix develop .#workers --command zorg env | grep -F ".global_cache_dir = \"$HOME/.cache/zorg\""
       # Empty: no run-hash cache (build.zig, `runHashDir`). If the shell
       # stops keeping the value, this step fails.
       - name: no run-hash cache
         run: |
           echo "BENI_RUN_HASH_DIR=" >> "$GITHUB_ENV"
           BENI_RUN_HASH_DIR='' nix develop .#workers --command sh -c 'test -z "$BENI_RUN_HASH_DIR" && test -n "$BENI_MINIFLARE"'
-      # The tests job's Zig caches, from master's newest build. This job
+      # The tests job's Zorg caches, from master's newest build. This job
       # saves none, so it cannot grow them.
-      - name: restore the Zig caches
+      - name: restore the Zorg caches
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .zig-cache
-            ~/.cache/zig
-          key: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
-          restore-keys: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
-      - name: zig build test-workers
-        run: nix develop .#workers --command zig build test-workers --summary all
+            ~/.cache/zorg
+          key: zorg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ github.sha }}
+          restore-keys: zorg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}-
+      - name: zorg build test-workers
+        run: nix develop .#workers --command zorg build test-workers --summary all
 
   # The examples' site (pages.yml), on every run. ci.yml calls it, and it
   # is not a workflow of its own, so that the deploy below can need the

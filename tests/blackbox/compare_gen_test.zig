@@ -1,4 +1,4 @@
-//! beni's printer of the cross-language benchmark, run by `zig build
+//! beni's printer of the cross-language benchmark, run by `zorg build
 //! test-bench` (docs/design/compare-bench.md §15). Benchmarks are not part
 //! of the gates (the owner, 2026-09-28).
 //!

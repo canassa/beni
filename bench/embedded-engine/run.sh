@@ -39,9 +39,9 @@ EOF
   tar xf qjs.tar.xz && tar xf ng.tar.gz
 }
 
-hostbuild() { # <prefix> <zig build args...>
+hostbuild() { # <prefix> <zorg build args...>
   local prefix=$1; shift
-  (cd "$here" && zig build -Dqjs="$QJS" -Dng="$NG" --prefix "$prefix" --cache-dir "$WORK/zig-cache" "$@")
+  (cd "$here" && zorg build -Dqjs="$QJS" -Dng="$NG" --prefix "$prefix" --cache-dir "$WORK/zig-cache" "$@")
 }
 
 hosts() { hostbuild "$WORK/hosts" -Doptimize=ReleaseFast; }
