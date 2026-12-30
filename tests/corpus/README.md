@@ -919,11 +919,15 @@ at the page in both DOMs, so a `back` past its first entry does nothing.
 A refused `load` is a value and is shown.
 
 **The page is an `http` page with fixed entropy.** Its address is
-`http://127.0.0.1:<port>/_page.html` in both DOMs — Chrome loads it, and
-the program, from a server the driver starts — so `Url.fromString` reads
-it and its path is the same on every machine; only the port differs, and
-no fixture shows it. `crypto.getRandomValues` is a fixed sequence, so a
-program that seeds `Random` from it is deterministic.
+`http://127.0.0.1:8000/_page.html` in both DOMs, so `Url.fromString`
+reads it and a fixture may show `location.href`
+(`browser/inline/ApplicationUrlKept`): the address is the same on every
+machine. Chrome loads the page, and the program, from a server the driver
+starts on a port it picks; each page has a browser context of its own
+whose proxy is that server, which answers for `127.0.0.1:8000`, so pages
+run in parallel and nothing listens on port 8000. `crypto.getRandomValues`
+is a fixed sequence, so a program that seeds `Random` from it is
+deterministic.
 
 A selector is one CSS selector without spaces and must match an element.
 The two lines in parentheses are logged when the step's own task ends,
