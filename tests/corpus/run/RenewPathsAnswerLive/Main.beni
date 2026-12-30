@@ -6,7 +6,7 @@
 -- work, the second path's expansion of `f`'s answer read as done and its
 -- part held nothing, so `a` held `xs` only on the first path and the push
 -- was accepted. A question is in work only while the questions it is
--- nested in are, so the push is refused (ownership-v3-kernel.md §6 rule 8,
+-- nested in are, so the push is refused (ownership-kernel.md §6 rule 8,
 -- *A question in work is one part of the answer*; #2771).
 import List
 import Node exposing (Program)

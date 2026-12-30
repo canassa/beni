@@ -1,7 +1,7 @@
 -- A callee or a closure writes the contents of a cell in place without storing them back, reaches a
 -- switch point, then stores another value in the cell, while a reader (or writer) fiber of the caller
 -- that was spawned before the call reads the cell at that switch point: each call is refused
--- (`ownership-v3-kernel.md` §13 item 12, *A write the callee parks after*, amended 2026-12-13; #2989).
+-- (`ownership-kernel.md` §13 item 12, *A write the callee parks after*, amended 2026-12-13; #2989).
 -- Copying, each fiber reads the cell as it was before the write. Its dead twin is
 -- `CellCalleeWritesOwnContents`.
 import Dict exposing (Dict)

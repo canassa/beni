@@ -1,1 +1,0 @@
-A callee keeps what the caller's function answered across a park and reads it after, while a writer fiber of the caller pushes onto a copy of the cell's contents: accepted under v3 and written in place (ownership-v3-kernel.md §13 item 11, (C) 3, amended 2026-12-17; #3010). Its live twin is CellParkHoldsRunAnswerLive.

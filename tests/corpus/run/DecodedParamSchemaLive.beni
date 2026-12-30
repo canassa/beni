@@ -1,6 +1,6 @@
 -- The live twin of DecodedParamSchema: the schema converts what it read
 -- into `kept`, so the decoded list is `kept` and the push of it is refused
--- (ownership-v3-kernel.md §6 rule 14, *A schema value that decodes to new
+-- (ownership-kernel.md §6 rule 14, *A schema value that decodes to new
 -- cells*: a `via` has no fact). In place it would push onto `kept`.
 import Node exposing (Program)
 import Schema

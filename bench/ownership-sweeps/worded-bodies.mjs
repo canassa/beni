@@ -1,6 +1,6 @@
 // worded-bodies.mjs <outdir> [filter]: research report 162, a platform declaration with ownership words and
 // a beni body that reaches no JavaScript. Its walk sees all of it, so a word that claims less than the walk
-// found is refused at the platform's build (`false_ownership_word`, ownership-v3-kernel.md §6 rule 10, *A
+// found is refused at the platform's build (`false_ownership_word`, ownership-kernel.md §6 rule 10, *A
 // worded body is checked against its walk*). Before the report its contract was its words whatever the
 // walk found, and a caller that trusted a false word wrote in place a value the body still read or kept.
 //

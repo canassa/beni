@@ -1,0 +1,55 @@
+-- ForRowsAfterLaterThrowOuter's markup in both arms of an eager `if`
+-- (#3257): the helper's call and the arm are two contexts of one
+-- function, and the call's rows were made before the arm's later value.
+-- Now the call's rows are made at the end of the arm, and the pass that
+-- throws logs no row.
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Add
+
+
+type alias Model =
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Add →
+            { model | xs = [ …model.xs, List.length model.xs ] }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        {if Basics.not (model == model) then
+            <div>
+                <button id="add" onClick={Add}>add</button>
+                {items model}
+                <b>{String.fromInt (if List.length model.xs > 3 then Debug.todo "boom" else 0)}</b>
+            </div>
+         else
+            <div>
+                <button id="add" onClick={Add}>add</button>
+                {items model}
+                <b>{String.fromInt (if List.length model.xs > 3 then Debug.todo "boom" else 0)}</b>
+            </div>
+        }
+    </div>
+
+
+items : Model → Html Msg
+items model =
+    <section>
+        <ul><For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "row" q)}</li>}</For></ul>
+    </section>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { xs = [ 0, 1 ] }, update = update, view = view }

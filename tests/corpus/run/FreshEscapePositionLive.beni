@@ -6,7 +6,7 @@
 -- without the position of the part in the match, the question of `b`
 -- (another position, so the fiber holds none of it) moved past the escape,
 -- and the question of `a` never saw it. So the push is refused
--- (ownership-v3-kernel.md §8, *A walk of values*; #2771).
+-- (ownership-kernel.md §8, *A walk of values*; #2771).
 import Io
 import List
 import Node exposing (Program)

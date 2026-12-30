@@ -3,7 +3,7 @@
 -- argument's part at the parameter's type variable is a pair of lists, the
 -- caller reads a list and a number, and the number is the list. Where the
 -- argument's own type at that place hides a cell from the caller's
--- reading, the cells escape at the call (ownership-v3-kernel.md §3.4).
+-- reading, the cells escape at the call (ownership-kernel.md §3.4).
 import Node exposing (Program)
 import Pun
 

@@ -1,17 +1,27 @@
 module Inner
   9:26 List.push l: accepted param
-  summary eq: π1 R, π1#Inner.0 RW[storage]
+  summary eq: π1#Inner.0 W; res
   demands 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 module Main
-  summary direct: π1 RA; res .1 π1
-  summary viaTuple: π1 RA; res .1 π1
-  summary keepOther: π1 R, π2 RA; res .1 π2
-  summary keepWritten: π1 RA, π2 R; res .1 π1
-  summary keepSecond: π1 R, π2 RA; res .1 π2
-  summary keepInList: π1 RA; res .1 π1
-  summary keepInTree: π1 RA; res .1 π1
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+  19:44 call <derived method> <tuple>: rejected later-use: it is read again at 19:19 (<tuple>)
+  19:44 call <derived method> <tuple>: accepted fresh
+  23:46 call <derived method> <tuple>: rejected later-use: it is read again at 23:21 (<tuple>)
+  23:46 call <derived method> <tuple>: accepted fresh
+  27:57 call <derived method> <tuple>: rejected later-use: it is read again at 27:20 (<tuple>)
+  27:57 call <derived method> <tuple>: accepted fresh
+  31:45 call <derived method> <tuple>: rejected later-use: it is read again at 31:17 (<tuple>)
+  31:45 call <derived method> <tuple>: accepted fresh
+  40:77 call <derived method> <tuple>: rejected later-use: it is read again at 40:17 (<tuple>)
+  summary direct: π1 ; res [.1 π1@0]
+  summary viaTuple: π1 ; res [.1 π1@0]
+  summary keepOther: π1 W π2 W; res [.1 π2@0]
+  summary keepWritten: π1 W π2 W; res [.1 π1@0]
+  summary keepSecond: π1 W π2 W; res [.1 π2@0]
+  summary keepInList: π1 W; res [.1 π1@0]
+  summary keepInTree: π1 W; res [.1 π1@0]
+  demands 9: accepted 4 (fresh 4, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5
 module Outer
-  summary eq: π1 R, π2 R
+  summary eq:; res
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 10: accepted 5 (fresh 4, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5
+cause later-use 5

@@ -1,6 +1,6 @@
 -- A command sends a record it made from a top-level record: the record is
 -- update's own, and update writes its field in place while the view reads
--- the top-level record (ownership-v3-kernel.md §6 rule 13, *A message a
+-- the top-level record (ownership-kernel.md §6 rule 13, *A message a
 -- command builds*; the live twin is SendTopRecordLive).
 import Cmd
 import Html exposing (Html)

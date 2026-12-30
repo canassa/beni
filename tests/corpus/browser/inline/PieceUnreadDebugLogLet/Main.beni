@@ -1,0 +1,30 @@
+-- Another module's view helper with a `let` nothing reads that logs: a
+-- statement of the body, which pieces have no place to run, so the root is a
+-- component and each call logs (browser-inline.md §8.4, amended 2026-12-26).
+-- Before, the build refused the top element's binding (class 1).
+import Html exposing (Html)
+import Panel
+import Tea
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Inc →
+            n + 1
+
+
+view : Int → Html Msg
+view n =
+    <main>
+        <button id="a" onClick={Inc}>a</button>
+        {Panel.panel n}
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

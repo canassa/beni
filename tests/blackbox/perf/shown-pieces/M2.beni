@@ -1,0 +1,82 @@
+import Debug
+import Html exposing (Html)
+import List
+import M3
+import M4
+import M5
+import M6
+import Maybe
+import String
+import Types exposing (Model, Msg, IncA, IncB, PushX, SetX, Set)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+h0 : Int, List Int → Html Msg
+h0 k zs =
+    v2x0 = List.sum zs
+    v3x1 = Maybe.withDefault (List.head zs) k
+
+    if v2x0 > 1 then
+        v4x120 = List.push (List.copy zs) v2x0
+
+        <div class="M2-h0"><section>{M5.p0 v3x1 zs}</section>{M4.p0 v2x0 v4x120}</div>
+    else
+        <div class="M2-h0">
+            <b>{String.fromInt v3x1}</b><b>{String.fromInt v2x0}</b>{M6.p1 k zs}
+        </div>
+
+
+h1 : Int, List Int → Html Msg
+h1 k zs =
+    v2x0 = List.set [ k, 2, 3 ] 0 (k + 1)
+    v3x1 = Debug.log "M2.h1.r20" (k)
+
+    if v3x1 > 2 then
+        v4x121 = List.map zs λq → q + k
+
+        <div class="M2-h1">
+            <ul><For each={zs} keyed={False}>{λq → <li>{M6.p0 q v4x121}</li>}</For></ul>{h0
+                                                                                            (v3x1
+                                                                                                + 1
+                                                                                            )
+                                                                                            v2x0
+                                                                                        }{M5.p0
+                                                                                             v3x1
+                                                                                             v2x0
+                                                                                         }
+        </div>
+    else
+        v4x123 = List.sum v2x0
+
+        <div class="M2-h1"><section>{M5.p0 k v2x0}</section>{h0 v4x123 zs}</div>
+
+
+pub p0 : Int, List Int → Html Msg
+p0 k zs =
+    v2x0 = List.set [ k, 2, 3 ] 0 (k + 1)
+    v3x1 = List.sum v2x0
+    v4x2 = List.map zs λq → q + k
+
+    case v3x1 of
+        0 →
+            v5x123 = if v3x1 > 1 then k + 1 else Debug.log "M2.p0.c23" (k)
+
+            <div class="M2-p0">
+                {h1 k v4x2}{h1 v5x123 v4x2}{if k > 2 then
+                                               <span>
+                                                   <ul>
+                                                       <For each={v2x0} keyed={False}>
+                                                           {λq → <li>{M5.p0 q zs}</li>}
+                                                       </For>
+                                                   </ul>
+                                               </span>
+                                            else
+                                               <span><i>{ints v2x0}</i></span>
+                                           }
+            </div>
+
+        _ →
+            <div class="M2-p0">{h1 (v3x1 + 1) v4x2}</div>

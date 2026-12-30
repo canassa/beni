@@ -1,0 +1,1 @@
+A page's command: after an `if` whose one arm pushes onto a copy of the cell's contents and whose other renews the cell, a call parks, forks a closure and parks again; the push is onto a copy, so the page is accepted by the checker and shows what the copying page shows (ownership-kernel.md §5.3, amended 2026-12-18; #3022). Its live twin is CellOldInOtherArmLive.

@@ -1,5 +1,7 @@
 module InitializationReturnIdentity
-  17:5 List.push InitializationReturnIdentity.seed: rejected top-level: InitializationReturnIdentity.seed is a top-level value
+  17:5 List.push InitializationReturnIdentity.seed: rejected unknown: the checker has no claim on this value
+  summary seed:; res [ fresh0] [[*]]
+  summary dest:; res [ outside] [[*] outside]
   demands 1: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 1: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-cause top-level 1
+cause unknown 1

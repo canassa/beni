@@ -1,4 +1,4 @@
--- The dead twin of `dag-writer.live` (research report 127): nothing reads `xs` after
+-- The dead twin of `dag-writer.live` (research report 169): nothing reads `xs` after
 -- the write. The leaf writes the answer of another closure, which the
 -- checker refuses; the walk must end.
 import List

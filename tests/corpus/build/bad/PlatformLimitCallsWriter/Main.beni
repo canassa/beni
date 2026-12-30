@@ -1,0 +1,13 @@
+-- `ownership_limit`, in a module of a platform (kernel §7, amended
+-- 2026-12-23): `P1.addKey` writes its parameter in place, on its callers'
+-- ground, and `P2.go`'s walk stops at its nesting cap (`Check.max_eval_depth`),
+-- so its call of `addKey` is judged at no call. Were the limit no error, the
+-- write would change `shared`, which `go` reads after: 2, where a build
+-- that copies prints 1.
+import Dict
+import Node
+import P2
+
+
+main : Node.Program
+main = Node.printLines [ String.fromInt (P2.go (Dict.empty ⊤)) ]

@@ -1,0 +1,34 @@
+--! A test platform: a worded row whose words are true, which hands
+--! `Js.finally` a lambda that hands a `foreign` with no words a lambda that
+--! keeps a value of a cell's contents.
+
+import Io
+import Js
+import List
+import Ref exposing (Ref)
+
+
+--| JavaScript `(l) => l.length`.
+foreign pure peek : List Int → Int
+
+
+--| JavaScript: runs the function from a timer, after the call.
+foreign impure later : (⊤ → ⊤) → ⊤
+
+
+--| JavaScript: records a number.
+foreign impure note : Int → ⊤
+
+
+--| JavaScript: the number recorded.
+foreign impure noted : ⊤ → Int
+
+
+--| `Js.finally` runs a lambda that hands `later` a lambda that keeps what
+--| the row read; `later` runs it after the park.
+pub finallyLater : cellread Ref (List Int), borrowed List Int → Int
+finallyLater r ys =
+    l0 = Ref.get r
+    Js.finally (λ⊤ → later λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤ + 0 * peek ys

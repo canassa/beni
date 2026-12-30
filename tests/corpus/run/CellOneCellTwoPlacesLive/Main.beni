@@ -1,6 +1,6 @@
 -- The live twin of CellOneCellTwoPlaces: one cell at two places of a cell's
 -- contents is decided on the cells the atoms name, through every renaming a
--- writer's run makes (ownership-v3-kernel.md §13 item 12, *One cell at two
+-- writer's run makes (ownership-kernel.md §13 item 12, *One cell at two
 -- places is decided on cells*; #2710, #2709). A renewal puts one list at two
 -- parts of a tuple or two fields of a record (the frame's update, a record
 -- update, a helper, a fold, a third writer fiber made after or before the

@@ -144,7 +144,7 @@ const std = @import("std");
 /// Version 1.46 adds `numberText`: the text of a `number` constant's value,
 /// which a lowering writes where it writes the constant into markup
 /// (`boundary.md` §9.4.6, amended 2026-12-03, #2753; master's 1.42,
-/// numbered 1.46 when it merged in after this branch's 1.42–1.45).
+/// numbered 1.46 when it merged in after the 1.42–1.45 of the ownership checker's branch).
 /// Version 1.47 adds run-time markup values beside `no_markup_values`
 /// (`Lowering.markup_values`, `Lowering.primitives`; `browser-inline.md`
 /// §8.2, amended 2026-12-10, *A markup value at run time*).
@@ -156,7 +156,7 @@ const std = @import("std");
 /// that may have an effect of `Debug`'s, computed once per pass into slots
 /// (`browser-inline.md` §8.2, amended 2026-12-11).
 /// 1.47, 1.48 and 1.49 are master's 1.43, 1.44 and 1.45, numbered so when
-/// they merged in after this branch's 1.43–1.46 (1.49 in the merge of
+/// they merged in after the 1.43–1.46 of the ownership checker's branch (1.49 in the merge of
 /// 2026-12-12); the amendments of `browser-inline.md` name them by master's
 /// numbers.
 /// Version 1.50 adds `Tree.letReaders`: per `let` of a root, the root's
@@ -164,7 +164,15 @@ const std = @import("std");
 /// `keeps_let` answers from the reads that decide what it keeps
 /// (`boundary.md` §9.4.6, §9.4.8, *What a lowering keeps*, amended
 /// 2026-12-12).
-pub const version: Version = .{ .major = 1, .minor = 50 };
+/// Version 1.51 adds `Context.programViewStatementsEnter`: `programViewEnter`
+/// with the `view`'s statements evaluated among its `let`s, in the order
+/// they are written (`boundary.md` §9.4.6, `browser-inline.md` §8.2, both
+/// amended 2026-12-25).
+/// Version 1.52 adds `Context.rowLetsPureTotal`: whether every `let` and
+/// statement of a row's body is proven pure and total, so that a lowering
+/// may make the row in an eager arm while the arm is hidden (`boundary.md`
+/// §9.4.6, `browser-inline.md` §8.2, both amended 2026-12-26).
+pub const version: Version = .{ .major = 1, .minor = 52 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -2038,6 +2046,14 @@ pub const Context = struct {
         return cx.vtable.value_pure_total(cx.impl, v);
     }
 
+    /// 1.52: every `let` and statement that the body of row `row` evaluates
+    /// before its values is proven pure and total, as `valuePureTotal`
+    /// proves a value. Each is evaluated whether or not a value reads it.
+    /// A row with none answers true.
+    pub fn rowLetsPureTotal(cx: *Context, row: Row.Index) bool {
+        return cx.vtable.row_lets_pure_total(cx.impl, row);
+    }
+
     /// 1.15, inside `Lowering.piece` only: a top-level constant of the
     /// module named `<Module>$<base>`, exported, of `value`.
     pub fn pieceExport(cx: *Context, base: []const u8, init: Expr) Error!void {
@@ -2338,6 +2354,16 @@ pub const Context = struct {
         return cx.vtable.program_view_statements(cx.impl, block);
     }
 
+    /// 1.51: `programViewEnter`, which also evaluates the `view`'s
+    /// statements, each among the `let`s in the order they are written, so
+    /// a statement reads every `let` as of its own line — not after a later
+    /// `let` that may write a value it reads in place (`browser-inline.md`
+    /// §8.2, amended 2026-12-25). What one entry of the statements alone
+    /// opens; leave with `programViewLeave`.
+    pub fn programViewStatementsEnter(cx: *Context, block: Block, model: Expr) Error!void {
+        return cx.vtable.program_view_statements_enter(cx.impl, block, model);
+    }
+
     /// 1.10, inside `Lowering.program` only: the read set of root `r`'s
     /// `k`-th `let` (`Root.lets`) on the current call path, as a hole's
     /// (`HoleFacts.group`, `programCalls`): what a derived value is
@@ -2603,6 +2629,7 @@ pub const VTable = struct {
     value_reads_let: *const fn (impl: *anyopaque, r: Root.Index, k: u32, v: Value.Index) bool,
     value_safe: *const fn (impl: *anyopaque, v: Value.Index) bool,
     value_pure_total: *const fn (impl: *anyopaque, v: Value.Index) bool,
+    row_lets_pure_total: *const fn (impl: *anyopaque, row: Row.Index) bool,
     piece_export: *const fn (impl: *anyopaque, base: []const u8, value: Expr) Error!void,
     program_piece: *const fn (impl: *anyopaque, node: Node.Index) Error!?*const PieceFacts,
     program_piece_name: *const fn (impl: *anyopaque, node: Node.Index, base: []const u8) Error!Name,
@@ -2641,6 +2668,7 @@ pub const VTable = struct {
     program_nested_enter: *const fn (impl: *anyopaque, r: Root.Index) Error!void,
     program_branch_eager: *const fn (impl: *anyopaque, node: Node.Index, k: u32) Error!void,
     program_view_statements: *const fn (impl: *anyopaque, block: Block) Error!bool,
+    program_view_statements_enter: *const fn (impl: *anyopaque, block: Block, model: Expr) Error!void,
     program_let: *const fn (impl: *anyopaque, r: Root.Index, k: u32) Program.HoleFacts,
     program_view_statement_groups: *const fn (impl: *anyopaque) ?[]const u32,
     program_branch_statement_groups: *const fn (impl: *anyopaque, node: Node.Index) ?[]const u32,

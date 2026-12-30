@@ -1,5 +1,5 @@
 -- The twin of `schema-via.live`: nothing reads `v` after the print, so the
--- write in `back` is safe (research report 128 §4.1).
+-- write in `back` is safe (research report 170 §4.1).
 import Io
 import Node exposing (Program)
 import Schema

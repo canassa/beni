@@ -3,7 +3,7 @@
 -- queue in its first run, and in its second stores a fresh record in the
 -- cell, yields, and updates a field of the stored record, while the fiber
 -- that took the handle keeps a loan of it across the yield. The call is
--- refused (`ownership-v3-kernel.md` §13 item 12, *What the body stored*,
+-- refused (`ownership-kernel.md` §13 item 12, *What the body stored*,
 -- amended 2026-12-12; #2967). Before, it was wholly accepted: the page built
 -- in place showed `9` where the copying page shows `7`.
 import Cmd exposing (Cmd)

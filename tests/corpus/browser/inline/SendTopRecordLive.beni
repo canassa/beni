@@ -1,6 +1,6 @@
 -- A command sends a top-level record in its message: the record is not
 -- update's own, so update's write of its field in place is refused, and
--- the view reads the top-level record as it was (ownership-v3-kernel.md
+-- the view reads the top-level record as it was (ownership-kernel.md
 -- §6 rule 13, *A message a command builds*, fact 2, amended 2026-12-13).
 import Cmd
 import Html exposing (Html)

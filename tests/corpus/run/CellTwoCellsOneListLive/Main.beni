@@ -2,7 +2,7 @@
 -- writer fiber or a race branch that pushes onto it in place. Each is refused
 -- where a run writes the contents of its cell and another cell holds the same
 -- list, judged by the cells the atoms name, whoever holds the other handle
--- (ownership-v3-kernel.md §13 item 12 (e), amended for code reader CR14's U2:
+-- (ownership-kernel.md §13 item 12 (e), amended for code reader CR14's U2:
 -- `heldInOtherCell`). Before, only one cell's contents were compared
 -- (`heldAtOther`), and each of these was refused only by the operands of a
 -- switch point; the shapes with a third cell, a pair in one cell and an update

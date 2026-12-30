@@ -1,0 +1,51 @@
+-- The smallest shape of #3256: a scalar view `let` that one text hole
+-- reads, beside an `if` arm whose `For` rows read the model. Nothing is
+-- written in place; the safe build stopped at the memo node's check.
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Tog
+    | Push
+
+
+type alias Model =
+    on : Int
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Tog →
+            { model | on = if model.on >= 2 then 0 else model.on + 1 }
+
+        Push →
+            { model | xs = List.push model.xs 5 }
+
+
+row : Int, Int → Html Msg
+row k q = <li>{String.fromInt (q + k)}</li>
+
+
+view : Model → Html Msg
+view model =
+    n = model.on + 1
+
+    <main>
+        <button id="t" onClick={Tog}>t</button>
+        <button id="p" onClick={Push}>p</button>
+        <i>{String.fromInt n}</i>
+        {if model.on < 2 then
+            <ul><For each={model.xs}>{λq → <li>{String.fromInt (q + model.on)}</li>}</For></ul>
+         else
+            <i>off</i>
+        }
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { on = 0, xs = [ 1, 2 ] }, update = update, view = view }

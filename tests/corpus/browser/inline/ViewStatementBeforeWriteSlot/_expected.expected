@@ -1,0 +1,35 @@
+-- load
+console.log: w: 0
+console.warn: before 1,2
+console.warn: after 1,2,0
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+  </main>
+</body>
+-- click #a
+console.log: w: 10
+console.warn: before 1,2
+console.warn: after 1,2,10
+(the DOM did not change)
+-- click #b
+console.log: w: 10
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"1,2,10"</p>
+  </main>
+</body>
+-- click #a
+console.log: w: 20
+console.warn: before 1,2
+console.warn: after 1,2,20
+<body>
+  <main>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="z">"1,2,20"</p>
+  </main>
+</body>

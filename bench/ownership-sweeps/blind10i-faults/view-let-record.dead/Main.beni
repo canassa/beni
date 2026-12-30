@@ -1,5 +1,5 @@
 -- Safe twin of view-let-record.live: the record's list reads a list of the model, so the root makes it
--- again on every render. v3 accepts the push.
+-- again on every render. The checker accepts the push.
 import Browser
 import Comp
 import Html exposing (Html)

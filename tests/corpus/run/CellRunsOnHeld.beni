@@ -3,7 +3,7 @@
 -- masked fiber runs), and a function in which a writer fiber runs is
 -- answered by a wrapper that the frame masks, or run by a helper after a
 -- call that lends the fiber to another scheduler. Each update writes a copy
--- of the contents, accepted (ownership-v3-kernel.md §13 item 12, *A defect*,
+-- of the contents, accepted (ownership-kernel.md §13 item 12, *A defect*,
 -- (d); #2622). Its live twin is CellRunsOnHeldLive.
 
 import Duration

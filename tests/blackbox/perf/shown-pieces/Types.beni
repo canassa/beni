@@ -1,0 +1,12 @@
+pub type Msg
+    = IncA
+    | IncB
+    | PushX
+    | SetX
+    | Set Int
+
+
+pub type alias Model =
+    a : Int
+    b : Int
+    xs : List Int

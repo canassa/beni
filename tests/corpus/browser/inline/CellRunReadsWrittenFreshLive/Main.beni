@@ -1,6 +1,6 @@
 -- The live twin of `CellRunReadsWrittenFresh`: `edit` builds the draft by a record update of the
 -- document it stored, in place, then runs the caller's function, which keeps what the cell holds,
--- then stores the draft. Refused (`ownership-v3-kernel.md` §13 item 11, amended 2026-12-17;
+-- then stores the draft. Refused (`ownership-kernel.md` §13 item 11, amended 2026-12-17;
 -- #3007). Before, the page was wholly accepted, and `beni build` showed the draft as the kept
 -- document: `shown 2/7` where copying shows `shown 1/0`.
 import Cmd exposing (Cmd)

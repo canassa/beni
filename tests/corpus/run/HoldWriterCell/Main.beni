@@ -3,7 +3,7 @@
 -- → x`), and a cell's contents are handed to it (`Ref.update`,
 -- `Ref.modify`, a second cell) while no loan of the contents is read after.
 -- The caller reads the answer as the writer itself, so each write is judged
--- where the cell hands the contents on (ownership-v3-kernel.md §6 rule 2, *A
+-- where the cell hands the contents on (ownership-kernel.md §6 rule 2, *A
 -- function that comes back out of its holder*, added 2026-12-20; §13 items 11
 -- and 12; #3047).
 import Io

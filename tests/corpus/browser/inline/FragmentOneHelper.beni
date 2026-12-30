@@ -1,0 +1,42 @@
+-- A `view` that is a fragment of one hole calling a helper whose body is one
+-- element with a text, an attribute and a handler (#3248): a unit at the
+-- mount node, every element of it numbered, so the button is the element
+-- the mount finds, not its first descendant (browser-inline.md §8.2, amended
+-- 2026-12-27). It stopped at load with a `TypeError`.
+import Html exposing (Html)
+import String
+import Tea
+
+
+type Msg
+    = Set Int
+    | Flip
+
+
+type alias Model =
+    n : Int
+    on : Bool
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Set k →
+            { model | n = k, xs = List.push model.xs k }
+
+        Flip →
+            { model | on = not model.on }
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 0, on = True, xs = [ 1 ] }, update = update, view = view }
+
+
+view : Model → Html Msg
+view model = <>{boxed model.n Set}</>
+
+
+boxed : Int, (Int → msg) → Html msg
+boxed n f =
+    <button class="bb" title={String.fromInt n} onClick={f (n + 1)}>{String.fromInt n}</button>

@@ -3,7 +3,7 @@
 -- `identity`). The function answers what that one answers of the list it is
 -- handed, so the holder's answer is the caller's list, which the caller
 -- pushes and reads no more, or a list the function offered, or stored, a copy
--- of: each push is accepted and edits in place (ownership-v3-kernel.md
+-- of: each push is accepted and edits in place (ownership-kernel.md
 -- §6 rule 2, *A function the holder knows*; #2864).
 import Io
 import List

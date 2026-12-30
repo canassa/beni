@@ -2,7 +2,7 @@
 -- whose contract names the function it hands on (`Fn.hands` inside an answered
 -- contract, published again by the middle module). The caller pushes onto field
 -- `c` of the answer and reads the record it handed no more: accepted and edited
--- in place (ownership-v3-kernel.md §7, *A contract crosses a module whole*;
+-- in place (ownership-kernel.md §7, *A contract crosses a module whole*;
 -- #2920).
 import Io
 import Lib

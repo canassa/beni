@@ -546,7 +546,7 @@ pub const Code = enum {
     text_import_failed,
     /// A worded declaration of core or a platform whose body reaches no
     /// JavaScript, and whose words claim less than the ownership checker
-    /// v3 finds in its body (`ownership-v3-kernel.md` §6 rule 10). The
+    /// finds in its body (`ownership-kernel.md` §6 rule 10). The
     /// checker's, at the declaration's name, in the package that declares
     /// it. Appended 2026-11-19 (#2573).
     false_ownership_word,
@@ -555,10 +555,16 @@ pub const Code = enum {
     /// (`language.md` §11.9). Its sibling `unkeyed_for`, a warning until
     /// then, is the same refusal for a `For` with no `keyed`.
     for_keyed_by_reference,
+    /// Appended 2026-12-25 (#3184, the owner's reserve rule): a
+    /// declaration outside core with ownership words whose beni body
+    /// reaches JavaScript (`ownership-kernel.md` §6 rule 10, *A worded body
+    /// of a platform does not reach JavaScript*). The checker's, at the
+    /// declaration's name, in the package that declares it.
+    worded_body_calls_javascript,
     /// Appended 2026-12-17 (#2904): a function value that changes a value
-    /// in place where the ownership checker v3 cannot judge each of its
-    /// runs (`language.md`, the table of codes). v3's other refusals of a
-    /// write reuse v1's codes by meaning.
+    /// in place where the ownership checker cannot judge each of its runs
+    /// (`language.md`, the table of codes). The checker's other refusals of
+    /// a write reuse the older ownership codes by meaning.
     writing_function_refused,
 };
 
@@ -670,6 +676,7 @@ pub fn title(code: Code) []const u8 {
         .worker_realm_violation => "WORKER REALM VIOLATION",
         .trusted_types_sink => "TRUSTED TYPES SINK",
         .false_ownership_word => "OWNERSHIP WORD NOT TRUE",
+        .worded_body_calls_javascript => "WORDED BODY CALLS JAVASCRIPT",
         .module_worker_import_scripts => "IMPORTSCRIPTS IN A MODULE WORKER",
         .invalid_native_binding => "INVALID NATIVE BINDING",
         .obsolete_host_promise => "OBSOLETE HOST PROMISE",

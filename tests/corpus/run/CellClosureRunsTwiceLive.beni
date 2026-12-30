@@ -1,5 +1,5 @@
 -- A callee can run a closure more than once within one call
--- (`ownership-v3-kernel.md` §13 item 11): a closure that writes the contents
+-- (`ownership-kernel.md` §13 item 11): a closure that writes the contents
 -- of a cell it captured and then stores a value there writes that value in
 -- place on its next run. So the write is of what the renewal names too, and
 -- each program here, whose frame reads the stored value after the call, is

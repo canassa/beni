@@ -1,0 +1,33 @@
+-- load
+console.log: x: 0
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <i>"0"</i>
+  </div>
+</body>
+-- click #a
+console.log: x: 1
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <i>"1"</i>
+  </div>
+</body>
+-- click #b
+console.log: x: 2
+(the DOM did not change)
+-- click #a
+console.log: x: 3
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <i>"2"</i>
+  </div>
+</body>
+-- click #b
+console.log: x: 4
+(the DOM did not change)

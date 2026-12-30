@@ -1,15 +1,19 @@
 module Once
-  12:18 construction xs: accepted once
-  18:18 construction xs: rejected once: it may run more than once: add holds it and is read at 19:40
-  24:18 construction xs: rejected later-use: xs is read again at 25:5
-  29:36 construction xs: accepted once
-  33:35 construction xs: rejected once: it is handed to List.map, which may call it more than once
-  summary once: π1 RAW; res π1
-  summary twice: π1 RW
-  summary readAfter: π1 RW
-  summary viaMaybe: π1 RAW; res #Just.0 π1
-  summary viaMap: π1 RAW, π2 R; res [*] ~condition(fresh1) ~fresh1{lost} ~π1, fresh2{lost}
-  demands 5: accepted 2 (fresh 0, call 0, param 0, callback-param 0, once 2, entry 0; assumed 0), pending 0, rejected 3
-total 5: accepted 2 (fresh 0, call 0, param 0, callback-param 0, once 2, entry 0; assumed 0), pending 0, rejected 3
+  12:18 construction xs: rejected captured: a function captured it
+  13:5 call add <value>: accepted param
+  18:18 construction xs: rejected captured: a function captured it
+  19:18 call add <value>: rejected later-use: it is read again at 19:40 (<call>)
+  19:40 call add <value>: accepted param
+  24:18 construction xs: rejected captured: a function captured it
+  25:35 call add <value>: accepted param
+  29:36 construction xs: rejected captured: a function captured it
+  33:35 construction xs: rejected captured: a function captured it
+  summary once: π1 W; res [ π1@0]
+  summary twice: π1 W; res
+  summary readAfter: π1 W; res
+  summary viaMaybe: π1 ; res [#Just.0 π1@0]
+  summary viaMap: π1  π2 ; res [ fresh0] [[*] π1@0 twice]
+  demands 9: accepted 3 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+total 9: accepted 3 (fresh 0, call 0, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 cause later-use 1
-cause once 2
+cause captured 5

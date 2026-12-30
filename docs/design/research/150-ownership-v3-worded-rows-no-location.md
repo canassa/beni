@@ -1,10 +1,10 @@
 # 150 — Ownership v3: a location placed nowhere, or over a part of no location
 
-*Research report, 2026-11-16. A blind round (S) found that the checker v3 (`--ownership=v3`, `src/own3/`)
+*Research report, 2026-11-16. A blind round (S) found that the checker v3 (`--ownership=v3`, `src/own/`)
 accepted an in-place write of a list that a platform row had answered at a type of no location
 (`returned a → Int`), and that a cast read back. This report traces the mistake to its root, finds it at
 five more places, fixes each, and measures what the fix costs. It revises the kernel's
-(`ownership-v3-kernel.md`) §3.4, §6 rule 10 and §9. Issue #2542; the precision cost is parked in #2543.*
+(`ownership-kernel.md`) §3.4, §6 rule 10 and §9. Issue #2542; the precision cost is parked in #2543.*
 
 ---
 
@@ -172,7 +172,7 @@ None is one of the 32 real roots. Two shapes are ones a real program could have:
 `Schema` and then write it in place (`Words`), and hand `Basics.eq` as a value (`BasicsEqOwnEq`). Both
 are named here and in #2543, with the rest of the cost.
 
-**The real-writes ledger** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308
+**The real-writes ledger** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308
 list writes v1 judges, v3 accepts **294**, refuses 11 and has no line for 3, before and after, and every
 row of the 32 real roots has the same demands, accepted and refused, with the same causes.
 
@@ -243,7 +243,7 @@ programs' faults on the base.
 
 ## 9. Speed
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=1 --jobs=1 --roots=real` on ReleaseFast LLVM compilers
+`bench/ownership-ledger.mjs --checkers=v3 --runs=1 --jobs=1 --roots=real` on ReleaseFast LLVM compilers
 of the base and of the fix, seven rounds alternated, the least of each root kept (load average about 1).
 
 | Measure | Base | Fix | Change |
@@ -299,6 +299,6 @@ plain output, and `lambdaMaybeV` traps, as on the base.
 ```sh
 node bench/ownership-sweeps/worded-no-location.mjs <dir>/wnl
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=24 --tmp=<disk> <dir>/wnl
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox-corpus -Dcorpus=NoLocation     # and Instance, AnswerAtInt, AnswerInPair, CastInPair, CastPair, ReturnedPair, ValueReadAsInts
 ```

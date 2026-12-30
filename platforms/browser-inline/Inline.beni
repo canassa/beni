@@ -39,6 +39,27 @@ queue : Js.Ref V
 queue = Js.ref Js.null
 
 
+-- The spawns of subscription fibers (`startWork`, `begin`, `leave`)
+-- queued behind the dispatch and not yet run. A listener a diff adds waits
+-- behind them while there are any (`begin`).
+spawnsAhead : Js.Ref Int
+spawnsAhead = Js.ref 0
+
+
+-- Queue a subscription fiber's spawn behind the dispatch, counted in
+-- `spawnsAhead` until it runs.
+queueSpawn : sync (⊤ → ⊤) → ⊤
+queueSpawn spawn =
+    Js.write spawnsAhead (Js.read spawnsAhead + 1)
+    send
+        (Js.from λ_ →
+            Js.write spawnsAhead (Js.read spawnsAhead - 1)
+            spawn ⊤
+        )
+        Js.null
+        Js.undefined
+
+
 --| Install a subscription with this program's synchronous event entry.
 --| The listener captures the entry; nested registrations restore it.
 pub subscribe : sync (⊤ → a) → a
@@ -764,10 +785,16 @@ taskScope dispatch =
 
 --| Start a statically declared subscription body in its program's scope.
 --| The mount closes this scope when its fixed set ends, after stopping
---| message delivery. A set that depends on the model is `settle`'s.
+--| message delivery. A set that depends on the model is `settle`'s. The
+--| fiber is spawned behind the mount, after the fibers of `init`'s
+--| command (`browser-inline.md` §4, amended 2026-12-27); the scope is
+--| reached here, so the mount registers its closing where it did before.
 pub startWork : V, V → V
 startWork dispatch body =
-    _ = Task.spawnIn (taskScope dispatch) λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [])
+    scope = taskScope dispatch
+    queueSpawn λ⊤ →
+        _ = Task.spawnIn scope λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [])
+        ⊤
     Js.from nothing
 
 
@@ -911,16 +938,21 @@ keepFrom live wanted dispatch i =
 
 -- A key that left: its cell is closed, so nothing it sends lands from now
 -- on, and its listener removed, or its fiber cancelled from a fiber of the
--- program's scope.
+-- program's scope, spawned behind the dispatch as the key's own fiber is
+-- (`begin`). The key's own spawn was queued before this one, so the fiber
+-- is there; a page stopped in between spawns neither.
 leave : V, V → ⊤
 leave dispatch row =
     cell = Js.at row 1
     Js.set cell "o" (Js.from False)
     case Js.to (Js.at row 2) of
         Hosted.Waits →
-            fiber = Js.get cell "x"
-            _ = Task.spawnIn (taskScope dispatch) λ⊤ → Task.cancel (Js.to fiber)
-            ⊤
+            scope = taskScope dispatch
+            queueSpawn λ⊤ →
+                fiber = Js.get cell "x"
+                if not (Js.isNull fiber) then
+                    _ = Task.spawnIn scope λ⊤ → Task.cancel (Js.to fiber)
+                    ⊤
 
         Hosted.Hears →
             unhear cell
@@ -952,28 +984,52 @@ begin dispatch cell kind =
     body = Js.at (Js.at (Js.get cell "t") 0) 0
     values = Js.from λvalue → passOn cell dispatch value
     case kind of
+        -- The fiber is spawned behind the dispatch, after the fibers of the
+        -- command the handler queued before it made the set
+        -- (`browser-inline.md` §4, amended 2026-12-27). A key that left
+        -- before then is spawned too, and the canceller `leave` queued
+        -- behind it cancels it, as on the reference: the body runs to its
+        -- first wait, and what it sends is dropped. The scope is reached
+        -- here, so the mount registers its closing where it did before.
         Hosted.Waits →
-            fiber = Task.spawnIn (taskScope dispatch) λ⊤ →
-                Js.suspending λ⊤ → Js.to (Js.apply body [ values ])
-            Js.set cell "x" (Js.from fiber)
+            scope = taskScope dispatch
+            queueSpawn λ⊤ →
+                fiber = Task.spawnIn scope λ⊤ → Js.suspending λ⊤ → Js.to (Js.apply body [ values ])
+                Js.set cell "x" (Js.from fiber)
 
         -- The listener is added where a fiber spawned now would first run,
         -- in a microtask, through the guard: after the native event being
         -- dispatched, which therefore never reaches it (`boundary.md`
-        -- §9.8.5, point 1). A key that left before then never adds it.
+        -- §9.8.5, point 1). A key that left before then never adds it. A
+        -- fiber whose spawn is queued ahead of it first runs before it, as
+        -- the fiber of an earlier key did when keys spawned in the diff: the
+        -- microtask waits behind that spawn. With none ahead it is queued
+        -- now, before the scheduler's turn that a command's spawns queue, so
+        -- a tracked command's first value finds it (`boundary.md` §9.8.19
+        -- (c); `browser-inline.md` §4, amended 2026-12-27).
         Hosted.Hears →
-            Js.to
-                (Js.apply (Js.global "queueMicrotask")
-                    [ Js.from λ_ →
-                        send
-                            (Js.from λ_ →
-                                if Js.to (Js.get cell "o") then
-                                    Js.set cell "x" (subscribe λ⊤ → Js.apply body [ values ])
-                            )
-                            Js.null
-                            Js.undefined
-                    ]
-                )
+            if Js.read spawnsAhead > 0 then
+                send (Js.from λ_ → hear cell body values) Js.null Js.undefined
+            else
+                hear cell body values
+
+
+-- Add a key's listener in a microtask, through the guard, unless the key
+-- has left by then.
+hear : V, V, V → ⊤
+hear cell body values =
+    Js.to
+        (Js.apply (Js.global "queueMicrotask")
+            [ Js.from λ_ →
+                send
+                    (Js.from λ_ →
+                        if Js.to (Js.get cell "o") then
+                            Js.set cell "x" (subscribe λ⊤ → Js.apply body [ values ])
+                    )
+                    Js.null
+                    Js.undefined
+            ]
+        )
 
 
 -- One value a key's body or listener sent, while the key is live: through

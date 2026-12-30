@@ -2,7 +2,7 @@
 -- at another (`copyTo`) put the copy of an element, whose `coord` record is
 -- the element's own, at a second position of the list, and a `set` into
 -- another list (`copyInto`) keeps the element read in its own list. Each
--- position is of one list and one index local (`ownership-v3-kernel.md` §6
+-- position is of one list and one index local (`ownership-kernel.md` §6
 -- rule 10, *A position*), so neither replaces the element it read: the
 -- `coord` record is at two places, and `move`'s write of it in place is
 -- refused, since the other place is read after.

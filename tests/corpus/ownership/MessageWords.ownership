@@ -1,18 +1,17 @@
 module MessageWords
-  31:17 List.push l: rejected alias: r.kids[*]⟨Tree⟩#Tree.0.v holds it and is read at 32:44
+  31:17 List.push l: rejected later-use: it is read again at 32:44 (<call MessageWords.idl>)
   36:21 List.push r.x: accepted param
-  42:5 call MessageWords.wx <record>.x: rejected disjoint: another operand of the same operation reaches it (MessageWords.wx writes π1.x)
+  42:5 call MessageWords.wx <record>.x: rejected disjoint: another operand of the same operation reaches it
   56:31 List.push s.kept: accepted param
-  60:27 call MessageWords.g3 <call MessageWords.g3>.kept: rejected call: another operand may be it, through the call at 60:33 (MessageWords.g3 writes π2.kept) (approx)
-  60:33 call MessageWords.g3 <record>.kept: rejected disjoint: another operand of the same operation reaches it (MessageWords.g3 writes π2.kept)
-  summary idl: π1 RA; res π1
-  summary onTree: unused
-  summary wx: π1.x RW[storage], π1.y R
-  summary onePath: unused
-  summary g3: π2 RA, π2.kept RAW[storage], π2.kept[*] A, π2.top RA; res .extra fresh2, .kept condition(fresh5) π2.kept{excl π2.top, sep π2.top π2.kept[*]}, .kept[*] ~condition(fresh1) ~π2.kept[*] ~π2.top, .top ~condition(fresh4) π2.top, condition(fresh3){lost} fresh501◦ π2
-  summary chainedTwice: π2 RA, π3 RAW[storage], π3[*] A; res .extra fresh7 ~condition(fresh5) ~fresh5 ~π3{lost}, .kept condition(fresh3){lost} π3{lost}, .kept[*] ~condition(fresh2) ~condition(fresh4) ~condition(fresh6) ~π2 ~π3[*], .top condition(fresh2) ~condition(fresh6) ~condition(fresh8) π2, fresh503◦ ~condition(fresh1){shared} ~fresh501◦ ~fresh502◦
+  60:27 call MessageWords.g3 <call MessageWords.g3>.kept: rejected disjoint: another operand of the same operation reaches it
+  60:33 call MessageWords.g3 <record>.kept: rejected disjoint: another operand of the same operation reaches it
+  summary idl: π1  π1[*]#Tree.0.kids=  π1[*]#Tree.0.v=  π1⟨List⟩  π1.kids=  π1.v=  π1.v  π1[*]#Tree.0.v ; res [ π1@0] [[*]#Tree.0.kids= π1@1] [[*]#Tree.0.v= π1@2] [⟨List⟩ π1@3] [.kids= π1@4] [.v= π1@5] [.v π1@6] [[*]#Tree.0.v π1@7]
+  summary onTree:; res
+  summary wx: π1.x=  π1.y=  π1.x W π1.y ; res
+  summary onePath:; res
+  summary g3: π2.extra=  π2.kept=  π2.top=  π2.extra  π2.extra[*]  π2.kept W π2.kept[*]  π2.top ; res [.extra= fresh0 π2@0] [.kept= fresh1 π2@1] [.top= fresh2 π2@2] [.extra fresh3 π2@3] [.extra[*] π2@4] [.kept π2@5] [.kept[*] π2@6 π2@7] [.top π2@7]
+  summary chainedTwice: π2  π3 W π3[*] ; res [.extra= fresh4 fresh5 fresh6] [.kept= fresh7 fresh8 fresh9] [.top= fresh10 fresh11 fresh12] [.extra fresh13 fresh14 π3@0] [.extra[*] π3@1] [.kept π3@0] [.kept[*] π2@0 π3@1 twice] [.top π2@0]
   demands 6: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 total 6: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-cause disjoint 2
-cause alias 1
-cause call 1
+cause disjoint 3
+cause later-use 1

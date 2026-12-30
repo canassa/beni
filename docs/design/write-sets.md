@@ -1664,7 +1664,7 @@ The dump's name (O6) is `writes`; core functions' rules live in a table in the c
 `backend.md` §9 gets its sentence when R3 lands (O7).
 
 **Checking the "never wrong" claim.** Every consumer keeps the run-time comparison and the
-full-render fallback (§9). Beyond the fixtures in §8.3, `plans/compile-away.md` V3 sends
+full-render fallback (§9). Beyond the fixtures in §8.3, `plans/compile-away.md` §4 sends
 adversarial agents to write beni pages that try to make a page show something the model doesn't
 hold.
 
@@ -2677,3 +2677,131 @@ whose commands were read before is read the same, and its write sets are the sam
 such a helper, each mapped, checked against `browser-tea`'s transcript of the same source).
 Conduit's `init` is read: what still stops Conduit on `browser-inline` is `plans/966-port.md`'s
 B6 note of slice A11.
+
+### *Amended 2026-12-23 (#3104):* `Set`'s writers have rows
+
+The amendment of 2026-10-25 (*positions in a `Dict`*) said that `Set`, a wrapper over `Dict t ⊤`,
+gets the `Dict` rows through its wrapper, and its *As built* note kept `Set` `Fresh`, since no
+consumer read it. The ownership checker now judges `Set`'s writes as `Dict`'s, and a write it
+accepts is to be made in place (`backend.md` §4, *Ordered dictionaries*; today `core/Dict.js`
+copies, and only the hidden in-place oracle, `--lists-in-place`, edits the base): the new set can
+then be the old object, so only the write set can say that a hole over it is stale (CLAUDE.md
+rule 8). A `Fresh` set at the field was still a `value` write of it, sound but coarse; the rows
+give the field its tag and its keys, as a `Dict` field has. The five writers now have
+rows (`src/writes/Core.zig`, `set_*`; `Writes.zig`, `applySetRow`). Each is the `Dict` row of the
+call that `core/Set.beni`'s body makes, through the wrapper:
+
+| call | abstract result |
+|---|---|
+| `Set.insert s κ` | `Con(Set, [Dict.insert d κ ⊤])`: `Dkt(p.Set#0, at κ ins)` |
+| `Set.remove s κ` | `Con(Set, [Dict.remove d κ])`: `Dkt(p.Set#0, at κ del)` |
+| `Set.swap s κ₁ κ₂` | `Con(Set, [Dict.swap d κ₁ κ₂])`: `Dkt(p.Set#0, swap κ₁ κ₂)` |
+| `Set.insertAt s i κ` | `Con(Set, [Dict.insertAt d i κ ⊤])`: `Dkt(p.Set#0, replaced)` |
+| `Set.sortBy s f` | `Con(Set, [Dict.sortBy d λk _ → f k])`: `Dkt(p.Set#0, permute)`, reading what `f` reads |
+
+`d` is the set's storage: `Same(p.Set#0)` for a set at `p` (§2.6, the single-constructor rule),
+or the storage of a `Con(Set, …)` that an earlier write in the same arm made, so a sequence of
+writes sequences as a `Dict`'s does. A set that is `Fresh` gives `Fresh`, as before. A write of a
+model set is therefore `node p; node p.Set#0 ⟨tag⟩`, and a hole that reads the set (`Set.size`,
+`member`, `toList`) reads `p`, which that write reaches (§2.5). The value written at a key is
+`⊤`, so `at κ` adds `value p.Set#0{κ}` over a constant. The other `Set` functions stay `Fresh`
+(`union`, `filter`, `map`, `partition`, the folds, `copy`). Pinned: `writes/SetEdits` (every
+row's dump), `browser/inline/SetHoleRefreshes` (a hole over a model set after each writer, also
+in place).
+
+### *Amended 2026-12-26 (#3227):* a site watches the effects it runs
+
+§3.6 anchors each site of the view walk — a hole, an attribute, a `For`'s or a `Show`'s list,
+fallback and body, a component node (its edge), a `let` or a statement of the `view` — to the
+reads of its value's term. A term may drop what its evaluation read: a `let`'s value is its
+body's, so a binding the body does not read is gone; a `case` whose arms ignore the scrutinee,
+a call of a function that ignores an argument, a method that ignores its receiver, a component
+that ignores a prop and a projection of one field of a record drop theirs; `Debug.log`'s term
+is its value, not its message. Where the dropped expression is pure, nothing the
+program shows depends on it. Where its evaluation may have an effect (a call the checker marks
+impure or suspending, `Debug`'s included), the lowering runs the effect again only when what
+the site reads changes, so the effect's reads must be the site's: a statement
+`x = (y = if model.a > 1 then Debug.todo "boom" else 0; 3)` had no reads and never threw
+(`browser-inline.md` §8.2, amended 2026-12-26).
+
+The view walk now keeps, while it evaluates a site's value (`Writes.evalCounted`), the reads of
+each effect that evaluation runs, in the value and in every function the walk enters for it,
+since own functions are inlined in `view` (§4.2). Two rules make them:
+
+- **What an effect is handed** (`countCall`): a call the walk does not enter — a core row, a
+  platform's or a `foreign` function, a summary, a function value of the model, a core function
+  handed as a value, a return-type dispatch, a recursive call or one past the depth cap — that the checker marks impure
+  or suspending counts the deps of every argument. A call of a choice of functions counts the
+  callee's deps too, which hold the choice; a local function the walk stops entering counts what
+  it captures. A call the walk enters counts nothing itself: the effects in the body it walks
+  count.
+- **What decides whether an effect runs** (`countChoice`): a `case`'s scrutinee, a `?`'s
+  operand and the left operand of `&&` and `||`, when the code they choose between may have an
+  effect. For a `?`, that code is the whole declaration, its local functions included, since the
+  `?` may sit in a local function the declaration hands back uncalled.
+
+A site nested in another's value counts for both. The reads join the site's reads, never its
+term, so they decide no write, as `D` never does (§3.6); and pure code adds nothing, so a
+helper's `{ a, b } = model` does not make the hole that calls it read the whole model. Pinned:
+`browser/inline/StatementNestedUnreadLet` and the fixtures that amendment lists.
+
+### *Amended 2026-12-27 (#3240):* two calls that give the same facts
+
+*A hole's facts per call* (S3) keeps a hole's facts once per call path, and the view walk
+inlines every call of an own function. A page whose pieces show other pieces therefore walks
+every path of its call tree: a 489-line generated page made 104 011 call paths and about
+380 000 per-path facts, and the emitter read each one. Many of those paths walk the same
+call: a call of the same function, with arguments of the same shape, in the same context.
+Such paths give the same facts, except for the names of the roots the arguments carry.
+
+The view walk now walks such a call once and shares its facts with the other calls
+(`Writes.memoCall`). The pass is exactly as precise as before. A hole's call of an own
+function (`callTop`'s `direct`), on the call path the hole extends, is the unit:
+
+- **What must agree.** Two calls are the same when they call the same function, their
+  arguments, path facts and row item are the same with each `ε` and `ι` root renamed
+  (`alphaTerm` with no floor), and the walk's context is equal: the row, list and key it is in,
+  its `each` holes, its markup site, its innermost holder, whether a count is open, the arms
+  of each `case` on an `Alt` and each application of an `Alt` of functions it is inside (the
+  loop, and the arm or function it is at), and the depth cap and recursion checks the walk made
+  (each answered as it was for the first call).
+- **What is shared.** The later call records no fact on its path. `Program.path_aliases`
+  names the path and the path whose facts it has; a path that extends a shared one has the
+  facts of the same extension of the other. The emitter and the lowering look up a path's facts
+  through it (`Lower.Direct.Aliases`), and the consumers that count calls count every path
+  that has the facts. What the walk adds outside the path (site visits, the facts of holes by
+  position, the work count, the caps, a count's reads) is added again for the later call.
+- **Calls made again.** A `case` on an `Alt` walks its arms once per alternative, and the
+  application of an `Alt` of functions applies each, so a path can have several calls. A path
+  that shares another's shares each call: its k-th call must be the same as the other path's
+  k-th, and both paths have the same number of calls, each call renaming the roots as the
+  others do. The arm or function each loop is at is part of what must agree, so two paths in
+  the same loops are mostly called in step; the checks below, not that part of the key, are
+  what makes it so.
+- **The work cap.** A shared call adds the work its walk counted. Where that would pass the
+  cap, the call is walked, so the cap cuts the walk at the same point as before.
+- **Where calls are seldom alike.** A call's key and the frame of its walk cost more than
+  sharing saves when few calls are alike. Past 4 096 framed walks, while fewer than one call
+  in four was shared, a call that no path shares is walked and kept for none. Any call may be
+  walked rather than shared, so this changes no fact.
+- **What is checked.** A call whose walk records a fact by position that names one of its own
+  roots is not shared, since another call's walk would name another root. When the walk is
+  done, each shared root pair must anchor to the same reads, now that every control root's
+  base is final. A path that changed after another shared its facts, a call that is not the
+  other path's, a pair that does not anchor the same, or a root that one call of a path
+  renames otherwise than another call of it, makes the walk run again, and the
+  paths involved, and every call with the same arguments as one of them, are never shared
+  again. After 16 such rounds the walk shares nothing. A walk the work cap cut short that fails
+  a check runs again sharing nothing: a path can have fewer calls than the path it shares only
+  because the cut came between them, and each round that shares less finds other such paths.
+
+A template plan (`parameterised_templates`) and `_direct-plan.json` list each hole once per
+path that has its facts, in place order: the walk that shares nothing records holes in that
+order, and its edges in the order its calls return, so both lists are sorted, with sharing or
+without. No in-tree lowering sets `parameterised_templates`. The hidden, test-only `--writes-no-share` makes a build share nothing; a black-box test builds a
+page both ways and compares every byte.
+
+The rule never makes a fact less precise and never drops a refresh. Two calls are shared only
+where the walk of the later one would have given the same facts with its roots renamed. The
+emitted JavaScript is byte-for-byte the same. Pinned: `test-perf`'s *a tree of pieces is linear
+in its width* and *pieces that branch to other pieces*.

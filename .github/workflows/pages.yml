@@ -24,7 +24,7 @@ permissions: {}
 jobs:
   build:
     name: build the examples
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 30
@@ -33,8 +33,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: dev shell
-        run: nix develop --command true
+      # As in ci.yml: Nix and the dev shell (.github/actions/nix).
+      - name: Nix and the dev shell
+        uses: ./.github/actions/nix
       # As in ci.yml: the global cache stays `~/.cache/zig`, the path that
       # ci.yml's cache entries hold.
       - name: Zig's global cache
@@ -43,7 +44,13 @@ jobs:
           ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig nix develop --command zig env | grep -F ".global_cache_dir = \"$HOME/.cache/zig\""
       # ci.yml's Zig caches, read only: this workflow saves nothing.
       - name: restore the Zig caches
-        run: .github/ci-cache.sh restore "zig-azathoth-${{ hashFiles('flake.lock') }}"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .zig-cache
+            ~/.cache/zig
+          key: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+          restore-keys: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
 
       - name: zig build
         run: nix develop --command zig build

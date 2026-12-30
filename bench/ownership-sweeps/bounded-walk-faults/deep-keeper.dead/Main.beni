@@ -1,4 +1,4 @@
--- The dead twin of `deep-keeper.live` (research report 127): the closure keeps a copy, so
+-- The dead twin of `deep-keeper.live` (research report 169): the closure keeps a copy, so
 -- the write is accepted.
 import List
 import Node exposing (Program)

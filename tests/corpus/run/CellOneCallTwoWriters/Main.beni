@@ -4,8 +4,8 @@
 -- helpers, a method, a lambda applied at once, or a callee that spawns the
 -- caller's two closures (with a park between the two forks, or beside a third
 -- writer), over a list, a `Dict` and a record. The push is of a
--- copy, so v3 accepts the program and it prints what the copying program
--- prints (ownership-v3-kernel.md §5.3, amended 2026-12-18; #3020). Its live
+-- copy, so the checker accepts the program and it prints what the copying program
+-- prints (ownership-kernel.md §5.3, amended 2026-12-18; #3020). Its live
 -- twin is CellOneCallTwoWritersLive.
 import Dict exposing (Dict)
 import Io

@@ -1,6 +1,6 @@
 -- A function held in a list, reached by a fold's callback, is handed a list the
 -- callback captured, and answers it inside a new value: the answer holds the
--- caller's list, so the write of it is refused (ownership-v3-kernel.md §6 rule 2,
+-- caller's list, so the write of it is refused (ownership-kernel.md §6 rule 2,
 -- *A function held in a value*). Were it accepted, `kept` would show the push.
 import Node exposing (Program)
 

@@ -1,7 +1,7 @@
 # 121. The ownership kernel, blind reader C
 
-*2026-11-13. A blind soundness test of the ownership checker v3 (`src/own3/`, `--ownership=v3`) at
-commit `a2c60aa2b7`, by reader C. Its angle: each rule of `ownership-v3-kernel.md` read against the code
+*2026-11-13. A blind soundness test of the ownership checker v3 (`src/own/`, `--ownership=v3`) at
+commit `a2c60aa2b7`, by reader C. Its angle: each rule of `ownership-kernel.md` read against the code
 that implements it, and each rule's argument tested with a program. Another reader worked on the same
 commit without contact. Nothing under `src/` is changed.*
 
@@ -24,7 +24,7 @@ same commit.
 
 ## 2. What I probed
 
-I read `src/own3/Frame.zig` (the entry walk, markup, folds, method calls, flows), `Check.zig` (worded
+I read `src/own/Frame.zig` (the entry walk, markup, folds, method calls, flows), `Check.zig` (worded
 rows, derived facts, the module), `Loc.zig` (layouts and the limit) and `Enforce.zig`, with the kernel
 beside them. Then I wrote small programs where a negative fact looked assumed, and turned each corner
 that broke into a section of a generator.
@@ -240,4 +240,4 @@ A disclosure: by mistake I opened the first 200 lines of `blind4a.mjs` and the f
 escape, the entry with `page`) are named in the kernel's §6.8, §6.11 and §6.13 too. None of the four
 faults above is in them.
 
-*Sources: `ownership-v3-kernel.md` §1, §6.8, §6.11–§6.13, §8; `boundary.md` §9.4.8; `src/own3/Frame.zig`.*
+*Sources: `ownership-kernel.md` §1, §6.8, §6.11–§6.13, §8; `boundary.md` §9.4.8; `src/own/Frame.zig`.*

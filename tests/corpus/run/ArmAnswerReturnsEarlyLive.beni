@@ -1,6 +1,6 @@
 -- The live twin of `ArmAnswerReturnsEarly`: the answer of the later call
 -- is read, and on the run that leaves at the `?` it is the record the arm
--- wrote. Each write is refused (`ownership-v3-kernel.md` §6 rule 7, *The
+-- wrote. Each write is refused (`ownership-kernel.md` §6 rule 7, *The
 -- argument*, amended 2026-12-12). Before, the arm was read as answering
 -- `Ok` (or `Just`) on every run, the later call's other arm was placed in
 -- the callee's other arm alone, and the write was accepted: in place

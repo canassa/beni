@@ -1,0 +1,1 @@
+The dead twin of ViewStatementBeforeWrite: the first statement reads nothing of ys, so the push is accepted and runs in place in every order (#3170).

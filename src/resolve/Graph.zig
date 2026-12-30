@@ -291,7 +291,7 @@ pub fn dependencies(g: *const Graph, i: Index) []const Index {
 }
 
 /// Whether another module of the graph depends on module `m`: one edge of
-/// `dependencies` points at it. The ownership checker v3 reads it (its
+/// `dependencies` points at it. The ownership checker reads it (its
 /// kernel §6 rule 13, *A message a command builds*, fact 1), and so does
 /// the key of each module it walks (`cache/Key.zig`).
 pub fn isImported(g: *const Graph, m: Index) bool {
@@ -302,6 +302,17 @@ pub fn isImported(g: *const Graph, m: Index) bool {
         for (g.deps[s..e]) |d| if (d == m) return true;
     }
     return false;
+}
+
+/// Fact 1 of the ownership checker as its walk and its key read it
+/// (`ownership-kernel.md` §6 rule 13, *A message a command builds*;
+/// §7.1 item 2): `isImported` for a module of the root package, and true
+/// for a module of core or of a platform, which is never the program's
+/// entry module. True is the side on which the fact does not hold, and it
+/// makes the key of such a module the same in every build that holds it,
+/// as the checked core needs (§7.1, *The checked core*).
+pub fn readsAsImported(g: *const Graph, m: Index) bool {
+    return g.modulePackage(m) != .app or g.isImported(m);
 }
 
 /// The module `(package, name)` EXACTLY, with none of `lookup`'s fallback:

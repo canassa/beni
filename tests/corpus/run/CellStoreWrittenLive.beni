@@ -3,7 +3,7 @@
 -- list or the stored one. A loan taken before the runs and read after
 -- them (`kept`), a stored list that the function also answers (`answered`),
 -- and a list stored in a second cell (`second`) would each see a later write
--- in place: each is refused (ownership-v3-kernel.md §13 item 11, *A store of
+-- in place: each is refused (ownership-kernel.md §13 item 11, *A store of
 -- a new name*; #2569).
 import Node exposing (Program)
 import Ref

@@ -1,5 +1,5 @@
 -- The dead twin of `CellClosureStoredEscapesLive`
--- (`ownership-v3-kernel.md` §13 item 11, amended 2026-11-22): a closure
+-- (`ownership-kernel.md` §13 item 11, amended 2026-11-22): a closure
 -- that stores a list it made in the cell it captured and lets the list
 -- escape, but writes no contents in place, run twice by `List.map`; one
 -- that writes the contents and lets the list escape, called once by the

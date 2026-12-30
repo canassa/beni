@@ -18,8 +18,15 @@
 --! one to place.
 --!
 --! Lookup takes expected O(1); iteration takes O(n). A `Set` is a `Dict`
---! whose values are all `⊤`. A write that the ownership checker cannot
---! show safe copies the storage: `Set.copy` keeps an old version.
+--! whose values are all `⊤`.
+--!
+--! **A write edits the storage in place.** `insert` of a new value takes
+--! expected O(1), so a fold of `insert`s takes O(n). `remove`, `swap` and
+--! `insertAt` take O(n); `sortBy` takes O(n log n). The ownership checker
+--! judges every write: a write that it cannot show safe, because the old
+--! version is read after it, is a compile error, and `Set.copy` keeps an old
+--! version. On `browser` with its `dom` renderer and on `browser-tea`, the
+--! checker does not run, and every write copies the storage first, O(n).
 --!
 --! Nothing here is `foreign`.
 

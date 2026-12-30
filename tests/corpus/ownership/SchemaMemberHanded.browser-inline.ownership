@@ -1,19 +1,23 @@
 module SchemaMemberHanded
-  56:13 List.push f.text: rejected top-level: SchemaMemberHanded.kept is a top-level value
-  66:13 List.push f.text: rejected top-level: SchemaMemberHanded.kept is a top-level value
-  75:13 List.push f.text: rejected top-level: SchemaMemberHanded.kept is a top-level value
-  84:13 List.push f.text: rejected top-level: SchemaMemberHanded.kept is a top-level value
-  93:13 List.push s.text: accepted call
-  102:13 List.push r.children: accepted fresh
-  111:13 List.push r.children: rejected top-level: SchemaMemberHanded.forest is a top-level value
-  summary apply: π1 R, π2 R; res cb1{excl cb1}r{excl cb1}; π1 calls ≤1, supply 1 π2 owned{excl π2}r{excl π2}
-  summary handed: res [*] ~fresh2{lost}r{lost}, [*]⋆ ~shared(SchemaMemberHanded.kept) ~shared(SchemaMemberHanded.kept)⋆, fresh1{lost}, ⋆ ~shared(SchemaMemberHanded.kept) ~shared(SchemaMemberHanded.kept)⋆
-  summary bound: res [*] ~fresh2{lost}r{lost}, [*]⋆ ~shared(SchemaMemberHanded.kept) ~shared(SchemaMemberHanded.kept)⋆, fresh1{lost}, ⋆ ~shared(SchemaMemberHanded.kept) ~shared(SchemaMemberHanded.kept)⋆
-  summary chained: res [*] ~fresh2{lost}r{lost}, [*]⋆ ~shared(SchemaMemberHanded.kept) ~shared(SchemaMemberHanded.kept)⋆, fresh1{lost}, ⋆ ~shared(SchemaMemberHanded.kept) ~shared(SchemaMemberHanded.kept)⋆
-  summary direct: res [*] ~fresh2{lost}r{lost}, [*]⋆ ~shared(SchemaMemberHanded.kept) ~shared(SchemaMemberHanded.kept)⋆, fresh1{lost}, ⋆ ~shared(SchemaMemberHanded.kept) ~shared(SchemaMemberHanded.kept)⋆
-  summary built: res [*] ~fresh2{lost}, fresh1{lost}
-  summary grown: res [*]#Leaf.0 ~fresh501◦, fresh1
-  summary grownShared: res [*]#Leaf.0 ~fresh501◦, [*]⟨Tree.Type⟩#Leaf.0 shared(SchemaMemberHanded.forest)[*]#Leaf.0, fresh1 shared(SchemaMemberHanded.forest)
-  demands 7: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5
-total 7: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5
-cause top-level 5
+  56:13 List.push f.text: rejected unknown: the checker has no claim on this value
+  66:13 List.push f.text: rejected unknown: the checker has no claim on this value
+  75:13 List.push f.text: rejected unknown: the checker has no claim on this value
+  84:13 List.push f.text: rejected unknown: the checker has no claim on this value
+  93:13 List.push s.text: rejected unknown: the checker has no claim on this value
+  102:13 List.push r.children: rejected unknown: the checker has no claim on this value
+  111:13 List.push r.children: rejected unknown: the checker has no claim on this value
+  summary kept:; res [ fresh0]
+  summary fixed:; res [ fresh1 fresh2]
+  summary words:; res [ fresh4 fresh5]
+  summary forest: runs-on; res [ fresh6] [[*] outside fresh7!]
+  summary apply: π1  π1 fn called (1 π2@0) π2 ; res [ answer1@0]
+  summary handed: runs-on; res [ outside fresh8]
+  summary bound: runs-on; res [ outside fresh9]
+  summary chained: runs-on; res [ outside fresh10]
+  summary direct: runs-on; res [ outside fresh11]
+  summary built: runs-on; res [ outside fresh12]
+  summary grown: runs-on; res [ outside fresh13! fresh14! fresh15] [[*] outside fresh13! fresh14! fresh16! twice]
+  summary grownShared: runs-on; res [ outside fresh17! fresh18] [[*] outside fresh17! fresh19! twice]
+  demands 7: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+total 7: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+cause unknown 7

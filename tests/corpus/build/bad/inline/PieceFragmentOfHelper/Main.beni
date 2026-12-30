@@ -1,0 +1,26 @@
+-- Another module's root whose body is a fragment of one hole calling a
+-- helper: its top element is the helper's, which has a place of its own, so
+-- it is not markup written as pieces of one element of its own, and the
+-- build says so (browser-inline.md §5, class 1). The compiler panicked.
+import Html exposing (Html)
+import Panel
+import Tea
+
+
+type Msg
+    = Set Int
+
+
+update : Msg, Int → Int
+update msg _ =
+    case msg of
+        Set n →
+            n
+
+
+view : Int → Html Msg
+view n = <div>{Panel.wrapped n Set}</div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

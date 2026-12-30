@@ -165,7 +165,7 @@ pub program :
     → Program config state (Protocol call reply streamRequest error event chunk)
 program definition =
     -- A record of its own, as `newPeer`'s options: the caller's definition
-    -- is never written. It goes to the host with `boot` below, and v3 reads
+    -- is never written. It goes to the host with `boot` below, and the checker reads
     -- a callee's write and its later escape to the host in either order, so
     -- an update of the caller's record here refuses every caller.
     callbacks =

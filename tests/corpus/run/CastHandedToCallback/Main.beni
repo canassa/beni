@@ -2,7 +2,7 @@
 -- `feed x g = g (Js.to (Js.from x))` hands `[ x0 ]` to the callback, which reads
 -- it as `List Int` (the list at an `Int` element) and casts the element back. The
 -- cast marked only the answer, so nothing escaped; a callee that casts lets what
--- it hands its function parameters escape now (ownership-v3-kernel.md §3.4;
+-- it hands its function parameters escape now (ownership-kernel.md §3.4;
 -- research report 151's review).
 import Node exposing (Program)
 import Pun

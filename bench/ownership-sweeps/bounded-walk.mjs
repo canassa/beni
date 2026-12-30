@@ -1,5 +1,5 @@
 // bounded-walk.mjs: shapes that make a walk of the ownership checker revisit shared structure, each at a
-// size where a walk that follows every path does not end (research report 127). A checker that is bounded
+// size where a walk that follows every path does not end (research report 169). A checker that is bounded
 // by design ends each of them in well under a second; the sanitiser judges what it accepts.
 //
 //   node bench/ownership-sweeps/bounded-walk.mjs <outdir> [filter]
@@ -7,7 +7,7 @@
 // Families (each with a `live` twin that reads the written list after the write, and a `dead` one):
 //
 // - `dag.<k>.<holder>`: a DAG of local closures, `k` per level, each capturing the `k` of the level below
-//   (research report 126 §3); the last is called directly, through a `Ref`, or handed to `List.map`.
+//   (research report 168 §3); the last is called directly, through a `Ref`, or handed to `List.map`.
 // - `dagw.<k>`: the same, and the leaf closure writes its parameter.
 // - `climb`: each closure hands its own parameter, unchanged, to one of three captured closures, chosen by
 //   `if`; the leaf writes it, so each judgment reads the whole chain of holders above it.
@@ -64,7 +64,7 @@ const dagLines = (k, leaf, levels = L) => {
 const leaves = ['λl → List.take l n', 'λl → List.reverse l', 'λl → List.drop l 1', 'λl → List.take l 3'];
 const tail = (mode) => (mode === 'live' ? ' ++ show xs' : '');
 
-// dag: report 126's shape.
+// dag: report 168's shape.
 for (const k of [2, 3]) {
   for (const holder of ['call', 'ref', 'map']) {
     for (const mode of ['live', 'dead']) {

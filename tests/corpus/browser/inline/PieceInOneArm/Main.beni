@@ -1,0 +1,30 @@
+-- Another module's markup shown in one arm of the `view`'s branch
+-- (docs/design/browser-inline.md §8.4, amended 2026-12-26): the arm is a unit,
+-- which shows the call's markup as a value, so `Panel.panel` stays code and
+-- `Panel` exports it. Before, the build wrote `Panel`'s root as pieces and
+-- left the function out, and the page failed to load (a `SyntaxError` in
+-- development, a `ReferenceError` under `--release`).
+import Html exposing (Html)
+import Panel
+import String
+import Tea
+import Types exposing (IncA, Model, Msg)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+
+view : Model → Html Msg
+view model =
+    if model.a > 0 then
+        <div><button id="a" onClick={IncA}>a</button>{Panel.panel model.a}</div>
+    else
+        <div><button id="a" onClick={IncA}>a</button></div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

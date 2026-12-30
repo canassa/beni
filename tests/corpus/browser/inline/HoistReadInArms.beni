@@ -1,6 +1,6 @@
 -- Two arms of `update` each hand a writer an update of the model and drop
 -- its answer, then update the model reading its fields: each read is read
--- first at the call and at the update (`ownership-v3-kernel.md` §11 item
+-- first at the call and at the update (`ownership-kernel.md` §11 item
 -- 10), in its own arm, and `browser-inline` lowers each arm on its own.
 -- The second arm's last update reads `m.n`, a field no write names. The
 -- shipped build panicked where it looked the reads up (#2810).

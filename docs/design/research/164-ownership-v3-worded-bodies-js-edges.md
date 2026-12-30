@@ -66,11 +66,11 @@ judgment the manager may veto.*
 
 A `check/` fixture cannot carry v3's flags, so both are in `run/`, as report 162's are:
 
-- `run/WordedBodyFalse` (`.sanitize-lists-v3-refuses`): 19 refused rows; base refuses 9 of
+- `run/WordedBodyFalse` (`.sanitize-lists-refuses`): 19 refused rows; base refuses 9 of
   them. New: `peekRound`, `sameRound`, `peekText`, `peekSame`, `aliasSame`, `aliasPeek` (another
   module), `aliasWrap` (a record), `aliasAny` (a type variable), `ifSame`, `fieldSame`; and the
   two review shapes `dupeMade`, `giveMade` (refused by base too), which pin the core-only scope.
-- `run/WordedBodyTrue` (`.sanitize-lists-v3`): `sizeRound`, `copiedText`, `sizeSame`,
+- `run/WordedBodyTrue` (`.sanitize-lists`): `sizeRound`, `copiedText`, `sizeSame`,
   `aliasSize` (another module), `aliasWrap`, with writes accepted in place beside them
   (`32:10`, `37:9` in the dump).
 
@@ -79,7 +79,7 @@ A `check/` fixture cannot carry v3's flags, so both are in `run/`, as report 162
 `dump --stage=ownership --ownership=v3 --ownership-everywhere` of all 2 896 roots, base
 (`709c45e095`) and lane, on the lane's sources: **identical**. A platform's `false_ownership_word`
 is a build's refusal, not a dump line: the build changes are `WordedBodyFalse`'s ten new rows.
-Ledger (`ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): 319 v1 writes, v3 accepts
+Ledger (`ownership-ledger.mjs --checkers=v1,v3 --roots=real`): 319 v1 writes, v3 accepts
 **309**, refuses 10; 27 v3 refusals with no v1 line — line for line the same as base.
 
 ## 6. Sweeps
@@ -130,5 +130,5 @@ that reach JavaScript and cycles; `--library` builds of every module of `node`, 
 ```sh
 node bench/ownership-sweeps/worded-js-edges.mjs <dir>/wj
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=16 --tmp=<disk> <dir>/wj
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 ```

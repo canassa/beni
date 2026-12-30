@@ -694,7 +694,7 @@ writeRaw socket status headers body =
 
 -- The header lines of a raw response, from a flat list: name then value.
 -- The lines go onto a host array, and the list is read by its pattern:
--- neither needs the core list's push, whose trie-ready form the upgrade
+-- neither needs the core list's push, which the upgrade path would
 -- path would otherwise drag into every program that serves a WebSocket.
 pairLines : Js.Value, List String → ⊤
 pairLines lines headers =

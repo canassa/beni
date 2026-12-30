@@ -1,7 +1,7 @@
 -- Platform rows with ownership words and beni bodies that reach no
 -- JavaScript: the walk of such a body sees all of it, so a word that claims
 -- less than the walk found refuses the row, at the platform's build
--- (ownership-v3-kernel.md §6 rule 10, *A worded body is checked against its
+-- (ownership-kernel.md §6 rule 10, *A worded body is checked against its
 -- walk*; research report 162). Before, the contract was the words whatever
 -- the walk found: the push of the list at key 1 was accepted in place while
 -- `peekBody`, worded `shallow`, read it again, and the sanitised run trapped.

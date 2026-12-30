@@ -2,38 +2,40 @@ module RecordKeepJs
   27:9 update d: accepted param
   35:9 update d: accepted param
   43:5 update d: accepted param
-  48:9 update d: accepted param (RecordKeepJs.keepAfter writes it)
-  49:5 update x: rejected escaped: it was given to JavaScript, or kept by a callee (RecordKeepJs.keepAfter writes it) (approx) [copy]
-  53:15 update d: rejected escaped: it was given to JavaScript, or kept by a callee (List.foldl writes it) (approx) [copy]
-  53:38 update x: rejected supply: List.foldl supplies its parameter 2 borrowed (cb3) [copy]
-  57:20 update d: rejected escaped: it was given to JavaScript, or kept by a callee (List.foldl writes it) (approx) [copy]
-  57:43 update x: rejected supply: List.foldl supplies its parameter 2 borrowed (cb3) [copy]
-  61:15 update d: accepted param (List.foldl writes it)
-  61:38 update x: accepted callback-param (List.foldl supplies it owned)
+  48:9 call RecordKeepJs.keepAfter d.count=: accepted param
+  49:5 call RecordKeepJs.keepAfter x.count=: rejected escaped: it escaped before the write
+  53:15 value <call List.foldl>: rejected supply: the function lets a value escape and answers it, and the callee hands it back
+  53:15 call List.foldl d.count=: accepted param
+  53:38 call RecordKeepJs.keepAfter x.count=: accepted callback-param
+  57:20 value <call List.foldl>: rejected supply: the function lets a value escape and answers it, and the callee hands it back
+  57:20 call List.foldl d.count=: accepted param
+  57:43 call RecordKeepJs.keepBoth x.count=: accepted callback-param
+  61:15 call List.foldl d.count=: accepted param
+  61:38 call RecordKeepJs.keepScope x.count=: accepted callback-param
   67:5 update o: accepted param
-  71:18 update o: accepted param (List.foldl writes it)
-  71:41 update x: accepted callback-param (List.foldl supplies it owned)
-  76:9 update o: accepted param (RecordKeepJs.foldInner writes it)
-  78:5 update i: rejected escaped: it was given to JavaScript, or kept by a callee (approx) [copy]
+  71:18 call List.foldl o.n=: accepted param
+  71:41 call RecordKeepJs.keepInner x.n=: accepted callback-param
+  76:9 call RecordKeepJs.foldInner o.n=: accepted param
+  78:5 update i: rejected escaped: it escaped before the write
   93:5 update q: accepted param
-  97:18 update q: accepted param (List.foldl writes it)
-  97:41 update x: accepted callback-param (List.foldl supplies it owned)
-  102:9 update q: accepted param (RecordKeepJs.foldCount writes it)
-  104:5 update i: rejected escaped: it was given to JavaScript, or kept by a callee (approx) [copy]
-  summary keepAfter: π2 REW{count}, π2.count R, π2.scope RAE; res .scope π2.scope, π2◦
-  summary keepBoth: π2 REW{count}, π2.count R, π2.scope RAE; res .scope π2.scope, π2◦
-  summary keepScope: π2 W{count}, π2.count R, π2.scope RAE; res .scope π2.scope, π2◦
-  summary twice: π1 REW{count}, π1.count R, π1.scope RAE; res .scope π1.scope, π1◦
-  summary folded: π1 R, π2 RAEW{count}, π2.scope AE; res .scope ~π2.scope, ~π2 ~π2◦
-  summary foldedField: π1 R, π2 RAEW{count}, π2.scope AE; res .scope ~π2.scope, ~π2 ~π2◦
-  summary scoped: π1 R, π2 RAW{count, scope}, π2.scope AE; res .scope ~π2.scope, ~π2 ~π2◦
-  summary keepInner: π2 W{n}, π2.inner RAE, π2.n R; res .inner π2.inner, π2◦
-  summary foldInner: π1 R, π2 RAW{inner, n}, π2.inner AE; res .inner ~π2.inner, ~π2 ~π2◦
-  summary afterInner: π1 RW{inner, n}, π1.inner REW{count}, π1.inner.scope RA; res .scope ~π1.inner.scope, ~π1.inner◦
-  summary keepCount: π2 W{n}, π2.inner RE, π2.n R; res .inner π2.inner, π2◦
-  summary foldCount: π1 R, π2 RW{inner, n}, π2.inner E; res .inner ~π2.inner, ~π2 ~π2◦
-  summary afterCount: π1 RW{inner, n}, π1.inner REW{count}; res ~π1.inner◦
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 21: accepted 14, pending 0, rejected 7 (copy 7, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 21: accepted 14, pending 0, rejected 7 (copy 7, restructure 0); hoisted 0, eager reads 0
+  97:18 call List.foldl q.n=: accepted param
+  97:41 call RecordKeepJs.keepCount x.n=: accepted callback-param
+  102:9 call RecordKeepJs.foldCount q.n=: accepted param
+  104:5 update i: rejected escaped: it escaped before the write
+  summary keepAfter: π2.count= WE π2.scope= E π2.scope E; res [.count= π2@0] [.scope= π2@1] [.scope π2@2]
+  summary keepBoth: π2.count= WE π2.scope= E π2.scope E; res [.count= π2@0] [.scope= π2@1] [.scope π2@2]
+  summary keepScope: π2.count= W π2.scope=  π2.scope E; res [.count= π2@0] [.scope= π2@1] [.scope π2@2]
+  summary twice: π1.count= WE π1.scope= E π1.scope E; res [.count= π1@0] [.scope= π1@1] [.scope π1@2]
+  summary folded: π1  π2.count= WE π2.scope= E π2.scope E; res [.count= π2@0] [.scope= π2@1] [.scope π2@2]
+  summary foldedField: π1  π2.count= WE π2.scope= E π2.scope E; res [.count= π2@0] [.scope= π2@1] [.scope π2@2]
+  summary scoped: π1  π2.count= WE π2.scope= E π2.scope E; res [.count= π2@0] [.scope= π2@1] [.scope π2@2]
+  summary keepInner: π2.inner=  π2.n= W π2.inner.count= E π2.inner.scope= E π2.inner.scope E; res [.inner= π2@0] [.n= π2@1] [.inner.count= π2@2] [.inner.scope= π2@3] [.inner.scope π2@4]
+  summary foldInner: π1  π2.inner= E π2.n= WE π2.inner.count= E π2.inner.scope= E π2.inner.scope E; res [.inner= π2@0] [.n= π2@1] [.inner.count= π2@2] [.inner.scope= π2@3] [.inner.scope π2@4]
+  summary afterInner: π1.inner= E π1.n= WE π1.inner.count= WE π1.inner.scope= E π1.inner.scope E; res [.count= π1@2] [.scope= π1@3] [.scope π1@4]
+  summary keepCount: π2.inner=  π2.n= W π2.inner.count= E; res [.inner= π2@0] [.n= π2@1] [.inner.count= π2@2]
+  summary foldCount: π1  π2.inner= E π2.n= WE π2.inner.count= E; res [.inner= π2@0] [.n= π2@1] [.inner.count= π2@2]
+  summary afterCount: π1.inner= E π1.n= WE π1.inner.count= WE; res [.count= π1@2]
+  demands 23: accepted 18 (fresh 0, call 0, param 13, callback-param 5, once 0, entry 0; assumed 0), pending 0, rejected 5
+total 23: accepted 18 (fresh 0, call 0, param 13, callback-param 5, once 0, entry 0; assumed 0), pending 0, rejected 5
+cause escaped 3
+cause supply 2

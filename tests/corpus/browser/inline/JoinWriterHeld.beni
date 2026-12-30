@@ -2,7 +2,7 @@
 -- identity's join of writers and the answer of `(hold (if …)) ⊤` to a
 -- function parameter, a use and not a value position: each writer is judged
 -- where it runs, the list is not read after, and the page shows what the
--- copying program shows (ownership-v3-kernel.md §6 rule 2, *No function
+-- copying program shows (ownership-kernel.md §6 rule 2, *No function
 -- reaches a value unmet*, added 2026-12-21; #3052).
 import Cmd exposing (Cmd)
 import Html exposing (Html)

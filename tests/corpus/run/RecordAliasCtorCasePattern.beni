@@ -1,7 +1,7 @@
 -- A `case` pattern by a record alias's constructor is a record pattern
--- (ownership-v3-kernel.md §11.4): `P u v` binds the fields `p` and `q`.
+-- (ownership-kernel.md §11.4): `P u v` binds the fields `p` and `q`.
 -- Both are `xs`, so the push of `u` writes the list that `v` reads after
--- it, and v3 refuses it. Projected by the constructor's row, a step a
+-- it, and the checker refuses it. Projected by the constructor's row, a step a
 -- record does not have, `u` held nothing and the push was accepted: in
 -- place `v` had 2 items.
 import Node exposing (Program)

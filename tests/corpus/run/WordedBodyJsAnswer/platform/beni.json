@@ -1,0 +1,1 @@
+{ "platform": true, "name": "jsanswer", "platforms": ["node"], "reexports": ["Node"] }

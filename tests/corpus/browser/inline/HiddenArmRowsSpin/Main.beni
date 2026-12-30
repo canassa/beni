@@ -1,0 +1,48 @@
+-- The rows of a `For` in the hidden arm of an eager `when` were made while the arm was hidden:
+-- `spin (on - 1)` never ends for the hidden state, so the page hung at load, in development and
+-- in release, with no `Debug` in it (#3235; browser-inline.md §8.2, *An eager `when`*, amended
+-- 2026-12-26). The reference and `browser-tea` show `none` until the first click.
+
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+
+
+type alias Model =
+    a : Int
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+
+spin : Int → Int
+spin n = if n == 0 then 0 else spin (n - 1)
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="a" onClick={IncA}>a</button>
+        {if model.a > 0 then
+            <ul>
+                <For each={model.xs}>{λq → <li>{String.fromInt (q + spin (model.a - 1))}</li>}</For>
+            </ul>
+         else
+            <i>none</i>
+        }
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, xs = [ 1, 2 ] }, update = update, view = view }

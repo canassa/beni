@@ -1,5 +1,5 @@
 -- The dead twin of `ViewLetSlotRecordLive`: `ys` has no effect, so no slot keeps it; each entry
--- makes it again before `zs` updates it in place (ownership-v3-kernel.md §6.14, amended
+-- makes it again before `zs` updates it in place (ownership-kernel.md §6.14, amended
 -- 2026-12-12; #2975).
 
 import Html exposing (Html)

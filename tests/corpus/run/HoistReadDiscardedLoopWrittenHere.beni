@@ -1,7 +1,7 @@
 -- As `HoistReadDiscardedCallWrittenHere`, the callee a loop: `--release`
 -- writes the loop where its answer is dropped, and the loop writes the
 -- record it is handed, `rq` itself. `rq.a` is read before the call
--- (`ownership-v3-kernel.md` §11 item 10); the loop written in place
+-- (`ownership-kernel.md` §11 item 10); the loop written in place
 -- skipped the call's placement, and the release build panicked (#2810).
 import List
 import Node exposing (Program)

@@ -1,5 +1,5 @@
 -- A batched command sends a record it made inside a Maybe: the record is
--- update's own, and update writes its field in place (ownership-v3-kernel.md
+-- update's own, and update writes its field in place (ownership-kernel.md
 -- §6 rule 13, *A message a command builds*; the live twin is
 -- SendModelRecordJustLive).
 import Cmd

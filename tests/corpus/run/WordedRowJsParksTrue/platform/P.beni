@@ -1,0 +1,185 @@
+--! A test platform: worded rows whose words are true, whose beni bodies
+--! call JavaScript and park, and which keep no value of a cell's contents
+--! across the park.
+
+import Deferred exposing (Deferred)
+import Io
+import Js
+import List
+import Ref exposing (Ref)
+import Task
+
+
+--| JavaScript `(l) => l.length`.
+foreign pure peek : List Int → Int
+
+
+--| Sleeps, then reads the cell; JavaScript reads `ys`.
+pub rereads : cellread Ref (List Int), borrowed List Int → Int
+rereads r ys =
+    Io.sleep 20
+    List.length (Ref.get r) + 0 * peek ys
+
+
+--| Keeps a copy of the contents across the sleep.
+pub copies : cellread Ref (List Int), borrowed List Int → Int
+copies r ys =
+    l0 = List.copy (Ref.get r)
+    Io.sleep 20
+    List.length l0 + 0 * peek ys
+
+
+--| JavaScript reads the contents before the sleep, and the row keeps only
+--| its answer.
+pub peeksBefore : cellread Ref (List Int) → Int
+peeksBefore r =
+    n = peek (Ref.get r)
+    Io.sleep 20
+    n
+
+
+--| JavaScript reads the cell again after the sleep.
+pub peeksAfter : cellread Ref (List Int) → Int
+peeksAfter r =
+    Io.sleep 20
+    peek (Ref.get r)
+
+
+--| Sleeps, then updates the cell with `g`.
+pub updatesLater :
+      cellwrite Ref (List Int)
+    , cellupdate stored sync (List Int → List Int)
+    , borrowed List Int
+    → ⊤
+updatesLater r g ys =
+    Io.sleep 20
+    Ref.update r g
+    _ = peek ys
+    ⊤
+
+
+--| Waits for a `Deferred`, then reads the cell.
+pub waitsThenReads : cellread Ref (List Int), borrowed Deferred Int, borrowed List Int → Int
+waitsThenReads r d ys =
+    k = Deferred.wait d
+    List.length (Ref.get r) + k + 0 * peek ys
+
+
+--| Starts a fiber and joins it, then reads the cell.
+pub joinsThenReads : cellread Ref (List Int), borrowed List Int → Int
+joinsThenReads r ys =
+    v = Task.spawn λ⊤ →
+        Io.sleep 20
+        0
+    k = Task.join v
+    List.length (Ref.get r) + k + 0 * peek ys
+
+
+--| Parks in `Task.callback`, whose register function hands JavaScript the
+--| cell's contents and resumes with what it answers; then reads the cell.
+pub callbackPeeks : cellread Ref (List Int) → Int
+callbackPeeks r =
+    k = Task.callback λres →
+        Task.resume res (peek (Ref.get r))
+        λ⊤ → ⊤
+    k + List.length (Ref.get r)
+
+
+--| Hands `List.map` a lambda that sleeps, then hands JavaScript the cell's
+--| contents as they are then.
+pub mapPeeks : cellread Ref (List Int) → Int
+mapPeeks r =
+    xs = List.map [ 1 ] λx →
+        Io.sleep 20
+        x + peek (Ref.get r)
+    List.sum xs
+
+
+--| JavaScript: runs the function from a timer, after the call.
+foreign impure later : (⊤ → ⊤) → ⊤
+
+
+--| JavaScript: records a number.
+foreign impure note : Int → ⊤
+
+
+--| JavaScript: the number recorded.
+foreign impure noted : ⊤ → Int
+
+
+--| `Js.finally` runs a lambda that hands JavaScript what the row read;
+--| after the sleep the row reads the cell again.
+pub finallyPeeks : cellread Ref (List Int) → Int
+finallyPeeks r =
+    l0 = Ref.get r
+    k = Js.finally (λ⊤ → peek l0) λ⊤ → ⊤
+    Io.sleep 20
+    k + List.length (Ref.get r)
+
+
+--| `Js.finally` runs a lambda that hands `later` a lambda that reads the
+--| cell when it runs.
+pub finallyLaterReads : cellread Ref (List Int) → Int
+finallyLaterReads r =
+    Js.finally (λ⊤ → later λ⊤ → note (List.length (Ref.get r))) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤
+
+
+--| The lambda `later` keeps holds a number the row counted, and a copy.
+pub finallyLaterCounts : cellread Ref (List Int) → Int
+finallyLaterCounts r =
+    l0 = Ref.get r
+    n = List.length l0
+    c = List.copy l0
+    Js.finally (λ⊤ → later λ⊤ → note (n + List.length c)) λ⊤ → ⊤
+    Io.sleep 30
+    noted ⊤
+
+
+--| `Js.each` runs a lambda that reads what the row read within the call;
+--| after the sleep the row reads the cell again.
+pub eachReads : cellread Ref (List Int) → Int
+eachReads r =
+    l0 = Ref.get r
+    Js.each (Js.from [ 1 ]) λx → note (Js.to x + List.length l0)
+    Io.sleep 20
+    noted ⊤ + List.length (Ref.get r)
+
+
+--| `Js.pure` runs a lambda that counts what the row read; after the sleep
+--| the row reads the cell again.
+pub pureReads : cellread Ref (List Int) → Int
+pureReads r =
+    l0 = Ref.get r
+    k = Js.pure λ⊤ → List.length l0
+    Io.sleep 20
+    k + List.length (Ref.get r)
+
+
+--| `Js.finally` runs a lambda that hands a local function of the row a
+--| function of beni's, which runs what it is handed at once; after the
+--| sleep the row reads the cell again.
+pub finallyRunsNow : cellread Ref (List Int) → Int
+finallyRunsNow r =
+    l0 = Ref.get r
+    run k h = k h
+    Js.finally (λ⊤ → run runNow λ⊤ → note (List.length l0)) λ⊤ → ⊤
+    Io.sleep 20
+    noted ⊤ + List.length (Ref.get r)
+
+
+runNow : (⊤ → ⊤) → ⊤
+runNow g = g ⊤
+
+
+--| A wordless function of the platform runs what it is handed with a
+--| function of the row's that runs it at once.
+pub applyPeeks : borrowed List Int → Int
+applyPeeks ys =
+    apply (λg → g ⊤) λ⊤ → note (List.length ys)
+    noted ⊤ + peek ys
+
+
+apply : ((⊤ → ⊤) → ⊤), (⊤ → ⊤) → ⊤
+apply k h = k h

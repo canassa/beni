@@ -1,11 +1,13 @@
 module LambdaParamNeed
-  37:26 value work: rejected need: Cmd.task relies on what the function it is handed returns, and the function this lambda is handed may return a list it does not own (§30.9) (approx)
-  46:64 value work: rejected need: Cmd.task relies on what the function it is handed returns, and the function this lambda is handed may return a list it does not own (§30.9)
   52:15 List.push xs: accepted param
-  61:5 entry LambdaParamNeed.update msg#Got.1: accepted entry
-  summary kept: res .run λ?r{lost}, fresh501◦
-  summary update: π1 R, π1#Got.1 RAW[storage], π1#Got.1[*] A, π2 RA; res .0 ~condition(fresh6) π1#Got.1 π2, .0[*] ~π1#Got.1[*], .1#Cmd.0 fresh4{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*] ~condition(fresh1) ~fresh1{lost}r{lost}, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh3) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh2) ~⊤{lost}r{lost}, condition(fresh5){lost}
-  summary view: π1 R; res ⟨render⟩ fresh1{lost}r{lost}
-  demands 4: accepted 2 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 2
-total 4: accepted 2 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 2
-cause need 2
+  61:5 entry LambdaParamNeed.update msg#Got.1: rejected unknown: the runtime does not hand this as the function's own
+  summary shared:; res [ fresh0]
+  summary works:; res [ fresh2] [[*].1]
+  summary freshOnly:; res [ fresh4] [[*].1]
+  summary kept: answers1@1; res [.run= fresh7] [.run]
+  summary update: π1#Got.1 W π2 ; res [.0 π1@0 π2@0] [.1#Cmd.0 outside fresh12] [.1#Cmd.0[*]#Perform.0 outside twice] [.1#Cmd.0[*]#Now.0 outside twice] [.1#Cmd.0[*]#Keyed.0 twice] [.1#Cmd.0[*]#Keyed.0[*] twice] [.1#Cmd.0[*]#Keyed.2 twice] [.1#Cmd.0[*]#KeyedNow.0 twice] [.1#Cmd.0[*]#KeyedNow.0[*] twice] [.1#Cmd.0[*]#KeyedNow.2 twice] [.1#Cmd.0[*]#Cancel.0 twice] [.1#Cmd.0[*]#Cancel.0[*] twice] [.1#Cmd.0[*]#CancelAll.0 twice] [.1#Cmd.0[*]#CancelAll.0[*] twice] [.1#Cmd.0[*]#After.0 twice]
+  summary view: π1 ; res [ outside π1@0]
+  summary main:; res [ outside]
+  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause unknown 1

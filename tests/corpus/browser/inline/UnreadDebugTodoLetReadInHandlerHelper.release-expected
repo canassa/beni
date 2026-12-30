@@ -1,0 +1,31 @@
+-- load
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      "0"
+    </div>
+    <hr>
+    <div>
+      <button id="a">"a"</button>
+      "0"
+    </div>
+  </main>
+</body>
+-- click #a
+<body>
+  <main>
+    <div>
+      <button id="a">"a"</button>
+      "1"
+    </div>
+    <hr>
+    <div>
+      <button id="a">"a"</button>
+      "1"
+    </div>
+  </main>
+</body>
+-- throws click #a
+(threw: Error: TODO: boom)
+(the DOM did not change)

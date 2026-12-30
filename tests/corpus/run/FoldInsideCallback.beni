@@ -3,7 +3,7 @@
 -- function in each inner run, and the outer fold hands it back to the
 -- callback. Each inner run reads or writes what it is handed and keeps it
 -- nowhere, so the answer is the callback's own, and every write edits in
--- place (ownership-v3-kernel.md §6 rule 8, *A fold inside the function*;
+-- place (ownership-kernel.md §6 rule 8, *A fold inside the function*;
 -- #2570). `tagCounts` is `bench/corpus`'s `NotesApp.allTags`; `twice`
 -- hands the inner function's answer to it again by a direct call, and the
 -- function only reads it there.

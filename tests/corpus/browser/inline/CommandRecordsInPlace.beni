@@ -1,6 +1,6 @@
 -- The rows a command's work builds, records in a list, are update's own:
 -- the list is pushed onto in place and a row's field is written in place
--- (ownership-v3-kernel.md §6 rule 13, *A message a command builds*: a list
+-- (ownership-kernel.md §6 rule 13, *A message a command builds*: a list
 -- or a record's field slot of the message).
 import Cmd
 import Html exposing (Html)

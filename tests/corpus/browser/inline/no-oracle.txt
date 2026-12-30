@@ -49,7 +49,7 @@ RawRows: #2952, the markup a `raw` attribute made is made again on the reference
 ReleaseKeepsMessageArgEffect: #2929, the reference makes a handler's message when its `view` runs, so an effect in its argument runs at every render (the script, the load)
 
 # A `Show` keyed by identity over a record, which the write set renews on the
-# ownership v3 branch, where the reference keeps its body by `===`
+# ownership branch, where the reference keeps its body by `===`
 # (`browser-inline.md` §8.2, amended 2026-11-27, #2729).
 ShowIdentityWrites: browser-inline.md §8.2, amended 2026-11-27 (#2729): a `Show` keyed by identity over a record makes a new body when the write set may make the record another object, where the reference compares it by `===` and keeps it, as `browser-tea` does; the page lists this difference (the script, step 6, click #rewrap)
 # A difference of the DOM the gates run (§10).
@@ -69,6 +69,8 @@ ArmStatements (log ^console\.log: statement: ): §7.4: its `view` writes these l
 ArmStatements (log ^console\.log: first: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ArmStatements (log ^console\.log: inner: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ArmStatements (log ^console\.log: ticks in a row: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ArmLetOperandUnboundStatement (log ^console\.info: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ArmLetReadByMarkupLogged (log ^console\.info: 1): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 BranchViewLetOnce (log ^console\.log: label: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 BranchViewLetOnce (log ^console\.log: seen: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 CarriedFunctions (log ^console\.log: other: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
@@ -152,10 +154,22 @@ ViewLetSlotListLive (log ^console\.log: ys: ): §7.4: its `view` writes these li
 ViewLetSlotListLive (log ^console\.log: zs: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ViewLetSlotStatementLive (log ^console\.log: ys: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 ViewLetSlotStatementLive (log ^console\.log: zs: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWrite (log ^console\.info: before): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWrite (log ^console\.info: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteDead (log ^console\.info: before): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteDead (log ^console\.info: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeDictInsert (log ^console\.log: before:): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeDictInsert (log ^console\.log: after:): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeRecordUpdate (log ^console\.info: before): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeRecordUpdate (log ^console\.info: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteSlot (log ^console\.warn: before): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteSlot (log ^console\.warn: after): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
+ViewStatementBeforeWriteSlot (log ^console\.log: w: ): §7.4: its `view` writes these lines, in the passes that write what they read on browser-inline and once per dispatch on the reference
 DisabledGuarded: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
 DisabledHandlers: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
 PointerButtonsDom: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
 PointerNestedDom: boundary.md §9.8.20 (d), amended 2026-12-10 (#2860): a handler on a disabled control does not run on browser-inline, and browser-reference does not carry that rule
+DefectReleaseRunning: boundary.md §9.8.14 (d), #2616: the teardown on a defect lets the release already running in a keyed body's bracket go on to its end, and browser-reference does not carry that rule (its `timers` probe after the throw differs)
 DefectReleaseSuspends: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
 DefectRemoverThrows: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule
 LogBareBodyAfterReportedThrow: boundary.md §9.8.14 (d), #2616: the teardown on a defect runs the finalisers of an update's bracket, and browser-reference does not carry that rule

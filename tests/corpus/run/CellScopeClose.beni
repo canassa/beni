@@ -6,7 +6,7 @@
 -- another fiber deferred, which parks masked, after its function forked such
 -- a fiber; a scope whose function runs such a function within; and a mask
 -- after a call of one that joined its writer. Each update writes a copy of
--- the contents, accepted (ownership-v3-kernel.md §13 item 12, *A defect*,
+-- the contents, accepted (ownership-kernel.md §13 item 12, *A defect*,
 -- (d), *After such a call*, *Descendants of a masked fiber*,
 -- `Contract.runs_on`; #2653). Its live twin is CellScopeCloseLive.
 import Duration

@@ -1,5 +1,5 @@
--- check/bad (core): `misplaced_ownership_word` at v3's `iterates`
--- (`ownership-v3-kernel.md` §6 rule 10, *What a function is handed*),
+-- check/bad (core): `misplaced_ownership_word` at the checker's `iterates`
+-- (`ownership-kernel.md` §6 rule 10, *What a function is handed*),
 -- lowering's, at the word. `iterates` says that a function parameter is
 -- handed what the first parameter holds and nothing else: it stands in
 -- front of a function parameter after the first, once, never on a value

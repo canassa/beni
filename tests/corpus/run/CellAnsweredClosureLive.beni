@@ -8,7 +8,7 @@
 -- then a store puts a new list in the cell (`Ref.set`, `Ref.update`,
 -- `Ref.modify`), the list is written in place, and the closure runs after
 -- the write: it reads the handle where it runs, so it reads the written
--- list, and each write is refused (`ownership-v3-kernel.md` §13 item 8,
+-- list, and each write is refused (`ownership-kernel.md` §13 item 8,
 -- amended 2026-12-08; #2835). Before, the answer held the cell's contents at
 -- the call and not its handle, so the store's new list had a holder the
 -- checker did not see, each write was accepted, and in place the closure

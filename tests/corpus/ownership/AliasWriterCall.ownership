@@ -1,11 +1,31 @@
 module AliasWriterCall
-  11:10 value List.push: pending: it is returned
-  16:10 List.push xs: rejected later-use: xs is read again at 17:5
+  11:10 value List.push: rejected call: a function that writes its parameter goes where the checker does not follow it
+  16:10 List.push xs: rejected later-use: it is read again at 17:5 (<tuple>)
   21:9 List.push xs: accepted param
-  25:6 value AliasWriterCall.w1: pending: it is returned
-  summary direct: π1 RAW[storage], π1[*] RA; res .0 condition(fresh2) π1, .0[*] ~condition(fresh3) ~π1[*], .1 ~condition(fresh4) π1, condition(fresh1){shared}
-  summary w1: π1 RAW[storage], π1[*] A; res [*] ~π1[*], π1
-  summary nine: π1 RA; res .0 condition(fresh2) ⊤call{lost}r{lost}, .0⋆ ~condition(fresh4) ~π1, .1 ~condition(fresh3) π1, condition(fresh1){lost}
-  demands 4: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 2, rejected 1
-total 4: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 2, rejected 1
-cause later-use 1
+  25:6 value AliasWriterCall.w1: rejected call: a function that writes its parameter goes where the checker does not follow it
+  29:6 value AliasWriterCall.w1: rejected call: a function that writes its parameter goes where the checker does not follow it
+  33:6 value AliasWriterCall.w1: rejected call: a function that writes its parameter goes where the checker does not follow it
+  37:6 value AliasWriterCall.w1: rejected call: a function that writes its parameter goes where the checker does not follow it
+  41:6 value AliasWriterCall.w1: rejected call: a function that writes its parameter goes where the checker does not follow it
+  45:6 value AliasWriterCall.w1: rejected call: a function that writes its parameter goes where the checker does not follow it
+  49:6 value AliasWriterCall.w1: rejected call: a function that writes its parameter goes where the checker does not follow it
+  53:6 value AliasWriterCall.w1: rejected call: a function that writes its parameter goes where the checker does not follow it
+  57:6 value AliasWriterCall.w1: rejected call: a function that writes its parameter goes where the checker does not follow it
+  61:13 call AliasWriterCall.w1 xs: rejected later-use: it is read again at 61:11 (<tuple>)
+  summary writer: answers1; res []
+  summary direct: π1 W; res [.0 π1@0] [.1 π1@0]
+  summary w1: π1 W; res [ π1@0]
+  summary a1: answers1; res []
+  summary a2: answers1; res []
+  summary a3: answers1; res []
+  summary a4: answers1; res []
+  summary a5: answers1; res []
+  summary a6: answers1; res []
+  summary a7: answers1; res []
+  summary a8: answers1; res []
+  summary a9: answers1; res []
+  summary nine: π1 W; res [.0 π1@0] [.1 π1@0]
+  demands 13: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 12
+total 13: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 12
+cause later-use 2
+cause call 10

@@ -1,7 +1,7 @@
 -- The live twin of `CellSharedInShortCircuit`, as a page: after the operand
 -- that may not run, the handle is stored in a third cell on every way, and
 -- the record the cell held where the operand did not run is updated and
--- read through that cell. Each update is refused (`ownership-v3-kernel.md`
+-- read through that cell. Each update is refused (`ownership-kernel.md`
 -- §13 item 6, amended 2026-12-12; #2966). Before, the share in the operand
 -- stayed a share on every way after the join, the later share did nothing,
 -- and the page built in place showed `7f7` where the copying page shows

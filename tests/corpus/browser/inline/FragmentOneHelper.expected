@@ -1,0 +1,21 @@
+-- load
+<body>
+  <!---->
+  <button class="bb" title="0">"0"</button>
+  <!---->
+</body>
+-- click .bb
+<body>
+  <!---->
+  <button class="bb" title="1">"1"</button>
+  <!---->
+</body>
+-- click .bb
+<body>
+  <!---->
+  <button class="bb" title="2">"2"</button>
+  <!---->
+</body>
+-- stop
+(stopped)
+<body></body>

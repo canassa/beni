@@ -1,7 +1,7 @@
 -- Evidence that is a method bound to a value (`pub go = hostGo`), whose
 -- function hosts a writer fiber of a cell it made, is handed to a function
 -- that runs it masked. Code with no contract can host a writer: each
--- fallback of `edgeEffect` says so (ownership-v3-kernel.md §13 item 12, *A
+-- fallback of `edgeEffect` says so (ownership-kernel.md §13 item 12, *A
 -- defect*, (d); code reader CR14's U3), so the call is refused as hosting
 -- evidence, beside the refusals of the evidence with no contract and of the
 -- hosting function at the value's definition. Before, only those two refused

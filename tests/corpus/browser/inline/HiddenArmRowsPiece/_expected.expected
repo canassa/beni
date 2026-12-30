@@ -1,0 +1,115 @@
+-- load
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+  </main>
+</body>
+-- click #push
+(the DOM did not change)
+-- click #set
+(the DOM did not change)
+-- click #show
+console.log: piece: 51
+console.log: piece: 3
+console.log: piece: 4
+console.log: fallback: 1
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    <ul id="piece">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+    </ul>
+    ""
+    <ul id="fallback">
+      <b>"1"</b>
+    </ul>
+    ""
+  </main>
+</body>
+-- click #push
+console.log: piece: 51
+console.log: piece: 3
+console.log: piece: 4
+console.log: piece: 5
+console.log: fallback: 1
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    <ul id="piece">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="fallback">
+      <b>"1"</b>
+    </ul>
+    ""
+  </main>
+</body>
+-- click #hide
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    ""
+    <i>"none"</i>
+    ""
+    <i>"none"</i>
+  </main>
+</body>
+-- click #set
+(the DOM did not change)
+-- click #show
+console.log: piece: 51
+console.log: piece: 3
+console.log: piece: 4
+console.log: piece: 5
+console.log: fallback: 1
+<body>
+  <main>
+    <nav>
+      <button id="show">"show"</button>
+      <button id="hide">"hide"</button>
+      <button id="push">"push"</button>
+      <button id="set">"set"</button>
+    </nav>
+    <ul id="piece">
+      <li>"50"</li>
+      <li>"2"</li>
+      <li>"3"</li>
+      <li>"4"</li>
+    </ul>
+    ""
+    <ul id="fallback">
+      <b>"1"</b>
+    </ul>
+    ""
+  </main>
+</body>

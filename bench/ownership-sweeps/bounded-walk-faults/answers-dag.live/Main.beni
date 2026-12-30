@@ -1,4 +1,4 @@
--- A sibling of fault 1 of research report 126: each closure answers the
+-- A sibling of fault 1 of research report 168: each closure answers the
 -- answer of one of three captured closures, chosen by `if`, and the caller
 -- writes the answer. The walk of the answer's values went down each path.
 -- The live twin reads `xs` after the write.

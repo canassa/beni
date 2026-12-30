@@ -1,0 +1,8 @@
+--! probe
+
+import A
+
+
+--| Answers its first parameter, through `A.same3`.
+pub viaSame3 : returned List Int, borrowed List Int → List Int
+viaSame3 xs ys = A.same3 xs ys

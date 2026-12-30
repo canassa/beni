@@ -1,4 +1,4 @@
--- Control of chain-of-writes.slow: 400 writes of 400 lists apart. v3 checks it in about 12 ms.
+-- Control of chain-of-writes.slow: 400 writes of 400 lists apart. The checker checks it in about 12 ms.
 import List
 import Node exposing (Program)
 

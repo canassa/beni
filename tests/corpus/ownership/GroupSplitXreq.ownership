@@ -1,22 +1,24 @@
 module GroupSplitXreq
   14:15 List.push l: accepted param
-  14:31 call GroupSplitXreq.inner rest[*]: accepted param (GroupSplitXreq.inner writes π1[*])
-  24:15 call GroupSplitXreq.inner ys[*]: accepted param (GroupSplitXreq.inner writes π1[*])
-  24:26 call GroupSplitXreq.bumpR rest[*][*]: accepted param (GroupSplitXreq.bumpR writes π1[*][*])
-  34:15 call GroupSplitXreq.inner ys[*]: accepted param (GroupSplitXreq.inner writes π1[*])
-  34:26 call GroupSplitXreq.oddR rest[*][*]: accepted param (GroupSplitXreq.oddR writes π1[*][*])
-  38:11 call GroupSplitXreq.evenR xs[*][*]: accepted param (GroupSplitXreq.evenR writes π1[*][*])
+  14:31 call GroupSplitXreq.inner rest[*]: accepted param
+  24:15 call GroupSplitXreq.inner ys[*]: accepted param
+  24:26 call GroupSplitXreq.bumpR rest[*][*]: accepted param
+  34:15 call GroupSplitXreq.inner ys[*]: accepted param
+  34:26 call GroupSplitXreq.oddR rest[*][*]: accepted param
+  38:11 call GroupSplitXreq.evenR xs[*][*]: accepted param
   42:11 List.push <call List.push>: accepted param
   42:22 List.push acc: accepted param
-  46:8 call GroupSplitXreq.bumpR <literal>[*][*]: rejected exclusive: the callee needs the list's elements not to share, and they may (GroupSplitXreq.bumpR writes π1[*][*]) (approx)
-  46:16 call GroupSplitXreq.g <literal>: accepted fresh (GroupSplitXreq.g writes π1)
-  50:8 call GroupSplitXreq.evenR <literal>[*][*]: rejected exclusive: the callee needs the list's elements not to share, and they may (GroupSplitXreq.evenR writes π1[*][*]) (approx)
-  50:16 call GroupSplitXreq.g <literal>: accepted fresh (GroupSplitXreq.g writes π1)
-  summary inner: π1 R, π1[*] RAW[storage], π1[*][*] RA; res [*] fresh3{excl π1} ~condition(fresh4) ~fresh4{lost} ~fresh6{lost} ~π1[*]{excl π1}, [*][*] ~condition(fresh5) ~π1[*][*]{excl π1}, fresh1{lost}r{excl π1[*][*]} ~fresh2{excl π1} ~fresh6{lost}; xreq excl π1
-  summary bumpR: π1 R, π1[*] R, π1[*][*] RAW[storage], π1[*][*][*] RA; res [*] fresh7{lost} ~condition(fresh2) ~condition(fresh5) ~fresh2{lost} ~fresh5{lost} ~fresh6{lost}, [*][*] ~condition(fresh3) ~condition(fresh5) ~fresh3{lost} ~fresh5{lost} ~fresh6{lost} ~π1[*][*]{excl π1}, [*][*][*] ~condition(fresh4) ~π1[*][*][*]{excl π1}, fresh1{lost}r{lost} ~fresh6{lost}; xreq excl π1
-  summary evenR: π1 R, π1[*] R, π1[*][*] RAW[storage], π1[*][*][*] RA; res [*] fresh7{lost} ~condition(fresh2) ~condition(fresh5) ~fresh2{lost} ~fresh5{lost} ~fresh6{lost}, [*][*] ~condition(fresh3) ~condition(fresh5) ~fresh3{lost} ~fresh5{lost} ~fresh6{lost} ~π1[*][*]{excl π1}, [*][*][*] ~condition(fresh4) ~π1[*][*][*]{excl π1}, fresh1{lost}r{lost} ~fresh6{lost}; xreq excl π1
-  summary oddR: π1 R, π1[*] R, π1[*][*] RAW[storage], π1[*][*][*] RA; res [*] ~condition(fresh5) ~fresh1{lost} ~fresh4{lost}, [*][*] ~condition(fresh2) ~condition(fresh5) ~fresh1{lost} ~fresh4{lost} ~π1[*][*]{excl π1}, [*][*][*] ~condition(fresh3) ~π1[*][*][*]{excl π1}, fresh1{lost} ~fresh4{lost}; xreq excl π1
-  summary g: π1 RAW[storage], π1[*] A, π2 RA; res [*] ~condition(fresh1) ~π1[*] ~π2, π1{lost}
+  46:8 call GroupSplitXreq.bumpR <literal>[*][*]: rejected element: one cell can be at two positions of it
+  46:16 call GroupSplitXreq.g <literal>: accepted fresh
+  50:8 call GroupSplitXreq.evenR <literal>[*][*]: rejected element: one cell can be at two positions of it
+  50:16 call GroupSplitXreq.g <literal>: accepted fresh
+  summary inner: π1  π1[*] W; res [ fresh0 fresh1 fresh2] [[*] π1@1]
+  summary bumpR: π1  π1[*]  π1[*][*] W; res [ fresh3 fresh4] [[*] fresh5 fresh6 fresh7 fresh8] [[*][*] π1@2]
+  summary evenR: π1  π1[*]  π1[*][*] W; res [ fresh9 fresh10] [[*] fresh11 fresh12 fresh13 fresh15] [[*][*] π1@2]
+  summary oddR: π1  π1[*]  π1[*][*] W; res [ fresh14] [[*] fresh14] [[*][*] π1@2]
+  summary g: π1 W π1[*]  π2 ; res [ π1@0] [[*] π1@1 π2@0 twice]
+  summary useR:; res [ fresh16 fresh17] [[*] fresh18 fresh19 fresh20 fresh21] [[*][*] fresh22 twice]
+  summary useE:; res [ fresh23 fresh24] [[*] fresh25 fresh26 fresh27 fresh28] [[*][*] fresh29 twice]
   demands 13: accepted 11 (fresh 2, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 13: accepted 11 (fresh 2, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-cause exclusive 2
+cause element 2

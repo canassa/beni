@@ -1,17 +1,21 @@
 module PolyRecBranch
-  23:26 List.push y1: rejected level: y2 may hold it at another level, and is read at 23:45 (approx)
-  33:26 List.push y1: rejected exclusive: the elements of the list it was taken from may share one list
-  43:26 List.push y2: accepted call
-  61:31 List.push ys: accepted fresh
-  76:47 List.push zs: rejected exclusive: the elements of the list it was taken from may share one list
-  summary w: π2 RA; res #Leaf.0 π2{shared}r{shared}, #Wrap.0 condition(fresh14){shared}r{shared} condition(fresh23){shared}r{shared} condition(fresh28){shared}r{shared} condition(fresh6){shared}r{shared}, #Wrap.0⟨T⟩#Leaf.0 condition(fresh1) condition(fresh14){shared}r{shared} condition(fresh23){shared}r{shared} condition(fresh28){shared}r{shared} fresh13{shared}r{shared} fresh1{excl π2}r{excl π2} fresh22{shared}r{shared} fresh5{shared}r{shared} ~fresh15{shared}r{shared} ~fresh24{shared}r{shared}, #Wrap.0⟨T⟩#Leaf.0[*] condition(fresh14){shared}r{shared} condition(fresh23){shared}r{shared} condition(fresh28){shared}r{shared} condition(fresh3) fresh13{shared}r{shared} fresh5{shared}r{shared} ~condition(fresh21) ~fresh15{shared}r{shared} ~fresh22{shared}r{shared} ~fresh24{shared}r{shared} π2{shared}r{shared}, #Wrap.0⟨T⟩#Leaf.0[*][*] condition(fresh7) ~condition(fresh25), #Wrap.0⟨T⟩#Leaf.0[*]⋆ condition(fresh16) condition(fresh23){shared}r{shared} condition(fresh28){shared}r{shared} ~condition(fresh12) ~fresh13{shared}r{shared} ~fresh22{shared}r{shared} ~fresh24{shared}r{shared} ~π2{shared}r{shared}, #Wrap.0⟨T⟩#Wrap.0 condition(fresh14){shared}r{shared} condition(fresh23){shared}r{shared} ~condition(fresh28){shared}r{shared}, #Wrap.0⟨T⟩#Wrap.1 condition(fresh14){shared}r{shared} condition(fresh23){shared}r{shared} ~condition(fresh28){shared}r{shared}, #Wrap.1 condition(fresh17){shared}r{shared} condition(fresh26){shared}r{shared} condition(fresh29){shared}r{shared} condition(fresh8){shared}r{shared}, #Wrap.1⟨T⟩#Leaf.0 condition(fresh17){shared}r{shared} condition(fresh26){shared}r{shared} condition(fresh29){shared}r{shared} condition(fresh4) fresh4{excl π2}r{excl π2} ~condition(fresh10) ~fresh18{shared}r{shared} ~fresh27{shared}r{shared} π2{shared}r{shared}, #Wrap.1⟨T⟩#Leaf.0[*] condition(fresh17){shared}r{shared} condition(fresh26){shared}r{shared} condition(fresh29){shared}r{shared} condition(fresh9) ~condition(fresh11) ~fresh18{shared}r{shared} ~fresh27{shared}r{shared} ~π2{shared}r{shared}, #Wrap.1⟨T⟩#Leaf.0[*][*] condition(fresh19), #Wrap.1⟨T⟩#Leaf.0[*]⋆ condition(fresh26){shared}r{shared} condition(fresh29){shared}r{shared} ~condition(fresh20) ~fresh27{shared}r{shared} ~π2{shared}r{shared}, #Wrap.1⟨T⟩#Wrap.0 condition(fresh17){shared}r{shared} condition(fresh26){shared}r{shared} ~condition(fresh29){shared}r{shared}, #Wrap.1⟨T⟩#Wrap.1 condition(fresh17){shared}r{shared} condition(fresh26){shared}r{shared} ~condition(fresh29){shared}r{shared}, condition(fresh2){shared}r{shared}
-  summary br: unused
-  summary br2: unused
-  summary br3: unused
-  summary sw: π2 RA; res #SLeaf.0 π2, ⟨S⟩⁺#SLeaf.0 fresh1{shared}r{shared} fresh3{shared}r{shared} fresh5{shared}r{shared} ~fresh6{shared}r{shared} ~fresh8{shared}r{shared}, ⟨S⟩⁺#SLeaf.0[*] ~condition(fresh2) ~condition(fresh9) ~fresh1{shared}r{shared} ~fresh3{shared}r{shared} ~fresh5{shared}r{shared} ~fresh6{shared}r{shared} ~fresh8{shared}r{shared} ~π2, ⟨S⟩⁺#SLeaf.0[*][*] ~condition(fresh4) ~fresh3{shared}r{shared} ~fresh5{shared}r{shared} ~fresh6{shared}r{shared} ~fresh8{shared}r{shared} ~π2, ⟨S⟩⁺#SLeaf.0[*][*]⋆ ~fresh5{shared}r{shared} ~fresh8{shared}r{shared} ~π2, ⟨S⟩⁺#SLeaf.0[*]⋆ ~condition(fresh7) ~condition(fresh9) ~fresh5{shared}r{shared} ~fresh8{shared}r{shared} ~π2
-  summary ww: π2 RA; res #SLeaf.0 π2, ⟨S⟩⁺#SLeaf.0 fresh16{shared}r{shared} fresh1{shared}r{shared} fresh2{shared}r{shared} fresh6{shared}r{shared} ~fresh17{shared}r{shared} ~fresh21{shared}r{shared} ~fresh8{shared}r{shared}, ⟨S⟩⁺#SLeaf.0[*] condition(fresh10){lost}r{lost} condition(fresh3) condition(fresh7) ~condition(fresh18){lost}r{lost} ~condition(fresh22){lost}r{lost} ~fresh16{shared}r{shared} ~fresh17{shared}r{shared} ~fresh21{shared}r{shared} ~fresh6{shared}r{shared} ~fresh8{shared}r{shared} ~fresh{shared}r{shared} π2, ⟨S⟩⁺#SLeaf.0[*][*] condition(fresh11) ~condition(fresh18){lost}r{lost} ~condition(fresh22){lost}r{lost} ~condition(fresh4) ~condition(fresh9) ~fresh16{shared}r{shared} ~fresh17{shared}r{shared} ~fresh21{shared}r{shared} ~fresh2{shared}r{shared} ~fresh6{shared}r{shared} ~fresh8{shared}r{shared} ~fresh{shared}r{shared} ~π2, ⟨S⟩⁺#SLeaf.0[*][*][*] ~condition(fresh18){lost}r{lost} ~condition(fresh22){lost}r{lost} ~condition(fresh3) ~condition(fresh5) ~condition(fresh7) ~condition(fresh9) ~fresh16{shared}r{shared} ~fresh17{shared}r{shared} ~fresh21{shared}r{shared} ~fresh6{shared}r{shared} ~π2, ⟨S⟩⁺#SLeaf.0[*][*][*][*] ~condition(fresh12), ⟨S⟩⁺#SLeaf.0[*][*][*]⋆ ~condition(fresh15) ~condition(fresh18){lost}r{lost} ~condition(fresh22){lost}r{lost} ~condition(fresh7) ~fresh16{shared}r{shared} ~fresh21{shared}r{shared} ~π2, ⟨S⟩⁺#SLeaf.0[*][*]⋆ ~condition(fresh14) ~condition(fresh18){lost}r{lost} ~condition(fresh19) ~condition(fresh20) ~condition(fresh22){lost}r{lost} ~condition(fresh7) ~fresh16{shared}r{shared} ~fresh21{shared}r{shared} ~π2, ⟨S⟩⁺#SLeaf.0[*]⋆ condition(fresh19) condition(fresh22){lost}r{lost} ~condition(fresh13) ~condition(fresh18){lost}r{lost} ~condition(fresh20) ~condition(fresh7) ~fresh16{shared}r{shared} ~fresh21{shared}r{shared} ~π2
-  summary useWw: π1 R
-  demands 5: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-total 5: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-cause exclusive 2
-cause level 1
+  23:26 List.push y1: rejected unknown: the checker has no claim on this value
+  33:26 List.push y1: rejected unknown: the checker has no claim on this value
+  43:26 List.push y2: rejected escaped: it escaped before the write
+  59:14 call PolyRecBranch.sw <literal>: rejected escaped: it escaped before the write
+  61:31 List.push ys: rejected disjoint: another operand of the same operation reaches it
+  72:14 call PolyRecBranch.ww <literal>: rejected escaped: it escaped before the write
+  76:47 List.push zs: rejected unknown: the checker has no claim on this value
+  87:10 call PolyRecBranch.ww xs: rejected escaped: it escaped before the write
+  summary w: π2 E; res [#Leaf.0 π2@0 π2@0] [#Leaf.0 fresh0 fresh0! fresh1! fresh2! π2@0 twice]
+  summary br:; res
+  summary br2:; res
+  summary br3:; res
+  summary sw: π2 WE; res [#SLeaf.0 π2@0] [#SLeaf.0 fresh3 fresh3! fresh4! π2@0 twice]
+  summary ww: π2 WE; res [#SLeaf.0 π2@0] [#SLeaf.0 outside fresh5 fresh6 fresh6! fresh7 fresh7! π2@0 twice]
+  summary useWw: π1 WE; res
+  demands 8: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
+total 8: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
+cause unknown 3
+cause escaped 4
+cause disjoint 1

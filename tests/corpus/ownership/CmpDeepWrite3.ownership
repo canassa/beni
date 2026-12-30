@@ -1,9 +1,13 @@
 module CmpDeepWrite3
   12:34 List.push l: accepted param
-  16:16 value CmpDeepWrite3.eq: pending: it is passed as evidence, whose calls the checker does not see
-  summary eq: π1 R, π1#Deeper.1.1.1 RW[storage], π2 R, π2#Deeper.1.1.1 R
-  summary listOf: π1 R
-  summary callerList: π1 RA; res .1 π1
-  summary nested: π1 RA; res .1 π1
-  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
-total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 0
+  16:16 value <call List.eq>: rejected call: a function that writes its parameter is handed as evidence
+  24:48 call <derived method> <tuple>: rejected later-use: it is read again at 24:13 (<tuple>)
+  24:48 call <derived method> <tuple>: accepted fresh
+  summary eq: π1#Deeper.1.1.1 W π2#Deeper.1.1.1 ; res
+  summary listOf: π1  π1[*]#Deeper.1.1.1 ; res
+  summary callerList: π1  π1[*]#Deeper.1.1.1 ; res [.1 π1@0] [.1[*]#Deeper.1.1.1 π1@1]
+  summary nested: π1 W; res [.1 π1@0]
+  demands 4: accepted 2 (fresh 1, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+total 4: accepted 2 (fresh 1, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
+cause later-use 1
+cause call 1

@@ -1,0 +1,6 @@
+# The callees of CellRunThenRenew with the store first and the closure after it: the closure keeps what the store put in the cell, which the caller writes in place and reads through what the closure kept: each write is refused (ownership-kernel.md §13 item 11, amended 2026-12-16; #3001, #3005).
+44:5 list_still_used call
+53:5 list_still_used call
+62:5 list_still_used call
+71:5 list_still_used call
+81:5 list_still_used call

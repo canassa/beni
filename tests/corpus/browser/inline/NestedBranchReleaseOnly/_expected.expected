@@ -1,0 +1,39 @@
+-- load
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="v7">"2"</p>
+    <p id="v8">"1"</p>
+  </div>
+</body>
+-- click #a
+(the DOM did not change)
+-- click #b
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="v5">"1"</p>
+    <p id="v6">"1"</p>
+  </div>
+</body>
+-- click #a
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <button id="b">"b"</button>
+    <p id="v0">"2"</p>
+    <p id="v1">"1"</p>
+    <div>
+      <p id="v2">"1"</p>
+      <p id="v3">"1"</p>
+    </div>
+  </div>
+</body>
+-- click #b
+(the DOM did not change)
+-- click #a
+(the DOM did not change)
+-- click #b
+(the DOM did not change)

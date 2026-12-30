@@ -1,4 +1,4 @@
--- A sibling of fault 1 of research report 126: a record of three functions
+-- A sibling of fault 1 of research report 168: a record of three functions
 -- per level, each calling the three of the level below through the record
 -- it captured. The walk of the values a closure holds (`leaves`) went down
 -- each path: three to the power of the depth. The live twin reads `xs` after

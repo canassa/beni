@@ -2,7 +2,7 @@
 -- operand holds answers: that function answers `y`, which is read after, so
 -- the push is refused. The `eq` asks its caller for functions that answer
 -- their own, and the derived comparison of a tuple follows none
--- (ownership-v3-kernel.md §6 rule 2, *A function held in a value a callee
+-- (ownership-kernel.md §6 rule 2, *A function held in a value a callee
 -- answers*; rule 11). In place the push would edit `y`. Its dead twin,
 -- HeldAnswerCompared, calls `eq` itself with a function that answers a new
 -- list.

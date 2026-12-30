@@ -3,7 +3,7 @@
 -- record field, a `Just`, a tuple, a lambda a callee made, one in a `case`, in a record or a tuple of
 -- the answer, a second level, a recursive group, another module's callee, a callee that runs it twice
 -- or after a park), while the caller's writer fiber pushes onto a copy of what `k` answered: accepted
--- under v3 and written in place (`ownership-v3-kernel.md` §13 item 11, (C) 3, amended 2026-12-17;
+-- under the checker and written in place (`ownership-kernel.md` §13 item 11, (C) 3, amended 2026-12-17;
 -- #3014). Its live twin is `CellParkHoldsWrappedAnswerLive`.
 import Io
 import Lib

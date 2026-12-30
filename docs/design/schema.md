@@ -2613,7 +2613,7 @@ schema argument.
 - `src/check/Codec.zig` waits, closes and derives at the boundary, and numbers a module's
   definitions in key order. A use's evidence is a `codec` term of the dispatch table. The
   definitions are virtual declarations of the module's plan, past its last declaration. They
-  cross the plan sidecar (format v3) and the dispatch sidecar (v12).
+  cross the plan sidecar (format version 3) and the dispatch sidecar (v12).
 - `src/js/SchemaLower.zig` emits a definition as it emits a declaration. `src/js/Lower.zig`
   writes a `Json` call whose evidence is a definition as that definition's own member.
   `src/js/Reach.zig` keeps only the members a build reaches.

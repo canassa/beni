@@ -1,5 +1,5 @@
 -- A text import is an ordinary immutable String: a list made from it is
--- fresh, so the ownership checker v3 edits it in place.
+-- fresh, so the ownership checker edits it in place.
 import "./assets/words.txt" as words : String
 import Node exposing (Program)
 

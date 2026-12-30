@@ -1,12 +1,12 @@
--- A list's three forms in a page (backend.md §4, *Lists are arrays*;
+-- A list's forms in a page (backend.md §4, *Lists are arrays*;
 -- §15.5's owed `ForForms`), rebuilt for slice S2 (browser-direct.md §6, as
 -- amended for S2): a keyed and a positional `For` over a list that starts
--- plain, becomes a trie when a push takes it past 32 and gains a head when
--- rows are put at its front, and a positional `For` over a view of it — the
--- `rest` of a pattern, which the model holds. On the trie a swap, an edit,
--- a removal and a selection: each script reads its rows by index (§6.2: an
--- indexed script never flattens the list), and the page shows the same
--- rows on both platforms.
+-- plain, grows past 32 by pushes and gains rows at its front (until lists
+-- were written in place, 2026-12-23, those made it a trie), and a positional
+-- `For` over a view of it — the `rest` of a pattern, which the model holds.
+-- Then a swap, an edit, a removal and a selection: each script reads its
+-- rows by index (§6.2: an indexed script never flattens the list), and the
+-- page shows the same rows on both platforms.
 import Browser
 import Html exposing (Html)
 import Tea

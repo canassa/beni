@@ -59,7 +59,7 @@ of a writer value is a write v3 accepted, and the oracle may route the value its
 | `List.push`, `List.set` through the same productions | routed |
 | a writer in a record's field, a list, a `Maybe`, a tuple, a constructor, a top-level value, a function's answer | refused, as before, with the fix named |
 
-Fixtures: `run/WriterValuesRouted` (14 shapes, `.sanitize-lists-v3`, SAME in every leg),
+Fixtures: `run/WriterValuesRouted` (14 shapes, `.sanitize-lists`, SAME in every leg),
 `run/WriterValuesRoutedLive` (its twin, 14 refusals), `run/WriterValuePlatformAlias` and
 `…Live` (a project platform layer, 5 forms), `run/WriterValuesKept` (7 refusals),
 `run/WriterValuePlatformKept` (the review's finding, §6); the message
@@ -92,7 +92,7 @@ lane on the lane's sources:
 
 No other line of any root differs (the final compiler, after the review fix).
 
-**The ledger** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): 319 list writes
+**The ledger** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): 319 list writes
 v1 judges, v3 accepts 309 and refuses 10, the same rows; 27 v3 refusals at positions with no v1
 line, as before. **No real-root line changed.**
 
@@ -142,5 +142,5 @@ already.
 ```sh
 node bench/ownership-sweeps/writer-values.mjs <dir>/wv
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=16 --tmp=<disk> <dir>/wv
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 ```

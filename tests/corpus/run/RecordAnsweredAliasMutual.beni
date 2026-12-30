@@ -2,7 +2,7 @@
 -- stores `acc.cur` at `snap`, `lb` writes `acc.cur`'s field (kernel §5 test
 -- 2, §11). The group answers `snap`, so the call that writes `cur.a` has it
 -- as another operand. In place the snapshot would see the write, "5 5",
--- where the copying program prints "5 0". v3 refuses the call.
+-- where the copying program prints "5 0". The checker refuses the call.
 import Node exposing (Program)
 
 

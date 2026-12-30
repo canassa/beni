@@ -66,19 +66,19 @@ The first definition (own code only) refused three shipped rows; each was the wa
 
 ## 4. Fixtures
 
-- `run/WordedBodyFalse` (`.sanitize-lists-v3-refuses`): seven false rows — `shallow` read,
+- `run/WordedBodyFalse` (`.sanitize-lists-refuses`): seven false rows — `shallow` read,
   `fresh` on the parameter, a closure holding it, `many` kept in a `Ref`, a derived compare,
   a walk that gives up, `exclusive` over `[ t, t ]`. With the check turned off the case fails
   (v3 accepts, the sanitised run traps). A `check/` fixture cannot carry v3's flags, so the
   refusal is pinned in `run/` as the other v3 refusals are.
-- `run/WordedBodyTrue` (`.sanitize-lists-v3`): the true twin, its writes accepted in place.
+- `run/WordedBodyTrue` (`.sanitize-lists`): the true twin, its writes accepted in place.
 
 ## 5. Verdicts and ledger
 
 `dump --stage=ownership --ownership=v3 --ownership-everywhere` of every root, base
 (`e92675d57e`) against the lane on the lane's sources: 2 896 roots, **byte-identical**. Before the
 rebase, against `f28c5169be`: 2 888 roots, 0 verdict changes. Ledger
-(`ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): 319 v1 writes, v3 accepts 309,
+(`ownership-ledger.mjs --checkers=v1,v3 --roots=real`): 319 v1 writes, v3 accepts 309,
 refuses 10, no line 0; 27 v3 refusals with no v1 line — the same before and after.
 
 ## 6. Sweeps

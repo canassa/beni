@@ -1,4 +1,4 @@
--- A closure writes a field of a record it captured (ownership-v3-kernel.md
+-- A closure writes a field of a record it captured (ownership-kernel.md
 -- §11 item 11): a direct call of it, and a call of a function that runs it
 -- once within the call, judge the write there. `seq` runs `a` only before
 -- `u` (*The order of a callee's runs*), so the read of `m.n` in `a` is over

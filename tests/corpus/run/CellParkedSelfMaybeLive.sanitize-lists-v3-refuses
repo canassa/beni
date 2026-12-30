@@ -1,8 +1,0 @@
-# A closure stores the cell's own old contents back into it, parks and renews the cell, and a holder that may run it no time at all runs it (the same 7 forms as CellParkedSelfMaybe): the cell keeps its old contents, and each write of a loan of them, or the Ref.update that writes them before the loan is read, is refused (ownership-v3-kernel.md §13 item 12, *What the body stored*, amended 2026-12-14; #2995).
-43:10 list_still_used List.push
-52:10 list_still_used List.push
-61:10 list_still_used List.push
-70:10 list_still_used List.push
-80:10 list_still_used List.push
-88:10 list_still_used List.push
-97:5 list_still_used call

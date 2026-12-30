@@ -1,7 +1,7 @@
 -- The live twin of `CallAnswerPartsApart`: after the push, the written list
 -- is read through another name (the argument, the cell, the other part of a
 -- pair that holds one list twice), so each push is refused
--- (ownership-v3-kernel.md §4.1, #2583).
+-- (ownership-kernel.md §4.1, #2583).
 import List
 import Node exposing (Program)
 import Ref exposing (Ref)

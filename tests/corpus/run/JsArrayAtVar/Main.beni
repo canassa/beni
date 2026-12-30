@@ -3,7 +3,7 @@
 -- argument's own type, `List Int`; the argument is at an `Int` element. A
 -- `Js.Value` read at a type variable was no cast (kernel §3.4: `core/` reads its
 -- arrays back so); one the frame made of parts holds them below its place, and
--- they escape there now (ownership-v3-kernel.md §3.4, *What a value was made from*).
+-- they escape there now (ownership-kernel.md §3.4, *What a value was made from*).
 import Node exposing (Program)
 import Pun
 

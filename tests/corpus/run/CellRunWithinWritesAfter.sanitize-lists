@@ -1,0 +1,1 @@
+A function that a holder runs within a call runs the caller's k, then writes a copy of the cell's contents; a closure run twice writes a copy of what its first run stored: accepted by the checker and written in place (ownership-kernel.md §13 item 11, amended 2026-12-17; #3008). Its live twin is CellRunWithinWritesAfterLive.

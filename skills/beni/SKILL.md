@@ -38,12 +38,12 @@ you wrote, and `beni fmt <path>` before you show it.
     Failures are `Result` values. A defect stops the program.
 11. **`Int.mod n 2`, `Int.rem n 3`, `Float.log x 10`.** `modBy`, `remainderBy` and `logBase` are
     gone. `Debug.log "label" value` keeps Elm's order, and a `--release` build refuses `Debug`.
-12. **A write edits a list in place where the compiler can prove it safe.** On the `browser-inline`
-    platform a write to a list that is read again later is the error `list_still_used`, and
-    `List.copy` is the fix. On the other platforms such a write copies. A record update
-    `{ r | a = 1 }` follows the same rule: a later use of the old `r` whole there is the error
-    `record_still_used`, and `{ Record.copy r | a = 1 }` is the fix. An untouched record field
-    keeps its identity across the update.
+12. **Every platform except `browser` and `browser-tea` checks ownership.** A write to a list,
+    `Dict` or `Set` read again later is `list_still_used`, fixed by `List.copy`,
+    `Dict.copy` or `Set.copy`. An accepted write edits the list, `Dict` or `Set` in place.
+    On `browser-inline`, a record update `{ r | a = 1 }` with a later use of
+    the old `r` whole is `record_still_used`, fixed by `{ Record.copy r | a = 1 }`; an accepted
+    update edits in place and keeps each untouched field.
 
 ## The smallest programs
 
@@ -93,8 +93,8 @@ Open the file your task needs.
 - `references/syntax.md` — files and modules, `pub`, imports, comments, strings, layout, blocks, `λ`,
   `⊤` and `⊥`, `if` without `else`, the Unicode notation, records, tuples, `?`.
 - `references/calls.md` — saturated calls, `_`, `▷` and `◁`, `←`, subject first, the renamed Elm functions.
-- `references/lists.md` — brackets and `…`, patterns, costs, `prepend_in_loop`, ownership: `list_still_used`
-  and `List.copy`.
+- `references/lists.md`, `references/dicts.md` — brackets and `…`, patterns, costs, `prepend_in_loop`,
+  `list_still_used`, `List.copy`; `Dict`.
 - `references/types-and-dispatch.md` — custom types, `pub opaque`, record aliases, methods and `x.m a`,
   `where`, `eq` and `compare`, return-type dispatch, `Dict` and `Set` keys.
 - `references/effects.md` — the two inferred bits, `Result` and no exceptions, `Task`, `Ref`, `Deferred`,
@@ -120,8 +120,8 @@ Open the file your task needs.
   `env`, `stdin`, errors, cancellation.
 - `references/project.md` — `beni.json`, `beni new`, text files, the output tree, `beni serve`.
 - `references/ownership-words.md` — the ownership words core and platform packages write,
-  `misplaced_ownership_word`, and `@ownership_summary_size`.
-- `references/cli.md` — every command and flag of `beni help`, the exit codes, `--diagnostics=json`.
+  `misplaced_ownership_word`, `@ownership_summary_size`.
+- `references/cli.md` — every command and flag of `beni help`, exit codes, `--diagnostics=json`.
 - `references/api-core.md`, `references/api-node.md`, `references/api-browser.md`, `references/api-browser-tea.md`,
   `references/api-browser-inline.md`, `references/api-browser-base.md`, `references/api-html.md`, `references/api-cloudflare.md` — generated APIs. `api-html.md` lists the markup vocabulary.
 

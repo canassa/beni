@@ -1,38 +1,37 @@
 module RecordContentsReturned
-  12:13 update rows[*]: accepted param (List.map writes it)
-  12:32 update r: accepted callback-param (List.map supplies it owned)
-  16:42 call RecordContentsReturned.dupRec <call List.push>: accepted param (RecordContentsReturned.dupRec writes π3)
+  12:13 call List.map rows[*].done=: accepted param
+  12:32 update r: accepted callback-param
+  16:42 call RecordContentsReturned.dupRec <call List.push>: accepted param
   16:60 List.push acc: accepted param
-  20:8 update <call RecordContentsReturned.dupRec>[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (RecordContentsReturned.flip writes it) (approx) [copy]
-  20:14 call RecordContentsReturned.dupRec <literal>: accepted fresh (RecordContentsReturned.dupRec writes π3)
-  28:8 update <call RecordContentsReturned.twiceOf>[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (RecordContentsReturned.flip writes it) [copy]
+  20:8 call RecordContentsReturned.flip <call RecordContentsReturned.dupRec>[*].done=: rejected element: one cell can be at two positions of it
+  20:14 call RecordContentsReturned.dupRec <literal>: accepted fresh
+  28:8 call RecordContentsReturned.flip <call RecordContentsReturned.twiceOf>[*].done=: rejected element: one cell can be at two positions of it
   32:18 List.push <call List.push>: accepted param
   32:29 List.push xs: accepted param
-  36:8 update <call RecordContentsReturned.pushTwice>[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (RecordContentsReturned.flip writes it) (approx) [copy]
-  36:14 call RecordContentsReturned.pushTwice <literal>: accepted fresh (RecordContentsReturned.pushTwice writes π1)
-  40:8 update <call List.map>[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (RecordContentsReturned.flip writes it) (approx) [copy]
-  47:13 update <call List.map>[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (RecordContentsReturned.flip writes it) (approx) [copy]
+  36:8 call RecordContentsReturned.flip <call RecordContentsReturned.pushTwice>[*].done=: rejected element: one cell can be at two positions of it
+  36:14 call RecordContentsReturned.pushTwice <literal>: accepted fresh
+  40:8 call RecordContentsReturned.flip <call List.map>[*].done=: rejected element: one cell can be at two positions of it
+  47:13 call RecordContentsReturned.flip <call List.map>[*].done=: rejected element: one cell can be at two positions of it
   56:10 List.push xs: accepted fresh
-  57:5 update <call List.map>[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (RecordContentsReturned.flip writes it) (approx) [copy]
-  69:5 update <call List.push>[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (RecordContentsReturned.flip writes it) [copy]
+  57:5 call RecordContentsReturned.flip <call List.map>[*].done=: rejected element: one cell can be at two positions of it
+  69:5 call RecordContentsReturned.flip <call List.push>[*].done=: rejected element: one cell can be at two positions of it
   69:11 List.push xs: accepted fresh
-  73:14 update <call List.push>[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (RecordContentsReturned.flip writes it) (approx) [copy]
+  73:14 call RecordContentsReturned.flip <call List.push>[*].done=: rejected element: one cell can be at two positions of it
   73:20 List.push <call List.map>: accepted call
-  77:9 update <call List.map>[*]: rejected exclusive: the callee needs the list's elements to hold no record at two positions, and they may (RecordContentsReturned.flip writes it) (approx) [copy]
-  summary flip: π1 R, π1[*] W{done}; res [*] ~condition(fresh1) ~fresh1r{excl π1} ~π1[*]◦, fresh2r{excl π1}; rxreq excl π1
-  summary dupRec: π2 R, π3 RAW[storage]; res [*] ~π2 ~π3[*], π3r{lost}
-  summary e1: π1 RW{done}; res [*] ~condition(fresh1) ~fresh1r{lost} ~π1◦, fresh2r{lost}
-  summary twiceOf: π1 RA; res [*] condition(fresh2) π1, fresh1{shared}r{shared}
-  summary e3: π1 RW{done}; res [*] ~condition(fresh1) ~fresh1r{shared} ~fresh501◦r{shared} ~π1◦, fresh2r{shared}
-  summary pushTwice: π1 RAW[storage], π1[*] A, π2 RA; res [*] ~condition(fresh1) ~π1[*] ~π2, π1{lost}r{lost}
-  summary e4: π1 RW{done}; res [*] ~condition(fresh1) ~fresh1r{lost} ~π1◦, fresh2r{lost}
-  summary e6: π1 RW{done}; res [*] ~condition(fresh1) ~fresh1r{lost} ~fresh501◦ ~fresh502◦r{lost} ~fresh503◦r{lost} ~π1◦, fresh2r{lost}
-  summary e7: π1 RA, π1[*] RW{done}; res [*] ~condition(fresh1) ~fresh1r{lost} ~fresh501◦r{lost} ~fresh502◦r{lost} ~π1[*]◦r{excl π1}, fresh2r{lost} π1
-  summary e8: π1 RW{done}; res [*] ~condition(fresh1) ~fresh1r{lost} ~fresh501◦ ~fresh502◦r{lost} ~fresh503◦r{lost} ~π1◦, fresh2r{lost}
-  summary e9: π1 RW{done}; res [*] ~condition(fresh1) ~fresh1r{shared} ~π1◦, fresh2r{shared}
-  summary e10: π1 R, π2 RW{done}; res [*] ~condition(fresh1) ~fresh1r{lost} ~fresh501◦r{lost} ~fresh502◦r{lost} ~π2◦, fresh2r{lost}
-  summary e11: π1 RW{done}; res [*] ~condition(fresh1) ~fresh1r{lost} ~fresh501◦r{lost} ~fresh502◦r{lost} ~π1◦, fresh2r{lost}
-  demands 9: accepted 9 (fresh 4, call 1, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 11: accepted 2, pending 0, rejected 9 (copy 9, restructure 0); hoisted 0, eager reads 0
-total 9: accepted 9 (fresh 4, call 1, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 11: accepted 2, pending 0, rejected 9 (copy 9, restructure 0); hoisted 0, eager reads 0
+  77:9 call RecordContentsReturned.flip <call List.map>[*].done=: rejected element: one cell can be at two positions of it
+  summary flip: π1  π1[*].done= W π1[*].id= ; res [ fresh0] [[*].done= π1@1] [[*].id= π1@2]
+  summary dupRec: π2.done=  π2.id=  π3 W π3[*].done=  π3[*].id= ; res [ π3@0] [[*].done= π2@0 π3@1 twice] [[*].id= π2@1 π3@2 twice]
+  summary e1: π1.done= W π1.id= ; res [ fresh1] [[*].done= π1@0 twice] [[*].id= π1@1 twice]
+  summary twiceOf: π1 ; res [ fresh2] [[*] twice π1@0]
+  summary e3: π1.done= W π1.id= ; res [ fresh3] [[*].done= π1@0 twice] [[*].id= π1@1 twice]
+  summary pushTwice: π1 W π1[*]  π2 ; res [ π1@0] [[*] π1@1 π2@0 twice]
+  summary e4: π1.done= W π1.id= ; res [ fresh4] [[*].done= π1@0 twice] [[*].id= π1@1 twice]
+  summary e6: π1.done= W π1.id= ; res [ fresh5] [[*].done= fresh6 π1@0 twice] [[*].id= fresh7 π1@1 twice]
+  summary e7: π1  π1[*].done= W π1[*].id= ; res [ fresh8 π1@0] [[*].done= π1@1 twice] [[*].id= π1@2 twice]
+  summary e8: π1.done= W π1.id= ; res [ fresh9] [[*].done= fresh10 π1@0 twice] [[*].id= fresh11 π1@1 twice]
+  summary e9: π1.done= W π1.id= ; res [ fresh12] [[*].done= π1@0 twice] [[*].id= π1@1 twice]
+  summary e10: π1  π1[*].done=  π1[*].id=  π2.done= W π2.id= ; res [ fresh13] [[*].done= π2@0 twice] [[*].id= π2@1 twice]
+  summary e11: π1.done= W π1.id= ; res [ fresh14] [[*].done= π1@0 twice] [[*].id= π1@1 twice]
+  demands 20: accepted 11 (fresh 4, call 1, param 5, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 9
+total 20: accepted 11 (fresh 4, call 1, param 5, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 9
+cause element 9

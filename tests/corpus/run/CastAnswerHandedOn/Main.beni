@@ -2,7 +2,7 @@
 -- handed to it: `feedA h g = g (Js.to (Js.from (h ⊤)))`. The first function
 -- answers `[ x0 ]`, the second reads it as `List Int` and casts the element
 -- back. Every cell that answer can hold escapes at the call now
--- (ownership-v3-kernel.md §3.4; research report 151's review).
+-- (ownership-kernel.md §3.4; research report 151's review).
 import Node exposing (Program)
 import Pun
 

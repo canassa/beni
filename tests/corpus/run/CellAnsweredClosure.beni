@@ -2,7 +2,7 @@
 -- a helper, a local function, an identity or a wrapper of one), then a store
 -- puts a new list in the cell (`Ref.set`, `Ref.update`, `Ref.modify`) and
 -- the list is written in place. The closure does not run after the write, so
--- each write is accepted and runs in place (`ownership-v3-kernel.md` §13
+-- each write is accepted and runs in place (`ownership-kernel.md` §13
 -- item 8, amended 2026-12-08; #2835). The function the callee answers is made
 -- in the caller and followed as its own closure is. Its live twin is
 -- `CellAnsweredClosureLive`.

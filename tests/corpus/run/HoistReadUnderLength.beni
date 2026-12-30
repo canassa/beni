@@ -2,7 +2,7 @@
 -- writes `b` of the record it is handed, which is `rq` itself, updated in
 -- place, so `rq.b` is read before the call (phase 0) and before the
 -- update's stores (phase 1), and the next line reads that temporary
--- (`ownership-v3-kernel.md` §11 item 10). The build panicked where it
+-- (`ownership-kernel.md` §11 item 10). The build panicked where it
 -- looked the read up (#2810).
 import List
 import Node exposing (Program)

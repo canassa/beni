@@ -1,0 +1,21 @@
+-- A program calls a platform's `taken` row twice at one position of its
+-- list and pushes onto the first answer (ownership-kernel.md §6 rule 10,
+-- *The obligation of a taken row's caller is checked*). Two takes of one
+-- list break the row's obligation, so the whole element is read: the
+-- push is refused, since the second answer is the same array. Before, the
+-- list's own cells were left out, the push was accepted, and in place the
+-- program printed `3 3` where a copying build prints `3 2`.
+import Node exposing (Program)
+import P
+
+
+go : List (List Int) → String
+go b =
+    t1 = P.takeAt b 0
+    t2 = P.takeAt b 0
+    y = List.push t1 5
+    "${String.fromInt (List.length y)} ${String.fromInt (List.length t2)}"
+
+
+main : Program
+main = Node.print (go [ [ 1, 2 ], [ 3 ] ])

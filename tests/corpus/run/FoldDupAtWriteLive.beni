@@ -8,7 +8,7 @@
 -- list, or one record, twice with a list pattern, and puts its two parts at two
 -- places, where the next run writes one: the pattern's parts are apart only
 -- in a list that holds each cell once). In place, each write would be seen at
--- the other place, so each fold is refused (ownership-v3-kernel.md §6 rule 8, *One cell at two places
+-- the other place, so each fold is refused (ownership-kernel.md §6 rule 8, *One cell at two places
 -- of the answer, where the write reaches it*; #2570).
 import List
 import Node exposing (Program)

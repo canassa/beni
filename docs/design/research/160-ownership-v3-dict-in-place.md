@@ -1,7 +1,7 @@
 # 160 — Dictionaries written in place, judged by v3
 
 *Research report, 2026-11-19. Lists and records are written in place under the ownership checker v3
-(`ownership-v3-kernel.md`, owner decisions of 2026-10-15 and 2026-11-15). This report brings `Dict` and
+(`ownership-kernel.md`, owner decisions of 2026-10-15 and 2026-11-15). This report brings `Dict` and
 `Set` in by report 142's method: the representation first, then the oracle, then the rules and the
 checker, then the sweeps and the corpus under every leg. The representation is the owner's decision
 (2026-10-17 on #294, amended 2026-10-25 on #298: the index maps a key to its entry) and is not
@@ -149,7 +149,7 @@ judged:
 - `core` `Markdown` 1274:22, `Url.Parser` 289:13: folds; core's writes are not enforced.
 - `platforms/browser` `Http` 1047:23: `Dict.update (Js.read all)`, a `Js.ref`'s contents (#969).
 
-**The ledger** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the list writes v1
+**The ledger** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the list writes v1
 judges, v3 accepts **309 of 319** (was 296 of 308). v1 judges 11 more writes because `Dict`'s
 writers are now `foreign` to it; v3 refuses 10 at v1's positions (11 before), and 33 at positions v1
 has no line for (18 before; the 15 above).
@@ -240,7 +240,7 @@ run by the full method is S2e's (`browser-inline.md` §9.9).
 
 ## 10. Timing
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, a load of about 10:
+`bench/ownership-ledger.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, a load of about 10:
 
 - ReleaseFast LLVM, the lane's compiler: v3 on the 33 real roots **1 548 ms** (572 097 lines, 369k
   lines/s). `platforms/browser` is 693 ms of it, `examples/conduit` 114 ms.
@@ -266,5 +266,5 @@ run by the full method is S2e's (`browser-inline.md` §9.9).
 ```sh
 node bench/ownership-sweeps/dicts.mjs <dir>/dicts
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=16 --tmp=<disk> <dir>/dicts
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 ```

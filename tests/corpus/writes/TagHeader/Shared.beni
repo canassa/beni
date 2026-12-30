@@ -68,5 +68,5 @@ view model =
     </main>
 
 
-pub start : Model
-start = Editor { session = Guest, title = "" }
+pub start : ⊤ → Model
+start _ = Editor { session = Guest, title = "" }

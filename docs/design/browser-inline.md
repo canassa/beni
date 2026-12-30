@@ -128,6 +128,8 @@ the set reads ρ (`Program.Subscriptions.model`), the lowering compiles `subscri
   the set (`CLAUDE.md` rule 8): a write the program makes in place changes no reference. A read
   the pass cannot anchor reads ρ, so every key makes the set again. `browser-tea` makes it once
   per render; here every dispatch renders, so that is once per dispatch that writes what it reads.
+  *(Amended 2026-12-27, #3255: after the key's command, and at the mount after `init`'s command;
+  §4, the amendment of that date.)*
 - **The diff.** A declaration's identity is its key — the key's type and that type's `compare`
   (`Hosted.compare`, `boundary.md` §9.8.3) — and two declarations of one key are one resource,
   as for a fixed set. A key that left is stopped at once: what it sends from then on is dropped,
@@ -136,7 +138,8 @@ the set reads ρ (`Program.Subscriptions.model`), the lowering compiles `subscri
   takes the taggers of its current declarations, in declaration order. A key that arrived starts,
   with its first declaration's body or listener; keys arrive in the order of their first
   declarations (`browser-tea` starts them in key order). A body's fiber is spawned in the diff and
-  first runs at the scheduler's next turn; a listener is added in a microtask the diff queues,
+  first runs at the scheduler's next turn *(amended 2026-12-27, #3255: the spawn is queued behind
+  the dispatch, after the command's; §4)*; a listener is added in a microtask the diff queues,
   inside the dispatch guard, so it never hears the native event whose message made the set (a
   keydown that turns on a keydown subscription; `browser/inline/SubscriptionSameEvent`), and a
   key that left before then never adds it. A start that throws is a defect, as in a handler.
@@ -328,6 +331,69 @@ superseded. A program may use `Cmd.keyed`, `Cmd.cancel`, `Cmd.cancelAll` and `Cm
   any other (`browser/inline/DefectReleaseRunning`); §6.)*
 - A prerendered `init` (`prerender.md`) that returns a keyed command is still refused: the staged
   command reads `Cmd.none`, `batch`, `perform` and `afterRender` only.
+
+*Amended 2026-12-27 (#3255): the order in which a dispatch spawns its fibers.* A dispatch spawns
+the fibers of its command before the fibers of the subscription keys its set starts. Then the
+command's bodies first run before those keys, at the scheduler's next turn, and when a command's
+timer and a key's timer fall due at the same instant, the command's message comes first. This is
+the order of `browser-tea` and of `browser-reference` (`browser-reference.md` §5, amended
+2026-12-27). There, `update` returns the command and its bodies are spawned at once, before the
+view and the subscription diff. Before this amendment, `browser-inline` spawned a key's fiber in
+the diff, which ran before the command, and queued the command's bodies behind the dispatch. A
+command's sleep of 30 ms and a 30 ms `Time.every` turned on by the same `update` then gave the
+tick first. The rules, in the order of a dispatch:
+
+- **The handler** writes the model, runs its write pass, sets the title, queues its command
+  (`commands`), and then makes the set again (§3). Before, the set was made before the command.
+  No step of `commands` runs a body or sends a message: it queues each body, changes the key
+  table and closes outlets. Thus the order changes no value that the page shows. It changes only
+  the order in which fibers are spawned.
+- **The mount** queues `init`'s command after the first pass and the title, and before the
+  subscriptions start, the fixed set and the set that depends on the model alike. On a hydrating
+  application it is thus queued before `arrived` too (`prerender.md` §6.5, §7.3, amended the same
+  day): a body of `init`'s command that never waits runs before the `onUrlChange` message's
+  `update`, where it ran after it before.
+- **Every fiber spawn is queued behind the dispatch, in the order of the dispatch's steps.** A
+  command's bodies are queued in item order, as before (above, *The table*). A key's fiber, and
+  the fiber that cancels a key that left, are queued too, where the diff reaches the key. Before,
+  they were spawned in the diff itself. A fixed set's body (`startWork`) is queued at the mount.
+  So the spawns of one dispatch are the command's, then the set's. A message that was queued
+  before them, such as a message from a second tagger of one value, is dispatched before them,
+  and its own spawns come after them: the order of the spawns is the reference's. Its `update`
+  runs before them, where the reference runs it after them; a fiber not yet run has done nothing,
+  so a program cannot see that.
+- **A key that leaves before its turn comes**, in a message queued before its spawn, is still
+  spawned, and the canceller its leaving queued behind the spawn cancels it, as on the reference:
+  the body runs to its first wait, and what it sends is dropped, since its cell is closed at once.
+- **A listener the diff adds** is added in a microtask (§3), in the same place against the
+  fibers as before. A key's fiber spawned in the diff queued the scheduler's turn there, so a
+  listener of a later key was added after that fiber first ran, and a listener with no such
+  fiber before it, before the turn a command's spawns queue. So the runtime counts the spawns of
+  subscription fibers queued behind the dispatch and not yet run: with one ahead, the listener's
+  microtask is queued behind it too, and with none, at once in the diff. A body that fires an
+  event before its first wait does not reach the listener of a later key, as on the reference
+  (`browser/inline/TieListenerAfterFiber`), and a tracked command's first `Sending` still finds
+  a `track` the same `update` declares, as `boundary.md` §9.8.19 (c) asks
+  (`browser/inline/HttpTrack`, `HttpTrackInit`). The reference queues every such microtask after
+  the command's turn and loses that value. Which order the documents mean there is #2926's open
+  question; this amendment does not decide it.
+- **What this does not change.** The rules above are about spawns. The order of a body that never
+  waits against a message queued before it, from a second tagger of one value, is #2925's, and is
+  as before.
+- **The program's scope is reached where it was** (`taskScope`, at the diff and at `startWork`),
+  and only the spawn waits. So the mount registers the scope's closing in the same order as
+  before, and `stop` runs the same undo steps in the same order.
+- **Pages:** `browser/inline/TieCommandBeforeSubscription` (the pair a sweep of random pages found,
+  #3255), `TieInitCommandBeforeSubscription` and `TieFixedSetInit` (the mount, with a set that reads
+  the model and with a fixed set), `TieAfterRender` (an after-render body, a body that waits for the
+  page and then sleeps, and one that sleeps), `TieCommandKinds` (a `perform`, a keyed `Restart`
+  body, a `task` and a keyed `Queue` body beside one clock key of two declarations: item order, then
+  the key, then its taggers in declaration order), and `TieHttpCommands` (two requests of one
+  command, in item order, which was already right), and `TieTwoTaggers` (one tick through two
+  taggers: a key that leaves before its turn runs to its first wait, and a key started by the first
+  message is spawned before the second message's command), each run against the reference too,
+  and `TieListenerAfterFiber` (a body that fires an event before its first wait, and a later key
+  that listens for it; its platform is the page's own, so it has no reference run).
 
 ## 5. What the lowering refuses
 
@@ -796,6 +862,28 @@ beni over `Js` in `Inline.beni`:
   keeps the whole value's group. A hole the pass has no selector for — a value that is not a `case`
   on every visit, or a view past a cap — keeps its whole group (`emit/release/inline/WhenSelector`,
   `browser/inline/WhenSelector`, whose transcript was made with the compiler before this change).
+  *Amended 2026-12-26 (#3235): the rows of a `For` in an eager arm.* A `For` in an eager arm —
+  written in it, in a helper it calls, at any depth — is a write whose own values (its list, its key
+  function, its row's captures) are what the guard above reads, but its rows evaluate code those
+  values do not show: each row's values, `let`s and statements, a named row function, a branch of
+  the row, another module's piece, a `For` in a row, a fallback. So the rows are proven pure and
+  total only when the row is markup written in place, with no fallback, branch region or markup held
+  as a value, every `let` and statement of its body (`cx.rowLetsPureTotal`, `boundary.md` §9.4.6
+  version 1.52) and every value of its root and of its writes proven pure and total, and each `For`
+  in it proven the same way. Any other `For` makes its arm a guarded one: its own values are
+  prepared at their place in document order, and its rows are made only while the arm is selected,
+  in the arm's preparation, at the end of the block of the context the `For` is written in (the
+  arm, or a helper's call in it): after that context's other values and after the values and rows
+  of its child contexts. So the rows of two `For`s can be made out of document order, though each
+  is placed where its `For` stands. They keep their own group beside the branch's. A hidden arm
+  then makes no row that may log, throw or not end, in development and in release
+  (`browser/inline/HiddenArmRows`, `HiddenArmRowsPiece`, `HiddenArmRowsSpin`, `HiddenArmRowsTodo`).
+  This amends the #459 correction of *Evaluation order*, that a guarded function makes no DOM write
+  before every value is prepared: a context's rows are made before the values of a context after it,
+  so a value there that throws leaves those rows made. This lifts the class-1 limit "a `For` whose
+  binding prepares a guarded arm or a helper argument that may fail". A safe build stops the
+  compiler where a `For` in an eager arm whose rows are not proven pure and total, or one in a
+  guarded arm, is written with no selection test (`HiddenArmRowsOrder` pins the order).
 - **A `view` `let`** read by one hole is that hole's value, substituted (D-d); one read by several
   holes is a memo node, S3's, and refused as a limit of the compiler until then.
   *As built 2026-10-18 (S1, #351 and its correction):* the `let` is evaluated in the binding function
@@ -811,6 +899,177 @@ beni over `Js` in `Inline.beni`:
   and statements around markup written in place (`Program.view_lets`). What each part compiles to:
   - **A `let` the root alone reads** (`Root.lets`) is evaluated in the binding function of the
     hole that reads it, as above.
+    *Amended 2026-12-25 (#3196), **A `let` moved into a root**: the tree moves no `let` past code
+    that may write in place.* A `let` the root takes is evaluated where the root is: inside the
+    arm that shows it, in a view helper's or a `For` row function's root, in a hole's binding
+    function, after everything written below the `let`. The ownership checker judges the `let`'s
+    reads at its own line (`ownership-kernel.md` §5.3), so it accepted `zs = List.push ys x`
+    below `n = List.length ys` in place, and the arm computed `n` from the pushed list: the build
+    showed `3` where the language and `browser-reference` show `2`, in plain and `--release`
+    builds alike (blind round OC: `List.push`, a spread, `List.set`, `List.pop`, `Dict.insert`,
+    `Set.insert`; then a record update, a helper that pushes, a write in the branch's condition;
+    in an `if` or `case` arm, a nested `if`, an arm's `let`, a view helper, a `For` row
+    function). It was #3170's mismatch of order without a statement.
+    **The invariant, for every placement of a value away from where it is written:** the emitted
+    code evaluates it where the checker's clock reads it, or no code that may write in place runs
+    between the two places. Here the second. Two kinds of code do not count. The later `let`s the
+    root takes: every function that evaluates the `let` evaluates them after it, in source order.
+    And the root's own values: a value may run before the `let` (a program `view`'s root binds in
+    each hole's function only the `let`s that hole needs, and another hole may run first), but a
+    hole that writes in place what the root reads, its moved `let`s' reads included, is refused
+    already: the checker reads all of it at the root (`later-use`, `escaped`), a
+    `let` two functions read is a memo node the checker reads as kept, and each function evaluates
+    the `view`'s other `let`s afresh. If either of those refusals is ever relaxed, the root's values
+    must count too. Any other
+    demand the checker accepted in the declaration (`Hoists.Table.demands`, of every kind: a
+    writer, a spread, a `++`, a record update, a call whose callee writes what it is handed) that
+    comes after the `let`'s expression, or lies inside a lambda or a local function, which a call
+    after it may run wherever it is written, keeps the `let` where it is written
+    (`MarkupTree.writtenAfter`). The root then reads it as an input, as it reads a `let` that two
+    roots read, and a `let` that only such a `let` reads stays with it. What the demand writes is
+    not asked: one instruction of the checker's says that code may write there. Nothing is copied,
+    and the checker's verdicts do not change: its own tree, read before its walk
+    (`Enforce.keptByLowering`), moves without the demands, so what it takes as kept is a superset
+    of what the lowering keeps. A markup function with no write in place moves what it moved, and
+    no `emit/` golden changed. A safe build checks each root's moves, as the pass decides them and
+    before a `let` goes to an inner root, against the demands after each moved `let`
+    (`MarkupTree.checkMoved`; a demand inside a function above the `let` is not checked again).
+    `browser/inline/ViewLetBeforeWriteArm`, `…Stmt`, `…Chain`,
+    `…HelperRow` (OC's four pairs, each with its `…Dead` twin), `…Cond`, `…Callsite`,
+    `…RecordUpdate` and `…NamedWriter` (`w = List.push`, then `w ys 9`), each red before the change and with a sanitised build that must match.
+    *Amended 2026-12-25 (#3199, #3200, #3201; blind rounds PC and PA), **Every binding evaluated
+    once, its reads bound**:* a write in place is not idempotent, so the invariant above has a
+    second half. **A binding is evaluated exactly once per run of its scope, and only where
+    everything it reads is bound.** A lowering may move a binding (into a root, into a hole's
+    binding function, into a slot or a memo node's entry), but it never evaluates one binding in
+    two places of one run, and it never evaluates one where a name it reads is not declared. (A
+    name for a markup root is entered at each hole that reads it, and each entry is a run of the
+    root's scope: its `let`s are evaluated once per entry, as `MarkupValueLetTwice` pins.) Four
+    lowerings broke it, in user code with no word and no flag:
+    - **An arm's `let` twice.** `z0 = List.push ys 9`, then `z1 = List.push z0 4`, which only the
+      arm's markup reads: the root takes both. The branch's choice ran `z0` again as a statement
+      (a `let` nothing after it reads, `Lower.armStatements`), because it asked whether `z1`
+      reads `z0` of `z1`'s `let_def` instruction, which has no children: every such answer was
+      "no". The push ran twice and the arm showed `1,2,9,9,4` (`1,2,9,4` in the language); a
+      record update and `Dict.update` were wrong in `--release` too. With `ys` a `let` the root
+      took as well, the choice named `ys` where only the root binds it: a `ReferenceError`
+      (#3200). A `let`'s item is now asked of its expression (`Lower.itemReadsLocal`). A
+      statement still makes each `let` it reads a statement, bound in the choice for it, but for
+      one the root of markup it holds took (`m = [ <p>{ints z0}</p> ]`): the statement evaluates
+      that root, and the root evaluates the `let`.
+    - **A root in a `let`'s expression.** Markup a `let` holds as a value (`[ <p>{h}</p> ]`) is
+      evaluated where that `let` is, and its root took the `let`s only its values read. When it
+      took `h = String.fromInt k` and another root took `k`, which a hole outside reads too, the
+      binding function that evaluates the list did not bind `k` (`MarkupValueLetReadsRootLet`,
+      red on the base), and when the `let` runs as a statement in a branch's choice, the choice
+      ran `h` too. Such a root now takes no `let` (`movedLets`): each `let` it reads stays
+      where it is written or goes with the enclosing `let` to the root that takes it. A name for
+      a markup root, entered where a hole reads it, keeps its `let`s, but for one no code reads,
+      which is evaluated nowhere. Nor does a root take the `let` whose expression holds it, which
+      recursed without end on the base. A root's value also reads what the `let`s of markup it
+      holds read (`Lower.markupReadsLocal`).
+    - **A `let` only nested markup reads.** `n`, read only by a branch in one of the arm's holes:
+      the arm's root took it, but asked which `let`s its values read without looking inside the
+      markup a value holds (`valueReadsLet`, `rootLetReaders`), so it bound `n` for none, and the
+      nested branch read it unbound (#3201). Those questions now read through every markup the
+      value holds (`Lower.markupReadsLocal`), as the tree's own reading does.
+    - **A `let` two roots counted.** A root keeps the `let`s whose every read is in its values or
+      in another `let` it keeps (`movedLets`); a `let` nothing reads, it can always keep, and
+      every sibling arm's root may. When a sibling's root took that `let` first, a `let` it reads
+      stayed with this root, bound only here, and the sibling read it unbound
+      (`NestedBranchHelperOperand`). Where two roots of the declaration may take `let`s (a helper or
+      a `view` whose body is a branch), a `let` no code reads now holds nothing: a root evaluates it
+      nowhere, so a `let` it alone reads stays where it is written. In an arm, the root does not take one
+      at all: the choice runs it as a statement before the root's `let`s, so taken it let an earlier
+      `let` move past the write it makes in place (`ArmUnreadWriteAfterRead`, `…UpdateAfterRead`).
+      A root in an arm counts as having a sibling, the choice (`ArmUnreadLetLoneRoot`). The rule asks of each root
+      alone, as before, so the checker's tree, built with no demand, still moves a superset of what
+      the emitted tree moves.
+    A safe build checks each half. A branch's choice stops the build when a statement it runs is
+    a `let` the root that took it evaluates (`Lower.rootEvaluatesMovedLet`). Each root's `let`s,
+    once each is one root's, are read only where the root evaluates them
+    (`MarkupTree.checkOwned`). Every development module's code is asked what `--release`'s renamer asks of every build, that each reference
+    names a local some enclosing scope declares (`Emit.developmentUnbound`, `Rename`'s
+    `verifyBound`): an internal error, not a `ReferenceError` when the code runs. Nothing is copied.
+    A `let` that moves less is evaluated where it is written, and the limits of class 1 and class 4
+    (§5, §8.7) judge it there: a `let` only an unread markup `let` reads, which the base took into
+    a root that never ran (#3204), and a helper's `let` that the choice of a nested branch now
+    reads too (#3205) are refused where they were accepted. `browser/inline/ArmLetReadByLaterLet` (with its `…Dead` twin), `…Record`,
+    `…Dict`, `…Case`, `…Helper`, `ArmLetReadByMarkupStatement` and `…Logged`, each with a sanitised
+    build that must match; `ArmLetReadByUnreadMarkupName`; `MarkupValueLetReadsRootLet`,
+    `ArmMarkupValueLetReadsRootLet` and `NestedBranchMarkupValueLet`;
+    `ArmLetOperandUnbound` and `…Statement`; `NestedBranchLet`, `…ArmLet`, `…Depth`, `…Case`,
+    `…HelperOperand` and `…ReleaseOnly`: each red before the change, in development or
+    `--release`.
+
+    *Amended 2026-12-26 (#3210):* "evaluated nowhere" broke `language.md` §6 for a `let` whose
+    value may have an effect: an unread `t = if n > 1 then Debug.todo "boom" else 0` at the top
+    of the `view` never threw, an unread `Debug.log` never logged, and a branch's arm that alone
+    read such a `let` took it, so a pass that showed the other arm skipped it. `browser-tea`
+    evaluates each where it is written. Now a `let` whose value may have an effect — a call the
+    checker marks impure or suspending, `Debug`'s included (`MarkupTree.impure`), outside any
+    function the value makes — stays where it is written when no code reads it, or none but
+    another such `let` at the top of the same body, with each such `let` that reads it
+    (`MarkupTree.effectStatements`), and when the root is an arm's (`movedLets`). A read anywhere
+    else counts — in a function's body, or a `let` nested in a value — since a root may take that
+    code, and there a statement is not bound (`UnreadDebugLogLetReadInHandler`). Where it lands follows from the rest of this section: an unread
+    one at the top of a `view` whose body is markup is a statement (`Lower.viewLets`,
+    `unreadEffectLet`), evaluated in order by the statements' entry, in the read set of what it
+    reads, as `_ =` is; one of a branch's `view` is computed once per pass in its slot (A
+    branch's `view`, above); one of a view helper's body makes the helper a component (§8.4,
+    *amended 2026-12-26*), so each call runs it. `--release --allow-debug` left them out too; both
+    builds now evaluate them. A `let` read by the root that takes it is
+    evaluated with that root, as before: the language's "once per run of its scope" is the
+    root's entry (`MarkupValueLetTwice` evaluates its `let` once per copy, as `browser-tea` does).
+    The `dom` lowering shares `movedLets`, so `browser/dom/LetInMarkup` and its port
+    `browser/inline/LetInMarkupDom` now log their two `let`s in the order written, and
+    `HelperBranchStatement` logs `loud` before its arm's throw: each as `browser-tea` writes it.
+    Nothing newly refused: every program of the issue's pairs built before and builds now.
+    Five cases of the class are open, each on the base too (#3218): a `let` only a call reads whose callee ignores it is
+    still taken by the root and evaluated nowhere, a view helper's `let` read in an inner arm is
+    evaluated twice per render, a `let` read only in an unread `let` nested in a value the markup
+    reads is evaluated at the first pass only, an unread `let` whose value is markup is evaluated
+    nowhere, and an unread one in a hole whose markup reads nothing else of the model at the first pass
+    only. A statement that reads a `let` the markup reads too is refused (class 1), as `_ =` was
+    already (#3219); before, the statement never ran. An arm whose value calls a view helper of
+    the same module that has statements is a value, as such a call at a hole is (`Lower.armWhat`,
+    #3224): before, the arm entered the helper's root in place and ran none of its statements,
+    nor bound a `let` a statement kept where it is written, which a safe build reports as an
+    INTERNAL ERROR and a fast one wrote as a `ReferenceError` (`HelperStatementShownTwice`, red
+    before; `HelperUnreadLetShownTwice`). A `Show` has no value form for its body, so a `Show`
+    whose branch has such an arm is refused (class 1), as one over such a named helper was
+    already (#3225). An unread `let` of an effect other than `Debug`'s at the top of
+    a `view`, refused before (class 1), is a statement, so it runs as `_ =` does: in the read set
+    of what it reads.
+    `browser/inline/UnreadDebugTodoLet`, `UnreadDebugLogLet`, `UnreadDebugTodoLetInHelper`,
+    `DebugTodoLetOneArmReads`, `DebugTodoLetHelperArmReads`, `UnreadDebugLogLetChain`,
+    `UnreadDebugTodoLetChain`, `UnreadDebugLogLetChainInHelper`, `UnreadDebugLogLetChainInLambdaHelper`,
+    `PieceUnreadDebugLogLetChain` and
+    `PieceUnreadDebugLogLet` (refused before, class 1), each red before in development and `--release`; the twins
+    `UnreadDebugTodoLetRead`, `DebugTodoLetBothArmsRead` and `DebugTodoLetHoleArmReads`, which
+    threw before as now, and `UnreadDebugLogLetReadInHandler`, which logged before as now.
+
+    *Amended 2026-12-26 (#3227):* "in the read set of what it reads" was the read set of the
+    value's term, and a term drops what its evaluation read: a `let`'s value is its body's, so
+    `x = (y = if model.a > 1 then Debug.todo "boom" else 0; 3)` — or the same under `_ =` — had an
+    empty read set and ran at the mount alone, and never threw. The same held for a `case` whose
+    arms ignore its scrutinee and for a call of a function that ignores an argument, in the
+    statement or in a function it calls; for a record field projected away; for `Debug.log`, whose
+    term is its value and not its message; and for a `For`'s key. A site's read set now holds,
+    for each effect its evaluation runs, `Debug`'s included, what the effect is handed and what
+    decides whether it runs: a `case`'s scrutinee, a `?`'s operand, the left of `&&` or `||`
+    (`write-sets.md`, *amended 2026-12-26*). The sites are each statement, `let`, hole,
+    attribute, `For` and `Show`, and component node. Pure code adds nothing, so a site reads no
+    more than it did where nothing it runs has an effect. That closes two of #3218's cases: an unread `let` in a
+    hole whose markup reads nothing of the model, and a helper's statement that reads what its
+    markup does not, each ran when the hole's markup reads changed and now runs when the
+    statement's do. `browser/inline/StatementNestedUnreadLet`, `…Wild` and `…Deep`,
+    `StatementCallsUnreadLet`, `StatementCaseScrutinee`, `HoleHelperUnreadLet`,
+    `HoleHelperStatementOtherRead`, `ForRowUnreadLet`, `AttributeHelperUnreadLet`,
+    `PropHelperUnreadLet`, `StatementProjectedField`, `StatementLogMessage`,
+    `StatementAndOperand`, `StatementTryStopsLog`, `ForKeyUnreadLet`,
+    `StatementCallsChosenFunction`, `StatementLogAsValue`, `StatementRecursiveLocalLog`, `HoleTypeDispatchDropped` and `StatementTryInReturnedLocal`, each
+    red before in development and `--release`.
   - **A `let` several binding functions read**, directly or through another `let`, is a **memo
     node**: one binding entry of its own, in the `let`'s read set (`programLet`), which evaluates
     the `let` into a slot of the mount, and the functions that read it read the slot. A `let` binds
@@ -837,6 +1096,18 @@ beni over `Js` in `Inline.beni`:
     that reads nothing (`Log.info "view"`) runs once here, and a `Debug.log` of the model logs only
     when what it reads is written. That is a difference of when, not of what: a statement whose
     outcome can change runs every time it can.
+    *Amended 2026-12-25 (#3170): the entry evaluates the `let`s and the statements in the order
+    they are written* (`programViewStatementsEnter`, interface 1.51). It bound every `let` it needed
+    first, as every entry binds them when it enters the `view`, and then ran the statements. So a
+    statement that read `ys` above `zs = List.push ys x` read it after the push, which the ownership
+    checker had accepted in place because it judges the statement's read at its own line
+    (`ownership-kernel.md` §5.3): the build printed the pushed list where `browser-tea` and the
+    language print the list before it (`browser/inline/ViewStatementBeforeWrite`, its dead twin
+    `ViewStatementBeforeWriteDead`, `ViewStatementBeforeDictInsert`,
+    `ViewStatementBeforeRecordUpdate`, and `ViewStatementBeforeWriteSlot` for a `let` with a slot,
+    which the entry still reads from its slot). Now a statement reads each `let` as of its own line,
+    which is the checker's order and the language's; no program the checker accepts changes what it
+    computes, only when this entry computes it.
   - **Any other `let` of the body** — a pattern (`( a, b ) = …`), or one the tree does not move
     into the root — is evaluated by every binding function that enters the `view`
     (`programViewEnter`), so it is accepted only when its value is pure and total
@@ -907,7 +1178,7 @@ beni over `Js` in `Inline.beni`:
     (`Function.view_lets`), placed before every other entry, whose read sets are the union of
     every entry's that enters the `view`: it evaluates the `view`'s `let`s in the order they are
     written and writes each such `let` into a slot of the mount (`programViewLetSlots`,
-    `programViewLetsEnter`, interface 1.45), and every other entry binds that `let` to its slot
+    `programViewLetsEnter`, interface 1.49, master's 1.45), and every other entry binds that `let` to its slot
     and evaluates none of it (its pure `let`s are still evaluated where they are read, as before).
     A `let` an arm's markup root takes (`markupMovedLet`) is not one of them: it is evaluated with
     that arm's values, in the region's entry alone.
@@ -937,7 +1208,7 @@ beni over `Js` in `Inline.beni`:
     build users get showed another page than the copying one. Now `keeps_let` is `keepsSharedLet`
     (every `let` of a root that may be the program's `view` whose readers are not all values of one plain write: a dynamic attribute, a text hole, an `html` hole whose value holds no branch and no lambda, or a hole's call of another module's function with its callee and arguments, of an element the root's markup reaches through elements and fragments alone (`plainSite`, `Tree.valueShape`); `Tree.mayBeProgramView`, interface 1.50, `Tree.letReaders`; `memos` checks each memo node
     against it in a safe build), and the checker reads each slot's `let` as kept
-    (`ownership-v3-kernel.md` §6.14), so such a write is refused, and the program writes a copy or
+    (`ownership-kernel.md` §6.14), so such a write is refused, and the program writes a copy or
     makes the `let` anew from the model. A `let` that one plain write reads is no
     memo node, but a `const` of the one binding function that reads it, and a write of it still runs
     in place; one that several values read is read as kept whether or not their binding functions
@@ -945,6 +1216,31 @@ beni over `Js` in `Inline.beni`:
     pairs `MemoNodeRecordLive`/`Dead`, `MemoNodeListLive`/`Dead`, `MemoNodeForCaptureLive`/`Dead`,
     `MemoNodeShowCaptureLive`/`Dead`, `ViewLetSlotRecordLive`/`Dead`,
     `ViewLetSlotListLive`/`Dead` and `ViewLetSlotStatementLive`/`Dead`.
+    *Amended 2026-12-27 (#3256, round set T): one answer for a memo node and for `keeps_let`.*
+    `memos` counted a `let`'s readers by the binding functions that might read it, asked of the
+    compiler (`valueReadsLet`). The compiler answers yes for a value it cannot see into: a row's
+    capture, a path. So the rows of a `For` in an eager arm, which capture the model, counted as a
+    second reader of a `let` that one text hole alone reads, and that `let` became a memo node.
+    `keepsSharedLet` read the tree's exact readers (`Tree.letReaders`), found one plain write, and
+    said the `let` was not kept. The checker then accepted `zs = { ys | n = … }` in place, and each
+    pass wrote the kept `ys` again: the shipped build showed 11, 13, 16 where the copying one shows
+    11, 12, 13, and a safe build stopped at `memos`' check. Now both come from one function,
+    `letUse`: `shared`, `one_site` (every reader is a value of one plain write) or `not_view`.
+    `keepsSharedLet` is `letUse == .shared`; `memos` marks only a `shared` `let`; and the lowering
+    reads a `one_site` `let` as read, of its root's own values, by exactly the values the tree
+    names and a hole's call whose argument is one of them (`Page.readsLet`); a later `let` reads it
+    as the compiler says. Every use of a moved `let` is in a value of its root (`movedLets`), and a
+    value of an arm or a row that reads it makes its branch's hole a reader too, which is no plain
+    write, so a value of another root never reads a `one_site` `let`. A `let` that one binding
+    function alone reads is still no memo node; one that several read and `letUse` does not call
+    `shared` is never a memo node, and `letsOnce` refuses the page instead (class 1), so the
+    lowering can no longer keep what it says it does not. Pages:
+    `browser/inline/MemoLetArmForRecord`, `…ForList`, `…ForScalar`, `MemoLetCaseArmFor`,
+    `MemoLetNestedArmFor` and `MemoLetArmKeyedFor`, each a crash of the safe build before;
+    `MemoLetArmHelperFor`, whose `For` is a helper's, and `ViewLetOtherModuleText`, whose `let`
+    another module's helper reads, right before as now; and
+    `MemoLetArmForRowReadsLet`, whose rows read the `let`, which is then a memo node, and whose
+    update in place stays refused.
   - **What stays refused** (class 1, at the hole or the `view`): a branch whose choice of arm may
     have an effect (`Branch.selector_effect`, version 1.31), which `browser-tea` evaluates at
     every render and the region at a pass of its read set; an arm that is any other markup value
@@ -1192,7 +1488,7 @@ beni over `Js` in `Inline.beni`:
     `<></>` one of an empty comment, as a row of an empty arm is (§9); and `Html.map html f` one
     whose instance shows `html`'s, its messages handed to the dispatcher through the `f` its last
     `s` kept. The two primitives bind to the runtime's `valueText` and `valueMap`
-    (`Lowering.primitives`, interface 1.43), since `text` is the runtime's text binding.
+    (`Lowering.primitives`, interface 1.47, master's 1.43), since `text` is the runtime's text binding.
   - **A value hole.** An `html` hole that no walk enters in place — a call of a function that
     returns markup it computes, of a view helper that calls itself, has `let`s no hole reads or is
     under `Html.map`, of another module's function that is not written as pieces, or a branch with
@@ -1220,7 +1516,7 @@ beni over `Js` in `Inline.beni`:
   - **A `view` that computes its markup.** A `view` whose body is a call, or a branch with an arm
     that is markup computed at run time (`Program.view_branch`), is one value hole at the mount
     node, in the read set of the whole `view` (`programHole` of no node), whose value is `view
-    model` evaluated as code (`programField(.view)`, interface 1.43). A document's (§10.2) is
+    model` evaluated as code (`programField(.view)`, interface 1.47, master's 1.43). A document's (§10.2) is
     evaluated once per pass: its `body` shown and its `title` written from the one value
     (`programRecordField`), so a `let` of the helper that makes both runs once.
   - **Events and controls.** A block's events go through the dispatcher with the message `s` last
@@ -1245,7 +1541,7 @@ beni over `Js` in `Inline.beni`:
     keyed `For` where rows move.
   - **What stays refused.** Markup that the `view` reads from its model — a hole of the `view`'s
     own markup whose value is the model parameter or a path through it, `{model.header}`, or a
-    `view` whose body is one (`programModelValue`, `programViewModel`, interface 1.43) — is §8.7's
+    `view` whose body is one (`programModelValue`, `programViewModel`, interface 1.47, master's 1.43) — is §8.7's
     language rule, class 3 (the owner's decision for #966): keep in the model the data the markup
     shows, and write the markup in `view`. Markup that reaches the model through `update` and is
     read through a call (`Maybe.withDefault none model.picture`) is not told apart from any other
@@ -1263,7 +1559,7 @@ beni over `Js` in `Inline.beni`:
     `view`'s own markup whose value is the model or a path through it (`{model.header}`), and a
     `view` whose body is one, are value holes like any other: written when the key's writes name
     the path they read, never on an identity check (rule 8). `programModelValue` and
-    `programViewModel` (interface 1.43) are still given and no longer read. §8.7's row and the
+    `programViewModel` (interface 1.47, master's 1.43) are still given and no longer read. §8.7's row and the
     plan's "markup in the model stays class 3" go with it. `build/bad/inline/MarkupInModel/`
     builds and is withdrawn into the page `browser/inline/MarkupInModel`;
     `browser/tea/TemplateMixedValue` and `TemplateRootValue` move with their transcripts but for
@@ -1323,6 +1619,25 @@ beni over `Js` in `Inline.beni`:
     get comments as above. Before, such a `view` was refused (*a `view` of more than one top-level
     node*), and a `For` at its top level too. A `view` whose body is one node, or a branch, builds
     to the same bytes.
+    *Amended 2026-12-27 (#3248):* a `view` that is one element **of its own** — written in the
+    `view`, not put there by a hole — is the page's node, and the walk numbers its descendants;
+    a `view` of one hole that puts elements in place — a call of a helper written in place, or
+    another module's root — is a unit at the mount node as `unitTop` reads an arm or a row. Its
+    top-level elements are numbered too, so the element a helper puts at the top is the first the
+    fragment's `querySelectorAll("*")` lists. One eager `when` alone at the mount node is a branch
+    region, as two are: its element would be the page's node and comes and goes. Any other `view`
+    of one node — a region, a value, a text, a component — numbers nothing at its top and mounts as
+    it did. Before, such
+    a `view` mounted as one element whose own place the walk had counted and the list had not,
+    and every element it named was the next one: the page stopped at load. That is the one rule
+    of which nodes count, and a safe build checks it (`Page.checkNumbering`): each place the walk
+    gives is the element's index in document order in that list, and every place code refers to
+    is one of them. Another module's root at a unit's top level is placed as an element is.
+    Another module's root whose own top element a hole puts there (`<>{helper x}</>`) is not one
+    element of its own, and stays refused (*writes another module's markup as pieces when it is
+    one element*). A page that prerenders still refuses a `view` of one node that is not an
+    element of its own. Pages: `browser/inline/FragmentOne*`; refusal:
+    `build/bad/inline/PieceFragmentOfHelper`.
   - **Measured** (rule 8). A unit of one node runs the code it ran, but that each move, removal
     and replacement reads its `x` first. A page with none pays for those four small functions and for
     `parentOf`, the parent read above: 29 to 125 bytes of brotli on the twelve
@@ -1391,7 +1706,7 @@ beni over `Js` in `Inline.beni`:
     `ownership-checker.md` §31.6 binds to a temporary at the start of the enclosing row's
     function, since records are written in place; the block's `s` is hoisted out of that
     function and cannot see it. The lowering asks the compiler whether the code it emitted for
-    the rows read such a temporary (`Context.openFence`, `closeFence`, interface 1.44), and
+    the rows read such a temporary (`Context.openFence`, `closeFence`, interface 1.48, master's 1.44), and
     refuses the `For` when it did (`build/bad/inline/BlockRowsOuterRead/`,
     `BlockRowsNamedFunction/`). A temporary the rows name before the item that binds it is
     lowered (#2658) counts as such a read, wherever it is placed: the check may refuse a row
@@ -1449,6 +1764,10 @@ beni over `Js` in `Inline.beni`:
   An argument is evaluated once per call site, before that helper's body; sibling calls keep separate
   bindings. Only invocation-local temporaries cross the preparation and write phases. Functions whose
   work is all proven pure and total keep their existing eager code.
+  *Amended 2026-12-26 (#3235):* in such a function, a `For`'s rows are made at the end of the block
+  of the context it is written in (the selected block in a guarded arm), once that context's values
+  and its child contexts are prepared, and before the values of a context after it (§8.2, *An eager
+  `when`*, amended 2026-12-26).
   *Amended 2026-10-23 (#618):* "proven pure and total" (`Context.valuePureTotal`) includes a
   saturated call, with no hidden evidence, of a declaration the checker proved total
   (`checker-v2.md` §26) when every argument is pure and total too, so `bump (String.length s)` is
@@ -1523,6 +1842,99 @@ beni over `Js` in `Inline.beni`:
   helper after it — and it is `browser-tea` that draws the helper first (its order of first
   writes), so that page moves with `browser-inline`'s transcript, its two draws `browser-tea`'s
   swapped.
+  *Amended 2026-12-26 (#3238): a helper's `let` that a handler reads is the binding's.* The
+  correction of #466 above kept a helper's arguments for a handler and evaluated the helper's own
+  `let`s at the event: `make` entered the call again (§8.3) and bound each `let` the handler
+  value reads. For a `let` proven pure and total that cannot be seen. For one that logs or may
+  throw it broke `language.md` §6, which evaluates a handler value with the markup: a helper's
+  `x = Debug.log "x" model.a`, read only by its handler, logged nothing at a render and, at the
+  click, the value of the render before; a `Debug.todo` in it never threw at the render that
+  makes it throw. The `view`'s own `let`s were right, as memo nodes (*A `let` several binding
+  functions read*, above), and so were an arm's and a row's, whose message the render keeps. Now
+  each `let` of a helper's root that a handler value reads — or an argument of a deeper call the
+  event is in reads — and that is not proven pure and total and may call `Debug` (`reachesDebug`)
+  is kept with the call's arguments
+  (`Event.kept`, `handlerLets`): the binding of the event evaluates it with the context's other
+  `let`s, once per call (each copy of a helper shown twice its own), and `make` reads it from the
+  binding and evaluates nothing of it. Its call's arguments are kept with it, so the event is
+  one of those whose captures make one cohort of the call's writes (`guardGroups`), and a `let`
+  that a hole of the helper reads too is evaluated once per pass. A binding function of its own
+  that reads it too (a hole whose markup is computed, `group`) evaluates it at the render already.
+  Keeping it as well would evaluate it twice, so it is not kept there, nor is a kept `let` that
+  reads it, and the listener evaluates them at the event as before (`letsOnce`). A `Debug.todo` then throws at the render that makes it throw
+  (`UnreadDebugTodoLetReadInHandlerHelperValue`). A `Debug.log` still logs at the click as well,
+  until such a `let` can be a memo node (#3246). Any other `let` is pure, and when it runs cannot
+  be seen: it is evaluated at the event as before, and a page with no such `let` builds to the same
+  bytes.
+  Another module's markup keeps its refusal (§8.4, `PieceEventLet/`). Pages:
+  `browser/inline/UnreadDebugLogLetReadInHandlerHelper`, `…HelperTwice`, `…Nested`,
+  `…HelperBranch`, `UnreadDebugTodoLetReadInHandlerHelper` and
+  `UnreadDebugLogLetReadInHandlerHelperArm`, red before; the twins `…Map`, `…Arm`, `…Row`, `…Show` and `…Component`, right before as now.
+  *Amended 2026-12-26 (#3243): rows and a `Show`'s body after the values of their markup.* A
+  pass's work ran in document order across binding functions, so a `For` whose rows log, followed
+  by a hole that throws in another function, logged its rows and then threw; `browser-reference`
+  throws first, since a value lowering is handed every value of a root evaluated and makes rows
+  and bodies as it builds the tree. The reference is changed only where a normative document says
+  it is wrong (`browser-reference.md` §7.4), and none does: the language makes a call in markup
+  after the markup's other values (`language.md` §6, amended the same day to say so of a row
+  function and a `Show`'s body too), §11.11 lets a render evaluate its values in another order than
+  the source's, and #3235's amendment above already made a guarded function's rows at the end of
+  their context. So browser-inline moves, and
+  a `For`'s rows and a `Show`'s body are made after every value of their markup that is not
+  proven pure and total. Their markup is the root's of the context they are written in. For a
+  helper's markup written in place, it is that of the context the call is in, out to the first
+  that is no call's (`valuesScope`), because the reference builds a helper's tree with the call.
+  The values of another helper's call are left out: they are evaluated where that call is made.
+  Rows never pass such a call when its values are not proven pure and total, nor a hole whose
+  markup a helper's call or a component computes, because the reference makes those where the
+  tree holds them, as it makes rows (`ForRowsBeforeLaterHelperValue`). An
+  arm's markup is a value of its branch, so the reference makes an arm's rows with the branch,
+  before the rows around it, and those wait for them too (`armRows`). Inside one function the
+  values that may throw came first already. Across functions, a function that makes rows or shows
+  a `Show` is placed after the last later function that evaluates such a value (`rowsLast`).
+  The function moves whole, so each `let` and argument it evaluates is still evaluated once. A
+  value moves with the rows only when it shares their read sets (their statements' included) or
+  their cohort (`guardGroups`). A `Show`'s region is a function alone, and moves with its
+  renewal entry. None is placed past the place of the next one of its markup, so rows and bodies
+  keep their document order, and none passes rows that stay. A function stays when its own other
+  values are not all proven pure and total: a `For`'s list, a `Show`'s `when`, a fallback, or a
+  `let` it evaluates. The reference evaluates those in place, and moving them would only trade one
+  difference for another. Where a function stays or is held short, its rows still come before a
+  later throw, as before. So do a helper's own values: they are evaluated where its call stands, not
+  after the `view`'s other values as the language says and the reference does (#3244). Values
+  proven pure and total are not looked at, because where they run cannot be seen. A page with no
+  other value after its rows builds to the same bytes. A value whose only effect is `Debug`'s is
+  such a value, so its line now comes before the rows' lines, as on the
+  reference. Pages: `browser/inline/ForRowsAfterLaterThrow`, `…Helper`, `…Outer`,
+  `ForRowsAfterLaterLog`, `ForRowsInArmAfterLaterLog` and `ShowBodyAfterLaterThrow`, each red
+  before. The twins `ForRowsAfterLaterThrowEarlierLog`, whose earlier value keeps its place, and
+  `ShowBodiesBeforeRowsThatStay`, whose bodies do not pass rows that stay.
+  *Amended 2026-12-27 (#3257, round set T): the rule in two more placements.* A helper shown twice
+  writes its markup twice, and one function evaluates both copies' values when they share their
+  read sets. `rowsAfter` stopped at the first later function that evaluated another helper's call's
+  value that may throw, before it looked for one of the rows' own markup in the same function, so
+  the first copy's rows were made before its own later value threw. Now a function with a value of
+  the rows' markup places them after it first, and only then stops; past that function, the rows
+  still pass no other call's value. Inside one function, the markup of an eager arm and of a
+  helper's call in it are contexts entered one after the other, each with its own values first,
+  so the rows of the call were made before a later value of the arm. Now a context that makes
+  rows or shows a `Show` is entered after the last later context of its markup that evaluates such
+  a value (`contextOrder`), and a guarded function's preparation makes a call's rows at the end
+  of the context the call is in, the call entered again with the arguments and `let`s it had
+  (`Preparation.defersRows`). Each moves only rows whose own values (a `For`'s list, its key and
+  captures, a fallback, the `let`s and arguments on its path) are all proven pure and total, and
+  only when such a later value exists. None passes a hole a call computes, or rows of another
+  helper's call that cannot move; a guarded function's preparation passes no other helper's call's
+  value that may throw or log, and rows after rows it moves move too, made in the order they are
+  written. One case moves rows past another call's values: a helper shown twice, whose two copies'
+  values one function evaluates before either copy's rows, makes the first copy's rows after the
+  second copy's values, which that function evaluates first (#3244); a value whose effect is
+  `Debug`'s may log in another order there, and every other page builds to the same bytes. Pages:
+  `browser/inline/ForRowsAfterLaterThrowHelperTwice` and `ForRowsAfterLaterThrowArm`, red before,
+  `ForRowsAfterLaterThrowArmTwoHelpers`, whose second helper's rows wait with the first's, and
+  `ForRowsManyHelpersInArm`, twenty helpers whose answer is asked once each.
+  Where another helper's call that logs follows the rows in a guarded function, the rows stay where
+  they were; that call's value is still evaluated before the arm's later values (#3244).
 
 S0's one text binding — a text node marked by a space in the markup, its `data` written when it
 differs from a slot — is a `text` binding like the others from S1: one shape, the same as
@@ -3041,6 +3453,34 @@ compiler. Now:
   component pays a value hole's costs (below). A component node in another module's markup leaves
   the root pieces, which refuse it (class 1): a component node in a block's markup is not compiled
   either (below).
+
+  *Amended 2026-12-26 (#3214, #3210):* two more roots are components. **A root a hole calls
+  anywhere but the page's own level** — in an arm of a branch, a row, a `Show`'s body, a helper's
+  markup — because the lowering writes pieces only for a hole of the page's markup (`pieceHole`,
+  `ctx 0`) and every other hole is a unit's, which shows the call's markup as a value and so calls
+  the declaration (`Emit.shownAsPieces`). Before, such a root was written as pieces and its
+  declaration left out, and the page failed to load: development's import of the function named
+  nothing `Panel` exported (`SyntaxError`), and release called a name no code declared
+  (`browser/inline/PieceInOneArm`, `PieceInOneCaseArm`, `PieceInNestedArm`,
+  `PieceInHelperInArm`). **A root whose declaration has a `let` nothing reads whose value may have
+  an effect** (`Debug`'s included): a statement of the body, which runs once per call, as §8.2
+  says, and which the binding functions of pieces have no place to run — each runs when what it
+  reads changes. As a component each call of the declaration runs it (`Emit.unreadEffectLet`).
+  The backstop for the first is the link check of `backend.md` §2 (*amended 2026-12-26*).
+
+  *Amended 2026-12-26 (#3226):* "a hole calls" missed a component's prop. `markConsumed` counted
+  every value of the program's markup that calls the root's function — a hole's, a prop's, an
+  attribute's, a `For`'s or a `Show`'s list, key or fallback — as a place the pieces are written,
+  and `shownAsPieces` walked holes alone, so `<Mid body={Panel.panel 7} />` left the declaration
+  out while the prop called it, and the link check stopped the build. Both now read one walk,
+  `Emit.markupCalls`: a root is written as pieces only when each call of it that walk finds is
+  the value of a hole of the page's own level, and otherwise it is a component.
+  The page's own level is what the lowering writes pieces at: a `view` of several top-level
+  nodes writes none at a hole among them (`topLevel`), so such a hole counts as a value's too
+  (`Emit.pageRootHoles`); before, it was counted as the page's and the build was refused.
+  `browser/inline/PieceInFragmentView`, refused before.
+  `browser/inline/PieceInComponentProp`, `…Map` and `…Arm`, red before in development and
+  release, and `…AndPage`, which built before as now.
 - **A component node** (`<Card title={…} />`, `language.md` §11.8) of the page's markup or a row's
   is a value hole whose value is the component's call (`cx.componentCall`), its props evaluated
   where the node stands, in `language.md` §6's order. Children written between its tags that are
@@ -3325,7 +3765,7 @@ refusal reordered.*
   `*` key that is no declared `replace` is: *"Key `Change` writes the whole model, a record of
   several fields, with `Mutate.attributes model`, the result of a `foreign` function, which no
   analysis of the compiler sees into … Write the fields the arm changes, as a record update of the
-  model"* (`StarForeign/`; `Program.Key.Lost.kind` `foreign`, interface 1.45). A model of one value
+  model"* (`StarForeign/`; `Program.Key.Lost.kind` `foreign`, interface 1.49, master's 1.45). A model of one value
   written by a `foreign` stays accepted, as any whole write of one is, and a `foreign` result
   written to one field is a write of that field. `browser/dom/InPlaceAttributes`, whose test
   platform's `foreign` edits both lists of the model in place and returns it, is retired with this
@@ -3385,7 +3825,7 @@ built 2026-10-23). Its four questions (§9.10) were decided by the owner on 2026
 a `Dict`, `Dict.keyAt`, the index from key to entry pair, and how the bar is read.*
 
 *Amended 2026-11-23 (the owner, #298): **the simple form lands first.*** `For` is built on
-`browser-inline` now, before ownership v3 is enforced, so that `browser-tea` can retire (#966).
+`browser-inline` now, before the ownership checker is enforced, so that `browser-tea` can retire (#966).
 The simple form is S2c's row unit with none of S2d's edits:
 
 - **What it compiles.** A `For` over a `List`, keyed by a key function, by position

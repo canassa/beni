@@ -1,5 +1,5 @@
 -- A function a callee answers inside a value, `Maker _ make`, is followed
--- where a callee runs it (ownership-v3-kernel.md §6 rule 2, *A function held
+-- where a callee runs it (ownership-kernel.md §6 rule 2, *A function held
 -- in a value a callee answers*): `run` answers what the function `maker`
 -- put in the value answers, a new list, so the push of it is written in
 -- place. Its live twin is HeldInAnswerLive; the two print the same.

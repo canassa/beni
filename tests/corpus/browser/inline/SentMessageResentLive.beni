@@ -1,6 +1,6 @@
 -- update writes the list of a message and sends the same message again: the
 -- second update would see the write, so the write is refused
--- (ownership-v3-kernel.md §6 rule 13, *A message a command builds*).
+-- (ownership-kernel.md §6 rule 13, *A message a command builds*).
 import Cmd
 import Html exposing (Html)
 import Ref

@@ -1,0 +1,42 @@
+-- `--release` writes a function called once where it is called. A view
+-- helper with a statement, called once by a top-level constant the view
+-- shows, has its body written at the module's top, and so has core's
+-- `Log.info` it calls once. Every name such a body declares at its own
+-- level is then a top-level binding (`backend.md` §9, *A function called
+-- once is written where it is called*). It was a local of one top-level
+-- statement read by the next, and the build stopped with an internal error
+-- (#3228).
+import Html exposing (Html)
+import Log
+import String
+import Tea
+
+
+type Msg
+    = Inc
+
+
+inner : Int → Html Msg
+inner k =
+    Log.info "inner"
+
+    <b id="in">{String.fromInt k}</b>
+
+
+banner : Html Msg
+banner = inner 7
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Inc →
+            n + 1
+
+
+view : Int → Html Msg
+view n = <main><button id="a" onClick={Inc}>{String.fromInt n}</button>{banner}</main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

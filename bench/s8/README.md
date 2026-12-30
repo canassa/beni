@@ -68,7 +68,7 @@ expected/actual transcript differs only in six-significant-digit CSS pixel
 serialization under the stated narrow normalization, consistent with an
 oracle mismatch. A separate full tea-only golden replay was not run. `chrome-sternhalma-diagnosis.json` records the comparison method
 and hashes, while `chrome-tests.log` remains the unedited failure. No golden was
-blessed. The full V3 campaigns remain owed.
+blessed. The full adversarial campaigns (`plans/compile-away.md` §4) remain owed.
 
 `post.sh` stops on that red native check. This run resumed only its unfinished
 source-diff and provenance steps, recorded in `provenance-continuation.log`.

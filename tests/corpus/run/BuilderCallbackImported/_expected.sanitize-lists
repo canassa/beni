@@ -1,0 +1,1 @@
+BuilderCallbackFresh across a module boundary (Appendix B, S4): built again under the checker v2 and the list stale-read sanitiser. v2 accepts the write through Lib's block. (The checker v2's marker until 2026-12-22.)

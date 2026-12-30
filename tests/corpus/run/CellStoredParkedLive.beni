@@ -1,6 +1,6 @@
 -- A writer stores a new value into a cell, parks, then writes that value in
 -- place, while another fiber takes a loan of the cell during the park
--- (`ownership-v3-kernel.md` §13 item 12): a spawned closure that parks with
+-- (`ownership-kernel.md` §13 item 12): a spawned closure that parks with
 -- `Task.yieldNow`, `Io.sleep` or `Deferred.wait`; a helper over its
 -- parameter's cell, spawned, and the same helper called by the frame and by
 -- a fiber; an update that answers a new list, `Ref.modify`, `List.copy`;

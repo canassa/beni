@@ -123,8 +123,6 @@ and every record carries its round, core and load average.
 | `mutative.mjs` | 38 §14 | Mutative, Immer and the ports, one operation at a time |
 | `scenarios.mjs` | 38 §15–§17 | the array scenarios over the §15 candidates |
 | `lists.mjs` | 38 §16–§17 | the list scenarios over A, B, C, D, E1, E1t |
-| `lists/claim-test.mjs` | 38 §17 | the persistence test of E1t's claimable tail |
-| `lists/claim-prepend-test.mjs` | 46 §11 | the persistence test of E1tp's claimable head and tail, prepends and appends mixed on shared versions |
 | `min/measure.mjs` | 40 | the adaptive sibling under brotli |
 | `rc/rc.mjs`, `rc/lists.mjs`, `rc/chrome.mjs` | 42 | reference counts and static in-place writes |
 

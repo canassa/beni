@@ -510,7 +510,7 @@ pub fn shapeable(g: SchemaGraph, scratch: Allocator, r: Ref) Allocator.Error!boo
 }
 
 /// Whether every decoding run of definition `r` answers a value its own
-/// worker built (`ownership-v3-kernel.md` §6 rule 14, *What a decoding run
+/// worker built (`ownership-kernel.md` §6 rule 14, *What a decoding run
 /// answers*): it takes no parameter, and every node it reaches, through
 /// references, is one whose decoding worker and shape reader make a new
 /// record, a new array (`[]` and `push`), a new tuple or a new constructor

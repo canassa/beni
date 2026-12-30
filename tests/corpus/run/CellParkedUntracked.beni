@@ -1,8 +1,8 @@
 -- A callee stores a list in a cell, parks, renews the cell and then writes a copy of the list,
 -- where the caller does not follow the cell: a handle a maker answered beside a fiber that reads it
 -- (a tuple, a maker handed as a function, one made under `List.map`), one whose maker set a `Log`
--- sink that reads it, and a callee that updates the contents after its park. Accepted under v3 and
--- written in place (`ownership-v3-kernel.md` §13 item 12, amended 2026-12-14; #2996). Its live twin
+-- sink that reads it, and a callee that updates the contents after its park. Accepted by the checker and
+-- written in place (`ownership-kernel.md` §13 item 12, amended 2026-12-14; #2996). Its live twin
 -- is `CellParkedUntrackedLive`.
 import Io
 import List

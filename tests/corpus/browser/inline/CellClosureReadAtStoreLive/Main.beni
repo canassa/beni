@@ -3,7 +3,7 @@
 -- a helper or `List.map` runs reads the cell's record, and a later
 -- `Ref.set` (or a helper's) replaces it, also inside a helper that reads
 -- through a closure and then stores. The read is of the record at the call,
--- so each update is refused (`ownership-v3-kernel.md` §13 item 5, amended
+-- so each update is refused (`ownership-kernel.md` §13 item 5, amended
 -- 2026-12-07; #2779). Before, each was accepted, and the page
 -- built as shipped showed `24 24`: the closure read the field the update
 -- wrote in place.

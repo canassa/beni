@@ -1,1 +1,0 @@
-v3 takes each of two records that a command makes and sends as update's own: update writes each one's field in place (ownership-v3-kernel.md §6 rule 13, *A message a command builds*).

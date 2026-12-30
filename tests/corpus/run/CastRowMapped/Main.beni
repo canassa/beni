@@ -1,7 +1,7 @@
 -- The cast row `returned a → b` (JavaScript `{a: a, b: []}`) handed to `List.map` as a
 -- function value, its answers read as `Int × List Int`: the list is at the `Int`.
 -- The row's cast reaches the holder only where the row casts by its types
--- (ownership-v3-kernel.md §3.4, §6 rule 10).
+-- (ownership-kernel.md §3.4, §6 rule 10).
 import Node exposing (Program)
 import Pun
 

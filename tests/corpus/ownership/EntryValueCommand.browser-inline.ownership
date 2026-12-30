@@ -3,18 +3,18 @@ module EntryValueCommand
   46:33 List.push model.items: accepted param
   80:15 update model: accepted param
   80:33 List.push model.items: accepted param
+  100:5 entry EntryValueCommand.values model.items=: accepted entry
   100:5 entry EntryValueCommand.values model.items: accepted entry
-  100:5 update entry EntryValueCommand.values model: accepted entry
-  110:5 entry EntryValueCommand.closure model.items: rejected escaped: at some message the runtime keeps it: a command or a subscription holds it, or update escapes it (§20.4) (approx)
-  110:5 update entry EntryValueCommand.closure model: accepted entry
-  capture model.items: read 83:82; before 83:29
-  summary joined: π1 R
-  summary values: π2 RAW{items}, π2.items RAW[storage], π2.items[*] A; res .0 ~condition(fresh3) π2 π2◦, .0.items π2.items, .0.items[*] ~π2.items[*], .1#Cmd.0 fresh1{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh5) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh4) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇ ~fresh501◦, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇.headers ~fresh6, condition(fresh2){lost}r{lost}
-  summary ignored: unused
-  summary closure: π2 RAW{items}, π2.items RAW[storage], π2.items[*] A; res .0 ~condition(fresh3) π2 π2◦, .0.items π2.items, .0.items[*] ~π2.items[*], .1#Cmd.0 fresh1{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh5) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh4) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇ ~π2.items, condition(fresh2){lost}r{lost}
-  summary view: π1.items R; res ⟨render⟩ fresh1{lost}r{lost}
-  demands 4: accepted 3 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
-  records 4: accepted 4, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 1
-total 4: accepted 3 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
-records 4: accepted 4, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 1
-cause escaped 1
+  110:5 entry EntryValueCommand.closure model.items=: accepted entry
+  110:5 entry EntryValueCommand.closure model.items: rejected unknown: the runtime does not hand this as the function's own
+  summary joined: π1 ; res
+  summary values: π2.items= W π2.items W; res [.0.items= π2@0] [.0.items π2@1] [.1#Cmd.0 outside fresh0 fresh1 fresh2 fresh3 fresh4 fresh5] [.1#Cmd.0[*]#Perform.0 outside fresh6! fresh7! fresh8! fresh9! fresh10! fresh11! fresh12! fresh13!] [.1#Cmd.0[*]#Now.0 outside fresh6! fresh7! fresh8! fresh9! fresh10! fresh11! fresh12! fresh13!] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary ignored:; res
+  summary closure: π2.items= W π2.items WE; res [.0.items= π2@0] [.0.items π2@1] [.1#Cmd.0 outside fresh14 fresh15] [.1#Cmd.0[*]#Perform.0 outside π2@1] [.1#Cmd.0[*]#Now.0 outside π2@1] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary view: π1.items=  π1.items ; res [ outside π1@0 π1@1]
+  summary valued:; res [ outside]
+  summary captured:; res [ outside]
+  summary main:; res [ outside]
+  demands 8: accepted 7 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 3; assumed 0), pending 0, rejected 1
+total 8: accepted 7 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 3; assumed 0), pending 0, rejected 1
+cause unknown 1

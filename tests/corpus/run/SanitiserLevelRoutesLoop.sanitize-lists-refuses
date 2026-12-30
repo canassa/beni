@@ -1,0 +1,2 @@
+# v2 refuses a write a `⟲` reaches round a middle type's own loop (§2.1, #2192): built again under the checker v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
+46:9 list_still_used call

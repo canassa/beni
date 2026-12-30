@@ -11,6 +11,7 @@
 -- that pins it belongs here the day it is fixed. The record UPDATE below is
 -- the same shape done right: a spread moves no initialiser.
 import Node exposing (Program)
+import Record
 import String
 
 
@@ -48,7 +49,7 @@ main =
     tup = ( n "tuple.0" 1, n "tuple.1" 2, n "tuple.2" 3 )
     lst = [ n "list.0" 1, n "list.1" 2, n "list.2" 3 ]
     ctor = Triple (n "ctor.0" 1) (n "ctor.1" 2) (n "ctor.2" 3)
-    updated = { base | zed = n "update.zed" 1, alpha = n "update.alpha" 2 }
+    updated = { Record.copy base | zed = n "update.zed" 1, alpha = n "update.alpha" 2 }
 
     interpolated =
         "${String.fromInt (seg0 1)}-${String.fromInt (seg1 2)}-${String.fromInt (seg2 3)}"

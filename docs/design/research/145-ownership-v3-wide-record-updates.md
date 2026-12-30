@@ -4,8 +4,8 @@
 (`--ownership=v3`): a record literal of 3 000 fields and one update that writes all of them took 7.9 s
 of the ownership check on ReleaseSafe, and stopped at no limit. The time grew with the square of the
 width. This report finds the loops, makes each a lookup with the same answers, makes the work that was
-not counted count, and measures the change. The kernel is `ownership-v3-kernel.md`; this report adds to
-its §8. Nothing outside `src/own3/` changed but the adapter of `src/own2/Groups.zig`, whose answers are
+not counted count, and measures the change. The kernel is `ownership-kernel.md`; this report adds to
+its §8. Nothing outside `src/own/` changed but the adapter of `src/own2/Groups.zig`, whose answers are
 the same.*
 
 ---
@@ -173,7 +173,7 @@ since research report 142.) The first fix made the lists of 45 references 27 % s
 projection of a list's element, which covers most of its layout, searched a sparse inverse for each
 entry. A projection keeps its dense inverse unless the child is under an eighth of the parent now.
 
-**The real roots** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real --runs=5 --jobs=1`,
+**The real roots** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real --runs=5 --jobs=1`,
 556 564 lines, three runs each, alternated): 
 
 | | run 1 | run 2 | run 3 | best |

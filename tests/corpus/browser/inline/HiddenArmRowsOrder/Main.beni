@@ -1,0 +1,66 @@
+-- A guarded arm's `For` makes its rows once the arm's other values are evaluated, as a page's
+-- rows come after their function's values and as the copying reference makes them: `before`,
+-- `after`, then the rows. A row that logs guards its arm (#3235; browser-inline.md §8.2, *An eager
+-- `when`*, amended 2026-12-26). Made in document order, the rows logged between the two texts, and
+-- a later text that throws left the rows made.
+
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Show
+    | Hide
+    | Push
+    | Set
+
+
+type alias Model =
+    on : Int
+    xs : List Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Show →
+            { model | on = 1 }
+
+        Hide →
+            { model | on = 0 }
+
+        Push →
+            { model | xs = List.push model.xs (List.length model.xs + 1) }
+
+        Set →
+            { model | xs = List.set model.xs 0 50 }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <nav>
+            <button id="show" onClick={Show}>show</button>
+            <button id="hide" onClick={Hide}>hide</button>
+            <button id="push" onClick={Push}>push</button>
+            <button id="set" onClick={Set}>set</button>
+        </nav>
+        {if model.on > 0 then
+            <div>
+                <p>{String.fromInt (Debug.log "before" (List.length model.xs))}</p>
+                <ul>
+                    <For each={model.xs}>{λq → <li>{String.fromInt (Debug.log "row" q)}</li>}</For>
+                </ul>
+                <p>{String.fromInt (Debug.log "after" (List.length model.xs))}</p>
+            </div>
+         else
+            <i>none</i>
+        }
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { on = 0, xs = [ 1, 2 ] }, update = update, view = view }

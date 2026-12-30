@@ -7,7 +7,7 @@
 -- in a record, an `if` or a cell, and `Log.setSink` in a record. A
 -- defect runs the reader at any point, between the write of
 -- `Ref.update`'s function and the store-back too, so each write, and each
--- hook installer used as a value, is refused (ownership-v3-kernel.md §13
+-- hook installer used as a value, is refused (ownership-kernel.md §13
 -- item 12, *A defect*, amended; #2609).
 import Dict
 import Io

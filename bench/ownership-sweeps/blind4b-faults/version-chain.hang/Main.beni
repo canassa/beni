@@ -1,6 +1,6 @@
 -- A list written 40 times in a row, each write on the version the last one
--- answered. ownership v3 takes time that doubles with each write (research
--- report 119, fault 1).
+-- answered. The ownership checker took time that doubled with each write
+-- (research report 119, fault 1).
 import List
 import Node exposing (Program)
 import String

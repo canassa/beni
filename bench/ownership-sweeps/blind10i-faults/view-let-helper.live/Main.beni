@@ -1,5 +1,5 @@
 -- Research report 134, a sibling of view-let-kept.live: the kept `let` is in the root of the helper
--- `card`, which a hole of the view calls; the helper's next `let` pushes onto it. v3 must refuse the push.
+-- `card`, which a hole of the view calls; the helper's next `let` pushes onto it. The checker must refuse the push.
 import Browser
 import Comp
 import Html exposing (Html)

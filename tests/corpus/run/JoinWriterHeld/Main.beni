@@ -3,7 +3,7 @@
 -- `(hold (if …)) ⊤`) are handed to a function parameter (`apW`,
 -- `Ref.update`), which is a use, not a value position: each writer is
 -- judged where it runs, the list is not read after, and each write is
--- accepted and prints what the copying program prints (ownership-v3-kernel.md
+-- accepted and prints what the copying program prints (ownership-kernel.md
 -- §6 rule 2, *No function reaches a value unmet*, added 2026-12-21; #3052).
 -- The live twin's shapes with the list not read after are refused, as a
 -- single closure in the same place is: a writer that meets `top` writes a

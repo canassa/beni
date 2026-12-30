@@ -9,8 +9,8 @@
 //   shape   push    `go` pushes onto each of the `n` list fields of its parameter: sizes 4, 64, 1000
 //           helper  `upd` updates each of the `n` records of its parameter with a helper that writes
 //                   each of their 30 fields: sizes 4, 40, 80
-//           page    both shapes in a page of `platforms/browser-inline`, which chooses the checker
-//                   v3: `push` at 4 and 1000, `helper` at 4, 40 and 80. `run.mjs` builds it also as
+//           page    both shapes in a page of `platforms/browser-inline`, which chooses the checker:
+//                   `push` at 4 and 1000, `helper` at 4, 40 and 80. `run.mjs` builds it also as
 //                   a user does
 //   read    none    the function reads nothing of its parameter after its writes
 //           other   it reads a part that it does not write

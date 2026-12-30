@@ -1,0 +1,28 @@
+-- load
+<body>
+  <main>
+    <ol></ol>
+    <button id="go">"go"</button>
+  </main>
+</body>
+-- click #go
+<body>
+  <main>
+    <ol>
+      <li>"after"</li>
+    </ol>
+    <button id="go">"go"</button>
+  </main>
+</body>
+-- advance 40
+<body>
+  <main>
+    <ol>
+      <li>"after"</li>
+      <li>"slept"</li>
+      <li>"tick"</li>
+      <li>"rendered"</li>
+    </ol>
+    <button id="go">"go"</button>
+  </main>
+</body>

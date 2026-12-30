@@ -4,7 +4,7 @@
 -- park made the pushing arm's live name old from the renewing arm's time,
 -- and the push was accepted: the page built as shipped read a list a push
 -- had changed. Only a name a run of the call made old is old there, so the
--- push is refused (ownership-v3-kernel.md §5.3, amended 2026-12-18; #3022).
+-- push is refused (ownership-kernel.md §5.3, amended 2026-12-18; #3022).
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import List

@@ -1,0 +1,32 @@
+-- A platform row with true ownership words hands `Js.finally` a lambda
+-- that hands a `foreign` with no words a lambda that keeps a value of a
+-- cell's contents, which the foreign runs after the row parks: what the
+-- lambda hands such a callee is the row's own loan, and the platform's build
+-- refuses the row (ownership-kernel.md §6 rule 10, *What a worded body that
+-- reaches JavaScript does itself*, amended 2026-12-25; #3178).
+import Io
+import List
+import Node exposing (Program)
+import P
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → String
+go ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = P.finallyLater r [ 5 ]
+    Task.join w
+    String.fromInt n ++ ";" ++ ints (Ref.get r)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ go ⊤ ]

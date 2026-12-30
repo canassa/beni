@@ -2,8 +2,8 @@
 -- operand of `&&` or `||` that may not run stores a record in a cell and
 -- stores the cell's handle in another cell. The record the cell held before
 -- is updated after, and no other holder is made on every way, so each
--- update is accepted under v3 and written in place, and the page shows what
--- the copying page shows (`ownership-v3-kernel.md` §13 item 6, amended
+-- update is accepted by the checker and written in place, and the page shows what
+-- the copying page shows (`ownership-kernel.md` §13 item 6, amended
 -- 2026-12-12; #2966). Its live twin is `CellSharedInShortCircuitLive`.
 import Html exposing (Html)
 import List

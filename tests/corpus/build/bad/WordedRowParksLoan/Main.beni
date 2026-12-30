@@ -1,0 +1,31 @@
+-- A platform row with true ownership words whose beni body reaches no
+-- JavaScript and keeps a value of a cell's contents across a sleep of its
+-- own. A caller reads the row's one switch point at the call, before all
+-- that the row does (ownership-kernel.md §13 item 11 (B)), so no word can
+-- state the mark of the handle that its walk finds (item 12): the
+-- platform's build refuses the row (§6 rule 10, *Below*, amended
+-- 2026-12-25; #3172).
+-- Before, it was accepted, and the writer fiber below pushed onto the list
+-- the row kept: `4` where a copying build prints `3`.
+import Io
+import List
+import Node exposing (Program)
+import P
+import Ref exposing (Ref)
+import String
+import Task
+
+
+go : ⊤ → String
+go ⊤ =
+    r = Ref.make [ 1, 2, 3 ]
+    w = Task.spawn λ⊤ →
+        Io.sleep 5
+        Ref.update r λl → List.push l 9
+    n = P.lengthBefore r
+    Task.join w
+    String.fromInt n
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ go ⊤ ]

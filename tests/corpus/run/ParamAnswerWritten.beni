@@ -3,7 +3,7 @@
 -- knows `f` judges that what it answers is its own, as a fold's callback's
 -- answer is: here `f` answers the list it is handed, which `edit` reads no
 -- more, or a list it makes. So each push edits in place
--- (ownership-v3-kernel.md §6 rule 8, *A write of what a function parameter
+-- (ownership-kernel.md §6 rule 8, *A write of what a function parameter
 -- answers*; #2550). `editTwice` hands its own `f` on to `edit`, as
 -- `bench/corpus`'s `NotesApp.editSelected` hands it to `editNote`. Each
 -- call is the answer of the function that makes it: a call whose answer the

@@ -1,7 +1,7 @@
 -- A function the command is mapped with captures a cell and keeps the
 -- message in it: the list `Items` carries is not update's own, so its
 -- write in place is refused, and reading the kept message after the write
--- would see the pushed element (ownership-v3-kernel.md §6 rule 13, *A
+-- would see the pushed element (ownership-kernel.md §6 rule 13, *A
 -- message a command builds*, fact 4: a lambda's parameters are read).
 import Cmd
 import Html exposing (Html)

@@ -70,18 +70,24 @@ dispatch: []Dispatch,
 /// One per module, beside `dispatch` (checker-v2.md §36).
 type_keys: []TypeKeys.Artifact,
 plans: []SchemaPlan,
-hoists: []@import("../own/Hoists.zig").Table,
-/// v2's lowering channel per module (`own2/Hoists.zig`), written by the
-/// worker that checked it; empty unless `--ownership=v2`.
-channels: []@import("../own2/Hoists.zig").Table = &.{},
-/// v3's reads read first per module (`own3/Reads.zig`), written by the
-/// worker that checked it; empty unless `--ownership=v3`.
-hoist_reads: [][]const @import("../own3/Reads.zig").Read = &.{},
-/// Per module, whether v3 accepted every record update of it
+/// The checker's lowering channel per module (`own/Hoists.zig`), written by the
+/// worker that checked it; empty unless the ownership checker ran.
+channels: []@import("../own/Hoists.zig").Table = &.{},
+/// The checker's reads read first per module (`own/Reads.zig`), written by the
+/// worker that checked it; empty unless the ownership checker ran.
+hoist_reads: [][]const @import("../own/Reads.zig").Read = &.{},
+/// Per module, whether the checker accepted every record update of it
 /// (`Check.records_in_place`), written by the worker that checked it; all
-/// false unless `--ownership=v3`.
+/// false unless the ownership checker ran.
 records_in_place: []bool = &.{},
-/// Per module, the calls at which v3 accepted a write of a record argument
+/// Per module, whether its walk's verdict reads whether the run enforces
+/// record demands (`Block.Module.records_read`), written by the worker that
+/// walked it.
+records_read: []bool = &.{},
+/// Per module, whether its walk read whether host JavaScript calls its
+/// exports (`Block.Module.library_read`), written by the worker that walked it.
+library_read: []bool = &.{},
+/// Per module, the calls at which the checker accepted a write of a record argument
 /// (`Check.record_calls`), written by the worker that checked it.
 record_calls: [][]const u32 = &.{},
 /// Per module, written by the worker that checked it before `finish`
@@ -453,9 +459,11 @@ fn check(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid: u32
         // Ownership errors do not poison solved types or suppress a caller's
         // independent verdict. Taint was settled by checkInner, before this.
         if (!hit and !d.tainted[m.int()]) {
-            if (d.options.ownership) |ctx| try @import("../own/Enforce.zig").checkModule(ctx, d, m, tid);
-            if (d.options.ownership2) |ctx| try @import("../own2/Enforce.zig").checkModule(ctx, d, m, tid);
-            if (d.options.ownership3) |ctx| try @import("../own3/Enforce.zig").checkModule(ctx, d, m, tid);
+            if (d.options.ownership_context) |ctx| try @import("../own/Enforce.zig").checkModule(ctx, d, m, tid);
+        } else if (!hit and !d.reportedError(m)) {
+            // Not walked for an import's error alone: its block says so
+            // (`Enforce.keepUnwalked`).
+            if (d.options.ownership_context) |ctx| try @import("../own/Enforce.zig").keepUnwalked(ctx, d, m);
         }
         try d.verifyReads(m, recorder);
     }
@@ -476,12 +484,12 @@ fn checkInner(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid
             const file = d.graph.moduleFile(m);
             const bir = d.artifacts.bir(file);
             const token_count: u32 = @intCast(d.artifacts.spans(file).len());
-            // Under `--ownership=v3` the entry's block is read last, in place
-            // of the module's walk (`ownership-v3-kernel.md` §7.1): a block
+            // When the run walks ownership, the entry's block is read last, in place
+            // of the module's walk (`ownership-kernel.md` §7.1): a block
             // that this session cannot read is a miss as the others are.
-            if (loaded.hoists.verifyAgainstBir(bir, d.interner, &loaded.sidecar.table) and loaded.plan.verifyAgainstBir(bir, token_count) and
+            if (loaded.plan.verifyAgainstBir(bir, token_count) and
                 loaded.plan.verifyTargets(m, bir, d.graph, d.interfaces, d.interner, d.types) and
-                (if (d.options.ownership3) |ctx| try @import("../own3/Enforce.zig").restore(ctx, d, m, loaded.ownership) else true))
+                (if (d.options.ownership_context) |ctx| try @import("../own/Enforce.zig").restore(ctx, d, m, loaded.ownership) else true))
                 return d.install(m, loaded);
             // A malformed or stale sidecar is a cache miss. Release the
             // entry here because the normal check below replaces it. The
@@ -530,7 +538,7 @@ fn checkInner(d: *Driver, m: Graph.Index, scratch: *Arena, patterns: *Arena, tid
 
 /// Whether an error reached one of `m`'s dependencies (`tainted`). Every
 /// dependency has finished: `m` was not ready before.
-fn dependencyErrors(d: *const Driver, m: Graph.Index) bool {
+pub fn dependencyErrors(d: *const Driver, m: Graph.Index) bool {
     for (d.graph.dependencies(m)) |dep| {
         if (dep.int() >= d.tainted.len or d.tainted[dep.int()]) return true;
     }

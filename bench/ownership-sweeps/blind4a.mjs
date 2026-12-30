@@ -1,4 +1,4 @@
-// blind4a.mjs <outdir> [filter]: research report 118, a fourth blind test of the ownership checker v3, by
+// blind4a.mjs <outdir> [filter]: research report 118, a fourth blind test of the ownership checker, by
 // reader A. Three corners where a fact the verdict depends on negatively was not derived:
 //
 // - `derived`: a type whose `eq` or `compare` the compiler derives calls the `eq` or `compare` that a

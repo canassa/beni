@@ -2,7 +2,7 @@
 -- `NotesApp.editNote`: a function hands its function parameter a copy of a
 -- record and updates a field of what it answers. The caller's function
 -- answers the record it is handed, which `editNote` reads no more, so the
--- build users get writes `updatedAt` in place (ownership-v3-kernel.md §6
+-- build users get writes `updatedAt` in place (ownership-kernel.md §6
 -- rule 8, *A write of what a function parameter answers*; #2550).
 import Record
 import Tea

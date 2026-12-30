@@ -1,5 +1,5 @@
 -- A parameter matched by a record alias's constructor reads the slot of
--- each field it binds (ownership-v3-kernel.md §11.4): `kOf`'s contract
+-- each field it binds (ownership-kernel.md §11.4): `kOf`'s contract
 -- reads `k`, so the caller's `{ r0 | k = 5 }` is refused, since `kOf r0`
 -- reads the old record after it. The contract read no slot before, and in
 -- place `kOf r0` answered 5.

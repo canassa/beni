@@ -1,0 +1,2 @@
+# v2 refuses a write below a lambda's fold above a supply's arrival at a type variable's slot (§2.1, #2223): built again under the checker v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
+63:9 list_still_used value

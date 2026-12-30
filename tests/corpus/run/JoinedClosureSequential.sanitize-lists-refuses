@@ -1,0 +1,3 @@
+# v2 refuses both sequential calls of the joined closure: each finds the capture the other edits; the edit would change what the program prints. (The checker v2's marker until 2026-12-22.)
+20:24 list_still_used List.push
+20:48 list_still_used List.push

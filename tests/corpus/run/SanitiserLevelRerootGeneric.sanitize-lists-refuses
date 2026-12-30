@@ -1,0 +1,2 @@
+# v2 refuses a write below a result of G R whose parameter's slots fold above it (§2.1, *Every name*, #2353): built again under the checker v2 and the sanitiser. (The checker v2's marker until 2026-12-22.)
+42:9 list_still_used call

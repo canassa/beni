@@ -1,7 +1,7 @@
 -- A platform row whose word puts its parameter in the result, where the
 -- result's type has no location to hold it: `returned a → Int`. The
 -- answer is the same JavaScript value, and a cast reads it back as the
--- list, so the list escapes at the call (ownership-v3-kernel.md §6 rule
+-- list, so the list escapes at the call (ownership-kernel.md §6 rule
 -- 10). Before, the row put the parameter at every location of the result,
 -- which were none: the push of `x0` was accepted, and in place it pushed
 -- onto the array that `z` still is.

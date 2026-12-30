@@ -1,14 +1,14 @@
 module T29
   38:15 update model: accepted param
+  40:39 send <constructor …>: accepted fresh
   46:15 update model: accepted param
   46:33 List.set model.todos: accepted param
-  58:5 entry T29.update model.todos: rejected escaped: at some message the runtime keeps it: a command or a subscription holds it, or update escapes it (§20.4) (approx)
-  58:5 update entry T29.update model: accepted entry
-  summary encode: π1 R
-  summary update: π2 W{todos}, π2.todos RAW[storage], π2.todos[*] RA; res .0 π2◦, .0.todos fresh2{excl π2.todos} ~condition(fresh8) π2.todos, .0.todos[*] ~condition(fresh1) ~condition(fresh9) ~fresh1{excl π2.todos} ~π2.todos[*]{excl π2.todos}, .1#Cmd.0 fresh6{lost}r{lost} shared(Cmd.none)#Cmd.0, .1#Cmd.0[*] ~condition(fresh3) ~fresh3{lost}r{lost}, .1#Cmd.0[*]#Now.0 ~λ?r{lost}, .1#Cmd.0[*]#Now.0◇ ~condition(fresh5) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0 ~λ?r{lost}, .1#Cmd.0[*]#Perform.0◇ ~condition(fresh4) ~⊤{lost}r{lost}, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇ ~fresh2{excl π2.todos}, .1#Cmd.0[*]#Perform.0◇⟨◇⟩◇[*] ~condition(fresh1) ~fresh1{excl π2.todos} ~π2.todos[*]{excl π2.todos}, condition(fresh7){lost}r{lost}
-  summary view: res ⟨render⟩ fresh1{lost}r{lost}
-  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-  records 3: accepted 3, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-records 3: accepted 3, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-cause escaped 1
+  58:5 entry T29.update model.todos=: accepted entry
+  58:5 entry T29.update model.todos: rejected unknown: the runtime does not hand this as the function's own
+  summary encode: π1 ; res
+  summary update: π2.todos= W π2.todos W; res [.0.todos= π2@0] [.0.todos fresh0! π2@1] [.1#Cmd.0 outside fresh1] [.1#Cmd.0[*]#Perform.0 outside fresh0! twice] [.1#Cmd.0[*]#Now.0 outside fresh0! twice] [.1#Cmd.0[*]#Keyed.0 twice] [.1#Cmd.0[*]#Keyed.0[*] twice] [.1#Cmd.0[*]#Keyed.2 twice] [.1#Cmd.0[*]#KeyedNow.0 twice] [.1#Cmd.0[*]#KeyedNow.0[*] twice] [.1#Cmd.0[*]#KeyedNow.2 twice] [.1#Cmd.0[*]#Cancel.0 twice] [.1#Cmd.0[*]#Cancel.0[*] twice] [.1#Cmd.0[*]#CancelAll.0 twice] [.1#Cmd.0[*]#CancelAll.0[*] twice] [.1#Cmd.0[*]#After.0 twice]
+  summary view:; res [ outside]
+  summary main:; res [ outside]
+  demands 6: accepted 5 (fresh 1, call 0, param 3, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
+total 6: accepted 5 (fresh 1, call 0, param 3, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 1
+cause unknown 1

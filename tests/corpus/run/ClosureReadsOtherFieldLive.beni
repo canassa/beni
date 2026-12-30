@@ -2,7 +2,7 @@
 -- the update writes. In place, the closure would read the new `Ref` and
 -- push onto it; the copying program pushes onto the old one. A later read
 -- of a closure is a read through its runs, and the run reads the written
--- slot `kept=`, so the update is refused (ownership-v3-kernel.md §6 rule 3,
+-- slot `kept=`, so the update is refused (ownership-kernel.md §6 rule 3,
 -- *A later read of a closure is a read through its runs*; §5 test 4).
 import List
 import Node exposing (Program)

@@ -42,9 +42,10 @@ A list grows at its **end**. *n* is the list's length.
 | `List.length xs`, `List.isEmpty xs` | O(1) |
 | `List.get xs i`, `List.head xs`, `List.last xs` | O(1) |
 | a pattern's `rest`, `List.tail xs`, `List.drop xs k` | O(1), a read-only view |
-| `List.push xs x`, `[ …xs, x ]` | amortised O(1) |
+| `List.push xs x`, `[ …xs, x ]`, `List.pop xs` | amortised O(1), in place |
 | `[ x, …xs ]`, `List.cons x xs` | O(n), a copy |
-| `List.set xs i x`, `List.update xs i f` | O(1) in place, else O(n) |
+| `List.set xs i x`, `List.update xs i f` | O(1), in place |
+| `List.insertAt xs i x`, `List.removeAt xs i` | O(n − i), in place |
 | `List.map`, `List.filter`, `List.reverse`, the sorts | O(n) or O(n log n), a fresh list |
 
 A loop that puts elements in front of its accumulator gets the warning `prepend_in_loop`: push at
@@ -106,14 +107,17 @@ function throws on an `Int` that is not a whole number:
 
 ## Ownership
 
-A write — `List.push`, `List.set`, `[ …xs, x ]` — edits the array in place when the compiler can
-prove that nothing reads the old list afterwards. The ownership checker proves it per platform:
+A write — `List.push`, `List.set`, `[ …xs, x ]` — edits the list in place and gives it back, as
+a write to a `Dict` or a `Set` does (`references/dicts.md`). The ownership checker proves that
+nothing reads the old list after a write. A write to a view (a pattern's `rest`, `List.tail`,
+`List.drop`) first copies the view, O(n). The checker runs on every platform except `browser`
+and `browser-tea`:
 
-- On `browser-inline`, every write it accepts is edited in place. A write to a list that is read
-  again later is the error `list_still_used` (title LIST CHANGED WHILE STILL IN USE), to a
-  top-level list `top_level_list_changed`, to a list whose holders the checker cannot all see
+- A write to a list that is read again later is the error `list_still_used`
+  (title LIST CHANGED WHILE STILL IN USE). A write to a top-level list is
+  `top_level_list_changed`, and to a list whose holders the checker cannot all see
   `list_may_be_shared` (`Dict` and `Set` too). The fix is `List.copy xs` where the old list stays.
-- On `node`, `browser` and `browser-tea`, a write that the checker cannot prove safe copies.
+- On `browser` and `browser-tea`, no write is refused, and every write copies the list: O(n).
 
 The same program checks on every platform when it copies where it keeps an old version. Keeping
 every version of a list (an undo stack, a history) costs O(n) per version; keep the edits instead,
@@ -133,11 +137,14 @@ snapshot xs =
     ( xs, after )
 ```
 
-A record update `{ p | x = 1 }` is checked where list writes are. A later read of a field of the
+A record update `{ p | x = 1 }` is checked on `browser-inline`, the platform that writes records in
+place. On the other platforms a record update always gives a new record, and no update is refused.
+A later read of a field of the
 old `p` is accepted: the compiler reads the old value first. A later use of the old `p` whole is
 the error `record_still_used`. An update of a top-level record is `top_level_record_changed`. An
 update the checker cannot prove safe is `record_may_be_shared`. The fix is
-`{ Record.copy p | x = 1 }`.
+`{ Record.copy p | x = 1 }`. On `browser-inline`, an update that the checker accepts edits the
+record in place.
 
 ```beni platform=browser-inline
 type alias Point =
@@ -241,15 +248,8 @@ Sources: `docs/design/language.md` §6.8; `docs/design/ownership-checker.md` §1
 
 ## Dict and Set
 
-`Dict k v` and `Set t` keep insertion order. `keys`, `values`, `toList` and the folds use that
-order. An insert of a key that is there already keeps its position; a remove and an insert again
-put it at the end. Equality includes order: `Dict.fromList [ ( 1, "a" ), ( 2, "b" ) ]` is not
-equal to `Dict.fromList [ ( 2, "b" ), ( 1, "a" ) ]`. Sort when you need key order:
-`Dict.sortBy d λk _ → k`. `Dict.swap` and `Dict.insertAt` change positions; `Dict.keyAt d i` is
-the key at position `i`, or `Nothing`. `Dict.empty ⊤` and `Set.empty ⊤` make new storage at each
-call. `Dict.copy d` and `Set.copy s` make a shallow copy: the values stay shared.
-
-Sources: `docs/design/language.md` §6.8; `docs/design/backend.md` §4.
+`Dict` and `Set` keep insertion order, `Dict.empty ⊤` is a call, and a write edits the storage in
+place, under the same ownership rule as a list: `references/dicts.md`.
 
 ## Identity
 

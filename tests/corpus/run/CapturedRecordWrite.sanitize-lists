@@ -1,0 +1,1 @@
+Each closure writes a field of the record it captured, at a call that runs it once within: in place (ownership-kernel.md §11 item 11).

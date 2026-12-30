@@ -1,0 +1,1 @@
+{ "platform": true, "name": "jslaunder", "platforms": ["node"], "reexports": ["Node"] }

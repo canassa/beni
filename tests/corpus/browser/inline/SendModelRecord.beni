@@ -1,6 +1,6 @@
 -- A command sends a record it made from the model's field: the record is
 -- update's own, and update writes its field in place while the view reads
--- the model's record, which is another (ownership-v3-kernel.md §6 rule 13,
+-- the model's record, which is another (ownership-kernel.md §6 rule 13,
 -- *A message a command builds*; the live twin is SendModelRecordLive).
 import Cmd
 import Html exposing (Html)

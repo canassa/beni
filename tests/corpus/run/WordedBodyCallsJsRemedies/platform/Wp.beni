@@ -1,0 +1,20 @@
+--! A probe platform: the two ways to write a row that reaches JavaScript
+--! once `worded_body_calls_javascript` refuses words on its beni body.
+
+import Js
+
+
+--| No words: the checker reads the body, and the list escapes into
+--| JavaScript, as `Js.from`'s row says.
+pub size : List Int → Int
+size xs = Js.to (Js.get (Js.from xs) "length")
+
+
+--| A `foreign`, `borrowed`: its words are trusted, as every `foreign`'s are.
+pub foreign pure sizeOf : borrowed List Int → Int
+
+
+--| Words over a beni body that reaches no JavaScript: it calls only a
+--| `foreign` with words, and the walk compares the words with it.
+pub sizeTwice : borrowed List Int → Int
+sizeTwice xs = sizeOf xs + sizeOf xs

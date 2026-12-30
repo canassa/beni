@@ -1,5 +1,5 @@
 -- A function value handed a list that holds one record twice
--- (`ownership-v3-kernel.md` §4.4, *The parts of a list pattern are apart*,
+-- (`ownership-kernel.md` §4.4, *The parts of a list pattern are apart*,
 -- and §5, test 1). The lambda's `[ a, …rest ]` is over its parameter, whose
 -- parts are apart by the apart-arguments rule, so its update of `a` is
 -- accepted; the call that hands it `[ r, r ]` through `app` must then refuse

@@ -1,0 +1,44 @@
+-- A `Show` whose body is a helper whose `Debug.log` `let` is read only by its
+-- handler's value (#3238's twin).
+import Debug
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+
+
+type alias Model =
+    a : Int
+    k : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+
+panel : Int → Html Msg
+panel n =
+    x = Debug.log "x" n
+    <div>
+        <button id="a" onClick={pick x}>a</button>{String.fromInt n}
+    </div>
+
+
+view : Model → Html Msg
+view model =
+    <main><Show when={if model.a < 9 then Just model.a else Nothing} keyed>{panel}</Show></main>
+
+
+pick : Int → Msg
+pick n = IncA
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

@@ -8,7 +8,7 @@
 -- is the same record. The caller updates a field of the holder's answer and
 -- then reads the `Deferred`: an update in place, as the build users get
 -- writes it, would show through it. Each update is refused
--- (ownership-v3-kernel.md §6 rule 2, *One cell, wherever that answer holds
+-- (ownership-kernel.md §6 rule 2, *One cell, wherever that answer holds
 -- it*; #2892).
 import Deferred exposing (Deferred)
 import Maybe

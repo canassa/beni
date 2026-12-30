@@ -1,48 +1,60 @@
 module Main
-  14:5 call Roses.withKids <call Roses.kidsOf>: rejected disjoint: another operand of the same operation reaches it (Roses.withKids writes π2)
-  14:5 call Roses.withKids <call Roses.kidsOf>[*]⟨Rose⟩#Rose.0: rejected disjoint: another operand of the same operation reaches it (Roses.withKids writes π2[*]⟨Rose⟩#Rose.0)
-  14:5 call Roses.withKids t⟨Rose⟩#Rose.0: rejected disjoint: another operand of the same operation reaches it (Roses.withKids writes π1⟨Rose⟩#Rose.0)
-  18:15 call Roses.withKids <Rose …>⟨Rose⟩#Rose.0: accepted fresh (Roses.withKids writes π1⟨Rose⟩#Rose.0)
-  18:15 call Roses.withKids <literal>: accepted fresh (Roses.withKids writes π2)
-  18:15 call Roses.withKids <literal>[*]⟨Rose⟩#Rose.0: accepted fresh (Roses.withKids writes π2[*]⟨Rose⟩#Rose.0)
-  24:5 call Roses.twoTrees t⟨Rose⟩#Rose.0: rejected disjoint: another operand of the same operation reaches it (Roses.twoTrees writes π1⟨Rose⟩#Rose.0)
-  31:5 call Roses.twoTrees t⟨Rose⟩#Rose.0: accepted fresh (Roses.twoTrees writes π1⟨Rose⟩#Rose.0)
-  31:5 call Roses.twoTrees u⟨Rose⟩#Rose.0: accepted fresh (Roses.twoTrees writes π2⟨Rose⟩#Rose.0)
-  38:7 call Roses.twoTrees t⟨Rose⟩#Rose.0: rejected later-use: t#Rose.0 is read again at 38:5 (Roses.twoTrees writes π1⟨Rose⟩#Rose.0)
-  38:7 call Roses.twoTrees u⟨Rose⟩#Rose.0: accepted fresh (Roses.twoTrees writes π2⟨Rose⟩#Rose.0)
-  44:5 call Roses.twoTreesIdent t⟨Rose⟩#Rose.0: rejected disjoint: another operand of the same operation reaches it (Roses.twoTreesIdent writes π1⟨Rose⟩#Rose.0)
-  51:5 call Roses.twoTreesIdent t⟨Rose⟩#Rose.0: accepted fresh (Roses.twoTreesIdent writes π1⟨Rose⟩#Rose.0)
-  51:5 call Roses.twoTreesIdent u⟨Rose⟩#Rose.0: accepted fresh (Roses.twoTreesIdent writes π2⟨Rose⟩#Rose.0)
-  summary kidsOfItself: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary kidsApart: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary sameTree: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary twoFresh: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary treeReadAfter: res .0#Rose.0 ~fresh3 ~fresh4 ~fresh5{shared}r{lost} ~fresh8{shared}r{lost}, .0#Rose.0[*] ~condition(fresh6) ~condition(fresh7) ~fresh4 ~fresh5{shared}r{lost}, .0⟨Rose⟩#Rose.0[*] ~condition(fresh7) ~fresh8{shared}r{lost}, .0⟨Rose⟩⁺#Rose.0 ~condition(fresh6) ~condition(fresh7) ~fresh4 ~fresh5{shared}r{lost} ~fresh8{shared}r{lost}, .0⟨Rose⟩⁺#Rose.0[*] ~condition(fresh7) ~fresh5{shared}r{lost}, .1#Rose.0 fresh2, .1⟨Rose⟩⁺#Rose.0 fresh1
-  summary sameTreeIdent: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary twoFreshIdent: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  demands 14: accepted 8 (fresh 8, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+  14:5 call Roses.withKids t#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  14:5 call Roses.withKids t⟨List⟩: rejected disjoint: another operand of the same operation reaches it
+  14:5 call Roses.withKids <call Roses.kidsOf>: rejected disjoint: another operand of the same operation reaches it
+  14:5 call Roses.withKids <call Roses.kidsOf>⟨List⟩: rejected disjoint: another operand of the same operation reaches it
+  18:15 call Roses.withKids <constructor …>#Rose.0: accepted fresh
+  18:15 call Roses.withKids <constructor …>⟨List⟩: accepted fresh
+  18:15 call Roses.withKids <literal>: accepted fresh
+  18:15 call Roses.withKids <literal>⟨List⟩: accepted fresh
+  24:5 call Roses.twoTrees t#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  24:5 call Roses.twoTrees t⟨List⟩: rejected disjoint: another operand of the same operation reaches it
+  24:5 call Roses.twoTrees t#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  24:5 call Roses.twoTrees t⟨List⟩: rejected disjoint: another operand of the same operation reaches it
+  31:5 call Roses.twoTrees t#Rose.0: accepted fresh
+  31:5 call Roses.twoTrees t⟨List⟩: accepted fresh
+  31:5 call Roses.twoTrees u#Rose.0: accepted fresh
+  31:5 call Roses.twoTrees u⟨List⟩: accepted fresh
+  38:7 call Roses.twoTrees t#Rose.0: rejected later-use: it is read again at 38:5 (<tuple>)
+  38:7 call Roses.twoTrees t⟨List⟩: rejected later-use: it is read again at 38:5 (<tuple>)
+  38:7 call Roses.twoTrees u#Rose.0: accepted fresh
+  38:7 call Roses.twoTrees u⟨List⟩: accepted fresh
+  44:5 call Roses.twoTreesIdent t#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  44:5 call Roses.twoTreesIdent t⟨List⟩: rejected disjoint: another operand of the same operation reaches it
+  44:5 call Roses.twoTreesIdent t#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  44:5 call Roses.twoTreesIdent t⟨List⟩: rejected disjoint: another operand of the same operation reaches it
+  51:5 call Roses.twoTreesIdent t#Rose.0: accepted fresh
+  51:5 call Roses.twoTreesIdent t⟨List⟩: accepted fresh
+  51:5 call Roses.twoTreesIdent u#Rose.0: accepted fresh
+  51:5 call Roses.twoTreesIdent u⟨List⟩: accepted fresh
+  summary kidsOfItself:; res [#Rose.0 fresh0] [⟨List⟩ fresh0]
+  summary kidsApart:; res [#Rose.0 fresh1] [⟨List⟩ fresh1]
+  summary sameTree:; res [#Rose.0 fresh2] [⟨List⟩ fresh2]
+  summary twoFresh:; res [#Rose.0 fresh3] [⟨List⟩ fresh3]
+  summary treeReadAfter:; res [.0#Rose.0 fresh4] [.0⟨List⟩ fresh4] [.1#Rose.0 fresh5] [.1⟨List⟩ fresh6]
+  summary sameTreeIdent:; res [#Rose.0 fresh7] [⟨List⟩ fresh7]
+  summary twoFreshIdent:; res [#Rose.0 fresh8] [⟨List⟩ fresh8]
+  demands 28: accepted 14 (fresh 14, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 14
 module Roses
-  12:19 call Roses.incList <call List.push>[*]#Rose.0: accepted param (Roses.incList writes π1[*]#Rose.0)
-  12:19 call Roses.incList <call List.push>[*]⟨Rose⟩⁺#Rose.0: accepted param (Roses.incList writes π1[*]⟨Rose⟩⁺#Rose.0)
+  12:19 call Roses.incList <call List.push>⟨List⟩: accepted param
   12:28 List.push kids: accepted param
-  19:15 call Roses.incAll s#Rose.0: accepted param (Roses.incAll writes π1#Rose.0)
-  19:15 call Roses.incAll s⟨Rose⟩⁺#Rose.0: accepted param (Roses.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  19:26 call Roses.incList rest[*]#Rose.0: accepted param (Roses.incList writes π1[*]#Rose.0)
-  19:26 call Roses.incList rest[*]⟨Rose⟩⁺#Rose.0: accepted param (Roses.incList writes π1[*]⟨Rose⟩⁺#Rose.0)
-  30:17 call Roses.incAll <Rose …>#Rose.0: accepted fresh (Roses.incAll writes π1#Rose.0)
-  30:17 call Roses.incAll <Rose …>⟨Rose⟩⁺#Rose.0: accepted param (Roses.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  41:16 call Roses.incAll <Rose …>#Rose.0: accepted fresh (Roses.incAll writes π1#Rose.0)
-  41:16 call Roses.incAll <Rose …>⟨Rose⟩⁺#Rose.0: accepted param (Roses.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  45:21 call Roses.incAll <call Roses.ident>#Rose.0: accepted fresh (Roses.incAll writes π1#Rose.0)
-  45:21 call Roses.incAll <call Roses.ident>⟨Rose⟩⁺#Rose.0: accepted param (Roses.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  summary incAll: π1 R, π1#Rose.0 RW[storage], π1⟨Rose⟩⁺#Rose.0 W[storage]; res #Rose.0 fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh5{shared}r{lost} ~fresh7{shared}r{lost}, #Rose.0[*] fresh2 ~condition(fresh4) ~condition(fresh6) ~fresh3{shared}r{lost} ~fresh5{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh6) ~fresh7{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 fresh2 fresh3{shared}r{lost} ~condition(fresh4) ~condition(fresh6) ~fresh5{shared}r{lost} ~fresh7{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] fresh3{shared}r{lost} fresh5{shared}r{lost} ~condition(fresh6); xreq excl π1#Rose.0
-  summary incList: π1 R, π1[*] R, π1[*]#Rose.0 RW[storage], π1[*]⟨Rose⟩⁺#Rose.0 RW[storage]; res [*] fresh4 fresh6 ~condition(fresh12) ~condition(fresh18) ~condition(fresh23) ~condition(fresh25) ~condition(fresh7) ~fresh11{shared}r{lost} ~fresh17{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh7{shared}r{lost}, [*]#Rose.0 fresh2 fresh6 ~condition(fresh12) ~condition(fresh18) ~condition(fresh23) ~condition(fresh25) ~condition(fresh8) ~fresh11{shared}r{lost} ~fresh15{shared}r{lost} ~fresh17{shared}r{lost} ~fresh20{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh5 ~fresh9{shared}r{lost}, [*]#Rose.0[*] fresh11{shared}r{lost} fresh5 ~condition(fresh10) ~condition(fresh14) ~condition(fresh16) ~condition(fresh18) ~condition(fresh21) ~condition(fresh23) ~condition(fresh25) ~fresh15{shared}r{lost} ~fresh17{shared}r{lost} ~fresh20{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh9{shared}r{lost}, [*]⟨Rose⟩#Rose.0[*] ~condition(fresh21) ~condition(fresh25) ~condition(fresh26) ~fresh20{shared}r{lost} ~fresh24{shared}r{lost}, [*]⟨Rose⟩⁺#Rose.0 fresh11{shared}r{lost} fresh5 ~condition(fresh10) ~condition(fresh13) ~condition(fresh16) ~condition(fresh18) ~condition(fresh21) ~condition(fresh23) ~condition(fresh25) ~fresh15{shared}r{lost} ~fresh17{shared}r{lost} ~fresh20{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh9{shared}r{lost}, [*]⟨Rose⟩⁺#Rose.0[*] fresh17{shared}r{lost} fresh9{shared}r{lost} ~condition(fresh16) ~condition(fresh19) ~condition(fresh21) ~condition(fresh23) ~condition(fresh25) ~fresh15{shared}r{lost} ~fresh20{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost}, fresh1{shared}r{lost} ~fresh11{shared}r{lost} ~fresh17{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh3 ~fresh6; xreq excl π1
-  summary ident: π1 RA; res π1
-  summary withKids: π1 R, π1⟨Rose⟩#Rose.0 W[storage], π2 RW[storage], π2[*]⟨Rose⟩#Rose.0 W[storage]; res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}; xreq excl π1, excl π2, sep π1 π2
-  summary kidsOf: π1 R, π1#Rose.0 RA; res π1#Rose.0
-  summary twoTrees: π1 R, π1⟨Rose⟩#Rose.0 W[storage], π2 R, π2⟨Rose⟩#Rose.0 W[storage]; res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}; xreq excl π1, excl π2, sep π1 π2
-  summary twoTreesIdent: π1 R, π1⟨Rose⟩#Rose.0 W[storage], π2 R, π2⟨Rose⟩#Rose.0 W[storage]; res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}; xreq excl π1, excl π2, sep π1 π2
-  demands 13: accepted 13 (fresh 3, call 0, param 10, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 27: accepted 21 (fresh 11, call 0, param 10, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
-cause disjoint 5
-cause later-use 1
+  19:15 call Roses.incAll s#Rose.0: accepted param
+  19:15 call Roses.incAll s⟨List⟩: accepted param
+  19:26 call Roses.incList rest⟨List⟩: accepted param
+  30:17 call Roses.incAll <constructor …>#Rose.0: accepted fresh
+  30:17 call Roses.incAll <constructor …>⟨List⟩: accepted param
+  41:16 call Roses.incAll <constructor …>#Rose.0: accepted fresh
+  41:16 call Roses.incAll <constructor …>⟨List⟩: accepted param
+  45:21 call Roses.incAll <call Roses.ident>#Rose.0: accepted call
+  45:21 call Roses.incAll <call Roses.ident>⟨List⟩: accepted param
+  summary incAll: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh2]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh3 fresh4]
+  summary ident: π1#Rose.0  π1⟨List⟩ ; res [#Rose.0 π1@0] [⟨List⟩ π1@1]
+  summary withKids: π1#Rose.0 W π1⟨List⟩ W π2 W π2⟨List⟩ W; res [#Rose.0 fresh5] [⟨List⟩ fresh5]
+  summary kidsOf: π1#Rose.0  π1⟨List⟩ ; res [ π1@0] [⟨List⟩ π1@1]
+  summary twoTrees: π1#Rose.0 W π1⟨List⟩ W π2#Rose.0 W π2⟨List⟩ W; res [#Rose.0 fresh6] [⟨List⟩ fresh6]
+  summary twoTreesIdent: π1#Rose.0 W π1⟨List⟩ W π2#Rose.0 W π2⟨List⟩ W; res [#Rose.0 fresh7] [⟨List⟩ fresh7]
+  demands 11: accepted 11 (fresh 2, call 1, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 39: accepted 25 (fresh 16, call 1, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 14
+cause disjoint 12
+cause later-use 2

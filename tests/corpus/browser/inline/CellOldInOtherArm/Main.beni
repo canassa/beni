@@ -2,7 +2,7 @@
 -- holds the contents by one name live from the arm that pushes onto a copy,
 -- and old from the arm that renews the cell; then a call parks, forks a
 -- closure, parks again and joins. Only a name a run of that call made old is
--- old at its later park, and only in its own arm (ownership-v3-kernel.md
+-- old at its later park, and only in its own arm (ownership-kernel.md
 -- §5.3, amended 2026-12-18; #3022). The push is onto a copy, so the page is
 -- accepted and shows what the copying page shows. Its live twin is
 -- CellOldInOtherArmLive.

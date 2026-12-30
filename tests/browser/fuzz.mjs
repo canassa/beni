@@ -204,7 +204,7 @@ function fuzzMounts() {
 function fuzzSend({ program, value: drawn }) {
   // A fresh copy at each send, as a program's own message is a value made
   // for that send: an `update` may write a record of its message in place
-  // (`ownership-v3-kernel.md` §6 rule 13), and the drawn value is sent
+  // (`ownership-kernel.md` §6 rule 13), and the drawn value is sent
   // again by a burst, a replay and the other build. In Chrome the argument
   // is a copy already; under happy-dom it is the drawn object itself. A
   // drawn value is plain data (`generator`), which `structuredClone` copies.

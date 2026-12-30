@@ -1,20 +1,19 @@
 module SlotJoinSharedRoutesCall
   20:13 List.push xs: accepted param
-  40:7 call SlotJoinSharedRoutesCall.pushIt xs: rejected alias: t.a.items holds it and is read at 40:18 (SlotJoinSharedRoutesCall.pushIt writes π1)
-  49:7 call SlotJoinSharedRoutesCall.pushIt xs: rejected alias: t.a.items holds it and is read at 49:18 (SlotJoinSharedRoutesCall.pushIt writes π1)
-  58:7 call SlotJoinSharedRoutesCall.pushIt xs: rejected alias: t.b.items holds it and is read at 58:18 (SlotJoinSharedRoutesCall.pushIt writes π1)
-  67:7 call SlotJoinSharedRoutesCall.pushIt xs: rejected call: t.b.items may hold it through the call at 66:9, and is read at 67:18 (SlotJoinSharedRoutesCall.pushIt writes π1) (approx)
-  76:7 call SlotJoinSharedRoutesCall.pushIt xs: accepted fresh (SlotJoinSharedRoutesCall.pushIt writes π1)
-  summary pushIt: π1 RAW[storage], π1[*] A; res [*] ~π1[*], π1
-  summary readA: π1.a.items R
-  summary readB: π1.b.items R
-  summary pick: π2 RA, π3 RA; res π2 π3
-  summary bothArms: res .0 fresh1
-  summary thenArmA: res .0 fresh1
-  summary elseArmB: res .0 fresh1
-  summary pickedB: res .0 fresh1
-  summary apart: res .0 fresh1
+  40:7 call SlotJoinSharedRoutesCall.pushIt xs: rejected later-use: it is read again at 40:18 (<call SlotJoinSharedRoutesCall.readA>)
+  49:7 call SlotJoinSharedRoutesCall.pushIt xs: rejected later-use: it is read again at 49:18 (<call SlotJoinSharedRoutesCall.readA>)
+  58:7 call SlotJoinSharedRoutesCall.pushIt xs: rejected later-use: it is read again at 58:18 (<call SlotJoinSharedRoutesCall.readB>)
+  67:7 call SlotJoinSharedRoutesCall.pushIt xs: rejected later-use: it is read again at 67:18 (<call SlotJoinSharedRoutesCall.readB>)
+  76:7 call SlotJoinSharedRoutesCall.pushIt xs: accepted fresh
+  summary pushIt: π1 W; res [ π1@0]
+  summary readA: π1.a=  π1.a.items=  π1.a.items ; res
+  summary readB: π1.b=  π1.b.items=  π1.b.items ; res
+  summary pick: π2.a=  π2.b=  π2.a.items=  π2.a.items  π2.b.items=  π2.b.items  π3.a=  π3.b=  π3.a.items=  π3.a.items  π3.b.items=  π3.b.items ; res [.a= π2@0 π3@0] [.b= π2@1 π3@1] [.a.items= π2@2 π3@2] [.a.items π2@3 π3@3] [.b.items= π2@4 π3@4] [.b.items π2@5 π3@5]
+  summary bothArms:; res [.0 fresh0]
+  summary thenArmA:; res [.0 fresh1]
+  summary elseArmB:; res [.0 fresh2]
+  summary pickedB:; res [.0 fresh3]
+  summary apart:; res [.0 fresh4]
   demands 6: accepted 2 (fresh 1, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 total 6: accepted 2 (fresh 1, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-cause alias 3
-cause call 1
+cause later-use 4

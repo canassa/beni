@@ -102,6 +102,18 @@ pub const Row = enum {
     dict_map,
     dict_get,
     dict_empty,
+    /// The `Set` writers' rows (write-sets.md, amended 2026-12-23). A `Set` is
+    /// `Set (Dict t ⊤)` (`core/Set.beni`), so each is its `Dict` row through
+    /// the wrapper: the storage is the set's `Set#0`, and the answer is `Set`
+    /// of what the `Dict` row answers. `insert` is `Dict.insert` of the value
+    /// `⊤`, `remove` is `Dict.remove`, `swap` is `Dict.swap`, `insertAt` is
+    /// `Dict.insertAt` of the value `⊤`, and `sortBy` is `Dict.sortBy` whose
+    /// callback reads the key. Pinned: `browser/inline/SetHoleRefreshes`.
+    set_insert,
+    set_remove,
+    set_swap,
+    set_insert_at,
+    set_sort_by,
     /// `Log.annotate key value work`, `Log.span label work`, `Log.minimum
     /// level work`, `Log.withSink f work`: `work ⊤` itself — each runs its
     /// last argument once, in a log context, and returns what it returns
@@ -121,7 +133,7 @@ pub const Row = enum {
     task_bracket,
     task_on_exit,
     /// A value nothing relates to the old model: the scalars and the other
-    /// folds of `List`, every other `Dict` and every `Set` function,
+    /// folds of `List`, every other `Dict` and `Set` function,
     /// `Basics`, `Int`, `Float`, `String`, `Char`, `Cmd`, `Sub`, `Task`, `Js`.
     fresh,
 };
@@ -190,6 +202,15 @@ const dict_rows = [_]Entry{
     .{ "empty", .dict_empty },
 };
 
+/// The `Set` rows, by value name: its five writers.
+const set_rows = [_]Entry{
+    .{ "insert", .set_insert },
+    .{ "remove", .set_remove },
+    .{ "swap", .set_swap },
+    .{ "insertAt", .set_insert_at },
+    .{ "sortBy", .set_sort_by },
+};
+
 /// The modules every function of which is `Fresh` of its arguments, save
 /// the exceptions `bodied` lists.
 const fresh_modules = [_][]const u8{ "Dict", "Set", "Basics", "Int", "Float", "String", "Char", "Cmd", "Sub", "Task", "Js", "Html", "Schema" };
@@ -211,6 +232,10 @@ pub fn row(module: []const u8, name: []const u8) ?Row {
     }
     if (std.mem.eql(u8, module, "Dict")) {
         for (dict_rows) |e| if (std.mem.eql(u8, e[0], name)) return e[1];
+        return .fresh;
+    }
+    if (std.mem.eql(u8, module, "Set")) {
+        for (set_rows) |e| if (std.mem.eql(u8, e[0], name)) return e[1];
         return .fresh;
     }
     if (std.mem.eql(u8, module, "Debug")) {
@@ -245,5 +270,7 @@ test "rows" {
     try std.testing.expectEqual(@as(?Row, null), row("Maybe", "map"));
     try std.testing.expectEqual(Row.dict_insert, row("Dict", "insert").?);
     try std.testing.expectEqual(Row.fresh, row("Dict", "size").?);
-    try std.testing.expectEqual(Row.fresh, row("Set", "insert").?);
+    try std.testing.expectEqual(Row.set_insert, row("Set", "insert").?);
+    try std.testing.expectEqual(Row.set_sort_by, row("Set", "sortBy").?);
+    try std.testing.expectEqual(Row.fresh, row("Set", "union").?);
 }

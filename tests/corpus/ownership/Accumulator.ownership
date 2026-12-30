@@ -1,13 +1,13 @@
 module Accumulator
-  16:9 call Accumulator.upTo <construction>: accepted param (Accumulator.upTo writes π2)
+  16:9 call Accumulator.upTo <construction>: accepted param
   16:24 construction acc: accepted param
-  20:15 call Accumulator.upTo <literal>: accepted fresh (Accumulator.upTo writes π2)
-  24:14 call List.foldl <literal>: accepted fresh (<lambda> writes what List.foldl supplies it)
-  24:42 construction acc: accepted callback-param (List.foldl supplies it owned)
+  20:15 call Accumulator.upTo <literal>: accepted fresh
+  24:14 call List.foldl <literal>: accepted fresh
+  24:42 construction acc: accepted callback-param
   30:7 construction start: accepted fresh
-  summary upTo: π2 RAW; res π2
-  summary countdown: res fresh1
-  summary squares: π1 R; res ~fresh1
-  summary doubled: res fresh1
+  summary upTo: π2 W; res [ π2@0]
+  summary countdown:; res [ fresh0]
+  summary squares: π1 ; res [ fresh1]
+  summary doubled:; res [ fresh2]
   demands 6: accepted 6 (fresh 3, call 0, param 2, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 6: accepted 6 (fresh 3, call 0, param 2, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 0

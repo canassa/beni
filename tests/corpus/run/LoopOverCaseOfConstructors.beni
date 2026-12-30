@@ -3,7 +3,7 @@
 -- The contract of `loop` takes 14 rounds, and each round's call writes 28
 -- locations of its argument. Before #2567 each of these writes read every
 -- other location again, 28 x 28 reads a round, and the walk of `loop` passed its
--- budget (ownership-v3-kernel.md §8, *A call reads each location of an operand
+-- budget (ownership-kernel.md §8, *A call reads each location of an operand
 -- once*). With one read for each location the walks take about half of it.
 import Node
 

@@ -1,14 +1,14 @@
 # 129 — The ownership kernel v3: the program's callers, derived, and one budget per declaration
 
-*Research report, 2026-11-13. A fix of `src/own3/` for research report 128 (blind reader G), on pull
-request #2451. The kernel is `ownership-v3-kernel.md`; this report changes its §5, §6.9, §6.11, §8 and §9
+*Research report, 2026-11-13. A fix of `src/own/` for research report 170 (blind reader G), on pull
+request #2451. The kernel is `ownership-kernel.md`; this report changes its §5, §6.9, §6.11, §8 and §9
 and adds §6.14. Nothing in `src/own/` or `src/own2/` and no platform runtime changed.*
 
 ---
 
 ## 1. Result
 
-Report 128 found a function named in a schema's `via` that the compiled print worker calls with a value
+Report 170 found a function named in a schema's `via` that the compiled print worker calls with a value
 that the program still holds. No walk read a schema declaration, so a write of that function's parameter
 was accepted. It was the third time that the kernel's hand-written list of "calls that the runtime makes
 into the program" proved incomplete.
@@ -61,7 +61,7 @@ not: the function is handed values with no claim, so it may write none. Two rows
 
 | Caller | Before | After |
 |---|---|---|
-| a schema's compiled workers and `S.schema` call the `via` functions | no walk read a schema declaration: a `via` function that writes its parameter was accepted (report 128) | the `via` is walked, and is a value in the default location |
+| a schema's compiled workers and `S.schema` call the `via` functions | no walk read a schema declaration: a `via` function that writes its parameter was accepted (report 170) | the `via` is walked, and is a value in the default location |
 | host JavaScript calls the exports of a `--library` build | an exported function that writes its parameter was accepted on the ground `param` ("every caller checked"); the host's array changed | each exported function is in the default location |
 
 The `--library` hole, on the commit before this one:
@@ -122,7 +122,7 @@ for by a rule? If not, the compiler panics and names the instruction and the dec
 - A declaration whose walk gave up or passed its budget is not checked: it publishes nothing and its module
   authorises no write.
 
-**It finds report 128's fault on its own.** With `walkSchema` turned off, `schema-via.live` stops at once:
+**It finds report 170's fault on its own.** With `walkSchema` turned off, `schema-via.live` stops at once:
 "instruction 22 (ext_value) of Box names code that no walk evaluated". So a new kind of declaration with
 code, a new kind of instruction, or a part of a declaration that the walk skips fails the gates on the first
 program that has one.
@@ -136,7 +136,7 @@ table in kernel §6.14 that a person must keep.
 
 ## 5. The budget
 
-Report 128 §5 found two loops outside the step limit: the rounds of a recursive group (each walk had a
+Report 170 §5 found two loops outside the step limit: the rounds of a recursive group (each walk had a
 new count) and the entry's fixed point (no step counted). Kernel §8 said "per declaration"; the code
 bounded each walk.
 
@@ -170,12 +170,12 @@ bounded each walk.
 | `group-rounds-control.dead` | SAME, 0.16 s | SAME, 0.08 s |
 
 *ReleaseSafe LLVM compilers, `beni check`, one run each.* `group-rounds-slow.dead` is safe, and is now
-refused with the loud limit: its group needs about 60 rounds (report 128 §5.2), and together they pass
+refused with the loud limit: its group needs about 60 rounds (report 170 §5.2), and together they pass
 the budget. That is the budget doing what §8 says.
 
 ## 6. The give-up audit
 
-Every place in `src/own3/` where the checker gives up, reaches a limit, falls to `top`, the default,
+Every place in `src/own/` where the checker gives up, reaches a limit, falls to `top`, the default,
 `outside`, `unknown` or `Loc.all`, misses a lookup, or meets something it has no fact for. A fresh
 reader did the first pass, with the code and the kernel; I checked each verdict that it gave and each
 that it doubted. **One accepted: a method written as a constant.** It is fixed.
@@ -269,7 +269,7 @@ and each case has a 10 s guard. There, on a machine busy with a sweep, `entry-sh
 1.1 s, as long as its control (most of it is checking `core/` from source), and `group-rounds-slow.dead`
 1.7 s. On the LLVM ReleaseSafe compiler they take 0.16 s and 0.28 s (§5).
 
-Corpus: `tests/corpus/run/SchemaViaWrites` with `.sanitize-lists-v3-refuses`. On the commit before, the
+Corpus: `tests/corpus/run/SchemaViaWrites` with `.sanitize-lists-refuses`. On the commit before, the
 sanitised build traps ("a stale read of a list (read length), which `List.push` … changed in place");
 after, the build refuses the `via` at 17:27, the refusal the file names.
 
@@ -327,7 +327,7 @@ PLAINFAIL rows are the same before and after.
 
 - **The sanitiser corpus** (`bench/ownership-step0-sanitiser.mjs`, 347 fixtures): 93 same, 254 refused,
   0 traps, differences or crashes, before and after.
-- **Real writes** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
+- **Real writes** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
   judges, v3 accepts 287, refuses 20 and has no line for 1, before and after; the lists are equal line
   for line. **No write is lost or won.**
 - **Units.** The largest declaration of all 2 311 ownership roots does 5.2 million units (`chunks` of
@@ -335,7 +335,7 @@ PLAINFAIL rows are the same before and after.
   `bench/corpus`'s `NotesApp`). No root reaches the budget of 33.5 million, about 6 and 9 times them.
   Counted as before this work (calls only), the largest was 49 480 (`changeRouteTo` of
   `examples/conduit`).
-- **Speed** (ReleaseFast LLVM compilers of each tree, `ownership-v2-review.mjs --checkers=v1,v2,v3
+- **Speed** (ReleaseFast LLVM compilers of each tree, `ownership-ledger.mjs --checkers=v1,v2,v3
   --runs=3 --jobs=1`, one after the other): v3 on v2's modules (169 846 lines) **565k lines/s before,
   553k after** (300.5 → 306.9 ms), 2 %.
 - **`zig build gates`:** green on the final commit.
@@ -422,10 +422,10 @@ node bench/ownership-sweeps/<generator>.mjs sweeps/gen/<generator>
 node bench/ownership-sweeps/run.mjs --beni=<compiler> --checker=v3 --tag=<old|new> --jobs=24 --tmp=tmp <folder>
 # the sanitiser corpus and the real writes
 node bench/ownership-step0-sanitiser.mjs --beni=<compiler> --jobs=14
-node bench/ownership-v2-review.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
+node bench/ownership-ledger.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
 # speed: a ReleaseFast LLVM compiler of each tree
 zig build test-perf "-Dtest-filter=generated module of §7.6"
-node bench/ownership-v2-review.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
+node bench/ownership-ledger.mjs --beni=zig-out/perf/bin/beni --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
 # the tests before the fix: the test file, the fault folder and the fixture copied into base
 (cd base && zig build test-blackbox-check "-Dtest-filter=ownership v3: ")
 (cd base && zig build test-blackbox -Dcorpus=SchemaViaWrites)

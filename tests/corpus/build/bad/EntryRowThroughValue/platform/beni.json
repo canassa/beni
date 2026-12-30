@@ -1,0 +1,1 @@
+{ "platform": true, "name": "entryvaluebad", "platforms": ["node"], "reexports": ["Node"] }

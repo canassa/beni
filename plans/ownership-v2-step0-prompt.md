@@ -16,7 +16,7 @@ the sketch where it is wrong.
 - Add contracts for first-order code, and for known lambdas at `core/`'s loops.
 - Add the write rule with today's liveness, and recursive groups.
 
-**Measure:** against v1 and v2, on a ReleaseFast build, using `bench/ownership-v2-review.mjs`.
+**Measure:** against v1 and v2, on a ReleaseFast build, using `bench/ownership-ledger.mjs`.
 
 - Real list writes accepted (of 308).
 - Traps and output differences on the sanitiser corpus and on a generator that you write.

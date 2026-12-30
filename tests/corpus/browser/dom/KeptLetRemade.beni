@@ -1,7 +1,7 @@
 -- The safe twins of `KeptLetInPlace`: each `let` the root keeps reads a
 -- list of the model, which the root treats as changed on every render
 -- (language.md §11.11), so the root makes it again before any read, and
--- the push onto it runs in place under `--ownership=v3`. A `let` the root
+-- the push onto it runs in place. A `let` the root
 -- keeps that nothing writes is shown as it is.
 import Browser
 import Html exposing (Html)

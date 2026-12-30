@@ -385,7 +385,7 @@ test "a written ++ chain one term past the widest is one nesting_too_deep" {
 }
 
 // ---------------------------------------------------------------------------
-// Type arity (interface v3: `checker-v2.md` §14.2)
+// Type arity (interface version 3: `checker-v2.md` §14.2)
 // ---------------------------------------------------------------------------
 
 /// `pub type Wide a0 … a<n-1> = Wide a0`.
@@ -398,7 +398,7 @@ fn wideParams(gpa: Allocator, n: usize) ![]u8 {
     return source.toOwnedSlice();
 }
 
-// An arity is a `u16` in interface v3: as a `u8` it would saturate at 255 and
+// An arity is a `u16` in interface version 3: as a `u8` it would saturate at 255 and
 // a 256-parameter type would be imported at the wrong width
 // (`check/good/WideTypeArity/`). §14.2's "a saturating cast becomes an error
 // at 65 535" is this: lowering refuses the 65 536th parameter, once, at that

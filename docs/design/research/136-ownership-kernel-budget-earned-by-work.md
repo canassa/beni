@@ -1,9 +1,9 @@
 # 136 — The ownership kernel v3: a module earns its budget by its work
 
-*Research report, 2026-11-14. A fix of `src/own3/` for the open finding of research report 135 §9: a
+*Research report, 2026-11-14. A fix of `src/own/` for the open finding of research report 135 §9: a
 module earned its budget for each token of its source, so a large literal earned seconds of work that
 its walk never needed, and other declarations of the module spent them. The kernel is
-`ownership-v3-kernel.md`; this report changes its §8. Nothing in `src/own/`, `src/own2/`, a platform or a
+`ownership-kernel.md`; this report changes its §8. Nothing in `src/own/`, `src/own2/`, a platform or a
 runtime changed.*
 
 ---
@@ -210,8 +210,8 @@ git worktree add -b fix136 wt origin/ownership-v2-design-review
 for g in bench/ownership-sweeps/*.mjs; do node $g sweeps/$(basename $g .mjs); done   # not run.mjs
 node bench/ownership-sweeps/run.mjs --beni=<compiler> --checker=v3 --jobs=24 --tmp=<disk> sweeps/<name>
 node bench/ownership-step0-sanitiser.mjs --beni=<compiler> --jobs=14
-node bench/ownership-v2-review.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
-node bench/ownership-v2-review.mjs --beni=<ReleaseFast compiler> --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
+node bench/ownership-ledger.mjs --beni=<compiler> --checkers=v1,v3 --roots=real --runs=1 --jobs=8
+node bench/ownership-ledger.mjs --beni=<ReleaseFast compiler> --checkers=v1,v2,v3 --roots=real --runs=3 --jobs=1
 zig build test-blackbox-check "-Dtest-filter=ownership v3: a literal earns"
 ```
 

@@ -1,4 +1,4 @@
--- Safe twin of view-let-comp.live: the component's pushed list is made inside the pushing `let`. v3
+-- Safe twin of view-let-comp.live: the component's pushed list is made inside the pushing `let`. The checker
 -- accepts the push.
 import Browser
 import Comp

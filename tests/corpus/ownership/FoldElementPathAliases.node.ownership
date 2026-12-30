@@ -1,0 +1,35 @@
+module FoldElementPathAliases
+  9:17 call List.update rows[*].1: accepted param
+  9:17 call List.update rows: accepted param
+  9:64 List.push values: accepted callback-param
+  11:17 List.insertAt rows: accepted param
+  14:13 List.push rows: accepted param
+  19:5 call List.foldl <literal>: rejected disjoint: another operand of the same operation reaches it
+  19:5 call List.foldl <literal>[*].1: rejected disjoint: another operand of the same operation reaches it
+  19:53 call FoldElementPathAliases.put acc: accepted callback-param
+  19:53 call FoldElementPathAliases.put acc[*].1: accepted callback-param
+  24:12 call List.foldl <literal>: accepted fresh
+  24:48 call FoldElementPathAliases.put acc: accepted callback-param
+  24:48 call FoldElementPathAliases.put acc[*].1: accepted callback-param
+  25:13 List.push key: rejected later-use: it is read again at 25:5 (<tuple>)
+  31:5 call List.foldl <literal>: rejected disjoint: another operand of the same operation reaches it
+  31:5 call List.foldl <literal>[*].1: rejected element: one cell can be at two positions of it
+  31:46 call FoldElementPathAliases.put acc: accepted callback-param
+  31:46 call FoldElementPathAliases.put acc[*].1: accepted callback-param
+  34:26 call FoldElementPathAliases.repeatedRow <tuple>.1: accepted fresh
+  43:5 call List.foldl rows: accepted call
+  43:5 call List.foldl rows[*].1: rejected element: one cell can be at two positions of it
+  43:42 call FoldElementPathAliases.put acc: accepted callback-param
+  43:42 call FoldElementPathAliases.put acc[*].1: accepted callback-param
+  summary put: π1 W π1[*].0  π1[*].1 W π2 ; res [ π1@0] [[*].0 π1@1 π2@0] [[*].1 fresh0 fresh1 π1@2]
+  summary keyIsValue:; res [ fresh4] [[*].0 fresh5 twice] [[*].1 fresh5 fresh6 fresh7 twice]
+  summary keyWrittenLater:; res [.0 fresh10] [.0[*].0 fresh11 twice] [.0[*].1 fresh12 fresh13] [.1 fresh11]
+  summary repeatedRow: π1.0  π1.1 W; res [ fresh16] [[*].0 π1@0 twice] [[*].1 fresh17 fresh18 π1@1 twice]
+  summary repeatedRowFresh:; res [ fresh19] [[*].0 fresh20 twice] [[*].1 fresh21 fresh22 fresh23 twice]
+  summary pairRows: π1  π2 ; res [ fresh24] [[*] π1@0 π2@0]
+  summary sameValuesOpaque:; res [ fresh27] [[*].0 fresh28 fresh29 fresh30 twice] [[*].1 fresh31 fresh32 fresh33 twice]
+  demands 22: accepted 16 (fresh 2, call 1, param 4, callback-param 9, once 0, entry 0; assumed 0), pending 0, rejected 6
+total 22: accepted 16 (fresh 2, call 1, param 4, callback-param 9, once 0, entry 0; assumed 0), pending 0, rejected 6
+cause disjoint 3
+cause later-use 1
+cause element 2

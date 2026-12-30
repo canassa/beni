@@ -1,5 +1,5 @@
 -- A closure writes the contents of a cell it captured, in place
--- (`ownership-v3-kernel.md` §13 item 11). Each holder that runs it judges
+-- (`ownership-kernel.md` §13 item 11). Each holder that runs it judges
 -- the write where it runs: called directly, twice; handed to a function
 -- that calls it; called many times by `List.map`; run by `Task.scope`; a
 -- closure that reads the cell through its handle after an update; one that

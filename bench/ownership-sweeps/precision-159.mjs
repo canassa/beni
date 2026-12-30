@@ -1,7 +1,7 @@
 // precision-159.mjs <outdir> [filter]: the acceptances of research report 159 crossed with live twins.
 //
 // `getset.<src>.<twin>`: a record read out of a list with `List.get` and put back with `List.set`
-// (`ownership-v3-kernel.md` §6 rule 10, *A position*), then a walk that writes every element's `coord`
+// (`ownership-kernel.md` §6 rule 10, *A position*), then a walk that writes every element's `coord`
 // record and `tags` list in place (`mutate`). `<src>` is how `place` puts it back: `same` (a copy at the
 // index it was read from), `fold` (`same`, folded over two indices), `back` (the record itself, at
 // its index), `other` (a copy at another index: the `coord` record at two places), `otherlist` (read

@@ -2,7 +2,7 @@
 -- platform's `forEach` through `Js.each`: `Js.each` hands its function only
 -- what the iterable yields, so the platform's function lets no capture of
 -- its own escape, `forEach` runs `f` within the call, and the write edits
--- in place (ownership-v3-kernel.md §6 rule 10, *What a function is handed*;
+-- in place (ownership-kernel.md §6 rule 10, *What a function is handed*;
 -- #2569).
 import Each
 import Node

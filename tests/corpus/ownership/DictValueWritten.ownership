@@ -1,6 +1,5 @@
 module DictValueWritten
-  14:15 List.push xs: rejected unknown: the list came from JavaScript (approx)
-  summary written: π1 RE; res .0 fresh1 ⊤{lost}r{lost}, .0[*] ~⊤{lost}r{lost}
-  demands 1: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-total 1: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
-cause unknown 1
+  14:15 List.push xs: accepted param
+  summary written: π1  π1[*] W; res [.0 fresh0 π1@1]
+  demands 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0

@@ -1,32 +1,37 @@
 module SplitArmsJoin
   62:13 update part: accepted param
   69:13 update model: accepted param
-  69:28 update model.p1: accepted param (SplitArmsJoin.bump writes it)
+  69:28 call SplitArmsJoin.bump model.p1.count=: accepted param
   72:13 update model: accepted param
-  72:28 update model.p2: accepted param (SplitArmsJoin.bump writes it)
-  72:48 update model.p3: accepted param (SplitArmsJoin.bump writes it)
+  72:28 call SplitArmsJoin.bump model.p2.count=: accepted param
+  72:48 call SplitArmsJoin.bump model.p3.count=: accepted param
   75:13 update model: accepted param
-  75:28 update model.p2: accepted param (SplitArmsJoin.bump writes it)
+  75:28 call SplitArmsJoin.bump model.p2.count=: accepted param
   78:13 update model: accepted param
   86:21 update model: accepted param
-  86:36 update model.p5: accepted param (SplitArmsJoin.bump writes it)
+  86:36 call SplitArmsJoin.bump model.p5.count=: accepted param
   89:21 update model: accepted param
-  89:36 update model.p6: accepted param (SplitArmsJoin.bump writes it)
+  89:36 call SplitArmsJoin.bump model.p6.count=: accepted param
   92:21 update model: accepted param
-  92:36 update model.p7: accepted param (SplitArmsJoin.bump writes it)
-  103:8 update entry SplitArmsJoin.update model: accepted entry
-  103:8 update entry SplitArmsJoin.update model.p1: accepted entry
-  103:8 update entry SplitArmsJoin.update model.p2: accepted entry
-  103:8 update entry SplitArmsJoin.update model.p3: accepted entry
-  103:8 update entry SplitArmsJoin.update model.p5: accepted entry
-  103:8 update entry SplitArmsJoin.update model.p6: accepted entry
-  103:8 update entry SplitArmsJoin.update model.p7: accepted entry
-  summary fresh: res .items fresh1, fresh501◦
-  summary init: res .p1 fresh502◦, .p1.items fresh1, .p10 fresh511◦, .p10.items fresh10, .p11 fresh512◦, .p11.items fresh11, .p12 fresh513◦, .p12.items fresh12, .p2 fresh503◦, .p2.items fresh2, .p3 fresh504◦, .p3.items fresh3, .p4 fresh505◦, .p4.items fresh4, .p5 fresh506◦, .p5.items fresh5, .p6 fresh507◦, .p6.items fresh6, .p7 fresh508◦, .p7.items fresh7, .p8 fresh509◦, .p8.items fresh8, .p9 fresh510◦, .p9.items fresh9, fresh501◦
-  summary bump: π1 W{count}, π1.count R, π1.items RA; res .items π1.items, π1◦
-  summary update: π2 RAW{p1, p2, p3, p4, p5, p6, p7}, π2.p1 RAW{count}, π2.p1.count R, π2.p1.items RA, π2.p10 RA, π2.p11 RA, π2.p12 RA, π2.p2 RAW{count}, π2.p2.count R, π2.p2.items RA, π2.p3 RAW{count}, π2.p3.count R, π2.p3.items RA, π2.p4 RA, π2.p5 RAW{count}, π2.p5.count R, π2.p5.items RA, π2.p6 RAW{count}, π2.p6.count R, π2.p6.items RA, π2.p7 RAW{count}, π2.p7.count R, π2.p7.items RA, π2.p8 RA, π2.p9 RA; res .p1 condition(fresh13) π2.p1 π2.p1◦, .p1.items condition(fresh1) π2.p1.items, .p10 condition(fresh10) π2.p10, .p11 condition(fresh11) π2.p11, .p12 condition(fresh12) π2.p12, .p2 condition(fresh2) π2.p2 π2.p2◦, .p2.items condition(fresh14) π2.p2.items, .p3 condition(fresh3) π2.p3 π2.p3◦, .p3.items condition(fresh15) π2.p3.items, .p4 condition(fresh4) fresh501◦ π2.p4, .p4.items fresh16, .p5 condition(fresh5) π2.p5 π2.p5◦, .p5.items condition(fresh17) π2.p5.items, .p6 condition(fresh6) π2.p6 π2.p6◦, .p6.items condition(fresh18) π2.p6.items, .p7 condition(fresh7) π2.p7 π2.p7◦, .p7.items condition(fresh19) π2.p7.items, .p8 condition(fresh8) π2.p8, .p9 condition(fresh9) π2.p9, π2 π2◦
-  summary view: π1.p1.count R; res ⟨render⟩ fresh1{lost}r{lost}
-  demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-  records 22: accepted 22, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
-total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-records 22: accepted 22, pending 0, rejected 0 (copy 0, restructure 0); hoisted 0, eager reads 0
+  92:36 call SplitArmsJoin.bump model.p7.count=: accepted param
+  103:8 entry SplitArmsJoin.update model.p1=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p2=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p3=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p4=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p5=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p6=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p7=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p1.count=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p2.count=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p3.count=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p5.count=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p6.count=: accepted entry
+  103:8 entry SplitArmsJoin.update model.p7.count=: accepted entry
+  summary fresh:; res [.count= fresh0] [.items= fresh1] [.items fresh2]
+  summary init:; res [.p1= fresh3] [.p10= fresh4] [.p11= fresh5] [.p12= fresh6] [.p2= fresh7] [.p3= fresh8] [.p4= fresh9] [.p5= fresh10] [.p6= fresh11] [.p7= fresh12] [.p8= fresh13] [.p9= fresh14] [.p1.count= fresh15] [.p1.items= fresh16] [.p1.items fresh17] [.p10.count= fresh18] [.p10.items= fresh19] [.p10.items fresh20] [.p11.count= fresh21] [.p11.items= fresh22] [.p11.items fresh23] [.p12.count= fresh24] [.p12.items= fresh25] [.p12.items fresh26] [.p2.count= fresh27] [.p2.items= fresh28] [.p2.items fresh29] [.p3.count= fresh30] [.p3.items= fresh31] [.p3.items fresh32] [.p4.count= fresh33] [.p4.items= fresh34] [.p4.items fresh35] [.p5.count= fresh36] [.p5.items= fresh37] [.p5.items fresh38] [.p6.count= fresh39] [.p6.items= fresh40] [.p6.items fresh41] [.p7.count= fresh42] [.p7.items= fresh43] [.p7.items fresh44] [.p8.count= fresh45] [.p8.items= fresh46] [.p8.items fresh47] [.p9.count= fresh48] [.p9.items= fresh49] [.p9.items fresh50]
+  summary bump: π1.count= W π1.items=  π1.items ; res [.count= π1@0] [.items= π1@1] [.items π1@2]
+  summary update: π2.p1= W π2.p10=  π2.p11=  π2.p12=  π2.p2= W π2.p3= W π2.p4= W π2.p5= W π2.p6= W π2.p7= W π2.p8=  π2.p9=  π2.p1.count= W π2.p1.items=  π2.p1.items  π2.p10.count=  π2.p10.items=  π2.p10.items  π2.p11.count=  π2.p11.items=  π2.p11.items  π2.p12.count=  π2.p12.items=  π2.p12.items  π2.p2.count= W π2.p2.items=  π2.p2.items  π2.p3.count= W π2.p3.items=  π2.p3.items  π2.p4.count=  π2.p4.items=  π2.p4.items  π2.p5.count= W π2.p5.items=  π2.p5.items  π2.p6.count= W π2.p6.items=  π2.p6.items  π2.p7.count= W π2.p7.items=  π2.p7.items  π2.p8.count=  π2.p8.items=  π2.p8.items  π2.p9.count=  π2.p9.items=  π2.p9.items ; res [.p1= π2@0] [.p10= π2@1] [.p11= π2@2] [.p12= π2@3] [.p2= π2@4] [.p3= π2@5] [.p4= π2@6] [.p5= π2@7] [.p6= π2@8] [.p7= π2@9] [.p8= π2@10] [.p9= π2@11] [.p1.count= π2@12] [.p1.items= π2@13] [.p1.items π2@14] [.p10.count= π2@15] [.p10.items= π2@16] [.p10.items π2@17] [.p11.count= π2@18] [.p11.items= π2@19] [.p11.items π2@20] [.p12.count= π2@21] [.p12.items= π2@22] [.p12.items π2@23] [.p2.count= π2@24] [.p2.items= π2@25] [.p2.items π2@26] [.p3.count= π2@27] [.p3.items= π2@28] [.p3.items π2@29] [.p4.count= fresh51 π2@30] [.p4.items= fresh52 π2@31] [.p4.items fresh53 π2@32] [.p5.count= π2@33] [.p5.items= π2@34] [.p5.items π2@35] [.p6.count= π2@36] [.p6.items= π2@37] [.p6.items π2@38] [.p7.count= π2@39] [.p7.items= π2@40] [.p7.items π2@41] [.p8.count= π2@42] [.p8.items= π2@43] [.p8.items π2@44] [.p9.count= π2@45] [.p9.items= π2@46] [.p9.items π2@47]
+  summary view: π1.p1=  π1.p10=  π1.p11=  π1.p12=  π1.p2=  π1.p3=  π1.p4=  π1.p5=  π1.p6=  π1.p7=  π1.p8=  π1.p9=  π1.p1.count=  π1.p1.items=  π1.p1.items  π1.p10.count=  π1.p10.items=  π1.p10.items  π1.p11.count=  π1.p11.items=  π1.p11.items  π1.p12.count=  π1.p12.items=  π1.p12.items  π1.p2.count=  π1.p2.items=  π1.p2.items  π1.p3.count=  π1.p3.items=  π1.p3.items  π1.p4.count=  π1.p4.items=  π1.p4.items  π1.p5.count=  π1.p5.items=  π1.p5.items  π1.p6.count=  π1.p6.items=  π1.p6.items  π1.p7.count=  π1.p7.items=  π1.p7.items  π1.p8.count=  π1.p8.items=  π1.p8.items  π1.p9.count=  π1.p9.items=  π1.p9.items ; res [ outside π1@0 π1@1 π1@2 π1@3 π1@4 π1@5 π1@6 π1@7 π1@8 π1@9 π1@10 π1@11 π1@12 π1@13 π1@14 π1@15 π1@16 π1@17 π1@18 π1@19 π1@20 π1@21 π1@22 π1@23 π1@24 π1@25 π1@26 π1@27 π1@28 π1@29 π1@30 π1@31 π1@32 π1@33 π1@34 π1@35 π1@36 π1@37 π1@38 π1@39 π1@40 π1@41 π1@42 π1@43 π1@44 π1@45 π1@46 π1@47]
+  summary main:; res [ outside]
+  demands 28: accepted 28 (fresh 0, call 0, param 15, callback-param 0, once 0, entry 13; assumed 0), pending 0, rejected 0
+total 28: accepted 28 (fresh 0, call 0, param 15, callback-param 0, once 0, entry 13; assumed 0), pending 0, rejected 0

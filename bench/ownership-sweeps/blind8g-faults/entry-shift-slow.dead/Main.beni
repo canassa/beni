@@ -1,7 +1,7 @@
 -- `update` moves each of 800 list fields of the model to the one before, the
 -- last from a top-level list. The entry's largest solution (`entryCall`) then
 -- takes one round per field, each over every pair of model locations: about
--- 19 s to check, and 0.1 s with `--ownership=v2` (research report 128 §5).
+-- 19 s to check, and 0.1 s with `--ownership=v2` (research report 170 §5).
 import Html exposing (Html)
 import Tea
 

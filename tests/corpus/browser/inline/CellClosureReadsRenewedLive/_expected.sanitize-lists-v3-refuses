@@ -1,3 +1,0 @@
-# A callee renews a cell, then runs a closure that captured the same handle and stores the contents in another cell; a command's work then writes the contents in place and reads the other cell (a list the callee made, and the caller's own list the callee stored): each write is refused (ownership-v3-kernel.md §13 item 11, amended 2026-12-14; #3001).
-41:5 list_still_used call
-46:10 list_still_used List.push

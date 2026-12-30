@@ -38,7 +38,8 @@ andMap function value =
             Invalid errors
 
         ( Invalid left, Invalid right ) →
-            Invalid (left ++ right)
+            -- The host may keep its argument (kernel §6 rule 14).
+            Invalid (List.copy left ++ right)
 
 
 pub andThen : Validation a, (a → Validation b) → Validation b
@@ -130,8 +131,10 @@ all validators =
                 ( Valid _, Valid v ) →
                     Valid v
 
+                -- The errors are a validator's answer, which its caller may keep, so
+                -- the errors that `++` adds to are a copy of them.
                 ( Valid _, Invalid errors ) →
-                    Invalid errors
+                    Invalid (List.copy errors)
 
                 ( Invalid errors, Valid _ ) →
                     Invalid errors

@@ -1,6 +1,6 @@
 -- The live twin of HttpDecodedPush: the schema converts what it read into
 -- `shared`, a list the model also holds, so the decoded answer is not a new
--- list (ownership-v3-kernel.md §6 rule 14, *A schema value that decodes to
+-- list (ownership-kernel.md §6 rule 14, *A schema value that decodes to
 -- new cells*: a `via` has no fact). The push onto it is refused; in place it
 -- would edit `shared` too.
 import Cmd exposing (Cmd)

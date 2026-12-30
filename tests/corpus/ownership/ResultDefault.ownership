@@ -1,34 +1,40 @@
 module ResultDefault
   22:18 update model: accepted param
   22:36 List.push model.items: accepted param
-  28:23 call ResultDefault.handle model.items: accepted once
-  28:23 update model: accepted once
-  33:60 call ResultDefault.handle model.items: accepted once
-  33:60 update model: accepted once
-  40:13 call ResultDefault.handle model.items: accepted param (ResultDefault.handle writes π1.items)
-  40:13 update model: accepted param (ResultDefault.handle writes it)
-  48:46 call ResultDefault.handle model.items: rejected later-use: model.items is read again at 49:30
-  48:46 update model: rejected later-use: model is read again at 49:47 [copy]
-  54:39 call ResultDefault.handle model.items: rejected later-use: model.items is read again at 54:56
-  54:39 update model: rejected later-use: model is read again at 54:79 [copy]
-  54:56 update model: rejected held-operand: the value at 54:25, evaluated before it, holds it until its consumer runs [copy]
-  61:22 call ResultDefault.handle model.items: rejected later-use: model.items is read again at 59:5
-  61:22 update model: rejected later-use: model is read again at 59:5 [copy]
-  74:22 call ResultDefault.handle model.items: rejected later-use: model.items is read again at 72:5
-  74:22 update model: rejected later-use: model is read again at 72:5 [copy]
-  84:68 call ResultDefault.handle model.items: rejected later-use: model.items is read again at 84:17
-  84:68 update model: rejected later-use: model is read again at 84:17 [copy]
-  summary handle: π1 W{items}, π1.items RAW[storage], π1.items[*] A, π1.other RA; res .items condition(fresh1) π1.items, .items[*] ~condition(fresh2) ~π1.items[*], .other ~condition(fresh3) π1.other, π1◦
-  summary step: π2 RAW{items}, π2.items AW[storage], π2.items[*] A, π2.other A; res .items ~condition(fresh1) ~π2.items, .items[*] ~condition(fresh2) ~π2.items[*], .other ~condition(fresh3) ~π2.other, ~π2 ~π2◦
-  summary stepLambda: π2 RAW{items}, π2.items AW[storage], π2.items[*] A, π2.other A; res .items ~condition(fresh1) ~π2.items, .items[*] ~condition(fresh2) ~π2.items[*], .other ~condition(fresh3) ~π2.other, ~π2 ~π2◦
-  summary stepCase: π2 RAW{items}, π2.items RAW[storage], π2.items[*] RA, π2.other RA; res .items condition(fresh1) π2.items, .items[*] ~condition(fresh2) ~π2.items[*], .other ~condition(fresh3) π2.other, π2 π2◦
-  summary readAfter: π2 RW{items}, π2.items RW[storage], π2.items[*] R
-  summary defaultReads: π2 RW{items, other}, π2.items RAW[storage], π2.items[*] A, π2.other A; res .items ~condition(fresh1) ~π2.items, .items[*] ~condition(fresh2) ~π2.items[*], .other ~condition(fresh3) ~π2.items ~π2.other, ~π2◦
-  summary resultAndThen: π2 RAW{items}, π2.items AW[storage], π2.items[*] A, π2.other A; res .items ~condition(fresh1) ~π2.items, .items[*] ~condition(fresh2) ~π2.items[*], .other ~condition(fresh3) ~π2.other, ~π2 ~π2◦
-  summary maybeAndThen: π2 RAW{items}, π2.items AW[storage], π2.items[*] A, π2.other A; res .items ~condition(fresh1) ~π2.items, .items[*] ~condition(fresh2) ~π2.items[*], .other ~condition(fresh3) ~π2.other, ~π2 ~π2◦
-  summary mixed: π2 RAW{items}, π2.items AW[storage], π2.items[*] A, π2.other A; res .items ~condition(fresh1) ~π2.items, .items[*] ~condition(fresh2) ~π2.items[*], .other ~condition(fresh3) ~π2.other, ~π2 ~π2◦
-  demands 9: accepted 4 (fresh 0, call 0, param 2, callback-param 0, once 2, entry 0; assumed 0), pending 0, rejected 5
-  records 10: accepted 4, pending 0, rejected 6 (copy 6, restructure 0); hoisted 0, eager reads 0
-total 9: accepted 4 (fresh 0, call 0, param 2, callback-param 0, once 2, entry 0; assumed 0), pending 0, rejected 5
-records 10: accepted 4, pending 0, rejected 6 (copy 6, restructure 0); hoisted 0, eager reads 0
+  28:11 call Result.map <value>.items=: accepted param
+  28:23 call ResultDefault.handle model.items=: accepted callback-param
+  28:23 call ResultDefault.handle model.items: rejected captured: a function captured it
+  33:42 call Result.map <value>.items=: accepted param
+  33:60 call ResultDefault.handle model.items=: accepted callback-param
+  33:60 call ResultDefault.handle model.items: rejected captured: a function captured it
+  40:13 call ResultDefault.handle model.items=: accepted param
+  40:13 call ResultDefault.handle model.items: accepted param
+  48:32 call Result.map <value>.items=: accepted param
+  48:46 call ResultDefault.handle model.items=: accepted callback-param
+  48:46 call ResultDefault.handle model.items: rejected captured: a function captured it
+  54:25 call Result.map <value>.items=: rejected later-use: it is read again at 54:56 (<record>)
+  54:39 call ResultDefault.handle model.items=: accepted callback-param
+  54:39 call ResultDefault.handle model.items: rejected captured: a function captured it
+  54:56 update model: rejected later-use: it is read again at 54:5 (<call Result.withDefault>)
+  60:10 call Result.andThen <value>.items=: rejected later-use: it is read again at 59:5 (<call Result.withDefault>)
+  61:22 call ResultDefault.handle model.items=: accepted callback-param
+  61:22 call ResultDefault.handle model.items: rejected captured: a function captured it
+  73:10 call Maybe.andThen <value>.items=: rejected later-use: it is read again at 72:5 (<call Maybe.withDefault>)
+  74:22 call ResultDefault.handle model.items=: accepted callback-param
+  74:22 call ResultDefault.handle model.items: rejected captured: a function captured it
+  84:55 call Maybe.map <value>.items=: rejected later-use: it is read again at 84:17 (<call Result.withDefault>)
+  84:68 call ResultDefault.handle model.items=: accepted callback-param
+  84:68 call ResultDefault.handle model.items: rejected captured: a function captured it
+  summary handle: π1.items= W π1.other=  π1.items W π1.other ; res [.items= π1@0] [.other= π1@1] [.items π1@2] [.other π1@3]
+  summary step: π2.items= W π2.other=  π2.items  π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@3]
+  summary stepLambda: π2.items= W π2.other=  π2.items  π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@3]
+  summary stepCase: π2.items= W π2.other=  π2.items W π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@3]
+  summary readAfter: π2.items= W π2.other=  π2.items  π2.other ; res
+  summary defaultReads: π2.items= W π2.other= W π2.items  π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@2 π2@3]
+  summary resultAndThen: π2.items= W π2.other=  π2.items  π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@3]
+  summary maybeAndThen: π2.items= W π2.other=  π2.items  π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@3]
+  summary mixed: π2.items= W π2.other=  π2.items  π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@3]
+  demands 26: accepted 14 (fresh 0, call 0, param 7, callback-param 7, once 0, entry 0; assumed 0), pending 0, rejected 12
+total 26: accepted 14 (fresh 0, call 0, param 7, callback-param 7, once 0, entry 0; assumed 0), pending 0, rejected 12
 cause later-use 5
+cause captured 7

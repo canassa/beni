@@ -1,7 +1,7 @@
 # 113 — The ownership prototype: a blind test by another tester
 
 *Research report, 2026-11-12. Asked for on pull request #2451. It is not normative. It tests the prototype of
-[report 112](112-ownership-prototype-function-values.md), `src/own3/` behind the hidden flag `--ownership=v3`,
+[report 112](112-ownership-prototype-function-values.md), `src/own/` behind the hidden flag `--ownership=v3`,
 at head `3372bd2841`. The tester did not read the authors' generators or tests before the run.*
 
 ---
@@ -11,7 +11,7 @@ at head `3372bd2841`. The tester did not read the authors' generators or tests b
 **The claim does not hold. The prototype accepts a program whose in-place build reads a stale list.** The new
 generator, 9 792 programs aimed at the border between function values and the first-order core, found no
 fault in its one run: v3 has 0 `TRAP`, 0 `DIFF` and 0 `CRASH`, and it refuses each of the 4 896 `live`
-programs. A search by hand after that run, from a reading of `src/own3/Frame.zig`, found one class of fault.
+programs. A search by hand after that run, from a reading of `src/own/Frame.zig`, found one class of fault.
 A local function `h` names a local function `g` that is bound after it. `g` reads a captured list. The
 prototype then does not see that a later call of `h` reads that list, so it accepts an in-place write of the
 list before that call. Four small programs trap under v3; `master`'s v2 refuses each of them. The fault is in
@@ -23,7 +23,7 @@ the place that report 112 §2.6 lists as one of the six ways to lose a function 
 
 ## 1. What was done
 
-1. I read `CLAUDE.md`, report 110 §6, report 112 §0–§2 and `src/own3/`. I did not read the other generators of
+1. I read `CLAUDE.md`, report 110 §6, report 112 §0–§2 and `src/own/`. I did not read the other generators of
    `bench/ownership-sweeps/` (only `run.mjs` and the README), the step 0 scripts, `check_test.zig`, report 111
    §3–§4, report 112 §3–§6 or the diary.
 2. I wrote `bench/ownership-sweeps/blind.mjs`. Each program puts one list `xs` at two places, edits one and
@@ -287,7 +287,7 @@ corpus, and the 13 `live` programs of `blind-faults/` trap.
 
 ### 6.4 The review
 
-One reviewer read `src/own3/Frame.zig` after the fix, with the hole of §4 and no conclusion, and wrote
+One reviewer read `src/own/Frame.zig` after the fix, with the hole of §4 and no conclusion, and wrote
 programs against each place where a value that is unknown or not bound could hold nothing. It found no fault
 in the new parts (the `later` slots, `makeCode`, the groups and `memberValue`): later lambdas, later values
 from calls and from patterns, a later function that a `case` arm needs, forward names in nested frames and in

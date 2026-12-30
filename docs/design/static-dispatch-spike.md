@@ -2370,7 +2370,7 @@ const Main$T$$eq = ($x, $y) => Main$eq$r$f1$f10$f100$…([Main$eq$prim, Main$eq$
 - **Agreement.** The function and every caller decide by the same **count** — the row's context
   length, which is also the number of arguments each use passes — so no table, dump or interface
   carries a flag. A cross-module nominal row (`ext_derived`) agrees with its importers by
-  construction — the importer counts from the imported type's arity, and interface v3 carries it
+  construction — the importer counts from the imported type's arity, and interface version 3 carries it
   as a `u16`. *Exercised since 2026-09-25:* `cache_test.zig`'s "an imported type of
   4 097 parameters compares across modules in the wide form…" builds `==` and `<` on an imported
   4 097-parameter type cold, warm and partly warm, dev and `--release`, and runs it; before that the
@@ -2402,7 +2402,7 @@ const Main$compare$unit = (x, y) => "EQ";
 
 ### 9.4 Nominal types
 
-> **Checker v2 (2026-09-24), the owner's decision that a derived function takes its inferred context.** "Parametric types take one evidence parameter per type parameter" below (and A.20) is superseded: a derived function takes one parameter per entry of its inferred CONTEXT, in (parameter, method text) order ([`checker-v2.md`](checker-v2.md) §11.2). The emitted shapes are unchanged. **Superseded** since the cut-over (2026-09-27): v2 is the default checker, and this section describes checker v1 only, which was deleted the same day: it is kept as the record of what v1 did. *Built 2026-09-26 for `--checker=v2`: the context is inferred per type by `check2/Contexts.zig` and published in interface v3 (checker-v2.md §14.2 as amended 2026-09-26); every type the corpus emits compares each parameter with the derived method, so its function is unchanged byte for byte.*
+> **Checker v2 (2026-09-24), the owner's decision that a derived function takes its inferred context.** "Parametric types take one evidence parameter per type parameter" below (and A.20) is superseded: a derived function takes one parameter per entry of its inferred CONTEXT, in (parameter, method text) order ([`checker-v2.md`](checker-v2.md) §11.2). The emitted shapes are unchanged. **Superseded** since the cut-over (2026-09-27): v2 is the default checker, and this section describes checker v1 only, which was deleted the same day: it is kept as the record of what v1 did. *Built 2026-09-26 for `--checker=v2`: the context is inferred per type by `check2/Contexts.zig` and published in interface version 3 (checker-v2.md §14.2 as amended 2026-09-26); every type the corpus emits compares each parameter with the derived method, so its function is unchanged byte for byte.*
 
 > **The wide form** (§9.2, A.87) applies here too: a nominal derived function with more than 4 096 evidence parameters takes them as one array `$m`, and its callers pass one array literal.
 

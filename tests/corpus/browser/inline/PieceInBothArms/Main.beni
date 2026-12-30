@@ -1,0 +1,26 @@
+-- The twin of `PieceInOneArm`: the piece in both arms, a root shown at two
+-- places, is a component, as it was (docs/design/browser-inline.md §8.4).
+import Html exposing (Html)
+import Panel
+import String
+import Tea
+import Types exposing (IncA, Model, Msg)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+
+view : Model → Html Msg
+view model =
+    if model.a > 0 then
+        <div><button id="a" onClick={IncA}>a</button>{Panel.panel model.a}</div>
+    else
+        <div><button id="a" onClick={IncA}>a</button>{Panel.panel 7}</div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

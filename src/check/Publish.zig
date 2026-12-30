@@ -308,7 +308,7 @@ fn ctorTerms(p: *Publisher, prov: *const Interface.Provenance, iface: *Interface
     iface.ctors = ctors;
 }
 
-/// Interface v3's per-type facts (§14.2): each type's
+/// Interface version 3's per-type facts (§14.2): each type's
 /// `payload_params` and its two derived rows, read off THE derived contexts
 /// (`Contexts`, settled in P5) — on the exported types' rows, and on a hidden
 /// row for every other nominal type of this module a published term names,

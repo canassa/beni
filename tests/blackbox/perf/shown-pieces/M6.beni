@@ -1,0 +1,108 @@
+import Debug
+import Html exposing (Html)
+import List
+import Maybe
+import String
+import Types exposing (Model, Msg, IncA, IncB, PushX, SetX, Set)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pub p0 : Int, List Int → Html Msg
+p0 k zs =
+    v2x0 = List.push (List.copy zs) k
+    v3x1 = List.sum v2x0
+    v4x2 = if v3x1 > 1 then v3x1 + 1 else Debug.log "M6.p0.c0" (v3x1)
+
+    if v4x2 > 2 then
+        <div class="M6-p0">
+            <b>{String.fromInt v4x2}</b><b>{String.fromInt v4x2}</b><b>{String.fromInt v3x1}</b>{if
+                                                                                                    v3x1
+                                                                                                        > 1
+                                                                                                 then
+                                                                                                    <span>
+                                                                                                        <b>
+                                                                                                            {String.fromInt
+                                                                                                                v4x2
+                                                                                                            }
+                                                                                                        </b>
+                                                                                                    </span>
+                                                                                                 else
+                                                                                                    <span>
+                                                                                                        <i>
+                                                                                                            {ints
+                                                                                                                v2x0
+                                                                                                            }
+                                                                                                        </i>
+                                                                                                    </span>
+                                                                                                }
+        </div>
+    else
+        v5x102 = List.map v2x0 λq → q + k
+
+        if v3x1 > 1 then
+            <div class="M6-p0"><b>{String.fromInt k}</b><b>{String.fromInt v4x2}</b></div>
+        else
+            <div class="M6-p0"><b>{String.fromInt v4x2}</b></div>
+
+
+pub p1 : Int, List Int → Html Msg
+p1 k zs =
+    v2x0 = if k > 1 then k + 1 else Debug.log "M6.p1.c4" (k)
+
+    case k of
+        0 →
+            v3x106 = List.map zs λq → q + k
+            v4x106 = List.set [ v2x0, 2, 3 ] 0 (k + 1)
+
+            case v2x0 of
+                0 →
+                    v5x106 = List.push (List.copy v4x106) k
+
+                    <div class="M6-p1"><i>{ints zs}</i></div>
+
+                _ →
+                    v5x106 = if k > 1 then k + 1 else Debug.log "M6.p1.c6" (v2x0)
+
+                    <div class="M6-p1"><i>{ints v3x106}</i><b>{String.fromInt k}</b></div>
+
+        _ →
+            v3x107 = List.set [ k, 2, 3 ] 0 (k + 1)
+
+            if v2x0 > 0 then
+                <div class="M6-p1"><b>{String.fromInt v2x0}</b><i>{ints zs}</i></div>
+            else
+                <div class="M6-p1">
+                    <b>{String.fromInt v2x0}</b><b>{String.fromInt v2x0}</b><i>{ints v3x107}</i>
+                </div>
+
+
+pub p2 : Int, List Int → Html Msg
+p2 k zs =
+    v2x0 = List.set [ k, 2, 3 ] 0 (k + 1)
+
+    if k > 2 then
+        case k of
+            0 →
+                <div class="M6-p2"><i>{ints v2x0}</i><i>{ints v2x0}</i></div>
+
+            _ →
+                v3x107 = List.map v2x0 λq → q + k
+
+                <div class="M6-p2">
+                    <b>{String.fromInt k}</b><i>{ints v3x107}</i><i>{ints v2x0}</i>
+                </div>
+    else
+        <div class="M6-p2">
+            <b>{String.fromInt k}</b><i>{ints v2x0}</i><i>{ints v2x0}</i>{if k > 1 then
+                                                                             <span>
+                                                                                 <i>{ints v2x0}</i>
+                                                                             </span>
+                                                                          else
+                                                                             <span>
+                                                                                 <i>{ints v2x0}</i>
+                                                                             </span>
+                                                                         }
+        </div>

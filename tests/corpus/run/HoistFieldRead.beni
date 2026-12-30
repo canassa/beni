@@ -1,6 +1,6 @@
 -- A read of a written field through an older name, after the update
--- (`ownership-v3-kernel.md` §11, *A read of a written field, read first*):
--- the lowering reads `p.x` before the update's stores, so v3 writes the
+-- (`ownership-kernel.md` §11, *A read of a written field, read first*):
+-- the lowering reads `p.x` before the update's stores, so the checker writes the
 -- record in place and the later read still sees the old value. In a later
 -- argument of the same call, in a later `let`, and after a second update.
 import Node exposing (Program)

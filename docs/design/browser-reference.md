@@ -42,6 +42,7 @@ The two other ways the plan weighed stay rejected: keeping `browser-tea` as a te
 | Program | `Browser.Program` |
 | Entry host | `"entryHost": "window"`, as `browser-inline`'s, so the realm check allows its host operations |
 | Lists | no `"lists"` key, on purpose: a platform chain without it copies lists and records (`backend.md` §4), never writes them in place, so a miscompiled in-place write on `browser-inline` shows as a difference |
+| Ownership | *Amended 2026-12-23:* `"copyingOracle": true`. The `"lists"` key is gone and every other chain enforces ownership and will edit in place (`backend.md` §4, *Every platform edits in place*, amended 2026-12-23); this key keeps the platform the copying oracle the row above describes: it enforces no ownership demand and copies every write. Only a test platform under `tests/` may carry it |
 | Markup | `{ "lowering": "reference", "module": "Reference" }` |
 | Zig | `zig/root.zig`, the `reference` lowering (§6) |
 
@@ -105,10 +106,10 @@ both.
   analysis facts the tree carries for `inline` (`readsOf`, `pathOf`, `identitySafe`,
   `isConstant`, `everyRender`, `itemOnly`), the template and group helpers (`rowTemplate`,
   `template*`, `groupBuckets`, `keyBuckets`, `rootLetReaders`, `valueReadsLet`, `valueSafe`,
-  `valuePureTotal`, `rowValuesApart`), `program*`, `grouped` and `piece*` — fails the check. The
-  platform slice fixes the list's exact names against `src/markup/Interface.zig`, and a later
-  addition to it needs a reason in the commit. The check also reads every public declaration of
-  `Context`, `Tree` and `Lowering` in `Interface.zig` and fails on one that is on neither the
+  `valuePureTotal`, `rowLetsPureTotal`, `rowValuesApart`), `program*`, `grouped` and `piece*` — fails
+  the check. The platform slice fixes the list's exact names against `src/markup/Interface.zig`, and
+  a later addition to it needs a reason in the commit. The check also reads every public declaration
+  of `Context`, `Tree` and `Lowering` in `Interface.zig` and fails on one that is on neither the
   allow-list nor a written deny-list, so a fact the interface gains later is placed by a person
   before the reference can build. The lowering never reads a write set, a read set,
   a key tree or a piece, and the run never reads `beni dump --stage=writes` but for the message
@@ -140,7 +141,9 @@ each point, never from `Inline.beni`.
 - **A dispatch** is `boundary.md` §9.8.4's, as `browser-inline.md` §4 and §6 decide it: `update`;
   the view built again and put in place; the title (`Tea.document`, `application`); the
   subscription set made again and diffed (§5); then the command, its bodies that never wait run
-  in this dispatch in item order, and those that may wait spawned as fibers. A send made while a
+  in this dispatch in item order, and those that may wait spawned as fibers *(amended 2026-12-27,
+  #3255: those are spawned at `update`, before the view and the diff; §5's amendment of that
+  day)*. A send made while a
   dispatch runs is queued behind it. The whole dispatch runs inside a guard of `try … finally`
   with no `catch`: a throw stops the page (`boundary.md` §9.8.14) and the program's scope is
   closed. `init` is the first dispatch.
@@ -234,7 +237,7 @@ The runtime has no render loop and no microtask flush: one dispatch, one view.
   interface module's own functions (`numberText`, so a number constant is printed by the
   runtime's `String`, as a dynamic one is), and a read of a field that carries an analysis fact
   (`reads`, `inputs`, `lets`, `captures`, `selector`, a hole's `call`, `impure`, …).
-  *Amended 2026-12-11 (the merge into the ownership v3 branch):* that branch's interface fields
+  *Amended 2026-12-11 (the merge into the ownership checker's branch, #2585):* that branch's interface fields
   `keeps_let`, `reads_handler_at_event` and `evaluates_hole_once` (`boundary.md` §9.4.8), and their
   module-level defaults `keepsEveryLet`, `keepsEveryHandler`, `evaluatesNoHoleOnce` and
   `keepsNoLet`, are denied too: they are what a grouping lowering tells the ownership checker of the
@@ -290,7 +293,8 @@ nothing else of the table changes:
 2. **`Cmd.cancelAll` takes only the paths longer than its prefix**, not the parent's key equal to
    the segment (#2627 point 2; same sections).
 3. **A body that never waits runs in the dispatch**, after the view is put in place, in item
-   order, and a body that may wait is spawned there and first runs at the scheduler's next turn
+   order, and a body that may wait is spawned there *(amended 2026-12-27, #3255: at `update`,
+   below)* and first runs at the scheduler's next turn
    (`browser-inline.md` §4, `boundary.md` §9.8.4, amended 2026-10-17). `Cmd.afterRender`'s body
    runs as a body that never waits: the page is in place when the dispatch reaches it
    (`browser-inline.md` §4, amended 2026-11-10).
@@ -302,6 +306,15 @@ nothing else of the table changes:
    diff queues, inside the guard; keys arrive in the order of their first declarations, not in key
    order (`browser-inline.md` §3, amended 2026-11-23, *Where `browser-inline` differs from
    `browser-tea`*).
+
+*Amended 2026-12-27 (#3255): the order in which a dispatch spawns its fibers.* The copy keeps
+`browser-tea`'s order, which the points above did not name. `update` returns the command, and its
+bodies that may wait are spawned at once, in item order, before the view and the subscription
+diff. The diff then spawns the fibers of the keys it starts. So within a dispatch the command's
+bodies first run before the new keys' bodies. When a command's timer and a key's timer fall due at
+the same instant, the command's message comes first. Point 4's "before the command" is about when
+the set is made and a key that left is stopped, not about this order. `browser-inline` follows
+the same order (`browser-inline.md` §4, amended 2026-12-27).
 
 Where the documents are silent, the copy does what `browser-tea` does, and a difference the run
 finds there is a question for a reader, not a reason to change either side (§7.4). Once
@@ -372,6 +385,15 @@ When the run lands, it compiles every construct a `browser/inline/` page holds t
   value. *Amended 2026-12-11 (the run slice).*
 - **`NaN` as a `Show` key** remounts at every render, as §11.18's "not identical (`===`)" says. As
   a `For` key it is one key, ranked as any other (`RekeyNaN`).
+
+*Amended 2026-12-26 (#3243): when rows are made.* The runtime's `rows` and `show` call the row
+function and the body as the tree is built, after every value of the root is evaluated, so a
+later value that throws throws before any row of that render runs. `browser-inline` made rows in
+document order, which logged a pass's rows before such a throw. The reference's order is kept: it
+is how a value lowering builds, and `language.md` §6 (amended the same day) makes rows and a
+`Show`'s body after the markup's other values, as a call in markup is. `browser-inline` moved to
+it (`browser-inline.md` §8.2, *Evaluation order*, amended 2026-12-26); the oracle's rule for a
+failure is unchanged.
 
 ## 7. The differential run
 

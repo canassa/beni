@@ -3,7 +3,7 @@
 *Research report, 2026-11-15. The owner decided the same day that records are updated in place, as
 JavaScript does: `{ r | f = v }` that the ownership checker accepts writes `r`'s own object, and a write
 it cannot show safe is a compile error with a copy fix (`Record.copy`), as a list's is (`backend.md`
-§4). Until now the checker v3 (`--ownership=v3`, `ownership-v3-kernel.md`) judged lists only, and records
+§4). Until now the checker v3 (`--ownership=v3`, `ownership-kernel.md`) judged lists only, and records
 were copied under it. This report builds the oracle for records first, then the rules (kernel §11) and the
 checker, then runs the sweeps and the corpus under every leg.*
 

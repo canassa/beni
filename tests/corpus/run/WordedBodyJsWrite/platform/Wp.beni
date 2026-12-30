@@ -1,0 +1,57 @@
+--! Platform rows with ownership words whose beni bodies reach JavaScript
+--! (a foreign with no words, handed a list) and write what their callers
+--! hand them, which the words call `borrowed`.
+
+import List
+
+
+--| A count of a list, from JavaScript: no words.
+foreign pure peek : List Int → Int
+
+
+--| A push onto the parameter.
+pub bump : borrowed List Int, borrowed List Int → Int
+bump xs ys =
+    k = peek ys
+    List.length (List.push xs k)
+
+
+helper : List Int, Int → List Int
+helper xs k = List.push xs k
+
+
+--| The parameter handed to a function of the module that writes it.
+pub viaHelper : borrowed List Int, borrowed List Int → Int
+viaHelper xs ys =
+    k = peek ys
+    List.length (helper xs k)
+
+
+--| The parameter's storage claimed by a spread.
+pub spread : borrowed List Int, borrowed List Int → Int
+spread xs ys =
+    k = peek ys
+    List.length [ …xs, k ]
+
+
+--| A list in a field of the parameter.
+pub field : borrowed { items : List Int }, borrowed List Int → Int
+field r ys =
+    k = peek ys
+    List.length (List.push r.items k)
+
+
+--| The parameter's elements, each written by the function `map` runs.
+pub elements : borrowed List (List Int), borrowed List Int → Int
+elements xss ys =
+    k = peek ys
+    List.length (List.map xss λxs → List.push xs k)
+
+
+--| A local function that pushes onto what the declaration's function
+--| parameter answers.
+pub thunk : borrowed (⊤ → List Int), borrowed List Int → Int
+thunk g ys =
+    k = peek ys
+    f i = List.push (g ⊤) i
+    List.length (f k)

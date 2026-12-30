@@ -1,0 +1,319 @@
+examples/bike-wars	Bike	56:62	++ <construction>	accepted fresh
+examples/bike-wars	Bike	91:79	++ <call List.copy>	accepted call
+examples/bike-wars	Bike	172:11	++ trail	accepted call
+examples/bike-wars	Game	109:72	++ <literal>	accepted fresh
+examples/bike-wars	Game	143:38	++ shots	accepted call
+examples/bike-wars	Game	162:22	List.append <call List.filterMap>	accepted call
+examples/bike-wars	Game	232:9	++ <literal>	accepted fresh
+examples/bike-wars	Helpers	27:13	call Helpers.joinLines <literal>	accepted fresh (Helpers.joinLines writes π1)
+examples/bike-wars	Helpers	36:13	List.push done	accepted param
+examples/bike-wars	Helpers	41:17	call Helpers.joinLines <call List.push>	accepted param (Helpers.joinLines writes π2)
+examples/bike-wars	Helpers	41:17	call Helpers.joinLines done	accepted param (Helpers.joinLines writes π1)
+examples/bike-wars	Helpers	41:33	List.push current	accepted param
+examples/bike-wars	Helpers	43:17	call Helpers.joinLines <call List.push>	accepted param (Helpers.joinLines writes π1)
+examples/bike-wars	Helpers	43:17	call Helpers.joinLines <literal>	accepted fresh (Helpers.joinLines writes π2)
+examples/bike-wars	Helpers	43:28	List.push done	accepted param
+examples/chat/page	Main	51:53	++ model.lines	accepted param
+examples/chat/page	Main	57:13	call Main.down model.lines	accepted param (Main.down writes π1.lines)
+examples/chat/page	Main	60:13	call Main.down model.lines	accepted param (Main.down writes π1.lines)
+examples/chat/page	Main	68:65	++ model.lines	accepted param
+examples/chat/page	Main	101:59	++ model.lines	accepted param
+examples/chat/page	Main	155:8	entry Main.update model.lines	accepted entry
+examples/chat/server	Main	97:42	construction <call List.copy>	accepted call
+examples/conduit	Api	132:72	++ <literal>	accepted fresh
+examples/conduit	Article	209:74	++ <literal>	accepted fresh
+examples/conduit	Article	212:78	++ <literal>	accepted fresh
+examples/conduit	Article	215:81	++ <literal>	accepted fresh
+examples/conduit	ArticlePage	98:47	++ model.errors	accepted param
+examples/conduit	ArticlePage	115:47	++ model.errors	accepted param
+examples/conduit	ArticlePage	157:68	++ model.errors	accepted param
+examples/conduit	ArticlePage	177:47	++ model.errors	accepted param
+examples/conduit	ArticlePage	187:47	++ model.errors	accepted param
+examples/conduit	Editor	229:11	++ title	accepted fresh
+examples/conduit	Feed	65:53	++ model.errors	accepted param
+examples/conduit	Home	97:43	call Feed.update feed#Model.0.errors	accepted param (Feed.update writes π2#Model.0.errors)
+examples/conduit	Home	135:9	send <CompletedFeedLoad …>	accepted call
+examples/conduit	Home	228:16	++ yours	accepted fresh
+examples/conduit	Main	231:41	call Home.update home.feed#Loaded.0#Model.0.errors	accepted param (Home.update writes π2.feed#Loaded.0#Model.0.errors)
+examples/conduit	Main	234:60	call ProfilePage.update profile.errors	accepted param (ProfilePage.update writes π2.errors)
+examples/conduit	Main	234:60	call ProfilePage.update profile.feed#Loaded.0#Model.0.errors	accepted param (ProfilePage.update writes π2.feed#Loaded.0#Model.0.errors)
+examples/conduit	Main	237:47	call ArticlePage.update article.errors	accepted param (ArticlePage.update writes π2.errors)
+examples/conduit	Main	257:5	entry Main.update model#Article.0.errors	accepted entry
+examples/conduit	Main	257:5	entry Main.update model#Home.0.feed#Loaded.0#Model.0.errors	accepted entry
+examples/conduit	Main	257:5	entry Main.update model#Profile.1.errors	accepted entry
+examples/conduit	Main	257:5	entry Main.update model#Profile.1.feed#Loaded.0#Model.0.errors	accepted entry
+examples/conduit	ProfilePage	97:47	++ model.errors	accepted param
+examples/conduit	ProfilePage	114:43	call Feed.update feed#Model.0.errors	accepted param (Feed.update writes π2#Model.0.errors)
+examples/conduit	ProfilePage	164:9	send <CompletedFeedLoad …>	accepted call
+examples/conduit	Settings	206:14	++ username	accepted fresh
+examples/sternhalma	Board	46:34	++ <call Board.centralHexagon>	accepted call
+examples/sternhalma	Board	333:27	List.set board.cells	accepted param
+examples/sternhalma	Main	17:5	entry Main.update model#Playing.0.board.cells	accepted entry
+examples/sternhalma	Main	101:5	call List.foldl board.cells	accepted call (<lambda> writes what List.foldl supplies it)
+examples/sternhalma	Main	101:46	call Main.placePlayerPieces b.cells	accepted callback-param (List.foldl supplies it owned)
+examples/sternhalma	Main	114:13	call List.foldl board.cells	accepted param (<lambda> writes what List.foldl supplies it)
+examples/sternhalma	Main	114:54	call Board.setOccupant b.cells	accepted callback-param (List.foldl supplies it owned)
+examples/sternhalma	Main	179:37	call Board.setOccupant <call Board.setOccupant>.cells	accepted param (Board.setOccupant writes π3.cells)
+examples/sternhalma	Main	182:42	call Board.setOccupant state.board.cells	accepted param (Board.setOccupant writes π3.cells)
+examples/sternhalma	Move	68:5	call Move.bfsHops <literal>	accepted fresh (Move.bfsHops writes π3)
+examples/sternhalma	Move	87:32	++ rest	accepted param
+examples/sternhalma	Move	88:13	call Move.bfsHops newFrontier	accepted param (Move.bfsHops writes π3)
+examples/todo/page	Main	197:35	construction model.todos	accepted param
+examples/todo/page	Main	454:5	entry Main.update model.todos	accepted entry
+examples/todo/server	Api	79:37	construction <call List.copy>	accepted call
+bench/todomvc/apps/beni/NoEditing.beni	NoEditing	124:38	++ model.todos	accepted param
+bench/todomvc/apps/beni/NoEditing.beni	NoEditing	252:5	entry NoEditing.update model.todos	accepted entry
+bench/todomvc/apps/beni/NoRouting.beni	NoRouting	120:38	++ model.todos	accepted param
+bench/todomvc/apps/beni/NoRouting.beni	NoRouting	355:5	entry NoRouting.update model.todos	accepted entry
+bench/todomvc/apps/beni/NoStorage.beni	NoStorage	97:38	++ model.todos	accepted param
+bench/todomvc/apps/beni/NoStorage.beni	NoStorage	314:5	entry NoStorage.update model.todos	accepted entry
+bench/todomvc/apps/beni/Sandbox.beni	Sandbox	78:38	++ model.todos	accepted param
+bench/todomvc/apps/beni/Sandbox.beni	Sandbox	298:8	entry Sandbox.update model.todos	accepted entry
+bench/ui/apps/beni/Main.beni	Main	122:23	call Main.buildFrom <literal>	accepted fresh (Main.buildFrom writes π4)
+bench/ui/apps/beni/Main.beni	Main	137:9	call Main.buildFrom <construction>	accepted param (Main.buildFrom writes π4)
+bench/ui/apps/beni/Main.beni	Main	137:37	construction rows	accepted param
+bench/ui/apps/beni/Main.beni	Main	151:17	List.swap rows	accepted param
+bench/ui/apps/beni/Main.beni	Main	165:41	++ model.rows	accepted param
+bench/ui/apps/beni/Main.beni	Main	178:30	call Main.swapRows model.rows	accepted param (Main.swapRows writes π1)
+bench/ui/apps/beni/Main.beni	Main	246:5	entry Main.update model.rows	accepted entry
+bench/jfb/frameworks/keyed/beni-tea/src	Main	122:23	call Main.buildFrom <literal>	accepted fresh (Main.buildFrom writes π4)
+bench/jfb/frameworks/keyed/beni-tea/src	Main	137:9	call Main.buildFrom <construction>	accepted param (Main.buildFrom writes π4)
+bench/jfb/frameworks/keyed/beni-tea/src	Main	137:37	construction rows	accepted param
+bench/jfb/frameworks/keyed/beni-tea/src	Main	151:17	List.swap rows	accepted param
+bench/jfb/frameworks/keyed/beni-tea/src	Main	165:41	++ model.rows	accepted param
+bench/jfb/frameworks/keyed/beni-tea/src	Main	178:30	call Main.swapRows model.rows	accepted param (Main.swapRows writes π1)
+bench/jfb/frameworks/keyed/beni-tea/src	Main	246:5	entry Main.update model.rows	accepted entry
+bench/corpus	FormValidation	41:27	++ left	accepted param
+bench/corpus	FormValidation	128:9	call List.foldl <Valid …>#Invalid.0	accepted fresh (<lambda> writes what List.foldl supplies it)
+bench/corpus	FormValidation	140:35	++ left	accepted callback-param (List.foldl supplies it owned)
+bench/corpus	FormValidation	207:11	call FormValidation.andMap <Valid …>#Invalid.0	accepted fresh (FormValidation.andMap writes π1#Invalid.0)
+bench/corpus	FormValidation	212:11	call FormValidation.andMap <call FormValidation.andMap>#Invalid.0	accepted call (FormValidation.andMap writes π1#Invalid.0)
+bench/corpus	FormValidation	213:11	call FormValidation.andMap <call FormValidation.andMap>#Invalid.0	accepted call (FormValidation.andMap writes π1#Invalid.0)
+bench/corpus	FormValidation	214:11	call FormValidation.andMap <call FormValidation.andMap>#Invalid.0	accepted call (FormValidation.andMap writes π1#Invalid.0)
+bench/corpus	FormValidation	215:11	call FormValidation.andMap <call FormValidation.andMap>#Invalid.0	accepted call (FormValidation.andMap writes π1#Invalid.0)
+bench/corpus	FormValidation	216:11	call FormValidation.andMap <call FormValidation.andMap>#Invalid.0	accepted call (FormValidation.andMap writes π1#Invalid.0)
+bench/corpus	FormValidation	277:57	++ <call Maybe.withDefault>	rejected supply: Dict.update supplies its parameter 1 borrowed (⊤) (approx)
+bench/corpus	JsonCodecs	187:13	++ <literal>	accepted fresh
+bench/corpus	Ui.Html	201:49	++ <call List.filterMap>	accepted call
+core	Binary.Wgsl	145:14	call Binary.Wgsl.place <literal>	accepted fresh (Binary.Wgsl.place writes π2)
+core	Binary.Wgsl	304:13	call Binary.Wgsl.place <construction>	accepted param (Binary.Wgsl.place writes π2)
+core	Binary.Wgsl	304:26	construction output	accepted param
+core	Binary.Wgsl	539:47	call Binary.Wgsl.readSequenceLoop <literal>	accepted fresh (Binary.Wgsl.readSequenceLoop writes π6)
+core	Binary.Wgsl	555:9	call Binary.Wgsl.readSequenceLoop <construction>	accepted param (Binary.Wgsl.readSequenceLoop writes π6)
+core	Binary.Wgsl	555:74	construction output	accepted param
+core	Binary.Wgsl	559:44	call Binary.Wgsl.readMembersLoop <literal>	accepted fresh (Binary.Wgsl.readMembersLoop writes π5)
+core	Binary.Wgsl	576:13	call Binary.Wgsl.readMembersLoop <construction>	accepted param (Binary.Wgsl.readMembersLoop writes π5)
+core	Binary.Wgsl	576:58	construction output	accepted param
+core	Dict	350:10	call Dict.keysFrom <literal>	accepted fresh (Dict.keysFrom writes π3)
+core	Dict	356:9	call Dict.keysFrom <call List.push>	accepted param (Dict.keysFrom writes π3)
+core	Dict	356:29	List.push out	accepted param
+core	Dict	365:12	call Dict.valuesFrom <literal>	accepted fresh (Dict.valuesFrom writes π3)
+core	Dict	371:9	call Dict.valuesFrom <call List.push>	accepted param (Dict.valuesFrom writes π3)
+core	Dict	371:31	List.push out	accepted param
+core	Dict	378:12	call Dict.toListFrom <literal>	accepted fresh (Dict.toListFrom writes π3)
+core	Dict	384:9	call Dict.toListFrom <call List.push>	accepted param (Dict.toListFrom writes π3)
+core	Dict	384:31	List.push out	accepted param
+core	Dict	411:14	call Dict.foldl <literal>	accepted fresh (<lambda> writes what Dict.foldl supplies it)
+core	Dict	411:42	List.push out	accepted callback-param (Dict.foldl supplies it owned)
+core	List	441:9	List.set <call List.set>	accepted param
+core	List	441:14	List.set xs	accepted param
+core	List	576:9	call List.done <call List.putAll>	accepted param
+core	List	576:15	call List.putAll <call Js.to>	accepted param (List.putAll writes π1)
+core	List	1093:5	call List.repeatHelp <call List.builder>	accepted call (List.repeatHelp writes π4)
+core	List	1099:9	call List.repeatHelp <call List.put>	accepted param (List.repeatHelp writes π4)
+core	List	1099:37	call List.put b	accepted param
+core	List	1101:9	call List.done b	accepted param
+core	List	1117:5	call List.rangeHelp <call List.builder>	accepted call (List.rangeHelp writes π4)
+core	List	1123:9	call List.rangeHelp <call List.put>	accepted param (List.rangeHelp writes π4)
+core	List	1123:33	call List.put b	accepted param
+core	List	1125:9	call List.done b	accepted param
+core	List	1138:5	call List.initializeHelp <call List.builder>	accepted call (List.initializeHelp writes π4)
+core	List	1144:9	call List.initializeHelp <call List.put>	accepted param (List.initializeHelp writes π4)
+core	List	1144:40	call List.put b	accepted param
+core	List	1146:9	call List.done b	accepted param
+core	List	1158:15	call List.mapHelp <call List.builder>	accepted call (List.mapHelp writes π6)
+core	List	1167:9	call List.mapHelp <call List.put>	accepted param (List.mapHelp writes π6)
+core	List	1167:37	call List.put b	accepted param
+core	List	1169:9	call List.done b	accepted param
+core	List	1177:22	call List.indexedMapHelp <call List.builder>	accepted call (List.indexedMapHelp writes π6)
+core	List	1183:9	call List.indexedMapHelp <call List.put>	accepted param (List.indexedMapHelp writes π6)
+core	List	1183:44	call List.put b	accepted param
+core	List	1185:9	call List.done b	accepted param
+core	List	1196:20	call List.filterHelp <call List.builder>	accepted call (List.filterHelp writes π6)
+core	List	1205:13	call List.filterHelp <call List.put>	accepted param (List.filterHelp writes π6)
+core	List	1205:46	call List.put b	accepted param
+core	List	1207:13	call List.filterHelp b	accepted param (List.filterHelp writes π6)
+core	List	1209:9	call List.done b	accepted param
+core	List	1219:21	call List.filterMapHelp <call List.builder>	accepted call (List.filterMapHelp writes π6)
+core	List	1227:17	call List.filterMapHelp <call List.put>	accepted param (List.filterMapHelp writes π6)
+core	List	1227:51	call List.put b	accepted param
+core	List	1230:17	call List.filterMapHelp b	accepted param (List.filterMapHelp writes π6)
+core	List	1232:9	call List.done b	accepted param
+core	List	1242:14	call List.reverseHelp <call List.builder>	accepted call (List.reverseHelp writes π5)
+core	List	1249:9	call List.reverseHelp <call List.put>	accepted param (List.reverseHelp writes π5)
+core	List	1249:38	call List.put b	accepted param
+core	List	1251:9	call List.done b	accepted param
+core	List	1334:9	call List.putAll <call List.put>	accepted param (List.putAll writes π1)
+core	List	1334:17	call List.put b	accepted param
+core	List	1351:5	call List.done <call List.concatFrom>	accepted call
+core	List	1351:11	call List.concatFrom <call List.builder>	accepted call (List.concatFrom writes π3)
+core	List	1370:9	call List.concatFrom <call List.putAll>	accepted param (List.concatFrom writes π3)
+core	List	1370:31	call List.putAll b	accepted param (List.putAll writes π1)
+core	List	1396:9	call List.intersperseHelp <call List.put>	accepted call (List.intersperseHelp writes π6)
+core	List	1402:14	call List.put <call List.builder>	accepted call
+core	List	1408:9	call List.intersperseHelp <call List.put>	accepted param (List.intersperseHelp writes π6)
+core	List	1408:44	call List.put <call List.put>	accepted param
+core	List	1408:49	call List.put b	accepted param
+core	List	1410:9	call List.done b	accepted param
+core	List	1424:5	call List.map2Help <call List.builder>	accepted call (List.map2Help writes π8)
+core	List	1433:9	call List.map2Help <call List.put>	accepted param (List.map2Help writes π8)
+core	List	1433:46	call List.put b	accepted param
+core	List	1435:9	call List.done b	accepted param
+core	List	1442:5	call List.map3Help <call List.builder>	accepted call (List.map3Help writes π10)
+core	List	1459:9	call List.map3Help <call List.put>	accepted param (List.map3Help writes π10)
+core	List	1469:14	call List.put b	accepted param
+core	List	1471:9	call List.done b	accepted param
+core	List	1478:5	call List.map4Help <call List.builder>	accepted call (List.map4Help writes π12)
+core	List	1509:9	call List.map4Help <call List.put>	accepted param (List.map4Help writes π12)
+core	List	1521:14	call List.put b	accepted param
+core	List	1523:9	call List.done b	accepted param
+core	List	1537:5	call List.map5Help <call List.builder>	accepted call (List.map5Help writes π14)
+core	List	1572:9	call List.map5Help <call List.put>	accepted param (List.map5Help writes π14)
+core	List	1586:14	call List.put b	accepted param
+core	List	1598:9	call List.done b	accepted param
+core	List	1665:9	call List.merge <call List.builder>	accepted call (List.merge writes π8)
+core	List	1676:9	call List.done <call List.putAll>	accepted param
+core	List	1676:15	call List.putAll b	accepted param (List.putAll writes π1)
+core	List	1678:9	call List.done <call List.putAll>	accepted param
+core	List	1678:15	call List.putAll b	accepted param (List.putAll writes π1)
+core	List	1684:17	call List.merge <call List.put>	accepted param (List.merge writes π8)
+core	List	1684:48	call List.put b	accepted param
+core	List	1687:17	call List.merge <call List.put>	accepted param (List.merge writes π8)
+core	List	1687:48	call List.put b	accepted param
+core	List	1782:20	call List.focus xs	accepted param
+core	List	1795:9	List.set xs	accepted param
+core	List	1807:5	call List.partitionHelp <call List.builder>	accepted call (List.partitionHelp writes π6)
+core	List	1824:13	call List.partitionHelp <call List.put>	accepted param (List.partitionHelp writes π6)
+core	List	1824:13	call List.partitionHelp no	accepted param (List.partitionHelp writes π7)
+core	List	1824:47	call List.put yes	accepted param
+core	List	1826:13	call List.partitionHelp <call List.put>	accepted param (List.partitionHelp writes π7)
+core	List	1826:13	call List.partitionHelp yes	accepted param (List.partitionHelp writes π6)
+core	List	1826:51	call List.put no	accepted param
+core	List	1828:11	call List.done yes	accepted param
+core	List	1828:23	call List.done no	accepted param
+core	List	1836:5	call List.unzipHelp <call List.builder>	accepted call (List.unzipHelp writes π5)
+core	List	1850:17	call List.unzipHelp <call List.put>	accepted param (List.unzipHelp writes π5)
+core	List	1850:42	call List.put xs	accepted param
+core	List	1850:55	call List.put ys	accepted param
+core	List	1852:11	call List.done xs	accepted param
+core	List	1852:22	call List.done ys	accepted param
+core	Log	260:9	List.push <call List.copy>	accepted call
+core	Markdown	1263:23	call Markdown.collect <literal>	accepted fresh (Markdown.collect writes π2)
+core	Markdown	1274:22	call List.foldl <tuple>.0	accepted fresh (<lambda> writes what List.foldl supplies it)
+core	Markdown	1274:22	call List.foldl <tuple>.1	accepted param (<lambda> writes what List.foldl supplies it)
+core	Markdown	1277:28	call Markdown.strip r	accepted callback-param (List.foldl supplies it owned)
+core	Markdown	1281:19	List.push acc	accepted callback-param (List.foldl supplies it owned)
+core	Markdown	1284:28	call Markdown.collect r	accepted callback-param (List.foldl supplies it owned)
+core	Markdown	1285:15	List.push acc	accepted callback-param (List.foldl supplies it owned)
+core	Markdown	1288:28	call Markdown.collect r	accepted callback-param (List.foldl supplies it owned)
+core	Markdown	1289:15	List.push acc	accepted callback-param (List.foldl supplies it owned)
+core	Markdown	1292:28	call Markdown.collect r	accepted callback-param (List.foldl supplies it owned)
+core	Markdown	1293:15	List.push acc	accepted callback-param (List.foldl supplies it owned)
+core	Markdown	1296:15	List.push acc	accepted callback-param (List.foldl supplies it owned)
+core	Markdown	1306:17	call Markdown.strip <call List.push>	accepted param (Markdown.strip writes π2)
+core	Markdown	1308:22	List.push refs	accepted param
+core	Random.Pcg	193:50	call Random.Pcg.listHelp <literal>	accepted fresh (Random.Pcg.listHelp writes π1)
+core	Random.Pcg	203:17	call Random.Pcg.listHelp <call List.push>	accepted param (Random.Pcg.listHelp writes π1)
+core	Random.Pcg	203:27	List.push done	accepted param
+core	Result	248:19	call Result.combineHelp <literal>	accepted fresh (Result.combineHelp writes π2)
+core	Result	260:21	call Result.combineHelp <call List.push>	accepted param (Result.combineHelp writes π2)
+core	Result	260:39	List.push values	accepted param
+core	Result	271:21	call Result.partitionHelp <literal>	accepted fresh (Result.partitionHelp writes π2)
+core	Result	283:21	call Result.partitionHelp <call List.push>	accepted param (Result.partitionHelp writes π3)
+core	Result	283:21	call Result.partitionHelp errors	accepted param (Result.partitionHelp writes π2)
+core	Result	283:48	List.push values	accepted param
+core	Result	286:21	call Result.partitionHelp <call List.push>	accepted param (Result.partitionHelp writes π2)
+core	Result	286:21	call Result.partitionHelp values	accepted param (Result.partitionHelp writes π3)
+core	Result	286:41	List.push errors	accepted param
+core	Schedule	75:26	call Schedule.delaysFrom <literal>	accepted fresh (Schedule.delaysFrom writes π5)
+core	Schedule	92:21	call Schedule.delaysFrom <call List.push>	accepted param (Schedule.delaysFrom writes π5)
+core	Schedule	97:26	List.push found	accepted param
+core	Task	1215:17	call List.foldl <Just …>#Just.0	accepted fresh (<lambda> writes what List.foldl supplies it)
+core	Task	1220:28	construction done	accepted callback-param (List.foldl supplies it owned)
+platforms/browser	Browser.Navigation	111:13	send <call>	accepted call
+platforms/browser-base	Cmd	187:27	construction <literal>	accepted fresh
+platforms/browser-base	Cmd	202:33	send <call>	accepted call
+platforms/browser-base	Gpu.Formats	45:17	call List.foldl <literal>	accepted fresh (<lambda> writes what List.foldl supplies it)
+platforms/browser-base	Gpu.Formats	48:61	construction found	accepted callback-param (List.foldl supplies it owned)
+platforms/browser-base	Gpu.Formats	103:15	construction colors	accepted call
+platforms/browser-base	Gpu.Make	889:15	construction targets	accepted call
+platforms/browser-base	Gpu.Make	1094:7	construction vertex	accepted fresh
+platforms/browser-base	Storage	85:13	send <call>	accepted call
+platforms/browser-base	Sub	55:30	construction <literal>	accepted fresh
+platforms/browser-base	WebSocket	206:13	send <call>	accepted call
+platforms/browser-base	WebSocket	217:13	send <call>	accepted call
+platforms/browser-base	WebSocket	261:26	call WebSocket.badProtocol <literal>	accepted fresh (WebSocket.badProtocol writes π2)
+platforms/browser-base	WebSocket	325:17	call WebSocket.badProtocol <construction>	accepted param (WebSocket.badProtocol writes π2)
+platforms/browser-base	WebSocket	325:36	construction seen	accepted param
+platforms/browser-tea	Tea	65:5	entry <update> model.jobs#Table.0	accepted entry
+platforms/browser-tea	Tea	67:38	call Tea.step state.jobs#Table.0	accepted callback-param (Tea.step writes π3.jobs#Table.0)
+platforms/browser-tea	Tea	132:5	entry <update> model.jobs#Table.0	accepted entry
+platforms/browser-tea	Tea	134:38	call Tea.step state.jobs#Table.0	accepted callback-param (Tea.step writes π3.jobs#Table.0)
+platforms/browser-tea	Tea	198:5	call Tea.perform <record>.jobs#Table.0	accepted call (Tea.perform writes π3.jobs#Table.0)
+platforms/browser-tea	Tea	202:34	call Tea.perform <record>.jobs#Table.0	accepted param (Tea.perform writes π3.jobs#Table.0)
+platforms/browser-tea	Tea	206:26	call Tea.performItems state.jobs#Table.0	accepted param (Tea.performItems writes π3.jobs#Table.0)
+platforms/browser-tea	Tea	216:13	call Tea.performItems <call Tea.item>.jobs#Table.0	accepted param (Tea.performItems writes π3.jobs#Table.0)
+platforms/browser-tea	Tea	216:37	call Tea.item state.jobs#Table.0	accepted param (Tea.item writes π3.jobs#Table.0)
+platforms/browser-tea	Tea	233:13	call Tea.keyed state.jobs#Table.0	accepted param (Tea.keyed writes π5.jobs#Table.0)
+platforms/browser-tea	Tea	236:13	call Tea.keyedNow state.jobs#Table.0	accepted param (Tea.keyedNow writes π5.jobs#Table.0)
+platforms/browser-tea	Tea	239:70	call Tea.tableRemove state.jobs#Table.0	accepted param (Tea.tableRemove writes π1#Table.0)
+platforms/browser-tea	Tea	242:30	call Tea.tableCancelAll state.jobs#Table.0	accepted param (Tea.tableCancelAll writes π3#Table.0)
+platforms/browser-tea	Tea	255:13	call Tea.put state.jobs#Table.0	accepted param (Tea.put writes π1.jobs#Table.0)
+platforms/browser-tea	Tea	258:26	call Tea.put state.jobs#Table.0	accepted param (Tea.put writes π1.jobs#Table.0)
+platforms/browser-tea	Tea	264:13	call Tea.put state.jobs#Table.0	accepted param (Tea.put writes π1.jobs#Table.0)
+platforms/browser-tea	Tea	267:13	call Tea.put state.jobs#Table.0	accepted param (Tea.put writes π1.jobs#Table.0)
+platforms/browser-tea	Tea	267:30	construction old	accepted call
+platforms/browser-tea	Tea	277:13	call Tea.put state.jobs#Table.0	accepted param (Tea.put writes π1.jobs#Table.0)
+platforms/browser-tea	Tea	280:26	call Tea.put state.jobs#Table.0	accepted param (Tea.put writes π1.jobs#Table.0)
+platforms/browser-tea	Tea	286:13	call Tea.put state.jobs#Table.0	accepted param (Tea.put writes π1.jobs#Table.0)
+platforms/browser-tea	Tea	289:13	call Tea.put state.jobs#Table.0	accepted param (Tea.put writes π1.jobs#Table.0)
+platforms/browser-tea	Tea	289:30	construction old	accepted call
+platforms/browser-tea	Tea	367:40	call Tea.tableInsert state.jobs#Table.0	accepted param (Tea.tableInsert writes π1#Table.0)
+platforms/browser-tea	Tea	504:14	call Tea.declarations <call Tea.tableEmpty>#Table.0	accepted call (Tea.declarations writes π2#Table.0)
+platforms/browser-tea	Tea	504:14	call Tea.declarations <call Tea.tableEmpty>#Table.0[*].1.1	accepted call (Tea.declarations writes π2#Table.0[*].1.1)
+platforms/browser-tea	Tea	505:12	call Tea.tableFoldl <call Tea.tableEmpty>#Table.0	accepted call (<lambda> writes what Tea.tableFoldl supplies it)
+platforms/browser-tea	Tea	505:52	call Tea.keep d#Table.0	accepted callback-param (Tea.tableFoldl supplies it owned)
+platforms/browser-tea	Tea	506:5	call Tea.tableFoldl kept#Table.0	accepted call (<lambda> writes what Tea.tableFoldl supplies it)
+platforms/browser-tea	Tea	506:50	call Tea.arrive d#Table.0	accepted callback-param (Tea.tableFoldl supplies it owned)
+platforms/browser-tea	Tea	516:13	call Tea.declarations <call Tea.want>#Table.0	accepted param (Tea.declarations writes π2#Table.0)
+platforms/browser-tea	Tea	516:13	call Tea.declarations <call Tea.want>#Table.0[*].1.1	accepted param (Tea.declarations writes π2#Table.0[*].1.1)
+platforms/browser-tea	Tea	516:32	call Tea.want wanted#Table.0	accepted param (Tea.want writes π4#Table.0)
+platforms/browser-tea	Tea	516:32	call Tea.want wanted#Table.0[*].1.1	accepted param (Tea.want writes π4#Table.0[*].1.1)
+platforms/browser-tea	Tea	526:22	List.update rows	accepted param
+platforms/browser-tea	Tea	526:22	List.update rows[*].1.1	accepted param (<lambda> writes what List.update supplies it)
+platforms/browser-tea	Tea	527:42	List.push taps	accepted callback-param (List.update supplies it owned)
+platforms/browser-tea	Tea	530:24	List.insertAt rows	accepted param
+platforms/browser-tea	Tea	533:20	List.push rows	accepted param
+platforms/browser-tea	Tea	541:13	call Tea.tableInsert d#Table.0	accepted param (Tea.tableInsert writes π1#Table.0)
+platforms/browser-tea	Tea	554:13	call Tea.tableInsert d#Table.0	accepted param (Tea.tableInsert writes π1#Table.0)
+platforms/browser-tea	Tea	660:24	List.update rows	accepted param
+platforms/browser-tea	Tea	662:24	List.insertAt rows	accepted param
+platforms/browser-tea	Tea	665:20	List.push rows	accepted param
+platforms/browser-tea	Tea	674:53	List.removeAt rows	accepted param
+platforms/browser-tea	Tea	693:12	call Tea.tableRemoveRange rows	accepted param (Tea.tableRemoveRange writes π1)
+platforms/browser-tea	Tea	727:13	call Tea.tableReverseRange rows	accepted param (Tea.tableReverseRange writes π1)
+platforms/browser-tea	Tea	728:13	call Tea.tableReverseRange a	accepted param (Tea.tableReverseRange writes π1)
+platforms/browser-tea	Tea	729:13	call Tea.tableReverseRange b	accepted param (Tea.tableReverseRange writes π1)
+platforms/browser-tea	Tea	730:9	call Tea.tablePop c	accepted param (Tea.tablePop writes π1)
+platforms/browser-tea	Tea	736:9	call Tea.tableReverseRange <call List.swap>	accepted param (Tea.tableReverseRange writes π1)
+platforms/browser-tea	Tea	736:28	List.swap rows	accepted param
+platforms/browser-tea	Tea	742:41	call Tea.tablePop <call List.pop>	accepted param (Tea.tablePop writes π1)
+platforms/browser-tea	Tea	742:51	List.pop rows	accepted param
+bench/websocket/server	Main	71:11	construction <call List.copy>	accepted call
+bench/size-apps/ApiAndRoutes.beni	ApiAndRoutes	114:41	++ model.log	accepted param
+bench/size-apps/ApiAndRoutes.beni	ApiAndRoutes	125:41	++ model.log	accepted param
+bench/size-apps/ApiAndRoutes.beni	ApiAndRoutes	146:61	++ model.log	accepted param
+bench/size-apps/ApiAndRoutes.beni	ApiAndRoutes	151:41	++ model.log	accepted param
+bench/size-apps/ApiAndRoutes.beni	ApiAndRoutes	156:35	++ model.log	accepted param
+bench/size-apps/ApiAndRoutes.beni	ApiAndRoutes	162:53	++ model.log	accepted param
+bench/size-apps/ApiAndRoutes.beni	ApiAndRoutes	217:5	entry ApiAndRoutes.update model.log	accepted entry

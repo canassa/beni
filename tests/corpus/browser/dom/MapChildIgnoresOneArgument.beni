@@ -1,0 +1,42 @@
+-- `MapChildIgnoresArgument` with a child of two parameters that reads only
+-- the second (backend.md §15.4, amended 2026-12-26).
+import Browser
+import Html exposing (Html)
+import List
+import String
+
+
+type Msg
+    = IncA
+    | IncB
+    | Set Int
+
+
+type alias Model =
+    a : Int
+    b : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+        Set k →
+            { model | a = k }
+
+
+child : Int, Int → Html Int
+child k j = <i>{String.fromInt j}</i>
+
+
+view : Model → Html Msg
+view model = <div><button id="a" onClick={IncA}>a</button>{Html.map (child model.a 3) Set}</div>
+
+
+main : Browser.Program
+main = Browser.program { init = λ⊤ → { a = 0, b = 0 }, update = update, view = view }

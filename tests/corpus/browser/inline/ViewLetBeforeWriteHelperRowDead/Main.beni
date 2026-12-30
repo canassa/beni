@@ -1,0 +1,77 @@
+-- The dead twin of `ViewLetBeforeWriteHelperRow`: each push writes a copy (#3196).
+
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = IncA
+    | IncB
+
+
+type alias Model =
+    a : Int
+    b : Int
+    xs : List Int
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+        IncB →
+            { model | b = model.b + 1 }
+
+
+panel : Model → Html Msg
+panel model =
+    ys = [ 1, 2 ]
+    n = List.length ys
+    zs = List.push (List.copy ys) model.a
+
+    if model.b > 0 then
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="z">{ints zs}</p>
+            <p id="y">{String.fromInt n}</p>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={IncA}>a</button>
+            <button id="b" onClick={IncB}>b</button>
+            <p id="z">{ints zs}</p>
+        </main>
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        <p id="top">{model.a}</p>
+        {panel model}
+        <ul><For each={[ model.a, model.b ]} keyed={False}>{λq → row q model.b}</For></ul>
+    </div>
+
+
+row : Int, Int → Html Msg
+row q b =
+    ws = [ q ]
+    k = List.length ws
+    vs = List.push (List.copy ws) q
+
+    if b > 0 then
+        <li>{ints vs}/{k}</li>
+    else
+        <li>{ints vs}</li>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, b = 0, xs = [ 7, 8 ] }, update = update, view = view }

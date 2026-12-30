@@ -1,5 +1,5 @@
 -- Report 122, fault 3. A For row function keeps its item; nothing hands the items of each to it (kernel 6.12).
--- live: v3 accepts it and the in-place build reads a stale list. It must be refused.
+-- live: the checker accepts it and the in-place build reads a stale list. It must be refused.
 
 import Html exposing (Html)
 import List

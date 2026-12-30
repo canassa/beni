@@ -1,0 +1,2 @@
+# Before 2026-12-25: A worded row whose effect cannot suspend keeps a value of a cell's contents across `Task.fromHost`, inside a fiber, where no other fiber runs; every answer is the copying one (ownership-kernel.md §6 rule 10, *Below*, amended 2026-12-25; #3174). Since then every worded row of a platform whose body reaches JavaScript is refused at its name, its words true or not (`worded_body_calls_javascript`; ownership-kernel.md §6 rule 10, *A worded body of a platform does not reach JavaScript*, #3184).
+11:1 worded_body_calls_javascript drains

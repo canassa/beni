@@ -1,0 +1,4 @@
+# A --library build: host JavaScript calls each export with values it may still hold, so an export that writes its parameter is refused (ownership-kernel.md §6 rule 14, *A `--library` build*).
+12:15 list_still_used value
+16:16 list_still_used value
+29:5 list_still_used value

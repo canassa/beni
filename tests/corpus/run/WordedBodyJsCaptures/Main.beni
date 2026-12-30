@@ -1,0 +1,139 @@
+-- Platform rows with ownership words whose beni bodies reach JavaScript and
+-- keep or answer a parameter that the words call `borrowed`, through a
+-- function of the body's own: what that function does with what it
+-- captured, and what it answers, are the body's own (ownership-kernel.md §6
+-- rule 10, *What a worded body that reaches JavaScript does itself*). Each
+-- row is refused in the platform's build. Before, a caller read the words
+-- and pushed onto the list it had handed: the cell then held `1,2,3,9`,
+-- each answer was the caller's own list, and the answers of `viaTopApp`
+-- and `viaHeld` were the shared list.
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Wp
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+-- The cell after a row kept `1,2,3` in it and the caller pushed 9.
+kept : (Ref (List Int), List Int → ⊤) → String
+kept put =
+    r = Ref.make []
+    xs = List.range 1 3
+    put r xs
+    ys = List.push xs 9
+    ints (Ref.get r) ++ ";" ++ ints ys
+
+
+answer : ⊤ → String
+answer ⊤ =
+    xs = List.range 1 3
+    zs = List.push (Wp.viaApp xs [ 5 ]) 9
+    ints xs ++ ";" ++ ints zs
+
+
+captured : ⊤ → String
+captured ⊤ =
+    xs = List.range 1 3
+    zs = List.push (Wp.viaCaptured xs) 9
+    ints xs ++ ";" ++ ints zs
+
+
+fnParam : ⊤ → String
+fnParam ⊤ =
+    xs = List.range 1 3
+    zs = List.push (Wp.viaFnParam (λ⊤ → xs) [ 5 ]) 9
+    ints xs ++ ";" ++ ints zs
+
+
+topApp : ⊤ → String
+topApp ⊤ =
+    zs = List.push (Wp.viaTopApp [ 5 ]) 9
+    ints zs ++ ";" ++ ints (Wp.plain 0)
+
+
+held : ⊤ → String
+held ⊤ =
+    zs = List.push (Wp.viaHeld { g = λ⊤ → Wp.plain 0 } [ 5 ]) 9
+    ints zs ++ ";" ++ ints (Wp.plain 0)
+
+
+sharedKept : ⊤ → String
+sharedKept ⊤ =
+    r = Ref.make []
+    Wp.putShared r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
+sharedOn : ⊤ → String
+sharedOn ⊤ =
+    r = Ref.make []
+    Wp.putOnShared r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
+sharedOnOn : ⊤ → String
+sharedOnOn ⊤ =
+    r = Ref.make []
+    Wp.putSharedOn r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
+cellOn : ⊤ → String
+cellOn ⊤ =
+    r = Ref.make []
+    r2 = Ref.make (List.range 1 3)
+    Wp.putOnCell r r2 [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Ref.get r2)
+
+
+sharedArg : ⊤ → String
+sharedArg ⊤ =
+    r = Ref.make []
+    Wp.putSharedArg r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
+sharedJoin : ⊤ → String
+sharedJoin ⊤ =
+    r = Ref.make []
+    Wp.putSharedJoin r [ 5 ]
+    Ref.set r (List.push (Ref.get r) 9)
+    ints (Ref.get r) ++ ";" ++ ints (Wp.plain 0)
+
+
+main : Program
+main =
+    Node.printLines
+        [ kept Wp.putPure
+        , kept Wp.putEach
+        , kept λr xs → Wp.putMap r xs [ 5 ]
+        , kept λr xs → Wp.putLocal r xs [ 5 ]
+        , kept λr xs → Wp.putVia r xs [ 5 ]
+        , answer ⊤
+        , captured ⊤
+        , fnParam ⊤
+        , topApp ⊤
+        , kept λr xs → Wp.putRun r xs [ 5 ]
+        , kept λr xs → Wp.putPartial r xs [ 5 ]
+        , held ⊤
+        , kept λr xs → Wp.putOn r xs [ 5 ]
+        , kept λr xs → Wp.putStashed r xs [ 5 ]
+        , kept λr xs → Wp.putJoin r xs [ 5 ]
+        , kept λr xs → Wp.putJoinEach r xs [ 5 ]
+        , sharedKept ⊤
+        , sharedOn ⊤
+        , cellOn ⊤
+        , sharedOnOn ⊤
+        , kept λr xs → Wp.putPair r xs [ 5 ]
+        , sharedArg ⊤
+        , sharedJoin ⊤
+        ]

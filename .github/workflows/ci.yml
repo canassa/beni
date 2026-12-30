@@ -2,16 +2,13 @@
 # push to master, with the Zig and Node that flake.nix pins, so CI and every
 # developer run the same toolchain.
 #
-# Every job runs on azathoth (the owner, 2026-11-08): ephemeral
-# self-hosted runners, label `azathoth`, NixOS, in a slice of 10 CPUs and
-# 14 GiB, fenced off the host's services (infra repository,
-# hosts/azathoth/github-runners.nix). The host's Nix daemon serves `nix
-# develop`, and the host keeps the dev shells' closures in its store, so no
-# job installs Nix or caches a store. Each job starts in an empty work
-# directory and takes master's Zig and run-hash caches from the host
-# (.github/ci-cache.sh): every job reads them, and only a master run of
-# this workflow, proven by GitHub's OIDC token, writes them. Fork pull
-# requests run only after the owner approves them.
+# Every job runs on GitHub's hosted runners, `ubuntu-latest` (the owner,
+# 2026-12-22). Each job that needs Nix installs it and fetches its dev
+# shell from cache.nixos.org (.github/actions/nix). The Zig and run-hash
+# caches are actions/cache entries: every job restores master's, only a
+# push to master saves them, and the nightly run also saves the Chrome
+# job's Zig caches. A pull request's run saves no entry, so it cannot
+# change what master restores.
 #
 name: ci
 
@@ -36,11 +33,11 @@ on:
 permissions: {}
 
 # A newer push to a pull request replaces its older run, and a newer push
-# to master replaces the older master run (the owner, 2026-11-09): the 3
-# azathoth runners spent most of their time on runs of commits that were
-# already behind. A commit between two quick pushes to master gets no run
-# of its own; the newer run checks it. Nightly and manual runs each have a
-# group of their own.
+# to master replaces the older master run (the owner, 2026-11-09): runs of
+# commits that are already behind only take runners from the newer ones.
+# A commit between two quick pushes to master gets no run of its own; the
+# newer run checks it. Nightly and manual runs each have a group of their
+# own.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || (github.event_name == 'push' && github.ref == 'refs/heads/master') && 'ci-master' || format('ci-run-{0}', github.run_id) }}
   cancel-in-progress: true
@@ -48,23 +45,20 @@ concurrency:
 jobs:
   tests:
     name: tests
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The OIDC token that proves a master run to the cache store.
-      id-token: write
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # The profile is a garbage-collector root for the shell's closure
-      # while the job runs, so the host's weekly collection cannot remove it
-      # under a running job.
-      - name: dev shell
+      # Nix, with no GitHub token in its configuration, and the dev shell
+      # (.github/actions/nix).
+      - name: Nix and the dev shell
         id: dev-shell
-        run: nix develop --profile "$RUNNER_TEMP/dev-shell" --command true
+        uses: ./.github/actions/nix
 
       # The dev shell puts Zig's global cache in `~/.cache/zig-beni` unless
       # ZIG_GLOBAL_CACHE_DIR is set already (flake.nix, `zigGlobalCache`).
@@ -91,10 +85,18 @@ jobs:
           echo "BENI_RUN_HASH_DIR=$HOME/.cache/beni-run-hashes" >> "$GITHUB_ENV"
           BENI_RUN_HASH_DIR=$HOME/.cache/beni-run-hashes nix develop --command sh -c 'test "$BENI_RUN_HASH_DIR" = "$HOME/.cache/beni-run-hashes"'
 
-      # Zig's local and global caches, from master's newest build.
+      # Zig's local and global caches, from master's newest build. A pull
+      # request restores from its own scope and from master's, and it saves
+      # nothing; master never restores from a pull request's scope.
       - name: restore the Zig caches
         id: zig-cache
-        run: .github/ci-cache.sh restore "zig-azathoth-${{ hashFiles('flake.lock') }}"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .zig-cache
+            ~/.cache/zig
+          key: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+          restore-keys: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
 
       # Zig never prunes its cache, and each master run saves the restored
       # cache plus its own additions. When a master run restores more than
@@ -113,13 +115,17 @@ jobs:
       # The run-hash cache, from master's newest run. Restoring takes
       # master's entries into a pull request, never the other way: a pull
       # request saves nothing, so CI's verdict on master depends on no pull
-      # request's cache and on no developer's. The name hashes the harness
+      # request's cache and on no developer's. The key hashes the harness
       # that decides "passed" (the owner, 2026-10-28): a digest does not
       # cover it, so a run with a changed harness restores no entry an
       # older one wrote.
       - name: restore the run-hash cache
         id: run-hash-cache
-        run: .github/ci-cache.sh restore "run-hashes-azathoth-${{ hashFiles('tests/blackbox/**', 'tests/browser/**', 'tests/serve/**', 'tests/workers/**', 'tests/test_runner.zig', 'build.zig') }}"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/beni-run-hashes
+          key: run-hashes-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/blackbox/**', 'tests/browser/**', 'tests/serve/**', 'tests/workers/**', 'tests/test_runner.zig', 'build.zig') }}-${{ github.sha }}
+          restore-keys: run-hashes-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/blackbox/**', 'tests/browser/**', 'tests/serve/**', 'tests/workers/**', 'tests/test_runner.zig', 'build.zig') }}-
 
       # A digest is never removed, and each master run saves the restored
       # cache plus its own additions. When a master run restores more than
@@ -141,18 +147,27 @@ jobs:
 
       # Only a push to master saves, also when a test fails, so every pull
       # request starts from master's newest build. A pull request's run
-      # writes no cache entry: it cannot change what master restores. A save
-      # replaces the entry of the same name.
+      # writes no cache entry: it cannot change what master restores. The
+      # key is new for each commit: it exists already only on a re-run, and
+      # then there is nothing to save.
       - name: save the Zig caches
-        if: ${{ !cancelled() && github.event_name == 'push' }}
-        run: .github/ci-cache.sh save "zig-azathoth-${{ hashFiles('flake.lock') }}" .zig-cache ~/.cache/zig
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.zig-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .zig-cache
+            ~/.cache/zig
+          key: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
 
       # The run-hash cache is saved by a push to master, also when a test
       # fails: a failed program writes no digest, and the programs that
       # passed are verified.
       - name: save the run-hash cache
-        if: ${{ !cancelled() && github.event_name == 'push' }}
-        run: .github/ci-cache.sh save "run-hashes-azathoth-${{ hashFiles('tests/blackbox/**', 'tests/browser/**', 'tests/serve/**', 'tests/workers/**', 'tests/test_runner.zig', 'build.zig') }}" ~/.cache/beni-run-hashes
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.run-hash-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/beni-run-hashes
+          key: run-hashes-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/blackbox/**', 'tests/browser/**', 'tests/serve/**', 'tests/workers/**', 'tests/test_runner.zig', 'build.zig') }}-${{ github.sha }}
 
   # The playground's shipped compiler against the native one, byte for
   # byte, on the corpus (docs/design/playground.md §6): `zig build
@@ -162,19 +177,17 @@ jobs:
   # the `tests` job's, so the two jobs never save one key.
   playground:
     name: playground (wasm against native)
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The OIDC token that proves a master run to the cache store.
-      id-token: write
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: dev shell
-        run: nix develop --command true
+      - name: Nix and the dev shell
+        uses: ./.github/actions/nix
 
       # As in `tests`: the global cache stays `~/.cache/zig`.
       - name: Zig's global cache
@@ -184,7 +197,15 @@ jobs:
 
       - name: restore the Zig caches
         id: zig-cache
-        run: .github/ci-cache.sh restore "zig-playground-azathoth-${{ hashFiles('flake.lock') }}" "zig-azathoth-${{ hashFiles('flake.lock') }}"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .zig-cache
+            ~/.cache/zig
+          key: zig-playground-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+          restore-keys: |
+            zig-playground-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
+            zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
 
       # As in `tests`: a master run that restores more than 3 GiB starts
       # from nothing.
@@ -201,8 +222,13 @@ jobs:
         run: nix develop --command zig build test-playground
 
       - name: save the Zig caches
-        if: ${{ !cancelled() && github.event_name == 'push' }}
-        run: .github/ci-cache.sh save "zig-playground-azathoth-${{ hashFiles('flake.lock') }}" .zig-cache ~/.cache/zig
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.zig-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .zig-cache
+            ~/.cache/zig
+          key: zig-playground-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
 
   # The Lean ownership proofs (proofs/ownership/README.md):
   # `scripts/audit.sh`, the independent audit, then `lake build`, the
@@ -211,12 +237,12 @@ jobs:
   # `axiom`, fails the run.
   #
   # The job runs the audit files of the pull request itself: Axioms.lean,
-  # Audit.lean, scripts/audit.sh, the lakefile, flake.nix and this
-  # workflow. So a pull request that weakens them passes its own weaker
-  # audit, and this job does not catch it. #263 adds .github/CODEOWNERS,
-  # which names the owner for these files. When the ruleset on master
-  # requires a review from code owners, a change to them needs the
-  # owner's review.
+  # Audit.lean, scripts/audit.sh, the lakefile, flake.nix, this workflow
+  # and .github/actions/nix. So a pull request that weakens them passes
+  # its own weaker audit, and this job does not catch it. #263 adds
+  # .github/CODEOWNERS, which names the owner for these files. When the
+  # ruleset on master requires a review from code owners, a change to
+  # them needs the owner's review.
   # `nix develop` also evaluates the flake of the pull request, and runs
   # its shellHook, before any audit.
   #
@@ -237,11 +263,11 @@ jobs:
   # runs, because `check` fails when a job is skipped; its first step
   # decides if the other steps run.
   #
-  # Lean, 2.7 GB, comes from cache.nixos.org into azathoth's Nix store,
-  # where it stays between runs.
+  # Lean, 2.7 GB, comes from cache.nixos.org on every run that checks the
+  # proofs.
   lean:
     name: lean (ownership proofs)
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 60
@@ -265,7 +291,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: dev shell
+      - name: Nix and the ownership shell
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        uses: ./.github/actions/nix
+        with:
+          shell: ownership
+
+      - name: lean --version
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: nix develop .#ownership --command lean --version
 
@@ -317,7 +349,7 @@ jobs:
   # 2026-11-05).
   browser-plan:
     name: choose Chrome corpus
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 5
@@ -394,11 +426,9 @@ jobs:
     name: Chrome
     needs: browser-plan
     if: ${{ needs.browser-plan.outputs.run == 'true' || needs.browser-plan.outputs.pages == 'true' }}
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The OIDC token that proves a master run to the cache store.
-      id-token: write
     timeout-minutes: 60
     # `deploy-pages` deploys only a site whose check passed.
     outputs:
@@ -411,19 +441,31 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/b"
           echo "TMPDIR=$RUNNER_TEMP/b" >> "$GITHUB_ENV"
-      # Chromium keeps its user-namespace sandbox: NixOS allows user
-      # namespaces, and the runner's unit lets a job create them, so nothing
-      # is switched on here.
-      - name: browser dev shell
+      # Ubuntu restricts user namespaces to AppArmor-listed binaries. The
+      # Nix store Chromium is not on that list; allow its user-namespace
+      # sandbox on this disposable runner, rather than disabling sandboxing.
+      - name: allow the Chromium user-namespace sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Nix and the browser shell
         id: dev-shell
-        run: nix develop .#browser --profile "$RUNNER_TEMP/browser-shell" --command true
+        uses: ./.github/actions/nix
+        with:
+          shell: browser
       - name: Zig's global cache
         run: |
           echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
           ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig nix develop .#browser --command zig env | grep -F ".global_cache_dir = \"$HOME/.cache/zig\""
       - name: restore the Zig caches
         id: zig-cache
-        run: .github/ci-cache.sh restore "zig-browser-azathoth-${{ hashFiles('flake.lock') }}" "zig-azathoth-${{ hashFiles('flake.lock') }}"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .zig-cache
+            ~/.cache/zig
+          key: zig-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+          restore-keys: |
+            zig-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
+            zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
       - name: bound the Zig caches
         if: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}
         run: |
@@ -455,23 +497,28 @@ jobs:
         if: ${{ !cancelled() && steps.dev-shell.outcome == 'success' && needs.browser-plan.outputs.pages == 'true' }}
         run: nix develop .#browser --command zig build test-pages --summary all
       - name: save the Zig caches
-        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') }}
-        run: .github/ci-cache.sh save "zig-browser-azathoth-${{ hashFiles('flake.lock') }}" .zig-cache ~/.cache/zig
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && steps.zig-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .zig-cache
+            ~/.cache/zig
+          key: zig-browser-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
 
   # The `workers/` corpus (docs/design/boundary.md §9.12 (k)): Workers
   # built for the `cloudflare` platform, run under Miniflare's `workerd` by
   # tests/workers/driver.mjs, on 127.0.0.1, with nothing deployed and no
   # account used: `zig build test-workers`. Its shell, `.#workers`, adds
   # nixpkgs' wrangler to the default shell (a closure of 3.05 GB, against
-  # 1.0 GB), which stays in azathoth's Nix store. It runs on every pull request,
-  # because a change to `core/`, the emitter or the platform can break a
+  # 1.0 GB), from cache.nixos.org. It runs on every pull request, because
+  # a change to `core/`, the emitter or the platform can break a
   # Worker, and `check` needs it. It uses no run-hash cache: an empty
   # BENI_RUN_HASH_DIR, which the shell keeps, so every program runs every
   # time, 34 s for the corpus locally. It builds the beni the `tests` job
   # builds, so it restores that job's Zig caches and saves none.
   workers:
     name: workers
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 45
@@ -479,9 +526,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: workers dev shell
+      - name: Nix and the workers shell
         id: dev-shell
-        run: nix develop .#workers --profile "$RUNNER_TEMP/workers-shell" --command true
+        uses: ./.github/actions/nix
+        with:
+          shell: workers
       - name: Zig's global cache
         run: |
           echo "ZIG_GLOBAL_CACHE_DIR=$HOME/.cache/zig" >> "$GITHUB_ENV"
@@ -495,7 +544,13 @@ jobs:
       # The tests job's Zig caches, from master's newest build. This job
       # saves none, so it cannot grow them.
       - name: restore the Zig caches
-        run: .github/ci-cache.sh restore "zig-azathoth-${{ hashFiles('flake.lock') }}"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .zig-cache
+            ~/.cache/zig
+          key: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+          restore-keys: zig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock') }}-
       - name: zig build test-workers
         run: nix develop .#workers --command zig build test-workers --summary all
 
@@ -523,7 +578,7 @@ jobs:
     name: compare with master's head
     needs: [pages, browser]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.browser.outputs.site == 'success' }}
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 5
@@ -549,7 +604,7 @@ jobs:
     name: deploy to GitHub Pages
     needs: pages-head
     if: ${{ needs.pages-head.outputs.current == 'true' }}
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       pages: write
       id-token: write
@@ -586,7 +641,7 @@ jobs:
     name: check
     if: always()
     needs: [tests, playground, lean, browser-plan, browser, workers, pages]
-    runs-on: [self-hosted, azathoth]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 5

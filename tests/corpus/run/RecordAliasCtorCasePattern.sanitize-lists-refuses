@@ -1,0 +1,2 @@
+# The checker refuses the push: the constructor pattern binds the fields, and `u` is the list `v` reads after it (ownership-kernel.md §11.4).
+20:17 list_still_used List.push

@@ -94,7 +94,7 @@ pub const magic = "BENIDEP\x00";
 /// a cache ever needs.
 ///
 /// Version 2 (`checker-v2.md` §14.2): `arity` is a `u16`, with
-/// interface v3's `Type.arity`. Version 3: flag bit 4, `holds_markup`.
+/// interface version 3's `Type.arity`. Version 3: flag bit 4, `holds_markup`.
 // Version 5 includes whether a nominal payload can hold mutable cells.
 pub const digest_version: u32 = 5;
 

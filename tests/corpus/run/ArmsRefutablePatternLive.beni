@@ -1,4 +1,4 @@
--- An adversarial review's program for ownership-v3-kernel.md §6 rule 7, *A
+-- An adversarial review's program for ownership-kernel.md §6 rule 7, *A
 -- callee's arms*: `pick`'s first arm, `Just (Just x)`, matches only some
 -- values made with `Just`, so `Just Nothing` takes the last arm, which
 -- answers the model that `Maybe.map`'s `Just` arm wrote. An arm whose

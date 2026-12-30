@@ -1,7 +1,7 @@
 -- A callee or a closure stores a value in a cell, reaches a switch point, then stores another value,
 -- while a fiber, a `Log` sink or a `Task.soon` callback that holds the cell reads it at that switch point
 -- and keeps what it read; the caller then writes the stored value in place: each write is refused
--- (`ownership-v3-kernel.md` §13 item 12, *What the body stored*, amended 2026-12-14; #2992). Copying,
+-- (`ownership-kernel.md` §13 item 12, *What the body stored*, amended 2026-12-14; #2992). Copying,
 -- what the reader kept is the value as it was stored. Its dead twin is `CellStoredParkRenew`.
 import Deferred
 import Io

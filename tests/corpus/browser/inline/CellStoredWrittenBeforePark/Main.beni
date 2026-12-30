@@ -1,8 +1,8 @@
 -- A spawned body updates a field of a fresh record in place, stores the
 -- updated record in a cell and yields, while the frame reads the cell at
 -- its own yield: the cell holds the new name of the written record, which
--- nothing writes after it, so the page is accepted under v3 and written in
--- place, and shows what the copying page shows (`ownership-v3-kernel.md`
+-- nothing writes after it, so the page is accepted by the checker and written in
+-- place, and shows what the copying page shows (`ownership-kernel.md`
 -- §13 item 12, *What the body stored*, amended 2026-12-13; #2976). Its live
 -- twin is `CellStoredWrittenBeforeParkLive`.
 import Cmd exposing (Cmd)

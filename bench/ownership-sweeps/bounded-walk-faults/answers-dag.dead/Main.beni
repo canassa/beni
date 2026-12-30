@@ -1,4 +1,4 @@
--- The dead twin of `answers-dag.live` (research report 127): nothing reads `xs` after
+-- The dead twin of `answers-dag.live` (research report 169): nothing reads `xs` after
 -- the write. The checker has no claim on the answer and refuses; the walk
 -- must end.
 import List

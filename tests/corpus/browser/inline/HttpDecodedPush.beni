@@ -1,7 +1,7 @@
 -- The answer of `Http.request`, decoded by `Http.expectSchema` of a schema
 -- value the call does not name (`names`, `Schema.list Schema.string`,
 -- handed through `send`'s parameter), is a list the decoding run made: the
--- function the `Expect` holds is followed (ownership-v3-kernel.md §6 rule 2,
+-- function the `Expect` holds is followed (ownership-kernel.md §6 rule 2,
 -- *A function held in a value a callee answers*), its run of `Schema.parse`
 -- on its captured schema answers new cells where the command's schema
 -- decodes to new cells (§6 rule 14, *A schema value that decodes to new

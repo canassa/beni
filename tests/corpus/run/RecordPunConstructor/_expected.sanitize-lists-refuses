@@ -1,0 +1,2 @@
+# The checker refuses the call: `setA` writes a slot that the constructor's own layout has no location for (ownership-kernel.md §3.4).
+23:10 record_still_used call

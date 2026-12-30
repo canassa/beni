@@ -1,0 +1,9 @@
+# A callee stores a list it made in the caller's cell, writes it in place, runs the caller's k, which keeps what the cell holds, then stores another list (directly, its own name, a holder, a scope, a helper, a partial, a store back, a closure the frame runs): each call is refused (ownership-kernel.md §13 item 11, amended 2026-12-17; #3007).
+87:5 list_still_used value
+95:5 list_still_used value
+103:5 list_still_used value
+111:5 list_still_used value
+119:5 list_still_used value
+127:5 list_still_used value
+136:5 list_still_used value
+153:5 list_still_used value

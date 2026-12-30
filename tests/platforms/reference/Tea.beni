@@ -265,7 +265,7 @@ keyed host path policy job state =
         ( Queue, _ ) →
             -- `browser-reference.md` §5 (1): the bodies it waits for stay under
             -- the path beside it, so a later `Restart` or `Cmd.cancel` reaches them.
-            put state path [ …old, spawnAfter host state.scope (λ⊤ → waitFor old) job ]
+            put state path [ …List.copy old, spawnAfter host state.scope (λ⊤ → waitFor old) job ]
 
         ( Concurrent, _ ) →
             put state path [ …old, spawn host state.scope job ]
@@ -288,7 +288,7 @@ keyedNow host path policy job state =
 
         ( Queue, _ ) →
             -- `browser-reference.md` §5 (1), as in `keyed`.
-            put state path [ …old, (starter policy old) host state.scope job ]
+            put state path [ …List.copy old, (starter policy old) host state.scope job ]
 
         ( Concurrent, _ ) →
             put state path [ …old, queue host job ]

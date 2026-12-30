@@ -1,4 +1,4 @@
--- A key made outside `Hosted.key` (`ownership-v3-kernel.md` §6 rule 10, *A
+-- A key made outside `Hosted.key` (`ownership-kernel.md` §6 rule 10, *A
 -- platform's trusted row*; research report 153 §4): the project's own
 -- platform layer builds a `Key` with `Js.to` and puts in it a comparer
 -- that keeps the key it is handed. `Hosted.compare` reads the comparer of

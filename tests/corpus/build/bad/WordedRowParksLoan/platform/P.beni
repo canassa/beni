@@ -1,0 +1,14 @@
+--! A test platform: a worded row whose words are true and whose beni body
+--! keeps a value of a cell's contents across a sleep.
+
+import Io
+import List
+import Ref exposing (Ref)
+
+
+--| The length the cell's list had before a sleep of 20 ms.
+pub lengthBefore : cellread Ref (List Int) → Int
+lengthBefore r =
+    l0 = Ref.get r
+    Io.sleep 20
+    List.length l0

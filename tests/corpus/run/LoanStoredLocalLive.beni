@@ -1,6 +1,6 @@
 -- The live twin of `LoanStoredLocal`'s `outlives`: the list built from the
 -- loan is read through its element after the update, so the update may not
--- edit the contents in place (ownership-v3-kernel.md §13, #2584). `count`
+-- edit the contents in place (ownership-kernel.md §13, #2584). `count`
 -- reads only the built list's own array, which the update does not write.
 import List
 import Node exposing (Program)

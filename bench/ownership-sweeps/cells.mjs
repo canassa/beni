@@ -1192,7 +1192,7 @@ function genReach(shape, at, live) {
 // reads (`schedDetached`, `schedRoot`, `schedHelperDetached`); a detached reader in a mask
 // (`detachedMaskRead`); and, safe, unmasked detached and root readers of the frame's write, which the
 // program's stop cancels (`detachedRead`, `rootRead`); and the shapes of the lane's reviewer (below).
-// Before #2613 v3 accepted the live twins and they trapped (but `detachedRead` and `rootRead`, which pass).
+// Before #2613 the checker accepted the live twins and they trapped (but `detachedRead` and `rootRead`, which pass).
 // The twin is `live` where the write is in place.
 const RUNON_OTHERS = {
   maskRead: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptible λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.get r))'],

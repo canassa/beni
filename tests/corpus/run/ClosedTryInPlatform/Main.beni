@@ -1,0 +1,31 @@
+-- run: the `?` is a platform's (`Trying.conv`), and its subject's type is
+-- closed: `Result String Int`. A keyed module puts such a subject in the
+-- wild set; a platform's module keys nothing, so every `?` of it says its
+-- shape and every `Result` is wild (`backend.md` §9, *Declared-type
+-- filtering of fact 3*, amended 2026-12-27). Before, the failure `chkS`
+-- makes was filtered out of `viaConv`'s binding of `Result String (List
+-- String)`, and the `Err` arm read `v` as `undefined`. Both builds print the
+-- same.
+import Node exposing (Program)
+import String
+import Trying
+
+
+chkS : Int → Result String Int
+chkS k = if k > 0 then Ok k else Err "bad"
+
+
+viaConv : Int → String
+viaConv k =
+    v = [ "s" ]
+    r0 = Trying.conv (chkS k)
+    case r0 of
+        Err _ →
+            "err " ++ String.join v ","
+
+        Ok nb →
+            "ok " ++ String.join nb ","
+
+
+main : Program
+main = Node.printLines (List.map [ -1, 2 ] viaConv)

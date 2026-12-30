@@ -1,4 +1,4 @@
--- Research report 134, a sibling of view-let-kept.live: two pushes in a chain onto the kept `let`. v3
+-- Research report 134, a sibling of view-let-kept.live: two pushes in a chain onto the kept `let`. The checker
 -- must refuse the first.
 import Browser
 import Comp

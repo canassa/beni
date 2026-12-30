@@ -1,4 +1,4 @@
--- A sibling of fault 1 of research report 126 that no memo bounds: each
+-- A sibling of fault 1 of research report 168 that no memo bounds: each
 -- closure hands its own parameter to one of three captured closures, and the
 -- leaves write it, so each judgment reads the chain of holders above it, a
 -- different chain on each path. The walk ends at its step limit, a loud

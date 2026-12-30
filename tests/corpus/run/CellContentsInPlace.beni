@@ -1,5 +1,5 @@
 -- A cell's contents written in place where nothing else holds them
--- (`ownership-v3-kernel.md` §13, #981, #2521): `Ref.update` hands its
+-- (`ownership-kernel.md` §13, #981, #2521): `Ref.update` hands its
 -- function the contents, which it writes, and the cell holds the answer; a
 -- `Ref.get` after reads the new contents, so no old value is read. A store
 -- renews the contents, a helper's update renews its caller's cell, and a

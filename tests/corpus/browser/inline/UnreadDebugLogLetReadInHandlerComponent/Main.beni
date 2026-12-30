@@ -1,0 +1,34 @@
+-- Another module's view helper shown twice, a component, whose `Debug.log`
+-- `let` is read only by its handler's value (#3238's twin): the component
+-- keeps the message from the render that made it.
+import Html exposing (Html)
+import Panel
+import Tea
+
+
+type Msg
+    = IncA
+
+
+type alias Model =
+    a : Int
+    k : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+
+
+pick : Int → Msg
+pick n = IncA
+
+
+view : Model → Html Msg
+view model = <main>{Panel.panel model.a pick}<hr />{Panel.panel model.a pick}</main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

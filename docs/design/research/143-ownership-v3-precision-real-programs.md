@@ -1,7 +1,7 @@
 # 143 — Precision of v3 on real programs: the refusals, and three fixes
 
-*Research report, 2026-11-15. The ownership checker v3 (`--ownership=v3`, `src/own3/`,
-`ownership-v3-kernel.md`) refuses some safe writes in real programs. This report lists every v3 refusal
+*Research report, 2026-11-15. The ownership checker v3 (`--ownership=v3`, `src/own/`,
+`ownership-kernel.md`) refuses some safe writes in real programs. This report lists every v3 refusal
 in the real programs (the real-writes ledger, the apps of the corpus and the benches, `tests/corpus/run/`
 and `core/`), checks each one with the in-place oracle, groups them by cause, and fixes the three causes
 that a change of the checker alone can fix soundly. Each fix has a corpus fixture that is refused before
@@ -23,7 +23,7 @@ and accepted after, a live twin that stays refused, and a paragraph of the kerne
   3. **The fresh answers of a callback over aliased arguments are apart** (kernel §4.4). Where the
      arguments hold one cell at two places, a summary entry fed by an answer was `twice`, also when the
      answer holds no cell that the holder handed on.
-- **Real writes** (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
+- **Real writes** (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`): of the 308 writes v1
   judges, v3 accepted 287 and refused 20; it now accepts **289** and refuses **18**. Read line by line
   (the script now matches a v3 line by its text where one position has several, §5), it accepted 292
   and refused 15, and accepts **296** and refuses **11**. Of all v3 lines of the 32 real roots, 303 of 339
@@ -187,7 +187,7 @@ list it is handed): refused.
 | Conduit's v3 lines | 24 of 40 | 38 of 40 |
 | a line accepted before, refused after | — | none |
 
-The script change (`bench/ownership-v2-review.mjs`): the entry makes one line for each model location at
+The script change (`bench/ownership-ledger.mjs`): the entry makes one line for each model location at
 one position, and the script read every v1 line there as refused when any v3 line there was. It now
 takes the v3 line with the same text when there is one.
 
@@ -221,7 +221,7 @@ ReleaseFast, LLVM, `--jobs=1`, base `23ab068c89` against the fixes before the re
 run in turn with both compilers and the least time kept. The machine was shared and loaded; the sweeps
 of §7 were paused for the measures.
 
-**The corpus** (`bench/ownership-v2-review.mjs --checkers=v3`, v3's own time from `--self-profile`):
+**The corpus** (`bench/ownership-ledger.mjs --checkers=v3`, v3's own time from `--self-profile`):
 
 | Roots | Base | After | Change |
 |---|---:|---:|---:|
@@ -343,7 +343,7 @@ combination; before the rebase no verdict of theirs moved (their `SAME` counts a
 
 ## 8. The review
 
-One fresh reader had the diff of `src/own3/` and of the kernel, not this report, and was asked for a
+One fresh reader had the diff of `src/own/` and of the kernel, not this report, and was asked for a
 program that the new rules accept and that is unsafe in place. It wrote 704 programs in eleven families
 and ran each through `run.mjs --mode=both` on the compiler of the three fixes. **It found no fault**: every
 program was `SAME` or `REFUSED`.
@@ -373,8 +373,8 @@ tried, and `blind6e-faults/top-rewrite-send.live`, is refused by `rewrites`.
 ```sh
 node bench/ownership-sweeps/answers-sends.mjs <dir>/as
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=16 --tmp=<disk> <dir>/as
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 ```
 
-The forced in-place compiler of §2 drops the refusal in `src/own3/Enforce.zig` (`channel.add(…, false, …)`
+The forced in-place compiler of §2 drops the refusal in `src/own/Enforce.zig` (`channel.add(…, false, …)`
 and no diagnostic); it is not in the commits.

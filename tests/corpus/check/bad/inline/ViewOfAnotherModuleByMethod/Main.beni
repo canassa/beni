@@ -2,7 +2,7 @@
 -- fires, is called by static dispatch (`r.show 0`, a method of the type its
 -- module declares) in a keyed `For` row. A method call names it through a
 -- dispatch term, with no reference of its own, and is checked as a call is
--- (ownership-v3-kernel.md §6 rule 12, *A handler read at the event*, fact 1
+-- (ownership-kernel.md §6 rule 12, *A handler read at the event*, fact 1
 -- (b); the reviewer of #2712): the call is refused. `ViewOfAnotherModuleInRow`
 -- calls the view by name.
 import Html exposing (Html)

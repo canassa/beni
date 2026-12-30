@@ -193,7 +193,11 @@ that pins it (`ownership-checker.md` §24.6). The four checks below do not read 
 so the type, the interface, the arity check 4 counts and the emitted code are what they are without them.
 **What carries no words is taken at its worst**: a `foreign` with none escapes every argument and returns
 anything (the thesis's row), whatever its rung. The same words may stand on an ordinary declaration's
-signature in a package that may write `foreign` — core's functions over `Js`, such as `String.join`, are
+signature in a package that may write `foreign` (*amended 2026-12-24, the owner's decision:* where such a
+body reaches JavaScript its words are trusted as a `foreign`'s are, and they must be true of the whole
+body, JavaScript included; [`ownership-kernel.md`](ownership-kernel.md) §6 rule 10, *The words are
+trusted*; *amended 2026-12-25:* a platform's words are trusted also where its body reaches no
+JavaScript, and the check of that body is an aid; core's words are not trusted on that ground; *amended 2026-12-25, the owner's reserve rule, #3184:* outside core such a body may not reach JavaScript at all, `worded_body_calls_javascript`, so a platform writes a worded function that needs JavaScript as a `foreign` with a sibling, [`ownership-kernel.md`](ownership-kernel.md) §6 rule 10, *A worded body of a platform does not reach JavaScript*) — core's functions over `Js`, such as `String.join`, are
 `foreign` in all but form — and on no declaration of any other package (`misplaced_ownership_word`): the
 owner did not approve them for application code (Change 5(b)), whose ownership the checker reads from the
 body.
@@ -1195,20 +1199,37 @@ and `browser-direct`'s manifest drops it. What a platform does owe instead:
 - **the direct row's obligations** that its runtime keeps: P1–P4 and P7, in
   `ownership-checker.md` §30.3 and `backend.md` §15.5's amendment of 2026-10-15.
 
-**Which ownership checker judges the chain's programs is `"ownership"`** (*added 2026-11-27, on the
-ownership checker v3's branch only, #2657*; [`ownership-v3-kernel.md`](ownership-v3-kernel.md)).
-`"ownership": "v3"` says that `check` and `build` of a program built for the chain judge its
-ownership with the checker v3 (`src/own3/`), as the hidden `--ownership=v3` does, and enforce
-what it refuses; a `--ownership=` flag still names the checker, and `dump` prints the one its flags
-name. Such a build writes in place each record update v3 accepted, with v3's reads read first
-(`Lower.Input.records_v3_plain`), as v1's build writes a clean module's (`ownership-checker.md`
-§31.10), and reads the per-module facts that v1's clean table gives (kernel §11, last paragraph); its
-refusals name neither the prototype nor the flag; its lists are written as every build without an oracle writes them. Under
-`--ownership=v3` on the command line, with no oracle flag, nothing is written in place: that build
-is the oracle's copying leg (`bench/ownership-sweeps/run.mjs`). v3 reads no cache and no block of
-the checked core, so these builds check core from source (*a cost, #2657*). No other value is accepted, and a chain that does not say it is judged by v1. Inherited
-first-found down the chain like every field (§9.1). `browser-inline` declares it
-(`Chain.ownershipV3`, `Session.Options.ownership_chosen`).
+**Which ownership checker judged the chain's programs was `"ownership"`** (*added 2026-11-27, #2657;
+removed 2026-12-22*; [`ownership-kernel.md`](ownership-kernel.md)). Its value said that
+a chain's programs were judged by the checker of `ownership-kernel.md` rather than v1, and a hidden `--ownership=` flag
+named the checker. Both went with v1 and v2 (research report 166 §2.9): there is one ownership
+checker, `src/own/`, and `"lists"` alone decides what it does to a build. On a chain whose first
+`"lists"` is `"in-place"` (`browser-inline`), `check` and `build` enforce what it refuses, and the
+build writes in place each record update it accepted, with the reads that come after the write read
+first (kernel §11); its lists, dictionaries and cells are written as every build without an oracle
+writes them (#2569). The hidden, test-only `--ownership-everywhere` makes every chain enforce as an
+in-place one does, and `--sanitize-lists`, `--sanitize-records`, `--lists-in-place` and
+`--records-in-place` are the oracle's legs (`bench/ownership-sweeps/run.mjs`).
+
+*Amended 2026-12-23 (#2569; `backend.md` §4, the amendment of the same date to *Every platform edits in
+place*; specified, not built):* that amendment's slice 1 builds the withdrawal above. `"lists"` is read no
+more: `Manifest` reads it as an unknown key and ignores it, whatever its value, and `browser-inline`'s
+manifest drops it. Every `check` and `build` enforces every list demand, on every chain and with none, and
+core's and the chain's own modules are judged like the program's. `--ownership-everywhere` is deleted.
+Whether a chain enforces record demands and writes records in place is not a manifest key either: it is
+its markup lowering's `arm_fields` (§9.4.6), or the hidden `--records-in-place`.
+
+*Amended again 2026-12-23 (the owner's decision of the same date):* until #966 deletes them, a chain
+whose markup lowering is `browser`'s `dom` (`browser`, `browser-tea`, and a platform layered on either)
+does not enforce, and every write there copies (`backend.md` §4, *Every platform edits in place*, the
+amendment of the same date). That is the package's lowering, not a manifest key: no manifest can ask
+for it, and it goes with the two platforms.
+
+*Amended a third time 2026-12-23:* `"copyingOracle": true` is the one manifest key that exempts a chain:
+a test platform that is a copying oracle (`browser-reference`, `browser-reference.md` §2) enforces nothing
+and copies every write. The compiler accepts it only on a test platform: one `build.zig` embeds from
+`tests/`, or one read from a `tests/platforms/` directory (`backend.md` §4, the second amendment of that
+date).
 
 **The entry file's named exports are part of that shape, and it is `"exports"`** (*added
 2026-10-20*, §9.12 (c)). A platform whose host finds code by the entry module's export names — a
@@ -2348,6 +2369,12 @@ value takes `let`s, and **a `let` is one root's at most**: when two roots could 
 first in instruction order does, which is the innermost (a root inside another's `let` comes before
 it). Which `let`s a root takes is decided in one pass from the last `let` to the first, since a
 `let` reads only earlier ones: linear in the declaration.
+*Amended 2026-12-25 (#3196):* and a root takes no `let` past code that may write in place: a
+demand the ownership checker accepted in the declaration (`Hoists.Table.demands`) after the
+`let`'s expression, or inside a lambda or a local function, other than in the later `let`s it takes
+and in the root's own values (whose writes of what the root or its `let`s read are refused already), keeps the `let` where it is written (`browser-inline.md` §8.2,
+amended 2026-12-25, *A `let` moved into a root*). A lowering therefore evaluates a `Root.lets`
+value, wherever it puts it, where nothing has written what it reads since its line.
 The compiler does not evaluate such a `let` where it is written: it is a value of the root, read
 through its own paths (`tree.readsOf` of a `Root.lets` value), and a value that uses it reads what
 the `let` reads instead of the `let` itself; it is never one of `Root.inputs`.
@@ -2899,6 +2926,18 @@ that says only that each is written against an interface that has `numberText`: 
 between is additive and gated on nothing, so `Tree.requires` stays 1.0, and a lowering may ignore
 what those versions add.
 
+*The numbers 1.42 to 1.49, amended 2026-12-22.* Master and the branch of the ownership checker (#2585)
+both added minor versions from 1.42 on, and the merges of December renumbered master's. So the
+branch's 1.42 to 1.45 keep their numbers (1.44, `Lowering.evaluates_hole_once`, is §9.4.8, *A hole
+evaluated once*), and master's 1.42 to 1.45 are now **1.46** (`numberText`, above), **1.47** (run-time
+markup values, `Lowering.markup_values` and `Lowering.primitives`), **1.48** (`Context.openFence` and
+`closeFence`) and **1.49** (`Context.programViewLetSlots` and `programViewLetsEnter`), which
+`browser-inline.md` §8.2's amendments of 2026-12-10 and 2026-12-11 specify. A text written before the
+merge that names master's 1.43 to 1.45 means 1.47 to 1.49 (`src/markup/Interface.zig`'s history). A
+lowering outside the tree that targeted master's 1.43 to 1.45 must target 1.47 to 1.49:
+`tests/platforms/reference` targeted master's 1.43 and was moved to 1.47 in the merge, and
+`tests/platforms/toy` targets 1.0.
+
 **Version 1.50** (*added 2026-12-12*, additive, gated on nothing; #2975): `Tree.letReaders(v)`, for a
 value that is a root's `let` (`Root.lets`), the root's values (`Root.values`) that read it, directly
 or through a later `let` of the root, in ascending order; null where the tree does not say, which a
@@ -2912,6 +2951,25 @@ keeps*); and `Tree.mayBeProgramView(r)`, false only for a root that is no progra
 argument); and `Tree.valueShape(v)`, whether a value's expression holds an `if` or a `case`, a
 lambda, and, for a hole's call, a callee that is a top-level function of the root's own module. `inline` targets 1.50 and keeps a `let` of a root that may be a program's `view` whose readers are not all values of one plain write: a dynamic attribute, a text hole, an `html` hole whose value holds no branch and no lambda, or a hole's call of another module's function with its callee and arguments, of an element the root's markup reaches through elements and fragments alone (`plainSite`, `Tree.valueShape`), its memo nodes among them (`browser-inline.md` §8.2, amended
 2026-12-12).
+
+**Version 1.51** (*added 2026-12-25*, additive, gated on nothing; #3170):
+`cx.programViewStatementsEnter(block, model)`, `programViewEnter` that also evaluates the `view`'s
+statements, each among the `let`s in the order they are written, so a statement reads every `let` as
+of its own line, where the ownership checker judges its reads. `programViewEnter` followed by
+`programViewStatements` evaluates every `let` before the first statement: a `let` written after a
+statement that writes in place a value the statement reads then runs first, and the statement reads
+the written value. `inline` targets 1.51 and opens its statements' entry with it (`browser-inline.md`
+§8.2, amended 2026-12-25). `programViewStatements` stays, for a lowering that evaluates no statement
+after a `let` that writes.
+
+**Version 1.52** (*added 2026-12-26*, additive, gated on nothing; #3235): `cx.rowLetsPureTotal(row)`,
+whether every `let` and statement that a row's body evaluates before its values is proven pure and
+total, as `cx.valuePureTotal` proves a value. Each is evaluated whether or not a value reads it, and a
+value that reads one reads a local, so `valuePureTotal` of the values alone proves nothing of them. A
+local function's body is asked as such an expression, which is conservative: defining it evaluates
+nothing, and a value that calls a local is not proven. An item the compiler does not know is not
+proven. `inline` targets 1.52 and makes the rows of a `For` in an eager arm while the arm is hidden
+only when this and every value of the row are proven (`browser-inline.md` §8.2, amended 2026-12-26).
 
 #### 9.4.7 Diagnostics
 
@@ -3009,7 +3067,8 @@ reports `trusted_types_sink` for `dom`'s three (a `<script>` in any case), for a
 name begins with `on`, an event handler's content attribute, and for an attribute a vocabulary
 writes through `innerHTML`, `outerHTML` or `srcdoc`.
 
-#### 9.4.8 A hole's value is read while the markup renders, and never kept
+#### 9.4.8 A hole's value is read while the markup renders, and kept only where the lowering says so
+*Heading amended 2026-12-22: it ended "and never kept", which the paragraph "What a lowering keeps" below makes false; the number is unchanged.*
 
 *Added 2026-11-13, the owner's decision.* **The checker counts a `view`'s markup as holding none of
 the lists in its holes once the runtime has it. In return, every platform's runtime reads a hole's
@@ -3040,7 +3099,7 @@ call, and a row's item.
   function made of those. §9.4.4 still applies: a skip by `===` is allowed only for these;
 - the messages and functions that the markup gives for events: an `on…` message or handler, and
   `Html.map`'s function. The runtime keeps these after the render and sends them to `update`. The
-  checker counts each of them as **escaped** where the markup is made (`ownership-v3-kernel.md`
+  checker counts each of them as **escaped** where the markup is made (`ownership-kernel.md`
   §6.12). So no list they hold is written in place while the runtime holds it.
 
 **What a runtime must not do:** keep a list that it got from a hole, or a value that holds one (a
@@ -3061,7 +3120,7 @@ section first.
 *Amended 2026-11-27 (#2729): what `inline` kept and no longer keeps.* The `inline` runtime kept the value
 a `Show` keyed by identity showed, a record, to compare with the next pass's by `===`, and a `For` keyed
 by reference kept each item to match its rows — both of the kinds this section forbids, found when the
-build users get (records written in place where v3 accepts them) printed another page than the build that
+build users get (records written in place where the checker accepts them) printed another page than the build that
 copies (`browser/inline/ShowAndBranches`). Now the `Show` keeps such a value only when it holds no record
 and no list, and otherwise remounts at a key whose write set may make it another object (§9.4.6 version
 1.45; `browser-inline.md` §8.2, amended 2026-11-27); the `For` is refused over items that are not
@@ -3079,10 +3138,10 @@ when the value's type is identity-safe (`Tree.identitySafe`: it holds no list an
 of it is written in place). It says so through the interface: `Lowering.keeps_let` names each `let`
 of a root that it keeps, and its default is that it keeps every one. The ownership checker reads each
 kept `let` as held by the root: it escapes where it is bound, so no write of it, or of a cell it
-shares, runs in place (`ownership-v3-kernel.md` §5.3, §6.14). A `let` that the lowering makes again
+shares, runs in place (`ownership-kernel.md` §5.3, §6.14). A `let` that the lowering makes again
 on every call, before anything reads it, is not kept: the `dom` root makes a `let` again on every render
 when it reads a path whose value is not identity-safe. The test is `browser/dom/KeptLetInPlace` and
-`browser/tea/KeptLetInPlace` (a `.sanitize-lists-v3-refuses` page: the push of a kept `let` is refused),
+`browser/tea/KeptLetInPlace` (a `.sanitize-lists-refuses` page: the push of a kept `let` is refused),
 and `browser/dom/KeptLetRemade` (its safe twin, written in place under the sanitiser).
 
 *Amended 2026-12-12 (#2975, code reader CR39): what `inline` keeps.* `inline` said it kept no `let`
@@ -3093,12 +3152,22 @@ a slot when what it reads is written and read from the slot in every pass after.
 one). The compiler's slot of a branch `view`'s `let` (`programViewLetSlots`, version 1.49), computed
 once per pass and read by every other binding entry of the pass, is kept as well; it is in no root,
 so no `keeps_let` is asked of it, and the checker reads every such slot that a lowering targeting
-1.49 can ask for as kept (`ownership-v3-kernel.md` §6.14). The tests are the `browser/inline` pairs
+1.49 can ask for as kept (`ownership-kernel.md` §6.14). The tests are the `browser/inline` pairs
 `MemoNodeRecordLive`/`MemoNodeRecordDead`, `MemoNodeListLive`/`MemoNodeListDead`,
 `MemoNodeForCaptureLive`/`MemoNodeForCaptureDead`, `MemoNodeShowCaptureLive`/`MemoNodeShowCaptureDead`,
 `ViewLetSlotRecordLive`/`ViewLetSlotRecordDead`, `ViewLetSlotListLive`/`ViewLetSlotListDead` and
 `ViewLetSlotStatementLive`/`ViewLetSlotStatementDead`: each live page is refused, and each dead twin
 shows the same page in every build.
+
+*Amended 2026-12-27 (#3256): what `inline` keeps is decided once.* `inline`'s memo nodes were
+decided from the compiler's answer to whether a value reads a `let` (`valueReadsLet`), which says
+yes for a value it cannot see into, and `keepsSharedLet` from the tree's exact readers: a `let`
+that a text hole alone read, beside an eager arm whose rows capture the model, was a memo node
+that `keeps_let` called not kept, and the checker accepted an update of it in place. Both now
+come from one function of the tree (`letUse`, `browser-inline.md` §8.2, amended the same day):
+a `let` it does not call shared is never a memo node, so `keeps_let` is true of every `let` the
+lowering keeps by construction, and the safe build's check at each memo node stays. Pages:
+`browser/inline/MemoLetArmFor*` and their twins.
 
 **A handler read at the event** (*added 2026-11-27*, #2657). The rule above lets a runtime keep an
 event's function and call it after `update` ran; then what the function captured is read late, and the
@@ -3109,13 +3178,13 @@ root, for a root that is the whole body of a function its module names only as t
 record, whose handler it reads so wherever it writes that root — no closure made at a render, no
 argument of a helper's call and no `let` in a slot is kept for it. Its default is that it keeps every
 handler. The ownership checker reads such a handler as a call made where the event fires, whose message
-escapes (`ownership-v3-kernel.md` §6.12, *A handler read at the event*). `inline` reads at the event the
+escapes (`ownership-kernel.md` §6.12, *A handler read at the event*). `inline` reads at the event the
 handler of each element that the root reaches through elements and fragments alone, in a root with no
 `let`: its listener evaluates the message from the model the page holds, or from a piece's holders
 (`browser-inline.md` §8.3, §8.4). A row, an arm, a region, a `Show` body and a helper's markup keep the
 closure, or the arguments, of the render that made them. The tests are `browser/inline/KeptHandlerSameField`,
 `PointerInput`, `PieceHandler`, `PieceHandlerCell` and `PieceHandlerReplaced` (pages written in place
-under the sanitiser), and `browser/inline/KeptHandlerNamedTwice` (a `.sanitize-lists-v3-refuses` page:
+under the sanitiser), and `browser/inline/KeptHandlerNamedTwice` (a `.sanitize-lists-refuses` page:
 the `view` is named again in a helper, so its handler is kept).
 
 **A hole evaluated once** (*added 2026-11-27*, #2657; interface 1.44). A lowering may evaluate a hole's
@@ -3133,7 +3202,7 @@ in place, the old value of that cell is read again only by another evaluation of
 ownership checker does not count the markup as holding the values of which every cell the hole's own
 evaluation wrote at a call that is not pure and total (a pure, total value may still be evaluated in
 an arm not taken, or again at an event); the hole's value, and every value the evaluation read of a cell it did not write, it
-still holds (`ownership-v3-kernel.md` §6.12, *A hole evaluated once*). `inline` says so of each hole
+still holds (`ownership-kernel.md` §6.12, *A hole evaluated once*). `inline` says so of each hole
 that the root reaches through elements and fragments alone, in a root with no `let`: it evaluates the
 hole in the binding function of its group, once on each pass that runs that function, and it evaluates
 again in that function each `let` and each helper's argument the hole reads (`browser-inline.md` §8.2,
@@ -3144,7 +3213,7 @@ binding. The tests are `browser/inline/TotalCallBranchOwnership`, a page written
 sanitiser, and `browser/inline/HoleOnceDispatchLive` and `HoleOnceEagerArmsLive`, whose `Dict` inserts
 are pure and total and stay refused.
 
-**What the checker concludes from the rule** (`ownership-v3-kernel.md` §6.12, §6.13). The rule is
+**What the checker concludes from the rule** (`ownership-kernel.md` §6.12, §6.13). The rule is
 about the runtime, so the checker uses it only where the program gives markup to the runtime:
 
 - In the program, a markup value holds its holes' values until it is rendered. A program that
@@ -3157,8 +3226,8 @@ about the runtime, so the checker uses it only where the program gives markup to
 - A markup primitive of the vocabulary (`Html.map`) answers markup that holds its arguments. The
   markup it gets is not escaped. Its other arguments (`map`'s function) escape.
 
-**The tests.** A fixture with a `.sanitize-lists-v3` file is built again under `--ownership=v3
---ownership-everywhere --sanitize-lists`, and must print or show its `.expected`
+**The tests.** A fixture with a `.sanitize-lists` file is built again under
+`--ownership-everywhere --sanitize-lists`, and must print or show its `.expected`
 (`tests/corpus/README.md`). Its model's lists are in holes, and `update` pushes onto them in place.
 Under the sanitiser each accepted write poisons the old list. So a runtime that kept a list from an
 earlier render and reads it traps. One fixture for each platform that renders markup:
@@ -3852,7 +3921,7 @@ real key whose properties a platform's code overwrote, cannot hand it a function
 has no comparer for is a defect: `compare` stops the program, never answers. Storing a comparer is
 idempotent and seen only through `compare`, so the store is `Js.pure` and `key` stays `pure`; it is
 handed the comparer and the identity, never the key, so the key's value is held by the key alone.
-This is the fact `compare`'s ownership words rest on (`ownership-v3-kernel.md` §6 rule 10, *A
+This is the fact `compare`'s ownership words rest on (`ownership-kernel.md` §6 rule 10, *A
 platform's trusted row*): `compare : borrowed Key, borrowed Key → Order`. What it does not close is
 `Js.to`'s general hazard, which every type has: a platform can make a value whose reads run its own
 code (a getter, a proxy), and a key's `v` is read.
@@ -4587,7 +4656,9 @@ and a tracker that throws is a defect.
 iterates: names lower-cased, a header sent twice once with its values joined by `", "`, and — for a
 cross-origin answer — only the CORS-safelisted response headers plus those the server lists in
 `Access-Control-Expose-Headers`; `Set-Cookie` never. That is the host's rule and is documented on
-`Metadata`, not worked around.
+`Metadata`, not worked around. The entries are in the order of their names, as the Fetch standard iterates a
+`Headers`; `headersFrom` sorts them, because a `Dict` keeps the order it was built in and not every
+host iterates sorted (happy-dom does not).
 
 **(g) Rungs and cost.** `request`, `riskyRequest`, `get` and `post` suspend; every builder is pure.
 A page that imports `Http` and calls nothing ships nothing of it; one that calls `get` with

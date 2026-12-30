@@ -1,19 +1,19 @@
 module PolyRecTwice
-  34:26 List.push ys: accepted param
-  44:26 List.push ys: rejected level: zs⋆ may hold it at another level, and is read at 44:44 (approx)
-  54:26 List.push a: rejected level: b⋆ may hold it at another level, and is read at 54:43 (approx)
-  64:26 List.push a: rejected level: b⋆ may hold it at another level, and is read at 64:43 (approx)
-  71:15 call PolyRecTwice.once xs: rejected call: xs is read again at 71:25; the callee writes it only through an approximate step (PolyRecTwice.once writes π1) (approx)
-  75:21 call PolyRecTwice.once xs: rejected call: xs is read again at 75:19; the callee writes it only through an approximate step (PolyRecTwice.once writes π1) (approx)
-  summary wm: π2 RA; res #MLeaf.0 π2, ⟨M⟩⁺#MLeaf.0#Just.0 fresh1{excl π2}r{excl π2} fresh2{excl π2}r{excl π2} ~fresh3{excl π2}r{excl π2}, ⟨M⟩⁺#MLeaf.0#Just.0[*] π2, ⟨M⟩⁺#MLeaf.0#Just.0[*]⋆ ~fresh2{excl π2}r{excl π2} ~fresh3{excl π2}r{excl π2} ~π2
-  summary wm2: π2 RA; res #MLeaf.0 π2, ⟨M⟩⁺#MLeaf.0#Just.0 fresh1{shared}r{shared} fresh3{shared}r{shared} ~fresh7{shared}r{shared}, ⟨M⟩⁺#MLeaf.0#Just.0[*] condition(fresh2) condition(fresh4) π2, ⟨M⟩⁺#MLeaf.0#Just.0[*]#Just.0 condition(fresh10) condition(fresh5), ⟨M⟩⁺#MLeaf.0#Just.0[*]#Just.0[*] condition(fresh6), ⟨M⟩⁺#MLeaf.0#Just.0[*]⋆ condition(fresh10) condition(fresh9) ~condition(fresh4) ~condition(fresh8) ~fresh3{shared}r{shared} ~fresh7{shared}r{shared} ~π2
-  summary once: π1 Rw[storage]; xreq excl π1
-  summary twice: π1 Rw[storage]
-  summary twiceDeep: π1 Rw[storage], π1#Just.0[*] Rw[storage]
-  summary twiceDeepFresh: unused
-  summary callOnce: π1 Rw[storage]; xreq excl π1
-  summary callOnceKeep: π1 RAw[storage]; res .1 π1; xreq excl π1
-  demands 6: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5
-total 6: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5
-cause call 2
-cause level 3
+  34:26 List.push ys: rejected unknown: the checker has no claim on this value
+  44:26 List.push ys: rejected unknown: the checker has no claim on this value
+  54:26 List.push a: rejected unknown: the checker has no claim on this value
+  64:26 List.push a: rejected unknown: the checker has no claim on this value
+  71:15 call PolyRecTwice.once xs: rejected escaped: it escaped before the write
+  75:21 call PolyRecTwice.once xs: rejected escaped: it escaped before the write
+  summary wm: π2 E; res [#MLeaf.0 π2@0 π2@0] [#MLeaf.0 fresh0 fresh0! fresh1! π2@0 twice]
+  summary wm2: π2 E; res [#MLeaf.0 π2@0 π2@0] [#MLeaf.0 fresh2 fresh2! fresh3! π2@0 twice]
+  summary once: π1 WE; res
+  summary twice: π1 WE; res
+  summary twiceDeep: π1 WE; res
+  summary twiceDeepFresh:; res
+  summary callOnce: π1 WE; res
+  summary callOnceKeep: π1 WE; res [.1 π1@0]
+  demands 6: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+total 6: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+cause unknown 4
+cause escaped 2

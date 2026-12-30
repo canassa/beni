@@ -1,0 +1,36 @@
+-- load
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <div class="panel">
+      <b>"7"</b>
+    </div>
+  </div>
+</body>
+-- click #a
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <div class="panel">
+      <b>"1"</b>
+    </div>
+  </div>
+</body>
+-- click #a
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <div class="panel">
+      <b>"2"</b>
+    </div>
+  </div>
+</body>
+-- click #a
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <div class="panel">
+      <b>"3"</b>
+    </div>
+  </div>
+</body>

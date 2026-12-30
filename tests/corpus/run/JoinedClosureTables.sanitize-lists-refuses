@@ -1,0 +1,6 @@
+# v2 refuses each closure's write of a capture read after the call; the edit would change what the program prints. (The checker v2's marker until 2026-12-22.)
+22:26 list_still_used List.push
+22:57 list_still_used List.push
+34:18 list_still_used List.push
+36:18 list_still_used List.push
+36:29 list_still_used List.push

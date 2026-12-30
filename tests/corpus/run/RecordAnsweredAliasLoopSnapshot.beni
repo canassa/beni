@@ -3,7 +3,7 @@
 -- (kernel §5 test 2, §11). The loop answers `snap`, so the recursive call
 -- that writes `cur.a` has `snap` as another operand, and the two are one
 -- record. In place the snapshot would see the write: "5 5", where the
--- copying program prints "5 0". v3 refuses the call.
+-- copying program prints "5 0". The checker refuses the call.
 import Node exposing (Program)
 
 

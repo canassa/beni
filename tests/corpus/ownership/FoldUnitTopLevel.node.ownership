@@ -1,0 +1,24 @@
+module FoldUnitTopLevel
+  8:12 call List.foldl <literal>: accepted fresh
+  8:36 List.push d: accepted callback-param
+  12:15 call List.foldl <literal>: accepted fresh
+  12:39 List.push d: accepted callback-param
+  24:13 List.push FoldUnitTopLevel.top: rejected unknown: the checker has no claim on this value
+  28:16 List.push FoldUnitTopLevel.topInt: rejected unknown: the checker has no claim on this value
+  36:15 call List.foldl <literal>: accepted fresh
+  36:39 List.push d: accepted callback-param
+  47:13 List.push xs: rejected unknown: the checker has no claim on this value
+  51:15 List.push <call FoldUnitTopLevel.lfold>: accepted call
+  summary lfold: π1 ; res [ fresh0]
+  summary lfoldInt: π1 ; res [ fresh1]
+  summary top:; res [ fresh2]
+  summary topInt:; res [ fresh3]
+  summary pushTop:; res [ outside]
+  summary pushTopInt:; res [ outside]
+  summary box: π1 ; res [#Box.0 fresh4]
+  summary boxed:; res [#Box.0 fresh5]
+  summary wrapped:; res [ outside]
+  summary pushLocal:; res [ fresh6]
+  demands 10: accepted 7 (fresh 3, call 1, param 0, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 10: accepted 7 (fresh 3, call 1, param 0, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause unknown 3

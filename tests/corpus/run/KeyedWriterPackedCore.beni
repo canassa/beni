@@ -1,0 +1,21 @@
+-- A development build splices core's text from the checked core. Core's
+-- own keyed writes (`Dict.update` calls `insert`, `Set.insert` calls
+-- `Dict.insert`) are lowered with the channel there, as the build lowers
+-- them, so the text calls no `Dict.copy` that the build's reachability
+-- drops (`core_pack_main.zig`, `Maker.moduleRow`). Before, the text called
+-- `copy` and the module did not export it: a link error at load.
+import Dict
+import Node exposing (Program)
+import Set
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.join
+            (List.map (Dict.toList (Dict.update (Dict.empty ⊤) 1 λ_ → Just 2)) λ( k, _ ) →
+                String.fromInt k
+            )
+            ","
+        , String.fromInt (Set.size (Set.insert (Set.empty ⊤) 3))
+        ]

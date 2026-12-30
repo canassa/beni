@@ -1,21 +1,24 @@
 module Toplevel
-  26:15 construction Toplevel.seed: rejected top-level: Toplevel.seed is a top-level value
-  30:14 update Toplevel.initialModel: rejected top-level: Toplevel.initialModel is a top-level value [restructure]
-  30:41 construction Toplevel.initialModel.todos: rejected top-level: Toplevel.seed is a top-level value
+  26:15 construction Toplevel.seed: rejected unknown: the checker has no claim on this value
+  30:14 update Toplevel.initialModel: rejected unknown: the checker has no claim on this value
+  30:41 construction Toplevel.initialModel.todos: rejected unknown: the checker has no claim on this value
   40:5 update model: accepted call
   40:25 construction model.todos: accepted call
   44:19 ++ <literal>: accepted fresh
-  51:31 construction xs: rejected unknown: the list came from JavaScript (approx)
-  summary addSeed: res shared(Toplevel.seed)
-  summary addModel: res .todos shared(Toplevel.seed), shared(Toplevel.initialModel)◦
-  summary init: res .todos fresh1, fresh501◦
-  summary addFresh: res .todos fresh1, fresh501◦
-  summary reading: res fresh1
-  summary bump: π1 RE; res ⊤{lost}r{lost}
-  summary fromEmpty: res ⊤{lost}r{lost}
-  demands 5: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-  records 2: accepted 1, pending 0, rejected 1 (copy 0, restructure 1); hoisted 0, eager reads 0
-total 5: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
-records 2: accepted 1, pending 0, rejected 1 (copy 0, restructure 1); hoisted 0, eager reads 0
-cause unknown 1
-cause top-level 2
+  51:13 Dict.insert d: accepted param
+  51:31 construction xs: accepted param
+  54:13 Dict.insert d: accepted param
+  58:15 call Toplevel.bump <call Dict.empty>: accepted call
+  58:15 call Toplevel.bump <call Dict.empty>[*]: accepted fresh
+  summary seed:; res [ fresh0]
+  summary initialModel:; res [.todos= fresh1] [.todos outside]
+  summary addSeed:; res [ outside]
+  summary addModel:; res [.todos= outside] [.todos outside]
+  summary init:; res [.todos= fresh2] [.todos fresh3]
+  summary addFresh:; res [.todos= fresh4] [.todos fresh5]
+  summary reading:; res [ fresh6]
+  summary bump: π1 W π1[*] W; res [ π1@0] [[*] fresh7 π1@1[π2] π1@1[≠π2]]
+  summary fromEmpty:; res [ fresh8] [[*] fresh9]
+  demands 11: accepted 8 (fresh 2, call 3, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 11: accepted 8 (fresh 2, call 3, param 3, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause unknown 3

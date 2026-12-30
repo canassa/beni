@@ -7,7 +7,7 @@
 -- in part from another module (`Runs`); last, the first run answers another
 -- cell, which the runner hands to a function that offers it to a queue.
 -- Each call is accepted, and the program prints what the copying program
--- prints (`ownership-v3-kernel.md` §13 item 12, *What the body stored*,
+-- prints (`ownership-kernel.md` §13 item 12, *What the body stored*,
 -- amended 2026-12-12; #2967). Its live twin is `CellSharedInEarlierRunLive`,
 -- where the first run gives the written cell itself another holder.
 import Deferred exposing (Deferred)

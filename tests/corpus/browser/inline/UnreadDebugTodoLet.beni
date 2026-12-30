@@ -1,0 +1,33 @@
+-- A `let` of the `view` nothing reads whose value calls `Debug.todo` is
+-- evaluated where it is written, as a statement (language.md §6, *What an
+-- optimiser may assume*; browser-inline.md §8.2, amended 2026-12-26): the
+-- second click throws. Before, the root took the `let` and evaluated it
+-- nowhere, and no click threw.
+import Debug
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Int → Int
+update msg n =
+    case msg of
+        Inc →
+            n + 1
+
+
+view : Int → Html Msg
+view n =
+    t = if n > 1 then Debug.todo "boom" else 0
+
+    <main>
+        <button id="a" onClick={Inc}>a</button>
+        <p id="n">{String.fromInt n}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

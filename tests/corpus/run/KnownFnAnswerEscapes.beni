@@ -7,9 +7,9 @@
 -- `Queue`, a top-level `Queue`, a `Deferred`, a record or a `Dict` in a
 -- `Queue`, a fiber, its other function parameter that keeps it or stores it,
 -- with the function in a record or a `Maybe`) and answers the list. Each push
--- of the holder's answer is accepted under v3 and edits in place: nothing else
+-- of the holder's answer is accepted by the checker and edits in place: nothing else
 -- holds the list
--- (ownership-v3-kernel.md §6 rule 2, *What the known function says of that
+-- (ownership-kernel.md §6 rule 2, *What the known function says of that
 -- answer*; #2881).
 import Deferred exposing (Deferred)
 import Dict exposing (Dict)

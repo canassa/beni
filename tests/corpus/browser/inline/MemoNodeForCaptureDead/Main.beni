@@ -1,5 +1,5 @@
 -- The dead twin of `MemoNodeForCaptureLive`: with no row, `ys` has one reader and is a `const` of
--- its binding function, and the update runs in place (ownership-v3-kernel.md §6.14, amended
+-- its binding function, and the update runs in place (ownership-kernel.md §6.14, amended
 -- 2026-12-12; #2975).
 
 import Html exposing (Html)

@@ -1,7 +1,7 @@
 // precision-154.mjs <outdir> [filter]: the acceptances of research report 154 crossed with live twins.
 //
 // `parts.<scrut>.<pat>.<write>.<read>.<twin>`: a list pattern binds `a` (and `b`) and the rest of a
-// list of records; `a` is written in place, then something is read (`ownership-v3-kernel.md` §4.4,
+// list of records; `a` is written in place, then something is read (`ownership-kernel.md` §4.4,
 // *The parts of a list pattern are apart*). `<scrut>` is the list: `param` a parameter, `lit` a literal
 // of distinct records, `map` a call's answer, and the lists that hold one record twice, `dup` (a
 // literal), `repeat` (`List.repeat`) and `dupparam` (a parameter its caller made so). `<pat>` is `head`

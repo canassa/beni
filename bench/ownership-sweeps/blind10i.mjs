@@ -26,7 +26,7 @@
 //   `write`/`read`, a declared schema's `Box.schema`, `Schema.converted`: a decoded or encoded list,
 //   which may share its array with the list it came from, is written, and the other read (`live`) or not.
 // - `slow.*`: a chain of writes, each of the list the one before answered, and the control with lists
-//   apart (`BLIND10I_CHAINS`), for the time of v3's own walk.
+//   apart (`BLIND10I_CHAINS`), for the time of the checker's own walk.
 //
 // The last part of a name is the twin kind: `live` reads the old list after the write (must be refused or
 // print the same), `kept` the same through a holder, `dead` reads nothing after it (safe; a refusal is a
@@ -39,17 +39,15 @@ if (!out) { console.error('usage: node bench/ownership-sweeps/blind10i.mjs <outd
 const ind = (s, n) => s.split('\n').map((l) => (l ? ' '.repeat(n) + l : l)).join('\n');
 
 const progs = [];
-// `browser-inline` edits lists in place in its plain build (its manifest says `"lists": "in-place"`), so the
-// plain build is no oracle there. Its programs are built for a copy of the platform whose manifest has no
-// `"lists"` key: the plain build copies, and `--ownership-everywhere` edits in place. The copy is written
-// below the output directory; `PLATFORM` names it relative to the repository root, as run.mjs reads it.
+// The pages are built for a copy of `browser-inline` and `html`, written below the output directory;
+// `PLATFORM` names it relative to the repository root, as run.mjs reads it, and run.mjs's fifth leg builds
+// each page on the real platform the copy's manifest names. The copy once dropped the manifest's `"lists"`
+// key so that its plain build copied; the key is gone (`backend.md` §4, amended 2026-12-23).
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const INLINE = path.relative(root, path.resolve(out, "_platforms/browser-inline"));
 {
   fs.mkdirSync(path.resolve(out, "_platforms"), { recursive: true });
   for (const d of ["browser-inline", "html"]) fs.cpSync(path.join(root, "platforms", d), path.resolve(out, "_platforms", d), { recursive: true });
-  const mf = path.resolve(out, "_platforms/browser-inline/beni.json");
-  fs.writeFileSync(mf, fs.readFileSync(mf, "utf8").replace(/\n *"lists": "in-place",/, ""));
 }
 const add = (name, files, platform, steps) => {
   if (filter && !name.includes(filter)) return;
@@ -617,7 +615,7 @@ for (const kind of Object.keys(CODECS)) for (const twin of ['live', 'dead']) {
 // ---- slow: a chain of in-place writes, each of the list the one before answered -------------------------------
 
 // `x1 = List.push x0 k`, `x2 = List.push x1 k`, … in one function (`chain`), and the control with as many
-// pushes on lists apart (`apart`). Time v3's own phase with `--self-profile` (its `ownership3_module`
+// pushes on lists apart (`apart`). Time the checker's own phase with `--self-profile` (its `ownership_module`
 // events). Set `BLIND10I_CHAINS` to a comma-separated list of lengths (default 50,100,200,400).
 const CHAINS = (process.env.BLIND10I_CHAINS ?? '50,100,200,400').split(',').map(Number);
 for (const n of CHAINS) for (const kind of ['chain', 'apart']) {

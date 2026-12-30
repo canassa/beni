@@ -5,7 +5,7 @@
 -- cell, the generic is handed it, it stores a list of its own there, the
 -- generic is of another module, the cell passes through a second generic
 -- that hands its evidence on, and the dispatch is in a closure that a
--- `List.map` runs. Each is refused (ownership-v3-kernel.md §13 item 12, *A
+-- `List.map` runs. Each is refused (ownership-kernel.md §13 item 12, *A
 -- switch point*; #2697). Before, the walk took a dispatch as no switch
 -- point, and the loan saw the fiber's push.
 import Duration

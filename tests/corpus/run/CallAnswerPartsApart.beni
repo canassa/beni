@@ -1,6 +1,6 @@
 -- A part of a call's answer reads the answer's entries below it: a write of
 -- one part of a pair is no write of the other, so a read of the other after
--- it is no later read (ownership-v3-kernel.md §4.1, #2583). The answer is
+-- it is no later read (ownership-kernel.md §4.1, #2583). The answer is
 -- a function's (`sel`, `swap`), a cell's (`Ref.get`, `Ref.modify`) or a
 -- nested pair. Each push edits its list in place.
 import List

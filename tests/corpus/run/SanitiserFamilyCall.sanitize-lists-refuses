@@ -1,0 +1,2 @@
+# A payload's level read whole past a call: v2 refuses (§2.1, The exit rule): built again under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+34:33 list_still_used call

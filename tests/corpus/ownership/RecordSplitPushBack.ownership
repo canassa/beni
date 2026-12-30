@@ -1,0 +1,10 @@
+module RecordSplitPushBack
+  16:13 List.push rows: accepted param
+  23:13 call List.map <call RecordSplitPushBack.dupRow>[*].done=: rejected element: one cell can be at two positions of it
+  23:23 call RecordSplitPushBack.dupRow rows: accepted param
+  23:41 update r: accepted callback-param
+  summary dupRow: π1 W π1[*].done=  π1[*].id= ; res [ π1@0] [[*].done= π1@1 twice] [[*].id= π1@2 twice]
+  summary mark: π1 W π1[*].done= W π1[*].id= ; res [ fresh0] [[*].done= π1@1 twice] [[*].id= π1@2 twice]
+  demands 4: accepted 3 (fresh 0, call 0, param 2, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 4: accepted 3 (fresh 0, call 0, param 2, callback-param 1, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause element 1

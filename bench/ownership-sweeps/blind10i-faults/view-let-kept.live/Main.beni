@@ -1,4 +1,4 @@
--- Research report 133, fault 1: v3 accepts the push, and the next render reads the list it wrote.
+-- Research report 133, fault 1: the checker accepts the push, and the next render reads the list it wrote.
 -- The `dom` lowering keeps `xs`, a `let` read only by the root that reads no path, from the first
 -- render (backend.md §15.4, *The `let` rule*). Each render pushes onto that one array in place.
 import Browser

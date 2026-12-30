@@ -1,0 +1,30 @@
+-- load
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <ol></ol>
+  </main>
+</body>
+-- click #go
+(fetch 1: GET /plain {})
+(fetch 2: GET /keyed {})
+(the DOM did not change)
+-- respond 2 200 "two"
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <ol>
+      <li>"keyed: two"</li>
+    </ol>
+  </main>
+</body>
+-- respond 1 200 "one"
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <ol>
+      <li>"keyed: two"</li>
+      <li>"plain: one"</li>
+    </ol>
+  </main>
+</body>

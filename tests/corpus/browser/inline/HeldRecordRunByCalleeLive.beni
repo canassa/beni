@@ -1,6 +1,6 @@
 -- The live twin of HeldRecordRunByCallee: the second validator answers the
 -- list it is handed, which is the caller's `kept`, so the push of the errors
--- is refused (ownership-v3-kernel.md §6 rule 2, *Handed to a callee that
+-- is refused (ownership-kernel.md §6 rule 2, *Handed to a callee that
 -- runs it*). Were it accepted, `kept` would show the push.
 import Browser
 import Html exposing (Html)

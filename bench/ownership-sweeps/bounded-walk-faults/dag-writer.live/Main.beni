@@ -1,4 +1,4 @@
--- A sibling of fault 1 of research report 126: the same DAG of closures, three
+-- A sibling of fault 1 of research report 168: the same DAG of closures, three
 -- per level and 24 levels, and the leaf writes its parameter. Each judgment of
 -- the leaf hands it the answer of another closure, so it is refused at once;
 -- the walk must still end. The live twin reads `xs` after the write.

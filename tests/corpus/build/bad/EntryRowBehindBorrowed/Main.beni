@@ -1,0 +1,33 @@
+-- A row whose words say `borrowed` over an `entry` row is a false word
+-- (ownership-kernel.md §6 rule 13, *A call the protocol does not judge*):
+-- the call in its body is judged by no protocol, so the record escapes
+-- there, and the words say it does not. Before, both rows were accepted,
+-- the caller pushed onto `xs` in place while JavaScript still held it, and
+-- the sanitised build trapped on the stale read. Both are refused at their
+-- names.
+import Ep
+import List
+import Node exposing (Program)
+import String
+
+
+report : Int, List Int → String
+report k ys = String.fromInt (List.length (Ep.peek ⊤) + k) ++ " " ++ String.fromInt (List.length ys)
+
+
+a : ⊤ → String
+a ⊤ =
+    xs = List.range 1 3
+    k = Ep.keepB { init = λ⊤ → xs, update = λm s → s }
+    report k (List.push xs 9)
+
+
+b : ⊤ → String
+b ⊤ =
+    xs = List.range 1 3
+    k = Ep.keepB2 { init = λ⊤ → xs, update = λm s → s } 0
+    report k (List.push xs 9)
+
+
+main : Program
+main = Node.printLines [ a ⊤, b ⊤ ]

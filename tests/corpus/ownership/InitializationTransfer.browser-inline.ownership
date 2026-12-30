@@ -1,27 +1,65 @@
 module InitializationTransfer
   14:17 ++ InitializationTransfer.seed: accepted call
-  18:28 List.push InitializationTransfer.consumed: rejected top-level: InitializationTransfer.consumed is a top-level value
-  26:19 ++ InitializationTransfer.twice: rejected top-level: InitializationTransfer.twice is a top-level value
-  38:30 ++ InitializationTransfer.deferredSeed: rejected top-level: InitializationTransfer.deferredSeed is a top-level value
-  46:25 ++ InitializationTransfer.publicSeed: rejected top-level: InitializationTransfer.publicSeed is a top-level value
-  58:7 List.push left: rejected alias: right holds it and is read at 58:5
-  70:14 List.push InitializationTransfer.wrapper.items: rejected top-level: InitializationTransfer.shared is a top-level value
+  18:28 List.push InitializationTransfer.consumed: rejected unknown: the checker has no claim on this value
+  26:19 ++ InitializationTransfer.twice: rejected unknown: the checker has no claim on this value
+  38:30 ++ InitializationTransfer.deferredSeed: rejected unknown: the checker has no claim on this value
+  46:25 ++ InitializationTransfer.publicSeed: rejected unknown: the checker has no claim on this value
+  58:7 List.push left: rejected later-use: it is read again at 58:5 (<tuple>)
+  70:14 List.push InitializationTransfer.wrapper.items: rejected unknown: the checker has no claim on this value
   84:7 List.push left: accepted call
-  95:15 List.push InitializationTransfer.escapedSeed: rejected escaped: it was given to JavaScript, or kept by a callee (approx)
-  103:18 List.push InitializationTransfer.functionSeed: rejected top-level: InitializationTransfer.functionSeed is a top-level value
+  95:15 List.push InitializationTransfer.escapedSeed: rejected escaped: it escaped before the write
+  103:18 List.push InitializationTransfer.functionSeed: rejected unknown: the checker has no claim on this value
   111:38 List.push InitializationTransfer.branchSeed: accepted call
   119:15 List.push InitializationTransfer.chainStart: accepted call
   123:12 List.push InitializationTransfer.chainMiddle: accepted call
-  132:14 List.push InitializationTransfer.localSeed: rejected top-level: InitializationTransfer.localSeed is a top-level value
-  142:23 List.pop InitializationTransfer.evidenceSeed: rejected top-level: InitializationTransfer.evidenceSeed is a top-level value
-  154:14 List.push InitializationTransfer.schemaSeed: rejected top-level: InitializationTransfer.schemaSeed is a top-level value
-  162:14 List.push InitializationTransfer.markupSeed: rejected top-level: InitializationTransfer.markupSeed is a top-level value
-  175:22 List.push InitializationTransfer.sourceWithEvidence: rejected top-level: InitializationTransfer.sourceWithEvidence is a top-level value
+  132:14 List.push InitializationTransfer.localSeed: rejected unknown: the checker has no claim on this value
+  142:23 List.pop InitializationTransfer.evidenceSeed: rejected unknown: the checker has no claim on this value
+  154:14 List.push InitializationTransfer.schemaSeed: rejected unknown: the checker has no claim on this value
+  162:14 List.push InitializationTransfer.markupSeed: rejected unknown: the checker has no claim on this value
+  175:22 List.push InitializationTransfer.sourceWithEvidence: rejected unknown: the checker has no claim on this value
   185:44 List.set InitializationTransfer.issueSeed: accepted call
-  summary destinationStillShared: res [*] shared(InitializationTransfer.consumed)[*] ~condition(fresh1), shared(InitializationTransfer.consumed)
-  summary functionRead: res shared(InitializationTransfer.functionSeed)
+  summary seed:; res [ fresh0]
+  summary consumed:; res [ fresh1]
+  summary destinationStillShared:; res [ outside]
+  summary twice:; res [ fresh2]
+  summary firstRead:; res [ outside]
+  summary secondRead:; res [ outside]
+  summary deferredSeed:; res [ fresh3]
+  summary deferred:; res [ outside]
+  summary publicSeed:; res [ fresh4]
+  summary publicRead:; res [ outside]
+  summary aliased:; res [.0 fresh5] [.1 fresh5]
+  summary aliasRead:; res [.0 fresh6] [.1 fresh6]
+  summary shared:; res [ fresh7]
+  summary wrapper:; res [.items= fresh8] [.items outside]
+  summary sharedRead:; res [ outside]
+  summary keepShared:; res [ outside]
+  summary separated:; res [.0 fresh9] [.1 fresh10]
+  summary separatedRead:; res [.0 fresh11] [.1 fresh12]
+  summary escapedSeed:; res [ fresh13!]
+  summary escapedRead:; res [ fresh14!]
+  summary functionSeed:; res [ fresh15]
+  summary functionRead:; res [ outside]
+  summary branchSeed:; res [ fresh16]
+  summary branchRead:; res [ fresh17 fresh18]
+  summary chainStart:; res [ fresh19]
+  summary chainMiddle:; res [ fresh20]
+  summary chainEnd:; res [ fresh21]
+  summary localSeed:; res [ fresh22]
+  summary localFunction:; res [ outside]
+  summary evidenceSeed:; res [ fresh23] [[*]]
+  summary evidenceDestination:; res [ outside] [[*]]
+  summary schemaSeed:; res [ fresh24]
+  summary schemaRead:; res [ outside]
+  summary markupSeed:; res [ fresh25]
+  summary markupRead:; res [ outside]
+  summary markupObserver:; res [ outside]
+  summary sourceWithEvidence:; res [ fresh26] [[*]]
+  summary evidenceSourceRead:; res [ outside]
+  summary issueSeed:; res [ fresh27]
+  summary issueRead:; res [ fresh28]
   demands 19: accepted 6 (fresh 0, call 6, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 13
 total 19: accepted 6 (fresh 0, call 6, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 13
+cause unknown 11
 cause escaped 1
-cause top-level 11
-cause alias 1
+cause later-use 1

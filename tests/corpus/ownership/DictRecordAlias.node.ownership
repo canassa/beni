@@ -1,0 +1,18 @@
+module DictRecordAlias
+  15:20 List.push p.items: accepted param
+  21:9 Dict.insert <call Dict.insert>: accepted call
+  21:22 Dict.insert <call Dict.empty>: accepted call
+  22:5 call Dict.update d[*].items: rejected element: one cell can be at two positions of it
+  22:5 call Dict.update d: accepted call
+  22:26 call Maybe.map m#Just.0.items: accepted callback-param
+  28:9 Dict.insert <call Dict.insert>: accepted call
+  28:22 Dict.insert <call Dict.empty>: accepted call
+  30:5 call Dict.update d[*].items: accepted call
+  30:5 call Dict.update d: accepted call
+  30:26 call Maybe.map m#Just.0.items: accepted callback-param
+  summary grow: π1.items=  π1.n=  π1.items W; res [.items= fresh0] [.n= fresh1] [.items π1@2]
+  summary shared:; res [ fresh4] [[*].items= fresh5 fresh6 fresh7 twice] [[*].n= fresh8 fresh9 fresh10 twice] [[*].items fresh11 twice]
+  summary fresh:; res [ fresh14] [[*].items= fresh15 fresh16 fresh17] [[*].n= fresh18 fresh19 fresh20] [[*].items fresh21 fresh22]
+  demands 11: accepted 10 (fresh 0, call 7, param 1, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 11: accepted 10 (fresh 0, call 7, param 1, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause element 1

@@ -6,7 +6,7 @@
 -- record that holds the list, `Ref.update`, a list that a function it is
 -- handed or captured made, a second cell, and a record or a `Dict` in the
 -- cell. The caller then writes the answer in place while the cell still
--- holds it, so each write is refused (`ownership-v3-kernel.md` §13 item 9,
+-- holds it, so each write is refused (`ownership-kernel.md` §13 item 9,
 -- amended 2026-12-07; #2829). Were one accepted, the cell would read the
 -- write: `9,9,7` where the copying program prints `9,9`. Its dead twin
 -- is `CellFreshThroughHolder`.

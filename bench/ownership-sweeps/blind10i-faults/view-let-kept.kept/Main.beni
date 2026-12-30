@@ -1,4 +1,4 @@
--- Twin of view-let-kept.live: the render reads `xs` again after the push. v3 refuses it.
+-- Twin of view-let-kept.live: the render reads `xs` again after the push. The checker refuses it.
 import Browser
 import Html exposing (Html)
 

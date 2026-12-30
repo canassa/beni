@@ -6,7 +6,7 @@
 -- question of `.0` and the question of `.1` are two parts of one result
 -- entry of `same`, and each asks a part of what the holder hands it: keyed
 -- by the entry alone, the second read as in work and `c` was never found.
--- So the push is refused (ownership-v3-kernel.md §6 rule 8, *A question in
+-- So the push is refused (ownership-kernel.md §6 rule 8, *A question in
 -- work is one part of the answer*; #2771). `swapped` is the same in a loop
 -- the program writes: each run swaps the two parts.
 import List

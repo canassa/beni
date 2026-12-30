@@ -1,0 +1,45 @@
+-- A `let` that one arm reads reads `ys` above a push through a writer named
+-- as a value (`w = List.push`, then `zs = w ys 9`): the arm shows the length
+-- before the push (browser-inline.md §8.2, amended 2026-12-25; #3196).
+
+import Html exposing (Html)
+import List
+import String
+import Tea
+
+
+type Msg
+    = Inc
+
+
+type alias Model =
+    n : Int
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | n = model.n + 1 }
+
+
+view : Model → Html Msg
+view model =
+    ys = [ model.n, 2 ]
+    w = List.push
+    n = List.length ys
+    zs = w ys 9
+
+    if List.length zs > 0 then
+        <main>
+            <button id="a" onClick={Inc}>a</button>
+            <p id="y">{String.fromInt n}</p>
+        </main>
+    else
+        <main>
+            <button id="a" onClick={Inc}>a</button>
+        </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { n = 2 }, update = update, view = view }

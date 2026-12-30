@@ -4,7 +4,7 @@
 -- graph has one place for every type variable, so the row was no cast and its
 -- call an identity: the push of `x0` was accepted, and in place it pushed onto the
 -- array that `z` still is. The row casts by its types now, at every instance, and
--- the list escapes at the call (ownership-v3-kernel.md §3.4, §6 rule 10).
+-- the list escapes at the call (ownership-kernel.md §3.4, §6 rule 10).
 import Node exposing (Program)
 import Pun
 

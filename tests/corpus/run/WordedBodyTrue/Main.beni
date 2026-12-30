@@ -1,7 +1,7 @@
 -- The true twin of `WordedBodyFalse`: platform rows with ownership words and
 -- beni bodies that reach no JavaScript, each word true of its body, so each
 -- row stays and the program's writes are accepted in place where the words
--- allow (ownership-v3-kernel.md §6 rule 10, *A worded body is checked
+-- allow (ownership-kernel.md §6 rule 10, *A worded body is checked
 -- against its walk*; research report 162). A list taken out of the
 -- dictionary is pushed in place before `sizeBody`, which reads the storage
 -- alone; a copy and a list a cell keeps are pushed in place too. Rows that

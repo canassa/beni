@@ -1,6 +1,6 @@
 -- `ViewLetSlotRecordLive` with a statement that reads `zs`: the statements' entry and the
 -- region's entry each update the slot's record in place. Refused, and every build copies
--- (ownership-v3-kernel.md §6.14, amended 2026-12-12; #2975). Its dead twin is
+-- (ownership-kernel.md §6.14, amended 2026-12-12; #2975). Its dead twin is
 -- `ViewLetSlotStatementDead`.
 
 import Html exposing (Html)

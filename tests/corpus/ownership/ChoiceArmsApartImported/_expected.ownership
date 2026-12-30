@@ -1,52 +1,50 @@
 module Main
-  11:5 call Walk.incAll <expression>#Rose.0: accepted fresh (Walk.incAll writes π1#Rose.0)
-  11:5 call Walk.incAll <expression>⟨Rose⟩⁺#Rose.0: accepted fresh (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  22:5 call Walk.incAll <expression>#Rose.0: accepted fresh (Walk.incAll writes π1#Rose.0)
-  22:5 call Walk.incAll <expression>⟨Rose⟩⁺#Rose.0: accepted fresh (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  35:5 call Walk.incLeft <record>.left#Rose.0: accepted fresh (Walk.incLeft writes π1.left#Rose.0)
-  35:5 call Walk.incLeft <record>.left⟨Rose⟩⁺#Rose.0: accepted fresh (Walk.incLeft writes π1.left⟨Rose⟩⁺#Rose.0)
-  48:5 call Walk.incAll <expression>#Rose.0: rejected exclusive: the callee needs the list's elements not to share, and they may (Walk.incAll writes π1#Rose.0)
-  48:5 call Walk.incAll <expression>⟨Rose⟩⁺#Rose.0: rejected exclusive: the callee needs the list's elements not to share, and they may (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  59:5 call Walk.incAll <expression>#Rose.0: rejected exclusive: the callee needs the list's elements not to share, and they may (Walk.incAll writes π1#Rose.0)
-  59:5 call Walk.incAll <expression>⟨Rose⟩⁺#Rose.0: rejected exclusive: the callee needs the list's elements not to share, and they may (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  72:5 call Walk.incLeft <record>.left#Rose.0: rejected disjoint: another operand of the same operation reaches it (Walk.incLeft writes π1.left#Rose.0)
-  72:5 call Walk.incLeft <record>.left⟨Rose⟩⁺#Rose.0: rejected disjoint: another operand of the same operation reaches it (Walk.incLeft writes π1.left⟨Rose⟩⁺#Rose.0)
-  87:13 call Walk.incAll r#Rose.0: accepted fresh (Walk.incAll writes π1#Rose.0)
-  87:13 call Walk.incAll r⟨Rose⟩⁺#Rose.0: accepted fresh (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  96:5 call Walk.incAll <expression>#Rose.0: accepted fresh (Walk.incAll writes π1#Rose.0)
-  96:5 call Walk.incAll <expression>⟨Rose⟩⁺#Rose.0: accepted fresh (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  107:5 call Walk.incAll <expression>#Rose.0: accepted fresh (Walk.incAll writes π1#Rose.0)
-  107:5 call Walk.incAll <expression>⟨Rose⟩⁺#Rose.0: accepted fresh (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  118:5 call Walk.incAll <expression>#Rose.0: accepted fresh (Walk.incAll writes π1#Rose.0)
-  118:5 call Walk.incAll <expression>⟨Rose⟩⁺#Rose.0: accepted fresh (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  130:5 call Walk.incAll <expression>#Rose.0: accepted fresh (Walk.incAll writes π1#Rose.0)
-  130:5 call Walk.incAll <expression>⟨Rose⟩⁺#Rose.0: accepted fresh (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  summary levels: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary nested: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary field: res .left#Rose.0 ~fresh2 ~fresh3 ~fresh4{shared}r{lost} ~fresh7{shared}r{lost}, .left#Rose.0[*] ~condition(fresh5) ~condition(fresh6) ~fresh3 ~fresh4{shared}r{lost}, .left⟨Rose⟩#Rose.0[*] ~condition(fresh6) ~fresh7{shared}r{lost}, .left⟨Rose⟩⁺#Rose.0 ~condition(fresh5) ~condition(fresh6) ~fresh3 ~fresh4{shared}r{lost} ~fresh7{shared}r{lost}, .left⟨Rose⟩⁺#Rose.0[*] ~condition(fresh6) ~fresh4{shared}r{lost}, .right fresh1, fresh501◦
-  summary sharedArm: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary nestedShared: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary fieldShared: res .left#Rose.0 ~fresh3 ~fresh4 ~fresh5{shared}r{lost} ~fresh8{shared}r{lost}, .left#Rose.0[*] ~condition(fresh6) ~condition(fresh7) ~fresh4 ~fresh5{shared}r{lost}, .left⟨Rose⟩#Rose.0[*] ~condition(fresh7) ~fresh8{shared}r{lost}, .left⟨Rose⟩⁺#Rose.0 ~condition(fresh6) ~condition(fresh7) ~fresh4 ~fresh5{shared}r{lost} ~fresh8{shared}r{lost}, .left⟨Rose⟩⁺#Rose.0[*] ~condition(fresh7) ~fresh5{shared}r{lost}, .right condition(fresh2) fresh2, .right[*]#Rose.0 condition(fresh1) fresh1, fresh501◦
-  summary unionTwin: res #Rose.0 fresh7 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary twoLeaves: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary leafBesideK: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary leafBesideKTwice: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  summary sameArms: res #Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, #Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}
-  demands 22: accepted 16 (fresh 16, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
+  11:5 call Walk.incAll <expression>#Rose.0: accepted fresh
+  11:5 call Walk.incAll <expression>⟨List⟩: accepted fresh
+  22:5 call Walk.incAll <expression>#Rose.0: accepted fresh
+  22:5 call Walk.incAll <expression>⟨List⟩: accepted fresh
+  35:5 call Walk.incLeft <record>.left#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  35:5 call Walk.incLeft <record>.left⟨List⟩: rejected disjoint: another operand of the same operation reaches it
+  48:5 call Walk.incAll <expression>#Rose.0: accepted fresh
+  48:5 call Walk.incAll <expression>⟨List⟩: rejected element: one cell can be at two positions of it
+  59:5 call Walk.incAll <expression>#Rose.0: accepted fresh
+  59:5 call Walk.incAll <expression>⟨List⟩: rejected element: one cell can be at two positions of it
+  72:5 call Walk.incLeft <record>.left#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  72:5 call Walk.incLeft <record>.left⟨List⟩: rejected disjoint: another operand of the same operation reaches it
+  87:13 call Walk.incAll r#Rose.0: rejected disjoint: another operand of the same operation reaches it
+  87:13 call Walk.incAll r⟨List⟩: rejected element: one cell can be at two positions of it
+  96:5 call Walk.incAll <expression>#Rose.0: accepted fresh
+  96:5 call Walk.incAll <expression>⟨List⟩: accepted fresh
+  107:5 call Walk.incAll <expression>#Rose.0: accepted fresh
+  107:5 call Walk.incAll <expression>⟨List⟩: accepted fresh
+  118:5 call Walk.incAll <expression>#Rose.0: accepted fresh
+  118:5 call Walk.incAll <expression>⟨List⟩: accepted fresh
+  130:5 call Walk.incAll <expression>#Rose.0: accepted fresh
+  130:5 call Walk.incAll <expression>⟨List⟩: accepted fresh
+  summary levels:; res [#Rose.0 fresh0] [⟨List⟩ fresh0]
+  summary nested:; res [#Rose.0 fresh1] [⟨List⟩ fresh1]
+  summary field:; res [.left= fresh2] [.right= fresh3] [.left#Rose.0 fresh4] [.left⟨List⟩ fresh4] [.right fresh5] [.right⟨List⟩]
+  summary sharedArm:; res [#Rose.0 fresh6] [⟨List⟩ fresh6]
+  summary nestedShared:; res [#Rose.0 fresh7] [⟨List⟩ fresh7]
+  summary fieldShared:; res [.left= fresh8] [.right= fresh9] [.left#Rose.0 fresh10] [.left⟨List⟩ fresh10] [.right fresh11] [.right⟨List⟩ fresh12]
+  summary unionTwin:; res [#Rose.0 fresh13 fresh14] [⟨List⟩ fresh13]
+  summary twoLeaves:; res [#Rose.0 fresh15] [⟨List⟩ fresh15]
+  summary leafBesideK:; res [#Rose.0 fresh16] [⟨List⟩ fresh16]
+  summary leafBesideKTwice:; res [#Rose.0 fresh17] [⟨List⟩ fresh17]
+  summary sameArms:; res [#Rose.0 fresh18] [⟨List⟩ fresh18]
+  demands 22: accepted 14 (fresh 14, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
 module Walk
-  14:19 call Walk.incList <call List.push>[*]#Rose.0: accepted param (Walk.incList writes π1[*]#Rose.0)
-  14:19 call Walk.incList <call List.push>[*]⟨Rose⟩⁺#Rose.0: accepted param (Walk.incList writes π1[*]⟨Rose⟩⁺#Rose.0)
+  14:19 call Walk.incList <call List.push>⟨List⟩: accepted param
   14:28 List.push kids: accepted param
-  21:15 call Walk.incAll s#Rose.0: accepted param (Walk.incAll writes π1#Rose.0)
-  21:15 call Walk.incAll s⟨Rose⟩⁺#Rose.0: accepted param (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  21:26 call Walk.incList rest[*]#Rose.0: accepted param (Walk.incList writes π1[*]#Rose.0)
-  21:26 call Walk.incList rest[*]⟨Rose⟩⁺#Rose.0: accepted param (Walk.incList writes π1[*]⟨Rose⟩⁺#Rose.0)
-  28:22 call Walk.incAll p.left#Rose.0: accepted param (Walk.incAll writes π1#Rose.0)
-  28:22 call Walk.incAll p.left⟨Rose⟩⁺#Rose.0: accepted param (Walk.incAll writes π1⟨Rose⟩⁺#Rose.0)
-  summary incAll: π1 R, π1#Rose.0 RW[storage], π1⟨Rose⟩⁺#Rose.0 W[storage]; res #Rose.0 fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh5{shared}r{lost} ~fresh7{shared}r{lost}, #Rose.0[*] fresh2 ~condition(fresh4) ~condition(fresh6) ~fresh3{shared}r{lost} ~fresh5{shared}r{lost}, ⟨Rose⟩#Rose.0[*] ~condition(fresh6) ~fresh7{shared}r{lost}, ⟨Rose⟩⁺#Rose.0 fresh2 fresh3{shared}r{lost} ~condition(fresh4) ~condition(fresh6) ~fresh5{shared}r{lost} ~fresh7{shared}r{lost}, ⟨Rose⟩⁺#Rose.0[*] fresh3{shared}r{lost} fresh5{shared}r{lost} ~condition(fresh6); xreq excl π1#Rose.0
-  summary incList: π1 R, π1[*] R, π1[*]#Rose.0 RW[storage], π1[*]⟨Rose⟩⁺#Rose.0 RW[storage]; res [*] fresh4 fresh6 ~condition(fresh12) ~condition(fresh18) ~condition(fresh23) ~condition(fresh25) ~condition(fresh7) ~fresh11{shared}r{lost} ~fresh17{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh7{shared}r{lost}, [*]#Rose.0 fresh2 fresh6 ~condition(fresh12) ~condition(fresh18) ~condition(fresh23) ~condition(fresh25) ~condition(fresh8) ~fresh11{shared}r{lost} ~fresh15{shared}r{lost} ~fresh17{shared}r{lost} ~fresh20{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh5 ~fresh9{shared}r{lost}, [*]#Rose.0[*] fresh11{shared}r{lost} fresh5 ~condition(fresh10) ~condition(fresh14) ~condition(fresh16) ~condition(fresh18) ~condition(fresh21) ~condition(fresh23) ~condition(fresh25) ~fresh15{shared}r{lost} ~fresh17{shared}r{lost} ~fresh20{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh9{shared}r{lost}, [*]⟨Rose⟩#Rose.0[*] ~condition(fresh21) ~condition(fresh25) ~condition(fresh26) ~fresh20{shared}r{lost} ~fresh24{shared}r{lost}, [*]⟨Rose⟩⁺#Rose.0 fresh11{shared}r{lost} fresh5 ~condition(fresh10) ~condition(fresh13) ~condition(fresh16) ~condition(fresh18) ~condition(fresh21) ~condition(fresh23) ~condition(fresh25) ~fresh15{shared}r{lost} ~fresh17{shared}r{lost} ~fresh20{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh9{shared}r{lost}, [*]⟨Rose⟩⁺#Rose.0[*] fresh17{shared}r{lost} fresh9{shared}r{lost} ~condition(fresh16) ~condition(fresh19) ~condition(fresh21) ~condition(fresh23) ~condition(fresh25) ~fresh15{shared}r{lost} ~fresh20{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost}, fresh1{shared}r{lost} ~fresh11{shared}r{lost} ~fresh17{shared}r{lost} ~fresh22{shared}r{lost} ~fresh24{shared}r{lost} ~fresh3 ~fresh6; xreq excl π1
-  summary incLeft: π1.left R, π1.left#Rose.0 RW[storage], π1.left⟨Rose⟩⁺#Rose.0 RW[storage], π1.right RA; res .left#Rose.0 ~fresh1 ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, .left#Rose.0[*] ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost}, .left⟨Rose⟩#Rose.0[*] ~condition(fresh5) ~fresh6{shared}r{lost}, .left⟨Rose⟩⁺#Rose.0 ~condition(fresh4) ~condition(fresh5) ~fresh2 ~fresh3{shared}r{lost} ~fresh6{shared}r{lost}, .left⟨Rose⟩⁺#Rose.0[*] ~condition(fresh5) ~fresh3{shared}r{lost}, .right π1.right, fresh501◦; xreq excl π1.left
-  demands 9: accepted 9 (fresh 0, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 31: accepted 25 (fresh 16, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
-cause disjoint 2
-cause exclusive 4
+  21:15 call Walk.incAll s#Rose.0: accepted param
+  21:15 call Walk.incAll s⟨List⟩: accepted param
+  21:26 call Walk.incList rest⟨List⟩: accepted param
+  28:22 call Walk.incAll p.left#Rose.0: accepted param
+  28:22 call Walk.incAll p.left⟨List⟩: accepted param
+  summary incAll: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh2]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh3 fresh4]
+  summary incLeft: π1.left=  π1.right=  π1.left#Rose.0 W π1.left⟨List⟩ W π1.right  π1.right⟨List⟩ ; res [.left= fresh5] [.right= fresh6] [.left#Rose.0 fresh7] [.left⟨List⟩ fresh7] [.right π1@4] [.right⟨List⟩ π1@5]
+  demands 7: accepted 7 (fresh 0, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+total 29: accepted 21 (fresh 14, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
+cause disjoint 5
+cause element 3

@@ -1,0 +1,2 @@
+# applyEdits runs, through List.map, the caller's snapshot and then updates the document record in place: refused (ownership-kernel.md §13 item 11, amended 2026-12-17; #3008).
+41:5 list_still_used call

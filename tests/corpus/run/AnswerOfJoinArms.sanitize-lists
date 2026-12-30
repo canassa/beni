@@ -1,0 +1,1 @@
+The push is accepted by the checker and runs in place: the answer of the join that holds the list is read before it (ownership-kernel.md §6 rules 2 and 7).

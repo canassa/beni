@@ -87,7 +87,7 @@ from the positive fact of each operand's flags, and the answered slot was a cell
 
 ## 4. The audit: where §11 treats a slot otherwise than a list's cell
 
-Each place where `src/own3/` or kernel §11 has a branch for a slot, with what it does for a list's cell
+Each place where `src/own/` or kernel §11 has a branch for a slot, with what it does for a list's cell
 and a verdict for the class of gap the fault belongs to (a negative fact with no positive fact under it).
 
 | Difference | Slot | List cell | Verdict |
@@ -110,7 +110,7 @@ and a verdict for the class of gap the fault belongs to (a negative fact with no
 
 Each fails before the fix (it traps under v3's sanitiser, and the in-place build prints otherwise:
 `run.mjs --mode=both` on the checker of `ef3098f82e`) and passes after it (refused, with exactly the
-refusals of its `.sanitize-lists-v3-refuses` file):
+refusals of its `.sanitize-lists-refuses` file):
 
 | Fixture | Shape |
 |---|---|
@@ -183,7 +183,7 @@ rejected), on the checker before and after:
 
 ## 8. Speed
 
-`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real --jobs=1 --runs=5`, on ReleaseFast LLVM
+`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real --jobs=1 --runs=5`, on ReleaseFast LLVM
 compilers of `ef3098f82e` (before) and of the fix, three runs each, alternated, on one machine with
 other work on it (load 13 to 34):
 

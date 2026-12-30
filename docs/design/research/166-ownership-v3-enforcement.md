@@ -1,8 +1,8 @@
 # 166 — Enforcing the ownership checker v3: the plan
 
 *Research report, 2026-11-22. Read-only planning lane for #2569. Base: `ownership-v2-design-review` at
-`27ef2d53e3` (PR #2585). The checker v3 is `src/own3/`, behind `--ownership=v3`; its contract is
-`ownership-v3-kernel.md`. The owner's decisions this plan applies: `backend.md` §4, *The representation:
+`27ef2d53e3` (PR #2585). The checker v3 is `src/own/`, behind `--ownership=v3`; its contract is
+`ownership-kernel.md`. The owner's decisions this plan applies: `backend.md` §4, *The representation:
 a plain array* and *Every platform edits in place*; `ownership-checker.md` §30; records written in place
 like JavaScript (2026-11-15). No copying fallback, no refcount, no warning mode, no manifest key; a safe
 real program is never refused. No code changes in this lane.*
@@ -27,7 +27,7 @@ replaced, not struck through.*
   through a test runtime (`src/js/inplace_runtime.mjs`) that copies the result back into the base, so
   it is still O(n). #2569 closes only when the writers themselves are in place.
 - **v3 has a module cache now, but no checked-core block** (#2549 closed 2026-11-27, #2720; `Session.zig:659–660`,
-  `own3/Block.zig`). A warm build reads each module's v3 block from the cache; `core/` is still walked from its
+  `own/Block.zig`). A warm build reads each module's v3 block from the cache; `core/` is still walked from its
   sources in a build with no cache, since the checked core pack has no v3 block. Measured whole-process
   `check` (ReleaseFast LLVM, `--jobs=1`, best of 5, load 5): v1 against v3 cold (`--no-cache`) a
   one-module program 7 → 43 ms, Conduit 37 → 205 ms, `bench/corpus` 42 → 86 ms, the todo page 14 → 114 ms;
@@ -93,7 +93,7 @@ their checkers. `--ownership-totals` stays: v3 reads it (`Cli.zig:1475`).
 
 ### 2.2 Core and the platforms are judged
 
-`src/own3/Enforce.zig:650–654` clears the write table of every module outside the application ("Core and
+`src/own/Enforce.zig:650–654` clears the write table of every module outside the application ("Core and
 the platforms authorise no write of their own"), and `:711–735` lets a refused line of core or a platform
 stop no build, except evidence and a kept writer. This is sound today only because every public writer
 copies (kernel §7, §12 item 5). Once the writers are in place, every `List.push` in `core/` or a platform
@@ -174,9 +174,9 @@ only; in a default build a writer value is the plain in-place function, since ev
 
 v1's summary block is in the cache entry (`cache/Entry.zig:69`), its cutoff in `check/Incremental.zig:164`,
 and v2's block is in the checked core pack (`core_pack_main.zig:266`). **Landed since 2026-11-22** (#2549,
-#2720): v3's block is in the module cache entry too (`own3/Block.zig`, kernel §7.1; `Enforce.restore`,
+#2720): v3's block is in the module cache entry too (`own/Block.zig`, kernel §7.1; `Enforce.restore`,
 `Session.ownershipBlock`), with a cutoff (`Cutoff.transitive`) and the warm-against-cold test
-(`own3_cache_test.zig`, `bench/ownership-v3-cache.mjs`). What is left of the slice: a v3 block in the
+(`ownership_cache_test.zig`, `bench/ownership-cache.mjs`). What is left of the slice: a v3 block in the
 checked core pack, so that a cold build does not walk `core/` (§5.3), and the speed issues of E1. Jayson's
 agents hold E1's remaining issues (#2743 and the speed issues).
 
@@ -190,14 +190,14 @@ agents hold E1's remaining issues (#2743 and the speed issues).
   (`Groups.zig`), the demand facts and causes (`Facts.zig`), the lowering channel (`Hoists.zig`), the
   pre-pass and its edges (`Prepass.zig`, and `TopEdges.zig` through it), the report (`Report.zig`), the message
   helpers, `Place.zig`, `Ids.zig`, `Keyed.zig` (through `Groups.zig`) and `Enforce.Inputs`. `Groups.zig` imports v2's walk, so
-  the import graph from `src/own3/` reaches 171 of 172 files. Step one moves what v3 calls into a
+  the import graph from `src/own/` reaches 171 of 172 files. Step one moves what v3 calls into a
   shared directory; step two deletes the rest. `--ownership=v2`, the core pack's v2 block,
   `test-own2-mutations`, `test-lists-in-place-v2`, `tests/blackbox/own2_generated.zig` and
   `ownership-v2-known.txt` go with it.
 - The build steps that test v1's or the oracle's in-place passes go or become one: `test-records-in-place`,
   `test-lists-in-place`, `test-lists-in-place-v2`, `test-records-lost`, `test-record-mutations`
   (`build.zig:872–911`). The `bench/ownership-*.mjs` scripts that compare v1 with v2 retire; the sweeps'
-  `run.mjs` and `ownership-v3-dumps.mjs` stay.
+  `run.mjs` and `ownership-dumps.mjs` stay.
 
 ### 2.10 What each platform changes
 
@@ -214,7 +214,7 @@ agents hold E1's remaining issues (#2743 and the speed issues).
 
 ### 3.1 The diagnostic
 
-v3 emits four codes (`own3/Enforce.zig:752–762`): `list_still_used` and `record_still_used` (titles LIST
+v3 emits four codes (`own/Enforce.zig:752–762`): `list_still_used` and `record_still_used` (titles LIST
 / RECORD CHANGED WHILE STILL IN USE), `false_ownership_word` and `ownership_limit`. The fix is chosen by
 `copyFix` (line 214): `Record.copy`, `Dict.copy`, `Set.copy`, else `List.copy`. Today's text, for
 `check/bad/inline/InPlaceLaterUse.beni`:
@@ -258,7 +258,7 @@ artefact of the list, not of v3.
 | `core/` and the 7 platforms | 8 | 4 | 5 | 0 | must be clean before core writes run in place (§2.2) |
 | test platforms | 9 | 1 (`gpu`) | 6 | 0 | test code; follows the real rows |
 | positive fixtures (`run/`, `browser/`, `workers/`, `emit/`, `check/good`, …) | 2 376 | 151 | 709 | 3 | each takes a fix, a precision win, or becomes a refusal fixture (§4) |
-| `.sanitize-lists-v3-refuses` fixtures (v3's live twins) | 190 | 190 | 790 | 0 | expect a refusal: all refused (3 by a platform-level code) |
+| `.sanitize-lists-refuses` fixtures (v3's live twins) | 190 | 190 | 790 | 0 | expect a refusal: all refused (3 by a platform-level code) |
 | `.sanitize-lists-v2-refuses` fixtures (v2's fixed defects) | 223 | 219 | 754 | 0 | expect a refusal; v3 accepts 4 (`LoanStoredLocal`, `SanitiserEmptyValue`, `SanitiserFamilyCallApart`, `SanitiserNestedCallbackWrite`), each SAME in all four legs of the oracle on 2026-11-22 |
 | `tests/corpus/ownership/` goldens | 551 | 452 | 3 279 | 4 | dump fixtures; most test a refusal on purpose |
 
@@ -295,7 +295,7 @@ refuses it too where it writes records in place (`build/bad/everywhere/RecordTop
 
 **Which positive fixtures share for real** (measured 2026-11-22 on `27ef2d53e3`, not re-run; of the 151
 refused today, 25 are DIFF, 80 SAME, 1 LIMIT, 2 PLAINFAIL and 41 do not run, and 2 are new: §9). A measurement-only compiler (two lines of
-`own3/Enforce.zig` changed in a scratch build, never committed: every refused line routed as accepted and
+`own/Enforce.zig` changed in a scratch build, never committed: every refused line routed as accepted and
 no refusal reported) built each runnable refused fixture under `--lists-in-place`, and
 `bench/ownership-sweeps/run.mjs --mode=inplace` compared it with the copying build:
 
@@ -339,10 +339,10 @@ is a v3 refusal now (its v1 expectation is kept in a `.ownership-v1` marker). Th
 | What | Count | Change |
 |---|---:|---|
 | `tests/corpus/ownership/*.ownership` | 619 | 551 re-recorded as v3's dump (other summaries); 68 `.v2` deleted; `+everywhere` variants (63) fold into the plain one |
-| `.sanitize-lists-v3-refuses` | 190 | the program no longer builds: each becomes a refusal fixture with its `.diag` (its `-refuses` file already names the exact refusals); the live/dead pairing stays in the name |
+| `.sanitize-lists-refuses` | 190 | the program no longer builds: each becomes a refusal fixture with its `.diag` (its `-refuses` file already names the exact refusals); the live/dead pairing stays in the name |
 | `.sanitize-lists-v2-refuses`, `-v2`, `-v2-crash` | 227 / 347 / 1 | 219 become refusal fixtures as above; 4 that v3 accepts keep `.expected`; the markers go |
 | `.sanitize-lists` (v1), `-crash`, `-refuses` | 22 / 3 / 15 | re-read under v3 and folded into the v3 pass |
-| `.sanitize-lists-v3` | 124 | kept as the sanitiser pass |
+| `.sanitize-lists` | 124 | kept as the sanitiser pass |
 | `.in-place` (v1 records) | 12 | deleted: records are in place by default |
 | `check/bad`, `build/bad` ownership `.diag` | 92 | re-recorded with v3's message (E2); 2 move or go (§3.3) |
 | positive fixtures refused | 151 | a copy (25 shown to share on 2026-11-22), a precision win, or a move to `build/bad` |
@@ -443,7 +443,7 @@ No phase is missing from v3's coverage: lists, records, dictionaries and cells a
 `fast-compiler.md` §2: type checking above 250 k lines/s per core; a cold build of 100 k lines under
 800 ms. `ownership-checker.md` §28.8: the pass adds at most 10 % to `check`.
 
-- The ledger script (`bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real --jobs=1 --runs=3`,
+- The ledger script (`bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real --jobs=1 --runs=3`,
   ReleaseFast LLVM, 2026-12-06, load 5 to 8): v3's pass on the 33 real roots takes 1 974 ms for 589 791
   lines, 299 k lines/s (194 k on 2026-11-22), and each root still walks `core/` (22 886 lines, 57 ms).
   `browser-base` takes 800 ms (50 k lines/s: the `Gpu` modules, which walk to the end now where they
@@ -466,7 +466,7 @@ No phase is missing from v3's coverage: lists, records, dictionaries and cells a
 `--jobs=8` (2026-12-06). The blind rounds' determinism checks (hundreds of projects at 1 and 8 jobs,
 TRACKING) are outside the gates. The gates test v1's reports (`blackbox_test.zig:4980`, `:5031`,
 `cache_test.zig:5862`) and, since #2549, one v3 project built warm at `--jobs=1` and `--jobs=8` against a
-cold oracle (`own3_cache_test.zig:458`). Kernel §8 notes that the
+cold oracle (`ownership_cache_test.zig:458`). Kernel §8 notes that the
 location table's work counts per module and depends on the order of declarations; a v3 test at
 `--jobs=1` and `--jobs=8`, diagnostics and emitted files, joins the gates in E5.
 
@@ -513,7 +513,7 @@ Each lands green on its own. "Nothing emitted moves" means run hashes unchanged.
    research 29's harness measured before and after; the four legs of §4.3 over every sweep family and a
    blind round on the new emitter. #2569 closes.
 7. **E7 — the shared part of v2 moved.** Place graph, facts, channel, pre-pass, report into a shared
-   directory that `src/own3/` imports. *Done:* `src/own3/` imports nothing from `src/own2/`; nothing
+   directory that `src/own/` imports. *Done:* `src/own/` imports nothing from `src/own2/`; nothing
    emitted moves.
 8. **E8 — v1 and v2 deleted** (§2.9), with their flags, build steps, cache block, pack block, goldens
    and markers. *Done:* gates green, `--ownership` unknown, the cache entry and pack versions bumped.
@@ -560,10 +560,10 @@ zig build test-perf "-Dtest-filter=generated module of §7.6"   # installs zig-o
 # every root, allOwnership: o1Roots(repo, scratch, { allOwnership: true }) from bench/ownership-roots.mjs,
 # each: beni dump --stage=ownership --ownership-everywhere --ownership=v3 <argv>, and beni check
 # --no-cache --ownership-everywhere --ownership=v3 <argv> where the dump has a refused or limit line
-node bench/ownership-v2-review.mjs --beni=zig-out/perf/bin/beni --runs=3 --jobs=1 --roots=real --checkers=v1,v3
-# the same dumps of every root, one file each: bench/ownership-v3-dumps.mjs, with o1Roots's allOwnership
+node bench/ownership-ledger.mjs --beni=zig-out/perf/bin/beni --runs=3 --jobs=1 --roots=real --checkers=v1,v3
+# the same dumps of every root, one file each: bench/ownership-dumps.mjs, with o1Roots's allOwnership
 # set to true (the script leaves out the ownership goldens with a refused line otherwise)
-TMPDIR=<disk> node bench/ownership-v3-dumps.mjs zig-out/safe/bin/beni <out> 10
+TMPDIR=<disk> node bench/ownership-dumps.mjs zig-out/safe/bin/beni <out> 10
 # whole process (§1, §5.3): best of 5 of each, ReleaseFast, for Hello.beni (one module), examples/conduit,
 # bench/corpus and examples/todo/page with the argv o1Roots gives them
 beni check --jobs=1 --no-cache [--ownership=v3 --ownership-everywhere] <argv>
@@ -572,7 +572,7 @@ node bench/ownership-sweeps/corpus.mjs <out>   # then keep the refused fixtures 
 node bench/ownership-sweeps/run.mjs --beni=<accept-every-refusal build> --checker=v3 --mode=inplace --jobs=2 <out>
 ```
 
-The accept-every-refusal build: in `src/own3/Enforce.zig`, `channel.add(…, l.refused, …)` given `false`
+The accept-every-refusal build: in `src/own/Enforce.zig`, `channel.add(…, l.refused, …)` given `false`
 (line 620) and the refusal loop's `if (!l.refused) continue;` made `continue` (line 723), built to its
 own prefix and reverted.
 

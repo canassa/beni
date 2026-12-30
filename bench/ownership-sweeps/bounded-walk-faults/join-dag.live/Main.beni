@@ -1,4 +1,4 @@
--- A sibling of fault 1 of research report 126 among values: each level is
+-- A sibling of fault 1 of research report 168 among values: each level is
 -- one of three values of the level below, chosen by `if`, 24 levels. The
 -- walk of a value's cells (`leavesOwn`) went down each arm of each `if`:
 -- three to the power of the depth. The live twin reads `x0` after the write.

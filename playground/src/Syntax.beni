@@ -74,7 +74,10 @@ start = { stack = [], endsOperand = False, glsl = False }
 pub line : State, String → Line
 line state text =
     chars = String.toList text
-    go chars (List.length chars) 0 state []
+    -- The editor keeps each line's `state` between calls (`copyState` in
+    -- `editor.js` shares it, and `start` is one constant) and starts from it
+    -- again after an edit, so its stack is shared: `go` pushes onto a copy.
+    go chars (List.length chars) 0 { state | stack = List.copy state.stack } []
 
 
 -- The pieces from `at` to the end of the line.

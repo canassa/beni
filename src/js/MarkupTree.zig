@@ -63,6 +63,18 @@ pub const Input = struct {
     /// evaluated once where it stands (`browser-inline.md` §8.2, amended
     /// 2026-12-11, *A markup `let` that code reads*).
     markup_value_lets: bool = false,
+    /// The instruction of every demand the ownership checker accepted in
+    /// this module (`own/Hoists.Table.demands`), ascending: each place
+    /// where its code may write a value in place. A `let` is moved into a
+    /// root only when no demand can run after it (`movedLets`,
+    /// `writtenAfter`; `browser-inline.md` §8.2, amended 2026-12-25, *A
+    /// `let` moved into a root*). Null: no write is known, and a `let` is
+    /// moved by its readers alone — a build with no channel writes nothing
+    /// in place, and the checker's own tree, which it reads before its walk
+    /// (`Enforce.keptByLowering`), so moves a superset of the `let`s the
+    /// emitted tree moves, and keeps a superset of those the lowering
+    /// keeps.
+    demands: ?[]const u32 = null,
 };
 
 /// How an `==` or `/=` compares (language.md §11.9, *a selector*).
@@ -412,6 +424,158 @@ pub fn viewLetSlots(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch
     return out.items;
 }
 
+/// `effectStatements`, with the instruction its bits count from.
+pub const Statements = struct {
+    start: u32,
+    set: std.DynamicBitSetUnmanaged,
+
+    pub fn has(s: Statements, def: Inst.Index) bool {
+        const i = def.int();
+        return i >= s.start and i - s.start < s.set.bit_length and s.set.isSet(i - s.start);
+    }
+};
+
+/// The `let`s of declaration `d` that run where they are written because no
+/// code reads them, though their value may have an effect. Each is one of
+/// the `let`s at the top of `body`, a body of `d`'s (past its lambdas),
+/// that binds a value (no parameters, no lambda, no markup), that no code
+/// reads but the value of another such `let` no code reads, and whose
+/// value may have an effect, `Debug`'s included — a call outside any
+/// function it makes that the checker says may be impure or suspend — or
+/// reads one that does (`browser-inline.md` §8.2, amended 2026-12-26).
+/// `x = Debug.log "x" n` is one, and so is `y = x + 1` beside it when
+/// nothing reads `y`. A read anywhere else counts, a function's body and a
+/// nested `let` included: such code may run where a root takes it, and
+/// there a statement is not bound. A root takes none of them (`movedLets`);
+/// at the top of a `view` each is a statement (`Lower.viewLets`), in another
+/// module's view helper a reason to be a component (`Emit.findViewPieces`).
+/// Linear in `d`'s instructions.
+pub fn effectStatements(arena: Allocator, bir: *const Bir, dispatch: *const Dispatch, d: Bir.Decl, body: Inst.Index) Allocator.Error!Statements {
+    const tags = bir.insts.items(.tag);
+    const datas = bir.insts.items(.data);
+    const start = d.inst_start.int();
+    const end = d.inst_end.int();
+    var out: Statements = .{ .start = start, .set = try std.DynamicBitSetUnmanaged.initEmpty(arena, end - start) };
+    var defs: std.ArrayList(u32) = .empty;
+    var max_local: u32 = 0;
+    // `helper = λm → …` is written as `helper m = …` is.
+    var at = body;
+    while (tags[at.int()] == .lambda) at = @fromBackingInt(@intCast(datas[at.int()].rhs));
+    while (tags[at.int()] == .let) : (at = @fromBackingInt(@intCast(datas[at.int()].rhs))) {
+        for (bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(datas[at.int()].lhs))), Inst.Index)) |def| {
+            const i = def.int();
+            if (tags[i] != .let_def or i < start or i >= end) continue;
+            const payload = bir.extraData(@fromBackingInt(@intCast(datas[i].lhs)), Bir.LetDef);
+            const rhs = datas[i].rhs;
+            if (payload.params_end != payload.params_start or tags[rhs] == .lambda or tags[rhs] == .markup) continue;
+            try defs.append(arena, i);
+            max_local = @max(max_local, payload.local + 1);
+        }
+    }
+    if (defs.items.len == 0) return out;
+    const none = std.math.maxInt(u32);
+    const of_local = try arena.alloc(u32, max_local);
+    @memset(of_local, none);
+    for (defs.items, 0..) |def, k| {
+        of_local[bir.extraData(@fromBackingInt(@intCast(datas[def].lhs)), Bir.LetDef).local] = @intCast(k);
+    }
+    // Per instruction, the `let` whose value holds it: the values of the
+    // body's top `let`s are apart, so there is at most one. And per `let`,
+    // whether its value may have an effect: under a function the value makes
+    // (a lambda, a `let` with parameters), an effect is not the value's.
+    const holder = try arena.alloc(u32, end - start);
+    @memset(holder, none);
+    const effect = try arena.alloc(bool, defs.items.len);
+    @memset(effect, false);
+    const Walk = struct { inst: Inst.Index, lambda: bool };
+    var stack: std.ArrayList(Walk) = .empty;
+    var found: std.ArrayList(Inst.Index) = .empty;
+    for (defs.items, 0..) |def, k| {
+        try stack.append(arena, .{ .inst = @fromBackingInt(@intCast(datas[def].rhs)), .lambda = false });
+        while (stack.pop()) |w| {
+            const i = w.inst.int();
+            if (i < start or i >= end or holder[i - start] != none) continue;
+            holder[i - start] = @intCast(k);
+            const lambda = w.lambda or tags[i] == .lambda or (tags[i] == .let_def and blk: {
+                const p = bir.extraData(@fromBackingInt(@intCast(datas[i].lhs)), Bir.LetDef);
+                break :blk p.params_end != p.params_start;
+            });
+            if (!lambda) switch (tags[i]) {
+                .call, .method_call, .type_dispatch => {
+                    const site = dispatch.effectAt(w.inst);
+                    if (site.impure or site.own != .no) effect[k] = true;
+                },
+                else => {},
+            };
+            found.clearRetainingCapacity();
+            try Bir.operands(bir, arena, w.inst, &found);
+            for (found.items) |o| try stack.append(arena, .{ .inst = o, .lambda = lambda });
+        }
+    }
+    // Each read of one `let` in the value of another: `readers` of `k` are
+    // the `let`s whose values read it, `reads` of `h` the `let`s it reads.
+    const unread = try arena.alloc(bool, defs.items.len);
+    @memset(unread, true);
+    const Edge = struct { reader: u32, read: u32 };
+    var edges: std.ArrayList(Edge) = .empty;
+    for (start..end) |i| {
+        if (tags[i] != .local) continue;
+        const local = datas[i].lhs;
+        if (local >= of_local.len or of_local[local] == none) continue;
+        const k = of_local[local];
+        const h = holder[i - start];
+        if (h == none or h == k) unread[k] = false else try edges.append(arena, .{ .reader = h, .read = k });
+    }
+    const reads = try groupBy(arena, Edge, edges.items, defs.items.len, "reader", "read");
+    const readers = try groupBy(arena, Edge, edges.items, defs.items.len, "read", "reader");
+    // Unread: every read is in the value of another unread one (the largest
+    // such set). A read `let` makes each it reads read.
+    var work: std.ArrayList(u32) = .empty;
+    for (unread, 0..) |u, k| if (!u) try work.append(arena, @intCast(k));
+    while (work.pop()) |h| for (reads.of(h)) |k| if (unread[k]) {
+        unread[k] = false;
+        try work.append(arena, k);
+    };
+    // Statements: unread, and with an effect or a read of a statement (the
+    // smallest such set).
+    const statement = try arena.alloc(bool, defs.items.len);
+    for (statement, unread, effect, 0..) |*s, u, e, k| {
+        s.* = u and e;
+        if (s.*) try work.append(arena, @intCast(k));
+    }
+    while (work.pop()) |k| for (readers.of(k)) |h| if (unread[h] and !statement[h]) {
+        statement[h] = true;
+        try work.append(arena, h);
+    };
+    for (defs.items, statement) |def, s| if (s) out.set.set(def - start);
+    return out;
+}
+
+/// Numbers below `n`, each with a list of numbers (`groupBy`).
+const Grouped = struct {
+    starts: []const u32,
+    values: []const u32,
+
+    fn of(g: Grouped, k: u32) []const u32 {
+        return g.values[g.starts[k]..g.starts[k + 1]];
+    }
+};
+
+/// `edges` grouped by their field `key`: for each key, their fields `value`.
+fn groupBy(arena: Allocator, comptime T: type, edges: []const T, n: usize, comptime key: []const u8, comptime value: []const u8) Allocator.Error!Grouped {
+    const starts = try arena.alloc(u32, n + 1);
+    @memset(starts, 0);
+    for (edges) |e| starts[@field(e, key) + 1] += 1;
+    for (1..n + 1) |k| starts[k] += starts[k - 1];
+    const fill = try arena.dupe(u32, starts[0..n]);
+    const values = try arena.alloc(u32, edges.len);
+    for (edges) |e| {
+        values[fill[@field(e, key)]] = @field(e, value);
+        fill[@field(e, key)] += 1;
+    }
+    return .{ .starts = starts, .values = values };
+}
+
 /// The `markup` instructions that may be the root of a program's `view`
 /// (`Lower.programShape`'s root, which `browser-inline` makes a page of and
 /// keeps memo nodes for): of each function `viewBodies` names, the markup
@@ -640,6 +804,10 @@ const Builder = struct {
     /// Per declaration, once the selector search walked it, each
     /// instruction's parent (`parentsOf`); empty until the first.
     parent_maps: []?[]const Parent = &.{},
+    /// `effectStatements` of each declaration, made on first use.
+    statement_maps: []?Statements = &.{},
+    /// `viewBodies`, made on first use.
+    view_bodies: ?[]const Inst.Index = null,
     /// Per declaration, `declEffectful`'s answer: 0 not asked, 1 being
     /// asked, 2 no, 3 yes; empty until the first.
     decl_effects: []u8 = &.{},
@@ -1210,6 +1378,27 @@ const Builder = struct {
 
     /// Every instruction's parent in declaration `decl`, and the operand
     /// position it has there.
+    /// `effectStatements` of declaration `decl`, once.
+    fn statementsOf(b: *Builder, decl: u32) Allocator.Error!*const Statements {
+        if (b.statement_maps.len == 0) {
+            b.statement_maps = try b.arena.alloc(?Statements, b.bir().decls.len);
+            @memset(b.statement_maps, null);
+        }
+        if (b.statement_maps[decl] == null) {
+            // The declaration's body, and each `view` lambda's in it.
+            const d = b.bir().decls[decl];
+            var s: Statements = .{ .start = d.inst_start.int(), .set = try std.DynamicBitSetUnmanaged.initEmpty(b.arena, d.inst_end.int() - d.inst_start.int()) };
+            if (b.view_bodies == null) b.view_bodies = try viewBodies(b.arena, b.bir(), b.in.interner);
+            if (d.body.unwrap()) |body| s.set.setUnion((try effectStatements(b.arena, b.bir(), b.in.dispatch, d, body)).set);
+            for (b.view_bodies.?) |body| {
+                if (body.int() < d.inst_start.int() or body.int() >= d.inst_end.int() or d.body.unwrap() == body) continue;
+                s.set.setUnion((try effectStatements(b.arena, b.bir(), b.in.dispatch, d, body)).set);
+            }
+            b.statement_maps[decl] = s;
+        }
+        return &b.statement_maps[decl].?;
+    }
+
     fn parentsOf(b: *Builder, decl: u32) Allocator.Error![]const Parent {
         if (b.parent_maps.len == 0) {
             b.parent_maps = try b.arena.alloc(?[]const Parent, b.bir().decls.len);
@@ -1470,11 +1659,26 @@ const Builder = struct {
             };
         }
         var owned = try std.DynamicBitSetUnmanaged.initEmpty(b.arena, bir_.insts.len);
+        // Per declaration, how many of its roots may take `let`s: with two,
+        // a `let` no code reads may go to either (`movedLets`). A root in a
+        // branch's arm has the choice beside it, which runs such a `let` as
+        // a statement (`Lower.armStatements`), however many arms are roots. Asked of
+        // the code alone, never of the demands, so the checker's tree, built
+        // with none, counts the same.
+        const takers = try b.arena.alloc(u32, bir_.decls.len);
+        @memset(takers, 0);
         for (b.roots, 0..) |root, ri| {
             if (root.kind != .expression or root_decls[ri] == none) continue;
             const inst = b.root_insts.items[ri];
             if (in_value.isSet(inst)) continue;
-            const all = try b.movedLets(&summaries, root_decls[ri], root, inst);
+            if (try b.takesLets(root_decls[ri], inst)) takers[root_decls[ri]] += 1;
+        }
+        for (b.roots, 0..) |root, ri| {
+            if (root.kind != .expression or root_decls[ri] == none) continue;
+            const inst = b.root_insts.items[ri];
+            if (in_value.isSet(inst)) continue;
+            const in_arm = try b.inArm(root_decls[ri], inst);
+            const all = try b.movedLets(&summaries, root_decls[ri], root, inst, takers[root_decls[ri]] > 1 or in_arm, in_arm);
             var mine: std.ArrayList(Moved) = .empty;
             for (all) |mv| {
                 if (owned.isSet(mv.def)) continue;
@@ -1483,6 +1687,7 @@ const Builder = struct {
             }
             moved[ri] = mine.items;
         }
+        if (std.debug.runtime_safety) try b.checkOwned(root_decls, moved);
 
         // What each value reads, through the `let`s its own root took.
         for (b.roots, 0..) |root, ri| {
@@ -1545,6 +1750,38 @@ const Builder = struct {
                     try locals.append(b.arena, r.local);
                 }
             };
+            // A local a value names but reads nothing of — the argument of a
+            // same-module function whose body never reads that parameter,
+            // `{Html.map (child model.a) Set}` with `child k = <i>x</i>` —
+            // is still evaluated where the value is, so it is an input too,
+            // after the ones read, with no read of its own: what the root
+            // binds is every local its values name (backend.md §15.4,
+            // amended 2026-12-26). A `let` the root took binds itself, and
+            // what its expression names is asked instead.
+            {
+                const tags_ = bir_.insts.items(.tag);
+                const datas_ = bir_.insts.items(.data);
+                const dl = bir_.decls[root_decls[ri]];
+                // A `let` the root takes is bound in it: never an input.
+                for (moved[ri]) |mv| if (mv.local < seen_locals.len) {
+                    seen_locals[mv.local] = true;
+                };
+                var runs: std.ArrayList([2]u32) = .empty;
+                for (moved[ri]) |mv| try runs.append(b.arena, .{ try b.runStart(mv.inst), mv.inst.int() });
+                for (0..root.values.len) |k| switch (b.values.items[root.values.start + k]) {
+                    .inst => |vi| try runs.append(b.arena, .{ try b.runStart(vi), vi.int() }),
+                    else => {},
+                };
+                for (runs.items) |run| for (run[0]..run[1] + 1) |at| {
+                    if (tags_[at] != .local) continue;
+                    const local = datas_[at].lhs;
+                    if (local >= seen_locals.len or seen_locals[local]) continue;
+                    const binder = bir_.locals[dl.locals_start + local].inst.int();
+                    if (binder >= run[0] and binder <= run[1]) continue;
+                    seen_locals[local] = true;
+                    try locals.append(b.arena, local);
+                };
+            }
             const inputs_start: u32 = @intCast(b.values.items.len);
             for (locals.items) |local| _ = try b.value(.{ .capture = local });
             const reads_start: u32 = @intCast(b.values.items.len);
@@ -1756,7 +1993,7 @@ const Builder = struct {
     /// `let` it uses replaced by what that one reads. Linear in the
     /// declaration: a `let` reads only earlier ones, so whether one is kept
     /// is decided after every later one, in one pass from the last.
-    fn movedLets(b: *Builder, summaries: *Summaries, decl: u32, root: m.Root, root_inst: u32) Allocator.Error![]Moved {
+    fn movedLets(b: *Builder, summaries: *Summaries, decl: u32, root: m.Root, root_inst: u32, siblings: bool, in_arm: bool) Allocator.Error![]Moved {
         const bir_ = b.bir();
         const tags = bir_.insts.items(.tag);
         const datas = bir_.insts.items(.data);
@@ -1776,6 +2013,7 @@ const Builder = struct {
         };
         if (!any) return &.{};
         const parents = try b.parentsOf(decl);
+        if (!try b.takesLets(decl, root_inst)) return &.{};
         var found: std.ArrayList(Moved) = .empty;
         var runs: std.ArrayList(u32) = .empty;
         const locals = bir_.locals[d.locals_start..d.locals_end];
@@ -1800,6 +2038,9 @@ const Builder = struct {
                 const p = parents[cur - start];
                 if (p.inst == none) break false;
                 if (p.inst == let_inst) break true;
+                // A root in the `let`'s own expression evaluates when the
+                // `let` does: it cannot evaluate the `let` too.
+                if (p.inst == def) break false;
                 if (tags[p.inst] == .lambda) break false;
                 if (tags[p.inst] == .let_def) {
                     const pd = bir_.extraData(@fromBackingInt(@intCast(datas[p.inst].lhs)), Bir.LetDef);
@@ -1838,6 +2079,7 @@ const Builder = struct {
         for (found.items, 0..) |mv, k| of_local[mv.local] = @intCast(k);
         const kept = try b.arena.alloc(bool, found.items.len);
         @memset(kept, true);
+        const statements = try b.statementsOf(decl);
         // Every use of each candidate, in one walk.
         var uses: std.ArrayList(std.ArrayList(u32)) = .empty;
         try uses.resize(b.arena, found.items.len);
@@ -1852,17 +2094,61 @@ const Builder = struct {
         while (j > 0) {
             j -= 1;
             const k = order[j];
+            // In an arm, the branch's choice runs a `let` no code reads as
+            // a statement (`Lower.armStatements`), before the root's `let`s
+            // are evaluated; taken, it would let an earlier `let` move past
+            // a write it makes in place (`writtenAfter`). It stays where it
+            // is written (`browser-inline.md` §8.2, amended 2026-12-25).
+            if (in_arm and uses.items[k].items.len == 0) {
+                kept[k] = false;
+                continue;
+            }
+            // A `let` whose only effect is `Debug`'s — the others are no
+            // candidates — is evaluated where it is written when no code
+            // reads it, or none but another such `let` at the top of the
+            // body (`effectStatements`), or when the root is an arm's: a root evaluates the `let`s it took only
+            // with a value that reads them, which an unread `let`, or an arm
+            // not shown, never is, and the language evaluates it in every run
+            // of its scope (language.md §6, *What
+            // an optimiser may assume*; browser-inline.md §8.2, amended
+            // 2026-12-26). It is the view's statement, or its slot.
+            if (((in_arm or uses.items[k].items.len == 0) and b.impure(found.items[k].inst)) or statements.has(@fromBackingInt(found.items[k].def))) {
+                kept[k] = false;
+                continue;
+            }
             for (uses.items[k].items) |u| {
                 if (mine.isSet(u - start)) continue;
                 const h = holder[u - start];
-                if (h == none or h == k or !kept[h]) {
+                // A `let` no code reads is kept without a reader, so every
+                // root may take it, and the root that does evaluates it
+                // nowhere. Where another root of the declaration may take it
+                // first (`siblings`), it holds nothing it reads: a `let` it
+                // reads taken into this root would be bound only here, and
+                // read unbound where the other root's statement runs it
+                // (`browser-inline.md` §8.2, amended 2026-12-25, *Every
+                // binding evaluated once, its reads bound*).
+                if (h == none or h == k or !kept[h] or (siblings and uses.items[h].items.len == 0)) {
                     kept[k] = false;
                     break;
                 }
             }
+            // The root evaluates its `let`s where it is: after every
+            // instruction written below the `let`, but its later `let`s
+            // and its values (`Evaluated`). None is moved past code that
+            // may write in place what it reads (`writtenAfter`); one kept
+            // where it is written keeps there, in turn, each earlier `let`
+            // it reads.
+            if (kept[k] and try b.writtenAfter(decl, runs.items[k], found.items[k].inst.int(), .{
+                .mine = &mine,
+                .holder = holder,
+                .kept = kept,
+                .found = found.items,
+                .def = found.items[k].def,
+            })) kept[k] = false;
         }
         var out: std.ArrayList(Moved) = .empty;
         for (order) |k| if (kept[k]) try out.append(b.arena, found.items[k]);
+        if (std.debug.runtime_safety) try b.checkMoved(decl, &mine, out.items);
         // What each reads; a `let` it uses, what that one reads — final
         // already, since it comes before.
         for (out.items, 0..) |*mv, k| {
@@ -1870,6 +2156,240 @@ const Builder = struct {
             try substitute(b.arena, out.items[0..k], &mv.reads);
         }
         return out.items;
+    }
+
+    /// Whether the root at `root_inst` of declaration `decl` is evaluated
+    /// in an arm of a branch of its scope (a function's body is a scope of
+    /// its own).
+    fn inArm(b: *Builder, decl: u32, root_inst: u32) Allocator.Error!bool {
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        const start = bir_.decls[decl].inst_start.int();
+        const parents = try b.parentsOf(decl);
+        var cur = root_inst;
+        while (true) {
+            const p = parents[cur - start];
+            if (p.inst == none) return false;
+            switch (tags[p.inst]) {
+                .lambda => return false,
+                .branch, .case => return true,
+                .let_def => {
+                    const pd = bir_.extraData(@fromBackingInt(@intCast(datas[p.inst].lhs)), Bir.LetDef);
+                    if (pd.params_end != pd.params_start) return false;
+                },
+                else => {},
+            }
+            cur = p.inst;
+        }
+    }
+
+    /// Whether the root at `root_inst` of declaration `decl` may take
+    /// `let`s (`movedLets`).
+    fn takesLets(b: *Builder, decl: u32, root_inst: u32) Allocator.Error!bool {
+        // A root in a `let`'s expression is evaluated where that `let` is,
+        // so it takes none: each `let` it reads stays where it is written or
+        // goes with that `let` to the root that takes it. A root it took
+        // `let`s into would evaluate them where the root's enclosing root, or
+        // the choice that runs the `let` as a statement, does not bind them,
+        // or would run them a second time (`browser-inline.md` §8.2, amended
+        // 2026-12-25, *Every binding evaluated once, its reads bound*). A
+        // name for a markup root is entered where a hole reads it, and keeps
+        // its `let`s as before, but for one no code reads: that is evaluated
+        // nowhere, and a `let` its root took that a statement reads would be
+        // bound nowhere. A function's body is a scope of its own.
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        const d = bir_.decls[decl];
+        const start = d.inst_start.int();
+        const parents = try b.parentsOf(decl);
+        {
+            var cur = root_inst;
+            while (true) {
+                const p = parents[cur - start];
+                if (p.inst == none) break;
+                if (tags[p.inst] == .lambda) break;
+                if (tags[p.inst] == .let_def) {
+                    const pd = bir_.extraData(@fromBackingInt(@intCast(datas[p.inst].lhs)), Bir.LetDef);
+                    if (pd.params_end != pd.params_start) break;
+                    const named = b.in.named_markup_lets and tags[datas[p.inst].rhs] == .markup and !b.isValueLet(p.inst);
+                    if (!named) return false;
+                    const read = for (start..d.inst_end.int()) |i| {
+                        if (tags[i] == .local and datas[i].lhs == pd.local) break true;
+                    } else false;
+                    if (!read) return false;
+                }
+                cur = p.inst;
+            }
+        }
+        return true;
+    }
+
+    /// The other half of the invariant `checkMoved` checks, asked once each
+    /// `let` two roots could take is the first one's (`rootReads`): every
+    /// read of a `let` a root took is evaluated with the root — in its
+    /// values, in a `let` it took too, or in a root those hold, with that
+    /// root's `let`s. A `let` read elsewhere would be bound only in this
+    /// root and read unbound there (`browser-inline.md` §8.2 and
+    /// `backend.md` §4, amended 2026-12-25, *Every binding evaluated once,
+    /// its reads bound*). A rule that breaks it stops a safe build here.
+    fn checkOwned(b: *Builder, root_decls: []const u32, moved: []const []Moved) Allocator.Error!void {
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        const taken = try b.arena.alloc(bool, b.roots.len);
+        for (b.roots, 0..) |root, ri| {
+            if (moved[ri].len == 0) continue;
+            const decl = root_decls[ri];
+            const d = bir_.decls[decl];
+            const start = d.inst_start.int();
+            const end = d.inst_end.int();
+            var scope = try std.DynamicBitSetUnmanaged.initEmpty(b.arena, end - start);
+            @memset(taken, false);
+            taken[ri] = true;
+            try b.addEvaluated(&scope, start, root, moved[ri]);
+            // Each root the scope holds is evaluated with it, and its own
+            // `let`s with it.
+            var changed = true;
+            while (changed) {
+                changed = false;
+                for (b.roots, 0..) |inner, rj| {
+                    if (taken[rj] or root_decls[rj] != decl) continue;
+                    const at = b.root_insts.items[rj];
+                    if (at < start or at >= end or !scope.isSet(at - start)) continue;
+                    taken[rj] = true;
+                    try b.addEvaluated(&scope, start, inner, moved[rj]);
+                    changed = true;
+                }
+            }
+            const locals = d.locals_end - d.locals_start;
+            const is_moved = try b.arena.alloc(bool, locals);
+            @memset(is_moved, false);
+            for (moved[ri]) |mv| if (mv.local < locals) {
+                is_moved[mv.local] = true;
+            };
+            for (start..end) |i| {
+                if (tags[i] != .local) continue;
+                const local = datas[i].lhs;
+                if (local >= locals or !is_moved[local]) continue;
+                if (!scope.isSet(i - start)) std.debug.panic("markup: a root took the `let` of local {d}, read at instruction {d} where the root does not evaluate it (browser-inline.md §8.2, amended 2026-12-25)", .{ local, i });
+            }
+        }
+    }
+
+    /// Into `scope`, a set of a declaration's instructions from `start`, the
+    /// runs root `root` evaluates: its values' and its `let`s'.
+    fn addEvaluated(b: *Builder, scope: *std.DynamicBitSetUnmanaged, start: u32, root: m.Root, lets: []const Moved) Allocator.Error!void {
+        for (0..root.values.len) |k| switch (b.values.items[root.values.start + k]) {
+            .inst => |vi| scope.setRangeValue(.{ .start = (try b.runStart(vi)) - start, .end = vi.int() + 1 - start }, true),
+            else => {},
+        };
+        for (lets) |mv| scope.setRangeValue(.{ .start = (try b.runStart(mv.inst)) - start, .end = mv.inst.int() + 1 - start }, true);
+    }
+
+    /// The invariant of every `let` moved away from where it is written
+    /// (`browser-inline.md` §8.2 and `backend.md` §4, amended 2026-12-25),
+    /// checked of each root's moves as this pass decides them, before a
+    /// `let` goes to an inner root: no demand of the declaration comes
+    /// after a moved `let`'s expression but in the root's values or in a
+    /// later `let` of the root's. (A demand inside a function above the
+    /// `let` is not checked again.) A rule that moves a
+    /// `let` past code that may write in place stops a safe build here.
+    fn checkMoved(b: *Builder, decl: u32, mine: *const std.DynamicBitSetUnmanaged, moved: []const Moved) Allocator.Error!void {
+        const all = b.in.demands orelse return;
+        const d = b.bir().decls[decl];
+        const start = d.inst_start.int();
+        // The declaration's own demands, and each moved `let`'s run start
+        // once: the check stays linear in the declaration per moved `let`.
+        const demands = all[std.sort.lowerBound(u32, all, start, orderU32)..std.sort.lowerBound(u32, all, d.inst_end.int(), orderU32)];
+        if (demands.len == 0) return;
+        const starts = try b.arena.alloc(u32, moved.len);
+        for (moved, starts) |mv, *s| s.* = try b.runStart(mv.inst);
+        for (moved) |mv| {
+            for (demands) |w| {
+                if (w <= mv.inst.int() or mine.isSet(w - start)) continue;
+                const later = for (moved, starts) |other, lo| {
+                    if (other.def > mv.def and w >= lo and w <= other.inst.int()) break true;
+                } else false;
+                if (!later) std.debug.panic("markup: the `let` at instruction {d} is moved into a root past the demand at instruction {d} (browser-inline.md §8.2, amended 2026-12-25)", .{ mv.def, w });
+            }
+        }
+    }
+
+    /// What `writtenAfter` leaves out. The expressions of the later `let`s
+    /// the root takes (`holder`, `kept`, `def`): every function that
+    /// evaluates this `let` evaluates them after it, in source order. And
+    /// the root's own values (`mine`, offsets from the declaration's first
+    /// instruction): one may run before the `let` (a program view binds
+    /// in each hole's function only the `let`s it needs), but a hole that
+    /// writes in place what the root reads, its `let`s' reads included,
+    /// is refused: the checker reads all of it at the root (`later-use`,
+    /// `escaped`), a `let` two functions read is a memo node, kept, and
+    /// each function evaluates the view's other `let`s afresh. If those
+    /// refusals are relaxed, `mine` must count (`browser-inline.md` §8.2,
+    /// amended 2026-12-25).
+    const Evaluated = struct {
+        mine: *const std.DynamicBitSetUnmanaged,
+        holder: []const u32,
+        kept: []const bool,
+        found: []const Moved,
+        def: u32,
+
+        fn has(e: Evaluated, rel: u32) bool {
+            if (e.mine.isSet(rel)) return true;
+            const h = e.holder[rel];
+            return h != none and e.kept[h] and e.found[h].def > e.def;
+        }
+    };
+
+    /// Whether code of declaration `decl` may write in place, after the
+    /// `let` whose expression is the run `lo..rhs` and before the root that
+    /// takes it, something that `let` reads: a demand (`Input.demands`)
+    /// outside the run, and outside what the root evaluates after the `let`
+    /// anyway (`after`), that comes after the run in the declaration or is
+    /// inside a function — a lambda, a local function — which can be run
+    /// after it wherever it is written. Such a `let` stays where it is
+    /// written, so it reads what the ownership checker judged it to read, at
+    /// the time it judged it (kernel §5.3): moved into the root it would
+    /// read after the write (`browser-inline.md` §8.2, amended 2026-12-25,
+    /// *A `let` moved into a root*). What the demand writes is not asked:
+    /// the checker accepted it as written, with the `let` before it.
+    pub fn writtenAfter(b: *Builder, decl: u32, lo: u32, rhs: u32, after: Evaluated) Allocator.Error!bool {
+        const demands = b.in.demands orelse return false;
+        const d = b.bir().decls[decl];
+        const start = d.inst_start.int();
+        const end = d.inst_end.int();
+        const from = std.sort.lowerBound(u32, demands, start, orderU32);
+        const to = std.sort.lowerBound(u32, demands, end, orderU32);
+        const mine = demands[from..to];
+        if (mine.len == 0) return false;
+        const tags = b.bir().insts.items(.tag);
+        const datas = b.bir().insts.items(.data);
+        const parents = try b.parentsOf(decl);
+        for (mine) |w| {
+            if (w >= lo and w <= rhs) continue;
+            if (after.has(w - start)) continue;
+            if (w > rhs) return true;
+            // Before the `let`: a write there runs after it only from
+            // inside a function, which a call below may run.
+            var cur = w;
+            while (true) {
+                const p = parents[cur - start].inst;
+                if (p == none or (p >= lo and p <= rhs) or after.has(p - start)) break;
+                if (tags[p] == .lambda) return true;
+                if (tags[p] == .let_def) {
+                    const pd = b.bir().extraData(@fromBackingInt(@intCast(datas[p].lhs)), Bir.LetDef);
+                    if (pd.params_end != pd.params_start) return true;
+                }
+                cur = p;
+            }
+        }
+        return false;
+    }
+
+    fn orderU32(key: u32, x: u32) std.math.Order {
+        return std.math.order(key, x);
     }
 
     /// The path value `inst` is exactly — a local of `decl` that no moved
@@ -2114,6 +2634,37 @@ const Builder = struct {
             }
         }
         try addRead(b.arena, out, path);
+    }
+
+    /// Whether evaluating `inst` may have any effect, `Debug`'s included: a
+    /// call or a method call under it, outside any function it makes, that
+    /// the checker says may be impure or suspend. `effectful` is the same
+    /// question with `Debug` left out.
+    fn impure(b: *Builder, inst: Inst.Index) bool {
+        const bir_ = b.bir();
+        const tags = bir_.insts.items(.tag);
+        const datas = bir_.insts.items(.data);
+        var stack: std.ArrayList(u32) = .empty;
+        stack.append(b.arena, inst.int()) catch return true;
+        var found: std.ArrayList(u32) = .empty;
+        while (stack.pop()) |i| {
+            switch (tags[i]) {
+                .lambda => continue,
+                .let_def => {
+                    const def = bir_.extraData(@fromBackingInt(@intCast(datas[i].lhs)), Bir.LetDef);
+                    if (def.params_end != def.params_start) continue;
+                },
+                .call, .method_call, .type_dispatch => {
+                    const site = b.in.dispatch.effectAt(@fromBackingInt(@intCast(i)));
+                    if (site.impure or site.own != .no) return true;
+                },
+                else => {},
+            }
+            found.clearRetainingCapacity();
+            b.operands(i, &found) catch return true;
+            stack.appendSlice(b.arena, found.items) catch return true;
+        }
+        return false;
     }
 
     /// Whether evaluating `inst` may have an effect other than `Debug`'s:

@@ -1,0 +1,30 @@
+-- `PieceInComponentProp` with the component in one arm of the view's `if`
+-- (#3226): red before, in development and release.
+import Html exposing (Html)
+import List
+import Mid
+import Panel
+import String
+import Tea
+import Types exposing (IncA, Model, Msg, Set)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        IncA →
+            { model | a = model.a + 1 }
+        Set n →
+            { model | k = n }
+
+
+view : Model → Html Msg
+view model =
+    if model.a > 0 then
+        <div><button id="a" onClick={IncA}>a</button><Mid body={Panel.panel model.a} /></div>
+    else
+        <div><button id="a" onClick={IncA}>a</button></div>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { a = 0, k = 0 }, update = update, view = view }

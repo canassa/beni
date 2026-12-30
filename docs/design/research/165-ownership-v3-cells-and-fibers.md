@@ -1,7 +1,7 @@
 # 165 — Cells and fibers under v3: the plan and the oracle
 
 *Research report, 2026-11-20. Lists, records and dictionaries are written in place under the ownership
-checker v3 (`ownership-v3-kernel.md`; owner decisions of 2026-10-15 and 2026-11-15, research reports 142
+checker v3 (`ownership-kernel.md`; owner decisions of 2026-10-15 and 2026-11-15, research reports 142
 and 160). Kernel §0 says that cells and fibers are later stages of the same rules (report 116 §5.4). This
 report starts that stage by report 142's method: the plan, then the oracle, then the rules and the
 checker. It lands the plan, the oracle's proof and a sweep family. The rules and the checker are the
@@ -231,7 +231,7 @@ field written from `0` to `-0`. The record sanitiser (`sanitize_runtime.mjs`, `r
 alone when its old and new values were `===`, and `0 === -0`, so `1 / old.x` read `Infinity` sanitised
 and `-Infinity` in place: only the in-place leg saw it. The same test poisoned a field that holds `NaN`
 and that no write changed (`NaN !== NaN`), a false alarm on a program the base accepts rightly. The test
-is `Object.is` now; `run/SanitiserRecordNaNField` (`.sanitize-lists-v3`) traps on the base and passes
+is `Object.is` now; `run/SanitiserRecordNaNField` (`.sanitize-lists`) traps on the base and passes
 with the fix. The reader's other notes need nothing: prepends are no in-place write today, so the
 runtimes' `front` is not reached; a view (`List.drop`, a pattern's rest) traps under the sanitiser where
 the in-place run cannot tell (the base refuses each); and a read of a part a write did not change
@@ -286,13 +286,13 @@ follow is the hole §5 names twice.
 
 On the base (`5b981be777`, ReleaseSafe self-hosted):
 
-- `bench/ownership-v3-dumps.mjs` (new): `beni dump --stage=ownership --ownership=v3
+- `bench/ownership-dumps.mjs` (new): `beni dump --stage=ownership --ownership=v3
   --ownership-everywhere` of the 2 475 roots of `bench/ownership-roots.mjs`, one file per root. Ten
   dumps exit 1 on the base: `run/core/TopLevelJsRefSuspendingCallback`, the `browser/` directories
   `dedicated`, `gpu`, `managed` and `prerender`, `check/good/dedicated`, and `emit/`'s and
   `emit/release/`'s `dedicated` and `prerender`. The next lane makes the same directory on this commit
   and on its own, and compares them file by file;
-- the ledger, `bench/ownership-v2-review.mjs --checkers=v1,v3 --roots=real`: 319 list writes v1 judges,
+- the ledger, `bench/ownership-ledger.mjs --checkers=v1,v3 --roots=real`: 319 list writes v1 judges,
   v3 accepts **309**, refuses 10;
 - `cells.mjs` on the base: 720 refused; on the mutant: §7's table.
 
@@ -300,11 +300,11 @@ On the base (`5b981be777`, ReleaseSafe self-hosted):
 
 ```sh
 zig build beni-fmt-check   # zig-out/safe/bin/beni; this report changes no checker code, so any commit from 5b981be777 to it
-TMPDIR=<disk> node bench/ownership-v3-dumps.mjs zig-out/safe/bin/beni <dir>/before 16
+TMPDIR=<disk> node bench/ownership-dumps.mjs zig-out/safe/bin/beni <dir>/before 16
 node bench/ownership-sweeps/cells.mjs <dir>/cells
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=16 --tmp=<disk> <dir>/cells
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 ```
 
-The mutant: in `src/own3/Frame.zig`, `fn ownSupply`, return after its first line; build, run the sweep
+The mutant: in `src/own/Frame.zig`, `fn ownSupply`, return after its first line; build, run the sweep
 with `--tag=mutant`, and restore.

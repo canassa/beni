@@ -1,8 +1,0 @@
-# A writer value kept where no rule follows it is refused at its reference, with the fix in the message (ownership-v3-kernel.md §12 item 5).
-34:10 writing_function_refused value
-38:10 writing_function_refused value
-43:19 writing_function_refused value
-49:12 writing_function_refused value
-59:15 writing_function_refused value
-69:18 writing_function_refused value
-75:19 writing_function_refused value

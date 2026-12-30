@@ -3,7 +3,7 @@
 -- survives a defect: a fiber parked inside a mask runs on to the end of the
 -- mask, and a throw under `Task.withScheduler` stops that scheduler alone.
 -- On Node no throw happens here; each write in place is refused
--- (ownership-v3-kernel.md §13 item 12, *A defect*, (d); #2613).
+-- (ownership-kernel.md §13 item 12, *A defect*, (d); #2613).
 
 import Duration
 import Io

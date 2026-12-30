@@ -1,5 +1,5 @@
 -- A record taken out of a red-black tree that `insert` built, and written in
--- place (`ownership-v3-kernel.md` §4.4, *Two readings through a later root*).
+-- place (`ownership-kernel.md` §4.4, *Two readings through a later root*).
 -- `balance` answers the tree that the recursive `insert` answered at two
 -- levels of its own answer, in its arms, and the cells of that tree were
 -- first read through the tree parameter: a root that holds each cell once

@@ -1,0 +1,45 @@
+--! A probe platform: rows with ownership words whose beni bodies reach
+--! JavaScript, directly and through a helper with no words.
+
+import Js
+import Wq exposing (H)
+
+
+--| `borrowed`, and the body reads the list's `length` through `Js.get`.
+pub size : borrowed List Int → Int
+size xs = Js.to (Js.get (Js.from xs) "length")
+
+
+-- No words: its body reaches JavaScript, and so does every body that
+-- calls it.
+lengthOf : List Int → Int
+lengthOf xs = Js.to (Js.get (Js.from xs) "length")
+
+
+--| `borrowed`, and the body reaches JavaScript through `lengthOf`.
+pub sizeVia : borrowed List Int → Int
+sizeVia xs = lengthOf xs + 0
+
+
+-- No words, and a type that holds no cell: what it answers is a function
+-- that JavaScript made, which keeps what it is handed.
+foreign pure later : ⊤ → ((⊤ → Int) → Int)
+
+
+--| `borrowed`, and the body hands JavaScript's function a lambda that
+--| captured the list. The call of `later` is handed nothing that holds a
+--| cell, and the call of `k` names no declaration: the reference to
+--| `later` counts because it answers a function.
+pub viaLater : borrowed List Int → Int
+viaLater xs =
+    k = later ⊤
+    k λ⊤ → List.length xs
+
+
+--| `borrowed`, and the body calls the function that a method answers: the
+--| method call counts because it answers a function.
+pub viaMethod : borrowed List Int → Int
+viaMethod xs =
+    h = H 0
+    k = h.getK
+    k λ⊤ → List.length xs

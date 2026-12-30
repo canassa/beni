@@ -21,8 +21,16 @@
 --! Lookup, membership, size and replacing a value take expected O(1).
 --! Iteration takes O(n). The storage is an array of entries in order and a
 --! `Map` from each key to its entry (`backend.md` §4, *Ordered
---! dictionaries*). A write that the ownership checker cannot show safe
---! copies the storage: `Dict.copy` keeps an old version.
+--! dictionaries*).
+--!
+--! **A write edits the storage in place.** Replacing a value or inserting a
+--! new key at the end takes expected O(1), so a fold of `insert`s takes
+--! O(n). `remove`, `swap` and `insertAt` move the entries after the place
+--! they write, O(n); `sortBy` takes O(n log n). The ownership checker judges
+--! every write: a write that it cannot show safe, because the old version
+--! is read after it, is a compile error, and `Dict.copy` keeps an old
+--! version. On `browser` with its `dom` renderer and on `browser-tea`, the
+--! checker does not run, and every write copies the storage first, O(n).
 
 import List
 
@@ -233,7 +241,7 @@ filter d f = filterFrom d 0 (empty ⊤) f
 -- The loops below that build a dictionary or a list walk by position, with
 -- the result typed: a fold's accumulator is a type variable, which the
 -- ownership checker reads as one location for the storage and the values
--- (`ownership-v3-kernel.md` §12).
+-- (`ownership-kernel.md` §12).
 filterFrom : Dict k v, Int, Dict k v, (k, v → Bool) → Dict k v
 filterFrom d i out f =
     if i < size d then

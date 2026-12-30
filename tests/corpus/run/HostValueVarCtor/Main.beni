@@ -2,7 +2,7 @@
 -- handed `W i 1` where `i` is a list read as an `Int`, and read as
 -- `W (List Int)`. The argument's type holds no cell at `a`, and the
 -- caller reads a list at `b`: only a cast puts one there, so the caller's
--- list holds `outside` (ownership-v3-kernel.md §3.4). Before, it held
+-- list holds `outside` (ownership-kernel.md §3.4). Before, it held
 -- nothing, and in place the push of `ys` pushed onto `xs`.
 import Node exposing (Program)
 import Pun

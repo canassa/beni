@@ -1,4 +1,4 @@
--- The dead twin of `record-dag.live` (research report 127): nothing reads `xs` after the
+-- The dead twin of `record-dag.live` (research report 169): nothing reads `xs` after the
 -- write, which is accepted.
 import List
 import Node exposing (Program)

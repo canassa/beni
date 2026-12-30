@@ -5,10 +5,12 @@
 -- local function, a helper that runs the function it is handed; a list, a
 -- record and a `Dict`; and a writer fiber. And a helper that writes the
 -- cell's contents through `Ref.update` and then sleeps, while the reader
--- reads. Each is accepted under v3 and written in place
--- (`ownership-v3-kernel.md` §13 item 12, *A write the callee parks after*;
+-- reads. Each is accepted by the checker and written in place
+-- (`ownership-kernel.md` §13 item 12, *A write the callee parks after*;
 -- #2977). Its live twin is `CellCalleeWritesBeforeParkLive`.
+import Clock
 import Dict exposing (Dict)
+import Duration
 import Io
 import List
 import Nap
@@ -237,19 +239,27 @@ updated ⊤ =
     "${s} ${ints (Ref.get r)}"
 
 
+-- The cases run on a virtual clock: each sleep, and the timer of a
+-- `Task.timeout`, ends in the order of its wake time, so what a case
+-- prints is the program's order and never the host's timers.
 main : Program
 main = Io.run λ⊤ →
-    Node.printLines
-        [ helper ⊤
-        , made ⊤
-        , yielded ⊤
-        , nested ⊤
-        , method ⊤
-        , module ⊤
-        , closure ⊤
-        , handed ⊤
-        , record ⊤
-        , dict ⊤
-        , writer ⊤
-        , updated ⊤
-        ]
+    clock = Clock.virtual 0
+    cases = Task.spawn λ⊤ →
+        Clock.run clock λ⊤ →
+            Node.printLines
+                [ helper ⊤
+                , made ⊤
+                , yielded ⊤
+                , nested ⊤
+                , method ⊤
+                , module ⊤
+                , closure ⊤
+                , handed ⊤
+                , record ⊤
+                , dict ⊤
+                , writer ⊤
+                , updated ⊤
+                ]
+    _ = Clock.adjust clock (Duration.millis 600000)
+    Task.join cases

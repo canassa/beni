@@ -1,9 +1,9 @@
 -- The model is a pair of lists, and `update` answers `model × Cmd msg`:
 -- where the answer has the model is read off `Tea.element`'s declared
--- type (ownership-v3-kernel.md §6.13). `view` is judged as a function of
+-- type (ownership-kernel.md §6.13). `view` is judged as a function of
 -- the record. Its rows and its key function are called by the runtime with
 -- each item, and keep none of it (§6.12). `update` pushes onto the first
--- list in place (`--ownership=v3`), and each pass shows both lists as they
+-- list in place, and each pass shows both lists as they
 -- are then. `browser/tea/PairModelInPlace` on `browser-inline`
 -- (plans/966-port.md §4, slice C3): its `view` was `if wide then viewRows
 -- else viewCount` with `wide = True`, a `view` computed when the page runs,

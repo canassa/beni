@@ -1,5 +1,5 @@
 -- Research report 134, a sibling of view-let-kept.live: the kept `let` is a list of lists, and the next
--- `let` pushes onto its first list in place. v3 must refuse the write.
+-- `let` pushes onto its first list in place. The checker must refuse the write.
 import Browser
 import Comp
 import Html exposing (Html)

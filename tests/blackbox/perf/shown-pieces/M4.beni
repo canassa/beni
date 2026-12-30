@@ -1,0 +1,95 @@
+import Debug
+import Html exposing (Html)
+import List
+import M5
+import M6
+import Maybe
+import String
+import Types exposing (Model, Msg, IncA, IncB, PushX, SetX, Set)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+h0 : Int, List Int → Html Msg
+h0 k zs =
+    v2x0 = List.push (List.copy zs) k
+    v3x1 = if k > 1 then k + 1 else Debug.log "M4.h0.c11" (k)
+
+    <div class="M4-h0">
+        {M6.p1 k zs}<ul><For each={v2x0}>{λq → <li>{M5.p0 (q + 1) zs}</li>}</For></ul>{if k > 1 then
+                                                                                          <span>
+                                                                                              <ul>
+                                                                                                  <For
+                                                                                                      each={v2x0}
+                                                                                                  >
+                                                                                                      {λq →
+                                                                                                          <li>
+                                                                                                              {M6.p2
+                                                                                                                  (q
+                                                                                                                      + 1
+                                                                                                                  )
+                                                                                                                  v2x0
+                                                                                                              }
+                                                                                                          </li>
+                                                                                                      }
+                                                                                                  </For>
+                                                                                              </ul>
+                                                                                          </span>
+                                                                                       else
+                                                                                          <span>
+                                                                                              <section>
+                                                                                                  {M5.p0
+                                                                                                      k
+                                                                                                      zs
+                                                                                                  }
+                                                                                              </section>
+                                                                                          </span>
+                                                                                      }
+    </div>
+
+
+h1 : Int, List Int → Html Msg
+h1 k zs =
+    v2x1 = List.sum zs
+    v3x2 = if k > 1 then v2x1 + 1 else Debug.log "M4.h1.c13" (k)
+
+    if v2x1 > 2 then
+        v4x114 = List.push (List.copy zs) v3x2
+        v5x114 = List.map v4x114 λq → q + v2x1
+
+        <div class="M4-h1">{M5.p0 k v5x114}</div>
+    else
+        v4x114 = List.set [ v3x2, 2, 3 ] 0 (k + 1)
+        v5x114 = List.set [ v2x1, 2, 3 ] 0 (k + 1)
+
+        <div class="M4-h1">{M5.p0 v2x1 v4x114}<section>{M5.p0 v3x2 v5x114}</section></div>
+
+
+pub p0 : Int, List Int → Html Msg
+p0 k zs =
+    v2x0 = List.set [ k, 2, 3 ] 0 (k + 1)
+
+    <div class="M4-p0">{M6.p2 k v2x0}{h1 (k + 1) v2x0}{M5.p0 k v2x0}</div>
+
+
+pub p1 : Int, List Int → Html Msg
+p1 k zs =
+    <div class="M4-p1">
+        {M5.p0 k zs}{h1 k zs}{M6.p1 k zs}{if k > 2 then
+                                             <span>{M5.p0 k zs}</span>
+                                          else
+                                             <span>{h0 k zs}</span>
+                                         }
+    </div>
+
+
+pub p2 : Int, List Int → Html Msg
+p2 k zs =
+    v2x0 = if k > 1 then k + 1 else Debug.log "M4.p2.c14" (k)
+    v3x1 = List.set [ k, 2, 3 ] 0 (v2x0 + 1)
+
+    <div class="M4-p2">
+        <ul><For each={v3x1}>{λq → <li>{M5.p0 (q + 1) zs}</li>}</For></ul><b>{String.fromInt v2x0}</b><i>{ints v3x1}</i>
+    </div>

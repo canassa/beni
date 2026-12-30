@@ -2,7 +2,7 @@
 -- answers. `run` hands it its own function parameter `mk`, whose answer has 256
 -- constructors with two lists each, and reads the result at each of the 512
 -- locations of `T`. Before #2539 each of them built the same run of 512 atoms,
--- and the walk of `run` passed its budget (ownership-v3-kernel.md §8, *An
+-- and the walk of `run` passed its budget (ownership-kernel.md §8, *An
 -- expansion that reads nothing of its location is made once for a call's
 -- result*). With one run for a call, `run` is judged and its push is accepted.
 import Node

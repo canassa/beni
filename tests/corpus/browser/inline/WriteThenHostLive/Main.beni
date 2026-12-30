@@ -3,7 +3,7 @@
 -- holds the record `install` wrote: in place it would run the new `step`,
 -- where the copying program runs the one `install` wrote. The escape is
 -- noted after the call's write and before every later one, so the second
--- update is refused (ownership-v3-kernel.md §6 rule 2, *A write before the
+-- update is refused (ownership-kernel.md §6 rule 2, *A write before the
 -- escape*; §5 test 3; #2949).
 import Hook
 import Html exposing (Html)

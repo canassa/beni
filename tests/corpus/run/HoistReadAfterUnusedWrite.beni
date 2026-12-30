@@ -1,7 +1,7 @@
 -- As `HoistReadAfterDiscardedWrite`, with the writer's answer bound to a
 -- name nothing reads, and an update of two fields after it: `rq.a` and
 -- `rq.b` are each read before the call of `g` and before the update that
--- makes its argument (`ownership-v3-kernel.md` §11 item 10). The build
+-- makes its argument (`ownership-kernel.md` §11 item 10). The build
 -- panicked where it looked the reads up (#2810).
 import List
 import Node exposing (Program)

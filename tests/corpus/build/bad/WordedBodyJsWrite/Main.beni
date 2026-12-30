@@ -1,0 +1,28 @@
+-- A platform row with ownership words whose beni body reaches JavaScript
+-- (`peek ys`) and pushes onto a parameter its words call `borrowed`. Its
+-- callers read only the words, so the push, accepted on the parameter's
+-- ground, would be judged at no call: the platform's build refuses it, in
+-- every package (ownership-kernel.md §7, *A worded body is not trusted for
+-- a write*), and refuses the words, which the push the body makes itself
+-- contradicts (§6 rule 10, *What a worded body that reaches JavaScript
+-- does itself*).
+-- Before, it was written in place: the caller's `xs` became `1,2,3,2`.
+import List
+import Node exposing (Program)
+import String
+import Wp
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+go : ⊤ → String
+go ⊤ =
+    xs = List.range 1 3
+    n = Wp.bump xs [ 5, 6 ]
+    ints xs ++ ";" ++ String.fromInt n
+
+
+main : Program
+main = Node.printLines [ go ⊤ ]

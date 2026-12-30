@@ -1,13 +1,12 @@
 module SubOnShared
   26:15 List.push xs: accepted param
-  40:19 send SubOnShared.start: rejected supply: SubOnShared.start sends what it may still hold (shared(SubOnShared.shared)), and a send gives its payload up (§23.2)
-  40:19 value Got: rejected need: Sub.on sends what it returns, and it returns what Sub.on hands it, which may be a list the sender still holds (§23.5)
-  50:10 entry SubOnShared.update msg#Got.0: accepted entry
-  summary update: π1 R, π1#Got.0 RAW[storage], π1#Got.0[*] A; res .0 π1#Got.0, .0[*] ~π1#Got.0[*], .1#Cmd.0 shared(Cmd.none)#Cmd.0
-  summary start: π1 R; res λr{lost}; π1 calls ≤1, supply 1 shared(SubOnShared.shared) borrowed
-  summary subscriptions: res #Listen.0 fresh1{lost}r{lost}, #Listen.0[*] condition(fresh7), #Listen.0[*].0 fresh2{lost}r{lost}, #Listen.0[*].0⋆ ~condition(fresh4) ~esc5{lost}r{lost} ~fresh4{lost}r{lost}, #Listen.0[*].2 fresh3{lost}r{lost}, #Listen.0[*].2⋆ ~condition(fresh6) ~fresh6 ~λ?r{lost} ~λr{lost}
-  summary view: π1 R; res ⟨render⟩ fresh1{lost}r{lost}
-  demands 4: accepted 2 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 2
-total 4: accepted 2 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 1; assumed 0), pending 0, rejected 2
-cause supply 1
-cause need 1
+  50:10 entry SubOnShared.update msg#Got.0: rejected unknown: the runtime does not hand this as the function's own
+  summary update: π1#Got.0 W; res [.0 π1@0] [.1#Cmd.0 outside] [.1#Cmd.0[*]#Perform.0] [.1#Cmd.0[*]#Now.0] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary shared:; res [ fresh0]
+  summary start: π1  π1 fn called (1 held outside) answers1; res []
+  summary subscriptions:; res [#Listen.0 fresh1] [#Listen.0[*].0 outside fresh2 fresh3!] [#Listen.0[*].2 outside fresh4]
+  summary view: π1 ; res [ outside π1@0]
+  summary main:; res [ outside]
+  demands 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+total 2: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
+cause unknown 1

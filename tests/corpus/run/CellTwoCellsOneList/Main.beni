@@ -1,4 +1,4 @@
--- Two cells that could hold one list hold two (ownership-v3-kernel.md §13
+-- Two cells that could hold one list hold two (ownership-kernel.md §13
 -- item 12 (e), *One cell at two places is decided on cells*, amended for code
 -- reader CR14's U2): the shapes of CellTwoCellsOneListLive, where each second
 -- cell gets a copy. A writer fiber of each cell pushes in place onto a list no

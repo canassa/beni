@@ -1,0 +1,3 @@
+# A write-set fixture whose updates browser-inline refuses: a precision gap of the ownership checker (#3117). Its write sets are dumped all the same.
+39:5 list_still_used value
+41:20 list_still_used value

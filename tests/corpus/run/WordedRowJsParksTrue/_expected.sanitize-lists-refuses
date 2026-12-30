@@ -1,0 +1,17 @@
+# Before 2026-12-25: Rows whose words are true, which call JavaScript and park and keep no value of a cell's contents across the park, stay, and each answer is the copying one; so do rows whose lambdas hand JavaScript a lambda that reads the cell when it runs, or keeps only a count and a copy (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*, amended 2026-12-25; #3178). Since then every worded row of a platform whose body reaches JavaScript is refused at its name, its words true or not (`worded_body_calls_javascript`; ownership-kernel.md §6 rule 10, *A worded body of a platform does not reach JavaScript*, #3184).
+19:1 worded_body_calls_javascript rereads
+26:1 worded_body_calls_javascript copies
+35:1 worded_body_calls_javascript peeksBefore
+43:1 worded_body_calls_javascript peeksAfter
+54:1 worded_body_calls_javascript updatesLater
+63:1 worded_body_calls_javascript waitsThenReads
+70:1 worded_body_calls_javascript joinsThenReads
+81:1 worded_body_calls_javascript callbackPeeks
+91:1 worded_body_calls_javascript mapPeeks
+113:1 worded_body_calls_javascript finallyPeeks
+123:1 worded_body_calls_javascript finallyLaterReads
+131:1 worded_body_calls_javascript finallyLaterCounts
+143:1 worded_body_calls_javascript eachReads
+153:1 worded_body_calls_javascript pureReads
+164:1 worded_body_calls_javascript finallyRunsNow
+179:1 worded_body_calls_javascript applyPeeks

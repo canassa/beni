@@ -1,6 +1,6 @@
 -- A row `aliased a → b`, whose word puts the argument at any place of the answer,
 -- and whose JavaScript answers `[a]`, read at `List Int`: a cast at the type
--- variable, though both are `List Int` (ownership-v3-kernel.md §6 rule 10).
+-- variable, though both are `List Int` (ownership-kernel.md §6 rule 10).
 import Node exposing (Program)
 import Pun
 

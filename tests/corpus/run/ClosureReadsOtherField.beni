@@ -2,7 +2,7 @@
 -- after `update`'s write of another field: the field holds a `Ref`, so the
 -- closure reads it where it runs, not where it is made. A later read of a
 -- closure is a read through its runs, which read the slot `kept=` alone, so
--- the update of `n` is accepted and runs in place (ownership-v3-kernel.md §6
+-- the update of `n` is accepted and runs in place (ownership-kernel.md §6
 -- rule 3, *A later read of a closure is a read through its runs*; #2948).
 -- Its live twin is ClosureReadsOtherFieldLive.
 import List

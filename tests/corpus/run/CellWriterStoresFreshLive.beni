@@ -75,7 +75,7 @@ dictStoredBack ⊤ =
 -- A writer fiber whose fold inserts a fresh list into the cell at each run:
 -- refused where it was spawned until 2026-12-16 (the pessimistic side of
 -- #2698), accepted since a callee's moments say what the fold holds at each
--- of its switch points (ownership-v3-kernel.md §13 item 11, amended
+-- of its switch points (ownership-kernel.md §13 item 11, amended
 -- 2026-12-16; #3005). It is safe.
 dictFold : ⊤ → String
 dictFold ⊤ =

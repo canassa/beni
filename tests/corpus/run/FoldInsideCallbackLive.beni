@@ -3,7 +3,7 @@
 -- function's first answer after it handed that answer to the function
 -- again, so the cell holds the callback's first answer. The next run of the
 -- outer fold pushes onto that answer: in place, the cell would read the push. So
--- each fold is refused (ownership-v3-kernel.md §6 rule 8, *A fold inside the
+-- each fold is refused (ownership-kernel.md §6 rule 8, *A fold inside the
 -- function*; #2570). `kept` keeps it by a direct call, `keptByFold` by a
 -- fold the program writes, which answers the first answer it gets.
 import List

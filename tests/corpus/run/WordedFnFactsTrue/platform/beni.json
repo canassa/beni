@@ -1,0 +1,1 @@
+{ "platform": true, "name": "fnfactstrue", "platforms": ["node"], "reexports": ["Node"] }

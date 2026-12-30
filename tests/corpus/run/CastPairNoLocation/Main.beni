@@ -1,6 +1,6 @@
 -- A cast of `( x, x )` to `List Int × Int`: the reading has a location for
 -- the first part and none for the second, which is `x` too. The second
--- part's cells escape at the cast (ownership-v3-kernel.md §3.4). Before, the
+-- part's cells escape at the cast (ownership-kernel.md §3.4). Before, the
 -- cast's map put them "at every location of the reading", the first part,
 -- and the second part, read out as an `Int`, held nothing: the push of
 -- `x0` was accepted, and in place it changed what `z` reads.

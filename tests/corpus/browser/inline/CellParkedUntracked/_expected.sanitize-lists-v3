@@ -1,1 +1,0 @@
-The page form of a callee that stores a list in a cell, parks, renews the cell and writes a copy of the list, where the caller does not follow the cell: accepted under v3 and written in place (ownership-v3-kernel.md §13 item 12, amended 2026-12-14; #2996). Its live twin is CellParkedUntrackedLive.

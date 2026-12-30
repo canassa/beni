@@ -1,5 +1,5 @@
 -- A handler the runtime keeps is observed only through its calls
--- (`ownership-v3-kernel.md` §6 rule 3, *A kept closure is observed only
+-- (`ownership-kernel.md` §6 rule 3, *A kept closure is observed only
 -- through its calls*). The pick button's handler captures the model and
 -- reads `label` as well, so `update`'s write of `label` is refused: the
 -- runtime can run the handler after an `update` that wrote it in place.

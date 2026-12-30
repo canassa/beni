@@ -1,0 +1,17 @@
+module RecordProvenanceEntryPage
+  41:13 update home: accepted param
+  44:13 update home: accepted param
+  51:13 update model: accepted param
+  51:36 call RecordProvenanceEntryPage.homeUpdate home.clicks=: accepted param
+  51:36 call RecordProvenanceEntryPage.homeUpdate home.text=: accepted param
+  54:13 update model: accepted param
+  62:8 entry RecordProvenanceEntryPage.update model.page=: accepted entry
+  62:8 entry RecordProvenanceEntryPage.update model.warning=: accepted entry
+  62:8 entry RecordProvenanceEntryPage.update model.page#Home.0.clicks=: accepted entry
+  62:8 entry RecordProvenanceEntryPage.update model.page#Home.0.text=: accepted entry
+  summary homeUpdate: π2.clicks= W π2.text= W; res [.clicks= π2@0] [.text= π2@1]
+  summary update: π2.page= W π2.warning= W π2.page#Home.0.clicks= W π2.page#Home.0.text= W; res [.page= π2@0] [.warning= π2@1] [.page#Home.0.clicks= π2@2] [.page#Home.0.text= π2@3]
+  summary view: π1.page=  π1.warning=  π1.page#Home.0.clicks=  π1.page#Home.0.text= ; res [ outside π1@0 π1@1 π1@2 π1@3]
+  summary main:; res [ outside]
+  demands 10: accepted 10 (fresh 0, call 0, param 6, callback-param 0, once 0, entry 4; assumed 0), pending 0, rejected 0
+total 10: accepted 10 (fresh 0, call 0, param 6, callback-param 0, once 0, entry 4; assumed 0), pending 0, rejected 0

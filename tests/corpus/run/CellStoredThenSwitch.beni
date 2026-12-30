@@ -3,7 +3,7 @@
 -- it or its caller writes the stored value in place (#2592). The caller's
 -- cell has no other holder, so no other fiber can take the stored value
 -- while the helper is parked: each write is accepted and runs in place
--- (ownership-v3-kernel.md §13 item 12, amended). Before, what the helper
+-- (ownership-kernel.md §13 item 12, amended). Before, what the helper
 -- stored escaped at every such call, for its caller too.
 import Io
 import List

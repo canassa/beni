@@ -2,7 +2,7 @@
 
 *Research report, 2026-11-15. Today no build of beni edits a list in place: `core/List`'s writers copy
 below 32 elements and build a trie above. So the only oracle for the ownership checker v3
-(`--ownership=v3`, `ownership-v3-kernel.md`) was the list sanitiser (`--sanitize-lists`,
+(`--ownership=v3`, `ownership-kernel.md`) was the list sanitiser (`--sanitize-lists`,
 `ownership-v2.md` §7.3), and the sanitiser cannot see a fault of identity: a holder that kept a list,
 then compares it with `===` to the list after an in-place write, sees one object where the sanitiser's
 copy shows two. Issue #2504 is that class, in the `dom` lowering. This report adds a real in-place build,

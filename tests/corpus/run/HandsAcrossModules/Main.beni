@@ -5,7 +5,7 @@
 -- answers, and through a holder of a third module that hands its own function
 -- on and names those functions in its own contract. The caller pushes onto
 -- the answer's field and reads the record it handed no more: each push is
--- accepted and edited in place (ownership-v3-kernel.md §7, *A contract crosses
+-- accepted and edited in place (ownership-kernel.md §7, *A contract crosses
 -- a module whole*; #2920).
 import Io
 import Lib

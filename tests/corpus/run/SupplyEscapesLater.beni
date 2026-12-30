@@ -1,7 +1,7 @@
 -- The dead twin of `SupplyEscapesLaterLive`: each function hands its new
 -- list to the function it is handed and lets only a copy of it escape after
 -- (`List.copy`), so the answer has no other holder and the caller's push
--- writes it in place (ownership-v3-kernel.md §4.2, §6 rule 8, *Every holder
+-- writes it in place (ownership-kernel.md §4.2, §6 rule 8, *Every holder
 -- the contract names*).
 import Deferred exposing (Deferred)
 import Io

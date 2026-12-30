@@ -1,8 +1,8 @@
 # 158 — Ownership v3: records precision, round 3
 
 *Research report, 2026-11-18. The third lane of the records precision round of the checker v3
-(`--ownership=v3`, `src/own3/`): the wins research report 154 §5 declined, and the smaller losses. Issues
-#2548 (item 2), #2532 (items 2 and 4), #2546 and #2550. It revises kernel (`ownership-v3-kernel.md`) §3.1,
+(`--ownership=v3`, `src/own/`): the wins research report 154 §5 declined, and the smaller losses. Issues
+#2548 (item 2), #2532 (items 2 and 4), #2546 and #2550. It revises kernel (`ownership-kernel.md`) §3.1,
 §3.4, §4.1 and §4.4.*
 
 ---
@@ -17,7 +17,7 @@
 | #2550, #2518 | not reached | — | — |
 | the second review: a captured cast function (on the base too) | a cast function's answer read at a location that is not wide is lost (§7) | soundness: 20 `TRAP` programs refused | — |
 
-- **Real-writes ledger** (`ownership-v2-review.mjs --checkers=v1,v3 --roots=real`): **294 of 308 before and after**,
+- **Real-writes ledger** (`ownership-ledger.mjs --checkers=v1,v3 --roots=real`): **294 of 308 before and after**,
   row for row; v3 refusals at positions v1 has no line for: 18 before and after. No real root changes a verdict.
 - **Verdicts on every ownership root** (§5): refused → accepted 16 lines, refused → absent 9 (evidence); **accepted →
   refused 0**.
@@ -78,9 +78,9 @@ identity there, but only for a regular type: a family (`ownership-v2.md` §2.1, 
 its instantiations. The first version without that condition accepted `run/SanitiserFamily`'s writes (28 lines
 went from refused or accepted to absent, the writes of folded payloads vanished from `wr`'s contract); the
 family is now recognised by its payload place, a `var` other than the one place of every type variable
-(`Loc.familyBelow`, `plain_var`). `run/SanitiserFamily.sanitize-lists-v3-refuses` pins it. Wins `Dict.eq` as
+(`Loc.familyBelow`, `plain_var`). `run/SanitiserFamily.sanitize-lists-refuses` pins it. Wins `Dict.eq` as
 evidence: `run/BasicsEqOwnEq` and `run/DictSetEquality` lose their 9 evidence refusals and are accepted whole
-(both now carry `.sanitize-lists-v3`).
+(both now carry `.sanitize-lists`).
 
 ### 2.6 What is left: the first `via`
 
@@ -178,7 +178,7 @@ under the four legs.
 
 ## 8. Timing
 
-`bench/ownership-v2-review.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, ReleaseFast LLVM compilers of the
+`bench/ownership-ledger.mjs --checkers=v3 --runs=3 --jobs=1 --roots=real`, ReleaseFast LLVM compilers of the
 base and the commit: v3 on the 33 real roots **1 308.9 → 1 291.7 ms** (−1.3 %, noise).
 
 ## 9. Reproduce
@@ -186,6 +186,6 @@ base and the commit: v3 on the 33 real roots **1 308.9 → 1 291.7 ms** (−1.3 
 ```sh
 node bench/ownership-sweeps/precision-158.mjs <dir>/p158
 node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --checker=v3 --mode=both --jobs=20 --tmp=<disk> <dir>/p158
-TMPDIR=<disk> node bench/ownership-v2-review.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
+TMPDIR=<disk> node bench/ownership-ledger.mjs --beni=zig-out/safe/bin/beni --checkers=v1,v3 --runs=1 --roots=real
 zig build test-blackbox-corpus -Dcorpus=TreeParts   # and JoinOneValue, DictEmptyValueLive, SanitiserFamily, DictSetEquality
 ```

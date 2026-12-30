@@ -3,7 +3,7 @@
 -- wrote `model`. In place `both` would read the new `n`; the copying program
 -- reads the old one. The arm of `both` is inside the arm of `map` that
 -- writes, so the read is a later read of the written cell, and the call is
--- refused (ownership-v3-kernel.md §6 rule 7, *A callee's arms*; §5 test 4).
+-- refused (ownership-kernel.md §6 rule 7, *A callee's arms*; §5 test 4).
 import Maybe
 import Node exposing (Program)
 import String

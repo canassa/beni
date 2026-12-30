@@ -32,7 +32,7 @@ of measurement-host time; stop with incomplete cells explicit if exhausted.
   build must match executable bytes. Ordered stubs account compression, not
   independent downloads. Also retain leave-one-out core for criterion 5.
 - S0 statistics, Conduit predicted/actual visits, floor, gate and Chrome
-  correctness checks outside timing. Existing V3 campaign debt is reported,
+  correctness checks outside timing. Existing adversarial-campaign debt (`plans/compile-away.md` §4) is reported,
   never silently discharged by corpus passes.
 
 CPU affinity: harness 0–1,6–7; Chrome 2–5,8–11. Existing governor retained.

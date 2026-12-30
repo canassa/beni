@@ -5,7 +5,7 @@
 -- would show through `c` in the build users get. The questions of `.0` and
 -- `.1` are two parts of one result entry of `same`, each asking a part of
 -- what the holder hands it, so the update is refused
--- (ownership-v3-kernel.md §6 rule 8, *A question in work is one part of the
+-- (ownership-kernel.md §6 rule 8, *A question in work is one part of the
 -- answer*).
 import List
 import Tea

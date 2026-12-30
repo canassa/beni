@@ -1,0 +1,2 @@
+# A push of a list that lies inside a value read after it: in place the read would see the push, so the checker refuses the write; proven unsafe by building the program with every write accepted under the list sanitiser, which traps.
+23:31 list_still_used List.push

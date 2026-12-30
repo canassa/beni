@@ -1,0 +1,24 @@
+-- load
+console.log: helper: 0
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <p>"0"</p>
+  </div>
+</body>
+-- click #a
+console.log: helper: 1
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <p>"1"</p>
+  </div>
+</body>
+-- click #a
+console.log: helper: 2
+<body>
+  <div>
+    <button id="a">"a"</button>
+    <p>"2"</p>
+  </div>
+</body>

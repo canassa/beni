@@ -1,4 +1,4 @@
--- The dead twin of `climb.live` (research report 127): the closures get a copy. The
+-- The dead twin of `climb.live` (research report 169): the closures get a copy. The
 -- walk ends at its step limit, a loud refusal (kernel §8).
 import List
 import Node exposing (Program)

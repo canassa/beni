@@ -1,4 +1,4 @@
-// blind8g.mjs <outdir> [filter]: research report 128, an eighth blind test (reader G).
+// blind8g.mjs <outdir> [filter]: research report 170, an eighth blind test (reader G).
 //
 // Families, each a program per name `<family>.<case>...<twin>/`:
 //
@@ -21,7 +21,7 @@
 // - `slow`: shapes whose check is slow: the entry's largest solution over a model whose `update` shifts
 //   `n` list fields (`BLIND8G_FIELDS`, default 200), and a recursive function whose contract grows by
 //   one field a round while each round walks a heavy body (`BLIND8G_ROUNDS`, default 30 fields).
-//   `BLIND8G_FIELDS=800` takes about 19 s to check, `BLIND8G_ROUNDS=60` about 6 s (report 128 §5).
+//   `BLIND8G_FIELDS=800` takes about 19 s to check, `BLIND8G_ROUNDS=60` about 6 s (report 170 §5).
 //
 // The last part of a name is the twin: `live` must be refused, `dead` is safe. See README.md.
 import fs from 'fs';

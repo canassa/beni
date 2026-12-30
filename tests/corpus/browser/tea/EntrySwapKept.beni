@@ -2,7 +2,7 @@
 -- review): `view` keeps the model's `w` in a message, and `Swap` answers it
 -- at `w2`. `w2` is `update`'s own only where `w` is, and a location that a
 -- consumer keeps is taken out of `own` before the taking away, so the
--- locations that need it go too (`ownership-v3-kernel.md` §6 rule 13):
+-- locations that need it go too (`ownership-kernel.md` §6 rule 13):
 -- `Bump2`'s write of `w2` is refused. In place, the kept `w3` would change.
 import Html exposing (Html)
 import Tea

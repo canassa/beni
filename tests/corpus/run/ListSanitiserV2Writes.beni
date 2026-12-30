@@ -1,10 +1,10 @@
--- Every list writer v2 builds, each on a list nothing reads again, built
--- once more under `--ownership=v2` and the list stale-read sanitiser
--- (`ownership-v2.md` §7.3): v2's lowering channel names each write it
+-- Every list writer, each on a list nothing reads again, built once more
+-- under the ownership checker and the list stale-read sanitiser
+-- (`ownership-v2.md` §7.3): the lowering channel names each write it
 -- accepted, each runs on a copy and poisons the list it wrote, so the
 -- program prints the same only if no holder older than a write reads it.
 -- The harness checks that the sanitised build wraps exactly the list
--- writes v2 accepts.
+-- writes the checker accepts (the checker v2's fixture until 2026-12-22).
 import List
 import Node exposing (Program)
 import String

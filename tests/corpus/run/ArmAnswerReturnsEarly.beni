@@ -3,8 +3,8 @@
 -- field there), which can leave the body with the failure
 -- instead, and writes the record it is handed in place. A later call that
 -- matches the answer answers that record in its other arm, and nothing
--- reads the answer, so each write is accepted under v3 and prints what the
--- copying program prints (`ownership-v3-kernel.md` §6 rule 7, *The
+-- reads the answer, so each write is accepted by the checker and prints what the
+-- copying program prints (`ownership-kernel.md` §6 rule 7, *The
 -- argument*, amended 2026-12-12). Its live twin is
 -- `ArmAnswerReturnsEarlyLive`.
 import List

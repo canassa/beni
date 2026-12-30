@@ -1,8 +1,15 @@
 module CmpWritesInside
   14:26 List.push l: accepted param
-  summary eq: π1 R, π1#Inner.0 RW[storage]
-  summary keepOther: π1 R, π2 RA; res .1 π2
-  summary keepWritten: π1 RA, π2 R; res .1 π1
-  summary keepSecond: π1 R, π2 RA; res .1 π2
-  demands 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
-total 1: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
+  18:38 call <derived method> <tuple>: rejected later-use: it is read again at 18:19 (<tuple>)
+  18:38 call <derived method> <tuple>: accepted fresh
+  22:40 call <derived method> <tuple>: rejected later-use: it is read again at 22:21 (<tuple>)
+  22:40 call <derived method> <tuple>: accepted fresh
+  26:45 call <derived method> <tuple>: rejected later-use: it is read again at 26:20 (<tuple>)
+  26:45 call <derived method> <tuple>: accepted fresh
+  summary eq: π1#Inner.0 W; res
+  summary keepOther: π1 W π2 W; res [.1 π2@0]
+  summary keepWritten: π1 W π2 W; res [.1 π1@0]
+  summary keepSecond: π1 W π2 W; res [.1 π2@0]
+  demands 7: accepted 4 (fresh 3, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 7: accepted 4 (fresh 3, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause later-use 3

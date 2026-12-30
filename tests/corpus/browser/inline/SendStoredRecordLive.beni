@@ -1,6 +1,6 @@
 -- A command stores a record it made in the model's cell, then sends it:
 -- the cell still holds it, so the record is not update's own and the
--- write of its field in place is refused (ownership-v3-kernel.md §6
+-- write of its field in place is refused (ownership-kernel.md §6
 -- rule 13, *A message a command builds*, fact 2, amended 2026-12-13; the
 -- review of #2985).
 import Cmd

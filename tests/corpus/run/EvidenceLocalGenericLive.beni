@@ -1,4 +1,4 @@
--- The live twins of `EvidenceLocalGeneric` (`ownership-v3-kernel.md` §6
+-- The live twins of `EvidenceLocalGeneric` (`ownership-kernel.md` §6
 -- rule 11, #2601): a method that writes its parameter in place is handed as
 -- evidence through a local function generalised over a `where` (a lambda, a
 -- local definition, a `_` placeholder, two nested locals, a local handed to

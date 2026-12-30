@@ -1,4 +1,4 @@
-// blind4b.mjs <outdir> [filter]: research report 119, a fourth blind test of ownership checker v3 (reader B).
+// blind4b.mjs <outdir> [filter]: research report 119, a fourth blind test of ownership checker (reader B).
 //
 // Three families, each a cross product, each program with a `live` twin (the old value is read after an
 // in-place write: the checker must refuse it, or print the same) and a `dead` twin (nothing reads it: safe).
@@ -389,7 +389,7 @@ function rng(seed) {
   return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
 }
 function randProgram(seed) {
-  const r = rng(seed * 2654435761);
+  const r = rng(Math.imul(seed, 2654435761));
   const pickOf = (xs) => xs[Math.floor(r() * xs.length)];
   const env = { L: [], LL: [], P: [], R: [], M: [], F: [] };
   const lines = [];

@@ -1,0 +1,39 @@
+--! A test platform: worded rows with true words whose beni bodies reach no
+--! JavaScript and write a copy of what a function they are handed answers.
+--! `grow` says `many`: its body runs `g` within the call, which a
+--! function parameter with no word, kept past the call, does not say. No
+--! word describes a function held in a record, so the row of
+--! `run/WordedFnAnswerOwn` that runs one has no twin here.
+
+import Dict exposing (Dict)
+import List
+
+
+--| The length of what `g` answers, with one more item.
+pub grow : borrowed List Int, many (⊤ → List Int) → Int
+grow ys g = List.length (List.push (List.copy (g ⊤)) (List.length ys))
+
+
+--| `grow`, with `g` run once.
+pub growOnce : borrowed List Int, once (⊤ → List Int) → Int
+growOnce ys g = List.length (List.push (List.copy (g ⊤)) (List.length ys))
+
+
+--| The length of what `g` answers, with one more item.
+pub many : many (⊤ → List Int) → Int
+many g = List.length (List.push (List.copy (g ⊤)) 1)
+
+
+--| `many`, with `g` handed the list it is given.
+pub manyArg : borrowed List Int, many (List Int → List Int) → Int
+manyArg xs g = List.length (List.push (List.copy (g xs)) 1)
+
+
+--| The first list of what `g` answers, with one more item.
+pub manyDeep : many (⊤ → List (List Int)) → Int
+manyDeep g = List.length (List.update (List.map (g ⊤) List.copy) 0 λl → List.push l 1)
+
+
+--| The size of what `g` answers, with one more key.
+pub manyDict : many (⊤ → Dict Int Int) → Int
+manyDict g = Dict.size (Dict.insert (Dict.copy (g ⊤)) 9 9)

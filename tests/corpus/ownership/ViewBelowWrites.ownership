@@ -1,19 +1,18 @@
 module ViewBelowWrites
-  22:31 List.push g: rejected alias: r[*]⟨Rose⟩#Rose.0 holds it and is read at 22:29
-  39:31 List.push g: rejected alias: r[*]⟨Rose⟩#Rose.0 holds it and is read at 39:29
-  59:31 List.push g: rejected alias: k1[*]⟨Rose⟩#Rose.0 holds it and is read at 59:29
-  79:31 List.push g: rejected alias: kids[*]#Rose.0[*]⟨Rose⟩#Rose.0 holds it and is read at 79:29
-  97:23 List.push g: rejected alias: k1[*]⟨Rose⟩#Rose.0 holds it and is read at 97:21
-  114:31 List.push g: rejected alias: r0[*]#Rose.0[*]⟨Rose⟩#Rose.0 holds it and is read at 114:29
-  135:31 List.push g: rejected level: r[*]⟨Rose⟩#Rose.0 may hold it at another level, and is read at 135:29 (approx)
-  summary tRest: π1 R, π1#Rose.0 RA, π1⟨Rose⟩⁺#Rose.0 RAW[storage], π1⟨Rose⟩⁺#Rose.0[*] A; res .0 condition(fresh3) fresh3 π1⟨Rose⟩⁺#Rose.0{excl π1#Rose.0}r{excl π1#Rose.0}, .0[*] ~condition(fresh4) ~π1⟨Rose⟩⁺#Rose.0[*]{excl π1#Rose.0}r{excl π1#Rose.0}, .0[*]#Rose.0 ~fresh1, .1 fresh6 ~condition(fresh5) π1#Rose.0, condition(fresh2){lost}r{lost}; xreq excl π1#Rose.0
-  summary kidsRest: π1 R, π1[*]#Rose.0 RA, π1[*]⟨Rose⟩⁺#Rose.0 RAW[storage], π1[*]⟨Rose⟩⁺#Rose.0[*] A; res .0 condition(fresh3) fresh3 π1[*]⟨Rose⟩⁺#Rose.0{excl π1}r{excl π1}, .0[*] ~condition(fresh4) ~π1[*]⟨Rose⟩⁺#Rose.0[*]{excl π1}r{excl π1}, .0[*]#Rose.0 ~fresh1, .1 fresh6 ~condition(fresh5) π1[*]#Rose.0{excl π1}r{excl π1}, condition(fresh2){lost}r{lost}; xreq excl π1
-  summary kidsRestK1: π1 R, π1[*]#Rose.0 RA, π1[*]⟨Rose⟩⁺#Rose.0 RAW[storage], π1[*]⟨Rose⟩⁺#Rose.0[*] A; res .0 condition(fresh3) fresh3 π1[*]⟨Rose⟩⁺#Rose.0{excl π1}r{excl π1}, .0[*] ~condition(fresh4) ~π1[*]⟨Rose⟩⁺#Rose.0[*]{excl π1}r{excl π1}, .0[*]#Rose.0 ~fresh1, .1 fresh6 ~condition(fresh5) π1[*]#Rose.0{excl π1}r{excl π1}, condition(fresh2){lost}r{lost}; xreq excl π1
-  summary kidsRestKids: π1 RA, π1[*]#Rose.0 R, π1[*]⟨Rose⟩⁺#Rose.0 RAW[storage], π1[*]⟨Rose⟩⁺#Rose.0[*] A; res .0 condition(fresh3) fresh3 π1[*]⟨Rose⟩⁺#Rose.0{excl π1}r{excl π1}, .0[*] ~condition(fresh4) ~π1[*]⟨Rose⟩⁺#Rose.0[*]{excl π1}r{excl π1}, .0[*]#Rose.0 ~fresh1, .1 fresh6 ~condition(fresh5) π1, condition(fresh2){lost}r{lost}; xreq excl π1
-  summary kidsSecond: π1 R, π1[*]#Rose.0 RA, π1[*]⟨Rose⟩⁺#Rose.0 RAW[storage], π1[*]⟨Rose⟩⁺#Rose.0[*] A; res .0 condition(fresh3) fresh3 π1[*]⟨Rose⟩⁺#Rose.0{excl π1}r{excl π1}, .0[*] ~condition(fresh4) ~π1[*]⟨Rose⟩⁺#Rose.0[*]{excl π1}r{excl π1}, .0[*]#Rose.0 ~fresh1, .1 fresh6 ~condition(fresh5) π1[*]#Rose.0{excl π1}r{excl π1}, condition(fresh2){lost}r{lost}; xreq excl π1
-  summary kidsRestOfRest: π1 RA, π1[*]#Rose.0 R, π1[*]⟨Rose⟩⁺#Rose.0 RAW[storage], π1[*]⟨Rose⟩⁺#Rose.0[*] A; res .0 condition(fresh3) fresh3 π1[*]⟨Rose⟩⁺#Rose.0{excl π1}r{excl π1}, .0[*] ~condition(fresh4) ~π1[*]⟨Rose⟩⁺#Rose.0[*]{excl π1}r{excl π1}, .0[*]#Rose.0 ~fresh1, .1 fresh6 ~condition(fresh5) π1, condition(fresh2){lost}r{lost}; xreq excl π1
-  summary kidsRestFresh: res .0 fresh9 ~condition(fresh5) ~fresh1, .0[*]#Rose.0 ~fresh3, .0[*]⟨Rose⟩#Rose.0 ~condition(fresh7) ~fresh1, .0⟨Rose⟩#Rose.0 ~condition(fresh6) ~fresh1, .1 fresh2, .1[*]⟨Rose⟩#Rose.0 fresh1 ~condition(fresh8), condition(fresh4){lost}r{lost}
+  22:31 List.push g: rejected later-use: it is read again at 22:29 (<tuple>)
+  39:31 List.push g: rejected later-use: it is read again at 39:29 (<tuple>)
+  59:31 List.push g: rejected later-use: it is read again at 59:29 (<tuple>)
+  79:31 List.push g: rejected later-use: it is read again at 79:29 (<tuple>)
+  97:23 List.push g: rejected later-use: it is read again at 97:21 (<tuple>)
+  114:31 List.push g: rejected later-use: it is read again at 114:29 (<tuple>)
+  135:31 List.push g: rejected later-use: it is read again at 135:29 (<tuple>)
+  summary tRest: π1#Rose.0  π1⟨List⟩ W; res [.0 fresh0 fresh1 π1@1] [.0⟨List⟩ fresh2 π1@1] [.1 fresh3 fresh4 π1@0] [.1⟨List⟩ π1@1]
+  summary kidsRest: π1  π1⟨List⟩ W; res [.0 fresh5 fresh6 fresh7 π1@1] [.0⟨List⟩ fresh8 π1@1] [.1 fresh9 fresh10 fresh11 π1@1] [.1⟨List⟩ π1@1]
+  summary kidsRestK1: π1  π1⟨List⟩ W; res [.0 fresh12 fresh13 fresh14 π1@1] [.0⟨List⟩ fresh15 π1@1] [.1 fresh16 fresh17 fresh18 π1@1] [.1⟨List⟩ π1@1]
+  summary kidsRestKids: π1  π1⟨List⟩ W; res [.0 fresh19 fresh20 fresh21 π1@1] [.0⟨List⟩ fresh22 π1@1] [.1 fresh23 fresh24 fresh25 π1@0] [.1⟨List⟩ π1@1]
+  summary kidsSecond: π1  π1⟨List⟩ W; res [.0 fresh26 fresh27 π1@1] [.0⟨List⟩ fresh28 π1@1] [.1 fresh29 fresh30 π1@1] [.1⟨List⟩ π1@1]
+  summary kidsRestOfRest: π1  π1⟨List⟩ W; res [.0 fresh31 fresh32 fresh33 π1@1] [.0⟨List⟩ fresh34 π1@1] [.1 fresh35 fresh36 fresh37 π1@0] [.1⟨List⟩ π1@1]
+  summary kidsRestFresh:; res [.0 fresh38 fresh39 fresh40 fresh41 fresh42 fresh43 fresh44] [.0⟨List⟩ fresh38 fresh39 fresh40 fresh41 fresh45] [.1 fresh38 fresh39 fresh40 fresh41 fresh46 fresh47 fresh48] [.1⟨List⟩ fresh38 fresh39 fresh40 fresh41]
   demands 7: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
 total 7: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
-cause alias 6
-cause level 1
+cause later-use 7

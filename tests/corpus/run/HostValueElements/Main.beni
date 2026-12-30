@@ -1,6 +1,6 @@
 -- A value that `Js` gives a type with more places than its own type has: its
 -- elements are below a type variable's one location, and a reading of the
--- answer's elements reads all of that location (ownership-v3-kernel.md §3.4).
+-- answer's elements reads all of that location (ownership-kernel.md §3.4).
 -- Each answer is the argument itself, so each write is of a value the
 -- program reads after it: in place, `r0.x` would print 99 and `xs` 3 items.
 import Cast

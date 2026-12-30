@@ -1,5 +1,5 @@
 -- Safe twin of view-let-helper.live: the helper's pushed list is made inside the pushing `let`, so it is
--- new each time that `let` runs. v3 accepts the push.
+-- new each time that `let` runs. The checker accepts the push.
 import Browser
 import Comp
 import Html exposing (Html)
