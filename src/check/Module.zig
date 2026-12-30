@@ -386,15 +386,6 @@ pub fn check(in: Input) Error!Check.Counters {
         const takes = if (d.annotation != .none) d.where_start != d.where_end else kept.len != 0;
         x.* = d.kind.isValue() and d.params == 0 and takes and !Convention.bodyIsLambda(bir, @intCast(i));
     }
-    // A body that is only a reference, `h = maxOf`, computes nothing at the
-    // read: the methods go on as evidence to what it names, called where `h`
-    // is (`Lower.appliedArrow`), unless it names a value whose own body runs
-    // at its read. Another module's value counts as computing nothing: a
-    // read of it in the body is the body's.
-    const first = try scratch.dupe(bool, at_read);
-    for (at_read, 0..) |*x, i| {
-        if (x.*) x.* = runsBody(bir, first, @intCast(i));
-    }
     const effect_units = try solveEffects(&effects, scratch, bir, decl_scheme, expansive, at_read, &groups, &solver.evidence, &eager, &solver.contexts, &derived_impure);
     // What the lowering reads of the bits (transparent-effects-proposal.md
     // §16.2), before P8 publishes the sensitive classes it finds.
@@ -666,25 +657,6 @@ fn makesNothing(env: *const EnvFile.Env, scratch: Allocator, inst: Bir.Inst.Inde
 /// was seeded from the row's published bit when it was answered. After the
 /// solve, each row's bit is written to `derived_impure` (per local type ×
 /// method) for P8.
-/// Whether `at_read` declaration `decl`, followed through bodies that are
-/// only a reference to another, ends at one whose body computes.
-fn runsBody(bir: *const Bir, at_read: []const bool, decl: u32) bool {
-    var d = decl;
-    for (0..bir.decls.len) |_| {
-        const body = bir.decls[d].body.unwrap() orelse return true;
-        switch (bir.instTag(body)) {
-            .top => {
-                const t = bir.instData(body).lhs;
-                if (t >= at_read.len or !at_read[t]) return false;
-                d = t;
-            },
-            .ext_value => return false,
-            else => return true,
-        }
-    }
-    return true;
-}
-
 fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_scheme: []const Var.Optional, expansive: []const bool, at_read: []const bool, groups: *Groups, evidence: *const Evidence, eager: *const Eager, contexts: *const Contexts, derived_impure: *[]const bool) Error![]const u32 {
     // Each declaration's binding group, kept in `scratch` for `EffectPlan`.
     const unit = try scratch.alloc(u32, bir.decls.len);

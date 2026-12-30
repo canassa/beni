@@ -1324,10 +1324,7 @@ every group of the module has been checked (§14.4).
    initialiser.*** A top-level value with a `where` clause, no parameters and a body that is no
    `lambda` runs that body at a read, with the evidence the read hands it, once per evidence
    (`Lower.memoArrow`; `language.md` §6's table): a *thunk*, whose type is no function
-   (checker-v2.md §12.5), and an *applied* function such as `h = compose h g` (`Convention`). A body
-   that is only a reference, `h = maxOf`, computes nothing at the read and is neither, unless it
-   names an own value that is one: its methods go on as evidence to what it names, called where `h`
-   is (`Lower.appliedArrow`, `Module.runsBody`), so rewriting it as a lambda moves no interface. So the
+   (checker-v2.md §12.5), and an *applied* function such as `h = compose h g` (`Convention`). So the
    read joins into its ambient the use's copy of each `where` method that the value's evaluation
    calls, and a class of its own at the level of the value's evaluation class. A method the body
    only hands on, in a lambda it returns or in a list, is called where that is called, through the
@@ -1340,7 +1337,9 @@ every group of the module has been checked (§14.4).
    itself: the class flows from the scheme's method classes, so a reader's demand would reach the
    scheme and every other reader. Another module's evaluation class is not published: its
    interface carries the level, pure, debug, impure or suspends (`Interface.Scheme.eval_level`), and
-   whether the body runs at the read (`runs_at_read`). So a body that only calls `Debug` is `debug`
+   whether a read of it does anything (`runs_at_read`): a level above `pure` or a method it calls.
+   So `h = maxOf`, `h = λa b → maxOf a b` and `h =` a block that ends in `maxOf` publish the same
+   interface, and a rewrite among them moves no importer. So a body that only calls `Debug` is `debug`
    in every module, which a pure function may call. The read is an effect site (§16.2): a switch
    point (`ownership-kernel.md` §13 item 12) and a binding the release optimiser keeps
    (`backend.md` §9 item 1). The precision lost: a value that holds a method without calling it

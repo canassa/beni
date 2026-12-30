@@ -84,9 +84,14 @@ pub fn publishedMethods(e: *const Effects, decl: u32) u16 {
     return @truncate(e.thunk_reads.called[decl]);
 }
 
-/// Whether own declaration `decl`'s body runs at its read.
-pub fn runsAtRead(e: *const Effects, decl: u32) bool {
-    return decl < e.thunk_reads.at_read.len and e.thunk_reads.at_read[decl];
+/// Whether a read of own declaration `decl` does anything, as published:
+/// its body runs at its read and the body's level is above `pure` or it
+/// calls a method. Not the body's shape, so `h = maxOf`, a lambda and a
+/// block that ends in `maxOf` publish the same interface.
+pub fn runsAtRead(e: *Effects, decl: u32) bool {
+    if (decl >= e.thunk_reads.at_read.len or !e.thunk_reads.at_read[decl]) return false;
+    if (decl < e.thunk_reads.called.len and e.thunk_reads.called[decl] != 0) return true;
+    return level(e, decl) != .pure;
 }
 
 /// Note `read`, of a module of `insts` instructions.

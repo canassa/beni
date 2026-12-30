@@ -109,10 +109,11 @@ pub const magic = "BENIIFC\x00";
 /// 25: an effect class word carries `effectful` in bit 12 and a `pure`
 /// demand in bit 13 (transparent-effects-proposal.md §15.1, amended
 /// 2026-12-29).
-/// 26: a scheme row's word at byte 16 carries `eval_level` in bits 1-2 and
-/// `runs_at_read` in bit 3 and `eval_methods` in bits 16-31: a value whose body runs at each read, and how
-/// effectful that body is (transparent-effects-proposal.md §14.3 rule 1,
-/// amended 2026-12-30).
+/// 26: a scheme row's word at byte 16 carries `eval_level` in bits 1-2,
+/// `runs_at_read` in bit 3 and `eval_methods` in bits 16-31: whether a read
+/// of a value whose body runs at each read does anything, how effectful that
+/// body is, and which methods it calls (transparent-effects-proposal.md
+/// §14.3 rule 1, amended 2026-12-30).
 pub const format_version: u32 = 26;
 
 /// The columns, in this order and no other (`hidden_types` since
