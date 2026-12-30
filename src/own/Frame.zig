@@ -9243,6 +9243,9 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
     if (f.segsOn() and f.m.loc.no_fill == 0) {
         crScope(.write_set, .{ @intFromPtr(f), 0, 0, 0, 0, 0, 0, 0 });
         crRead(f, .write_set, crPartAt(f, w, f.atoms.items.len), .{}, wn, &.{});
+        if (crPartAt(f, w, f.atoms.items.len) == none) {
+            if (in.list_only) cr_stat[2].list_only += 1 else if (wn < 2) cr_stat[2].short += 1;
+        }
     }
     // The atoms of a demand stay in the list of atoms.
     f.heldNew(atom_bytes * @as(usize, wn));
@@ -32092,7 +32095,7 @@ fn profLeaf(l: PLeaf) PG {
     return g;
 }
 fn profFrame(f: *Frame) void {
-    crFrameEnd();
+    crFrameEnd(f);
     if (f.atoms.items.len < prof_frame[0]) return;
     prof_frame = .{ f.atoms.items.len, f.rsegs.items.len, f.rseg_atoms.items.len, f.ctxs.items.len, f.rents.items.len, f.roots.items.len, f.demands.items.len, f.uses.items.len, f.nodes.items.len, f.whole_buf.items.len, f.leaf_buf.items.len, f.join_buf.items.len, f.rseg_kids.items.len, 0, f.m.steps, 0 };
 }
@@ -32181,6 +32184,9 @@ const CrStat = struct {
     leaf_atoms: u64 = 0,
     stops: u64 = 0,
     stops_sum: u64 = 0,
+    list_only: u64 = 0,
+    real_clears: u64 = 0,
+    short: u64 = 0,
     stops_sig: u64 = 0,
     kept_flat: u64 = 0,
     kept_flat_atoms: u64 = 0,
@@ -32206,6 +32212,7 @@ threadlocal var cr_wsig_key: [2]usize = .{ 0, 0 };
 threadlocal var cr_wsig: [2]u64 = .{ 0, 0 };
 /// While the counting reader asks the frame a question, nothing it asks counts.
 threadlocal var cr_mute: bool = false;
+threadlocal var cr_frames: std.AutoHashMapUnmanaged(struct { usize, u8 }, std.AutoHashMapUnmanaged(u64, void)) = .empty;
 threadlocal var cr_local: std.AutoHashMapUnmanaged(u64, void) = .empty;
 threadlocal var cr_stack: std.ArrayList(struct { u32, Tf }) = .empty;
 
@@ -32215,9 +32222,12 @@ fn crScope(r: CR, key: [8]u64) void {
     crScope1(r.alt(), key);
 }
 fn crScope1(r: CR, key: [8]u64) void {
+    // A memo of the frame is kept by frame (`cr_frames`), not cleared here.
+    if (r.base() == .keep_apply or r.base() == .write_set) return;
     const m = &cr_memo[@intFromEnum(r)];
     if (std.mem.eql(u64, &m.scope, &key) and m.seen.count() != 0) return;
     m.scope = key;
+    if (m.seen.count() != 0) cr_stat[@intFromEnum(r)].real_clears += 1;
     m.seen.clearRetainingCapacity();
     m.res.clearRetainingCapacity();
     m.arms.clearRetainingCapacity();
@@ -32360,6 +32370,12 @@ fn crWalk(f: *const Frame, r: CR, seg0: u32, tf0: Tf, w: []const Atom) u64 {
     const st = &cr_stat[@intFromEnum(r)];
     const m = &cr_memo[@intFromEnum(r)];
     const gpa = std.heap.page_allocator;
+    const frame_wide = r.base() == .keep_apply or r.base() == .write_set;
+    const fseen: *std.AutoHashMapUnmanaged(u64, void) = if (frame_wide) blk: {
+        const g = cr_frames.getOrPut(gpa, .{ @intFromPtr(f), @intFromEnum(r) }) catch @panic("oom");
+        if (!g.found_existing) g.value_ptr.* = .empty;
+        break :blk g.value_ptr;
+    } else &m.seen;
     cr_stack.clearRetainingCapacity();
     cr_stack.append(gpa, .{ seg0, tf0 }) catch @panic("oom");
     const fp: u64 = @intFromPtr(f);
@@ -32373,7 +32389,7 @@ fn crWalk(f: *const Frame, r: CR, seg0: u32, tf0: Tf, w: []const Atom) u64 {
             continue;
         }
         cr_local.put(gpa, key, {}) catch @panic("oom");
-        const g = m.seen.getOrPut(gpa, key) catch @panic("oom");
+        const g = fseen.getOrPut(gpa, key) catch @panic("oom");
         if (g.found_existing) {
             st.hits_scope += 1;
             continue;
@@ -32438,7 +32454,7 @@ fn crDump() void {
     for (0..n_cr) |i| {
         const s = cr_stat[i];
         if (s.readings == 0) continue;
-        std.debug.print("PCR {s} readings={d} noseg={d} noseg_atoms={d} flat_atoms={d} covered_atoms={d} visits={d} hits_in={d} hits_scope={d} leaf_atoms={d} stops={d} kept_flat={d} kept_flat_atoms={d} part_flat={d} part_flat_atoms={d} stops_sum={d} stops_sig={d} max_visits={d} max_flat={d} residuals={d} scopes={d} k_flat={d} k_map={d} k_cat={d} k_kept={d} k_part={d}\n", .{ @tagName(@as(CR, @enumFromInt(i))), s.readings, s.noseg, s.noseg_atoms, s.flat_atoms, s.covered_atoms, s.visits, s.hits_in, s.hits_scope, s.leaf_atoms, s.stops, s.kept_flat, s.kept_flat_atoms, s.part_flat, s.part_flat_atoms, s.stops_sum, s.stops_sig, s.max_visits, s.max_flat, s.residuals, s.scopes, s.by_kind[0], s.by_kind[1], s.by_kind[2], s.by_kind[3], s.by_kind[4] });
+        std.debug.print("PCR {s} readings={d} noseg={d} noseg_atoms={d} flat_atoms={d} covered_atoms={d} visits={d} hits_in={d} hits_scope={d} leaf_atoms={d} stops={d} kept_flat={d} kept_flat_atoms={d} part_flat={d} part_flat_atoms={d} list_only={d} short={d} real_clears={d} stops_sum={d} stops_sig={d} max_visits={d} max_flat={d} residuals={d} scopes={d} k_flat={d} k_map={d} k_cat={d} k_kept={d} k_part={d}\n", .{ @tagName(@as(CR, @enumFromInt(i))), s.readings, s.noseg, s.noseg_atoms, s.flat_atoms, s.covered_atoms, s.visits, s.hits_in, s.hits_scope, s.leaf_atoms, s.stops, s.kept_flat, s.kept_flat_atoms, s.part_flat, s.part_flat_atoms, s.list_only, s.short, s.real_clears, s.stops_sum, s.stops_sig, s.max_visits, s.max_flat, s.residuals, s.scopes, s.by_kind[0], s.by_kind[1], s.by_kind[2], s.by_kind[3], s.by_kind[4] });
     }
     cr_stat = @splat(.{});
 }
@@ -32453,10 +32469,15 @@ fn crKeep(f: *const Frame, list: *const std.ArrayList(Atom), from: usize, s: u32
 }
 
 /// A frame's walk is over: the memos of the frame go.
-fn crFrameEnd() void {
+fn crFrameEnd(f: *const Frame) void {
+    for (0..n_cr) |i| if (cr_frames.fetchRemove(.{ @intFromPtr(f), @intCast(i) })) |kv| {
+        var s = kv.value;
+        s.deinit(std.heap.page_allocator);
+    };
     for (&cr_memo) |*m| m.scope = @splat(std.math.maxInt(u64));
-    var it = cr_pieces.valueIterator();
-    while (it.next()) |l| l.clearRetainingCapacity();
+    var it = cr_pieces.iterator();
+    const lo = @intFromPtr(f);
+    while (it.next()) |e| if (e.key_ptr.* >= lo and e.key_ptr.* < lo + @sizeOf(Frame)) e.value_ptr.clearRetainingCapacity();
 }
 
 // The callers' own work by the place that counts it: the units that a scope
