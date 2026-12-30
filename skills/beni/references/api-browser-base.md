@@ -295,6 +295,13 @@ module Browser.Worker
   value run : Program config state protocol → ⊤  -- impure
   value scope : Context event → Scope  -- impure
   value send : Handle (Protocol call reply streamRequest error event chunk), Prepared call → Result SendError (Ticket error reply)  -- impure
+module Browser.WorkerGlobal
+  alias Location
+    Location
+  alias Navigator
+    Navigator
+  value location : ⊤ → Location  -- impure
+  value navigator : ⊤ → Navigator  -- impure
 module Browser.WorkerRuntime
   value run : Program config state protocol → ⊤  -- impure
 module Browser.WorkerStream

@@ -1,0 +1,19 @@
+-- What the page's own globals say, read apart from `Browser.WorkerGlobal`:
+-- HTML gives a page and its workers the same user agent and languages.
+import Js
+
+
+pub userAgent : ⊤ → String
+userAgent ⊤ = Js.to (Js.get (Js.global "navigator") "userAgent")
+
+
+pub languages : ⊤ → String
+languages ⊤ = Js.to (Js.call (Js.get (Js.global "navigator") "languages") "join" [ Js.from "," ])
+
+
+pub cores : ⊤ → Int
+cores ⊤ = Js.to (Js.get (Js.global "navigator") "hardwareConcurrency")
+
+
+pub origin : ⊤ → String
+origin ⊤ = Js.to (Js.get (Js.global "location") "origin")
