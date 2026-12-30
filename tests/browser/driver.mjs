@@ -262,7 +262,9 @@
 // The page's `fetch` is scripted from the start: each call is logged as it
 // is made, `(fetch <n>: <METHOD> <path> <headers> [<body>]
 // [credentials:<mode>])` — the headers as JSON, by lower-cased name, a
-// multipart boundary written `…`, a `FormData` body as its entries — and
+// multipart boundary written `…`, a `FormData` body as its entries, a
+// buffer as its length, and the bytes of each on lines `(fetch <n> carries
+// …)` after it — and
 // stays pending until a `respond` or `fail` step answers it. Aborting it
 // rejects it with the signal's reason, as the host's `fetch` does, and logs
 // `(fetch <n> aborted: <the reason's name>)`. A `data:` URL is the host's
@@ -577,7 +579,8 @@ function prelude() {
     const sorted = {};
     for (const name of Object.keys(headers).sort()) sorted[name] = headers[name];
     const body = init?.body;
-    const shown = body === undefined || body === null ? "" : ` ${JSON.stringify(body instanceof FormData ? [...body.entries()] : String(body))}`;
+    const field = ([name, value]) => [name, typeof value === "string" ? value : { filename: value.name, type: value.type, size: value.size }];
+    const shown = body === undefined || body === null ? "" : body instanceof ArrayBuffer ? ` (${body.byteLength} bytes)` : ` ${JSON.stringify(body instanceof FormData ? [...body.entries()].map(field) : String(body))}`;
     const where = new URL(request.url);
     const path = where.origin === location.origin ? where.pathname + where.search + where.hash : where.href;
     const credentials = request.credentials === "same-origin" ? "" : ` credentials:${request.credentials}`;
@@ -586,6 +589,27 @@ function prelude() {
     const asked = init?.method ?? request.method;
     const method = ["DELETE", "GET", "HEAD", "OPTIONS", "POST", "PUT"].includes(asked.toUpperCase()) ? asked.toUpperCase() : asked;
     record.log.push(`(fetch ${entry.n}: ${method} ${path} ${JSON.stringify(sorted)}${shown}${credentials})`);
+    // The bytes that a server would receive, read from the DOM's own
+    // encoding of the body: a buffer's, and each part's that is a file. The
+    // reads are the driver's, and the step's snapshot waits for them; their
+    // entry's place in the log is taken now, so no read's timing shows.
+    const files = body instanceof FormData && [...body.values()].some((value) => typeof value !== "string");
+    if (body instanceof ArrayBuffer || files) {
+      const list = (buffer) => JSON.stringify([...new Uint8Array(buffer)]);
+      const carried = request.clone();
+      const read = async () => {
+        if (!files) return [`(fetch ${entry.n} carries ${list(await carried.arrayBuffer())})`];
+        const lines = [];
+        for (const [name, value] of (await carried.formData()).entries()) {
+          if (typeof value !== "string") lines.push(`(fetch ${entry.n} carries ${JSON.stringify(name)} ${JSON.stringify(value.name)} ${value.type} ${list(await value.arrayBuffer())})`);
+        }
+        return lines;
+      };
+      const log = record.log;
+      const place = log.push("") - 1;
+      record.gpu.pending += 1;
+      read().then((lines) => { log[place] = lines.join("\n"); }, (error) => record.errors.push(String(error))).finally(() => { record.gpu.pending -= 1; });
+    }
     return new Promise((resolve, reject) => {
       entry.resolve = (response) => {
         entry.settled = true;
