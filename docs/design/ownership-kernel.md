@@ -6358,6 +6358,33 @@ slice 4 plans. A release build still gives the arms form up at the budget at 128
 does. On a loaded machine (the lowest of 3, master and this slice back to back), at 64 lines it takes
 47 ms, not 86, and its peak memory is 24 MB, not 40; at 128 lines 39 MB, not 77.
 
+*As built 2026-12-30 (#3349, slice 6 of `plans/shared-runs-readers.md`): a later read of a whole
+local root reads its kept atoms.* The first of the two ways that the slice 3 note above names, for
+the reads of a root by its runs (§8, *A later read of a local root reads the root's kept atoms*). It
+is not a segment reader either: the root's atoms are copied flat, once for the frame, and read by
+key. The profile build of this plan (no budget), master `82e068f40c` against this slice: the arms
+form's units at 64, 128 and 200 lines are 6.23, 33.79 and 108.71 M before and 4.08, 18.93 and
+56.94 M after (−35%, −44%, −48%); from 64 to 128 lines they grow 4.64×, not 5.42×, and from 128 to
+200 lines 3.01×, not 3.22×. The Result, Maybe, other-module and page forms count the same units at
+every size: none of their roots makes a kept list (a root read whole three times, with an atom in its
+runs). Two variants were measured and left. Kept
+from the second read (`root_walked` 1), the arms form counts 3.99, 18.55 and 55.99 M, but the other
+four forms count 1.4% to 2.0% more, since a root read twice pays a copy and an index for one read.
+Kept for a read of a part too, the safe check of each "no" (`checkRootKept`) found pairs of the
+corpus and of the sweeps whose kept test counted up to 13 times the walk it replaced: a part reads
+the runs of its own entries, and the kept atoms are those of every entry. The same check found the
+two rules of `keptReaches` that §8 names (no live key; a few live keys of a write that is not
+indexed). At 200 lines (the lowest of 3, the two profile builds back to back on a loaded machine)
+the arms form takes 359 ms, not 545, and its peak memory is 99 MB, not 69 (1.43×): the copies grow
+as n², O(n) atoms for each of n roots, and an indexed copy holds each atom twice (`later_buf`,
+`later_ents`). A release build (budget on) now judges the arms form at 128 lines (110 ms, 52 MB),
+where master gave up at the budget (156 ms, 39 MB); at 64 lines it takes 29 ms, not 34, and at 200
+lines both still give up. The nested arms of `tests/blackbox/check_test.zig` (`nestedArms`) are
+judged at depth 10, every push accepted, where master gave up; depth 11 is still a limit. What is
+left of the arms form, by lane plan437's profile of its prototype, is about 46 M at 200 lines in the
+later-read tests, most of them the index's lookups: a pair reads O(n) keys, since the read and the
+write share most of their roots, so the n³ term stays, with a smaller constant.
+
 ## 9. Checks that run in safe builds
 
 Gated on `std.debug.runtime_safety`, so a drift between this text and the code fails the gates:
