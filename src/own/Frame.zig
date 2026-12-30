@@ -1583,7 +1583,8 @@ pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32
 /// true once the declaration passed `Check.max_walk_steps`, or the module
 /// its budget (`Check.Mod.overBudget`). Past it every walk returns at once,
 /// and the declaration gives up.
-fn tick(f: *Frame) bool {
+noinline fn tick(f: *Frame) bool {
+    crSite(@returnAddress(), Check.call_units);
     const m = f.m;
     if (m.steps_over) return true;
     m.steps += Check.call_units;
@@ -1600,7 +1601,8 @@ fn tick(f: *Frame) bool {
 /// declaration's budget and the module's (kernel §8): a step's own cost grows with the atoms
 /// it compares, so the budget counts them. True once the declaration is past
 /// it; the caller then answers on the pessimistic side.
-fn charge(f: *const Frame, n: u64) bool {
+noinline fn charge(f: *const Frame, n: u64) bool {
+    if (!f.m.steps_over) crSite(@returnAddress(), n);
     const m = f.m;
     if (m.steps_over) return true;
     m.steps +|= n;
@@ -1616,7 +1618,7 @@ fn charge(f: *const Frame, n: u64) bool {
 /// budget no write of the declaration is judged, so what a walk would find
 /// is read by no test; a check that counts no work restores the count, and
 /// does all of its work, so that it compares what a step found.
-fn chargeStop(f: *const Frame, n: u64) bool {
+inline fn chargeStop(f: *const Frame, n: u64) bool {
     return f.charge(n) and f.m.loc.no_fill == 0;
 }
 
@@ -2979,6 +2981,7 @@ fn copyAtoms(f: *Frame, start: u32, len: u32, via: u32, via_path: u32, via_e: u3
         out.appendAssumeCapacity(a);
     }
     f.heldCopy(len);
+    if (src != none and out != &f.atoms) crPiece(f, out, at, src, start, len, via, via_path, via_e);
     if (src != none and out == &f.atoms) try f.segCopied(at, src, start, len, via, via_path, via_e);
 }
 
@@ -3912,6 +3915,7 @@ fn atomEql(a: Atom, b: Atom) bool {
 fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     if (list.items.len - from < 2) return;
     const s = try f.segBefore(list, from);
+    crKeep(f, list, from, s);
     try f.uniqueTailIn(list, from);
     try f.segKept(from, s, .tail, &.{});
 }
@@ -3983,6 +3987,7 @@ fn uniqueIn(f: *Frame, run: []Atom, large: bool) Error!usize {
 fn uniqueThin(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     if (list.items.len - from < 2) return;
     const s = try f.segBefore(list, from);
+    crKeep(f, list, from, s);
     try f.uniqueThinIn(list, from);
     try f.segKept(from, s, .thin, &.{});
 }
@@ -6609,7 +6614,10 @@ fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
 /// its arm's run; where `out` is `atoms`, that part is its segment met with
 /// the arm (`segMeet`, kernel §8.1 item 3, amended).
 fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!void {
-    if (out != &f.atoms) return f.meetRun(out.items[before..], ctx);
+    if (out != &f.atoms) {
+        crMet(f, out, before, ctx);
+        return f.meetRun(out.items[before..], ctx);
+    }
     if (!f.segsOn()) {
         try f.meetRun(out.items[before..], ctx);
         return f.partsTo(before);
@@ -8197,6 +8205,11 @@ fn runReaches(f: *Frame, root: u32, re: u32, ent: REntry, w: []const Atom) Error
     const run = f.atoms.items[ent.start..][0..ent.readLen()];
     if (run.len == 0) return false;
     if (try f.runOld(root, re, run)) return f.charge(1);
+    if (f.quiet_n == 0) {
+        crScope(.later, .{ @intFromPtr(w.ptr), w.len, f.judge_at, f.judge_ctx, @intFromBool(f.judge_probe) | (@as(u64, @intFromBool(f.ctx_filter)) << 1), f.skip_answer, @intFromPtr(f.judge_set.ptr), @intFromPtr(f) });
+        const i = f.roots.items[root].ent + re;
+        crRead(f, .later, if (ent.readLen() == ent.len) f.rentSeg(i) else none, .{}, run.len, w);
+    }
     return f.atomsReach(run, w);
 }
 
@@ -9172,6 +9185,10 @@ fn otherReaches(f: *Frame, o: Other, ws: []const Atom, skip: u32, suffix: []cons
             };
             continue;
         }
+        if (f.segsOn()) {
+            crScope(.operand, .{ @intFromPtr(ws.ptr), ws.len, f.judge_at, f.judge_ctx, @intFromBool(f.judge_probe) | (@as(u64, @intFromBool(f.ctx_filter)) << 1), f.skip_answer, @intFromPtr(f.judge_set.ptr), @intFromPtr(f) });
+            crScratch(f, .operand, ws);
+        }
         if (f.atomsReach(f.scratch.items, ws)) return true;
     }
     if (few) {
@@ -9188,7 +9205,7 @@ fn otherReaches(f: *Frame, o: Other, ws: []const Atom, skip: u32, suffix: []cons
 
 /// Count `n` units of the `room` that is left, or what is left of it: true
 /// past the budget.
-fn chargeIn(f: *const Frame, room: *u64, n: u64) bool {
+inline fn chargeIn(f: *const Frame, room: *u64, n: u64) bool {
     const c = @min(n, room.*);
     room.* -= c;
     return f.charge(c);
@@ -9221,6 +9238,10 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
         f.atomsTo(k);
     }
     const wn: u32 = @intCast(f.atoms.items.len - w);
+    if (f.segsOn() and f.m.loc.no_fill == 0) {
+        crScope(.write_set, .{ @intFromPtr(f), 0, 0, 0, 0, 0, 0, 0 });
+        crRead(f, .write_set, crPartAt(f, w, f.atoms.items.len), .{}, wn, &.{});
+    }
     // The atoms of a demand stay in the list of atoms.
     f.heldNew(atom_bytes * @as(usize, wn));
     var token_inst = in.point;
@@ -32069,6 +32090,7 @@ fn profLeaf(l: PLeaf) PG {
     return g;
 }
 fn profFrame(f: *Frame) void {
+    crFrameEnd();
     if (f.atoms.items.len < prof_frame[0]) return;
     prof_frame = .{ f.atoms.items.len, f.rsegs.items.len, f.rseg_atoms.items.len, f.ctxs.items.len, f.rents.items.len, f.roots.items.len, f.demands.items.len, f.uses.items.len, f.nodes.items.len, f.whole_buf.items.len, f.leaf_buf.items.len, f.join_buf.items.len, f.rseg_kids.items.len, 0, f.m.steps, 0 };
 }
@@ -32104,10 +32126,358 @@ pub fn profDump() void {
     std.debug.print("PCNT closure_calls={d} closure_atoms={d} listpart_atoms={d} whole_hits={d} whole_hit_atoms={d} pairs_walked={d} pairs_floor_tested={d}\n", .{ prof_cnt[0], prof_cnt[1], prof_cnt[2], prof_cnt[3], prof_cnt[4], prof_cnt[5], prof_cnt[6] });
     const p = prof_frame;
     std.debug.print("PFRAME atoms={d} rsegs={d} rseg_atoms={d} ctxs={d} rents={d} roots={d} demands={d} uses={d} nodes={d} whole_buf={d} leaf_buf={d} join_buf={d} rseg_kids={d} rseg_ctxs={d} steps_at_finish={d}\n", .{ p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14] });
+    crDump();
+    crSitesDump();
     prof_units = @splat(@splat(0));
     prof_ticks = @splat(@splat(0));
     prof_calls = @splat(0);
     prof_cnt = @splat(0);
     prof_frame = @splat(0);
     prof_last = 0;
+}
+
+// ---- counting reader (lane meas444, #3351; measurement only, no verdict reads it) ----
+//
+// For a reading of a run by one of the readers below, the (segment,
+// residual) pairs that a reader of segments (kernel §8.1 item 5, with item
+// 5 amended) visits, and how many of them a memo answers. It reads the
+// segments and the query; it counts no unit and changes no state that a
+// verdict, a unit or a segment reads.
+pub const CR = enum(u8) { keep_apply, operand, write_set, later, later_walk };
+const n_cr = @typeInfo(CR).@"enum".field_names.len;
+const CrStat = struct {
+    readings: u64 = 0,
+    noseg: u64 = 0,
+    noseg_atoms: u64 = 0,
+    flat_atoms: u64 = 0,
+    covered_atoms: u64 = 0,
+    visits: u64 = 0,
+    hits_in: u64 = 0,
+    hits_scope: u64 = 0,
+    leaf_atoms: u64 = 0,
+    stops: u64 = 0,
+    kept_flat: u64 = 0,
+    kept_flat_atoms: u64 = 0,
+    part_flat: u64 = 0,
+    part_flat_atoms: u64 = 0,
+    max_visits: u64 = 0,
+    max_flat: u64 = 0,
+    residuals: u64 = 0,
+    scopes: u64 = 0,
+    // visits of the readings of the last tenth of the lines (by time)
+    by_kind: [5]u64 = @splat(0),
+};
+pub threadlocal var cr_stat: [n_cr]CrStat = @splat(.{});
+const CrMemo = struct {
+    scope: [8]u64 = @splat(0),
+    seen: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    res: std.AutoHashMapUnmanaged([16]u32, u32) = .empty,
+    arms: std.AutoHashMapUnmanaged(u32, u32) = .empty,
+    arm_ids: std.AutoHashMapUnmanaged(u64, u32) = .empty,
+};
+threadlocal var cr_memo: [n_cr]CrMemo = @splat(.{});
+threadlocal var cr_local: std.AutoHashMapUnmanaged(u64, void) = .empty;
+threadlocal var cr_stack: std.ArrayList(struct { u32, Tf }) = .empty;
+
+/// A new scope of reader `r`'s memo where `key` differs from the last.
+fn crScope(r: CR, key: [8]u64) void {
+    const m = &cr_memo[@intFromEnum(r)];
+    if (std.mem.eql(u64, &m.scope, &key) and m.seen.count() != 0) return;
+    m.scope = key;
+    m.seen.clearRetainingCapacity();
+    m.res.clearRetainingCapacity();
+    m.arms.clearRetainingCapacity();
+    m.arm_ids.clearRetainingCapacity();
+    cr_stat[@intFromEnum(r)].scopes += 1;
+}
+
+/// The query's answer for arm `a` as a last or a filled first arm (kernel
+/// §8.1, *Item 5, amended*): `judgeCompat(a)` and `pairWith(a, y)` for the
+/// write's atoms, interned by value.
+fn crArm(f: *const Frame, r: CR, a: u32, w: []const Atom) u32 {
+    if (!f.ctx_filter) return 1;
+    const m = &cr_memo[@intFromEnum(r)];
+    if (m.arms.get(a)) |id| return id;
+    var h: u64 = if (f.judge_ctx == none or f.judgeCompat(a)) 0x1234 else 0x9876;
+    for (w) |y| h = std.math.rotl(u64, h ^ @as(u64, @intFromBool(f.pairWith(a, y))), 5) *% 0x9E3779B97F4A7C15;
+    const got = m.arm_ids.getOrPut(std.heap.page_allocator, h) catch @panic("oom");
+    if (!got.found_existing) got.value_ptr.* = @intCast(m.arm_ids.count() + 1);
+    m.arms.put(std.heap.page_allocator, a, got.value_ptr.*) catch @panic("oom");
+    return got.value_ptr.*;
+}
+
+fn crOld(f: *const Frame, t: u32) u32 {
+    return if (t != none and (f.judge_at == none or f.judge_at <= t)) 1 else 2;
+}
+
+/// The residual of transform `t` for reader `r`, by value (kernel §8.1
+/// item 5, as amended): what the reader reads of the overwritten fields.
+fn crResidual(f: *const Frame, r: CR, t: *const Tf, w: []const Atom) u32 {
+    var k: [16]u32 = @splat(0);
+    switch (r) {
+        .later, .later_walk, .operand => {
+            // `isOld` reads `dead` (and `ren` while a probe is judged), as
+            // old or not for the write; `overlap` reads `pos`; `atomLive`
+            // and `pairLive` read the two arms, as answers of the query.
+            for (0..2) |ci| {
+                const c: u1 = @intCast(ci);
+                if (t.has(.dead, c)) k[ci] = crOld(f, t.dead[c]);
+                if (f.judge_probe and t.has(.ren, c)) k[2 + ci] = if (f.judge_at <= t.ren[c] and t.ren[c] != none) 1 else 2;
+                if (t.has(.pos, c)) k[4 + ci] = t.pos[c] +% 1;
+                if (t.has(.first, c)) k[6 + ci] = crArm(f, r, t.first[c], w);
+                if (t.has(.last, c)) k[8 + ci] = crArm(f, r, t.last[c], w);
+            }
+        },
+        .write_set => {
+            // The write's atoms are compared by root, entry, path and `pos`,
+            // and their arms with the reads' (`pairLive`): no time, no `via`.
+            for (0..2) |ci| {
+                const c: u1 = @intCast(ci);
+                if (t.has(.pos, c)) k[ci] = t.pos[c] +% 1;
+                if (t.has(.first, c)) k[2 + ci] = t.first[c] +% 1;
+                if (t.has(.last, c)) k[4 + ci] = t.last[c] +% 1;
+            }
+        },
+        .keep_apply => {
+            // A keep function reads every field of a name (`nameKey`) and
+            // its times (`nameCovers`): the whole transform.
+            for (0..2) |ci| {
+                const c: u1 = @intCast(ci);
+                if (t.has(.dead, c)) k[ci] = t.dead[c] +% 1;
+                if (t.has(.ren, c)) k[2 + ci] = t.ren[c] +% 1;
+                if (t.has(.via, c)) k[4 + ci] = @truncate(std.hash.Wyhash.hash(0, std.mem.asBytes(&t.via[c])) | 1);
+                if (t.has(.via2, c)) k[6 + ci] = @truncate(std.hash.Wyhash.hash(1, std.mem.asBytes(&t.via2[c])) | 1);
+                if (t.has(.pos, c)) k[8 + ci] = t.pos[c] +% 1;
+                if (t.has(.first, c)) k[10 + ci] = t.first[c] +% 1;
+                if (t.has(.last, c)) k[12 + ci] = t.last[c] +% 1;
+            }
+        },
+    }
+    const m = &cr_memo[@intFromEnum(r)];
+    const got = m.res.getOrPut(std.heap.page_allocator, k) catch @panic("oom");
+    if (!got.found_existing) {
+        got.value_ptr.* = @intCast(m.res.count());
+        cr_stat[@intFromEnum(r)].residuals += 1;
+    }
+    return got.value_ptr.*;
+}
+
+/// Whether a reader of a holder answers no for a segment under `t` at once:
+/// every atom it holds is stamped old for the write (kernel §8.1 item 5).
+fn crStop(f: *const Frame, r: CR, t: *const Tf, s: RunSeg) bool {
+    if (r == .write_set or r == .keep_apply) return false;
+    if (f.judge_probe) return false;
+    if (!t.has(.dead, 0) or crOld(f, t.dead[0]) != 1) return false;
+    if (s.sum.zero == .none) return true;
+    return t.has(.dead, 1) and crOld(f, t.dead[1]) == 1;
+}
+
+/// A reading by reader `r` of the run whose segment is `seg0` (under the
+/// transform `tf0`), whose flat reading reads `flat` atoms.
+fn crRead(f: *const Frame, r: CR, seg0: u32, tf0: Tf, flat: u64, w: []const Atom) void {
+    const st = &cr_stat[@intFromEnum(r)];
+    st.readings += 1;
+    st.flat_atoms += flat;
+    st.max_flat = @max(st.max_flat, flat);
+    if (seg0 == none) {
+        st.noseg += 1;
+        st.noseg_atoms += flat;
+        return;
+    }
+    st.covered_atoms += flat;
+    cr_local.clearRetainingCapacity();
+    const v = crWalk(f, r, seg0, tf0, w);
+    st.visits += v;
+    st.max_visits = @max(st.max_visits, v);
+}
+
+/// The visits of a walk of segment `seg0` under `tf0`, with the reading's
+/// own set of what it visited (`cr_local`) and the scope's memo.
+fn crWalk(f: *const Frame, r: CR, seg0: u32, tf0: Tf, w: []const Atom) u64 {
+    const st = &cr_stat[@intFromEnum(r)];
+    const m = &cr_memo[@intFromEnum(r)];
+    const gpa = std.heap.page_allocator;
+    cr_stack.clearRetainingCapacity();
+    cr_stack.append(gpa, .{ seg0, tf0 }) catch @panic("oom");
+    const fp: u64 = @intFromPtr(f);
+    var v: u64 = 0;
+    while (cr_stack.pop()) |top| {
+        const s, const tf = top;
+        const res = crResidual(f, r, &tf, w);
+        const key = (fp *% 0x9E3779B97F4A7C15) ^ (@as(u64, s) << 24) ^ @as(u64, res);
+        if (cr_local.contains(key)) {
+            st.hits_in += 1;
+            continue;
+        }
+        cr_local.put(gpa, key, {}) catch @panic("oom");
+        const g = m.seen.getOrPut(gpa, key) catch @panic("oom");
+        if (g.found_existing) {
+            st.hits_scope += 1;
+            continue;
+        }
+        v += 1;
+        const x = f.rsegs.items[s];
+        st.by_kind[@backingInt(x.kind)] += 1;
+        if (crStop(f, r, &tf, x)) {
+            st.stops += 1;
+            continue;
+        }
+        switch (x.kind) {
+            .flat => st.leaf_atoms += x.len,
+            .map => cr_stack.append(gpa, .{ x.a, tfThen(f.rseg_tfs.items[x.b], tf) }) catch @panic("oom"),
+            .cat => {
+                var i = x.b;
+                while (i > 0) {
+                    i -= 1;
+                    cr_stack.append(gpa, .{ f.rseg_kids.items[x.a + i], tf }) catch @panic("oom");
+                }
+            },
+            .kept => {
+                // Rule C: a test of a holder and a write's index read past a
+                // kept segment; a keep function, only where no via fill and
+                // no via2 is above it (fact 3); else it reads ⟦kept⟧.
+                const via_above = tf.has(.via, 0) or tf.has(.via, 1) or tf.has(.via2, 0) or tf.has(.via2, 1);
+                if (r == .keep_apply and via_above) {
+                    st.kept_flat += 1;
+                    st.kept_flat_atoms += x.len;
+                    st.leaf_atoms += x.len;
+                } else cr_stack.append(gpa, .{ x.a, tf }) catch @panic("oom");
+            },
+            .part => {
+                // A part of a kept segment is a part of ⟦kept⟧: read flat.
+                // A part of another kind: its segment, read whole (an upper
+                // bound of the visits).
+                if (f.rsegs.items[x.a].kind == .kept) {
+                    st.part_flat += 1;
+                    st.part_flat_atoms += x.len;
+                    st.leaf_atoms += x.len;
+                } else cr_stack.append(gpa, .{ x.a, tf }) catch @panic("oom");
+            },
+        }
+    }
+    return v;
+}
+
+/// The segment of `atoms[start..end]` where one part of `rseg_parts` is
+/// that run, else `none`. Changes nothing.
+fn crPartAt(f: *const Frame, start: usize, end: usize) u32 {
+    var i = f.rseg_parts.items.len;
+    while (i > 0) {
+        i -= 1;
+        const p = f.rseg_parts.items[i];
+        if (p.start == start and p.end == end) return p.seg;
+        if (p.end <= start) break;
+    }
+    return none;
+}
+
+fn crDump() void {
+    for (0..n_cr) |i| {
+        const s = cr_stat[i];
+        if (s.readings == 0) continue;
+        std.debug.print("PCR {s} readings={d} noseg={d} noseg_atoms={d} flat_atoms={d} covered_atoms={d} visits={d} hits_in={d} hits_scope={d} leaf_atoms={d} stops={d} kept_flat={d} kept_flat_atoms={d} part_flat={d} part_flat_atoms={d} max_visits={d} max_flat={d} residuals={d} scopes={d} k_flat={d} k_map={d} k_cat={d} k_kept={d} k_part={d}\n", .{ @tagName(@as(CR, @enumFromInt(i))), s.readings, s.noseg, s.noseg_atoms, s.flat_atoms, s.covered_atoms, s.visits, s.hits_in, s.hits_scope, s.leaf_atoms, s.stops, s.kept_flat, s.kept_flat_atoms, s.part_flat, s.part_flat_atoms, s.max_visits, s.max_flat, s.residuals, s.scopes, s.by_kind[0], s.by_kind[1], s.by_kind[2], s.by_kind[3], s.by_kind[4] });
+    }
+    cr_stat = @splat(.{});
+}
+
+/// The keep functions of `applyAt`'s answers: a keep of a run of `atoms`
+/// under `applyAt` or its answers' sources, whose segment is `s`.
+fn crKeep(f: *const Frame, list: *const std.ArrayList(Atom), from: usize, s: u32) void {
+    if (list != &f.atoms or !f.segsOn()) return;
+    if (prof_top != .apply and prof_top != .srcs) return;
+    crScope(.keep_apply, .{ @intFromPtr(f), 0, 0, 0, 0, 0, 0, 0 });
+    crRead(f, .keep_apply, s, .{}, list.items.len - from, &.{});
+}
+
+/// A frame's walk is over: the memos of the frame go.
+fn crFrameEnd() void {
+    for (&cr_memo) |*m| m.scope = @splat(std.math.maxInt(u64));
+}
+
+// The callers' own work by the place that counts it: the units that a scope
+// counts outside each named function (`self`), by return address.
+threadlocal var cr_sites: std.AutoHashMapUnmanaged([2]u64, u64) = .empty;
+fn crSite(pc: usize, n: u64) void {
+    if (prof_leaf != .self) return;
+    const g = cr_sites.getOrPut(std.heap.page_allocator, .{ @intFromEnum(prof_top), pc }) catch @panic("oom");
+    if (!g.found_existing) g.value_ptr.* = 0;
+    g.value_ptr.* += n;
+}
+fn crSitesDump() void {
+    std.debug.print("PBASE profDump={x}\n", .{@intFromPtr(&profDump)});
+    var it = cr_sites.iterator();
+    while (it.next()) |e| {
+        if (e.value_ptr.* < 20000) continue;
+        std.debug.print("PSITE {s} {x} {d}\n", .{ @tagName(@as(PTop, @enumFromInt(e.key_ptr.*[0]))), e.key_ptr.*[1], e.value_ptr.* });
+    }
+    cr_sites.clearRetainingCapacity();
+}
+
+// The pieces of a list that is not `atoms` whose segments the counting
+// reader knows: a copy of an entry's run (`copyAtoms`), its transform, and a
+// meeting with an arm of a `case` after it. A piece is read only where the
+// list still holds, at its place, the entry's atoms through its transform
+// (checked atom by atom), so a piece that a later edit, cut or keep moved is
+// read flat.
+const CrPiece = struct { at: u32, len: u32, seg: u32, start: u32, tf: Tf };
+threadlocal var cr_pieces: std.AutoHashMapUnmanaged(usize, std.ArrayList(CrPiece)) = .empty;
+
+fn crPiece(f: *const Frame, out: *const std.ArrayList(Atom), at: u32, src: u32, start: u32, len: u32, via: u32, via_path: u32, via_e: u32) void {
+    if (!f.segsOn() or len == 0) return;
+    const seg = f.rentSeg(src);
+    if (seg == none or f.rsegs.items[seg].len != len) return;
+    var op: Tf = .{};
+    if (via != none) {
+        op.put(.via, 0b11, .{ via, via_path, via_e });
+        op.put(.via2, 0b11, .{ via, via_e, 0 });
+    }
+    const gpa = std.heap.page_allocator;
+    const g = cr_pieces.getOrPut(gpa, @intFromPtr(out)) catch @panic("oom");
+    if (!g.found_existing) g.value_ptr.* = .empty;
+    const l = g.value_ptr;
+    while (l.items.len != 0 and l.items[l.items.len - 1].at + l.items[l.items.len - 1].len > at) _ = l.pop();
+    l.append(gpa, .{ .at = at, .len = len, .seg = seg, .start = start, .tf = op }) catch @panic("oom");
+}
+
+fn crMet(f: *const Frame, out: *const std.ArrayList(Atom), before: usize, ctx: u32) void {
+    const l = cr_pieces.getPtr(@intFromPtr(out)) orelse return;
+    const arm = f.caseArm(ctx);
+    for (l.items) |*p| {
+        if (p.at + p.len <= before) continue;
+        if (p.at < before or !arm) {
+            p.seg = none;
+            continue;
+        }
+        p.tf = tfThen(p.tf, meetTf(ctx));
+    }
+}
+
+/// A reading by reader `r` of `scratch`: the valid pieces as one `cat`, the
+/// rest read flat.
+fn crScratch(f: *const Frame, r: CR, w: []const Atom) void {
+    const run = f.scratch.items;
+    const st = &cr_stat[@intFromEnum(r)];
+    st.readings += 1;
+    st.flat_atoms += run.len;
+    st.max_flat = @max(st.max_flat, run.len);
+    cr_local.clearRetainingCapacity();
+    var covered: u64 = 0;
+    var v: u64 = 0;
+    if (cr_pieces.getPtr(@intFromPtr(&f.scratch))) |l| for (l.items) |p| {
+        if (p.seg == none or p.at + p.len > run.len) continue;
+        const ok = for (0..p.len) |i| {
+            var a = f.atoms.items[p.start + i];
+            tfApply(&p.tf, &a);
+            if (!atomEql(a, run[p.at + i])) break false;
+        } else true;
+        if (!ok) continue;
+        covered += p.len;
+        v += crWalk(f, r, p.seg, p.tf, w);
+    };
+    st.covered_atoms += covered;
+    st.leaf_atoms += run.len - covered;
+    st.noseg_atoms += run.len - covered;
+    if (covered == 0) st.noseg += 1;
+    st.visits += v;
+    st.max_visits = @max(st.max_visits, v);
 }
