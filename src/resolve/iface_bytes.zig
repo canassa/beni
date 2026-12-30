@@ -2013,7 +2013,7 @@ test "declaration totality round-trips and rejects old versions and non-bit word
     defer testing.allocator.free(bytes);
     const column = bytes[header_bytes + @backingInt(Column.schemes) * 8 ..][0..8];
     const start = std.mem.readInt(u32, column[0..4], .little);
-    std.mem.writeInt(u32, bytes[start + 16 ..][0..4], 2, .little);
+    std.mem.writeInt(u32, bytes[start + 16 ..][0..4], 4, .little);
     try testing.expectError(error.BadRecord, read(testing.allocator, bytes, &p.session.interner));
     std.mem.writeInt(u32, bytes[start + 16 ..][0..4], 1, .little);
     std.mem.writeInt(u32, bytes[8..12], format_version - 1, .little);

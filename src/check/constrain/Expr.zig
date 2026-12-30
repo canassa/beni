@@ -414,7 +414,7 @@ fn typeDispatch(g: *Generator, inst: Bir.Inst.Index, data: Bir.Inst.Data, expect
 fn thunkRead(g: *Generator, inst: Bir.Inst.Index, target: u32, impure: bool) Error!void {
     const ambient = g.ambient orelse return;
     const effects = g.cx.effects orelse return;
-    try effects.thunkRead(@backingInt(inst), target, ambient, g.ambient_site, impure);
+    try effects.thunk_reads.add(effects.gpa, g.cx.bir.insts.len, .{ .inst = @backingInt(inst), .target = target, .ambient = ambient, .ambient_site = g.ambient_site, .impure = impure });
 }
 
 /// A call's constraints: the callee, the call, then the arguments.

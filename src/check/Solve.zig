@@ -360,7 +360,7 @@ pub fn thunkRead(s: *Solve, inst: Bir.Inst.Index, copy: Var) Error!void {
     const e = s.cx.effects orelse return;
     const made = s.instantiate.made.items;
     if (made.len == 0) return;
-    const t = e.thunkReadAt(@backingInt(inst)) orelse return;
+    const t = e.thunk_reads.get(@backingInt(inst)) orelse return;
     if (TypeStore.paramCount(s.store(), copy) != 0) return;
     t.live = true;
     for (made) |id| try e.call(s.evidence.get(id).method_type, t.ambient, .{ .call = t.inst, .ambient = t.ambient_site });
