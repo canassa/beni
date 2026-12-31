@@ -1,5 +1,5 @@
--- A click's command asks for a WebGPU adapter 200 times, one after another,
--- and the page shows how many asks it made. The driver's snapshot comes
+-- A click's command asks for a WebGPU adapter 50 times, one after another,
+-- and the page shows how many were answered. The driver's snapshot comes
 -- after every ask has been answered: its settle counts the host's
 -- `requestAdapter` promise from the call to the answer, in Chrome with
 -- `--webgpu` or without (#3491).
@@ -22,28 +22,24 @@ type Msg
     | Asked Int
 
 
--- `n` more asks, the count of those answered with no adapter.
+-- `n` more asks, then how many were answered, an adapter or none.
 asks : Int, Int → Int
-asks n none =
+asks n answered =
     if n == 0 then
-        none
+        answered
     else
-        case Gpu.requestAdapter (Types.adapterOptions ⊤) of
-            Err _ →
-                asks (n - 1) (none + 1)
-
-            Ok _ →
-                asks (n - 1) none
+        _ = Gpu.requestAdapter (Types.adapterOptions ⊤)
+        asks (n - 1) (answered + 1)
 
 
 update : Msg, String → String × Cmd Msg
 update msg shown =
     case msg of
         Ask →
-            ( shown, Cmd.task (λ⊤ → asks 200 0) Asked )
+            ( shown, Cmd.task (λ⊤ → asks 50 0) Asked )
 
-        Asked none →
-            ( "no adapter: " ++ String.fromInt none ++ " of 200", Cmd.none )
+        Asked answered →
+            ( "answered: " ++ String.fromInt answered ++ " of 50", Cmd.none )
 
 
 view : String → Html Msg

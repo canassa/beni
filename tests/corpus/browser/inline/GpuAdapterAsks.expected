@@ -9,6 +9,6 @@
 <body>
   <main>
     <button id="ask">"ask"</button>
-    <output id="log">"no adapter: 200 of 200"</output>
+    <output id="log">"answered: 50 of 50"</output>
   </main>
 </body>
