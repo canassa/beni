@@ -1,11 +1,11 @@
 -- The live twin of `RecordFieldLaterRead`: each later read is of the field
--- the arm wrote, or of its record's slot. A later hole reads `r.d` after
--- the arm's `r.d.insert`; the arm not taken reads `r.xs`, which the arm
--- pushes onto, so a lowering that evaluates it eagerly after the arm reads
--- the change; a later hole reads `r.xs` after an arm writes the slot of
--- `xs` in place; a later hole hands all of `r` to a helper. Each write is
--- refused (ownership-kernel.md §6 rule 12, *A hole evaluated once*,
--- amended again 2026-12-31; #3459).
+-- the arm wrote, or of its record's slot: a later `r.d` after `r.d.insert`
+-- in an arm; an arm not taken reading the `r.xs` the other arm pushes onto;
+-- `r.xs` after an arm writes its slot; all of `r` handed to a helper; and
+-- `r.xs` after `slot`, which updates it, is handed `r`. Each such write is
+-- refused (ownership-kernel.md §6 rule 12, *A hole evaluated once*; #3459).
+-- The last hole hands `slot` a `fresh ⊤` that no other read sees: since
+-- #3479 `slot` is not total, so that call is not refused (#3486).
 import Browser
 import Dict exposing (Dict)
 import Html exposing (Html)
@@ -89,8 +89,10 @@ page r k =
     <main>
         {laterSame (fresh ⊤) k}
         {otherArm (fresh ⊤) k}
-        {slot (fresh ⊤) k}
+        {slot r k}
         {whole (fresh ⊤) k}
+        <b>{List.length r.xs}</b>
+        {slot (fresh ⊤) k}
         <button onClick={Toggle}>Toggle</button>
     </main>
 
