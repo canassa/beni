@@ -5368,6 +5368,33 @@ paths:
   (a recursive type that holds core `Ref` cells, walked by a function whose callbacks renew them) passed
   its budget before.
 
+  **The escapes of a write are read by its roots** (*added 2026-12-31*, #3298; `Frame.writeEscaped`).
+  A write that a frame demands is refused where an escape of a context on a run with the write's holds
+  one of its cells (`demand`). Two atoms are one cell only at one root and entry (`overlap`), so the
+  demand reads, for each root and entry of the write (the keys of its index, `WIndex`, or each atom of
+  a write of few atoms), the escape atoms at that root and entry (`escIndex`), a lookup and a unit for
+  each atom. Before, each demand read every escape of the frame, a unit each and a call for each escape
+  of a context on a run with the write's: a chain of `n` lines that each write a list and hand it on
+  read about n²/2 escapes, 3.0 of the 106.2 million units of the chain of 200 `case`s on a `Result` of
+  `test-perf`. The answer is the scan's, so no verdict moves but through the budget; a safe build
+  makes the scan again and compares the two (§9).
+
+  **The test that a value's parts are apart is made once** (*added 2026-12-31*, #3298; `apart_memo`).
+  Whether no cell is at two places of one value (`valueApart`, the test of each argument of a call and
+  of each operand that a write reads) is kept for the frame, by the value and whether a store is tested
+  (`store_apart`): a value never changes once it is made, and nor do the runs of its roots' entries or
+  whether a root holds each cell once (`linear`). The one fact of the depth it is asked at that the
+  test reads is the bound of 8 on the nest of constructions and joins (above): a no answered at one
+  depth is the answer at any depth deeper, and a yes is the answer at any depth at which the deepest
+  construction or join it read stays inside the bound. It is not kept, nor read, where the write in
+  judgement has a context or a set of paths (`armLive` reads them), under `drop_old`, inside a walk of
+  values or a check (§9), past the budget, or where the test met a function value or a value of no
+  claim (what such a value holds can grow while the walk runs). A kept answer is a lookup. Before, a
+  chain of `n` calls, each handed the value the line before made, tested the parts of that value again
+  at each later call that reached it: 7.0 of the 103.2 million units of the chain of 200 `case`s on a
+  `Result`. A safe build makes the first 64 tests that a kept answer replaces again, and every 16th
+  after, and compares them (§9).
+
   **The runs of new names are walked once** (research report 134). The run of a `version` or `taken`
   entry holds older atoms, and their runs older ones again, so a chain of `n` writes reaches `n`
   entries from its last name. Three walks follow those runs: `markAtom` (the flags of the contract),
