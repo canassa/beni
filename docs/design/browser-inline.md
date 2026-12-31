@@ -2308,7 +2308,7 @@ writes, so it decides it when the program is built, and the runtime has no marks
   in a later function than its read sets' first one (§8.2, amended 2026-12-10, #2858). A value
   with no such effect joins it there. A value that has one, written before another attribute of the
   element that has one, before one of the six that has one, can keep neither order without giving up the
-  other, and is a limit of the compiler, class 1 at the element
+  other, and is a limit of the compiler, class 4 at the element
   (`build/bad/inline/ControlledEffectOrder`): write the `type` first.
 
 A page with no such element builds to the same bytes. Pages: `browser/inline/ControlledType`,

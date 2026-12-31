@@ -6,7 +6,7 @@ joins these writes with the value's write in one binding, of all their read sets
 value last (`browser-inline.md` §8.3, amended today). Rows, arms and blocks only needed the order.
 The runtime did not change. New pages: `ControlledType`, `ControlledAttributes`,
 `ControlledEffects`; `inline/FileInputValue` now holds `dom/FileInputValue`'s source and golden,
-so that page is `moved` in the ledger. A new limit, class 1: `build/bad/inline/ControlledEffectOrder`.
+so that page is `moved` in the ledger. A new limit, class 4: `build/bad/inline/ControlledEffectOrder`.
 A release build of 1160 corpus entries with the old and the new compiler differs for the 5 with
 such a control, by 3 to 21 B of brotli; 234 build with neither compiler outside the walker.
 

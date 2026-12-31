@@ -4148,6 +4148,8 @@ const Page = struct {
                 for (own) |w| if (w.target == target and (w.what == .rows or w.stateful or resettingWrite(w))) try all.appendSlice(pg.a(), w.groups);
                 const merged = try sorted(pg.a(), all.items);
                 for (own) |*w| if (w.target == target and (w.what == .rows or w.stateful or resettingWrite(w.*))) {
+                    // Not around a `For`: a control and its rows are written
+                    // back by every bucket of theirs (§9, amended 2026-11-23).
                     if (w.stateful and !rows) w.own_groups = w.groups;
                     w.groups = merged;
                 };
@@ -6790,7 +6792,7 @@ const Page = struct {
                 if (state == .none) state = .value;
             } else if (!resettingWrite(w)) {
                 if (state == .value) state = .between;
-            } else if (state == .between) return later(pg.cx, n, "a control whose value has an effect, written before two other attributes that have one, the last of which can change what the control shows,");
+            } else if (state == .between) return limit(pg.cx, n, "this control's value has an effect, and is written before two other attributes that have one, the last of which can change what the control shows: `browser-inline` keeps the order of the effects, so that attribute would be written after the value. Write it before the value");
         }
     }
 
