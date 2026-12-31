@@ -1,0 +1,35 @@
+-- Another module's `update` splits the field of `Set`: `Set True` is one
+-- key and every other message is another, so the key of a `Set` depends on its
+-- field (browser-inline.md §8.4, amended 2026-12-31, #2687 and #3484). The
+-- program hands the root a handler for `Set` that asks its dispatcher, for
+-- the constructor alone with a payload and for the constructor applied.
+-- Before, the payload's event ran the write pass of the second key: `ons` was
+-- written and not shown. A click that clears the box changes no `on`, and the
+-- control is written back. The transcript is `browser-tea`'s.
+import Html exposing (Html)
+import Switch
+import Tea
+
+
+type alias Model =
+    switch : Switch.Model
+
+
+type Msg
+    = SwitchMsg Switch.Msg
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        SwitchMsg sub →
+            { model | switch = Switch.update sub model.switch }
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { switch = Switch.init ⊤ }
+        , update = update
+        , view = λmodel → <main>{Html.map (Switch.view model.switch) SwitchMsg}</main>
+        }

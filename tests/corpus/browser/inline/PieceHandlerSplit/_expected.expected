@@ -1,0 +1,91 @@
+-- load
+<body>
+  <main>
+    <section>
+      <input id="box" type="checkbox" .value="on" .checked=false>
+      <button id="yes">"yes"</button>
+      <button id="flip">"flip"</button>
+      <button id="other">"other"</button>
+      <output id="ons">"0"</output>
+      <output id="others">"0"</output>
+    </section>
+  </main>
+</body>
+-- click #box
+<body>
+  <main>
+    <section>
+      <input id="box" type="checkbox" .value="on" .checked=true>
+      <button id="yes">"yes"</button>
+      <button id="flip">"flip"</button>
+      <button id="other">"other"</button>
+      <output id="ons">"1"</output>
+      <output id="others">"0"</output>
+    </section>
+  </main>
+</body>
+-- click #box
+<body>
+  <main>
+    <section>
+      <input id="box" type="checkbox" .value="on" .checked=true>
+      <button id="yes">"yes"</button>
+      <button id="flip">"flip"</button>
+      <button id="other">"other"</button>
+      <output id="ons">"1"</output>
+      <output id="others">"1"</output>
+    </section>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <section>
+      <input id="box" type="checkbox" .value="on" .checked=true>
+      <button id="yes">"yes"</button>
+      <button id="flip">"flip"</button>
+      <button id="other">"other"</button>
+      <output id="ons">"1"</output>
+      <output id="others">"2"</output>
+    </section>
+  </main>
+</body>
+-- click #yes
+<body>
+  <main>
+    <section>
+      <input id="box" type="checkbox" .value="on" .checked=true>
+      <button id="yes">"yes"</button>
+      <button id="flip">"flip"</button>
+      <button id="other">"other"</button>
+      <output id="ons">"2"</output>
+      <output id="others">"2"</output>
+    </section>
+  </main>
+</body>
+-- click #other
+<body>
+  <main>
+    <section>
+      <input id="box" type="checkbox" .value="on" .checked=true>
+      <button id="yes">"yes"</button>
+      <button id="flip">"flip"</button>
+      <button id="other">"other"</button>
+      <output id="ons">"2"</output>
+      <output id="others">"3"</output>
+    </section>
+  </main>
+</body>
+-- click #box
+<body>
+  <main>
+    <section>
+      <input id="box" type="checkbox" .value="on" .checked=true>
+      <button id="yes">"yes"</button>
+      <button id="flip">"flip"</button>
+      <button id="other">"other"</button>
+      <output id="ons">"2"</output>
+      <output id="others">"4"</output>
+    </section>
+  </main>
+</body>
