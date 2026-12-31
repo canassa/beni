@@ -1,0 +1,7 @@
+element "root"
+click #t
+click #n
+click #t
+click #t
+click #t
+click #n

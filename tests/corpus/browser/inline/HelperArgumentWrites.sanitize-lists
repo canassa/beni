@@ -1,0 +1,1 @@
+Each argument edits in place a record or a list it made, or one its caller made, and is evaluated by each binding function that enters the call: no read sees an old value (browser-inline.md §8.2 and §8.7, amended 2026-12-31; #3467).

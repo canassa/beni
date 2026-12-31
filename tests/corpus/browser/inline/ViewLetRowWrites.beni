@@ -1,0 +1,68 @@
+-- A `let` of `view` read by a `For`'s row whose value edits in place what it
+-- made: `r` updates a record `mkR` made (`bump`), `ys` pushes onto a list
+-- `mkList` made. Neither has an effect, so evaluated in each binding
+-- function that enters the `view` it cannot be told apart: each evaluation
+-- makes its own record and list (browser-inline.md §8.2, amended 2026-12-31;
+-- #3467). Before, a record update or a list writer was not total, and such a
+-- `let` was a class-1 limit. Both buttons are stepped; the rows show the
+-- values `browser-tea` shows.
+import Browser
+import Html exposing (Html)
+import List
+import Tea
+
+
+type alias R =
+    xs : List Int
+    n : Int
+
+
+type alias M =
+    n : Int
+    last : Int
+
+
+type Msg
+    = Set Int
+    | Noop
+
+
+update : Msg, M → M
+update msg m =
+    case msg of
+        Set v →
+            { m | last = v }
+
+        Noop →
+            { m | n = m.n + 1 }
+
+
+bump : R → R
+bump r = { r | n = r.n + 1 }
+
+
+mkR : Int → R
+mkR k = { xs = [ 1 ], n = k }
+
+
+mkList : Int → List Int
+mkList k = [ k, k + 1 ]
+
+
+view : M → Html Msg
+view m =
+    r = bump (mkR m.last)
+    ys = List.push (mkList m.last) 9
+
+    <main>
+        <For each={[ 1, 2 ]} keyed={False}>{λj → <p>{r.n + j}</p>}</For>
+        <For each={[ 10, 20 ]} keyed={False}>{λj → <span>{List.length ys + j}</span>}</For>
+        <output>{m.n}</output>
+        <button id="t" onClick={Set (if m.last > 2 then 0 else m.last + 1)}>t</button>
+        <button id="n" onClick={Noop}>n</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt (Tea.sandbox { init = λ⊤ → { n = 0, last = 0 }, update = update, view = view }) "root"

@@ -1,0 +1,176 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <main>
+      <div>
+        <section>"1"</section>
+        <!---->
+        <section>"1"</section>
+      </div>
+      <div>
+        <section>"3"</section>
+        <!---->
+        <section>"3"</section>
+      </div>
+      <div>
+        <section>"11"</section>
+        <!---->
+        <section>"11"</section>
+      </div>
+      <output>"0"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #t
+<body>
+  <div id="root">
+    <main>
+      <div>
+        <section>"2"</section>
+        <!---->
+        <section>"2"</section>
+      </div>
+      <div>
+        <section>"3"</section>
+        <!---->
+        <section>"3"</section>
+      </div>
+      <div>
+        <section>"12"</section>
+        <!---->
+        <section>"12"</section>
+      </div>
+      <output>"0"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #n
+<body>
+  <div id="root">
+    <main>
+      <div>
+        <section>"2"</section>
+        <!---->
+        <section>"2"</section>
+      </div>
+      <div>
+        <section>"3"</section>
+        <!---->
+        <section>"3"</section>
+      </div>
+      <div>
+        <section>"12"</section>
+        <!---->
+        <section>"12"</section>
+      </div>
+      <output>"1"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #t
+<body>
+  <div id="root">
+    <main>
+      <div>
+        <section>"3"</section>
+        <!---->
+        <section>"3"</section>
+      </div>
+      <div>
+        <section>"3"</section>
+        <!---->
+        <section>"3"</section>
+      </div>
+      <div>
+        <section>"13"</section>
+        <!---->
+        <section>"13"</section>
+      </div>
+      <output>"1"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #t
+<body>
+  <div id="root">
+    <main>
+      <div>
+        <section>"4"</section>
+        <!---->
+        <section>"4"</section>
+      </div>
+      <div>
+        <section>"3"</section>
+        <!---->
+        <section>"3"</section>
+      </div>
+      <div>
+        <section>"14"</section>
+        <!---->
+        <section>"14"</section>
+      </div>
+      <output>"1"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #t
+<body>
+  <div id="root">
+    <main>
+      <div>
+        <section>"1"</section>
+        <!---->
+        <section>"1"</section>
+      </div>
+      <div>
+        <section>"3"</section>
+        <!---->
+        <section>"3"</section>
+      </div>
+      <div>
+        <section>"11"</section>
+        <!---->
+        <section>"11"</section>
+      </div>
+      <output>"1"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #n
+<body>
+  <div id="root">
+    <main>
+      <div>
+        <section>"1"</section>
+        <!---->
+        <section>"1"</section>
+      </div>
+      <div>
+        <section>"3"</section>
+        <!---->
+        <section>"3"</section>
+      </div>
+      <div>
+        <section>"11"</section>
+        <!---->
+        <section>"11"</section>
+      </div>
+      <output>"2"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>

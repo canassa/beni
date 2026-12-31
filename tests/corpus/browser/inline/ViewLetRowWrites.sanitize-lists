@@ -1,0 +1,1 @@
+Each `let` edits in place a record or a list it made, read by a row, and is evaluated in each binding function that enters the `view`: no read sees an old value (browser-inline.md §8.2, amended 2026-12-31; #3467).

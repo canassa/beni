@@ -1,0 +1,88 @@
+-- A view helper's argument whose value is a call of a helper that edits in
+-- place what it made: `label` updates a record `mkR` made, `items` pushes
+-- onto a list `mkList` made, and `own` updates the record it is handed,
+-- which `twiceOf`'s caller made. `twiceOf` shows its argument twice, so two
+-- binding functions enter its call and each evaluates the argument: none of
+-- them has an effect, and each evaluation makes its own record and list, so
+-- it cannot be told apart (browser-inline.md §8.2 and §8.7, amended
+-- 2026-12-31; #3467). Before, a record update or a list writer was not
+-- total, and such an argument was a class-4 limit. Both buttons are stepped;
+-- each copy shows the value `browser-tea` shows.
+import Browser
+import Html exposing (Html)
+import List
+import Tea
+
+
+type alias R =
+    xs : List Int
+    n : Int
+
+
+type alias M =
+    n : Int
+    last : Int
+
+
+type Msg
+    = Set Int
+    | Noop
+
+
+update : Msg, M → M
+update msg m =
+    case msg of
+        Set v →
+            { m | last = v }
+
+        Noop →
+            { m | n = m.n + 1 }
+
+
+bump : R → R
+bump r = { r | n = r.n + 1 }
+
+
+mkR : Int → R
+mkR k = { xs = [ 1 ], n = k }
+
+
+mkList : Int → List Int
+mkList k = [ k, k + 1 ]
+
+
+label : Int → Html Msg
+label k = <section>{(bump (mkR k)).n}</section>
+
+
+items : Int → Html Msg
+items k = <section>{List.length (List.push (mkList k) 9)}</section>
+
+
+own : R → Html Msg
+own r = <section>{(bump r).n}</section>
+
+
+twiceOf : Html Msg → Html Msg
+twiceOf h =
+    <div>
+        {h}
+        {h}
+    </div>
+
+
+view : M → Html Msg
+view m =
+    <main>
+        {twiceOf (label m.last)}
+        {twiceOf (items m.last)}
+        {twiceOf (own (mkR (m.last + 10)))}
+        <output>{m.n}</output>
+        <button id="t" onClick={Set (if m.last > 2 then 0 else m.last + 1)}>t</button>
+        <button id="n" onClick={Noop}>n</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt (Tea.sandbox { init = λ⊤ → { n = 0, last = 0 }, update = update, view = view }) "root"

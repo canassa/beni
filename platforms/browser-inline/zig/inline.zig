@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 54 },
+    .targets = .{ .major = 1, .minor = 55 },
     // A project under Trusted Types gets its templates built and its
     // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
     .trusted_types = true,
@@ -7534,8 +7534,14 @@ const Page = struct {
         for (pg.ctxs.items, 0..) |x, ci| {
             if (x.kind != .call) continue;
             const call = pg.tree.hole(x.node).call orelse continue;
+            // An argument with no effect may be evaluated in any number of
+            // binding functions, none included, though it is not proven
+            // total: each evaluation makes and edits its own lists and
+            // records, and one that edits a kept value is the ownership
+            // checker's refusal (§8.2, amended 2026-12-31, #3467).
             const safe = for (0..call.args.len) |i| {
-                if (!pg.cx.valueSafe(call.args.at(@intCast(i)))) break false;
+                const arg = call.args.at(@intCast(i));
+                if (!pg.cx.valueSafe(arg) and pg.cx.valueMayHaveEffect(arg)) break false;
             } else true;
             if (safe) continue;
             var entering: u32 = 0;
