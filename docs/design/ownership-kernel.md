@@ -2069,9 +2069,11 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      over the locals by turns, `--records-in-place`): at 120 lines over 1, 2, 3 and 5 locals the walk
      counts 5.5, 7.6, 9.7 and 11.9 million units and accepts every write (before, 3 and 5 locals
      were refused 117 times each); without the merge, 5 locals held 423 274 atoms and passed the
-     budget. At 240 lines over 3 and 5 locals it counts 36.0 and 44.9 million units, more than the
-     budget of 2²⁵ (33.6 million): such a module is too large to check (`ownership_limit`), where
-     before 237 writes were refused. Over 2 locals the 240 lines count 27.7 million, before as now:
+     budget. At 240 lines over 3 and 5 locals it counts 36.0 and 44.9 million units (measured before
+     #3298 made a declaration's budget 2²⁷, §8: under the old 2²⁵ such a module was too large to
+     check), and it now accepts every write, where before 237 writes were refused; the 240 lines over
+     3 and 5 locals run in place under `--sanitize-records` as the copying build does. Over 2 locals
+     the 240 lines count 27.7 million, before as now:
      the cost of the chain grows as the square of its lines (#2963, #3298). A fact keeps an atom
      apart where the fields did not. So a later read by the kept atoms (§8) settles more of them,
      and a safe build met the miscount of #3450 (§8.1 rule D) in more programs: these reads use

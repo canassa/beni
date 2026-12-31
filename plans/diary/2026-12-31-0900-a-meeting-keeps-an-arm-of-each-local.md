@@ -42,3 +42,9 @@ branch without the merge.
 A rule D panic is not always a defect of the change that makes it show. Check
 it against the fixes that are still in review before you look for a new
 cause.
+
+Then #3470 landed on master: a declaration's budget is now what it earns,
+at most 2²⁷. After the merge of master, the 240-line chains over 3 and 5
+locals are judged, and every write is accepted. They run in place under
+`--sanitize-records` and print what the copying build prints. So the wall
+that I had written down here is gone.
