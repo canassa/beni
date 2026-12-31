@@ -551,7 +551,8 @@ function prelude() {
   // it is made, and stays pending until a `respond` or `fail` step answers
   // it. The request and the answer are the DOM's own `Request` and
   // `Response`, so header normalisation, `ok`, `text()` and the body's
-  // reader are the DOM's. A `data:` URL is the host's, as before.
+  // reader are the DOM's. A `data:` URL is the host's, as before: settle
+  // waits for its answer and for each read of its body.
   const hostFetch = globalThis.fetch;
   const requests = [];
   record.requests = requests;
@@ -573,6 +574,18 @@ function prelude() {
       promise.then((response) => {
         try {
           for (const method of ["arrayBuffer", "blob", "bytes", "formData", "json", "text"]) count(response, method);
+          // A tracked `Http` request reads the body chunk by chunk, with the
+          // reader of `response.body` (#3503): each `read()` is the host's
+          // too, answered in real time.
+          const stream = response.body;
+          if (stream !== null && typeof stream.getReader === "function") {
+            const getReader = stream.getReader;
+            stream.getReader = function (...args) {
+              const reader = getReader.apply(this, args);
+              count(reader, "read");
+              return reader;
+            };
+          }
         } finally {
           done();
         }

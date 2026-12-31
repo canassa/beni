@@ -819,8 +819,10 @@ the step has run, in both DOMs.** The driver does not wait for work a page
 starts outside that scheduler: a `window.postMessage`, a
 `BroadcastChannel`, a worker's reply or a `requestIdleCallback`. It does
 wait, 2 ms at a time and 10 s at most, for a host promise it counts from
-its call to its settling: a `data:` fetch and its finite response-body
-reads, an image's `decode()` and `createImageBitmap()`
+its call to its settling: a `data:` fetch, its finite response-body
+reads and each `read()` of its body's reader
+(`browser/inline/HttpTrackedDataReads`), an image's `decode()` and
+`createImageBitmap()`
 (`browser/tea/WebGpuInputs`), and Chrome's own WebGPU, with `--webgpu`
 or without (`docs/design/webgpu.md` §10; `browser/inline/GpuAdapterAsks`).
 One still pending after 10 s fails the step. A page has settled once its
