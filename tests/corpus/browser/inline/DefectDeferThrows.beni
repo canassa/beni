@@ -1,0 +1,67 @@
+-- A function given to `Task.defer` that throws does not take the others
+-- with it, and none runs twice (boundary.md §9.8.14 (a), (d) step 3, (g),
+-- #3465). Two command bodies each open a scope with three deferred
+-- functions, and the second of the three throws.
+--
+--   - `returned`: its scope returns after 10 ms, so its functions run in the
+--     ordinary close. The throw there is the defect that stops the page. The
+--     function added first still runs, told `Done`.
+--   - `cancelled`: it waits, and the teardown cancels it. Its throw is a
+--     report of its own, and the function added first still runs, told
+--     `Cancelled`.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Log
+import Sub
+import Task exposing (Cancelled, Done, Exit)
+import Tea
+import Time
+
+
+type Msg
+    = Go
+
+
+outcome : Exit a → String
+outcome exit =
+    case exit of
+        Done _ →
+            "Done"
+
+        Cancelled →
+            "Cancelled"
+
+
+deferring : String, Int → ⊤
+deferring name ms = Task.scope λs →
+    Task.defer s λexit → Log.info "${name}: first added, ${outcome exit}"
+    Task.defer s λexit →
+        Log.info "${name}: second added throws, ${outcome exit}"
+        Debug.todo "${name} threw"
+    Task.defer s λexit → Log.info "${name}: last added, ${outcome exit}"
+    Time.sleep (Time.millis ms)
+
+
+update : Msg, Int → Int × Cmd Msg
+update msg n =
+    case msg of
+        Go →
+            ( n
+            , Cmd.batch
+                [ Cmd.perform λ_ → deferring "returned" 10
+                , Cmd.perform λ_ → deferring "cancelled" 60000
+                ]
+            )
+
+
+view : Int → Html Msg
+view _ =
+    <main>
+        <button id="go" onClick={Go}>go</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none ), update = update, view = view, subscriptions = λ_ → Sub.none }

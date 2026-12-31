@@ -1,0 +1,4 @@
+click #go
+throws advance 10
+timers
+advance 1000
