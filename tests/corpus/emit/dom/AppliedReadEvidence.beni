@@ -1,0 +1,32 @@
+-- An applied function (no parameters, a `where` clause, a function type and
+-- a body that is no `lambda`) whose read can be seen is a read entry
+-- (`Convention.read`; language.md §6's table, amended 2026-12-31; #3429).
+-- Handed on as evidence, it is read at each call through the evidence:
+-- `List.eq` gets `(a, b) => eq(ev)(a, b)`, and `same` gets the same arrow.
+-- The `dom` lowering runs no ownership checker, so these are the shapes it
+-- builds; on a chain that enforces, the checker refuses this evidence.
+pub type Box a
+    = Box a
+
+
+pub eq : Box a, Box a → Bool
+    where a.eq : a, a → Bool
+eq =
+    _ = Debug.log "eq" 0
+    λx y →
+        case ( x, y ) of
+            ( Box p, Box q ) →
+                p == q
+
+
+pub same : a, a → Bool
+    where a.eq : a, a → Bool
+same x y = x == y
+
+
+pub lists : Bool
+lists = [ Box 1 ] == [ Box 1 ]
+
+
+pub sameBoxes : Bool
+sameBoxes = same (Box 1) (Box 1)

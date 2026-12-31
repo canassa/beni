@@ -8,9 +8,13 @@
 -- * `holder` read with an impure `mk` inside the pure function
 --   `Ref.update` calls, which only counts the list;
 -- * `hI`, an `applied` function whose body calls an impure `mk`, read
---   inside that pure function and not called there.
+--   outside that pure function and called inside it: the read ran the
+--   body, once, so the call runs only the lambda it answered, which is pure.
 -- (transparent-effects-proposal.md §14.3 rule 1 and §15.2 item 7, amended
--- 2026-12-30; #2834, #3374.) An earlier change refused all four.
+-- 2026-12-30 and 2026-12-31; #2834, #3374, #3429.) An earlier change refused
+-- all four. Until #3429 the fourth read `hI` inside the pure function, which
+-- ran no body then; a read runs it now, so that program is refused
+-- (`check/bad/AppliedReadInPureCallback`).
 import Io
 import Loud exposing (Loud, counter)
 import Node exposing (Program)
@@ -78,16 +82,17 @@ counted ⊤ =
     Ref.with r identity
 
 
-notCalled : ⊤ → Int
-notCalled ⊤ =
+calledInside : ⊤ → Int
+calledInside ⊤ =
     r = Ref.make 0
+    g : Int → Loud
+    g = hI
     Ref.update r λk →
-        g : Int → Loud
-        g = hI
+        y = g k
         k + 1
     Ref.with r identity + Ref.with counter identity
 
 
 main : Program
 main = Io.run λ⊤ →
-    Node.printLines (List.map [ handedOn ⊤, held ⊤, counted ⊤, notCalled ⊤ ] String.fromInt)
+    Node.printLines (List.map [ handedOn ⊤, held ⊤, counted ⊤, calledInside ⊤ ] String.fromInt)

@@ -358,7 +358,7 @@ const Graph = struct {
 
     fn perUse(g: *const Graph, node: u32) bool {
         return switch (Convention.definitionOf(g.dispatch, g.bir, node)) {
-            .thunk, .applied => true,
+            .thunk, .applied, .read => true,
             .constant, .params, .lambda => false,
         };
     }

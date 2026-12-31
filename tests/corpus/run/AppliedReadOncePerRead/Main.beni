@@ -1,0 +1,48 @@
+-- An applied function whose read can be seen runs its body once per read,
+-- across a module boundary too (language.md §6's table, amended 2026-12-31;
+-- #3429). The interface says so (`fresh_read`), because an importer cannot
+-- tell an applied value from a function with parameters.
+--
+-- `Ids.nextId` read once and called twice counts 1 and 2. `Ids.lookup`
+-- handed once to `List.map` builds its table once for three elements; two
+-- written calls are two reads and build it twice more. `twice` is this
+-- module's own applied function that reads `Ids.nextId` in its body, so
+-- its read is fresh too: one read of it, called twice, counts 1 and 2.
+import Ids
+import Io
+import Node exposing (Program)
+import String
+
+
+twice : a → Int
+    where a.eq : a, a → Bool
+twice =
+    g = Ids.nextId
+    λx → g x
+
+
+main : Program
+main = Io.run λ⊤ →
+    f : Int → Int
+    f = Ids.nextId
+    one = f 1
+    two = f 2
+    sizes = List.map [ 1, 2, 3 ] Ids.lookup
+    afterMap = Ids.built ⊤
+    a = Ids.lookup 1
+    b = Ids.lookup 2
+    afterCalls = Ids.built ⊤
+    h : Int → Int
+    h = twice
+    h1 = h 1
+    h2 = h 1
+    Node.printLines
+        [ String.fromInt one
+        , String.fromInt two
+        , String.join (List.map sizes String.fromInt) ","
+        , String.fromInt afterMap
+        , String.fromInt (a + b)
+        , String.fromInt afterCalls
+        , String.fromInt h1
+        , String.fromInt h2
+        ]
