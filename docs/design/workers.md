@@ -608,6 +608,9 @@ native binding identity and table revision, ordinary types and realm summaries,
 Wire obligations, and entry protocol rows. Reverse users invalidate
 when those exported facts change; a body-only change with the same summary does
 not invalidate them. Old interface versions are rejected, not guessed.
+*As built (2026-12-30, #2252):* the native term is one digest over the intrinsic
+revision and the reviewed rows, in the record of each native module
+([workers-native-bindings.md](workers-native-bindings.md), *The table digest*).
 
 These are complexity budgets, not measured performance. Maintain >250k LOC/s and
 the existing 100k-line build target. Measure cold and warm time, peak memory,

@@ -213,6 +213,11 @@ pub const Cache = struct {
     /// (`src/build_id.zig`), which is how "a compiler change discards the
     /// whole cache" is written as a fixture rather than as a rebuild.
     build_id: ?[]const u8 = null,
+    /// `--cache-native-revision=<n>` — **hidden**, `--cache-build-id`'s twin
+    /// for one term: it replaces the native intrinsic table's revision
+    /// (`native/Operations.zig`) and leaves the build id as it is, so a
+    /// fixture can show which modules a bump reaches.
+    native_revision: ?u32 = null,
     /// `--cache-keys` — hidden, and `check`'s alone. One
     /// `<package>:<Module> <32 hex digits>` line per module on stdout,
     /// sorted by that key, exactly as `--iface-hash` prints the record's.
@@ -767,6 +772,14 @@ fn applyCache(cache: *Cache, consumed: *bool, name: []const u8, value: ?[]const 
         const v = value orelse return needsValue(name, "<s>");
         if (v.len == 0) return needsValue(name, "<s>");
         cache.build_id = v;
+        consumed.* = true;
+        return null;
+    }
+    if (std.mem.eql(u8, name, "--cache-native-revision")) {
+        const v = value orelse return needsValue(name, "<n>");
+        const n = std.fmt.parseInt(u32, v, 10) catch 0;
+        if (n == 0) return Usage.init("beni: invalid value '{s}' for --cache-native-revision (expected a positive integer)", .{v});
+        cache.native_revision = n;
         consumed.* = true;
     }
     return null;
@@ -1837,6 +1850,26 @@ test "--cache-build-id is check's and build's, hidden, and nobody else's" {
     );
     // Hidden, like the two flags above it.
     try testing.expect(std.mem.indexOf(u8, usage, "--cache-build-id") == null);
+}
+
+test "--cache-native-revision is check's and build's, hidden, and a positive integer" {
+    try expectCommand(
+        .{ .check = .{ .cache = .{ .native_revision = 3 }, .paths = &.{"src"} } },
+        &.{ "check", "--cache-native-revision=3", "src" },
+    );
+    try expectCommand(
+        .{ .build = .{ .cache = .{ .native_revision = 3 }, .platform = "node", .paths = &.{"src"} } },
+        &.{ "build", "--platform=node", "--cache-native-revision=3", "src" },
+    );
+    try expectUsage(
+        "beni: invalid value 'x' for --cache-native-revision (expected a positive integer)",
+        &.{ "check", "--cache-native-revision=x", "src" },
+    );
+    try expectUsage(
+        "beni: unknown option '--cache-native-revision'; run 'beni help' for usage",
+        &.{ "fmt", "--cache-native-revision=3", "src" },
+    );
+    try testing.expect(std.mem.indexOf(u8, usage, "--cache-native-revision") == null);
 }
 
 test "usage text mentions every subcommand" {

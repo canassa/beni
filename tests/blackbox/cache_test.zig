@@ -679,6 +679,103 @@ test "--cache-build-id moves every module's key, core included" {
     try expectMoved("the same --cache-build-id twice", pretend, again, &.{});
 }
 
+/// Writes a project with `Uses`, which imports native modules, `Above`, which
+/// imports `Uses`, and `Plain`, which reaches no native module.
+fn writeNativeProject(w: *World) !void {
+    try w.write("src/Uses.beni",
+        \\import Browser.Host.TextEncoder as TextEncoder
+        \\import Browser.Host.Uint8Array as Uint8Array
+        \\
+        \\
+        \\pub size : String → Int
+        \\size text = Uint8Array.byteLength (TextEncoder.encode (TextEncoder.create ⊤) text)
+        \\
+    );
+    try w.write("src/Above.beni",
+        \\import Uses
+        \\
+        \\
+        \\pub twice : String → Int
+        \\twice text = Uses.size text + Uses.size text
+        \\
+    );
+    try w.write("src/Plain.beni",
+        \\pub one : Int
+        \\one = 1
+        \\
+    );
+}
+
+test "a bump of the native table's revision moves the native modules' records and keys, and their importers' keys" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // workers.md §4: an interface hashes the native table's revision. A real
+    // bump changes the build id too, so the hidden flag changes the revision
+    // alone and the build id stays (`fast-compiler.md` §8).
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try writeNativeProject(&w);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const base = try baselineKeys(&w, arena);
+    const bumped = try keysOf(&w, arena, &.{ "--jobs=1", "--cache-native-revision=1000", "src" });
+    const again = try keysOf(&w, arena, &.{ "--jobs=8", "--cache-native-revision=1000", "src" });
+    const records = try ifaceHashes(&w, arena);
+    const r = try w.runWith(&.{ "check", "--iface-hash", "--jobs=1", "--cache-native-revision=1000", "src" }, .{ .raw_diagnostics = true });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+    const native = [_][]const u8{ "core:Browser.Host.TextEncoder", "core:Browser.Host.Uint8Array" };
+    try expectMoved("the revision, by interface hash", records, try parseKeys(arena, r.stdout), &native);
+    // `Above` moves through `Uses`' dependency digest, which contains its
+    // imports' hashes (`checker.md` §7), as for each other interface change.
+    try expectMoved("the revision, by key", base, bumped, &(native ++ .{ "app:Uses", "app:Above" }));
+    try expectMoved("the same revision twice", bumped, again, &.{});
+}
+
+test "a bump of the native table's revision re-checks a cached dependant and spares a module that reaches none" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try writeNativeProject(&w);
+    const cold = try runCounted(&w, arena, &.{ "check", "--jobs=1", "--cache-dir=cache", "src" }, "cold.json");
+    const warm = try runCounted(&w, arena, &.{ "check", "--jobs=1", "--cache-dir=cache", "src" }, "warm.json");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const bumped = try runCounted(&w, arena, &.{ "check", "--jobs=1", "--cache-dir=cache", "--cache-native-revision=1000", "src" }, "bumped.json");
+    const settled = try runCounted(&w, arena, &.{ "check", "--jobs=1", "--cache-dir=cache", "--cache-native-revision=1000", "src" }, "settled.json");
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    for ([_]Run{ cold, warm, bumped, settled }) |run| {
+        try testing.expectEqual(@as(u8, 0), run.result.exit_code);
+        try testing.expectEqualStrings("", run.result.stderr);
+    }
+    try testing.expectEqual(@as(u64, 3), cold.counters.checked);
+    try testing.expectEqual(@as(u64, 0), warm.counters.checked);
+    // The two native modules, which the binary's checked core holds for the
+    // real revision only, then `Uses` and `Above`. `Plain` is a hit.
+    try testing.expectEqual(@as(u64, 4), bumped.counters.checked);
+    try testing.expectEqual(@as(u64, 1), bumped.counters.hits);
+    try testing.expectEqual(@as(u64, 0), settled.counters.checked);
+}
+
 test "--checker is not an option, so it is refused and moves no key" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │

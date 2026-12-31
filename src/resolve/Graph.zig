@@ -69,6 +69,7 @@ const InternPool = @import("../InternPool.zig");
 const SourceStore = @import("../SourceStore.zig");
 const prelude = @import("../bir/prelude.zig");
 const JsIntrinsic = @import("../js/JsIntrinsic.zig");
+const Operations = @import("../native/Operations.zig");
 
 const Graph = @This();
 
@@ -201,6 +202,9 @@ pub const Module = struct {
     /// is that and not an import (`frontend.md` §9.8), for `import_cycle`'s
     /// message.
     markup_edge: bool = false,
+    /// A core module of generated native types (`Browser.Host.*`): its record
+    /// and its key hold the native table's digest (workers.md §4).
+    native: bool = false,
     /// The module's name, interned: `Json.Decode` for
     /// `src/Json/Decode.beni`.
     name: Symbol,
@@ -280,6 +284,11 @@ pub fn moduleFile(g: *const Graph, i: Index) SourceStore.Index {
 
 pub fn moduleName(g: *const Graph, i: Index) Symbol {
     return g.modules.items(.name)[i.int()];
+}
+
+/// Whether module `i` is a core module of generated native types.
+pub fn isNative(g: *const Graph, i: Index) bool {
+    return g.modules.items(.native)[i.int()];
 }
 
 pub fn isPoisoned(g: *const Graph, i: Index) bool {
@@ -452,12 +461,14 @@ pub fn build(
         const name = try interner.getOrPut(gpa, store.moduleName(file));
         name_limit = @max(name_limit, @backingInt(name) + 1);
         const package = store.package(file);
-        if (package == .core and std.mem.startsWith(u8, store.moduleName(file), "Browser.Host.")) g.has_native_bindings = true;
+        const native = package == .core and Operations.nativeModule(store.moduleName(file));
+        if (native) g.has_native_bindings = true;
         const layer: u8 = if (package == .platform and file.int() < platforms.file_layers.len) platforms.file_layers[file.int()] else 0;
         try modules.append(gpa, .{
             .file = file,
             .package = package,
             .layer = layer,
+            .native = native,
             .app_visible = package != .platform or layer == 0 or reexported(platforms, store.moduleName(file), layer),
             .name = name,
             .poisoned = false,
