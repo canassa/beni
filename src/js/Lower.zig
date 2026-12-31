@@ -12946,49 +12946,11 @@ pub const Lowerer = struct {
         return use.evidence == 0 and use.arity != 0 and use.arity == l.bir.subRange(@fromBackingInt(@intCast(d.rhs))).len();
     }
 
-    /// Whether `site`, a `method_call` (`==`, `≠`, `<`, `x.m y`), runs a
-    /// callee that terminates, throws nothing and has no effect once its
-    /// operands are evaluated, with no hidden evidence: the checker's own
-    /// answer for a method call (checker-v2.md §26, `Totality.termTarget`).
-    /// A primitive comparison is `===` or a native order; `String`'s and a
-    /// key's order are `String.compare`, total when the checker proved it;
-    /// a declaration's method is total when the checker proved it. An
-    /// evidence parameter, a derived function and a field call are unknown.
+    /// Whether `site`, a `method_call`, runs a callee the checker proved
+    /// pure and total (`Dispatch.methodCallTotal`, which the ownership
+    /// checker reads too).
     fn methodCallTotal(l: *Lowerer, site: Inst.Index) bool {
-        const s = l.in.dispatch.siteOf(site) orelse return false;
-        const callee = s.callee.unwrap() orelse return false;
-        if (l.in.dispatch.argsAt(s.evidence).len != 0) return false;
-        return switch (l.in.dispatch.term(callee)) {
-            .primitive => |prim| switch (prim) {
-                .strict_eq, .num_compare, .char_compare => true,
-                .string_compare, .key_compare => l.coreTotal(.String, .compare),
-            },
-            .undetermined => true,
-            .top => |t| l.in.dispatch.effectDecl(@backingInt(t.decl)).total,
-            .ext => |t| blk: {
-                const iface = &l.in.interfaces[t.module.int()];
-                const scheme = iface.values[@backingInt(t.value)].scheme;
-                break :blk scheme != .none and iface.schemes[@backingInt(scheme)].total;
-            },
-            else => false,
-        };
-    }
-
-    /// Whether core's `owner.function` is a declaration the checker proved
-    /// total (checker-v2.md §26), however this module reaches it.
-    fn coreTotal(l: *Lowerer, comptime owner: InternPool.WellKnown, function: InternPool.WellKnown) bool {
-        const module = l.in.graph.lookup(.core, owner.symbol()) orelse return false;
-        if (module == l.in.module) {
-            for (l.bir.decls, 0..) |d, i| {
-                if (l.bir.symbol(d.name) == function.symbol()) return l.in.dispatch.effectDecl(@intCast(i)).total;
-            }
-            return false;
-        }
-        if (module.int() >= l.in.interfaces.len) return false;
-        const iface = &l.in.interfaces[module.int()];
-        const index = iface.findValue(l.interner.global, function.symbol()) orelse return false;
-        const scheme = iface.values[@backingInt(index)].scheme;
-        return scheme != .none and iface.schemes[@backingInt(scheme)].total;
+        return Dispatch.methodCallTotal(l.in.dispatch, l.in.graph, l.in.interfaces, l.interner.global, l.bir, l.in.module, site);
     }
 
     fn operatorValues(l: *Lowerer, out: *StmtList, which: Operator.Which, v: []const Node.Index, p: u32) Allocator.Error!Node.Index {

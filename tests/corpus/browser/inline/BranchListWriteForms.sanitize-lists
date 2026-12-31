@@ -1,0 +1,1 @@
+Every list write form in a case arm runs only in the arm taken, and is in place (ownership-kernel.md §6 rule 12, *A hole evaluated once*, amended 2026-12-30; #3386).

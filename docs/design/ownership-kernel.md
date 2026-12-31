@@ -3505,6 +3505,12 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     `<section>{helper (List.push xs 2)}</section>` in an arm held `xs`, and the push was refused as
     read again where the markup is read; and a hole that called a helper which writes its argument
     held the argument (`browser/inline/TotalCallBranchOwnership`).*
+    *Amended 2026-12-30 (#3386): a method call is a call here.* A dot-call or an operator's method
+    call (`d.insert "b" 2`, `xs.push 2`) is "a call that is not pure and total for certain" exactly
+    when the lowering's own answer says its callee is not (`Dispatch.methodCallTotal`, which
+    `Lower.instSafe` reads too). Before, `Enforce.notTotalCalls` listed `call` instructions alone, so
+    a writer by dot-call in an arm counted as an eager read of its receiver, and was refused where
+    the same writer by name was accepted (`browser/inline/DotCallWriterInArm`).
 
     *The argument.* The runtime is a holder that the walk does not follow, and it does two things
     with markup: it reads the values the markup holds while it renders, and it calls code the markup

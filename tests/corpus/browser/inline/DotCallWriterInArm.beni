@@ -1,0 +1,60 @@
+-- Each arm of a branch writes a `Dict`, a `Set` and a `List` by dot-call:
+-- `d.insert`, `s.insert`, `xs.push`. A writer is not total, so it runs only
+-- in the arm the branch takes (browser-inline.md §8.2), and a dot-call is
+-- read as the same call by name (ownership-kernel.md §6 rule 12, *A hole
+-- evaluated once*, amended 2026-12-30; #3386): every write is in place.
+-- Until 2026-12-30 a writer by dot-call in an arm counted as an eager read
+-- of its receiver, and this page was refused, the plain `Set.insert` in the
+-- right arm with it.
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html)
+import Set exposing (Set)
+import Tea
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+choices : Dict String Int, Set String, List Int, Bool → Html Msg
+choices d s xs shown =
+    <>
+        {if shown then
+            <section data-arm="left">
+                {Dict.size (d.insert "b" 2)}
+                {Set.size (s.insert "b")}
+                {List.length (xs.push 2)}
+            </section>
+         else
+            <section data-arm="right">
+                {Dict.size (d.insert "c" 3)}
+                {Set.size (Set.insert s "c")}
+                {List.length (xs.push 3)}
+            </section>
+        }
+    </>
+
+
+view : Bool → Html Msg
+view shown =
+    <main>
+        {choices
+            (Dict.fromList [ ( "a", if shown then 1 else 0 ) ])
+            (Set.fromList [ "a" ])
+            [ 1 ]
+            shown
+        }
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"
