@@ -1,0 +1,1 @@
+A helper that updates its record parameter in an arm is not total, so its caller's call is evaluated once in its hole, and each update is in place (ownership-kernel.md §6 rule 12, *A hole evaluated once*; browser-inline.md §8.2, amended 2026-12-31; #3460).

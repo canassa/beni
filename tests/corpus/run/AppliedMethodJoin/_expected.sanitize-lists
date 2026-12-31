@@ -1,0 +1,1 @@
+Box.eq, Box.pick, Two.eq and count are applied functions whose bodies answer one of several functions, called by a method call, an operator and by name before a push onto the list each call read; each call runs the join of their contracts, and each push is accepted and runs in place (ownership-kernel.md §6 rule 11, amended again 2026-12-31; #3458).

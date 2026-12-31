@@ -1,0 +1,4 @@
+# Box.pick is an applied function that answers one of two lambdas, one of which answers each parameter: called by name and by a method call, its answer can hold the list, which is read after the push onto it, so each push is refused (ownership-kernel.md §6 rule 11, amended again 2026-12-31; #3458).
+21:10 list_still_used List.push
+31:10 list_still_used List.push
+41:10 list_still_used List.push

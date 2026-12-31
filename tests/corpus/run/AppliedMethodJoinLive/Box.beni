@@ -1,0 +1,15 @@
+--! The second module of AppliedMethodJoinLive: a type whose `pick` is an
+--! applied function whose body answers one of two lambdas, each of which
+--! answers one of its parameters.
+
+pub type Box a
+    = Box a
+
+
+flag : Bool
+flag = String.length "ab" > 1
+
+
+pub pick : Box a, Box a → Box a
+    where a.eq : a, a → Bool
+pick = if flag then λx y → x else λx y → y

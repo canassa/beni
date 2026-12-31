@@ -1,0 +1,78 @@
+-- The live twin of `RecordUpdateHelperCall`: each record a helper updates
+-- in place is read again after the call. The caller hands one record to
+-- the helper and reads its field in a later hole; and an arm not taken
+-- reads the field that a call of `bump` in the other arm changes, which a
+-- lowering that ran the call ahead of its arm would show changed. Each
+-- write is refused (ownership-kernel.md §6 rule 12, *A hole evaluated
+-- once*; `browser-inline.md` §8.2, amended 2026-12-31; #3460).
+import Browser
+import Html exposing (Html)
+import List
+import Tea
+
+
+type alias R =
+    xs : List Int
+    n : Int
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+byUpd : R, Int → Html Msg
+byUpd r k =
+    <>
+        {if k > 1 then
+            <section data-arm="update">{({ r | n = k + 100 }).n}</section>
+         else
+            <section data-arm="update-none">none</section>
+        }
+    </>
+
+
+bump : R → R
+bump r = { r | n = r.n + 1 }
+
+
+later : R, Int → Html Msg
+later r k =
+    <>
+        {byUpd r k}
+        <b>{r.n}</b>
+    </>
+
+
+other : R, Int → Html Msg
+other r k =
+    <>
+        {if k > 1 then
+            <section data-arm="bump">{(bump r).n}</section>
+         else
+            <section data-arm="bump-none">{r.n}</section>
+        }
+    </>
+
+
+page : Int → Html Msg
+page k =
+    <main>
+        {later { xs = [ 1 ], n = 0 } k}
+        {other { xs = [ 2 ], n = 5 } k}
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+view : Bool → Html Msg
+view shown = page (if shown then 2 else 0)
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"

@@ -10,7 +10,7 @@ module WordsBrowser
   78:5 entry WordsBrowser.update model.items=: accepted entry
   78:5 entry WordsBrowser.update model.items: accepted entry
   summary update: π2.draft= W π2.items= W π2.items W; res [.0.draft= π2@0] [.0.items= π2@1] [.0.items π2@2] [.1#Cmd.0 outside] [.1#Cmd.0[*]#Perform.0] [.1#Cmd.0[*]#Now.0] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
-  summary view: π1.draft=  π1.items=  π1.items ; res [ outside π1@0 π1@1 π1@2]
+  summary view: π1.items=  π1.items ; res [ outside π1@1 π1@2]
   summary keys:; res
   summary keysHeld:; res [.0#Cmd.0 fresh0 fresh1] [.0#Cmd.0[*]#Perform.0] [.0#Cmd.0[*]#Now.0] [.0#Cmd.0[*]#Keyed.0 fresh2] [.0#Cmd.0[*]#Keyed.0[*] outside fresh3 fresh4! fresh5] [.0#Cmd.0[*]#Keyed.2 outside] [.0#Cmd.0[*]#KeyedNow.0 fresh6] [.0#Cmd.0[*]#KeyedNow.0[*] outside fresh5 fresh7 fresh8!] [.0#Cmd.0[*]#KeyedNow.2 outside] [.0#Cmd.0[*]#Cancel.0] [.0#Cmd.0[*]#Cancel.0[*]] [.0#Cmd.0[*]#CancelAll.0] [.0#Cmd.0[*]#CancelAll.0[*]] [.0#Cmd.0[*]#After.0]
   summary main:; res [ outside]

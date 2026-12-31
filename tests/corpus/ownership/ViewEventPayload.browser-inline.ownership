@@ -23,9 +23,9 @@ module ViewEventPayload
   96:9 entry ViewEventPayload.update model.kept: rejected unknown: the runtime does not hand this as the function's own
   96:9 entry ViewEventPayload.update model.seeded: rejected unknown: the runtime does not hand this as the function's own
   summary update: π1#Keep.0  π1#Seed.0  π1#KeepGrown.0 W π2.kept= W π2.rows=  π2.seeded= W π2.kept W π2.rows  π2.seeded W; res [.kept= π2@0] [.rows= π2@1] [.seeded= π2@2] [.kept π1@0 π1@2 π2@3] [.rows π2@4] [.seeded π1@1 π2@5]
-  summary grows: π1.kept=  π1.rows=  π1.seeded=  π1.kept  π1.rows  π1.seeded ; res [ outside π1@0 π1@1 π1@2 π1@3 π1@4 π1@5]
-  summary keeping: π1.kept=  π1.rows=  π1.seeded=  π1.kept  π1.rows E π1.seeded ; res [ outside π1@0 π1@1 π1@2 π1@3 π1@4 π1@5]
-  summary seeding: π1.kept=  π1.rows=  π1.seeded=  π1.kept  π1.rows  π1.seeded ; res [ outside fresh0! π1@0 π1@1 π1@2 π1@3 π1@4 π1@5]
+  summary grows: π1.seeded=  π1.seeded ; res [ outside π1@2 π1@5]
+  summary keeping: π1.rows=  π1.rows E; res [ outside π1@1 π1@4]
+  summary seeding: π1.seeded=  π1.seeded ; res [ outside fresh0! π1@2 π1@5]
   summary initial:; res [.kept= fresh1] [.rows= fresh2] [.seeded= fresh3] [.kept fresh4] [.rows fresh5] [.seeded fresh6]
   summary plain:; res [ outside]
   summary keeps:; res [ outside]
