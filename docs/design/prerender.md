@@ -189,13 +189,31 @@ by the causes §3.3 names, none of which is in the program.
    module's method that reads the clock, named in that module) and `DispatchEvidence` (the
    clock read by the evidence a `compare` is passed, named at its call in that `compare`).
 
-   *Amended 2026-12-30 (#2448).* An effect found in a platform's module is still reported where it
-   is, but its message names the function the program called: the last declaration on the walk's path
-   that the program can name, then the private one that holds the effect, in a last sentence
-   (`boundary.md` §9.1, *The name a refusal gives*). So `Gpu.available` in a `view` is refused as
-   `Gpu.available`, and the sentence names `Gpu.Engine`'s declaration. In the program's own modules
-   the span shows the call, and the message does not change (`build/bad/prerender/BaseGpuInView`,
-   `BaseNavigationInView`).
+   *Amended 2026-12-30 (#2448).* The message of an effect found in a platform's module names the
+   function the program called: the last declaration on the walk's path that the program can name,
+   then the private one that holds the effect, in a last sentence (`boundary.md` §9.1, *The name a
+   refusal gives*). So `Gpu.available` in a `view` is refused as `Gpu.available`, and the sentence
+   names `Gpu.Engine`'s declaration.
+
+   *Amended 2026-12-31 (#2448, the owner's answer: "The call in the program: point where the
+   developer can act, and name the platform code in the message.").* **A refusal points into the
+   program.** An effect, or a read of a constant, that the walk finds in a platform's module is
+   reported at the program's code that leads there: the last call, operator or reference on the
+   walk's path that is in a module of the app. Before this it was reported in the platform's file,
+   which the developer cannot change. This replaces "named where it is, in its module's file" above
+   (#1170, #1247) for a platform's module; in a module of the app the refusal stays where the
+   effect is, and its message says `this`.
+
+   - The message names the platform's code. When the program can name no platform declaration on
+     the path — a method of a private module's type, `page.title ⊤` — it says `this`, for the call
+     the span shows, and the last sentence names the private declaration.
+   - A platform's module cannot import the program's, so a path leaves the program once, and the
+     position is one place.
+   - A conversion of a page's schema (§8.4) stays reported at the conversion.
+
+   The fixtures are `build/bad/prerender/Base*` (`BaseGpuInView` and `BaseInitOpaqueCommand` have
+   the call in a helper of the program) and, for a constant and for a private type's method,
+   `platform_test.zig`.
 
    *Approved 2026-11-09 (the owner, browser capability base).* A platform’s
    own command construction may appear in a prerendered `init`; the command

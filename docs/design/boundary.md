@@ -1634,10 +1634,13 @@ choice, the smallest reading, and these are they:
   no declaration on the path can be named, the message names what it named before. The rule covers
   every refusal that reports a host access: the kept-code and kept-sibling realm checks
   (`worker_realm_violation`, `module_worker_import_scripts`; `workers.md` §4) and
-  `prerender_impure` at a site in a platform's module (`prerender.md` §3.1). A sibling has no beni
+  `prerender_impure` for code in a platform's module (`prerender.md` §3.1). A sibling has no beni
   name, so its refusal keeps the file and ends with "The program reaches it through `M.f`." A
   refusal that prints the whole call chain (a native operation, `workers.md` §4) names the public
-  function in the chain and does not change. The span of each refusal does not change. The path of
+  function in the chain and does not change. The span of a realm refusal does not change.
+  `prerender_impure` points at the program's call that leads to the platform's code (amended
+  2026-12-31, the owner's answer on #2448; `prerender.md` §3.1); since that call is in the span, its
+  message says `this` where the last declaration the program can name is the program's own. The path of
   a realm check is one with the fewest edges in the code the entry keeps, and of two such paths the
   first in the order of the code; the path of
   `prerender_impure` is the one its purity walk took, so it never names a function that the program

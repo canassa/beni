@@ -136,7 +136,7 @@ main =
 ## What must be pure
 
 `init`, `view` and routes must be pure: the build and browser compute the same first render. Host, clock and random reads are `prerender_impure`, at the call.
-When the read is in a platform's module, the message names the platform function that your code reaches.
+When the read is in a platform's module, the error is at the call in your code that leads to it, and the message names the platform function.
 `Debug.log` is allowed, also in another module. A render that throws fails the build (`prerender_failed`), with the route.
 - An inline or local named init may return a pure model with `Cmd.none`, `Cmd.perform`, `Cmd.afterRender`, or a literal `Cmd.batch`. Only the client makes the command metadata and runs the body: `Cmd.afterRender` can focus or measure (`Dom.focus`, `Dom.box`) the page it took over.
   Eager arguments and captures must be pure. Opaque helpers and metadata selecting the model remain compiler limits; host reads remain refused.

@@ -477,7 +477,9 @@ sentence; a refusal of a kept sibling ends with the declaration the program
 reaches it through. The rule is `boundary.md` §9.1, *The name a refusal
 gives*. Fixture: `build/bad/inline/WorkerPrivateAccess`
 (`Browser.Navigation.reloadPage`, whose access is in the private
-`Browser.Address`).
+`Browser.Address`). The position stays at the worker's declaration: only
+`prerender_impure` points at the program's call (`prerender.md` §3.1,
+amended 2026-12-31).
 
 Fixtures: `build/bad/dedicated/RealmJ*` (each refused access, siblings and
 `importScripts` included), `browser/dedicated/RealmProbeSafe` and

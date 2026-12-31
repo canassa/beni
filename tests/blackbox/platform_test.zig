@@ -2386,12 +2386,25 @@ fn writePrivateEngine(w: *World) !void {
         \\
         \\pub seeded : ⊤ → String
         \\seeded ⊤ = seed
+        \\
+        \\
+        \\pub type Page
+        \\    = Page
+        \\
+        \\
+        \\pub title : Page, ⊤ → String
+        \\title _ ⊤ = Js.to (Js.get (Js.global "document") "title")
+        \\
+        \\
+        \\pub address : Page, ⊤ → String
+        \\address _ ⊤ = seed
     );
     var open: std.ArrayList(u8) = .empty;
     try open.appendSlice(w.arena.allocator(), "import Engine\n");
     for ([_][]const u8{ "absent", "dynamic", "timer", "imports", "harmless", "sibling", "seeded" }) |name| {
         try open.print(w.arena.allocator(), "\n\npub {s} : ⊤ → String\n{s} ⊤ = Engine.{s} ⊤\n", .{ name, name, name });
     }
+    try open.appendSlice(w.arena.allocator(), "\n\npub page : Engine.Page\npage = Engine.Page\n");
     try w.write("engine/Open.beni", open.items);
 }
 
@@ -2437,15 +2450,20 @@ test "a worker refusal inside a private platform module names the public functio
     }
 }
 
-test "prerender_impure inside a private platform module names the public function" {
+test "prerender_impure inside a platform's module points at the program's call and names the platform's code" {
     const effect = "`Open.absent`, which it reaches, may have an effect:";
     const effect_note = "  The effect is in `Engine.absent`, which is private to the platform.";
     const read_note = "  The program reaches the read through `Open.seeded`. It is in `Engine.seeded`, which is private to the platform.";
-    const scenarios = [_]struct { view: []const u8, routes: []const u8, says: []const u8, ends: []const u8 }{
-        .{ .view = "Open.absent ⊤", .routes = "[ \"/\" ]", .says = "so its `view` must be pure, and " ++ effect, .ends = effect_note },
-        .{ .view = "Open.seeded ⊤", .routes = "[ \"/\" ]", .says = "so its `view` must be pure, and it may read this value,", .ends = read_note },
-        .{ .view = "\"x\"", .routes = "[ Open.absent ⊤ ]", .says = "so its route list must be pure, and " ++ effect, .ends = effect_note },
-        .{ .view = "\"x\"", .routes = "[ Open.seeded ⊤ ]", .says = "so its route list must be pure, and it may read this value,", .ends = read_note },
+    // `at` is the code the span covers, the name of the call. The method of `Engine`'s type has no
+    // name the program can write, so the message has the private one alone.
+    const scenarios = [_]struct { view: []const u8, routes: []const u8 = "[ \"/\" ]", line: u32 = 8, at: []const u8, says: []const u8, ends: []const u8 }{
+        .{ .view = "Open.absent ⊤", .at = "Open.absent", .says = "so its `view` must be pure, and " ++ effect, .ends = effect_note },
+        .{ .view = "Open.seeded ⊤", .at = "Open.seeded", .says = "so its `view` must be pure, and it may read a value of the platform,", .ends = read_note },
+        .{ .view = "Open.page.title ⊤", .at = ".title", .says = "so its `view` must be pure, and this may have an effect:", .ends = "  The effect is in `Engine.title`, which is private to the platform." },
+        .{ .view = "Open.page.address ⊤", .at = ".address", .says = "so its `view` must be pure, and it may read a value of the platform,", .ends = "  The read is in `Engine.address`, which is private to the platform." },
+        .{ .view = "helper ⊤", .line = 6, .at = "Open.absent", .says = "so its `view` must be pure, and " ++ effect, .ends = effect_note },
+        .{ .view = "\"x\"", .routes = "[ Open.absent ⊤ ]", .line = 10, .at = "Open.absent", .says = "so its route list must be pure, and " ++ effect, .ends = effect_note },
+        .{ .view = "\"x\"", .routes = "[ Open.seeded ⊤ ]", .line = 10, .at = "Open.seeded", .says = "so its route list must be pure, and it may read a value of the platform,", .ends = read_note },
     };
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -2457,20 +2475,33 @@ test "prerender_impure inside a private platform module names the public functio
     for (scenarios) |scenario| {
         // The handler mentions `Open.dynamic` and does not run it, so the
         // message must not name it.
-        try w.write("Main.beni", try std.fmt.allocPrint(a,
+        const main = try std.fmt.allocPrint(a,
             \\import Browser
             \\import Html exposing (Html)
             \\import Open
             \\import Tea
+            \\helper : ⊤ → String
+            \\helper ⊤ = Open.absent ⊤
             \\view : Int → Html String
             \\view n = <main onClick={{λ_ → Open.dynamic ⊤}}>{{n}}{{{s}}}</main>
             \\main : Tea.Program
             \\main = Browser.prerender (Tea.sandbox {{ init = λ⊤ → 0, update = λ_ n → n, view = view }}) {s}
-        , .{ scenario.view, scenario.routes }));
+        , .{ scenario.view, scenario.routes });
+        try w.write("Main.beni", main);
         const result = try w.run(&.{ "build", "--platform=site", "--out=out", "Main.beni" });
         try testing.expectEqual(@as(u8, 1), result.exit_code);
         try testing.expectEqual(@as(usize, 1), result.diagnostics.len);
         try testing.expectEqual(diagnostic.Code.prerender_impure, result.diagnostics[0].code);
+        var lines = std.mem.splitScalar(u8, main, '\n');
+        for (1..scenario.line) |_| _ = lines.next();
+        const line = lines.next().?;
+        const col: u32 = @intCast(1 + try std.unicode.utf8CountCodepoints(line[0..std.mem.lastIndexOf(u8, line, scenario.at).?]));
+        const width: u32 = @intCast(try std.unicode.utf8CountCodepoints(scenario.at));
+        try testing.expectEqualDeep(diagnostic.Span{
+            .file = "Main.beni",
+            .start = .{ .line = scenario.line, .col = col },
+            .end = .{ .line = scenario.line, .col = col + width },
+        }, result.diagnostics[0].span);
         const message = try std.mem.replaceOwned(u8, a, result.diagnostics[0].message, "\n", " ");
         try testing.expect(std.mem.indexOf(u8, message, scenario.says) != null);
         try testing.expect(std.mem.endsWith(u8, message, scenario.ends));
