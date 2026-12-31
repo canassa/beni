@@ -1,0 +1,52 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <main>
+      <section data-arm="update-none">"0"</section>
+      <!---->
+      <!---->
+      <section data-arm="dict-none">"none"</section>
+      <!---->
+      <!---->
+      <!---->
+      <section data-arm="list-none">"0"</section>
+      <!---->
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      <section data-arm="update">"102"</section>
+      <!---->
+      <!---->
+      <section data-arm="dict">"2"</section>
+      <!---->
+      <!---->
+      <!---->
+      <section data-arm="list">"2"</section>
+      <!---->
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      <section data-arm="update-none">"0"</section>
+      <!---->
+      <!---->
+      <section data-arm="dict-none">"none"</section>
+      <!---->
+      <!---->
+      <!---->
+      <section data-arm="list-none">"0"</section>
+      <!---->
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>

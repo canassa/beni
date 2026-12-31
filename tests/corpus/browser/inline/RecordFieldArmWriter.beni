@@ -1,0 +1,82 @@
+-- A writer in an arm of an `if` or a `case` whose receiver is a field of a
+-- record parameter: `r.d.insert`, `List.push r.xs` and `{ r | n = … }`.
+-- The arm's hole reads `r`, and the markup holds what its holes read; the
+-- hole is evaluated once (ownership-kernel.md §6 rule 12, *A hole
+-- evaluated once*), so the cells its own write names leave what the markup
+-- holds, and the record's other cells stay (amended 2026-12-31; #3453). A
+-- record update counts as a writer there: the lowering never evaluates one
+-- eagerly. Until 2026-12-31 the whole record stayed held, so each write
+-- was refused, where the same write on a parameter `d` was accepted. Its
+-- live twin is `RecordFieldArmWriterLive`.
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html)
+import List
+import Tea
+
+
+type alias R =
+    d : Dict String Int
+    xs : List Int
+    n : Int
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+fresh : ⊤ → R
+fresh ⊤ = { d = Dict.fromList [ ( "a", 1 ) ], xs = [ 1 ], n = 0 }
+
+
+byDict : R, Int → Html Msg
+byDict r k =
+    <>
+        {if k > 1 then
+            <section data-arm="dict">{Dict.size (r.d.insert "k" 1)}</section>
+         else
+            <section data-arm="dict-none">none</section>
+        }
+    </>
+
+
+byList : R, Int → Html Msg
+byList r k =
+    <>
+        {case k of
+            2 →
+                <section data-arm="list">{List.length (List.push r.xs 1)}</section>
+
+            _ →
+                <section data-arm="list-none">{k}</section>
+        }
+    </>
+
+
+page : R, Int → Html Msg
+page r k =
+    <main>
+        {if k > 1 then
+            <section data-arm="update">{({ r | n = k + 100 }).n}</section>
+         else
+            <section data-arm="update-none">{k}</section>
+        }
+        {byDict (fresh ⊤) k}
+        {byList (fresh ⊤) k}
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+view : Bool → Html Msg
+view shown = page (fresh ⊤) (if shown then 2 else 0)
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"
