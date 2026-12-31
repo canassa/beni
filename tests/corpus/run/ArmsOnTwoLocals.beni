@@ -1,0 +1,46 @@
+-- A chain of `Maybe.withDefault (Maybe.map k (bump r _)) r` lines over two
+-- locals by turns writes one record in place line after line. An atom of
+-- `r1` that line 4 reads through `r3` came through line 2's `Nothing` arm
+-- of `j` and line 3's of `k`; a meeting keeps two arms, and where the new
+-- arm is of the first arm's fact (`k` is `Nothing`, `ownership-kernel.md`
+-- §6 rule 7, *A meeting keeps an arm of another local*) it keeps the last,
+-- of `j`, which is apart from line 2's write in `Just`. Before, it kept
+-- line 3's arm, dropped line 2's, and refused the write of line 2 at
+-- line 4's read (#3425). Its live twin is `ArmsOnTwoLocalsLive`.
+import Maybe
+import Node exposing (Program)
+import String
+
+
+type alias R =
+    n : Int
+    xs : List Int
+
+
+bump : R, Int → R
+bump r k = { r | n = r.n + k }
+
+
+two : Maybe Int, Maybe Int, R → R
+two k j r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) r0
+    r2 = Maybe.withDefault (Maybe.map j (bump r1 _)) r1
+    r3 = Maybe.withDefault (Maybe.map k (bump r2 _)) r2
+    r4 = Maybe.withDefault (Maybe.map j (bump r3 _)) r3
+    r5 = Maybe.withDefault (Maybe.map k (bump r4 _)) r4
+    r6 = Maybe.withDefault (Maybe.map j (bump r5 _)) r5
+    r6
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.fromInt (two (Just 3) (Just 10) (fresh ⊤)).n
+        , String.fromInt (two (Just 3) Nothing (fresh ⊤)).n
+        , String.fromInt (two Nothing (Just 10) (fresh ⊤)).n
+        , String.fromInt (two Nothing Nothing (fresh ⊤)).n
+        ]
+
+
+fresh : ⊤ → R
+fresh _ = { n = 1, xs = [] }

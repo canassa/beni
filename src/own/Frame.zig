@@ -2769,6 +2769,15 @@ const SegSum = struct {
     /// arm of a chain of paths (`none` where there is none).
     arm_max: u32 = 0,
     arm_low: u32 = none,
+    /// The facts of its atoms' first arms (`armKey`): a bit for each by
+    /// `keyBit`, and the one local they are of (`none` where no first arm
+    /// is of a fact, `many_locals` where they are of two or more). And a
+    /// bit for the fact of each first arm whose last arm is of no fact or
+    /// of another local's (`mixed`): a meeting with an arm of such a fact
+    /// keeps the last (`meetArms`), so it is no transform (`meetPasses`).
+    fkeys: u64 = 0,
+    flocal: u32 = none,
+    mixed: u64 = 0,
 
     /// `runOld`'s `RunFact.old` of the run.
     fn old(s: SegSum) u32 {
@@ -2940,6 +2949,11 @@ fn armsSum(f: *const Frame, sum: *SegSum, a: Atom) void {
     if (a.first != none) {
         sum.arm_max = @max(sum.arm_max, a.first, a.last);
         sum.arm_low = @min(sum.arm_low, f.ctxs.items[a.first].depth);
+        if (f.armKey(a.first)) |k| {
+            sum.fkeys |= keyBit(k);
+            sum.flocal = localJoin(sum.flocal, k.local);
+            if (keyMixed(k, f.armKey(a.last))) sum.mixed |= keyBit(k);
+        }
     }
     var c = a.ctx;
     while (c != none) {
@@ -3018,6 +3032,9 @@ fn segCat(f: *Frame, kids_at: u32) Error!u32 {
         sum.sig[1] |= s.sum.sig[1];
         sum.arm_max = @max(sum.arm_max, s.sum.arm_max);
         sum.arm_low = @min(sum.arm_low, s.sum.arm_low);
+        sum.fkeys |= s.sum.fkeys;
+        sum.flocal = localJoin(sum.flocal, s.sum.flocal);
+        sum.mixed |= s.sum.mixed;
         for (f.rseg_floors.items[s.sum.floor_at..][0..s.sum.floor_n]) |p| {
             any |= @as(u16, 1) << @intCast(p.g);
             const x = &fl[p.g];
@@ -3044,6 +3061,15 @@ fn sumThrough(f: *Frame, in: SegSum, len: u32, op: *const Tf) Error!SegSum {
         const a = op.last[0];
         sum.arm_max = @max(sum.arm_max, a);
         if (op.has(.first, 0)) sum.arm_low = @min(sum.arm_low, f.ctxs.items[op.first[0]].depth);
+        // An atom with a first arm of a fact keeps it, and is mixed where
+        // the last is not of its local; one with none takes the fill.
+        const ka = f.armKey(a);
+        if (sum.flocal != none and (ka == null or sum.flocal != ka.?.local)) sum.mixed |= sum.fkeys;
+        if (op.has(.first, 0)) if (f.armKey(op.first[0])) |k| {
+            sum.fkeys |= keyBit(k);
+            sum.flocal = localJoin(sum.flocal, k.local);
+            if (keyMixed(k, ka)) sum.mixed |= keyBit(k);
+        };
     }
     const d0 = op.has(.dead, 0);
     const d1 = op.has(.dead, 1);
@@ -3099,6 +3125,8 @@ fn segMeet(f: *Frame, s: u32, arm: u32) Error!?u32 {
 /// Whether summary `x` shows that `meet` with arm `arm` of a `case` gives
 /// each atom the first fill and the last of `arm` (`segMeet`).
 fn meetPasses(f: *const Frame, x: SegSum, arm: u32) bool {
+    const ka = f.armKey(arm);
+    if (ka) |k| if (x.mixed & keyBit(k) != 0) return false;
     return !(x.arm_max >= arm or (x.arm_low != none and x.arm_low < f.ctxs.items[arm].depth));
 }
 
@@ -3454,7 +3482,7 @@ fn checkSeg(f: *Frame, seg: u32, run: []const Atom, kind: SegCheck) Error!void {
     // Its arms (`segMeet`): of a scan, or less.
     var arms: SegSum = .{};
     for (run) |a| if (a.root != 0) f.armsSum(&arms, a);
-    if (arms.arm_max > s.sum.arm_max or arms.arm_low < s.sum.arm_low) @panic("ownership: a segment's arms say more than its run's (kernel §8.1, item 3, amended)");
+    if (arms.arm_max > s.sum.arm_max or arms.arm_low < s.sum.arm_low or arms.fkeys & ~s.sum.fkeys != 0 or arms.mixed & ~s.sum.mixed != 0 or localJoin(s.sum.flocal, arms.flocal) != s.sum.flocal) @panic("ownership: a segment's arms say more than its run's (kernel §8.1, item 3, amended)");
 }
 
 /// The meetings of a frame whose map `checkMeet` compares with `meet`.
@@ -6242,8 +6270,11 @@ fn chainInside(f: *const Frame, p: u32, arm: u32) bool {
 /// lookup. Atoms one after the other with one context meet once: `meet`
 /// answers the same for the same contexts. Past the budget it stops: the
 /// walk returns at once.
-fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
-    if (f.chargeStop(run.len)) return;
+/// Whether an atom met is on no run (`gone_arm`): the caller drops it
+/// (`dropGone`).
+fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!bool {
+    if (f.chargeStop(run.len)) return false;
+    var gone = false;
     const path = f.splitCtx(ctx)[0] != none;
     var have = false;
     var had: AtomArms = .{};
@@ -6252,22 +6283,40 @@ fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
         if (a.root == 0) continue;
         const now = AtomArms.of(a.*);
         if (!have or !now.eql(had)) {
-            if (path and f.chargeStop(Loc.lookup_units)) return;
+            if (path and f.chargeStop(Loc.lookup_units)) return gone;
             have = true;
             had = now;
             got = try f.meet(now, ctx);
         }
         got.put(a);
+        if (got.first == gone_arm) gone = true;
     }
+    return gone;
+}
+
+/// The atoms of `out.items[before..]` that a meeting found on no run
+/// (`gone_arm`, `meetArms`) go: no run holds them.
+fn dropGone(f: *Frame, out: *std.ArrayList(Atom), before: usize) void {
+    var keep = before;
+    for (out.items[before..]) |a| {
+        if (a.root != 0 and a.first == gone_arm) continue;
+        out.items[keep] = a;
+        keep += 1;
+    }
+    _ = f;
+    out.shrinkRetainingCapacity(keep);
 }
 
 /// `meetRun` of `out.items[before..]` with arm `ctx`, in a join's walk of
 /// its arm's run; where `out` is `atoms`, that part is its segment met with
 /// the arm (`segMeet`, kernel §8.1 item 3, amended).
 fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!void {
-    if (out != &f.atoms) return f.meetRun(out.items[before..], ctx);
+    if (out != &f.atoms) {
+        if (try f.meetRun(out.items[before..], ctx)) f.dropGone(out, before);
+        return;
+    }
     if (!f.segsOn()) {
-        try f.meetRun(out.items[before..], ctx);
+        if (try f.meetRun(out.items[before..], ctx)) f.dropGone(out, before);
         return f.partsTo(before);
     }
     const s = try f.segRange(before);
@@ -6279,7 +6328,12 @@ fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!
         f.meet_pre.clearRetainingCapacity();
         try f.meet_pre.appendSlice(f.gpa, out.items[before..]);
     }
-    try f.meetRun(out.items[before..], ctx);
+    // A meeting that finds an atom on no run drops it, and the run's part
+    // is forgotten: the walk knew the atoms the meeting dropped.
+    if (try f.meetRun(out.items[before..], ctx)) {
+        f.dropGone(out, before);
+        return f.segForget(before);
+    }
     if (!f.segsOn()) return f.partsTo(before);
     const met = if (split) try f.segMeetSplit(s, ctx, f.meet_pre.items, out.items[before..]) else (try f.segMeet(s, ctx)) orelse return f.partsTo(before);
     const ps = &f.rseg_parts;
@@ -6290,14 +6344,31 @@ fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!
 /// `meet`'s two arms of `case`s (`first`, `last`) met with arm `arm`
 /// (kernel §8.1, *Item 3, amended*): where `arm` is around one of them, as
 /// they are; where the first is around `arm`, `arm` in both; else the
-/// first (or `arm`, where there was none) and `arm`.
+/// first (or `arm`, where there was none) and `arm`. But of arms of facts
+/// (`armKey`): where `arm` is apart from the first or the last, `gone_arm`
+/// in both; where it is of the first's fact and the last is of no fact or
+/// of another local's, as they are.
 fn meetArms(f: *const Frame, first: u32, last: u32, arm: u32) [2]u32 {
     if (first == none) return .{ arm, arm };
     if (first != last and f.armAround(arm, last)) return .{ first, last };
     if (f.armAround(arm, first)) return .{ first, last };
     if (f.armAround(first, arm)) return .{ arm, arm };
+    // Arms that tell a local's constructor (kernel §6 rule 7, *A meeting
+    // keeps an arm of another local*): an arm apart from the first or the
+    // last finds the atom on no run, and it goes (`dropGone`); and of an
+    // arm of the first arm's fact, where the last is of no fact or of
+    // another local's, the last stays.
+    const ka = f.armKey(arm) orelse return .{ first, arm };
+    const kf = f.armKey(first);
+    const kl = f.armKey(last);
+    if ((kf != null and keyApart(kf.?, ka)) or (kl != null and keyApart(kl.?, ka))) return .{ gone_arm, gone_arm };
+    if (keyEql(ka, kf) and keyMixed(kf.?, kl)) return .{ first, last };
     return .{ first, arm };
 }
+
+/// The arms of an atom that a meeting found on no run (`meetArms`): no
+/// context, and `dropGone` takes the atom out of its run.
+const gone_arm: u32 = none - 1;
 
 /// The most arms a meeting that a call's paths make names (`meetPath`).
 const path_chain_max = 32;
@@ -6964,6 +7035,69 @@ fn armsApart(f: *const Frame, x: Ctx, y: Ctx) bool {
     const kx = cx.sel[x.arm];
     const ky = cy.sel[y.arm];
     return kx != CMod.arm_any and ky != CMod.arm_any and kx != ky;
+}
+
+/// The fact of a local that a run through arm `c` holds, where it is one
+/// (kernel §6 rule 7, *A meeting keeps an arm of another local*): `c` is an
+/// arm of a call applied by its arms whose arms match a local of the
+/// frame, or an arm of such a call whose arms match the answer of the
+/// earlier call and that the earlier call's arm holds (`ctor_facts`, its
+/// parent). The fact is that arm's context, the local and the constructor
+/// its arm matches: two arms of one fact are apart from the same arms of
+/// that context (`armsApart`). Else null, and for an arm that matches
+/// whatever no arm before it did (`arm_any`).
+const ArmKey = struct { parent: u32, local: u32, sel: u16 };
+
+fn armKey(f: *const Frame, c: u32) ?ArmKey {
+    if (c == none) return null;
+    const cs = f.ctxs.items;
+    const x = cs[c];
+    const cx = f.armCall(x.case) orelse return null;
+    const y = if (cx.local != none) x else blk: {
+        if (x.parent == none or x.parent == c) return null;
+        break :blk cs[x.parent];
+    };
+    const cy = if (cx.local != none) cx else f.armCall(y.case) orelse return null;
+    if (cy.local == none) return null;
+    const sel = cy.sel[y.arm];
+    if (sel == CMod.arm_any) return null;
+    return .{ .parent = y.parent, .local = cy.local, .sel = sel };
+}
+
+fn keyEql(a: ?ArmKey, b: ?ArmKey) bool {
+    const x = a orelse return false;
+    const y = b orelse return false;
+    return x.parent == y.parent and x.local == y.local and x.sel == y.sel;
+}
+
+/// Whether an atom whose first arm is of fact `kf` and whose last arm is
+/// of fact `kl` is `mixed` (`SegSum.mixed`): `kl` is of no fact or of
+/// another local.
+fn keyMixed(kf: ArmKey, kl: ?ArmKey) bool {
+    const l = kl orelse return true;
+    return l.local != kf.local;
+}
+
+/// Whether arms of facts `kf` and `kl` are apart (`armsApart`): one
+/// context, one local, two constructors. No run holds an atom found
+/// through both (`meetArms`).
+fn keyApart(kf: ArmKey, kl: ?ArmKey) bool {
+    const l = kl orelse return false;
+    return l.parent == kf.parent and l.local == kf.local and l.sel != kf.sel;
+}
+
+/// `SegSum.flocal` of two summaries.
+const many_locals: u32 = none - 1;
+fn localJoin(a: u32, b: u32) u32 {
+    if (a == none) return b;
+    if (b == none or a == b) return a;
+    return many_locals;
+}
+
+/// The bit of a fact in a segment's summary (`SegSum.fkeys`, `mixed`).
+fn keyBit(k: ArmKey) u64 {
+    const h = (@as(u64, k.parent) *% 0x9E3779B97F4A7C15) ^ (@as(u64, k.local) *% 0xC2B2AE3D27D4EB4F) ^ (@as(u64, k.sel) *% 0x165667B19E3779F9);
+    return @as(u64, 1) << @intCast(h >> 58);
 }
 
 /// The call applied by its arms whose `case` is `case` (`arm_case`), or
