@@ -1,0 +1,15 @@
+import Schema
+import Wrap
+
+
+pub type Sink
+    = Sink
+
+
+pub add : Sink, List Int → List Int
+add _ l = List.push (List.copy l) 3
+
+
+pub schema Box =
+    items : List Int via (Schema.conversion (Wrap.wrap Sink _) (Wrap.wrap Sink _))
+    sorted : List Int via Wrap.constant

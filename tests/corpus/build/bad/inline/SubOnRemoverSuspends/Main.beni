@@ -1,0 +1,41 @@
+-- `sync_boundary` at `Sub.on`'s remover (transparent-effects-proposal.md
+-- §15.2 item 1; boundary.md §9.8.5 point 3). The page removes a listener
+-- at once, in the render that saw its key leave, and waits for nothing, so
+-- `on`'s signature marks what `start` returns `sync`, as it marks `start`.
+-- This start returns a remover that calls `Task.yieldNow`, and before the
+-- mark the program built (#2519).
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Task
+import Tea
+
+
+type Msg
+    = Got Int
+
+
+type Key
+    = Ticks
+
+
+subscriptions : Int → Sub Msg
+subscriptions _ = Sub.on Ticks (λ_ → λ⊤ → Task.yieldNow ⊤) Got
+
+
+update : Msg, Int → Int × Cmd Msg
+update (Got n) _ = ( n, Cmd.none )
+
+
+view : Int → Html Msg
+view n = <p>{String.fromInt n}</p>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

@@ -107,6 +107,24 @@ pub const State = struct {
             const root = d.schema_body.unwrap() orelse continue;
             if (s.findTagged(root) == null) try s.buildDecl(@fromBackingInt(@intCast(i)));
         }
+        // Building one declaration builds those it names, so the conversions
+        // of two can interleave. A stable sort makes each schema's a run, in
+        // source order (`viasOf`).
+        std.mem.sort(Via, s.vias.items, {}, struct {
+            fn lessThan(_: void, a: Via, b: Via) bool {
+                return a.owner.int() < b.owner.int();
+            }
+        }.lessThan);
+    }
+
+    /// The conversions of schema `decl`, once `buildAll` has run.
+    pub fn viasOf(s: *const State, decl: u32) []const Via {
+        const range = std.sort.equalRange(Via, s.vias.items, decl, struct {
+            fn order(want: u32, via: Via) std.math.Order {
+                return std.math.order(want, via.owner.int());
+            }
+        }.order);
+        return s.vias.items[range[0]..range[1]];
     }
 
     /// Endpoint `ep`'s declaration-generic parameter `j` of schema `decl`: the

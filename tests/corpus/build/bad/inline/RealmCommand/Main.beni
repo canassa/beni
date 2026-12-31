@@ -1,0 +1,33 @@
+-- A worker-only native operation in the body of a command that a page's
+-- `update` returns (#3390, workers.md §4, *Entry records*): the `Cmd` holds the
+-- body, and the runtime runs it.
+import Browser
+import Browser.Host.WorkerGlobalScope as WorkerGlobalScope
+import Cmd
+import Sub
+import Tea
+
+
+type Msg
+    = Read
+    | Got
+
+
+main : Browser.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "idle", Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Read →
+                        ( model
+                        , Cmd.perform λsend →
+                            _scope = WorkerGlobalScope.self ⊤
+                            send Got
+                        )
+                    Got →
+                        ( "read", Cmd.none )
+        , view = λtext → <button onClick={Read}>{text}</button>
+        , subscriptions = λ_ → Sub.none
+        }

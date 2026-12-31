@@ -1,0 +1,6 @@
+-- A comparison of a conversion's target whose type nothing determines.
+import Schema
+
+
+schema Box =
+    items : Int via (Schema.conversion (λ_ → Err []) λx → if x == x then Ok 1 else Err [])

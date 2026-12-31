@@ -634,11 +634,12 @@ releaseLease device = Js.set (recordOf device) "leased" (Js.from False)
 -- A session is a record, the `DiagnosticSession` value itself: its
 -- device's record, the lease generation it was issued under, whether it is
 -- live, its parent and its open nested session, the user scopes it pushed
--- (their filters, innermost last), the engine's three outer scopes (a
+-- (a record each, innermost last), the engine's three outer scopes (a
 -- scope record as a checked operation's), every error its user scopes
--- reported, what its forwarding calls made, and what waits for it to
--- settle. The device's lease is held while any session of it is live; the
--- live session with no open nested session is the one that may act.
+-- reported, what its forwarding calls made and what waits for them to
+-- settle, each with the user scopes its call ran under. The device's
+-- lease is held while any session of it is live; the live session with no
+-- open nested session is the one that may act.
 
 --| Open a diagnostic session of `device` (a native device): with `parent`
 --| null, a new lease, taken at once or refused — `DeviceLost` once a loss
@@ -682,12 +683,12 @@ openSession device parent =
                         , ( "live", Js.from True )
                         , ( "parent", parent )
                         , ( "child", Js.null )
-                        , ( "filters", Js.array [] )
+                        , ( "open", Js.array [] )
                         , ( "scopes", scopes )
                         , ( "observed", Js.array [] )
                         , ( "made", Js.array [] )
                         , ( "after", Js.array [] )
-                        , ( "settled", Js.null )
+                        , ( "settled", Js.from False )
                         , ( "opened", Js.from False )
                         , ( "abandoned", Js.from False )
                         ]
@@ -785,8 +786,42 @@ pushUserScope s filter =
 
         Ok _ →
             Js.call (Js.get s "native") "pushErrorScope" [ filterName filter ] ▷ ignore
-            Js.call (Js.get s "filters") "push" [ Js.from filter ] ▷ ignore
+            scope =
+                Js.object
+                    [ ( "filter", Js.from filter )
+                    , ( "reported", Js.from False )
+                    , ( "settled", Js.from False )
+                    , ( "outcome", Js.null )
+                    , ( "waiter", Js.null )
+                    ]
+            Js.call (Js.get s "open") "push" [ scope ] ▷ ignore
+            -- Pushed by the callback of a forwarding call (a batch's, an
+            -- encoder's): the rest of that call runs under this scope too.
+            -- A pop never comes there: it suspends, and the callback is
+            -- `sync`.
+            call = Js.get (Js.get s "device") "sectionScopes"
+            if Js.isNullish call then
+                ⊤
+            else
+                Js.call (Js.get call "under") "push" [ scope ] ▷ ignore
             Ok ⊤
+
+
+--| The user scopes of the session `s` that a native call made now would
+--| report to: the innermost open one of each filter, where there is one.
+--| None for an ordinary call (`s` null).
+pub scopesNow : V → V
+scopesNow s =
+    if Js.isNull s then
+        Js.array []
+    else
+        open = Js.get s "open"
+        innermost =
+            λfilter →
+                Js.call open "findLast"
+                    [ Js.from λscope → Js.same (Js.get scope "filter") (Js.from filter) ]
+        Js.call (Js.array [ innermost 0, innermost 1, innermost 2 ]) "filter"
+            [ Js.from λscope → not (Js.isUndefined scope) ]
 
 
 --| Pop the session's innermost user scope and wait for what it reports:
@@ -802,18 +837,12 @@ popUserScope s =
             Err (Error.SessionRefused (Error.SessionState state))
 
         Ok _ →
-            filters = Js.get s "filters"
-            if int (Js.get filters "length") == 0 then
+            open = Js.get s "open"
+            if int (Js.get open "length") == 0 then
                 Err Error.ScopeUnderflow
             else
-                filter = int (Js.call filters "pop" [])
-                p =
-                    Js.object
-                        [ ( "settled", Js.from False )
-                        , ( "outcome", Js.null )
-                        , ( "waiter", Js.null )
-                        ]
-                popUser s filter p
+                p = Js.call open "pop" []
+                popUser s p
                 outcome =
                     if Js.to (Js.get p "settled") then
                         Js.to (Js.get p "outcome")
@@ -830,12 +859,13 @@ popUserScope s =
                         Js.throw (contextual (deviceContext r "popErrorScope") error)
 
 
--- Invoke the native pop of one user scope of filter `filter`. It is owed
+-- Invoke the native pop of the user scope of record `p`. It is owed
 -- to the session, which waits for it before it settles, and pending on the
 -- device, so the device keeps its channel while it is.
-popUser : V, Int, V → ⊤
-popUser s filter p =
+popUser : V, V → ⊤
+popUser s p =
     r = Js.get s "device"
+    filter = int (Js.get p "filter")
     scopes = Js.get s "scopes"
     Js.set scopes "owed" (Js.from (int (Js.get scopes "owed") + 1))
     Js.set r "pops" (Js.from (int (Js.get r "pops") + 1))
@@ -878,16 +908,17 @@ gpuError filter message =
         Error.InternalError { message = message }
 
 
--- A user pop settled: its error is the session's, and the fiber that
--- waits for it, if any, takes the outcome; an unexpected outcome nobody
--- waits for is the session's to throw, or its program's once the session
--- settled.
+-- A user pop settled: its error is the session's, the scope is marked as
+-- one that reported, and the fiber that waits for it, if any, takes the
+-- outcome; an unexpected outcome nobody waits for is the session's to
+-- throw, or its program's once the session settled.
 userPopped : V, V, Outcome (Maybe Error.GpuError) → ⊤
 userPopped s p outcome =
     r = Js.get s "device"
     scopes = Js.get s "scopes"
     case outcome of
         Expected (Just found) →
+            Js.set p "reported" (Js.from True)
             Js.call (Js.get s "observed") "push" [ Js.from found ] ▷ ignore
 
         _ →
@@ -929,7 +960,7 @@ closeSession s abandoned =
         if abandoned then
             Js.set s "abandoned" (Js.from True)
             Js.set scopes "done" (Js.from True)
-            settleMade s "rejected"
+            rejectMade s
             -- An unexpected outcome the session kept for its run, which will
             -- not run now, goes to the device's program; those still to
             -- come go there too, since the scopes are done.
@@ -947,19 +978,9 @@ closeSession s abandoned =
             Js.set r "section" (Js.from True)
             Js.finally
                 (λ⊤ →
-                    filters = Js.get s "filters"
-                    open = Js.call filters "splice" [ Js.from 0 ]
+                    open = Js.call (Js.get s "open") "splice" [ Js.from 0 ]
                     Js.call open "reverse" [] ▷ ignore
-                    Js.each open λf →
-                        popUser
-                            s
-                            (int f)
-                            (Js.object
-                                [ ( "settled", Js.from False )
-                                , ( "outcome", Js.null )
-                                , ( "waiter", Js.null )
-                                ]
-                            )
+                    Js.each open λp → popUser s p
                     Js.set
                         scopes
                         "owed"
@@ -974,14 +995,14 @@ closeSession s abandoned =
 --| Wait until every pop of a closed session settled, then settle it: a
 --| loss is `DeviceLost`, an error an outer scope caught — one no user
 --| scope did — the failure, as a checked operation's; otherwise the
---| errors its user scopes reported, in the order they arrived. What the
---| session made is accepted only when there is none of these, and rejected
---| otherwise. A cancelled wait rejects it. An unexpected outcome is a
---| defect, thrown once what the session made is rejected. A session its
---| parent abandoned — closed with it, cancelled or ended by a defect — is
---| `SessionState SessionEnded` at once, never waited for: its pops drain
---| to the device's program, and what it made was rejected already. May
---| suspend.
+--| errors its user scopes reported, in the order they arrived. With a
+--| loss or a failure everything the session made is rejected; otherwise
+--| each call is settled by the user scopes it ran under. A cancelled wait
+--| rejects everything. An unexpected outcome is a defect, thrown once what
+--| the session made is rejected. A session its parent abandoned — closed
+--| with it, cancelled or ended by a defect — is `SessionState
+--| SessionEnded` at once, never waited for: its pops drain to the device's
+--| program, and what it made was rejected already. May suspend.
 pub finishSession : V → Result Error.Error (List Error.GpuError)
 finishSession s =
     r = Js.get s "device"
@@ -992,62 +1013,90 @@ finishSession s =
         waited = Task.onExit (λ⊤ → waitScopes r scopes) λexit →
             case exit of
                 Task.Cancelled →
-                    settleMade s "rejected"
+                    rejectMade s
 
                 Task.Done _ →
                     ⊤
-        if Js.isNull (Js.get scopes "unexpected") then ⊤ else settleMade s "rejected"
+        if Js.isNull (Js.get scopes "unexpected") then ⊤ else rejectMade s
         case settledWith r scopes "diagnostics" waited of
             Err problem →
-                settleMade s "rejected"
+                rejectMade s
                 Err problem
 
             Ok observed →
                 case failureOf Nothing observed of
                     Just problem →
-                        settleMade s "rejected"
+                        rejectMade s
                         Err problem
 
                     Nothing →
-                        errors : List Error.GpuError
-                        errors = Js.to (Js.call (Js.get s "observed") "slice" [])
-                        if List.isEmpty errors then
-                            settleMade s "accepted"
-                        else
-                            settleMade s "rejected"
-                        Ok errors
+                        settleMade s reportedAny
+                        Ok (Js.to (Js.call (Js.get s "observed") "slice" []))
 
 
--- What the session made takes `status`, once: a rejected object is
--- released. Whoever waits for the session to settle is told.
-settleMade : V, String → ⊤
-settleMade s status =
-    if not (Js.isNull (Js.get s "settled")) then
+-- Whether one of the user scopes `under` reported an error.
+reportedAny : V → Bool
+reportedAny under = Js.to (Js.call under "some" [ Js.from λscope → Js.get scope "reported" ])
+
+
+-- Everything the session made is rejected, whatever it was made under.
+rejectMade : V → ⊤
+rejectMade s = settleMade s λ_ → True
+
+
+-- Settle what the session made, once: what a call made is rejected, and
+-- released, when `refused` says so of the user scopes the call ran under,
+-- and accepted otherwise. The rejections come second, so an object two
+-- calls returned is accepted only when both are. Whoever waits for a call
+-- to settle is told its verdict last.
+settleMade : V, sync (V → Bool) → ⊤
+settleMade s refused =
+    if Js.to (Js.get s "settled") then
         ⊤
     else
-        Js.set s "settled" (Js.from status)
-        Js.each (Js.get s "made") λitem →
-            made = Js.get item "made"
-            Js.set (recordOf made) "status" (Js.from status)
-            if status == "rejected" then Js.to (Js.apply (Js.get item "discard") [ made ]) else ⊤
-        Js.each (Js.get s "after") λf → Js.to (Js.apply f [ Js.from status ])
+        Js.set s "settled" (Js.from True)
+        items = Js.get s "made"
+        Js.each items λitem →
+            if refused (Js.get item "under") then
+                ⊤
+            else
+                Js.set (recordOf (Js.get item "made")) "status" (Js.from "accepted")
+        Js.each items λitem →
+            if refused (Js.get item "under") then
+                made = Js.get item "made"
+                Js.set (recordOf made) "status" (Js.from "rejected")
+                Js.to (Js.apply (Js.get item "discard") [ made ])
+            else
+                ⊤
+        Js.each (Js.get s "after") λwaiting →
+            verdict = if refused (Js.get waiting "under") then "rejected" else "accepted"
+            Js.to (Js.apply (Js.get waiting "tell") [ Js.from verdict ])
 
 
---| Call `f` with `"accepted"` or `"rejected"` once the session settles what
---| it made: what a batch or a configuration run under it waits for.
-pub afterSession : V, sync (String → ⊤) → ⊤
-afterSession s f = Js.call (Js.get s "after") "push" [ Js.from f ] ▷ ignore
+--| Call `f` with `"accepted"` or `"rejected"` once the session settles the
+--| forwarding call that made `call`: what a batch or a configuration run
+--| under it waits for.
+pub afterSession : V, V, sync (String → ⊤) → ⊤
+afterSession s call f =
+    Js.call (Js.get s "after") "push"
+        [ Js.object [ ( "under", Js.get (recordOf call) "under" ), ( "tell", Js.from f ) ] ]
+        ▷ ignore
 
 
---| Hand an object a run under `session` made to it: provisional, usable by
---| the session, and settled with it, `discard` releasing it if it is
---| rejected.
-pub handOver : V, V, sync (V → ⊤) → ⊤
-handOver session made discard =
-    o = recordOf made
-    Js.set o "batch" session
+--| Hand an object that a run under `session` made to it: provisional,
+--| usable by the session, and settled as the run itself, whose forwarding
+--| call made `call`; `discard` releases it if it is rejected.
+pub handOver : V, V, V, sync (V → ⊤) → ⊤
+handOver session call made discard =
+    Js.set (recordOf made) "batch" session
+    keepFor session (Js.get (recordOf call) "under") made discard
+
+
+-- The session settles `made`, made under the user scopes `under`.
+keepFor : V, V, V, sync (V → ⊤) → ⊤
+keepFor session under made discard =
     Js.call (Js.get session "made") "push"
-        [ Js.object [ ( "made", made ), ( "discard", Js.from discard ) ] ]
+        [ Js.object [ ( "made", made ), ( "under", under ), ( "discard", Js.from discard ) ] ]
         ▷ ignore
 
 
@@ -1218,6 +1267,7 @@ newScopes ⊤ =
         , ( "made", Js.null )
         , ( "host", Js.null )
         , ( "discard", Js.null )
+        , ( "under", Js.null )
         ]
 
 
@@ -1319,17 +1369,18 @@ checkedIn session device operation labels call adopt discard =
                             -- `outcome` is `Ok made` here: a failed call is
                             -- its own failure.
                             made = Js.get scopes "made"
-                            publish session made discard?
+                            publish session (Js.get scopes "under") made discard?
                             Ok made
 
 
 --| Publish what a checked operation made: accepted, or, under the
 --| diagnostic session `session`, provisional until the session settles it
---| (§6.4), usable meanwhile by the session's forwarding calls. A session
---| that ended before the outcome arrived rejects it, and the call is
---| `SessionEnded`.
-pub publish : V, V, sync (V → ⊤) → Result Error.Error ⊤
-publish session made discard =
+--| (§6.4) by `under`, the user scopes the operation's call ran under
+--| (`scopesNow`), and usable meanwhile by the session's forwarding calls.
+--| A session that ended before the outcome arrived rejects it, and the
+--| call is `SessionEnded`.
+pub publish : V, V, V, sync (V → ⊤) → Result Error.Error ⊤
+publish session under made discard =
     o = recordOf made
     if Js.isNull session then
         Js.set o "status" (Js.from "accepted")
@@ -1341,9 +1392,8 @@ publish session made discard =
     else
         Js.set o "status" (Js.from "provisional")
         Js.set o "batch" session
-        Js.call (Js.get session "made") "push"
-            [ Js.object [ ( "made", made ), ( "discard", Js.from discard ) ] ]
-            ▷ ignore
+        Js.set o "under" under
+        keepFor session under made discard
         Ok ⊤
 
 
@@ -1584,7 +1634,9 @@ section session device r scopes operation labels call =
                     Js.set r "sectionScopes" Js.null
                     Js.set r "section" (Js.from False)
         else
-            Js.set r "sectionScopes" (Js.object [ ( "session", session ) ])
+            under = scopesNow session
+            Js.set scopes "under" under
+            Js.set r "sectionScopes" (Js.object [ ( "session", session ), ( "under", under ) ])
             Js.finally (λ⊤ → call ⊤) λ⊤ →
                 Js.set r "sectionScopes" Js.null
                 Js.set r "section" (Js.from False)

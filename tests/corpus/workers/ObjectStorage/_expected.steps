@@ -1,3 +1,4 @@
+{"hooks": false}
 # Put, get through the same schema and through another, a missing key.
 {"path": "/put-int"}
 {"path": "/put-text"}
@@ -11,7 +12,7 @@
 {"path": "/big"}
 {"path": "/big-emoji"}
 # What this instance wrote, the next reads.
-{"path": "/throw"}
+{"path": "/throw", "until": "a defect stopped the object Store"}
 {"path": "/get-int"}
 # Delete says whether the key was there.
 {"path": "/delete-int"}

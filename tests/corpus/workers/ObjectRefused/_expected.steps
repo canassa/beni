@@ -1,3 +1,4 @@
+{"hooks": false}
 # The Scorer asking the Lobby back while the Lobby waits on it is the
 # refused cycle (#594).
 {"path": "/lobby/back"}
@@ -5,4 +6,4 @@
 {"path": "/lobby/wrong"}
 # A Reply printed for another object is Unprintable: the post is dropped
 # with a warning, and the Worker's ask gets NoReply.
-{"path": "/hello"}
+{"path": "/hello", "until": "a message to the object was dropped"}

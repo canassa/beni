@@ -1,0 +1,53 @@
+-- Two calls of one view helper whose arguments read the same paths of the
+-- model (docs/design/browser-inline.md §8.4, *Buckets*, amended 2026-12-30,
+-- #2500), so the write-set pass shares the facts of the first with the
+-- second (write-sets.md, amended 2026-12-27). The helper reads nothing of its
+-- first parameter. The first call's argument for it is pure and total: its
+-- read of `name` has no bucket for its own sake. The second call's writes a
+-- log line when it is evaluated, so the bindings of that call run after a key
+-- that writes `name`: a click on Rename changes no element, and logs.
+import Browser
+import Html exposing (Html)
+import String
+import Tea
+
+
+type alias Model =
+    name : String
+    size : Int
+
+
+type Msg
+    = Grow
+    | Rename
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Grow →
+            { model | size = model.size + 1 }
+
+        Rename →
+            { model | name = model.name ++ "!" }
+
+
+badge : String, Int → Html Msg
+badge _ size = <p>{size}</p>
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        {badge (String.toUpper model.name) model.size}
+        {badge (String.toUpper (Debug.log "argument" model.name)) model.size}
+        <button data-role="grow" onClick={Grow}>Grow</button>
+        <button data-role="rename" onClick={Rename}>Rename</button>
+    </div>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → { name = "ada", size = 0 }, update = update, view = view })
+        "root"

@@ -23,7 +23,6 @@
 < content-type: text/plain; charset=utf-8
 <
 < Ok big reply: Err Unreadable (1 issue)
-| err: beni: a reply from the object Pong is over the host's 32 MiB RPC limit: the asker gets Unreadable
 > GET /count
 < 200
 < content-type: text/plain; charset=utf-8
@@ -39,9 +38,10 @@
 < content-type: text/plain; charset=utf-8
 <
 < Ok Err Reset
-| err: beni: a defect stopped the object Pong; its next event starts a new instance
 > GET /count
 < 200
 < content-type: text/plain; charset=utf-8
 <
 < 0 received
+| err: beni: a reply from the object Pong is over the host's 32 MiB RPC limit: the asker gets Unreadable
+| err: beni: a defect stopped the object Pong; its next event starts a new instance

@@ -16,6 +16,7 @@
 --! or `send` and `riskySend`, elm/http's commands, whose progress a
 --! `track` subscription hears (§9.8.19).
 
+import Binary
 import Cmd exposing (Cmd)
 import Dict exposing (Dict)
 import Js
@@ -50,6 +51,7 @@ pub type Problem
     | BodyNotAllowed String
     | MultipartContentType
     | UnprintableBody (List Schema.Issue)
+    | UnreadableBytes Binary.CopyError
 
 
 --| A request header: its name and its value.
@@ -69,13 +71,17 @@ header name value = Header name value
 pub opaque type Body
     = Empty
     | Text String String
+    | Bytes String Binary.Buffer
     | Multipart (List Part)
     | Unprintable (List Schema.Issue)
+    | Unreadable Binary.CopyError
 
 
 --| A part of a `multipartBody`.
 pub opaque type Part
     = StringPart String String
+    | BytesPart String String Binary.Buffer
+    | UnreadablePart Binary.CopyError
 
 
 --| No body.
@@ -93,6 +99,25 @@ pub stringBody : String, String → Body
 stringBody mime text = Text mime text
 
 
+--| Bytes, sent with their MIME type as the `Content-Type` unless a header
+--| names one, under `stringBody`'s rule. The bytes are copied when the
+--| body is made: a later write to the buffer, or its transfer, does not
+--| change what is sent, and the buffer stays the program's. A buffer that
+--| cannot be copied — detached, resizable, or too large for the memory
+--| left — is refused before anything is sent: `BadRequest
+--| (UnreadableBytes error)`.
+--|
+--|     Http.bytesBody "application/octet-stream" buffer
+pub bytesBody : String, Binary.Buffer → Body
+bytesBody mime buffer =
+    case Binary.copy (Binary.WholeBuffer buffer) of
+        Ok bytes →
+            Bytes mime bytes
+
+        Err error →
+            Unreadable error
+
+
 --| Parts, sent as `multipart/form-data` — what a `<form>` with
 --| `enctype="multipart/form-data"` sends — with the host's `Content-Type`
 --| and boundary. A `Content-Type` header of the program's beside it is
@@ -107,6 +132,24 @@ multipartBody parts = Multipart parts
 --| A text field of a multipart body: its name, then its value.
 pub stringPart : String, String → Part
 stringPart name value = StringPart name value
+
+
+--| A part of bytes: its name, its MIME type, then the bytes, copied when
+--| the part is made, as `bytesBody`'s are, and refused as they are. The
+--| host sends the part with the filename `blob` and its MIME type in lower
+--| case; an empty one is sent as `application/octet-stream`. A MIME type
+--| with a character outside printable ASCII is refused, `BadRequest
+--| (InvalidHeader "Content-Type")`.
+--|
+--|     Http.multipartBody [ Http.stringPart "title" "Cat", Http.bytesPart "photo" "image/png" png ]
+pub bytesPart : String, String, Binary.Buffer → Part
+bytesPart name mime buffer =
+    case Binary.copy (Binary.WholeBuffer buffer) of
+        Ok bytes →
+            BytesPart name mime bytes
+
+        Err error →
+            UnreadablePart error
 
 
 --| A value printed as JSON by its schema (`Schema.print`), sent as
@@ -712,34 +755,65 @@ bodyProblem upper headers body =
                 Just (BodyNotAllowed upper)
             else
                 case body of
-                    Multipart _ →
-                        if
-                            List.any headers λ(Header name _) →
-                                String.toLower name == "content-type"
-                        then
+                    Multipart parts →
+                        if namesContentType headers then
                             Just MultipartContentType
                         else
-                            Nothing
+                            case List.filterMap parts partProblem of
+                                [ problem, …_ ] →
+                                    Just problem
+
+                                [] →
+                                    Nothing
 
                     Unprintable issues →
                         Just (UnprintableBody issues)
+
+                    Unreadable error →
+                        Just (UnreadableBytes error)
 
                     -- The MIME type goes to `Headers.set` as the
                     -- `Content-Type` when no header names one, and that
                     -- throws a `TypeError` on a value a header cannot
                     -- hold (#1995).
                     Text mime _ →
-                        if
-                            isHeaderValue mime
-                                || List.any headers λ(Header name _) →
-                                    String.toLower name == "content-type"
-                        then
-                            Nothing
-                        else
-                            Just (InvalidHeader "Content-Type")
+                        mimeProblem mime headers
+
+                    Bytes mime _ →
+                        mimeProblem mime headers
 
                     _ →
                         Nothing
+
+
+mimeProblem : String, List Header → Maybe Problem
+mimeProblem mime headers =
+    if isHeaderValue mime || namesContentType headers then
+        Nothing
+    else
+        Just (InvalidHeader "Content-Type")
+
+
+namesContentType : List Header → Bool
+namesContentType headers = List.any headers λ(Header name _) → String.toLower name == "content-type"
+
+
+-- A part's MIME type is its `Blob`'s, and the File API makes a type with a
+-- character outside U+0020–U+007E the empty one, with no error.
+partProblem : Part → Maybe Problem
+partProblem part =
+    case part of
+        StringPart _ _ →
+            Nothing
+
+        BytesPart _ mime _ →
+            if Js.to (Js.call (Js.regExp "[^ -~]" "") "test" [ Js.from mime ]) then
+                Just (InvalidHeader "Content-Type")
+            else
+                Nothing
+
+        UnreadablePart error →
+            Just (UnreadableBytes error)
 
 
 -- Steps 5–7. The headers in order, then the defaults no header names;
@@ -781,6 +855,9 @@ headersOf headers body accept =
         Text mime _ →
             defaultHeader all "content-type" mime
 
+        Bytes mime _ →
+            defaultHeader all "content-type" mime
+
         _ →
             ⊤
     if accept == "" then
@@ -809,16 +886,36 @@ payload body =
 
         Multipart parts →
             form = Js.construct (Js.global "FormData") []
-            List.foldl parts ⊤ λ(StringPart name value) _ →
-                Js.to (Js.call form "append" [ Js.from name, Js.from value ])
+            List.foldl parts ⊤ λpart _ →
+                case part of
+                    StringPart name value →
+                        Js.to (Js.call form "append" [ Js.from name, Js.from value ])
+
+                    BytesPart name mime bytes →
+                        Js.to (Js.call form "append" [ Js.from name, blobOf mime bytes ])
+
+                    UnreadablePart _ →
+                        ⊤
             form
+
+        Bytes _ bytes →
+            Js.from bytes
 
         Unprintable _ →
             Js.undefined
 
+        Unreadable _ →
+            Js.undefined
 
--- The body's length in UTF-8 bytes, which the tracker's `Sending` reports:
--- a multipart body's is its parts' names and values.
+
+blobOf : String, Binary.Buffer → Js.Value
+blobOf mime bytes =
+    Js.construct (Js.global "Blob")
+        [ Js.array [ Js.from bytes ], Js.object [ ( "type", Js.from mime ) ] ]
+
+
+-- The body's length in bytes, a text's in UTF-8, which the tracker's
+-- `Sending` reports: a multipart body's is its parts' names and values.
 size : Body → Int
 size body =
     case body of
@@ -829,10 +926,29 @@ size body =
             utf8 text
 
         Multipart parts →
-            List.foldl parts 0 λ(StringPart name value) n → n + utf8 name + utf8 value
+            List.foldl parts 0 λpart n →
+                case part of
+                    StringPart name value →
+                        n + utf8 name + utf8 value
+
+                    BytesPart name _ bytes →
+                        n + utf8 name + lengthOf bytes
+
+                    UnreadablePart _ →
+                        n
+
+        Bytes _ bytes →
+            lengthOf bytes
 
         Unprintable _ →
             0
+
+        Unreadable _ →
+            0
+
+
+lengthOf : Binary.Buffer → Int
+lengthOf bytes = Js.to (Js.get (Js.from bytes) "byteLength")
 
 
 utf8 : String → Int

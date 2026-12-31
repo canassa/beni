@@ -1266,7 +1266,8 @@ const Lowered = struct {
 /// The call and method call instructions of module `m` that are not pure and total for
 /// certain: a call of a declaration the checker did not prove total (this
 /// module's `Dispatch.EffectDecl.total`, an import's `Interface.Scheme.total`),
-/// a call of something else, and a list append. Ascending. A markup lowering
+/// a call of something else, and a list append; and every record update.
+/// Ascending. A markup lowering
 /// evaluates such a call once, where its value stands, never eagerly in an
 /// arm not taken nor again at an event (`browser-inline.md` §8.2), so only
 /// its writes are read with *A hole evaluated once* (kernel §6 rule 12).
@@ -1282,6 +1283,15 @@ fn notTotalCalls(arena: Allocator, session: *const Session, d: *const Driver, m:
         if (bir.instTag(at) == .method_call) {
             const total = if (dispatch) |dt| Dispatch.methodCallTotal(dt, &session.graph, d.interfaces, &session.interner, bir, m, at) else false;
             if (!total) try out.append(arena, @intCast(i));
+            continue;
+        }
+        // A record update, which the lowering never proves pure and total
+        // (`Lower.instSafeMode` reads no `record_update`): it is evaluated
+        // once, in the arm that asks for it, so where the record is written
+        // in place its write is read with *A hole evaluated once* as a
+        // writer's is (#3453).
+        if (bir.instTag(at) == .record_update) {
+            try out.append(arena, @intCast(i));
             continue;
         }
         if (bir.instTag(at) != .call) continue;

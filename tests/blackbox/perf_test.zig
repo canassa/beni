@@ -1015,6 +1015,73 @@ test "checking an unannotated doubling record is linear in the size of its type"
     try s.finish("an unannotated doubling record", try s.ratioWith("L13.beni", "L14.beni", 1 << 13, &.{}));
 }
 
+// A chain of functions over tuples, `d{i} ( a, b ) = d{i-1} a + d{i-1} b`,
+// whose leaves are each their own type (`List.length xs`) — with `d0 x = x`,
+// `+` makes them one variable, and the sharing pass makes the type a DAG. The
+// principal type of `d{depth}` has 2^depth leaves, each a class of its own in
+// the effect solver, so `n` counts leaves. The solver scanned a scheme's
+// classes per variable (`schemeNodes`) and per 64 classes (`dependencies`),
+// ×3.6 per level in the limit (#2332). Calibration (ReleaseFast, master
+// ed29920a9f, instructions): 571 / 1 536 / 4 873 / 17 190 M at depth 14 / 15 /
+// 16 / 17 before, 304 / 532 / 987 / 1 901 M after.
+test "checking a doubling tuple chain is linear in the size of its type" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("T15.beni", try doublingTuples(s.arena(), 15, "", list_leaf));
+    try s.w.write("T16.beni", try doublingTuples(s.arena(), 16, "", list_leaf));
+    try s.finish("a doubling tuple chain", try s.ratioWith("T15.beni", "T16.beni", 1 << 15, &.{}));
+}
+
+// The same chain, every declaration `pub`: writing a scheme's effect block
+// scanned the scheme's classes per site (`EffectsBlock.write`, #2332).
+// Calibration (as above): 1 133 / 3 917 / 14 671 / 56 915 M at depth 13 / 14 /
+// 15 / 16 before, 252 / 427 / 778 / 1 482 M after.
+test "writing the interface of a doubling tuple chain is linear in the size of its type" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("U14.beni", try doublingTuples(s.arena(), 14, "pub ", list_leaf));
+    try s.w.write("U15.beni", try doublingTuples(s.arena(), 15, "pub ", list_leaf));
+    try s.finish("a doubling tuple chain's interface", try s.ratioWith("U14.beni", "U15.beni", 1 << 14, &.{}));
+}
+
+// The same chain with a `sync` demand on each leaf: a use of `d{i}` looked for
+// each demanded class's copy by a scan of its pairs, each looked up by a scan
+// of the classes, which is cubic (#3409). Calibration (as above): 1 404 /
+// 10 226 / 79 820 M at depth 10 / 11 / 12 before, 178 / 278 M at 12 / 13 after.
+test "checking a doubling tuple chain with a sync demand on each leaf is linear in the size of its type" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    const leaf = "import Schema\n\n\nd0 f =\n    m = Schema.mapping f f\n    0\n";
+    try s.w.write("V12.beni", try doublingTuples(s.arena(), 12, "", leaf));
+    try s.w.write("V13.beni", try doublingTuples(s.arena(), 13, "", leaf));
+    try s.finish("a doubling tuple chain of sync leaves", try s.ratioWith("V12.beni", "V13.beni", 1 << 12, &.{}));
+}
+
+// The same chain where a leaf is called through a local generic function, so
+// the module has realm edges: the class of `d{i}` depends on every leaf, and
+// `Realms.dependencies` scanned that list per realm dependency (#3409).
+// Calibration (as above): 692 / 2 005 / 6 778 M at depth 14 / 15 / 16 before.
+test "checking a doubling tuple chain of called leaves is linear in the size of its type" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    const leaf = "d0 f =\n    g = λh → h ⊤\n    g f + 1\n";
+    try s.w.write("W15.beni", try doublingTuples(s.arena(), 15, "", leaf));
+    try s.w.write("W16.beni", try doublingTuples(s.arena(), 16, "", leaf));
+    try s.finish("a doubling tuple chain of called leaves", try s.ratioWith("W15.beni", "W16.beni", 1 << 15, &.{}));
+}
+
+const list_leaf = "d0 xs =\n    List.length xs\n";
+
+/// `leaf`, which declares `d0`, and `d{i} ( a, b ) = d{i-1} a + d{i-1} b` up
+/// to `depth`, unannotated, each `d` after `head` (`""` or `"pub "`; a `leaf`
+/// with an `import` takes no `head`).
+fn doublingTuples(arena: std.mem.Allocator, depth: usize, head: []const u8, leaf: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.print(arena, "{s}{s}", .{ head, leaf });
+    for (1..depth + 1) |i| try out.print(arena, "\n\n{s}d{d} ( a, b ) =\n    d{d} a + d{d} b\n", .{ head, i, i - 1, i - 1 });
+    return out.items;
+}
+
 // Appendix B's CallbackWrapperDag in its tuple form, unannotated: `w0 f =
 // ( f ⊤, f ⊤ )`, `wk f = ( w(k-1) f, w(k-1) f )`. The type of `wk` has
 // 2^(k+1) leaves, and each use of `w(k-1)` copies its scheme. The sharing
@@ -2345,6 +2412,32 @@ test "the ownership check of 108 sequential cases on a Result is judged in bound
     try s.w.write("R.beni", try sequentialCases(s.arena(), 108, .result));
     const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json", "--platform=node", "R.beni" };
     try s.finish("the checker on 108 cases on a Result", try s.eventBound(&args, "R.beni", "ownership_module", 400));
+}
+
+// #3298: the same chain, 200 lines of each form, judged. The owner took
+// n² for these chains on 2026-12-31 and raised the budget of a declaration
+// from 2²⁵ to 2²⁷ units (ownership-kernel.md §8, amended 2026-12-31), so
+// that 200 lines are judged in about a second; an escape of a write is read
+// by its roots and the test that a value's parts are apart is made once.
+// Calibration (ReleaseFast LLVM, the `ownership_module` event, lowest of 3):
+// before, each form a limit from about 110 lines, and 200 lines past the
+// budget in 660-710 ms on a quiet machine (1 000-1 070 ms with no budget on a
+// loaded one); after, judged in 990-1 020 ms on that loaded machine, 96 to
+// 102 million units of the 134 million. The runs must exit 0, so a limit
+// fails the scenario. The bound is 1 500 ms.
+test "the ownership check of 200 sequential cases is judged in bounded time" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("R.beni", try sequentialCases(s.arena(), 200, .result));
+    try s.w.write("M.beni", try sequentialCases(s.arena(), 200, .maybe));
+    try s.w.write("C/Main.beni", try sequentialCases(s.arena(), 200, .other_module));
+    try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 200, .helpers));
+    try s.w.write("P.beni", try sequentialCases(s.arena(), 200, .page));
+    const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json" };
+    try s.finish("the checker on 200 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 1_500));
+    try s.finish("the checker on 200 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 1_500));
+    try s.finish("the checker on 200 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 1_500));
+    try s.finish("the checker on 200 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 1_500));
 }
 
 const CasesForm = enum { result, maybe, other_module, helpers, page };

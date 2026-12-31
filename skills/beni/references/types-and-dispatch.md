@@ -149,7 +149,9 @@ A type's method written so (for example `eq =` a block that ends in a lambda) ca
 code that calls it later, as `[ Box 1 ] == [ Box 1 ]` and `List.member` do. The ownership checker
 then reads what the function that the body gives does with its parameters. If that function
 changes or keeps a parameter, or the checker cannot see which function the body gives, the
-program is refused.
+program is refused. A call of the method (`eq a b`, `a.eq b` or `a == b`) is read the same way:
+when the body gives one function, the checker uses what that function does with the operands.
+Thus a list in an operand can be changed in place after the call.
 
 ## `eq` and `compare`
 

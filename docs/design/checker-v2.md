@@ -1841,7 +1841,11 @@ at one type and read at another, a silent wrong answer. `Queue.unbounded ⊤` an
   that function's, a new one per call, and a `number` nothing fixed is quantified in no type. So `cells = Ref.make []` is refused, `cells : Ref (List Int)`
   over the same body checks, `header = Html.text "x"` is pure and stays polymorphic, and a value
   whose block logs and then is a `λ` (`run/EvidenceFunctionBodyPerCall`) checks. The refusal is
-  attributed to no declaration, as §27's is.
+  attributed to no declaration, as §27's is. *Amended 2026-12-31 (#2520):* this rule is only as good
+  as the rungs it reads. `Js.ref` was `foreign pure`, so `cell = Js.ref []` passed it. It is `impure`
+  now (`boundary.md` §4.2), and a cell made by it, by a helper, inside a block whose closures capture
+  it, or under an opaque type is refused (`check/bad/core/TopLevelJsRefNotGeneral`). A `foreign` that
+  makes a cell whose type has a variable must not be `pure`. A body under `Js.pure` is trusted.
 - **Diagnostics.** Every held flex is recorded (`Env.made_by_call`), with its binding and whether
   it was held to a top-level frame. One that carries a constraint is left to `holdLet` (rule 2),
   which holds it the same way and whose A.30 hint names its method; a `type_mismatch` or a `number`
@@ -4132,6 +4136,11 @@ A violation is `internal` at the site.
   sorted by `inst`, each a range of `requirements` placed after every declaration's rows. No format
   bump: the column and its bytes existed from the first v2 format, and `dispatch_bytes` already verifies its
   ranges.
+- **A site's declaration is a value or a `schema`** *(amended 2026-12-31, #2602)*. A schema's
+  `via` conversions are ordinary expressions in the schema declaration's instruction range. So the
+  call that a reference's evidence moves to, `Binder.decl`, and the declaration a `local`'s index is
+  relative to are found over every declaration that holds code (`Bir.Decl.Kind.holdsCode`), not
+  over value declarations alone. A schema itself has no requirement (§40).
 - **A `local` naming such a binding counts its requirements.** `Dispatch.referenceCount` reads the
   reference's declaration (a `local`'s index is the declaration's), and the local's `let_def`; the
   I7 assert and `Lower` both call it, so a `call` of a constrained `let` with no site, or a site of
@@ -6024,8 +6033,8 @@ section says only where it sits in this checker.
   applied. `EffectPlan` never makes a fixed class sensitive. No format moves: an importer reads a
   fixed class as any other class (#2126).
 - *Amended 2026-11-15 (#1788).* **A value made by a call is fixed too.** A top-level value whose
-  body may make something is fixed whatever its evaluation class, because `Js.ref` is `pure` and
-  makes a cell. A body makes nothing when it is a value by §8.4's syntax (`Generalize.isValue`) or
+  body may make something is fixed whatever its evaluation class, because `Js.ref` was `pure` and
+  makes a cell (`impure` since 2026-12-31, #2520; a body under `Js.pure` still may make one). A body makes nothing when it is a value by §8.4's syntax (`Generalize.isValue`) or
   a block with no statement whose bindings are functions or make nothing and whose result makes
   nothing (`Module.makesNothing`). `Module` computes the set per declaration before the solve
   (`Effects.Input.expansive`), and `fixedValues` reads it beside the evaluation class.
@@ -6044,6 +6053,17 @@ section says only where it sits in this checker.
   (a type row's byte 31 and a hidden row's byte 23, `eq` in bit 0 and `compare` in bit 1). The
   raw interface dump prints `impure eq` or `impure compare` under the row. Fixtures:
   `run/DerivedEqImpureField`, `build/bad/prerender/DerivedEqImpure`.
+- *Amended 2026-12-30 (#2332, #3409).* **The summaries, their uses and the effect block
+  do not scan a scheme's classes per variable, site or pair.** A scheme can have as many classes as
+  its type has leaves, so each such scan is quadratic in the type, and a scan inside a scan is
+  cubic. Two columns over the graph's nodes answer
+  instead: `Solved.mask`, under a fresh epoch, says whether a node is in the list being built;
+  `Solved.place` says at which index a node is in a list, and its reader checks the list at that
+  index, so nobody clears it. `dependencies` reads the bits of the nodes a chunk of 64 classes
+  reached, not of every class. The cost that stays is the size of the answer (the dependency lists)
+  and one walk of the reached graph per 64 classes. `Solved.classIndex`, the scan, stays where the
+  work is rare or bounded: `refresh`, only for a target with a class that rose; `Sync.check`, only
+  after a demand failed; and the dumps. No summary, format or dump changes.
 
 ### 26.1 Declaration totality (owner, 2026-10-21; #618)
 
@@ -7056,3 +7076,28 @@ walk enters it at the group's rank and walks its `owned` successors, as `lowerTo
 its method types and dependants are lowered with it (I15). Elm does not need this step, because
 in Elm a variable has no successors. `check/good/RankOfEscapedReceiverLoweredFromOuterBucket`
 pins the method forms.
+
+## 40. Amendment of 2026-12-31: a schema's type variables while its group is solved (#2602)
+
+A schema's parameters and the targets of its `via` conversions are type variables that
+`Schema.State` makes before any group is solved, at the generalised rank. That is correct for a use
+outside the schema's group. It was wrong inside it: a reference to a local whose type holds a
+generalised variable copies that variable (§8). So in `via (Schema.conversion (λl → …) …)` over a
+parameter, each use of `l` had a type of its own. One `l` could be a number and a `String`, and a
+requirement of `l` rode on the copy, not on the parameter.
+
+**The rule.** When a group declares a schema member, the schema's parameters and conversion targets
+join the group's frame at its rank (`constrain/Decl.zig`, `joinFrame`). They are monomorphic while the
+group is solved, as every other member in flight is (§10), and the group's boundary quantifies them.
+
+**A requirement on such a variable is refused.** Step 7 of the group's boundary reads the variables
+that the schema's factory type and its conversions' endpoint types reach
+(`Resolve.schemaVariables`), before promotion. An open wanted on one is `missing_where_constraint`
+at its origin, with a text of its own. It cannot be promoted, because a schema's parameter is a
+schema and not evidence (`schema.md` §2). It is not undetermined either (§9.4), because the values
+that the schema converts reach the use. Before this rule `==` there was `===`, so two equal records
+were different. A codec requirement keeps `derived_codec_needs_type`.
+
+`check/bad/SchemaParameterTwoTypes`, `check/bad/SchemaParameterCompared`,
+`check/bad/SchemaParameterEvidence`, `check/bad/SchemaParameterMutual` and
+`check/bad/SchemaTargetUndetermined` pin it.

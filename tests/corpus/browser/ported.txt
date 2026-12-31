@@ -389,6 +389,7 @@ corpus/browser/tea/HelperSkip | differs in its log lines only; copied by A1; gol
 corpus/browser/tea/HelperTwoLists | form-only difference; merged into inline/HelperTwoLists, which holds this page's source | moved corpus/browser/inline/HelperTwoLists
 corpus/browser/tea/Holes | form-only difference; built since A6 (an escape attribute, a class or style list held as a value); copied as it stands; golden blessed after reading its diff against the old one: a text and its holes one node, the div's style before its class | moved corpus/browser/inline/Holes
 corpus/browser/tea/HolesInPlace | passes; built since A6 (a class list held as a value); copied as HolesInPlaceTea (the same-named inline page is another page): browser-tea's transcript, unchanged | moved corpus/browser/inline/HolesInPlaceTea
+corpus/browser/tea/HttpBytes | passes; inline/HttpBytes holds this page's source, with the same transcript | moved corpus/browser/inline/HttpBytes
 corpus/browser/tea/HttpCancel | passes; merged into inline/HttpCancel, which holds this page's source | moved corpus/browser/inline/HttpCancel
 corpus/browser/tea/HttpDefect | own platform; C3: its platform layer re-based on browser-inline, the same transcript, development and release | moved corpus/browser/inline/HttpDefect
 corpus/browser/tea/HttpFailures | passes; copied as HttpFailuresTea: the same-named inline page is another page (its source differs), so this one is kept | moved corpus/browser/inline/HttpFailuresTea

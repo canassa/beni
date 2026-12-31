@@ -371,7 +371,7 @@ fn siteRows(e: *Elaborate) Error!void {
     defer e.scratch.free(call_of);
     @memset(call_of, .none);
     if (call_of.len != 0) for (bir.decls, 0..) |d, decl_index| {
-        if (!d.kind.isValue()) continue;
+        if (!d.kind.holdsCode()) continue;
         var i = d.inst_start.int();
         while (i < d.inst_end.int() and i < bir.insts.len) : (i += 1) {
             const inst: Bir.Inst.Index = @fromBackingInt(@intCast(i));
@@ -422,7 +422,8 @@ fn siteRows(e: *Elaborate) Error!void {
     }
 }
 
-/// The value declaration whose instructions hold an instruction.
+/// The declaration whose code holds an instruction: a value, or a `schema`
+/// (its `via` conversions and defaults).
 const Owner = struct {
     order: []u32,
     bir: *const Bir,
@@ -430,7 +431,7 @@ const Owner = struct {
     fn init(scratch: Allocator, bir: *const Bir) Error!Owner {
         var list: std.ArrayList(u32) = .empty;
         for (bir.decls, 0..) |d, i| {
-            if (d.kind.isValue()) try list.append(scratch, @intCast(i));
+            if (d.kind.holdsCode()) try list.append(scratch, @intCast(i));
         }
         const Sorter = struct {
             fn lessThan(b: *const Bir, x: u32, y: u32) bool {

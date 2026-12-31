@@ -1,0 +1,27 @@
+-- The differential harness (docs/design/webgpu.md §10; `GpuDiff`) on
+-- compute: three shaders over automatic and explicit layouts, bindings at
+-- offsets, dynamic offsets, direct and indirect dispatches, and the words
+-- they wrote read back. As in `Differential`, every outcome of beni's
+-- wrappers must equal raw WebGPU's. The gates' fake host runs the three
+-- shaders as JavaScript functions, so its transcript and the GPU's are one.
+import GpuDiff
+import GpuDiffGen
+import GpuHost
+import GpuPage
+import Tea
+
+
+seeds : Int, Int → List String
+seeds first last =
+    GpuHost.inject "none"
+    GpuDiff.seeds GpuDiffGen.Compute first last 40
+
+
+main : Tea.Program
+main =
+    GpuPage.program
+        [ ( "seeds-1-4", λ⊤ → seeds 1 4 )
+        , ( "seeds-5-8", λ⊤ → seeds 5 8 )
+        , ( "seeds-9-12", λ⊤ → seeds 9 12 )
+        , ( "seeds-13-16", λ⊤ → seeds 13 16 )
+        ]

@@ -149,7 +149,8 @@ non-`http(s)` address a defect at start.
 
 ## 4. Not in this plan
 
-`Bytes` and `File` (and so `bytesBody`, `fileBody`, `expectBytes`); streaming request bodies;
+`File` (and so `fileBody`, `filePart`); receiving bytes (`expectBytes`, #1887; sending them,
+`bytesBody` and `bytesPart`, was built 2026-12-30, #2454); streaming request bodies;
 `cache`/`redirect`/`referrerPolicy`/`keepalive`/`priority`/`integrity` options; `Http` on the
 `node` platform; scroll restoration on `back` (`history.scrollRestoration`); hiding a deployment's
 `"base"` from the router; a TEA test driver that fakes the key and `fetch` without a page (status

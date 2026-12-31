@@ -40,7 +40,7 @@ hold : List (List Int) → ⊤
 hold ls =
     _ = Task.spawnDetached λ⊤ →
         Task.yieldNow ⊤
-        Debug.log "held" (List.length ls)
+        Debug.log "held" (List.length (List.concat ls))
     ⊤
 
 

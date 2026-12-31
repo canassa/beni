@@ -1,0 +1,22 @@
+-- A page may not call `WorkerGlobal.navigator` (#2221, workers.md §6): the page has
+-- a `navigator` of its own, so only the bound of `WorkerGlobalScope.self` refuses
+-- it. The call is in a helper that the page's `update` reaches.
+import Browser.WorkerGlobal as WorkerGlobal
+import Tea
+
+
+type Msg
+    = Read
+
+
+read : ⊤ → String
+read _ = (WorkerGlobal.navigator ⊤).userAgent
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → ""
+        , update = λ_ _ → read ⊤
+        , view = λtext → <button onClick={Read}>{text}</button>
+        }

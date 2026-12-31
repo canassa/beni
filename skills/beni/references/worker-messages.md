@@ -133,12 +133,55 @@ A worker has no `document` and no `window`. `beni build` checks the code that ea
 can reach: `init`, `start`, `handle` and every function that they call. That code may use only
 the names that exist on the worker's global object. Another name is the error
 `worker_realm_violation`; the message names the operation and the chain of calls from the
-program. Code that only the page reaches is not checked, also in the same module. A dedicated
-worker may read `location.href`, use `navigator` and request an animation frame.
+program. Code that only the page reaches is not checked, also in the same module.
 
 `Http` and `WebSocket` work in a worker. A relative URL resolves against the worker's script URL,
 which is under `_workers/`, and not against the page. Write an absolute path, such as `/api/data`.
-`Browser.Navigation.currentUrl` gives the worker's script URL.
+`Browser.Navigation.currentUrl` gives the worker's script URL as a `Maybe Url`.
+
+`Browser.WorkerGlobal` tells a worker about itself.
+
+- `WorkerGlobal.location ⊤` is a record of the worker's script URL: `href`, `origin`, `protocol`,
+  `host`, `hostname`, `port`, `pathname`, `search`, `hash`. It is not the page's URL.
+- `WorkerGlobal.navigator ⊤` is a record of the browser's values: `userAgent`, `language`,
+  `languages`, `onLine`, `hardwareConcurrency`, and the old fields `appCodeName`, `appName`,
+  `appVersion`, `platform`, `product`.
+- Each call reads the browser again. A record does not change after the call. A worker can send
+  either record to its page.
+- `onLine = True` does not prove that a server answers. `hardwareConcurrency` is at least 1 and can
+  be smaller than the number of cores.
+- A page that reaches one of these functions is the error `worker_realm_violation`.
+
+```beni platform=browser-inline
+import Browser.Worker as Worker
+import Browser.WorkerGlobal as WorkerGlobal
+
+
+type alias About =
+    script : String
+    agent : String
+    threads : Int
+
+
+type alias Asker =
+    Worker.Protocol ⊤ About ⊥ ⊥ ⊥ ⊥
+
+
+asker : Worker.Program ⊤ ⊤ Asker
+asker =
+    Worker.program
+        { init = λ_ _ → Ok ⊤
+        , start = λ_ _ → ⊤
+        , handle =
+            λ_ _ _ →
+                nav = WorkerGlobal.navigator ⊤
+                Ok
+                    { script = (WorkerGlobal.location ⊤).href
+                    , agent = nav.userAgent
+                    , threads = nav.hardwareConcurrency
+                    }
+        }
+```
 
 ```beni platform=browser-inline
 import Browser.Worker as Worker
@@ -222,4 +265,5 @@ trustedOptions _ =
 ```
 
 Sources: `docs/design/workers.md` §4, §5, §6; `docs/design/workers-api.md` §1, §7;
-`platforms/browser-base/Browser/Worker.beni`, `platforms/browser-base/Browser/WorkerStream.beni`.
+`platforms/browser-base/Browser/Worker.beni`, `platforms/browser-base/Browser/WorkerStream.beni`,
+`platforms/browser-base/Browser/WorkerGlobal.beni`.

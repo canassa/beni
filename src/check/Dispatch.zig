@@ -887,7 +887,7 @@ pub fn letRequirements(d: *const Dispatch, i: u32) []const Requirement {
     return d.requirements[r.start..][0..r.len];
 }
 
-/// Per instruction, the value declaration whose range holds it (or
+/// Per instruction, the value or `schema` declaration whose range holds it (or
 /// `maxInt`): what a `local` reference's index is relative to. Built only
 /// when the table has a `let` row; empty otherwise.
 pub fn instOwners(d: *const Dispatch, bir: *const Bir, gpa: Allocator) Allocator.Error![]u32 {
@@ -895,7 +895,7 @@ pub fn instOwners(d: *const Dispatch, bir: *const Bir, gpa: Allocator) Allocator
     const out = try gpa.alloc(u32, bir.insts.len);
     @memset(out, std.math.maxInt(u32));
     for (bir.decls, 0..) |decl, i| {
-        if (!decl.kind.isValue()) continue;
+        if (!decl.kind.holdsCode()) continue;
         var at = decl.inst_start.int();
         while (at < decl.inst_end.int() and at < out.len) : (at += 1) out[at] = @intCast(i);
     }

@@ -935,6 +935,23 @@ leaf_memo: Loc.FastMap(LeafKey, LeafHit) = .empty,
 leaf_buf: std.ArrayList(Atom) = .empty,
 leaf_ks: std.ArrayList(u32) = .empty,
 leaf_nest: u32 = 0,
+/// What `valueApart` found of a value, kept for the frame (kernel §8, *The
+/// test that a value's parts are apart is made once*), by the value and
+/// `store_apart`: its answer, the depth it was asked at, and the deepest
+/// construction or join below it that the test read, relative to it, plus
+/// one (0: none).
+apart_memo: Loc.FastMap(u64, ApartMemo) = .empty,
+/// The deepest construction or join that `partsOf` read in the test in work,
+/// plus one (`valueApart`).
+apart_deep: u32 = 0,
+/// A count of the closures and values of no claim that a walk of values
+/// read: a test that read one is not kept (`valueApart`).
+apart_open: u32 = 0,
+/// The hits of `apart_memo` that a safe build checked (`checkApartHit`).
+apart_memo_checked: u32 = 0,
+/// The writes whose escapes a safe build tested by a scan
+/// (`checkWriteEscaped`).
+esc_write_checked: u32 = 0,
 /// The runs of the arms of the joins that the walk of values is in (`Seg`),
 /// a stack: each join's arms above the place its walk started at, read by
 /// its `leafKeep` and taken off after it (kernel §8, *A join keeps the run
@@ -1381,7 +1398,7 @@ pub const held_sizes = [held_parts.len]u8{
     120, 28, 88, 4,  40, 52, 4,  48,  52, 4,  8,  12, 12, 12,
     56,  12, 8,  28, 20, 20, 8,  28,  52, 8,  52, 32, 32, 4,
     8,   48, 52, 12, 16, 16, 8,  8,   8,  48, 52, 56, 12, 24,
-    8,   16, 8,
+    8,   16, 16, 8,
 };
 
 /// The size of `held_sizes` for the store `name`.
@@ -2513,7 +2530,7 @@ const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize
 /// of a walk are those of the flat runs alone.
 const quiet_parts = held_parts ++ rseg_parts_names;
 const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs" };
-const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "run_facts", "meet_index", "cover_index", "cell_inner", "scope_memo", "later_kept", "later_kepts", "later_buf", "later_ents", "later_cands", "later_runs", "later_root", "arm_calls", "later_vias" };
+const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "run_facts", "meet_index", "cover_index", "cell_inner", "scope_memo", "later_kept", "later_kepts", "later_buf", "later_ents", "later_cands", "later_runs", "later_root", "arm_calls", "apart_memo", "later_vias" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -4490,6 +4507,7 @@ fn leaves(f: *Frame, v: Val, e: u32, out: *std.ArrayList(Atom)) Error!bool {
         .ref, .built, .join => unreachable,
         .closure, .unknown => {
             f.leaf_wide = true;
+            f.apart_open +%= 1;
             // Its atoms are kept for the frame (`whole_at`) as a walk with no
             // `drop_old` finds them (kernel §8, *A later read leaves out the
             // runs that are old for the write*).
@@ -9217,30 +9235,14 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
             break;
         }
     };
-    // Each escape the test passes over is work too (kernel §8).
-    if (d.refused == null and f.charge(f.escapes.items.len)) {
-        d.refused = .limit;
-        d.detail = "the walk of this declaration gave up";
-    }
+    // Every escape before the write, by the write's roots and entries
+    // (`writeEscaped`).
     if (d.refused == null) {
-        // The latest first: an escape a call just noted of what it hands on
-        // (`escapeSupplies`) is found with no scan of the rest. Which escape
-        // refuses the write does not change the verdict.
-        var ei = f.escapes.items.len;
-        while (ei > 0) {
-            ei -= 1;
-            const e = f.escapes.items[ei];
-            if (!f.compatible(e.ctx, f.cur_ctx)) continue;
-            // Each pair of a write and an escape is a step (kernel §8).
-            if (f.tick()) {
-                d.refused = .limit;
-                d.detail = "the walk of this declaration gave up";
-                break;
-            }
-            if (f.overlapWrite(f.esc_atoms.items[e.start..][0..e.len], f.atoms.items[w..][0..wn])) {
-                d.refused = .escaped;
-                break;
-            }
+        if (try f.writeEscaped(f.atoms.items[w..][0..wn])) |hit| {
+            if (hit) d.refused = .escaped;
+        } else {
+            d.refused = .limit;
+            d.detail = "the walk of this declaration gave up";
         }
     }
     // A write in place of what the body stored in a parameter's or a
@@ -10960,6 +10962,11 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
             }
             _ = try f.evidence(inst);
             if (try m.isFunction(t)) return f.node(.{ .tag = .fnref, .a = t[0], .b = t[1] });
+            // A value of a function type with no parameters whose contract
+            // names the one function its body answers (`declCode`): that
+            // function, as a call of it would run it, so `g = eq` then
+            // `g a b` is a call of what `eq` answers (#3442).
+            if (try f.appliedVal(t, inst)) |v| return v;
             // A schema value that decodes to new cells (kernel §6 rule 14).
             if (try f.topFreshSchema(t)) |v| return v;
             // A top-level value: every reader has it, so each cell of it is
@@ -11127,12 +11134,12 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
                 const d0 = f.demands.items.len;
                 v.* = try f.ev(o.int());
                 const once = once_markup and m.holeOnce(o.int());
-                if (once) try f.dropWritten(&held, rd[0], d0);
+                if (once) try f.dropWritten(&held, rd[0], d0, o.int());
                 try held.append(f.gpa, v.*);
                 if (f.call_inst == o.int() and std.mem.indexOfScalar(u32, helpers.items, o.int()) != null) {
                     const c0 = held.items.len;
                     try held.appendSlice(f.gpa, f.call_vals);
-                    if (once) try f.dropWritten(&held, c0, d0);
+                    if (once) try f.dropWritten(&held, c0, d0, o.int());
                 }
                 rd[1] = @intCast(held.items.len);
             }
@@ -13982,6 +13989,118 @@ fn posSrc(f: *Frame, x: Atom) Error!u8 {
     return 0;
 }
 
+/// Whether an escape noted so far holds a cell of the write `ws` on a run
+/// that can make both (`demand`): an atom of the escape overlaps an atom
+/// of the write (`overlapWrite`), and the escape's context is compatible
+/// with the write's (kernel §8, *The escapes of a write are read by its
+/// roots*). Two atoms overlap only at one root and one entry (`overlap`),
+/// so only the escape atoms of the write's roots and entries are read, by
+/// the escape atoms' index (`escIndex`): a lookup for each root and entry
+/// of the write, a unit for each escape atom there, and what `compatible`
+/// and `overlapWrite` count for it. Before, each write read every escape
+/// compatible with it, a step each: a chain of `n` lines that each write
+/// and let escape cost n² steps. Null past the budget, where the write is
+/// refused. In safe builds the scan of every escape answers the same
+/// (`checkWriteEscaped`).
+fn writeEscaped(f: *Frame, ws: []const Atom) Error!?bool {
+    if (ws.len == 0 or f.escapes.items.len == 0) return false;
+    // Few escapes: where the scan of each, a call for each at most, costs
+    // no more than the least the lookups cost, the scan.
+    const keys: u64 = @min(ws.len, w_index_min);
+    if (f.escapes.items.len * (1 + Check.call_units) <= keys * (1 + Loc.lookup_units)) return f.scanEscapes(ws);
+    try f.escIndex();
+    const said: ?bool = blk: {
+        if (f.wIndexed(ws)) {
+            for (f.w_ix.keys.items) |k| {
+                if (k[0] == 0) continue;
+                const hit = f.keyEscaped(k, ws) orelse break :blk null;
+                if (hit) break :blk true;
+            }
+            break :blk false;
+        }
+        // A write of few atoms: each of its roots and entries once, as
+        // each reads the chain of its escape atoms. One with no index (a
+        // check that counts no work makes none) reads each atom's.
+        const few = ws.len <= w_index_min;
+        if (f.charge(if (few) ws.len + ws.len * (ws.len - 1) / 2 else ws.len)) break :blk null;
+        each: for (ws, 0..) |y, i| {
+            if (y.root == 0) continue;
+            if (few) for (ws[0..i]) |z| if (z.root == y.root and z.e == y.e) continue :each;
+            const hit = f.keyEscaped(.{ y.root, y.e }, ws) orelse break :blk null;
+            if (hit) break :blk true;
+        }
+        break :blk false;
+    };
+    if (safety) if (said) |s| try f.checkWriteEscaped(ws, s);
+    return said;
+}
+
+/// `writeEscaped` by the scan of every escape of the frame, a unit each and
+/// a call for each of a context on a run with the write's, the latest
+/// first: where the frame has few escapes. Null past the budget.
+fn scanEscapes(f: *Frame, ws: []const Atom) ?bool {
+    if (f.charge(f.escapes.items.len)) return null;
+    var ei = f.escapes.items.len;
+    while (ei > 0) {
+        ei -= 1;
+        const e = f.escapes.items[ei];
+        if (!f.compatible(e.ctx, f.cur_ctx)) continue;
+        if (f.tick()) return null;
+        if (f.overlapWrite(f.esc_atoms.items[e.start..][0..e.len], ws)) return true;
+    }
+    return false;
+}
+
+/// `writeEscaped` of the escape atoms at root and entry `k`, newest first.
+fn keyEscaped(f: *Frame, k: [2]u32, ws: []const Atom) ?bool {
+    if (f.charge(Loc.lookup_units)) return null;
+    var at = f.esc_heads.get(k) orelse none;
+    while (at != none) : (at = f.esc_next.items[at]) {
+        if (f.charge(1)) return null;
+        const e = f.escapes.items[f.escapeOf(at)];
+        if (!f.compatible(e.ctx, f.cur_ctx)) continue;
+        if (f.overlapWrite(f.esc_atoms.items[at..][0..1], ws)) return true;
+    }
+    return false;
+}
+
+/// The escape whose atoms hold escape atom `at`: the escapes are noted in
+/// the order of their atoms, so a binary search finds it. It counts no work:
+/// its caller counts a unit for the escape atom.
+fn escapeOf(f: *const Frame, at: u32) u32 {
+    const es = f.escapes.items;
+    const Cmp = struct {
+        fn above(x: u32, e: Escape) std.math.Order {
+            return if (e.start <= x) .gt else .lt;
+        }
+    };
+    const i: u32 = @intCast(std.sort.lowerBound(Escape, es, at, Cmp.above) - 1);
+    if (safety) std.debug.assert(es[i].start <= at and at < es[i].start + es[i].len);
+    return i;
+}
+
+/// In safe builds: `writeEscaped` said `said` for the write `ws`, which the
+/// scan of every escape compatible with the write answers too (kernel §9).
+/// The check counts no work; where the scan passes the budget nothing is
+/// compared.
+fn checkWriteEscaped(f: *Frame, ws: []const Atom, said: bool) Error!void {
+    const m = f.m;
+    if (m.steps_over) return;
+    // The first 64 writes of a frame and each 16th after: the scan is the
+    // square the index removes.
+    f.esc_write_checked += 1;
+    if (f.esc_write_checked > 64 and f.esc_write_checked % 16 != 0) return;
+    const q = m.quiet();
+    const scan = for (f.escapes.items) |e| {
+        if (!f.compatible(e.ctx, f.cur_ctx)) continue;
+        if (f.overlapWrite(f.esc_atoms.items[e.start..][0..e.len], ws)) break true;
+    } else false;
+    const over = m.steps_over;
+    m.loud(q);
+    if (over) return;
+    if (scan != said) std.debug.panic("ownership: the escapes of a write read by its roots answer {} where the scan of every escape answers {} (kernel §8)", .{ said, scan });
+}
+
 /// Index the escape atoms that `esc_next` does not cover yet (kernel §8): a
 /// lookup each. An atom of no root (`outside`) is no cell of the frame,
 /// and is linked to none.
@@ -14311,19 +14430,24 @@ fn siblingsReadEagerly(f: *Frame, p: u32, x: u32) Error!bool {
     return false;
 }
 
-/// Of `held[from..]`, drop each value of which every cell is one that a
-/// write since demand `d0` names (kernel §6 rule 12, *A hole evaluated
-/// once*): a value with no cell, too. Only a write made at a call that is
-/// not pure and total for certain counts (`Mod.notTotalCall`): a lowering
-/// can evaluate a pure, total value eagerly in an arm not taken, or again
-/// where an event fires. No core writer is total since #1034
-/// (`Totality.isCoreWriter`), but a user's total call may still be.
-fn dropWritten(f: *Frame, held: *std.ArrayList(Val), from: usize, d0: usize) Error!void {
+/// Of `held[from..]`, drop each cell that a write since demand `d0` names
+/// (kernel §6 rule 12, *A hole evaluated once*): a value with no cell, or
+/// of which every cell is so written, goes, and a value of which only some
+/// cells are (a record parameter `r` whose field `r.d` an arm's writer
+/// changed) is kept as a value of its other cells alone
+/// (`heldUnwritten`; *amended 2026-12-31*, #3453). Only a write made at a
+/// call that is not pure and total for certain counts
+/// (`Mod.notTotalCall`): a lowering can evaluate a pure, total value
+/// eagerly in an arm not taken, or again where an event fires. No core
+/// writer is total since #1034 (`Totality.isCoreWriter`), but a user's
+/// total call may still be.
+fn dropWritten(f: *Frame, held: *std.ArrayList(Val), from: usize, d0: usize, inst: u32) Error!void {
     if (f.demands.items.len == d0 or from >= held.items.len) return;
     var lv: std.ArrayList(Atom) = .empty;
     defer lv.deinit(f.gpa);
     var keep = from;
-    for (held.items[from..]) |x| {
+    for (from..held.items.len) |i| {
+        const x = held.items[i];
         lv.clearRetainingCapacity();
         _ = try f.allLeaves(x, &lv);
         // Each pair compared is work (kernel §8); past the budget it stays.
@@ -14332,20 +14456,74 @@ fn dropWritten(f: *Frame, held: *std.ArrayList(Val), from: usize, d0: usize) Err
             keep += 1;
             continue;
         }
-        const all = for (lv.items) |a| {
-            const written = for (f.demands.items[d0..]) |d| {
-                if (!f.m.notTotalCall(d.point)) continue;
-                if (for (f.atoms.items[d.w..][0..d.wn]) |w| {
-                    if (w.root == a.root and w.path == a.path and w.e == a.e) break true;
-                } else false) break true;
-            } else false;
-            if (!written) break false;
-        } else true;
-        if (all) continue;
-        held.items[keep] = x;
+        var written: usize = 0;
+        for (lv.items) |a| {
+            if (f.writtenSince(a, d0)) written += 1;
+        }
+        if (written == lv.items.len) continue;
+        held.items[keep] = if (written == 0) x else try f.heldUnwritten(x, d0, inst);
         keep += 1;
     }
     held.shrinkRetainingCapacity(keep);
+}
+
+/// Whether a write since demand `d0` made at a call that is not pure and
+/// total for certain names the cell of atom `a` (`dropWritten`): an atom of
+/// its root, entry and path, or, where that entry of the root's layout names
+/// one cell (`Loc.Entry.single`), an atom of its root and entry read at a
+/// path above or below `a`'s (`comparable`) and at no other position of a
+/// list pattern (`posApart`). So a write of `r.d` names the cell that the
+/// read of the whole record `r` holds at `d`'s entry (#3453).
+fn writtenSince(f: *Frame, a: Atom, d0: usize) bool {
+    const r = f.roots.items[a.root];
+    const es = f.m.loc.layoutEntries(r.layout);
+    const single = a.root != 0 and a.e < es.len and es[a.e].single;
+    for (f.demands.items[d0..]) |d| {
+        if (!f.m.notTotalCall(d.point)) continue;
+        for (f.atoms.items[d.w..][0..d.wn]) |w| {
+            if (w.root != a.root or w.e != a.e) continue;
+            if (w.path == a.path) return true;
+            if (single and !posApart(a, w) and f.comparable(a.path, w.path)) return true;
+        }
+    }
+    return false;
+}
+
+/// The value `x` of the hole `inst` with only the cells that no write
+/// since demand `d0` names (`dropWritten`): a new root at `x`'s place whose
+/// every entry is the run of `x`'s leaves there less the written ones, as a
+/// literal's entries are the leaves of its parts. A value read at no place
+/// of its own (a function, a value of no claim) is `x` itself, whole.
+fn heldUnwritten(f: *Frame, x: Val, d0: usize, inst: u32) Error!Val {
+    const n = f.nodes.items[x];
+    switch (n.tag) {
+        .ref, .built, .join => {},
+        else => return x,
+    }
+    const place = n.place;
+    const len = try f.layoutLen(place);
+    // A second walk of the leaves, and each atom of it compared, is work
+    // (kernel §8); past the budget the value is kept whole.
+    if (f.charge(len)) return x;
+    const root = try f.newRoot(.local, place, inst);
+    const ent0 = f.roots.items[root].ent;
+    var lv: std.ArrayList(Atom) = .empty;
+    defer lv.deinit(f.gpa);
+    for (0..len) |e| {
+        // Walked into a list of its own: the runs of `atoms` that the walk
+        // reads keep their parts (kernel §8.1), and the entry's run is the
+        // atoms kept, appended after them.
+        lv.clearRetainingCapacity();
+        const dup = try f.leaves(x, @intCast(e), &lv);
+        const start: u32 = @intCast(f.atoms.items.len);
+        for (lv.items) |a| if (!f.writtenSince(a, d0)) try f.atoms.append(f.gpa, a);
+        try f.uniqueThin(&f.atoms, start);
+        f.rents.items[ent0 + e] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+        if (f.rents.items[ent0 + e].len != 0) try f.segEntry(ent0 + e, .other);
+        f.heldNew(atom_bytes * (f.atoms.items.len - start));
+    }
+    try f.deriveLinear(root, null, &.{});
+    return f.rootVal(root);
 }
 
 /// The latest value `l` of a root (a `ref` of a version, or a `join` of
@@ -15058,7 +15236,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         f.noteWalked(callee);
         _ = try f.evidence(callee);
         if (m.calleeOf(callee)) |t| {
-            if (try m.declContract(t)) |c| code = .{ .contract = c, .decl = t, .own_params = c.arity };
+            code = try f.declCode(t, args.len);
             primitive = markupPrimitive(m, t);
         }
     } else {
@@ -15066,16 +15244,12 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         const n = f.nodes.items[callee_val];
         switch (n.tag) {
             .closure => code = f.codes.items[n.a],
-            .fnref => {
-                if (try m.declContract(.{ n.a, n.b })) |c| code = .{ .contract = c, .decl = .{ n.a, n.b }, .own_params = c.arity };
-            },
+            .fnref => code = try f.declCode(.{ n.a, n.b }, args.len),
             .ref => {
                 // A capture of a local bound to a top-level function: that
                 // function, in every closure the lambda makes (kernel §6 rule
                 // 2, *A capture of a named function*).
-                if (try f.namedCapture(callee_val)) |t| if (try m.declContract(t)) |c| {
-                    code = .{ .contract = c, .decl = t, .own_params = c.arity };
-                };
+                if (try f.namedCapture(callee_val)) |t| code = try f.declCode(t, args.len);
                 if (code == null) fn_root = f.ownFnRoot(callee_val);
                 if (code == null and fn_root == none) held_di = try f.heldCallee(callee_val, callee);
             },
@@ -15489,6 +15663,63 @@ fn memberValue(f: *Frame, local: u32, inst: u32) Error!Val {
     return f.giveUp(inst);
 }
 
+/// The code a call of declaration `t` with `n` arguments runs: the
+/// declaration's own contract, or, for a declaration of a function type
+/// with no parameters (an applied function, `eq = (k = 1; λx y → …)` under
+/// a `where`, which each call reads and then calls, or a constant, `pub eq
+/// = keeper`), the one function its contract says its body answers
+/// (`Contract.answers`): a known code whose captures hold no cell, or a
+/// declaration with `n` parameters (kernel §6 rule 11, amended 2026-12-31;
+/// #3442). The body runs with no parameter, so it is handed nothing of the
+/// call's; what the function it answers does with the arguments is that
+/// function's contract, as for evidence (`Mod.answersEffect`). Null where
+/// `t` has no contract. Where no one such function is named, the
+/// declaration's own code, whose `own_params` is not `n`: the caller reads
+/// that as code with no contract.
+fn declCode(f: *Frame, t: [2]u32, n: usize) Error!?Code {
+    const m = f.m;
+    const c = (try m.declContract(t)) orelse return null;
+    const own: Code = .{ .contract = c, .decl = t, .own_params = c.arity };
+    if (c.arity != 0 or n == 0) return own;
+    const xs = c.answers orelse return own;
+    if (xs.len != 1) return own;
+    const x = xs[0];
+    if (x.inst == none) {
+        // A declaration it answers, by its own contract; one of no
+        // parameters there names no further code here.
+        if (x.decl[0] == none) return own;
+        const dc = (try m.declContract(x.decl)) orelse return own;
+        if (dc.arity != n) return own;
+        return .{ .contract = dc, .decl = x.decl, .own_params = dc.arity };
+    }
+    if (x.own_params != n or x.own_params + x.caps.len != x.contract.arity) return own;
+    // No parameter is handed to the body, so a capture that names one
+    // cannot be read here: no fact.
+    for (x.caps) |p| if (p != none and p != CMod.cap_fresh_schema) return own;
+    // A lambda of the module that `decl` names, else of `t`'s (`madeOf`).
+    const xo = if (x.decl[0] != none) x.decl[0] else t[0];
+    const start: u32 = @intCast(f.lists.items.len);
+    for (x.caps) |p| try f.lists.append(f.gpa, if (p == CMod.cap_fresh_schema) try f.asFreshSchema(v_outside) else v_outside);
+    return .{ .contract = x.contract, .caps = start, .ncaps = @intCast(x.caps.len), .inst = x.inst, .own_params = x.own_params, .ext = if (xo == m.in.module) none else xo };
+}
+
+/// The value of a reference `inst` to declaration `t` of a function type
+/// with no parameters whose contract names one function its body answers
+/// (`declCode`): that function, a closure over no cell or a declaration
+/// (`madeOf`, with no argument). Null where `t` is no such declaration, or
+/// the reference is at no place of one function.
+fn appliedVal(f: *Frame, t: [2]u32, inst: u32) Error!?Val {
+    const m = f.m;
+    const c = (try m.declContract(t)) orelse return null;
+    if (c.arity != 0) return null;
+    const xs = c.answers orelse return null;
+    if (xs.len != 1) return null;
+    const place = try m.placeOfInst(inst);
+    const es = m.loc.layoutEntries(try m.loc.layoutOf(place));
+    if (es.len != 1 or es[0].kind != .closure or es[0].loc != 0) return null;
+    return f.madeOf(inst, xs, .{ .contract = c, .decl = t, .own_params = 0 }, &.{}, place);
+}
+
 /// A method call, `x.m a` or an operator (`==`, `<`, …): the dispatch table
 /// says which code runs (kernel §6.11, *no fact by a name*). A declaration
 /// of the program is a call of its contract, as any call. A function the
@@ -15515,8 +15746,8 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
         .top, .ext => if (m.methodTarget(inst)) |t| {
             target = .decl;
             top_t = t;
-            if (try m.declContract(t)) |c| {
-                if (c.arity == args.len + 1) code = .{ .contract = c, .decl = t, .own_params = c.arity };
+            if (try f.declCode(t, args.len + 1)) |c| {
+                if (c.own_params == args.len + 1) code = c;
             }
         },
         // Code of the compiler's own: it reads its operands (language.md
@@ -17943,14 +18174,94 @@ fn splitAbove(m: *Mod, view: u32, h: *const Loc.Holes) Error!bool {
     return false;
 }
 
-/// Whether no cell is at two places of the one value `v`.
+/// Whether no cell is at two places of the one value `v`, asked at
+/// `depth` of the nest that `partsOf` follows. Kept for the frame where no
+/// context of a write is in judgement (kernel §8, *The test that a value's
+/// parts are apart is made once*, `apart_memo`): a value never changes once
+/// it is made, and neither do the runs of its roots' entries nor whether a
+/// root holds each cell once, so the test reads the same thing each time
+/// but the depth, and a walk of a closure or of a value of no claim, whose
+/// captures can be bound later, is not kept. The one fact of the depth that
+/// the test reads is the bound of 8 on the constructions and joins of the
+/// nest, past which it answers no: so a no answered at a depth is the answer
+/// at any depth below it (it reads less), and a yes is the answer at any
+/// depth at which the deepest construction or join it read stays within the
+/// bound. A kept answer is a lookup. A safe build makes the first tests that
+/// a kept answer replaces again (`checkApartHit`).
 fn valueApart(f: *Frame, v: Val, depth: u32) Error!bool {
+    const on = f.apartMemoOn();
+    const key: u64 = @as(u64, v) << 1 | @intFromBool(f.store_apart);
+    if (on) if (f.apart_memo.get(key)) |hit| if (hit.answers(depth)) |said| {
+        if (said) if (hit.deep != 0) {
+            f.apart_deep = @max(f.apart_deep, depth + hit.deep);
+        };
+        if (safety) try f.checkApartHit(v, depth, said);
+        if (f.charge(Loc.lookup_units)) return false;
+        return said;
+    };
+    const open = f.apart_open;
+    const deep = f.apart_deep;
+    f.apart_deep = 0;
+    const said = try f.valueApartWalk(v, depth);
+    const mine = f.apart_deep;
+    f.apart_deep = @max(deep, mine);
+    if (on and f.apart_open == open and f.apartMemoOn()) {
+        try f.apart_memo.put(f.gpa, key, .{ .said = said, .depth = @intCast(@min(depth, 255)), .deep = if (mine == 0) 0 else @intCast(@min(mine - depth, 255)) });
+        f.heldNew(heldSize("apart_memo"));
+    }
+    return said;
+}
+
+fn valueApartWalk(f: *Frame, v: Val, depth: u32) Error!bool {
     var buf: std.ArrayList(Atom) = .empty;
     defer buf.deinit(f.gpa);
     var runs: std.ArrayList([2]u32) = .empty;
     defer runs.deinit(f.gpa);
     if (!try f.partsOf(v, &buf, &runs, null, depth)) return false;
     return try f.runsApart(buf.items, runs.items);
+}
+
+/// A kept answer of `valueApart` (`apart_memo`): `said` at `depth`, and
+/// the deepest construction or join it read, relative to the value, plus
+/// one (0: none).
+const ApartMemo = struct {
+    said: bool,
+    depth: u8,
+    deep: u8,
+
+    /// The answer at depth `d`, where the kept one is it.
+    fn answers(h: ApartMemo, d: u32) ?bool {
+        if (!h.said) return if (d >= h.depth) false else null;
+        if (h.deep == 0 or d + h.deep <= 8) return true;
+        return null;
+    }
+};
+
+/// Whether `valueApart` reads and keeps `apart_memo`: no context of a
+/// write is in judgement (`armLive` reads it), no later read leaves out old
+/// runs (`drop_old`), no walk of values is in work, and no check that
+/// counts no work runs (it builds nothing a later step reads); not past
+/// the budget.
+fn apartMemoOn(f: *const Frame) bool {
+    return f.judge_ctx == none and f.judge_set.len == 0 and !f.drop_old and f.leaf_nest == 0 and f.quiet_n == 0 and f.m.loc.no_fill == 0 and !f.m.steps_over;
+}
+
+/// In safe builds: a kept answer of `valueApart` is the test's answer
+/// (kernel §9), for the first 64 hits of a frame and each 16th after. The
+/// check counts no work; past the budget nothing is compared.
+fn checkApartHit(f: *Frame, v: Val, depth: u32, said: bool) Error!void {
+    f.apart_memo_checked += 1;
+    if (f.apart_memo_checked > 64 and f.apart_memo_checked % 16 != 0) return;
+    const q = f.quiet();
+    const deep = f.apart_deep;
+    const open = f.apart_open;
+    const walked = try f.valueApartWalk(v, depth);
+    f.apart_deep = deep;
+    f.apart_open = open;
+    const over = f.m.steps_over;
+    f.loud(q);
+    if (over) return;
+    if (walked != said) std.debug.panic("ownership: the kept test that the parts of value {d} are apart answers {} at depth {d}, the test {} (kernel §8)", .{ v, said, depth, walked });
 }
 
 fn runsApart(f: *const Frame, buf: []const Atom, runs: []const [2]u32) Error!bool {
@@ -18003,11 +18314,13 @@ fn partsOf(f: *Frame, v: Val, buf: *std.ArrayList(Atom), runs: *std.ArrayList([2
     switch (n.tag) {
         .none, .outside, .fnref => return true,
         .built => {
+            f.apart_deep = @max(f.apart_deep, depth + 1);
             if (depth >= 8) return false;
             for (0..n.b) |ki| if (!try f.partsOf(f.kids.items[n.a + ki].val, buf, runs, vals, depth + 1)) return false;
             return true;
         },
         .join => {
+            f.apart_deep = @max(f.apart_deep, depth + 1);
             if (depth >= 8) return false;
             for (0..n.b) |ki| {
                 if (!f.armLive(n, ki)) continue;
