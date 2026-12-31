@@ -280,9 +280,9 @@ pub const Check = struct {
     /// `--walk-budget=<units>` — **hidden**, test-only, and with
     /// `--no-cache` alone: the most units of work that one declaration
     /// of the run may do, in place of `own.Check.max_walk_steps` (kernel
-    /// §8), and never more. A test of what a walk counts reaches its limit
-    /// with a program that its gate can afford (#3474). A smaller budget
-    /// judges fewer writes, never more.
+    /// §8), and never more: a larger value is that budget. A test of what
+    /// a walk counts reaches its limit with a program that its gate can
+    /// afford (#3474). A smaller budget judges fewer writes, never more.
     walk_budget: ?u64 = null,
     paths: []const []const u8,
 };

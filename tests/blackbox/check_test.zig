@@ -7217,25 +7217,29 @@ test "ownership: a let that a markup lowering keeps, and a long chain of writes:
 // counted by the contexts it reads, that the walk stopped at the budget of
 // 2²⁷ (kernel §8, amended 2026-12-31), in about 3 s of the gates' build.
 // Now the walk has a budget of 2²² (`check --walk-budget`, test-only,
-// #3474): 60 writes beside 4 000 reads, 240 000 pairs, stop at it 200
-// cases deep, and the same writes and reads one case deep, whose pairs
-// climb nothing, are judged. Counted as one unit a pair, both would be.
-// Calibration (a self-hosted ReleaseFast beni): 200 deep, a limit at 2²²
-// and judged at 2²³; one deep, judged at 2²⁰.
+// #3474). 60 writes beside 4 000 reads, 240 000 pairs, stop at it 200
+// cases deep. Two controls are judged at the same budget: the same depth
+// beside 400 reads (the depth's own work, with a tenth of the pairs), and
+// the same writes and reads one case deep (the pairs, which climb
+// nothing). So only the pairs' climbs reach the budget. Calibration (a
+// self-hosted ReleaseFast beni): 200 deep beside 4 000 reads, a limit at
+// 2²² and judged at 2²³; beside 400 or 1 000 reads, judged at 2²²; one
+// deep beside 4 000, judged at 2²⁰.
 test "ownership: the contexts that a pair of a write and a read climb are counted" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    for ([_]usize{ 200, 1 }) |depth| {
-        try w.write("Main.beni", try climbPairs(w.arena.allocator(), depth, 60, 4_000));
+    const Case = struct { depth: usize, reads: usize, stops: bool };
+    for ([_]Case{ .{ .depth = 200, .reads = 4_000, .stops = true }, .{ .depth = 200, .reads = 400, .stops = false }, .{ .depth = 1, .reads = 4_000, .stops = false } }) |c| {
+        try w.write("Main.beni", try climbPairs(w.arena.allocator(), c.depth, 60, c.reads));
         const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--walk-budget=4194304", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
-            std.debug.print("the check {d} deep did not end in 10 s ({s})\n", .{ depth, @errorName(err) });
+            std.debug.print("the check {d} deep beside {d} reads did not end in 10 s ({s})\n", .{ c.depth, c.reads, @errorName(err) });
             return err;
         };
-        // 200 deep: the declaration's budget, and no other limit (not the
-        // module's, not the bytes that a walk holds). One deep: judged.
-        const want = if (depth == 1) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "limit go: the walk took more than 4194304 steps") != null and std.mem.count(u8, r.stderr, "limit ") == 1;
+        // A stop is the declaration's budget, and no other limit (not the
+        // module's, not the bytes that a walk holds).
+        const want = if (!c.stops) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "limit go: the walk took more than 4194304 steps") != null and std.mem.count(u8, r.stderr, "limit ") == 1;
         if (!want) {
-            std.debug.print("{d} deep: wanted {s}; exit {d}:\n{s}\n", .{ depth, if (depth == 1) "no limit" else "the walk's limit", r.exit_code, r.stderr[0..@min(r.stderr.len, 4000)] });
+            std.debug.print("{d} deep beside {d} reads: wanted {s}; exit {d}:\n{s}\n", .{ c.depth, c.reads, if (c.stops) "the walk's limit" else "no limit", r.exit_code, r.stderr[0..@min(r.stderr.len, 4000)] });
             return error.TestUnexpectedVerdict;
         }
     }

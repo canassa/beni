@@ -5486,21 +5486,22 @@ paths:
   **A run met again is looked up** (*added 2026-12-31*, #3474; `meetRun`, `RunMemo`). A chain of
   `case`s one after the other meets the same run with the same arm many times: in the 128-line chain
   of `sequential_cases`, 79% of the atoms that `meetRun` met were in a run that the frame had met
-  with the arm before, mostly within the last 31 meetings. So a frame keeps the last 32 runs of 16
-  atoms or more that it met, each with its arm, what the meetings answered and the units they
-  counted. A run met again with an arm (the same atoms, in the same order) takes the answer kept and
+  with the arm before, mostly within the last 31 meetings. So the module keeps the last 32 runs of 16
+  to 8 192 atoms that its frames met, each with its frame and arm, what the meetings answered and the
+  units they counted. A run met again by the frame with an arm (the same atoms, in the same order) takes the answer kept and
   counts the units kept, so the count is what the walk would have counted, unit for unit, but for
   the meetings that the walk made new the first time, one unit each, which are not new the second
   time and are not counted again. A kept answer is never taken where the units would pass the
   budget: the walk is done then, and counts as before. The kept runs and answers are bytes of the
-  walk (*What a walk holds*). A safe build walks again the first 64 runs that are looked up and
-  every 16th after, and stops where the answer or the units differ.
+  walk (*What a walk holds*). A safe build walks again the first 64 runs of a module that are looked
+  up and every 16th after, and stops where the answer or the units differ.
 
   **A run whose repeats were removed is looked up** (*added 2026-12-31*, #3474; `uniqueLarge`,
   `UniqMemo`). In the same chain, 62% of the atoms of the large runs whose repeats `uniqueTail`
   removes were in a run that it had been handed before, and 2 256 of 2 884 such runs had no repeat.
-  A frame keeps the last 16 runs of more than 16 atoms, with what stayed: a run handed again takes
-  what stayed, and counts what the removal counted, by its caller, as before. A safe build compares
+  What stays reads the atoms alone, so the module keeps the last 16 runs of 17 to 8 192 atoms for
+  all its frames, with what stayed: a run handed again takes what stayed, and counts what the
+  removal counted, by its caller, as before. A safe build compares
   as the memo of meetings does.
 
   **Work past the budget is not done** (*added 2026-12-20*, #3039; `chargeStop`). Past the budget no
@@ -5633,8 +5634,10 @@ paths:
   (`paired_memo`, `paired_buf`, *The result is read once for each of its locations*, below) are
   emptied where the outermost call that keeps them ends, and count at their largest, as those
   stores do: kept for the whole walk, they were 61 MB of the 208 MB that the 200-line chain of
-  `sequential_cases` held. The runs that the memos of meetings and of removed repeats keep, and
-  their answers, count at their capacities (`memo_bytes`). The sizes are written
+  `sequential_cases` held. The memos of meetings and of removed repeats are the module's, as its
+  tables are: each slot counts at the largest run that it kept in the walk, 64 bytes an atom met
+  (the atom and its arms) and 52 an atom of a removal's run or of what stayed (`memoHeld`).
+  Kept by each frame, and counted at their capacities, they made a walk of many lambdas hold more. The sizes are written
   out, and are not what the build of the compiler gives: a pointer is 4 bytes in the playground's
   build, and a safe build adds a tag to two of the element types, so the count would differ between
   two builds of one compiler, and a safe build reaches a release build's limits (§9).

@@ -793,6 +793,17 @@ pub const Mod = struct {
     /// The scratch of `Frame.runsShare`, the one duplicate test of a set of
     /// runs: one table for the module, cleared for each test.
     share: Frame.ShareScratch = .{},
+    /// The last runs that frames met with an arm and made unique (`Frame.RunMemo`,
+    /// `Frame.UniqMemo`): one memo of each for the module, whose slots name
+    /// the frame they are of (`Frame.id`), so that a frame of a walk keeps no
+    /// memo of its own; its memory stays, as the tables above do.
+    meet_memo: Frame.RunMemo = .{},
+    uniq_memo: Frame.UniqMemo = .{},
+    /// The bytes of the memos that the walk counts: each slot at the largest
+    /// run it kept in the walk (`Frame.memoHeld`, kernel §8, *What is counted*).
+    memo_held: u64 = 0,
+    /// The walks begun in the module, for the slots of the memos (`memoHeld`).
+    walks: u32 = 0,
     in: *const Source.Input,
     bir: *const Bir,
     tags: []const Inst.Tag,
@@ -6709,6 +6720,8 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     defer m.cell_seen.deinit(gpa);
     defer m.tag_count.deinit(gpa);
     defer m.share.deinit(gpa);
+    defer m.meet_memo.deinit(gpa);
+    defer m.uniq_memo.deinit(gpa);
     defer m.places.deinit(gpa);
     defer m.account.deinit(gpa);
     m.account.walk = .growth;

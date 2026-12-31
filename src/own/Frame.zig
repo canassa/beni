@@ -862,11 +862,6 @@ cell_trees: u64 = 0,
 /// The most bytes that the stores of one call's kept reads held where a
 /// call emptied them (`heldCall`).
 call_peak: u64 = 0,
-/// The meetings of runs that the frame made last (`meetRun`, `RunMemo`),
-/// and the bytes of their lists (`heldOwn`).
-meet_memo: RunMemo = .{},
-uniq_memo: UniqMemo = .{},
-memo_bytes: u64 = 0,
 /// Safe builds: the length that each store counted at the test before
 /// (`heldGrew`).
 held_last: if (safety) [held_parts.len]u32 else void = if (safety) @splat(0) else {},
@@ -1336,6 +1331,8 @@ pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32
         m.held_done = 0;
         m.held_new = 0;
         m.scratch_peak = @splat(0);
+        m.memo_held = 0;
+        m.walks +%= 1;
     }
     f.depth = if (parent) |p| p.depth + 1 else 0;
     f.no_eager = if (parent) |p| p.no_eager or p.markup_reads != null else !m.eager_ok or decl >= m.has_markup.len or m.has_markup[decl];
@@ -1466,9 +1463,10 @@ fn scratchGrew(m: *Mod, kind: Scratch, bytes: u64) u64 {
     return grew;
 }
 
-/// The bytes of the module's scratch that the walk counts (`heldScratch`).
+/// The bytes of the module's scratch that the walk counts (`heldScratch`),
+/// with its memos' (`memoHeld`).
 fn scratchBytes(m: *const Mod) u64 {
-    var n: u64 = 0;
+    var n: u64 = m.memo_held;
     for (m.scratch_peak) |x| n += x;
     return n;
 }
@@ -1683,7 +1681,7 @@ fn heldBytes(f: *const Frame) u64 {
 /// (`ensureParents`), 4 bytes an element.
 fn heldOwn(f: *const Frame) u64 {
     var n: u64 = (@as(u64, f.atoms_mark) + f.answers_base) * atom_bytes + 4 * @as(u64, f.parents.len + f.places.len) + f.drafts_lists;
-    n += f.cell_trees + @max(f.call_peak, f.callBytes()) + f.memo_bytes;
+    n += f.cell_trees + @max(f.call_peak, f.callBytes());
     const parts = f.quietParts();
     inline for (held_parts, 0..) |name, i| n += @as(u64, f.heldLen(name, parts[i])) * held_sizes[i];
     return n;
@@ -3655,12 +3653,13 @@ fn uniqueTail(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     try f.segKept(from, s, .tail, &.{});
 }
 
-/// The last runs that the frame made unique by the table (`uniqueTailIn`,
+/// The last runs that frames made unique by the table (`uniqueTailIn`,
 /// `uniqueIn`), each with what stayed of it: a walk of values makes the same
 /// run unique again a few runs later (#3474), most often a run that kept
-/// each of its atoms (`same`). The work is the run's, and its caller counted
-/// it; a hit copies what stayed.
-const UniqMemo = struct {
+/// each of its atoms (`same`). What stays reads the atoms alone (`sameName`,
+/// `nameCovers`), so a slot serves every frame of the module. The work is
+/// the run's, and its caller counted it; a hit copies what stayed.
+pub const UniqMemo = struct {
     slots: [slot_n]UniqSlot = @splat(.{}),
     next: u32 = 0,
     /// Safe builds: the hits that `checkUniqHit` made unique again.
@@ -3673,21 +3672,48 @@ const UniqMemo = struct {
         same: bool = false,
         in: std.ArrayList(Atom) = .empty,
         out: std.ArrayList(Atom) = .empty,
+        held: MemoHeld = .{},
     };
+
+    pub fn deinit(um: *UniqMemo, gpa: Allocator) void {
+        for (&um.slots) |*s| {
+            s.in.deinit(gpa);
+            s.out.deinit(gpa);
+        }
+    }
 };
 
-/// `uniqueIn(run, true)`, with the runs the frame made unique last kept
+/// What a slot of a memo counts in the walk (`memoHeld`): the walk, and
+/// the most atoms the slot kept in it.
+const MemoHeld = struct { walk: u32 = 0, atoms: u64 = 0 };
+
+/// A slot of a memo keeps `atoms` atoms of `each` bytes: the walk counts
+/// it at its largest in the walk, as it counts the module's scratch (kernel
+/// §8, *What is counted*), and that growth is a moment of `heldNew`.
+fn memoHeld(f: *Frame, h: *MemoHeld, atoms: u64, each: u64) void {
+    const m = f.m;
+    if (h.walk != m.walks) h.* = .{ .walk = m.walks };
+    if (atoms <= h.atoms) return;
+    const grew = (atoms - h.atoms) * each;
+    h.atoms = atoms;
+    m.memo_held += grew;
+    f.heldNew(@intCast(grew));
+}
+
+/// `uniqueIn(run, true)`, with the runs made unique last kept
 /// (`UniqMemo`). Not inside a check that counts no work.
 fn uniqueLarge(f: *Frame, run: []Atom) Error!usize {
     const m = f.m;
     if (run.len > RunMemo.run_max or f.quiet_n != 0 or m.loc.no_fill != 0) return f.uniqueIn(run, true);
-    const um = &f.uniq_memo;
+    const um = &m.uniq_memo;
     const h = memoHash(run, 0);
     for (&um.slots) |*s| {
         if (!s.used or s.hash != h or s.in.items.len != run.len) continue;
         if (!std.mem.eql(u8, std.mem.sliceAsBytes(s.in.items), std.mem.sliceAsBytes(run))) continue;
-        // The table is what `uniqueIn` makes for the run: it counts so.
+        // The table is what `uniqueIn` makes for the run: it counts so. The
+        // slot was counted in an earlier walk, or counts at its largest.
         f.heldScratch(.uniq, run.len);
+        f.memoHeld(&s.held, s.in.items.len + s.out.items.len, atom_bytes);
         if (s.same) {
             if (safety) try f.checkUniqHit(s, run, run.len);
             return run.len;
@@ -3697,30 +3723,25 @@ fn uniqueLarge(f: *Frame, run: []Atom) Error!usize {
         return s.out.items.len;
     }
     const s = &um.slots[um.next];
-    const cap = s.in.capacity + s.out.capacity;
     s.used = false;
     s.in.clearRetainingCapacity();
-    try s.in.appendSlice(f.gpa, run);
+    try s.in.appendSlice(m.gpa, run);
     const n = try f.uniqueIn(run, true);
     s.same = n == run.len;
     s.out.clearRetainingCapacity();
-    if (!s.same) try s.out.appendSlice(f.gpa, run[0..n]);
+    if (!s.same) try s.out.appendSlice(m.gpa, run[0..n]);
     s.hash = h;
     s.used = true;
     um.next = (um.next + 1) % UniqMemo.slot_n;
-    const grew = (s.in.capacity + s.out.capacity - cap) * @sizeOf(Atom);
-    if (grew != 0) {
-        f.memo_bytes += grew;
-        f.heldNew(grew);
-    }
+    f.memoHeld(&s.held, s.in.items.len + s.out.items.len, atom_bytes);
     return n;
 }
 
 /// In safe builds (kernel §9): a run that `UniqMemo` answered is made
-/// unique again, for the first 64 hits of a frame and each 16th after them,
-/// and keeps what the memo gave.
+/// unique again, for the first 64 hits of a module and each 16th after
+/// them, and keeps what the memo gave.
 fn checkUniqHit(f: *Frame, s: *const UniqMemo.UniqSlot, got: []const Atom, n: usize) Error!void {
-    const um = &f.uniq_memo;
+    const um = &f.m.uniq_memo;
     um.hits += 1;
     if (um.hits > 64 and um.hits % 16 != 0) return;
     const again = try f.gpa.dupe(Atom, s.in.items);
@@ -6360,34 +6381,46 @@ fn chainInside(f: *const Frame, p: u32, arm: u32) bool {
     return false;
 }
 
-/// The last runs that a frame met with an arm (`meetRun`), each with what
+/// The last runs that frames met with an arm (`meetRun`), each with what
 /// the meeting gave it: a walk of values meets the same run with the same
 /// arm again and again (a join reached by several sets of entries, and
 /// each later write's walk), and at 128 lines of a chain of `case`s four
 /// meetings in five were of a run and an arm met a few meetings before
-/// (#3474). A slot keeps the run, the contexts of each atom that the
-/// meeting gave (`AtomArms`), whether an atom went (`gone_arm`), and the
-/// units the meeting counted, less a unit for each chain of paths it made
+/// (#3474). A slot keeps the frame (`Frame.id`: the contexts are the
+/// frame's), the run, the contexts of each atom that the meeting gave
+/// (`AtomArms`), whether an atom went (`gone_arm`), and the units the
+/// meeting counted, less a unit for each chain of paths it made
 /// (`meetPath`): a second meeting finds each such chain made, and counts
 /// none for it.
-const RunMemo = struct {
+pub const RunMemo = struct {
     slots: [slot_n]MemoSlot = @splat(.{}),
     next: u32 = 0,
     /// Safe builds: the hits that `checkMeetHit` met again.
     hits: u32 = 0,
 
     const slot_n = 32;
-    /// The longest run a slot keeps: a slot holds 64 bytes an atom.
+    /// The longest run a slot keeps.
     const run_max = 1 << 13;
+    /// The bytes a slot holds for each atom: the atom and its contexts.
+    const each = atom_bytes + 12;
     const MemoSlot = struct {
         hash: u64 = 0,
+        frame: u32 = 0,
         ctx: u32 = none,
         used: bool = false,
         gone: bool = false,
         units: [3]u64 = .{ 0, 0, 0 },
         in: std.ArrayList(Atom) = .empty,
         out: std.ArrayList(AtomArms) = .empty,
+        held: MemoHeld = .{},
     };
+
+    pub fn deinit(mm: *RunMemo, gpa: Allocator) void {
+        for (&mm.slots) |*s| {
+            s.in.deinit(gpa);
+            s.out.deinit(gpa);
+        }
+    }
 };
 
 /// A hash of the atoms of `run` and of arm `ctx`, for `RunMemo`.
@@ -6442,22 +6475,22 @@ fn chargeAgain(f: *const Frame, d: [3]u64) bool {
 fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!bool {
     const m = f.m;
     if (run.len < 16 or run.len > RunMemo.run_max or f.quiet_n != 0 or m.loc.no_fill != 0 or m.steps_over) return f.meetRunWalk(run, ctx);
-    const mm = &f.meet_memo;
+    const mm = &m.meet_memo;
     const h = memoHash(run, ctx);
     for (&mm.slots) |*s| {
-        if (!s.used or s.hash != h or s.ctx != ctx or s.in.items.len != run.len) continue;
+        if (!s.used or s.hash != h or s.frame != f.id or s.ctx != ctx or s.in.items.len != run.len) continue;
         if (!std.mem.eql(u8, std.mem.sliceAsBytes(s.in.items), std.mem.sliceAsBytes(run))) continue;
         if (!f.chargeAgain(s.units)) break;
         for (run, s.out.items) |*a, x| x.put(a);
+        f.memoHeld(&s.held, run.len, RunMemo.each);
         if (safety) try f.checkMeetHit(s, ctx, run);
         return s.gone;
     }
     const s = &mm.slots[mm.next];
-    const cap_in = s.in.capacity;
-    const cap_out = s.out.capacity;
     s.used = false;
     s.in.clearRetainingCapacity();
-    try s.in.appendSlice(f.gpa, run);
+    try s.in.appendSlice(m.gpa, run);
+    f.memoHeld(&s.held, run.len, RunMemo.each);
     const before = unitsNow(m);
     const made = f.ctxs.items.len;
     const gone = try f.meetRunWalk(run, ctx);
@@ -6466,27 +6499,23 @@ fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!bool {
     const chains: u64 = f.ctxs.items.len - made;
     s.units = .{ after[0] - before[0] - chains, after[1] - before[1] - chains, after[2] - before[2] };
     s.out.clearRetainingCapacity();
-    try s.out.ensureTotalCapacity(f.gpa, run.len);
+    try s.out.ensureTotalCapacity(m.gpa, run.len);
     for (run) |a| s.out.appendAssumeCapacity(AtomArms.of(a));
     s.hash = h;
+    s.frame = f.id;
     s.ctx = ctx;
     s.gone = gone;
     s.used = true;
     mm.next = (mm.next + 1) % RunMemo.slot_n;
-    const grew = (s.in.capacity - cap_in) * @sizeOf(Atom) + (s.out.capacity - cap_out) * @sizeOf(AtomArms);
-    if (grew != 0 and m.loc.no_fill == 0) {
-        f.memo_bytes += grew;
-        f.heldNew(grew);
-    }
     return gone;
 }
 
 /// In safe builds (kernel §9): a run and an arm that `RunMemo` answered are
-/// met again, for the first 64 hits of a frame and each 16th after them,
+/// met again, for the first 64 hits of a module and each 16th after them,
 /// and the meeting gives what the memo gave, counts what it counted and
 /// makes no chain of paths. The check counts no work.
 fn checkMeetHit(f: *Frame, s: *const RunMemo.MemoSlot, ctx: u32, got: []const Atom) Error!void {
-    const mm = &f.meet_memo;
+    const mm = &f.m.meet_memo;
     mm.hits += 1;
     if (mm.hits > 64 and mm.hits % 16 != 0) return;
     const m = f.m;
@@ -19001,12 +19030,6 @@ fn pairedLeaves(f: *Frame, v: Val, arg_inst: u32, psig: u32, pe: u32, rsig: u32,
     return dup;
 }
 
-/// `argLeaves(v, psig, pe)` whole, into `f.atoms`. In the result of one call
-/// (`paired_gen`), each source is read for each location of the caller's
-/// reading that holds it, and with no suffix the atoms are the same each
-/// time: they are kept for the call, with the duplicate and `hit_all` the
-/// read found, and a second read copies them, one unit for each atom
-/// (kernel §8; research report 159).
 /// The result of a call is made (`applyAt`): `paired_gen` is the call's
 /// before, `outer`. A key of `paired_memo` holds its call's number, which
 /// no later call has, so where no call is in work (`outer` is 0) no later
@@ -19014,16 +19037,22 @@ fn pairedLeaves(f: *Frame, v: Val, arg_inst: u32, psig: u32, pe: u32, rsig: u32,
 /// of what a long chain of calls held (kernel §8, *What a walk holds has a
 /// bound of its own*; #3474). Its memory stays, so it counts at its
 /// largest (`held_emptied`). A check that counts no work empties nothing
-/// (`loud`).
+/// (`loud`, `Mod.quiet`): it would not count the largest.
 fn pairedEnd(f: *Frame, outer: u32) void {
     f.paired_gen = outer;
-    if (outer != 0 or f.quiet_n != 0 or f.paired_buf.items.len == 0) return;
+    if (outer != 0 or f.quiet_n != 0 or f.m.loc.no_fill != 0 or f.paired_buf.items.len == 0) return;
     f.heldEmptied();
     f.paired_memo.clearRetainingCapacity();
     f.paired_buf.clearRetainingCapacity();
     f.paired_segs.clearRetainingCapacity();
 }
 
+/// `argLeaves(v, psig, pe)` whole, into `f.atoms`. In the result of one call
+/// (`paired_gen`), each source is read for each location of the caller's
+/// reading that holds it, and with no suffix the atoms are the same each
+/// time: they are kept for the call, with the duplicate and `hit_all` the
+/// read found, and a second read copies them, one unit for each atom
+/// (kernel §8; research report 159).
 fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
     if (f.paired_gen == 0) return f.argLeaves(v, psig, pe, &.{}, false, &f.atoms);
     const key: [4]u32 = .{ f.paired_gen, v, psig, pe };
