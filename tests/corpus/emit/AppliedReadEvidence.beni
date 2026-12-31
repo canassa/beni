@@ -3,8 +3,10 @@
 -- (`Convention.read`; language.md §6's table, amended 2026-12-31; #3429).
 -- Handed on as evidence, it is read at each call through the evidence:
 -- `List.eq` gets `(a, b) => eq(ev)(a, b)`, and `same` gets the same arrow.
--- The `dom` lowering runs no ownership checker, so these are the shapes it
--- builds; on a chain that enforces, the checker refuses this evidence.
+-- Its body writes nothing, so the ownership checker accepts the evidence by
+-- the contract of the function the body answers (ownership-kernel.md §6
+-- rule 11, amended 2026-12-31; #3437). It lived under `emit/dom/`, the one
+-- chain that runs no checker, until then.
 pub type Box a
     = Box a
 

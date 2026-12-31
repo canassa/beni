@@ -3382,7 +3382,19 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     not follow, any number of times, with values it does not own: a function that writes or keeps a
     parameter is refused where it is handed, and so is one with no contract, and one that stores into a
     cell it is handed (`Contract.renew`, §13: `Ref.set` as `where a.set`), which writes and keeps there
-    (`Check.edgeEffect`). The runtime's `send` is
+    (`Check.edgeEffect`). *Amended 2026-12-31 (#3437): a declaration of a function type with no
+    parameters — an applied function (`eq = (k = 1; λx y → …)` under a `where`, which each call reads
+    and then calls) or a constant (`pub eq = keeper`) — whose contract names every function its body
+    can answer (`Contract.answers`: each a known code whose captures hold no cell, or a declaration)
+    is, to the code that runs it, a call of one of those: the join of what their contracts say a
+    call does (`Check.answersEffect`), read as a function's contract is. The sentence above that a
+    constant has no fact here holds only where its contract names no answer. Its body runs with no
+    parameter, so it is handed nothing it could write or keep; what the function it answers does
+    with what it is handed is that function's contract. So `[ Box 1 ] == [ Box 1 ]` over such an
+    `eq` that writes nothing is accepted (`run/AppliedMethodEvidence`), and one whose answer writes
+    its parameter is still refused, now by that fact (`run/AppliedMethodEvidenceLive`). A direct
+    call, a method call and an operator of such a declaration still read it as code with no
+    contract, so their operands escape: #3442.* The runtime's `send` is
     the alias with the word `sender` (`platforms/browser/Browser.beni`, and `platforms/browser-base/Hosted.beni`, whose `Send` every renderer's `Cmd.Send` aliases), followed through aliases of it;
     a message sent is given up, so each cell of it is a demand (`callParam`). No declaration is read by
     its name, and no method is read as read-only because it is derived, but two: the decoding runs of
@@ -9258,7 +9270,7 @@ contents of a cell are locations, and that a call can change what a location of 
         table does not name; a derived method with no published fact; a row past the budget) is
         code that can host: every fallback of `Mod.edgeEffect` says `hosts`, so `evidenceAt` refuses
         it as hosting evidence by its own rule (CR14's U3;
-        `check/bad/inline/HostingEvidenceBoundToValue`). Code with no fact can also park its fiber
+        `check/bad/inline/HostingEvidenceBoundToValue`, kept by #3341 for its one refusal left, evidence with no fact, and deleted by #3437, since `pub go = hostGo` names its answer). Code with no fact can also park its fiber
         masked or lent, so each such fallback says `runs_on` too, but two: a derived method with no
         published fact, and a derived row past the budget (`Mod.rowInfo`), say `hosts` and not
         `runs_on`. A derived method calls only the well-known

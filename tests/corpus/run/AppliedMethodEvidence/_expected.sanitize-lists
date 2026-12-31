@@ -1,0 +1,1 @@
+Box.eq, an applied function that writes nothing, is handed as evidence before a push onto the list it read; the push is accepted and runs in place (ownership-kernel.md §6 rule 11, amended 2026-12-31; #3437).

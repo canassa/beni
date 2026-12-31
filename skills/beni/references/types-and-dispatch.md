@@ -145,6 +145,12 @@ count r = Ref.update r λk →
     k + 1
 ```
 
+A type's method written so (for example `eq =` a block that ends in a lambda) can be given to
+code that calls it later, as `[ Box 1 ] == [ Box 1 ]` and `List.member` do. The ownership checker
+then reads what the function that the body gives does with its parameters. If that function
+changes or keeps a parameter, or the checker cannot see which function the body gives, the
+program is refused.
+
 ## `eq` and `compare`
 
 `==` and `≠` call the receiver type's `eq`; `<`, `≤`, `>` and `≥` call its `compare`. Both

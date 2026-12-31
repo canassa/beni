@@ -3179,17 +3179,52 @@ pub const Mod = struct {
         // writes, for code that follows none of them.
         if (try m.declContract(target)) |c| if (c.arity != 0) return .{ .writes = c.writes() or c.asksOwn(), .keeps = c.escapes(), .rewrites = Contract.rewritesFn(c) };
         // A constant's contract says what its value holds, not what a call
-        // of it does: a method written `pub eq = keeper` has no fact here,
-        // nor has a function whose walk gave up. Only a declaration whose
+        // of it does: a method written `pub eq = keeper` has no fact here
+        // unless the contract names what it answers (below), nor has a
+        // function whose walk gave up. Only a declaration whose
         // own type is no function names no code (research report 129 §6).
         // A `foreign` that does not suspend (`pure`, `impure`) cannot park
         // its fiber masked or lent, and starts no fiber of its own: the
         // evidence it calls is an edge of its own (kernel §13 item 12, *A
         // defect*, (d)). It has no contract, as the fallback below says.
         if (m.declOf(target)) |d| if (d.kind == .foreign_value and d.rung != .suspends) return .{ .no_contract = true };
+        // A value of a function type with no parameters (an applied
+        // function, `eq = (k = 1; λx y → …)`, or a constant, `pub eq =
+        // keeper`) whose contract names every function its body can answer
+        // (`answers`, each a known code whose captures hold no cell, or a
+        // declaration): a call of it runs one of those, and does what that
+        // one's contract says
+        // (kernel §6 rule 11, amended 2026-12-31; #3437).
+        if (try m.declContract(target)) |c| if (c.answers) |xs| if (xs.len != 0) return m.answersEffect(xs);
         if (try m.isFunction(target)) return .{ .no_contract = true };
         if (m.valueIsFunction(target)) |is_fn| if (!is_fn) return .{};
         return .{ .no_contract = true };
+    }
+
+    /// What a call of one of the functions `xs` can do (`edgeEffect`): the
+    /// join of each one's contract, read as a function's is. A named
+    /// declaration is read by its own contract, and one of no parameters
+    /// there, or a code whose contract does not match its parameters and
+    /// captures, has no contract. A named declaration of this module is
+    /// noted as read (`row_read`), as `rowEdgeEffect` notes the target, so a
+    /// row that read its contract is read again when it changes.
+    fn answersEffect(m: *Mod, xs: []const Contract.Made) Allocator.Error!Contract.Effect {
+        var out: Contract.Effect = .{};
+        for (xs) |x| {
+            const c: *const Contract.Contract = if (x.inst == Contract.none) blk: {
+                if (x.decl[0] == Contract.none) return .{ .no_contract = true };
+                const d = try m.declContract(x.decl);
+                if (x.decl[0] == m.in.module and x.decl[1] < m.row_read.bit_length) m.row_read.set(x.decl[1]);
+                const dc = d orelse return .{ .no_contract = true };
+                if (dc.arity == 0) return .{ .no_contract = true };
+                break :blk dc;
+            } else blk: {
+                if (x.own_params == 0 or x.own_params + x.caps.len != x.contract.arity) return .{ .no_contract = true };
+                break :blk x.contract;
+            };
+            out = Contract.Effect.join(out, .{ .writes = c.writes() or c.asksOwn(), .keeps = c.escapes(), .rewrites = Contract.rewritesFn(c) });
+        }
+        return out;
     }
 
     /// Whether the value of declaration `t` is a function, by its type
