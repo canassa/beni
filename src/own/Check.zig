@@ -50,9 +50,12 @@ const none = Loc.none;
 const no_via: [2]u32 = .{ none, none };
 
 /// The most units of work that one declaration may do over all of its walks,
-/// whatever it earns (kernel §8, `Mod.declBudget`): about 16 times the
-/// largest declaration of an ownership root (research report 138).
-pub const max_walk_steps: u64 = 1 << 25;
+/// whatever it earns (kernel §8, `Mod.declBudget`, amended 2026-12-31): a
+/// chain of 200 `case`s on helpers that write the record they are handed,
+/// whose cost is the square of its lines, is judged in about a second
+/// (#3298). It was 2²⁵, about 16 times the largest declaration of an
+/// ownership root (research report 138).
+pub const max_walk_steps: u64 = 1 << 27;
 
 /// How deep one walk's evaluation of nested expressions goes (kernel §8,
 /// amended 2026-12-23): past it the declaration gives up, loudly. The walk

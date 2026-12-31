@@ -2414,6 +2414,32 @@ test "the ownership check of 108 sequential cases on a Result is judged in bound
     try s.finish("the checker on 108 cases on a Result", try s.eventBound(&args, "R.beni", "ownership_module", 400));
 }
 
+// #3298: the same chain, 200 lines of each form, judged. The owner took
+// n² for these chains on 2026-12-31 and raised the budget of a declaration
+// from 2²⁵ to 2²⁷ units (ownership-kernel.md §8, amended 2026-12-31), so
+// that 200 lines are judged in about a second; an escape of a write is read
+// by its roots and the test that a value's parts are apart is made once.
+// Calibration (ReleaseFast LLVM, the `ownership_module` event, lowest of 3):
+// before, each form a limit from about 110 lines, and 200 lines past the
+// budget in 660-710 ms on a quiet machine (1 000-1 070 ms with no budget on a
+// loaded one); after, judged in 990-1 020 ms on that loaded machine, 96 to
+// 102 million units of the 134 million. The runs must exit 0, so a limit
+// fails the scenario. The bound is 1 500 ms.
+test "the ownership check of 200 sequential cases is judged in bounded time" {
+    var s = try Perf.init(.alone);
+    defer s.deinit();
+    try s.w.write("R.beni", try sequentialCases(s.arena(), 200, .result));
+    try s.w.write("M.beni", try sequentialCases(s.arena(), 200, .maybe));
+    try s.w.write("C/Main.beni", try sequentialCases(s.arena(), 200, .other_module));
+    try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 200, .helpers));
+    try s.w.write("P.beni", try sequentialCases(s.arena(), 200, .page));
+    const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json" };
+    try s.finish("the checker on 200 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 1_500));
+    try s.finish("the checker on 200 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 1_500));
+    try s.finish("the checker on 200 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 1_500));
+    try s.finish("the checker on 200 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 1_500));
+}
+
 const CasesForm = enum { result, maybe, other_module, helpers, page };
 
 /// `n` sequential `case`s on the answers of helpers that write the record

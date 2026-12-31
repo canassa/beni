@@ -5235,7 +5235,7 @@ paths:
   escaped: a list handed down 18 closures to one that kept it was written in place. A walk is bounded by
   the two rules above and the limit below, not by a depth.
 - **One declaration does at most what its own instructions earn, and never more than
-  `Check.max_walk_steps` units of work** (33 554 432), **over all of its walks**: one budget for each
+  `Check.max_walk_steps` units of work** (134 217 728, 2²⁷; *amended 2026-12-31*, below), **over all of its walks**: one budget for each
   declaration (`Mod.declBudget`, `Mod.decl_steps`), which every loop that no memo bounds counts
   against. The location table's work counts against the module alone: the table keeps what it built for
   every declaration, so which declaration builds a layout or a projection first depends on their order
@@ -5293,6 +5293,22 @@ paths:
   functions (`solveCodes`) counts too: the rounds walk again and keep counting; they do not start the
   count again.
 
+  *Amended 2026-12-31 (#3298, the owner's decision): `max_walk_steps` is 2²⁷, where it was 2²⁵.* A
+  chain of `n` lines that each hand the record of the line before to a helper that writes it and
+  match its answer (`b₂ = case apply b₁ k of Ok nb → nb; Err p → { b₁ | log = List.push b₁.log p }`)
+  costs about n² units: each later read is tested against each write before it (§8.1). The owner
+  took that cost for such chains, and a budget that judges 200 lines of them in about a second. At
+  2²⁵ each of the four forms of `test-perf` (a `Result`, a `Maybe`, helpers of another module, a
+  page's `update`) was a limit from about 110 lines. With the cuts of this date (*The escapes of a
+  write are read by its roots*, *The test that a value's parts are apart is made once*), 200 lines
+  of each cost 96 to 102 million units and are judged: about 1.0 s of the checker on a loaded
+  machine and 0.7 s on a quiet one (ReleaseFast, LLVM), with 208 MB held. The walk of such a chain
+  holds about n² atoms too, so from about 225 lines it passes `held_limit` (2²⁸ bytes, unchanged)
+  before it passes the units: 400 lines are a limit in about 0.95 s, at a peak of 310 MB of memory. A declaration that
+  passed 2²⁵ before passes 2²⁷ at four times the work, so a walk that ends at its budget takes up to
+  four times as long to end; `module_cap` is 2²⁷ as before, so a module never does more work than
+  it did.
+
 - **One module does at most `Check.moduleBudget` units of work: 65 536 (`module_floor`), what its
   instructions earn** (`Mod.earnedUnits`), **`decl_floor` for each value declaration and what the layouts of
   each walked declaration earn** (`Mod.declBudget`), **and never more than 134 217 728 (2²⁷,
@@ -5325,7 +5341,7 @@ paths:
   earns at most 32 768 + 128 · 4 096 units (a layout has at most 4 096 entries, `Loc.max_layout_entries`),
   about 1.6 ms at 3 ns a unit (ReleaseFast); one of three to five over small types, the common case,
   earns 0.1 to 0.2 ms with the floor shared over its declaration. A declaration never does more than
-  2²⁵ units and a module never more than 2²⁷ (0.3 s at the 2.2 ns a unit measured there, ReleaseFast).
+  2²⁷ units (2²⁵ before 2026-12-31, below) and a module never more than 2²⁷ (0.3 s at the 2.2 ns a unit measured there, ReleaseFast).
   The walks that the budget pays for are about linear in what they earn for (*The duplicate test*,
   below), so the shapes of research reports 135 and 136 are accepted, at 0.06 to 0.13 s of the checker for a
   thousand lines at `--jobs=1` (ReleaseFast, LLVM). The slowest found, functions that each build a list of
@@ -5476,6 +5492,36 @@ paths:
   builds compare the two where at most 256 escape atoms are new (§9). `run/RecursiveTypeOfCellsWalked`
   (a recursive type that holds core `Ref` cells, walked by a function whose callbacks renew them) passed
   its budget before.
+
+  **The escapes of a write are read by its roots** (*added 2026-12-31*, #3298; `Frame.writeEscaped`).
+  A write that a frame demands is refused where an escape of a context on a run with the write's holds
+  one of its cells (`demand`). Two atoms are one cell only at one root and entry (`overlap`), so the
+  demand reads, for each root and entry of the write (the keys of its index, `WIndex`, or each atom of
+  a write of few atoms, a unit each), the escape atoms at that root and entry (`escIndex`, which
+  indexes each escape atom once, a lookup), a lookup and a unit for each atom. A frame with no escape
+  reads none, and where the scan of every escape, a call for each at most, costs no more than the
+  least that the lookups cost, the demand scans them as before. Before, each demand read every escape of the frame, a unit each and a call for each escape
+  of a context on a run with the write's: a chain of `n` lines that each write a list and hand it on
+  read about n²/2 escapes, 3.0 of the 106.2 million units of the chain of 200 `case`s on a `Result` of
+  `test-perf`. The answer is the scan's, so no verdict moves but through the budget; a safe build
+  makes the scan again for the first 64 writes of a frame and every 16th after, and compares the two
+  (§9).
+
+  **The test that a value's parts are apart is made once** (*added 2026-12-31*, #3298; `apart_memo`).
+  Whether no cell is at two places of one value (`valueApart`, the test of each argument of a call and
+  of each operand that a write reads) is kept for the frame, by the value and whether a store is tested
+  (`store_apart`): a value never changes once it is made, and nor do the runs of its roots' entries or
+  whether a root holds each cell once (`linear`). The one fact of the depth it is asked at that the
+  test reads is the bound of 8 on the nest of constructions and joins (above): a no answered at one
+  depth is the answer at any depth deeper, and a yes is the answer at any depth at which the deepest
+  construction or join it read stays inside the bound. It is not kept, nor read, where the write in
+  judgement has a context or a set of paths (`armLive` reads them), under `drop_old`, inside a walk of
+  values or a check (§9), past the budget, or where the test met a function value or a value of no
+  claim (what such a value holds can grow while the walk runs). A kept answer is a lookup. Before, a
+  chain of `n` calls, each handed the value the line before made, tested the parts of that value again
+  at each later call that reached it: 7.0 of the 103.2 million units of the chain of 200 `case`s on a
+  `Result`. A safe build makes the first 64 tests that a kept answer replaces again, and every 16th
+  after, and compares them (§9).
 
   **The runs of new names are walked once** (research report 134). The run of a `version` or `taken`
   entry holds older atoms, and their runs older ones again, so a chain of `n` writes reaches `n`
@@ -5968,7 +6014,7 @@ declaration's walks — the rounds of its groups, the pairs of the demands, the 
 tests of runs of atoms and the walks of the parts of a value — is counted by the elements it visits, so
 a declaration does at most `max_walk_steps` units however many times it is walked. The location
 table's work is counted with it. So **a declaration of `n` instructions that walks layouts of `L`
-entries in all does at most min(2²⁰ + 32 768·n + 128·L + 2·p, 2²⁵) units**, where `p` is the pairs of
+entries in all does at most min(2²⁰ + 32 768·n + 128·L + 2·p, 2²⁷) units**, where `p` is the pairs of
 lists in its literals, **a module at most the sum over its declarations and its types, and never more
 than 2²⁷, and a build at most the sum over its modules**: linear in the size of the program and of the
 layouts its instructions walk, and at most 2²⁷ for any one module, whatever the shape of its types or the
