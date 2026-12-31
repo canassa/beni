@@ -821,8 +821,8 @@ starts outside that scheduler: a `window.postMessage`, a
 wait, 2 ms at a time and 10 s at most, for a host promise it counts from
 its call to its settling: a `data:` fetch and its finite response-body
 reads, an image's `decode()` and `createImageBitmap()`
-(`browser/tea/WebGpuInputs`), and under `--webgpu` Chrome's own WebGPU
-(`docs/design/webgpu.md` §10). One still pending after 10 s fails the
+(`browser/tea/WebGpuInputs`), and Chrome's own WebGPU, with `--webgpu`
+or without (`docs/design/webgpu.md` §10; `browser/prerender/BaseGpu`). One still pending after 10 s fails the
 step. A page has settled once its microtasks have run and a turn of the
 event loop has passed with no continuation of core's scheduler left to
 run. The scheduler runs 64 tasks a turn and goes on in a `setImmediate`

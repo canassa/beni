@@ -1,0 +1,14 @@
+-- load
+<body>
+  <main>
+    <button id="ask">"ask"</button>
+    <output id="log"></output>
+  </main>
+</body>
+-- click #ask
+<body>
+  <main>
+    <button id="ask">"ask"</button>
+    <output id="log">"no adapter: 200 of 200"</output>
+  </main>
+</body>
