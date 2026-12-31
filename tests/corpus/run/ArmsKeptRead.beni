@@ -71,5 +71,6 @@ step a b c d g h t r0 =
 main : Program
 main =
     Node.printLines
-        [ String.fromInt (step (Just 3) (Just 3) Nothing (Just 3) Nothing Nothing C { n = 1, xs = [ 1 ] })
+        [ String.fromInt
+            (step (Just 3) (Just 3) Nothing (Just 3) Nothing Nothing C { n = 1, xs = [ 1 ] })
         ]

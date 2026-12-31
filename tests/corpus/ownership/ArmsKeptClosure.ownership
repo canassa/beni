@@ -1,12 +1,12 @@
 module ArmsKeptClosure
-  14:19 List.push r: accepted param
-  32:29 call ArmsKeptClosure.wr l0: rejected later-use: it is read again at 33:10 (<call Maybe.withDefault>)
-  33:42 List.push l1: rejected captured: a function captured it
-  34:29 call ArmsKeptClosure.wr l2: rejected later-use: it is read again at 37:10 (<call Maybe.withDefault>)
-  35:29 call ArmsKeptClosure.wr l3: rejected later-use: it is read again at 37:10 (<call Maybe.withDefault>)
-  36:29 call ArmsKeptClosure.wr l4: rejected later-use: it is read again at 39:9 (<call ArmsKeptClosure.rd>)
-  37:42 List.push l5: rejected captured: a function captured it
-  38:42 List.push l6: rejected captured: a function captured it
+  16:19 List.push r: accepted param
+  34:29 call ArmsKeptClosure.wr l0: rejected later-use: it is read again at 35:10 (<call Maybe.withDefault>)
+  35:42 List.push l1: rejected captured: a function captured it
+  36:29 call ArmsKeptClosure.wr l2: rejected later-use: it is read again at 39:10 (<call Maybe.withDefault>)
+  37:29 call ArmsKeptClosure.wr l3: rejected later-use: it is read again at 39:10 (<call Maybe.withDefault>)
+  38:29 call ArmsKeptClosure.wr l4: rejected later-use: it is read again at 41:9 (<call ArmsKeptClosure.rd>)
+  39:42 List.push l5: rejected captured: a function captured it
+  40:42 List.push l6: rejected captured: a function captured it
   summary wr: π2 W; res [#Just.0 π2@0]
   summary rd: π2 ; res
   summary step: π6 W; res

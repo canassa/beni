@@ -7,6 +7,8 @@
 -- `l1`, so that write stays refused.
 import List
 import Maybe
+
+
 wr : Maybe Int, List Int → Maybe (List Int)
 wr k r =
     case k of
