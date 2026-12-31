@@ -1,0 +1,13 @@
+--! The second module of CellWriteFromAnotherModule: a top-level cell of a
+--! callback, and a reader that calls what it holds. Nothing here suspends,
+--! so this module calls the callback as one that cannot.
+
+import Ref exposing (Ref)
+
+
+pub cellR : Ref (⊤ → String)
+cellR = Ref.make λ⊤ → "initial"
+
+
+pub callIt : ⊤ → String
+callIt _ = (Ref.with cellR identity) ⊤

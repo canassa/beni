@@ -103,8 +103,8 @@ apart left right =
 - A cell handle, a function and a value of a host type (a `Socket`) are no part of the contents:
   `Ref.with` may answer them, and a store asks nothing of them.
 - A handle can go anywhere: a record field (`Ref.update m.world f`), a list, a closure, a fiber.
-- `Deferred a`: a value set once. `Deferred.make ⊤`, `Deferred.complete d v`, `Deferred.wait d`
-  waits until it is set, `Deferred.poll d`.
+- `Deferred a`: a value set once. `Deferred.make ⊤`, `Deferred.complete d v`, `Deferred.wait d` waits until it is set, `Deferred.poll d`.
+- A module calls the function in its own top-level cell as its own code makes it: one that cannot wait when no write in the module stores one that can. A write from another module, into an exported cell or through an exported setter that stores its argument, must not make it wait (`cell_rung_raised`). Make that write in the cell's module, or store a function that does not wait.
 - `Clock.now ⊤` is the time in milliseconds on the calling fiber's clock. A test can run a fiber on
   a virtual clock with `Clock.run`.
 - `Clock.virtual t` makes a virtual clock that reads `t`. `Clock.adjust clock d` moves it forward by
@@ -296,4 +296,4 @@ save ms =
         Log.warn "saving took ${ms} ms"
 ```
 
-Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §15.1, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.
+Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.3, §14.7, §15.1, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.

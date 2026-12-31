@@ -79,7 +79,7 @@ pub fn check(e: *Effects, in: Input) Error!void {
         const src = s.sources.items[p.source];
         const text = (try sync.message(src)) orelse continue;
         defer in.cx.gpa.free(text);
-        const code: diagnostic.Code = if (src.demand.pure) .impure_callback else switch (src.demand.kind) {
+        const code: diagnostic.Code = if (src.demand.kind == .cell) .cell_rung_raised else if (src.demand.pure) .impure_callback else switch (src.demand.kind) {
             .main, .value, .method, .read => .must_not_suspend,
             else => .sync_boundary,
         };
@@ -277,7 +277,7 @@ const Sync = struct {
                 return .{ @backingInt(decl.inst_start), decl.name_token };
             },
             .handler, .row, .key, .signature, .read => return .{ d.site, null },
-            .argument => {},
+            .argument, .cell => {},
         }
         if (d.site >= bir.insts.len or d.param == none) return .{ d.site, null };
         const arg = y.argument(d.site, d.param) orelse return .{ d.site, null };
@@ -451,12 +451,24 @@ const Sync = struct {
                     .{cx.interner.slice(cx.bir.symbol(decl.name))},
                 );
             },
-            .argument => {},
+            .argument, .cell => {},
         }
         var callee: std.Io.Writer.Allocating = .init(y.scratch);
         defer callee.deinit();
         try y.referenceName(&callee.writer, d.site);
         const name = callee.written();
+        if (d.kind == .cell) {
+            // §14.3 rule 3, amended 2026-12-31: the rung the cell's module
+            // published, which its own reads call the cell at.
+            if (d.param == none) return w.print(
+                "A function stored in `{s}` must not suspend: the module of `{s}` calls what it holds as a function that cannot suspend, and a write from another module cannot change that.",
+                .{ name, name },
+            );
+            return w.print(
+                "This function must not suspend: `{s}` stores it in a cell of its module, whose own code calls what the cell holds as a function that cannot suspend, and a write from another module cannot change that.",
+                .{name},
+            );
+        }
         if (d.pure) return y.leadPure(w, d, name);
         if (d.method != none) {
             return w.print("The `{s}` this call hands `{s}` must not suspend: `{s}` calls it synchronously.", .{ cx.interner.slice(@fromBackingInt(@intCast(d.method))), name, name });
@@ -661,7 +673,7 @@ const Sync = struct {
 
     fn hint(y: *Sync, w: *std.Io.Writer, src: Effects.Source) std.Io.Writer.Error!void {
         _ = y;
-        if (src.demand.pure) {
+        if (src.demand.pure and src.demand.kind != .cell) {
             try w.writeAll(
                 "Hint: a pure function may neither suspend nor do anything impure, such as a `Ref` operation or a log through `Log`; a call into `Debug` is allowed. Do that work before or after the call, with what the call answers.",
             );
@@ -679,6 +691,9 @@ const Sync = struct {
             ),
             .method => try w.writeAll(
                 "Hint: compare what the values hold, and do the work that suspends before comparing them.",
+            ),
+            .cell => try w.writeAll(
+                "Hint: a cell's module reads it at the rung its own code gives it. Make the write in that module, so that its reads call the function as one that may suspend, or store a function that does its waiting elsewhere.",
             ),
             else => try w.writeAll(
                 "Hint: a function called synchronously cannot wait for anything. Do the work that suspends before handing this function over, and pass it what that work produced.",

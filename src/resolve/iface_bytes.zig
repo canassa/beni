@@ -117,7 +117,10 @@ pub const magic = "BENIIFC\x00";
 /// 27: and `fresh_read` in bit 4: whether a read of such a value can be
 /// seen, so that an importer reads an applied function through its read
 /// entry (`Convention.read`; language.md §6's table, amended 2026-12-31).
-pub const format_version: u32 = 27;
+/// 28: an effect class word carries `cell` in bit 14: its demand is a
+/// fixed class's rung, which a use must not raise (transparent-effects-
+/// proposal.md §14.3 rule 3, amended 2026-12-31; #2126).
+pub const format_version: u32 = 28;
 
 /// The columns, in this order and no other (`hidden_types` since
 /// format 4, the vocabulary tables since format 8, `checker-v2.md` §14.2,

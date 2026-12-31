@@ -1474,6 +1474,56 @@ every group of the module has been checked (§14.4).
    generalises its bits). *Not closed:* another module's use copies an imported value's classes
    fresh, so a write from another module into an exported cell, or through an exported setter,
    does not reach the reads of the module that defines the cell (#2126, the owner's decision).
+
+   *Amended 2026-12-31 (#2126, the manager's decision; the owner may reverse it): **a write from
+   another module may not raise a fixed class.*** The sentence above described a hole: with
+   `pub cellR = Ref.make λ⊤ → "initial"` and a reader `callIt` in module `Cell`, a module that
+   stored a function that suspends, `Ref.set Cell.cellR replacement`, was accepted, and `callIt`
+   called it as one that cannot suspend: it printed the waiting task, and later stopped with a
+   `TypeError` in `Task$deliverable`. The defining module's reads call a fixed class at its final
+   rung, and another module's copy is fresh, so the rung is a demand on that copy: the interface
+   publishes it on the class as a `sync` demand with the bit `cell`
+   (`Interface.EffectBlock.cell_bit`), and none when the class suspends. A class of a scheme that a use's copy flows into a fixed class through (a
+   setter's parameter, one with the cell's class or one whose copy a stored λ calls; the second
+   bullet above) carries the lowest such rung the same way. An importer whose copy rises above it
+   is refused with **`cell_rung_raised`**, at the write, naming the declaration it went through,
+   the published rung and the chain that makes the copy rise (§15.4)
+   (`check/bad/CellWriteFromAnotherModule`, `check/bad/CellWriteThroughSetter`). A use in the
+   defining module is unchanged: its copy is the fixed class itself, which a write raises, so the
+   demand is never applied there. The guarantee is §15's: no function that suspends reaches code
+   that calls it as one that cannot. A registry still takes handlers from other modules that do
+   not suspend (`run/CellHandlerFromAnotherModule`), and a module that wants handlers that suspend
+   stores one itself, or its readers call the cell's class as one that may. *The precision lost:*
+   a class is a class of a type, so the checker cannot tell a write from a read whose function an
+   importer joins with another (`if c then (Ref.with Cell.cellR identity) else slow`). Such a join
+   is refused too, although only a write breaks the guarantee; inside the defining module the same
+   join raises the fixed class. A λ around the read is a class of its own and is accepted:
+   `if c then (λ⊤ → (Ref.with Cell.cellR identity) ⊤) else slow`.
+
+   **Only a class another module can write gets the demand** (`EffectsBlock.writable`): a class
+   that is a function type or holds one (§14.5), at a place of the scheme that is below a
+   function's parameter, which the function may store; below an argument of a type that holds a
+   cell (`MutableTypes`' `holds_mutable`), a function, or is a `foreign type`, whose contents beni
+   does not see; or that is an application of a type that holds a cell, whose one class is the class
+   of what the cell holds (`type Registry = Registry (Ref (⊤ → String))`). A class reached only
+   through record fields, tuple elements, results and the arguments of a type with no function and
+   no cell is a value no write reaches, so a join there is a read and is accepted: a parser value
+   `pub loudParser = Parser λs → …` joined with another, or the field `cb` of
+   `pub cfg = { cell = Ref.make 0, cb = λ⊤ → "x" }`. A type variable's class gets none either: it
+   carries realms and erasures, no read calls it at a rung, and a worker value
+   `Worker.program { … }` fixes the classes of its message type, which a sender in another module
+   fills with whatever it sends. The other reading, publishing every writable fixed class as
+   `suspends`, keeps such joins but refuses every reader of the cell in a `sync` position (a page's
+   `update`), a wider refusal for the same guarantee (CLAUDE.md rule 7).
+
+   **The demand is `sync`, never `pure`.** A copy that rises from `pure` to `impure` is not
+   refused, though the defining module calls the class as pure, which lets `--release` drop a call
+   whose value nothing reads. A `pure` demand refused a real page: a nominal type has one class
+   (§14.5), so the fixed `Html Msg` of a top-level view value is also the class of every function
+   that a value carried by `Msg` holds, and a page that handed its `view` a model with an impure
+   machine in it was refused, though nothing in the view calls the machine
+   (`browser/tea/BallMachine`). That narrower hole, an impure function in a cell its module calls
+   as pure, is #3527. Interface format 28.
 4. **A reference to a generalised local `let` binding shares its classes** (§4.2 rule 7): its
    instance and its definition are one class, which is §4.3's extraction hazard, accepted.
 5. **An annotation's arrows are inferred, never promised.** The annotation says nothing about
