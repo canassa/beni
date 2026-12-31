@@ -28,3 +28,25 @@
   [Paragraph [Text "& © ∲ # \" &MadeUp;"]]
 "[a](javascript:alert(1)) [b](<a b>)"
   [Paragraph [Link "javascript:alert(1)" Nothing [Text "a"],Text " ",Link "a%20b" Nothing [Text "b"]]]
+"![an *image*](https://example.com/a.png \"title\")  \nline"
+  [Paragraph [Image "https://example.com/a.png" (Just "title") [Text "an ",Emphasis [Text "image"]],HardBreak,Text "line"]]
+"![image](/a.png) \nline"
+  [Paragraph [Image "/a.png" Nothing [Text "image"],SoftBreak,Text "line"]]
+"[link](/url)  \nline"
+  [Paragraph [Link "/url" Nothing [Text "link"],HardBreak,Text "line"]]
+"[link](/url) \nline"
+  [Paragraph [Link "/url" Nothing [Text "link"],SoftBreak,Text "line"]]
+"*em*  \n**strong** \nline"
+  [Paragraph [Emphasis [Text "em"],HardBreak,Strong [Text "strong"],SoftBreak,Text "line"]]
+"`code`  \n`code` \nline"
+  [Paragraph [CodeSpan "code",HardBreak,CodeSpan "code",SoftBreak,Text "line"]]
+"<https://example.com>  \n<a@b.c> \nline"
+  [Paragraph [Link "https://example.com" Nothing [Text "https://example.com"],HardBreak,Link "mailto:a@b.c" Nothing [Text "a@b.c"],SoftBreak,Text "line"]]
+"raw <b>  \n</b> \nline"
+  [Paragraph [Text "raw ",HtmlInline "<b>",HardBreak,HtmlInline "</b>",SoftBreak,Text "line"]]
+"[  \nin a label](/url) [ \nopen"
+  [Paragraph [Link "/url" Nothing [HardBreak,Text "in a label"],Text " [",SoftBreak,Text "open"]]
+"[link](/url)  \n===="
+  [Heading 1 [Link "/url" Nothing [Text "link"]]]
+"text &copy;  \n\\*  \n]  \nline"
+  [Paragraph [Text "text ©",HardBreak,Text "*",HardBreak,Text "]",HardBreak,Text "line"]]

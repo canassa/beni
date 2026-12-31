@@ -18,7 +18,7 @@ and gives its blocks. It never fails: every text is a document.
 
 | Inline | Is |
 |---|---|
-| `Text s` | text, with escapes and character references decoded |
+| `Text s` | text, with escapes and character references decoded; never empty |
 | `CodeSpan s` | `` `code` `` |
 | `Emphasis inlines`, `Strong inlines` | `*a*`, `**a**` |
 | `Link destination title inlines` | `[a](/url "title")`, a reference, or an autolink |
