@@ -21,6 +21,12 @@ import Task
 pub foreign impure inject : String → ⊤
 
 
+--| The WGSL of the compute shader `name` (`affine`, `scale` or `swap`). The
+--| fake host runs these three, by the JavaScript beside their source, and
+--| checks their bindings and dispatches.
+pub foreign pure kernel : String → String
+
+
 --| Settle the loss of the latest device made since `inject
 --| "lost-controlled"`: `"reject"` rejects its `lost` promise, and any other
 --| text resolves it with that reason.

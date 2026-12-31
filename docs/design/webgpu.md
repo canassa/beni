@@ -1697,18 +1697,42 @@ boundary cases** are `browser/gpu/CtsBoundaries`: map, mapped-range,
 mapped-at-creation, `writeBuffer`, immediate-data, bind-group-layout index and
 occlusion-query index edges from the pinned CTS, each case's outcome copied
 from the CTS into the fixture, never from the wrapper. **The differential
-harness** is `GpuDiff` in the test platform and `browser/gpu/Differential`:
-sixteen seeds of 24 buffer operations (create, mapped at creation or not;
-write; copy; a copy whose source is destroyed between encoding and submit;
-clear; read back; map a range; destroy; and a closing read of every buffer) with offsets and sizes
-on their edges, run through the wrappers and on raw WebGPU, each on a device
+harness** is `GpuDiff` in the test platform: seeded sequences of operations
+(`GpuDiffGen`), run through the wrappers and on raw WebGPU, each on a device
 of its own, compared operation by operation as `ok`, `error` or the bytes
-read; a difference prints the seed, the sequence and both lists. Under the
-gates both halves run on the fake host, which now also models the copy and
-clear rules the harness reaches as the specification places them: usages,
-bounds and the device at encoding, and at submit a validation error, with
-nothing run, for an invalid or resubmitted command buffer or one that uses a
-buffer destroyed since it was encoded; under `test-webgpu`, on Chrome's WebGPU.
+read. A page of sixteen seeds covers each family of operations:
+
+| Page | Operations |
+|---|---|
+| `Differential` | buffers: create, mapped at creation or not; write; copy; a copy whose source is destroyed between encoding and submit; clear; read back; map a range; destroy |
+| `DifferentialTextures` | textures of one, two and three dimensions, with layers, mip levels and view formats: create, `writeTexture`, the three texel copies, views, destroy, a whole level read back |
+| `DifferentialCompute` | three shaders over automatic and explicit layouts: bindings at offsets and with dynamic offsets, direct and indirect dispatches, the words they wrote read back |
+| `DifferentialQueries` | query sets: create, occlusion queries in a render pass, resolves into buffers with other bytes, destroy; no draw runs in a query, so every result is zero |
+
+Every page but the first mixes its operations with the buffer operations on
+the same buffers, and every sequence ends with a read of each buffer and
+texture. The generator knows what each slot holds: most operations are valid
+ones on their edges, and one in four has one parameter spoiled. It predicts no
+outcome. A page's last line of each step counts how often each operation was
+accepted, so its golden shows that the seeds reach both sides of the rules. A
+difference prints the seed, the first operation answered differently with both
+answers, the sequence and both lists.
+
+Under the gates both halves run on the fake host, which models the rules the
+harness reaches as the pinned specification places them, never as the wrappers
+behave: at creation, at encoding and at submit, where an invalid or resubmitted
+command buffer, or one that uses a resource destroyed since it was encoded, is a
+validation error and nothing runs. It keeps the texels of plain color formats.
+It runs no WGSL: `GpuHost.js` holds a JavaScript function beside the source of
+each of the harness's three shaders, and checks the bind groups, usage scopes
+and dispatches of those only. Under `test-webgpu` the same pages, with the same
+goldens, run on Chrome's WebGPU, which is what checks the fake. The generator
+leaves out one difference that beni makes on purpose: a view of a destroyed
+texture, which the wrappers refuse at once (§6.2) and the native API makes.
+Render pipelines and draws, render bundles, error-scope sessions and batches
+have no family yet (#2305). `DifferentialControl` checks the harness itself: it
+gives the two halves sequences that differ in one number, and its golden is the
+report, with the words each shader writes worked out by hand.
 
 *Amended 2026-12-11 (#2795, slice A10 of `plans/966-port.md`).* The test platform the
 `browser/gpu/` pages build for (`tests/platforms/gpu`, `gpu-test`) layers on `browser-inline`, not
