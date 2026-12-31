@@ -1273,7 +1273,8 @@ pub const Builder = struct {
         // where it was read: its message is there already, and one region
         // has one message (`Module.reportKeyErrors`). At another region the
         // body is read again, so that region gets its own message.
-        // A module with no issue makes no such key.
+        // Such an entry exists only after an issue, so until `key_errors` has
+        // one there is nothing to look up, and a module with none pays nothing.
         const any_issue = if (b.key_errors) |list| list.items.len != 0 else false;
         if (shape.known and any_issue) {
             const issue_key = try shape.keyWithIssue(b.store, b.types, @backingInt(id), args, b.key_region, b.scratch);
@@ -1309,9 +1310,12 @@ pub const Builder = struct {
                     // the chain with its links (`KeyKinds.chainEnd`).
                     const end = KeyKinds.chainEnd(b.store, actual);
                     const k = try shape.keyWithIssue(b.store, b.types, @backingInt(id), args, b.key_region, b.scratch);
+                    // New: an alias inside its own expansion is `err` above.
+                    if (std.debug.runtime_safety) std.debug.assert(!b.memo().contains(k));
                     b.memo().putAssumeCapacity(k, if (b.store.content(end) == .err) end else actual);
                 }
             } else if (shape_key) |k| {
+                if (std.debug.runtime_safety) std.debug.assert(!b.memo().contains(k));
                 b.memo().putAssumeCapacity(k, shape.endOf(b.store, actual));
                 owned = null;
             }

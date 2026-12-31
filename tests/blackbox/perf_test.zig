@@ -937,7 +937,7 @@ test "checking a diamond of aliases deeper than the reader's bound is linear in 
 // did not end in 60 s (Debug). It is shared inside one region now
 // (checker-v2.md §7.4, amended 2026-12-31). The annotation has two regions,
 // and each reads the diamond for its own message. Calibration
-// (ReleaseFast, instructions): 28.8 M / 39.7 M at depth 100 / 200, a ratio
+// (ReleaseFast, instructions): 29.0 M / 40.0 M at depth 100 / 200, a ratio
 // of 1.37.
 test "checking a diamond of aliases over a refused key is linear in its depth" {
     var s = try Perf.init(.concurrent);
