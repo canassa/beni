@@ -15,6 +15,13 @@ old or dead atom of an answer's base counts no unit, as in the scan. Kernel
 §8 amended. Fixture `run/RootKeptBoundLive` (a pin of six true refusals:
 master's safe beni crashes on it).
 
+The adversarial review found a panic that only the branch had: the base
+entries of an answer of another arm tested the answer again for each atom
+of its base (56 units against 22). The bases are now read apart, by their
+answers, once each (`keptBases`); fixture `ownership/RootKeptBases`.
+
 **What I learned.** The program of the issue is a live one (it reads `r0`
 at the end), but its variant without that read is a false refusal of the
-three-locals arms chain (#3443), the next item of this lane.
+three-locals arms chain (#3443), the next item of this lane. An index that
+makes a test cheaper must keep the walk's own order of tests: the walk
+tests an answer before its base, and the index had flattened the two.
