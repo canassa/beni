@@ -115,6 +115,7 @@ const beni_markup = @import("beni_markup");
 const Interface = @import("../resolve/Interface.zig");
 const Writes = @import("../writes/Writes.zig");
 const Lift = @import("Lift.zig");
+const PureTotal = @import("PureTotal.zig");
 const WorkerEntry = @import("WorkerEntry.zig");
 
 const Emit = @This();
@@ -4903,8 +4904,9 @@ const Emitter = struct {
         // Per program, its read sets and its keys' writes, for the root plan.
         const plan_groups = try a.alloc([]const []const u32, calls.len);
         const plan_writes = try a.alloc([]const []const Writes.Write, calls.len);
+        const plan_joined = try a.alloc([]const bool, calls.len);
         var text: std.Io.Writer.Allocating = .init(a);
-        for (calls, programs, plan_groups, plan_writes) |call, *out, *pg_out, *pw_out| {
+        for (calls, programs, plan_groups, plan_writes, plan_joined) |call, *out, *pg_out, *pw_out, *pj_out| {
             const prog = &call.program;
             out.* = .{ .update_context = update_context, .module = call.module, .inst = call.inst, .keys = &.{}, .steps = &.{}, .holes = &.{}, .groups = 0, .key_groups = &.{}, .written = &.{} };
             // The keys: the pass's leaves, or the one `*` key of a program
@@ -5215,6 +5217,7 @@ const Emitter = struct {
             out.groups = @intCast(groups.reads.items.len);
             pg_out.* = groups.reads.items;
             pw_out.* = key_writes;
+            pj_out.* = try e.joinedGroups(prog, out, all_holes[0..consumers.vholes.len], birs);
             out.key_groups = conflicts.key_groups;
             out.written = conflicts.written;
             out.lists = lists.out.items;
@@ -5236,8 +5239,77 @@ const Emitter = struct {
         // Only a lowering that writes pieces has them (`Lowering.piece`).
         const pieces = if (e.options.platform.lowering) |name| (if (findLowering(name)) |lw| lw.piece != null else false) else false;
         if (pieces) e.direct.?.view_pieces = try e.findViewPieces(w, calls, programs, birs);
-        if (pieces) try e.buildPlans(w, calls, programs, @constCast(e.direct.?.view_pieces), plan_groups, plan_writes, birs);
+        if (pieces) try e.buildPlans(w, calls, programs, @constCast(e.direct.?.view_pieces), plan_groups, plan_joined, plan_writes, birs);
         if (!e.options.release) try e.debugReach();
+    }
+
+    /// Per group of the program, whether a binding may read it
+    /// (`browser-inline.md` §8.4, *Buckets*): the group of a hole, of what
+    /// a hole calls, of a selector, of a `let` or of the `view`, and of an
+    /// argument of a view helper's call that is not proven pure and total,
+    /// which the lowering evaluates in the call's bindings
+    /// (`HoleFacts.entry_groups`). `consumers` are the program's holes and
+    /// producers, as the lowering is handed them.
+    fn joinedGroups(e: *Emitter, prog: *const Writes.Program, out: *const Lower.Direct.Program, consumers: []const Lower.Direct.Hole, birs: []const *const Bir) ![]const bool {
+        const a = e.scratch;
+        const joined = try a.alloc(bool, out.groups);
+        @memset(joined, false);
+        joined[out.root_group] = true;
+        for (consumers) |h| {
+            joined[h.group] = true;
+            if (h.selector_group < joined.len) joined[h.selector_group] = true;
+        }
+        for (out.lets) |let| joined[let.group] = true;
+        // Per hole that calls, by its place on a call path, which of its
+        // arguments are not proven pure and total.
+        var impure: std.AutoHashMapUnmanaged(u64, []const u32) = .empty;
+        for (prog.hole_calls) |hc| {
+            const m: Graph.Index = @fromBackingInt(@intCast(hc.module));
+            const facts: PureTotal = .{
+                .graph = e.graph(),
+                .interfaces = e.session.resolution.interfaces,
+                .bir = birs[hc.module],
+                .module = m,
+                .dispatch = e.dispatchOf(m),
+                .interner = &e.session.interner,
+            };
+            const b = facts.bir;
+            const d = b.instData(@fromBackingInt(hc.inst));
+            var list: std.ArrayList(u32) = .empty;
+            for (b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.rhs))), Bir.Inst.Index), 0..) |arg, i| {
+                if (!facts.safe(a, arg, true)) try list.append(a, @intCast(i));
+            }
+            try impure.put(a, (@as(u64, hc.module) << 32) | hc.token, list.items);
+        }
+        const mark = struct {
+            /// The arguments of the call the last hole of `path` makes, whose
+            /// facts are those the pass recorded for `facts_path`.
+            fn of(o: *const Lower.Direct.Program, by_hole: *const std.AutoHashMapUnmanaged(u64, []const u32), path: []const u64, facts_path: []const u64, into: []bool) void {
+                const hole = path[path.len - 1];
+                const list = by_hole.get(hole) orelse {
+                    // A call the walk did not name: every argument is kept.
+                    var i: u32 = 0;
+                    while (Lower.Direct.placeAt(o.arguments, @intCast(hole >> 32), i, facts_path)) |arg| : (i += 1) into[arg.group] = true;
+                    return;
+                };
+                for (list) |i| {
+                    const arg = Lower.Direct.placeAt(o.arguments, @intCast(hole >> 32), i, facts_path) orelse continue;
+                    into[arg.group] = true;
+                }
+            }
+        }.of;
+        // Each call the pass recorded arguments for, once: `Writes.plainCall`
+        // records a call's arguments in order, so none is there without the
+        // first.
+        for (out.arguments) |arg| if (arg.token == 0 and arg.path.len != 0) mark(out, &impure, arg.path, arg.path, joined);
+        // A call that shares another's facts has arguments of its own: alike
+        // in what they read, and not in whether they are pure and total.
+        for (prog.path_aliases) |pa| {
+            if (pa.from.len == 0) continue;
+            if (impure.get(pa.from[pa.from.len - 1])) |list| if (list.len == 0) continue;
+            mark(out, &impure, pa.from, try out.aliases.canonical(a, pa.from), joined);
+        }
+        return joined;
     }
 
     /// The root plan of every program (`browser-inline.md` §8.4, amended
@@ -5247,7 +5319,7 @@ const Emitter = struct {
     /// arguments of its function, the buckets of each root's row, keyed by
     /// the read paths the root owns, and which buckets each read set and
     /// each key selects. Every number is input-derived (CLAUDE.md rule 5).
-    fn buildPlans(e: *Emitter, w: *Writes, calls: []const Writes.Call, programs: []Lower.Direct.Program, vps: []Lower.Direct.ViewPiece, group_reads: []const []const []const u32, key_writes: []const []const []const Writes.Write, birs: []const *const Bir) !void {
+    fn buildPlans(e: *Emitter, w: *Writes, calls: []const Writes.Call, programs: []Lower.Direct.Program, vps: []Lower.Direct.ViewPiece, group_reads: []const []const []const u32, group_joined: []const []const bool, key_writes: []const []const []const Writes.Write, birs: []const *const Bir) !void {
         const a = e.scratch;
         const rho = Writes.rho_path;
         const none = Writes.none;
@@ -5348,6 +5420,9 @@ const Emitter = struct {
                 }
                 vp.args = args;
             }
+            // The groups a binding may read, alone: a group that is only a
+            // pure, total argument's has no bucket.
+            const joined = group_joined[pi];
             // Who owns each read: the root whose slice is the longest prefix
             // of it, the first placed among equals; the program's own `view`
             // owns the rest.
@@ -5359,7 +5434,7 @@ const Emitter = struct {
             const local: u32 = std.math.maxInt(u32);
             const owned = try a.alloc(std.ArrayList(u32), pieces.items.len + 1);
             @memset(owned, .empty);
-            for (reads) |set| for (set) |r| {
+            for (reads, joined) |set, has_bucket| if (has_bucket) for (set) |r| {
                 if (placed[r]) continue;
                 placed[r] = true;
                 var best: u32 = local;
@@ -5448,8 +5523,12 @@ const Emitter = struct {
                 }
                 vp.moved = moved.items;
             };
-            const group_buckets = try a.alloc([]const Lower.Direct.BucketRef, reads.len);
-            for (reads, group_buckets) |set, *gb| {
+            const group_buckets = try a.alloc(?[]const Lower.Direct.BucketRef, reads.len);
+            for (reads, joined, group_buckets) |set, has_bucket, *gb| {
+                if (!has_bucket) {
+                    gb.* = null;
+                    continue;
+                }
                 var refs: std.ArrayList(Lower.Direct.BucketRef) = .empty;
                 for (set) |r| {
                     const ref = bucket_of[r];

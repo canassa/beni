@@ -1810,7 +1810,7 @@ beni over `Js` in `Inline.beni`:
   eager; the classification is an uncapped iterative walk, so an expression's size alone never
   makes it guarded.
   *Amended 2026-10-25 (#1028):* a call of core's `List.set`, `update`, `push`, `pop`, `swap`,
-  `insertAt`, `removeAt` or `append` — `xs ++ ys` on lists is `List.append` (`Dispatch.appends`), `Lower.callsTotal` and
+  `insertAt`, `removeAt` or `append` — `xs ++ ys` on lists is `List.append` (`Dispatch.appends`), `PureTotal.callsTotal` and
   `Totality` both treat it so — or of a declaration that calls one, is not total: it edits its
   first argument in place once the ownership checker accepts the call, so two arms' writes would
   meet in one array if either ran ahead of the branch. It stays inside its arm, guarded like an
@@ -3141,6 +3141,18 @@ code settled, which the amendment left to the build:
   encoding. `groupBuckets` maps a read set to its buckets and `keyBuckets` a key to the buckets
   its writes conflict with, by `Writes.conflicts`, as `sparseConflicts` does for groups. A
   control's repair (§8.3) runs the buckets of the control's own binding entry.
+  *Amended 2026-12-30 (#2500):* the read sets that make buckets are those a binding entry may
+  join: a hole's, that of what a hole calls, a selector's, a `let`'s, the `view`'s, and that of an
+  argument of a view helper's call that is **not** proven pure and total, which the entries of the
+  call evaluate (`HoleFacts.entry_groups`). The reads of a pure, total argument
+  (`{banner model.status}`, `{note model}`) make no bucket for the argument's sake: a binding of the
+  helper's markup reads what it reads of the argument by its own read set. Before, such a read was
+  a bucket with no entry, which every key that writes the path selected, so a pass of one bucket
+  was `passes([…])` and the page shipped `passes` and its sort. The plan is made before any module
+  is lowered, so the plan and the lowering ask one function, `src/js/PureTotal.zig`, over the BIR
+  and the checker's answers. A call that shares another call's facts (`write-sets.md`, amended
+  2026-12-27) is asked for its own arguments: the two are alike in what they read, and not in
+  whether they are pure and total (`browser/inline/HelperArgSharedImpure`).
 - **Ordinals.** The runtime's `entry(f, buckets)` gives each entry its ordinal as it is made and
   adds it to each bucket of what it reads, one bucket or an array of them. The
   mount makes the program's own entries, then calls each root's factory in placement order, and a

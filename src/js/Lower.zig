@@ -48,6 +48,7 @@ const Allocator = std.mem.Allocator;
 const diagnostic = @import("diagnostic");
 const Bir = @import("../bir/Bir.zig");
 const Decision = @import("Decision.zig");
+const PureTotal = @import("PureTotal.zig");
 const CtorEq = @import("CtorEq.zig");
 const Graph = @import("../resolve/Graph.zig");
 const Interface = @import("../resolve/Interface.zig");
@@ -687,8 +688,10 @@ pub const Direct = struct {
         /// The program's own `view`'s row, `none` when it has no bucket.
         local_row: u32 = std.math.maxInt(u32),
         /// Per group (`Program.groups`), the buckets of its read set,
-        /// sorted, each once.
-        group_buckets: []const []const BucketRef = &.{},
+        /// sorted, each once. Null for a group only a pure, total argument
+        /// of a view helper's call has: no binding reads it, so its reads
+        /// have no bucket (`browser-inline.md` §8.4, *Buckets*).
+        group_buckets: []const ?[]const BucketRef = &.{},
         /// Per key, the buckets its writes conflict with, sorted.
         key_buckets: []const []const BucketRef = &.{},
         /// Some root reaches the model through a cell (`RootArg.cell`).
@@ -12956,39 +12959,6 @@ pub const Lowerer = struct {
         return Operator.atCall(l.in.graph, l.in.interfaces, l.bir, l.in.module, site, l.in.dispatch, l.interner) != null;
     }
 
-    /// Whether `site`, a call instruction, is a saturated call with no
-    /// hidden evidence of a declaration the checker proved total
-    /// (checker-v2.md §26: `Dispatch.EffectDecl.total` for this module's,
-    /// `Interface.Scheme.total` for an import's). Such a call terminates,
-    /// throws nothing and has no effect once its arguments are evaluated;
-    /// the arguments are the caller's to prove.
-    fn callsTotal(l: *Lowerer, site: Inst.Index) bool {
-        const d = l.bir.instData(site);
-        const callee: Inst.Index = @fromBackingInt(@intCast(d.lhs));
-        const c = l.bir.instData(callee);
-        const total = switch (l.bir.instTag(callee)) {
-            .top => l.in.dispatch.effectDecl(c.lhs).total,
-            .ext_value => blk: {
-                const iface = &l.in.interfaces[c.lhs];
-                const scheme = iface.values[c.rhs].scheme;
-                break :blk scheme != .none and iface.schemes[@backingInt(scheme)].total;
-            },
-            else => false,
-        };
-        if (!total or l.rootsOf(site).len != 0) return false;
-        // `xs ++ ys` on lists is `List.append`, a writer: `Basics.append`'s own bit is for strings too (`Dispatch.appends`).
-        if (l.in.dispatch.isListAppend(site) or l.in.dispatch.isListAppend(callee)) return false;
-        const use = l.referenceUse(callee);
-        return use.evidence == 0 and use.arity != 0 and use.arity == l.bir.subRange(@fromBackingInt(@intCast(d.rhs))).len();
-    }
-
-    /// Whether `site`, a `method_call`, runs a callee the checker proved
-    /// pure and total (`Dispatch.methodCallTotal`, which the ownership
-    /// checker reads too).
-    fn methodCallTotal(l: *Lowerer, site: Inst.Index) bool {
-        return Dispatch.methodCallTotal(l.in.dispatch, l.in.graph, l.in.interfaces, l.interner.global, l.bir, l.in.module, site);
-    }
-
     fn operatorValues(l: *Lowerer, out: *StmtList, which: Operator.Which, v: []const Node.Index, p: u32) Allocator.Error!Node.Index {
         const zero = struct {
             fn node(lw: *Lowerer, at: u32) !Node.Index {
@@ -19477,58 +19447,13 @@ pub const Lowerer = struct {
 
     /// `instChildren` of an instruction of `b`, any module's `Bir`.
     fn instChildrenOf(l: *Lowerer, b: *const Bir, inst: Inst.Index, out: *std.ArrayList(Inst.Index)) Allocator.Error!void {
-        const d = b.instData(inst);
-        const one = struct {
-            fn of(x: u32) Inst.Index {
-                return @fromBackingInt(@intCast(x));
-            }
-        }.of;
-        switch (b.instTag(inst)) {
-            .call => {
-                try out.append(l.scratch, one(d.lhs));
-                try out.appendSlice(l.scratch, b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index));
-            },
-            .method_call => {
-                try out.append(l.scratch, one(d.lhs));
-                const mc = b.extraData(@fromBackingInt(@intCast(d.rhs)), Bir.MethodCall);
-                try out.appendSlice(l.scratch, b.extraSlice(.{ .start = mc.args_start, .end = mc.args_end }, Inst.Index));
-            },
-            .type_dispatch => {
-                const t = b.extraData(@fromBackingInt(@intCast(d.rhs)), Bir.TypeDispatch);
-                try out.appendSlice(l.scratch, b.extraSlice(.{ .start = t.args_start, .end = t.args_end }, Inst.Index));
-            },
-            .let => {
-                for (b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.lhs))), Inst.Index)) |def| {
-                    const dd = b.instData(def);
-                    switch (b.instTag(def)) {
-                        .let_def, .let_pattern, .let_stmt => try out.append(l.scratch, one(dd.rhs)),
-                        else => {},
-                    }
-                }
-                try out.append(l.scratch, one(d.rhs));
-            },
-            .case => {
-                try out.append(l.scratch, one(d.lhs));
-                for (b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index)) |branch| {
-                    if (b.instTag(branch) == .branch) try out.append(l.scratch, one(b.instData(branch).rhs));
-                }
-            },
-            .@"try", .field_access, .tuple_index => try out.append(l.scratch, one(d.lhs)),
-            .tuple, .list, .interp => try out.appendSlice(l.scratch, b.extraSlice(Bir.inlineRange(d), Inst.Index)),
-            .record => for (b.extraSlice(Bir.inlineRange(d), Bir.Field)) |f| try out.append(l.scratch, f.value),
-            .record_update => {
-                try out.append(l.scratch, one(d.lhs));
-                for (b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.rhs))), Bir.Field)) |f| try out.append(l.scratch, f.value);
-            },
-            .lambda => try out.append(l.scratch, one(d.rhs)),
-            else => {},
-        }
+        return PureTotal.children(b, l.scratch, inst, out);
     }
 
     /// `cx.valueSafe`: whether evaluating `inst` cannot throw — literals,
     /// locals, field and tuple reads, `if`s and `case`s, interpolation and
     /// calls of the basic operators (`Operator.of`) of such, and every
-    /// value proven pure and total (`callsTotal`, `methodCallTotal`): it
+    /// value proven pure and total (`PureTotal`): it
     /// throws nothing and does nothing, so where it is evaluated against a
     /// DOM write cannot be seen.
     fn instSafe(l: *Lowerer, inst: Inst.Index) bool {
@@ -19536,43 +19461,15 @@ pub const Lowerer = struct {
     }
 
     fn instSafeMode(l: *Lowerer, inst: Inst.Index, total: bool) bool {
-        var stack: std.ArrayList(Inst.Index) = .empty;
-        stack.append(l.scratch, inst) catch return false;
-        // Iterative and uncapped (checker-v2.md §26, the owner 2026-10-21):
-        // a BIR expression is a tree, so each node is visited once and
-        // expression size alone cannot change the answer.
-        while (stack.pop()) |at| {
-            const d = l.bir.instData(at);
-            switch (l.bir.instTag(at)) {
-                // A constructor alone (`Inc`) makes a value and does nothing
-                // else (`browser-inline.md` §8.2, *Evaluation order*, amended
-                // 2026-12-10, #2686).
-                .local, .int, .float, .char, .string, .ctor, .ext_ctor => {},
-                // A branch's markup arm: choosing the arm evaluates nothing of it.
-                .markup => {},
-                .field_access, .tuple_index, .case, .interp => l.instChildren(at, &stack) catch return false,
-                .call => {
-                    const callee_tag = l.bir.instTag(@fromBackingInt(@intCast(d.lhs)));
-                    // A constructor applied (`Go 1`): pure and total when its
-                    // arguments are.
-                    if (callee_tag == .ctor or callee_tag == .ext_ctor) {} else if (l.operatorOf(@fromBackingInt(@intCast(d.lhs)))) |op| {
-                        if (total) {
-                            if (!l.callsOperator(at)) return false;
-                            if (!op.pureTotal()) return false;
-                        }
-                    } else if (!l.callsTotal(at)) return false;
-                    stack.appendSlice(l.scratch, l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index)) catch return false;
-                },
-                // `==`, `<` and a dot-call: pure and total when the checker
-                // proves its callee so (`methodCallTotal`).
-                .method_call => {
-                    if (!l.methodCallTotal(at)) return false;
-                    l.instChildren(at, &stack) catch return false;
-                },
-                else => return false,
-            }
-        }
-        return true;
+        const facts: PureTotal = .{
+            .graph = l.in.graph,
+            .interfaces = l.in.interfaces,
+            .bir = l.bir,
+            .module = l.in.module,
+            .dispatch = l.in.dispatch,
+            .interner = l.interner.global,
+        };
+        return facts.safe(l.scratch, inst, total);
     }
 
     /// `subtreeReadsLocal` of what a `let`'s item evaluates: a `let_def`'s,
@@ -23281,10 +23178,10 @@ const markup_vtable: beni_markup.VTable = struct {
 
     /// An eager arm may evaluate only a proven pure, total expression: a
     /// saturated call of a declaration the checker proved total
-    /// (`callsTotal`) whose arguments are pure-total too, or a native
+    /// (`PureTotal.callsTotal`) whose arguments are pure-total too, or a native
     /// operator other than a write or an unchecked indexed read, or a
-    /// well-known method call the checker proves total (`methodCallTotal`).
-    /// Any other call is unknown.
+    /// well-known method call the checker proves total
+    /// (`PureTotal.methodCallTotal`). Any other call is unknown.
     fn valuePureTotal(impl: *anyopaque, v: M.Value.Index) bool {
         return lowerer(impl).markupValuePureTotal(v);
     }
@@ -23620,7 +23517,10 @@ const markup_vtable: beni_markup.VTable = struct {
 
     fn groupBuckets(impl: *anyopaque, group: u32) []const M.Program.BucketRef {
         const plan = directPlan(lowerer(impl)) orelse return &.{};
-        return if (group < plan.group_buckets.len) plan.group_buckets[group] else &.{};
+        if (group >= plan.group_buckets.len) return &.{};
+        // A binding that joined no bucket would never run again: never an
+        // empty answer (`Plan.group_buckets`).
+        return plan.group_buckets[group] orelse @panic("a binding reads a group the root plan made no bucket for");
     }
 
     fn keyBuckets(impl: *anyopaque, key: u32) []const M.Program.BucketRef {
