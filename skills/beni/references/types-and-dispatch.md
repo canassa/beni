@@ -86,7 +86,10 @@ method can serve two types (`make : Int → Box x`), so two reads with the same 
 two types. If the value is a function, the same holds: a body that is not kept runs once at
 each read, and the function that the read gives runs none of the body again. Thus `f = nextId`
 followed by two calls of `f` uses one counter that `nextId` makes. A call `nextId 1` is a read and
-then a call, so each written call runs the body. Handing the value to `List.map` is one read. A
+then a call, so each written call runs the body. When such a value is a type's method, a method
+call `x.eq y`, an operator `==` or `<`, a derived `eq` or `compare` that uses it, and a `where`
+method that it answers are also a read and then a call: each call runs the body, and is impure
+when the body is impure. Handing the value to `List.map` is one read. A
 read cannot wait, so a method that the body calls when it runs must not suspend
 (`must_not_suspend` at the read). A method that the body only puts in a lambda that it returns
 runs when that lambda is called, so it can suspend there.

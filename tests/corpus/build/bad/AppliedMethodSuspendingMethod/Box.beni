@@ -1,0 +1,17 @@
+--! The second module of AppliedMethodSuspendingMethod: a type whose `eq` is
+--! an applied function that calls its `mk` method when it is read.
+
+pub type Box a
+    = Box a
+
+
+pub eq : Box a, Box a → Bool
+    where
+        a.eq : a, a → Bool
+        , a.mk : Int → a
+eq =
+    t = a.mk 0
+    λx y →
+        case ( x, y ) of
+            ( Box p, Box q ) →
+                p == q
