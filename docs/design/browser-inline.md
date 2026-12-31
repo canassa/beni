@@ -212,23 +212,32 @@ function a `Sub.map` composed onto it — must each be proven total (`transparen
 whose body calls only constructors, declarations proven total and local functions whose bodies are
 proven so and that reach no call of themselves, compares only by a primitive or such a declaration,
 and reads only declarations proven total (`Writes.bodyTotal`, a conservative subset of
-`check/Totality.zig`'s walk: a call of a function it is handed is no proof). A set with a tagger not proven so is `Subscriptions.effect` and is
+`check/Totality.zig`'s walk but for a write in place, which it takes, amended 2026-12-31 below: a
+call of a function it is handed is no proof). A set with a tagger not proven so is `Subscriptions.effect` and is
 made where the page runs, as `limit` is, so the tagger is the program's own code, applied to each
 value; a `Tea.application` refuses it, class 4 (interface 1.54's `tagger_effect`). A set whose
 taggers are all proven builds to the same bytes as before. The refusals of the rule above still come
 first: a tagger that gives no constructor is class 3 even when it has an effect. Page:
 `browser/inline/StaticTaggerEffects`, against `browser-tea`'s transcript; a tagger whose local helper
 is proven keeps the direct send, `emit/release/inline/SubscriptionTaggerHelper`.
-*Amended 2026-12-31 (#3468):* outside core, a lambda or local function that makes a record update
-(`{ r | n = … }`) is not proven, as a list `++` already was, and as the same body written as a
-declaration is not total (§8.2, amended 2026-12-31): both walks read one answer, `Dispatch.writesInPlace`. Before,
-`bodyTotal` read a record update as total, so such a tagger kept the direct send while a tagger that
-called a declaration with the same body did not. No output was wrong: an update the ownership
-checker accepts edits only a record that nothing else holds, so leaving the tagger out was not
-seen. A `Tea.application` with such a tagger is now refused, class 4
-(`build/bad/inline/ApplicationTaggerRecordUpdate`); any other program makes its set where the page
-runs and shows the same page (`browser/inline/TaggerRecordUpdate`, under the sanitiser;
-`emit/release/inline/SubscriptionTaggerRecordUpdate` pins that the tagger is called).
+*Amended 2026-12-31 (#3468): the direct send asks whether leaving a tagger out can be seen, not
+whether it is total.* `bodyTotal` read a record update as total, while the checker's walk has not
+since #3460 (§8.2, amended 2026-12-31), so the sentence above, *a conservative subset*, was no
+longer true. The two walks ask different questions. The checker asks whether a call may be run
+ahead of its branch or again, and a write in place may not. The direct send runs the tagger never,
+and asks whether leaving it out can be seen: a write the ownership checker accepts edits a value
+nothing else holds, so a write left out is not seen. Both read one list of such writes,
+`Dispatch.writesInPlace` (outside core, a record update and a list `++`): Totality calls them not
+total, and `bodyTotal` takes them and asks the rest of the body as before. So a lambda or a local
+function that updates a record or appends to a list keeps the direct send, a `++` newly (it was
+refused, and a `Tea.application` with such a tagger was class 4; `browser/inline/ApplicationTaggerRecordUpdate`,
+`emit/release/inline/SubscriptionTaggerRecordUpdate`). It is not `mayHaveEffect`'s answer (§8.2,
+*Any other `let` of the body*, amended 2026-12-31), which takes a value that may not end: a value
+the markup lowering evaluates at least once meets the hang where the program does, and a tagger
+never called would drop it, as an argument no binding evaluates would (§8.4, amended the same day).
+A tagger that logs or may throw is still called with each value (`browser/inline/TaggerRecordUpdate`,
+`emit/release/inline/SubscriptionTaggerTodo`). A declaration tagger is still read by its total bit,
+so one that updates a record is not proven, as since #3460: conservative, and no stricter than before.
 
 ## 4. Commands
 

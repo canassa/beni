@@ -3636,8 +3636,14 @@ fn readSubscriptions(a: *Writes, result: u32, keys: []const Key) Error!Subscript
         for (fields) |fld| if (fld != field_payload) return .{ .class = .limit, .bad = @intCast(i), .decls = out[0 .. i + 1] };
         if (o.key_index == none and !o.message) return .{ .class = .no_key, .bad = @intCast(i), .decls = out[0 .. i + 1] };
         // A direct send calls no tagger: only one proven to terminate,
-        // throw nothing and have no effect may be left out (#644). Every
-        // declaration is still read, so a later one's refusal stands.
+        // throw nothing and have no effect may be left out (#644); a write
+        // in place it makes may be left out too, as it is not seen (#3468).
+        // Not `mayHaveEffect`'s answer, which the markup lowering asks of a
+        // value it evaluates in one binding function or more (#3467): that
+        // one takes a value that may not end, and a tagger never called
+        // would drop the hang, as an argument no binding evaluates would
+        // (`argsOnce`). Every declaration is still read, so a later one's
+        // refusal stands.
         if (effect == none) {
             const proven = for (ps[2..]) |f| {
                 if (!try a.funTotal(f)) break false;
@@ -3653,7 +3659,9 @@ fn readSubscriptions(a: *Writes, result: u32, keys: []const Key) Error!Subscript
 /// it terminates, throws nothing and has no effect once they are evaluated
 /// (`transparent-effects-proposal.md` §14.9). A constructor is; a
 /// declaration is when the checker proved it; a lambda or a local function
-/// is when its body is (`bodyTotal`). Anything else is not proven.
+/// is when its body is (`bodyTotal`, which also takes a write in place: the
+/// direct send leaves the call out, and a write left out is not seen).
+/// Anything else is not proven.
 fn funTotal(a: *Writes, fun: u32) Allocator.Error!bool {
     if (a.termTag(fun) != .fun) return false;
     const kind: FunKind = @fromBackingInt(a.termWord(fun, 1));
@@ -3715,10 +3723,12 @@ fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: []LocalProof)
 /// constructor, of a declaration proven total or of a local function whose
 /// body is proven total (`localTotal`); every method call's callee is a
 /// primitive comparison of numbers, characters or by `===`, or a
-/// declaration proven total; every declaration read is proven total, a
-/// function's reference too; and outside core it makes no list `++` and no
-/// record update (`Dispatch.writesInPlace`, the walk's own answer). A
-/// function the body makes is not run by making it. False is no proof.
+/// declaration proven total; and every declaration read is proven total, a
+/// function's reference too. A list `++` and a record update are taken
+/// (`Dispatch.writesInPlace`, where the checker's walk says "not total"):
+/// they end, throw nothing, and leaving one out is not seen, which is all
+/// the direct send needs of a tagger it does not call. A function the body
+/// makes is not run by making it. False is no proof.
 fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof) Allocator.Error!bool {
     const b = a.bir(m);
     const dispatch = a.dispatchOf(m) orelse return false;
@@ -3729,10 +3739,22 @@ fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof)
     defer ops.deinit(a.gpa);
     try stack.append(a.gpa, body);
     while (stack.pop()) |at| {
-        // A list `++` or a record update outside core: the checker's own
-        // answer (`Dispatch.writesInPlace`), so a lambda that makes one is
-        // proven exactly when the same body as a declaration is (#3468).
-        if (dispatch.writesInPlace(b, a.in.packages[m], at)) return false;
+        // A list `++` or a record update outside core (`Dispatch.writesInPlace`,
+        // the instructions for which the checker's walk, `Totality.run`,
+        // says "not total"). The two walks ask different questions on
+        // purpose. Totality asks whether a call may be run ahead of its
+        // branch or again, and a write in place may not. The direct send
+        // asks whether leaving the call out can be seen: a write the
+        // ownership checker accepts edits a value nothing else holds, so a
+        // write left out is not seen. It terminates and throws nothing, so
+        // only its operands are asked (#3468; `browser-inline.md` §3,
+        // amended 2026-12-31).
+        if (dispatch.writesInPlace(b, a.in.packages[m], at)) {
+            if (b.instTag(at) == .call) {
+                try stack.appendSlice(a.gpa, b.extraSlice(b.subRange(@fromBackingInt(b.instData(at).rhs)), Inst.Index));
+                continue;
+            }
+        }
         const data = b.instData(at);
         switch (b.instTag(at)) {
             .lambda => continue,

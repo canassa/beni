@@ -6,6 +6,7 @@
   </main>
 </body>
 -- detail window rr-push 4
+console.log: seen tagger: 4
 <body>
   <main>
     <p>"4"</p>
@@ -13,6 +14,7 @@
   </main>
 </body>
 -- detail window rr-push 7
+console.log: seen tagger: 7
 <body>
   <main>
     <p>"11"</p>

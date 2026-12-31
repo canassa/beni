@@ -653,8 +653,10 @@ pub fn methodCallTotal(d: *const Dispatch, graph: *const Graph, interfaces: []co
 /// that asks for it, or again (checker-v2.md §26; #1028 for lists, #3460
 /// for records). Core's `++` and record updates are exempt: core writes the
 /// lists it built itself, and its record updates stay spreads (kernel §7).
-/// The one answer the checker's walk (`Totality.run`) and the direct send's
-/// proof of a tagger (`Writes.bodyTotal`) both read (#3468).
+/// The one list both read: the checker's walk (`Totality.run`) calls such
+/// an instruction not total, and the direct send's proof of a tagger it
+/// leaves out (`Writes.bodyTotal`) takes it, since a write left out is not
+/// seen (#3468).
 pub fn writesInPlace(d: *const Dispatch, bir: *const Bir, package: Graph.Package, at: Bir.Inst.Index) bool {
     if (package == .core) return false;
     return switch (bir.instTag(at)) {

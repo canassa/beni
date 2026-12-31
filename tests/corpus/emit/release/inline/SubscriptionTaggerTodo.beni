@@ -1,0 +1,43 @@
+-- A tagger that may throw is called with each value (browser-inline.md §3,
+-- amended 2026-12-30 and 2026-12-31; #644, #3468): `check` stops on
+-- `Debug.todo` for a negative width, which leaving the tagger out would
+-- hide, so the set is made where the page runs and the tagger is applied
+-- there, though it also updates a record it made, which alone would keep
+-- the direct send (`SubscriptionTaggerRecordUpdate`).
+import Browser.Events
+import Cmd exposing (Cmd)
+import Debug
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+
+
+type Msg
+    = Resized Browser.Events.Size
+
+
+update : Msg, Int → Int × Cmd Msg
+update _ n = ( n + 1, Cmd.none )
+
+
+view : Int → Html Msg
+view n = <p>{n}</p>
+
+
+check : Browser.Events.Size → Int
+check s = if s.width < 0 then Debug.todo "negative width" else s.width
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions =
+            λ_ →
+                Browser.Events.onResize λs →
+                    r = { width = s.width, height = s.height }
+                    _ = { r | width = check s }
+                    Resized s
+        }

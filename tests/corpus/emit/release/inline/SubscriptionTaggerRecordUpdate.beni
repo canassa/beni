@@ -1,10 +1,10 @@
--- A tagger that updates a record it made is not proven total (browser-inline.md
--- §3, amended 2026-12-31; #3468): a record update outside core is not total,
--- as the same body written as a declaration is not (#3460), so the set is
--- made where the page runs and the tagger is called with each value. Before,
--- the pass read the lambda as total and the mount sent each value to
--- `Resized`'s handler with no tagger called, as `SubscriptionTaggerHelper`
--- still does.
+-- A tagger that updates a record it made keeps the direct send
+-- (browser-inline.md §3, amended 2026-12-31; #3468): a record update outside
+-- core is not total (#3460), but the direct send asks only whether leaving
+-- the tagger out can be seen, and a write in place that the ownership
+-- checker accepts edits a value nothing else holds. The mount sends each
+-- value to `Resized`'s handler with no tagger called, as for
+-- `SubscriptionTaggerHelper`.
 import Browser.Events
 import Cmd exposing (Cmd)
 import Html exposing (Html)

@@ -1,0 +1,1 @@
+Each tagger updates a record or appends to a list it made and is left out: no read sees an old value (browser-inline.md §3, amended 2026-12-31; #3468).

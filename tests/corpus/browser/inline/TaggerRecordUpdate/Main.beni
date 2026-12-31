@@ -1,11 +1,15 @@
 -- Two subscriptions whose taggers give one constructor each but make a
--- record update first: a lambda, and a local function of `subscriptions`.
--- A record update outside core is not total (#3460), so neither tagger is
--- proven total and the set is made where the page runs, each tagger applied
--- to each value (browser-inline.md §3, amended 2026-12-31; #3468). Before,
--- the pass read the two as total and sent each value to its key with no
--- tagger called; the page shows the same either way.
+-- record update first: a lambda, which the direct send leaves out, and a
+-- local function of `subscriptions` that also logs, which is called with
+-- each value, its log before its update, as on `browser-tea` (#644). A write
+-- in place that the ownership checker accepts edits a value nothing else
+-- holds, so leaving the lambda out is not seen; a log left out would be
+-- (browser-inline.md §3, amended 2026-12-31; #3468). The logging tagger makes
+-- the set where the page runs, and each tagger is applied to each value there;
+-- the lambda alone keeps the direct send
+-- (`emit/release/inline/SubscriptionTaggerRecordUpdate`).
 import Cmd exposing (Cmd)
+import Debug
 import Html exposing (Html)
 import Pushes
 import Sub exposing (Sub)
@@ -51,6 +55,7 @@ subscriptions _ =
     seen v =
         r = mkR v
         _ = { r | k = v }
+        _ = Debug.log "seen tagger" v
         Seen v
 
     Sub.batch
