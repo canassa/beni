@@ -1,0 +1,89 @@
+-- run: a fiber interrupted in an uninterruptible region that waited goes on
+-- to its next suspension point after the region, and not further (#3466;
+-- docs/design/transparent-effects-proposal.md §16.4: "never at the end of a
+-- region"). A region that waits and one that does not end the same way:
+--
+--   - the code after the region runs, up to the next wait, `yieldNow` or a
+--     region's restored part, and nothing after that point runs;
+--   - a second region after the first one is masked again, so its waits go on;
+--   - a fiber that reaches its end with no suspension point is `Done`;
+--   - `onExit`'s cleanup that waits does not lose the code after it.
+import Debug
+import Io
+import Node exposing (Program)
+import Task exposing (Cancelled, Done, Exit)
+
+
+say : String → ⊤
+say line = Debug.log line ⊤
+
+
+describe : Exit Int → String
+describe exit =
+    case exit of
+        Done n →
+            "done " ++ String.fromInt n
+
+        Cancelled →
+            "cancelled"
+
+
+region : String → ⊤
+region name = Task.uninterruptible λ⊤ →
+    Io.sleep 10
+    say (name ++ ": first wait")
+    Io.sleep 10
+    say (name ++ ": region ends")
+
+
+interrupted : String, (⊤ → Int) → ⊤
+interrupted name work =
+    f = Task.spawn λ⊤ → work ⊤
+    Io.sleep 1
+    Task.cancel f
+    say (name ++ ": " ++ describe (Task.wait f))
+
+
+main : Program
+main = Io.run λ⊤ →
+    interrupted "sleep" λ⊤ →
+        region "sleep"
+        say "sleep: after the region"
+        Io.sleep 0
+        say "sleep: not reached"
+        1
+    interrupted "yield" λ⊤ →
+        region "yield"
+        say "yield: after the region"
+        Task.yieldNow ⊤
+        say "yield: not reached"
+        2
+    interrupted "twice" λ⊤ →
+        region "twice"
+        region "again"
+        say "twice: after both"
+        Io.sleep 0
+        say "twice: not reached"
+        3
+    interrupted "restored" λ⊤ →
+        Task.uninterruptibleMask λtoken →
+            Io.sleep 10
+            say "restored: masked wait"
+            Task.restore token λ⊤ →
+                say "restored: before the wait"
+                Io.sleep 0
+                say "restored: not reached"
+            4
+    interrupted "end" λ⊤ →
+        region "end"
+        say "end: after the region"
+        5
+    interrupted "cleanup" λ⊤ →
+        n = Task.onExit (λ⊤ → 6) λexit →
+            Io.sleep 10
+            say ("cleanup: told " ++ describe exit)
+        say "cleanup: after it"
+        Io.sleep 0
+        say "cleanup: not reached"
+        n
+    Node.print "end"

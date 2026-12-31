@@ -2159,7 +2159,12 @@ second body; it parks through `Js.suspending` (§16.1).)*
   discarded, the fiber's children are interrupted and awaited, and its finalisers run, last first.
   An interrupt delivered to a running or ready fiber, or to one inside `uninterruptible`, is latched
   and delivered at its next suspension point (report 43 §9.2's rule 2), never at the end of a
-  region. Finalisers run uninterruptibly and may suspend (report 43 §9.4).
+  region. *(Amended 2026-12-31, #3466: this holds also when the region waited. The run loop asks for
+  a latched interrupt when a resumption starts, and `suspend` and `yieldNow` ask at each suspension
+  point; nothing asks between two continuations of one resumption. Before, the loop asked before
+  each continuation, so an interrupt that arrived while a `bracket`'s acquire waited was delivered
+  at the end of the acquire, and the release was never registered. `run/BracketAcquireCancelled`,
+  `run/InterruptAfterRegion`.)* Finalisers run uninterruptibly and may suspend (report 43 §9.4).
 - **`Exit a = Done a | Cancelled`**: defects are fatal (the owner's A1) — a `foreign` that throws
   ends the program with the host's report and a non-zero exit — so a fiber ends in one of two ways.
 - **Outside a fiber** — a top-level value, `main` — nothing can park (§15.2 items 5 and 7), and the

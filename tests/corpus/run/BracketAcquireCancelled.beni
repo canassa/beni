@@ -1,0 +1,68 @@
+-- run: a `bracket` whose acquire waits, cancelled during that wait, still
+-- releases what the acquire returned (#3466;
+-- docs/design/transparent-effects-proposal.md §16.4, boundary.md §9.8.14
+-- (a)). The interrupt is latched while the acquire runs and delivered at the
+-- next suspension point after it, never between the acquire's end and the
+-- registration of the release:
+--
+--   - the release runs once, told `Cancelled`, before `cancel` returns, and
+--     the use stops at its first wait;
+--   - so also for an inner bracket, whose release runs before the outer one's;
+--   - a use that never waits runs to its end, and its release is told `Done`.
+import Debug
+import Io
+import Node exposing (Program)
+import Task exposing (Cancelled, Done, Exit)
+
+
+say : String → ⊤
+say line = Debug.log line ⊤
+
+
+describe : Exit Int → String
+describe exit =
+    case exit of
+        Done n →
+            "done " ++ String.fromInt n
+
+        Cancelled →
+            "cancelled"
+
+
+held : String, (⊤ → Int) → Int
+held name use =
+    Task.bracket
+        (λ⊤ →
+            Io.sleep 20
+            say (name ++ " acquired")
+        )
+        (λ_ exit → say (name ++ " released: " ++ describe exit))
+        λ_ → use ⊤
+
+
+cancelDuringAcquire : (⊤ → Int) → ⊤
+cancelDuringAcquire work =
+    f = Task.spawn λ⊤ → work ⊤
+    Io.sleep 1
+    Task.cancel f
+    say ("cancel returned: " ++ describe (Task.wait f))
+
+
+main : Program
+main = Io.run λ⊤ →
+    cancelDuringAcquire λ⊤ →
+        held "waiting" λ⊤ →
+            say "use started"
+            Io.sleep 100000
+            say "not reached"
+            1
+    cancelDuringAcquire λ⊤ →
+        Task.bracket
+            (λ⊤ → say "outer acquired")
+            (λ_ exit → say ("outer released: " ++ describe exit))
+            λ_ →
+                held "inner" λ⊤ →
+                    Io.sleep 100000
+                    2
+    cancelDuringAcquire λ⊤ → held "quick" λ⊤ → 3
+    Node.print "end"
