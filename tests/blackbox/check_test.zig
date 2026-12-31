@@ -24,7 +24,7 @@ const testing = std.testing;
 const ownership_programs = @import("ownership_programs.zig");
 
 /// The verdict of one of `ownership_programs`, under the hang guard only: its
-/// bound on time is a scenario of `perf_test.zig`, run by `zig build
+/// bound on time is a scenario of `perf_test.zig`, run by `zorg build
 /// test-perf` on the ReleaseFast compiler (#2737, #3064).
 fn expectOwnership(w: *World, p: ownership_programs.Program) !void {
     const r = try w.runWith(try ownership_programs.args(w, p), .{ .raw_diagnostics = true });
@@ -1981,9 +1981,14 @@ test "dict keys: late schema facts survive a cached opaque boundary" {
 // A `pub` core function that writes a parameter must have a write-set row
 // (`writes/Core.zig` `row`): a write the write sets do not see leaves a UI
 // hole over the written value stale (CLAUDE.md rule 8). `List`'s eight,
-// `Dict`'s six and `Set`'s five have one.
+// `Dict`'s six and `Set`'s five have one, and `Ref`'s two stores need none.
 // A black-box test does not import the compiler, so the names are here.
+// `Ref.make` and `Ref.set` write the value they store (`consumed
+// cellstored`, ownership-kernel.md §13 item 14, rule (S)): a store is a
+// move, which changes no part of the value, and nothing else holds it
+// after, so no hole reads it and they need no row.
 fn hasWriteRow(module: []const u8, name: []const u8) bool {
+    if (std.mem.eql(u8, module, "Ref") and (std.mem.eql(u8, name, "make") or std.mem.eql(u8, name, "set"))) return true;
     const list = [_][]const u8{ "set", "update", "push", "pop", "swap", "insertAt", "removeAt", "append" };
     const dict = [_][]const u8{ "insert", "remove", "update", "swap", "insertAt", "sortBy" };
     const set = [_][]const u8{ "insert", "remove", "swap", "insertAt", "sortBy" };
@@ -2007,14 +2012,14 @@ test "ownership: every pub core function that writes a parameter has a write-set
         if (!std.mem.startsWith(u8, line, "  summary ")) continue;
         const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
         const name = line["  summary ".len..colon];
-        // The parameters' words, before `res`: `π1 W π1[*]`.
+        // The parameters' words, before `res`: `π1 W π1[*]`, or after a
+        // cell's contents: `π1  π1◆ := π2@0 π2 W`.
         var writes = false;
         var toks = std.mem.tokenizeAny(u8, line[colon..], " ,;");
         while (toks.next()) |tok| {
             if (std.mem.eql(u8, tok, "res")) break;
-            if (!std.mem.startsWith(u8, tok, "π")) continue;
-            const word = toks.next() orelse break;
-            if (std.mem.indexOfScalar(u8, word, 'W') != null) writes = true;
+            if (std.mem.startsWith(u8, tok, "π")) continue;
+            if (std.mem.indexOfScalar(u8, tok, 'W') != null) writes = true;
         }
         if (!writes) continue;
 
@@ -2038,7 +2043,7 @@ test "ownership: every pub core function that writes a parameter has a write-set
         }
         rowed += 1;
     }
-    try testing.expectEqual(@as(usize, 19), rowed);
+    try testing.expectEqual(@as(usize, 21), rowed);
 }
 
 test "a chainless check enforces list sharing, with and without --records-in-place" {
@@ -2561,7 +2566,7 @@ fn readerBehindJoins(a: std.mem.Allocator, m: u32) ![]const u8 {
     for (0..m) |i| try out.print(a, "{s}l{d}", .{ if (i == 0) "" else ", ", i });
     try out.appendSlice(a, " ]\n    v = Ref.make [ ");
     for (m..2 * m) |i| try out.print(a, "{s}l{d}", .{ if (i == m) "" else ", ", i });
-    try out.appendSlice(a, " ]\n    c1 = if k > 0 then r else s\n    c2 = if k > 1 then c1 else c1\n    cu = if k > 5 then u else v\n    c3 =\n        case k of\n            0 →\n                c2\n\n            1 →\n                c2\n\n            _ →\n                cu\n    c4 = if k > 3 then c3 else w\n    g = Task.spawn λ⊤ → showAll (Ref.get c4)\n    Task.yieldNow ⊤\n    Task.join g\n\n\nmain : Program\nmain = Io.run λ⊤ →\n    Node.printLines [ go 1 ]\n");
+    try out.appendSlice(a, " ]\n    c1 = if k > 0 then r else s\n    c2 = if k > 1 then c1 else c1\n    cu = if k > 5 then u else v\n    c3 =\n        case k of\n            0 →\n                c2\n\n            1 →\n                c2\n\n            _ →\n                cu\n    c4 = if k > 3 then c3 else w\n    g = Task.spawn λ⊤ → Ref.with c4 showAll\n    Task.yieldNow ⊤\n    Task.join g\n\n\nmain : Program\nmain = Io.run λ⊤ →\n    Node.printLines [ go 1 ]\n");
     return out.items;
 }
 
@@ -2997,12 +3002,19 @@ test "ownership: the sanitiser fixtures that the first full run accepted are ref
     const Want = struct { name: []const u8, at: []const u8, cause: []const u8, count: usize };
     const single = [_]Want{
         .{ .name = "SanitiserAnswerLeft", .at = "36:9", .cause = "but before this it was handed on", .count = 2 },
-        .{ .name = "SanitiserCellStaleLength", .at = "27:11", .cause = "where the function goes: the function lets a value escape and answers it", .count = 1 },
-        .{ .name = "SanitiserCellStoredCapture", .at = "28:22", .cause = "after the change", .count = 4 },
+        // Rule (S) (kernel §13 item 14): `update` stores `first a`, a part of the fold's
+        // accumulator, which the callback answers after; since #3341 no frame follows the cell, so
+        // the store is the one refusal.
+        .{ .name = "SanitiserCellStaleLength", .at = "29:9", .cause = "is read again after the store", .count = 1 },
+        // Rule (S): each store of the captured `put`, and `wrapped`'s of what `f` answers; since
+        // #3341 no frame follows the cell, so the push of `put` after each store is no refusal of its own.
+        .{ .name = "SanitiserCellStoredCapture", .at = "20:15", .cause = "answers a value that it does not own", .count = 4 },
         // Four: the two lines of the first, one write for one reason, are one message.
         .{ .name = "SanitiserFoldAlternativesShared", .at = "51:16", .cause = "another part of the same operation also reaches", .count = 4 },
         // Two since kernel §13: `step`'s store of `a` into its parameter's cell, after its write of `acc`, is no escape before that write; the fold still refuses.
-        .{ .name = "SanitiserFoldAnswerFedKept", .at = "30:11", .cause = "where the function goes: the function lets a value escape and answers it", .count = 2 },
+        // Rule (S): each `update` that stores `first a`, which the callback answers after; since #3341
+        // no frame follows the cell, so the fold's own refusals went with it.
+        .{ .name = "SanitiserFoldAnswerFedKept", .at = "32:9", .cause = "is read again after the store", .count = 2 },
         .{ .name = "SanitiserFoldHandsLabelKeeps", .at = "32:29", .cause = "where the function goes: the function keeps a value that the callee changes later", .count = 1 },
         .{ .name = "SanitiserFoldKeepsAnswer", .at = "28:10", .cause = "where the function goes: the function lets a value escape and answers it", .count = 6 },
         .{ .name = "SanitiserLabelRounds", .at = "26:9", .cause = "after the change", .count = 1 },
@@ -3223,7 +3235,7 @@ test "ownership: the faults of round 2 are refused" {
         \\            Ref.set r k
         \\            x
         \\    k2 = List.push k 9
-        \\    List.length k2 + List.length (Ref.get r)
+        \\    List.length k2 + Ref.with r List.length
         \\
         \\
         \\keepIn : Ref (List Int), List Int → (Int → Int)
@@ -3239,7 +3251,7 @@ test "ownership: the faults of round 2 are refused" {
         \\    r = Ref.make []
         \\    _ = List.map [ 1 ] (keepIn r k)
         \\    k2 = List.push k 9
-        \\    List.length k2 + List.length (Ref.get r)
+        \\    List.length k2 + Ref.with r List.length
         \\
         \\
         \\dupTwice : (List Int → List Int), List Int → List (List Int)
@@ -3289,18 +3301,20 @@ test "ownership: the faults of round 2 are refused" {
         "  76:9 call a q: rejected later-use: it is read again at 77:21 (<call List.length>)\n",
         // `selfPass`: the lists of the deeper nodes are a demand on `t` too.
         "  95:9 call walk t⟨List⟩: rejected later-use: it is read again at 96:13 (<call Round2.sum>)\n",
-        // `capEsc`: the closure that `List.map` runs keeps `k` in the cell it
-        // captured, which the frame follows and reads after (kernel §13 item 11).
-        "  107:10 List.push k: rejected later-use: it is read again at 108:35 (<call Ref.get>)\n",
-        // `capEsc2`: the function that answers the closure lets its parameter escape.
-        "  123:10 List.push k: rejected escaped: it escaped before the write\n",
+        // `capEsc`, `capEsc2`: the closure stores `k`, which it captured, in a cell, and a
+        // store is a move (rule (S), kernel §13 item 14); no frame follows the cell since #3341.
+        "  105:13 Ref.set k: rejected captured: a function captured it\n",
+        "  114:9 Ref.set k: rejected captured: a function captured it\n",
         // `ansTwice`: the two elements are one answer of `f`.
         "  136:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
         // Report 111's prototype accepted each of the 14 demands that it made here.
         // The two more are the writes of `later`'s group in its own frames; `joinArgLive` adds two.
         // `nest` adds three refusals at 18:9 since `comp`'s answer is the closure it makes
         // (kernel §6 rule 2, *A function a body answers*): the write of `s` it reaches.
-        "total 31: accepted 18 (fresh 3, call 1, param 0, callback-param 14, once 0, entry 0; assumed 0), pending 0, rejected 13\n",
+        // Rule (S) (kernel §13 item 14) adds four: `capEsc` and `capEsc2` each make a cell
+        // (`fresh`), and each closure's `Ref.set r k` stores a capture. The push of `k` after it
+        // is accepted (`fresh`) since #3341: no frame follows the cell.
+        "total 35: accepted 22 (fresh 7, call 1, param 0, callback-param 14, once 0, entry 0; assumed 0), pending 0, rejected 13\n",
     }) |line| {
         if (std.mem.indexOf(u8, r.stdout, line) == null) {
             std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
@@ -4759,7 +4773,7 @@ test "ownership: the faults of the third blind test are refused" {
         \\    cell = Ref.make [ 0 ]
         \\    y = both λl → Ref.set cell l
         \\    w = List.set y 0 n
-        \\    List.sum w + List.sum (Ref.get cell)
+        \\    List.sum w + Ref.with cell List.sum
         \\
         \\
         \\pub bothDead : Int → Int
@@ -4792,7 +4806,7 @@ test "ownership: the faults of the third blind test are refused" {
         \\        Ref.set cell a
         \\        EQ
         \\    w = List.update xss 0 λm → List.set m 0 9
-        \\    List.length s + List.length w + List.sum (Ref.get cell)
+        \\    List.length s + List.length w + Ref.with cell List.sum
         \\
     );
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Third.beni" }, .{ .raw_diagnostics = true });
@@ -4802,11 +4816,15 @@ test "ownership: the faults of the third blind test are refused" {
         "  44:9 List.set p.0: accepted call\n",
         "  51:9 List.set p.0: rejected later-use: it is read again at 52:18 (<call List.sum>)\n",
         "  58:9 List.set p.0: accepted call\n",
-        "  66:9 List.set y: rejected escaped: it escaped before the write\n",
-        "  74:9 List.set y: rejected escaped: it escaped before the write\n",
+        // `both`'s function stores its parameter in a cell, and `both` answers it after: a store is
+        // a move (rule (S), kernel §13 item 14), so the call is refused; since #3341 no frame follows
+        // the cell, so the write of the answer is no refusal of its own.
+        "  65:9 value <call Third.both>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own\n",
+        "  73:9 value <call Third.both>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own\n",
         "  81:15 call Third.eq <constructor …>#Bag.0: rejected later-use: it is read again at 82:22 (<call List.sum>)\n",
         "  88:15 call Third.eq <constructor …>#Bag.0: accepted fresh\n",
-        "  99:9 call List.update xss[*]: rejected escaped: it escaped before the write\n",
+        // The same for `sortWith`'s comparison, which stores an element in a cell.
+        "  96:9 value <call List.sortWith>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own\n",
     }) |line| {
         if (std.mem.indexOf(u8, r.stdout, line) == null) {
             std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
@@ -4834,7 +4852,10 @@ test "ownership: the faults of the third blind test are refused" {
 //   `keep`'s write of `x` is refused there, after the store, by test 4. The
 //   caller reads the cell's renewed contents as the new name of `x` that
 //   `keep` wrote (§5.1), as it reads an answer of a written parameter: the
-//   callee's refusal is the one that a store before a write needs.
+//   callee's refusal is the one that a store before a write needs. Since
+//   #3341 no frame follows a cell (§13 item 14): `keep`'s store of `y` is a
+//   move of `g`'s answer (rule (S)), so `g` may not answer a part of the `x`
+//   that `keep` writes after, and the caller's `λl → l` is refused at the call.
 test "ownership: the faults that the review of the kernel proved are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -4872,12 +4893,12 @@ test "ownership: the faults that the review of the kernel proved are refused" {
         \\answerKept n =
         \\    cell = Ref.make [ 0 ]
         \\    w = keep cell (λl → l) [ n, 2 ]
-        \\    List.sum w + List.sum (Ref.get cell)
+        \\    List.sum w + Ref.with cell List.sum
     );
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Fourth.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
-        "  13:5 List.set x: rejected later-use: it is read again at 13:5 (<expression>)\n",
+        "  33:9 value <call Fourth.keep>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own\n",
         "  26:9 call List.update ys[*]: rejected element: one cell can be at two positions of it\n",
         "  33:9 call Fourth.keep <literal>: accepted fresh\n",
     }) |line| {
@@ -4990,6 +5011,8 @@ test "ownership: a JavaScript comparison can keep its operands" {
 // kernel judges cells at a later stage, §0), a model location that no
 // function reads (`entry-fresh-twice`), and the number of clicks
 // (`entry-message.dead` is the live program with one click fewer).
+// Since #3341 no frame follows a cell: the programs that store a part in a cell
+// (`entry-escaped-*`, `fold-escaped-answer`) are refused at the store, by rule (S).
 test "ownership: the faults of the fourth blind test, reader A, are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -5000,16 +5023,16 @@ test "ownership: the faults of the fourth blind test, reader A, are refused" {
     const cases = [_]Case{
         .{ .name = "derived-method.live", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = false, .why = "The comparison that beni derives here changes … after the change" },
         .{ .name = "derived-method.dead", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = true },
-        .{ .name = "entry-escaped-fresh.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
-        .{ .name = "entry-escaped-fresh.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
-        .{ .name = "entry-escaped-param.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
-        .{ .name = "entry-escaped-param.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
+        .{ .name = "entry-escaped-fresh.live", .platform = page, .accepted = false, .why = "`Ref.make` gives `xs` to a cell, which owns what it holds" },
+        .{ .name = "entry-escaped-fresh.dead", .platform = page, .accepted = false, .why = "`Ref.make` gives `xs` to a cell, which owns what it holds" },
+        .{ .name = "entry-escaped-param.live", .platform = page, .accepted = false, .why = "`Ref.set` gives `model.items` to a cell, which owns what it holds" },
+        .{ .name = "entry-escaped-param.dead", .platform = page, .accepted = false, .why = "`Ref.set` gives `model.items` to a cell, which owns what it holds" },
         .{ .name = "entry-fresh-twice.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
         .{ .name = "entry-fresh-twice.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
         .{ .name = "entry-message.live", .platform = page, .accepted = false, .why = "the message as its own" },
         .{ .name = "entry-message.dead", .platform = page, .accepted = false, .why = "the message as its own" },
-        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "where the function goes: the function answers a cell that it made and let go" },
-        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "where the function goes: the function answers a cell that it made and let go" },
+        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "`Ref.set` gives `k` to a cell, which owns what it holds" },
+        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "`Ref.set` gives `k` to a cell, which owns what it holds" },
     };
     for (cases) |c| {
         var argv: std.ArrayList([]const u8) = .empty;
@@ -5214,7 +5237,7 @@ test "ownership: the entry's siblings and markup's inputs are refused" {
         \\        , update = update
         \\        , view =
         \\            λmodel →
-        \\                t = String.fromInt (List.length (Ref.get cell))
+        \\                t = String.fromInt (Ref.with cell List.length)
         \\                g model.items
         \\                Page.element "button" [ Page.attribute "id" "add", Page.onClick 7 ] [ Page.text t ]
         \\        }
@@ -5611,7 +5634,7 @@ test "ownership: the faults of the fifth blind test are refused: blind5c-faults/
 
 test "ownership: the faults of the fifth blind test are refused: blind5d-faults/for-row-keeps" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "in place, but before this it was handed on" },
+        .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "`Ref.set` gives `r` to a cell, which owns what it holds" },
         .{ .name = "blind5d-faults/for-row-keeps.dead", .platform = "node", .accepted = true },
     });
 }
@@ -5742,7 +5765,7 @@ test "ownership: the siblings of the fifth blind test are refused" {
         \\view : Model → Html Msg
         \\view model =
         \\    <main>
-        \\        <p id="kept">{List.length (Ref.get model.cell)}</p>
+        \\        <p id="kept">{Ref.with model.cell List.length}</p>
         \\        <button class="add" onClick={Add}>add</button>
         \\        <For each={model.rows} keyed={key model.cell _}>{λr → <p>{List.length r}</p>}</For>
         \\    </main>
@@ -5907,7 +5930,7 @@ test "ownership: the faults of the sixth blind test are refused" {
         .{ .name = "entry-row-update.live", .platform = page, .accepted = false, .why = "`settle` changes `model.items` in place … the runtime hands `settle`" },
         .{ .name = "entry-row-update.dead", .platform = page, .accepted = true },
         .{ .name = "top-rewrite", .platform = "node", .accepted = false, .why = "`body` changes a value in place … where the function goes: the function changes a value" },
-        .{ .name = "top-rewrite.live", .platform = "node", .accepted = false, .why = "`body` is handed a function here that changes a value in place … where the function goes: the function keeps a value" },
+        .{ .name = "top-rewrite.live", .platform = "node", .accepted = false, .why = "`body` is handed a function here that changes a value in place … where the function goes: the function writes a parameter that the callee reads again" },
         .{ .name = "top-rewrite.dead", .platform = "node", .accepted = true },
         .{ .name = "top-rewrite-send", .platform = tea, .accepted = false, .why = "`Cmd.perform` is handed a function here that changes a value in place … where the function goes: the function changes a value" },
         .{ .name = "top-rewrite-send.live", .platform = tea, .accepted = false, .why = "`Cmd.perform` is handed a function here that changes a value in place … where the function goes: the function changes a value" },
@@ -5979,9 +6002,15 @@ test "ownership: the siblings of the sixth blind test are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const a = w.arena.allocator();
-    const Case = struct { name: []const u8, why: []const u8, text: []const u8, write: []const u8 };
+    // `stored`: since rule (S) (kernel §13 item 14) a store is a move, so the
+    // twin that copies at the write is still refused, at the store, for the
+    // read after it; `stored` is what that refusal says.
+    // Since #3341 no frame follows a cell, so the `Cycle` live twins, whose
+    // keepers store a part `grow` writes, are refused at the store too.
+    const Case = struct { name: []const u8, why: []const u8, text: []const u8, write: []const u8, stored: ?[]const u8 = null };
+    const fn_stores = "a function that writes its parameter goes where the checker does not follow it";
     const cases = [_]Case{
-        .{ .name = "HolderRewrite", .why = "`runWith` is handed a function here that changes a value in place … where the function goes: the function changes a value", .write = "List.push xs", .text =
+        .{ .name = "HolderRewrite", .why = "`runWith` is handed a function here that changes a value in place … where the function goes: the function changes a value", .write = "List.push xs", .stored = fn_stores, .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -5997,18 +6026,18 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\
         \\
         \\runWith : ((List Int → ⊤) → ⊤), Ref (List (List Int)) → ⊤
-        \\runWith b r = b λl → Ref.set r (List.concat [ Ref.get r, [ l ] ])
+        \\runWith b r = b λl → Ref.set r (List.push (Ref.with r λxs → List.map xs List.copy) l)
         \\
         \\
         \\main : Program
         \\main = Io.run λ⊤ →
         \\    r = Ref.make []
         \\    runWith body r
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Node.done
         \\
         },
-        .{ .name = "HolderAnswer", .why = "`List.push` changes `ys` in place, but before this it was handed on", .write = "List.push ys", .text =
+        .{ .name = "HolderAnswer", .why = "`List.push` changes `ys` in place, but before this it was handed on", .write = "List.push ys", .stored = fn_stores, .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6031,7 +6060,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    ys = runWith body r
         \\    zs = List.push ys 2
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (Debug.toString zs) ⊤
         \\    Node.done
         \\
@@ -6065,7 +6094,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "PartialRewrite", .why = "This function changes a value in place … where the function goes: the function changes a value", .write = "List.push xs", .text =
+        .{ .name = "PartialRewrite", .why = "This function changes a value in place … where the function goes: the function changes a value", .write = "List.push xs", .stored = fn_stores, .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6084,13 +6113,13 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\main = Io.run λ⊤ →
         \\    r = Ref.make []
         \\    cell = Ref.make (body 1 _)
-        \\    g = Ref.get cell
-        \\    g λl → Ref.set r (List.concat [ Ref.get r, [ l ] ])
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    g = Ref.with cell identity
+        \\    g λl → Ref.set r (List.push (Ref.with r λxs → List.map xs List.copy) l)
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Node.done
         \\
         },
-        .{ .name = "EvidenceRewrite", .why = "`walk` is handed a function here that changes a value in place … where the function goes: a function that changes a value", .write = "List.push xs", .text =
+        .{ .name = "EvidenceRewrite", .why = "`walk` is handed a function here that changes a value in place … where the function goes: a function that changes a value", .write = "List.push xs", .stored = fn_stores, .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6116,8 +6145,8 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\main : Program
         \\main = Io.run λ⊤ →
         \\    r = Ref.make []
-        \\    walk (Box 1) λl → Ref.set r (List.concat [ Ref.get r, [ l ] ])
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    walk (Box 1) λl → Ref.set r (List.push (Ref.with r λxs → List.map xs List.copy) l)
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Node.done
         \\
         },
@@ -6178,7 +6207,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.print (use (Node (T [ inner ]) [ inner ]))
         \\
         },
-        .{ .name = "CycleEscape", .why = "`grow` changes a `List` inside `t` in place … after the change", .write = "List.push kids", .text =
+        .{ .name = "CycleEscape", .why = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .write = "List.push kids", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6216,12 +6245,12 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepA r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
         },
-        .{ .name = "CycleAncestor", .why = "`grow` changes each item of the value inside `Node` in `t` in place … after the change", .write = "List.push l", .text =
+        .{ .name = "CycleAncestor", .why = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .write = "List.push l", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6259,12 +6288,12 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepA r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (Debug.toString g) ⊤
         \\    Node.done
         \\
         },
-        .{ .name = "CycleRow", .why = "`grow` changes a `List` inside `t` in place … after the change", .write = "List.push kids", .text =
+        .{ .name = "CycleRow", .why = "`keepR` changes a part of the value inside `Node` in `t` in place, but `grow`", .write = "List.push kids", .stored = "`keepR` changes a part of the value inside `Node` in `t` in place, but `grow`", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6305,12 +6334,12 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepR r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
         },
-        .{ .name = "CycleRowField", .why = "`grow` changes the `extra` field of the value inside `Node` in `t` in place … after the change", .write = "List.push b.extra", .text =
+        .{ .name = "CycleRowField", .why = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .write = "List.push b.extra", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6353,12 +6382,12 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepA r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (Debug.toString g) ⊤
         \\    Node.done
         \\
         },
-        .{ .name = "CycleNested", .why = "`grow` changes a `List` inside the value inside `O` in `t` in place … after the change", .write = "List.push kids", .text =
+        .{ .name = "CycleNested", .why = "`keepNested` changes the value inside `Node` in the value inside `O` in `t` in", .write = "List.push kids", .stored = "`keepNested` changes the value inside `Node` in the value inside `O` in `t` in", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6404,12 +6433,12 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepNested r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
         },
-        .{ .name = "CycleMerged", .why = "`grow` changes a `List` inside `t.x` in place … after the change", .write = "List.push kids", .text =
+        .{ .name = "CycleMerged", .why = "`keepB` changes the value inside `Node` in `t.x` in place, but `grow` reads it", .write = "List.push kids", .stored = "`keepB` changes the value inside `Node` in `t.x` in place, but `grow` reads it", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6473,12 +6502,12 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepB r t
         \\    g = grow t
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
         },
-        .{ .name = "CycleAboveVariable", .why = "`grow` changes a `List` inside `l` in place … after the change", .write = "List.push ts", .text =
+        .{ .name = "CycleAboveVariable", .why = "`keepA` changes the value inside `Node` in each item of `l` in place, but `grow`", .write = "List.push ts", .stored = "`keepA` changes the value inside `Node` in each item of `l` in place, but `grow`", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6519,7 +6548,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    r = Ref.make []
         \\    keepA r l
         \\    g = grow l
-        \\    Debug.log (Debug.toString (Ref.get r)) ⊤
+        \\    Debug.log (Ref.with r Debug.toString) ⊤
         \\    Debug.log (String.fromInt (List.length g)) ⊤
         \\    Node.done
         \\
@@ -6577,9 +6606,9 @@ test "ownership: the siblings of the sixth blind test are refused" {
             const root = try std.fs.path.join(a, &.{ try w.projectPath(), dir });
             const main = try std.fs.path.join(a, &.{ try w.projectPath(), file });
             const r = try w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", try std.fmt.allocPrint(a, "--root={s}", .{root}), main }, .{ .raw_diagnostics = true, .cwd = .inherit });
-            const ok = if (dead) r.exit_code == 0 else r.exit_code == 1 and said(r.stderr, c.why);
+            const ok = if (!dead) r.exit_code == 1 and said(r.stderr, c.why) else if (c.stored) |st| r.exit_code == 1 and said(r.stderr, st) else r.exit_code == 0;
             if (!ok) {
-                std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ dir, if (dead) "accepted" else "refused", c.why, r.exit_code, r.stderr });
+                std.debug.print("{s}: wanted {s} ({s}); exit {d}:\n{s}\n", .{ dir, if (dead and c.stored == null) "accepted" else "refused", if (dead) c.stored orelse "" else c.why, r.exit_code, r.stderr });
                 bad = true;
             }
         }
@@ -6630,7 +6659,8 @@ test "ownership: walks that reach one function or value by many paths end" {
         .{ .dir = f7, .name = "answers-dag.dead", .accepted = false, .why = "in place, but the checker cannot show that nothing else holds" },
         .{ .dir = f7, .name = "climb.live", .accepted = false, .why = limit },
         .{ .dir = f7, .name = "climb.dead", .accepted = false, .why = limit },
-        .{ .dir = f7, .name = "deep-keeper.live", .accepted = false, .why = "`List.push` changes `xs` in place, but before this it was handed on" },
+        // Since #3341 no frame follows the cell: `k0`'s store is a move of its parameter (rule (S)).
+        .{ .dir = f7, .name = "deep-keeper.live", .accepted = false, .why = "the function writes a parameter, and the checker cannot follow what it is handed there" },
         .{ .dir = f7, .name = "deep-keeper.dead", .accepted = true },
     };
     // Every case is run, so a run before the fix names each one it gets wrong.
@@ -6718,7 +6748,11 @@ test "ownership: runtime calls into the program, and one step budget per declara
         .{ .dir = r, .name = "via-lambda.live", .accepted = false, .why = via },
         .{ .dir = r, .name = "via-nested.live", .accepted = false, .why = via },
         .{ .dir = r, .name = "via-copy.dead", .accepted = true },
-        .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "`List.push` changes `xs` in place, but before this it was handed on" },
+        // `eq = keeper` names its answer, so the derived `eq` of the tuple
+        // runs `keeper`'s contract, which writes the cell both operands hold
+        // (kernel §6 rule 11, amended 2026-12-31; #3437). Before, it was code
+        // with no contract, and the push after it was refused instead.
+        .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "The comparison that beni derives here changes this tuple in place" },
         .{ .dir = r, .name = "constant-method.dead", .accepted = true },
         // It writes nothing: its limit is no error (kernel §8, amended
         // 2026-12-23), and the claim is the time.
@@ -7849,8 +7883,9 @@ test "ownership: what a reader holds is trimmed by the read that makes it, and t
     defer w.deinit();
     try w.write("Main.beni", try readerBehindJoins(w.arena.allocator(), 700));
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--ownership-totals", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
-    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
-        std.debug.print("wanted `total 0: … pending 0, rejected 0` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr[0..@min(r.stderr.len, 800)] });
+    // Its five stores are the demands of rule (S) (kernel §13 item 14), each accepted.
+    if (r.exit_code != 0 or std.mem.indexOf(u8, r.stdout, "total 5: accepted 5 (fresh 5, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0") == null or std.mem.indexOf(u8, r.stdout, "limits") != null) {
+        std.debug.print("wanted `total 5: accepted 5 … pending 0, rejected 0` and no limit; exit {d}:\n{s}{s}\n", .{ r.exit_code, r.stdout, r.stderr[0..@min(r.stderr.len, 800)] });
         return error.TestUnexpectedVerdict;
     }
 }
@@ -8065,9 +8100,9 @@ fn nestedArms(a: std.mem.Allocator, depth: u32, case: bool, live: bool) ![]const
         \\    c = Ref.make [ 0 ]
         \\
     );
-    if (live) try out.appendSlice(a, "    old = Ref.get c\n");
+    if (live) try out.appendSlice(a, "    old = Ref.with c List.copy\n");
     try nestedLevel(a, &out, depth, case, 0, 4);
-    try out.appendSlice(a, if (live) "    ints old ++ \";\" ++ ints (Ref.get c)\n" else "    ints (Ref.get c)\n");
+    try out.appendSlice(a, if (live) "    ints old ++ \";\" ++ Ref.with c ints\n" else "    Ref.with c ints\n");
     try out.appendSlice(a, "\n\nmain : Program\nmain = Io.run λ⊤ → Node.print (go ⊤)\n");
     return out.items;
 }
@@ -8111,15 +8146,20 @@ fn expectNestedArms(depth: u32, case: bool, live: bool, want: []const u8) !void 
     }
 }
 
+// Each `Ref.set c [ i ]` and `Ref.update`'s answer is a store that rule (S)
+// judges (kernel §13 item 14), so the totals count 256 more at 8 deep and
+// 512 more at 9 than they did before it.
 test "ownership: nested arms 8 deep that write a cell the frame made are judged, each push accepted" {
-    try expectNestedArms(8, false, false, "total 510: accepted 510 ");
-    try expectNestedArms(8, true, false, "total 510: accepted 510 ");
+    try expectNestedArms(8, false, false, "total 766: accepted 766 ");
+    try expectNestedArms(8, true, false, "total 766: accepted 766 ");
 }
 
-test "ownership: nested arms 9 deep are judged, and a loan read after them refuses each push of its list" {
-    try expectNestedArms(9, false, false, "total 1022: accepted 1022 ");
-    // The pushes on the way through the first arms write the loaned list.
-    try expectNestedArms(9, true, true, "rejected 9\ncause later-use 9\n");
+test "ownership: nested arms 9 deep are judged, and a copy read after them refuses no push" {
+    try expectNestedArms(9, false, false, "total 1534: accepted 1534 ");
+    // A loan of the list could be read after the pushes until `Ref.get` went
+    // (#3340): what `Ref.with` answers is no part of the contents, so the
+    // value read before them is a copy and every push is accepted.
+    try expectNestedArms(9, true, true, "total 1534: accepted 1534 ");
 }
 
 // 10 deep were a limit until a later read of a root read its kept atoms
@@ -8137,7 +8177,7 @@ test "ownership: nested `case` arms 11 deep end in a limit" {
 test "ownership: a limit is a pending demand in the totals of the dump" {
     // Before #2567 the total said `pending 0, rejected 0` beside `limits 1`,
     // which reads as a program that a build accepts; the build stops on it.
-    try expectNestedArms(11, false, false, "total 4095: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 4094\nlimits 1\n");
+    try expectNestedArms(11, false, false, "total 6143: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 6142\nlimits 1\n");
 }
 
 /// A loop over a `case` of `n` constructors with two lists each (#2567):

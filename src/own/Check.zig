@@ -421,9 +421,27 @@ pub const WalkArena = struct {
     /// In safe builds, how many of `retired` have their pages closed
     /// (`retire`): at most `closed_max`.
     closed: u32 = 0,
+    /// Outside safe builds, the large blocks live where a walk ended
+    /// (`reset`) or let go (`free`), kept for the blocks asked after them,
+    /// at most `pool_max` bytes: a block that the system maps is new pages,
+    /// and a module of many walks that each grow lists of megabytes spent a
+    /// third of its time on their first touch (#3417). Each is the whole
+    /// block that the allocator gave. A safe build keeps none (`pools`): it
+    /// retires each block a walk lets go and gives back the rest at the
+    /// reset, and so a read through a stale slice of one is found.
+    pool: std.ArrayList([]u8) = .empty,
+    pool_bytes: usize = 0,
+    /// Whether the walks keep a pool (`pool`), and whether a block a walk
+    /// lets go is retired and none moves (`retire`): a release build
+    /// pools, a safe build retires. A test sets them to run a release
+    /// build's paths in a safe one.
+    pools: bool = !safe,
+    retires: bool = safe,
 
     /// The fewest bytes of a block that is not in the arena.
     pub const big_min = 64 * 1024;
+    /// The most bytes of large blocks that `pool` keeps.
+    pub const pool_max = 64 * 1024 * 1024;
     /// The byte a retired block is filled with: every `u32` of it reads
     /// 0xAAAAAAAA, far past the roots, values and contexts of any walk.
     pub const poison: u8 = 0xAA;
@@ -439,6 +457,7 @@ pub const WalkArena = struct {
 
     /// Free every large block, and reset the arena (`mode`).
     pub fn reset(w: *WalkArena, mode: std.heap.ArenaAllocator.ResetMode) bool {
+        if (w.pools and mode == .retain_capacity) w.poolBig();
         w.freeBig();
         w.big.clearRetainingCapacity();
         return w.arena.reset(mode);
@@ -446,9 +465,51 @@ pub const WalkArena = struct {
 
     pub fn deinit(w: *WalkArena) void {
         w.freeBig();
+        for (w.pool.items) |b| w.gpa.rawFree(b, big_align, @returnAddress());
+        w.pool.deinit(w.gpa);
         w.big.deinit(w.gpa);
         w.retired.deinit(w.gpa);
         w.arena.deinit();
+    }
+
+    /// The large blocks live at the end of a walk into `pool`, while it
+    /// holds at most `pool_max` bytes; `freeBig` gives back the rest.
+    fn poolBig(w: *WalkArena) void {
+        const before = w.pool.items.len;
+        var it = w.big.iterator();
+        while (it.next()) |e| {
+            const p: [*]u8 = @ptrFromInt(e.key_ptr.*);
+            _ = w.toPool(p[0..e.value_ptr.*]);
+        }
+        for (w.pool.items[before..]) |b| _ = w.big.remove(@intFromPtr(b.ptr));
+    }
+
+    /// Large block `b`, whole, into `pool`, where it fits in `pool_max`.
+    fn toPool(w: *WalkArena, b: []u8) bool {
+        if (w.pool_bytes + b.len > pool_max) return false;
+        w.pool.ensureUnusedCapacity(w.gpa, 1) catch return false;
+        w.pool.appendAssumeCapacity(b);
+        w.pool_bytes += b.len;
+        return true;
+    }
+
+    /// A block of `pool` of at least `len` bytes and at most twice that,
+    /// the smallest, taken out of the pool; null where there is none.
+    fn fromPool(w: *WalkArena, len: usize) ?[]u8 {
+        const i = w.inPool(len) orelse return null;
+        const b = w.pool.swapRemove(i);
+        w.pool_bytes -= b.len;
+        return b;
+    }
+
+    /// The place in `pool` of the block `fromPool` takes for `len`.
+    fn inPool(w: *const WalkArena, len: usize) ?usize {
+        var best: ?usize = null;
+        for (w.pool.items, 0..) |b, i| {
+            if (b.len < len or b.len / 2 > len) continue;
+            if (best == null or b.len < w.pool.items[best.?].len) best = i;
+        }
+        return best;
     }
 
     fn freeBig(w: *WalkArena) void {
@@ -524,7 +585,13 @@ pub const WalkArena = struct {
         if (len < big_min or alignment.order(big_align) == .gt) return w.arena.allocator().rawAlloc(len, alignment, ret_addr);
         w.big.ensureUnusedCapacity(w.gpa, 1) catch return null;
         // A slot for each live block where it is retired (`free`).
-        if (safe) w.retired.ensureTotalCapacity(w.gpa, w.retired.items.len + w.big.count() + 1) catch return null;
+        if (w.retires) w.retired.ensureTotalCapacity(w.gpa, w.retired.items.len + w.big.count() + 1) catch return null;
+        // A block of the pool is as long as the allocator made it: `big`
+        // holds that length, which each later call hands the allocator.
+        if (w.fromPool(len)) |b| {
+            w.big.putAssumeCapacity(@intFromPtr(b.ptr), b.len);
+            return b.ptr;
+        }
         const p = w.gpa.rawAlloc(len, big_align, ret_addr) orelse return null;
         w.big.putAssumeCapacity(@intFromPtr(p), len);
         return p;
@@ -533,8 +600,16 @@ pub const WalkArena = struct {
     fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
         const w: *WalkArena = @ptrCast(@alignCast(ctx));
         if (memory.len >= big_min) if (w.big.getPtr(@intFromPtr(memory.ptr))) |len| {
-            // In place only: the block keeps its address.
-            if (new_len < big_min or !w.gpa.rawResize(memory, big_align, new_len, ret_addr)) return false;
+            // In place only: the block keeps its address. A block of the
+            // pool can be longer than the caller asked: within it, nothing
+            // moves.
+            if (new_len < big_min) return false;
+            if (len.* != memory.len and new_len <= len.*) return true;
+            // A block that grows into new pages where `pool` has one of
+            // that size: the caller copies it there (`alloc`).
+            if (new_len > len.* and w.inPool(new_len) != null) return false;
+            const p: [*]u8 = memory.ptr;
+            if (!w.gpa.rawResize(p[0..len.*], big_align, new_len, ret_addr)) return false;
             len.* = new_len;
             return true;
         };
@@ -549,9 +624,13 @@ pub const WalkArena = struct {
         if (memory.len >= big_min and w.big.contains(@intFromPtr(memory.ptr))) {
             // A safe build moves no block: the caller copies it to a new one,
             // and the old one is retired (`free`).
-            if (safe or new_len < big_min) return null;
+            if (w.retires or new_len < big_min) return null;
+            const have = w.big.get(@intFromPtr(memory.ptr)).?;
+            if (have != memory.len and new_len <= have) return memory.ptr;
+            if (new_len > have and w.inPool(new_len) != null) return null;
             w.big.ensureUnusedCapacity(w.gpa, 1) catch return null;
-            const p = w.gpa.rawRemap(memory, big_align, new_len, ret_addr) orelse return null;
+            const whole: [*]u8 = memory.ptr;
+            const p = w.gpa.rawRemap(whole[0..have], big_align, new_len, ret_addr) orelse return null;
             _ = w.big.remove(@intFromPtr(memory.ptr));
             w.big.putAssumeCapacity(@intFromPtr(p), new_len);
             return p;
@@ -562,14 +641,18 @@ pub const WalkArena = struct {
 
     fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
         const w: *WalkArena = @ptrCast(@alignCast(ctx));
-        if (memory.len >= big_min) if (w.big.fetchRemove(@intFromPtr(memory.ptr))) |_| {
-            if (safe) {
-                w.retire(memory);
+        if (memory.len >= big_min) if (w.big.fetchRemove(@intFromPtr(memory.ptr))) |kv| {
+            // The whole block, which is longer than `memory` where it came
+            // from `pool`.
+            const whole = memory.ptr[0..kv.value];
+            if (w.retires) {
+                w.retire(whole);
                 // Reserved where the block was made (`alloc`).
-                w.retired.appendAssumeCapacity(memory);
+                w.retired.appendAssumeCapacity(whole);
                 return;
             }
-            w.gpa.rawFree(memory, big_align, ret_addr);
+            if (w.pools and w.toPool(whole)) return;
+            w.gpa.rawFree(whole, big_align, ret_addr);
             return;
         };
         w.arena.allocator().rawFree(memory, alignment, ret_addr);
@@ -606,6 +689,51 @@ test "a walk's large blocks are their own, and its small ones are in the arena" 
     _ = w.reset(.retain_capacity);
     try std.testing.expectEqual(@as(usize, 0), w.big.count());
     try std.testing.expectEqual(@as(usize, 0), w.retired.items.len);
+}
+
+test "a walk takes the large blocks of the walk before it, whole" {
+    var w: WalkArena = .init(std.testing.allocator);
+    defer w.deinit();
+    // A release build's paths, in every build.
+    w.pools = true;
+    w.retires = false;
+    const a = w.allocator();
+    const first = try a.alloc(u8, 3 * WalkArena.big_min);
+    _ = w.reset(.retain_capacity);
+    // The block live at the reset is the pool's, and no walk's.
+    try std.testing.expectEqual(@as(usize, 0), w.big.count());
+    try std.testing.expectEqual(@as(usize, 1), w.pool.items.len);
+    // A block of at most twice the size asked is taken, and grows within
+    // itself.
+    const next = try a.alloc(u8, 2 * WalkArena.big_min);
+    try std.testing.expectEqual(first.ptr, next.ptr);
+    try std.testing.expectEqual(@as(usize, 0), w.pool.items.len);
+    try std.testing.expect(a.resize(next, 3 * WalkArena.big_min));
+    const grown = next.ptr[0 .. 3 * WalkArena.big_min];
+    @memset(grown, 7);
+    // A block of more than twice the size asked is not taken.
+    _ = w.reset(.retain_capacity);
+    const small = try a.alloc(u8, WalkArena.big_min);
+    try std.testing.expect(small.ptr != first.ptr);
+    try std.testing.expectEqual(@as(usize, 1), w.pool.items.len);
+    // A block let go goes to the pool too.
+    a.free(small);
+    try std.testing.expectEqual(@as(usize, 2), w.pool.items.len);
+    try std.testing.expect(w.pool_bytes <= WalkArena.pool_max);
+    // A block that would grow into new pages, where the pool has one of
+    // that size, is not grown in place: its caller copies it there.
+    const v = try a.alloc(u8, WalkArena.big_min);
+    try std.testing.expectEqual(small.ptr, v.ptr);
+    try std.testing.expect(!a.resize(v, 2 * WalkArena.big_min));
+    try std.testing.expect(a.remap(v, 2 * WalkArena.big_min) == null);
+    const into = try a.alloc(u8, 2 * WalkArena.big_min);
+    try std.testing.expectEqual(first.ptr, into.ptr);
+    // A block let go through a shorter view of it is given back whole:
+    // the testing allocator checks the length.
+    w.pools = false;
+    a.free(into);
+    a.free(v);
+    try std.testing.expectEqual(@as(usize, 0), w.big.count());
 }
 
 pub const Mod = struct {
@@ -916,9 +1044,6 @@ pub const Mod = struct {
     /// In safe builds, per instruction: a walk judged the evidence of its
     /// dispatch site (`Frame.evidenceAt`; `checkCovered`).
     judged: std.DynamicBitSetUnmanaged = .{},
-    /// In safe builds, per instruction: a walk asked whether its effect
-    /// site is a switch point (`Frame.switchPoint`; `checkCovered`).
-    routed: std.DynamicBitSetUnmanaged = .{},
     /// Each refusal line by its instruction, cause and detail: its index in `lines` (`addRefusal`).
     refusals: Loc.FastMap(RefusalKey, u32) = .empty,
     /// The read that each `later_use` detail names (`useText`), by the
@@ -1048,7 +1173,7 @@ pub const Mod = struct {
             .list => "a list",
             .dict => "a dictionary",
             .closure => "a function",
-            .ref, .@"opaque", .@"var", .cross => "a type",
+            .ref, .@"opaque", .host, .@"var", .cross => "a type",
         };
         const by: []const u8 = if (m.over_decl) |di| try std.fmt.allocPrint(m.arena, ", met by `{s}`", .{m.names.declName(m.in.module, di)}) else "";
         return .{
@@ -1822,7 +1947,7 @@ pub const Mod = struct {
             .ctor => return try m.ctorStep(info.ordinal, k),
             .record => return m.recordAliasStep(ref, k),
             // No step is known from any other place.
-            .tuple, .list, .dict, .ref, .closure, .@"opaque", .@"var", .cross => return null,
+            .tuple, .list, .dict, .ref, .closure, .@"opaque", .host, .@"var", .cross => return null,
         }
     }
 
@@ -1921,16 +2046,14 @@ pub const Mod = struct {
     /// Whether declaration `t` of another module has a contract and a
     /// call of it does nothing that a walk would judge: it writes none of its
     /// parameters (`flag_w`) and hands none to a function that can write it
-    /// (`flag_s`), renews no cell, asks for no own answer, and neither parks
-    /// its fiber masked or lent nor hosts a writer or a reader of a cell in
-    /// another fiber (kernel §13 item 12, *A defect*, (d)): `edgeEffect`'s
-    /// facts, each of them.
+    /// (`flag_s`) and asks for no own answer: `edgeEffect`'s facts, each of
+    /// them.
     /// With `records` false, a write of a parameter's field slot is none.
     fn writesNoParam(m: *Mod, target: ?[2]u32, records: bool) Allocator.Error!bool {
         const t = target orelse return false;
         if (t[0] == m.in.module) return true;
         const c = (try m.declContract(t)) orelse return false;
-        if (c.renews() or c.asksOwn() or c.runs_on or c.hosts or c.hosts_forked) return false;
+        if (c.asksOwn()) return false;
         for (c.flags) |x| if (x & Contract.flag_s != 0) return false;
         for (0..c.arity) |k| {
             const es = m.loc.layoutEntries(c.layouts[k]);
@@ -2145,38 +2268,109 @@ pub const Mod = struct {
         if (td.kind != .type) return null;
         if (ordinal >= td.ctors_end - td.ctors_start) return null;
         const want = td.ctors_start + ordinal;
-        // The references that are a pattern's, or a call's callee, are not
-        // read as bare ones.
-        var not_bare: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
+        var not_bare = try m.notBare();
         defer not_bare.deinit(m.gpa);
-        for (m.tags, m.datas) |t, d| if ((t == .pat_ctor or t == .call) and d.lhs < m.tags.len) not_bare.set(d.lhs);
-        var call_bad: std.ArrayList([]const u64) = .empty;
-        defer call_bad.deinit(a);
-        var bare_bad: std.ArrayList([]const u64) = .empty;
-        defer bare_bad.deinit(a);
-        var bare_any = false;
-        for (m.tags, m.datas, 0..) |t, d, i| {
-            const site = if (t == .call)
-                d.lhs < m.tags.len and m.tags[d.lhs] == .ctor and m.datas[d.lhs].lhs == want
-            else if (t == .ctor) d.lhs == want and !not_bare.isSet(i) else false;
-            if (!site) continue;
+        var acc: CtorAcc = .{};
+        defer acc.deinit(a);
+        for (0..m.tags.len) |i| {
+            const site = m.ctorSiteAt(&not_bare, i) orelse continue;
+            if (site.ctor != want) continue;
+            try acc.add(a, m, i, site.bare);
+            if (acc.dead) return null;
+        }
+        return try acc.finish(a, ordinal);
+    }
+
+    /// The constructions of every constructor of this module in one scan
+    /// of its instructions (#3416), by the constructor's index in
+    /// `Bir.ctors`: what `ctorSites` finds for each. Null where the module
+    /// has a decoder. Free it with `freeCtorAccs`.
+    fn allCtorSites(m: *Mod, a: Allocator) Allocator.Error!?[]CtorAcc {
+        if (m.in.dispatch) |dt| for (dt.terms) |t| if (t == .codec) return null;
+        const accs = try a.alloc(CtorAcc, m.bir.ctors.len);
+        @memset(accs, .{});
+        errdefer freeCtorAccs(a, accs);
+        var not_bare = try m.notBare();
+        defer not_bare.deinit(m.gpa);
+        for (0..m.tags.len) |i| {
+            const site = m.ctorSiteAt(&not_bare, i) orelse continue;
+            if (site.ctor >= accs.len) continue;
+            try accs[site.ctor].add(a, m, i, site.bare);
+        }
+        return accs;
+    }
+
+    fn freeCtorAccs(a: Allocator, accs: []CtorAcc) void {
+        for (accs) |*c| c.deinit(a);
+        a.free(accs);
+    }
+
+    /// The constructions of one constructor, read in instruction order.
+    const CtorAcc = struct {
+        /// A construction of a call that a walk did not see given up, or
+        /// that no walk reached: the constructor has no fact.
+        dead: bool = false,
+        bare_any: bool = false,
+        call_bad: std.ArrayList([]const u64) = .empty,
+        bare_bad: std.ArrayList([]const u64) = .empty,
+
+        fn add(c: *CtorAcc, a: Allocator, m: *const Mod, i: usize, bare: bool) Allocator.Error!void {
+            if (c.dead) return;
             switch (m.cmd_sites[i]) {
                 1 => {},
                 // Given up but at some locations below the constructor's
                 // arguments: the location asked must be apart from each.
-                3 => try (if (t == .ctor) &bare_bad else &call_bad).appendSlice(a, m.cmd_bad[i]),
-                else => if (t == .ctor) {
-                    bare_any = true;
-                } else return null,
+                3 => try (if (bare) &c.bare_bad else &c.call_bad).appendSlice(a, m.cmd_bad[i]),
+                else => if (bare) {
+                    c.bare_any = true;
+                } else {
+                    c.dead = true;
+                },
             }
         }
-        return .{
-            .type = 0,
-            .ordinal = ordinal,
-            .bare_any = bare_any,
-            .call_bad = try call_bad.toOwnedSlice(a),
-            .bare_bad = try bare_bad.toOwnedSlice(a),
-        };
+
+        fn deinit(c: *CtorAcc, a: Allocator) void {
+            c.call_bad.deinit(a);
+            c.bare_bad.deinit(a);
+        }
+
+        /// The `Contract.MsgCtor` of constructor `ordinal`, its `type` left
+        /// 0 and its paths in `a`; null where it is dead. Its lists move
+        /// into the answer.
+        fn finish(c: *CtorAcc, a: Allocator, ordinal: u32) Allocator.Error!?Contract.MsgCtor {
+            if (c.dead) return null;
+            const call_bad = try c.call_bad.toOwnedSlice(a);
+            errdefer a.free(call_bad);
+            const bare_bad = try c.bare_bad.toOwnedSlice(a);
+            return .{
+                .type = 0,
+                .ordinal = ordinal,
+                .bare_any = c.bare_any,
+                .call_bad = call_bad,
+                .bare_bad = bare_bad,
+            };
+        }
+    };
+
+    /// The references that are a pattern's, or a call's callee: they are
+    /// not read as bare ones.
+    fn notBare(m: *const Mod) Allocator.Error!std.DynamicBitSetUnmanaged {
+        var not_bare: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
+        for (m.tags, m.datas) |t, d| if ((t == .pat_ctor or t == .call) and d.lhs < m.tags.len) not_bare.set(d.lhs);
+        return not_bare;
+    }
+
+    /// The constructor that instruction `i` constructs, by its index in
+    /// `Bir.ctors`: a call whose callee is a constructor, or a bare
+    /// reference to one (`bare`).
+    fn ctorSiteAt(m: *const Mod, not_bare: *const std.DynamicBitSetUnmanaged, i: usize) ?struct { ctor: u32, bare: bool } {
+        const d = m.datas[i];
+        switch (m.tags[i]) {
+            .call => if (d.lhs < m.tags.len and m.tags[d.lhs] == .ctor) return .{ .ctor = m.datas[d.lhs].lhs, .bare = false },
+            .ctor => if (!not_bare.isSet(i)) return .{ .ctor = d.lhs, .bare = true },
+            else => {},
+        }
+        return null;
     }
 
     /// Kernel §6.13, *A message a command builds*, fact 4: whether a
@@ -2279,9 +2473,6 @@ pub const Mod = struct {
                     for (c.fns) |lfo| if (lfo) |g| for (g.supply) |srcs| for (srcs) |x| if (x.kind == .param and x.a == k and x.e == e) {
                         kept = true;
                     };
-                    for (c.renew) |ro| if (ro) |srcs| for (srcs) |x| if (x.kind == .param and x.a == k and x.e == e) {
-                        kept = true;
-                    };
                     if (!kept) continue;
                     // The contract's own layout of the parameter can be
                     // wider than the type here: a kept location that the
@@ -2352,6 +2543,8 @@ pub const Mod = struct {
     fn publishMsgFacts(m: *Mod, p: *Contract.Published) Allocator.Error!void {
         const a = p.arena.allocator();
         var ctors: std.ArrayList(Contract.MsgCtor) = .empty;
+        const sites = try m.allCtorSites(m.gpa);
+        defer if (sites) |accs| freeCtorAccs(m.gpa, accs);
         for (m.in.types.entries, 0..) |te, tid| {
             if (te.package != .app or te.module.int() != m.in.module or te.kind != .adt or te.arity != 0) continue;
             const di = te.decl.int();
@@ -2361,15 +2554,19 @@ pub const Mod = struct {
             // its facts would move every importer's key (kernel §7.1). An
             // importer that meets one in a message finds no fact (`no`).
             if (!td.is_pub) continue;
+            // A schema declaration's types are not read (`ctorSites`).
+            if (td.kind != .type) continue;
+            const accs = sites orelse break;
             for (0..td.ctors_end - td.ctors_start) |ord| {
-                const s = (try m.ctorSites(m.gpa, di, @intCast(ord))) orelse continue;
-                defer m.gpa.free(s.call_bad);
-                defer m.gpa.free(s.bare_bad);
-                var c = s;
-                c.type = @intCast(tid);
-                c.call_bad = try dupePaths(a, s.call_bad);
-                c.bare_bad = try dupePaths(a, s.bare_bad);
-                try ctors.append(a, c);
+                const s = &accs[td.ctors_start + ord];
+                if (s.dead) continue;
+                try ctors.append(a, .{
+                    .type = @intCast(tid),
+                    .ordinal = @intCast(ord),
+                    .bare_any = s.bare_any,
+                    .call_bad = try dupePaths(a, s.call_bad.items),
+                    .bare_bad = try dupePaths(a, s.bare_bad.items),
+                });
             }
         }
         p.msg_ctors = ctors.items;
@@ -2953,18 +3150,13 @@ pub const Mod = struct {
     /// function the compiler derives, or code handed evidence — so the fact
     /// is read off the callee's contract, never off its name, and a missing
     /// fact is the pessimistic one: another module's derived method with no
-    /// published fact can write and keep. Code with no fact can also host a
-    /// writer or a reader (`hosts`, kernel §13 item 12, *A defect*, (d)): a
-    /// method bound to a value (`pub go = hostGo`) runs whatever function
-    /// the value is. Before, no fallback said so, and hosting evidence of
-    /// that kind was refused only where the value met the default use at
-    /// its definition (code reader CR14's U3).
+    /// published fact can write and keep.
     pub fn edgeEffect(m: *Mod, e: Edges.Edge) Allocator.Error!Contract.Effect {
         const target: [2]u32 = switch (e) {
             .top => |d| .{ m.in.module, d },
             .ext => |x| blk: {
-                if (x.module.int() >= m.in.provenance.len) return .{ .no_contract = true, .runs_on = true, .hosts = true };
-                const d = m.provenanceOf(x.module.int()).valueDecl(x.value) orelse return .{ .no_contract = true, .runs_on = true, .hosts = true };
+                if (x.module.int() >= m.in.provenance.len) return .{ .no_contract = true };
+                const d = m.provenanceOf(x.module.int()).valueDecl(x.value) orelse return .{ .no_contract = true };
                 break :blk .{ x.module.int(), d.int() };
             },
             // This module's row: its body is walked with the edges (`through_rows`).
@@ -2976,13 +3168,7 @@ pub const Mod = struct {
                     const p = m.publishedOf(mi) orelse continue;
                     if (Contract.derivedFact(p, @backingInt(u.type), @backingInt(u.kind))) |x| return x;
                 }
-                // Not `runs_on`, which each other fallback says: a derived
-                // method calls only the well-known `eq` and `compare` of its
-                // parts, and neither may suspend, so it cannot park its fiber
-                // masked or lent (kernel §13 item 12, row 5). With the bit,
-                // a comparison of two constants of a type whose module
-                // published no fact was refused (the review of #2743).
-                return .{ .writes = true, .keeps = true, .no_contract = true, .hosts = true };
+                return .{ .writes = true, .keeps = true, .no_contract = true };
             },
             // The compiler's own comparisons and codecs: they read their
             // operands; what they call is an edge of its own.
@@ -2991,22 +3177,54 @@ pub const Mod = struct {
         // A function's contract says what a call of it does. One that asks its
         // caller for functions that answer their own (`Contract.asksOwn`)
         // writes, for code that follows none of them.
-        // A function that stores into a cell it is handed (`Contract.renew`,
-        // kernel §13) changes what the cell holds where the code that runs it
-        // does not follow it: it writes, and keeps what it stores.
-        if (try m.declContract(target)) |c| if (c.arity != 0) return .{ .writes = c.writes() or c.renews() or c.asksOwn(), .keeps = c.escapes() or c.renews(), .rewrites = Contract.rewritesFn(c), .runs_on = c.runs_on, .hosts = c.hosts, .hosts_forked = c.hosts_forked };
+        if (try m.declContract(target)) |c| if (c.arity != 0) return .{ .writes = c.writes() or c.asksOwn(), .keeps = c.escapes(), .rewrites = Contract.rewritesFn(c) };
         // A constant's contract says what its value holds, not what a call
-        // of it does: a method written `pub eq = keeper` has no fact here,
-        // nor has a function whose walk gave up. Only a declaration whose
+        // of it does: a method written `pub eq = keeper` has no fact here
+        // unless the contract names what it answers (below), nor has a
+        // function whose walk gave up. Only a declaration whose
         // own type is no function names no code (research report 129 §6).
         // A `foreign` that does not suspend (`pure`, `impure`) cannot park
         // its fiber masked or lent, and starts no fiber of its own: the
         // evidence it calls is an edge of its own (kernel §13 item 12, *A
         // defect*, (d)). It has no contract, as the fallback below says.
         if (m.declOf(target)) |d| if (d.kind == .foreign_value and d.rung != .suspends) return .{ .no_contract = true };
-        if (try m.isFunction(target)) return .{ .no_contract = true, .runs_on = true, .hosts = true };
+        // A value of a function type with no parameters (an applied
+        // function, `eq = (k = 1; λx y → …)`, or a constant, `pub eq =
+        // keeper`) whose contract names every function its body can answer
+        // (`answers`, each a known code whose captures hold no cell, or a
+        // declaration): a call of it runs one of those, and does what that
+        // one's contract says
+        // (kernel §6 rule 11, amended 2026-12-31; #3437).
+        if (try m.declContract(target)) |c| if (c.answers) |xs| if (xs.len != 0) return m.answersEffect(xs);
+        if (try m.isFunction(target)) return .{ .no_contract = true };
         if (m.valueIsFunction(target)) |is_fn| if (!is_fn) return .{};
-        return .{ .no_contract = true, .runs_on = true, .hosts = true };
+        return .{ .no_contract = true };
+    }
+
+    /// What a call of one of the functions `xs` can do (`edgeEffect`): the
+    /// join of each one's contract, read as a function's is. A named
+    /// declaration is read by its own contract, and one of no parameters
+    /// there, or a code whose contract does not match its parameters and
+    /// captures, has no contract. A named declaration of this module is
+    /// noted as read (`row_read`), as `rowEdgeEffect` notes the target, so a
+    /// row that read its contract is read again when it changes.
+    fn answersEffect(m: *Mod, xs: []const Contract.Made) Allocator.Error!Contract.Effect {
+        var out: Contract.Effect = .{};
+        for (xs) |x| {
+            const c: *const Contract.Contract = if (x.inst == Contract.none) blk: {
+                if (x.decl[0] == Contract.none) return .{ .no_contract = true };
+                const d = try m.declContract(x.decl);
+                if (x.decl[0] == m.in.module and x.decl[1] < m.row_read.bit_length) m.row_read.set(x.decl[1]);
+                const dc = d orelse return .{ .no_contract = true };
+                if (dc.arity == 0) return .{ .no_contract = true };
+                break :blk dc;
+            } else blk: {
+                if (x.own_params == 0 or x.own_params + x.caps.len != x.contract.arity) return .{ .no_contract = true };
+                break :blk x.contract;
+            };
+            out = Contract.Effect.join(out, .{ .writes = c.writes() or c.asksOwn(), .keeps = c.escapes(), .rewrites = Contract.rewritesFn(c) });
+        }
+        return out;
     }
 
     /// Whether the value of declaration `t` is a function, by its type
@@ -3060,7 +3278,7 @@ pub const Mod = struct {
         // that writes and keeps, and the declaration gives up.
         if (m.overBudget()) {
             var x: RowInfo = .{};
-            x.addEffect(.{ .writes = true, .keeps = true, .no_contract = true, .hosts = true });
+            x.addEffect(.{ .writes = true, .keeps = true, .no_contract = true });
             return x;
         }
         const dt = m.in.dispatch.?;
@@ -3087,7 +3305,7 @@ pub const Mod = struct {
             if (m.overBudget()) {
                 for (rows.items) |k| m.row_slot_gen[k] = m.gen - 1;
                 var x: RowInfo = .{};
-                x.addEffect(.{ .writes = true, .keeps = true, .no_contract = true, .hosts = true });
+                x.addEffect(.{ .writes = true, .keeps = true, .no_contract = true });
                 return x;
             }
             const r = rows.items[next];
@@ -3355,9 +3573,6 @@ pub const Mod = struct {
             if (is_fn) {
                 for (flags[c.off[j]..c.off[j + 1]]) |*x| x.* |= Contract.flag_r;
                 fns[j] = try m.wordedFn(sig, c, @intCast(j), w, iteratesParam(m.bir.ownSlotsWalk(d), @intCast(j)), cellborrowParam(m.bir.ownSlotsWalk(d), @intCast(j)), res);
-                if (fns[j]) |x| if (m.forksParam(di, @intCast(j))) {
-                    @constCast(x).forks = true;
-                };
                 if (has(w, .returned) or has(w, .stored) or has(w, .aliased)) described = true;
                 if (has(w, .escaped) or has(w, .aliased)) for (flags[c.off[j]..c.off[j + 1]]) |*x| {
                     x.* |= Contract.flag_e;
@@ -3376,15 +3591,19 @@ pub const Mod = struct {
             // `Deferred` is completed with (`cellcomplete`) escapes, as
             // every value behind a cell did before.
             const into_cell = has(w, .cellstored) and !has(pw[0], .cellwrite);
-            // A cell's writers read its handle, not its contents: a store
-            // drops them, and `update` and `modify` hand them to the
-            // function (`flag_s`, below in `cellRow`).
-            const handle_only = has(w, .cellwrite);
+            // A cell's rows read its handle, not its contents: a store drops
+            // them, `with`, `update` and `modify` hand them to the function
+            // as a new value (`wordedFn`), and a loan reads them in
+            // `cellRow` (kernel §13 item 14: no frame follows a cell).
+            const handle_only = has(w, .cellwrite) or has(w, .cellread);
             for (pes, 0..) |pe, e| {
                 const fl = &flags[c.off[j] + e];
                 if (!has(w, .unused) and !(shallow and pe.loc != pself) and !(handle_only and pe.loc != pself)) fl.* |= Contract.flag_r;
-                // What goes into a cell is not written: it is held there.
-                if (has(w, .consumed) and !(has(w, .cellstored) or has(rw, .cellnew))) fl.* |= Contract.flag_w;
+                // What goes into a `Ref` is moved there (kernel §13 item 14,
+                // rule (S)): each part is a demand at the call, judged as a
+                // write of its atoms. What completes a `Deferred` is held
+                // there and escapes (`cellcomplete`), and is not written.
+                if (has(w, .consumed) and !(has(w, .cellstored) and !has(pw[0], .cellwrite))) fl.* |= Contract.flag_w;
                 if (has(w, .written) and pe.loc == pself) fl.* |= Contract.flag_w;
                 // A cell's handle is never `own`: a write of the cell asks nothing of the caller.
                 if (has(w, .escaped) or into_cell or unknown) fl.* |= Contract.flag_e;
@@ -3449,17 +3668,18 @@ pub const Mod = struct {
                 try r.append(gpa, Src.fresh(if (sites) @intCast(ri) else 0, false));
             }
         }
-        // The rows of a cell (kernel §13): a new cell's handle and contents,
-        // a loan of the contents, and what a store leaves in them.
-        var renew: ?[]std.ArrayList(Src) = null;
-        defer if (renew) |rn| {
-            for (rn) |*r| r.deinit(gpa);
-            gpa.free(rn);
-        };
-        if (try m.cellRow(sig, c, pw, rw, res, &renew)) {
+        // The rows of a cell (kernel §13 item 2): a new cell's handle, a
+        // loan of the contents, and `modify`'s result.
+        if (try m.cellRow(sig, c, pw, rw, res)) {
             described = true;
             c.cell_row = true;
         }
+        // A store is a row of a cell too, though it answers nothing: what it
+        // stores at a type variable is the value there as it is, and each
+        // part of it is a demand (kernel §13 item 14, rule (S); `Frame.apply`).
+        for (pw) |w| if (has(w, .cellstored)) {
+            c.cell_row = true;
+        };
         // `copyof` of a record (`Record.copy`, kernel §11): a new object
         // whose fields hold parameter 0's values. The result's locations
         // are one row here, which cannot say which of them are the new
@@ -3566,15 +3786,6 @@ pub const Mod = struct {
         }
         const out = @constCast(c.res);
         for (out, res) |*o, r| o.* = try Contract.normal(m.arena, r.items);
-        if (renew) |rn| {
-            const got = try m.arena.alloc(?[]const Src, c.flags.len);
-            for (got, rn) |*g, r| g.* = if (r.items.len == 0) null else try Contract.normal(m.arena, r.items);
-            c.renew = got;
-            // The words state no count (kernel §13 item 5).
-            c.renew_shared = true;
-        }
-        // Words say nothing of where another fiber can run (kernel §13 item 12).
-        c.switches = true;
         if (std.debug.runtime_safety) {
             const q = m.quiet();
             defer m.loud(q);
@@ -3778,16 +3989,15 @@ pub const Mod = struct {
         };
     }
 
-    /// The rows of a cell (kernel §13), read by their words. A new cell
-    /// (`cellnew`, `cellempty`) has a new handle, and its contents are
-    /// parameter 0 or `outside`; a loan (`cellread` → `lent`) answers the
-    /// contents of parameter 0; a store (`cellstored` beside `cellwrite`)
-    /// renews them with the stored value, and `update` and `modify` with
-    /// the function's answer, or its second part, whose first part is the
-    /// result. A `Deferred` is completed (`cellcomplete`), never renewed:
-    /// what it holds escapes, and its contents are `outside`. True when the
-    /// row's result is described.
-    fn cellRow(m: *Mod, sig: Sig, c: *Contract.Contract, pw: []const u32, rw: u32, res: []std.ArrayList(Src), renew_out: *?[]std.ArrayList(Src)) Allocator.Error!bool {
+    /// The rows of a cell (kernel §13 item 2, as item 14 leaves it), read by
+    /// their words. A new cell (`cellnew`, `cellempty`) has a new handle, and
+    /// its contents are `outside` to every frame: no frame follows a cell, and
+    /// what `make` stores is a move, judged where it is handed (rule (S)). A
+    /// loan (`cellread` → `lent`: `Deferred.wait`, `Task.join`) answers the
+    /// contents of parameter 0, which are `outside` from `cellempty` on. A
+    /// store renews nothing. `modify`'s result is the first part of its
+    /// function's answer. True when the row's result is described.
+    fn cellRow(m: *Mod, sig: Sig, c: *Contract.Contract, pw: []const u32, rw: u32, res: []std.ArrayList(Src)) Allocator.Error!bool {
         const gpa = m.gpa;
         const arity = c.arity;
         const res_es = m.loc.layoutEntries(c.layouts[arity]);
@@ -3797,17 +4007,8 @@ pub const Mod = struct {
             const rc = try m.contentsOf(sig.result);
             for (0..res_es.len) |ri| {
                 const below = if (rc) |pr| std.mem.indexOfScalar(u32, pr.up, @intCast(ri)) else null;
-                if (below == null) {
-                    // The handle: one new cell, a site of its own.
-                    try res[ri].append(gpa, Src.fresh(@intCast(ri), false));
-                    continue;
-                }
-                if (has(rw, .cellempty) or arity == 0) {
-                    try res[ri].append(gpa, Src.outside);
-                    continue;
-                }
-                const child = m.loc.layoutEntries(try m.loc.layoutOf(rc.?.child));
-                try m.placeFrom(&res[ri], m.loc.layoutEntries(c.layouts[0]), null, child[below.?], .param, 0);
+                // The handle: one new cell, a site of its own.
+                try res[ri].append(gpa, if (below == null) Src.fresh(@intCast(ri), false) else Src.outside);
             }
         }
         if (has(rw, .lent) and arity > 0 and has(pw[0], .cellread)) if (try m.contentsOf(sig.params[0])) |pr| {
@@ -3819,35 +4020,11 @@ pub const Mod = struct {
                 @constCast(c.flags)[c.off[0] + u] |= Contract.flag_r | Contract.flag_a;
             };
         };
-        if (arity < 2 or !has(pw[0], .cellwrite)) return described;
-        const pr = (try m.contentsOf(sig.params[0])) orelse return described;
-        const child = m.loc.layoutEntries(try m.loc.layoutOf(pr.child));
-        const w = pw[1];
-        const rn = try gpa.alloc(std.ArrayList(Src), c.flags.len);
-        for (rn) |*r| r.* = .empty;
-        renew_out.* = rn;
-        if (has(w, .cellstored)) {
-            for (child, 0..) |ce, k| if (pr.up[k] != none)
-                try m.placeFrom(&rn[c.off[0] + pr.up[k]], m.loc.layoutEntries(c.layouts[1]), null, ce, .param, 1);
-            return described;
-        }
-        if (!has(w, .cellupdate) and !has(w, .cellmodify)) return described;
+        if (arity < 2 or !has(pw[0], .cellwrite) or !has(pw[1], .cellmodify)) return described;
         const fnc = c.fns[1] orelse return described;
         const rplace = (try m.fnResultPlace(sig, 1)) orelse return described;
         const ans = m.loc.layoutEntries(fnc.layouts[fnc.arity]);
-        if (has(w, .cellupdate)) {
-            for (child, 0..) |ce, k| if (pr.up[k] != none)
-                try m.placeFrom(&rn[c.off[0] + pr.up[k]], ans, null, ce, .answer, 1);
-            return described;
-        }
         // `modify`: the answer's second part is the contents, its first the result.
-        const p1 = (try m.loc.proj(rplace, .{ .kind = .index, .payload = 1 })) orelse {
-            for (child, 0..) |_, k| if (pr.up[k] != none) for (0..ans.len) |e| try rn[c.off[0] + pr.up[k]].append(gpa, .{ .kind = .answer, .a = 1, .e = @intCast(e) });
-            return described;
-        };
-        const c1 = m.loc.layoutEntries(try m.loc.layoutOf(p1.child));
-        for (child, 0..) |ce, k| if (pr.up[k] != none)
-            try m.placeFrom(&rn[c.off[0] + pr.up[k]], c1, p1.up, ce, .answer, 1);
         described = true;
         if (try m.loc.proj(rplace, .{ .kind = .index, .payload = 0 })) |p0| {
             const c0 = m.loc.layoutEntries(try m.loc.layoutOf(p0.child));
@@ -4012,16 +4189,6 @@ pub const Mod = struct {
             // decoding run's cell holds no cell of its schema (kernel §6 rule 14).
             .fresh, .outside, .twice, .held, .decoded => {},
         };
-        // What a cell's store leaves in its contents is placed there (kernel §13).
-        for (c.renew) |ro| if (ro) |srcs| for (srcs) |s| switch (s.kind) {
-            .param => if (s.a < arity) {
-                held[c.off[s.a] + s.e] = true;
-            },
-            .answer => if (s.a < arity) {
-                answered[s.a] = true;
-            },
-            .fresh, .outside, .twice, .held, .decoded => {},
-        };
         const want = struct {
             fn at(cc: *const Contract.Contract, hd: []const bool, j: usize, e: usize) void {
                 const i = cc.off[j] + e;
@@ -4033,6 +4200,9 @@ pub const Mod = struct {
             const n = c.off[j + 1] - c.off[j];
             if (c.fns[j]) |fnc| {
                 const ans_n = m.loc.layoutEntries(fnc.layouts[fnc.arity]).len;
+                // What a cell keeps is judged where it is handed (kernel §13
+                // item 14, (S)): placed nowhere in the result.
+                if (has(w, .cellupdate) or has(w, .cellmodify)) continue;
                 if (ans_n != 0 and (has(w, .returned) or has(w, .stored) or has(w, .aliased)))
                     std.debug.assert(answered[j] or fnc.ans_escapes);
                 continue;
@@ -4631,11 +4801,8 @@ pub const Mod = struct {
     /// `whole`: the walk is the body's whole (it reaches no JavaScript, or
     /// an alias is compared with what it names), and the facts of a
     /// function parameter that only such a walk is compared at are read too
-    /// (`falseFnUse`, the held functions and the fiber facts; kernel §6 rule
-    /// 10, *Below*, amended 2026-12-24). The points inside the call where
-    /// code of the caller runs are compared in either (`falseSwitch`): the
-    /// own part keeps only the marks and moments the body made itself
-    /// (`Frame.own_marks`, `Frame.ownMoments`; amended 2026-12-25, #3174).
+    /// (`falseFnUse` and the held functions; kernel §6 rule 10, *Below*,
+    /// amended 2026-12-24).
     fn falseWord(m: *Mod, di: u32, wc: *const Contract.Contract, c: *const Contract.Contract, asserted: bool, whole: bool) Allocator.Error!?[]const u8 {
         const d = m.bir.decls[di];
         // `Record.copy`'s `copyof` is applied by its caller's own rule
@@ -4664,6 +4831,11 @@ pub const Mod = struct {
                 const wf = wc.flags[wc.off[j] + e];
                 const missing = cf & ~wf;
                 if (missing & (Contract.flag_r | Contract.flag_w | Contract.flag_e | Contract.flag_a) == 0) continue;
+                // A read of a cell's contents through a parameter that the
+                // words say is a cell's handle (`cellwrite`, `cellread`):
+                // no frame follows a cell's contents (kernel §13 item 14),
+                // so the words read the handle only (`cellRow`).
+                if (missing == Contract.flag_r and (has(pw[j], .cellwrite) or has(pw[j], .cellread)) and try m.belowContents(pe.loc)) continue;
                 const at = try m.atText(pe.loc);
                 const words = try m.wordsText(pw[j], walk_words, j);
                 if (cf & Contract.flag_r != 0 and wf & Contract.flag_r == 0)
@@ -4676,7 +4848,6 @@ pub const Mod = struct {
                     return try m.falseText(name, "the body answers parameter {d}{s}, and its words `{s}` say that it does not read it", .{ j + 1, at, words });
             }
         }
-        if (try m.falseSwitch(di, name, wc, c, skip0)) |t| return t;
         const res_es = m.loc.layoutEntries(c.layouts[c.arity]);
         const rwords = try m.wordsText(rw, &.{}, none);
         for (res_es, c.res, wc.res, 0..) |re, srcs, wsrcs, ri| {
@@ -4701,20 +4872,6 @@ pub const Mod = struct {
                 return try m.falseText(name, "the body answers {s} in the result{s}, and the words `{s}` do not say so", .{ try m.srcText(s), try m.atText(re.loc), rwords });
             }
         }
-        // What the body leaves in a parameter's cells (kernel §13): each
-        // source of the walk's renewal, or the location's own cells where
-        // the walk leaves it as it was, the words name there too.
-        for (0..c.arity) |j| for (c.off[j]..c.off[j + 1]) |i| {
-            if (skip0 and j == 0) continue;
-            const cr = c.renewAt(i);
-            const wr = wc.renewAt(i);
-            if (cr == null and wr == null) continue;
-            const self = [1]Src{.{ .kind = .param, .a = @intCast(j), .e = @intCast(i - c.off[j]) }};
-            for (cr orelse &self) |s| if (!srcCovered(s, wr orelse &self, asserted))
-                return try m.falseText(name, "the body leaves {s} in the contents of parameter {d}{s}, and its words `{s}` do not say so", .{ try m.srcText(s), j + 1, try m.atText(m.loc.layoutEntries(c.layouts[j])[i - c.off[j]].loc), try m.wordsText(pw[j], walk_words, j) });
-        };
-        if (c.renew_shared and !wc.renew_shared)
-            return try m.falseText(name, "the body can leave one cell at two places of a parameter's cells in one run, and its words say that it cannot", .{});
         if (c.nonlinear and !wc.nonlinear and !dupsOnly(c))
             return try m.falseText(name, "the body can answer one cell of a parameter at two places of its result, and its words say that it cannot", .{});
         if (c.casts and !wc.casts)
@@ -4731,11 +4888,17 @@ pub const Mod = struct {
             if (g.lost and !wg.lost) return try m.falseText(name, "the body keeps function parameter {d} where no contract describes its holder, and its words `{s}` say that it does not (`once` and `many` say that it is called and not kept)", .{ j + 1, words });
             if (g.ans_escapes and !wg.ans_escapes) return try m.falseText(name, "the body lets the answer of function parameter {d} escape, and its words `{s}` say that it does not", .{ j + 1, words });
             if (g.rewrites and !wg.rewrites) return try m.falseText(name, "the body changes a value after it handed it to function parameter {d}, which its words `{s}` do not say", .{ j + 1, words });
-            if (whole) if (try m.falseFnUse(name, j, g, wg, words, wordsKeepFn(wc, j), has(pw[j], .once))) |t| return t;
+            if (whole) if (try m.falseFnUse(name, j, g, wg, words, has(pw[j], .once))) |t| return t;
             // `taken` asserts what the owner hands and reads no more, which no walk derives.
             const taken = has(pw[j], .taken);
             for (0..g.arity) |k| for (m.loc.layoutEntries(g.layouts[k]), 0..) |fe, i| {
                 const slot = g.off[k] + i;
+                // What a cell's row hands its function is the contents,
+                // which no other holder has (kernel §13 item 14, (I), which
+                // (S), (L) and (B) keep at every caller): the words name them
+                // as a new value, `free` where the cell keeps the answer,
+                // whatever the walk read them as.
+                if (handsContents(wg.supply[slot])) continue;
                 const free = wg.free[slot] and !taken;
                 if (free and !g.free[slot])
                     return try m.falseText(name, "the body reads again what it hands function parameter {d} at its parameter {d}{s}, and its words `{s}` say that it does not", .{ j + 1, k + 1, try m.atText(fe.loc), words });
@@ -4770,142 +4933,8 @@ pub const Mod = struct {
             if (h.ans_own) return try m.falseText(name, "the body writes in place what a function held in parameter {d}{s} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{ j + 1, at });
             if (h.ans_escapes) return try m.falseText(name, "the body lets the answer of a function held in parameter {d}{s} escape, and its words `{s}` do not say so", .{ j + 1, at, words });
             if (h.receiver) return try m.falseText(name, "the body calls a function held in parameter {d}{s} as a method of its record, which JavaScript runs with the record as `this`, and its words `{s}` do not say so", .{ j + 1, at, words });
-            if (h.within or h.runs_on or h.defect) return try m.falseText(name, "the body runs a function held in parameter {d}{s} within the call, and its words `{s}` do not say so", .{ j + 1, at, words });
         };
-        // The fiber facts of the body itself (kernel §13 item 12, *A
-        // defect*, (d)): a row's words say none of them.
-        if (c.runs_on and !wc.runs_on) return try m.falseText(name, "the body can park its fiber while it is masked or lent to a scheduler of its own, and no word says so", .{});
-        if (c.hosts and !wc.hosts) return try m.falseText(name, "the body runs a writer of a cell at its points of suspension, and no word says so", .{});
-        if (c.hosts_forked and !wc.hosts_forked) return try m.falseText(name, "the body starts a fiber that can still run where it returns, and no word says so", .{});
         return null;
-    }
-
-    /// Whether parameter `j` of declaration `di`'s annotation is a function
-    /// type that `pure` marks (`Bir.isPureMark`).
-    fn purePar(m: *const Mod, di: u32, j: u32) bool {
-        const bir = m.bir;
-        const t = bir.decls[di].annotation.unwrap() orelse return false;
-        if (bir.instTag(t) != .type_fn) return false;
-        const params = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(bir.instData(t).lhs))), Bir.Inst.Index);
-        if (j >= params.len) return false;
-        return bir.instTag(params[j]) == .type_fn and bir.isPureMark(params[j].int());
-    }
-
-    /// The first fact of walk contract `c` about the points inside the call
-    /// where code of the caller runs (kernel §13 item 11 (B), item 12) that
-    /// the words `wc` do not state, as the text of a refusal, or null
-    /// (kernel §6 rule 10, *Below*, amended 2026-12-25). `c` is the whole
-    /// walk of a body that reaches no JavaScript, or the own part of one
-    /// that does (`Frame.ownContract`, #3174). A caller of a
-    /// worded row plays the words' moments and the call's own switch point,
-    /// which comes before all that the row does: a fact of the walk that
-    /// asks more is one no call judges. Two kinds:
-    /// - the mark of a cell's handle (`Contract.flag_m`): the body keeps a
-    ///   value of the contents across a point where another fiber can run,
-    ///   which writes it in place there; no word states a mark;
-    /// - a moment that shows a caller's code something the call's switch
-    ///   point does not (`Frame.parkNews`; a park of no handle where it
-    ///   names an answer held across it or comes after a fork, as the
-    ///   play of it reads), unless the words have a moment of the same kind
-    ///   on the same handle that names all of it.
-    /// A park and a mark are of another fiber, which runs inside a call
-    /// only where it can suspend: a body that cannot (its effect, `own`
-    /// `no`) runs no other fiber of its scheduler between its own reads, so
-    /// its parks and marks, which its walk makes at each impure call, are
-    /// not compared; its runs of a function parameter are. `skip0`:
-    /// parameter 0 is an entry row's record, the runtime's protocol.
-    fn falseSwitch(m: *Mod, di: u32, name: []const u8, wc: *const Contract.Contract, c: *const Contract.Contract, skip0: bool) Allocator.Error!?[]const u8 {
-        const parks = if (m.in.dispatch) |dt| dt.effectDecl(di).own != .no else true;
-        // An `entry` row keeps its words: they are the runtime's protocol.
-        const remedy = if (wc.entry) "" else ", or remove the words: a caller then reads what the walk finds";
-        if (parks) for (0..c.arity) |j| {
-            if (skip0 and j == 0) continue;
-            for (m.loc.layoutEntries(c.layouts[j]), 0..) |pe, e| {
-                const i = c.off[j] + e;
-                if (c.flags[i] & Contract.flag_m == 0 or wc.flags[i] & Contract.flag_m != 0) continue;
-                return try m.falseText(name, "the body keeps a value of the contents of parameter {d}{s} (one it read there or put there) across a point where another fiber can run, and no word says so: a caller would let that fiber write the value in place there (read the cell again after that point{s})", .{ j + 1, try m.atText(pe.loc), remedy });
-            }
-        };
-        // The function a cell hands or lends its contents to is `pure`
-        // (kernel §13 item 14, rule (P)): it reaches no cell and runs no
-        // other fiber, so a run of it shows a caller's code nothing, and
-        // what the cell holds while it runs (`Ref.taken`, `backend.md` §4,
-        // *`Ref.with` is its function's body*) is no news. A write in place
-        // before or after it still is.
-        var cell_fns: u64 = 0;
-        for (m.bir.ownSlotsV2(m.bir.decls[di])) |s| if (s[0] < c.arity and s[0] < 64 and s[1] & (Ast.OwnWord.cellupdate.bit() | Ast.OwnWord.cellmodify.bit()) != 0 and m.purePar(di, s[0])) {
-            cell_fns |= @as(u64, 1) << @intCast(s[0]);
-        };
-        for (m.bir.ownSlotsWalk(m.bir.decls[di])) |s| if (s[0] < c.arity and s[0] < 64 and s[1] & Ast.OwnWord3.cellborrow.bit() != 0 and m.purePar(di, s[0])) {
-            cell_fns |= @as(u64, 1) << @intCast(s[0]);
-        };
-        for (c.moments) |mo| {
-            if (mo.kind == .park and !parks) continue;
-            if (mo.kind != .fork and !Frame.parkNews(c, mo)) continue;
-            if (mo.kind == .run and mo.wrote.len == 0 and mo.after.len == 0 and mo.h != none) if (paramOfLoc(c, mo.k)) |j| if (j < 64 and cell_fns & (@as(u64, 1) << @intCast(j)) != 0) {
-                const stale = for (mo.held) |x| {
-                    if (x.stale) break true;
-                } else false;
-                if (!stale) continue;
-            };
-            if (mo.h == none) {
-                const forked = for (mo.pre) |x| {
-                    if (x != 0 and x % 2 == 0) break true;
-                } else false;
-                if (mo.after.len == 0 and !forked) continue;
-            }
-            if (skip0 and c.arity != 0 and mo.h != none and mo.h < c.off[1]) continue;
-            if (skip0 and c.arity != 0 and mo.kind != .park and mo.k < c.off[1]) continue;
-            const covered = for (wc.moments) |wm| {
-                if (wm.h != mo.h or wm.kind != mo.kind or wm.k != mo.k) continue;
-                if (heldCovered(mo.held, wm.held) and heldCovered(mo.after, wm.after) and u32Covered(mo.wrote, wm.wrote) and u32Covered(mo.pre, wm.pre)) break true;
-            } else false;
-            if (covered) continue;
-            const point = switch (mo.kind) {
-                .park => "parks its fiber",
-                .run => "runs a function parameter",
-                .fork => "starts a function parameter in a fiber of its own",
-            };
-            const text = if (mo.h == none)
-                try std.fmt.allocPrint(m.arena, "the body {s} after it {s}, and no word says so", .{ point, if (mo.after.len != 0) "ran a function parameter whose answer it reads after that point" else "started a function parameter in a fiber of its own" })
-            else if (paramOfLoc(c, mo.h)) |j|
-                try std.fmt.allocPrint(m.arena, "the body {s} {s} the cell of parameter {d}{s}, and no word says so", .{ point, momentWhy(mo), j + 1, try m.atText(m.loc.layoutEntries(c.layouts[j])[mo.h - c.off[j]].loc) })
-            else
-                try std.fmt.allocPrint(m.arena, "the body {s} {s} a cell it was handed, and no word says so", .{ point, momentWhy(mo) });
-            return try m.falseText(name, "{s}: a caller of the words judges the call as one switch point before all that the row does (keep nothing the call changed or read across that point{s})", .{ text, remedy });
-        }
-        return null;
-    }
-
-    /// What walk moment `mo` shows that the call's own switch point does
-    /// not (`Frame.parkNews`), as the words of a refusal.
-    fn momentWhy(mo: Contract.Moment) []const u8 {
-        if (mo.kind == .park) for (mo.pre) |x| if (x != 0 and x % 2 == 0) return "after it started a fiber that can reach";
-        for (mo.held) |x| if (x.stale) return "after it wrote in place a value held in";
-        if (mo.wrote.len != 0) return "after it wrote in place a value it can have read from";
-        if (mo.after.len != 0) return "before it writes in place a value held in";
-        return "while a value it did not hold at the call is in";
-    }
-
-    /// The parameter of `c` whose locations hold location `i` of its `flags`.
-    fn paramOfLoc(c: *const Contract.Contract, i: u32) ?usize {
-        for (0..c.arity) |j| if (c.off[j] <= i and i < c.off[j + 1]) return j;
-        return null;
-    }
-
-    /// Whether each of `xs` is in `ys`, as a moment of the words names it.
-    fn heldCovered(xs: []const Contract.Held, ys: []const Contract.Held) bool {
-        for (xs) |x| {
-            for (ys) |y| {
-                if (x.loc == y.loc and x.src.eql(y.src) and (y.stale or !x.stale) and (!y.renamed or x.renamed)) break;
-            } else return false;
-        }
-        return true;
-    }
-
-    fn u32Covered(xs: []const u32, ys: []const u32) bool {
-        for (xs) |x| if (std.mem.indexOfScalar(u32, ys, x) == null) return false;
-        return true;
     }
 
     /// Whether source `s` of walk contract `c` names parameter 0's cells: its
@@ -4918,10 +4947,15 @@ pub const Mod = struct {
         };
     }
 
-    /// Whether the words `wc` keep function parameter `j` past the call: a
-    /// location of it escapes or is answered (`Frame.keepsFn`).
-    fn wordsKeepFn(wc: *const Contract.Contract, j: usize) bool {
-        for (wc.flags[wc.off[j]..wc.off[j + 1]]) |x| if (x & (Contract.flag_a | Contract.flag_e) != 0) return true;
+    /// Whether the answer of the function of use `g` holds something a write
+    /// edits in place: a list, a field slot, or a value of a type variable or
+    /// of JavaScript's, below no cell.
+    fn answerHolds(m: *Mod, g: *const Contract.Fn) bool {
+        const es = m.loc.layoutEntries(g.layouts[g.arity]);
+        for (es) |e| switch (e.kind) {
+            .list, .field, .@"var", .@"opaque" => return true,
+            .cell, .closure => {},
+        };
         return false;
     }
 
@@ -4931,24 +4965,13 @@ pub const Mod = struct {
     /// #3161, #3160). Only for a body whose walk is compared whole: a body
     /// that reaches JavaScript is trusted by its words there (the owner's
     /// decision, 2026-12-24), and a write it accepts on its callers' ground
-    /// is refused at its line (`untrustedWrites`). `keeps`: the words let
-    /// the function escape or answer it; `once`: the word `once`.
-    fn falseFnUse(m: *Mod, name: []const u8, j: usize, g: *const Contract.Fn, wg: *const Contract.Fn, words: []const u8, keeps: bool, once: bool) Allocator.Error!?[]const u8 {
+    /// is refused at its line (`untrustedWrites`). `once`: the word `once`.
+    fn falseFnUse(m: *Mod, name: []const u8, j: usize, g: *const Contract.Fn, wg: *const Contract.Fn, words: []const u8, once: bool) Allocator.Error!?[]const u8 {
         // Kernel §6 rule 8, *A write of what a function parameter answers*:
         // the walk accepted the write on the caller's ground, and asks the
         // caller to judge the answer. No word asks it.
-        if (g.ans_own and !wg.ans_own) return try m.falseText(name, "the body writes in place what function parameter {d} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{j + 1});
-        // A caller reads a function that its holder loses or keeps as run
-        // only past the call, unless the holder says that it runs it within
-        // too (`Frame.ranWithin`, #3108); one it calls and neither loses nor
-        // keeps, as run within.
-        if (g.within and !wg.within and (wg.lost or keeps)) return try m.falseText(name, "the body runs function parameter {d} within the call, and its words `{s}` keep it past the call and do not say that it runs within (`once` and `many` say that it is called and not kept)", .{ j + 1, words });
-        // Read only where the holder does not lose the function (`Frame.startedAt`).
-        if (g.kept_out and !wg.kept_out and !wg.lost) return try m.falseText(name, "the body can keep function parameter {d} past the call where nothing starts it in a fiber of its own, and its words `{s}` say that it does not", .{ j + 1, words });
-        if (g.runs_on and !wg.runs_on) return try m.falseText(name, "the body can run function parameter {d} while its fiber is masked or lent to a scheduler of its own, and its words `{s}` do not say so", .{ j + 1, words });
-        if (g.defect and !wg.defect) return try m.falseText(name, "a defect can run function parameter {d}, which the body keeps where code that runs after a throw runs it, and its words `{s}` do not say so", .{ j + 1, words });
-        if (wg.forks and !g.forks) return try m.falseText(name, "its words `{s}` say that the body only starts function parameter {d} in a fiber of its own, and it does more with it", .{ words, j + 1 });
-        if (wg.starts and !g.starts) return try m.falseText(name, "its words `{s}` say that the body only starts function parameter {d} in a new root fiber, and it does more with it", .{ words, j + 1 });
+        // An answer that holds nothing a write edits (an `Int`) asks nothing.
+        if (g.ans_own and !wg.ans_own and answerHolds(m, g)) return try m.falseText(name, "the body writes in place what function parameter {d} answers, and no word says so: a caller would not judge that answer (write a copy, `List.copy`)", .{j + 1});
         if (wg.before & ~g.before != 0) return try m.falseText(name, "its words `{s}` say that function parameter {d} runs before another, and the body runs it later", .{ words, j + 1 });
         // `once`, and a cell's callback (`Fn.once`): the body runs it at
         // most once in each call and hands it to no other holder.
@@ -5010,6 +5033,21 @@ pub const Mod = struct {
 
     fn hasKind(ws: []const Src, k: Src.Kind) bool {
         for (ws) |w| if (w.kind == k) return true;
+        return false;
+    }
+
+    /// Whether the words hand the contents of a cell there (`Src.contents`).
+    /// Whether location `loc` is a cell's contents or below them.
+    fn belowContents(m: *Mod, loc: u32) Allocator.Error!bool {
+        var labels: std.ArrayList(u64) = .empty;
+        defer labels.deinit(m.gpa);
+        try m.loc.labels(loc, &labels, m.gpa);
+        for (labels.items) |w| if (@as(Loc.Label, @bitCast(w)).kind == .contents) return true;
+        return false;
+    }
+
+    fn handsContents(ws: []const Src) bool {
+        for (ws) |w| if (w.isContents()) return true;
         return false;
     }
 
@@ -5203,27 +5241,6 @@ pub const Mod = struct {
         };
     }
 
-    /// The words of a function parameter: `taken` hands it the elements of
-    /// parameter 0, `stored` puts its answer among the result's elements,
-    /// `returned` makes its answer the result.
-    /// Whether parameter `j` of worded declaration `di` is the work of one
-    /// of core's rows that start a fiber (`Fn.forks`): it only starts the
-    /// function in a new fiber, unmasked, of the scheduler it runs under,
-    /// whose stop stops it (kernel §13 item 12, *A defect*, (d)). Named
-    /// directly.
-    fn forksParam(m: *Mod, di: u32, j: u32) bool {
-        const mod = m.in.module;
-        if (!m.in.isCore(mod) or mod >= m.names.module_names.len) return false;
-        if (!std.mem.eql(u8, m.names.module_names[mod], "Task")) return false;
-        const name = m.names.declName(mod, di);
-        // Not `spawnIn`: its scope can be a root listed under another
-        // scheduler, by the first fiber started in it, which no stop of
-        // this fiber's scheduler reaches (#2613).
-        const rows = [_]struct { []const u8, u32 }{ .{ "spawn", 0 }, .{ "spawnDetached", 0 } };
-        for (rows) |r| if (std.mem.eql(u8, name, r[0])) return j == r[1];
-        return false;
-    }
-
     fn wordedFn(m: *Mod, sig: Sig, c: *const Contract.Contract, j: u32, w: u32, iterates: bool, borrow: bool, res: []std.ArrayList(Src)) Allocator.Error!?*const Contract.Fn {
         const ft = m.fnType(sig.vars[j].toOptional()) orelse return null;
         const pvars = m.in.store.vars(ft.params);
@@ -5270,32 +5287,19 @@ pub const Mod = struct {
                 }
             }
         }
-        // A cell's `update` and `modify` hand the function the contents of
-        // parameter 0, `free`: the row reads them no more, and keeps what
-        // the function answers in their place (kernel §13).
+        // A cell's `update` and `modify` hand the function the contents,
+        // `free`, and `with` lends them: to the caller they are a new value
+        // the row made, no part of which any other holder has (kernel §13
+        // item 14, (I)). No frame follows a cell's contents, so what the
+        // function does with them is judged in its own frame alone, and (B),
+        // (S) and (L) judge what it answers (`Frame.borrowAnswer`,
+        // `storedAnswer`). `update` and `modify` read the contents no more:
+        // the cell keeps what the function answers in their place.
         const cell_cb = has(w, .cellupdate) or has(w, .cellmodify);
-        if (cell_cb and arity > 0 and sig.params.len > 0) if (try m.contentsOf(sig.params[0])) |pr| {
-            const child = m.loc.layoutEntries(try m.loc.layoutOf(pr.child));
-            for (m.loc.layoutEntries(layouts[0]), 0..) |fe, e| {
-                var srcs: std.ArrayList(Src) = .empty;
-                defer srcs.deinit(m.gpa);
-                try m.placeFrom(&srcs, child, pr.up, fe, .param, 0);
-                supply[off[0] + e] = try Contract.normal(m.arena, srcs.items);
-                free[off[0] + e] = true;
-                for (srcs.items) |s| @constCast(c.flags)[c.off[0] + s.e] |= Contract.flag_s | Contract.flag_r;
-            }
-        };
-        // `with` lends the function the contents of parameter 0, not `free`:
-        // it reads them, and what its answer holds of them the call answers
-        // (kernel §13 item 14, rule (B), which `Fn.borrow` asks of it).
-        if (borrow and arity > 0 and sig.params.len > 0) if (try m.contentsOf(sig.params[0])) |pr| {
-            const child = m.loc.layoutEntries(try m.loc.layoutOf(pr.child));
-            for (m.loc.layoutEntries(layouts[0]), 0..) |fe, e| {
-                var srcs: std.ArrayList(Src) = .empty;
-                defer srcs.deinit(m.gpa);
-                try m.placeFrom(&srcs, child, pr.up, fe, .param, 0);
-                supply[off[0] + e] = try Contract.normal(m.arena, srcs.items);
-                for (srcs.items) |s| @constCast(c.flags)[c.off[0] + s.e] |= Contract.flag_r | Contract.flag_a;
+        if ((cell_cb or borrow) and arity > 0 and sig.params.len > 0) if (try m.contentsOf(sig.params[0]) != null) {
+            for (m.loc.layoutEntries(layouts[0]), 0..) |_, e| {
+                supply[off[0] + e] = try Contract.normal(m.arena, &.{Src.contents(@intCast(e))});
+                free[off[0] + e] = cell_cb;
             }
         };
         // What the row hands the function at a location of another type
@@ -5342,7 +5346,7 @@ pub const Mod = struct {
                 }
             }
             // A cell's function stores its answer in the cell, not in the
-            // result: `cellRow` renews the contents with it.
+            // result.
             if (has(w, .stored) and !cell_cb) {
                 const elem_typed = try m.typesOne(ft.result, m.elemType(sigResult(sig)));
                 if (!try m.intoElems(res, sig.result, relem, ae, src, elem_typed)) unplaced = true;
@@ -6113,12 +6117,12 @@ pub const Mod = struct {
     /// Whether arm `a` of a callee's answers asks less of some location than
     /// the walk of the whole body `c` does (kernel §6 rule 7, *A callee's
     /// answers*): a write, an escape, a hand to a function that can write it,
-    /// an escape before a write, or a mark of a cell's handle. Arms that differ
+    /// or an escape before a write. Arms that differ
     /// only in what they answer or read are not published: a caller applies
     /// each arm of a call, so arms cost it twice the work of one contract,
     /// and only an arm that asks less lets it accept a write it would refuse.
     fn lessDemand(a: *const Contract.Contract, c: *const Contract.Contract) bool {
-        const demand = Contract.flag_w | Contract.flag_e | Contract.flag_s | Contract.flag_b | Contract.flag_m;
+        const demand = Contract.flag_w | Contract.flag_e | Contract.flag_s | Contract.flag_b;
         if (a.flags.len != c.flags.len) return true;
         for (a.flags, c.flags) |x, y| if (y & demand & ~x != 0) return true;
         return false;
@@ -6418,47 +6422,10 @@ pub const Mod = struct {
             for (m.loc.layoutEntries(c.layouts[j]), 0..) |e, k| {
                 const fl = c.flags[c.off[j] + k];
                 if (fl == 0) continue;
-                w.print(" π{d}{s} {s}{s}{s}", .{ j + 1, try m.locText(e.loc), if (fl & Contract.flag_w != 0) "W" else "", if (fl & Contract.flag_e != 0) "E" else "", if (fl & Contract.flag_m != 0) "M" else "" }) catch return error.OutOfMemory;
+                w.print(" π{d}{s} {s}{s}", .{ j + 1, try m.locText(e.loc), if (fl & Contract.flag_w != 0) "W" else "", if (fl & Contract.flag_e != 0) "E" else "" }) catch return error.OutOfMemory;
             }
-            // What the call leaves in the parameter's cells (kernel §13).
-            for (m.loc.layoutEntries(c.layouts[j]), 0..) |e, k| if (c.renewAt(c.off[j] + k)) |srcs| {
-                w.print(" π{d}{s} :=", .{ j + 1, try m.locText(e.loc) }) catch return error.OutOfMemory;
-                try m.srcsText(w, srcs);
-            };
-            // What the handle's cell holds at each kind of point where the
-            // caller's code can run (kernel §13 item 11, amended 2026-12-16).
-            if (j == 0) for (c.moments) |mo| if (mo.h == Contract.none) {
-                w.writeAll(" ‖park") catch return error.OutOfMemory;
-                // The answers read after it (kernel §13 item 11, amended 2026-12-17).
-                for (mo.after) |x| {
-                    w.print(" !{d}:", .{x.loc}) catch return error.OutOfMemory;
-                    try m.srcsText(w, &.{x.src});
-                }
-                for (mo.pre) |x| w.print(" pre{d}", .{x}) catch return error.OutOfMemory;
-            };
-            for (c.moments) |mo| if (mo.h >= c.off[j] and mo.h < c.off[j + 1]) {
-                const he = m.loc.layoutEntries(c.layouts[j])[mo.h - c.off[j]];
-                w.print(" π{d}{s} ‖{s}", .{ j + 1, try m.locText(he.loc), @tagName(mo.kind) }) catch return error.OutOfMemory;
-                if (mo.kind != .park) w.print("@{d}", .{mo.k}) catch return error.OutOfMemory;
-                for (mo.held) |x| {
-                    w.print(" {d}:", .{x.loc}) catch return error.OutOfMemory;
-                    if (x.stale) w.writeAll("~") catch return error.OutOfMemory;
-                    try m.srcsText(w, &.{x.src});
-                }
-                for (mo.after) |x| {
-                    w.print(" !{d}:", .{x.loc}) catch return error.OutOfMemory;
-                    try m.srcsText(w, &.{x.src});
-                }
-                for (mo.wrote) |x| w.print(" wrote{d}", .{x}) catch return error.OutOfMemory;
-                for (mo.pre) |x| w.print(" pre{d}", .{x}) catch return error.OutOfMemory;
-            };
             if (c.fns[j]) |fnc| {
-                w.print(" π{d} fn{s}{s}{s}{s}{s}{s}", .{ j + 1, if (fnc.called) " called" else "", if (fnc.lost) " lost" else "", if (fnc.ans_escapes) " answer-escapes" else "", if (fnc.rewrites) " rewrites" else "", if (fnc.defect) " defect" else "", if (fnc.ans_own) " answer-own" else "" }) catch return error.OutOfMemory;
-                if (fnc.runs_on) w.writeAll(" runs-on") catch return error.OutOfMemory;
-                if (fnc.forks) w.writeAll(" forks") catch return error.OutOfMemory;
-                if (fnc.starts) w.writeAll(" starts") catch return error.OutOfMemory;
-                if (fnc.kept_out) w.writeAll(" kept-out") catch return error.OutOfMemory;
-                if (fnc.after_call) w.writeAll(" after-call") catch return error.OutOfMemory;
+                w.print(" π{d} fn{s}{s}{s}{s}{s}", .{ j + 1, if (fnc.called) " called" else "", if (fnc.lost) " lost" else "", if (fnc.ans_escapes) " answer-escapes" else "", if (fnc.rewrites) " rewrites" else "", if (fnc.ans_own) " answer-own" else "" }) catch return error.OutOfMemory;
                 for (0..64) |b| if ((fnc.before >> @intCast(b)) & 1 != 0) w.print(" before-π{d}", .{b + 1}) catch return error.OutOfMemory;
                 for (0..fnc.arity) |k| for (m.loc.layoutEntries(fnc.layouts[k]), 0..) |e, i| {
                     const slot = fnc.off[k] + i;
@@ -6473,28 +6440,12 @@ pub const Mod = struct {
                 w.print(" π{d}{s} held{d}{s}{s}{s}", .{ j + 1, try m.locText(e.loc), c.off[j] + k, if (fnc.called) " called" else "", if (fnc.ans_own) " answer-own" else "", if (fnc.receiver) " receiver" else "" }) catch return error.OutOfMemory;
             };
         }
-        // The body's paths (kernel §13 item 13): what each writes and renews.
-        for (c.paths, 0..) |p, pk| {
-            w.print(" path{d}", .{pk + 1}) catch return error.OutOfMemory;
-            for (0..c.arity) |j| for (m.loc.layoutEntries(c.layouts[j]), 0..) |e, k| {
-                const i = c.off[j] + k;
-                if (p.writes[i]) w.print(" π{d}{s} W", .{ j + 1, try m.locText(e.loc) }) catch return error.OutOfMemory;
-                if (p.renewAt(i)) |srcs| {
-                    w.print(" π{d}{s} :=", .{ j + 1, try m.locText(e.loc) }) catch return error.OutOfMemory;
-                    try m.srcsText(w, srcs);
-                }
-            };
-        }
-        // Kernel §13 item 12, *A defect*, (d).
-        if (c.runs_on) w.writeAll(" runs-on") catch return error.OutOfMemory;
         // The functions it answers (kernel §6 rule 2, *A function a body answers*).
         if (c.answers) |xs| if (xs.len != 0) w.print(" answers{d}", .{xs.len}) catch return error.OutOfMemory;
         // Below the answer (kernel §6 rule 2, *A function held in a value a callee answers*).
         for (c.answers_at, 0..) |xo, k| if (xo) |xs| if (xs.len != 0) w.print(" answers{d}@{d}", .{ xs.len, k }) catch return error.OutOfMemory;
         // Kernel §6 rule 14, *A schema value that decodes to new cells*.
         if (c.fresh_schema) w.writeAll(" fresh-schema") catch return error.OutOfMemory;
-        if (c.hosts) w.writeAll(" hosts") catch return error.OutOfMemory;
-        if (c.hosts_forked) w.writeAll(" hosts-forked") catch return error.OutOfMemory;
         w.writeAll("; res") catch return error.OutOfMemory;
         for (m.loc.layoutEntries(c.layouts[c.arity]), 0..) |e, k| {
             w.print(" [{s}", .{try m.locText(e.loc)}) catch return error.OutOfMemory;
@@ -6666,19 +6617,6 @@ fn checkCovered(m: *Mod) void {
         for (dt.sitesIn(d.inst_start.int(), d.inst_end.int())) |s| {
             if (s.evidence.len == 0 or m.judged.isSet(s.inst.int())) continue;
             std.debug.panic("ownership: instruction {d} ({t}) of {s} hands evidence that no walk judged (kernel §6.11)", .{ s.inst.int(), m.tags[s.inst.int()], m.names.declName(m.in.module, @intCast(di)) });
-        }
-        // Every effect site that a walk evaluated, whatever its form (a
-        // call, a method or an operator, a return-type dispatch, a
-        // component that markup renders), went through the one test of
-        // whether another fiber can run there (kernel §13 item 12, *A
-        // switch point*): a form that runs code and skips it fails here on
-        // its first program, not in a blind test (#2697).
-        for (dt.effectsIn(d.inst_start.int(), d.inst_end.int())) |s| {
-            const i = s.inst.int();
-            // A function's own arrow is no call (`Effects.function`).
-            if (m.tags[i] == .lambda or m.tags[i] == .let_def) continue;
-            if (!(s.impure or s.own != .no) or !m.walked.isSet(i) or m.routed.isSet(i)) continue;
-            std.debug.panic("ownership: instruction {d} ({t}) of {s} runs code that may be impure or suspend, and no walk took it as a switch point (kernel §13 item 12)", .{ i, m.tags[i], m.names.declName(m.in.module, @intCast(di)) });
         }
     }
 }
@@ -6871,8 +6809,6 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     defer if (std.debug.runtime_safety) m.walked.deinit(gpa);
     if (std.debug.runtime_safety) m.judged = try std.DynamicBitSetUnmanaged.initEmpty(gpa, bir.insts.len);
     defer if (std.debug.runtime_safety) m.judged.deinit(gpa);
-    if (std.debug.runtime_safety) m.routed = try std.DynamicBitSetUnmanaged.initEmpty(gpa, bir.insts.len);
-    defer if (std.debug.runtime_safety) m.routed.deinit(gpa);
     if (options.rows) {
         m.js_seen = try std.DynamicBitSetUnmanaged.initEmpty(gpa, bir.insts.len);
         m.js_dirty = try std.DynamicBitSetUnmanaged.initEmpty(gpa, bir.insts.len);

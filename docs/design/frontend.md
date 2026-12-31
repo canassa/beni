@@ -81,7 +81,7 @@ a `let` has a syntax error now, so the flag had nothing left to read, and it is 
 (`language.md` §12) — **`--migrate-lambda`** and **`--migrate-names`**, edits like `--migrate-cons`,
 and **`--migrate-let`** and **`--migrate-trailing-lambda`**, which reformat the whole file and so
 run only on files the `beni fmt --check` gate holds canonical. §11.4–§11.5 are their contract; all
-six flags are mutually exclusive. And `beni fmt --check` over the repository joins `zig build
+six flags are mutually exclusive. And `beni fmt --check` over the repository joins `zorg build
 gates` (§11.6).
 
 *Added 2026-10-01 (built 2026-10-02):* one more hidden flag, **`--migrate-unicode`**, an edit
@@ -330,14 +330,14 @@ tests/
     regress/                         named after bugs
   fixtures/                         embedded into hermetic tests via addAnonymousImport
 bench/
-  bench.zig           zig build bench: per-phase throughput over bench/corpus, JSON lines
+  bench.zig           zorg build bench: per-phase throughput over bench/corpus, JSON lines
   gen.zig             deterministic synthetic-corpus generator (100k LOC, realistic shape)
   corpus/             checked-in real-shaped modules (grows forever; the pathological set)
 ```
 
-Build steps: `zig build` (install `beni`), `zig build test` (hermetic), `zig build test-blackbox`
-(spawns the installed binary; depends on install; cwd = repo root), `zig build bench`
-(ReleaseFast, runs the harness), `zig build fmt-check` (`zig fmt --check` on `src build.zig
+Build steps: `zorg build` (install `beni`), `zorg build test` (hermetic), `zorg build test-blackbox`
+(spawns the installed binary; depends on install; cwd = repo root), `zorg build bench`
+(ReleaseFast, runs the harness), `zorg build fmt-check` (`zorg fmt --check` on `src build.zig
 tests bench`). `test` and `test-blackbox` are never folded into one step.
 
 ## 3. Data structures
@@ -600,7 +600,7 @@ blind to which run produced it.
 
 ## 5. Bench harness
 
-`zig build bench [-- --corpus=<dir>] [-- --generate=<lines>]` runs each phase over every file in
+`zorg build bench [-- --corpus=<dir>] [-- --generate=<lines>]` runs each phase over every file in
 the corpus, `n` iterations after warm-up, and prints one JSON line per phase:
 
 ```
@@ -672,8 +672,8 @@ scope, and the rule that a skip needs a reason and dies with the line it excused
 
 ## 8. Milestones, acceptance
 
-**M0 — skeleton.** `zig build`, `zig build test`, `zig build test-blackbox`, `zig build bench`,
-`zig build fmt-check` all exist and pass. `beni version`, `beni help`, usage errors with exit 2.
+**M0 — skeleton.** `zorg build`, `zorg build test`, `zorg build test-blackbox`, `zorg build bench`,
+`zorg build fmt-check` all exist and pass. `beni version`, `beni help`, usage errors with exit 2.
 `diagnostic` module and both renderers. `Arena`, `InternPool` (Local + Global + merge),
 `Token`, `Profile`, `Session` with the worker loop (phases are stubs that read the file).
 Harness `World` with a smoke scenario. Corpus walker with an empty corpus. Bench harness that
@@ -698,7 +698,7 @@ determinism test green; abuse scenarios (10 MB literal, one-line file, deep nest
 UTF-8, mixed line endings, unterminated everything at EOF) each producing a diagnostic and never
 a panic; pathological files frozen into `bench/corpus/`.
 
-Every milestone ends with: `zig build test`, `zig build test-blackbox`, `zig build fmt-check`
+Every milestone ends with: `zorg build test`, `zorg build test-blackbox`, `zorg build fmt-check`
 green; a bench run recorded in the commit message; a code review against the house rules.
 
 ## 9. Markup in the front end
@@ -854,10 +854,10 @@ after a binding that ends in an operand (§11.1). In `children` mode a `<` follo
 always `markup_open`, `</` always `markup_close_open`, and any other `<` the error of §9.1. The first
 rule costs ordinary code one test at each `<`, of a byte already in cache.
 
-**The measurement this owes** (`fast-compiler.md` §2's budget) has two halves. `zig build bench` on
+**The measurement this owes** (`fast-compiler.md` §2's budget) has two halves. `zorg build bench` on
 today's markup-free corpus must not regress. And the modes' own cost is measured on a **lexer-only
 input**, `bench/markup/`, a checked-in directory of markup-heavy modules (a benchmark table's view,
-a form, a page of mostly static markup, a deep tree), which `zig build bench -- --corpus=bench/markup
+a form, a page of mostly static markup, a deep tree), which `zorg build bench -- --corpus=bench/markup
 --phases=lex` runs through the lexer alone — `--phases` is the new option that stops the harness
 after the phases named, because nothing past the lexer can read markup until the parser does, and
 nothing past the checker until a lowering exists. The input moves up the pipeline with the slices
@@ -1683,7 +1683,7 @@ synonym of plain `fmt`, so a branch can still be migrated with the flag its comm
 not canonical, or does not parse, fails the step with its path; so does an exemption entry naming a
 single file that does not exist or is canonical. The exemption list is one glob per line (`**` and
 `*`, matched against the repository-relative path), then `--` and a reason; blank lines and lines
-that begin `--` are ignored. `zig build beni-fmt-check` runs the step alone.
+that begin `--` are ignored. `zorg build beni-fmt-check` runs the step alone.
 
 *Amended 2026-10-15:* the walk covers `playground/` too, for the playground's samples
 (`playground.md` §4.3).
@@ -1700,7 +1700,7 @@ comment array and the token lines, as blank lines between bindings are. The alig
 is a constant in the type printer. Each rule is decided from the AST, the widths and the comment
 array alone, so the printer stays idempotent.
 
-**The order the repository moves in** is the same for every piece, and it is what keeps `zig build
+**The order the repository moves in** is the same for every piece, and it is what keeps `zorg build
 gates` green at every commit: **teach** (the compiler accepts the new form, and still the old one),
 **migrate** (a mechanical commit that runs the flag and does nothing else), **enforce** (the old
 form is refused, or the formatter prints only the new one). The one exception is `Debug.log`, whose
@@ -2138,7 +2138,7 @@ that way. Until then a reference states a value only in a whole module, or not a
 
 ### 12.2 Installed beside the binary
 
-`zig build install` copies `skills/beni/` to `<prefix>/share/beni/skills/beni/`, byte for byte
+`zorg build install` copies `skills/beni/` to `<prefix>/share/beni/skills/beni/`, byte for byte
 and with every file. Before it copies, it deletes each entry of `<prefix>/share/beni/skills/`
 that `skills/` does not have, so a file that an earlier build installed does not stay
 (`tests/install_prune.zig`). With the default prefix that is `zig-out/share/beni/skills/beni/`. Nothing
@@ -2160,7 +2160,7 @@ through a symlink, as a Nix profile makes one, still finds the folder next to th
 The folder is **present** when that path holds a `SKILL.md`.
 
 **`beni skill`** prints the folder's absolute path on stdout, one line, exit 0. When the folder
-is absent, it prints `beni: no skill at '<path>'; 'zig build install' puts it beside the binary`
+is absent, it prints `beni: no skill at '<path>'; 'zorg build install' puts it beside the binary`
 on stderr, exit 2, and nothing on stdout. Nothing is written in either case.
 
 **`beni skill install <dir>`** puts the folder at `<dir>/beni`. `<dir>` is the skills directory
@@ -2199,7 +2199,7 @@ harnesses agree on one and a cloud agent has none. The help text gives the recip
    `<dir>` in that moment, and does not skip dot-directories, can list it as a second skill until
    the next run. Between the two renames there is a moment with no `<dir>/beni`; a harness that
    scans then sees none. With `--link`, `<dir>/beni` is one symlink whose target is the folder's
-   absolute path, written after the old entry is removed. A linked skill follows every `zig build
+   absolute path, written after the old entry is removed. A linked skill follows every `zorg build
    install`; a copied one is refreshed with `--force`. A link into a Nix store path lasts as long
    as that path does. A user who links a Nix-installed beni's skill accepts that, as with every
    link into the store.
@@ -2250,7 +2250,7 @@ API, a diagnostic, a command or a flag. `CLAUDE.md` (which `AGENTS.md` links to)
 *Operational*. The edit lands with the folder.
 
 **The gate**, `tests/blackbox/skill_test.zig`, runs inside `test-blackbox`, and so inside
-`zig build gates`. It is one test per item below, and item 3 is one test per package. So no
+`zorg build gates`. It is one test per item below, and item 3 is one test per package. So no
 test comes near the budget; the costs are at the end of this section. It fails when:
 
 1. a `beni` code block of any file under `skills/beni/` does not do what its info string says
@@ -2268,7 +2268,7 @@ test comes near the budget; the costs are at the end of this section. It fails w
    and `--migrate-init`. Each of them must be in `references/cli.md`, and `beni fmt` must still
    accept it on a file that needs nothing (exit 0). `beni help` does not change: §1's choice to
    hide them stands;
-3. a generated `references/api-*.md` differs from what `zig build skill-api` writes today. The
+3. a generated `references/api-*.md` differs from what `zorg build skill-api` writes today. The
    generator is `tests/skill_api.zig`, built as the tool `zig-out/tools/beni-skill-api`. The step
    runs it on the gates' ReleaseSafe beni and writes the files into `skills/beni/references/`.
    The tool runs one `beni dump --stage=interface` per package: over `core/` with `--core`, and

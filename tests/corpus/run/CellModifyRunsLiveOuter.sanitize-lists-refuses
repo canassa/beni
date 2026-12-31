@@ -1,3 +1,3 @@
 # The program reads the world before the map and its old list after it, which a run of the callback pushed onto in place: refused (ownership-kernel.md §13 item 12, amended 2026-12-29; #3316). Its dead twin is CellModifyRuns.
-38:9 list_still_used List.map
-38:9 record_still_used List.map
+37:31 borrow_escapes The
+42:26 borrow_escapes The

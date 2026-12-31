@@ -69,7 +69,7 @@ cell : Int → String
 cell n =
     c = Ref.make [ 1, 2 ]
     Ref.update c (myId (if n > 0 then λq → List.push q 191 else λq → List.push q 192))
-    ints (Ref.get c)
+    Ref.with c ints
 
 
 main : Program

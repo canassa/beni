@@ -1,4 +1,4 @@
-//! The step before `zig build install` copies a source folder into the
+//! The step before `zorg build install` copies a source folder into the
 //! prefix (docs/design/frontend.md §12.2): it deletes every entry of the
 //! installed folder that the source folder does not have.
 //!

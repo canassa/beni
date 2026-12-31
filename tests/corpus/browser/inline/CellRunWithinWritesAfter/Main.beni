@@ -40,8 +40,16 @@ work : (Msg → ⊤) → ⊤
 work send =
     doc = Ref.make { n = 9, last = 9 }
     undo = Ref.make []
-    applyEdits doc [ 1, 2, 3 ] λ⊤ → pushOnto undo (Ref.get doc)
-    send (Got (String.join (List.map (Ref.get undo) showD) " ; " ++ " | " ++ showD (Ref.get doc)))
+    applyEdits doc [ 1, 2, 3 ] λ⊤ → pushOnto undo (Ref.with doc copyD)
+    send
+        (Got
+            (String.join
+                (List.map (Ref.with undo λcp1 → List.map cp1 λy4 → Record.copy y4) showD)
+                " ; "
+                ++ " | "
+                ++ Ref.with doc showD
+            )
+        )
 
 
 update : Msg, String → String × Cmd Msg

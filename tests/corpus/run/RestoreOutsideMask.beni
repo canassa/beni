@@ -25,7 +25,7 @@ main = Io.run λ⊤ →
     late = Task.spawn λ⊤ →
         Task.uninterruptibleMask λtoken → Ref.set kept (Just token)
         Task.uninterruptible λ⊤ →
-            case Ref.get kept of
+            case Ref.with kept identity of
                 Just token →
                     Task.restore token λ⊤ →
                         Task.yieldNow ⊤
@@ -44,7 +44,7 @@ main = Io.run λ⊤ →
         Task.yieldNow ⊤
 
         Task.uninterruptible λ⊤ →
-            case Ref.get handed of
+            case Ref.with handed identity of
                 Just token →
                     Task.restore token λ⊤ →
                         Task.yieldNow ⊤

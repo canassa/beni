@@ -64,7 +64,7 @@ handle store method segments body =
 
 
 list : Ref Store → Response
-list store = json 200 (Schema.print Todos.list (Ref.get store).todos)
+list store = json 200 (Schema.print Todos.list (Ref.with store λs → List.map s.todos Record.copy))
 
 
 add : Ref Store, String → Response
@@ -76,7 +76,9 @@ add store body =
         Ok draft →
             todo = Ref.modify store λs →
                 made = { id = s.nextId, title = draft.title, done = draft.done }
-                ( made, { todos = [ …List.copy s.todos, made ], nextId = s.nextId + 1 } )
+                ( made
+                , { todos = [ …List.copy s.todos, Record.copy made ], nextId = s.nextId + 1 }
+                )
             json 201 (Todo.print todo)
 
 
@@ -92,7 +94,8 @@ change store id body =
                 if List.any s.todos λt → t.id == id then
                     ( True
                     , { Record.copy s
-                        | todos = List.map s.todos λt → if t.id == id then changed else t
+                        | todos =
+                            List.map s.todos λt → if t.id == id then Record.copy changed else t
                       }
                     )
                 else

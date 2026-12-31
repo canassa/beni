@@ -1,0 +1,11 @@
+-- One `l` used as a number and as a `String`. The schema's parameter was
+-- generalised while its `via` was solved, so each use of `l` copied its type
+-- and both checked (checker-v2.md §40).
+import Schema
+
+
+schema Box a =
+    items : a via (Schema.conversion
+                      (λl → if l + 1 > 0 && String.length l > 0 then Ok l else Ok l)
+                      Ok
+                  )

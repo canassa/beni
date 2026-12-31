@@ -1,0 +1,43 @@
+-- The live twin of `CondReadsReceiver`: the condition reads the value, and
+-- so does the other arm, with a pure, total value that inline evaluates
+-- eagerly after the write in the arm. The write is refused
+-- (ownership-kernel.md §6 rule 12, *A hole evaluated once*: only the
+-- condition and the scrutinee are evaluated before the arm).
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+byIf : Dict String Int → Html Msg
+byIf d =
+    <>
+        {if Dict.size d > 1 then
+            <section data-arm="if-left">{Dict.size (d.insert "k" 1)}</section>
+         else
+            <section data-arm="if-right">{Dict.size d}</section>
+        }
+    </>
+
+
+view : Bool → Html Msg
+view shown =
+    <main>
+        {byIf (Dict.fromList (if shown then [ ( "a", 1 ), ( "b", 2 ) ] else [ ( "a", 1 ) ]))}
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"

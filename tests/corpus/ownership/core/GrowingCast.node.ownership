@@ -28,22 +28,22 @@ module GrowingCast
   summary record: π2 ; res [ fresh19 fresh20 fresh21 fresh22 fresh23 π2@0]
   summary tuple: π2 ; res [ fresh24 fresh25 fresh26 π2@0]
   summary recordGrowth: π2 ; res [ fresh27 fresh28 fresh29 π2@0]
-  summary cps: π2  π3  π3 fn called after-call (1 fresh30 fresh31 fresh32 π2@0); res
+  summary cps: π2  π3  π3 fn called (1 fresh30 fresh31 fresh32 π2@0); res
   summary flatten: π2  π2[*]  π2[*][*] ; res [ fresh33] [[*] π2@2 twice]
   summary provenance: π3 ; res [ fresh34 fresh35 π3@0]
   summary thunk: π2 ; res [ fresh37 fresh38 π2@0]
   summary writtenViaCps: π1 WE; res
-  summary writtenThunk: π1 WE runs-on; res
+  summary writtenThunk: π1 WE; res
   summary localBuilder: π1 WE; res [.0 fresh40! π1@0] [.0[*] fresh40! fresh41 π1@0 twice] [.1 π1@0]
   summary localRetained: π1 WE; res [.0 outside fresh43! fresh44 π1@0] [.1 π1@0]
   summary callbackBuilder: π1 WE; res [.0 fresh46! fresh47 π1@0] [.0[*] fresh46! fresh48 π1@0 twice] [.1 π1@0]
   summary callbackRetained: π1 WE; res [.0 outside fresh50! fresh51 fresh52 π1@0] [.1 π1@0]
-  summary applySlot: π1.f=  π1.f E π1.f held1 called receiver π2 E runs-on; res [ held1@0]
-  summary slotBuilder: π1 WE runs-on; res [.0 fresh54! π1@0] [.0[*] fresh54! fresh55 π1@0 twice] [.1 π1@0]
-  summary slotRetained: π1 WE runs-on; res [.0 outside fresh57! fresh58 π1@0] [.1 π1@0]
-  summary applyBox: π1#CallbackBox.0 E π1#CallbackBox.0 held0 called π2 E runs-on; res [ held0@0]
-  summary boxedBuilder: π1 WE runs-on; res [.0 fresh60! π1@0] [.0[*] fresh60! fresh61 π1@0 twice] [.1 π1@0]
-  summary boxedRetained: π1 WE runs-on; res [.0 outside fresh63! fresh64 π1@0] [.1 π1@0]
+  summary applySlot: π1.f=  π1.f E π1.f held1 called receiver π2 E; res [ held1@0]
+  summary slotBuilder: π1 WE; res [.0 fresh54! π1@0] [.0[*] fresh54! fresh55 π1@0 twice] [.1 π1@0]
+  summary slotRetained: π1 WE; res [.0 outside fresh57! fresh58 π1@0] [.1 π1@0]
+  summary applyBox: π1#CallbackBox.0 E π1#CallbackBox.0 held0 called π2 E; res [ held0@0]
+  summary boxedBuilder: π1 WE; res [.0 fresh60! π1@0] [.0[*] fresh60! fresh61 π1@0 twice] [.1 π1@0]
+  summary boxedRetained: π1 WE; res [.0 outside fresh63! fresh64 π1@0] [.1 π1@0]
   demands 20: accepted 4 (fresh 1, call 3, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 16
 total 20: accepted 4 (fresh 1, call 3, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 16
 cause unknown 8

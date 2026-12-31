@@ -87,7 +87,7 @@ main =
     cells = rowsOf [ ( j, [ 1 ] ), ( j, [ 2 ] ) ] λv →
         c = Ref.make v
         Ref.update c λ( p, q ) → ( List.push p 5, q )
-        Ref.get c
+        Ref.with c identity
     one = [ [ 1 ], [ 2 ] ]
     ( left, right ) = twoMaps one one λl → List.push l 6
     Node.print

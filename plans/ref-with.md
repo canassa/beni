@@ -123,6 +123,16 @@ write; `bench/ownership-sweeps/run.mjs --mode=both` over `corpus.mjs` and `cells
 copying build; the ownership checker's time on the corpus and `bench/corpus` is measured before and after;
 #3290's app builds without its copies; gates green.
 
+*As built (2026-12-30, #3341):* as specified, with the as-built note of kernel §13 item 14. The items
+are marked *withdrawn 2026-12-30*, the day the code went. `check/bad/inline/RefUpdateShared` and
+`RefConstructShared` stay in `check/bad/`: their `borrow_escapes` refusals are (B)'s and stand, and
+only their cell rules' `stored_still_used` refusals went; `run/RefModify` runs the copying form.
+`build/bad/WordedRowParksAnswer` moved to `run/`, and `check/bad/inline/HostingFunctionInField` was
+deleted with item 12's *A defect*. #3290's Ball machine was ported off `Ref.get` to `Ref.with` in the
+slice's scratch; with it, `beni check --platform=browser-inline` accepts the app with none of the
+fourteen refusals the port pinned; the two record copies it keeps (`ownBall`, `Record.copy b`) are still
+refused when taken out.
+
 ## What this plan does not do
 
 - `Ref.Locked` (research 48, the `SynchronizedRef` row), an update whose function may suspend, is not

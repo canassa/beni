@@ -64,7 +64,7 @@ pub fn check(e: *Effects, in: Input) Error!void {
     @memset(sync.roots, false);
     for (picked.items) |p| {
         const src = s.sources.items[p.source];
-        if (src.demand.kind == .main or src.demand.kind == .value or src.demand.kind == .method) sync.roots[s.find(src.node)] = true;
+        if (isRoot(src.demand.kind)) sync.roots[s.find(src.node)] = true;
     }
     for (picked.items) |*p| {
         const src = &s.sources.items[p.source];
@@ -80,7 +80,7 @@ pub fn check(e: *Effects, in: Input) Error!void {
         const text = (try sync.message(src)) orelse continue;
         defer in.cx.gpa.free(text);
         const code: diagnostic.Code = if (src.demand.pure) .impure_callback else switch (src.demand.kind) {
-            .main, .value, .method => .must_not_suspend,
+            .main, .value, .method, .read => .must_not_suspend,
             else => .sync_boundary,
         };
         try in.report.emitText(code, @fromBackingInt(@intCast(p.region)), p.token, text);
@@ -276,7 +276,7 @@ const Sync = struct {
                 const decl = bir.decls[d.decl];
                 return .{ @backingInt(decl.inst_start), decl.name_token };
             },
-            .handler, .row, .key, .signature => return .{ d.site, null },
+            .handler, .row, .key, .signature, .read => return .{ d.site, null },
             .argument => {},
         }
         if (d.site >= bir.insts.len or d.param == none) return .{ d.site, null };
@@ -385,7 +385,7 @@ const Sync = struct {
         var steps: std.ArrayList(Step) = .empty;
         defer steps.deinit(y.scratch);
         const end = try y.chain(y.e.solved.find(src.node), src.demand.pure, &steps);
-        const root = src.demand.kind == .main or src.demand.kind == .value or src.demand.kind == .method;
+        const root = isRoot(src.demand.kind);
         if (!root and y.through_root) return null;
         const gpa = y.in.cx.gpa;
         var out: std.Io.Writer.Allocating = .init(gpa);
@@ -415,6 +415,15 @@ const Sync = struct {
                 return w.print(
                     "`{s}` must not suspend: it is a value, evaluated once, when its module is loaded, where nothing can wait for it.",
                     .{cx.interner.slice(cx.bir.symbol(decl.name))},
+                );
+            },
+            .read => {
+                if (d.decl == none or d.decl >= cx.bir.decls.len) return w.writeAll(
+                    "This method must not suspend: the value it is handed to runs it when the value is read, and a read cannot wait.",
+                );
+                return w.print(
+                    "This method must not suspend: `{s}` runs it when `{s}` is read, and a read cannot wait.",
+                    .{ cx.interner.slice(cx.bir.symbol(cx.bir.decls[d.decl].name)), cx.interner.slice(cx.bir.symbol(cx.bir.decls[d.decl].name)) },
                 );
             },
             .method => {
@@ -545,7 +554,7 @@ const Sync = struct {
                         return w.print("`{s}`", .{cx.interner.slice(bir.symbol(bir.locals[local].name))});
                     }
                 }
-            } else if (first and src.demand.kind != .main and src.demand.kind != .value and src.demand.kind != .method) {
+            } else if (first and !isRoot(src.demand.kind)) {
                 // The first call made inside the function the error points at.
                 return w.writeAll(if (src.demand.holder) "the function it holds" else "it");
             }
@@ -665,6 +674,9 @@ const Sync = struct {
             .value => try w.writeAll(
                 "Hint: make it a function — `λ⊤ → …` or a parameter — and call it where waiting is possible, from a function the platform runs.",
             ),
+            .read => try w.writeAll(
+                "Hint: give the value a parameter, so that a call of it can wait, or hand it a method that does not suspend.",
+            ),
             .method => try w.writeAll(
                 "Hint: compare what the values hold, and do the work that suspends before comparing them.",
             ),
@@ -675,6 +687,12 @@ const Sync = struct {
         try w.writeByte('\n');
     }
 };
+
+/// A demand whose class is no function's own: a value's evaluation, a
+/// well-known method, or a method a read runs (§15.2).
+fn isRoot(kind: Effects.DemandKind) bool {
+    return kind == .main or kind == .value or kind == .method or kind == .read;
+}
 
 /// The own declaration whose scheme's root is `scheme`.
 fn declOf(pairs: []const [2]u32, scheme: Var) ?u32 {

@@ -1,0 +1,50 @@
+-- An application whose subscription's tagger, a lambda, logs before it gives
+-- its constructor is refused, a limit of the compiler (browser-inline.md §3,
+-- amended 2026-12-30; §5, class 4; #644): a direct send calls no tagger, and
+-- an application's set is not made where the page runs. Before, it built,
+-- and the log never ran.
+import Browser exposing (UrlRequest)
+import Browser.Events
+import Browser.Navigation as Navigation
+import Cmd exposing (Cmd)
+import Debug
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+import Url exposing (Url)
+
+
+type Msg
+    = Resized Browser.Events.Size
+    | Requested UrlRequest
+    | Changed Url
+
+
+type alias Model =
+    on : Bool
+
+
+update : Msg, Model → Model × Cmd Msg
+update _ model = ( { model | on = not model.on }, Cmd.none )
+
+
+subscriptions : Model → Sub Msg
+subscriptions _ = Browser.Events.onResize λsize →
+    _ = Debug.log "resized" size
+    Resized size
+
+
+view : Model → Tea.Document Msg
+view _ = { title = "app", body = <p>app</p> }
+
+
+main : Tea.Program
+main =
+    Tea.application
+        { init = λ_ _ → ( { on = True }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        , onUrlRequest = Requested
+        , onUrlChange = Changed
+        }

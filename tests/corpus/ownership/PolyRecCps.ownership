@@ -2,8 +2,8 @@ module PolyRecCps
   29:13 value <call PolyRecCps.cps>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own
   29:13 call PolyRecCps.cps xs: rejected disjoint: another operand of the same operation reaches it
   32:26 List.push ys: rejected unknown: the checker has no claim on this value
-  summary h: π2  π3  π3 fn called after-call (1#Leaf.0 π2@0 π2@0) (1#Leaf.0 held outside fresh0 π2@0 π3@0); res
-  summary cps: π2  π3  π3 fn called after-call (1#Leaf.0 π2@0 π2@0) (1#Leaf.0 held outside fresh1 π2@0 π3@0); res [ answer3@0]
+  summary h: π2  π3  π3 fn called (1#Leaf.0 π2@0 π2@0) (1#Leaf.0 held outside fresh0 π2@0 π3@0); res
+  summary cps: π2  π3  π3 fn called (1#Leaf.0 π2@0 π2@0) (1#Leaf.0 held outside fresh1 π2@0 π3@0); res [ answer3@0]
   summary useCps: π1 WE; res
   summary g2:; res []
   summary local: π2 E; res [#Leaf.0 π2@0] [#Leaf.0 fresh6! fresh7! π2@0 twice]

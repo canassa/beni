@@ -9,7 +9,7 @@ raw wrappers or hidden native-shape flow.
 
 ## Pinned input and the first usable generator stage
 
-`zig build native-bindings -- <idl-archive.tgz> <output-directory>` runs the Zig
+`zorg build native-bindings -- <idl-archive.tgz> <output-directory>` runs the Zig
 generator. It accepts exactly the @webref/idl 3.86.0 archive pinned by
 [the receipt](research/workers/sources.json). It verifies its SHA-256 before
 reading IDL. Generation is offline; this command never downloads a dependency.
@@ -133,7 +133,7 @@ algorithm link is a citation and is not a term. The catalogue's
 `intrinsic_revision` field is the same constant.
 
 - The interface record of each core `Browser.Host.*` module holds the digest
-  (interface format 26, column `native_table`). So a change to the table moves
+  (interface format 28, column `native_table`). So a change to the table moves
   the interface hash of each native module, and each importer re-checks.
 - The cache key of the same modules holds the digest too, in the option string
   (`fast-compiler.md` §8). Without it, a native module would hit an entry whose
@@ -207,7 +207,9 @@ EntryHost checks each emitted projection before output.
 
 Realm inference treats callable values erased by Js.from as called in the
 enclosing declaration, covering Task.start work. Every callback in a foreign
-parameter contributes availability to that foreign’s own class. These realm
+parameter contributes availability to that foreign’s own class, and since 2026-12-30
+every callback in an `entry` record parameter of a beni declaration does (#3390,
+[workers.md](workers.md) §4, *Entry records*). These realm
 dependencies change neither purity nor suspension inference. They retain generic
 requirements through interfaces and the quantified-use/copy worklist. Browser
 Http/WebSocket UTF-8 helpers use native operations; remaining native migration

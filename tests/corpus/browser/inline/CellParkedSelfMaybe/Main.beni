@@ -32,20 +32,20 @@ stash r l =
 work : List Int, List Int, (Msg → ⊤) → ⊤
 work none twice send =
     r = Ref.make [ 1, 2 ]
-    old = Ref.get r
-    _ = List.map none λ_ → stash r (Ref.get r)
+    old = Ref.with r List.copy
+    _ = List.map none λ_ → stash r (Ref.with r List.copy)
     l2 = List.push (List.copy old) 7
     l = [ 5, 6 ]
     r1 = Ref.make [ 3 ]
     r2 = Ref.make [ 4 ]
     _ = List.map twice λ_ →
-        o2 = Ref.get r2
-        Ref.set r1 l
+        o2 = Ref.with r2 List.copy
+        Ref.set r1 (List.copy l)
         Task.yieldNow ⊤
         Ref.set r1 o2
-        Ref.set r2 l
+        Ref.set r2 (List.copy l)
     l3 = List.push (List.copy l) 7
-    send (Got (ints (Ref.get r) ++ " " ++ ints l2 ++ " " ++ ints (Ref.get r1) ++ " " ++ ints l3))
+    send (Got (Ref.with r ints ++ " " ++ ints l2 ++ " " ++ Ref.with r1 ints ++ " " ++ ints l3))
 
 
 update : Msg, String → String × Cmd Msg

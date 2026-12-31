@@ -1,3 +1,5 @@
 # The record form of run/RewritesLostLive: a function loses its callback, hands it a record and updates a field of it after, and the caller's callback keeps the record in a `Ref`: the call is refused, directly and through a function that forwards its parameter (ownership-kernel.md §6 rule 2, *A holder that loses it*; #2862).
-37:21 list_still_used hold
-40:21 list_still_used forward
+37:21 record_still_used hold
+38:37 borrow_escapes The
+40:21 record_still_used forward
+41:39 borrow_escapes The

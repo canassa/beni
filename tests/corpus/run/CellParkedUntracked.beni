@@ -24,21 +24,21 @@ spy = Ref.make [ 5 ]
 mkF : ⊤ → Ref (List Int) × Task.Fiber (List Int)
 mkF ⊤ =
     c = Ref.make [ 0 ]
-    f = Task.spawn λ⊤ → Ref.get c
+    f = Task.spawn λ⊤ → Ref.with c List.copy
     ( c, f )
 
 
 mkSink : ⊤ → Ref (List Int)
 mkSink ⊤ =
     c = Ref.make [ 0 ]
-    Log.setSink λ_ → Ref.set spy (Ref.get c)
+    Log.setSink λ_ → Ref.set spy (Ref.with c List.copy)
     c
 
 
 mid : Ref (List Int) → List Int
 mid c =
     l = [ 1, 2 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     Task.yieldNow ⊤
     Ref.set c [ 9 ]
     List.push (List.copy l) 7
@@ -47,7 +47,7 @@ mid c =
 midLog : Ref (List Int) → List Int
 midLog c =
     l = [ 1, 2 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     Log.info "p"
     Ref.set c [ 9 ]
     List.push (List.copy l) 7
@@ -58,7 +58,7 @@ midUpd c =
     Ref.set c [ 1, 2 ]
     Task.yieldNow ⊤
     Ref.update c λv → List.push (List.copy v) 7
-    Ref.get c
+    Ref.with c List.copy
 
 
 tupleFiber : ⊤ → String
@@ -80,7 +80,7 @@ listMapMaker : List Int → String
 listMapMaker ns =
     ps = List.map ns λn →
         c = Ref.make [ n ]
-        f = Task.spawn λ⊤ → Ref.get c
+        f = Task.spawn λ⊤ → Ref.with c List.copy
         ( c, f )
     case ps of
         [ p ] →
@@ -96,7 +96,7 @@ sinkMaker : ⊤ → String
 sinkMaker ⊤ =
     r = mkSink ⊤
     k = midLog r
-    "${ints (Ref.get spy)} ${ints k}"
+    "${Ref.with spy ints} ${ints k}"
 
 
 calleeUpdate : ⊤ → String

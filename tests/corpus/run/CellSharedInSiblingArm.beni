@@ -58,7 +58,7 @@ ifQueue _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r List.copy) 9
             ints ys
     out
 
@@ -78,7 +78,7 @@ caseShareFirst _ =
 
             Store →
                 Ref.set r l2
-                ys = List.push (Ref.get r) 9
+                ys = List.push (Ref.with r List.copy) 9
                 ints ys
     out
 
@@ -98,7 +98,7 @@ caseShareMiddle _ =
 
             Store →
                 Ref.set r l2
-                ys = List.push (Ref.get r) 9
+                ys = List.push (Ref.with r List.copy) 9
                 ints ys
     out
 
@@ -111,7 +111,7 @@ caseStoreFirst _ =
         case way ⊤ of
             Store →
                 Ref.set r l2
-                ys = List.push (Ref.get r) 9
+                ys = List.push (Ref.with r List.copy) 9
                 ints ys
 
             Share →
@@ -130,7 +130,7 @@ ifSwapped _ =
     out =
         if nodyn ⊤ then
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r List.copy) 9
             ints ys
         else
             _ = Queue.offer gq r
@@ -148,7 +148,7 @@ fiberOffers _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r List.copy) 9
             ints ys
     out
 
@@ -164,7 +164,7 @@ fiberAnswers _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r List.copy) 9
             ints ys
     out
 
@@ -179,7 +179,7 @@ fiberStores _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r List.copy) 9
             ints ys
     out
 
@@ -194,7 +194,7 @@ recordStored _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r List.copy) 9
             ints ys
     out
 
@@ -210,7 +210,7 @@ recordOffered _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r List.copy) 9
             ints ys
     out
 

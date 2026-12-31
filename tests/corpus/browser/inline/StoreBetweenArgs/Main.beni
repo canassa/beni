@@ -27,9 +27,9 @@ probe : (Ref (List Int), List Int → ⊤) → String
 probe g =
     c = Ref.make [ 0 ]
     v = [ 1, 2 ]
-    g c v
+    g c (List.copy v)
     w = List.push (List.copy v) 9
-    ints w ++ "/" ++ ints (Ref.get c)
+    ints w ++ "/" ++ Ref.with c ints
 
 
 update : Msg, List String → List String

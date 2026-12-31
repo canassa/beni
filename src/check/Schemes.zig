@@ -26,6 +26,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const InternPool = @import("../InternPool.zig");
 const Interface = @import("../resolve/Interface.zig");
+const ThunkReads = @import("ThunkReads.zig");
 const TypeStore = @import("TypeStore.zig");
 const Evidence = @import("Evidence.zig");
 const int_hash = @import("int_hash.zig");
@@ -253,6 +254,10 @@ pub const Writer = struct {
             .effects = effects,
             .wire_paths = wire_paths,
             .eval_realms = if (w.effects) |p| p.effects.evalRealms(p.decl) else 0,
+            .eval_level = if (w.effects) |p| @backingInt(ThunkReads.level(p.effects, p.decl)) else 0,
+            .runs_at_read = if (w.effects) |p| ThunkReads.runsAtRead(p.effects, p.decl) else false,
+            .eval_methods = if (w.effects) |p| ThunkReads.publishedMethods(p.effects, p.decl) else 0,
+            .fresh_read = if (w.effects) |p| ThunkReads.freshRead(p.effects, p.decl) else false,
             .total = if (w.effects) |p| p.decl < p.effects.total.len and p.effects.total[p.decl] else false,
         });
         try w.finish(mark);
@@ -1397,7 +1402,7 @@ test "a random solved type renders the same after a round trip through the inter
     for (0..32) |seed| try expectRoundTrip(seed);
 }
 
-// Opt-in (`zig build fuzz`, `fuzzing.zig`): eight times the shapes.
+// Opt-in (`zorg build fuzz`, `fuzzing.zig`): eight times the shapes.
 test "stress: 256 random solved types render the same after a round trip through the interface" {
     try @import("../fuzzing.zig").skipUnlessFuzzing();
     for (0..256) |seed| try expectRoundTrip(seed);

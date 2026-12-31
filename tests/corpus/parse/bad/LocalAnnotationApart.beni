@@ -1,0 +1,34 @@
+-- annotation_without_definition at 9:5, 17:5, 23:5 and 31:5: a block's
+-- annotation must be followed by the definition of its name as the next item
+-- (language.md §12.2's table). Each of these was dropped without a word
+-- (#3376): `f : String` above another binding printed 3, and the others
+-- above the block's value, a second annotation and a statement. The file
+-- parses clean: in one that does not, see LocalAnnotationAfterParseError.
+t1 : ⊤ → Int
+t1 ⊤ =
+    f : String
+    r = 3
+    f = 0
+    f + r
+
+
+t2 : ⊤ → Int
+t2 ⊤ =
+    g : String
+    4
+
+
+t3 : ⊤ → Int
+t3 ⊤ =
+    h : String
+    h : Int
+    h = 1
+    h
+
+
+t4 : ⊤ → Int
+t4 ⊤ =
+    k : String
+    Debug.log "x" ⊤
+    k = 1
+    k

@@ -1,0 +1,15 @@
+-- check/bad: CK-288 (#981), fixed by rule (B) (ownership-kernel.md §13
+-- item 14): a model that keeps the list a cell holds would see the cell's
+-- next `Ref.update` change it in place, so the function handed to
+-- `Ref.with` may not answer it: `borrow_escapes`. With `Ref.get` it was a
+-- loan stored in the model, which no rule refused.
+import Ref exposing (Ref)
+
+
+type alias Model =
+    items : List Int
+    cell : Ref (List Int)
+
+
+pub remember : Model → Model
+remember model = { model | items = Ref.with model.cell identity }

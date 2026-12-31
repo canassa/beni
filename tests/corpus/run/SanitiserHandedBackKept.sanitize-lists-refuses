@@ -5,8 +5,9 @@
 47:9 list_still_used f
 48:9 list_still_used f
 56:9 list_still_used List.foldl
-56:9 list_still_used List.foldl
 59:14 list_still_used comp
+59:14 list_still_used comp
+60:17 stored_still_used Ref.set
 70:9 list_still_used List.foldl
 73:14 list_still_used comp2
 83:11 list_still_used List.foldl

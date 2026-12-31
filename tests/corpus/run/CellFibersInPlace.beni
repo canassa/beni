@@ -34,7 +34,7 @@ collect ⊤ =
         Ref.update log λl → List.push l 2
     Task.join a
     Task.join b
-    ints (Ref.get log)
+    Ref.with log ints
 
 
 parked : ⊤ → String
@@ -53,7 +53,7 @@ parked ⊤ =
     Task.join a
     Task.join b
     Task.join c
-    ints (Ref.get log)
+    Ref.with log ints
 
 
 waited : ⊤ → String
@@ -65,7 +65,7 @@ waited ⊤ =
         Ref.update log λl → List.push l 1
     _ = Deferred.complete d ⊤
     Task.join a
-    ints (Ref.get log)
+    Ref.with log ints
 
 
 tallied : ⊤ → String
@@ -75,7 +75,7 @@ tallied ⊤ =
     b = Task.spawn λ⊤ → Ref.update t λk → { k | items = List.push k.items 2, n = k.n + 1 }
     Task.join a
     Task.join b
-    got = Ref.get t
+    got = Ref.with t λcp1 → { items = List.copy cp1.items, n = cp1.n }
     "${ints got.items} ${String.fromInt got.n}"
 
 

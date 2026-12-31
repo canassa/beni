@@ -45,10 +45,14 @@ pub updateTail : Ref (List Int) → ⊤
 updateTail r = Ref.update r λxs → List.map xs λx → x + 1
 
 
-pub updateDiscarded : Ref (List Int), (List Int → List Int) → ⊤
-updateDiscarded r f =
+bump : List Int → List Int
+bump xs = List.map xs λx → x + 3
+
+
+pub updateDiscarded : Ref (List Int) → ⊤
+updateDiscarded r =
     Ref.update r λxs → List.map xs λx → x + 1
-    Ref.update r f
+    Ref.update r bump
     Ref.update r (List.map _ λx → x * 2)
 
 
@@ -64,9 +68,13 @@ pub modifyTail : Ref (List Int) → List Int
 modifyTail r = Ref.modify r λxs → ( xs, [] )
 
 
-pub modifyPair : Ref (List Int), (List Int → Int × List Int) → Int
-modifyPair r f =
+split : List Int → Int × List Int
+split xs = ( List.length xs, List.map xs λx → x + 3 )
+
+
+pub modifyPair : Ref (List Int) → Int
+modifyPair r =
     _ = Ref.modify r λxs →
         p = ( 0, xs )
         p
-    Ref.modify r f
+    Ref.modify r split

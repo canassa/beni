@@ -60,7 +60,7 @@ direct ⊤ =
     a = Task.spawn λ⊤ → Ref.update r λl → List.push l 1
     storeTop r
     Task.join a
-    ints big ++ " " ++ ints (Ref.get r)
+    ints big ++ " " ++ Ref.with r ints
 
 
 mapped : ⊤ → String
@@ -72,7 +72,7 @@ mapped ⊤ =
         Task.yieldNow ⊤
         Ref.set r [ 0 ]
     Task.join a
-    ints big ++ " " ++ ints (Ref.get r)
+    ints big ++ " " ++ Ref.with r ints
 
 
 record : ⊤ → String
@@ -84,7 +84,7 @@ record ⊤ =
         Io.sleep 1
         Ref.set r { items = [ 0 ], n = 0 }
     Task.join a
-    String.fromInt topR.n ++ " " ++ String.fromInt (Ref.get r).n
+    String.fromInt topR.n ++ " " ++ String.fromInt (Ref.with r λgot → got.n)
 
 
 storeBoxed : Ref (List Int), Deferred ⊤ → ⊤
@@ -104,7 +104,7 @@ ctor ⊤ =
         ⊤
     storeBoxed r d
     Task.join a
-    ints (unbox boxed) ++ " " ++ ints (Ref.get r)
+    ints (unbox boxed) ++ " " ++ Ref.with r ints
 
 
 main : Program

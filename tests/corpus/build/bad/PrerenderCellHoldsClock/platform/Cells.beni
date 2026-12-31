@@ -1,0 +1,36 @@
+--! Cells a platform makes where its module loads.
+
+import Clock
+import Js
+
+
+cellOf : a → Js.Ref a
+cellOf x = Js.ref x
+
+
+direct : Js.Ref Int
+direct = Js.ref 1
+
+
+helped : Js.Ref Int
+helped = cellOf 2
+
+
+clocked : Js.Ref Int
+clocked = cellOf (Clock.now ⊤)
+
+
+made : Js.Ref Int → Int
+made cell = if Js.isNull (Js.from cell) then 0 else 1
+
+
+pub plain : ⊤ → Int
+plain ⊤ = made direct
+
+
+pub throughHelper : ⊤ → Int
+throughHelper ⊤ = made helped
+
+
+pub fromClock : ⊤ → Int
+fromClock ⊤ = made clocked

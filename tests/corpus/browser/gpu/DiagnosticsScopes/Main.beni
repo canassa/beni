@@ -1,8 +1,9 @@
 -- The native error scopes of a diagnostic session (docs/design/webgpu.md
 -- §6.4; ledger §7, `pushErrorScope` and `popErrorScope`). An error a
 -- session's own scope caught is popped as itself, and the session then
--- withholds its value and rejects what it made, which may be invalid; with
--- no error the value is published and what it made is accepted. An error
+-- withholds its value; the buffer `target` makes outside that scope is
+-- accepted (`DiagnosticsSettled` has the rule). With no error the value is
+-- published too. An error
 -- no user scope caught reaches the session's own outer scopes and is the
 -- run's failure. A pop with no user scope open is `ScopeUnderflow`, never
 -- a pop of the engine's scopes; a scope the callback left open is popped

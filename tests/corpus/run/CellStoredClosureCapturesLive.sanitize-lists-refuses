@@ -1,0 +1,8 @@
+# A closure a cell stores is no part of it, and the cell is a holder the walk does not follow: what the closure captured escapes at the store, so each later push of a captured list is refused (ownership-kernel.md §13 item 14, *A part*; #3341). Its dead twin is CellStoredClosureCaptures.
+26:9 list_still_used List.push
+35:9 list_still_used List.push
+43:9 list_still_used List.push
+52:9 list_still_used List.push
+65:9 list_still_used List.push
+73:9 stored_still_used Ref.make
+74:9 list_still_used List.push

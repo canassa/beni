@@ -36,7 +36,7 @@ main = Io.run λ⊤ →
     Task.cancel waiter
     _ = Debug.log "after cancel" (describe (Task.poll waiter))
 
-    case Ref.get slot of
+    case Ref.with slot identity of
         Just r →
             Task.resume r 7
 

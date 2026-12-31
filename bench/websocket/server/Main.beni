@@ -26,9 +26,9 @@ type alias Arena =
 tick : Arena → ⊤
 tick arena =
     Task.sleep (Duration.millis 33)
-    n = Ref.get arena.ticks + 1
+    n = Ref.with arena.ticks identity + 1
     Ref.set arena.ticks n
-    players = Ref.get arena.players
+    players = Ref.with arena.players identity
     all = String.join (List.map players entry) ","
     state = "tick ${String.fromInt n} [${all}]"
     sendAll players state
@@ -65,7 +65,7 @@ join arena _ = Server.accept (play arena _)
 
 play : Arena, Socket → ⊤
 play arena socket =
-    id = Ref.get arena.next
+    id = Ref.with arena.next identity
     Ref.set arena.next (id + 1)
     Ref.update arena.players λplayers →
         [ …List.copy players, { id = id, socket = socket, input = "-" } ]

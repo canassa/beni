@@ -1,0 +1,30 @@
+-- An applied function (no parameters, a `where` clause, a function type and
+-- a body that is no `lambda`) whose body makes a cell runs that body once
+-- per READ (language.md §6's table, amended 2026-12-31; #3429). `f = nextId`
+-- is one read: it makes one counter and answers the closure, so its two
+-- calls count 1 and 2. A written call `nextId 5` is a read and then a call,
+-- so it makes a counter of its own and counts 1. From #3415 until #3429 the
+-- body ran at each call, and `f` printed 1 twice.
+import Io
+import Node exposing (Program)
+import Ref
+import String
+
+
+nextId : a → Int
+    where a.eq : a, a → Bool
+nextId =
+    r = Ref.make 0
+    λx →
+        Ref.update r λn → n + 1
+        Ref.with r λn → n
+
+
+main : Program
+main = Io.run λ⊤ →
+    f : Int → Int
+    f = nextId
+    one = f 1
+    two = f 2
+    other = nextId 5
+    Node.printLines [ String.fromInt one, String.fromInt two, String.fromInt other ]

@@ -34,4 +34,4 @@ run model =
 main : Program
 main =
     m = run { n = 1, kept = Ref.make [ "a" ] }
-    Node.printLines [ String.fromInt m.n, String.join (Ref.get m.kept) "," ]
+    Node.printLines [ String.fromInt m.n, String.join (Ref.with m.kept List.copy) "," ]

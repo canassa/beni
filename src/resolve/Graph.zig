@@ -782,7 +782,7 @@ fn rowIndex(g: *const Graph, name: Symbol) ?u32 {
 /// One pass over the tag column — the whole point of the SoA — reading a
 /// 256-byte table instead of branching per instruction, four accumulators
 /// deep so no iteration waits on the last one's OR. Measured on
-/// `zig build bench -- --generate=100000`: 635 modules, 202k instructions,
+/// `zorg build bench -- --generate=100000`: 635 modules, 202k instructions,
 /// 3837 edges before and 3938 after, `resolve` 4.93 ms before and 4.85 ms
 /// after (best of twelve, interleaved ABBA against a build of the parent
 /// commit) — the scan does not show. The one accumulator the first draft

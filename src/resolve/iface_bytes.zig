@@ -109,10 +109,18 @@ pub const magic = "BENIIFC\x00";
 /// 25: an effect class word carries `effectful` in bit 12 and a `pure`
 /// demand in bit 13 (transparent-effects-proposal.md §15.1, amended
 /// 2026-12-29).
-/// 26: `native_table`, the native table's digest in the record of a core
+/// 26: a scheme row's word at byte 16 carries `eval_level` in bits 1-2,
+/// `runs_at_read` in bit 3 and `eval_methods` in bits 16-31: whether a read
+/// of a value whose body runs at each read does anything, how effectful that
+/// body is, and which methods it calls (transparent-effects-proposal.md
+/// §14.3 rule 1, amended 2026-12-30).
+/// 27: and `fresh_read` in bit 4: whether a read of such a value can be
+/// seen, so that an importer reads an applied function through its read
+/// entry (`Convention.read`; language.md §6's table, amended 2026-12-31).
+/// 28: `native_table`, the native table's digest in the record of a core
 /// `Browser.Host.*` module, empty in every other (workers-native-bindings.md,
 /// *The table digest*).
-pub const format_version: u32 = 26;
+pub const format_version: u32 = 28;
 
 /// The columns, in this order and no other (`hidden_types` since
 /// format 4, the vocabulary tables since format 8, `checker-v2.md` §14.2,
@@ -437,7 +445,7 @@ pub fn write(gpa: Allocator, iface: *const Interface, interner: *const InternPoo
             std.mem.writeInt(u32, row[8..12], @backingInt(s.body), .little);
             std.mem.writeInt(u32, row[12..16], s.effects, .little);
             std.mem.writeInt(u32, row[20..24], s.wire_paths, .little);
-            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total) | (@as(u32, s.eval_realms) << 8), .little);
+            std.mem.writeInt(u32, row[16..20], @intFromBool(s.total) | (@as(u32, s.eval_level & 3) << 1) | (@as(u32, @intFromBool(s.runs_at_read)) << 3) | (@as(u32, @intFromBool(s.fresh_read)) << 4) | (@as(u32, s.eval_realms) << 8) | (@as(u32, s.eval_methods) << 16), .little);
         }
     }
     if (iface.terms.len != 0) {
@@ -766,15 +774,19 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
         iface.schemes = schemes;
         for (schemes, 0..) |*s, i| {
             const row = in[i * 24 ..][0..24];
-            if (std.mem.readInt(u32, row[16..20], .little) & ~@as(u32, 0x1f01) != 0) return error.BadRecord;
+            if (std.mem.readInt(u32, row[16..20], .little) & ~@as(u32, 0xffff_1f1f) != 0) return error.BadRecord;
             s.* = .{
                 .quantified_start = std.mem.readInt(u32, row[0..4], .little),
                 .quantified_count = std.mem.readInt(u32, row[4..8], .little),
                 .body = @fromBackingInt(@intCast(std.mem.readInt(u32, row[8..12], .little))),
                 .effects = std.mem.readInt(u32, row[12..16], .little),
                 .wire_paths = std.mem.readInt(u32, row[20..24], .little),
-                .total = row[16] == 1,
+                .total = row[16] & 1 != 0,
+                .eval_level = (row[16] >> 1) & 3,
+                .runs_at_read = row[16] & 8 != 0,
+                .fresh_read = row[16] & 16 != 0,
                 .eval_realms = row[17],
+                .eval_methods = std.mem.readInt(u16, row[18..20], .little),
             };
         }
     }
@@ -1903,7 +1915,7 @@ test "each check the reader makes refuses the one mutation aimed at it" {
     try testing.expectEqual(@as(usize, 0), loaded);
 }
 
-// **The fuzz sweep**, opt-in (`zig build fuzz`, `fuzzing.zig`): the record
+// **The fuzz sweep**, opt-in (`zorg build fuzz`, `fuzzing.zig`): the record
 // above, mutated exhaustively at every place the format has a boundary, and
 // then at random; every mutation must end in an error or in a record that
 // `verify` accepts, and never in an out-of-bounds read. Debug, so `std`'s
@@ -2043,7 +2055,7 @@ test "declaration totality round-trips and rejects old versions and non-bit word
     defer testing.allocator.free(bytes);
     const column = bytes[header_bytes + @backingInt(Column.schemes) * 8 ..][0..8];
     const start = std.mem.readInt(u32, column[0..4], .little);
-    std.mem.writeInt(u32, bytes[start + 16 ..][0..4], 2, .little);
+    std.mem.writeInt(u32, bytes[start + 16 ..][0..4], 32, .little);
     try testing.expectError(error.BadRecord, read(testing.allocator, bytes, &p.session.interner));
     std.mem.writeInt(u32, bytes[start + 16 ..][0..4], 1, .little);
     std.mem.writeInt(u32, bytes[8..12], format_version - 1, .little);

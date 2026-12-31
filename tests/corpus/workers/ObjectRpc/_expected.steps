@@ -1,3 +1,4 @@
+{"hooks": false}
 # Two objects over RPC (#594's RPC half): the Worker asks the Ping, the
 # Ping asks the Pong, and both replies come back.
 {"path": "/relay"}
@@ -10,7 +11,7 @@
 # serialized, 34 000 002 bytes) is refused in beni before the call; a reply
 # over it is Unreadable at the asker.
 {"path": "/big-ask"}
-{"path": "/big-reply"}
+{"path": "/big-reply", "until": "over the host's 32 MiB RPC limit"}
 {"path": "/count"}
 # A forwarded request meets the same cycle rule: the Pong forwards the
 # Ping's request back while the Ping waits, and the Ping's chain refuses
@@ -18,5 +19,5 @@
 {"path": "/forward-back"}
 # The Pong throws while it holds the Ping's ask: the Ping sees Reset, the
 # Pong is stopped, and its next event starts a new instance.
-{"path": "/crash"}
+{"path": "/crash", "until": "a defect stopped the object Pong"}
 {"path": "/count"}

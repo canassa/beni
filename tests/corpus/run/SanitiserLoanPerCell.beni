@@ -21,9 +21,9 @@ disjoint : ⊤ → String
 disjoint ⊤ =
     a = Ref.make [ 0 ]
     b = Ref.make [ 1 ]
-    v = Ref.get a
+    v = Ref.with a List.copy
     Ref.update b λxs → List.push xs 2
-    "disjoint ${ints v} ${ints (Ref.get b)}"
+    "disjoint ${ints v} ${Ref.with b ints}"
 
 
 freshFirst : ⊤ → String
@@ -32,12 +32,12 @@ freshFirst ⊤ =
     a = Ref.modify r λxs → ( [ 9 ], xs )
     Ref.update r λxs → List.push xs 1
     b = List.push a 8
-    "freshFirst ${ints b} ${ints (Ref.get r)}"
+    "freshFirst ${ints b} ${Ref.with r ints}"
 
 
 edit : Ref (List Int), Ref (List Int) → String
 edit a b =
-    v = Ref.get a
+    v = Ref.with a List.copy
     Ref.update b λxs → List.push xs 1
     ints v
 
@@ -46,33 +46,33 @@ params : ⊤ → String
 params ⊤ =
     c = Ref.make [ 0 ]
     d = Ref.make [ 5 ]
-    "params ${edit c d} ${ints (Ref.get d)}"
+    "params ${edit c d} ${Ref.with d ints}"
 
 
 direct : ⊤ → String
 direct ⊤ =
     cell = Ref.make [ 0 ]
-    xs = Ref.get cell
+    xs = Ref.with cell List.copy
     Ref.set cell [ 1 ]
-    "direct ${ints xs} ${ints (Ref.get cell)}"
+    "direct ${ints xs} ${Ref.with cell ints}"
 
 
 boxBuiltRecord : ⊤ → String
 boxBuiltRecord ⊤ =
     cell = Ref.make [ 0 ]
-    box = { v = Ref.get cell }
+    box = { v = Ref.with cell List.copy }
     Ref.set cell [ 1 ]
-    "boxBuiltRecord ${ints box.v} ${ints (Ref.get cell)}"
+    "boxBuiltRecord ${ints box.v} ${Ref.with cell ints}"
 
 
 boxBuiltTuple : ⊤ → String
 boxBuiltTuple ⊤ =
     cell = Ref.make [ 0 ]
-    box = ( Ref.get cell, 1 )
+    box = ( Ref.with cell List.copy, 1 )
     Ref.set cell [ 1 ]
     case box of
         ( v, _ ) →
-            "boxBuiltTuple ${ints v} ${ints (Ref.get cell)}"
+            "boxBuiltTuple ${ints v} ${Ref.with cell ints}"
 
 
 main : Program

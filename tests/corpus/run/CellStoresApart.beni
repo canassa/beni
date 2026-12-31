@@ -18,7 +18,7 @@ ints xs =
 
 pair : Ref (List Int × List Int) → String
 pair r =
-    case Ref.get r of
+    case Ref.with r λcp1 → ( List.copy cp1.0, List.copy cp1.1 ) of
         ( a, b ) →
             "${ints a} ${ints b}"
 
@@ -58,7 +58,7 @@ generic ⊤ =
     r = Ref.make [ 1 ]
     put r [ 7 ]
     Ref.update r λl → List.push l 8
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 genericPair : ⊤ → String
@@ -73,14 +73,14 @@ field : ⊤ → String
 field ⊤ =
     c = Ref.make { p = [ 1 ], q = [ 2 ] }
     Ref.update c λs → { p = List.push s.p 9, q = s.q }
-    "${ints (Ref.get c).p} ${ints (Ref.get c).q}"
+    "${ints (Ref.with c λcp2 → List.copy cp2.p)} ${ints (Ref.with c λcp1 → List.copy cp1.q)}"
 
 
 onlyRead : ⊤ → String
 onlyRead ⊤ =
     r = Ref.make ( [ 1 ], [ 2 ] )
     n = [ 7 ]
-    Ref.set r ( n, n )
+    Ref.set r ( n, List.copy n )
     pair r
 
 

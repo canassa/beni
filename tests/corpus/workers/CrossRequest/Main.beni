@@ -59,7 +59,7 @@ route ctx request =
             Worker.text 200 "released"
 
         [ "", "seen" ] →
-            Worker.text 200 (Ref.get seen)
+            Worker.text 200 (Ref.with seen identity)
 
         _ →
             Worker.text 404 "no such page"

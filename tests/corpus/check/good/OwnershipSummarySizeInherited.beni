@@ -1,0 +1,9 @@
+-- check/good: a declaration's `@ownership_summary_size` equal to the module's
+-- is accepted (`language.md`, *the raise attribute*: "at least the
+-- allowance it raises"). One below it is
+-- `check/bad/OwnershipSummarySizeInherited.beni`.
+@ownership_summary_size(module, 131072)
+
+@ownership_summary_size(131072)
+atModule : Int
+atModule = 1

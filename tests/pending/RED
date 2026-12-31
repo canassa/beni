@@ -5,7 +5,7 @@
 # tests/pending/README.md).
 #
 #   <repo-relative path or scenario/<id>> <signature>
-# `zig build test-pending` fails when a fixture is red with no line here, or
+# `zorg build test-pending` fails when a fixture is red with no line here, or
 # for a different signature than the one recorded. A slice that changes WHY a
 # fixture is red updates its line in the same commit, and the reviewer checks
 # it. One line per fixture; a duplicate is malformed. Recorded on 7427828 by R0; each was checked against its CK's
@@ -198,13 +198,6 @@ tests/pending/check/bad/inline/ResumeGivesUp.beni exit=0 codes=none
 # `List.copy` is rejected `supply` (Ref.update supplies it borrowed); R-5.12.3.
 tests/pending/ownership/RefOwnsContents.beni exit=0 browser-inline.ownership-differs
 
-# CK-287 (#981): a loan of `Ref.get` alive across a suspension is not
-# refused; the join that must edit in place is refused instead; R-5.12.3.
-tests/pending/check/bad/inline/RefLoanSuspends.beni exit=1 codes=list_may_be_shared×1 why=code
-
-# CK-288 (#981): a loan of `Ref.get` stored in a model is not refused; R-5.12.3.
-tests/pending/check/bad/inline/RefLoanEscapes.beni exit=0 codes=none
-
 # CK-290 (#394): an old field read through a wrapper (`Just p`, `( p, 1 )`)
 # then a pattern is taken as a whole use; it should be hoisted; R-4.8.12.
 tests/pending/ownership/RecordWrapperRead.beni exit=0 ownership-differs
@@ -302,3 +295,7 @@ scenario/CK-316 exit=1 codes=ownership_limit×1
 # CK-319 (#2030): List.copy of the answer of a returned closure still reads as
 # holding its source.
 
+# CK-320 (#3367): a deep copy of a recursive type through a cell is refused
+# by (B): the collapsed layout puts the contents of its handles at the
+# answer's own deep level.
+tests/pending/run/RecursiveTypeOfCellsWalked.beni dev: exit=1 codes=borrow_escapes×1,ownership_limit×1,stored_still_used×2

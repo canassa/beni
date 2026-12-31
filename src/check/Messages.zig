@@ -394,6 +394,43 @@ pub fn recursiveMethod(r: *Report, region: Bir.Inst.Index, method: Symbol, found
     try r.emit(.{ .code = .type_mismatch, .module = r.module, .region = region, .message = message });
 }
 
+/// `missing_where_constraint` for a `via` conversion that needs a method of
+/// its schema's parameter `parameter` (schema.md §2, §8): a schema has no
+/// annotation to take a `where`, and its parameter is a schema value, not
+/// evidence. With no parameter, the type is a conversion's own, which nothing
+/// in the schema determines.
+pub fn schemaVariableMethod(r: *Report, region: Bir.Inst.Index, schema: Symbol, parameter: ?Symbol, method: Symbol) Error!void {
+    const interner = r.env.interner;
+    var out: std.Io.Writer.Allocating = .init(r.gpa);
+    defer out.deinit();
+    const w = &out.writer;
+    const m = interner.slice(method);
+    const name = interner.slice(schema);
+    if (parameter) |p| {
+        const a = interner.slice(p);
+        w.print(
+            \\I need the method `{s}` of `{s}` here, and a schema's parameter does not have it.
+            \\
+            \\`{s}` is a parameter of schema `{s}`: a schema that the caller passes. It says how
+            \\to read and write a value, and it does not bring the methods of the value's type.
+            \\
+            \\Hint: declare `{s}` for one type instead of a parameter, or do this work on the
+            \\value after it is parsed.
+            \\
+        , .{ m, a, a, name, name }) catch return error.OutOfMemory;
+    } else {
+        w.print(
+            \\I need the method `{s}` of a value that a conversion of schema `{s}` reads or
+            \\makes, and nothing in the schema says what type that value has.
+            \\
+            \\Hint: give the conversion's function a type annotation.
+            \\
+        , .{ m, name }) catch return error.OutOfMemory;
+    }
+    const message = try out.toOwnedSlice();
+    try r.emit(.{ .code = .missing_where_constraint, .module = r.module, .region = region, .message = message });
+}
+
 /// `method_needs_annotation` for §11.2's one surviving case (§21.1):
 /// comparing `shown` needs a derived `eq` or `compare` whose context is
 /// indexed by a type parameter and depends on `culprit`, an own method

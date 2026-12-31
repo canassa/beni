@@ -34,7 +34,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 hold : (⊤ → a), Ref c → a
 hold f c =
-    _ = Ref.get c
+    Ref.with c λ_ → ⊤
     f ⊤
 
 
@@ -53,7 +53,7 @@ holdWith f q =
 twice : (⊤ → a), (⊤ → a), Ref c → a
 twice f g c =
     _ = f ⊤
-    _ = Ref.get c
+    Ref.with c λ_ → ⊤
     g ⊤
 
 
@@ -79,7 +79,7 @@ apply1 f x = f x
 ffC : Ref (List Int), ⊤ → List Int
 ffC c _ =
     l = [ 9, 9 ]
-    Ref.set c l
+    Ref.set c (List.copy l)
     l
 
 
@@ -93,11 +93,11 @@ heldByHolder ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = hold g r
     w = List.push (List.copy out) 7
-    "heldByHolder " ++ ints (Ref.get r) ++ " " ++ ints w
+    "heldByHolder " ++ Ref.with r ints ++ " " ++ ints w
 
 
 inList : ⊤ → String
@@ -106,11 +106,11 @@ inList ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = holdAll g [ r ]
     w = List.push (List.copy out) 7
-    "inList " ++ ints (Ref.get r) ++ " " ++ ints w
+    "inList " ++ Ref.with r ints ++ " " ++ ints w
 
 
 otherClosure : ⊤ → String
@@ -119,11 +119,11 @@ otherClosure ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
-    out = holdWith g λ⊤ → List.length (Ref.get r)
+    out = holdWith g λ⊤ → Ref.with r List.length
     w = List.push (List.copy out) 7
-    "otherClosure " ++ ints (Ref.get r) ++ " " ++ ints w
+    "otherClosure " ++ Ref.with r ints ++ " " ++ ints w
 
 
 holderStores : ⊤ → String
@@ -132,40 +132,40 @@ holderStores ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = holdStore g r
     w = List.push (List.copy out) 7
-    "holderStores " ++ ints (Ref.get r) ++ " " ++ ints w
+    "holderStores " ++ Ref.with r ints ++ " " ++ ints w
 
 
 ownParam : ⊤ → String
 ownParam ⊤ =
     r = Ref.make [ 2 ]
-    n = List.length (Ref.get r)
+    n = Ref.with r List.length
     g =
         λx →
             l = [ 9, 9 ]
-            Ref.set r (if n > 5 then x else l)
+            Ref.set r (if n > 5 then x else List.copy l)
             l
     out = apply1 g [ 5 ]
     w = List.push (List.copy out) 7
-    "ownParam " ++ ints (Ref.get r) ++ " " ++ ints w
+    "ownParam " ++ Ref.with r ints ++ " " ++ ints w
 
 
 capturedMaker : ⊤ → String
 capturedMaker ⊤ =
     r = Ref.make [ 2 ]
-    n = List.length (Ref.get r)
+    n = Ref.with r List.length
     k = mkl
     g =
         λx →
             l = k ⊤
-            Ref.set r (if n > 5 then x else l)
+            Ref.set r (if n > 5 then x else List.copy l)
             l
     out = apply1 g [ 5 ]
     w = List.push (List.copy out) 7
-    "capturedMaker " ++ ints (Ref.get r) ++ " " ++ ints w
+    "capturedMaker " ++ Ref.with r ints ++ " " ++ ints w
 
 
 partial : ⊤ → String
@@ -173,7 +173,7 @@ partial ⊤ =
     r = Ref.make [ 2 ]
     out = hold (ffC r _) r
     w = List.push (List.copy out) 7
-    "partial " ++ ints (Ref.get r) ++ " " ++ ints w
+    "partial " ++ Ref.with r ints ++ " " ++ ints w
 
 
 foldCells : ⊤ → String
@@ -182,11 +182,11 @@ foldCells ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = List.foldl [ r ] [] λ_ _ → g ⊤
     w = List.push (List.copy out) 7
-    "foldCells " ++ ints (Ref.get r) ++ " " ++ ints w
+    "foldCells " ++ Ref.with r ints ++ " " ++ ints w
 
 
 foldClosures : ⊤ → String
@@ -195,11 +195,11 @@ foldClosures ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = List.foldl [ g ] [] λh _ → h ⊤
     w = List.push (List.copy out) 7
-    "foldClosures " ++ ints (Ref.get r) ++ " " ++ ints w
+    "foldClosures " ++ Ref.with r ints ++ " " ++ ints w
 
 
 dict : ⊤ → String
@@ -208,11 +208,11 @@ dict ⊤ =
     g =
         λ⊤ →
             d = Dict.insert (Dict.empty ⊤) 1 9
-            Ref.set r d
+            Ref.set r (Dict.copy d)
             d
     out = hold g r
     w = Dict.insert (Dict.copy out) 2 7
-    "dict " ++ String.fromInt (Dict.size (Ref.get r)) ++ " " ++ String.fromInt (Dict.size w)
+    "dict " ++ String.fromInt (Ref.with r Dict.size) ++ " " ++ String.fromInt (Dict.size w)
 
 
 getAnswer : ⊤ → String
@@ -221,10 +221,10 @@ getAnswer ⊤ =
     g =
         λ⊤ →
             Ref.set r [ 9, 9 ]
-            Ref.get r
+            Ref.with r List.copy
     out = hold g r
     w = List.push (List.copy out) 7
-    "getAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+    "getAnswer " ++ Ref.with r ints ++ " " ++ ints w
 
 
 updateAnswer : ⊤ → String
@@ -233,10 +233,10 @@ updateAnswer ⊤ =
     g =
         λ⊤ →
             Ref.update r λ_ → [ 9, 9 ]
-            Ref.get r
+            Ref.with r List.copy
     out = hold g r
     w = List.push (List.copy out) 7
-    "updateAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+    "updateAnswer " ++ Ref.with r ints ++ " " ++ ints w
 
 
 modifyAnswer : ⊤ → String
@@ -249,7 +249,7 @@ modifyAnswer ⊤ =
                 ( l, List.copy l )
     out = hold g r
     w = List.push (List.copy out) 7
-    "modifyAnswer " ++ ints (Ref.get r) ++ " " ++ ints w
+    "modifyAnswer " ++ Ref.with r ints ++ " " ++ ints w
 
 
 nested : ⊤ → String
@@ -258,12 +258,12 @@ nested ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     k = λ⊤ → g ⊤
     out = hold k r
     w = List.push (List.copy out) 7
-    "nested " ++ ints (Ref.get r) ++ " " ++ ints w
+    "nested " ++ Ref.with r ints ++ " " ++ ints w
 
 
 nestedFold : ⊤ → String
@@ -272,12 +272,12 @@ nestedFold ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     k = λ⊤ → g ⊤
     out = List.foldl [ k ] [] λh _ → h ⊤
     w = List.push (List.copy out) 7
-    "nestedFold " ++ ints (Ref.get r) ++ " " ++ ints w
+    "nestedFold " ++ Ref.with r ints ++ " " ++ ints w
 
 
 maybeHeld : ⊤ → String
@@ -286,11 +286,11 @@ maybeHeld ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = Maybe.withDefault (Maybe.map (Just g) λh → h ⊤) []
     w = List.push (List.copy out) 7
-    "maybeHeld " ++ ints (Ref.get r) ++ " " ++ ints w
+    "maybeHeld " ++ Ref.with r ints ++ " " ++ ints w
 
 
 twoClosures : ⊤ → String
@@ -299,11 +299,11 @@ twoClosures ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = twice g g r
     w = List.push (List.copy out) 7
-    "twoClosures " ++ ints (Ref.get r) ++ " " ++ ints w
+    "twoClosures " ++ Ref.with r ints ++ " " ++ ints w
 
 
 span : ⊤ → String
@@ -312,11 +312,11 @@ span ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = Log.span "s" λ⊤ → hold g r
     w = List.push (List.copy out) 7
-    "span " ++ ints (Ref.get r) ++ " " ++ ints w
+    "span " ++ Ref.with r ints ++ " " ++ ints w
 
 
 answeredToo : ⊤ → String
@@ -325,11 +325,11 @@ answeredToo ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     ( out, _ ) = runAns g
     w = List.push (List.copy out) 7
-    "answeredToo " ++ ints (Ref.get r) ++ " " ++ ints w
+    "answeredToo " ++ Ref.with r ints ++ " " ++ ints w
 
 
 timeout : ⊤ → String
@@ -338,25 +338,25 @@ timeout ⊤ =
     g =
         λ⊤ →
             l = [ 9, 9 ]
-            Ref.set r l
+            Ref.set r (List.copy l)
             l
     out = Maybe.withDefault (Task.timeout (Duration.millis 50) g) []
     w = List.push (List.copy out) 7
-    "timeout " ++ ints (Ref.get r) ++ " " ++ ints w
+    "timeout " ++ Ref.with r ints ++ " " ++ ints w
 
 
 handedStorer : ⊤ → String
 handedStorer ⊤ =
     r = Ref.make [ 2 ]
-    out = Maybe.withDefault (Maybe.map (Just handTo) λh → h (Ref.set r _)) []
+    out = Maybe.withDefault (Maybe.map (Just handTo) λh → h λl → Ref.set r (List.copy l)) []
     w = List.push (List.copy out) 7
-    "handedStorer " ++ ints (Ref.get r) ++ " " ++ ints w
+    "handedStorer " ++ Ref.with r ints ++ " " ++ ints w
 
 
 capturedStorer : ⊤ → String
 capturedStorer ⊤ =
     r = Ref.make [ 2 ]
-    k = λl → Ref.set r l
+    k = λl → Ref.set r (List.copy l)
     g =
         λ⊤ →
             l = [ 9, 9 ]
@@ -364,13 +364,13 @@ capturedStorer ⊤ =
             l
     out = List.foldl [ g ] [] λh _ → h ⊤
     w = List.push (List.copy out) 7
-    "capturedStorer " ++ ints (Ref.get r) ++ " " ++ ints w
+    "capturedStorer " ++ Ref.with r ints ++ " " ++ ints w
 
 
 paramStorer : ⊤ → String
 paramStorer ⊤ =
     r = Ref.make [ 2 ]
-    k = λl → Ref.set r l
+    k = λl → Ref.set r (List.copy l)
     g =
         λs →
             l = [ 9, 9 ]
@@ -378,7 +378,7 @@ paramStorer ⊤ =
             l
     out = List.foldl [ g ] [] λh _ → h k
     w = List.push (List.copy out) 7
-    "paramStorer " ++ ints (Ref.get r) ++ " " ++ ints w
+    "paramStorer " ++ Ref.with r ints ++ " " ++ ints w
 
 
 main : Program

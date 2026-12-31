@@ -1,0 +1,58 @@
+-- run, and its sanitised pass: `Box.eq` and `Two.eq` are applied functions
+-- (no parameters, a `where` clause, a function type and a body that is no
+-- `lambda`) that write nothing, one of another module and one of this
+-- one. Handed as evidence, to `List.eq` by `==` on two lists, to
+-- `List.member` and to a function of this module with a `where` clause,
+-- each is the function its body answers, and that function's contract says
+-- what a call of it does: it only reads (ownership-kernel.md §6 rule 11,
+-- amended 2026-12-31; #3437). So the program is accepted, and the pushes
+-- after the uses write the lists in place. Before #3437 each use was
+-- refused: "a function with no contract is handed as evidence".
+import Box exposing (Box)
+import Io
+import List
+import Node exposing (Program)
+import String
+
+
+type Two a
+    = Two a
+
+
+eq : Two a, Two a → Bool
+    where a.eq : a, a → Bool
+eq =
+    k = 2
+    λx y →
+        case ( x, y ) of
+            ( Two p, Two q ) →
+                p == q
+
+
+same : a, a → Bool
+    where a.eq : a, a → Bool
+same x y = x == y
+
+
+yes : Bool → String
+yes b = if b then "yes" else "no"
+
+
+main : Program
+main = Io.run λ⊤ →
+    xs = [ Box 1, Box 2 ]
+    lists = xs == [ Box 1, Box 2 ]
+    found = List.member xs (Box 2)
+    boxes = same (Box 1) (Box 1)
+    ys = List.push xs (Box 3)
+    twos = [ Two "a", Two "b" ]
+    two = List.member twos (Two "c")
+    zs = List.push twos (Two "c")
+    Node.printLines
+        [ yes lists
+        , yes found
+        , yes boxes
+        , String.fromInt (List.length ys)
+        , yes two
+        , String.fromInt (List.length zs)
+        ]

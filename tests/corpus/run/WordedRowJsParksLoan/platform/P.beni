@@ -19,7 +19,7 @@ foreign pure peek : List Int → Int
 --| Reads the cell, sleeps, and reads what it read; JavaScript reads `ys`.
 pub sleeps : cellread Ref (List Int), borrowed List Int → Int
 sleeps r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Io.sleep 20
     List.length l0 + 0 * peek ys
 
@@ -27,7 +27,7 @@ sleeps r ys =
 --| The same, and JavaScript reads the list the row kept, after the sleep.
 pub sleepsPeek : cellread Ref (List Int) → Int
 sleepsPeek r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Io.sleep 20
     List.length l0 + 0 * peek l0
 
@@ -35,7 +35,7 @@ sleepsPeek r =
 --| JavaScript reads the list before the sleep, and the row keeps it.
 pub peekFirst : cellread Ref (List Int) → Int
 peekFirst r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     k = peek l0
     Io.sleep 20
     List.length l0 + 0 * k
@@ -44,7 +44,7 @@ peekFirst r =
 --| Only JavaScript reads the list after the sleep.
 pub peekAfter : cellread Ref (List Int) → Int
 peekAfter r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Io.sleep 20
     peek l0
 
@@ -52,7 +52,7 @@ peekAfter r =
 --| `sleeps` under `borrowed`.
 pub borrowedCell : borrowed Ref (List Int), borrowed List Int → Int
 borrowedCell r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Io.sleep 20
     List.length l0 + 0 * peek ys
 
@@ -60,7 +60,7 @@ borrowedCell r ys =
 --| The park is `Task.yieldNow`.
 pub yields : cellread Ref (List Int), borrowed List Int → Int
 yields r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Task.yieldNow ⊤
     List.length l0 + 0 * peek ys
 
@@ -68,7 +68,7 @@ yields r ys =
 --| The park is a wait for a `Deferred`.
 pub waits : cellread Ref (List Int), borrowed Deferred Int, borrowed List Int → Int
 waits r d ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     k = Deferred.wait d
     List.length l0 + k + 0 * peek ys
 
@@ -76,7 +76,7 @@ waits r d ys =
 --| The park is a fiber the row starts and joins.
 pub joins : cellread Ref (List Int), borrowed List Int → Int
 joins r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     v = Task.spawn λ⊤ →
         Io.sleep 20
         0
@@ -87,7 +87,7 @@ joins r ys =
 --| The park is `Task.callback`, whose words are trusted for what it does.
 pub callsBack : cellread Ref (List Int), borrowed List Int → Int
 callsBack r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     k = Task.callback λresume →
         Task.resume resume (peek ys)
         λ⊤ → ⊤
@@ -97,7 +97,7 @@ callsBack r ys =
 --| The park is in the function the caller hands: its effect is `poly`.
 pub runs : cellread Ref (List Int), many (⊤ → ⊤), borrowed List Int → Int
 runs r g ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     g ⊤
     List.length l0 + 0 * peek ys
 
@@ -105,7 +105,7 @@ runs r g ys =
 --| The park is in a wordless function of the platform.
 pub viaHelper : cellread Ref (List Int), borrowed List Int → Int
 viaHelper r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     nap ⊤
     List.length l0 + 0 * peek ys
 
@@ -117,7 +117,7 @@ nap ⊤ = Io.sleep 20
 --| The park is in a worded row of another module.
 pub viaRow : cellread Ref (List Int), borrowed List Int → Int
 viaRow r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     _ = Q.nap 20
     List.length l0 + 0 * peek ys
 
@@ -142,7 +142,7 @@ pub updateThenRead :
     → Int
 updateThenRead r g ys =
     Ref.update r g
-    l = Ref.get r
+    l = Ref.with r identity
     Io.sleep 20
     List.length l + 0 * peek ys
 
@@ -158,7 +158,7 @@ answerAfter k ys =
 --| Hands what it read to a lambda of its own that sleeps, then reads it.
 pub lambdaParks : cellread Ref (List Int), borrowed List Int → Int
 lambdaParks r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     f =
         λxs →
             Io.sleep 20
@@ -172,13 +172,13 @@ localParks r ys =
     g xs =
         Io.sleep 20
         List.length xs + 0 * peek ys
-    g (Ref.get r)
+    g (Ref.with r List.copy)
 
 
 --| Hands a lambda that keeps what it read to `Task.scope`, which runs it.
 pub scopeKeeps : cellread Ref (List Int), borrowed List Int → Int
 scopeKeeps r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Task.scope λs →
         Io.sleep 20
         List.length l0 + 0 * peek ys
@@ -187,7 +187,7 @@ scopeKeeps r ys =
 --| Keeps what `Js.finally` answered of a lambda that read the cell.
 pub finallyKeeps : cellread Ref (List Int) → Int
 finallyKeeps r =
-    l0 = Js.finally (λ⊤ → Ref.get r) λ⊤ → ⊤
+    l0 = Js.finally (λ⊤ → Ref.with r identity) λ⊤ → ⊤
     Io.sleep 20
     List.length l0
 
@@ -208,7 +208,7 @@ foreign impure noted : ⊤ → Int
 --| foreign keeps the lambda and runs it after the park.
 pub laterKeeps : cellread Ref (List Int), borrowed List Int → Int
 laterKeeps r ys =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     later λ⊤ → note (List.length l0)
     Io.sleep 30
     noted ⊤ + 0 * peek ys

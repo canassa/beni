@@ -494,7 +494,7 @@ test "one cache directory: a check on node, then a page that keeps a `let` of a 
         \\    run
         \\        { view =
         \\            λ⊤ →
-        \\                xs = List.push (List.copy (Ref.get r)) 0
+        \\                xs = List.push (Ref.with r List.copy) 0
         \\                List.push xs 2
         \\        }
         \\

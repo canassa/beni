@@ -1,11 +1,13 @@
 # The live twins of CellContentsAtTheirPlace (#2594, #2580): a loan of a cell's outer list or of an element, the inner or the outer list by its own name, a Dict loan, and a second cell that holds the first one's contents, each read after a helper or a closure writes the part it holds; and a closure run twice whose first run pushes a second copy of an element and whose second run writes the element in place. Each read sees the old value, so each write is refused.
-57:5 list_still_used bumpL
-65:5 list_still_used bumpIn
-73:5 list_still_used bumpIn
-81:5 list_still_used bumpL
-89:9 list_still_used touchD
-98:5 list_still_used put
-107:5 list_still_used bumpIn
-120:5 list_still_used twiceF
-131:9 list_still_used List.map
-145:9 list_still_used List.map
+56:22 borrow_escapes The
+64:30 borrow_escapes The
+72:9 stored_still_used Ref.make
+80:9 stored_still_used Ref.make
+88:22 borrow_escapes The
+96:21 borrow_escapes The
+106:5 stored_still_used Ref.set
+106:29 borrow_escapes The
+122:13 stored_still_used The
+133:13 stored_still_used The
+137:32 borrow_escapes The
+147:13 stored_still_used Ref.update

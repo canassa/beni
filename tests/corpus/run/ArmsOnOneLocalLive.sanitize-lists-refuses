@@ -1,0 +1,3 @@
+# After the chain, `total r1` in `map`'s `Just` arm of the same local `k` reads the record that lines 2 and 3 wrote in that arm: both writes are refused (ownership-kernel.md §6 rule 7, *Two calls' arms on one local*: arms that match one constructor are on one run).
+28:29 record_still_used Maybe.map
+29:29 record_still_used Maybe.map

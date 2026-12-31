@@ -63,6 +63,6 @@ built and run a second time with `--release`, against the same `.expected`,
 so the corpus covers what a release build COMPUTES without one file being
 added here (`backend.md` §9's *Testing*).
 
-Bless with `BENI_WRITE_EXPECTED=1 zig build test-blackbox`, narrowed with
+Bless with `BENI_WRITE_EXPECTED=1 zorg build test-blackbox`, narrowed with
 `BENI_BLESS_ONLY=emit/`, and **read the blessed golden** before committing:
 a wrong golden here pins wrong JavaScript.

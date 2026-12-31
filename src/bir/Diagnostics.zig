@@ -40,6 +40,9 @@ pub const Item = struct {
     /// only INSIDE a constraint's type. The prose differs because the
     /// mistake does, and the fix for (b) is not "delete the clause".
     inside_constraint: bool = false,
+    /// `annotation_without_definition` only: the item after the
+    /// annotation is a `←`, which needs its own fix.
+    before_bind: bool = false,
     /// Markup's lowering codes (language.md §11.17): which of a code's
     /// readings fired. The second range is the tag's name.
     markup: Markup = .none,
@@ -561,12 +564,21 @@ pub fn message(item: Item, source: []const u8, line_starts: []const u32, w: *std
                 \\Record.
             , .{ text[0..dot], text });
         },
-        .annotation_without_definition => try w.print(
+        .annotation_without_definition => if (item.before_bind) try w.print(
             \\This type annotation for `{s}` is not followed by a definition of `{s}`.
             \\
             \\The next binding is a `←`, and a bind is not a definition: it takes no
             \\annotation, because the type it would name belongs to the callee. Remove the
             \\annotation, or write `{s} = …` instead of `{s} ← …`.
+        , .{ text, text, text, text }) else try w.print(
+            \\This type annotation for `{s}` is not followed by a definition of `{s}`.
+            \\
+            \\An annotation must be immediately followed by the definition it describes
+            \\(blank lines and comments in between are fine):
+            \\
+            \\    {s} : …
+            \\    {s} =
+            \\        …
         , .{ text, text, text, text }),
         .bind_rhs_forward_reference => try w.print(
             \\`{s}` is bound after this `←`, so the call cannot see it.

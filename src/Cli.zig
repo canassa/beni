@@ -364,7 +364,7 @@ pub const Build = struct {
     /// reason: every validator run with a shape takes it, or none does,
     /// whatever the program's count of them against
     /// `SchemaValid.shape_threshold` (`schema.md` §6, *How a program chooses
-    /// between shapes and workers*). `zig build test-shape-threshold` builds
+    /// between shapes and workers*). `zorg build test-shape-threshold` builds
     /// a program both ways to check that T is still the crossover. Null: the
     /// count decides.
     schema_shapes: ?bool = null,

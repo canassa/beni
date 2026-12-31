@@ -1,0 +1,16 @@
+-- load
+<body>
+  <main>
+    <button>"launch"</button>
+    <output>"idle"</output>
+    <p></p>
+  </main>
+</body>
+-- click-wait button output "done"
+<body>
+  <main>
+    <button>"launch"</button>
+    <output>"done"</output>
+    <p>"href ok, entry ok, origin ok, host ok, userAgent ok, legacy ok, languages ok, language ok, own list ok, onLine ok, cores ok"</p>
+  </main>
+</body>

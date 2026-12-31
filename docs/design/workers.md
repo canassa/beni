@@ -94,8 +94,8 @@ A module lives in one package of a chain (`boundary.md` §9.1), so they exist
 once; the chain reads `entryKinds` from every layer, so the row serves each
 platform above the base. `browser`, `browser-tea` and
 `browser-inline` list `Browser.Worker` and `Browser.WorkerStream` in
-`"reexports"`; the runtime and the wire stay private to the base. A
-`browser-inline` program starts a worker from a command body
+`"reexports"` (and `Browser.WorkerGlobal` since 2026-12-30, §6); the runtime
+and the wire stay private to the base. A `browser-inline` program starts a worker from a command body
 (`Cmd.perform`, `Cmd.task`) of `Tea.element`, as a `browser` program did from a
 hosted task. The privilege of `CorePrivate.zig` names the modules, not their
 package, and is unchanged. `Browser.Worker.options` becomes `options ⊤`
@@ -549,6 +549,18 @@ and containers. Further unknowns retain the obligation transitively.
 This applies to generic erasure in Task.host and Hosted.host as well as
 storage wrappers, cold and warm. It changes neither purity nor suspension.
 
+**Entry records, 2026-12-30 (#3390).** An `entry` record parameter of a beni
+declaration (`boundary.md` §5.2) has the rule of a `foreign`'s parameter:
+every callable in the record's type contributes its realms to the declaration's
+own class, and so does a nominal value that a callable returns, such as a `Cmd`
+or a `Sub`. The runtime calls them. The body of the declaration does not have
+to show it: `browser-inline`'s `Tea.sandbox`, `element`, `document` and
+`application` only throw, because the lowering compiles the call. Before this,
+a page of `browser-inline` could call a worker-only operation from `init`,
+`update`, `view`, `subscriptions` or a command. Like the rule above, this is a
+realm-only edge. Pinned by `tests/corpus/build/bad/inline/RealmUpdate` and
+`RealmCommand`.
+
 Platform-private raw host intake follows the existing precise-error adapter contract.
 Native identities and callback realm dependencies are preserved by typed bindings
 and the inferred realm summaries. This landing does not require a new raw-value
@@ -774,6 +786,44 @@ so static Wire proof does not remove runtime state checks. Raw getters/proxies
 are not accepted as wire records, so external validation cannot invoke untrusted
 accessors. Bytes/URL/source acquisition errors stay in their owning adapters,
 so transport does not invent a blanket classifier for unrelated operations.
+
+### A worker's own location and navigator, 2026-12-30 — #2221
+
+`Browser.WorkerGlobal` is a public module of the capability base
+(`platforms/browser-base/`), listed in `"reexports"` by `browser`,
+`browser-tea` and `browser-inline`. [workers-api.md](workers-api.md) §5 owns
+its signatures. Two of them are built: `location : ⊤ → Location` and
+`navigator : ⊤ → Navigator`. The others there stay proposed.
+
+**Each call reads the host again.** Both functions are impure. The answer is a
+plain beni record that holds the values at the time of the call. `onLine`,
+`language` and `languages` can change while a worker runs, so a value kept from
+the start would become wrong. A record that a program holds never changes. It
+holds no native object, so it is Wire data (§5) and a worker can send it to its
+page. `languages` is a new list for each call: the host's own array is frozen,
+and no beni list may share it, because beni writes an unshared list in place.
+
+**Refused outside a worker.** A page has a `location` and a `navigator` too, so
+the allow-list of §4 cannot refuse a page's use, and it does not check a Window
+entry. Each function therefore calls the native operation
+`WorkerGlobalScope.self`, whose availability is the three worker realms. The
+inferred realm summary carries that bound to every caller, and a Window entry
+that keeps a call is refused with `worker_realm_violation`. The message gives the
+call chain. The property reads go through `Js` as literal members of
+`Js.global "location"` and `Js.global "navigator"`, so a worker build checks each
+one against the members of WorkerLocation and WorkerNavigator (§4). Code that a
+page and a worker share can hold a call, if the page's entry does not reach it.
+
+**No typed failure.** HTML and the pinned IDL (3.86.0) define every property as
+a required, read-only attribute whose getter throws nothing. Thus no function
+returns a `Result`, and nothing is caught: a throw here is a defect (rule 9 of
+`CLAUDE.md`). `hardwareConcurrency` is at least 1. It is the number that the
+browser reports, which can be smaller than the machine's; `onLine = True` does
+not prove that a server answers.
+
+Pinned by `tests/corpus/browser/inline/WorkerGlobals` (Chrome) and
+`tests/corpus/build/bad/inline/WorkerLocationInPage` and
+`WorkerNavigatorInPage`.
 
 ## 7. Handshake, requests, exits and defect routing
 
@@ -1059,14 +1109,14 @@ or published API. The prototype and its Chrome fixtures are saved with #2186.
 
 No implementation or browser performance claim is made by this document.
 Every slice lands with black-box fixtures and its diagnostic transcripts.
-`zig build gates` proves compiler checks, chosen wire-layout round trips,
+`zorg build gates` proves compiler checks, chosen wire-layout round trips,
 ownership rejections, interface invalidation, output shape and deterministic
 jobs 1/8 builds, and the Node-executable protocol state machine. Node workers
 are not a substitute for browser workers. happy-dom can drive UI/observer
 wiring; it cannot prove module-worker loading, CSP/COEP/CORS, agent clusters,
 real detachment, SharedWorker sharing, scheduling or termination semantics.
 
-`zig build test-browser` must run real headless Chrome with controlled HTTP
+`zorg build test-browser` must run real headless Chrome with controlled HTTP
 origins, headers and MIME types. Required cases: ready success; error/death
 before ready; module import/evaluation defect and post-ready defect reaching
 the page; wrong MIME, missing script, CSP worker-src fallback, COEP/CORS,

@@ -13,15 +13,15 @@ module UnknownCalleeForms
   summary grab: π1 WE; res [ outside π1@0]
   summary dispatched:; res [ outside]
   summary resolved:; res [ outside]
-  summary twoShared: runs-on; res [ outside]
-  summary twoFresh: runs-on; res [ outside]
+  summary twoShared:; res [ outside]
+  summary twoFresh:; res [ outside]
   summary mk: answers1@1; res [.load= fresh4] [.load]
   summary fresh: answers1@1; res [.load= fresh6] [.load]
-  summary callReceiver: runs-on; res [ outside fresh7!]
-  summary callReceiverFresh: runs-on; res [ outside fresh8!]
+  summary callReceiver:; res [ outside fresh7!]
+  summary callReceiverFresh:; res [ outside fresh8!]
   summary mkBox: answers1; res []
-  summary boxFresh: runs-on; res [ outside fresh9!]
-  summary boxShared: runs-on; res [ outside]
+  summary boxFresh:; res [ outside fresh9!]
+  summary boxShared:; res [ outside]
   demands 9: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
 total 9: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
 cause unknown 8

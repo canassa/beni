@@ -30,7 +30,7 @@ lambda : ⊤ → String
 lambda ⊤ =
     idL x = x
     c = Ref.make [ 1 ]
-    rd = λ⊤ → idL (Ref.get (idL c))
+    rd = λ⊤ → idL (Ref.with (idL c) List.copy)
     ints (rd ⊤)
 
 
@@ -38,7 +38,7 @@ local : ⊤ → String
 local ⊤ =
     idL : a → a
     idL x = x
-    rd u = List.length (idL [ u ]) + Ref.get (idL (Ref.make 2))
+    rd u = List.length (idL [ u ]) + Ref.with (idL (Ref.make 2)) identity
     String.fromInt (rd 1)
 
 
@@ -48,7 +48,7 @@ fiber ⊤ =
     f1 = Task.spawn λ⊤ →
         c = Ref.make [ 1 ]
         _ = idL [ 0 ]
-        l = Ref.get c
+        l = Ref.with c List.copy
         Ref.update (idL c) λv → List.push (List.copy v) 9
         ints l
     Task.join f1
@@ -60,7 +60,7 @@ mapped ⊤ =
     out = List.map [ 1 ] λk →
         c = Ref.make [ k ]
         _ = idL [ 0 ]
-        l = Ref.get c
+        l = Ref.with c List.copy
         Ref.update (idL c) λv → List.push (List.copy v) 9
         ints l
     String.join out ""

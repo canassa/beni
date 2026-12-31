@@ -1,0 +1,11 @@
+import Schema
+
+
+pub wrap : a, List Int → Result (List Schema.Issue) (List Int)
+    where a.add : a, List Int → List Int
+wrap k l = Ok (k.add l)
+
+
+pub constant : Schema.Conversion (List a) (List a)
+    where a.compare : a, a → Order
+constant = Schema.conversion (λl → Ok (List.sort l)) λl → Ok (List.sort l)

@@ -1,0 +1,64 @@
+-- emit: an applied function (no parameters, a `where` clause, a function
+-- type and a body that is no `lambda`) is called flat when its read cannot
+-- be seen, and read through its read entry when it can (`Convention.read`;
+-- language.md §6's table, amended 2026-12-31; #3429).
+--
+-- `pick` is a record of lambdas and `sameAgain` a reference to a constrained
+-- function: neither read can be seen, so both keep the flat convention,
+-- `pick` its value per evidence and `sameAgain` a straight call of `same`.
+-- `nextId` makes a cell: it is `($m$0) => { …; return closure; }`, a read
+-- in `reads` is `nextId(ev)`, and a written call in `calls` is
+-- `nextId(ev)(x)`. `Box`'s `eq` logs in its body, so `==` on two boxes
+-- reads it and then calls it. Evidence that names such a value is
+-- `emit/AppliedReadEvidence`.
+import Ref
+
+
+pub type Box a
+    = Box a
+
+
+pub eq : Box a, Box a → Bool
+    where a.eq : a, a → Bool
+eq =
+    _ = Debug.log "eq" 0
+    λx y →
+        case ( x, y ) of
+            ( Box p, Box q ) →
+                p == q
+
+
+pub same : a, a → Bool
+    where a.eq : a, a → Bool
+same x y = x == y
+
+
+pub pick : { same : a, a → Bool }
+    where a.eq : a, a → Bool
+pick = { same = λx y → x == y }
+
+
+pub sameAgain : a, a → Bool
+    where a.eq : a, a → Bool
+sameAgain = same
+
+
+pub nextId : a → Int
+    where a.eq : a, a → Bool
+nextId =
+    r = Ref.make 0
+    λx →
+        Ref.update r λn → n + 1
+        Ref.with r λn → n
+
+
+pub reads : ⊤ → (Int → Int)
+reads ⊤ = nextId
+
+
+pub calls : Int → Int
+calls x = nextId x
+
+
+pub boxes : Bool
+boxes = Box 1 == Box 2

@@ -8,4 +8,4 @@ pub read : ⊤ → List Int
 read ⊤ =
     ( r, n ) = ( Ref.make [], 0 )
     Ref.set r [ "x" ]
-    List.map (Ref.get r) λk → k + n + 1
+    List.map (Ref.with r identity) λk → k + n + 1

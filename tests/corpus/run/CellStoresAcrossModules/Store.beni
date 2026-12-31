@@ -11,7 +11,7 @@ ints xs = String.join (List.map xs String.fromInt) ","
 
 pub pair : Ref (List Int × List Int) → String
 pair r =
-    case Ref.get r of
+    case Ref.with r identity of
         ( a, b ) →
             "${ints a} ${ints b}"
 

@@ -9,6 +9,6 @@ import Ref exposing (Ref)
 --| The length the cell's list had before a sleep of 20 ms.
 pub lengthBefore : cellread Ref (List Int) → Int
 lengthBefore r =
-    l0 = Ref.get r
+    l0 = Ref.with r identity
     Io.sleep 20
     List.length l0

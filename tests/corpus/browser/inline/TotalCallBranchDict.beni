@@ -1,0 +1,51 @@
+-- The `Dict` and `Set` twin of TotalCallBranchOwnership: each arm writes
+-- the dictionary and the set it is handed once, in place. A writer of a
+-- `Dict` or a `Set` edits its argument in place, as a list writer does, so
+-- it is not total and stays inside its arm (browser-inline.md §8.2,
+-- amended 2026-12-30; #1034). Before, `Dict.insert` and `Set.insert` were
+-- total, the lowering evaluated both arms' calls ahead of the branch, and
+-- the ownership checker refused the program: both writes would have met in
+-- one map.
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html)
+import Set exposing (Set)
+import Tea
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+sizes : Dict String Int, Set String → Html Msg
+sizes d s = <p>{Dict.size d} {Set.size s}</p>
+
+
+choices : Dict String Int, Set String, Bool → Html Msg
+choices d s shown =
+    <>
+        {if shown then
+            <section data-arm="left">{sizes (Dict.insert d "b" 2) (Set.insert s "b")}</section>
+         else
+            <section data-arm="right">{sizes (Dict.insert d "c" 3) (Set.insert s "c")}</section>
+        }
+    </>
+
+
+view : Bool → Html Msg
+view shown =
+    <main>
+        {choices (Dict.fromList [ ( "a", 1 ) ]) (Set.fromList [ "a" ]) shown}
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"

@@ -5,15 +5,16 @@ It takes about five minutes, most of it compiling the compiler.
 
 ## 1. Install beni
 
-beni is built from source for now. Its toolchain — Zig 0.17 and Node 24 — is pinned by the
+beni is built from source for now. Its toolchain — Zorg (a fork of Zig 0.17) and Node 24 — is pinned by the
 repository's `flake.nix`, so the only thing you need installed is [Nix](https://nixos.org/download)
-with flakes enabled.
+with flakes enabled, on x86-64 or ARM Linux or on an ARM Mac. Zorg has no release for Intel Macs,
+so the shell there has no compiler.
 
 ```sh
 git clone https://github.com/canassa/beni
 cd beni
 nix develop                                 # or: direnv allow
-zig build -Doptimize=ReleaseFast            # writes zig-out/bin/beni
+zorg build -Doptimize=ReleaseFast           # writes zig-out/bin/beni
 export PATH="$PWD/zig-out/bin:$PATH"
 beni version
 ```
@@ -21,10 +22,10 @@ beni version
 The compiler is one binary with the core library and the platforms inside it; copy
 `zig-out/bin/beni` anywhere on your `PATH` and the clone is no longer needed.
 
-The shell keeps Zig's global cache for beni in `~/.cache/zig-beni` (or under
-`$XDG_CACHE_HOME`), apart from the `~/.cache/zig` of other projects. You can delete it at any
-time; the next build fills it again. Every Zig that runs in the shell uses this cache, so leave
-the shell before you build another Zig project.
+The shell keeps Zorg's global cache for beni in `~/.cache/zorg-beni` (or under
+`$XDG_CACHE_HOME`), apart from the `~/.cache/zorg` of other projects. You can delete it at any
+time; the next build fills it again. Every Zorg that runs in the shell uses this cache, so leave
+the shell before you build another Zorg project.
 
 ## 2. Make a project
 

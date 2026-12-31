@@ -1,6 +1,6 @@
 # bench/corpus — the permanent pathological set
 
-`zig build bench` runs every front-end phase (lex, parse, lower, format) over
+`zorg build bench` runs every front-end phase (lex, parse, lower, format) over
 every `.beni` file in this directory and prints one JSON line per phase
 (`frontend.md` §5). This directory is **checked in and grows forever**: the
 synthetic 100k-LOC corpus from `bench/gen.zig` is generated into the build
@@ -60,7 +60,7 @@ check number over the corpus measured the error path, and `bench/size.mjs`
 quietly left those two modules out of every size it reported for it.
 
 What that repair changed, per file (lines, bytes, and tokens with each file's
-`eof`, as `zig build bench` counts them):
+`eof`, as `zorg build bench` counts them):
 
 | File | before: lines / bytes / tokens | after |
 |---|---:|---:|
@@ -86,7 +86,7 @@ corpus by half is the two libraries, which are what the old imports stood for.
 `bench/pathological/` (a sibling of this directory, deliberately outside it so
 `beni check bench/corpus` stays clean) is the frozen abuse set: every input from the
 black-box abuse scenarios (`tests/blackbox/abuse_test.zig`) that either took
-more than 200 ms in ReleaseFast or exposed a bug. `zig build bench` prints
+more than 200 ms in ReleaseFast or exposed a bug. `zorg build bench` prints
 **one JSON line per file** for everything under it, so a single slow file
 cannot hide inside a corpus average:
 
@@ -113,10 +113,10 @@ as not-a-module-tree: checked from `bench/`, its files have no module name.
 so the repository does not carry ten megabytes of `1, 1, 1, …` forever:
 
 ```sh
-zig build bench -- --pathological=big-list       # 10 MB one-line list literal, VALID
-zig build bench -- --pathological=big-string     # 10 MB one-line string
-zig build bench -- --pathological=big-ident      # 10 MB single identifier
-zig build bench -- --pathological=deep-lambdas   # 100 000 nested `\x ->`
+zorg build bench -- --pathological=big-list       # 10 MB one-line list literal, VALID
+zorg build bench -- --pathological=big-string     # 10 MB one-line string
+zorg build bench -- --pathological=big-ident      # 10 MB single identifier
+zorg build bench -- --pathological=deep-lambdas   # 100 000 nested `\x ->`
 ```
 
 Each writes one file under `.zig-cache/bench-pathological` and measures it

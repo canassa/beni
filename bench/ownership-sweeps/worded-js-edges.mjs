@@ -252,7 +252,7 @@ give g =
     live: `    r = Ref.make [ 0 ]
     ys = Rows.give λv → Ref.set r v
     zs = List.push ys 5
-    [ ints zs, ints (Ref.get r) ]`,
+    [ ints zs, ints (Ref.with r identity) ]`,
     dead: `    r = Ref.make [ 0 ]
     ys = Rows.give λv → Ref.set r v
     zs = List.push ys 5

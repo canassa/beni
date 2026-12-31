@@ -198,10 +198,10 @@ dict ⊤ =
 cell : ⊤ → String
 cell ⊤ =
     r = Ref.make [ 1, 2 ]
-    y = Ref.get r
+    y = Ref.with r identity
     f = λk → growOnce k r
     f Sink
-    "${ints y} ${ints (Ref.get r)}"
+    "${ints y} ${Ref.with r ints}"
 
 
 equal : ⊤ → String

@@ -16,7 +16,7 @@ keep x =
 
 look : ⊤ → Int
 look _ =
-    case Ref.get stash of
+    case Ref.with stash identity of
         [ App.Items xs ] →
             List.length xs
 

@@ -1,0 +1,53 @@
+-- A command sends the page its cell's own record, then writes the cell in place: the page's
+-- model.world would change without update. The ownership checker must refuse it (the Ball
+-- machine's original `m.send` of the world it borrowed); `Ref.with cell Record.copy` is accepted.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Ref exposing (Ref)
+import Sub
+import Tea
+
+
+type alias World =
+    n : Int
+
+
+type Msg
+    = Stepped World
+    | Show
+
+
+type alias Model =
+    world : World
+    shown : Int
+
+
+run : Cmd.Send Msg → ⊤
+run send =
+    cell = Ref.make { n = 0 }
+    send (Stepped (Ref.with cell identity))
+    Ref.update cell λw → { w | n = w.n + 1 }
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Stepped w →
+            ( { model | world = w }, Cmd.none )
+
+        Show →
+            ( { model | shown = model.world.n }, Cmd.none )
+
+
+view : Model → Html Msg
+view model = <main><button onClick={Show}>{String.fromInt model.shown}</button></main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { world = { n = 0 }, shown = -1 }, Cmd.perform run )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

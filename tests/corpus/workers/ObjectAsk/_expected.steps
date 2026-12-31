@@ -1,3 +1,4 @@
+{"hooks": false}
 # A reply from `received` at once, and one later from a fiber it spawned.
 {"path": "/lobby/score"}
 {"path": "/lobby/slow"}

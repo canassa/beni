@@ -24,7 +24,7 @@ probe : ⊤ → String
 probe ⊤ =
     idL x = x
     c = Ref.make [ 1 ]
-    l = Ref.get c
+    l = Ref.with c List.copy
     rd =
         λ⊤ →
             _ = idL [ 0 ]

@@ -2604,7 +2604,12 @@ fn checkOwnCompanions(l: *Lower, slots: anytype, arity: u32) Allocator.Error!voi
     for (slots) |*s| {
         if (s.slot == Bir.own_result) continue;
         const first = S.at(slots, 0);
-        if (s.bits & W.cellstored.bit() != 0 and (s.bits & W.consumed.bit() == 0 or first & (W.cellwrite.bit() | W.cellcomplete.bit()) == 0)) {
+        // `cellstored` without `consumed` is a store that is no move (kernel
+        // §13 item 14, rule (S)): core's private `store`, by which `update`
+        // and `modify` keep what their function answered, which their caller
+        // judges. Only core may write it.
+        const moved = s.bits & W.consumed.bit() != 0 or l.options.core;
+        if (s.bits & W.cellstored.bit() != 0 and (!moved or first & (W.cellwrite.bit() | W.cellcomplete.bit()) == 0)) {
             try l.reportOwn(s.firsts[@backingInt(W.cellstored)], .own_companion);
             s.bits &= ~W.cellstored.bit();
         }
@@ -3625,10 +3630,34 @@ fn lowerBindings(
     // Phase 2: bodies, in source order, each patched into its binding.
     var pending_annotation: Inst.OptionalIndex = .none;
     var pending_annotation_name: ?Symbol = null;
+    var pending_annotation_token: TokenIndex = 0;
     var slot: usize = mark;
     for (head) |b| {
+        // An annotation must be followed by the definition of its name as
+        // the next item (language.md §12.2's table), else
+        // `annotation_without_definition`: one that another item follows is
+        // never dropped without a word (#3376). An error binding was
+        // reported where it was parsed, so it adds nothing.
+        if (pending_annotation_name) |name| {
+            const attached = switch (l.tree.nodeTag(b)) {
+                .let_def => name == l.tokenSymbol(l.tree.fullLetDef(b).name),
+                .error_binding => true,
+                else => false,
+            };
+            if (!attached) {
+                @branchHint(.cold);
+                try l.reportAnnotationWithoutDefinition(pending_annotation_token, false);
+                pending_annotation = .none;
+                pending_annotation_name = null;
+            }
+        }
         switch (l.tree.nodeTag(b)) {
+            .error_binding => {
+                pending_annotation = .none;
+                pending_annotation_name = null;
+            },
             .let_annotation => {
+                pending_annotation_token = l.tree.nodeMainToken(b);
                 pending_annotation = (try l.lowerRootType(l.tree.operand(b))).toOptional();
                 pending_annotation_name = l.tokenSymbol(l.tree.nodeMainToken(b));
             },
@@ -3695,12 +3724,13 @@ fn lowerBindings(
     try l.checkLetOrder(order.items, first_local, local_tokens);
     // `let x : T` may only precede a Definition (§6.7), and a bind is not
     // one, so an annotation left pending when the head runs out is
-    // unattached exactly as a top-level one would be.
-    if (rest.len != 0) {
-        if (pending_annotation_name != null) {
-            @branchHint(.cold);
-            try l.reportToken(.annotation_without_definition, l.annotationToken(head));
-        }
+    // unattached exactly as a top-level one would be. So is one that the
+    // block's value follows (#3376). A block that ends in the annotation has
+    // no value, and the parser reported it (`block_ends_in_binding`).
+    const ends_in_it = rest.len == 0 and l.tree.nodeTag(body_node) == .error_expr;
+    if (pending_annotation_name != null and !ends_in_it) {
+        @branchHint(.cold);
+        try l.reportAnnotationWithoutDefinition(pending_annotation_token, rest.len != 0);
     }
     const body = if (rest.len == 0)
         try l.lowerExpr(body_node)
@@ -3982,14 +4012,21 @@ fn lowerCallback(
     return l.addInstAt(bind_token, .lambda, @backingInt(params), rest_expr.int());
 }
 
-/// The name token of the last `let_annotation` in `bindings`.
-fn annotationToken(l: *const Lower, bindings: []const NodeIndex) TokenIndex {
-    var i = bindings.len;
-    while (i > 0) {
-        i -= 1;
-        if (l.tree.nodeTag(bindings[i]) == .let_annotation) return l.tree.nodeMainToken(bindings[i]);
-    }
-    unreachable; // only called when phase 2 left an annotation pending
+/// Report `annotation_without_definition` at annotation name `token`: the
+/// next item of its block is a `←` (`bind`), or another item that is not
+/// the definition of its name.
+fn reportAnnotationWithoutDefinition(l: *Lower, token: TokenIndex, bind: bool) Allocator.Error!void {
+    // In a file the lexer or the parser stopped on, the item after an
+    // annotation can be what recovery made of a broken line (`1 +`, a stray
+    // `{- -}`): the build fails on that error already, and this one would
+    // only repeat it. The `←` case was reported so before #3376 and stays.
+    if (!bind and (l.tree.errors.len != 0 or std.mem.indexOfScalar(Token.Tag, l.tags, .invalid) != null)) return;
+    try l.diagnostics.append(l.gpa, .{
+        .code = .annotation_without_definition,
+        .start = l.starts[token],
+        .end = l.tokenEnd(token),
+        .before_bind = bind,
+    });
 }
 
 /// Record fields to a range of `Field` pairs, with `duplicate_field` (§6.3).
@@ -7012,7 +7049,7 @@ test "fuzz: arbitrary bytes never panic and always lower in bounds" {
 // PRNG-driven stand-in for the fuzzer (the toolchain's fuzz mode does not
 // build on 0.16.0): corpus fixtures with random lines dropped, duplicated
 // and swapped, so half-valid programs of every shape reach lowering.
-// Opt-in (`zig build fuzz`, `fuzzing.zig`); the gates lower every
+// Opt-in (`zorg build fuzz`, `fuzzing.zig`); the gates lower every
 // fixture as written, above. `BENI_STRESS_ITERATIONS` raises the count.
 test "stress: mutated corpus fixtures never panic and always lower in bounds" {
     try @import("../fuzzing.zig").skipUnlessFuzzing();

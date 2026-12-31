@@ -9,7 +9,7 @@
 --
 -- In the gates (happy-dom) and in Chrome without WebGPU there is no
 -- adapter, and the page says "unavailable" (the precise absence is
--- `browser/gpu/Availability`). Under `zig build test-webgpu` Chrome has a
+-- `browser/gpu/Availability`). Under `zorg build test-webgpu` Chrome has a
 -- real adapter (`_expected.webgpu`): its transcript is
 -- `_expected.webgpu-expected`, written by a blessing run there.
 import Browser

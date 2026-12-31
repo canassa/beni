@@ -64,10 +64,10 @@ const HOLDERS = {
 // The `send` the frame makes, over its cell `r`, queue `q`, other cell `o`, int cell `n`, handle queue `hq`.
 const FNS = {
   dead: 'λ⊤ → ⊤',
-  count: 'λ⊤ → Ref.set n (List.length (Ref.get r))',
+  count: 'λ⊤ → Ref.set n (List.length (Ref.with r identity))',
   keep: 'λ⊤ → keepFrom q r',
   copyKeep: 'λ⊤ → keepCopy q r',
-  store: 'λ⊤ → Ref.set o (Ref.get r)',
+  store: 'λ⊤ → Ref.set o (Ref.with r identity)',
   handle: 'λ⊤ → offerHandle hq r',
   param: 'k',
   listFn: 'Maybe.withDefault (List.head [ λ⊤ → keepFrom q r ]) (λ⊤ → ⊤)',
@@ -95,7 +95,7 @@ type alias Box =
 
 keepFrom : Queue (List Int), Ref (List Int) → ⊤
 keepFrom q r =
-    _ = Queue.offer q (Ref.get r)
+    _ = Queue.offer q (Ref.with r identity)
     ⊤
 
 
@@ -110,7 +110,7 @@ keepU q r _ = keepFrom q r
 
 keepCopy : Queue (List Int), Ref (List Int) → ⊤
 keepCopy q r =
-    _ = Queue.offer q (List.copy (Ref.get r))
+    _ = Queue.offer q (List.copy (Ref.with r identity))
     ⊤
 
 
@@ -133,8 +133,8 @@ const frame = (fn) => {
     '_ = Queue.offer hq (Ref.make [ 7 ])',
     `helper { cell = r, send = ${FNS[fn]} }`,
     'kept = List.map (Queue.takeAll q) ints',
-    'handles = List.map (Queue.takeAll hq) λh → ints (Ref.get h)',
-    'String.join [ ints (Ref.get r), String.join kept "/", ints (Ref.get o), String.fromInt (Ref.get n), String.join handles "/" ] " "',
+    'handles = List.map (Queue.takeAll hq) λh → ints (Ref.with h identity)',
+    'String.join [ ints (Ref.with r identity), String.join kept "/", ints (Ref.with o identity), String.fromInt (Ref.with n identity), String.join handles "/" ] " "',
   ], 4)}`;
 };
 

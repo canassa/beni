@@ -970,6 +970,13 @@ fn adjustDeepType() !void {
 /// not the reading its body was checked against, so the held variable is
 /// asked for its rank, not looked for in the scheme. Attributed to no declaration, as the
 /// `sync` check is: it sets no failure bit P7 or P8 reads.
+///
+/// An applied function (`ThunkReads.at_read` and a function type: a `where`
+/// clause, no parameters, a body that is no `lambda`) is exempt: one whose
+/// evaluation is not `pure` keeps no memo and is read through its read
+/// entry, so each read evaluates it afresh, at the read's one instance
+/// type, and nothing it makes is shared between two reads (checker-v2.md
+/// §8.4, amended 2026-12-31; #3429).
 pub fn impureValues(e: *Effects, cx: *const Context, report: *Report, decl_scheme: []const Var.Optional) Error!void {
     const bir = cx.bir;
     const st = cx.store;
@@ -982,6 +989,7 @@ pub fn impureValues(e: *Effects, cx: *const Context, report: *Report, decl_schem
         const node = e.nodeOf(ev) orelse continue;
         if (e.levelOf(node) == .pure) continue;
         const scheme = decl_scheme[i].unwrap() orelse continue;
+        if (i < e.thunk_reads.at_read.len and e.thunk_reads.at_read[i] and TypeStore.paramCount(st, scheme) != 0) continue;
         const body = d.body.unwrap() orelse continue;
         held.clearRetainingCapacity();
         try Walk.nonCovariant(st, cx.scratch, scheme, list, .quantified, &held);

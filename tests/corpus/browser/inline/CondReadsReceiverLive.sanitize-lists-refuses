@@ -1,0 +1,2 @@
+# The condition reads the value, and so does the other arm, with a pure, total value that inline evaluates eagerly after the write in the arm: the write is refused (ownership-kernel.md §6 rule 12, *A hole evaluated once*: only the condition and the scrutinee are evaluated before the arm).
+24:54 list_still_used Dict.insert

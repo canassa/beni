@@ -31,11 +31,11 @@ withWriter ⊤ =
     f = Task.spawn λ⊤ →
         Ref.update c λl → List.push l 2
         "f"
-    g = Task.spawn λ⊤ → ints (Ref.get c)
+    g = Task.spawn λ⊤ → Ref.with c ints
     Task.yieldNow ⊤
     s = Task.join f
     t = Task.join g
-    "${s} ${t} ${ints (Ref.get c)}"
+    "${s} ${t} ${Ref.with c ints}"
 
 
 frameWrites : ⊤ → String
@@ -43,10 +43,10 @@ frameWrites ⊤ =
     c = Ref.make [ 1 ]
     g = Task.spawn λ⊤ →
         Task.yieldNow ⊤
-        ints (Ref.get c)
+        Ref.with c ints
     Ref.update c λl → List.push l 2
     t = Task.join g
-    "${t} ${ints (Ref.get c)}"
+    "${t} ${Ref.with c ints}"
 
 
 record : ⊤ → String
@@ -55,11 +55,11 @@ record ⊤ =
     w = Task.spawn λ⊤ → Ref.update c λr → { r | items = List.push r.items 2 }
     g = Task.spawn λ⊤ →
         Task.yieldNow ⊤
-        showR (Ref.get c)
+        Ref.with c showR
     Task.yieldNow ⊤
     Task.join w
     t = Task.join g
-    "${t} ${showR (Ref.get c)}"
+    "${t} ${Ref.with c showR}"
 
 
 main : Program

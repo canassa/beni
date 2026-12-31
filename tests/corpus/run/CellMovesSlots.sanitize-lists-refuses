@@ -1,8 +1,10 @@
 # A move between the slots of a cell (ownership-v2.md §2.13.7), under the checker v2 and the list stale-read sanitiser. v2 refuses each move a live loan holds; were one accepted, the sanitised run would trap where the loan is read. (The checker v2's marker until 2026-12-22.)
-47:13 list_still_used edit
-59:25 list_still_used List.push
-72:13 list_still_used edit
-82:13 list_still_used edit
-96:13 list_still_used edit
-105:5 list_still_used Ref.update
-142:5 list_still_used Ref.update
+22:21 borrow_escapes The
+44:21 borrow_escapes The
+54:21 borrow_escapes The
+66:21 borrow_escapes The
+79:21 borrow_escapes The
+93:21 borrow_escapes The
+103:21 borrow_escapes The
+106:35 borrow_escapes The
+141:5 list_still_used partial

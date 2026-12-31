@@ -23,7 +23,7 @@ h r ys =
 main : Program
 main =
     r = Ref.make [ 1 ]
-    old = Ref.get r
+    old = Ref.with r identity
     _ = h r [ 5 ]
     Ref.update r λzs → List.push zs 2
     Node.print (ints old)

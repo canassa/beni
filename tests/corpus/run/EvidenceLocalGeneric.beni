@@ -52,7 +52,7 @@ ins _ d = Dict.fromList (Dict.toList d)
 
 
 pub grow : Sink, Ref (List Int) → Int
-grow _ r = List.length (Ref.get r)
+grow _ r = Ref.with r List.length
 
 
 addOnce : a, List Int → List Int
@@ -198,7 +198,7 @@ cell ⊤ =
     f = λk → growOnce k r
     n = f Sink
     Ref.update r λl → List.push l 9
-    "${String.fromInt n} ${ints (Ref.get r)}"
+    "${String.fromInt n} ${Ref.with r ints}"
 
 
 equal : ⊤ → String

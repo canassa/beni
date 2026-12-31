@@ -66,7 +66,7 @@ foreign/type/arity/effect checks as other platform primitives.
 their private engine modules, and the media modules `Browser.Canvas`, `Browser.Image`,
 `Browser.Video` and `Browser.Source` are `browser-base`'s (`platforms/browser-base/`), the
 renderer-free platform that `browser` and `browser-inline` both layer on. Each renderer, and
-`browser-tea` above `browser`, re-exports the public modules. `zig build gpu-bindings` writes
+`browser-tea` above `browser`, re-exports the public modules. `zorg build gpu-bindings` writes
 `Gpu.Types`, `Gpu.Flags`, `Gpu.Limits` and `Gpu.Native` there, and its staleness check reads
 them there. §2.3's realm rule is unchanged.
 
@@ -227,7 +227,7 @@ ledger and the generated files together (§1). The archive also holds
 outside this contract (§4, `xrCompatible`).
 
 **One generator.** The existing Zig native-bindings tool (`src/native/`,
-`zig build native-bindings`) gains a WebGPU emitter over the dictionary, enum,
+`zorg build native-bindings`) gains a WebGPU emitter over the dictionary, enum,
 typedef, callback and constant-namespace rows it already retains. From
 `webgpu.idl` it writes:
 
@@ -246,11 +246,11 @@ convenience constructors, the engine) never lives in a generated file. There is
 no Python and no network access at generation time.
 
 **Staleness is a gate.** The generated files are committed. A test inside
-`zig build gates` regenerates them in memory from the pinned archive and fails
+`zorg build gates` regenerates them in memory from the pinned archive and fails
 when a committed file differs, as `skill-api`'s check does. (The existing check
 for the shipped `Browser.Host` modules runs in `test-native-bindings`, outside
 the gates; the GPU files need the gated check.) The step that writes them is
-`zig build gpu-bindings` (*As built — S1*, 2026-11-08: `tests/gpu_bindings.zig` holds
+`zorg build gpu-bindings` (*As built — S1*, 2026-11-08: `tests/gpu_bindings.zig` holds
 the staleness check, the census of every declaration and the exposure assertion, and
 runs in `test-blackbox`; `src/native/Gpu.zig` holds the name maps, version 1). The
 generated `Gpu.Types`, `Gpu.Flags`, `Gpu.Limits` and `Gpu.Native` are held to the
@@ -1089,6 +1089,32 @@ scope observations. A failed session withholds that value and returns the
 observed typed failures. This preserves the ability to test native failure
 behavior without giving ordinary code a raw GPU handle or unchecked use route.
 
+**Settled by the scopes (amended 2026-12-30, [#2287](https://github.com/canassa/beni/issues/2287)).**
+A native error goes to the innermost open scope of its filter at the call that caused it, so a scope
+that reported nothing vouches for every call it was the innermost scope of. When the run gives a
+report, the session therefore settles **each forwarding call by itself**: what the call made is
+rejected when a scope the call ran under reported an error, and accepted otherwise.
+
+- **The scopes a call ran under** are, for each of the three filters, the innermost user scope open
+  at any point of the call. A batch, a frame or an encoding run is one call, however many native
+  calls it makes. Its callback can push a scope of the session in the middle; the call then ran
+  under the scopes from before the push and under the pushed one.
+- **A call is settled whole.** Everything a batch or a frame made takes one verdict, which
+  `Gpu.Batch.awaitReady` gives. A scope keeps one error for every call under it, so two calls under
+  one scope that reported are both rejected.
+- **An object that depends on a rejected one needs no rule.** The standard checks each object a
+  call names, so a call given an invalid object is an error of its own, in the scopes it runs under.
+- **A host object two calls returned** (an external texture imported again) is accepted only when
+  both calls are.
+- **A run that gives no report accepts nothing:** an error that only the session's own scopes
+  caught, a loss, an unexpected outcome, a cancellation or an abandoned session rejects everything
+  the session made, whatever scope it was made under, as a failed operation publishes no accepted
+  handle (§5).
+- **The report's `value` stays `Nothing`** when a scope reported, as above: the engine cannot see
+  whether a value rests on work that failed, such as bytes read back after a refused submit. An
+  accepted object reaches the program through what the callback stored or sent, a surface it
+  configured, a batch's `awaitReady`, or a nested session of its own.
+
 *As built — S4 (2026-11-08, #2242), names chosen under the owner's delegation.* The session
 is a record of the engine (`Gpu.Engine.openSession`, `closeSession`, `finishSession`), the
 `DiagnosticSession` value itself; the device's record keeps the lease flag and generation of S1.
@@ -1110,15 +1136,17 @@ holds the session's authority. Five rules made precise here:
 - **What a forwarding call returns.** It pushes no scope, so it waits for nothing but its own
   promise (`map`, the asynchronous pipelines): it returns what it made at once, provisional and
   usable by the session's calls (the session is the made object's batch). A session settles what
-  it made all together, after every pop of it settled: accepted when no scope of the session —
-  the user's and its own — reported an error and no loss was observed, rejected (and released)
-  otherwise. A scope keeps one error per filter for every call under it, so the session cannot
-  tell which object an error belongs to; it rejects them all, and the report's `value` is
-  `Nothing` then. An error only the session's own scopes caught is the run's `Err`, as for a
-  checked operation. A batch run under a session hands what it made to the session, and
+  it made in one turn, after every pop of it settled, each call by the scopes it ran under
+  (*Settled by the scopes* above; until 2026-12-30 one error of any scope rejected everything),
+  and releases what it rejects. The report's `value` is `Nothing` when a user scope reported an
+  error. An error only the session's own scopes caught is the run's `Err`, as for a
+  checked operation. The engine keeps a record per user scope; `Gpu.Engine.section` starts a
+  call's list with the innermost ones, and a push inside the section adds to it. A pop cannot come
+  there: it suspends, and a section's callback is `sync`. A batch run under a session hands what it
+  made to the session, and
   `Gpu.Batch.awaitReady` wakes when the session settles; `Gpu.Batch.segment` there only names,
   since the batch has no scopes of its own. A surface configured under a session is configured
-  at once, and unconfigured for frames again if the session rejects what it made.
+  at once, and unconfigured for frames again if the session rejects that call.
 - **Nesting is a lease of the lease.** While a nested session is open, its parent can no more act
   than an ordinary caller: the parent's forwarding calls, pushes, pops and a second `nested` are
   `DeviceLeased`. So the native stack always holds the parent's scopes beneath the nested
@@ -1154,6 +1182,7 @@ Fixtures (`browser/gpu/`): `DiagnosticsLease` (the three refusals with an order 
 refused with no native call and before a microtask armed just before it ran), `DiagnosticsScopes`,
 `DiagnosticsExemptions` (every exemption, from the callback and from an unrelated fiber, and
 `destroy` under a lease), `DiagnosticsForwarding` (every forwarding call, accepted and rejected),
+`DiagnosticsSettled` (each call settled by its own scopes),
 `DiagnosticsCancelled` (cancellation in every phase), `DeviceEvents`, `DeviceEventsPage` (TEA), and
 the defects `DiagnosticsCallbackThrows`, `DiagnosticsLateDefect`, `DiagnosticsPopRejected`,
 `DiagnosticsPopSpoofed`, `DiagnosticsPushThrows`, `DiagnosticsOpenThrows`, `DeviceEventsUncaptured`
@@ -1592,7 +1621,7 @@ The section number is retained for existing references.
 
 The contract is adopted (2026-11-08). Implementation lands in the slices
 below, each with its own issue, a pull request, checked public API docs and
-`skills/beni/` updated with `zig build skill-api` where it adds a shipped
+`skills/beni/` updated with `zorg build skill-api` where it adds a shipped
 surface. **Before a slice's public signatures ship, the slice confirms their
 names with the owner** (§11 item 6). Delivery is main thread first (§2).
 Completeness is claimed only when
@@ -1620,7 +1649,7 @@ existing fixture changes because of this work.
 **The WebGPU runner.** The current browser harness commonly disables the GPU,
 and happy-dom is not a WebGPU implementation: it is useful for canvas
 mount/unmount and deterministic wrapper tests, **not evidence of GPU
-correctness**. S1 adds `zig build test-webgpu`, an opt-in runner (not a gate)
+correctness**. S1 adds `zorg build test-webgpu`, an opt-in runner (not a gate)
 in headless Chrome with a real WebGPU adapter (the owner, 2026-11-08; whether
 CI runs it is a later decision). Chrome's software adapter
 (SwiftShader) is allowed: it is the browser's own WebGPU implementation, not a
@@ -1664,7 +1693,7 @@ block and gains a table that binds every member — an attribute by its name, an
 operation by its name and parameter names, so each overload has a row — to
 public declarations and fixtures, or to a later slice listed at its top. A
 mixin's members are bound under each `includes`, because each including
-interface needs its own binding. `tests/gpu_coverage.zig`, run by `zig build
+interface needs its own binding. `tests/gpu_coverage.zig`, run by `zorg build
 test-blackbox` and so by the gates, reads the pinned IDL through the
 native-bindings catalogue and fails when a member has no row, a row names no
 member, a row has neither a binding nor a later slice the table lists, a
@@ -1697,18 +1726,42 @@ boundary cases** are `browser/gpu/CtsBoundaries`: map, mapped-range,
 mapped-at-creation, `writeBuffer`, immediate-data, bind-group-layout index and
 occlusion-query index edges from the pinned CTS, each case's outcome copied
 from the CTS into the fixture, never from the wrapper. **The differential
-harness** is `GpuDiff` in the test platform and `browser/gpu/Differential`:
-sixteen seeds of 24 buffer operations (create, mapped at creation or not;
-write; copy; a copy whose source is destroyed between encoding and submit;
-clear; read back; map a range; destroy; and a closing read of every buffer) with offsets and sizes
-on their edges, run through the wrappers and on raw WebGPU, each on a device
+harness** is `GpuDiff` in the test platform: seeded sequences of operations
+(`GpuDiffGen`), run through the wrappers and on raw WebGPU, each on a device
 of its own, compared operation by operation as `ok`, `error` or the bytes
-read; a difference prints the seed, the sequence and both lists. Under the
-gates both halves run on the fake host, which now also models the copy and
-clear rules the harness reaches as the specification places them: usages,
-bounds and the device at encoding, and at submit a validation error, with
-nothing run, for an invalid or resubmitted command buffer or one that uses a
-buffer destroyed since it was encoded; under `test-webgpu`, on Chrome's WebGPU.
+read. A page of sixteen seeds covers each family of operations:
+
+| Page | Operations |
+|---|---|
+| `Differential` | buffers: create, mapped at creation or not; write; copy; a copy whose source is destroyed between encoding and submit; clear; read back; map a range; destroy |
+| `DifferentialTextures` | textures of one, two and three dimensions, with layers, mip levels and view formats: create, `writeTexture`, the three texel copies, views, destroy, a whole level read back |
+| `DifferentialCompute` | three shaders over automatic and explicit layouts: bindings at offsets and with dynamic offsets, direct and indirect dispatches, the words they wrote read back |
+| `DifferentialQueries` | query sets: create, occlusion queries in a render pass, resolves into buffers with other bytes, destroy; no draw runs in a query, so every result is zero |
+
+Every page but the first mixes its operations with the buffer operations on
+the same buffers, and every sequence ends with a read of each buffer and
+texture. The generator knows what each slot holds: most operations are valid
+ones on their edges, and one in four has one parameter spoiled. It predicts no
+outcome. A page's last line of each step counts how often each operation was
+accepted, so its golden shows that the seeds reach both sides of the rules. A
+difference prints the seed, the first operation answered differently with both
+answers, the sequence and both lists.
+
+Under the gates both halves run on the fake host, which models the rules the
+harness reaches as the pinned specification places them, never as the wrappers
+behave: at creation, at encoding and at submit, where an invalid or resubmitted
+command buffer, or one that uses a resource destroyed since it was encoded, is a
+validation error and nothing runs. It keeps the texels of plain color formats.
+It runs no WGSL: `GpuHost.js` holds a JavaScript function beside the source of
+each of the harness's three shaders, and checks the bind groups, usage scopes
+and dispatches of those only. Under `test-webgpu` the same pages, with the same
+goldens, run on Chrome's WebGPU, which is what checks the fake. The generator
+leaves out one difference that beni makes on purpose: a view of a destroyed
+texture, which the wrappers refuse at once (§6.2) and the native API makes.
+Render pipelines and draws, render bundles, error-scope sessions and batches
+have no family yet (#2305). `DifferentialControl` checks the harness itself: it
+gives the two halves sequences that differ in one number, and its golden is the
+report, with the words each shader writes worked out by hand.
 
 *Amended 2026-12-11 (#2795, slice A10 of `plans/966-port.md`).* The test platform the
 `browser/gpu/` pages build for (`tests/platforms/gpu`, `gpu-test`) layers on `browser-inline`, not
@@ -1725,7 +1778,7 @@ revision), one pull request:
    IDL of record, `research/webgpu/sources.json` for the prose, WGSL and CTS
    revisions, and the extract `research/webgpu/webgpu.idl`; repeats §2.2's
    token comparison of the two IDLs.
-2. Runs `zig build gpu-bindings`. The staleness check and the census of
+2. Runs `zorg build gpu-bindings`. The staleness check and the census of
    `tests/gpu_bindings.zig` then hold the generated modules to the new IDL;
    the uniform-exposure assertion (§2.3) refuses any declaration that is not
    `Exposed=(Window, Worker)`, which then needs a reviewed availability seed.
@@ -1796,7 +1849,7 @@ Items 1–6 were this document's recommendations and are now decisions; items
    [#1299](https://github.com/canassa/beni/issues/1299) and stay in the
    completeness scope as a later slice (§2, §10).
 
-10. **Decided 2026-11-08.** `zig build test-webgpu` is opt-in and not a gate;
+10. **Decided 2026-11-08.** `zorg build test-webgpu` is opt-in and not a gate;
     whether CI runs it is decided later (§10).
 
 Nothing in this contract is open for the owner as of 2026-11-08.

@@ -364,7 +364,7 @@ pub fn check(in: Input) Error!Check.Counters {
     const effects_token = if (in.profile) |p| p.begin() else null;
     var derived_impure: []const bool = &.{};
     // Per declaration, whether its body may make something: its evaluation
-    // may make a cell even when it is `pure`, as `Js.ref` does
+    // may make a cell even when it is `pure`, under `Js.pure`
     // (transparent-effects-proposal.md §14.3 rule 3, amended 2026-11-15).
     const expansive = try scratch.alloc(bool, bir.decls.len);
     for (bir.decls, expansive) |d, *x| {
@@ -374,7 +374,19 @@ pub fn check(in: Input) Error!Check.Counters {
         };
         x.* = !try makesNothing(&report.env, scratch, body);
     }
-    const effect_units = try solveEffects(&effects, scratch, bir, decl_scheme, expansive, &groups, &solver.evidence, &eager, &solver.contexts, &derived_impure);
+    // Per declaration, whether its body runs at its read: a value with no
+    // parameters that takes evidence and whose body is no `lambda`, a
+    // `thunk` or an `applied` function. It is evaluated at each read (once
+    // per evidence where `DeclInfo.memo` keeps it), not once when its module
+    // loads, so rule 3 does not fix its classes
+    // (transparent-effects-proposal.md §14.3 rule 3, amended 2026-12-30). An annotation's evidence is its `where`
+    // clause's, an unannotated value's what promotion kept (`Resolve.close`).
+    const at_read = try scratch.alloc(bool, bir.decls.len);
+    for (bir.decls, at_read, solver.resolver.decl_requirements, 0..) |d, *x, kept, i| {
+        const takes = if (d.annotation != .none) d.where_start != d.where_end else kept.len != 0;
+        x.* = d.kind.isValue() and d.params == 0 and takes and !Convention.bodyIsLambda(bir, @intCast(i));
+    }
+    const effect_units = try solveEffects(&effects, scratch, bir, in.interfaces, decl_scheme, expansive, at_read, &groups, &solver.evidence, &eager, &solver.contexts, &derived_impure);
     // What the lowering reads of the bits (transparent-effects-proposal.md
     // §16.2), before P8 publishes the sensitive classes it finds.
     const effect_plan = try EffectPlan.build(&effects, .{
@@ -407,8 +419,30 @@ pub fn check(in: Input) Error!Check.Counters {
         try unitDiscarded(&report, store, list.items);
     };
     if (in.profile) |p| p.end(in.tid, effects_token.?, .effects, file.int(), 0);
+    // Per declaration whose body runs at its read, whether its value is kept
+    // per evidence (`Dispatch.DeclInfo.memo`): only when its evaluation is
+    // pure, makes nothing and reads no other value that takes evidence. A
+    // method of a parameterised type is one function for every type
+    // argument, so two reads at two instance types can pass the same
+    // evidence; a memo would hand both one value, and a cell inside it
+    // would be read at the wrong type (language.md §6's table, amended
+    // 2026-12-30; #3415). Any other such value runs its body at each read.
+    //
+    // And whether that read can be seen (`fresh`): an applied function whose
+    // read cannot be seen is called flat, and one whose read can is read
+    // through its read entry and called as a read and then a call
+    // (`Convention.read`; language.md §6's table, amended 2026-12-31; #3429).
+    const fresh = try freshReads(scratch, bir, in.interfaces, &effects, at_read, expansive);
+    gpa.free(effects.thunk_reads.fresh);
+    effects.thunk_reads.fresh = try gpa.dupe(bool, fresh);
+    const memo = try scratch.alloc(bool, bir.decls.len);
+    for (memo, 0..) |*m, i| {
+        m.* = at_read[i] and !expansive[i] and !fresh[i] and
+            @import("ThunkReads.zig").level(&effects, @intCast(i)) == .pure and
+            !readsEvidenceValue(bir, in.interfaces, at_read, bir.decls[i]);
+    }
     const p6_token = if (in.profile) |p| p.begin() else null;
-    const p6 = try elaborate(in, bir, store, decl_scheme, &groups, &solver, &eager, &report);
+    const p6 = try elaborate(in, bir, store, decl_scheme, memo, fresh, &groups, &solver, &eager, &report);
     // `prepend_in_loop` (checker-v2.md §35): the root package's, and under
     // `--explain` every package's, on a module that checked clean. After
     // elaboration, which is what says which function a method call runs.
@@ -635,6 +669,86 @@ fn makesNothing(env: *const EnvFile.Env, scratch: Allocator, inst: Bir.Inst.Inde
     return Generalize.isValue(env, scratch, at);
 }
 
+/// Whether declaration `d`'s instructions read a value whose body runs at
+/// its read (`at_read`), or an imported value that takes evidence: such a
+/// read may make something, so a memo of `d` would share it (`memo` in
+/// `check`). A read inside a `lambda` counts too, which costs a memo and
+/// never an answer.
+fn readsEvidenceValue(bir: *const Bir, interfaces: []const Interface, at_read: []const bool, d: Bir.Decl) bool {
+    var at = d.inst_start.int();
+    while (at < d.inst_end.int() and at < bir.insts.len) : (at += 1) {
+        const inst: Bir.Inst.Index = @fromBackingInt(at);
+        const data = bir.instData(inst);
+        switch (bir.instTag(inst)) {
+            .top => if (data.lhs < at_read.len and at_read[data.lhs]) return true,
+            .ext_value => if (Dispatch.extRequirementCount(interfaces, @fromBackingInt(@intCast(data.lhs)), data.rhs) != 0) return true,
+            else => {},
+        }
+    }
+    return false;
+}
+
+/// Per declaration, whether its body runs at its read and that read can be
+/// seen: its evaluation is not pure or calls a method (`ThunkReads.runsAtRead`),
+/// it may make something (`expansive`), or it reads a value whose read can be
+/// seen — an own one, or an import that publishes `fresh_read`. A read that
+/// cannot be seen may run at a call instead, flat, and a pure value may keep
+/// its value per evidence; a fresh one is evaluated once per read
+/// (`Convention.read`; language.md §6's table, amended 2026-12-31; #3429).
+/// A read inside a `lambda` of the body counts too, which costs a flat call
+/// and never an answer. Linear: the own reads are edges, walked once from
+/// each fresh declaration to its readers.
+fn freshReads(scratch: Allocator, bir: *const Bir, interfaces: []const Interface, effects: *Effects, at_read: []const bool, expansive: []const bool) Allocator.Error![]bool {
+    const ThunkReads = @import("ThunkReads.zig");
+    const fresh = try scratch.alloc(bool, bir.decls.len);
+    const Edge = struct { from: u32, to: u32 };
+    var edges: std.ArrayList(Edge) = .empty;
+    defer edges.deinit(scratch);
+    var work: std.ArrayList(u32) = .empty;
+    defer work.deinit(scratch);
+    for (bir.decls, fresh, 0..) |d, *f, i| {
+        f.* = false;
+        if (!at_read[i]) continue;
+        var seen = expansive[i] or ThunkReads.runsAtRead(effects, @intCast(i));
+        var at = d.inst_start.int();
+        while (at < d.inst_end.int() and at < bir.insts.len) : (at += 1) {
+            const inst: Bir.Inst.Index = @fromBackingInt(at);
+            const data = bir.instData(inst);
+            switch (bir.instTag(inst)) {
+                .top => if (data.lhs < at_read.len and at_read[data.lhs] and data.lhs != i)
+                    try edges.append(scratch, .{ .from = @intCast(data.lhs), .to = @intCast(i) }),
+                .ext_value => if (Convention.importFresh(interfaces, @fromBackingInt(@intCast(data.lhs)), data.rhs)) {
+                    seen = true;
+                },
+                else => {},
+            }
+        }
+        if (seen) {
+            f.* = true;
+            try work.append(scratch, @intCast(i));
+        }
+    }
+    const Less = struct {
+        fn lessThan(_: void, a: Edge, b: Edge) bool {
+            return a.from < b.from or (a.from == b.from and a.to < b.to);
+        }
+    };
+    std.mem.sort(Edge, edges.items, {}, Less.lessThan);
+    const starts = try scratch.alloc(u32, bir.decls.len + 1);
+    defer scratch.free(starts);
+    @memset(starts, 0);
+    for (edges.items) |e| starts[e.from + 1] += 1;
+    for (1..starts.len) |k| starts[k] += starts[k - 1];
+    while (work.pop()) |from| {
+        for (edges.items[starts[from]..starts[from + 1]]) |e| {
+            if (fresh[e.to]) continue;
+            fresh[e.to] = true;
+            try work.append(scratch, e.to);
+        }
+    }
+    return fresh;
+}
+
 /// Effect inference's solve (transparent-effects-proposal.md §14.4): each
 /// declaration's binding group, so the members of one are solved together,
 /// and what every answered wanted means for the bits — a derived answer's
@@ -645,7 +759,7 @@ fn makesNothing(env: *const EnvFile.Env, scratch: Allocator, inst: Bir.Inst.Inde
 /// was seeded from the row's published bit when it was answered. After the
 /// solve, each row's bit is written to `derived_impure` (per local type ×
 /// method) for P8.
-fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_scheme: []const Var.Optional, expansive: []const bool, groups: *Groups, evidence: *const Evidence, eager: *const Eager, contexts: *const Contexts, derived_impure: *[]const bool) Error![]const u32 {
+fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, interfaces: []const Interface, decl_scheme: []const Var.Optional, expansive: []const bool, at_read: []const bool, groups: *Groups, evidence: *const Evidence, eager: *const Eager, contexts: *const Contexts, derived_impure: *[]const bool) Error![]const u32 {
     // Each declaration's binding group, kept in `scratch` for `EffectPlan`.
     const unit = try scratch.alloc(u32, bir.decls.len);
     for (unit, 0..) |*u, d| {
@@ -687,12 +801,14 @@ fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_sch
             .alias => |other| try joins.append(scratch, .{ .a = evidence.get(other).method_type, .b = w.method_type }),
             else => {},
         }
+        try @import("ThunkReads.zig").answer(effects, interfaces, evidence, at_read, w, answer);
     }
     try effects.run(.{
         .scratch = scratch,
         .bir = bir,
         .decl_scheme = decl_scheme,
         .expansive = expansive,
+        .at_read = at_read,
         .unit = unit,
         .wanted_edges = edges.items,
         .wanted_joins = joins.items,
@@ -1041,7 +1157,7 @@ const P6Faults = struct {
 ///     givens, on the rigid reading its body was checked against, or what
 ///     promotion recorded;
 ///   - the trees, sites and derived rows (`Elaborate.run`), and the `tries`.
-fn elaborate(in: Input, bir: *const Bir, store: *TypeStore, decl_scheme: []const Var.Optional, groups: *Groups, solver: *Solve, eager: *const Eager, report: *Report) Error!P6Faults {
+fn elaborate(in: Input, bir: *const Bir, store: *TypeStore, decl_scheme: []const Var.Optional, memo: []const bool, fresh: []const bool, groups: *Groups, solver: *Solve, eager: *const Eager, report: *Report) Error!P6Faults {
     const gpa = in.gpa;
     const scratch = in.scratch.allocator();
     const decls = try gpa.alloc(Dispatch.DeclInfo, bir.decls.len);
@@ -1096,10 +1212,12 @@ fn elaborate(in: Input, bir: *const Bir, store: *TypeStore, decl_scheme: []const
             try roots.appendSlice(scratch, solver.resolver.requirement_roots.items[kept.start..][0..kept.len]);
         }
         const count: u32 = @intCast(requirements.items.len - start);
+        const convention = Convention.of(bir.decls[i].params, Convention.bodyIsLambda(bir, @intCast(i)), arity, count, fresh[i]);
         info.* = .{
             .requirements = .{ .start = start, .len = count },
             .value_arity = arity,
-            .convention = Convention.of(bir.decls[i].params, Convention.bodyIsLambda(bir, @intCast(i)), arity, count),
+            .convention = convention,
+            .memo = memo[i] and convention != .plain,
         };
     }
     // The promoting `let` function bindings (§8.4),

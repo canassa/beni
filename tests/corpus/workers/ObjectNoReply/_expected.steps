@@ -1,7 +1,8 @@
+{"hooks": false}
 # A Reply kept in the state holds nothing: NoReply at once; a reply through
 # it later is one warning line.
 {"path": "/lobby/keep"}
-{"path": "/lobby/late"}
+{"path": "/lobby/late", "until": "a reply came after its ask was answered"}
 # The last holder ends while the consumer is parked: NoReply comes then.
 {"path": "/lobby/drop-fiber"}
 # An unrelated fiber delays NoReply until it ends; it comes.

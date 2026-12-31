@@ -475,7 +475,7 @@ pub const Table = struct {
             .list => .list,
             .@"var" => .@"var",
             .closure => .closure,
-            .@"opaque", .dict => .@"opaque",
+            .@"opaque", .host, .dict => .@"opaque",
             .ref => .cell,
             .record, .tuple, .ctor, .cross => null,
         };
@@ -525,7 +525,7 @@ pub const Table = struct {
             const l: Label = @bitCast(w);
             if (t.places.holds(p).isEmpty()) return true;
             if (l.cyc or l.kind == .fslot or l.kind == .member or l.kind == .row) return !cast;
-            if (cast and (t.places.kind(p) == .@"var" or t.places.kind(p) == .@"opaque")) return false;
+            if (cast and (t.places.kind(p) == .@"var" or t.places.kind(p) == .@"opaque" or t.places.kind(p) == .host)) return false;
             const st = t.places.steps(p);
             const next = for (st.steps, st.children) |s, c| {
                 if (s.kind == .level) continue;
@@ -612,7 +612,7 @@ pub const Table = struct {
         if (t.places.holds(p).isEmpty()) return true;
         switch (t.places.kind(p)) {
             // A wide place: it holds every cell below it.
-            .@"var", .@"opaque" => return false,
+            .@"var", .@"opaque", .host => return false,
             .record, .tuple, .ctor, .list, .dict, .ref, .closure, .cross => {},
         }
         if (p.int() >= seen.capacity()) try seen.resize(t.gpa, @as(usize, t.places.count()) + 1, false);

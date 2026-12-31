@@ -79,7 +79,7 @@ pub const Symbol = enum(u32) {
 pub const unmapped: Symbol = @fromBackingInt(@intCast(std.math.maxInt(u32)));
 
 /// Which streaming hash `Hasher` is. Measured on the generated
-/// 100k-line corpus (`zig build bench -- --generate=100000`: 626 files,
+/// 100k-line corpus (`zorg build bench -- --generate=100000`: 626 files,
 /// 1.82 MB, 299k tokens; lex phase including interning, ReleaseFast, best
 /// of 5, three runs each):
 ///

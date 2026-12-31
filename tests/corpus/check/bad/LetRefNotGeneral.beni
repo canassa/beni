@@ -10,4 +10,4 @@ pub cell : ⊤ → List Int
 cell ⊤ =
     r = Ref.make []
     Ref.set r [ "x" ]
-    List.map (Ref.get r) λk → k + 1
+    List.map (Ref.with r identity) λk → k + 1

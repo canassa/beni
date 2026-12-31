@@ -1,0 +1,1 @@
+Each arm writes a `Dict`, a `Set` and a `List` by dot-call; a writer is not total, so it runs only in the arm the branch takes, and every write is in place (ownership-kernel.md §6 rule 12, *A hole evaluated once*, amended 2026-12-30; #3386).

@@ -1,0 +1,64 @@
+-- check/bad: an `applied` function (no parameters, evidence, a function
+-- type and a body that is no `lambda`) whose read can be seen runs its body
+-- at each read: here `a.mk 0`, whose `mk` bumps a counter. So a read inside
+-- the pure function `Ref.update` calls is `impure_callback` (`t1`). A read
+-- outside it ran the body already, so a call there of what the read
+-- answered, directly (`t2`) or through a helper (`t3`), runs only the
+-- lambda and checks (transparent-effects-proposal.md §14.3 rule 1, amended
+-- 2026-12-30 and 2026-12-31; #2834, #3429). From #2834 until #3429 the body
+-- ran at the first call of what a read answered, and `t2` and `t3` were
+-- refused too; before #2834 the read joined nothing and all three checked.
+import Counts
+import Ref
+
+
+pub type P
+    = P Int
+
+
+pub mk : Int → P
+mk n =
+    Counts.bump ⊤
+    P n
+
+
+hV : Int → a
+    where a.mk : Int → a
+hV =
+    t = a.mk 0
+    λn → t
+
+
+pub t1 : ⊤ → Int
+t1 ⊤ =
+    r = Ref.make 0
+    Ref.update r λk →
+        g : P
+        g = hV 1
+        k + 1
+    Counts.count ⊤
+
+
+pub t2 : ⊤ → Int
+t2 ⊤ =
+    r = Ref.make 0
+    g : Int → P
+    g = hV
+    Ref.update r λk →
+        y = g k
+        k + 1
+    Counts.count ⊤
+
+
+getG : ⊤ → (Int → P)
+getG ⊤ = hV
+
+
+pub t3 : ⊤ → Int
+t3 ⊤ =
+    r = Ref.make 0
+    g = getG ⊤
+    Ref.update r λk →
+        y = g k
+        k + 1
+    Counts.count ⊤

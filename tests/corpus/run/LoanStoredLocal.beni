@@ -18,7 +18,7 @@ ints xs =
 local : ⊤ → String
 local ⊤ =
     r = Ref.make [ 0 ]
-    xs = Ref.get r
+    xs = Ref.with r List.copy
     ys = List.push [] xs
     String.fromInt (List.length ys)
 
@@ -30,13 +30,13 @@ keep xs = List.push [] xs
 forwarded : ⊤ → String
 forwarded ⊤ =
     r = Ref.make [ 0 ]
-    ys = keep (Ref.get r)
+    ys = keep (Ref.with r List.copy)
     String.fromInt (List.length ys)
 
 
 returned : Ref (List Int) → List (List Int)
 returned r =
-    xs = Ref.get r
+    xs = Ref.with r List.copy
     List.push [] xs
 
 
@@ -52,9 +52,9 @@ room : ⊤ → String
 room ⊤ =
     members = Ref.make [ 1 ]
     Ref.update members λm → [ …m, 2 ]
-    told = List.filter (Ref.get members) λm → m > 1
+    told = List.filter (Ref.with members List.copy) λm → m > 1
     Ref.update members λm → [ …m, 3 ]
-    "${ints told} ${ints (Ref.get members)}"
+    "${ints told} ${Ref.with members ints}"
 
 
 main : Program

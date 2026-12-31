@@ -29,9 +29,9 @@ stash r l =
 helper : ⊤ → String
 helper ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -40,7 +40,7 @@ helper ⊤ =
 make : Ref (List Int) → List Int
 make r =
     m = [ 1, 2 ]
-    Ref.set r m
+    Ref.set r (List.copy m)
     Task.yieldNow ⊤
     Ref.set r [ 9 ]
     m
@@ -50,7 +50,7 @@ make r =
 fresh : ⊤ → String
 fresh ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     k = make r
     l2 = List.push (List.copy k) 7
     got = Task.join fb
@@ -68,7 +68,7 @@ takeBack r =
 modifyBack : ⊤ → String
 modifyBack ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     k = takeBack r
     l2 = List.push (List.copy k) 7
     got = Task.join fb
@@ -79,11 +79,11 @@ modifyBack ⊤ =
 closure : ⊤ → String
 closure ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
     st =
         λ⊤ →
-            Ref.set r l
+            Ref.set r (List.copy l)
             Task.yieldNow ⊤
             Ref.set r [ 9 ]
     st ⊤
@@ -96,9 +96,9 @@ closure ⊤ =
 other : ⊤ → String
 other ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    Stash.stash r l
+    Stash.stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -112,9 +112,9 @@ via r l = stash r l
 second : ⊤ → String
 second ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    via r l
+    via r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -124,10 +124,10 @@ second ⊤ =
 method : ⊤ → String
 method ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
     bx = Stash.Box r
-    bx.put l
+    bx.put (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -146,9 +146,9 @@ sink ⊤ =
     r = Ref.make [ 0 ]
     keep = Ref.make [ 0 ]
     l = [ 1, 2 ]
-    Log.withSink (λen → Ref.set keep (Ref.get r)) λ⊤ → logStash r l
+    Log.withSink (λen → Ref.set keep (Ref.with r List.copy)) λ⊤ → logStash r (List.copy l)
     l2 = List.push (List.copy l) 7
-    ints (Ref.get keep) ++ " " ++ ints l2
+    Ref.with keep ints ++ " " ++ ints l2
 
 
 -- A `Task.soon` callback reads the cell where the callee yields.
@@ -156,11 +156,11 @@ soon : ⊤ → String
 soon ⊤ =
     r = Ref.make [ 0 ]
     keep = Ref.make [ 0 ]
-    _ = Task.soon λ⊤ → Ref.set keep (Ref.get r)
+    _ = Task.soon λ⊤ → Ref.set keep (Ref.with r List.copy)
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
-    ints (Ref.get keep) ++ " " ++ ints l2
+    Ref.with keep ints ++ " " ++ ints l2
 
 
 type alias Rec =
@@ -179,9 +179,9 @@ stashRec r l =
 record : ⊤ → String
 record ⊤ =
     r = Ref.make { a = [ 0 ], b = 0 }
-    fb = Task.spawn λ⊤ → (Ref.get r).a
+    fb = Task.spawn λ⊤ → (Ref.with r λcp2 → List.copy cp2.a)
     l = [ 1, 2 ]
-    stashRec r l
+    stashRec r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -198,9 +198,9 @@ stashPair r l =
 pair : ⊤ → String
 pair ⊤ =
     r = Ref.make ( [ 0 ], [ 0 ] )
-    fb = Task.spawn λ⊤ → (Ref.get r).0
+    fb = Task.spawn λ⊤ → (Ref.with r λcp14 → ( List.copy cp14.0, List.copy cp14.1 )).0
     l = [ 1, 2 ]
-    stashPair r l
+    stashPair r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -217,9 +217,9 @@ stashNested r l =
 nested : ⊤ → String
 nested ⊤ =
     r = Ref.make [ [ 0 ] ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r λcp13 → List.map cp13 λy130 → List.copy y130
     l = [ 1, 2 ]
-    stashNested r l
+    stashNested r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = List.concat (Task.join fb)
     ints got ++ " " ++ ints l2
@@ -236,9 +236,9 @@ stashUpd r l =
 update : ⊤ → String
 update ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    stashUpd r l
+    stashUpd r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -246,7 +246,7 @@ update ⊤ =
 
 stashArm : Ref (List Int), List Int → ⊤
 stashArm r l =
-    Ref.set r l
+    Ref.set r (List.copy l)
     Task.yieldNow ⊤
     if List.length l > 0 then
         Ref.set r [ 9 ]
@@ -258,7 +258,7 @@ stashArm r l =
 arm : ⊤ → String
 arm ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
     stashArm r l
     l2 = List.push (List.copy l) 7
@@ -286,9 +286,9 @@ putClear r l =
 twoCalls : ⊤ → String
 twoCalls ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    putClear r l
+    putClear r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -299,7 +299,7 @@ stashN n r l =
     if n <= 0 then
         ⊤
     else
-        Ref.set r l
+        Ref.set r (List.copy l)
         Task.yieldNow ⊤
         Ref.set r [ n ]
         stashN (n - 1) r l
@@ -309,7 +309,7 @@ stashN n r l =
 recursive : ⊤ → String
 recursive ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
     stashN 2 r l
     l2 = List.push (List.copy l) 7
@@ -321,9 +321,9 @@ recursive ⊤ =
 mapped : ⊤ → String
 mapped ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    _ = List.map [ 1 ] λi → stash r l
+    _ = List.map [ 1 ] λi → stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -333,9 +333,9 @@ mapped ⊤ =
 spanned : ⊤ → String
 spanned ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
-    Log.span "s" λ⊤ → stash r l
+    Log.span "s" λ⊤ → stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -345,10 +345,10 @@ spanned ⊤ =
 partial : ⊤ → String
 partial ⊤ =
     r = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.get r
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
     l = [ 1, 2 ]
     p = stash r _
-    p l
+    p (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -362,13 +362,13 @@ queued ⊤ =
     fb = Task.spawn λ⊤ →
         case Queue.take q of
             Just h →
-                Ref.get h
+                Ref.with h List.copy
 
             Nothing →
                 []
     _ = Queue.offer q r
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -381,10 +381,10 @@ deferred ⊤ =
     dv = Deferred.make ⊤
     fb = Task.spawn λ⊤ →
         h = Deferred.wait dv
-        Ref.get h
+        Ref.with h List.copy
     _ = Deferred.complete dv r
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -395,9 +395,9 @@ cellOfCell : ⊤ → String
 cellOfCell ⊤ =
     r = Ref.make [ 0 ]
     hc = Ref.make r
-    fb = Task.spawn λ⊤ → Ref.get (Ref.get hc)
+    fb = Task.spawn λ⊤ → Ref.with (Ref.with hc identity) List.copy
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2
@@ -408,12 +408,12 @@ keeper : ⊤ → String
 keeper ⊤ =
     r = Ref.make [ 0 ]
     keep = Ref.make [ 0 ]
-    fb = Task.spawn λ⊤ → Ref.set keep (Ref.get r)
+    fb = Task.spawn λ⊤ → Ref.set keep (Ref.with r List.copy)
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     Task.join fb
-    ints (Ref.get keep) ++ " " ++ ints l2
+    Ref.with keep ints ++ " " ++ ints l2
 
 
 -- The read is a half of `Task.par` in the fiber.
@@ -421,10 +421,10 @@ parHalf : ⊤ → String
 parHalf ⊤ =
     r = Ref.make [ 0 ]
     fb = Task.spawn λ⊤ →
-        ( a, b ) = Task.par (λ⊤ → Ref.get r) λ⊤ → [ 5 ]
+        ( a, b ) = Task.par (λ⊤ → Ref.with r List.copy) λ⊤ → [ 5 ]
         a
     l = [ 1, 2 ]
-    stash r l
+    stash r (List.copy l)
     l2 = List.push (List.copy l) 7
     got = Task.join fb
     ints got ++ " " ++ ints l2

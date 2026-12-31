@@ -67,7 +67,7 @@ ifQueue _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r identity) 9
             ints ys
     out ++ " " ++ ints l2
 
@@ -87,7 +87,7 @@ caseShareFirst _ =
 
             Store →
                 Ref.set r l2
-                ys = List.push (Ref.get r) 9
+                ys = List.push (Ref.with r identity) 9
                 ints ys
     out ++ " " ++ ints l2
 
@@ -107,7 +107,7 @@ caseShareMiddle _ =
 
             Store →
                 Ref.set r l2
-                ys = List.push (Ref.get r) 9
+                ys = List.push (Ref.with r identity) 9
                 ints ys
     out ++ " " ++ ints l2
 
@@ -120,7 +120,7 @@ caseStoreFirst _ =
         case way ⊤ of
             Store →
                 Ref.set r l2
-                ys = List.push (Ref.get r) 9
+                ys = List.push (Ref.with r identity) 9
                 ints ys
 
             Share →
@@ -139,7 +139,7 @@ ifSwapped _ =
     out =
         if nodyn ⊤ then
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r identity) 9
             ints ys
         else
             _ = Queue.offer gq r
@@ -157,7 +157,7 @@ fiberOffers _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r identity) 9
             ints ys
     out ++ " " ++ ints l2
 
@@ -173,7 +173,7 @@ fiberAnswers _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r identity) 9
             ints ys
     out ++ " " ++ ints l2
 
@@ -188,7 +188,7 @@ fiberStores _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r identity) 9
             ints ys
     out ++ " " ++ ints l2
 
@@ -203,7 +203,7 @@ recordStored _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r identity) 9
             ints ys
     out ++ " " ++ ints l2
 
@@ -219,7 +219,7 @@ recordOffered _ =
             "q"
         else
             Ref.set r l2
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r identity) 9
             ints ys
     out ++ " " ++ ints l2
 
@@ -231,7 +231,7 @@ setGet b r l2 =
         []
     else
         Ref.set r l2
-        Ref.get r
+        Ref.with r identity
 
 
 calleePaths : ⊤ → String
@@ -261,7 +261,7 @@ bumpIn m r =
             0
 
         Nothing →
-            ys = List.push (Ref.get r) 9
+            ys = List.push (Ref.with r identity) 9
             List.length ys
 
 
@@ -276,9 +276,9 @@ calleeArms _ =
 
 rd : ⊤ → String
 rd _ =
-    case List.head (Ref.get grec) of
+    case Ref.with grec List.head of
         Just x →
-            ints (Ref.get x.h)
+            Ref.with x.h ints
 
         Nothing →
             "none"
