@@ -1,11 +1,11 @@
 -- run (language.md §6 *Evaluation order*): a constrained value with no
--- parameters and a non-function type — a thunk, `($m…) => value` — computes
--- its value once per EVIDENCE, not at every read. `blank` is read three times
--- at `Int`, once at `Colour` and once more at `Int`: its `Debug.log` fires at
--- the first `Int` read, at the `Colour` one, and again at the second `Int`
--- read, because the value kept is the last evidence's (`Lower.memoArrow`):
--- `Int`'s `eq` is the module's `===` helper, `Colour`'s its derived function.
--- It never fires at all five reads.
+-- parameters and a non-function type — a thunk, `($m…) => value` — whose
+-- evaluation is not pure runs its body at EACH read, as a call of a
+-- function of its evidence would (amended 2026-12-30; #3415). `blank` is
+-- read three times at `Int`, once at `Colour` and once more at `Int`, and
+-- its `Debug.log` fires at all five. Until 2026-12-30 it was kept per
+-- evidence (`Lower.memoArrow`) and fired three times. A pure one is still
+-- kept, which no output can show (`emit/ThunkMemoPureOnly`).
 import Node exposing (Program)
 
 

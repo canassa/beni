@@ -1,8 +1,9 @@
 //! The references of a module that may read a value whose body runs at its
 //! read: a top-level value with no parameters that takes evidence and whose
 //! body is not a `lambda`, a `thunk` or an `applied` function (`Convention`).
-//! Its body runs at the read, once per evidence (`Lower.memoArrow`), so the
-//! read calls what the body calls (transparent-effects-proposal.md §14.3
+//! Its body runs at the read (once per evidence where `memo` keeps its value,
+//! `Lower.memoArrow`), so the read calls what the body calls
+//! (transparent-effects-proposal.md §14.3
 //! rule 1, amended 2026-12-30). The generator notes each one (`add`), the
 //! solve marks the ones that take evidence (`Solve.thunkRead`), and
 //! `Effects.run` joins each live one's evaluation class (`join`).

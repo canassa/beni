@@ -103,49 +103,11 @@ fn callsTotal(p: *const PureTotal, site: Inst.Index) bool {
     return use.evidence == 0 and use.arity != 0 and use.arity == p.bir.subRange(@fromBackingInt(@intCast(d.rhs))).len();
 }
 
-/// Whether `site`, a `method_call` (`==`, `≠`, `<`, `x.m y`), runs a
-/// callee that terminates, throws nothing and has no effect once its
-/// operands are evaluated, with no hidden evidence: the checker's own
-/// answer for a method call (checker-v2.md §26, `Totality.termTarget`).
-/// A primitive comparison is `===` or a native order; `String`'s and a
-/// key's order are `String.compare`, total when the checker proved it;
-/// a declaration's method is total when the checker proved it. An
-/// evidence parameter, a derived function and a field call are unknown.
+/// Whether `site`, a `method_call`, runs a callee the checker proved
+/// pure and total (`Dispatch.methodCallTotal`, which the ownership
+/// checker reads too).
 fn methodCallTotal(p: *const PureTotal, site: Inst.Index) bool {
-    const s = p.dispatch.siteOf(site) orelse return false;
-    const callee = s.callee.unwrap() orelse return false;
-    if (p.dispatch.argsAt(s.evidence).len != 0) return false;
-    return switch (p.dispatch.term(callee)) {
-        .primitive => |prim| switch (prim) {
-            .strict_eq, .num_compare, .char_compare => true,
-            .string_compare, .key_compare => p.coreTotal(.String, .compare),
-        },
-        .undetermined => true,
-        .top => |t| p.dispatch.effectDecl(@backingInt(t.decl)).total,
-        .ext => |t| blk: {
-            const iface = &p.interfaces[t.module.int()];
-            const scheme = iface.values[@backingInt(t.value)].scheme;
-            break :blk scheme != .none and iface.schemes[@backingInt(scheme)].total;
-        },
-        else => false,
-    };
-}
-
-/// Whether core's `owner.function` is a declaration the checker proved
-/// total (checker-v2.md §26), however this module reaches it.
-fn coreTotal(p: *const PureTotal, comptime owner: InternPool.WellKnown, function: InternPool.WellKnown) bool {
-    const module = p.graph.lookup(.core, owner.symbol()) orelse return false;
-    if (module == p.module) {
-        for (p.bir.decls, 0..) |d, i| {
-            if (p.bir.symbol(d.name) == function.symbol()) return p.dispatch.effectDecl(@intCast(i)).total;
-        }
-        return false;
-    }
-    if (module.int() >= p.interfaces.len) return false;
-    const iface = &p.interfaces[module.int()];
-    const index = iface.findValue(p.interner, function.symbol()) orelse return false;
-    const scheme = iface.values[@backingInt(index)].scheme;
-    return scheme != .none and iface.schemes[@backingInt(scheme)].total;
+    return Dispatch.methodCallTotal(p.dispatch, p.graph, p.interfaces, p.interner, p.bir, p.module, site);
 }
 
 /// How many evidence arguments the instruction carries.

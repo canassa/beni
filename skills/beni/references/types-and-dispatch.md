@@ -75,17 +75,18 @@ largest : List a → Maybe a
 
 ### Values with a `where` clause
 
-A top-level value with a `where` clause and no parameters is computed at each read, once for
-each set of evidence that a read gives it. Its body is part of the read. When the body or a
-method that the read gives it is impure, the read is impure, so a pure function, such as the
-function that `Ref.update` calls, cannot read it. When the body and the methods are pure, the
-read is pure. The value keeps the result of the last evidence that it got. Thus two reads after
-each other that give the same evidence get the same value, and the same cells in it. A read with
-different evidence computes the value again. If the value is a function, the body runs at the
-first call of that function, and that call is impure when the body is impure. A read cannot wait,
-so a method that the body calls when it runs must not suspend (`must_not_suspend` at the read). A
-method that the body only puts in a lambda that it returns runs when that lambda is called, so it
-can suspend there.
+A top-level value with a `where` clause and no parameters is computed at each read. Its body is
+part of the read. When the body or a method that the read gives it is impure, the read is impure,
+so a pure function, such as the function that `Ref.update` calls, cannot read it. When the body
+and the methods are pure, the read is pure. When the body is pure and calls nothing (literals,
+lambdas, names of values with no `where`, and records, tuples and lists of them), the value
+keeps the result of the last evidence that it got, and a read with the same evidence uses it
+again. Any other body runs at each read, so each read gets its own value and its own cells: one
+method can serve two types (`make : Int → Box x`), so two reads with the same evidence can be at
+two types. If the value is a function, a body that is not kept runs at each call of that function,
+and that call is impure when the body is impure. A read cannot wait, so a method that the body
+calls when it runs must not suspend (`must_not_suspend` at the read). A method that the body only
+puts in a lambda that it returns runs when that lambda is called, so it can suspend there.
 
 ```beni refused=impure_callback
 import Log

@@ -1,13 +1,15 @@
 -- run (language.md §6 *Evaluation order*, checker-v2.md
 -- §12.5): a value with no parameters, a function TYPE and a `where` clause is
 -- defined over its type's parameters, and its body — here the `let` that
--- builds `table` — must not run at EACH CALL, where the identical value without
--- the `where` computes it once, at load. The body runs once
--- per evidence: three calls of `lookup` with one instantiation print one
--- `table (where)` line, at the first call, as three calls of `lookupPlain`
--- print one at load. A curried definition here would print JavaScript
--- source text for the sum, and a body run per call would print three
--- `table (where)` lines.
+-- builds `table` — runs at EACH CALL when its evaluation is not pure
+-- (amended 2026-12-30; #3415): one evidence can serve two instance types, so
+-- a value kept per evidence could be read at the wrong one, and a call is
+-- flat, `lookup(ev, x)`. Three calls of `lookup` print three
+-- `table (where)` lines; three calls of `lookupPlain`, which has no `where`,
+-- print one at load. Until 2026-12-30 the body ran once per evidence, and
+-- `lookup` printed one line at its first call. Once per read instead is
+-- #3429. A curried definition here would print JavaScript source text for
+-- the sum.
 import Node exposing (Program)
 
 

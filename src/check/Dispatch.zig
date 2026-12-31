@@ -195,6 +195,11 @@ pub const DeclInfo = struct {
     /// `Convention.of` over this declaration, written by `Module.zig` (P6). Every
     /// consumer reads it through `Convention.ofDecl`.
     convention: Convention = .plain,
+    /// A `thunk` or `applied` value whose evaluation is pure and makes
+    /// nothing, so its value is kept per evidence (`Lower.memoArrow`). Any
+    /// other such value runs its body at each read or call (`language.md`
+    /// §6's table, amended 2026-12-30; #3415). Written by `Module.zig` (P6).
+    memo: bool = false,
 };
 
 /// A generalised constrained `let` function binding (checker-v2.md §8.4,
@@ -604,6 +609,57 @@ pub fn calleeOf(d: *const Dispatch, inst: Bir.Inst.Index) ?Term {
     const site = d.siteOf(inst) orelse return null;
     const callee = site.callee.unwrap() orelse return null;
     return d.term(callee);
+}
+
+/// Whether `site`, a `method_call` (`==`, `≠`, `<`, `x.m y`) of module
+/// `module` whose instructions are `bir`, runs a callee that terminates,
+/// throws nothing and has no effect once its operands are evaluated, with no
+/// hidden evidence: the checker's own answer for a method call
+/// (checker-v2.md §26, `Totality.termTarget`). A primitive comparison is
+/// `===` or a native order; `String`'s and a key's order are
+/// `String.compare`, total when the checker proved it; a declaration's
+/// method is total when the checker proved it. An evidence parameter, a
+/// derived function and a field call are unknown. The one answer the markup
+/// lowering's evaluation order (`Lower.instSafe`) and the ownership
+/// checker's *A hole evaluated once* (`Enforce.notTotalCalls`) both read
+/// (#3386).
+pub fn methodCallTotal(d: *const Dispatch, graph: *const Graph, interfaces: []const Interface, interner: *const InternPool.Global, bir: *const Bir, module: Graph.Index, site: Bir.Inst.Index) bool {
+    const s = d.siteOf(site) orelse return false;
+    const callee = s.callee.unwrap() orelse return false;
+    if (d.argsAt(s.evidence).len != 0) return false;
+    return switch (d.term(callee)) {
+        .primitive => |prim| switch (prim) {
+            .strict_eq, .num_compare, .char_compare => true,
+            .string_compare, .key_compare => coreTotal(d, graph, interfaces, interner, bir, module, .String, .compare),
+        },
+        .undetermined => true,
+        .top => |t| d.effectDecl(@backingInt(t.decl)).total,
+        .ext => |t| blk: {
+            if (t.module.int() >= interfaces.len) break :blk false;
+            const iface = &interfaces[t.module.int()];
+            if (@backingInt(t.value) >= iface.values.len) break :blk false;
+            const scheme = iface.values[@backingInt(t.value)].scheme;
+            break :blk scheme != .none and iface.schemes[@backingInt(scheme)].total;
+        },
+        else => false,
+    };
+}
+
+/// Whether core's `owner.function` is a declaration the checker proved
+/// total (checker-v2.md §26), however module `module` reaches it.
+pub fn coreTotal(d: *const Dispatch, graph: *const Graph, interfaces: []const Interface, interner: *const InternPool.Global, bir: *const Bir, module: Graph.Index, comptime owner: InternPool.WellKnown, function: InternPool.WellKnown) bool {
+    const target = graph.lookup(.core, owner.symbol()) orelse return false;
+    if (target == module) {
+        for (bir.decls, 0..) |decl, i| {
+            if (bir.symbol(decl.name) == function.symbol()) return d.effectDecl(@intCast(i)).total;
+        }
+        return false;
+    }
+    if (target.int() >= interfaces.len) return false;
+    const iface = &interfaces[target.int()];
+    const index = iface.findValue(interner, function.symbol()) orelse return false;
+    const scheme = iface.values[@backingInt(index)].scheme;
+    return scheme != .none and iface.schemes[@backingInt(scheme)].total;
 }
 
 /// The sites of the instructions `[start, end)`. A declaration's

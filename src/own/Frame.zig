@@ -13999,7 +13999,7 @@ fn siblingsReadEagerly(f: *Frame, p: u32, x: u32) Error!bool {
         if (f.charge(1)) return true;
         switch (bir.instTag(k)) {
             .lambda => continue,
-            .call => if (f.m.notTotalCall(k.int())) continue,
+            .call, .method_call => if (f.m.notTotalCall(k.int())) continue,
             .local => if (try f.layoutLen(try f.m.placeOfInst(k.int())) != 0) return true,
             else => {},
         }

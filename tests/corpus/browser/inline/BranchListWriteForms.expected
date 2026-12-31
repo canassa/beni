@@ -1,0 +1,99 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <main>
+      <section data-arm="dot">
+        <p>"2"</p>
+      </section>
+      ""
+      ""
+      ""
+      ""
+      ""
+      <button>"Next"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      ""
+      <section data-arm="append">
+        <p>"2"</p>
+      </section>
+      ""
+      ""
+      ""
+      ""
+      <button>"Next"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      ""
+      ""
+      <section data-arm="update">
+        <p>"1"</p>
+      </section>
+      ""
+      ""
+      ""
+      <button>"Next"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      ""
+      ""
+      ""
+      <section data-arm="set">
+        <p>"1"</p>
+      </section>
+      ""
+      ""
+      <button>"Next"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      ""
+      ""
+      ""
+      ""
+      <section data-arm="helper">
+        <p>"2"</p>
+      </section>
+      ""
+      <button>"Next"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      ""
+      ""
+      ""
+      ""
+      ""
+      <section data-arm="glue">
+        <p>"2"</p>
+      </section>
+      <button>"Next"</button>
+    </main>
+  </div>
+</body>
+-- click button
+(the DOM did not change)

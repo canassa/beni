@@ -1323,7 +1323,8 @@ every group of the module has been checked (§14.4).
    *Amended 2026-12-30 (#2834): **a read of a value whose body runs at its read is a call of its
    initialiser.*** A top-level value with a `where` clause, no parameters and a body that is no
    `lambda` runs that body at a read, with the evidence the read hands it, once per evidence
-   (`Lower.memoArrow`; `language.md` §6's table): a *thunk*, whose type is no function
+   (`Lower.memoArrow`; `language.md` §6's table; since #3415 only when its evaluation is pure and
+   makes nothing, and otherwise at each read or call): a *thunk*, whose type is no function
    (checker-v2.md §12.5), and an *applied* function such as `h = compose h g` (`Convention`). So the
    read joins into its ambient the use's copy of each `where` method that the value's evaluation
    calls, and a class of its own at the level of the value's evaluation class. A method the body
@@ -1429,6 +1430,13 @@ every group of the module has been checked (§14.4).
    `Box Int` and at `Box String` passes the same evidence, and both reads get the one `Box` and the
    cell inside it: a write of `7` through the first is read through the second as a `String`
    (#3415). That hole is the type rule's and the memo's, not the classes'.
+   *Amended 2026-12-30 (#3415, the manager's decision; the owner may reverse it): closed by the
+   memo.* A value that takes evidence keeps its value only when its evaluation is pure and makes
+   nothing (`language.md` §6's table, amended 2026-12-30). A thunk that makes a cell runs its body
+   at each read, so each read makes a cell of its own and no two reads share one, whatever their
+   evidence: `run/ThunkCellPerEvidence` prints 0, 0, 0, and `run/ThunkCellPerType` reads `Box Int`
+   and `Box String` apart, in its own module and from another. The sentences above about reads
+   that share a cell describe the memo before this amendment.
 
    The set of fixed values is read off the evaluation classes that the solve gives, so
    `Effects.run` solves again with that set until the set stops growing. It can only grow, because

@@ -1,0 +1,29 @@
+-- emit: a value with a `where` clause and no parameters whose body is no
+-- `lambda` keeps its value per evidence only when its evaluation is pure
+-- and makes nothing (language.md §6's table, amended 2026-12-30; #3415).
+-- `ops` is a record of lambdas: its arrow keeps the last evidence and its
+-- value, `ops$ev$k0` and `ops$ev$v`. `fresh` calls a method, which may make
+-- a cell, and `again` reads `fresh`: neither keeps anything, and each read
+-- runs its body. `hOf` is an applied function whose body calls a method:
+-- each call runs it.
+
+pub ops : { same : a, a → Bool }
+    where a.eq : a, a → Bool
+ops = { same = λx y → x == y }
+
+
+pub fresh : a
+    where a.make : Int → a
+fresh = a.make 0
+
+
+pub again : a
+    where a.make : Int → a
+again = fresh
+
+
+pub hOf : Int → a
+    where a.make : Int → a
+hOf =
+    t = a.make 0
+    λn → t
