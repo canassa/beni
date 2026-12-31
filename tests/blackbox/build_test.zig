@@ -5507,7 +5507,9 @@ test "a release build maps hand-written JavaScript back to the file it is writte
     // names `explode`, the callback and `crash` at their lines in
     // `Hand.js`. A second
     // program reaches `core/Record.js`, which is embedded: `beni:///` and
-    // its path.
+    // its path. It hands `Record.copy` on as a value: a call of it is
+    // written in place and needs no file (`backend.md` §4, *`Record.copy`
+    // is a spread*).
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try writeMappedHandPlatform(&w);
@@ -5521,14 +5523,12 @@ test "a release build maps hand-written JavaScript back to the file it is writte
         \\    y : Int
         \\
         \\
-        \\moved : Point → Point
-        \\moved p = { Record.copy p | x = p.x + 10 }
+        \\moved : Point, (Point → Point) → Int
+        \\moved p f = (f p).x + 10
         \\
         \\
         \\main : Program
-        \\main =
-        \\    p = moved { x = 1, y = 2 }
-        \\    Node.print (String.fromInt p.x)
+        \\main = Node.print (String.fromInt (moved { x = 1, y = 2 } Record.copy))
         \\
     );
     try w.write("check-release-map.mjs", check_release_map_script);
@@ -5561,7 +5561,7 @@ test "a release build maps hand-written JavaScript back to the file it is writte
     });
     const rec_built = try w.runWith(&.{ "build", "--platform=node", "--release", "--source-maps", "--out=rec-out", "rec" }, .{ .raw_diagnostics = true });
     try expectBuilt(rec_built);
-    const rec_checked = try w.runNode(&.{ "check-release-map.mjs", "rec-out/_main.mjs", "no", "b=|a=>({...a})", "({...|a})" });
+    const rec_checked = try w.runNode(&.{ "check-release-map.mjs", "rec-out/_main.mjs", "no", "d=|a=>({...a})", "({...|a})" });
 
     // ┌─────────────────────────────────────────┐
     // │ VERIFY OUTPUT                           │
@@ -5600,11 +5600,11 @@ test "a release build maps hand-written JavaScript back to the file it is writte
     try testing.expectEqualStrings(
         \\version 3, file _main.mjs
         \\source beni:///platforms/node/Rt.beni: embedded
-        \\source beni:///core/Record.js: embedded
         \\source beni:///platforms/node/Node.beni: embedded
         \\source beni:///core/String.beni: embedded
+        \\source beni:///core/Record.js: embedded
         \\source ../rec/Main.beni: its text
-        \\b=|a=>({...a}) -> Record.js:6:22 copy
+        \\d=|a=>({...a}) -> Record.js:6:22 copy
         \\({...|a}) -> Record.js:6:34 r
         \\
     , rec_checked.stdout);

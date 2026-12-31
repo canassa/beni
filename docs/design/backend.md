@@ -3251,6 +3251,35 @@ the edge a written-in-place use would add, as for every intrinsic. Fixtures: `ru
 on two numbers and on two strings, in place and as a value, both builds) and
 `emit/release/core/JsCompare` (the four shapes under the release optimiser).
 
+### `Record.copy` is a spread
+
+*Added 2026-12-31 (#2889).* A saturated call `Record.copy r` is written as `{ ...r }`, the body of its
+sibling `core/Record.js`, with no call and no import (`Lower.callPlan`; `JsIntrinsic.recordCopied`,
+keyed on the core package, the `Record` module and the name). `Reach` drops the edge by the same test.
+Passed as a value, `Record.copy` is the sibling's function.
+
+**An update of a copy is one spread.** `{ Record.copy r | a = 1 }` is `{ ...r, a: 1 }`: the update makes
+a new object, so the copy's own object is not made (`Lower.spreadOperand`). It is safe for these
+reasons:
+
+- The object of the copy has no name in the program. Its one reader is the update, which reads its
+  fields and does not keep it. So no later write can edit it, and no two live names can share it.
+- The result is a new object in both forms, and it holds the same field values. The ownership checker
+  gives its verdict from the program, before lowering, and that verdict holds of the result.
+- The copy is taken before the field values run (`language.md` §6). In `{ ...r, a: v }` the spread
+  also comes before `v`. When a value needs statements, those statements come before the object, and
+  they can write `r` where a build writes records in place (`Input.records_checked`). There the copy
+  stays bound before them, `const t = { ...r }`, and the update reads `t`. In every other build no
+  record is written in place, so the update reads `r` itself.
+
+An update that is written in place (*Every platform edits in place*, above) binds the copy and
+writes it: `const t = { ...r }; t.a = 1`. That is one object also.
+
+Fixtures: `emit/RecordCopyUpdate` and `emit/release/RecordCopyUpdate` (a name, a call and an update as
+what is copied, a value that needs statements, a copy with no update, `Record.copy` as a value),
+`emit/release/app/SpecRecordLambdaUpdate`, and `run/RecordCopyBeforeWrite` (a value that writes the
+copied record; `test-records-in-place` runs it with the write in place).
+
 ## 5. Module output and linking
 
 Dev: one `.mjs` per module, ESM `import`/`export` between them, names as `Module$name` so a stack

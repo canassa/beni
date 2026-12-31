@@ -1,0 +1,46 @@
+-- `Record.copy r` is the spread `{ ...r }`, and an update of the copy is one
+-- spread of `r` (backend.md §4, *`Record.copy` is a spread*): the update makes
+-- the new object, so the copy makes none. A field value that needs statements
+-- changes nothing, and neither does a base that is a call. Passed as a value,
+-- `Record.copy` is its sibling's function.
+type alias App =
+    count : Int
+    name : Maybe String
+    tag : Int
+
+
+pub tagged : App → App
+tagged app = { Record.copy app | tag = 2 }
+
+
+pub named : App, List Int → App
+named app xs =
+    { Record.copy app
+        | count =
+            case xs of
+                [] →
+                    0
+                [ x, …rest ] →
+                    x + List.length rest
+        , tag = 3
+    }
+
+
+pub fresh : Int → App
+fresh n = { count = n, name = Nothing, tag = n * n }
+
+
+pub made : Int → App
+made n = { Record.copy (fresh n) | tag = 4 }
+
+
+pub twice : App → App
+twice app = { Record.copy { Record.copy app | tag = 5 } | count = 6 }
+
+
+pub alone : App → App
+alone app = Record.copy app
+
+
+pub all : List App → List App
+all apps = List.map apps Record.copy

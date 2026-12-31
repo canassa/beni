@@ -1252,6 +1252,9 @@ pub const Builder = struct {
                     // `Ref.with`, `update` and `modify` are written in place
                     // (`Lower.refOperation`): `refEdges` names what they name.
                     marks[d.lhs] = true;
+                } else if (JsIntrinsic.recordCopied(b.in.graph, b.in.interfaces, bir, @fromBackingInt(@intCast(i)), interner) != null) {
+                    // `Record.copy r` is the spread `{ ...r }` (`Lower.callPlan`).
+                    marks[d.lhs] = true;
                 } else if (JsIntrinsic.of(b.in.graph, b.in.interfaces, bir, @fromBackingInt(@intCast(d.lhs)), interner)) |which| {
                     _ = which;
                     marks[d.lhs] = true;
