@@ -355,16 +355,15 @@ pub fn paired(s: *Solve, region: Bir.Inst.Index) Error!void {
 /// runs at its read (a `thunk` or an `applied` function, `ThunkReads`) runs
 /// that body there: each method it is handed and the body calls joins the
 /// class of the code the read is in (transparent-effects-proposal.md §14.3
-/// rule 1, amended 2026-12-30). Here the read notes its copies.
-pub fn thunkRead(s: *Solve, inst: Bir.Inst.Index, copy: Var) Error!void {
+/// rule 1, amended 2026-12-30; an applied function's read runs its body
+/// there too, through its read entry, amended 2026-12-31). Here the read
+/// notes its copies.
+pub fn thunkRead(s: *Solve, inst: Bir.Inst.Index) Error!void {
     const e = s.cx.effects orelse return;
     const made = s.instantiate.made.items;
     if (made.len == 0) return;
     const t = e.thunk_reads.get(@backingInt(inst)) orelse return;
     t.live = true;
-    // An `applied` function's body runs at the first call of what the read
-    // answers, so the copy's own class calls each method too.
-    if (TypeStore.paramCount(s.store(), copy) != 0) t.copy = copy.toOptional();
     // Which of them the body calls is known after a solve of the effect
     // graph (`ThunkReads.joinMethods`).
     t.methods_start = @intCast(e.thunk_reads.methods.items.len);
@@ -478,7 +477,7 @@ pub fn solve(s: *Solve, first: Constraint) Error!void {
                 // §14.3 rules 3 and 4).
                 const copy = try s.instantiate.copyRecorded(@fromBackingInt(@intCast(node.b)), s.instantiate.decl orelse std.math.maxInt(u32));
                 try s.instantiated(node.region);
-                try s.thunkRead(node.region, copy);
+                try s.thunkRead(node.region);
                 _ = try s.unify(@fromBackingInt(@intCast(node.a)), copy, node.region, node.category);
             },
             .reference => {
@@ -487,7 +486,7 @@ pub fn solve(s: *Solve, first: Constraint) Error!void {
                 if (try s.instantiate.reference(node.region)) |scheme| {
                     const copy = try s.instantiate.copy(scheme);
                     try s.instantiated(node.region);
-                    try s.thunkRead(node.region, copy);
+                    try s.thunkRead(node.region);
                     _ = try s.unify(target, copy, node.region, node.category);
                     if (s.jsCast(node.region)) |which| {
                         const decl = s.instantiate.decl orelse std.math.maxInt(u32);

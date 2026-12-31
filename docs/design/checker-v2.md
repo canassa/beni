@@ -1830,7 +1830,14 @@ at one type and read at another, a silent wrong answer. `Queue.unbounded ⊤` an
   a `where` is evaluated once per evidence, and `Int` and `String` share one `eq`, so a held
   constrained variable is no exception. *Amended 2026-12-30:* since #3415 such a value whose
   evaluation makes something runs at each read instead, so it shares nothing between reads; the
-  rule is kept as it is.) A variable a `let` function of the body generalises is
+  rule is kept as it is. *Amended 2026-12-31 (#3429):* the rule no longer applies to such a
+  value whose type is a function (an *applied* function). One whose evaluation is not `pure`
+  keeps no memo and is read through its read entry, so every read evaluates the body afresh at
+  that read's one type: what it makes is never shared between two reads, and the refusal bought
+  no guarantee (CLAUDE.md rule 7). Since #3429 a read of an applied function also joins its body
+  into the code around it, so `g = (h = helper ⊤; λx → h x)` over a `helper ⊤ = nextId` would
+  have been newly refused. A thunk keeps the rule (`check/bad/TopLevelConstrainedCellNotGeneral`).
+  `run/AppliedReadThroughHelper`.) A variable a `let` function of the body generalises is
   that function's, a new one per call, and a `number` nothing fixed is quantified in no type. So `cells = Ref.make []` is refused, `cells : Ref (List Int)`
   over the same body checks, `header = Html.text "x"` is pure and stays polymorphic, and a value
   whose block logs and then is a `λ` (`run/EvidenceFunctionBodyPerCall`) checks. The refusal is
@@ -3942,6 +3949,18 @@ pub fn of(decl_params: u32, body_is_lambda: bool, value_arity: u32, evidence: u1
   `dispatch_bytes` also refuses a `thunk` row with a non-zero arity, and the flat call sites
   that never meet a thunk (`receiverCall`, `typeDispatchExpr`, `applyEvidence`, `namedPartCall`)
   assert `Convention.call` is `flat`.
+
+*Amended 2026-12-31 (#3429):* a fourth convention, **`read`**, is an applied function (no
+parameters, evidence, a function type and a body that is no `lambda`) whose read can be seen: its
+body is not pure, calls a method, may make something, or reads a value whose read can be seen.
+`of` takes that fact as a fifth argument, `fresh`, and answers `read` where it would answer
+`function` for an applied function. `definition` is `read`, `($m…) => value`; `defers` is false;
+`call` is `applied`; `referenceArity` is 0. An import learns it from the scheme's `fresh_read`
+bit (interface format 27), so `ofImport` passes it too. The flat call sites above meet a `read`
+value as a method or as evidence, and read it first: `Lower.termCallee` makes the callee
+`h(ev…)` with no evidence in front, and evidence naming it is `(p…) => h(ev…)(p…)`. The
+`decl` line of `dump --stage=dispatch` prints `convention=read`. `language.md` §6's table and
+`static-dispatch-spike.md` A.85, both amended 2026-12-31, say what a program sees.
 
 ---
 

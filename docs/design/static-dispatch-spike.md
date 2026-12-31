@@ -4740,6 +4740,20 @@ decision). `run/ThunkCellPerType`; `run/EvidenceFunctionBodyPerCall.beni` prints
 `run/EvidenceThunkImpurePerRead.beni`, and its `Debug.log` fires at each read;
 `emit/ThunkMemoPureOnly.beni` pins both shapes.
 
+*Amended 2026-12-31 (#3429, the manager's decision; the owner may reverse it): an `applied` value
+whose read can be seen runs its body once per read.* Its convention is `read`
+(`Convention.read`): defined `($m…) => { …; return <body>; }` as a thunk is, a read in value
+position is `h(ev…)` and answers the closure, and a call is `h(ev…)(args…)`, a read and then a
+call. A method call, a return-type dispatch and a derived body's call of such a value read it
+first in the same way, and evidence that names it is `(p…) => h(ev…)(p…)`. A read can be seen when
+the body is not pure, calls a method, may make something, or reads a value whose read can be seen;
+the checker decides it (`Module.zig`'s `freshReads`), the dispatch table carries it as the
+convention (format 18), and an interface as the scheme's `fresh_read` bit (format 27), because an
+importer cannot tell an applied value from a function with parameters. Every other `applied`
+value keeps the flat convention and its output byte for byte. `run/AppliedReadCalledTwice`
+prints 1 and 2; `run/AppliedReadOncePerRead` reads one from another module and hands one to
+`List.map`.
+
 **A.86 — a derived part whose type is decided later is a part site; an untyped own method is
 refused** (§6.3.1 step 4, §10.12, 2026-09-23). `targetFor` writes `err` for a part
 whose position is a flex variable, and `Lower` answers an `err` part structurally (`Basics.eq`,

@@ -1,12 +1,13 @@
 -- check/bad: an `applied` function (no parameters, evidence, a function
--- type and a body that is no `lambda`) runs its body once per evidence, at
--- the first call of what a read answers: here `a.mk 0`, whose `mk` bumps a
--- counter. So a read inside the pure function `Ref.update` calls is
--- `impure_callback` (`t1`), and so is a call there of what a read outside
--- answered, directly (`t2`) or through a helper (`t3`)
--- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30;
--- #2834). Before, the read joined nothing and `t1` checked; the read's type
--- stayed pure, so `t2` and `t3` checked and `t2` threw at run time.
+-- type and a body that is no `lambda`) whose read can be seen runs its body
+-- at each read: here `a.mk 0`, whose `mk` bumps a counter. So a read inside
+-- the pure function `Ref.update` calls is `impure_callback` (`t1`). A read
+-- outside it ran the body already, so a call there of what the read
+-- answered, directly (`t2`) or through a helper (`t3`), runs only the
+-- lambda and checks (transparent-effects-proposal.md §14.3 rule 1, amended
+-- 2026-12-30 and 2026-12-31; #2834, #3429). From #2834 until #3429 the body
+-- ran at the first call of what a read answered, and `t2` and `t3` were
+-- refused too; before #2834 the read joined nothing and all three checked.
 import Counts
 import Ref
 
