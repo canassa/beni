@@ -381,9 +381,14 @@ jobs:
           fi
           if [ "$EVENT" = pull_request ]; then
             git rev-parse --verify --quiet HEAD^2 > /dev/null || { echo "HEAD is not a merge commit"; exit 1; }
-            # Task's explicit imports and their dependencies, including
+            # The platforms of the pages a pull request runs, and the
+            # layers below them: `browser/managed/` is built for
+            # `browser`, `browser/inline/Worker*` for `browser-inline`,
+            # and both stand on `browser-base` and `html`. A pathspec
+            # names a directory, not a prefix, so each has its own entry.
+            # Then Task's explicit imports and their dependencies, including
             # the prelude. Keep this list with Task's imports.
-            runtime=(platforms/browser src/js
+            runtime=(platforms/{browser,browser-inline,browser-base,html} src/js
               core/{Task,Duration,Schedule,Js,List,Basics,Maybe,Result,String,Char,Int,Float,Debug}.{beni,js})
             # The page driver runs every Chrome page, and the gates put its
             # bytes in each page's digest (tests/blackbox/browser.zig). So
@@ -404,14 +409,14 @@ jobs:
             changed=$(git diff --name-only HEAD^1 HEAD -- "${runtime[@]}" "${driver[@]}")
             echo "$changed"
             if [ -z "$changed" ]; then
-              echo "::notice::No browser runtime, Task dependency, JavaScript backend or page driver changed; skip the Chrome corpus."
+              echo "::notice::No browser platform, Task dependency, JavaScript backend or page driver changed; skip the Chrome corpus."
               run=false
             fi
             # The site check also reads the examples and their site build,
             # the platforms its examples are written for, and the check itself.
-            site=$(git diff --name-only HEAD^1 HEAD -- "${runtime[@]}" examples platforms/browser-tea platforms/browser-inline tests/browser/pages.mjs)
+            site=$(git diff --name-only HEAD^1 HEAD -- "${runtime[@]}" examples platforms/browser-tea tests/browser/pages.mjs)
             if [ -z "$site" ]; then
-              echo "::notice::No example, browser runtime or site check changed; skip the site check."
+              echo "::notice::No example, browser platform or site check changed; skip the site check."
               pages=false
             fi
             echo "$site"

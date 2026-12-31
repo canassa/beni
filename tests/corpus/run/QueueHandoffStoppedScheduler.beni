@@ -8,9 +8,12 @@
 -- its canceller, so it leaves the line and the value goes to the next
 -- taker. `t` is the taker on the scheduler `s` that stops, `u` a taker on
 -- the program's scheduler, and the offer comes from a third scheduler.
--- Each stop's deadline is 1 ms or 10 s, and the main fiber sleeps 20 ms
--- after the stop: a timer fires only once every microtask has run, so the
--- order does not depend on the machine.
+-- Each stop's deadline is 1 ms or 10 s. `stopScheduler` only queues the
+-- teardown, a microtask, and the teardown sets the deadline's timer. So the
+-- main fiber sleeps twice: the first timer fires only once every microtask
+-- has run, and the 20 ms timer is then set after the deadline's. It is set
+-- later and is longer than 1 ms, so it fires after that deadline on a
+-- machine of any speed (#2730).
 import Duration
 import Io
 import Node exposing (Program)
@@ -76,6 +79,7 @@ scenario other name deadline body =
         Task.yieldNow ⊤
         f
     Task.stopScheduler s deadline (report name _)
+    Task.sleep (Duration.millis 1)
     Task.sleep (Duration.millis 20)
     u = Task.spawn λ⊤ → Debug.log "${name}: u took" (Queue.take q)
     Task.yieldNow ⊤

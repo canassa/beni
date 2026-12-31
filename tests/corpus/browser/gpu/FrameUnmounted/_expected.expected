@@ -1,0 +1,28 @@
+-- load
+<body>
+  <main>
+    <canvas id="gpu" width="4" height="4"></canvas>
+    <button id="draw">"draw"</button>
+    <button id="hold">"hold"</button>
+    <ol></ol>
+  </main>
+</body>
+-- click #draw
+console.info: released: Done
+console.info: update: Ok 1 receipts
+<body>
+  <main>
+    <canvas id="gpu" width="4" height="4"></canvas>
+    <button id="draw">"draw"</button>
+    <button id="hold">"hold"</button>
+    <ol>
+      <li>"Ok 1 receipts"</li>
+    </ol>
+  </main>
+</body>
+-- click #hold
+(the DOM did not change)
+-- stop
+(stopped)
+console.info: released: Cancelled
+<body></body>

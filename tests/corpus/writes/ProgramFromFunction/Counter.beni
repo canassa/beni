@@ -1,0 +1,27 @@
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+    | Reset
+
+
+view : Int → Html Msg
+view n = <button onClick={Inc}>{n}</button>
+
+
+pub from : Int → Tea.Program
+from start =
+    Tea.sandbox
+        { init = λ⊤ → start
+        , update =
+            λmsg n →
+                case msg of
+                    Inc →
+                        n + 1
+
+                    Reset →
+                        start
+        , view = view
+        }

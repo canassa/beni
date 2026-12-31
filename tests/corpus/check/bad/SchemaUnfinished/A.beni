@@ -1,0 +1,10 @@
+-- A module whose schema body has no schema instruction is checked with
+-- `core/Schema` in the build (#2726). The checker builds a schema's members
+-- from the types of `Schema`, whatever its body is, so `Models` and `Group`
+-- depend on `Schema` as this module does. Without that edge a safe compiler
+-- found a read that the module's cache key does not cover, and printed an
+-- INTERNAL ERROR after the parse error.
+-- Expected: the parse errors of `Models` and of `Group`, and nothing else.
+-- This module is here to bring `Schema` into the build.
+pub schema Models =
+    id : Int

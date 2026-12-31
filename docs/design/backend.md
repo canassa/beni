@@ -3251,6 +3251,35 @@ the edge a written-in-place use would add, as for every intrinsic. Fixtures: `ru
 on two numbers and on two strings, in place and as a value, both builds) and
 `emit/release/core/JsCompare` (the four shapes under the release optimiser).
 
+### `Record.copy` is a spread
+
+*Added 2026-12-31 (#2889).* A saturated call `Record.copy r` is written as `{ ...r }`, the body of its
+sibling `core/Record.js`, with no call and no import (`Lower.callPlan`; `JsIntrinsic.recordCopied`,
+keyed on the core package, the `Record` module and the name). `Reach` drops the edge by the same test.
+Passed as a value, `Record.copy` is the sibling's function.
+
+**An update of a copy is one spread.** `{ Record.copy r | a = 1 }` is `{ ...r, a: 1 }`: the update makes
+a new object, so the copy's own object is not made (`Lower.spreadOperand`). It is safe for these
+reasons:
+
+- The object of the copy has no name in the program. Its one reader is the update, which reads its
+  fields and does not keep it. So no later write can edit it, and no two live names can share it.
+- The result is a new object in both forms, and it holds the same field values. The ownership checker
+  gives its verdict from the program, before lowering, and that verdict holds of the result.
+- The copy is taken before the field values run (`language.md` §6). In `{ ...r, a: v }` the spread
+  also comes before `v`. When a value needs statements, those statements come before the object, and
+  they can write `r` where a build writes records in place (`Input.records_checked`). There the copy
+  stays bound before them, `const t = { ...r }`, and the update reads `t`. In every other build no
+  record is written in place, so the update reads `r` itself.
+
+An update that is written in place (*Every platform edits in place*, above) binds the copy and
+writes it: `const t = { ...r }; t.a = 1`. That is one object also.
+
+Fixtures: `emit/RecordCopyUpdate` and `emit/release/RecordCopyUpdate` (a name, a call and an update as
+what is copied, a value that needs statements, a copy with no update, `Record.copy` as a value),
+`emit/release/app/SpecRecordLambdaUpdate`, and `run/RecordCopyBeforeWrite` (a value that writes the
+copied record; `test-records-in-place` runs it with the write in place).
+
 ## 5. Module output and linking
 
 Dev: one `.mjs` per module, ESM `import`/`export` between them, names as `Module$name` so a stack
@@ -7656,6 +7685,14 @@ module â nothing outside the module can name it â is ONE saturated cal
 suspend, in another declaration that has no second body, inside a function (a top-level constant's
 expression would need a called arrow to hold the statements). A declaration that refers to itself
 qualifies only when every such reference is a tail self-call: it is a loop (Â§8).
+*Amended 2026-12-31* (#2778): a declaration that is used where no instruction of its module shows it
+is not called once, and is not taken in: a value the emitter calls itself, and a payload extractor
+that is not `pub`, which an event's listener calls (`boundary.md` §9.3). One list says which
+(`Lower.markUnshown`), and the pass that finds results nothing reads (`Lower.unobserved`) asks the
+same list. Before, an extractor that one function also called was written in that function only, and
+the listener named a variable that nothing declares (`browser/inline/PrivateViaCalledOnce`);
+`core/Ref`'s `stale`, which the operations written in place call, was lost in the same way
+(`run/RefStaleReadWithHandedOn`).
 
 **Which calls take it in â R47-3's rule, measured.** A body written in place has to bind every
 argument that is not an atom to a `const` of its own, which costs about what dropping the call and
@@ -7724,6 +7761,12 @@ before, it leaves the call standing (`Lower.leavesCall`).
   never left out, so every order that lowering discovers is the order it was. A body entered the
   same way takes in and names the same functions. A safety build checks that at every body written
   in place (`Lower.inlineEnd`), so the parts that are dropped are the parts that were dropped.
+  *Amended 2026-12-31* (#2778): the check knows a body by its declaration and its entry. The other
+  things a decision reads are the same for each writing of the body, and a safety build asserts it.
+  The declaration being lowered is the body's own. A body is always inside a function. A call finds
+  its callee open only when it is a call of the function itself: a candidate has one caller, so the
+  open bodies are the caller, the caller's caller and so on, and a call of one of them is a cycle
+  that nothing outside it uses, which reachability removes.
 - **How deep.** 8 bodies. No program of the corpus nests candidates more than 4 deep (7 720
   lowered modules of the release builds of `emit/`, `run/` and `browser/`: 3 337 at depth 1, 2 087
   at 2, 1 525 at 3, 771 at 4; `workers/` and `bench/corpus` reach 3), so each of them is lowered

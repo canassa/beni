@@ -321,6 +321,27 @@ pub fn refCall(graph: *const Graph, interfaces: []const Interface, bir: *const B
     return refOf(graph, interfaces, bir, @fromBackingInt(@intCast(d.lhs)), interner);
 }
 
+/// The record that call instruction `call` copies, or null: the argument of
+/// a saturated call of core's `Record.copy`, which `Lower` writes as the
+/// spread `{ ...r }` (`backend.md` §4, *`Record.copy` is a spread*) and
+/// `Reach` follows no edge for. Never a user's module of that name.
+pub fn recordCopied(graph: *const Graph, interfaces: []const Interface, bir: *const Bir, call: Inst.Index, interner: anytype) ?Inst.Index {
+    if (call.int() >= bir.insts.len or bir.instTag(call) != .call) return null;
+    const d = bir.instData(call);
+    const callee: Inst.Index = @fromBackingInt(@intCast(d.lhs));
+    if (callee.int() >= bir.insts.len or bir.instTag(callee) != .ext_value) return null;
+    const c = bir.instData(callee);
+    const module: Graph.Index = @fromBackingInt(@intCast(c.lhs));
+    if (module.int() >= interfaces.len) return null;
+    if (graph.modulePackage(module) != .core) return null;
+    if (!same(interner.slice(graph.moduleName(module)), "Record")) return null;
+    const iface = &interfaces[module.int()];
+    if (c.rhs >= iface.values.len) return null;
+    if (!same(interner.slice(iface.symbols[@backingInt(iface.values[c.rhs].name)]), "copy")) return null;
+    const args = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
+    return if (args.len == 1) args[0] else null;
+}
+
 pub fn of(graph: *const Graph, interfaces: []const Interface, bir: *const Bir, inst: Inst.Index, interner: anytype) ?Which {
     if (bir.instTag(inst) != .ext_value) return null;
     const d = bir.instData(inst);

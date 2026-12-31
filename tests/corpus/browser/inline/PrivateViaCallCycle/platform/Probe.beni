@@ -1,0 +1,45 @@
+--! A payload extractor that is not `pub`, `probe`, in a cycle: it calls
+--! `other`, and `other` calls it, each from one place (backend.md §9, *A
+--! function called once is written where it is called*). Only the event keeps
+--! the two alive.
+
+import Html exposing (Html)
+import Js
+
+
+--| The event object the extractors are handed.
+pub foreign type Event
+
+
+--| The text, as a text hole shows it.
+pub markup text : String → Html msg
+
+
+--| The same markup, its messages passed through the function.
+pub markup map : Html a, (a → b) → Html b
+
+
+pub element "*"
+
+
+pub attribute "*" : String
+
+
+pub event "onProbe" name "probe" via probe : String
+
+
+-- Not `pub`: only `onProbe` and `other` name it.
+probe : Event → String
+probe ev =
+    if Js.to (Js.get (Js.from ev) "detail") == "a" then
+        "probe"
+    else
+        other ev
+
+
+other : Event → String
+other ev =
+    if Js.to (Js.get (Js.from ev) "detail") == "a" then
+        probe ev
+    else
+        "other"

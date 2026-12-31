@@ -7,7 +7,7 @@
   the cell's module saw. Its reads stayed compiled as calls that cannot suspend, and the
   program printed `[object Object]` where it should have waited. The manager took option 1:
   refuse the importer's write.
-- The interface now publishes a `cell` bit (bit 14 of a class word, format 27 → 28) on a class
+- The interface now publishes a `cell` bit (bit 14 of a class word, format 28 → 29) on a class
   another module can write into a fixed class, as a `sync` demand when the fixed class does not suspend.
   `applyImported` turns it into a demand of
   kind `cell`, and `Sync` reports it as the new error `cell_rung_raised`, naming the cell, the

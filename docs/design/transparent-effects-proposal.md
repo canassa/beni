@@ -1527,7 +1527,7 @@ every group of the module has been checked (§14.4).
    that a value carried by `Msg` holds, and a page that handed its `view` a model with an impure
    machine in it was refused, though nothing in the view calls the machine
    (`browser/tea/BallMachine`). That narrower hole, an impure function in a cell its module calls
-   as pure, is #3527. Interface format 28.
+   as pure, is #3527. Interface format 29.
 4. **A reference to a generalised local `let` binding shares its classes** (§4.2 rule 7): its
    instance and its definition are one class, which is §4.3's extraction hazard, accepted.
 5. **An annotation's arrows are inferred, never promised.** The annotation says nothing about

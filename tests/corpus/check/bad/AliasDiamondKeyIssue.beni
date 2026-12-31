@@ -1,0 +1,313 @@
+-- check/bad: three diamonds of aliases 22 deep, `A{i} a = A{i-1} (A{i-1} a)`,
+-- whose bottom alias has a function as a `Dict` key in its body. No
+-- expansion that met a key-kind issue was shared, so each outer application
+-- expanded its body again, about 2^22 bodies, and this file did not end
+-- (#2716). Such an expansion is now shared inside one region
+-- (checker-v2.md §7.4, amended 2026-12-31).
+--
+-- Each written type has its own message, and no message comes two times: `two`
+-- has one at each side of its arrow. The key of `T0` names its parameter, so
+-- `text` has `Int → Int` and `String → Int`. `T0` and `A0` keep their
+-- readable type: `"s"` is not `Int`. The chain of `E0` ends at the refused
+-- key, so `E22 Int` is a hole, and the body of `hole` has no mismatch.
+import Dict exposing (Dict)
+
+
+type alias K x a =
+    a
+
+
+type alias V k a =
+    K (Dict k Int) a
+
+
+type alias A0 a =
+    K (Dict (Int → Int) Int) a
+
+
+type alias A1 a =
+    A0 (A0 a)
+
+
+type alias A2 a =
+    A1 (A1 a)
+
+
+type alias A3 a =
+    A2 (A2 a)
+
+
+type alias A4 a =
+    A3 (A3 a)
+
+
+type alias A5 a =
+    A4 (A4 a)
+
+
+type alias A6 a =
+    A5 (A5 a)
+
+
+type alias A7 a =
+    A6 (A6 a)
+
+
+type alias A8 a =
+    A7 (A7 a)
+
+
+type alias A9 a =
+    A8 (A8 a)
+
+
+type alias A10 a =
+    A9 (A9 a)
+
+
+type alias A11 a =
+    A10 (A10 a)
+
+
+type alias A12 a =
+    A11 (A11 a)
+
+
+type alias A13 a =
+    A12 (A12 a)
+
+
+type alias A14 a =
+    A13 (A13 a)
+
+
+type alias A15 a =
+    A14 (A14 a)
+
+
+type alias A16 a =
+    A15 (A15 a)
+
+
+type alias A17 a =
+    A16 (A16 a)
+
+
+type alias A18 a =
+    A17 (A17 a)
+
+
+type alias A19 a =
+    A18 (A18 a)
+
+
+type alias A20 a =
+    A19 (A19 a)
+
+
+type alias A21 a =
+    A20 (A20 a)
+
+
+type alias A22 a =
+    A21 (A21 a)
+
+
+type alias T0 a =
+    K (Dict (a → Int) Int) a
+
+
+type alias T1 a =
+    T0 (T0 a)
+
+
+type alias T2 a =
+    T1 (T1 a)
+
+
+type alias T3 a =
+    T2 (T2 a)
+
+
+type alias T4 a =
+    T3 (T3 a)
+
+
+type alias T5 a =
+    T4 (T4 a)
+
+
+type alias T6 a =
+    T5 (T5 a)
+
+
+type alias T7 a =
+    T6 (T6 a)
+
+
+type alias T8 a =
+    T7 (T7 a)
+
+
+type alias T9 a =
+    T8 (T8 a)
+
+
+type alias T10 a =
+    T9 (T9 a)
+
+
+type alias T11 a =
+    T10 (T10 a)
+
+
+type alias T12 a =
+    T11 (T11 a)
+
+
+type alias T13 a =
+    T12 (T12 a)
+
+
+type alias T14 a =
+    T13 (T13 a)
+
+
+type alias T15 a =
+    T14 (T14 a)
+
+
+type alias T16 a =
+    T15 (T15 a)
+
+
+type alias T17 a =
+    T16 (T16 a)
+
+
+type alias T18 a =
+    T17 (T17 a)
+
+
+type alias T19 a =
+    T18 (T18 a)
+
+
+type alias T20 a =
+    T19 (T19 a)
+
+
+type alias T21 a =
+    T20 (T20 a)
+
+
+type alias T22 a =
+    T21 (T21 a)
+
+
+type alias E0 a =
+    V (Int → Int) a
+
+
+type alias E1 a =
+    E0 (E0 a)
+
+
+type alias E2 a =
+    E1 (E1 a)
+
+
+type alias E3 a =
+    E2 (E2 a)
+
+
+type alias E4 a =
+    E3 (E3 a)
+
+
+type alias E5 a =
+    E4 (E4 a)
+
+
+type alias E6 a =
+    E5 (E5 a)
+
+
+type alias E7 a =
+    E6 (E6 a)
+
+
+type alias E8 a =
+    E7 (E7 a)
+
+
+type alias E9 a =
+    E8 (E8 a)
+
+
+type alias E10 a =
+    E9 (E9 a)
+
+
+type alias E11 a =
+    E10 (E10 a)
+
+
+type alias E12 a =
+    E11 (E11 a)
+
+
+type alias E13 a =
+    E12 (E12 a)
+
+
+type alias E14 a =
+    E13 (E13 a)
+
+
+type alias E15 a =
+    E14 (E14 a)
+
+
+type alias E16 a =
+    E15 (E15 a)
+
+
+type alias E17 a =
+    E16 (E16 a)
+
+
+type alias E18 a =
+    E17 (E17 a)
+
+
+type alias E19 a =
+    E18 (E18 a)
+
+
+type alias E20 a =
+    E19 (E19 a)
+
+
+type alias E21 a =
+    E20 (E20 a)
+
+
+type alias E22 a =
+    E21 (E21 a)
+
+
+pub one : A22 Int → Int
+one x = 1
+
+
+pub two : A22 Int → A22 Int
+two x = "s"
+
+
+pub text : T22 Int → T22 String
+text x = 1
+
+
+pub hole : E22 Int
+hole = "s"

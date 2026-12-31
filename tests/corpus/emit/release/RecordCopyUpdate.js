@@ -1,0 +1,1 @@
+import{a,b,c}from"./_core/List.mjs";import{d}from"./_core/Record.mjs";const e={$:"Nothing",a:null},f=a=>({...a,tag:2}),g=(c,d)=>{let e;if(d.length===0)e=0;else{let f=a(d),h=b(d);e=f+h.length}return{...c,count:e,tag:3}},h=a=>({count:a,name:e,tag:a*a}),i=a=>({...h(a),tag:4}),j=a=>({...{...a,tag:5},count:6}),k=a=>({...a}),l=a=>c(a,d);export{f,g,h,i,j,k,l};

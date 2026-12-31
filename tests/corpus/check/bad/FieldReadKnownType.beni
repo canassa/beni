@@ -1,0 +1,40 @@
+-- Reads and calls of a record alias's fields where the type wanted is known
+-- before the read, and is not the field's: the message names the field, its
+-- type and the type wanted, and the receiver is not reported again. Such a
+-- read unifies the field alone and makes the record the report needs only
+-- when it fails (checker-v2.md, *Deferred field-read optimisation*, amended
+-- 2026-12-31).
+type alias R =
+    a : List Int
+    b : String
+    f : Int, Int → Int
+
+
+wrongRead : R → Int
+wrongRead r =
+    String.length r.a
+        + String.length r.b
+
+
+wrongInside : R → Int
+wrongInside r = sumOf r.b
+
+
+sumOf : List String → Int
+sumOf xs = List.length xs
+
+
+oneField : { only : Int } → Int
+oneField r = String.length r.only
+
+
+openRow : { r | only : Int, more : Int } → Int
+openRow r = String.length r.only
+
+
+wrongResult : R → String
+wrongResult r = r.f 1 2
+
+
+tooFew : R → Int
+tooFew r = r.f 1

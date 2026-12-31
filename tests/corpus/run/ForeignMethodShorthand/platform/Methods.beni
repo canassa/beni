@@ -1,0 +1,21 @@
+--! `foreign` values whose sibling writes its objects and classes with method
+--! shorthands: every form of the name and of the parameter list.
+
+--| What a stream's `write` was handed, and the code it fails with: #2690.
+pub foreign impure failInput : String → String
+
+
+--| A plain method, `get`, `set`, `async`, a generator and a string key.
+pub foreign impure objectForms : Int → String
+
+
+--| Default, destructured and rest parameters.
+pub foreign impure parameterForms : Int → String
+
+
+--| Methods under computed keys.
+pub foreign impure computedKeys : String → String
+
+
+--| A class: constructor, accessors, `static`, a generator, a private method.
+pub foreign impure classForms : Int → String

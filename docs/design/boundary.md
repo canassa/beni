@@ -226,8 +226,10 @@ Four checks run at build time, and all four are things Elm does not do:
    what keeps elimination declaration-granular. **This check is lexical and deliberately
    approximate**: doing it exactly needs a JavaScript parser, which is the dependency the wall
    exists to avoid. It catches what it exists for — a sibling reaching for a host global — and
-   nothing finer. The free set is ECMAScript's intrinsics plus the web-standard common set of
-   §5.1, derived from that section rather than from taste.
+   nothing finer. *Amended 2026-12-31 (#2690):* a method shorthand's parameters are bound, as a
+   function's are (§8, *A method shorthand's parameters are bound*). The free set is ECMAScript's
+   intrinsics plus the web-standard common set of §5.1, derived from that section rather than from
+   taste.
 
 4. **The sibling export takes evidence count + declared arity parameters.** Since static dispatch
    (2026-09-18) a `pub foreign` may carry a `where` clause, and the evidence parameters of
@@ -503,7 +505,12 @@ order of keys is the same in both builds. This is parametricity, and it is what 
 generic plumbing from pinning every program's records.
 
 **What to do about it** is nothing new: a platform that needs to read a record by name names its
-type — in a `foreign` annotation, or at the `Js.from` / `Js.to` it goes through.
+type — in a `foreign` annotation, or at the `Js.from` / `Js.to` it goes through. *Added 2026-12-31
+(the owner's decision, [#2579](https://github.com/canassa/beni/issues/2579)):* a `foreign` whose
+JavaScript makes a record, or a value of a `type` with constructors, must name that type in the
+annotation, because `--release` shortens the fields and changes the tags of a type it does not see
+there; a row that does not (`foreign pure make : Int → a`) is the platform's defect, which the
+compiler does not report.
 
 ### 4.1 The recipe for privileged code, written down and tested
 
@@ -1490,6 +1497,16 @@ this section's own point. The `stat` fast-path over siblings arrives with the on
     reaching a HOST global it never imported (`process`, `require`, `window`), and no local scoping
     hides one of those. A precise answer needs a JavaScript parser, which is the dependency the wall
     exists to avoid.
+
+    *Added 2026-12-31 (#2690).* **A method shorthand's parameters are bound**, as a function's are:
+    `write(chunk, callback) { … }` in an object literal or a `class` body, also with `get`, `set`,
+    `async`, `static`, `*`, a `#` name, or a string, number or computed key. The scanner reads what
+    each brace opens from the tokens before it. No statement stands directly in an object literal or a
+    class body, so `name(…) {` there is a method, and an `if (…) {` or a call before a block never is. Of
+    a parameter only the names it binds count: a default value and a computed key are expressions, and a
+    host global in one is refused. The method's name is a property key. It is no reference, and it binds
+    nothing, so a method `process` does not cover a use of `process`. In a file whose brackets do not
+    balance the scanner finds no methods.
 
   And one thing §4 does not say that B1 had to decide: **which globals a sibling may reach without
   importing anything.** The answer follows from §5.1 rather than from taste — the ECMAScript

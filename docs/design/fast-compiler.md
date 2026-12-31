@@ -971,6 +971,11 @@ run with it must produce the same record, and exempting it would excuse it from 
 matrix; `--out`, `--library`, `--release` because they are the backend's and no emitted byte is
 cached.
 
+*Amended 2026-12-30 (#2252): **a native module's option string has one more term**, `;native=<32 hex
+digits>`, the digest of the native table (`workers-native-bindings.md`, *The table digest*).* Only a core
+`Browser.Host.*` module has it, so no other module's string changes and `key_version` stays. The record
+of the module holds the same digest, and that is how an importer's key sees it.
+
 *Amended 2026-10-11: **the informational bit is the switch as it reaches the module**, not the
 run's.* Every informational warning is the root package's (`language.md` §10, `checker-v2.md`
 §25.4, `static-dispatch-spike.md` §10.9), and `--explain` extends two of them, `unit_discarded`

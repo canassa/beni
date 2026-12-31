@@ -117,10 +117,13 @@ pub const magic = "BENIIFC\x00";
 /// 27: and `fresh_read` in bit 4: whether a read of such a value can be
 /// seen, so that an importer reads an applied function through its read
 /// entry (`Convention.read`; language.md §6's table, amended 2026-12-31).
-/// 28: an effect class word carries `cell` in bit 14: its demand is a
+/// 28: `native_table`, the native table's digest in the record of a core
+/// `Browser.Host.*` module, empty in every other (workers-native-bindings.md,
+/// *The table digest*).
+/// 29: an effect class word carries `cell` in bit 14: its demand is a
 /// fixed class's rung, which a use must not raise (transparent-effects-
 /// proposal.md §14.3 rule 3, amended 2026-12-31; #2126).
-pub const format_version: u32 = 28;
+pub const format_version: u32 = 29;
 
 /// The columns, in this order and no other (`hidden_types` since
 /// format 4, the vocabulary tables since format 8, `checker-v2.md` §14.2,
@@ -147,6 +150,7 @@ pub const Column = enum(u32) {
     symbols,
     strings,
     ownership,
+    native_table,
 
     pub const count: u32 = @typeInfo(Column).@"enum".field_names.len;
 
@@ -165,7 +169,7 @@ pub const Column = enum(u32) {
             .elements, .attributes, .events => 24,
             .schemas => 32,
             .schema_members, .schema_ctors => 16,
-            .strings, .ownership => 1,
+            .strings, .ownership, .native_table => 1,
         };
     }
 };
@@ -362,6 +366,8 @@ pub fn write(gpa: Allocator, iface: *const Interface, interner: *const InternPoo
     lengths[@backingInt(Column.strings)] = @intCast(blob.items.len);
     lengths[@backingInt(Column.ownership)] = @intCast(iface.ownership.len);
 
+    lengths[@backingInt(Column.native_table)] = if (iface.native_table) |digest| digest.len else 0;
+
     var offsets_of: [Column.count]u32 = undefined;
     var at: u32 = body_start;
     for (0..Column.count) |i| {
@@ -384,6 +390,7 @@ pub fn write(gpa: Allocator, iface: *const Interface, interner: *const InternPoo
     }
 
     @memcpy(bytes[offsets_of[@backingInt(Column.ownership)]..][0..iface.ownership.len], iface.ownership);
+    if (iface.native_table) |digest| @memcpy(bytes[offsets_of[@backingInt(Column.native_table)]..][0..digest.len], &digest);
 
     // 3. The columns.
     {
@@ -905,6 +912,11 @@ fn decode(gpa: Allocator, bytes: []const u8, interning: *Interning) ReadError!In
         }
     }
 
+    iface.native_table = switch (lengths[@backingInt(Column.native_table)]) {
+        0 => null,
+        16 => bytes[offsets_of[@backingInt(Column.native_table)]..][0..16].*,
+        else => return error.BadRecord,
+    };
     iface.ownership = try gpa.dupe(u8, bytes[offsets_of[@backingInt(Column.ownership)]..][0..lengths[@backingInt(Column.ownership)]]);
     if (!verify(&iface, interning.pool())) return error.BadRecord;
     return iface;
@@ -1257,6 +1269,7 @@ fn expectSameRecord(a: *const Interface, b: *const Interface, interner: *const I
     try testing.expectEqualSlices(Interface.VocabRow, a.elements, b.elements);
     try testing.expectEqualSlices(Interface.VocabRow, a.attributes, b.attributes);
     try testing.expectEqualSlices(Interface.VocabRow, a.events, b.events);
+    try testing.expectEqual(a.native_table, b.native_table);
     try testing.expectEqual(a.terms.len, b.terms.len);
     if (a.terms.len != 0) {
         try testing.expectEqualSlices(Interface.Term.Tag, a.terms.items(.tag), b.terms.items(.tag));
@@ -1291,6 +1304,28 @@ test "the empty record round-trips" {
     defer global.deinit(testing.allocator);
     const iface: Interface = .empty;
     try expectRoundTrip(&iface, &global);
+}
+
+test "the native table's digest round-trips, moves the hash, and has one length" {
+    const gpa = testing.allocator;
+    var global = try InternPool.Global.init(gpa);
+    defer global.deinit(gpa);
+    var iface: Interface = .empty;
+    const plain = try write(gpa, &iface, &global);
+    defer gpa.free(plain);
+    iface.native_table = @splat(7);
+    try expectRoundTrip(&iface, &global);
+    const seven = try write(gpa, &iface, &global);
+    defer gpa.free(seven);
+    iface.native_table = @splat(8);
+    const eight = try write(gpa, &iface, &global);
+    defer gpa.free(eight);
+    try testing.expect(!std.mem.eql(u8, &hash(plain), &hash(seven)));
+    try testing.expect(!std.mem.eql(u8, &hash(seven), &hash(eight)));
+
+    const row = header_bytes + @backingInt(Column.native_table) * 8;
+    std.mem.writeInt(u32, eight[row + 4 ..][0..4], 15, .little);
+    try testing.expectError(error.BadRecord, read(gpa, eight, &global));
 }
 
 test "every record of a project round-trips, with schemes, ctors and where clauses" {

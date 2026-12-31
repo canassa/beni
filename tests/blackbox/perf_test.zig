@@ -113,6 +113,48 @@ fn wideReads(arena: std.mem.Allocator, count: usize) ![]const u8 {
     return out.toOwnedSlice(arena);
 }
 
+// The same quadratic where the type wanted is known before the read, as a
+// call's argument is once its callee is: only a read into a plain variable
+// took the direct path, so `List.length m.f1` over a record of n fields still
+// copied the row, and so did a call of a field, `m.f1 1` (issue #2759; 14
+// functions over 2 000 fields took 3.1 GB). Calibration (ReleaseFast,
+// instructions) at 500 / 1 000 / 2 000 fields: the copying reads 154M /
+// 493M / 1 842M, a ratio of 3.2 and 3.7, and the direct ones 51M / 85M /
+// 163M, 1.7 and 1.9; the copying calls 152M / 485M / 1 820M, 3.2 and 3.8,
+// and the direct ones 54M / 96M / 207M, 1.8 and 2.2. n = 1 000.
+test "reading every field of a wide record where the type is known is linear in its width" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Known.beni", try wideUses(s.arena(), 1_000, "List Int", "List.length m.f{d}"));
+    try s.w.write("Known2.beni", try wideUses(s.arena(), 2_000, "List Int", "List.length m.f{d}"));
+    const verdict = try s.ratio("Known.beni", "Known2.beni", 1_000);
+    try s.finish("field reads of a wide record at a known type", verdict);
+}
+
+test "calling every field of a wide record is linear in its width" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Called.beni", try wideUses(s.arena(), 1_000, "Int → Int", "m.f{d} 1"));
+    try s.w.write("Called2.beni", try wideUses(s.arena(), 2_000, "Int → Int", "m.f{d} 1"));
+    const verdict = try s.ratio("Called.beni", "Called2.beni", 1_000);
+    try s.finish("calls of a wide record's fields", verdict);
+}
+
+/// `type alias Wide` of `count` fields `fi : field`, and one function whose
+/// list holds `use` of each.
+fn wideUses(arena: std.mem.Allocator, count: usize, field: []const u8, comptime use: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "type alias Wide =\n");
+    for (0..count) |i| try out.print(arena, "    f{d} : {s}\n", .{ i, field });
+    try out.appendSlice(arena, "\n\ntotal : Wide → List Int\ntotal m =\n    [ ");
+    for (0..count) |i| {
+        if (i != 0) try out.appendSlice(arena, "    , ");
+        try out.print(arena, use ++ "\n", .{i});
+    }
+    try out.appendSlice(arena, "    ]\n");
+    return out.toOwnedSlice(arena);
+}
+
 fn pendingFields(arena: std.mem.Allocator, count: usize) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(arena, "pub project r =\n");
@@ -929,6 +971,31 @@ test "checking a diamond of aliases deeper than the reader's bound is linear in 
     try s.w.write("D300.beni", try deepDiamond(s.arena(), 300));
     try s.w.write("D600.beni", try deepDiamond(s.arena(), 600));
     try s.finish("a diamond of aliases past the reader's bound", try s.ratio("D300.beni", "D600.beni", 300));
+}
+
+// The diamond once more, over `A0 a = K (Dict (Int → Int) Int) a`, whose
+// body has a key that is refused (#2716). An expansion that met a key-kind
+// issue was not shared, so `A{depth} Int` expanded 2^depth bodies: depth 22
+// did not end in 60 s (Debug). It is shared inside one region now
+// (checker-v2.md §7.4, amended 2026-12-31). The annotation has two regions,
+// and each reads the diamond for its own message. Calibration
+// (ReleaseFast, instructions): 29.0 M / 40.0 M at depth 100 / 200, a ratio
+// of 1.37.
+test "checking a diamond of aliases over a refused key is linear in its depth" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    s.refusable = .invalid_dict_key;
+    try s.w.write("D100.beni", try keyIssueDiamond(s.arena(), 100));
+    try s.w.write("D200.beni", try keyIssueDiamond(s.arena(), 200));
+    try s.finish("a diamond of aliases over a refused key", try s.ratio("D100.beni", "D200.beni", 100));
+}
+
+fn keyIssueDiamond(arena: std.mem.Allocator, depth: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Dict exposing (Dict)\n\n\ntype alias K x a =\n    a\n\n\ntype alias A0 a =\n    K (Dict (Int → Int) Int) a\n\n\n");
+    for (1..depth + 1) |i| try out.print(arena, "type alias A{d} a =\n    A{d} (A{d} a)\n\n\n", .{ i, i - 1, i - 1 });
+    try out.print(arena, "pub f : A{d} Int → A{d} Int\nf x =\n    x\n", .{ depth, depth });
+    return out.items;
 }
 
 /// `type alias A0 a = a`, `type alias A{i} a = A{i-1} (A{i-1} a)` up to

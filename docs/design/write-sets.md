@@ -1215,6 +1215,18 @@ program Main.main : Tea.application
 - **`program <unrecognised>`** (§1.1, B3): printed for a `main` of a `Program` type the pass
   could not trace to a record literal of the required shape, with one line `key * * value ρ`
   and every hole `dynamic`; a build for a markup platform with no `main` at all prints nothing.
+- **Which programs** (*amended 2026-12-31, #2872*): those the trace from a `main` of the dumped
+  modules ends in, in the order the page mounts them. It goes through a top-level value of any
+  module of the program's own code (an app module, or a module of a project's own platform layer,
+  `browser-inline.md` §8.3, amended 2026-10-19), a local definition, a block's result, every arm of
+  a `case` or an `if`, the body of a called function of the program's own code, the elements of
+  `Browser.programs [ … ]` and the first argument of `Browser.mountAt`. A program is named by the
+  declaration that holds the constructor's call, and several of one declaration are numbered. A
+  `case` prints the programs of each arm, though the page mounts one arm's. The trace does not
+  follow a parameter, a method call or a function given as a value; where it can follow another arm
+  or element, such a one is printed as `program <unrecognised>` in its place, and a `main` with no
+  program the trace can follow prints nothing. It looks at no more than 4 096 expressions per
+  `main`. Goldens: `writes/ProgramByIf`, `ProgramInLocal`, `ProgramFromFunction`.
 - **`init`**: `literal` followed by the paths `literal(p)` holds at, or `<none>`.
 - **`hole`**: the markup hole's position (module, line, column of its `{`), its class —
   **static** (no key's set conflicts with any anchored read, §2.5), **literal** (static, and

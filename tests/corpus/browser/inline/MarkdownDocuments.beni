@@ -7,8 +7,8 @@
 -- stays. Raw HTML stays text and a `javascript:` link is an empty `href`.
 -- Typing in the box writes the draft, which the body does not read: the
 -- body is not parsed again (`Debug.log` shows each parse). The transcript
--- is browser-tea's of the same source but for form; the empty text before
--- the `<br>` is a `Text ""` of the parser's tree (#2897).
+-- is browser-tea's of the same source but for form. The two spaces before
+-- the `<br>` leave no empty text node after the image (#2897).
 import Html exposing (Html)
 import Html.Markdown
 import Tea

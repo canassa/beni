@@ -1,0 +1,94 @@
+-- What `Video.frameFromBuffer` makes of a host failure after its own checks
+-- (browser-sources.md, *A frame from a pixel buffer*; #2250). A TypeError is
+-- `HostLimit` when the host still builds a 2 × 2 frame of the format and the
+-- colour space, `FormatUnsupported` when it builds none of the format, and
+-- `ColorSpaceUnsupported` when only the colour space stops it. `#checks` breaks
+-- one of beni's own checks at a time on the host of `#limit`, which refuses the frame
+-- too: each answer is the check's error, not `HostLimit`. Any other error is a
+-- defect (CLAUDE.md rule 9): the page stops, and no later click is applied.
+import Binary
+import Browser.Video as Video
+import Cmd exposing (Cmd)
+import Host
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type Msg
+    = Run (⊤ → List String)
+    | Lines (List String)
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [ "ready" ], Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
+
+
+update : Msg, List String → List String × Cmd Msg
+update message model =
+    case message of
+        Run work →
+            ( model, Cmd.perform λsend → send (Lines (work ⊤)) )
+        Lines lines →
+            ( lines, Cmd.none )
+
+
+view : List String → Html Msg
+view lines =
+    <main>
+        <button id="limit" onClick={Run λ⊤ → attempt λ⊤ → Host.refuseFrom 4}>limit</button>
+        <button id="checks" onClick={Run checks}>checks</button>
+        <button id="format" onClick={Run λ⊤ → attempt λ⊤ → Host.refuseFrom 1}>format</button>
+        <button id="colour" onClick={Run λ⊤ → attempt Host.refuseColour}>colour</button>
+        <button id="defect" onClick={Run λ⊤ → attempt Host.breakFrames}>defect</button>
+        <ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+attempt : (⊤ → ⊤) → List String
+attempt prepare =
+    prepare ⊤
+    [ build
+        { (four ⊤)
+            | colorSpace =
+                Just
+                    { primaries = Just Video.PrimariesSmpte432
+                    , transfer = Nothing
+                    , matrix = Nothing
+                    , fullRange = Nothing
+                    }
+        }
+    ]
+
+
+-- The first frame passes every check of beni, so the host's refusal is `HostLimit`.
+checks : ⊤ → List String
+checks ⊤ =
+    Host.refuseFrom 4
+    [ build (four ⊤)
+    , build { (four ⊤) | codedSize = { width = 4, height = 5 } }
+    , build { (four ⊤) | timestamp = 9007199254740992 }
+    , build { (four ⊤) | visibleRect = Just { x = 2, y = 0, width = 3, height = 4 } }
+    , build { (four ⊤) | layout = Just [ { offset = 0, stride = 15 } ] }
+    ]
+
+
+four : ⊤ → Video.BufferOptions
+four ⊤ = Video.bufferOptions Video.RGBA { width = 4, height = 4 } 0
+
+
+-- A frame from 64 bytes, which is exactly 4 × 4 pixels of RGBA.
+build : Video.BufferOptions → String
+build options =
+    case Binary.allocate 64 of
+        Err error →
+            Debug.toString error
+        Ok buffer →
+            made = Video.frameFromBuffer (Binary.WholeBuffer buffer) options
+            Debug.toString (Result.map made λ_ → "frame")

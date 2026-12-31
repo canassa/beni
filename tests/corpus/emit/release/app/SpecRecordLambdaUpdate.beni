@@ -1,7 +1,7 @@
 -- emit: a record update keeps the key that holds a record field's lambda
 -- (`backend.md` §9, *Slice 8*, amended 2026-10-15, *A record field's
 -- lambda*). `app.step n` is the one call of `step`'s lambda, but
--- `{ Record.copy app | tag = 2 }` spreads a copy of `app`, which reads every
+-- `{ Record.copy app | tag = 2 }` is `{ ...app, tag: 2 }`, which reads every
 -- key of it, so the lambda stays in the record (the copy, since `show app`
 -- reads `app` after the update). Written at the call, its body would be in
 -- the output two times: the size model is asked, and the call stays.

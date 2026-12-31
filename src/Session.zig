@@ -76,6 +76,7 @@ const schema_plan_bytes = @import("cache/schema_plan_bytes.zig");
 const type_keys_bytes = @import("cache/type_keys_bytes.zig");
 const iface_bytes = @import("resolve/iface_bytes.zig");
 const build_id = @import("build_id.zig");
+const Operations = @import("native/Operations.zig");
 const core_package = @import("core_package");
 const core_pack = @import("core_pack");
 const CorePack = @import("cache/Pack.zig");
@@ -164,6 +165,9 @@ walk_digests: []Digest.Digest = &.{},
 /// `init` rather than per file: `--cache-build-id` substitutes a hash of its
 /// bytes, and hashing that string 634 times would be 634 times too many.
 build_id_bytes: [16]u8 = @splat(0),
+/// The native table's digest (`native/Operations.tableDigest`), for the
+/// record and the key of each native module. Made once at `init`.
+native_table: Operations.TableDigest = @splat(0),
 /// Every diagnostic of the last run, in emission order after `run`.
 /// Messages are borrowed from workers; file paths point into `store`.
 diagnostics: std.ArrayList(diagnostic.Diagnostic) = .empty,
@@ -361,6 +365,10 @@ pub const Options = struct {
     /// prove that a compiler change discards the whole cache without
     /// building a second compiler. Null is the real id.
     cache_build_id: ?[]const u8 = null,
+    /// `--cache-native-revision=<n>` (`Cli.Cache`): replaces the intrinsic
+    /// table's revision in the native table's digest, so a test can bump it
+    /// and keep the build id. Null is the real one.
+    cache_native_revision: ?u32 = null,
     /// `--cache-dir=<path>`, already opened by the command that owns the
     /// exit-2 message for a directory that could not be created
     /// (`frontend.md` §1). Null is "no cache", which is also what
@@ -612,6 +620,7 @@ pub fn init(gpa: Allocator, io: Io, asked: Options) Allocator.Error!Session {
     };
     errdefer session.interner.deinit(gpa);
     session.build_id_bytes = keyBuildId(options);
+    session.native_table = Operations.tableDigest(options.cache_native_revision orelse Operations.intrinsic_revision);
     // Enforcement controls diagnostics. Summaries are computed on every
     // module's checking worker while its solved types are still alive.
     if (options.ownership) {
@@ -1149,6 +1158,43 @@ fn assignLayers(session: *Session) Allocator.Error!void {
         if (session.store.package(file) != .platform) continue;
         slot.* = @intCast(chain.layerOfPath(session.store.path(file)) orelse 0);
     }
+}
+
+/// Per module: whether the write-set pass reads it as the program's own
+/// code (`Writes.Input.own`), allocated in `a`: an app module, or a module
+/// of a platform layer that is not the platform — not the layer that owns
+/// the markup lowering, nor one that declares a module of `modules` (what
+/// makes or places a program), nor anything those layers depend on. That is
+/// a project's own layers above the platform, whether the platform is read
+/// from the binary or from a directory (`browser-inline.md` §8.3, amended
+/// 2026-10-19).
+pub fn programCode(session: *const Session, a: Allocator, modules: []const []const u8) Allocator.Error![]bool {
+    const graph = &session.graph;
+    const own = try a.alloc(bool, graph.count());
+    const layers = session.file_layers;
+    var platform: u64 = 0;
+    if (session.options.chain) |c| {
+        if (c.firstMarkup("lowering")) |lw| platform |= c.layers[lw.layer].sees;
+        for (0..own.len) |i| {
+            const m: Graph.Index = @fromBackingInt(@intCast(i));
+            const f = graph.moduleFile(m);
+            if (graph.modulePackage(m) != .platform or f.int() >= layers.len) continue;
+            for (modules) |name| {
+                if (std.mem.eql(u8, name, session.store.moduleName(f))) platform |= c.layers[layers[f.int()]].sees;
+            }
+        }
+    }
+    for (own, 0..) |*o, i| {
+        const m: Graph.Index = @fromBackingInt(@intCast(i));
+        const f = graph.moduleFile(m).int();
+        o.* = switch (graph.modulePackage(m)) {
+            .app => true,
+            .core => false,
+            .platform => session.options.chain != null and f < layers.len and
+                platform & (@as(u64, 1) << @intCast(layers[f])) == 0,
+        };
+    }
+    return own;
 }
 
 /// Read the app package's `beni.json`, if the command asked for one. A
@@ -2095,6 +2141,11 @@ fn resolveModules(session: *Session) RunError!void {
         .size_by_work = session.options.size_by_work,
         .stack_size = check_stack_size,
     });
+    if (session.graph.has_native_bindings) {
+        for (session.resolution.interfaces, 0..) |*iface, i| {
+            if (session.graph.isNative(@fromBackingInt(@intCast(i)))) iface.native_table = session.native_table;
+        }
+    }
     session.profile.addCounter(.interfaces, session.resolution.interfaces.len);
     try session.reportResolveDiagnostics();
 }
@@ -2557,6 +2608,7 @@ fn computeKeys(session: *Session, reported: []const bool) RunError!void {
             .informational = session.options.informational,
             .explain = session.options.explain,
             .pattern_budget = session.options.pattern_budget,
+            .native_table = session.native_table,
             .crossing = session.crossing(),
             .lower_core = lower_core,
             .lower_platform = lower_platform,

@@ -1,0 +1,262 @@
+-- A VideoFrame from a pixel buffer (browser-sources.md, *A frame from a pixel
+-- buffer*; #2250). `#checks` runs every refusal that beni makes before the host
+-- call, so both DOMs give the same answers. `#frames` builds frames: happy-dom
+-- has no VideoFrame, so each is `BufferUnsupported` there, and Chrome's golden
+-- (`_expected.chrome-expected`) holds the frames and their pixels. Chrome 153
+-- does not know three of the formats, and refuses a side above 32767.
+import Binary
+import Browser.Video as Video
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Probe
+import Sub
+import Tea
+
+
+type Msg
+    = Run (⊤ → List String)
+    | Lines (List String)
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [ "ready" ], Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
+
+
+update : Msg, List String → List String × Cmd Msg
+update message model =
+    case message of
+        Run work →
+            ( model, Cmd.perform λsend → send (Lines (work ⊤)) )
+        Lines lines →
+            ( lines, Cmd.none )
+
+
+view : List String → Html Msg
+view lines =
+    <main>
+        <button id="checks" onClick={Run checks}>checks</button>
+        <button id="frames" onClick={Run frames}>frames</button>
+        <ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+size : Int, Int → { width : Int, height : Int }
+size width height = { width = width, height = height }
+
+
+rect : Float, Float, Float, Float → Maybe Video.Rect
+rect x y width height = Just { x = x, y = y, width = width, height = height }
+
+
+plane : Int, Int → Video.PlaneLayout
+plane offset stride = { offset = offset, stride = stride }
+
+
+storage : Int → Binary.Source
+storage bytes =
+    case Binary.allocate bytes of
+        Ok buffer →
+            Binary.WholeBuffer buffer
+        Err error →
+            Debug.todo (Debug.toString error)
+
+
+four : Video.PixelFormat → Video.BufferOptions
+four format = Video.bufferOptions format (size 4 4) 0
+
+
+attempt : String, Binary.Source, Video.BufferOptions → String
+attempt label source options =
+    case Video.frameFromBuffer source options of
+        Ok frame →
+            info = Video.info frame
+            text = Probe.describe frame
+            Video.close frame
+            "${label}: ${text} ${Debug.toString info}"
+        Err error →
+            "${label}: ${Debug.toString error}"
+
+
+checks : ⊤ → List String
+checks ⊤ =
+    source = storage 64
+    moved = storage 64
+    _ =
+        case moved of
+            Binary.WholeBuffer buffer →
+                Result.map (Binary.transfer buffer) λ_ → ⊤
+            _ →
+                Ok ⊤
+    [ attempt "detached" moved (four Video.RGBA)
+    , attempt "resizable" (Binary.WholeBuffer (Probe.resizable ⊤)) (four Video.RGBA)
+    , attempt "timestamp" source { (four Video.RGBA) | timestamp = 9007199254740992 }
+    , attempt "negative timestamp" source { (four Video.RGBA) | timestamp = -9007199254740992 }
+    , attempt "duration" source { (four Video.RGBA) | duration = Just (-1) }
+    , attempt "long duration" source { (four Video.RGBA) | duration = Just 9007199254740992 }
+    , attempt "no width" source { (four Video.RGBA) | codedSize = size 0 4 }
+    , attempt "negative height" source { (four Video.RGBA) | codedSize = size 4 (-4) }
+    , attempt "wide" source { (four Video.RGBA) | codedSize = size 4294967296 4 }
+    , attempt "rotation" source { (four Video.RGBA) | rotation = 1 / 0 }
+    , attempt "display" source { (four Video.RGBA) | displaySize = Just (size 4 0) }
+    , attempt "visible not finite" source { (four Video.RGBA) | visibleRect = rect 0 0 (0 / 0) 4 }
+    , attempt "visible negative" source { (four Video.RGBA) | visibleRect = rect (-1) 0 2 2 }
+    , attempt "visible empty" source { (four Video.RGBA) | visibleRect = rect 0 0 2 0 }
+    , attempt "visible under one" source { (four Video.RGBA) | visibleRect = rect 0 0 0.5 2 }
+    , attempt "visible too wide" source { (four Video.RGBA) | visibleRect = rect 2 0 3 4 }
+    , attempt "visible too high" source { (four Video.RGBA) | visibleRect = rect 0 1 4 4 }
+    , attempt "misaligned RGBA" source { (four Video.RGBA) | visibleRect = rect 0.5 0 2 2 }
+    , attempt "misaligned I420 x" source { (four Video.I420) | visibleRect = rect 1 0 2 2 }
+    , attempt "misaligned NV12 y" source { (four Video.NV12) | visibleRect = rect 0 1 2 2 }
+    , attempt "misaligned I422 x" source { (four Video.I422) | visibleRect = rect 1 1 2 2 }
+    , attempt "plane count" source { (four Video.I420) | layout = Just [ plane 0 4 ] }
+    , attempt "no planes" source { (four Video.RGBA) | layout = Just [] }
+    , attempt "negative offset" source { (four Video.RGBA) | layout = Just [ plane (-1) 16 ] }
+    , attempt "wide stride" source { (four Video.RGBA) | layout = Just [ plane 0 4294967296 ] }
+    , attempt "short stride" source { (four Video.NV12) | layout = Just [ plane 0 4, plane 16 3 ] }
+    , attempt "stride of the visible part" source
+        { (four Video.RGBA) | visibleRect = rect 0 0 2 2, layout = Just [ plane 0 8 ] }
+    , attempt "plane too large" source { (four Video.RGBA) | layout = Just [ plane 0 2147483648 ] }
+    , attempt "tight too large" source { (four Video.RGBA) | codedSize = size 65536 65536 }
+    , attempt "largest coded size" source
+        { (four Video.RGBA) | codedSize = size 4294967295 4294967295 }
+    , attempt "overlap" source { (four Video.NV12) | layout = Just [ plane 0 4, plane 15 4 ] }
+    , attempt "overlap of the third" source
+        { (four Video.I420) | layout = Just [ plane 8 4, plane 0 2, plane 3 2 ] }
+    , attempt "too small" source { (four Video.RGBA) | codedSize = size 4 5 }
+    , attempt "too small for the coded size" (storage 16)
+        { (four Video.RGBA) | visibleRect = rect 0 0 2 2 }
+    , attempt "too small at an offset" source { (four Video.RGBA) | layout = Just [ plane 1 16 ] }
+    , attempt "too small I420AP12" source (four Video.I420AP12)
+    , attempt "too small I422P10" (storage 63) (four Video.I422P10)
+    , attempt "too small I444" (storage 47) (four Video.I444)
+    , attempt "too small odd NV12" (storage 26)
+        { (four Video.NV12) | codedSize = size 5 3 }
+    ]
+
+
+frames : ⊤ → List String
+frames ⊤ =
+    [ …List.map formats λformat → attempt (Debug.toString format) (storage 128) (four format)
+    , attempt "every option" (storage 200)
+        { format = Video.NV12
+        , codedSize = size 8 8
+        , timestamp = -9007199254740991
+        , duration = Just 9007199254740991
+        , layout = Just [ plane 64 9, plane 0 16 ]
+        , visibleRect = rect 2 2 4 2.5
+        , rotation = 180
+        , flip = True
+        , displaySize = Just (size 6 3)
+        , colorSpace =
+            Just
+                { primaries = Just Video.PrimariesBt2020
+                , transfer = Just Video.TransferPq
+                , matrix = Just Video.MatrixBt2020Ncl
+                , fullRange = Just False
+                }
+        }
+    , …List.map spaces λone →
+        attempt "colour space" (storage 64)
+            { (four Video.RGBA) | colorSpace = Just one }
+    , attempt "rotated" (storage 64)
+        { (four Video.RGBA) | rotation = 90, visibleRect = rect 0 0 4 2 }
+    , attempt "exact NV12 5 × 3" (storage 27) (Video.bufferOptions Video.NV12 (size 5 3) 0)
+    , attempt "host limit" (storage 131072) (Video.bufferOptions Video.RGBA (size 32768 1) 0)
+    , attempt "display limit" (storage 64)
+        { (four Video.RGBA) | displaySize = Just (size 32768 1) }
+    , drawn "RGBA" { (Video.bufferOptions Video.RGBA (size 2 2) 0) | layout = Nothing }
+    , drawn "BGRA" (Video.bufferOptions Video.BGRA (size 2 2) 0)
+    , drawn "padded rows"
+        { (Video.bufferOptions Video.RGBA (size 2 2) 0) | layout = Just [ plane 4 12 ] }
+    , drawn "visible part"
+        { (Video.bufferOptions Video.RGBA (size 3 2) 0) | visibleRect = rect 1 0 2 2 }
+    ]
+
+
+-- The bytes 0, 7, 14, … with every fourth one 255, so the pixels are opaque, read
+-- through a view at offset 4.
+drawn : String, Video.BufferOptions → String
+drawn label options =
+    bytes = List.initialize 36 λat → if Int.rem at 4 == 3 then 255 else at * 7
+    made =
+        case Binary.fromList bytes of
+            Err error →
+                Err (Debug.toString error)
+            Ok buffer →
+                case
+                    Binary.view (Binary.Local buffer) Binary.U8
+                        { byteOffset = 4, byteLength = Nothing }
+                of
+                    Err error →
+                        Err (Debug.toString error)
+                    Ok pixels →
+                        Result.mapError (Video.frameFromBuffer (Binary.ViewOf pixels) options) λerror →
+                            Debug.toString error
+    case made of
+        Err error →
+            "${label}: ${error}"
+        Ok frame →
+            text = Probe.pixels frame
+            Video.close frame
+            "${label}: ${text}"
+
+
+formats : List Video.PixelFormat
+formats =
+    [ Video.I420
+    , Video.I420P10
+    , Video.I420P12
+    , Video.I420A
+    , Video.I420AP10
+    , Video.I420AP12
+    , Video.I422
+    , Video.I422P10
+    , Video.I422P12
+    , Video.I422A
+    , Video.I422AP10
+    , Video.I422AP12
+    , Video.I444
+    , Video.I444P10
+    , Video.I444P12
+    , Video.I444A
+    , Video.I444AP10
+    , Video.I444AP12
+    , Video.NV12
+    , Video.RGBA
+    , Video.RGBX
+    , Video.BGRA
+    , Video.BGRX
+    ]
+
+
+spaces : List Video.ColorSpace
+spaces =
+    [ space Nothing Nothing Nothing Nothing
+    , space (Just Video.PrimariesBt709) (Just Video.TransferBt709) (Just Video.MatrixBt709)
+        (Just True)
+    , space (Just Video.PrimariesBt470bg) (Just Video.TransferSmpte170m)
+        (Just Video.MatrixBt470bg)
+        Nothing
+    , space (Just Video.PrimariesSmpte170m) (Just Video.TransferSrgb)
+        (Just Video.MatrixSmpte170m)
+        Nothing
+    , space (Just Video.PrimariesSmpte432) (Just Video.TransferLinear) (Just Video.MatrixRgb)
+        Nothing
+    , space Nothing (Just Video.TransferHlg) Nothing Nothing
+    ]
+
+
+space :
+      Maybe Video.ColorPrimaries
+    , Maybe Video.TransferCharacteristics
+    , Maybe Video.MatrixCoefficients
+    , Maybe Bool
+    → Video.ColorSpace
+space primaries transfer matrix fullRange =
+    { primaries = primaries, transfer = transfer, matrix = matrix, fullRange = fullRange }

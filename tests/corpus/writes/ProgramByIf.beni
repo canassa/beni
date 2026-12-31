@@ -1,0 +1,44 @@
+-- A program chosen by an `if` (write-sets.md §8.1, amended 2026-12-31;
+-- #2872): the dump prints the program of each arm, and an arm that is no
+-- program the trace can follow (`other` is a parameter's value) as an
+-- unrecognised one, so no arm is silent. Before, it printed nothing.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+    | Reset
+
+
+count : Msg, Int → Int
+count msg n =
+    case msg of
+        Inc →
+            n + 1
+
+        Reset →
+            0
+
+
+view : Int → Html Msg
+view n = <button onClick={Inc}>{n}</button>
+
+
+label : {}, { name : String } → { name : String }
+label _ model = { model | name = "b" }
+
+
+choose : Int, Tea.Program → Tea.Program
+choose n other =
+    if n > 2 then
+        Tea.sandbox { init = λ⊤ → 0, update = count, view = view }
+    else if n > 1 then
+        Tea.sandbox
+            { init = λ⊤ → { name = "a" }, update = label, view = λm → <p onClick={{}}>{m.name}</p> }
+    else
+        other
+
+
+main : Tea.Program
+main = choose 3 (Tea.sandbox { init = λ⊤ → 0, update = count, view = view })

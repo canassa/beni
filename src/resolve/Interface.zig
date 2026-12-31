@@ -91,6 +91,11 @@ events: []const VocabRow = &.{},
 symbols: []const Symbol,
 /// Versioned public ownership rows, hashed and loaded with this interface.
 ownership: []const u8 = &.{},
+/// The native table's digest (`native/Operations.tableDigest`), in a core
+/// `Browser.Host.*` module's record and in no other: the module's importers
+/// re-check when the table changes (workers.md §4). Set after resolution;
+/// the check does not change it.
+native_table: ?[16]u8 = null,
 
 /// Index into `values`.
 pub const ValueIndex = enum(u32) { _ };

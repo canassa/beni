@@ -37,8 +37,11 @@
 //! **What this scanner is and is not.** It is a lexical pass: it skips
 //! comments, string and template literals and regular expressions, then
 //! classifies each identifier as a binding, a property, a key or a
-//! reference. It is NOT a scope analysis — an identifier bound anywhere in
-//! the file counts as bound everywhere, and a reference inside a template
+//! reference. The one thing it reads of the syntax around an identifier is
+//! what a brace opens (`collectMethods`), because `write(chunk) { … }` in
+//! an object literal or a class body is a method, whose parameters are
+//! bindings, and anywhere else it is not. It is NOT a scope analysis — an
+//! identifier bound anywhere in the file counts as bound everywhere, and a reference inside a template
 //! substitution is not seen at all. Both approximations are in the
 //! permissive direction, deliberately: the failure this check exists to
 //! catch is a sibling file reaching a HOST global it never imported
@@ -139,11 +142,15 @@ pub fn scan(arena: Allocator, source: []const u8) Allocator.Error!Scan {
     // parameter list belongs to `b`.
     var arities: std.StringHashMapUnmanaged(Arity) = .empty;
     try collectArities(arena, items, &arities);
+    const method_names = try collectMethods(arena, items, &bound);
 
     var i: usize = 0;
     while (i < items.len) : (i += 1) {
         const token = items[i];
         if (token.kind != .ident) continue;
+        // Before every keyword below: `import(x) {}` and `catch(e) {}` are
+        // methods too, and their parameters are bound already.
+        if (method_names[i]) continue;
 
         if (eql(token.text, "import")) {
             const end = try collectImport(arena, items, i, &bound);
@@ -242,12 +249,12 @@ fn isArrowParams(items: []const Token, i: usize) bool {
     return at < items.len and eql(items[at].text, "(");
 }
 
-/// An identifier in reference position: not a property after `.`, not an
-/// object key or a label before `:`, not a keyword, not a literal.
+/// An identifier in reference position: not a property after `.`, not a
+/// private name after `#`, not an object key or a label before `:`, not a keyword, not a literal.
 fn isReference(items: []const Token, i: usize) bool {
     const token = items[i];
     if (isKeyword(token.text)) return false;
-    if (i != 0 and items[i - 1].kind == .punct and eql(items[i - 1].text, ".")) return false;
+    if (i != 0 and items[i - 1].kind == .punct and (eql(items[i - 1].text, ".") or eql(items[i - 1].text, "#"))) return false;
     if (i + 1 < items.len and items[i + 1].kind == .punct and eql(items[i + 1].text, ":")) return false;
     return true;
 }
@@ -622,6 +629,175 @@ fn collectParenNames(arena: Allocator, items: []const Token, at: usize, bound: *
 }
 
 // ---------------------------------------------------------------------------
+// Methods
+// ---------------------------------------------------------------------------
+
+/// One bracket that is open while `collectMethods` walks the file.
+const Frame = struct {
+    open: u32,
+    /// The brace opens an object literal or a class body. No statement
+    /// stands directly in one, so `(…) {` there is a method or a
+    /// `function`, and never an `if (…) {` or a call before a block.
+    members: bool = false,
+    /// The `?`s whose `:` is still to come.
+    conditionals: u32 = 0,
+    /// The `class` heads whose body is still to come.
+    classes: u32 = 0,
+    /// Whether a value follows the last `:`, as after a key or a
+    /// conditional, and not a statement, as after a label or a `case`.
+    colon_before_value: bool = false,
+};
+
+/// Binds the parameters of every method — `m(a, b) { … }` directly in an
+/// object literal or a class body, with `get`, `set`, `async`, `static`,
+/// `*`, `#` or a computed key as well — and returns, for each token,
+/// whether it is a method's name. The name is a property key: it is no
+/// reference, and it binds nothing.
+///
+/// Only a parameter's own names are bound. A default value and a computed
+/// key are expressions, and the caller's walk reads them as references.
+///
+/// A file whose brackets do not balance has no methods here: a wrong idea
+/// of what a brace opens could bind a host global that an `if (…) {` reads.
+fn collectMethods(arena: Allocator, items: []const Token, bound: *std.StringHashMapUnmanaged(void)) Allocator.Error![]const bool {
+    const names = try arena.alloc(bool, items.len);
+    @memset(names, false);
+    // The partner of each opening bracket.
+    const close = try arena.alloc(u32, items.len);
+    @memset(close, 0);
+    var methods: std.ArrayList(u32) = .empty;
+    var stack: std.ArrayList(Frame) = .empty;
+    try stack.append(arena, .{ .open = 0 });
+
+    for (items, 0..) |token, i| {
+        const frame = &stack.items[stack.items.len - 1];
+        if (token.kind == .ident) {
+            if (opensClass(items, i)) frame.classes += 1;
+            continue;
+        }
+        if (token.kind != .punct) continue;
+        switch (token.text[0]) {
+            '(', '[' => try stack.append(arena, .{ .open = @intCast(i) }),
+            '{' => {
+                const class_body = frame.classes != 0 and !isWord(items, i -% 1, "extends");
+                if (class_body) frame.classes -= 1;
+                const members = class_body or opensObject(items, i, frame.colon_before_value);
+                try stack.append(arena, .{ .open = @intCast(i), .members = members });
+            },
+            ')', ']', '}' => {
+                if (stack.items.len == 1) return names;
+                const open = stack.pop().?.open;
+                const wanted: u8 = switch (items[open].text[0]) {
+                    '(' => ')',
+                    '[' => ']',
+                    else => '}',
+                };
+                if (token.text[0] != wanted) return names;
+                close[open] = @intCast(i);
+                if (stack.items[stack.items.len - 1].members and isMethod(items, open, i)) try methods.append(arena, open);
+            },
+            '?' => if (isConditional(items, i)) {
+                frame.conditionals += 1;
+            },
+            ':' => {
+                frame.colon_before_value = frame.members or frame.conditionals != 0;
+                frame.conditionals -|= 1;
+            },
+            ';' => {
+                frame.conditionals = 0;
+                frame.classes = 0;
+            },
+            else => {},
+        }
+    }
+    if (stack.items.len != 1) return names;
+
+    for (methods.items) |open| {
+        if (items[open - 1].kind == .ident) names[open - 1] = true;
+        try bindParameters(arena, items, close, open, bound);
+    }
+    return names;
+}
+
+fn isPunct(items: []const Token, i: usize, text: []const u8) bool {
+    return i < items.len and items[i].kind == .punct and eql(items[i].text, text);
+}
+
+/// The word `text` that is not a property after a `.`.
+fn isWord(items: []const Token, i: usize, text: []const u8) bool {
+    return i < items.len and items[i].kind == .ident and eql(items[i].text, text) and !isPunct(items, i -% 1, ".");
+}
+
+/// A `class` that a class body follows, and not a key or a method's name.
+fn opensClass(items: []const Token, i: usize) bool {
+    if (!isWord(items, i, "class") or i + 1 >= items.len) return false;
+    return items[i + 1].kind == .ident or isPunct(items, i + 1, "{");
+}
+
+/// Whether the `(…)` from `open` to `end`, directly in an object literal
+/// or a class body, is a method's parameter list. A `function` there is
+/// not one: the walk in `scan` binds it.
+fn isMethod(items: []const Token, open: usize, end: usize) bool {
+    if (open == 0 or !isPunct(items, end + 1, "{")) return false;
+    if (isWord(items, open - 1, "function") or isWord(items, open -% 2, "function")) return false;
+    return items[open - 1].kind != .punct or isPunct(items, open - 1, "]");
+}
+
+/// Whether the `{` at `i` stands where an expression does, and so opens an
+/// object literal (or a pattern, which has no methods) and not a block.
+fn opensObject(items: []const Token, i: usize, colon_before_value: bool) bool {
+    if (i == 0) return false;
+    const before = items[i - 1];
+    switch (before.kind) {
+        .string, .number => return false,
+        .ident => {
+            for ([_][]const u8{
+                "return", "throw", "yield", "await",      "typeof",  "void", "delete",
+                "new",    "in",    "of",    "instanceof", "default", "case", "extends",
+            }) |word| if (isWord(items, i - 1, word)) return true;
+            return false;
+        },
+        .punct => {
+            if (eql(before.text, ":")) return colon_before_value;
+            for ([_][]const u8{ ")", "]", "}", "{", ";", "=>" }) |text| if (eql(before.text, text)) return false;
+            return true;
+        },
+    }
+}
+
+/// A `?` that a `:` answers: not one of `?.` or `??`.
+fn isConditional(items: []const Token, i: usize) bool {
+    if (isPunct(items, i + 1, "?") or isPunct(items, i -% 1, "?")) return false;
+    // `a ?.5 : b` is a conditional: its `.` begins a number.
+    return !isPunct(items, i + 1, ".") or (i + 2 < items.len and items[i + 2].kind == .number);
+}
+
+/// The names that the parameter list at `open` binds, through every
+/// pattern in it: `(a, { b, c: d, [k]: e = f }, ...[g])` binds `a`, `b`,
+/// `d`, `e` and `g`. `c` is a key, and `k` and `f` are expressions.
+fn bindParameters(arena: Allocator, items: []const Token, close: []const u32, open: usize, bound: *std.StringHashMapUnmanaged(void)) Allocator.Error!void {
+    const end = close[open];
+    var i = open + 1;
+    while (i < end) : (i += 1) {
+        // A default value runs to the `,` or the bracket that ends its
+        // parameter.
+        if (isPunct(items, i, "=")) {
+            while (i < end and !isPunct(items, i, ",") and !isPunct(items, i, "]") and !isPunct(items, i, "}")) {
+                i = if (close[i] != 0) close[i] + 1 else i + 1;
+            }
+            continue;
+        }
+        // Only a computed key is a `[…]` in front of a `:`.
+        if (isPunct(items, i, "[") and isPunct(items, close[i] + 1, ":")) {
+            i = close[i];
+            continue;
+        }
+        if (items[i].kind != .ident or isKeyword(items[i].text) or isPunct(items, i + 1, ":")) continue;
+        try bound.put(arena, items[i].text, {});
+    }
+}
+
+// ---------------------------------------------------------------------------
 // The lexer
 // ---------------------------------------------------------------------------
 
@@ -780,7 +956,7 @@ const keyword_words = [_][]const u8{
     "new",      "null",     "of",        "return",  "super",      "switch",
     "this",     "throw",    "true",      "try",     "typeof",     "var",
     "void",     "while",    "with",      "yield",   "as",         "static",
-    "get",      "set",      "undefined",
+    "get",      "set",      "undefined", "async",
 };
 
 /// Globals a sibling file may reach without importing anything: the
@@ -972,6 +1148,51 @@ test "object keys and property accesses are not references" {
         \\export const headOf = (cell2) => cell2.a;
     );
     try testing.expectEqual(@as(usize, 0), result.unbound.len);
+}
+
+fn expectUnbound(source: []const u8, expected: []const []const u8) !void {
+    var a: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer a.deinit();
+    const result = try scanOnce(a.allocator(), source);
+    errdefer for (result.unbound) |found| std.debug.print("unbound: {s}\n", .{found.text});
+    try testing.expectEqual(expected.len, result.unbound.len);
+    for (expected, result.unbound) |want, got| try testing.expectEqualStrings(want, got.text);
+}
+
+test "check 3: a method shorthand binds its parameters, whatever its name" {
+    try expectUnbound("export const f = () => ({ write(a, b) { return a + b; } });", &.{});
+    try expectUnbound("export const f = () => { return { get x() { return 1; }, set x(v) { v; } }; };", &.{});
+    try expectUnbound("export const f = () => ({ async a(p) { p; }, *b(q) { q; }, async *c(r) { r; } });", &.{});
+    try expectUnbound("export const f = () => ({ 'a b'(p) { p; }, 1(q) { q; }, [Symbol.iterator](r) { r; } });", &.{});
+    try expectUnbound("export const f = () => ({ catch(e) { e; }, import(p) { p; }, if(q) { q; }, async(r) { r; } });", &.{});
+    try expectUnbound("class A extends Object { constructor(p) { super(p); } static m(q) { q; } #n(r) { this.#n(r); } }", &.{});
+    // The brace is an object literal's after a conditional and in a `case`.
+    try expectUnbound("export const f = (x) => x ? { a(p) { p; } } : { b(q) { q; } };", &.{});
+    try expectUnbound("export const f = (x) => { switch (x) { case 1: return { a(p) { p; } }; } };", &.{});
+}
+
+test "check 3: a method's pattern binds its names, and its expressions count" {
+    try expectUnbound("export const f = () => ({ m({ a, b: c, d = 1, [\"k\"]: e = 2 } = {}, [g, , ...h], ...i) { a + c + d + e + g + h + i; } });", &.{});
+    // `b` is a key and not a name.
+    try expectUnbound("export const f = () => ({ m({ b: c }) { return b + c; } });", &.{"b"});
+    try expectUnbound("export const f = () => ({ m(a = process, { b = require } = window) { return a + b; } });", &.{ "process", "require", "window" });
+    try expectUnbound("export const f = () => ({ [process](a) { return a; } });", &.{"process"});
+    try expectUnbound("export const f = () => ({ m(a) { return process; } });", &.{"process"});
+}
+
+test "check 3: what only looks like a method binds nothing" {
+    // The name is a key, so it covers no reference.
+    try expectUnbound("export const f = () => ({ process(a) { return a; }, b: process });", &.{"process"});
+    // `if (…) {`, and a call in front of a block.
+    try expectUnbound("export const f = () => { if (process) { return 1; } };", &.{"process"});
+    try expectUnbound("export const f = (g) => { g(process)\n{ g(); } };", &.{"process"});
+    try expectUnbound("export const f = () => ({ m() { while (process) { return 1; } } });", &.{"process"});
+    // A label's and a `case`'s brace opens a block.
+    try expectUnbound("export const f = (x) => { switch (x) { case 1: { if (process) { return 1; } } } };", &.{"process"});
+    try expectUnbound("export const f = () => { again: { if (process) { return 1; } } };", &.{"process"});
+    try expectUnbound("export const f = (x) => { x?.y; x ?? 1; again: { if (process) { return 1; } } };", &.{"process"});
+    // Brackets that do not balance say nothing about a brace.
+    try expectUnbound("export const f = () => ({ m(a) { return 1; } };", &.{ "m", "a" });
 }
 
 /// Check 4's left-hand side, for the embedded siblings: every export is

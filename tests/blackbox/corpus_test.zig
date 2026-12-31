@@ -4630,17 +4630,40 @@ const Case = struct {
             detail("{s}: the build wrote no {s} ({t})\n", .{ c.fixture.name, emitted_path, err });
             return err;
         };
-        try c.expectGolden("js", js);
+        const worker_build = try c.workerBuild();
+        try c.expectGolden("js", try maskWorkerBuild(c.arena, js, worker_build));
         if (c.goldenExists("files")) {
             const files = try c.w.listFiles("out");
             try c.expectGolden("files", try std.fmt.allocPrint(c.arena, "{s}\n", .{try std.mem.join(c.arena, "\n", files)}));
             for (files) |path| {
                 if (std.mem.startsWith(u8, path, "_workers/") and std.mem.endsWith(u8, path, "/_main.mjs")) {
-                    try c.expectGolden("worker-entry.js", try c.w.read(try std.fmt.allocPrint(c.arena, "out/{s}", .{path})));
+                    const entry = try c.w.read(try std.fmt.allocPrint(c.arena, "out/{s}", .{path}));
+                    try c.expectGolden("worker-entry.js", try maskWorkerBuild(c.arena, entry, worker_build));
                 }
             }
         }
         try c.expectAbsent();
+    }
+
+    /// The build part of the worker fingerprint in `out/`, for
+    /// `maskWorkerBuild`; null when the build wrote no worker entry. Every
+    /// entry of one build must hold the same one.
+    fn workerBuild(c: Case) !?[]const u8 {
+        if (!c.w.exists("out/_workers")) return null;
+        var build: ?[]const u8 = null;
+        for (try c.w.listFiles("out")) |path| {
+            if (!std.mem.startsWith(u8, path, "_workers/") or !std.mem.endsWith(u8, path, "/_main.mjs")) continue;
+            const found = workerEntryBuild(try c.w.read(try std.fmt.allocPrint(c.arena, "out/{s}", .{path}))) orelse {
+                detail("{s}: the worker entry {s} sets no fingerprint\n", .{ c.fixture.name, path });
+                return error.WorkerEntryWithoutFingerprint;
+            };
+            if (build) |first| if (!std.mem.eql(u8, first, found)) {
+                detail("{s}: {s} holds the build fingerprint {s}, another worker entry holds {s}\n", .{ c.fixture.name, path, found, first });
+                return error.WorkerFingerprintsDiffer;
+            };
+            build = found;
+        }
+        return build;
     }
 
     /// An `emit/` or `ownership/` fixture with a `.sanitize-lists-refuses`
@@ -5474,6 +5497,84 @@ fn expectExit(expected: u8, r: world.Result) !void {
         classify("{s}", .{failSignature(scratch.allocator(), r)});
         return error.UnexpectedExitCode;
     }
+}
+
+/// The length of each part of a worker fingerprint, `<build>-<root>`:
+/// `Emit.workerCandidates` prints a 64-bit hash in hexadecimal.
+const worker_hash_len = 16;
+
+/// What stands for the build part of a worker fingerprint in a golden.
+const worker_build_mask = "<worker-build>";
+
+fn isWorkerHash(text: []const u8) bool {
+    if (text.len != worker_hash_len) return false;
+    for (text) |byte| switch (byte) {
+        '0'...'9', 'a'...'f' => {},
+        else => return false,
+    };
+    return true;
+}
+
+/// The build part of the string literal `"<build>-<root>"` at the start of
+/// `text`, or null when no fingerprint starts there.
+fn fingerprintBuild(text: []const u8) ?[]const u8 {
+    const len = 1 + worker_hash_len + 1 + worker_hash_len + 1;
+    if (text.len < len or text[0] != '"' or text[1 + worker_hash_len] != '-' or text[len - 1] != '"') return null;
+    const build = text[1..][0..worker_hash_len];
+    return if (isWorkerHash(build) and isWorkerHash(text[len - 1 - worker_hash_len ..][0..worker_hash_len])) build else null;
+}
+
+/// The build part of the fingerprint that a worker entry's first statement
+/// installs (`Emit.workerPrelude`).
+fn workerEntryBuild(entry: []const u8) ?[]const u8 {
+    const install = "globalThis.__beniWorkerFingerprint = ";
+    return if (std.mem.startsWith(u8, entry, install)) fingerprintBuild(entry[install.len..]) else null;
+}
+
+/// `js` with the build part of each fingerprint of THIS build replaced by
+/// `worker_build_mask`. The build part hashes every module of the graph, core
+/// and platforms included, so without this each change to core made the
+/// goldens stale (#2285). Only `build` is masked, and only in a fingerprint:
+/// the root part stays, and a page that holds another build than its worker
+/// entry still differs from its golden. That the build part follows the
+/// sources is `platform_test.zig`'s claim.
+fn maskWorkerBuild(arena: std.mem.Allocator, js: []const u8, build: ?[]const u8) ![]const u8 {
+    const own = build orelse return js;
+    var out: std.ArrayList(u8) = .empty;
+    var rest = js;
+    while (std.mem.indexOfScalar(u8, rest, '"')) |at| {
+        try out.appendSlice(arena, rest[0 .. at + 1]);
+        const found = fingerprintBuild(rest[at..]);
+        rest = rest[at + 1 ..];
+        if (found) |b| if (std.mem.eql(u8, b, own)) {
+            try out.appendSlice(arena, worker_build_mask);
+            rest = rest[worker_hash_len..];
+        };
+    }
+    try out.appendSlice(arena, rest);
+    return out.items;
+}
+
+test "worker fingerprint mask: only this build's part of a fingerprint is masked" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const build = "0123456789abcdef";
+    const entry = "globalThis.__beniWorkerFingerprint = \"0123456789abcdef-1c1928caf485efcb\";\n";
+    try testing.expectEqualStrings(build, workerEntryBuild(entry).?);
+    try testing.expectEqualStrings("globalThis.__beniWorkerFingerprint = \"<worker-build>-1c1928caf485efcb\";\n", try maskWorkerBuild(arena, entry, build));
+    // The same digits as an id, in a longer string or in another build's
+    // fingerprint stay, and so does everything in a build with no worker.
+    for ([_][]const u8{
+        "const a = { id: \"0123456789abcdef\" };",
+        "const a = \"x0123456789abcdef-1c1928caf485efcb\";",
+        "const a = \"0123456789abcdef-1c1928caf485efcb0\";",
+        "const a = { fingerprint: \"fedcba9876543210-1c1928caf485efcb\" };",
+    }) |js| try testing.expectEqualStrings(js, try maskWorkerBuild(arena, js, build));
+    try testing.expectEqualStrings(entry, try maskWorkerBuild(arena, entry, null));
+    // An entry that installs no whole fingerprint has no build part.
+    try testing.expectEqual(@as(?[]const u8, null), workerEntryBuild("globalThis.__beniWorkerFingerprint = \"\";\n"));
+    try testing.expectEqual(@as(?[]const u8, null), workerEntryBuild("const report = 1;\n"));
 }
 
 /// The pass a `run/` fixture's build belongs to, by its `--out`: `dev` or

@@ -1,0 +1,43 @@
+program ProgramByIf.choose[0] : Tea.sandbox
+  model Basics.Int
+  init
+    literal ρ
+  key Inc                                         *          value ρ ≈
+  key Reset                                       *          value ρ
+  keys 2: bounded 0 (0%), exact 0, indexed 0, structural 0, * 2; capped 0
+  hole ProgramByIf.beni:25:32                     dynamic    reads ρ
+  holes 1: static 0, literal 0, static-key 0, dynamic 1
+  site ProgramByIf.beni:25:10                     unique
+  sites 1: unique 1, shared 0, instanced 0, value 0
+  markup_value_roots 0 (0% of 1 sites)
+  carriers no
+  constructors 2: under * 2 (100%)
+  pairs 0 over 0 keys and 1 groups (0.00 per key); every key calls 0 of 1 groups (0%)
+  reconciler 0 of 0 lists
+  patchAll Inc; Reset
+program ProgramByIf.choose[1] : Tea.sandbox
+  model { … }
+  init
+    literal ρ
+  key (any)                                       exact      node ρ; value ρ.name
+  keys 1: bounded 1 (100%), exact 1, indexed 0, structural 0, * 0; capped 0
+  hole ProgramByIf.beni:38:87                     dynamic    reads ρ.name
+  holes 1: static 0, literal 0, static-key 0, dynamic 1
+  site ProgramByIf.beni:38:71                     unique
+  sites 1: unique 1, shared 0, instanced 0, value 0
+  markup_value_roots 0 (0% of 1 sites)
+  carriers no
+  constructors 1: under * 0 (0%)
+  pairs 1 over 1 keys and 1 groups (1.00 per key); every key calls 1 of 1 groups (100%)
+  reconciler 0 of 0 lists
+  patchAll <none>
+program <unrecognised> (ProgramByIf.choose)
+  key *                                           *          value ρ
+  holes 0: static 0, literal 0, static-key 0, dynamic 0
+  sites 0: unique 0, shared 0, instanced 0, value 0
+  markup_value_roots 0 (0% of 0 sites)
+  carriers yes: unrecognised
+  constructors 1: under * 1 (100%)
+  pairs 0 over 0 keys and 0 groups (0.00 per key); every key calls 0 of 0 groups (0%)
+  reconciler 0 of 0 lists
+  patchAll *

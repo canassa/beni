@@ -1209,6 +1209,74 @@ pub fn updateBase(u: *Unify, required: Var, base: Var, region: Bir.Inst.Index) E
     return true;
 }
 
+/// What a read of a field met (`readField`).
+pub const FieldRead = union(enum) {
+    ok,
+    /// The receiver's row does not hold the field, or must be rewritten to
+    /// show it: nothing changed, and the caller unifies the open record.
+    whole,
+    /// The result and the field do not agree. `required` is the open record
+    /// the full unification would have left, for the report.
+    mismatch: struct { required: Var, problem: ?Problem },
+};
+
+/// `{ ρ | name : result } ⊓ receiver`, with `ρ` fresh, when the receiver's
+/// own row holds `name`: with only the steps another variable can see, so
+/// a read costs the field and not the record's width (checker-v2.md,
+/// *Deferred field-read optimisation*, amended 2026-12-31).
+///
+/// `record` would bind `ρ` to a copy of the rest of the row, unify `result`
+/// with the field, and merge a row equal to the receiver's back into it.
+/// `ρ` is named nowhere else and binding it cannot fail, so the middle step
+/// alone decides, at the depth it has there (§7.3). When it fails, the copy
+/// is made after all, because the report reads it: the caller then poisons
+/// the receiver, so one receiver pays for its width once.
+pub fn readField(u: *Unify, result: Var, receiver: Var, name: Symbol, region: Bir.Inst.Index) Error!FieldRead {
+    const st = u.store;
+    const named = st.find(receiver);
+    const x, const xc = st.resolved(named);
+    const row = switch (xc) {
+        .structure => |shape| switch (shape) {
+            .record => |r| r,
+            else => return .whole,
+        },
+        else => return .whole,
+    };
+    const value = Walk.fieldIn(st, row.fields, name) orelse return .whole;
+    // A generalised alias (a schema endpoint's shared type) is never
+    // rewritten (`takeName`), so one that meets an unnamed type shows its
+    // expansion only through a row that names the result's class in its
+    // place: the merged row of the full unification.
+    const met = st.find(result);
+    const held = st.find(value);
+    if (met != held and st.rank(held) == TypeStore.generalized and
+        st.content(held) == .alias and st.content(met) != .flex) return .whole;
+    u.problem = null;
+    u.region = region;
+    u.question_at = null;
+    u.question_call = .none;
+    // The pair of records is one level, and a name before it another.
+    u.depth = if (named == x) 1 else 2;
+    defer u.depth = 0;
+    if (try u.go(result, value)) {
+        // An alias that met a record shows its expansion (§7.1).
+        if (named != x) try u.expand(named);
+        return .ok;
+    }
+    const problem = u.problem;
+    u.problem = null;
+    var rest: std.ArrayList(TypeStore.Field) = .empty;
+    defer rest.deinit(u.scratch);
+    for (st.fields(row.fields)) |f| {
+        if (f.name != name) try lists.add(&rest, u.scratch, f);
+    }
+    const ext = if (rest.items.len == 0) row.ext else try u.freshRecord(rest.items, row.ext);
+    var field = [_]TypeStore.Field{.{ .name = name, .value = result }};
+    const fields = try st.addFields(&field);
+    const required = try u.fresh(.{ .structure = .{ .record = .{ .fields = fields, .ext = ext } } });
+    return .{ .mismatch = .{ .required = required, .problem = problem } };
+}
+
 /// A flex nothing rides on: no kind, marker, requirement or obligation. It
 /// meets anything (§7.1).
 fn isPlainFlex(c: TypeStore.Content) bool {

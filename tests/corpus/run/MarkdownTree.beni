@@ -4,6 +4,9 @@
 -- definition goes, and a reference uses it (§4). References decode by the
 -- HTML5 table, and a name it does not have stays as written (§9 D3). Every
 -- other construct's whole spec is the conformance fixture of slice M2.
+-- The spaces before a line ending go, and where they were a whole run no
+-- empty `Text` stays: after an image, a link, emphasis, a code span, an
+-- autolink, raw HTML or an open bracket, at a hard or a soft break (#2897).
 import Markdown
 import Node exposing (Program)
 
@@ -30,4 +33,15 @@ main =
         , show "<div>\n*block html*\n</div>\n\ninline <b>html</b>"
         , show "&amp; &copy; &ClockwiseContourIntegral; &#35; &#x22; &MadeUp;"
         , show "[a](javascript:alert(1)) [b](<a b>)"
+        , show "![an *image*](https://example.com/a.png \"title\")  \nline"
+        , show "![image](/a.png) \nline"
+        , show "[link](/url)  \nline"
+        , show "[link](/url) \nline"
+        , show "*em*  \n**strong** \nline"
+        , show "`code`  \n`code` \nline"
+        , show "<https://example.com>  \n<a@b.c> \nline"
+        , show "raw <b>  \n</b> \nline"
+        , show "[  \nin a label](/url) [ \nopen"
+        , show "[link](/url)  \n===="
+        , show "text &copy;  \n\\*  \n]  \nline"
         ]

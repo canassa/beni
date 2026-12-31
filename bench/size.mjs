@@ -15,6 +15,10 @@
 //     {"total":true,"programs":35,"gross_raw_bytes":…,"release_gross_raw_bytes":…,
 //      "floor_once_raw_bytes":…, …}
 //
+// A corpus fixture that the compiler must refuse has no output to measure.
+// Its line is `{"program":…,"status":"skipped","reason":…}`, and the total
+// line counts these as `programs_skipped`, outside `programs`.
+//
 // **The `page` lines** are the empty mounted page, once per browser platform
 // (`browser` and `browser-tea`), dev and `--release`: the least a browser
 // program ships, which is the runtime file whole and the mount. They sit
@@ -104,7 +108,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import process from "node:process";
@@ -198,6 +202,34 @@ function filesUnder(root, ext) {
 /// A module that declares `main : …` at column 0 is a program of its own.
 function declaresMain(source) {
   return /^main\s*:/m.test(source);
+}
+
+/// A program directly in a `core/` directory is core itself: the corpus
+/// walker builds each such file alone, with `--core`, so it may import `Js`
+/// and write `foreign` (`tests/blackbox/corpus_test.zig`).
+function isCoreProgram(root, program) {
+  return basename(dirname(join(root, program))) === "core";
+}
+
+/// A program in any other subdirectory is a multi-module PROJECT, as the
+/// corpus walker builds it (`tests/corpus/README.md`): the directory is the
+/// source root, every `.beni` directly in it is a module of the build, and a
+/// `platform/` beside them is the platform.
+function isProject(root, program) {
+  return dirname(program) !== "." && !isCoreProgram(root, program);
+}
+
+/// Whether the corpus says that the compiler must refuse the plain build of
+/// this program: it has a `.sanitize-lists-refuses` golden and no
+/// `.expected`. The harness fails when a fixture's goldens and its build
+/// disagree on this (`refusedPlainly` in `corpus_test.zig`), so the pair is
+/// enough. Any other program that does not build is a failure.
+function refusedByDesign(root, program) {
+  const stem = isProject(root, program)
+    ? join(root, dirname(program), "_expected")
+    : join(root, program).replace(/\.beni$/, "");
+  const exists = (ext) => statSync(`${stem}.${ext}`, { throwIfNoEntry: false }) !== undefined;
+  return exists("sanitize-lists-refuses") && !exists("expected");
 }
 
 /// The module name a path maps to (`language.md` §1): `Data/Parser.beni` is
@@ -369,7 +401,10 @@ function measureTree(outDir) {
 /// their instrument for evaluation order. Without the flag the release
 /// column would simply stop existing for a fifth of the table, which is a
 /// worse answer than measuring the bytes those programs actually emit.
-function buildProject(beni, work, projectDir, sources, library = false, release = false, platform = "node") {
+///
+/// `core` passes `--core`, for a program that is core itself
+/// (`isCoreProgram`).
+function buildProject(beni, work, projectDir, sources, library = false, release = false, platform = "node", core = false) {
   const projectRel = relative(work, projectDir).split(sep).join("/");
   const out = release ? "out-release" : "out";
   rmSync(join(projectDir, out), { recursive: true, force: true });
@@ -382,6 +417,7 @@ function buildProject(beni, work, projectDir, sources, library = false, release 
       `--out=${projectRel}/${out}`,
       `--root=${projectRel}`,
       ...(library ? ["--library"] : []),
+      ...(core ? ["--core"] : []),
       ...(release ? ["--release", "--allow-debug"] : []),
       ...sources.map((s) => `${projectRel}/${s}`),
     ],
@@ -393,9 +429,9 @@ function buildProject(beni, work, projectDir, sources, library = false, release 
 /// `--release`, or null when the column is off. A failure here is loud — a
 /// tree that builds in dev and not in release is the finding, not a hole in
 /// the table.
-function measureRelease(options, beni, work, projectDir, sources, library, platform = "node") {
+function measureRelease(options, beni, work, projectDir, sources, library, platform = "node", core = false) {
   if (!options.release) return null;
-  const run = buildProject(beni, work, projectDir, sources, library, true, platform);
+  const run = buildProject(beni, work, projectDir, sources, library, true, platform, core);
   if (run.status !== 0) {
     process.stderr.write(
       `bench/size.mjs: --release build of ${projectDir} failed\n${run.stdout ?? ""}${run.stderr ?? ""}\n`,
@@ -759,6 +795,7 @@ function main() {
 
   const total = {
     programs: 0,
+    programs_skipped: 0,
     files: 0,
     net_raw_bytes: 0,
     net_gzip_bytes: 0,
@@ -835,44 +872,34 @@ function main() {
 
     if (programs.length !== 0) {
       for (const program of programs) {
-        const projectDir = join(work, `${corpus.replace(/[^\w]/g, "_")}__${program.replace(/[^\w]/g, "_")}`);
-        // A program in a subdirectory is a multi-module PROJECT, as the
-        // corpus walker builds it (`tests/corpus/README.md`): the directory
-        // is the source root, every `.beni` directly in it is a module of
-        // the build, and a `platform/` beside them is the platform. Built as
-        // one file under the corpus root it cannot find its own imports —
-        // every `run/` project failed that way until 2026-09-30.
-        if (dirname(program) !== ".") {
-          const source = join(root, dirname(program));
-          cpSync(source, projectDir, { recursive: true });
-          const sources = readdirSync(projectDir)
-            .filter((f) => f.endsWith(".beni"))
-            .sort();
-          const projectRel = relative(work, projectDir).split(sep).join("/");
-          let platform = "node";
-          try {
-            if (statSync(join(projectDir, "platform")).isDirectory()) platform = `${projectRel}/platform`;
-          } catch {}
-          const run = buildProject(beni, work, projectDir, sources, false, false, platform);
-          if (run.status !== 0) {
-            process.stderr.write(
-              `bench/size.mjs: ${corpus}/${program} did not build\n${run.stdout ?? ""}${run.stderr ?? ""}\n`,
-            );
-            failed = true;
-            continue;
-          }
-          record(
-            { program: `${corpus}/${program}`, entry: moduleNameOf(program.slice(dirname(program).length + 1)), roots: "main" },
-            {
-              ...measureTree(join(projectDir, "out")),
-              ...(measureRelease(options, beni, work, projectDir, sources, false, platform) ?? {}),
-            },
+        if (refusedByDesign(root, program)) {
+          lines.push(
+            JSON.stringify({
+              program: `${corpus}/${program}`,
+              status: "skipped",
+              reason: "the compiler must refuse it: a `.sanitize-lists-refuses` golden and no `.expected`",
+            }),
           );
+          total.programs_skipped += 1;
           continue;
         }
-        mkdirSync(projectDir, { recursive: true });
-        cpSync(join(root, program), join(projectDir, program));
-        const run = build(projectDir, [program], false);
+        const projectDir = join(work, `${corpus.replace(/[^\w]/g, "_")}__${program.replace(/[^\w]/g, "_")}`);
+        const core = isCoreProgram(root, program);
+        let sources = [basename(program)];
+        let platform = "node";
+        if (isProject(root, program)) {
+          cpSync(join(root, dirname(program)), projectDir, { recursive: true });
+          sources = readdirSync(projectDir)
+            .filter((f) => f.endsWith(".beni"))
+            .sort();
+          if (statSync(join(projectDir, "platform"), { throwIfNoEntry: false })?.isDirectory()) {
+            platform = `${relative(work, projectDir).split(sep).join("/")}/platform`;
+          }
+        } else {
+          mkdirSync(projectDir, { recursive: true });
+          cpSync(join(root, program), join(projectDir, basename(program)));
+        }
+        const run = buildProject(beni, work, projectDir, sources, false, false, platform, core);
         if (run.status !== 0) {
           process.stderr.write(
             `bench/size.mjs: ${corpus}/${program} did not build\n${run.stdout ?? ""}${run.stderr ?? ""}\n`,
@@ -881,10 +908,10 @@ function main() {
           continue;
         }
         record(
-          { program: `${corpus}/${program}`, entry: moduleNameOf(program), roots: "main" },
+          { program: `${corpus}/${program}`, entry: moduleNameOf(basename(program)), roots: "main" },
           {
             ...measureTree(join(projectDir, "out")),
-            ...(measureRelease(options, beni, work, projectDir, [program], false) ?? {}),
+            ...(measureRelease(options, beni, work, projectDir, sources, false, platform, core) ?? {}),
           },
         );
       }
@@ -981,6 +1008,7 @@ function main() {
     JSON.stringify({
       total: true,
       programs: total.programs,
+      programs_skipped: total.programs_skipped,
       files: total.files,
       // The shared tree counted ONCE, plus what each program adds to it.
       // Named for the arithmetic and not `raw_bytes`, because a bare

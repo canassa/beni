@@ -53,8 +53,84 @@ arm's rectangle is bounds-checked first, so a TypeError there is a defect).
 The constructor checks the source before its rectangle, so `frame` does too:
 a closed bitmap or frame is `Closed`, and a source with no pixels (a loading
 or broken element, an empty canvas) is `InvalidSource`, before any rectangle
-check. A frame built from
-pixel buffers (VideoFrameBufferInit) is not offered yet (#2250).
+check.
+
+### A frame from a pixel buffer
+
+*Added 2026-12-30 (#2250).* `Video.frameFromBuffer source options` is the
+constructor's second overload, `VideoFrame(data, VideoFrameBufferInit)`:
+
+```text
+Browser.Video.frameFromBuffer : Binary.Source, BufferOptions → Result BufferError Frame
+Browser.Video.bufferOptions : PixelFormat, { width : Int, height : Int }, Int → BufferOptions
+```
+
+`BufferOptions` has every member of the pinned WebCodecs IDL (`@webref/idl`
+3.86.0) but two: `format`, `codedSize` (codedWidth and codedHeight),
+`timestamp`, `duration`, `layout`, `visibleRect`, `rotation`, `flip`,
+`displaySize` (both sides or none) and `colorSpace`. `bufferOptions` takes the
+three required ones and leaves the rest at the IDL's defaults. The two:
+
+- `transfer` waits for #1299 with every other transfer. The pixels are copied.
+- `metadata` is a dictionary to which the WebCodecs IDL gives no member, so a
+  record for it would be empty. Its members (`captureTime`, `segments`,
+  `backgroundBlur` and others) come from another specification, Media Capture
+  Extensions, and wait for #3457. `frame` leaves it out too (the owner,
+  2026-12-31).
+
+`PixelFormat` is closed: the 23 values of VideoPixelFormat. The three colour
+enumerations share value names, so their constructors begin with `Primaries`,
+`Transfer` and `Matrix`; `TransferSrgb` is `iec61966-2-1`. A `Nothing` member of
+`ColorSpace` is the IDL's null.
+
+**Everything the algorithms refuse is refused in beni, before the host call**,
+in this order. The checks read nothing of the host but the source's backing,
+so they also come before the test for the constructor:
+
+| Check | `BufferError` |
+|---|---|
+| the source's backing (`binary.md` §2) | `BufferBacking Binary.BackingError` |
+| `timestamp` within ±(2^53 − 1), `duration` within 0 … 2^53 − 1 ([EnforceRange], narrower than `frame`'s) | `InvalidBufferTimestamp`, `InvalidBufferDuration` |
+| each coded side is an integer in 1 … 2^32 − 1 | `InvalidCodedSize` |
+| `rotation` is finite | `InvalidBufferRotation` |
+| each display side is an integer in 1 … 2^32 − 1 | `InvalidDisplaySize` |
+| Parse Visible Rect: finite, not negative, not empty, inside the coded size | `InvalidVisibleRect` |
+| Verify Rect Offset Alignment: `x` and `y` are multiples of every plane's sub-sampling | `MisalignedVisibleRect horizontal vertical` (the multiples needed) |
+| Compute Layout and Allocation Size: one layout per plane | `WrongPlaneCount expected given` |
+| … an offset and a stride in 0 … 2^32 − 1 | `InvalidPlane plane` |
+| … a stride holds a row of the plane | `StrideTooSmall plane least` |
+| … a plane's size and its end are at most 2^32 − 1 | `PlaneTooLarge plane` |
+| … no two planes overlap | `PlanesOverlap earlier plane` |
+| the source holds the allocation size | `BufferTooSmall needed available` |
+| the host has the constructor | `BufferUnsupported` |
+
+Two readings of the algorithms:
+
+- **The layout is computed over the coded size, not the visible rectangle.** The
+  dated draft below passes parsedRect; the editor's draft corrects it to the
+  coded size, and Chrome 153 does that (it refuses a stride that holds only the
+  visible part of a row). A smaller answer would let a TypeError through.
+- **A visible side under 1 is `InvalidVisibleRect`.** The algorithms truncate
+  the sides after the check for 0, so 0.5 would give a frame with an empty
+  visible rectangle; Chrome refuses it. A side of 2.5 is 2, in both.
+
+After these checks one host failure is expected, a TypeError, with two causes.
+A browser that does not know a format or a colour value throws it from the
+enumeration's conversion (Chrome 153 has no `I420AP12`, `I422AP12` or
+`I444AP12`, and knows every colour value), and a browser has limits of its own (Chrome 153 refuses a coded or a display side
+above 32767). Only a TypeError is caught; 2 × 2 frames, which no limit refuses, are
+then built and closed to tell the causes apart. When one of the same format
+throws a TypeError, the answer is `FormatUnsupported format`; when one of the
+same format and colour space does, `ColorSpaceUnsupported`; when neither does,
+`HostLimit`. Every other exception is a defect and goes on. `HostLimit` is a
+typed error, not a crash (the owner, 2026-12-31). It never hides a check of the
+table: those run before the constructor, and only the constructor call is inside
+the catch.
+
+A host may round the coded size up and may move the visible rectangle, as the
+specification allows: read the frame's `info`, not the options. Chrome 153 also
+swaps `displaySize`'s two sides when the rotation is 90 or 270, where the
+specification assigns them as given; beni passes them unchanged.
 
 Canvas acquisition performs a native element type check. An HTML canvas
 dimension reflects as `unsigned long`, whose setter resets a value above

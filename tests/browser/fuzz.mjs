@@ -828,13 +828,39 @@ function smallestDifference(x, y) {
 const pageAge = 60 * 60 * 1000;
 const pagePath = pageCopies(fileURLToPath(new URL("../../zig-out/browser-fuzz-pages", import.meta.url)), { age: pageAge });
 
+// The message types of the programs a page mounts, in mount order, from the
+// dump's `lines`. A line's `when` holds the choices between `main` and its
+// program, `[choice, arm]` each, outermost first: the page mounts the
+// programs of one arm of a choice, and the dump does not say which. So every
+// arm must give the same types in the same order, which are then the page's;
+// null when two arms do not.
+function mountedTypes(lines) {
+  const at = lines.findIndex((l) => l.when !== undefined && l.when.length !== 0);
+  if (at < 0) return lines.map((l) => l.msg);
+  const [choice] = lines[at].when[0];
+  const arms = new Map();
+  let end = at;
+  for (; end < lines.length && lines[end].when?.[0]?.[0] === choice; end++) {
+    const { when: [[, arm], ...when], msg } = lines[end];
+    if (!arms.has(arm)) arms.set(arm, []);
+    arms.get(arm).push({ when, msg });
+  }
+  const [first, ...others] = [...arms.values()].map(mountedTypes);
+  const rest = mountedTypes(lines.slice(end));
+  if (first === null || rest === null || others.some((o) => JSON.stringify(o) !== JSON.stringify(first))) return null;
+  return [...lines.slice(0, at).map((l) => l.msg), ...first, ...rest];
+}
+
 // Fuzz `spec` with the driver's `host`: `open(entry)`, a fresh page of the
 // program (`{run, click, close, url}`), and its page functions. Resolves to
 // what a page report holds: `{code, stdout, stderr}`.
 export async function fuzz(spec, host) {
   const types = spec.types === null || spec.types === undefined
     ? []
-    : readFileSync(spec.types, "utf8").split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l).msg);
+    : mountedTypes(readFileSync(spec.types, "utf8").split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l)));
+  if (types === null) {
+    return { code: 2, stdout: "", stderr: `fuzz: the message types dump (${spec.types}) lists programs a choice gives whose message types differ, so which to send is not known\n` };
+  }
   const sent = spec.values ? types : types.map(() => null);
   const ignore = (spec.ignore ?? []).map((source) => new RegExp(source));
   const oracle = spec.oracle === true;

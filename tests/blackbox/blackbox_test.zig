@@ -6937,6 +6937,36 @@ test "a minted type's edge is to core, even when an app module shadows the name"
     try testing.expect(std.mem.indexOf(u8, r.stdout, "app:List -> core:Basics\n") != null);
 }
 
+test "a schema whose body does not parse still has its edge to core's Schema" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // The checker builds a schema's members from `Schema`'s types whatever
+    // the body is, so the declaration makes the edge and not only the
+    // instructions of its body (`static-dispatch-spike.md` §6.8, #2726). The
+    // key of a module covers the modules its edges reach, so this edge is
+    // what makes a change of `Schema` move the key.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("src/Ended.beni", "pub schema User =\n");
+    try w.write("src/Opened.beni", "pub schema User =\n    (\n");
+    try w.write("src/Value.beni", "pub value =\n");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const r = try w.runWith(&.{ "dump", "--stage=graph", "src" }, .{ .raw_diagnostics = true });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqual(@as(u8, 1), r.exit_code);
+    try testing.expect(std.mem.indexOf(u8, r.stdout, "app:Ended -> core:Schema\n") != null);
+    try testing.expect(std.mem.indexOf(u8, r.stdout, "app:Opened -> core:Schema\n") != null);
+    // A value that does not parse names no schema and depends on none.
+    try testing.expect(std.mem.indexOf(u8, r.stdout, "app:Value -> core:Schema\n") == null);
+}
+
 test "schema field recovery keeps the next sibling and top-level declaration" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
