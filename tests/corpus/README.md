@@ -1023,6 +1023,12 @@ compares instead of `.expected`. The differences known today:
   Chrome makes an empty `<p></p>` and happy-dom does not; and inside an
   SVG `<foreignObject>`, an HTML integration point, Chrome makes HTML
   elements and happy-dom SVG ones (`browser/dom/SvgDrawing`);
+- a write of an input's `type`: Chrome sanitises the input's value again
+  (a text input that shows `abc` and becomes a number input shows
+  nothing), and happy-dom sanitises only at a write of the value. So a
+  page that makes such a change keeps `abc` under happy-dom where the same
+  page built anew shows nothing, which the value fuzzer reports
+  (`browser/inline/ControlledType` changes the `type` the other way only);
 - event loop order: the page runs on Node's event loop, so the order of
   timers, `MessageChannel` messages and I/O against each other is Node's;
   a fixture about scheduling order belongs to `test-browser`. Frames are

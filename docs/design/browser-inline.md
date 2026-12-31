@@ -2284,6 +2284,39 @@ each pass of it writes nothing where the controls already show their values. Pag
 `StatefulNestedDom`, `SkippedMarkupLive`, `TargetValueNoValue`, and
 `browser/inline/ConstantControls`, built on `browser-tea` too with the same page but for form.
 
+*Amended 2026-12-31 (#2667): a control's value is written after the attributes that can change
+what it shows.* By the HTML standard's own steps, a write of a control's `type` sanitises its
+value again, one of `min`, `max` or `step` clamps a range's, and one of `multiple` or `size` makes
+a `select` choose again (`backend.md` §15.3, *The runtime's marks*). `browser` marks the control
+at such a write and writes the model's value at the end of the render; here the compiler knows both
+writes, so it decides it when the program is built, and the runtime has no marks:
+
+- **One binding.** On an element with a `stateful` attribute, its `stateful` writes and its writes of
+  those six attributes, by their names, are one binding of all their read sets, as a `select`'s value
+  and its only child's `For` are (§9, amended 2026-11-23). So a key that writes the `type` writes the
+  value too, and a key that writes the value compares the `type`: `prop` and the attribute's
+  binding each write only what differs from the page. A constant value beside such an attribute
+  is in that binding; when no key's write reaches it, the handlers write it back as before (amended
+  2026-12-11, above). A handler that writes a control back runs the buckets of the value's own read
+  sets, which hold the joined binding, and not those of the `type` (`controlBuckets`).
+- **The value last.** The `stateful` writes come after the last of those writes, wherever the markup
+  has them: a value written first would be sanitised or clamped by the attribute that follows, at
+  the mount too. Only the writes move. What the values evaluate, and what they log, keeps its source
+  order (§8.2, *Evaluation order*). In a row, an arm and a block, whose `set` makes every write
+  at each pass, this order is the whole change.
+- **An effect between them.** An attribute whose value may have an effect other than `Debug`'s may be
+  in a later function than its read sets' first one (§8.2, amended 2026-12-10, #2858). A value
+  with no such effect joins it there. A value that has one, written before another attribute of the
+  element that has one, before one of the six that has one, can keep neither order without giving up the
+  other, and is a limit of the compiler, class 1 at the element
+  (`build/bad/inline/ControlledEffectOrder`): write the `type` first.
+
+A page with no such element builds to the same bytes. Pages: `browser/inline/ControlledType`,
+`ControlledAttributes` (each attribute before and after the value; another module's markup, a row,
+an arm, a block, a constant), `ControlledEffects` (the evaluation order) and `FileInputValue`,
+which has `browser/dom/FileInputValue`'s transcript; `emit/release/inline/ControlledType` pins the
+shape. An `<option>`'s own value that changes under a controlled `select` is not this amendment's.
+
 **An event** is `on(E[n], f, type)`: `f` is the key's handler when the handler value is a
 constructor with no fields, and otherwise a function of the event that reads the payload through
 the event's extractor (`onInput`'s `target.value`) and calls the handler with the constructor's

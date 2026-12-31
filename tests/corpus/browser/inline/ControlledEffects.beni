@@ -1,0 +1,58 @@
+-- A control beside attributes whose values have an effect (#2667;
+-- browser-inline.md §8.3, *Controlled inputs*; language.md §6, *Evaluation
+-- order*). Each value is evaluated in source order, and the control's value
+-- is written after its `type` all the same: `logged` logs its value before
+-- its `type`, and in `drawn` a `title` of another read set draws between
+-- the two.
+import Html exposing (Html)
+import Random
+import Tea
+
+
+type Msg
+    = Text
+    | Name String
+
+
+type alias Model =
+    name : String
+    kind : String
+    title : String
+
+
+update : Msg, Model → Model
+update msg m =
+    case msg of
+        Text →
+            { m | kind = "text" }
+
+        Name name →
+            { m | name = name }
+
+
+draw : String, String → String
+draw label s = if Debug.log label (Random.value (Random.int 1 1)) > 0 then s else "none"
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <button id="text" onClick={Text}>text</button>
+        <button id="name" onClick={Name "def"}>name</button>
+        <input id="logged" value={Debug.log "value" m.name} type={Debug.log "type" m.kind} />
+        <input
+            id="drawn"
+            value={m.name}
+            title={draw "title" m.title}
+            type={draw "drawn type" m.kind}
+        />
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { name = "abc", kind = "number", title = "t" }
+        , update = update
+        , view = view
+        }
