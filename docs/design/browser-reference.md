@@ -547,7 +547,9 @@ every page once.
 side a (the development `--fuzz` build) and side b, and plays the page's script and seed 1 with no
 message as a value: what keeps such a page from the value fuzz is a dump that lists no program
 (#2872) or a message no button sends that throws a host error (`ScriptedFetch`), and a run of view
-and host events meets neither. Its report names it `[oracle]`.
+and host events meets neither. Its report names it `[oracle]`. *Amended 2026-12-31 (#2872):* the
+dump finds every page's program now. What is left is the second reason and a page that stops at its
+load by design (`DefectAtLoad`).
 
 D1 measured the value-fuzz case's two builds and dump at +100 to +126 s of CPU over the gates; the
 oracle adds about half of that again. The run slice measures `zorg build gates -j2` before and

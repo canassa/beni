@@ -13,12 +13,17 @@
 //! `msg` is the type `Debug.toString` would be handed for a value of it
 //! (backend.md §4, *`Debug.toString` reads the argument's type*): the same
 //! descriptor, `[root, defs]`, written by the same code from the checker's
-//! type of `update`'s first parameter — a declaration's scheme, or a
-//! lambda's parameter — so a constructor is generated whatever the
-//! write-set pass's key tree made of it. `kind` is null, and `msg` too, for
-//! a program the pass does not recognise; `msg` is also null when `update`
-//! is neither a top-level declaration nor a lambda whose first parameter is
-//! a name. The fuzzer then sends that program no value messages.
+//! type of the record's `update` field, its first parameter, so a
+//! constructor is generated whatever the write-set pass's key tree made of
+//! it. `kind` is null for a program the pass does not recognise, and `msg`
+//! for one whose record it does not find. The fuzzer then sends that
+//! program no value messages.
+//!
+//! A program that a `case` or an `if` between `main` and it chooses has
+//! one field more, `"when":[[0,1]]`: each choice on the way, outermost
+//! first, with its number and the arm that gives the program
+//! (`Writes.Program.when`). The page mounts the programs of one arm of a
+//! choice, so two lines of one choice and two arms are never two mounts.
 //!
 //! What the fuzzer shares with the lowering is the program's recognition
 //! (which field is `update`) and the session's type table; neither is the
@@ -56,27 +61,23 @@ pub fn write(
         try w.writeAll(",\"msg\":");
         const text = try messageType(arena, gpa, prog, modules, cx);
         try w.writeAll(text orelse "null");
+        for (prog.when, 0..) |taken, i| {
+            try w.print("{s}[{d},{d}]", .{ if (i == 0) ",\"when\":[" else ",", taken.choice, taken.branch });
+        }
+        if (prog.when.len != 0) try w.writeByte(']');
         try w.writeAll("}\n");
     }
 }
 
 /// The descriptor of `prog`'s `update`'s first parameter, or null.
 fn messageType(arena: Allocator, gpa: Allocator, prog: *const Writes.Program, modules: []Check.Module, cx: *const JsShape.Context) Allocator.Error!?[]const u8 {
-    if (!prog.recognised or prog.update_module == Writes.none) return null;
-    if (prog.update_module >= modules.len) return null;
-    const module = &modules[prog.update_module];
-    // A lambda's first parameter's type, or a declaration's scheme's.
-    const msg = if (prog.update_param_local != Writes.none) blk: {
-        if (prog.update_param_local >= module.local_type.len) return null;
-        break :blk module.local_type[prog.update_param_local].unwrap() orelse return null;
-    } else blk: {
-        if (prog.update_decl >= module.decl_scheme.len) return null;
-        const scheme = module.decl_scheme[prog.update_decl].unwrap() orelse return null;
-        const func = Walk.function(&module.store, scheme) orelse return null;
-        if (func.params.len == 0) return null;
-        break :blk func.params[0];
-    };
-    const nodes = try CheckShape.shape(gpa, &module.store, cx.interner, msg);
+    if (prog.fields_module >= modules.len) return null;
+    const module = &modules[prog.fields_module];
+    if (prog.update_inst >= module.inst_type.len) return null;
+    const update = module.inst_type[prog.update_inst].unwrap() orelse return null;
+    const func = Walk.function(&module.store, update) orelse return null;
+    if (func.params.len == 0) return null;
+    const nodes = try CheckShape.shape(gpa, &module.store, cx.interner, func.params[0]);
     defer gpa.free(nodes);
     return try JsShape.text(arena, cx, nodes);
 }

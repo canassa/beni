@@ -1,0 +1,17 @@
+program Counter.from : Tea.sandbox
+  model ?
+  init
+    literal <none>
+  key Inc                                         *          value ρ ≈
+  key Reset                                       *          value ρ ≈
+  keys 2: bounded 0 (0%), exact 0, indexed 0, structural 0, * 2; capped 0
+  hole Counter.beni:11:32                         dynamic    reads ρ
+  holes 1: static 0, literal 0, static-key 0, dynamic 1
+  site Counter.beni:11:10                         unique
+  sites 1: unique 1, shared 0, instanced 0, value 0
+  markup_value_roots 0 (0% of 1 sites)
+  carriers no
+  constructors 2: under * 2 (100%)
+  pairs 0 over 0 keys and 1 groups (0.00 per key); every key calls 0 of 1 groups (0%)
+  reconciler 0 of 0 lists
+  patchAll Inc; Reset

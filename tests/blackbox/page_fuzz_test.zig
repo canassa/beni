@@ -405,6 +405,215 @@ test "browser-tea: a lambda's update has its parameter's type, and each of sever
     try testing.expectEqual(@as(u8, 0), r.exit_code);
 }
 
+test "a program in the project's platform layer is listed, with its message type" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("platform/beni.json",
+        \\{ "platform": true, "name": "layer", "platforms": ["browser-inline"], "reexports": ["Browser", "Html", "Tea"] }
+        \\
+    );
+    try w.write("platform/Demo.beni",
+        \\import Html exposing (Html)
+        \\import Tea
+        \\
+        \\
+        \\type Msg
+        \\    = Add Int
+        \\    | Reset
+        \\
+        \\
+        \\view : Int → Html Msg
+        \\view n = <button onClick={Add 1}>{n}</button>
+        \\
+        \\
+        \\update : Msg, Int → Int
+        \\update msg n =
+        \\    case msg of
+        \\        Add k →
+        \\            n + k
+        \\
+        \\        Reset →
+        \\            0
+        \\
+        \\
+        \\pub demo : Tea.Program
+        \\demo = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }
+        \\
+        \\
+        \\--| A program whose record holds a parameter: the pass does not
+        \\--| recognise it, and its messages are known.
+        \\pub viewed : (Int → Html Msg) → Tea.Program
+        \\viewed v = Tea.sandbox { init = λ⊤ → 0, update = update, view = v }
+        \\
+        \\
+        \\pub blank : Int → Html Msg
+        \\blank _ = <p />
+        \\
+    );
+    try w.write("Main.beni",
+        \\import Browser
+        \\import Demo
+        \\import Tea
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Browser.mountAt Demo.demo "root"
+        \\
+    );
+    try w.write("Viewed.beni",
+        \\import Demo
+        \\import Tea
+        \\
+        \\
+        \\main : Tea.Program
+        \\main = Demo.viewed Demo.blank
+        \\
+    );
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const demo = try w.runWith(&.{ "dump", "--stage=writes", "--msg-types", "--platform=platform", "Main.beni" }, .{ .raw_diagnostics = true });
+    const viewed = try w.runWith(&.{ "dump", "--stage=writes", "--msg-types", "--platform=platform", "Viewed.beni" }, .{ .raw_diagnostics = true });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqualStrings(
+        \\{"program":"Demo.demo","index":null,"kind":"Tea.sandbox","msg":[["n",0],[{"Add":["i"],"Reset":[]}]]}
+        \\
+    , demo.stdout);
+    try testing.expectEqualStrings("", demo.stderr);
+    try testing.expectEqual(@as(u8, 0), demo.exit_code);
+    try testing.expectEqualStrings(
+        \\{"program":"Demo.viewed","index":null,"kind":null,"msg":[["n",0],[{"Add":["i"],"Reset":[]}]]}
+        \\
+    , viewed.stdout);
+    try testing.expectEqualStrings("", viewed.stderr);
+    try testing.expectEqual(@as(u8, 0), viewed.exit_code);
+}
+
+/// A page whose program an `if` chooses, on `browser-tea`: `first` and
+/// `second` are the types of its two arms' messages.
+fn chosenProgram(w: *World, first: []const u8, second: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(w.arena.allocator(),
+        \\import Browser
+        \\import Html exposing (Html)
+        \\import Tea
+        \\
+        \\
+        \\type Step
+        \\    = Up
+        \\    | Down Int
+        \\
+        \\
+        \\left : Int → Html {s}
+        \\left n = <p>{{n}}</p>
+        \\
+        \\
+        \\right : Int → Html {s}
+        \\right n = <b>{{n}}</b>
+        \\
+        \\
+        \\program : Bool → Tea.Program
+        \\program first =
+        \\    if first then
+        \\        Tea.sandbox {{ init = λ⊤ → 0, update = λ_ n → n + 1, view = left }}
+        \\
+        \\    else
+        \\        Tea.sandbox {{ init = λ⊤ → 0, update = λ_ n → n + 2, view = right }}
+        \\
+        \\
+        \\main : Tea.Program
+        \\main =
+        \\    held = Tea.sandbox {{ init = λ⊤ → "", update = λtext _ → text, view = λtext → <i onClick={{"x"}}>{{text}}</i> }}
+        \\    Browser.programs [ Browser.mountAt held "held", program False ]
+        \\
+    , .{ first, second });
+}
+
+test "a program an `if` chooses is listed once per arm, with the arm, and one in a local where it is mounted" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Main.beni", try chosenProgram(&w, "Step", "Int"));
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const r = try w.runWith(&.{ "dump", "--stage=writes", "--msg-types", "--platform=browser-tea", "Main.beni" }, .{ .raw_diagnostics = true });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    // `update`'s first parameter is `_` in both arms: its type is the
+    // checker's all the same.
+    try testing.expectEqualStrings(
+        \\{"program":"Main.main","index":null,"kind":"Tea.sandbox","msg":["s",[]]}
+        \\{"program":"Main.program","index":0,"kind":"Tea.sandbox","msg":[["n",0],[{"Up":[],"Down":["i"]}]],"when":[[0,0]]}
+        \\{"program":"Main.program","index":1,"kind":"Tea.sandbox","msg":["i",[]],"when":[[0,1]]}
+        \\
+    , r.stdout);
+    try testing.expectEqualStrings("", r.stderr);
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+}
+
+test "functions that each call the next twice end the trace, not the machine's patience" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    var source: std.ArrayList(u8) = .empty;
+    try source.appendSlice(arena, "import Tea\n\n\nmain : Tea.Program\nmain = f0 1\n");
+    // 2^40 paths, none of which ends in a program.
+    for (0..40) |i| try source.print(arena, "\n\nf{d} : Int → Tea.Program\nf{d} n = if n > {d} then f{d} n else f{d} (n + 1)\n", .{ i, i, i, i + 1, i + 1 });
+    try source.appendSlice(arena, "\n\nf40 : Int → Tea.Program\nf40 n = f40 n\n");
+    try w.write("Main.beni", source.items);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    const r = try w.runWith(&.{ "dump", "--stage=writes", "--msg-types", "--platform=browser-inline", "Main.beni" }, .{ .raw_diagnostics = true });
+    try testing.expectEqualStrings("", r.stdout);
+    try testing.expectEqualStrings("", r.stderr);
+    try testing.expectEqual(@as(u8, 0), r.exit_code);
+}
+
+test "messages go to a program an `if` chose when its arms' message types agree, and a page whose arms differ is a fault" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE / EXECUTE / VERIFY OUTPUT       │
+    // └─────────────────────────────────────────┘
+    {
+        var w = try World.init(testing.allocator, testing.io);
+        defer w.deinit();
+        try setUp(&w, try chosenProgram(&w, "Step", "Step"), "--platform=browser-tea");
+        try w.write("page.steps", "element \"held\"\n");
+        try expectFuzz(&w, .{ .a = "a", .b = "b", .label_a = "development", .label_b = "again", .types = "types.jsonl", .script = "page.steps" }, 0,
+            \\program 0: 1 constructor sent
+            \\program 1: 2 constructors sent
+            \\seed 1: 15 steps agree (6 view events, 6 messages, 3 host steps)
+            \\seed 2: 15 steps agree (9 view events, 5 messages, 1 host step)
+            \\
+        );
+    }
+    {
+        var w = try World.init(testing.allocator, testing.io);
+        defer w.deinit();
+        try setUp(&w, try chosenProgram(&w, "Step", "Int"), "--platform=browser-tea");
+        try expectFuzzReport(&w, .{ .a = "a", .b = "b", .label_a = "development", .label_b = "again", .types = "types.jsonl" }, 2, "",
+            \\fuzz: the message types dump (types.jsonl) lists programs a choice gives whose message types differ, so which to send is not known
+            \\
+        );
+    }
+}
+
 test "two development builds of one program agree on every seed, messages and events alike" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
@@ -715,7 +924,7 @@ test "messages as values with a dump that lists no program is a fault of the fuz
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     try setUp(&w, program, inline_platform);
-    // What the dump prints for a program it cannot find (#2872): nothing.
+    // What the dump prints for a program it cannot find: nothing.
     try w.write("types.jsonl", "");
 
     // ┌─────────────────────────────────────────┐

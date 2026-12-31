@@ -1151,6 +1151,43 @@ fn assignLayers(session: *Session) Allocator.Error!void {
     }
 }
 
+/// Per module: whether the write-set pass reads it as the program's own
+/// code (`Writes.Input.own`), allocated in `a`: an app module, or a module
+/// of a platform layer that is not the platform — not the layer that owns
+/// the markup lowering, nor one that declares a module of `modules` (what
+/// makes or places a program), nor anything those layers depend on. That is
+/// a project's own layers above the platform, whether the platform is read
+/// from the binary or from a directory (`browser-inline.md` §8.3, amended
+/// 2026-10-19).
+pub fn programCode(session: *const Session, a: Allocator, modules: []const []const u8) Allocator.Error![]bool {
+    const graph = &session.graph;
+    const own = try a.alloc(bool, graph.count());
+    const layers = session.file_layers;
+    var platform: u64 = 0;
+    if (session.options.chain) |c| {
+        if (c.firstMarkup("lowering")) |lw| platform |= c.layers[lw.layer].sees;
+        for (0..own.len) |i| {
+            const m: Graph.Index = @fromBackingInt(@intCast(i));
+            const f = graph.moduleFile(m);
+            if (graph.modulePackage(m) != .platform or f.int() >= layers.len) continue;
+            for (modules) |name| {
+                if (std.mem.eql(u8, name, session.store.moduleName(f))) platform |= c.layers[layers[f.int()]].sees;
+            }
+        }
+    }
+    for (own, 0..) |*o, i| {
+        const m: Graph.Index = @fromBackingInt(@intCast(i));
+        const f = graph.moduleFile(m).int();
+        o.* = switch (graph.modulePackage(m)) {
+            .app => true,
+            .core => false,
+            .platform => session.options.chain != null and f < layers.len and
+                platform & (@as(u64, 1) << @intCast(layers[f])) == 0,
+        };
+    }
+    return own;
+}
+
 /// Read the app package's `beni.json`, if the command asked for one. A
 /// missing manifest is the ordinary case and not an error; a malformed one
 /// is reported by the command, which owns the message.
