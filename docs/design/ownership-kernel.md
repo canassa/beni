@@ -3561,7 +3561,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     likes: eagerly in an arm the branch does not take, or again where an event fires from an argument
     of a helper (`browser-inline.md` §8.2); so its writes do not count. (Until 2026-12-30 a `Dict` writer was
     total, and this was where its writes were dropped. Since #1034 a core `List`, `Dict` or `Set` writer is
-    not total, `Totality.isCoreWriter`, so no core writer is filtered here today.) The checker
+    not total, `Totality.isCoreWriter`, so no core writer is filtered here today; and since #3460 nor is a
+    declaration outside core that makes a record update, `browser-inline.md` §8.2, amended 2026-12-31:
+    before, a helper that updated its record parameter was total, so a call of it in a hole did not
+    drop what it was handed, and the caller's write was refused, `browser/inline/RecordUpdateHelperCall`.) The checker
     reads a hole so where two facts hold:
     1. the markup is the whole body of a declaration with parameters, or the markup of an arm of an
        `if` or a `case` (no `let` around it) that is a hole's value of such markup, itself read so,

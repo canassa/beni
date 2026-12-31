@@ -111,6 +111,16 @@ pub fn run(e: *Effects, in: Input) std.mem.Allocator.Error!void {
                     try stack.appendSlice(a, args);
                     continue;
                 },
+                // A record update edits its record in place where the chain
+                // writes records in place and the ownership checker accepts
+                // it (`backend.md` §4), as a list writer edits its list: a
+                // caller outside core may not run it ahead of the branch
+                // that asks for it, or again (#3460, as #1028 for lists).
+                // Core's record updates stay spreads (kernel §7).
+                .record_update => if (in.graph.modulePackage(in.module) != .core) {
+                    eligible[d] = false;
+                    continue;
+                },
                 .method_call, .type_dispatch => {
                     const callee = in.dispatch.calleeOf(at) orelse {
                         eligible[d] = false;

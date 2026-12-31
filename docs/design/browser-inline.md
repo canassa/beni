@@ -1822,6 +1822,15 @@ beni over `Js` in `Inline.beni`:
   dictionaries*). Before, they were total, so both arms' inserts ran ahead of the branch, and the
   ownership checker refused a program whose every arm wrote its dictionary once, which the list
   twin of the same program passes (`browser/inline/TotalCallBranchDict`).
+  *Amended 2026-12-31 (#3460):* so is a call of a declaration outside core whose body makes a
+  record update (`{ r | n = … }`, outside a lambda), or that calls one: where records are written
+  in place, an update the ownership checker accepts edits its record, as a list writer edits its
+  list (`backend.md` §4). Before, it was total, so a lowering could run the call ahead of the branch
+  that asks for it, or again where it renders, and the ownership checker refused it at the caller
+  (`browser/inline/RecordUpdateHelperCall`; its live twin `RecordUpdateHelperCallLive`). Totality
+  does not read the chain, as it does not for a list writer: a chain that copies records loses the
+  eager evaluation of such a call and nothing else. Core's record updates stay spreads, and stay
+  total.
   *Amended 2026-10-23 (#844):* it includes a well-known `==`, `≠`, `<`, `≤`, `>` or `≥`, or a
   dot-call — a `method_call` — with no hidden evidence whose callee the checker proves total
   (`checker-v2.md` §26, `Totality.termTarget`): a primitive comparison (`===`, a number's or a
