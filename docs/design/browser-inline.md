@@ -3335,7 +3335,9 @@ compiled. It no longer makes the message for the dispatcher:
   fields (`Go True → …`, `Go False → …`), so which key it is depends on the argument — is handed a
   handler that makes the message of the fields, under the maps around the call, and calls the
   dispatcher. The root is compiled the same: it does not know the program's keys. An event of the
-  constructor alone, with a payload, takes the same handler.
+  constructor alone, with a payload, takes the same handler: before, it ran the write pass of the
+  first key that does not split the field, and the page kept an old value (#3484,
+  `browser/inline/PieceHandlerSplit`).
 - **The dispatcher of a root holds the keys the root can send.** When only roots need the
   dispatcher — for a function of the event, or for a constructor of the rule above — and no command
   runs, no subscription and no event of the program's own markup sends it a message, it tests and
@@ -3348,6 +3350,13 @@ compiled. It no longer makes the message for the dispatcher:
   value is evaluated, which did not change.
 - The interface is 1.55 (`boundary.md` §9.4.6): `pieceEventCall`, `pieceEventArgs`,
   `programPieceWhole`, `programPieceReaches` and `programDispatchSome`.
+- Pages: `browser/inline/PieceHandlerApplied` (one field and several, constants and values of the
+  model, in a moved root and in one the program hands its handlers),
+  `browser/inline/PieceHandlerQueued` (the arguments of a send that waits are read while its event
+  is dispatched) and `browser/inline/PieceHandlerSplit`. `emit/release/inline/PieceHandlerApplied`
+  pins a page with no dispatcher, and `emit/release/inline/PieceHandler` one whose lambda keeps it:
+  its `Go 1` is now the root's own handler, not the `l(a[2],d,undefined,()=>({$:1,a:1}))` quoted
+  above.
 
 *Amended 2026-10-23 (#896): a route's function is any function whose result is `old` or holds
 nothing of it.* On S1's own programs the root plan's proof failed at N ≥ 16: the generator writes a
