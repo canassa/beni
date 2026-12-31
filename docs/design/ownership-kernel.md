@@ -3530,6 +3530,18 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     `Lower.instSafe` reads too). Before, `Enforce.notTotalCalls` listed `call` instructions alone, so
     a writer by dot-call in an arm counted as an eager read of its receiver, and was refused where
     the same writer by name was accepted (`browser/inline/DotCallWriterInArm`).
+    *Amended 2026-12-31 (#3430): the scrutinee is no sibling.* Fact 1's "other operand" of an `if`
+    or a `case` is an operand other than the arm and the scrutinee (an `if`'s condition):
+    `siblingsReadEagerly` does not walk the scrutinee. *The argument:* a run of the hole evaluates
+    the scrutinee once, before it chooses the arm (`language.md` §6, *Evaluation order*; a lowering
+    that evaluates a hole once evaluates its branch's choice once in that evaluation, as `inline`
+    does: the arm's index is kept, and each `when` reads the index, `browser-inline.md` §8.2), so
+    its reads come before the arm's writes, and §5 judges them as reads before a write. An eager
+    read of another arm is evaluated after the arm, and stays a sibling. Before, a total read of
+    the receiver in the condition (`if Dict.size d > 1 then <b>{Dict.size (d.insert "k" 1)}</b>
+    else …`) or in the scrutinee (`case d.get "a" of …`) refused the write in the arm
+    (`browser/inline/CondReadsReceiver`; its live twin `CondReadsReceiverLive`, where the other arm
+    reads the receiver too, stays refused).
 
     *The argument.* The runtime is a holder that the walk does not follow, and it does two things
     with markup: it reads the values the markup holds while it renders, and it calls code the markup
