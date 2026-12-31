@@ -421,9 +421,27 @@ pub const WalkArena = struct {
     /// In safe builds, how many of `retired` have their pages closed
     /// (`retire`): at most `closed_max`.
     closed: u32 = 0,
+    /// Outside safe builds, the large blocks live where a walk ended
+    /// (`reset`) or let go (`free`), kept for the blocks asked after them,
+    /// at most `pool_max` bytes: a block that the system maps is new pages,
+    /// and a module of many walks that each grow lists of megabytes spent a
+    /// third of its time on their first touch (#3417). Each is the whole
+    /// block that the allocator gave. A safe build keeps none (`pools`): it
+    /// retires each block a walk lets go and gives back the rest at the
+    /// reset, and so a read through a stale slice of one is found.
+    pool: std.ArrayList([]u8) = .empty,
+    pool_bytes: usize = 0,
+    /// Whether the walks keep a pool (`pool`), and whether a block a walk
+    /// lets go is retired and none moves (`retire`): a release build
+    /// pools, a safe build retires. A test sets them to run a release
+    /// build's paths in a safe one.
+    pools: bool = !safe,
+    retires: bool = safe,
 
     /// The fewest bytes of a block that is not in the arena.
     pub const big_min = 64 * 1024;
+    /// The most bytes of large blocks that `pool` keeps.
+    pub const pool_max = 64 * 1024 * 1024;
     /// The byte a retired block is filled with: every `u32` of it reads
     /// 0xAAAAAAAA, far past the roots, values and contexts of any walk.
     pub const poison: u8 = 0xAA;
@@ -439,6 +457,7 @@ pub const WalkArena = struct {
 
     /// Free every large block, and reset the arena (`mode`).
     pub fn reset(w: *WalkArena, mode: std.heap.ArenaAllocator.ResetMode) bool {
+        if (w.pools and mode == .retain_capacity) w.poolBig();
         w.freeBig();
         w.big.clearRetainingCapacity();
         return w.arena.reset(mode);
@@ -446,9 +465,51 @@ pub const WalkArena = struct {
 
     pub fn deinit(w: *WalkArena) void {
         w.freeBig();
+        for (w.pool.items) |b| w.gpa.rawFree(b, big_align, @returnAddress());
+        w.pool.deinit(w.gpa);
         w.big.deinit(w.gpa);
         w.retired.deinit(w.gpa);
         w.arena.deinit();
+    }
+
+    /// The large blocks live at the end of a walk into `pool`, while it
+    /// holds at most `pool_max` bytes; `freeBig` gives back the rest.
+    fn poolBig(w: *WalkArena) void {
+        const before = w.pool.items.len;
+        var it = w.big.iterator();
+        while (it.next()) |e| {
+            const p: [*]u8 = @ptrFromInt(e.key_ptr.*);
+            _ = w.toPool(p[0..e.value_ptr.*]);
+        }
+        for (w.pool.items[before..]) |b| _ = w.big.remove(@intFromPtr(b.ptr));
+    }
+
+    /// Large block `b`, whole, into `pool`, where it fits in `pool_max`.
+    fn toPool(w: *WalkArena, b: []u8) bool {
+        if (w.pool_bytes + b.len > pool_max) return false;
+        w.pool.ensureUnusedCapacity(w.gpa, 1) catch return false;
+        w.pool.appendAssumeCapacity(b);
+        w.pool_bytes += b.len;
+        return true;
+    }
+
+    /// A block of `pool` of at least `len` bytes and at most twice that,
+    /// the smallest, taken out of the pool; null where there is none.
+    fn fromPool(w: *WalkArena, len: usize) ?[]u8 {
+        const i = w.inPool(len) orelse return null;
+        const b = w.pool.swapRemove(i);
+        w.pool_bytes -= b.len;
+        return b;
+    }
+
+    /// The place in `pool` of the block `fromPool` takes for `len`.
+    fn inPool(w: *const WalkArena, len: usize) ?usize {
+        var best: ?usize = null;
+        for (w.pool.items, 0..) |b, i| {
+            if (b.len < len or b.len / 2 > len) continue;
+            if (best == null or b.len < w.pool.items[best.?].len) best = i;
+        }
+        return best;
     }
 
     fn freeBig(w: *WalkArena) void {
@@ -524,7 +585,13 @@ pub const WalkArena = struct {
         if (len < big_min or alignment.order(big_align) == .gt) return w.arena.allocator().rawAlloc(len, alignment, ret_addr);
         w.big.ensureUnusedCapacity(w.gpa, 1) catch return null;
         // A slot for each live block where it is retired (`free`).
-        if (safe) w.retired.ensureTotalCapacity(w.gpa, w.retired.items.len + w.big.count() + 1) catch return null;
+        if (w.retires) w.retired.ensureTotalCapacity(w.gpa, w.retired.items.len + w.big.count() + 1) catch return null;
+        // A block of the pool is as long as the allocator made it: `big`
+        // holds that length, which each later call hands the allocator.
+        if (w.fromPool(len)) |b| {
+            w.big.putAssumeCapacity(@intFromPtr(b.ptr), b.len);
+            return b.ptr;
+        }
         const p = w.gpa.rawAlloc(len, big_align, ret_addr) orelse return null;
         w.big.putAssumeCapacity(@intFromPtr(p), len);
         return p;
@@ -533,8 +600,16 @@ pub const WalkArena = struct {
     fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
         const w: *WalkArena = @ptrCast(@alignCast(ctx));
         if (memory.len >= big_min) if (w.big.getPtr(@intFromPtr(memory.ptr))) |len| {
-            // In place only: the block keeps its address.
-            if (new_len < big_min or !w.gpa.rawResize(memory, big_align, new_len, ret_addr)) return false;
+            // In place only: the block keeps its address. A block of the
+            // pool can be longer than the caller asked: within it, nothing
+            // moves.
+            if (new_len < big_min) return false;
+            if (len.* != memory.len and new_len <= len.*) return true;
+            // A block that grows into new pages where `pool` has one of
+            // that size: the caller copies it there (`alloc`).
+            if (new_len > len.* and w.inPool(new_len) != null) return false;
+            const p: [*]u8 = memory.ptr;
+            if (!w.gpa.rawResize(p[0..len.*], big_align, new_len, ret_addr)) return false;
             len.* = new_len;
             return true;
         };
@@ -549,9 +624,13 @@ pub const WalkArena = struct {
         if (memory.len >= big_min and w.big.contains(@intFromPtr(memory.ptr))) {
             // A safe build moves no block: the caller copies it to a new one,
             // and the old one is retired (`free`).
-            if (safe or new_len < big_min) return null;
+            if (w.retires or new_len < big_min) return null;
+            const have = w.big.get(@intFromPtr(memory.ptr)).?;
+            if (have != memory.len and new_len <= have) return memory.ptr;
+            if (new_len > have and w.inPool(new_len) != null) return null;
             w.big.ensureUnusedCapacity(w.gpa, 1) catch return null;
-            const p = w.gpa.rawRemap(memory, big_align, new_len, ret_addr) orelse return null;
+            const whole: [*]u8 = memory.ptr;
+            const p = w.gpa.rawRemap(whole[0..have], big_align, new_len, ret_addr) orelse return null;
             _ = w.big.remove(@intFromPtr(memory.ptr));
             w.big.putAssumeCapacity(@intFromPtr(p), new_len);
             return p;
@@ -562,14 +641,18 @@ pub const WalkArena = struct {
 
     fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
         const w: *WalkArena = @ptrCast(@alignCast(ctx));
-        if (memory.len >= big_min) if (w.big.fetchRemove(@intFromPtr(memory.ptr))) |_| {
-            if (safe) {
-                w.retire(memory);
+        if (memory.len >= big_min) if (w.big.fetchRemove(@intFromPtr(memory.ptr))) |kv| {
+            // The whole block, which is longer than `memory` where it came
+            // from `pool`.
+            const whole = memory.ptr[0..kv.value];
+            if (w.retires) {
+                w.retire(whole);
                 // Reserved where the block was made (`alloc`).
-                w.retired.appendAssumeCapacity(memory);
+                w.retired.appendAssumeCapacity(whole);
                 return;
             }
-            w.gpa.rawFree(memory, big_align, ret_addr);
+            if (w.pools and w.toPool(whole)) return;
+            w.gpa.rawFree(whole, big_align, ret_addr);
             return;
         };
         w.arena.allocator().rawFree(memory, alignment, ret_addr);
@@ -606,6 +689,51 @@ test "a walk's large blocks are their own, and its small ones are in the arena" 
     _ = w.reset(.retain_capacity);
     try std.testing.expectEqual(@as(usize, 0), w.big.count());
     try std.testing.expectEqual(@as(usize, 0), w.retired.items.len);
+}
+
+test "a walk takes the large blocks of the walk before it, whole" {
+    var w: WalkArena = .init(std.testing.allocator);
+    defer w.deinit();
+    // A release build's paths, in every build.
+    w.pools = true;
+    w.retires = false;
+    const a = w.allocator();
+    const first = try a.alloc(u8, 3 * WalkArena.big_min);
+    _ = w.reset(.retain_capacity);
+    // The block live at the reset is the pool's, and no walk's.
+    try std.testing.expectEqual(@as(usize, 0), w.big.count());
+    try std.testing.expectEqual(@as(usize, 1), w.pool.items.len);
+    // A block of at most twice the size asked is taken, and grows within
+    // itself.
+    const next = try a.alloc(u8, 2 * WalkArena.big_min);
+    try std.testing.expectEqual(first.ptr, next.ptr);
+    try std.testing.expectEqual(@as(usize, 0), w.pool.items.len);
+    try std.testing.expect(a.resize(next, 3 * WalkArena.big_min));
+    const grown = next.ptr[0 .. 3 * WalkArena.big_min];
+    @memset(grown, 7);
+    // A block of more than twice the size asked is not taken.
+    _ = w.reset(.retain_capacity);
+    const small = try a.alloc(u8, WalkArena.big_min);
+    try std.testing.expect(small.ptr != first.ptr);
+    try std.testing.expectEqual(@as(usize, 1), w.pool.items.len);
+    // A block let go goes to the pool too.
+    a.free(small);
+    try std.testing.expectEqual(@as(usize, 2), w.pool.items.len);
+    try std.testing.expect(w.pool_bytes <= WalkArena.pool_max);
+    // A block that would grow into new pages, where the pool has one of
+    // that size, is not grown in place: its caller copies it there.
+    const v = try a.alloc(u8, WalkArena.big_min);
+    try std.testing.expectEqual(small.ptr, v.ptr);
+    try std.testing.expect(!a.resize(v, 2 * WalkArena.big_min));
+    try std.testing.expect(a.remap(v, 2 * WalkArena.big_min) == null);
+    const into = try a.alloc(u8, 2 * WalkArena.big_min);
+    try std.testing.expectEqual(first.ptr, into.ptr);
+    // A block let go through a shorter view of it is given back whole:
+    // the testing allocator checks the length.
+    w.pools = false;
+    a.free(into);
+    a.free(v);
+    try std.testing.expectEqual(@as(usize, 0), w.big.count());
 }
 
 pub const Mod = struct {
