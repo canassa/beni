@@ -277,6 +277,13 @@ pub const Check = struct {
     /// `--records-in-place` — **hidden**: as `Build.records_in_place`, so
     /// that a check judges what the build it stands for judges.
     records_in_place: bool = false,
+    /// `--walk-budget=<units>` — **hidden**, test-only, and with
+    /// `--no-cache` alone: the most units of work that one declaration
+    /// of the run may do, in place of `own.Check.max_walk_steps` (kernel
+    /// §8), and never more. A test of what a walk counts reaches its limit
+    /// with a program that its gate can afford (#3474). A smaller budget
+    /// judges fewer writes, never more.
+    walk_budget: ?u64 = null,
     paths: []const []const u8,
 };
 
@@ -769,6 +776,7 @@ const CheckSpecific = struct {
     consumed: bool = false,
     platform: ?[]const u8 = null,
     records_in_place: bool = false,
+    walk_budget: ?u64 = null,
     cache: Cache = .{},
 
     fn apply(self: *CheckSpecific, name: []const u8, value: ?[]const u8) Allocator.Error!?Usage {
@@ -780,6 +788,15 @@ const CheckSpecific = struct {
         if (std.mem.eql(u8, name, "--records-in-place")) {
             if (value != null) return noValue(name);
             self.records_in_place = true;
+            self.consumed = true;
+            return null;
+        }
+        // A hidden flag (see `Check.walk_budget`).
+        if (std.mem.eql(u8, name, "--walk-budget")) {
+            const v = value orelse return needsValue(name, "<units>");
+            const n = std.fmt.parseInt(u64, v, 10) catch 0;
+            if (n == 0) return Usage.init("beni: invalid value '{s}' for --walk-budget (expected a positive integer)", .{v});
+            self.walk_budget = n;
             self.consumed = true;
             return null;
         }
@@ -840,6 +857,7 @@ fn parseCheck(gpa: Allocator, args: []const [:0]const u8) Allocator.Error!Result
         .common = s.common,
         .cache = s.specific.cache,
         .platform = s.specific.platform,
+        .walk_budget = s.specific.walk_budget,
         .records_in_place = s.specific.records_in_place,
         .paths = try s.positionals.toOwnedSlice(gpa),
     } } };
@@ -1750,6 +1768,15 @@ test "the hidden flags parse, take no value, and are absent from the usage text"
         &.{ "check", "--records-in-place", "--platform=node", "src" },
     );
     try testing.expect(std.mem.indexOf(u8, usage, "everywhere") == null);
+    // `--walk-budget`, hidden and `check`'s alone: a smaller budget of a
+    // declaration's walk, for a test of what a walk counts.
+    try expectCommand(
+        .{ .check = .{ .platform = "node", .walk_budget = 4194304, .paths = &.{"src"} } },
+        &.{ "check", "--walk-budget=4194304", "--platform=node", "src" },
+    );
+    try expectUsage("beni: invalid value '0' for --walk-budget (expected a positive integer)", &.{ "check", "--walk-budget=0", "src" });
+    try expectUsage("beni: unknown option '--walk-budget'; run 'beni help' for usage", &.{ "build", "--platform=node", "--walk-budget=4", "src" });
+    try testing.expect(std.mem.indexOf(u8, usage, "walk-budget") == null);
 
     // One ownership checker, so no flag picks one: `--ownership` is an
     // unknown option, as are the checker v1's dump flags.

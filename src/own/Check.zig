@@ -285,6 +285,9 @@ pub const MarkupType = struct { module: InternPool.Symbol, name: InternPool.Symb
 
 pub const Options = struct {
     summaries: bool = false,
+    /// The most units of work of one declaration (`max_walk_steps`, or
+    /// the smaller budget of `check --walk-budget`, which is test-only).
+    walk_budget: u64 = max_walk_steps,
     markup_type: ?MarkupType = null,
     /// Whether the module's key names the chain's markup settings
     /// (`cache/Key.Keys.reads_markup`, kernel §7.1 rule 2, amended
@@ -1033,6 +1036,8 @@ pub const Mod = struct {
     decl_budget: []u64 = &.{},
     /// The budget of the declaration in work.
     decl_limit: u64 = max_walk_steps,
+    /// The most units of work of one declaration (`Options.walk_budget`).
+    walk_max: u64 = max_walk_steps,
     /// How deep the evaluation of nested expressions is now, in every frame
     /// (`Frame.eval`, `max_eval_depth`).
     eval_depth: u32 = 0,
@@ -1106,7 +1111,7 @@ pub const Mod = struct {
     /// A walk of declaration `di` ends: what it spent, for its next walk.
     fn endDecl(m: *Mod, di: u32) void {
         m.decl_steps[di] = m.steps;
-        m.decl_limit = max_walk_steps;
+        m.decl_limit = m.walk_max;
         if (m.over_decl == null and m.loc.over.items.len != 0) m.over_decl = di;
     }
 
@@ -1134,7 +1139,7 @@ pub const Mod = struct {
             lay +|= layout_units *| m.loc.layouts.items[l].len;
         }
         m.module_budget = @min(m.module_budget +| lay, module_cap);
-        return @min(e +| lay, max_walk_steps);
+        return @min(e +| lay, m.walk_max);
     }
 
     /// The place whose layout instruction `i` of declaration `d` earns for
@@ -1196,7 +1201,7 @@ pub const Mod = struct {
         const name = m.names.declName(m.in.module, di);
         if (m.held_over != 0) return std.fmt.allocPrint(m.arena, "limit {s}: the walk{s} holds more than {d} bytes (its values, their arms and parts, its roots and their entries, its atoms), so the checker judges no write of the module", .{ name, what, held_limit });
         if (m.module_units +| m.loc.units <= m.module_budget and m.decl_steps[di] > m.decl_budget[di]) {
-            if (m.decl_budget[di] == max_walk_steps) return std.fmt.allocPrint(m.arena, "limit {s}: the walk{s} took more than {d} steps (a function or a value that it reaches by many paths), so the checker judges no write of the module", .{ name, what, max_walk_steps });
+            if (m.decl_budget[di] == m.walk_max) return std.fmt.allocPrint(m.arena, "limit {s}: the walk{s} took more than {d} steps (a function or a value that it reaches by many paths), so the checker judges no write of the module", .{ name, what, m.walk_max });
             return std.fmt.allocPrint(m.arena, "limit {s}: the walk{s} took more than {d} units of work (what the declaration earns), so the checker judges no write of the module", .{ name, what, m.decl_budget[di] });
         }
         return moduleLimitText(m.arena, name, m.module_budget, m.module_size);
@@ -6680,6 +6685,8 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
         .deps = options.deps,
         .platform = options.platform,
         .imported = options.imported,
+        .walk_max = options.walk_budget,
+        .decl_limit = options.walk_budget,
         .eager_ok = !options.rows,
     };
     defer m.walk_arena.deinit();
