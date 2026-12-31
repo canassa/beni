@@ -81,6 +81,15 @@ pub fn run(e: *Effects, in: Input) std.mem.Allocator.Error!void {
             if (!eligible[d]) break;
             if (seen[at.int()] == d + 1) continue;
             seen[at.int()] = d + 1;
+            // A list `++` or a record update outside core edits its value in
+            // place once the ownership checker accepts it, as a list writer
+            // does: a caller outside core may not run it ahead of the branch
+            // that asks for it, or again (#1028, #3460). `Dispatch.writesInPlace`
+            // is the one answer, which `Writes.bodyTotal` reads too (#3468).
+            if (in.dispatch.writesInPlace(in.bir, in.graph.modulePackage(in.module), at)) {
+                eligible[d] = false;
+                continue;
+            }
             const data = in.bir.instData(at);
             switch (in.bir.instTag(at)) {
                 .lambda => continue,
@@ -96,11 +105,6 @@ pub fn run(e: *Effects, in: Input) std.mem.Allocator.Error!void {
                         try stack.appendSlice(a, args);
                         continue;
                     }
-                    // `xs ++ ys` on lists is `List.append` (`Dispatch.appends`).
-                    if (in.graph.modulePackage(in.module) != .core and (in.dispatch.isListAppend(at) or in.dispatch.isListAppend(callee))) {
-                        eligible[d] = false;
-                        continue;
-                    }
                     if (!try target(&reads, d, callee, &edges)) {
                         eligible[d] = false;
                         continue;
@@ -109,16 +113,6 @@ pub fn run(e: *Effects, in: Input) std.mem.Allocator.Error!void {
                     // Walk argument formation, without rereading the same
                     // callee as a constant/function reference.
                     try stack.appendSlice(a, args);
-                    continue;
-                },
-                // A record update edits its record in place where the chain
-                // writes records in place and the ownership checker accepts
-                // it (`backend.md` §4), as a list writer edits its list: a
-                // caller outside core may not run it ahead of the branch
-                // that asks for it, or again (#3460, as #1028 for lists).
-                // Core's record updates stay spreads (kernel §7).
-                .record_update => if (in.graph.modulePackage(in.module) != .core) {
-                    eligible[d] = false;
                     continue;
                 },
                 .method_call, .type_dispatch => {

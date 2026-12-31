@@ -3715,9 +3715,10 @@ fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: []LocalProof)
 /// constructor, of a declaration proven total or of a local function whose
 /// body is proven total (`localTotal`); every method call's callee is a
 /// primitive comparison of numbers, characters or by `===`, or a
-/// declaration proven total; and every declaration read is proven total,
-/// a function's reference too. A function the body makes is not run by
-/// making it. False is no proof.
+/// declaration proven total; every declaration read is proven total, a
+/// function's reference too; and outside core it makes no list `++` and no
+/// record update (`Dispatch.writesInPlace`, the walk's own answer). A
+/// function the body makes is not run by making it. False is no proof.
 fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof) Allocator.Error!bool {
     const b = a.bir(m);
     const dispatch = a.dispatchOf(m) orelse return false;
@@ -3728,6 +3729,10 @@ fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof)
     defer ops.deinit(a.gpa);
     try stack.append(a.gpa, body);
     while (stack.pop()) |at| {
+        // A list `++` or a record update outside core: the checker's own
+        // answer (`Dispatch.writesInPlace`), so a lambda that makes one is
+        // proven exactly when the same body as a declaration is (#3468).
+        if (dispatch.writesInPlace(b, a.in.packages[m], at)) return false;
         const data = b.instData(at);
         switch (b.instTag(at)) {
             .lambda => continue,
@@ -3738,7 +3743,6 @@ fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof)
             .markup => return false,
             .call => {
                 const callee: Inst.Index = @fromBackingInt(data.lhs);
-                if (dispatch.isListAppend(at) or dispatch.isListAppend(callee)) return false;
                 switch (b.instTag(callee)) {
                     .ctor, .ext_ctor => {},
                     .top, .ext_value => {

@@ -1,0 +1,1 @@
+Each tagger updates a record it made itself and is now applied to each value where the page runs, so its update is in place and must read nothing old (browser-inline.md §3, amended 2026-12-31; #3468).

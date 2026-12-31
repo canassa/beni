@@ -212,13 +212,22 @@ function a `Sub.map` composed onto it — must each be proven total (`transparen
 whose body calls only constructors, declarations proven total and local functions whose bodies are
 proven so and that reach no call of themselves, compares only by a primitive or such a declaration,
 and reads only declarations proven total (`Writes.bodyTotal`, a conservative subset of
-`check/Totality.zig`'s walk, apart from a record update, which it reads as total and the walk does not since #3460, #3468: a call of a function it is handed is no proof). A set with a tagger not proven so is `Subscriptions.effect` and is
+`check/Totality.zig`'s walk: a call of a function it is handed is no proof). A set with a tagger not proven so is `Subscriptions.effect` and is
 made where the page runs, as `limit` is, so the tagger is the program's own code, applied to each
 value; a `Tea.application` refuses it, class 4 (interface 1.54's `tagger_effect`). A set whose
 taggers are all proven builds to the same bytes as before. The refusals of the rule above still come
 first: a tagger that gives no constructor is class 3 even when it has an effect. Page:
 `browser/inline/StaticTaggerEffects`, against `browser-tea`'s transcript; a tagger whose local helper
 is proven keeps the direct send, `emit/release/inline/SubscriptionTaggerHelper`.
+*Amended 2026-12-31 (#3468):* outside core, a lambda or local function that makes a record update
+(`{ r | n = … }`) or a list `++` is not proven, as the same body written as a declaration is not
+total (§8.2, amended 2026-12-31): both walks read one answer, `Dispatch.writesInPlace`. Before,
+`bodyTotal` read a record update as total, so such a tagger kept the direct send while a tagger that
+called a declaration with the same body did not. No output was wrong: an update the ownership
+checker accepts edits only a record that nothing else holds, so leaving the tagger out was not
+seen. A `Tea.application` with such a tagger is now refused, class 4
+(`build/bad/inline/ApplicationTaggerRecordUpdate`); any other program makes its set where the page
+runs and shows the same page (`browser/inline/TaggerRecordUpdate`, under the sanitiser).
 
 ## 4. Commands
 
@@ -1833,7 +1842,7 @@ beni over `Js` in `Inline.beni`:
   as the list twins are already: a `let` of `view` read by a `For` row whose value calls such a
   function (`effectfulViewLet`), and a helper argument that calls a helper whose hole makes such a
   call (§8.7's memo-node limit), #3467. Core's record updates stay spreads, and stay total.
-  `Writes.bodyTotal` (§3) still reads a record update as total, #3468.
+  `Writes.bodyTotal` (§3) reads the same answer since #3468 (§3, amended 2026-12-31).
   *Amended 2026-10-23 (#844):* it includes a well-known `==`, `≠`, `<`, `≤`, `>` or `≥`, or a
   dot-call — a `method_call` — with no hidden evidence whose callee the checker proves total
   (`checker-v2.md` §26, `Totality.termTarget`): a primitive comparison (`===`, a number's or a
