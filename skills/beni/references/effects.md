@@ -37,7 +37,7 @@ A fiber is one line of execution; many fibers take turns on one thread. `Task` i
 | `Task.forever (λ⊤ → work)` | runs `work` again and again; only a cancel stops it. It lets other fibers run after each run, and uses no stack |
 
 Nothing a fiber starts outlives what started it, unless it is joined first. Cancellation is
-delivered only where a fiber can wait.
+delivered only where a fiber can wait. A page's defect cancels every fiber; releases still run.
 
 ```beni
 import Duration

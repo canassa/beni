@@ -1,0 +1,86 @@
+-- A defect cancels every fiber directly (boundary.md §9.8.14 (a), amended
+-- 2026-12-03, #2654). A command body waits 300 ms inside
+-- `Task.uninterruptible`. Inside that region it started four fibers that are
+-- not masked: a `spawn`, that fiber's own child, a fiber of a `Task.scope`
+-- and a branch of `Task.par`. A command body that throws then stops the
+-- page. None of the four runs another line.
+-- Each masked region goes on to its end, a second wait included, and its
+-- fiber stops at its next suspension point after that. The region
+-- that waits for its `par` ends there: the branch has no value to give.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Log
+import Sub
+import Task exposing (Cancelled, Done, Exit)
+import Tea
+import Time
+
+
+type Msg
+    = Go
+    | Boom
+
+
+tick : String → ⊤
+tick name =
+    Time.sleep (Time.millis 50)
+    Log.info "${name} runs"
+    tick name
+
+
+held : String, (⊤ → ⊤) → ⊤
+held name start =
+    Task.uninterruptible λ⊤ →
+        start ⊤
+        Time.sleep (Time.millis 300)
+        Log.info "${name}: the region goes on"
+        Time.sleep (Time.millis 10)
+        Log.info "${name}: the region ends"
+    Time.sleep (Time.millis 10)
+    Log.info "${name}: runs after its next suspension point"
+
+
+update : Msg, Int → Int × Cmd Msg
+update msg n =
+    case msg of
+        Go →
+            ( n
+            , Cmd.batch
+                [ Cmd.perform λ_ →
+                    held "spawn" λ⊤ →
+                        _ = Task.spawn λ⊤ →
+                            _ = Task.spawn λ⊤ → tick "the child's child"
+                            tick "the child"
+                        ⊤
+                , Cmd.perform λ_ →
+                    Task.scope λs →
+                        held "scope" λ⊤ →
+                            _ = Task.spawnIn s λ⊤ → tick "the scope's fiber"
+                            ⊤
+                , Cmd.perform λ_ →
+                    Task.uninterruptible λ⊤ →
+                        _ = Task.par (λ⊤ → tick "the branch") λ⊤ → Time.sleep (Time.millis 300)
+                        Log.info "par: runs after its branch was cancelled"
+                ]
+            )
+
+        Boom →
+            ( n
+            , Cmd.perform λ_ →
+                Time.sleep (Time.millis 1)
+                Debug.todo "body threw"
+            )
+
+
+view : Int → Html Msg
+view _ =
+    <main>
+        <button id="go" onClick={Go}>go</button>
+        <button id="boom" onClick={Boom}>boom</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none ), update = update, view = view, subscriptions = λ_ → Sub.none }

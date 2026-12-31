@@ -1,0 +1,33 @@
+-- load
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <button id="boom">"boom"</button>
+  </main>
+</body>
+-- click #go
+(the DOM did not change)
+-- advance 60
+console.info: the branch runs
+console.info: the child runs
+console.info: the scope's fiber runs
+console.info: the child's child runs
+(the DOM did not change)
+-- click #boom
+(the DOM did not change)
+-- throws advance 1
+(threw: Error: TODO: body threw)
+(the DOM did not change)
+-- advance 100
+(the DOM did not change)
+-- advance 300
+console.info: spawn: the region goes on
+console.info: scope: the region goes on
+console.info: spawn: the region ends
+console.info: scope: the region ends
+(the DOM did not change)
+-- timers
+(timers: 0)
+(the DOM did not change)
+-- advance 1000
+(the DOM did not change)

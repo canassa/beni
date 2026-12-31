@@ -1,0 +1,87 @@
+-- A child that a defect cancels while its parent is masked still runs its
+-- finalisers (boundary.md §9.8.14 (a), amended 2026-12-03, #2654). The
+-- parent waits 300 ms inside `Task.uninterruptible`. Its child sleeps
+-- inside two `bracket`s, and the inner release waits 100 ms. After the
+-- defect the child's releases run once each, inner before outer, told
+-- `Cancelled`, and end before the parent's masked wait does. The parent's
+-- own release runs last, after the rest of its region.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Log
+import Sub
+import Task exposing (Cancelled, Done, Exit)
+import Tea
+import Time
+
+
+type Msg
+    = Go
+    | Boom
+
+
+outcome : Exit a → String
+outcome exit =
+    case exit of
+        Done _ →
+            "Done"
+
+        Cancelled →
+            "Cancelled"
+
+
+guarded : String, (⊤ → a) → a
+guarded name body =
+    Task.bracket (λ⊤ → ⊤) (λ_ exit → Log.info "${name} released: ${outcome exit}") λ_ → body ⊤
+
+
+slowly : (⊤ → a) → a
+slowly body =
+    Task.bracket
+        (λ⊤ → ⊤)
+        (λ_ exit →
+            Log.info "child inner release starts: ${outcome exit}"
+            Time.sleep (Time.millis 100)
+            Log.info "child inner release ends"
+        )
+        λ_ → body ⊤
+
+
+update : Msg, Int → Int × Cmd Msg
+update msg n =
+    case msg of
+        Go →
+            ( n
+            , Cmd.perform λ_ →
+                guarded "parent" λ⊤ →
+                    Task.uninterruptible λ⊤ →
+                        _ = Task.spawn λ⊤ →
+                            guarded "child outer" λ⊤ →
+                                slowly λ⊤ →
+                                    Time.sleep (Time.millis 50)
+                                    Log.info "the child's body runs"
+                        Time.sleep (Time.millis 300)
+                        Log.info "the rest of the region runs"
+                    Time.sleep (Time.millis 10)
+                    Log.info "runs after the region"
+            )
+
+        Boom →
+            ( n
+            , Cmd.perform λ_ →
+                Time.sleep (Time.millis 1)
+                Debug.todo "body threw"
+            )
+
+
+view : Int → Html Msg
+view _ =
+    <main>
+        <button id="go" onClick={Go}>go</button>
+        <button id="boom" onClick={Boom}>boom</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none ), update = update, view = view, subscriptions = λ_ → Sub.none }

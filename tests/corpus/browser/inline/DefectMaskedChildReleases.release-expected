@@ -1,0 +1,30 @@
+-- load
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <button id="boom">"boom"</button>
+  </main>
+</body>
+-- click #go
+(the DOM did not change)
+-- advance 10
+(the DOM did not change)
+-- click #boom
+(the DOM did not change)
+-- throws advance 1
+console.info: child inner release starts: Cancelled
+(threw: Error: TODO: body threw)
+(the DOM did not change)
+-- advance 100
+console.info: child inner release ends
+console.info: child outer released: Cancelled
+(the DOM did not change)
+-- advance 200
+console.info: the rest of the region runs
+console.info: parent released: Cancelled
+(the DOM did not change)
+-- timers
+(timers: 0)
+(the DOM did not change)
+-- advance 1000
+(the DOM did not change)

@@ -5192,7 +5192,7 @@ fiber holds is released; and no other code of the program runs. What is reached,
 | a nested `Task.scope` | a finaliser of the fiber that opened it | the same unwinding: its fibers cancelled and waited for |
 | a timer (`Time.sleep`, `Time.every`'s body), a request (`Http`), a listener (`Listen.each`, every `each…` and subscription), a `Dom.rendered` wait | the canceller a parked fiber's `Task.callback` registered | the interrupt itself, at once (step 1 of (d)) |
 | a command's body in a fiber, keyed or not, a subscription's fiber, a `Restart`'s cancelling fiber | a child of the program's root scope | the root scope's close |
-| what any of those `spawn`ed | a child fiber | its parent's unwinding, children first (A11) |
+| what any of those `spawn`ed, and every fiber of a nested `Task.scope` or of a combinator | a child fiber | the sweep, directly (step 1 of (d), *amended 2026-12-03*); its parent's unwinding waits for it, children first (A11) |
 | a command's body queued with no fiber (`Task.soon`, §9.8.11 (b)) | the scheduler's queue | nothing: it is dropped unrun, and what it would have spawned never exists |
 | after-render work (`Hosted.afterRender`, `Cmd.afterRender`) | `Browser.beni`'s `later` queue | nothing: dropped unrun, as every render after the defect is |
 | a `bracket` left open outside any fiber by the throw (in `soon` work, in `init`) | the outside-any-fiber record's finaliser list | a fiber of its own, step 4 of (d) |
@@ -5217,6 +5217,24 @@ on to its next suspension point, where the interrupt is delivered (`transparent-
 resource the acquire just returned, whose release `bracket` registers only after the region, so the
 rule is kept. That code can no longer send, render or start a fiber that runs (below), so what it
 can do is what a release can do.
+
+*Amended 2026-12-03 (#2654, the owner's decision): the teardown cancels every fiber directly.* It
+does not matter what the ancestors of a fiber do. After the defect, only two things of the program
+run:
+
+1. the rest of an uninterruptible region that a fiber was interrupted in, and what follows the region
+   up to the next suspension point, as the paragraph above says. A wait inside the region goes on;
+2. finalisers.
+
+Before, only a fiber's own unwinding cancelled its children. So a child that was not masked, of a
+parent that waited in an uninterruptible region, ran program code until that region ended, and a
+combinator's branch in such a region could run for ever. Now such a child stops at once, and its
+finalisers run at once. **The cost, taken on purpose:** a masked region, or a finaliser, that
+started a child and expects its value does not get it. When it joins the child, it is cancelled at
+that point, as `Task.join` of a cancelled fiber always does: a region's fiber unwinds, and a
+finaliser ends there and the fiber goes on to its next one ((d) step 3). Effect keeps a child
+running while its parent is uninterruptible, but its interruption is not the stop of a program.
+The teardown of one scheduler (`Task.stopScheduler`) already worked so.
 
 **(b) Three phases: stop, report, tear down.** A defect is a throw that escapes one of the guards
 §9.8.10 (c) lists — the listeners' `fire`, the hosted dispatcher, the render loop's `flush`, `run`,
@@ -5303,8 +5321,11 @@ after it; each is deterministic, ordered by creation and by the scheduler's FIFO
    order each was listed — a root fiber when it starts, a root scope when it is first given a
    fiber (c); for one program's one root scope the same order)*: a root scope is marked closed and
    each of its fibers interrupted, in the order they were started; a root fiber is interrupted;
-   the outside record's children are interrupted. The culprit, if any, is unwound as an
-   interrupted fiber is (its continuations discarded, its children cancelled, its finalisers run)
+   the outside record's children are interrupted. *(Amended 2026-12-03, #2654: then every other
+   fiber that has not ended is interrupted, in the order they were started: a child, a fiber of a
+   nested scope, a combinator's branch, at any depth. A fiber of a scheduler of its own is
+   interrupted by that scheduler's stop, which `shutdown` calls.)* The culprit, if any, is unwound
+   as an interrupted fiber is (its continuations discarded, its children cancelled, its finalisers run)
    unless it was unwinding already, when its stack is cut back to its next finaliser (step 3). An
    interrupt delivered to a parked fiber calls its wait's canceller **now**, so every timer is
    cleared, every request aborted, every listener removed and every `Dom.rendered` wait dropped
@@ -5321,6 +5342,11 @@ after it; each is deterministic, ordered by creation and by the scheduler's FIFO
    so the teardown can tell one finaliser's continuations from the next one's ((f), (g)).
    Finalisers may suspend, as ever (report 43 §9.4): a finaliser that waits on a timer or a request
    is resumed normally, until the deadline.
+   *(Amended 2026-12-31, #3465: a finaliser that is cancelled from inside, because it joins a fiber
+   that was cancelled, ends there and counts as run. The stack is cut back to its boundary, what it
+   had opened is released, and the fiber goes on to its next finaliser, as after a throw ((g)). The
+   same holds for the functions given to `Task.defer`, and for a cancellation with no teardown.
+   Before, the fiber lost every finaliser after that one.)*
 4. **Leftovers outside any fiber.** Finalisers a throw left on the outside-any-fiber record — a
    `bracket` whose use threw in `soon` work or in `init` — run last first, in one fiber the teardown
    starts for them after the sweep, under the same rules.
@@ -5353,7 +5379,8 @@ success path, and is not released twice. A root scope closed once is not closed 
 
 **(e) The order, in one place.** The host's resources, all at once in the sweep, in root creation
 order and then fiber start order. Then each fiber's cleanup in the order the scheduler reaches it:
-the root scopes' fibers in start order, interleaving only where a finaliser suspends; within one
+the root scopes' fibers in start order, *(amended 2026-12-03:)* then every other fiber in start
+order, interleaving only where a finaliser suspends; within one
 fiber, its children's cleanup first, then its own finalisers, last registered first. Several
 programs' roots in the order the programs were started (`Browser.programs`' order). *(Amended
 2026-10-02: in the order each program's root first ran a fiber, which is the programs' order

@@ -1,0 +1,8 @@
+click #go
+advance 10
+click #boom
+throws advance 1
+advance 100
+advance 200
+timers
+advance 1000
