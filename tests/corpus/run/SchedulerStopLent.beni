@@ -4,7 +4,12 @@
 -- `Task.withScheduler s2` and waits there forever. `stopScheduler s 1`
 -- cancels the fiber and its release starts; at the deadline of `s` the
 -- release is cut, `done` is told 1, and `s` is no longer busy. `s2` is not
--- stopped: only the deadline of `s` can cut the release.
+-- stopped: only the deadline of `s` can cut the release. `stopScheduler`
+-- only queues the teardown, a microtask, and the teardown sets the
+-- deadline's timer. So the main fiber sleeps twice: the first timer fires
+-- only once every microtask has run, and the 50 ms timer is then set after
+-- the deadline's 1 ms one, so it fires after it on a machine of any speed
+-- (#2730).
 import Duration
 import Io
 import Node exposing (Program)
@@ -34,6 +39,7 @@ main = Io.run λ⊤ →
         Task.yieldNow ⊤
         f
     Task.stopScheduler s 1 report
+    Task.sleep (Duration.millis 1)
     Task.sleep (Duration.millis 50)
     _ = Debug.log "busy after deadline" (Task.schedulerBusy s)
     _ = Debug.log "s2 busy" (Task.schedulerBusy s2)
