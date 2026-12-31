@@ -1,0 +1,75 @@
+-- A later read of `r4`'s root by its kept atoms (`ownership-kernel.md` §8,
+-- *A later read of a local root reads the root's kept atoms*) in a chain of
+-- arms on six locals, whose atoms carry facts (§6 rule 7, *A meeting keeps
+-- an arm of each local*). A safe build counted 565 units for the test of
+-- the kept atoms against 236 of the walk and stopped at the bound of §8.1
+-- rule D (the adversarial review of #3443): the kept list's index of the
+-- writes that are not indexed was miscounted, which #3450 fixed
+-- (`keptByKey`, `keptBases`).
+import List
+import Maybe
+import Node exposing (Program)
+import String
+
+
+type alias R =
+    n : Int
+    xs : List Int
+
+
+type T
+    = A Int
+    | B Int
+    | C
+
+
+bump : R, Int → R
+bump r k = { r | n = r.n + k }
+
+
+total : R → Int
+total r = r.n + List.length r.xs
+
+
+wr : Maybe Int, R → Maybe R
+wr k r =
+    case k of
+        Just x →
+            Just (bump r x)
+
+        Nothing →
+            Nothing
+
+
+pick : T → Maybe Int
+pick t =
+    case t of
+        A x →
+            Just x
+
+        B _ →
+            Nothing
+
+        C →
+            Just 1
+
+
+step : Maybe Int, Maybe Int, Maybe Int, Maybe Int, Maybe Int, Maybe Int, T, R → Int
+step a b c d g h t r0 =
+    r1 = Maybe.withDefault (Maybe.map a λx → Maybe.withDefault (Maybe.map h (bump r0 _)) r0) r0
+    r2 = Maybe.withDefault (Maybe.map b λx → Maybe.withDefault (Maybe.map d (bump r1 _)) r1) r1
+    r3 = Maybe.withDefault (Maybe.map g λx → Maybe.withDefault (Maybe.map a (bump r2 _)) r2) r2
+    r4 = Maybe.withDefault (Maybe.map d λx → Maybe.withDefault (Maybe.map d (bump r3 _)) r3) r3
+    r5 = Maybe.withDefault (Maybe.map h (bump r4 _)) r4
+    r6 = Maybe.withDefault (wr (pick t) r5) r5
+    r7 = Maybe.withDefault (Maybe.map b (bump r6 _)) r6
+    r8 = Maybe.withDefault (Maybe.map h (bump r7 _)) r7
+    q = Maybe.withDefault (Maybe.map c λv → Maybe.withDefault (Maybe.map h λz → total r4 + z) v) 0
+    r8.n * 1000 + q
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.fromInt (step (Just 3) (Just 3) Nothing (Just 3) Nothing Nothing C { n = 1, xs = [ 1 ] })
+        ]

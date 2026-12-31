@@ -2072,8 +2072,12 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      budget. At 240 lines over 3 and 5 locals it counts 36.0 and 44.9 million units, more than the
      budget of 2²⁵ (33.6 million): such a module is too large to check (`ownership_limit`), where
      before 237 writes were refused. Over 2 locals the 240 lines count 27.7 million, before as now:
-     the cost of the chain grows as the square of its lines (#2963, #3298). *`run/ArmsOnThreeLocals` and its
-     live twin.*
+     the cost of the chain grows as the square of its lines (#2963, #3298). A fact keeps an atom
+     apart where the fields did not. So a later read by the kept atoms (§8) settles more of them,
+     and a safe build met the miscount of #3450 (§8.1 rule D) in more programs: these reads use
+     #3450's count. *`run/ArmsOnThreeLocals` and its live twin; `run/ArmsKeptRead` and
+     `ownership/ArmsKeptClosure`, two programs of the review, which a safe build without #3450's
+     count stopped.*
    **A callee's answers** (*added 2026-12-22, #3084*; `Check.Mod.ansCase`, `ansMask`, `ansWalks`,
    `publishAnswers`, `Mod.only_ans`, `ans_can`, `Frame.ansCan`). A run answers one constructor, and
    a contract that is the union of the runs reads a write made on the runs that answer `Ok` as made
