@@ -1089,6 +1089,32 @@ scope observations. A failed session withholds that value and returns the
 observed typed failures. This preserves the ability to test native failure
 behavior without giving ordinary code a raw GPU handle or unchecked use route.
 
+**Settled by the scopes (amended 2026-12-30, [#2287](https://github.com/canassa/beni/issues/2287)).**
+A native error goes to the innermost open scope of its filter at the call that caused it, so a scope
+that reported nothing vouches for every call it was the innermost scope of. When the run gives a
+report, the session therefore settles **each forwarding call by itself**: what the call made is
+rejected when a scope the call ran under reported an error, and accepted otherwise.
+
+- **The scopes a call ran under** are, for each of the three filters, the innermost user scope open
+  at any point of the call. A batch, a frame or an encoding run is one call, however many native
+  calls it makes. Its callback can push a scope of the session in the middle; the call then ran
+  under the scopes from before the push and under the pushed one.
+- **A call is settled whole.** Everything a batch or a frame made takes one verdict, which
+  `Gpu.Batch.awaitReady` gives. A scope keeps one error for every call under it, so two calls under
+  one scope that reported are both rejected.
+- **An object that depends on a rejected one needs no rule.** The standard checks each object a
+  call names, so a call given an invalid object is an error of its own, in the scopes it runs under.
+- **A host object two calls returned** (an external texture imported again) is accepted only when
+  both calls are.
+- **A run that gives no report accepts nothing:** an error that only the session's own scopes
+  caught, a loss, an unexpected outcome, a cancellation or an abandoned session rejects everything
+  the session made, whatever scope it was made under, as a failed operation publishes no accepted
+  handle (§5).
+- **The report's `value` stays `Nothing`** when a scope reported, as above: the engine cannot see
+  whether a value rests on work that failed, such as bytes read back after a refused submit. An
+  accepted object reaches the program through what the callback stored or sent, a surface it
+  configured, a batch's `awaitReady`, or a nested session of its own.
+
 *As built — S4 (2026-11-08, #2242), names chosen under the owner's delegation.* The session
 is a record of the engine (`Gpu.Engine.openSession`, `closeSession`, `finishSession`), the
 `DiagnosticSession` value itself; the device's record keeps the lease flag and generation of S1.
@@ -1110,15 +1136,17 @@ holds the session's authority. Five rules made precise here:
 - **What a forwarding call returns.** It pushes no scope, so it waits for nothing but its own
   promise (`map`, the asynchronous pipelines): it returns what it made at once, provisional and
   usable by the session's calls (the session is the made object's batch). A session settles what
-  it made all together, after every pop of it settled: accepted when no scope of the session —
-  the user's and its own — reported an error and no loss was observed, rejected (and released)
-  otherwise. A scope keeps one error per filter for every call under it, so the session cannot
-  tell which object an error belongs to; it rejects them all, and the report's `value` is
-  `Nothing` then. An error only the session's own scopes caught is the run's `Err`, as for a
-  checked operation. A batch run under a session hands what it made to the session, and
+  it made in one turn, after every pop of it settled, each call by the scopes it ran under
+  (*Settled by the scopes* above; until 2026-12-30 one error of any scope rejected everything),
+  and releases what it rejects. The report's `value` is `Nothing` when a user scope reported an
+  error. An error only the session's own scopes caught is the run's `Err`, as for a
+  checked operation. The engine keeps a record per user scope; `Gpu.Engine.section` starts a
+  call's list with the innermost ones, and a push inside the section adds to it. A pop cannot come
+  there: it suspends, and a section's callback is `sync`. A batch run under a session hands what it
+  made to the session, and
   `Gpu.Batch.awaitReady` wakes when the session settles; `Gpu.Batch.segment` there only names,
   since the batch has no scopes of its own. A surface configured under a session is configured
-  at once, and unconfigured for frames again if the session rejects what it made.
+  at once, and unconfigured for frames again if the session rejects that call.
 - **Nesting is a lease of the lease.** While a nested session is open, its parent can no more act
   than an ordinary caller: the parent's forwarding calls, pushes, pops and a second `nested` are
   `DeviceLeased`. So the native stack always holds the parent's scopes beneath the nested
@@ -1154,6 +1182,7 @@ Fixtures (`browser/gpu/`): `DiagnosticsLease` (the three refusals with an order 
 refused with no native call and before a microtask armed just before it ran), `DiagnosticsScopes`,
 `DiagnosticsExemptions` (every exemption, from the callback and from an unrelated fiber, and
 `destroy` under a lease), `DiagnosticsForwarding` (every forwarding call, accepted and rejected),
+`DiagnosticsSettled` (each call settled by its own scopes),
 `DiagnosticsCancelled` (cancellation in every phase), `DeviceEvents`, `DeviceEventsPage` (TEA), and
 the defects `DiagnosticsCallbackThrows`, `DiagnosticsLateDefect`, `DiagnosticsPopRejected`,
 `DiagnosticsPopSpoofed`, `DiagnosticsPushThrows`, `DiagnosticsOpenThrows`, `DeviceEventsUncaptured`

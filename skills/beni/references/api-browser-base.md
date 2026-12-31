@@ -594,7 +594,7 @@ module Gpu.Engine
   value adoptDevice : V, V → ⊤  -- impure
   value adoptInBatch : V, V, V → ⊤  -- impure
   value adoptSurface : V, V → ⊤  -- impure
-  value afterSession : V, (String → ⊤) → ⊤  -- impure
+  value afterSession : V, V, (String → ⊤) → ⊤  -- impure
   value awaitHost : V, String, (⊤ → V), (Bool, V → Outcome a), (a → ⊤) → a  -- suspends
   value awaitLost : V → DeviceLoss  -- suspends
   value awaitPending : V → Result Error ⊤  -- suspends
@@ -620,7 +620,7 @@ module Gpu.Engine
   value expiresWith : V, V, V → ⊤  -- impure
   value finishSession : V → Result Error (List GpuError)  -- suspends
   value guard : V, String, (⊤ → ⊤) → ⊤  -- impure
-  value handOver : V, V, (V → ⊤) → ⊤  -- impure
+  value handOver : V, V, V, (V → ⊤) → ⊤  -- impure
   value hold : V → ⊤  -- impure
   value isDomException : V, String → Bool  -- impure
   value isInstanceOf : V, String → Bool  -- impure
@@ -636,7 +636,7 @@ module Gpu.Engine
   value openSession : V, V → Result Error V  -- impure
   value pendingOutcome : V, String, V, (Bool, V → Outcome ⊤) → V  -- impure
   value popUserScope : V → Result DiagnosticError (Maybe GpuError)  -- suspends
-  value publish : V, V, (V → ⊤) → Result Error ⊤  -- impure
+  value publish : V, V, V, (V → ⊤) → Result Error ⊤  -- impure
   value pushUserScope : V, Int → Result InputError ⊤  -- impure
   value readNames : V, String → List String  -- impure
   value recordOf : V → V  -- impure
@@ -644,6 +644,7 @@ module Gpu.Engine
   value releaseLease : V → ⊤  -- impure
   value reportDefect : V, V → ⊤  -- impure
   value reserveAdapter : V, Bool → ⊤  -- impure
+  value scopesNow : V → V  -- impure
   value segment : V, String → ⊤  -- impure
   value sessionAdmit : V, V, String → Result Error ⊤  -- impure
   value sessionDevice : V → V  -- impure

@@ -978,6 +978,7 @@ computePipelineAsyncIn session native descriptor =
     computeHandles native Js.null descriptor?
     converted = Native.computePipelineDescriptor descriptor
     r = Engine.recordOf native
+    under = Engine.scopesNow session
 
     result =
         Engine.checkedAwaitIn
@@ -994,7 +995,7 @@ computePipelineAsyncIn session native descriptor =
                     pipelineFailure "createComputePipelineAsync" (entryPoints descriptor) value
     case result of
         Ok pipeline →
-            Engine.publish session pipeline ignore?
+            Engine.publish session under pipeline ignore?
             Ok pipeline
 
         Err problem →
@@ -1037,6 +1038,7 @@ renderPipelineAsyncIn session native descriptor =
     formats = renderFormats descriptor
     converted = Native.renderPipelineDescriptor descriptor
     r = Engine.recordOf native
+    under = Engine.scopesNow session
 
     result =
         Engine.checkedAwaitIn
@@ -1060,7 +1062,7 @@ renderPipelineAsyncIn session native descriptor =
                             value
     case result of
         Ok pipeline →
-            Engine.publish session pipeline ignore?
+            Engine.publish session under pipeline ignore?
             Ok pipeline
 
         Err problem →
@@ -1096,7 +1098,7 @@ renderEntryPoints descriptor =
 
 --| Configure a surface (`Gpu.Surface.configure`) on the configuration's
 --| device. Under a session the surface is configured at once, and a
---| session that rejects what it made unconfigures it for frames again.
+--| session that rejects the call unconfigures it for frames again.
 pub configureIn : V, V, Types.CanvasConfiguration → Result Error.Error ⊤
 configureIn session native configuration =
     s = Engine.recordOf native
@@ -1144,14 +1146,14 @@ configureIn session native configuration =
             ignore
             ignore
     case result of
-        Ok _ →
+        Ok call →
             -- Unless the surface was configured or unconfigured again while
             -- this configuration was checked.
             if Js.same (Js.get s "generation") generation then Js.set s "device" device else ⊤
             if Js.isNull session then
                 ⊤
             else
-                Engine.afterSession session λstatus →
+                Engine.afterSession session call λstatus →
                     if status == "rejected" && Js.same (Js.get s "generation") generation then
                         Js.set s "device" Js.null
                     else
@@ -1226,7 +1228,7 @@ bundleIn session native descriptor body =
 
 --| Run a batch of `device` (`Gpu.Batch.run`). Under a session, what the
 --| batch made is handed to the session when the batch's run succeeds, and
---| the batch settles when the session does.
+--| the batch settles, whole, when the session settles that run.
 pub batchIn :
       V
     , Handle.Device
@@ -1277,7 +1279,7 @@ batchIn session device name body =
             -- cancellation — rejects what the batch made.
             λ_ → settleBatch batch "rejected"
     case ( ran, Js.read value ) of
-        ( Ok _, Just v ) →
+        ( Ok call, Just v ) →
             if Js.isNull session then
                 settleBatch batch "accepted"
             else
@@ -1287,9 +1289,9 @@ batchIn session device name body =
                 Js.set batch "handedOver" (Js.from True)
                 Js.each (Js.get batch "made") λentry →
                     op = Js.get entry "op"
-                    Engine.handOver session (Js.get entry "made") λm →
+                    Engine.handOver session call (Js.get entry "made") λm →
                         if Js.isNull op then ⊤ else discard (Js.to op) m
-                Engine.afterSession session (settleBatch batch _)
+                Engine.afterSession session call (settleBatch batch _)
             Ok v
 
         ( Ok _, Nothing ) →
