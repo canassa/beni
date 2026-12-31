@@ -1,0 +1,51 @@
+-- Events of another module's markup whose handler value is a constructor
+-- applied to its fields (browser-inline.md §8.4, amended 2026-12-31,
+-- #2687): constants and values of the model, one field and two, in an eager
+-- arm, in a view helper's call, on a controlled input whose `onInput` sends
+-- the same constructor alone, and on a form's `onSubmit`, which declares
+-- `preventDefault`. The arm of `OwnMsg` is a pure
+-- forward, so `Own`'s root handles its keys itself. The arm of `HeldMsg`
+-- counts its messages, so the program hands `Held`'s root a handler per
+-- constructor. Each field is read at the event: `next` twice gives two
+-- pages. No dispatcher is written. The transcript is `browser-tea`'s, but for
+-- the hidden arm's anchor.
+import Held
+import Html exposing (Html)
+import Own
+import Tea
+
+
+type alias Model =
+    own : Own.Model
+    held : Held.Model
+    sent : Int
+
+
+type Msg
+    = OwnMsg Own.Msg
+    | HeldMsg Held.Msg
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        OwnMsg sub →
+            { model | own = Own.update sub model.own }
+
+        HeldMsg sub →
+            { model | held = Held.update sub model.held, sent = model.sent + 1 }
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { own = Own.init ⊤, held = Held.init ⊤, sent = 0 }
+        , update = update
+        , view =
+            λmodel →
+                <main>
+                    <div id="own">{Html.map (Own.view model.own) OwnMsg}</div>
+                    <div id="held">{Html.map (Held.view model.held) HeldMsg}</div>
+                    <output id="sent">{String.fromInt model.sent}</output>
+                </main>
+        }

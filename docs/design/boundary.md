@@ -2994,6 +2994,20 @@ where the page runs (a `Tea.application`, `browser-inline.md` §10.3). A direct 
 it would drop what the tagger does. Every other program with such a tagger has its set made where the
 page runs (`model`), as for `limit`. `inline` targets 1.54 and refuses it, class 4.
 
+**Version 1.55** (*added 2026-12-31*, additive, gated on nothing; #2687), for the events of a root
+another module writes as pieces (`browser-inline.md` §8.4, amended the same day). In
+`Lowering.piece`: `cx.pieceEventCall(handler)`, the constructor and the number of fields of a
+handler value that is a constructor applied to all of them, null for any other value; and
+`cx.pieceEventArgs(block, handler)`, those fields evaluated into `block`, in order, and whether all
+are literals or constructors of no fields. In `Lowering.program`:
+`cx.programPieceWhole(node, ctor, fields)`, the program's message that constructor `ctor` of the root
+at hole `node` makes of `fields`, under every map around the hole;
+`cx.programPieceReaches(node, key)`, whether a message of that root may be of key `key`; and
+`cx.programDispatchSome(block, msg, handlers)`, `programDispatch` with a null for each key the
+message is never of, which it neither tests nor calls. `cx.programPieceKey` answers null for a
+constructor one of whose fields a key splits: before, it named a later key that did not split it.
+`inline` targets 1.55.
+
 #### 9.4.7 Diagnostics
 
 `cx.report(node, message)` reports **`markup_restructured`**, an error, at the markup node's source

@@ -1,0 +1,24 @@
+click #own>section>.next
+click #own>section>.next
+click #own>section>.swap
+click #own>section>.jump
+click #own>section>.toggle
+click #own>section>.far
+input #own>section>.clear "typed"
+click #own>section>.clear
+click #own>section>.clear
+click #own>section>.reset
+click #own>section>.form>.submit
+click #own>section>.first
+click #held>section>.next
+click #held>section>.next
+click #held>section>.swap
+click #held>section>.jump
+click #held>section>.toggle
+click #held>section>.far
+input #held>section>.clear "typed"
+click #held>section>.clear
+click #held>section>.clear
+click #held>section>.reset
+click #held>section>.form>.submit
+click #held>section>.first

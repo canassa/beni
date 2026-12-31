@@ -1,0 +1,44 @@
+-- Events of another module's markup whose handler value is a constructor
+-- applied to its fields (docs/design/browser-inline.md §8.4, amended
+-- 2026-12-31, #2687), and no other kind: the page ships no dispatcher. The
+-- arm of `PagesMsg` counts, so the program keeps the keys and hands the root
+-- a handler for `Go` and one for `Both`. The root evaluates the fields: a
+-- constant one in its listener, one of the model as what the runtime's `send`
+-- reads of the event, and two as an array.
+import Browser
+import Html exposing (Html)
+import Pages
+import Tea
+
+
+type alias Model =
+    pages : Pages.Model
+    sent : Int
+
+
+type Msg
+    = PagesMsg Pages.Msg
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        PagesMsg sub →
+            { model | pages = Pages.update sub model.pages, sent = model.sent + 1 }
+
+
+view : Model → Html Msg
+view model =
+    <div>
+        {Html.map (Pages.view model.pages) PagesMsg}
+        <output>{model.sent}</output>
+    </div>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox
+            { init = λ⊤ → { pages = Pages.init ⊤, sent = 0 }, update = update, view = view }
+        )
+        "root"

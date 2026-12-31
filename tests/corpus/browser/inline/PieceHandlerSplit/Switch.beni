@@ -1,0 +1,40 @@
+--! A switch whose `update` splits the one field of `Set`.
+
+import Html exposing (Html)
+
+
+pub type alias Model =
+    on : Bool
+    ons : Int
+    others : Int
+
+
+pub init : ⊤ → Model
+init ⊤ = { on = False, ons = 0, others = 0 }
+
+
+pub type Msg
+    = Set Bool
+    | Other
+
+
+pub update : Msg, Model → Model
+update msg model =
+    case msg of
+        Set True →
+            { model | on = True, ons = model.ons + 1 }
+
+        _ →
+            { model | others = model.others + 1 }
+
+
+pub view : Model → Html Msg
+view model =
+    <section>
+        <input id="box" type="checkbox" checked={model.on} onCheck={Set} />
+        <button id="yes" onClick={Set True}>yes</button>
+        <button id="flip" onClick={Set (not model.on)}>flip</button>
+        <button id="other" onClick={Other}>other</button>
+        <output id="ons">{String.fromInt model.ons}</output>
+        <output id="others">{String.fromInt model.others}</output>
+    </section>

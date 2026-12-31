@@ -1,0 +1,53 @@
+-- The fields of a constructor applied to values, in another module's markup,
+-- are read while the event is dispatched, also when its send waits for a
+-- running dispatch (browser-inline.md §8.4, amended 2026-12-31, #2687; §8.3,
+-- #559's rule). `Both`'s command focuses `a` and then `b` in one dispatch, so
+-- both events fire while the page is 1, and each sends `Go 2`: the page is 2,
+-- not 3. The transcript is `browser-tea`'s.
+import Cmd exposing (Cmd)
+import Dom
+import Field
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type alias Model =
+    field : Field.Model
+
+
+type Msg
+    = Both
+    | FieldMsg Field.Msg
+
+
+both : Cmd.Send Msg → ⊤
+both _ =
+    _ = Dom.focus "a"
+    _ = Dom.focus "b"
+    ⊤
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Both →
+            ( model, Cmd.perform both )
+
+        FieldMsg sub →
+            ( { model | field = Field.update sub model.field }, Cmd.none )
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { field = { page = 1 } }, Cmd.none )
+        , update = update
+        , view =
+            λmodel →
+                <main>
+                    <button id="both" onClick={Both}>both</button>
+                    {Html.map (Field.view model.field) FieldMsg}
+                </main>
+        , subscriptions = λ_ → Sub.none
+        }

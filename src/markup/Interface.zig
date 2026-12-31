@@ -179,7 +179,13 @@ const std = @import("std");
 /// Version 1.54 adds `Program.Subscriptions.tagger_effect`: a subscription
 /// whose tagger is not proven total, in a program whose set the lowering
 /// cannot make where the page runs (`boundary.md` §9.4.6, #644).
-pub const version: Version = .{ .major = 1, .minor = 54 };
+/// Version 1.55 adds `Context.pieceEventCall` and `pieceEventArgs`, a
+/// handler value of another module's markup that is a constructor applied to
+/// values; `programPieceWhole` and `programPieceReaches`, the program's
+/// message such a constructor makes and the keys a root's messages may be of;
+/// and `programDispatchSome`, a dispatcher of some keys (`boundary.md`
+/// §9.4.6, `browser-inline.md` §8.4, amended 2026-12-31, #2687).
+pub const version: Version = .{ .major = 1, .minor = 55 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -1963,6 +1969,24 @@ pub const Context = struct {
 
     pub const PieceEvent = struct { ctor: Ctor, fields: u32 };
 
+    /// 1.55, inside `Lowering.piece` only: an event's handler value as a
+    /// constructor of the root's message and its fields, when it is a
+    /// constructor applied to all of them (`Go 1`); null for any other
+    /// handler value.
+    pub fn pieceEventCall(cx: *Context, handler: Value.Index) ?PieceEvent {
+        return cx.vtable.piece_event_call(cx.impl, handler);
+    }
+
+    /// 1.55, in `pieceViewEnter`: the fields `pieceEventCall` counted,
+    /// evaluated into `block` in the order they are written.
+    pub fn pieceEventArgs(cx: *Context, block: Block, handler: Value.Index) Error!PieceArgs {
+        return cx.vtable.piece_event_args(cx.impl, block, handler);
+    }
+
+    /// `constant`: each field is a literal or a constructor of no fields,
+    /// so when it is evaluated cannot be seen.
+    pub const PieceArgs = struct { args: []const Expr, constant: bool };
+
     /// 1.17, inside `Lowering.program` only: the program's table — per row,
     /// its number of buckets; empty when no root has a bucket.
     pub fn programRows(cx: *Context) []const u32 {
@@ -2123,7 +2147,8 @@ pub const Context = struct {
     /// maps around hole `node`, each a constructor of one field: one whose
     /// leaf is `ctor`, or (`whole`) a constructor of a map around it, whose
     /// handler takes the message below the leaf (`programPieceMessage`);
-    /// null when only a dispatcher could tell.
+    /// null when only a dispatcher could tell: a map is not a constructor of
+    /// one field, or a key splits one of `ctor`'s fields.
     pub fn programPieceKey(cx: *Context, node: Node.Index, ctor: Ctor) ?PieceKey {
         return cx.vtable.program_piece_key(cx.impl, node, ctor);
     }
@@ -2146,6 +2171,22 @@ pub const Context = struct {
         return cx.vtable.program_piece_wrap(cx.impl, node, msg);
     }
 
+    /// 1.55, inside `Lowering.program` only: the program's message that
+    /// constructor `ctor` of the root at hole `node` makes of `fields`,
+    /// under every map around the hole; null when a map is not a constructor
+    /// of one field.
+    pub fn programPieceWhole(cx: *Context, node: Node.Index, ctor: Ctor, fields: []const Expr) Error!?Expr {
+        return cx.vtable.program_piece_whole(cx.impl, node, ctor, fields);
+    }
+
+    /// 1.55: whether a message of the root at hole `node` — one of
+    /// constructor `ctor`, when it is given — may be of key `key`: no step
+    /// of the key names another constructor than the maps around the hole
+    /// apply. True when it cannot tell.
+    pub fn programPieceReaches(cx: *Context, node: Node.Index, ctor: ?Ctor, key: u32) bool {
+        return cx.vtable.program_piece_reaches(cx.impl, node, ctor, key);
+    }
+
     /// Version 1.15: `programMessage`, but a key is handed its leaf
     /// constructor's fields (`Program.Key.fields` of them) where a
     /// message of nested constructors reaches it — `CounterMsg Counter.Inc`
@@ -2160,6 +2201,15 @@ pub const Context = struct {
     /// payload read from it. A message under no key is impossible
     /// (`write-sets.md` §4.4), so the last key is the fallback.
     pub fn programDispatch(cx: *Context, block: Block, msg: Expr, handlers: []const Name) Error!void {
+        const all = try cx.arena.alloc(?Name, handlers.len);
+        for (all, handlers) |*o, h| o.* = h;
+        return cx.programDispatchSome(block, msg, all);
+    }
+
+    /// 1.55: `programDispatch` for a message that is never of a key whose
+    /// handler is null: that key is neither tested nor called, and the last
+    /// key with a handler is the fallback.
+    pub fn programDispatchSome(cx: *Context, block: Block, msg: Expr, handlers: []const ?Name) Error!void {
         return cx.vtable.program_dispatch(cx.impl, block, msg, handlers);
     }
 
@@ -2653,6 +2703,8 @@ pub const VTable = struct {
     program_message: *const fn (impl: *anyopaque, block: Block, handler: Value.Index, payload: ?Expr) Error!Program.Message,
     program_message_fields: *const fn (impl: *anyopaque, block: Block, handler: Value.Index, payload: ?Expr) Error!Program.Message,
     piece_event_ctor: *const fn (impl: *anyopaque, handler: Value.Index, payload: bool) ?Context.PieceEvent,
+    piece_event_call: *const fn (impl: *anyopaque, handler: Value.Index) ?Context.PieceEvent,
+    piece_event_args: *const fn (impl: *anyopaque, block: Block, handler: Value.Index) Error!Context.PieceArgs,
     root_let_readers: *const fn (impl: *anyopaque, r: Root.Index, k: u32) u32,
     value_reads_let: *const fn (impl: *anyopaque, r: Root.Index, k: u32, v: Value.Index) bool,
     value_safe: *const fn (impl: *anyopaque, v: Value.Index) bool,
@@ -2667,7 +2719,9 @@ pub const VTable = struct {
     program_piece_key: *const fn (impl: *anyopaque, node: Node.Index, ctor: Ctor) ?Context.PieceKey,
     program_piece_message: *const fn (impl: *anyopaque, node: Node.Index, ctor: Ctor, key: u32, fields: []const Expr) Error!Expr,
     program_piece_wrap: *const fn (impl: *anyopaque, node: Node.Index, msg: Expr) Error!?Expr,
-    program_dispatch: *const fn (impl: *anyopaque, block: Block, msg: Expr, handlers: []const Name) Error!void,
+    program_piece_whole: *const fn (impl: *anyopaque, node: Node.Index, ctor: Ctor, fields: []const Expr) Error!?Expr,
+    program_piece_reaches: *const fn (impl: *anyopaque, node: Node.Index, ctor: ?Ctor, key: u32) bool,
+    program_dispatch: *const fn (impl: *anyopaque, block: Block, msg: Expr, handlers: []const ?Name) Error!void,
     reaches_debug: *const fn (impl: *anyopaque, v: Value.Index) bool,
     program_list: *const fn (impl: *anyopaque, node: Node.Index) Program.ListFacts,
     program_edits: *const fn (impl: *anyopaque, key: u32, node: Node.Index) []const Program.Edit,
