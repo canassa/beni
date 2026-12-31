@@ -1,0 +1,103 @@
+-- A writer in an arm of an `if` or a `case` changes one field of a record
+-- parameter, and a later hole of the same markup, or the arm not taken,
+-- reads another field: `r.xs`, `r.n`, `r.q.zs`. A hole that reads a field
+-- of a local holds the slot of each field it reads and the value it reads,
+-- not the whole local; and the cells an eager read beside the arm reads are
+-- the only ones it keeps from being dropped (ownership-kernel.md §6 rule
+-- 12, *A hole evaluated once*, amended again 2026-12-31; #3459). Before,
+-- the later hole held all of `r`, the written field with it, and the arm
+-- not taken read `r` whole, so each write was refused. Its live twin is
+-- `RecordFieldLaterReadLive`.
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html)
+import List
+import Tea
+
+
+type alias Q =
+    ys : List Int
+    zs : List Int
+
+
+type alias R =
+    d : Dict String Int
+    xs : List Int
+    q : Q
+    n : Int
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+fresh : ⊤ → R
+fresh ⊤ = { d = Dict.fromList [ ( "a", 1 ) ], xs = [ 1 ], q = { ys = [ 1 ], zs = [ 1, 2 ] }, n = 0 }
+
+
+laterHole : R, Int → Html Msg
+laterHole r k =
+    <>
+        {if k > 1 then
+            <section data-arm="dict">{Dict.size (r.d.insert "k" 1)}</section>
+         else
+            <section data-arm="dict-none">none</section>
+        }
+        <b>{List.length r.xs}</b>
+    </>
+
+
+otherArm : R, Int → Html Msg
+otherArm r k =
+    <>
+        {case k of
+            2 →
+                <section data-arm="list">{List.length (List.push r.xs 1)}</section>
+
+            _ →
+                <section data-arm="list-other">{Dict.size r.d}</section>
+        }
+    </>
+
+
+nested : R, Int → Html Msg
+nested r k =
+    <>
+        {if k > 1 then
+            <section data-arm="nested">{List.length (List.push r.q.ys 1)}</section>
+         else
+            <section data-arm="nested-other">{List.length r.q.zs}</section>
+        }
+        <b>{List.length r.q.zs}</b>
+    </>
+
+
+page : R, Int → Html Msg
+page r k =
+    <main>
+        {if k > 1 then
+            <section data-arm="update">{({ r | n = k + 100 }).n}</section>
+         else
+            <section data-arm="update-none">{k}</section>
+        }
+        <b>{List.length r.xs}</b>
+        {laterHole (fresh ⊤) k}
+        {otherArm (fresh ⊤) k}
+        {nested (fresh ⊤) k}
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+view : Bool → Html Msg
+view shown = page (fresh ⊤) (if shown then 2 else 0)
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"

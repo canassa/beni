@@ -1,0 +1,64 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <main>
+      <section data-arm="update-none">"0"</section>
+      <b>"1"</b>
+      <!---->
+      <section data-arm="dict-none">"none"</section>
+      <b>"1"</b>
+      <!---->
+      <!---->
+      <section data-arm="list-other">"1"</section>
+      <!---->
+      <!---->
+      <!---->
+      <section data-arm="nested-other">"2"</section>
+      <b>"2"</b>
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      <section data-arm="update">"102"</section>
+      <b>"1"</b>
+      <!---->
+      <section data-arm="dict">"2"</section>
+      <b>"1"</b>
+      <!---->
+      <!---->
+      <section data-arm="list">"2"</section>
+      <!---->
+      <!---->
+      <!---->
+      <section data-arm="nested">"2"</section>
+      <b>"2"</b>
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      <section data-arm="update-none">"0"</section>
+      <b>"1"</b>
+      <!---->
+      <section data-arm="dict-none">"none"</section>
+      <b>"1"</b>
+      <!---->
+      <!---->
+      <section data-arm="list-other">"1"</section>
+      <!---->
+      <!---->
+      <!---->
+      <section data-arm="nested-other">"2"</section>
+      <b>"2"</b>
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>

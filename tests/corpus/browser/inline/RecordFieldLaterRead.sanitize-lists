@@ -1,0 +1,1 @@
+A writer in an arm changes one field of a record parameter, and a later hole or the arm not taken reads another field; the hole holds only the slots and values it reads, and each write is in place (ownership-kernel.md §6 rule 12, *A hole evaluated once*, amended again 2026-12-31; #3459).
