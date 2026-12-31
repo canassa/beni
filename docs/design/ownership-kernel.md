@@ -5422,9 +5422,9 @@ paths:
   one of its cells (`demand`). Two atoms are one cell only at one root and entry (`overlap`), so the
   demand reads, for each root and entry of the write (the keys of its index, `WIndex`, or each atom of
   a write of few atoms, a unit each), the escape atoms at that root and entry (`escIndex`, which
-  indexes each escape atom once, a lookup), a lookup and a unit for each atom. Where the frame has no
-  more escapes than four for each atom of the write, up to 32, it scans them as before, which costs no
-  more. Before, each demand read every escape of the frame, a unit each and a call for each escape
+  indexes each escape atom once, a lookup), a lookup and a unit for each atom. A frame with no escape
+  reads none, and where the scan of every escape, a call for each at most, costs no more than the
+  least that the lookups cost, the demand scans them as before. Before, each demand read every escape of the frame, a unit each and a call for each escape
   of a context on a run with the write's: a chain of `n` lines that each write a list and hand it on
   read about n²/2 escapes, 3.0 of the 106.2 million units of the chain of 200 `case`s on a `Result` of
   `test-perf`. The answer is the scan's, so no verdict moves but through the budget; a safe build

@@ -13933,8 +13933,10 @@ fn posSrc(f: *Frame, x: Atom) Error!u8 {
 /// (`checkWriteEscaped`).
 fn writeEscaped(f: *Frame, ws: []const Atom) Error!?bool {
     if (ws.len == 0 or f.escapes.items.len == 0) return false;
-    // Few escapes: the scan of each costs no more than the lookups.
-    if (f.escapes.items.len <= @as(usize, Loc.lookup_units) * @as(usize, @min(ws.len, w_index_min))) return f.scanEscapes(ws);
+    // Few escapes: where the scan of each, a call for each at most, costs
+    // no more than the least the lookups cost, the scan.
+    const keys: u64 = @min(ws.len, w_index_min);
+    if (f.escapes.items.len * (1 + Check.call_units) <= keys * (1 + Loc.lookup_units)) return f.scanEscapes(ws);
     try f.escIndex();
     const said: ?bool = blk: {
         if (f.wIndexed(ws)) {
@@ -13945,13 +13947,14 @@ fn writeEscaped(f: *Frame, ws: []const Atom) Error!?bool {
             }
             break :blk false;
         }
-        // A write of few atoms, or one with no index (a check that counts
-        // no work makes none): each atom's root and entry, once where the
-        // atom before has another.
-        if (f.charge(ws.len)) break :blk null;
-        for (ws, 0..) |y, i| {
+        // A write of few atoms: each of its roots and entries once, as
+        // each reads the chain of its escape atoms. One with no index (a
+        // check that counts no work makes none) reads each atom's.
+        const few = ws.len <= w_index_min;
+        if (f.charge(if (few) ws.len + ws.len * (ws.len - 1) / 2 else ws.len)) break :blk null;
+        each: for (ws, 0..) |y, i| {
             if (y.root == 0) continue;
-            if (i > 0 and ws[i - 1].root == y.root and ws[i - 1].e == y.e) continue;
+            if (few) for (ws[0..i]) |z| if (z.root == y.root and z.e == y.e) continue :each;
             const hit = f.keyEscaped(.{ y.root, y.e }, ws) orelse break :blk null;
             if (hit) break :blk true;
         }
