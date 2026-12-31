@@ -857,7 +857,9 @@ pub const Builder = struct {
     /// its chain end. In `A{i} a = A{i-1} (A{i-1} a)` the outer argument is
     /// a new root at every level, so the exact key never matched and `A64
     /// Int` was 2^64 bodies (checker-v2.md §7.4, amended 2026-11-06). Only
-    /// a clean expansion gets this entry, and a read that ran out of depth
+    /// a clean expansion gets this entry. One that met a key-kind issue gets
+    /// an entry for its region and its arguments' key heads
+    /// (`AliasShape.keyWithIssue`), and a read that ran out of depth
     /// expands nothing more (`too_deep`).
     aliases: AliasMemo = .empty,
     shared: ?*AliasMemo = null,
@@ -884,6 +886,12 @@ pub const Builder = struct {
     /// diamond of aliases deeper than `max_depth` expanded each level
     /// again, 2^k bodies, and did not end (#2124).
     too_deep: bool = false,
+    /// The expansion being read met a key-kind issue that `key_errors` has,
+    /// in its own body or in an application it shared. `apply` clears it
+    /// around each expansion and gives it back to the expansion outside, so
+    /// an alias over one with an issue is never shared as a clean one
+    /// (checker-v2.md §7.4, amended 2026-12-31).
+    met_key_issue: bool = false,
 
     pub const Scoped = struct { name: Symbol, v: Var };
 
@@ -1208,7 +1216,10 @@ pub const Builder = struct {
                 const actual = args[i];
                 if (!required.isKey()) continue;
                 if (KeyKinds.constrain(b.store, b.types, actual, required, b.key_region)) |issue| {
-                    if (b.key_errors) |errors| try errors.append(b.scratch, issue);
+                    if (b.key_errors) |errors| {
+                        try errors.append(b.scratch, issue);
+                        b.met_key_issue = true;
+                    }
                     invalid = true;
                 }
             }
@@ -1258,27 +1269,54 @@ pub const Builder = struct {
             try b.memo().put(b.scratch, key, v);
             return v;
         };
-        const issues_before = if (b.key_errors) |list| list.items.len else 0;
+        // The same for an expansion that met a key-kind issue, at the region
+        // where it was read: its message is there already, and one region
+        // has one message (`Module.reportKeyErrors`). At another region the
+        // body is read again, so that region gets its own message.
+        // A module with no issue makes no such key.
+        const any_issue = if (b.key_errors) |list| list.items.len != 0 else false;
+        if (shape.known and any_issue) {
+            const issue_key = try shape.keyWithIssue(b.store, b.types, @backingInt(id), args, b.key_region, b.scratch);
+            defer b.scratch.free(issue_key);
+            if (b.memo().get(issue_key)) |end| {
+                // A refused key on the chain makes the whole expansion
+                // `err`, a forwarding alias's too.
+                const actual = if (b.store.content(end) == .err) end else shape.actualOf(args, end);
+                const v = try b.store.fresh(.{ .alias = .{ .type = id, .args = try b.store.addVars(args), .actual = actual } }, b.varRank());
+                try b.memo().put(b.scratch, key, v);
+                b.met_key_issue = true;
+                return v;
+            }
+        }
+        const issue_outside = b.met_key_issue;
+        b.met_key_issue = false;
         const range = try b.store.addVars(args);
         // A read that ran out of depth expands no more aliases: the variable
         // a shallow read makes, whose expansion is `err`. The caller reports
         // the read or drops it (`too_deep`), so the `err` has its message.
         const actual = if (b.shallow or b.too_deep) try b.store.freshErr(b.varRank()) else try b.aliasBody(e, id, args);
         const v = try b.store.fresh(.{ .alias = .{ .type = id, .args = range, .actual = actual } }, b.varRank());
-        // Both entries or neither: nothing can fail between them.
+        // Room for both entries. An allocation that fails after the first
+        // ends the whole read.
         try b.memo().ensureUnusedCapacity(b.scratch, 2);
         b.memo().putAssumeCapacity(key, v);
-        // Only a clean expansion is shared. One that ran out of depth is the
-        // last this read makes (above). One that met a key-kind issue is
-        // read again at every application, so each gets what it got (#2716).
-        const issues_after = if (b.key_errors) |list| list.items.len else 0;
-        if (shape_key) |k| if (!b.too_deep and issues_after == issues_before) {
-            const slot = b.memo().getOrPutAssumeCapacity(k);
-            if (!slot.found_existing) {
-                slot.value_ptr.* = shape.endOf(b.store, actual);
+        // One that ran out of depth is the last this read makes (above), and
+        // is not shared.
+        if (!b.too_deep) {
+            if (b.met_key_issue) {
+                if (shape.known) {
+                    // The `err` itself when the chain ends at one, and else
+                    // the chain with its links (`KeyKinds.chainEnd`).
+                    const end = KeyKinds.chainEnd(b.store, actual);
+                    const k = try shape.keyWithIssue(b.store, b.types, @backingInt(id), args, b.key_region, b.scratch);
+                    b.memo().putAssumeCapacity(k, if (b.store.content(end) == .err) end else actual);
+                }
+            } else if (shape_key) |k| {
+                b.memo().putAssumeCapacity(k, shape.endOf(b.store, actual));
                 owned = null;
             }
-        };
+        }
+        b.met_key_issue = b.met_key_issue or issue_outside;
         return v;
     }
 
@@ -1339,6 +1377,7 @@ pub const Builder = struct {
             // The inner builder is a different object reading a different
             // module's tree; its verdict is part of THIS read's answer.
             b.too_deep = b.too_deep or inner.too_deep;
+            b.met_key_issue = b.met_key_issue or inner.met_key_issue;
             inner.deinit();
         }
         const params = bir.declTypeParams(d);

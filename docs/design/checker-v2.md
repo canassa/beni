@@ -1106,7 +1106,8 @@ Three things keep the old key, so that nothing changes there:
 - **An expansion that is not clean** — one that ran out of depth (`Builder.too_deep`) or met a
   key-kind issue (§37) — is not entered. Each later application is read again and gets what it
   got before. (*Amended 2026-11-27, below:* after a read runs out of depth, it reads no
-  application again. It expands no more aliases.)
+  application again. It expands no more aliases. *Amended 2026-12-31, below:* an expansion that met
+  a key-kind issue is shared inside one region.)
 - **A shape that is not known** keys by every argument: an alias with more than 64 parameters, a
   recursive one, and one whose expansion names a schema endpoint, a variable that is not a
   parameter, a type that did not resolve, or a type with the wrong number of arguments (an `err`
@@ -1248,7 +1249,7 @@ Two things do not change:
 
 - **The key-kind half of the first bullet above.** An expansion that met a key-kind issue is
   still read again at each application, and a diamond over such an alias is still exponential
-  (#2716).
+  (#2716). (*Amended 2026-12-31, below.*)
 - **The interface reader.** `InterfaceTerms.Reader` has no flag. It enters each expansion, and
   its bound is never met on a record that the writer wrote (§14.2).
 
@@ -1350,6 +1351,54 @@ deep) hold the rule. `blackbox_test.zig`'s "a constructor too deep to read has o
 its type, and nothing follows from the hole" holds it across two modules, with the record and
 the build. `platform_test.zig`'s "worker Wire says nothing about a type that its module
 reported as too deep to read" holds the worker message type in an importer.
+
+*Amended 2026-12-31: an expansion that met a key-kind issue is shared inside one region (#2716).*
+The amendment of 2026-11-06 does not enter such an expansion under its shown arguments, because
+each application must get its message. So a diamond `A{i} a = A{i-1} (A{i-1} a)` over `A0 a = K
+(Dict (Int → Int) Int) a` expanded about 2^n bodies. On master `9431399169` (Debug), n = 16 took
+1.6 s, and n = 22 did not end in 60 s.
+
+Two facts make a smaller rule sufficient:
+
+- **One region has one message.** A type written in the checked module is a region
+  (`Builder.key_region`). Each issue in an alias's body has the region of the written type that
+  names the alias, at any depth of the expansion. `Module.reportKeyErrors` reports the first issue
+  of a region and drops the others.
+- **The refused places are a function of the key heads.** A key constraint looks only at the head
+  of its argument: Int, String, another type, `err`, or a variable (§37). Usually a parameter
+  carries each requirement of the body, so an application with a bad argument is refused before
+  its expansion. But a requirement that has no common member with the parameter's own kind is not
+  lifted (`A0 appendable = Num appendable`, where `Num number` uses its parameter as a key). Then
+  a hidden argument decides whether a part of the expansion is `err`.
+
+The rule: **an expansion that met a key-kind issue has an entry for its alias, its region, the
+roots of its shown arguments, and the key head of each other argument**
+(`AliasShape.keyWithIssue`).
+
+- A later application with the same key is a new `alias` variable with its own arguments, as for a
+  clean expansion. It adds no issue: its region has one already.
+- Its `actual` is its forwarded argument, or the first expansion. When the first expansion's chain
+  ends at `err`, its `actual` is that `err`, also for an alias that forwards.
+- An expansion that shares such an entry met an issue too (`Builder.met_key_issue`). So an alias
+  over it never gets the entry of a clean expansion, and another region does not lose its message.
+- At another region the body is read again, and that region gets its own message with its own
+  types: `A0 a = K (Dict (a → Int) Int) a` names `Int → Int` at `A0 Int` and `String → Int` at
+  `A0 String`.
+- The entry keeps the first expansion's chain with its links, and the lookup does not compress a
+  chain (`KeyKinds.chainEnd`). The refused key can be in a link only, and publication scans the
+  links (`Walk.hasError`), so a compressed chain would publish a type that was withheld before.
+
+A read then costs, for each region, its distinct shown applications and the key heads that its
+hidden and forwarded arguments have. In a diamond the heads are the same at each level, so the
+cost is linear in the depth. The three other cases that keep the old key do not change: a shape
+that is not known, a read that ran out of depth, and the key-kind preparation.
+
+As for a clean expansion, a shared application costs one level of the reader's depth. So a type
+near the bound that master refused as `nesting_too_deep`, only because it expanded such an alias
+again, can fit now.
+
+`check/bad/AliasDiamondKeyIssue` holds the messages 22 deep. `perf_test.zig` holds the scenario
+"checking a diamond of aliases over a refused key is linear in its depth".
 
 ### 7.5 Speculation (I14)
 

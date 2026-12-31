@@ -35,6 +35,9 @@ const Allocator = std.mem.Allocator;
 const Interface = @import("../resolve/Interface.zig");
 const TypeStore = @import("TypeStore.zig");
 const stamped = @import("../stamped.zig");
+const Bir = @import("../bir/Bir.zig");
+const KeyKinds = @import("KeyKinds.zig");
+const Types = @import("Types.zig");
 const Var = TypeStore.Var;
 
 const AliasShape = @This();
@@ -118,6 +121,25 @@ pub fn key(s: AliasShape, store: *TypeStore, head: u32, args: []const Var, gpa: 
     const k = try gpa.alloc(u32, args.len + 1);
     k[0] = head | tag;
     for (args, k[1..], 0..) |arg, *word, j| word.* = if (s.isShown(j)) store.find(arg).int() else skipped;
+    return k;
+}
+
+/// The memo key of an expansion that met a key-kind issue at `region`
+/// (checker-v2.md §7.4, amended 2026-12-31): the words of `key`, with the
+/// key head of each argument the type does not show in place of `skipped`,
+/// and `region`. It is one word longer than `key`'s, so the two never meet.
+///
+/// Which applications in the body are refused, and so where the expansion
+/// is `err`, is a function of the arguments' key heads alone
+/// (`KeyKinds.headWord`). A requirement is lifted to the parameter
+/// (§37), so mostly the heads change nothing; they do where the lift failed,
+/// because the parameter's own kind has no common member with it.
+pub fn keyWithIssue(s: AliasShape, store: *TypeStore, types: *const Types, head: u32, args: []const Var, region: Bir.Inst.Index, gpa: Allocator) Allocator.Error![]u32 {
+    std.debug.assert(s.known and head & tag == 0);
+    const k = try gpa.alloc(u32, args.len + 2);
+    k[0] = head | tag;
+    k[1] = region.int();
+    for (args, k[2..], 0..) |arg, *word, j| word.* = if (s.isShown(j)) store.find(arg).int() else KeyKinds.headWord(store, types, arg);
     return k;
 }
 

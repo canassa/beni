@@ -931,6 +931,31 @@ test "checking a diamond of aliases deeper than the reader's bound is linear in 
     try s.finish("a diamond of aliases past the reader's bound", try s.ratio("D300.beni", "D600.beni", 300));
 }
 
+// The diamond once more, over `A0 a = K (Dict (Int → Int) Int) a`, whose
+// body has a key that is refused (#2716). An expansion that met a key-kind
+// issue was not shared, so `A{depth} Int` expanded 2^depth bodies: depth 22
+// did not end in 60 s (Debug). It is shared inside one region now
+// (checker-v2.md §7.4, amended 2026-12-31). The annotation has two regions,
+// and each reads the diamond for its own message. Calibration
+// (ReleaseFast, instructions): 28.8 M / 39.7 M at depth 100 / 200, a ratio
+// of 1.37.
+test "checking a diamond of aliases over a refused key is linear in its depth" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    s.refusable = .invalid_dict_key;
+    try s.w.write("D100.beni", try keyIssueDiamond(s.arena(), 100));
+    try s.w.write("D200.beni", try keyIssueDiamond(s.arena(), 200));
+    try s.finish("a diamond of aliases over a refused key", try s.ratio("D100.beni", "D200.beni", 100));
+}
+
+fn keyIssueDiamond(arena: std.mem.Allocator, depth: usize) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "import Dict exposing (Dict)\n\n\ntype alias K x a =\n    a\n\n\ntype alias A0 a =\n    K (Dict (Int → Int) Int) a\n\n\n");
+    for (1..depth + 1) |i| try out.print(arena, "type alias A{d} a =\n    A{d} (A{d} a)\n\n\n", .{ i, i - 1, i - 1 });
+    try out.print(arena, "pub f : A{d} Int → A{d} Int\nf x =\n    x\n", .{ depth, depth });
+    return out.items;
+}
+
 /// `type alias A0 a = a`, `type alias A{i} a = A{i-1} (A{i-1} a)` up to
 /// `depth`, and three readers of `A{depth} Int`: a private constructor
 /// nothing calls, a public constructor and an annotation. Calibration

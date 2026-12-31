@@ -29,6 +29,17 @@ pub fn root(store: *TypeStore, raw: Var) Var {
     return store.resolved(raw)[0];
 }
 
+/// `root` without its compression. `TypeStore.resolved` points every alias
+/// on the way at the end, and so drops the links between. A link of an
+/// expansion that met a key-kind issue can hold the only `err` of the type,
+/// and publication scans the links (`Walk.hasError`), so a memo lookup must
+/// leave the chain as it is.
+pub fn chainEnd(store: *TypeStore, raw: Var) Var {
+    var v = store.find(raw);
+    while (store.content(v) == .alias) v = store.find(store.content(v).alias.actual);
+    return v;
+}
+
 pub fn allows(store: *TypeStore, types: *const Types, kind: Kind, raw: Var) bool {
     const v = root(store, raw);
     const content = store.content(v);
@@ -41,6 +52,24 @@ pub fn allows(store: *TypeStore, types: *const Types, kind: Kind, raw: Var) bool
         .int_key => app.type == types.well_known.int,
         .string_key => app.type == types.well_known.string,
         else => unreachable,
+    };
+}
+
+/// What `constrain` can see of `raw`, as one word: a variable's own root, or
+/// one of four words that no root has. Two types with one word pass and fail
+/// the same constraints. A variable's kind can narrow between two looks, but
+/// that changes no answer: a kind that met a constraint still meets it, and
+/// one that had no common member with it still has none.
+///
+/// It reads the chain with `chainEnd`, not `root`: see there.
+pub fn headWord(store: *TypeStore, types: *const Types, raw: Var) u32 {
+    const v = chainEnd(store, raw);
+    const top = std.math.maxInt(u32);
+    return switch (store.content(v)) {
+        .flex, .rigid => v.int(),
+        .err => top - 1,
+        .alias => unreachable, // `chainEnd` is no alias
+        .structure => if (allows(store, types, .int_key, v)) top - 2 else if (allows(store, types, .string_key, v)) top - 3 else top - 4,
     };
 }
 
