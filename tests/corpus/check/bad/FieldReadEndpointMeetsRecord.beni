@@ -1,0 +1,31 @@
+-- A read of a field whose type is a schema endpoint, where the call wants
+-- an unnamed record. The endpoint's name met a type with no name, so the
+-- receiver shows the field's expansion afterwards (checker-v2.md §7.1, agree
+-- or expand): `met`'s message prints `s : { p : String }`, and `named`'s,
+-- whose read met nothing but a variable, prints `s : Row.Type`. The
+-- endpoint's alias is shared and never rewritten, so a read that only
+-- unifies the result with the field would lose this (checker-v2.md,
+-- *Deferred field-read optimisation*, amended 2026-12-31).
+schema Row =
+    p : String
+
+
+type alias Box =
+    s : Row.Type
+    n : Int
+
+
+count : { r | p : String } → Int
+count r = String.length r.p
+
+
+met : Box → String
+met b =
+    n = count b.s
+    b
+
+
+named : Box → String
+named b =
+    s = b.s
+    b

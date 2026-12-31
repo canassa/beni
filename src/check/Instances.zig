@@ -1187,38 +1187,8 @@ fn fieldTextLess(interner: *const InternPool.Global, a: TypeStore.Field, b: Type
 }
 
 /// A nullary record read, shared by immediate resolution and deferred defaults.
-/// Keep the required record first so missing-field diagnostics stay identical.
 pub fn fieldRead(s: *Solve, receiver: Var, name: InternPool.Symbol, result: Var, origin: Bir.Inst.Index) Error!void {
-    const st = s.store();
-    // A field the receiver's row already holds, read into a plain flex,
-    // cannot fail: the full path below would bind a fresh extension to a
-    // throwaway copy of the rest of the row, unify the result with the
-    // field's type — this same unification, in this same order — and merge
-    // a record equal to the receiver's back into it. Only the middle step
-    // is visible to any other variable, so it is all that is done, and a
-    // read costs the field and not the record's width (checker-v2.md,
-    // *Deferred field-read optimisation*, amended 2026-10-22). A receiver
-    // that is an alias shows its expansion afterwards, as the full path's
-    // meeting of a record with a name leaves it (§7.1). Every potentially
-    // failing case keeps the full record diagnostic.
-    const named = st.find(receiver);
-    _, const receiver_content = st.resolved(named);
-    const result_content = st.resolvedContent(result);
-    if (receiver_content == .structure and receiver_content.structure == .record and result_content == .flex) {
-        const flags = result_content.flex;
-        if (flags.kind == .any and !flags.equatable and Walk.constraints(flags).isEmpty() and flags.obls == .none) {
-            if (Walk.fieldIn(st, receiver_content.structure.record.fields, name)) |value| {
-                _ = try s.unify(result, value, origin, .{ .tag = .field_access, .index = @backingInt(name) });
-                if (st.content(named) == .alias) try s.unifier.expand(named);
-                return;
-            }
-        }
-    }
-    var pair = [_]TypeStore.Field{.{ .name = name, .value = result }};
-    const fields = try s.store().addFields(&pair);
-    const ext = try s.fresh(.{ .flex = .{} });
-    const required = try s.fresh(.{ .structure = .{ .record = .{ .fields = fields, .ext = ext } } });
-    _ = try s.unify(required, receiver, origin, .{ .tag = .field_access, .index = @backingInt(name) });
+    _ = try s.unifyField(result, receiver, name, origin);
 }
 
 /// `x.m a` on a record known at the call: `(x.m) a`, the ordinary field and
@@ -1243,11 +1213,7 @@ pub fn fieldCall(s: *Solve, id: WantedId, root: Var) Error!void {
     // arrow, which the generator joined into the caller
     // (transparent-effects-proposal.md §14.3 rule 1).
     if (s.cx.effects) |e| try e.call(callee, w.method_type, .{});
-    var pairs = [_]TypeStore.Field{.{ .name = w.method, .value = callee }};
-    const range = try st.addFields(&pairs);
-    const ext = try s.fresh(.{ .flex = .{} });
-    const required = try s.fresh(.{ .structure = .{ .record = .{ .fields = range, .ext = ext } } });
-    _ = try s.unify(required, root, origin, .{ .tag = .field_access, .index = @backingInt(w.method) });
+    _ = try s.unifyField(callee, root, w.method, origin);
     Resolve.answer(s, id, .field);
     const given: u32 = @intCast(rest.len);
     switch (st.resolvedContent(callee)) {

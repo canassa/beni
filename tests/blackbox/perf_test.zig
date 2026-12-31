@@ -113,6 +113,48 @@ fn wideReads(arena: std.mem.Allocator, count: usize) ![]const u8 {
     return out.toOwnedSlice(arena);
 }
 
+// The same quadratic where the type wanted is known before the read, as a
+// call's argument is once its callee is: only a read into a plain variable
+// took the direct path, so `List.length m.f1` over a record of n fields still
+// copied the row, and so did a call of a field, `m.f1 1` (issue #2759; 14
+// functions over 2 000 fields took 3.1 GB). Calibration (ReleaseFast,
+// instructions) at 500 / 1 000 / 2 000 fields: the copying reads 154M /
+// 493M / 1 842M, a ratio of 3.2 and 3.7, and the direct ones 51M / 85M /
+// 163M, 1.7 and 1.9; the copying calls 152M / 485M / 1 820M, 3.2 and 3.8,
+// and the direct ones 54M / 96M / 207M, 1.8 and 2.2. n = 1 000.
+test "reading every field of a wide record where the type is known is linear in its width" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Known.beni", try wideUses(s.arena(), 1_000, "List Int", "List.length m.f{d}"));
+    try s.w.write("Known2.beni", try wideUses(s.arena(), 2_000, "List Int", "List.length m.f{d}"));
+    const verdict = try s.ratio("Known.beni", "Known2.beni", 1_000);
+    try s.finish("field reads of a wide record at a known type", verdict);
+}
+
+test "calling every field of a wide record is linear in its width" {
+    var s = try Perf.init(.concurrent);
+    defer s.deinit();
+    try s.w.write("Called.beni", try wideUses(s.arena(), 1_000, "Int → Int", "m.f{d} 1"));
+    try s.w.write("Called2.beni", try wideUses(s.arena(), 2_000, "Int → Int", "m.f{d} 1"));
+    const verdict = try s.ratio("Called.beni", "Called2.beni", 1_000);
+    try s.finish("calls of a wide record's fields", verdict);
+}
+
+/// `type alias Wide` of `count` fields `fi : field`, and one function whose
+/// list holds `use` of each.
+fn wideUses(arena: std.mem.Allocator, count: usize, field: []const u8, comptime use: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(arena, "type alias Wide =\n");
+    for (0..count) |i| try out.print(arena, "    f{d} : {s}\n", .{ i, field });
+    try out.appendSlice(arena, "\n\ntotal : Wide → List Int\ntotal m =\n    [ ");
+    for (0..count) |i| {
+        if (i != 0) try out.appendSlice(arena, "    , ");
+        try out.print(arena, use ++ "\n", .{i});
+    }
+    try out.appendSlice(arena, "    ]\n");
+    return out.toOwnedSlice(arena);
+}
+
 fn pendingFields(arena: std.mem.Allocator, count: usize) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     try out.appendSlice(arena, "pub project r =\n");
