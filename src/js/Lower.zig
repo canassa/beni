@@ -2348,6 +2348,9 @@ pub const Lowerer = struct {
 
     /// Whether a core schema helper is already reachable from source.
     /// Cache the external declaration fact before using it to select a shape.
+    /// A first lowering that read this is reused only while its module's
+    /// schema members stay live (`Emitter.reusableLowerings`, #3193): a
+    /// caller outside schema-member lowering must widen that check.
     pub fn coreSchemaAlive(l: *Lowerer, text_of: []const u8) bool {
         const m = l.in.graph.lookup(.core, InternPool.WellKnown.Schema.symbol()) orelse return false;
         const symbol = l.interner.global.find(text_of) orelse return false;

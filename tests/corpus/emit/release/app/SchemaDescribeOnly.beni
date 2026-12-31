@@ -1,0 +1,58 @@
+-- A program that builds schemas at run time and only describes them
+-- (`schema.md` §5, *What `describe` ships*; #2168). `record`, `tagged`
+-- and `recursive` keep only the data their workers are made from, and a
+-- worker is made only when a run asks for one. No runner is called here, so
+-- the golden holds no worker: no "expected an object", no "expected an
+-- array", no depth test and no recursion cycle test. `run/SchemaDescribe`
+-- proves what `describe` answers.
+import Node
+import Schema exposing (Schema)
+
+
+one ( ⊤, a ) = { a = a }
+
+
+unOne r = ( ⊤, r.a )
+
+
+type Tree
+    = Leaf
+    | Node { a : List Tree }
+
+
+tree : Schema Tree Tree
+tree = Schema.recursive "Tree" λself →
+    leaf = Schema.injection (λ⊤ → Leaf) λt →
+        case t of
+            Leaf →
+                Just ⊤
+
+            _ →
+                Nothing
+
+    node = Schema.injection Node λt →
+        case t of
+            Node r →
+                Just r
+
+            _ →
+                Nothing
+    Schema.tagged "kind"
+        [ Schema.nullary "Leaf" "leaf" leaf leaf
+        , Schema.variant
+            "Node"
+            "node"
+            (Schema.record
+                (Schema.fields ▷ Schema.field "a" (Schema.list self))
+                (Schema.mapping one unOne)
+                (Schema.mapping one unOne)
+            )
+            node
+            node
+        ]
+
+
+main : Node.Program
+main =
+    d = Schema.describe tree
+    Node.printLines [ String.fromInt (List.length d.definitions) ]
