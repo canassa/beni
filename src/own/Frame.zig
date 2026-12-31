@@ -1396,11 +1396,11 @@ fn chargeStop(f: *const Frame, n: u64) bool {
 /// elements of `drafts` and `answers`, so the count would differ between
 /// two builds of one compiler. A test below pins the table.
 pub const held_sizes = [held_parts.len]u8{
-    20,  8,  4,  56, 12, 2,  40, 184, 40, 32, 16, 52, 12, 4,
-    120, 28, 88, 4,  40, 52, 4,  48,  52, 4,  8,  12, 12, 12,
-    56,  12, 8,  28, 20, 20, 8,  28,  52, 8,  52, 32, 32, 4,
-    8,   48, 52, 12, 16, 16, 8,  8,   8,  40, 52, 60, 12, 24,
-    8,   16,  12, 2,  16, 4,  8,  16, 12,
+    20,  8,  4,  56, 12, 2,  40, 184, 40, 32, 16, 56, 12, 4,
+    120, 28, 88, 4,  40, 56, 4,  48,  56, 4,  8,  12, 12, 12,
+    56,  12, 8,  28, 20, 20, 8,  28,  56, 8,  56, 32, 32, 4,
+    8,   48, 56, 12, 16, 16, 8,  8,   8,  40, 56, 64, 12, 24,
+    8,   16, 12, 2,  16, 4,  8,  16,  12,
 };
 
 /// The size of `held_sizes` for the store `name`.
@@ -1479,7 +1479,7 @@ fn scratchBytes(m: *const Mod) u64 {
 /// The bytes of a source and of a given atom in the lists of a slot of a
 /// function's draft (`FnDraft.supply`, `FnDraft.given`; `heldDraft`).
 const src_bytes = 8;
-const given_bytes = 56;
+const given_bytes = 60;
 
 /// The bytes of a tree of the cells of a layout (`heldTree`): the tree, and
 /// its four columns, 10 bytes for each entry of the layout.
