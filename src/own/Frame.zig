@@ -14207,21 +14207,25 @@ fn holeOnceMarkup(f: *Frame, inst: u32) Error!bool {
 }
 
 /// Whether an operand of the `if` or `case` `p` other than the arm `x`
-/// reads a local that can hold a cell outside a call that is not pure and
-/// total for certain (`Mod.notTotalCall`). A lowering can evaluate such a
-/// read eagerly, in an arm not taken, after the arm `x`'s writes: the arms
-/// are then not apart, and the hole's markup keeps what it holds (kernel §6
-/// rule 12, *A hole evaluated once*). A lambda is another frame's; each
-/// instruction is work (kernel §8), and past the budget the answer is yes.
+/// and the scrutinee reads a local that can hold a cell outside a call that
+/// is not pure and total for certain (`Mod.notTotalCall`). A lowering can
+/// evaluate such a read eagerly, in an arm not taken, after the arm `x`'s
+/// writes: the arms are then not apart, and the hole's markup keeps what it
+/// holds (kernel §6 rule 12, *A hole evaluated once*). The scrutinee (an
+/// `if`'s condition) is evaluated once, before the arm is chosen, so no
+/// arm's write comes before it (*amended 2026-12-31*). A lambda is another
+/// frame's; each instruction is work (kernel §8), and past the budget the
+/// answer is yes.
 fn siblingsReadEagerly(f: *Frame, p: u32, x: u32) Error!bool {
     const bir = f.m.bir;
     var stack: std.ArrayList(Inst.Index) = .empty;
     defer stack.deinit(f.gpa);
     try bir.operands(f.gpa, @fromBackingInt(p), &stack);
+    const scrutinee: u32 = if (bir.instTag(@fromBackingInt(p)) == .case) bir.instData(@fromBackingInt(p)).lhs else none;
     var kids: std.ArrayList(Inst.Index) = .empty;
     defer kids.deinit(f.gpa);
     while (stack.pop()) |k| {
-        if (k.int() == x) continue;
+        if (k.int() == x or k.int() == scrutinee) continue;
         if (f.charge(1)) return true;
         switch (bir.instTag(k)) {
             .lambda => continue,
