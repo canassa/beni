@@ -1,0 +1,48 @@
+-- run, its sanitised pass refused: the live twin of AppliedMethodJoin.
+-- `Box.pick` is an applied function whose body answers one of two lambdas:
+-- the first answers its first parameter, the second its second. A call
+-- runs one of them, so its contract is the join of theirs and its answer
+-- can hold the first operand (ownership-kernel.md §6 rule 11, amended
+-- again 2026-12-31; #3458). Here the answer is read after the push onto
+-- the list it holds, so each push is refused: now because that read sees
+-- the change, before #3458 because the operands were handed to code with
+-- no contract.
+import Box exposing (Box)
+import Io
+import List
+import Node exposing (Program)
+import String
+
+
+named : ⊤ → String
+named ⊤ =
+    xs = [ 1 ]
+    b = Box.pick (Box.Box xs) (Box.Box [ 2 ])
+    ys = List.push xs 2
+    case b of
+        Box.Box zs →
+            String.fromInt (List.length zs + List.length ys)
+
+
+dot : ⊤ → String
+dot ⊤ =
+    xs = [ 1 ]
+    b = (Box.Box xs).pick (Box.Box [ 2 ])
+    ys = List.push xs 2
+    case b of
+        Box.Box zs →
+            String.fromInt (List.length zs + List.length ys)
+
+
+second : ⊤ → String
+second ⊤ =
+    xs = [ 1 ]
+    b = Box.pick (Box.Box [ 2 ]) (Box.Box xs)
+    ys = List.push xs 2
+    case b of
+        Box.Box zs →
+            String.fromInt (List.length zs + List.length ys)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ named ⊤, dot ⊤, second ⊤ ]

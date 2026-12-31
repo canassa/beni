@@ -15605,31 +15605,101 @@ fn memberValue(f: *Frame, local: u32, inst: u32) Error!Val {
 /// `t` has no contract. Where no one such function is named, the
 /// declaration's own code, whose `own_params` is not `n`: the caller reads
 /// that as code with no contract.
+///
+/// Where the contract names several functions (`eq = if flag then (λx y →
+/// …) else (λx y → …)`), a call runs one of them: the code is the join of
+/// their contracts (`Contract.join`, every flag and every source of each),
+/// read as one code with no name of its own (kernel §6 rule 11, amended
+/// again 2026-12-31; #3458). Only where each is such a function, all of one
+/// module, of one signature (`join` answers no contract for two layouts),
+/// with captures of one kind at each position, and none is code that
+/// JavaScript can run past its words, a worded or platform declaration, a
+/// runner of `Js` or the program's entry (`plainAnswer`): those are read by
+/// facts of their own that a join of contracts does not carry.
 fn declCode(f: *Frame, t: [2]u32, n: usize) Error!?Code {
     const m = f.m;
     const c = (try m.declContract(t)) orelse return null;
     const own: Code = .{ .contract = c, .decl = t, .own_params = c.arity };
     if (c.arity != 0 or n == 0) return own;
     const xs = c.answers orelse return own;
-    if (xs.len != 1) return own;
-    const x = xs[0];
+    if (xs.len == 0) return own;
+    if (xs.len == 1) return (try f.answerCode(xs[0], t, n)) orelse own;
+    // Each answer joined is a pass over its contract (kernel §8).
+    if (f.charge(xs.len * Loc.scanUnits(c.flags.len + 1))) return own;
+    const first = (try f.answerCode(xs[0], t, n)) orelse return own;
+    if (!try f.plainAnswer(first)) return own;
+    const owner = codeOwner(m, first);
+    var joined = first.contract;
+    for (xs[1..]) |x| {
+        const y = (try f.answerCode(x, t, n)) orelse return own;
+        if (!try f.plainAnswer(y) or codeOwner(m, y) != owner) return own;
+        if (y.ncaps != first.ncaps or y.contract.arity != joined.arity) return own;
+        // A function parameter one contract follows and another does not:
+        // `Contract.join` reads the missing one as the bottom of a round,
+        // where at a call it is code not followed, so no join.
+        for (y.contract.fns, joined.fns) |p, q| if ((p == null) != (q == null)) return own;
+        for (0..y.contract.flags.len) |i| if ((y.contract.heldAt(i) == null) != (joined.heldAt(i) == null)) return own;
+        // A capture of a schema that decodes to new cells is made again
+        // (`answerCode`); every other capture is `outside`. One kind at
+        // each position, so the first's captures are each one's.
+        for (0..y.ncaps) |k| if (f.freshSchema(f.lists.items[y.caps + k]) != f.freshSchema(f.lists.items[first.caps + k])) return own;
+        joined = (try CMod.join(m.arena, joined, y.contract)) orelse return own;
+    }
+    return .{ .contract = joined, .caps = first.caps, .ncaps = first.ncaps, .own_params = @intCast(n), .ext = if (owner == m.in.module) none else owner };
+}
+
+/// The code of `x`, one function that the body of declaration `t` answers,
+/// for a call with `n` arguments (`declCode`): a declaration of `n`
+/// parameters by its own contract, or a lambda of `n` parameters whose
+/// captures hold no cell. Null where `x` is neither.
+fn answerCode(f: *Frame, x: CMod.Made, t: [2]u32, n: usize) Error!?Code {
+    const m = f.m;
     if (x.inst == none) {
         // A declaration it answers, by its own contract; one of no
         // parameters there names no further code here.
-        if (x.decl[0] == none) return own;
-        const dc = (try m.declContract(x.decl)) orelse return own;
-        if (dc.arity != n) return own;
+        if (x.decl[0] == none) return null;
+        const dc = (try m.declContract(x.decl)) orelse return null;
+        if (dc.arity != n) return null;
         return .{ .contract = dc, .decl = x.decl, .own_params = dc.arity };
     }
-    if (x.own_params != n or x.own_params + x.caps.len != x.contract.arity) return own;
+    if (x.own_params != n or x.own_params + x.caps.len != x.contract.arity) return null;
     // No parameter is handed to the body, so a capture that names one
     // cannot be read here: no fact.
-    for (x.caps) |p| if (p != none and p != CMod.cap_fresh_schema) return own;
+    for (x.caps) |p| if (p != none and p != CMod.cap_fresh_schema) return null;
     // A lambda of the module that `decl` names, else of `t`'s (`madeOf`).
     const xo = if (x.decl[0] != none) x.decl[0] else t[0];
     const start: u32 = @intCast(f.lists.items.len);
     for (x.caps) |p| try f.lists.append(f.gpa, if (p == CMod.cap_fresh_schema) try f.asFreshSchema(v_outside) else v_outside);
     return .{ .contract = x.contract, .caps = start, .ncaps = @intCast(x.caps.len), .inst = x.inst, .own_params = x.own_params, .ext = if (xo == m.in.module) none else xo };
+}
+
+/// The module whose instructions the answers of `code`'s contract are
+/// (`madeOf`'s `owner`).
+fn codeOwner(m: *const Mod, code: Code) u32 {
+    return if (code.ext != none) code.ext else if (code.decl[0] != none) code.decl[0] else m.in.module;
+}
+
+/// Whether `code`, one function an applied declaration answers, is read by
+/// its contract alone (`declCode`'s join): no call of it is one of code
+/// that JavaScript can run past its words, or has a part of its own
+/// (`jsSite`), and it is no worded or platform declaration, no runner of
+/// `Js`, no identity the build writes and not the program's entry. Each of
+/// those is read at a call by a fact of its own name.
+fn plainAnswer(f: *Frame, code: Code) Error!bool {
+    const m = f.m;
+    if (code.contract.entry) return false;
+    if (code.inst != none) {
+        if (code.ext != none) return true;
+        const o = m.codeOwn(code.inst) orelse return true;
+        return o == code.contract;
+    }
+    const t = code.decl;
+    if (t[0] == none) return false;
+    if (m.isWorded(t) or (t[0] < m.platform.len and m.platform[t[0]])) return false;
+    if (m.jsRunner(t) != 0 or m.emitsArgument(t)) return false;
+    if (try m.jsCallee(t)) return false;
+    if (m.declOwn(t)) |o| if (o != code.contract) return false;
+    return true;
 }
 
 /// The value of a reference `inst` to declaration `t` of a function type
