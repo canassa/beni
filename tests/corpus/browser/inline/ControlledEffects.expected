@@ -1,0 +1,39 @@
+-- load
+console.log: value: "abc"
+console.log: type: "number"
+console.log: title: 1
+console.log: drawn type: 1
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="name">"name"</button>
+    <input id="logged" type="number" .value="">
+    <input id="drawn" title="t" type="number" .value="">
+  </main>
+</body>
+-- click #text
+console.log: value: "abc"
+console.log: type: "text"
+console.log: title: 1
+console.log: drawn type: 1
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="name">"name"</button>
+    <input id="logged" type="text" .value="abc">
+    <input id="drawn" title="t" type="text" .value="abc">
+  </main>
+</body>
+-- click #name
+console.log: value: "def"
+console.log: type: "text"
+console.log: title: 1
+console.log: drawn type: 1
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="name">"name"</button>
+    <input id="logged" type="text" .value="def">
+    <input id="drawn" title="t" type="text" .value="def">
+  </main>
+</body>

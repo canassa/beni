@@ -1,0 +1,40 @@
+-- A control whose `type` changes (browser-inline.md §8.3, *Controlled
+-- inputs*, amended 2026-12-31, #2667): one binding of both read sets, the
+-- `type` compared and written first and the value after it, though the
+-- markup has the value first. `plain`, whose `type` is constant, has the
+-- value's binding alone.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Kind String
+    | Name String
+
+
+type alias Model =
+    name : String
+    kind : String
+
+
+update : Msg, Model → Model
+update msg m =
+    case msg of
+        Kind kind →
+            { m | kind = kind }
+
+        Name name →
+            { m | name = name }
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <button onClick={Kind "text"}>text</button>
+        <input value={m.name} type={m.kind} onInput={Name} />
+        <input id="plain" value={m.name} />
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { name = "abc", kind = "number" }, update = update, view = view }

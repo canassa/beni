@@ -1,0 +1,10 @@
+-- See Main.beni: another module's controls.
+import Html exposing (Html)
+
+
+pub view : String, String → Html msg
+view name kind =
+    <p>
+        <input id="piece-first" type={kind} value={name} />
+        <input id="piece-last" value={name} type={kind} />
+    </p>

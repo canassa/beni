@@ -4,3 +4,8 @@ click #other
 # The empty string is what the file inputs show: nothing to write.
 click #clear
 click #other
+# No longer file inputs, `first` and `last` show the model's value.
+click #as-text
+# File inputs again: the browser empties them, and the value
+# written after the `type` is one a file input refuses.
+click #as-file

@@ -1,11 +1,11 @@
 -- A file input takes one `value` from a program, the empty string: a write
 -- of another one throws `InvalidStateError` (#2020). So a model's value
--- that is not empty is one no file input can show (browser-inline.md §8.3,
--- *Controlled inputs*): `prop` does not write it, in the first pass or in
--- a handler's write pass, and the input keeps what it shows. `fixed`'s
--- type is written in the markup; `first` and `last` take theirs from the
--- model, before and after the value. `text` shows the model's value
--- always.
+-- that is not empty is one no file input can show (browser-inline.md
+-- §8.3, *Controlled inputs*): `prop` does not write it, in the first pass or in
+-- a handler's write pass, and the input keeps what it shows. `fixed`'s type
+-- is written in the markup; `first` and `last` take theirs from the model,
+-- before and after the value. A control that stops being a file input
+-- shows the model's value again (#2667), and `text` shows it always.
 import Html exposing (Html)
 import Tea
 
@@ -13,6 +13,7 @@ import Tea
 type Msg
     = Other
     | Clear
+    | Kind String
 
 
 type alias Model =
@@ -29,12 +30,17 @@ update msg m =
         Clear →
             { m | name = "" }
 
+        Kind kind →
+            { m | kind = kind }
+
 
 view : Model → Html Msg
 view m =
     <main>
         <button id="other" onClick={Other}>other</button>
         <button id="clear" onClick={Clear}>clear</button>
+        <button id="as-text" onClick={Kind "text"}>text</button>
+        <button id="as-file" onClick={Kind "file"}>file</button>
         <input id="fixed" type="file" value={m.name} />
         <input id="first" type={m.kind} value={m.name} />
         <input id="last" value={m.name} type={m.kind} />
