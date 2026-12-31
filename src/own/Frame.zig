@@ -6750,15 +6750,18 @@ fn factsPairApart(f: *const Frame, s: u32, y: Atom) bool {
 /// and each set the indices of its facts in order, made once for its
 /// facts (`fact_content`): so two atoms with one fact set have one `facts`,
 /// whichever ways they came by. The answer for a set and a fact is made
-/// once (`fact_memo`). A lookup, and a new set or fact a unit and its
-/// bytes for each fact. A set holds at most one fact for each context and
-/// local of the frame's calls applied by their arms (two are apart), so a
+/// once (`fact_memo`). Two lookups and a unit for each fact of `s` and
+/// one more, made or found; a new set or fact holds its bytes. A set
+/// holds at most one fact for each context and local of the frame's calls
+/// applied by their arms (two are apart), so a
 /// set is at most as long as those pairs are many. A check that counts no
 /// work builds nothing (kernel §9): where the frame has not made the set,
 /// the atom keeps `s`, the pessimistic side, and the miss is noted
 /// (`quiet_missed`).
 fn factsAdd(f: *Frame, s: u32, k: ArmKey, ways: u16) Error!?u32 {
-    _ = f.charge(Loc.lookup_units);
+    // The same units whether the answer is made or found (`fact_memo`), so
+    // a meeting counts the same each time it is met (`RunMemo`, kernel §9).
+    _ = f.charge(2 * Loc.lookup_units + f.factIds(s).len + 1);
     const in_check = f.quiet_n != 0 or f.m.loc.no_fill != 0;
     const fid = f.fact_index.get(k) orelse blk: {
         if (in_check) {
@@ -6790,7 +6793,6 @@ fn factsAdd(f: *Frame, s: u32, k: ArmKey, ways: u16) Error!?u32 {
     if (got == none) {
         // The set with the fact: its facts in order, then the set of those
         // facts, made where the frame has none.
-        _ = f.charge(ids.len + 1 + Loc.lookup_units);
         var h = std.hash.Wyhash.init(0x3443);
         var put = false;
         for (ids) |i| {

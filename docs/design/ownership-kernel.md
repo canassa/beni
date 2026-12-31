@@ -2060,7 +2060,9 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      replay merges what the walk merged. Where a constructor has no copy, or a `case` on the local
      has a last `_` arm (its count is 0), nothing merges: the copies stay, each held where it is.
      *The cost:* a set is at most as long as the frame has contexts and locals of calls applied by
-     their arms; a meeting adds a fact by a lookup; a pass of the merge counts a unit for each atom
+     their arms; a meeting adds a fact by two lookups and a unit for each fact of the set, made or
+     found, so a meeting met again counts what it counted (the memo of meetings, §8, and its check
+     in safe builds, §9); a pass of the merge counts a unit for each atom
      of the run and each fact of it, a lookup for each fact of a constructor, and a set made by a
      lookup for each merge, and each pass leaves fewer atoms. The facts multiply an atom's copies
      at most by the product of the constructors of the locals its fields lost, the merge takes back
