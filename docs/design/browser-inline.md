@@ -212,7 +212,7 @@ function a `Sub.map` composed onto it — must each be proven total (`transparen
 whose body calls only constructors, declarations proven total and local functions whose bodies are
 proven so and that reach no call of themselves, compares only by a primitive or such a declaration,
 and reads only declarations proven total (`Writes.bodyTotal`, a conservative subset of
-`check/Totality.zig`'s walk: a call of a function it is handed is no proof). A set with a tagger not proven so is `Subscriptions.effect` and is
+`check/Totality.zig`'s walk, apart from a record update, which it reads as total and the walk does not since #3460, #3468: a call of a function it is handed is no proof). A set with a tagger not proven so is `Subscriptions.effect` and is
 made where the page runs, as `limit` is, so the tagger is the program's own code, applied to each
 value; a `Tea.application` refuses it, class 4 (interface 1.54's `tagger_effect`). A set whose
 taggers are all proven builds to the same bytes as before. The refusals of the rule above still come
@@ -1829,8 +1829,11 @@ beni over `Js` in `Inline.beni`:
   that asks for it, or again where it renders, and the ownership checker refused it at the caller
   (`browser/inline/RecordUpdateHelperCall`; its live twin `RecordUpdateHelperCallLive`). Totality
   does not read the chain, as it does not for a list writer: a chain that copies records loses the
-  eager evaluation of such a call and nothing else. Core's record updates stay spreads, and stay
-  total.
+  eager evaluation of such a call. On this platform it also makes two safe shapes lowering limits,
+  as the list twins are already: a `let` of `view` read by a `For` row whose value calls such a
+  function (`effectfulViewLet`), and a helper argument that calls a helper whose hole makes such a
+  call (§8.7's memo-node limit), #3467. Core's record updates stay spreads, and stay total.
+  `Writes.bodyTotal` (§3) still reads a record update as total, #3468.
   *Amended 2026-10-23 (#844):* it includes a well-known `==`, `≠`, `<`, `≤`, `>` or `≥`, or a
   dot-call — a `method_call` — with no hidden evidence whose callee the checker proves total
   (`checker-v2.md` §26, `Totality.termTarget`): a primitive comparison (`===`, a number's or a
