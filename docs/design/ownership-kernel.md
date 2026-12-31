@@ -3431,7 +3431,15 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     `eq` that writes nothing is accepted (`run/AppliedMethodEvidence`), and one whose answer writes
     its parameter is still refused, now by that fact (`run/AppliedMethodEvidenceLive`). A direct
     call, a method call and an operator of such a declaration still read it as code with no
-    contract, so their operands escape: #3442.* The runtime's `send` is
+    contract, so their operands escape: #3442.* *Amended again 2026-12-31 (#3442): a direct call, a
+    method call and an operator of such a declaration whose contract names one function only, of as
+    many parameters as the call has operands, is a call of that function, with its contract
+    (`Frame.declCode`): a lambda's captures are values outside every frame, since none holds a
+    cell, and a declaration is read by its own contract. So an applied `eq` that only reads lets
+    the push after `Box xs == Box ys` write `xs` in place (`run/AppliedMethodCall`), and an applied
+    `first = (k = 1; λx y → x)` answers its first operand, so the push is refused where that answer
+    is read after it (`run/AppliedMethodCallLive`). Where the contract names several functions (an
+    `if` of two lambdas), or none, the call is still to code with no contract.* The runtime's `send` is
     the alias with the word `sender` (`platforms/browser/Browser.beni`, and `platforms/browser-base/Hosted.beni`, whose `Send` every renderer's `Cmd.Send` aliases), followed through aliases of it;
     a message sent is given up, so each cell of it is a demand (`callParam`). No declaration is read by
     its name, and no method is read as read-only because it is derived, but two: the decoding runs of

@@ -14987,7 +14987,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         f.noteWalked(callee);
         _ = try f.evidence(callee);
         if (m.calleeOf(callee)) |t| {
-            if (try m.declContract(t)) |c| code = .{ .contract = c, .decl = t, .own_params = c.arity };
+            code = try f.declCode(t, args.len);
             primitive = markupPrimitive(m, t);
         }
     } else {
@@ -14995,16 +14995,12 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         const n = f.nodes.items[callee_val];
         switch (n.tag) {
             .closure => code = f.codes.items[n.a],
-            .fnref => {
-                if (try m.declContract(.{ n.a, n.b })) |c| code = .{ .contract = c, .decl = .{ n.a, n.b }, .own_params = c.arity };
-            },
+            .fnref => code = try f.declCode(.{ n.a, n.b }, args.len),
             .ref => {
                 // A capture of a local bound to a top-level function: that
                 // function, in every closure the lambda makes (kernel §6 rule
                 // 2, *A capture of a named function*).
-                if (try f.namedCapture(callee_val)) |t| if (try m.declContract(t)) |c| {
-                    code = .{ .contract = c, .decl = t, .own_params = c.arity };
-                };
+                if (try f.namedCapture(callee_val)) |t| code = try f.declCode(t, args.len);
                 if (code == null) fn_root = f.ownFnRoot(callee_val);
                 if (code == null and fn_root == none) held_di = try f.heldCallee(callee_val, callee);
             },
@@ -15418,6 +15414,46 @@ fn memberValue(f: *Frame, local: u32, inst: u32) Error!Val {
     return f.giveUp(inst);
 }
 
+/// The code a call of declaration `t` with `n` arguments runs: the
+/// declaration's own contract, or, for a declaration of a function type
+/// with no parameters (an applied function, `eq = (k = 1; λx y → …)` under
+/// a `where`, which each call reads and then calls, or a constant, `pub eq
+/// = keeper`), the one function its contract says its body answers
+/// (`Contract.answers`): a known code whose captures hold no cell, or a
+/// declaration with `n` parameters (kernel §6 rule 11, amended 2026-12-31;
+/// #3442). The body runs with no parameter, so it is handed nothing of the
+/// call's; what the function it answers does with the arguments is that
+/// function's contract, as for evidence (`Mod.answersEffect`). Null where
+/// `t` has no contract. Where no one such function is named, the
+/// declaration's own code, whose `own_params` is not `n`: the caller reads
+/// that as code with no contract.
+fn declCode(f: *Frame, t: [2]u32, n: usize) Error!?Code {
+    const m = f.m;
+    const c = (try m.declContract(t)) orelse return null;
+    const own: Code = .{ .contract = c, .decl = t, .own_params = c.arity };
+    if (c.arity != 0 or n == 0) return own;
+    const xs = c.answers orelse return own;
+    if (xs.len != 1) return own;
+    const x = xs[0];
+    if (x.inst == none) {
+        // A declaration it answers, by its own contract; one of no
+        // parameters there names no further code here.
+        if (x.decl[0] == none) return own;
+        const dc = (try m.declContract(x.decl)) orelse return own;
+        if (dc.arity != n) return own;
+        return .{ .contract = dc, .decl = x.decl, .own_params = dc.arity };
+    }
+    if (x.own_params != n or x.own_params + x.caps.len != x.contract.arity) return own;
+    // No parameter is handed to the body, so a capture that names one
+    // cannot be read here: no fact.
+    for (x.caps) |p| if (p != none and p != CMod.cap_fresh_schema) return own;
+    // A lambda of the module that `decl` names, else of `t`'s (`madeOf`).
+    const xo = if (x.decl[0] != none) x.decl[0] else t[0];
+    const start: u32 = @intCast(f.lists.items.len);
+    for (x.caps) |p| try f.lists.append(f.gpa, if (p == CMod.cap_fresh_schema) try f.asFreshSchema(v_outside) else v_outside);
+    return .{ .contract = x.contract, .caps = start, .ncaps = @intCast(x.caps.len), .inst = x.inst, .own_params = x.own_params, .ext = if (xo == m.in.module) none else xo };
+}
+
 /// A method call, `x.m a` or an operator (`==`, `<`, …): the dispatch table
 /// says which code runs (kernel §6.11, *no fact by a name*). A declaration
 /// of the program is a call of its contract, as any call. A function the
@@ -15444,8 +15480,8 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
         .top, .ext => if (m.methodTarget(inst)) |t| {
             target = .decl;
             top_t = t;
-            if (try m.declContract(t)) |c| {
-                if (c.arity == args.len + 1) code = .{ .contract = c, .decl = t, .own_params = c.arity };
+            if (try f.declCode(t, args.len + 1)) |c| {
+                if (c.own_params == args.len + 1) code = c;
             }
         },
         // Code of the compiler's own: it reads its operands (language.md

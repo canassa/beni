@@ -1,0 +1,12 @@
+--! The second module of AppliedMethodCallLive: a type whose `first` is an
+--! applied function that answers its first parameter.
+
+pub type Box a
+    = Box a
+
+
+pub first : Box a, Box a → Box a
+    where a.eq : a, a → Bool
+first =
+    k = 1
+    λx y → x
