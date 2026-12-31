@@ -461,11 +461,11 @@ const Sync = struct {
             // §14.3 rule 3, amended 2026-12-31: the rung the cell's module
             // published, which its own reads call the cell at.
             if (d.param == none) return w.print(
-                "A function stored in `{s}` must not suspend: the module of `{s}` calls what it holds as a function that cannot suspend, and a write from another module cannot change that.",
-                .{ name, name },
+                "This function must not suspend: through `{s}`, it reaches a top-level value of another module, a cell or the functions a value holds, and that module's own code calls it as a function that cannot suspend. A use in another module cannot change that.",
+                .{name},
             );
             return w.print(
-                "This function must not suspend: `{s}` stores it in a cell of its module, whose own code calls what the cell holds as a function that cannot suspend, and a write from another module cannot change that.",
+                "This function must not suspend: `{s}` hands it on to a top-level value of another module, a cell or the functions a value holds, and that module's own code calls it as a function that cannot suspend. A use in another module cannot change that.",
                 .{name},
             );
         }
@@ -693,7 +693,7 @@ const Sync = struct {
                 "Hint: compare what the values hold, and do the work that suspends before comparing them.",
             ),
             .cell => try w.writeAll(
-                "Hint: a cell's module reads it at the rung its own code gives it. Make the write in that module, so that its reads call the function as one that may suspend, or store a function that does its waiting elsewhere.",
+                "Hint: a module calls the functions of its own top-level values as its own code makes them. Store this function from that module, so that its calls may wait, or do the waiting before and hand over a function that does not wait. A function that only reads the value can wrap the read in a λ of its own.",
             ),
             else => try w.writeAll(
                 "Hint: a function called synchronously cannot wait for anything. Do the work that suspends before handing this function over, and pass it what that work produced.",

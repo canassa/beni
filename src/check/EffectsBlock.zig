@@ -249,10 +249,11 @@ fn cellDemand(s: *const Effects.Solved, c: Effects.Class) Effects.Demanded {
 /// parameter, which the function may store; one below an argument of a
 /// type that holds a cell, a function or is a `foreign type`, whose
 /// contents beni does not see; and an application of a type that holds a
-/// cell, whose one class (§14.5) is the class of what the cell holds. A
-/// variable reached only through record fields, tuple elements, results
-/// and arguments of a type with no function and no cell is a value no
-/// write reaches: a join there is a read. A `where` type counts as
+/// cell or a function, whose one class (§14.5) is the class of what the
+/// cell holds and of its functions' parameters. A variable reached only
+/// through record fields, tuple elements, results and arguments of a type
+/// with no function and no cell is a value no write reaches: a join
+/// there is a read. A `where` type counts as
 /// writable. Each variable is walked at most twice, as not writable and as
 /// writable. The answer is an epoch colour (`TypeStore.nextMark`): a
 /// writable variable is marked with it, until the next walk that marks.
@@ -280,7 +281,11 @@ fn writable(e: *Effects, roots: []const Var) Error!u32 {
             },
             else => {},
         }
-        const here = f.open or holds_cell;
+        // A nominal type's one class (§14.5) is also the class of its
+        // functions' parameters, which its constructor fields hold and no
+        // step reaches: an importer that takes a function out by a pattern
+        // writes there when it calls it.
+        const here = f.open or holds_any;
         // Writable is the stronger visit: it walks a superset below.
         const was = store.mark(r);
         if (was == open or (was == closed and !here)) continue;

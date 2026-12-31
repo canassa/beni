@@ -33,3 +33,10 @@
   join and a write share one class. A lambda around the read is accepted.
 - The checker's rules tests refuse a hash map keyed by a type variable and a new reader of
   `has_function`: the walk uses an epoch colour of the store and `Effects.carries`.
+- The reviewer found a hole the first `writable` left: a fixed value of a nominal type whose
+  field is a function, `pub p : P = mk ⊤`. An importer took the function out by a pattern and
+  called it with a callback that suspends, and the program printed `got [object Object]`. A
+  nominal's one class is also its functions' parameters', which no step of the walk reaches, so
+  an application of a type that holds a function is now writable itself
+  (`check/bad/CellNominalFromAnotherModule`). The cost: a fixed parser value joined in an
+  importer with a parser that suspends is refused.

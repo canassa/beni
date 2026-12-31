@@ -1504,12 +1504,16 @@ every group of the module has been checked (§14.4).
    that is a function type or holds one (§14.5), at a place of the scheme that is below a
    function's parameter, which the function may store; below an argument of a type that holds a
    cell (`MutableTypes`' `holds_mutable`), a function, or is a `foreign type`, whose contents beni
-   does not see; or that is an application of a type that holds a cell, whose one class is the class
-   of what the cell holds (`type Registry = Registry (Ref (⊤ → String))`). A class reached only
-   through record fields, tuple elements, results and the arguments of a type with no function and
-   no cell is a value no write reaches, so a join there is a read and is accepted: a parser value
-   `pub loudParser = Parser λs → …` joined with another, or the field `cb` of
-   `pub cfg = { cell = Ref.make 0, cb = λ⊤ → "x" }`. A type variable's class gets none either: it
+   does not see; or that is an application of a type that holds a cell or a function, whose one
+   class (§14.5) is the class of what the cell holds and of its functions' parameters
+   (`type Registry = Registry (Ref (⊤ → String))`; `type P = P ((⊤ → String) → String)`, whose
+   function an importer takes out by a pattern and calls with a callback that suspends,
+   `check/bad/CellNominalFromAnotherModule`). A class reached only through record fields, tuple
+   elements, results and the arguments of a type with no function and no cell is a value no write
+   reaches, so a join there is a read and is accepted: the field `cb` of
+   `pub cfg = { cell = Ref.make 0, cb = λ⊤ → "x" }` joined with another. A fixed parser value
+   `pub loudParser = Parser λs → …` joined in an importer with a parser that suspends is refused,
+   as a read join of a cell is (above). A type variable's class gets none either: it
    carries realms and erasures, no read calls it at a rung, and a worker value
    `Worker.program { … }` fixes the classes of its message type, which a sender in another module
    fills with whatever it sends. The other reading, publishing every writable fixed class as

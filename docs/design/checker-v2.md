@@ -6040,7 +6040,8 @@ section says only where it sits in this checker.
   paragraph), on a class that another module can write: one at a variable
   `EffectsBlock.writable` reaches, a walk of the scheme from its body that opens below a
   function's parameter, below an argument of a type that holds a cell or a function or is a
-  `foreign type`, and at an application of a type that holds a cell (`Types.Entry.holds_mutable`). `Effects.applyImported` turns that bit into a demand of kind
+  `foreign type`, and at an application of a type that holds a cell (`Types.Entry.holds_mutable`) or a
+  function (`Effects.carries`): a nominal's one class is also its functions' parameters'. `Effects.applyImported` turns that bit into a demand of kind
   `cell`, and `Sync` reports a copy that broke it as `cell_rung_raised` with its own lead and hint.
   The own summary is unchanged, so a use in the defining module applies no such demand.
   `iface_bytes.format_version` 27 → 28.
