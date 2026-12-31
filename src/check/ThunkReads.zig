@@ -15,6 +15,7 @@ const Allocator = std.mem.Allocator;
 const Effects = @import("Effects.zig");
 const TypeStore = @import("TypeStore.zig");
 const Evidence = @import("Evidence.zig");
+const Interface = @import("../resolve/Interface.zig");
 const Walk = @import("Walk.zig");
 const Level = Effects.Level;
 
@@ -111,6 +112,55 @@ pub fn add(t: *ThunkReads, gpa: Allocator, insts: usize, read: Read) Allocator.E
     }
     t.at[read.inst] = @intCast(t.items.items.len);
     try t.items.append(gpa, read);
+}
+
+/// Note a read that no reference wrote: wanted `w`, answered by a value
+/// whose body runs at its read — an own declaration of `at_read` (`top`, or
+/// `group_call` for a member in flight, whose evidence is the member's own)
+/// or an import that publishes `runs_at_read`. A method call, an operator, a
+/// derived `eq` or `compare` and evidence that name such a value read it and
+/// then call it at each call of the method (`Convention.read`), so the body
+/// runs where the wanted's method type is called: the read's ambient is that
+/// type, not the code around the use, and its methods are the answer's
+/// copies of the ones it hands the value, in evidence order. A method call
+/// and an operator call the type where they are; a derived answer's argument
+/// flows into the derived method type; evidence is called where the callee
+/// calls its `where` method (transparent-effects-proposal.md §14.3 rule 1,
+/// amended 2026-12-31; #3438). Not indexed by instruction, since no solve
+/// looks it up, and live from the start.
+pub fn answer(e: *Effects, interfaces: []const Interface, evidence: *const Evidence, at_read: []const bool, w: Evidence.Wanted, ans: Evidence.Answer) Allocator.Error!void {
+    var r: Read = .{ .inst = @backingInt(w.origin), .target = Effects.none, .ambient = w.method_type, .ambient_site = Effects.none, .live = true };
+    var args: Evidence.Range = .{};
+    switch (ans) {
+        .top => |a| {
+            if (a.decl >= at_read.len or !at_read[a.decl]) return;
+            r.target = a.decl;
+            args = a.args;
+        },
+        .group_call => |d| {
+            if (d >= at_read.len or !at_read[d]) return;
+            r.target = d;
+        },
+        .ext => |a| {
+            if (a.module.int() >= interfaces.len) return;
+            const iface = &interfaces[a.module.int()];
+            if (@backingInt(a.value) >= iface.values.len) return;
+            const index = iface.values[@backingInt(a.value)].scheme;
+            if (index == .none or @backingInt(index) >= iface.schemes.len) return;
+            const row = iface.scheme(index);
+            if (!row.runs_at_read) return;
+            r.level = @fromBackingInt(@intCast(row.eval_level));
+            r.called = @as(u64, row.eval_methods) | ~@as(u64, 0xffff);
+            args = a.args;
+        },
+        else => return,
+    }
+    const t = &e.thunk_reads;
+    const subs = evidence.argsOf(args);
+    r.methods_start = @intCast(t.methods.items.len);
+    r.methods_len = @intCast(subs.len);
+    for (subs) |sub| try t.methods.append(e.gpa, evidence.get(sub).method_type);
+    try t.items.append(e.gpa, r);
 }
 
 /// The read at instruction `inst`, if one was noted.

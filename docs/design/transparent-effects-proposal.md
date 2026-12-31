@@ -1370,6 +1370,18 @@ every group of the module has been checked (§14.4).
    read cannot be seen is pure and calls no method, so the join is empty whichever reading is
    taken. `check/bad/AppliedReadInPureCallback` keeps `t1`, a read inside the pure function, and
    drops `t2` and `t3`, which read outside it and only call the closure inside: they check.
+   *Amended 2026-12-31 (#3438): **a method answered by such a value reads it at each call.*** A
+   wanted answered by a value whose body runs at its read — an own declaration, or an import that
+   publishes `runs_at_read` — is noted as a read whose ambient is the wanted's method type, not
+   the code around the use: a class at the body's level, and the answer's copies of the methods
+   the body calls, each with the `read` demand above, are called by that type's class
+   (`ThunkReads.answer`). Each call of the method then calls them. A method call and an
+   operator call the method type where they are; a derived answer's argument flows into the
+   derived method type (rule 7), and so into a derived row's bit; evidence is called where the
+   callee calls its `where` method. So the hole of the amendment above is closed: inside a pure
+   function each of these is `impure_callback`, as the written call is
+   (`check/bad/AppliedMethodInPureCallback`), and `--release` keeps a call whose answer nothing
+   reads (`run/AppliedMethodReleaseKept`, which printed `0` four times in release before).
 2. **Unification joins.** Two function types that unify are one class, and so are the expansions
    of one alias applied to one argument list when unification merges the two names without
    meeting their expansions (`Unify.throughAlias`).

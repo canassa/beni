@@ -386,7 +386,7 @@ pub fn check(in: Input) Error!Check.Counters {
         const takes = if (d.annotation != .none) d.where_start != d.where_end else kept.len != 0;
         x.* = d.kind.isValue() and d.params == 0 and takes and !Convention.bodyIsLambda(bir, @intCast(i));
     }
-    const effect_units = try solveEffects(&effects, scratch, bir, decl_scheme, expansive, at_read, &groups, &solver.evidence, &eager, &solver.contexts, &derived_impure);
+    const effect_units = try solveEffects(&effects, scratch, bir, in.interfaces, decl_scheme, expansive, at_read, &groups, &solver.evidence, &eager, &solver.contexts, &derived_impure);
     // What the lowering reads of the bits (transparent-effects-proposal.md
     // §16.2), before P8 publishes the sensitive classes it finds.
     const effect_plan = try EffectPlan.build(&effects, .{
@@ -759,7 +759,7 @@ fn freshReads(scratch: Allocator, bir: *const Bir, interfaces: []const Interface
 /// was seeded from the row's published bit when it was answered. After the
 /// solve, each row's bit is written to `derived_impure` (per local type ×
 /// method) for P8.
-fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_scheme: []const Var.Optional, expansive: []const bool, at_read: []const bool, groups: *Groups, evidence: *const Evidence, eager: *const Eager, contexts: *const Contexts, derived_impure: *[]const bool) Error![]const u32 {
+fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, interfaces: []const Interface, decl_scheme: []const Var.Optional, expansive: []const bool, at_read: []const bool, groups: *Groups, evidence: *const Evidence, eager: *const Eager, contexts: *const Contexts, derived_impure: *[]const bool) Error![]const u32 {
     // Each declaration's binding group, kept in `scratch` for `EffectPlan`.
     const unit = try scratch.alloc(u32, bir.decls.len);
     for (unit, 0..) |*u, d| {
@@ -801,6 +801,7 @@ fn solveEffects(effects: *Effects, scratch: Allocator, bir: *const Bir, decl_sch
             .alias => |other| try joins.append(scratch, .{ .a = evidence.get(other).method_type, .b = w.method_type }),
             else => {},
         }
+        try @import("ThunkReads.zig").answer(effects, interfaces, evidence, at_read, w, answer);
     }
     try effects.run(.{
         .scratch = scratch,
