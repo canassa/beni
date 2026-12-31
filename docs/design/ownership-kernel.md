@@ -3441,7 +3441,23 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     the push after `Box xs == Box ys` write `xs` in place (`run/AppliedMethodCall`), and an applied
     `first = (k = 1; λx y → x)` answers its first operand, so the push is refused where that answer
     is read after it (`run/AppliedMethodCallLive`). Where the contract names several functions (an
-    `if` of two lambdas), or none, the call is still to code with no contract.* The runtime's `send` is
+    `if` of two lambdas), or none, the call is still to code with no contract.* *Amended a third
+    time 2026-12-31 (#3458): where the contract names several functions, each such a function of as
+    many parameters as the call has operands, a call runs one of them, so it is a call of one code
+    whose contract is the join of theirs (`Contract.join`: every flag and every source of each,
+    `Frame.declCode`), as a join of walks of one code is. Only where they are of one module and one
+    signature (no join keeps two layouts), with captures of one kind at each position (`outside`,
+    or a schema made again), and none is read by a fact of its own name that the join does not
+    carry: a worded or platform declaration, a runner of `Js`, an identity the build writes, the
+    program's entry, or code that JavaScript can run past its words (`Frame.plainAnswer`). So an
+    applied `eq = if flag then (λx y → …) else (λx y → False)` that reads its operands lets the
+    push after `Box xs == Box ys` write `xs` in place (`run/AppliedMethodJoin`), and an applied
+    `pick = if flag then λx y → x else λx y → y` answers either operand, so a push is refused
+    where that answer is read after it, whichever operand the list is (`run/AppliedMethodJoinLive`).
+    A function of such a join that writes its parameter is refused where the body answers it (a
+    function that writes goes where the walk does not follow it), as before. A reference of such a
+    declaration that no call applies is still one of several functions (`appliedVal`), and a call
+    of a local bound to it is to code with no contract.* The runtime's `send` is
     the alias with the word `sender` (`platforms/browser/Browser.beni`, and `platforms/browser-base/Hosted.beni`, whose `Send` every renderer's `Cmd.Send` aliases), followed through aliases of it;
     a message sent is given up, so each cell of it is a demand (`callParam`). No declaration is read by
     its name, and no method is read as read-only because it is derived, but two: the decoding runs of
