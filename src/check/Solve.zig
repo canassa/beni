@@ -654,6 +654,11 @@ pub fn unify(s: *Solve, expected: Var, actual: Var, region: Bir.Inst.Index, cate
         .ok => return .ok,
         .mismatch => |p| p,
     };
+    return s.mismatched(expected, actual, region, category, problem);
+}
+
+/// Report a unification that failed, and poison both sides.
+fn mismatched(s: *Solve, expected: Var, actual: Var, region: Bir.Inst.Index, category: Category, problem: ?Unify.Problem) Error!Outcome {
     const owner = if (category.tag == .call_arg) category.owner else .none;
     if (owner != .none and owner == s.last_bad_call) {
         // A second bad argument to the SAME call: poison, stay quiet.
@@ -666,6 +671,25 @@ pub fn unify(s: *Solve, expected: Var, actual: Var, region: Bir.Inst.Index, cate
     try s.poison(expected);
     try s.poison(actual);
     return .reported;
+}
+
+/// `{ ρ | name : result } ⊓ receiver`, a read of a field: `Unify.readField`
+/// when the receiver's row holds it, and the whole unification otherwise,
+/// whose diagnostics name what the row lacks.
+pub fn unifyField(s: *Solve, result: Var, receiver: Var, name: InternPool.Symbol, region: Bir.Inst.Index) Error!Outcome {
+    const category: Category = .{ .tag = .field_access, .index = @backingInt(name) };
+    const read = try s.unifier.readField(result, receiver, name, region);
+    if (read != .whole) try s.reportJoins();
+    switch (read) {
+        .ok => return .ok,
+        .mismatch => |m| return s.mismatched(m.required, receiver, region, category, m.problem),
+        .whole => {},
+    }
+    var pair = [_]TypeStore.Field{.{ .name = name, .value = result }};
+    const fields = try s.store().addFields(&pair);
+    const ext = try s.fresh(.{ .flex = .{} });
+    const required = try s.fresh(.{ .structure = .{ .record = .{ .fields = fields, .ext = ext } } });
+    return s.unify(required, receiver, region, category);
 }
 
 /// Rule-U1 joins the last unification left disagreeing (`Unify.join_failures`):

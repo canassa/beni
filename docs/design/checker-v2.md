@@ -6735,6 +6735,33 @@ and a receiver that is an alias of a record:
 A field outside the receiver's first row segment, a missing field, and a result
 that carries anything keep the full path and its diagnostics.
 
+*Amended 2026-12-31 (#2759): the expected type does not matter either.* The
+amendment above took the direct unification only for a result that was a plain
+variable. In `List.push r.f1 1` the call's parameter is known before the
+argument is read, so the result is already `List a`, and each such read still
+copied the row: 14 functions that each read the 2 000 fields of a record alias
+took 3.1 GB and 8.4 s to check, and take 111 MB and 0.7 s now. A call of a field
+(`r.f 1`) had its own copy of the full path and paid the same. Every read of a
+field that the receiver's first row segment holds is now `Unify.readField`, in
+the same order (`result ⊓ field`) and at the same depth (§7.3) as the full
+path's:
+
+- **A result that carries something, or is a structure, can fail.** The failure
+  is the one the full path finds: binding the fresh extension cannot fail, and
+  the shared field is the only one. The report reads the required record with its
+  extension bound to the rest of the row, so that record is made then, after the
+  failure. The receiver is poisoned with the report, so it pays for its width
+  once.
+- **A schema endpoint that meets an unnamed type keeps the full path.** The
+  endpoint's alias is generalised and is never rewritten (§7.1), so the receiver
+  shows the expansion only because the merged row names the result's class in the
+  field's place (`check/bad/FieldReadEndpointMeetsRecord`). A later read of that
+  field finds that class there, and not the endpoint, so it takes the direct
+  path.
+
+A field outside the receiver's first row segment and a missing field keep the
+full path and its diagnostics, as before.
+
 Rank adjustment need not revisit a non-generalised escaped flex or rigid root
 whose rank is already below the boundary's young rank. Its rank is fixed by
 its own bucket, and I15 has already lowered its owned closure on every attachment and strict
