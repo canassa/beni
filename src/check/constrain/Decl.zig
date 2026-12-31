@@ -126,6 +126,7 @@ pub fn group(g: *Generator, members: []Member) Error!Constraint {
         m.check = .none;
         if (d.kind == .schema) {
             const factory = g.cx.schemas.member(m.decl, .schema) orelse continue;
+            try joinFrame(g, m.decl);
             m.check = factory.toOptional();
             g.decl_scheme[m.decl] = factory.toOptional();
             continue;
@@ -274,6 +275,33 @@ fn declBody(g: *Generator, d: Bir.Decl, target: Var) Error!Constraint {
 
 /// A schema declaration's `via` conversions, each checked against the
 /// endpoint type `Schema.State` expects.
+/// Schema `index`'s type variables — its parameters and its conversions'
+/// targets — join the frame of the group that checks it. `Schema.State`
+/// makes them generalised, which is what a use outside the group wants; left
+/// so while the `via` conversions are solved, each reference to a local whose
+/// type holds one would copy it (`Instantiate`), and `λl → …` could use one
+/// `l` at two types. The group's boundary quantifies them, as it does an
+/// unannotated value's.
+fn joinFrame(g: *Generator, index: u32) Error!void {
+    const st = g.cx.store;
+    const schemas = g.cx.schemas;
+    var vars: std.ArrayList(Var) = .empty;
+    defer vars.deinit(g.cx.scratch);
+    for (schemas.params[schemas.params_start[index]..][0..schemas.params_len[index]]) |p| {
+        try vars.append(g.cx.scratch, p.program);
+        try vars.append(g.cx.scratch, p.encoded);
+    }
+    for (schemas.vias.items) |via| {
+        if (via.owner.int() == index) try vars.append(g.cx.scratch, via.target);
+    }
+    for (vars.items) |v| {
+        const root = st.find(v);
+        if (st.content(root) != .flex or st.rank(root) != TypeStore.generalized) continue;
+        st.setRank(root, g.rank);
+        try g.pool.append(g.gpa, root);
+    }
+}
+
 fn schemaDecl(g: *Generator, index: u32) Error!Constraint {
     var parts: std.ArrayList(Constraint) = .empty;
     defer parts.deinit(g.cx.scratch);

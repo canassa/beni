@@ -4132,6 +4132,11 @@ A violation is `internal` at the site.
   sorted by `inst`, each a range of `requirements` placed after every declaration's rows. No format
   bump: the column and its bytes existed from the first v2 format, and `dispatch_bytes` already verifies its
   ranges.
+- **A site's declaration is a value or a `schema`** *(amended 2026-12-31, #2602)*. A schema's
+  `via` conversions are ordinary expressions in the schema declaration's instruction range. So the
+  call that a reference's evidence moves to, `Binder.decl`, and the declaration a `local`'s index is
+  relative to are found over every declaration that holds code (`Bir.Decl.Kind.holdsCode`), not
+  over value declarations alone. A schema itself has no requirement (§40).
 - **A `local` naming such a binding counts its requirements.** `Dispatch.referenceCount` reads the
   reference's declaration (a `local`'s index is the declaration's), and the local's `let_def`; the
   I7 assert and `Lower` both call it, so a `call` of a constrained `let` with no site, or a site of
@@ -7056,3 +7061,27 @@ walk enters it at the group's rank and walks its `owned` successors, as `lowerTo
 its method types and dependants are lowered with it (I15). Elm does not need this step, because
 in Elm a variable has no successors. `check/good/RankOfEscapedReceiverLoweredFromOuterBucket`
 pins the method forms.
+
+## 40. Amendment of 2026-12-31: a schema's type variables while its group is solved (#2602)
+
+A schema's parameters and the targets of its `via` conversions are type variables that
+`Schema.State` makes before any group is solved, at the generalised rank. That is correct for a use
+outside the schema's group. It was wrong inside it: a reference to a local whose type holds a
+generalised variable copies that variable (§8). So in `via (Schema.conversion (λl → …) …)` over a
+parameter, each use of `l` had a type of its own. One `l` could be a number and a `String`, and a
+requirement of `l` rode on the copy, not on the parameter.
+
+**The rule.** When a group declares a schema member, the schema's parameters and conversion targets
+join the group's frame at its rank (`constrain/Decl.zig`, `joinFrame`). They are monomorphic while the
+group is solved, as every other member in flight is (§10), and the group's boundary quantifies them.
+
+**A requirement on such a variable is refused.** Step 7 of the group's boundary reads the variables
+that the schema's factory type and its conversions' endpoint types reach
+(`Resolve.schemaVariables`), before promotion. An open wanted on one is `missing_where_constraint`
+at its origin, with a text of its own. It cannot be promoted, because a schema's parameter is a
+schema and not evidence (`schema.md` §2). It is not undetermined either (§9.4), because the values
+that the schema converts reach the use. Before this rule `==` there was `===`, so two equal records
+were different. A codec requirement keeps `derived_codec_needs_type`.
+
+`check/bad/SchemaParameterTwoTypes`, `check/bad/SchemaParameterCompared`,
+`check/bad/SchemaParameterEvidence` and `check/bad/SchemaTargetUndetermined` pin it.
