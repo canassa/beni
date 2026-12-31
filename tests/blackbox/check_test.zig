@@ -7213,23 +7213,55 @@ test "ownership: a let that a markup lowering keeps, and a long chain of writes:
 // climb counts now (kernel §8), so the walk stops at its budget. Since
 // #3036 the climb takes the jumps of the arms, O(log depth) contexts for
 // each pair (kernel §8, *A climb of the arms is a few steps*): 60 writes
-// are judged, and 240 writes beside 40 000 reads make enough pairs, each
-// counted by the contexts it reads, that the walk stops at its budget.
-// Counted as one unit a pair, they would be judged. Until the budget of a
-// declaration was 2²⁷ (kernel §8, amended 2026-12-31), 10 000 reads were
-// enough.
+// are judged, and 240 writes beside 40 000 reads made enough pairs, each
+// counted by the contexts it reads, that the walk stopped at the budget of
+// 2²⁷ (kernel §8, amended 2026-12-31), in about 3 s of the gates' build.
+// Now the walk has a budget of 2²² (`check --walk-budget`, test-only,
+// #3474). 60 writes beside 4 000 reads, 240 000 pairs, stop at it 200
+// cases deep. Two controls are judged at the same budget: the same depth
+// beside 400 reads (the depth's own work, with a tenth of the pairs), and
+// the same writes and reads one case deep (the pairs, which climb
+// nothing). So only the pairs' climbs reach the budget. Calibration (a
+// self-hosted ReleaseFast beni): 200 deep beside 4 000 reads, a limit at
+// 2²² and judged at 2²³; beside 400 or 1 000 reads, judged at 2²²; one
+// deep beside 4 000, judged at 2²⁰.
 test "ownership: the contexts that a pair of a write and a read climb are counted" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
-    const a = w.arena.allocator();
-    const depth = 200;
+    const Case = struct { depth: usize, reads: usize, stops: bool };
+    for ([_]Case{ .{ .depth = 200, .reads = 4_000, .stops = true }, .{ .depth = 200, .reads = 400, .stops = false }, .{ .depth = 1, .reads = 4_000, .stops = false } }) |c| {
+        try w.write("Main.beni", try climbPairs(w.arena.allocator(), c.depth, 60, c.reads));
+        const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--walk-budget=4194304", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
+            std.debug.print("the check {d} deep beside {d} reads did not end in 10 s ({s})\n", .{ c.depth, c.reads, @errorName(err) });
+            return err;
+        };
+        // A stop is the declaration's budget, and no other limit (not the
+        // module's, not the bytes that a walk holds).
+        const want = if (!c.stops) r.exit_code == 0 else r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "limit go: the walk took more than 4194304 steps") != null and std.mem.count(u8, r.stderr, "limit ") == 1;
+        if (!want) {
+            std.debug.print("{d} deep beside {d} reads: wanted {s}; exit {d}:\n{s}\n", .{ c.depth, c.reads, if (c.stops) "the walk's limit" else "no limit", r.exit_code, r.stderr[0..@min(r.stderr.len, 4000)] });
+            return error.TestUnexpectedVerdict;
+        }
+    }
+    // A cache's keys do not name the budget, so such a run reads and
+    // writes none.
+    const r = try w.runWith(&.{ "check", "--walk-budget=4194304", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true });
+    if (!(r.exit_code != 0 and std.mem.indexOf(u8, r.stderr, "beni: --walk-budget needs --no-cache") != null)) {
+        std.debug.print("wanted a refusal of --walk-budget with a cache; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr[0..@min(r.stderr.len, 4000)] });
+        return error.TestUnexpectedVerdict;
+    }
+}
+
+/// `writes` pushes onto a list in the innermost of `depth` nested cases,
+/// and `reads` reads of another list in the other arm of the outermost.
+fn climbPairs(a: std.mem.Allocator, depth: usize, writes: usize, reads: usize) ![]const u8 {
     var main: std.ArrayList(u8) = .empty;
     try main.appendSlice(a, "import List\nimport Node exposing (Program)\nimport String\n\n\ngo : Int → Int\ngo n =\n    case n of\n");
     for (1..depth) |d| try main.print(a, "{[pad]s}{[d]d} →\n{[pad]s}    case n of\n", .{ .pad = try indent(a, 4 * (2 * d)), .d = d });
     const inner = try indent(a, 4 * (2 * depth + 1));
     try main.print(a, "{s}{d} →\n", .{ try indent(a, 4 * (2 * depth)), depth });
     try main.print(a, "{s}l0 = [ n ]\n", .{inner});
-    for (1..241) |k| try main.print(a, "{s}l{d} = List.push l{d} {d}\n", .{ inner, k, k - 1, k });
+    for (1..writes + 1) |k| try main.print(a, "{s}l{d} = List.push l{d} {d}\n", .{ inner, k, k - 1, k });
     try main.print(a, "{s}0\n", .{inner});
     var d: usize = depth;
     while (d >= 1) : (d -= 1) {
@@ -7237,22 +7269,12 @@ test "ownership: the contexts that a pair of a write and a read climb are counte
         try main.print(a, "\n{s}_ →\n", .{arm});
         if (d == 1) {
             try main.print(a, "{s}    ys = [ n ]\n{s}    List.sum [ List.length ys", .{ arm, arm });
-            for (1..40_000) |_| try main.appendSlice(a, ", List.length ys");
+            for (1..reads) |_| try main.appendSlice(a, ", List.length ys");
             try main.appendSlice(a, " ]\n");
         } else try main.print(a, "{s}    0\n", .{arm});
     }
     try main.appendSlice(a, "\n\nmain : Program\nmain = Node.print (String.fromInt (go 1))\n");
-    try w.write("Main.beni", main.items);
-    const r = w.runWith(&.{ "check", "--records-in-place", "--no-cache", "--platform=node", "Main.beni" }, .{ .raw_diagnostics = true, .timeout_ms = 10_000 }) catch |err| {
-        std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
-        return err;
-    };
-    // The budget of units, the declaration's or the module's (both 2²⁷), and
-    // no other limit: not the bytes that a walk holds.
-    if (!(r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "limit go: the walk") != null and std.mem.indexOf(u8, r.stderr, "took more than 134217728 units of work") != null)) {
-        std.debug.print("wanted the walk's limit; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr[0..@min(r.stderr.len, 4000)] });
-        return error.TestUnexpectedVerdict;
-    }
+    return main.items;
 }
 
 fn indent(a: std.mem.Allocator, n: usize) ![]const u8 {
