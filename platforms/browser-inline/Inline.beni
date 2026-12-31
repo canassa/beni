@@ -1737,8 +1737,9 @@ fragmentClone holder =
 
 --| `(root, fragment)`: a `view` of several top-level nodes put at the end
 --| of the mount node, once the first pass has run on it in `fragment`: a
---| mount that throws puts nothing in the page (#2676). `stop` takes out every node from its first to its last, and
---| whatever its rows, arms and values put between them.
+--| mount that throws puts nothing in the page (#2676). `stop` takes out
+--| every node from its first to its last, and whatever its rows, arms and
+--| values put between them.
 pub mountAll : V, V → ⊤
 mountAll mount fragment =
     u =

@@ -695,8 +695,10 @@ subscriptions start, which find it there as before. Where it stands until then:
 - **A custom element** (a name with a `-`, or an `is` attribute) that a string makes out of the page
   is upgraded only as it enters the page, after the first pass, and a property written before that
   would hide the element's own. So markup that holds one, another module's included, is copied once
-  by `document.importNode` (`imported`), which upgrades it, as the `dom` lowering does. So is the template of an arm or a row that
-  holds one: an arm was in the page before its values were written, and in the first pass it is not.
+  by `document.importNode` (`imported`), which upgrades it, as the `dom` lowering does. So is the
+  template of an arm or a row of the page that holds one: an arm was in the page before its values
+  were written, and in the first pass it is not. A block's template is still cloned: an instance is
+  written before it is inserted, as it was before this amendment (#2932).
   `emit/inline/CustomElement`, `CustomElementArm`.
 
 Under Trusted Types (below) the nodes are built apart from the page and appended at the same place.
