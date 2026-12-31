@@ -1,4 +1,4 @@
-# Each later read is of the field the arm wrote, or of its slot, or of the whole record, so each write is refused (ownership-kernel.md §6 rule 12, *A hole evaluated once*, amended again 2026-12-31; #3459).
+# Each later read is of the field the arm wrote, or of its slot, or of the whole record, or of the field a helper handed the record updates, so each write is refused (ownership-kernel.md §6 rule 12, *A hole evaluated once*, amended again 2026-12-31; #3459, #3486).
 42:53 list_still_used Dict.insert
 55:56 list_still_used List.push
 67:40 record_still_used This
