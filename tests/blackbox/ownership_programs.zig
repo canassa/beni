@@ -34,15 +34,17 @@ pub const Program = struct {
     verdict: Verdict,
 };
 
-/// The text of the limit of one declaration's walk.
-pub const step_limit = "the walk took more than 33554432 steps";
+/// The text of the limit of one declaration's walk: the budget that it
+/// earns, below `max_walk_steps` (kernel §8, amended 2026-12-31).
+pub const step_limit = "units of work (what the declaration";
 
 /// A sweep's program: its directory under `bench/ownership-sweeps/`, and
 /// whether its limit is an error.
 pub const SweepLimit = struct { dir: []const u8, refused: bool };
 
-/// The sweeps' programs whose walks reach the step limit of their
-/// declaration (research report 129 §10, report 138). The limit is an
+/// The sweeps' programs whose walks reach the budget of their declaration
+/// (research report 129 §10, report 138; what it earns, since
+/// `max_walk_steps` is 2²⁷). The limit is an
 /// error only in a module that writes (kernel §8, amended 2026-12-23):
 /// `locals-after-limit.dead` writes nothing, so it is accepted, as
 /// `check_test.zig` asserts, and the claim is the time.
