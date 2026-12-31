@@ -211,7 +211,8 @@ An **index symbol** κ in `[κ]` is one of:
 - **`?`**, unknown: the step then means `[*]`.
 
 **When two index symbols are equal** (*amended 2026-10-08, A4–A5*): two literals with the same
-value; two expressions that are the **same BIR instruction under the same substitution** (one
+value, which is the double the program indexes by (*amended 2026-12-31, #3504*: past 2^53 two
+integers can be one double, so one key of a `Dict`); two expressions that are the **same BIR instruction under the same substitution** (one
 occurrence, not two spellings of one text — a pure expression evaluated once has one value; an
 expression inside a summary is a term over the callee's roots, and two calls of that callee
 instantiate it to two different terms unless their arguments are the same, §4.2, N5); two
@@ -392,7 +393,9 @@ tags are what make a same-variant rebuild recognisable.
   analysed under `Γ ∪ {tag(p) = C}`, each `xⱼ` bound to `Same(p.C#j)` and nested patterns
   refined the same way below `p.C#j`; a tuple pattern over `a = Tup(…)` or `Same(p)` binds its
   components to the parts or to `Same(p.j)`; a record pattern binds fields to `Same(p.f)`; a
-  wildcard or variable binds the whole; a literal pattern refines nothing. A list pattern
+  wildcard or variable binds the whole; a literal pattern refines nothing. (An arm whose integer
+  pattern cannot match a known literal is skipped; the two are compared as the doubles they are at
+  run time, `backend.md` §7, so an arm that can match never is: *amended 2026-12-31, #2763*.) A list pattern
   `[ x, …rest ]` binds `x` to `Same(p[0])` and `rest` to `Lst(p, removeSome)` — a view, which
   `backend.md` §4 makes `same` as the old tail but not `===` to any old path, so `Same` would
   be wrong.

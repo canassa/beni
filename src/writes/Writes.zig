@@ -35,6 +35,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Bir = @import("../bir/Bir.zig");
+const IntKey = @import("../bir/IntKey.zig");
 const InternPool = @import("../InternPool.zig");
 const Graph = @import("../resolve/Graph.zig");
 const Interface = @import("../resolve/Interface.zig");
@@ -1632,8 +1633,11 @@ pub fn symLit(a: *const Writes, s: u32) i64 {
 /// `foreign`'s result) is `?`: coarser than §2.3, never wider (research 63).
 fn mkSym(a: *Writes, m: u32, inst: Inst.Index, t: u32) Error!u32 {
     if (a.termTag(t) == .lit and a.termWord(t, 1) == lit_int) {
-        const u: u64 = @as(u64, a.termWord(t, 2)) | (@as(u64, a.termWord(t, 3)) << 32);
-        return a.mkLitSym(@bitCast(u));
+        // The number the program indexes by: past 2^53 two integers can be
+        // one double, and so one position or one key (#2763).
+        const x = a.litNumber(t);
+        if (x >= 0x1p63) return sym_unknown;
+        return a.mkLitSym(@intFromFloat(x));
     }
     if (a.termTag(t) != .same) return sym_unknown;
     const p = a.termWord(t, 1);
@@ -2556,9 +2560,10 @@ fn matchFacts(a: *Writes, f: *Frame, pat: Inst.Index, v: u32, g: u32, out: *Matc
             for (items, 0..) |item, j| try a.matchFacts(f, item, try a.proj(v, .tuple, @intCast(j), 0), g, out);
         },
         .pat_int => if (a.termTag(v) == .lit and a.termWord(v, 1) == lit_int) {
-            if (parseInt(b.bytes(pat))) |n| {
-                const u: u64 = @bitCast(n);
-                if (a.termWord(v, 2) != @as(u32, @truncate(u)) or a.termWord(v, 3) != @as(u32, @truncate(u >> 32))) out.ok = false;
+            // By the number the program compares, as the decision tree and the
+            // checker do: an arm that can match is never skipped (#2763).
+            if (IntKey.numberOf(b.bytes(pat))) |n| {
+                if (n != a.litNumber(v)) out.ok = false;
             }
         },
         .pat_string => if (a.termTag(v) == .lit and a.termWord(v, 1) == lit_string) {
@@ -2655,6 +2660,13 @@ fn patReads(a: *Writes, f: *Frame, pat: Inst.Index, v: u32, out: *u32) Error!voi
         },
         else => out.* = try a.depsUnion(out.*, try a.deps(v)),
     }
+}
+
+/// The JavaScript number a `lit_int` term is: the nearest double to the
+/// integer it holds.
+fn litNumber(a: *const Writes, t: u32) f64 {
+    const n: i64 = @bitCast(@as(u64, a.termWord(t, 2)) | (@as(u64, a.termWord(t, 3)) << 32));
+    return @floatFromInt(n);
 }
 
 fn parseInt(text: []const u8) ?i64 {

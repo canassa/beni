@@ -3611,8 +3611,10 @@ one alternative of a literal node when they write one JavaScript number, whateve
 at run time: the nearest double to the spelling. Thus `9007199254740992` and `9007199254740993` are
 one alternative too. `language.md` §13's `int_literal_out_of_range` will refuse the second one at
 type `Int`. On a `Float` scrutinee the rule stays necessary. The edge carries the pattern of the
-first row, and the emitter prints that spelling as the `case` label. `check/Exhaustive.zig` compares
-an integer by its value as an `i128`. Below 2^53 that is the same relation; past it, #2763.
+first row, and the emitter prints that spelling as the `case` label. *Amended 2026-12-31 (#2763):* the
+checker's exhaustiveness (`checker.md` §6.6) and the write-set pass (`write-sets.md` §2.3, §3.3) compare
+an integer literal by the same number, through the same function (`bir/IntKey.zig`). They compared the
+integer before, which past 2^53 is another relation.
 
 Before, `Decision.zig` grouped integer patterns by their spelling. The argument was that the first
 of two equal labels wins at run time, and that the first label is the first row of the source. That

@@ -1,0 +1,50 @@
+-- An `Int` key past 2^53 is the nearest double, so `9007199254740993` and
+-- `9007199254740992` are one key of a `Dict` (write-sets.md §2.3). The
+-- write-set pass took the two literals for two keys that cannot coincide: the
+-- insert's write set then missed the hole that reads the key, and the page
+-- kept the old value.
+import Dict exposing (Dict)
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Put
+
+
+type alias Model =
+    names : Dict Int String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Put →
+            { model | names = Dict.insert model.names 9007199254740993 "new" }
+
+
+shown : Maybe String → String
+shown name =
+    case name of
+        Just s →
+            s
+
+        Nothing →
+            "none"
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="put" onClick={Put}>put</button>
+        <p id="name">{shown (Dict.get model.names 9007199254740992)}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { names = Dict.fromList [ ( 9007199254740992, "old" ) ] }
+        , update = update
+        , view = view
+        }
