@@ -15520,6 +15520,11 @@ fn declCode(f: *Frame, t: [2]u32, n: usize) Error!?Code {
         const y = (try f.answerCode(x, t, n)) orelse return own;
         if (!try f.plainAnswer(y) or codeOwner(m, y) != owner) return own;
         if (y.ncaps != first.ncaps or y.contract.arity != joined.arity) return own;
+        // A function parameter one contract follows and another does not:
+        // `Contract.join` reads the missing one as the bottom of a round,
+        // where at a call it is code not followed, so no join.
+        for (y.contract.fns, joined.fns) |p, q| if ((p == null) != (q == null)) return own;
+        for (0..y.contract.flags.len) |i| if ((y.contract.heldAt(i) == null) != (joined.heldAt(i) == null)) return own;
         // A capture of a schema that decodes to new cells is made again
         // (`answerCode`); every other capture is `outside`. One kind at
         // each position, so the first's captures are each one's.

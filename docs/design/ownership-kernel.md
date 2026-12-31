@@ -3447,7 +3447,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     whose contract is the join of theirs (`Contract.join`: every flag and every source of each,
     `Frame.declCode`), as a join of walks of one code is. Only where they are of one module and one
     signature (no join keeps two layouts), with captures of one kind at each position (`outside`,
-    or a schema made again), and none is read by a fact of its own name that the join does not
+    or a schema made again), each following the same function parameters and functions held below
+    them (a join reads one not followed as bottom), and none is read by a fact of its own name that the join does not
     carry: a worded or platform declaration, a runner of `Js`, an identity the build writes, the
     program's entry, or code that JavaScript can run past its words (`Frame.plainAnswer`). So an
     applied `eq = if flag then (λx y → …) else (λx y → False)` that reads its operands lets the
