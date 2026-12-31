@@ -1,0 +1,33 @@
+-- load
+<body>
+  <main>
+    <button id="both">"both"</button>
+    <section>
+      <input id="a" .value="">
+      <input id="b" .value="">
+      <output id="page">"1"</output>
+    </section>
+  </main>
+</body>
+-- click #both
+<body>
+  <main>
+    <button id="both">"both"</button>
+    <section>
+      <input id="a" .value="">
+      <input id="b" .value="" :focus>
+      <output id="page">"2"</output>
+    </section>
+  </main>
+</body>
+-- click #both
+<body>
+  <main>
+    <button id="both">"both"</button>
+    <section>
+      <input id="a" .value="">
+      <input id="b" .value="" :focus>
+      <output id="page">"3"</output>
+    </section>
+  </main>
+</body>

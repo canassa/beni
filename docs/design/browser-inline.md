@@ -3296,7 +3296,8 @@ markup is (§8.3, amended 2026-11-05), with the work split between the two modul
   - A handler written as a literal, as in the program's own markup.
 - **Not built:** a constructor applied to values could reach its key's handler directly, with its
   arguments evaluated in the root, as the program's own markup does. It goes through the
-  dispatcher, which costs the program its dispatcher and a named handler for each key.
+  dispatcher, which costs the program its dispatcher and a named handler for each key. *Built
+  2026-12-31 (#2687): the amendment of that date, below.*
 - Pages: `browser/inline/PieceHandler` (a `Tea.element`: a link whose function handler prevents
   the default beside a plain link that `onUrlRequest` hears, a constructor applied to a constant
   and to a value of the model, a lambda of an input's text on a controlled input, a handler in
@@ -3313,6 +3314,40 @@ markup is (§8.3, amended 2026-11-05), with the work split between the two modul
   over, wired through `onTaken` as its other events are (`prerender.md` §6.5).
   `emit/release/inline/PieceHandler` pins the shape: the root's listeners `l(a[2],d,undefined,
   ()=>({$:1,a:1}))`, and the program's `send`, `a=>{w({a:a})}`, around its dispatcher `w`.
+
+*Amended 2026-12-31 (#2687): a constructor applied to values, and the dispatcher of a root.* An
+event of a root's markup whose handler value is a constructor applied to all its fields
+(`onClick={Go 1}`, `onClick={Go (model.page + 1)}`) names its constructor when the root is
+compiled. It no longer makes the message for the dispatcher:
+
+- **The handler is the constructor's**, as for an event of the constructor alone: the root's own
+  when its key moved into the root, and otherwise a parameter of the factory, one per constructor,
+  shared by every event of it. It takes the constructor's fields. A control on the element is
+  written back by that key's handler alone. Where the program writes a named handler of the key for
+  another use (a command that runs, a subscription, the dispatcher), it hands the root that one.
+- **The root evaluates the arguments at the event**, where `make` evaluated the message: they are
+  what the runtime's `send` reads of the event, inside the dispatch guard and while the event is
+  dispatched, also when the send waits. One argument is read as itself,
+  `on(E[n], h, type, () => m.page + 1)`; several as an array, whose places the listener hands the
+  handler. Arguments that are literals or constructors of no fields read nothing, so the listener
+  writes them: `on(E[n], () => h(1))`.
+- **A constructor whose key the program cannot name** — a `case` of the program splits one of its
+  fields (`Go True → …`, `Go False → …`), so which key it is depends on the argument — is handed a
+  handler that makes the message of the fields, under the maps around the call, and calls the
+  dispatcher. The root is compiled the same: it does not know the program's keys. An event of the
+  constructor alone, with a payload, takes the same handler.
+- **The dispatcher of a root holds the keys the root can send.** When only roots need the
+  dispatcher — for a function of the event, or for a constructor of the rule above — and no command
+  runs, no subscription and no event of the program's own markup sends it a message, it tests and
+  calls only the keys whose steps agree with the constructors of the maps around those roots'
+  calls. No other key gets a named handler for it, and only those keys write back the controls of
+  such events. A page that needs the dispatcher for any other reason has the whole one.
+- What was refused of such an event stays refused, with the same report: arguments that read a
+  `let` of the root's function (`PieceEventLet/`), and an event in a view helper's call one of
+  whose arguments is not proved pure and total (`PieceEventHelperArg/`). Both are about when the
+  value is evaluated, which did not change.
+- The interface is 1.55 (`boundary.md` §9.4.6): `pieceEventCall`, `pieceEventArgs`,
+  `programPieceWhole`, `programPieceReaches` and `programDispatchSome`.
 
 *Amended 2026-10-23 (#896): a route's function is any function whose result is `old` or holds
 nothing of it.* On S1's own programs the root plan's proof failed at N ≥ 16: the generator writes a
@@ -3628,7 +3663,7 @@ compiler. Now:
   in a view helper's call with an argument not proved pure and total (`PieceEventLet/`,
   `PieceEventHelperArg/`, #2688), stays class 4: the pre-pass cannot see either, so such a root is
   still pieces. A constructor applied to values in another module's markup still goes through the
-  dispatcher (#2687).
+  dispatcher (#2687; built 2026-12-31, above).
 
 ### 8.5 Per-path passes
 

@@ -1,0 +1,64 @@
+--! The same pager as `Own`, whose keys the program handles.
+
+import Html exposing (Html)
+
+
+pub type alias Model =
+    page : Int
+    size : Int
+    text : String
+    open : Bool
+
+
+pub init : ⊤ → Model
+init ⊤ = { page = 1, size = 10, text = "", open = False }
+
+
+pub type Msg
+    = Go Int
+    | Both Int Int
+    | Write String
+    | Toggle
+
+
+pub update : Msg, Model → Model
+update msg model =
+    case msg of
+        Go n →
+            { model | page = n }
+
+        Both page size →
+            { model | page = page, size = size }
+
+        Write text →
+            { model | text = text }
+
+        Toggle →
+            { model | open = not model.open }
+
+
+jump : Int → Html Msg
+jump target = <button class="jump" onClick={Go target}>jump</button>
+
+
+pub view : Model → Html Msg
+view model =
+    <section>
+        <button class="first" onClick={Go 1}>first</button>
+        <button class="next" onClick={Go (model.page + 1)}>next</button>
+        <button class="reset" onClick={Both 1 10}>reset</button>
+        <button class="swap" onClick={Both model.size model.page}>swap</button>
+        <button class="toggle" onClick={Toggle}>toggle</button>
+        {if model.open then
+            <button class="far" onClick={Go (model.page + 100)}>far</button>
+         else
+            <></>
+        }
+        {jump (model.page * 2)}
+        <input class="clear" value={model.text} onInput={Write} onClick={Write "${model.text}!"} />
+        <form class="form" onSubmit={Go (model.page + 1000)}>
+            <button class="submit">submit</button>
+        </form>
+        <output class="page">{String.fromInt model.page}</output>
+        <output class="size">{String.fromInt model.size}</output>
+    </section>

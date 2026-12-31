@@ -39,7 +39,7 @@ const parser = @import("platform_html").parser_table;
 
 pub const lowering: m.Lowering = .{
     .name = "inline",
-    .targets = .{ .major = 1, .minor = 54 },
+    .targets = .{ .major = 1, .minor = 55 },
     // A project under Trusted Types gets its templates built and its
     // sinks refused (§8.2, amended 2026-12-11; `boundary.md` §9.4.7).
     .trusted_types = true,
@@ -817,14 +817,14 @@ const PieceData = struct {
     own_row: bool,
     table: bool,
     handlers: []const PieceHandler,
-    /// The root has an event whose handler value is not one constructor that
-    /// takes the payload or nothing (§8.4, amended 2026-11-24): its factory
-    /// takes `send`, which takes a message of the root's type and hands the
+    /// The root has an event whose handler value is no constructor, alone or
+    /// applied to its fields (§8.4, amended 2026-11-24 and 2026-12-31): its
+    /// factory takes `send`, which takes a message of the root's type and hands the
     /// program's dispatcher the message it is under the maps around the
     /// root's call.
     send: bool = false,
     /// The buckets of the controls such an event is on: the handler of every
-    /// key runs them, since the event may reach any (§8.3, *Controlled
+    /// key a message of the root may be of runs them (§8.3, *Controlled
     /// inputs*).
     send_controls: []const m.Program.BucketRef = &.{},
     /// The static markup as a tree, which the program site checks again in
@@ -850,7 +850,9 @@ const PieceData = struct {
 /// A constructor the root's events send, its fields, and the buckets of the
 /// controls one of its events is on: what that event's handler runs
 /// whatever it writes (§8.3, *Controlled inputs*).
-const PieceHandler = struct { ctor: m.Ctor, fields: u32, controls: []const m.Program.BucketRef };
+/// `applied`: one of its events applies it to values (§8.4, amended
+/// 2026-12-31).
+const PieceHandler = struct { ctor: m.Ctor, fields: u32, controls: []const m.Program.BucketRef, applied: bool = false };
 
 const no_program: m.Program = .{ .constructor = 0, .record = true, .view = .markup, .view_root = null, .update = .computed };
 
@@ -916,15 +918,19 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
     // Each event's moved key's handler, null for one the program hands.
     const local_of = try cx.arena.alloc(?usize, pg.events.items.len);
     @memset(local_of, null);
+    // Each event whose handler value is a constructor applied to its fields
+    // (§8.4, amended 2026-12-31): the fields, evaluated at the event.
+    const applied = try cx.arena.alloc(?Applied, pg.events.items.len);
+    @memset(applied, null);
     // Each event whose message goes through the program's dispatcher (§8.4,
     // amended 2026-11-24): the function that makes its message, null for an
-    // event of the constructor alone. `send` is the factory's parameter for
+    // event of a constructor. `send` is the factory's parameter for
     // them, and `send_controls` the buckets of the controls they are on.
     const makes = try cx.arena.alloc(?m.Expr, pg.events.items.len);
     @memset(makes, null);
     var send: ?m.Name = null;
     var send_controls: std.ArrayList(m.Program.BucketRef) = .empty;
-    for (pg.events.items, names, local_of, makes) |ev, *name, *local, *make| {
+    for (pg.events.items, names, local_of, makes, applied) |ev, *name, *local, *make, *given| {
         const v = switch (ev.item.value.kind) {
             .dynamic => ev.item.value.dynamic.?,
             else => return limit(cx, ev.node, "this event's handler is a message written as a literal, which `browser-inline` cannot route to a key"),
@@ -937,9 +943,13 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
             if (!w.stateful or w.target != ev.target) continue;
             try addRefs(cx.arena, &own_controls, try pg.functionBuckets(&f));
         };
-        const sent = cx.pieceEventCtor(v, payload_form) orelse {
-            // Not one constructor that takes the payload or nothing: the
-            // root makes the message, and the program's dispatcher takes it.
+        const sent = cx.pieceEventCtor(v, payload_form) orelse sent: {
+            if (!payload_form) if (cx.pieceEventCall(v)) |call| {
+                given.* = try pg.pieceApplied(ev, v);
+                break :sent call;
+            };
+            // No constructor, alone or applied to its fields: the root makes
+            // the message, and the program's dispatcher takes it.
             make.* = try pg.pieceMake(ev, v);
             if (send == null) send = try cx.fresh("send");
             try addRefs(cx.arena, &send_controls, own_controls.items);
@@ -958,7 +968,6 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
             name.* = locals.items[li].name;
             local.* = li;
             locals.items[li].uses += 1;
-            locals.items[li].payload = payload_form;
             try addRefs(cx.arena, &locals.items[li].controls, own_controls.items);
         } else {
             const hi = for (handlers.items, 0..) |h, k| {
@@ -969,6 +978,7 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
                 try controls.append(cx.arena, .empty);
                 break :blk handlers.items.len - 1;
             };
+            if (given.* != null) handlers.items[hi].applied = true;
             name.* = params.items[hi];
             try addRefs(cx.arena, &controls.items[hi], own_controls.items);
         }
@@ -989,7 +999,7 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
     // Each event wired to its handler; in the client of a prerendering
     // build through `listen` (`prerender.md` §6.5, amended 2026-10-29).
     pg.taking = cx.build.prerender == .client;
-    for (pg.events.items, names, local_of, makes) |ev, name, local, make| {
+    for (pg.events.items, names, local_of, makes, applied) |ev, name, local, make, given| {
         const facts = tree.eventFacts(ev.item.event);
         const dom = tree.string(facts.dom_name);
         const kind: ?[]const u8 = if (std.mem.eql(u8, dom, "click")) null else dom;
@@ -1014,6 +1024,28 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
         const h = try js.name(name);
         var listener = h;
         const own: ?*Local = if (local) |li| (if (inside(&locals.items[li])) &locals.items[li] else null) else null;
+        // A constructor applied to its fields: the runtime's `send` reads
+        // them of the event, as it reads a payload, and the handler takes
+        // them; constant ones the listener writes itself (§8.4, amended
+        // 2026-12-31).
+        if (given) |x| {
+            const node = try pg.ref(ev.target);
+            const wired = try pg.appliedListener(x, h, own);
+            if (!facts.prevent_default and !facts.stop_propagation) {
+                try js.expression(body, try pg.onCall(node, wired.listener, kind, ev.ctx, wired.read));
+                continue;
+            }
+            // As for `make`, the guard retains callbacks made at the mount.
+            const kept = try cx.fresh("listener");
+            try js.constant(body, kept, wired.listener);
+            const kept_read: ?m.Expr = if (wired.read) |rd| read: {
+                const n = try cx.fresh("read");
+                try js.constant(body, n, rd);
+                break :read try js.name(n);
+            } else null;
+            try pg.pieceListener(body, ev, facts, node, kind, try js.name(kept), kept_read);
+            continue;
+        }
         // An event's `via` extractor goes to the runtime with the listener,
         // which takes what it reads: `send` calls it while the event is
         // dispatched, even when the send is queued (§9.8.20 (d), #559).
@@ -1043,7 +1075,7 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
         try pg.pieceListener(body, ev, facts, node, kind, listener, read);
     }
     const out_handlers = try a.alloc(PieceHandler, handlers.items.len);
-    for (out_handlers, handlers.items, controls.items) |*o, h, c| o.* = .{ .ctor = h.ctor, .fields = h.fields, .controls = try a.dupe(m.Program.BucketRef, c.items) };
+    for (out_handlers, handlers.items, controls.items) |*o, h, c| o.* = .{ .ctor = h.ctor, .fields = h.fields, .applied = h.applied, .controls = try a.dupe(m.Program.BucketRef, c.items) };
     // The factory, when the root has anything to do at mount.
     var root_name: ?[]const u8 = null;
     if (pg.functions.items.len != 0 or pg.events.items.len != 0) {
@@ -1121,14 +1153,18 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
 /// A handler a piece's factory writes itself: a moved key's (§8.4, amended
 /// 2026-10-22), its fields, its name, and the buckets of the controls its
 /// events are on.
-const Local = struct { key: u32, fields: u32, name: m.Name, controls: std.ArrayList(m.Program.BucketRef) = .empty, uses: u32 = 0, payload: bool = false };
+const Local = struct { key: u32, fields: u32, name: m.Name, controls: std.ArrayList(m.Program.BucketRef) = .empty, uses: u32 = 0 };
 
 /// Whether a moved key's handler is written inside the listener of the one
-/// event that sends it, whose fields that event gives: the payload, or
-/// nothing.
+/// event that sends it, whose fields that event gives: the payload, nothing,
+/// or the values its constructor is applied to.
 fn inside(x: *const Local) bool {
-    return x.uses == 1 and x.fields == @intFromBool(x.payload);
+    return x.uses == 1;
 }
+
+/// The fields a handler value of a root's event applies its constructor to
+/// (`Page.pieceApplied`): `args`, evaluated into `blk`.
+const Applied = struct { blk: m.Block, args: []const m.Expr, constant: bool };
 
 /// A moved key's arm into `blk`, its fields `fields`: the arm piece writes
 /// the slice the root holds, in place, then the write pass of the buckets
@@ -5607,29 +5643,46 @@ const Page = struct {
         }
         // Each piece's handlers, by the key the constructor reaches through
         // the hole's maps.
-        const piece_keys = try pg.a().alloc([]m.Context.PieceKey, pg.pieces.items.len);
+        // A null key is one only a dispatcher can tell (§8.4, amended
+        // 2026-12-31): the constructor's handler calls it. `reached` holds
+        // the keys the roots' messages may be of through it.
+        const piece_keys = try pg.a().alloc([]?m.Context.PieceKey, pg.pieces.items.len);
+        const reached = try pg.a().alloc(bool, keys.len);
+        @memset(reached, false);
         for (pg.pieces.items, piece_keys) |u, *ks| {
-            ks.* = try pg.a().alloc(m.Context.PieceKey, u.data.handlers.len);
+            ks.* = try pg.a().alloc(?m.Context.PieceKey, u.data.handlers.len);
             for (u.data.handlers, ks.*) |h, *pk| {
-                pk.* = cx.programPieceKey(u.node, h.ctor) orelse {
+                pk.* = cx.programPieceKey(u.node, h.ctor);
+                const found = pk.* orelse {
                     // A key the pass cut or could not split names its own
                     // cause before the maps are blamed.
                     for (keys) |key| if (key.star or key.cap != .none) try pg.refuseKey(key);
-                    return limit(cx, u.node, "an event of this other module's markup sends a message whose key `browser-inline` cannot name through the `Html.map`s around the call, each of which must be a constructor of one field");
+                    if ((try cx.programPieceWrap(u.node, try js.literal(.null))) == null) return limit(cx, u.node, "an event of this other module's markup sends a message whose key `browser-inline` cannot name through the `Html.map`s around the call, each of which must be a constructor of one field");
+                    for (reached, 0..) |*r, k| if (cx.programPieceReaches(u.node, h.ctor, @intCast(k))) {
+                        r.* = true;
+                        try addRefs(pg.a(), &pg.controls[k], h.controls);
+                    };
+                    continue;
                 };
-                const k = pk.key;
-                if (keys[k].fields != (if (pk.whole) 1 else h.fields)) return limit(cx, u.node, "an event of this other module's markup sends a message whose key's handler takes another number of fields");
+                const k = found.key;
+                if (keys[k].fields != (if (found.whole) 1 else h.fields)) return limit(cx, u.node, "an event of this other module's markup sends a message whose key's handler takes another number of fields");
                 refs[k] += 1;
                 try addRefs(pg.a(), &pg.controls[k], h.controls);
             }
             // A root that makes messages for the dispatcher (§8.4, amended
-            // 2026-11-24): every key is then reached, and each writes back
-            // the controls those events are on (§8.3, *Controlled inputs*).
-            if (u.data.send) {
-                runs = true;
-                for (pg.controls) |*c| try addRefs(pg.a(), c, u.data.send_controls);
-            }
+            // 2026-11-24 and 2026-12-31): every key they may be of is then
+            // reached, and each writes back the controls those events are on
+            // (§8.3, *Controlled inputs*).
+            if (u.data.send) for (reached, 0..) |*r, k| if (cx.programPieceReaches(u.node, null, @intCast(k))) {
+                r.* = true;
+                try addRefs(pg.a(), &pg.controls[k], u.data.send_controls);
+            };
         }
+        for (reached, 0..) |r, k| if (r) {
+            refs[k] += 1;
+            named[k] = true;
+            if (pg.dispatch == null) pg.dispatch = try cx.fresh("dispatch");
+        };
         for (refs, 0..) |r, k| if (r != 0 and element_) {
             if (try pg.command(@intCast(k))) runs = true;
         };
@@ -5698,9 +5751,11 @@ const Page = struct {
         if (pg.dispatch) |d| {
             const msg = try cx.fresh("msg");
             const blk = try js.block();
-            const all = try pg.a().alloc(m.Name, keys.len);
-            for (all, 0..) |*x, k| x.* = try pg.handler(@intCast(k));
-            try cx.programDispatch(blk, try js.name(msg), all);
+            // Only roots need it: the keys their messages may be of (§8.4,
+            // amended 2026-12-31).
+            const some = try pg.a().alloc(?m.Name, keys.len);
+            for (some, reached, 0..) |*x, r, k| x.* = if (runs or r) try pg.handler(@intCast(k)) else null;
+            try cx.programDispatchSome(blk, try js.name(msg), some);
             try js.constant(body, d, try js.arrow(&.{msg}, blk));
         }
         // Each hole whose value is markup: its state, made once the
@@ -5810,7 +5865,7 @@ const Page = struct {
             std.debug.assert(!(u.data.own_row or u.data.table) or rows.len != 0);
             if (u.data.own_row) try args.append(pg.a(), try js.index(try js.name(pg.table.?), try js.number(try std.fmt.allocPrint(pg.a(), "{d}", .{row.?}))));
             if (u.data.table) try args.append(pg.a(), try js.name(pg.table.?));
-            for (ks, u.data.handlers) |pk, h| {
+            for (ks, u.data.handlers) |found, h| {
                 // Each handler its own body. A whole-message leaf receives the
                 // message its constructor's fields make.
                 const hblk = try js.block();
@@ -5820,12 +5875,30 @@ const Page = struct {
                     f.* = try cx.fresh("value");
                     fe.* = try js.name(f.*);
                 }
+                const pk = found orelse {
+                    // Only the dispatcher can tell the message's key.
+                    const whole = (try cx.programPieceWhole(u.node, h.ctor, field_exprs)).?;
+                    try js.expression(hblk, try js.call(try js.name(pg.dispatch.?), &.{whole}));
+                    try args.append(pg.a(), try js.arrow(fields, hblk));
+                    continue;
+                };
                 const params = if (pk.whole) p: {
                     const value = try cx.fresh("value");
                     try js.constant(hblk, value, try cx.programPieceMessage(u.node, h.ctor, pk.key, field_exprs));
                     break :p try pg.a().dupe(m.Name, &.{value});
                 } else fields;
-                try pg.handlerBody(hblk, pk.key, params, update, passes[pk.key]);
+                // A constructor applied to values took the dispatcher, which
+                // has a named handler for each key: where one is written for
+                // another use, the root takes it, not a second body (§8.4,
+                // amended 2026-12-31).
+                if (h.applied and named[pk.key]) {
+                    const to = try js.name(try pg.handler(pk.key));
+                    if (!pk.whole) {
+                        try args.append(pg.a(), to);
+                        continue;
+                    }
+                    try js.expression(hblk, try js.call(to, &.{try js.name(params[0])}));
+                } else try pg.handlerBody(hblk, pk.key, params, update, passes[pk.key]);
                 try args.append(pg.a(), try js.arrow(fields, hblk));
             }
             // `send`: the dispatcher, handed the root's message under the
@@ -8628,26 +8701,7 @@ const Page = struct {
     fn pieceMake(pg: *Page, ev: Event, v: m.Value.Index) m.Error!m.Expr {
         const cx = pg.cx;
         const js = cx.js;
-        // A `let` of the root's function that the value reads — or that an
-        // argument of a call the event is in reads — is a memo node in the
-        // program's own `view` (`memos`), and a piece has none: evaluating
-        // it here would run it once per event, not once per pass.
-        const root_reads = try pg.levelValues(ev.ctx, &.{v}, 0);
-        for (try pg.neededLets(pg.ctxs.items[0].root, root_reads)) |needed| {
-            if (needed) return limit(cx, ev.node, "this event's handler value is not one constructor that takes the event's payload or nothing, so `browser-inline` evaluates it at the event; it reads a `let` of this other module's `view`, which must then be a memo node, and another module's markup has none yet");
-        }
-        // The program's own `view` keeps the arguments its binding evaluated
-        // for a handler in a helper's call (`Event.captures`). A piece does
-        // not: entering the call here would evaluate them again.
-        var at: ?u32 = ev.ctx;
-        while (at) |c| : (at = pg.ctxs.items[c].parent) {
-            const x = pg.ctxs.items[c];
-            if (x.kind != .call) continue;
-            const call = pg.tree.hole(x.node).call orelse continue;
-            for (0..call.args.len) |i| {
-                if (!cx.valuePureTotal(call.args.at(@intCast(i)))) return limit(cx, ev.node, "this event's handler value is not one constructor that takes the event's payload or nothing, so `browser-inline` evaluates it at the event, inside the call of the function this markup is in; an argument of that call is not proved pure and total, and another module's markup does not keep the arguments its binding evaluated yet");
-            }
-        }
+        try pg.checkAtEvent(ev, v);
         const blk = try js.block();
         var event: ?m.Name = null;
         var read: ?m.Expr = null;
@@ -8668,6 +8722,82 @@ const Page = struct {
             return js.arrow(&.{e}, outer);
         }
         return if (event) |e| js.arrow(&.{e}, blk) else js.arrow(&.{}, blk);
+    }
+
+    /// In a piece: the fields that event `ev`'s handler value `v`, a
+    /// constructor applied to them (`Context.pieceEventCall`), gives it,
+    /// evaluated at the event as `pieceMake` evaluates a message (§8.4,
+    /// amended 2026-12-31).
+    fn pieceApplied(pg: *Page, ev: Event, v: m.Value.Index) m.Error!Applied {
+        try pg.checkAtEvent(ev, v);
+        const blk = try pg.cx.js.block();
+        const arms = try pg.enter(blk, ev.ctx, null, &.{v});
+        const given = try pg.cx.pieceEventArgs(blk, v);
+        pg.leave(arms);
+        return .{ .blk = blk, .args = given.args, .constant = given.constant };
+    }
+
+    /// In a piece: what the runtime's `on` takes for an event whose
+    /// constructor is applied to `x`: the listener, which hands them to the
+    /// constructor's handler `h` or, of `own`, a moved key only this event
+    /// sends, holds its arm; and what `send` reads of the event for it, while
+    /// the event is dispatched — one field as itself, several as an array —
+    /// or null for constant fields, which the listener writes.
+    fn appliedListener(pg: *Page, x: Applied, h: m.Expr, own: ?*Local) m.Error!struct { listener: m.Expr, read: ?m.Expr } {
+        const cx = pg.cx;
+        const js = cx.js;
+        var blk = x.blk;
+        var args = x.args;
+        var read: ?m.Expr = null;
+        var given: ?m.Name = null;
+        if (!x.constant) {
+            const one = args.len == 1;
+            try js.@"return"(x.blk, if (one) args[0] else try js.array(args));
+            read = try js.arrow(&.{}, x.blk);
+            if (one and own == null) return .{ .listener = h, .read = read };
+            blk = try js.block();
+            const value = try cx.fresh("value");
+            given = value;
+            const parts = try pg.a().alloc(m.Expr, args.len);
+            for (parts, 0..) |*part, i| part.* = if (one) try js.name(value) else try js.index(try js.name(value), try js.number(try std.fmt.allocPrint(pg.a(), "{d}", .{i})));
+            args = parts;
+        }
+        if (own) |local| {
+            const fields = try pg.a().alloc(m.Name, args.len);
+            for (fields, args) |*f, arg| {
+                f.* = try cx.fresh("value");
+                try js.constant(blk, f.*, arg);
+            }
+            try localArm(pg, blk, local, fields);
+        } else try js.expression(blk, try js.call(h, args));
+        return .{ .listener = if (given) |g| try js.arrow(&.{g}, blk) else try js.arrow(&.{}, blk), .read = read };
+    }
+
+    /// In a piece: refuses handler value `v` of event `ev`, which is
+    /// evaluated at the event, when that is not when the page's own markup
+    /// evaluates it.
+    fn checkAtEvent(pg: *Page, ev: Event, v: m.Value.Index) m.Error!void {
+        const cx = pg.cx;
+        // A `let` of the root's function that the value reads — or that an
+        // argument of a call the event is in reads — is a memo node in the
+        // program's own `view` (`memos`), and a piece has none: evaluating
+        // it here would run it once per event, not once per pass.
+        const root_reads = try pg.levelValues(ev.ctx, &.{v}, 0);
+        for (try pg.neededLets(pg.ctxs.items[0].root, root_reads)) |needed| {
+            if (needed) return limit(cx, ev.node, "this event's handler value is not one constructor that takes the event's payload or nothing, so `browser-inline` evaluates it at the event; it reads a `let` of this other module's `view`, which must then be a memo node, and another module's markup has none yet");
+        }
+        // The program's own `view` keeps the arguments its binding evaluated
+        // for a handler in a helper's call (`Event.captures`). A piece does
+        // not: entering the call here would evaluate them again.
+        var at: ?u32 = ev.ctx;
+        while (at) |c| : (at = pg.ctxs.items[c].parent) {
+            const x = pg.ctxs.items[c];
+            if (x.kind != .call) continue;
+            const call = pg.tree.hole(x.node).call orelse continue;
+            for (0..call.args.len) |i| {
+                if (!cx.valuePureTotal(call.args.at(@intCast(i)))) return limit(cx, ev.node, "this event's handler value is not one constructor that takes the event's payload or nothing, so `browser-inline` evaluates it at the event, inside the call of the function this markup is in; an argument of that call is not proved pure and total, and another module's markup does not keep the arguments its binding evaluated yet");
+            }
+        }
     }
 
     /// In a piece: the listener of event `ev`, written in place into

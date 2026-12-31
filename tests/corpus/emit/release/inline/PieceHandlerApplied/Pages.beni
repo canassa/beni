@@ -1,0 +1,37 @@
+--! A pager whose buttons send constructors applied to values.
+
+import Html exposing (Html)
+
+
+pub type alias Model =
+    page : Int
+    size : Int
+
+
+pub init : ⊤ → Model
+init ⊤ = { page = 1, size = 10 }
+
+
+pub type Msg
+    = Go Int
+    | Both Int Int
+
+
+pub update : Msg, Model → Model
+update msg model =
+    case msg of
+        Go n →
+            { model | page = n }
+
+        Both page size →
+            { model | page = page, size = size }
+
+
+pub view : Model → Html Msg
+view model =
+    <nav>
+        <output>{model.page}</output>
+        <button onClick={Go 1}>First</button>
+        <button onClick={Go (model.page + 1)}>Next</button>
+        <button onClick={Both model.size model.page}>Swap</button>
+    </nav>

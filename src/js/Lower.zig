@@ -18403,6 +18403,53 @@ pub const Lowerer = struct {
         return .{ .ctor = .{ .module = c.module, .index = c.index, .iface = row }, .fields = arity };
     }
 
+    /// Handler value `v` as a constructor applied to all its fields.
+    fn pieceCall(l: *Lowerer, v: beni_markup.Value.Index) ?struct { ctor: Inst.Index, args: []const Inst.Index } {
+        const st = l.mk orelse return null;
+        const i = switch (st.built.values[@backingInt(v)]) {
+            .inst => |x| x,
+            else => return null,
+        };
+        if (l.bir.instTag(i) != .call) return null;
+        const d = l.bir.instData(i);
+        const callee: Inst.Index = @fromBackingInt(@intCast(d.lhs));
+        if (l.instCtor(callee) == null) return null;
+        const args = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
+        if (args.len == 0 or args.len != l.ctorArity(callee)) return null;
+        return .{ .ctor = callee, .args = args };
+    }
+
+    /// `cx.pieceEventCall`.
+    fn pieceEventCall(l: *Lowerer, v: beni_markup.Value.Index) ?beni_markup.Context.PieceEvent {
+        const applied = l.pieceCall(v) orelse return null;
+        const c = l.instCtor(applied.ctor).?;
+        const row = if (c.module == l.in.module.int()) l.ownCtorRow(c.index) else c.iface;
+        return .{ .ctor = .{ .module = c.module, .index = c.index, .iface = row }, .fields = @intCast(applied.args.len) };
+    }
+
+    /// `cx.pieceEventArgs`: each field evaluated in order, bound when a
+    /// later one's statements could run before it.
+    fn pieceEventArgs(l: *Lowerer, stmts: *StmtList, v: beni_markup.Value.Index) Allocator.Error!beni_markup.Context.PieceArgs {
+        const applied = l.pieceCall(v).?;
+        const out = try l.scratch.alloc(beni_markup.Expr, applied.args.len);
+        var constant = true;
+        for (applied.args, out) |arg, *o| {
+            constant = constant and switch (l.bir.instTag(arg)) {
+                .int, .float, .char, .string => true,
+                .ctor, .ext_ctor => l.ctorArity(arg) == 0,
+                else => false,
+            };
+            var value = try l.expr(stmts, arg);
+            if (applied.args.len > 1 and !l.isAtom(value)) {
+                const n = try l.fresh(l.well.temp);
+                try l.constDecl(stmts, n, value, l.pos(arg));
+                value = try l.ident(n, l.pos(arg));
+            }
+            o.* = @fromBackingInt(@intCast(value.int()));
+        }
+        return .{ .args = out, .constant = constant };
+    }
+
     /// A constructor reference as the steps name constructors: by index
     /// for one of this module, by interface row for another's.
     fn instCtor(l: *Lowerer, i: Inst.Index) ?Direct.Ctor {
@@ -18805,7 +18852,9 @@ pub const Lowerer = struct {
     }
 
     /// `cx.programPieceKey`: the key whose leaf is constructor `ctor` under
-    /// the hole's maps, each a constructor of one field.
+    /// the hole's maps, each a constructor of one field; null when a key
+    /// splits one of `ctor`'s fields before one that does not fits: which of
+    /// them a message is of depends on the field.
     fn programPieceKey(l: *Lowerer, node: beni_markup.Node.Index, ctor: beni_markup.Ctor) ?beni_markup.Context.PieceKey {
         const layers = l.pieceLayers(node, ctor) orelse return null;
         const leaf = layers.len - 1;
@@ -18813,12 +18862,12 @@ pub const Lowerer = struct {
             const steps = l.directSteps(@intCast(k));
             if (steps.len == 0) return null;
             const fits = for (steps) |step| {
-                if (step.access.len > leaf) break false;
-                const leads = for (step.access, 0..) |a, depth| switch (a) {
-                    .ctor => |c| if (!ctorEq(c.ctor, layers[depth]) or c.field != 0) break false,
+                const leads = for (step.access[0..@min(step.access.len, layers.len)], 0..) |a, depth| switch (a) {
+                    .ctor => |c| if (!ctorEq(c.ctor, layers[depth]) or (depth < leaf and c.field != 0)) break false,
                     else => break false,
                 } else true;
                 if (!leads) break false;
+                if (step.access.len > leaf) return null;
                 if (step.named and !ctorEq(step.ctor, layers[step.access.len])) break false;
             } else true;
             if (!fits) continue;
@@ -18830,8 +18879,8 @@ pub const Lowerer = struct {
     }
 
     /// The constructors a message of `ctor` from hole `node`'s markup is
-    /// made of, outermost first: each map's, then `ctor`.
-    fn pieceLayers(l: *Lowerer, node: beni_markup.Node.Index, ctor: beni_markup.Ctor) ?[]const Direct.Ctor {
+    /// made of, outermost first: each map's, then `ctor` when it is given.
+    fn pieceLayers(l: *Lowerer, node: beni_markup.Node.Index, ctor: ?beni_markup.Ctor) ?[]const Direct.Ctor {
         const found = l.holePiece(node) orelse return null;
         var layers: std.ArrayList(Direct.Ctor) = .empty;
         for (found.chain.maps) |f| {
@@ -18840,8 +18889,43 @@ pub const Lowerer = struct {
             const c = l.instCtor(shape.ctor) orelse return null;
             layers.append(l.scratch, c) catch return null;
         }
-        layers.append(l.scratch, .{ .module = ctor.module, .index = ctor.index, .iface = ctor.iface }) catch return null;
+        if (ctor) |c| layers.append(l.scratch, .{ .module = c.module, .index = c.index, .iface = c.iface }) catch return null;
         return layers.items;
+    }
+
+    /// `cx.programPieceReaches`: no step of key `key` names another
+    /// constructor than the hole's message has at that place.
+    fn programPieceReaches(l: *Lowerer, node: beni_markup.Node.Index, ctor: ?beni_markup.Ctor, key: u32) bool {
+        const layers = l.pieceLayers(node, ctor) orelse return true;
+        for (l.directSteps(key)) |step| {
+            for (step.access[0..@min(step.access.len, layers.len)], 0..) |a, depth| switch (a) {
+                .ctor => |c| if (!ctorEq(c.ctor, layers[depth])) return false,
+                else => {},
+            };
+            if (step.named and step.access.len < layers.len and !ctorEq(step.ctor, layers[step.access.len])) return false;
+        }
+        return true;
+    }
+
+    /// `cx.programPieceWhole`.
+    fn programPieceWhole(l: *Lowerer, node: beni_markup.Node.Index, ctor: beni_markup.Ctor, fields: []const Node.Index) Allocator.Error!?Node.Index {
+        const layers = l.pieceLayers(node, ctor) orelse return null;
+        return try l.layersMessage(layers, 0, fields);
+    }
+
+    /// The last of `layers` applied to `fields`, under those before it from
+    /// the one at `below`.
+    fn layersMessage(l: *Lowerer, layers: []const Direct.Ctor, below: usize, fields: []const Node.Index) Allocator.Error!Node.Index {
+        const p = l.mk.?.pos;
+        var k = layers.len - 1;
+        const rt = l.directCtor(layers[k]) orelse return l.nullNode(p);
+        var value = try l.ctorValue(rt[0], rt[1], fields, p);
+        while (k > below) {
+            k -= 1;
+            const wrap = l.directCtor(layers[k]) orelse return l.nullNode(p);
+            value = try l.ctorValue(wrap[0], wrap[1], &.{value}, p);
+        }
+        return value;
     }
 
     /// `cx.programPieceMessage`.
@@ -18852,16 +18936,7 @@ pub const Lowerer = struct {
         const last = steps[steps.len - 1];
         // The handler takes the leaf constructor's fields: the message below
         // a named leaf, or the message at a default one.
-        const below = last.access.len + @intFromBool(last.named);
-        var k = layers.len - 1;
-        const rt = l.directCtor(layers[k]) orelse return l.nullNode(p);
-        var value = try l.ctorValue(rt[0], rt[1], fields, p);
-        while (k > below) {
-            k -= 1;
-            const wrap = l.directCtor(layers[k]) orelse return l.nullNode(p);
-            value = try l.ctorValue(wrap[0], wrap[1], &.{value}, p);
-        }
-        return value;
+        return l.layersMessage(layers, last.access.len + @intFromBool(last.named), fields);
     }
 
     /// `cx.programPieceWrap`: `msg` under the constructor of each map around
@@ -21813,16 +21888,22 @@ pub const Lowerer = struct {
         return .{ .value = @fromBackingInt(@intCast(value.int())) };
     }
 
+    /// A key of the dispatcher and its handler.
+    const Dispatched = struct { key: u32, handler: JsIr.NameIndex };
+
     /// Share adjacent keys' constructor prefixes; preserve priority and
-    /// the final unconditional fallback (2026-10-15 amendment).
-    fn directDispatch(l: *Lowerer, block: beni_markup.Block, msg: Node.Index, handlers: []const JsIr.NameIndex) Allocator.Error!void {
+    /// the final unconditional fallback (2026-10-15 amendment). A key with
+    /// no handler is one the message is never of (1.55), and is left out.
+    fn directDispatch(l: *Lowerer, block: beni_markup.Block, msg: Node.Index, handlers: []const ?beni_markup.Name) Allocator.Error!void {
         var stmts: StmtList = .empty;
-        // The platform allocates one handler for every analysis key.
-        const count = l.directKeys().len;
-        std.debug.assert(handlers.len == count);
+        // The platform allocates one place for every analysis key.
+        std.debug.assert(handlers.len == l.directKeys().len);
+        var kept: std.ArrayList(Dispatched) = .empty;
+        for (handlers, 0..) |h, k| if (h) |n| try kept.append(l.scratch, .{ .key = @intCast(k), .handler = @fromBackingInt(@intCast(@backingInt(n))) });
+        const count = kept.items.len;
         if (count > 0) {
-            try l.dispatchKeys(&stmts, msg, handlers, 0, count - 1, 0);
-            try l.dispatchLeaf(&stmts, msg, handlers, count - 1);
+            try l.dispatchKeys(&stmts, msg, kept.items, 0, count - 1, 0);
+            try l.dispatchLeaf(&stmts, msg, kept.items[count - 1]);
         }
         try l.mk.?.blocks.items[@backingInt(block)].appendSlice(l.scratch, stmts.items);
     }
@@ -21833,19 +21914,19 @@ pub const Lowerer = struct {
         return true;
     }
 
-    fn dispatchKeys(l: *Lowerer, out: *StmtList, msg: Node.Index, handlers: []const JsIr.NameIndex, lo: usize, hi: usize, depth: usize) Allocator.Error!void {
+    fn dispatchKeys(l: *Lowerer, out: *StmtList, msg: Node.Index, handlers: []const Dispatched, lo: usize, hi: usize, depth: usize) Allocator.Error!void {
         const p = l.mk.?.pos;
         var k = lo;
         while (k < hi) {
-            const steps = l.directSteps(@intCast(k));
+            const steps = l.directSteps(handlers[k].key);
             if (depth >= steps.len) {
-                try l.dispatchLeaf(out, msg, handlers, k);
+                try l.dispatchLeaf(out, msg, handlers[k]);
                 return;
             }
             const step = steps[depth];
             var end = k + 1;
             while (end < hi) : (end += 1) {
-                const next = l.directSteps(@intCast(end));
+                const next = l.directSteps(handlers[end].key);
                 if (next.len <= depth or !sameDispatchStep(step, next[depth])) break;
             }
             var inner: StmtList = .empty;
@@ -21877,10 +21958,10 @@ pub const Lowerer = struct {
         return subject;
     }
 
-    fn dispatchLeaf(l: *Lowerer, out: *StmtList, msg: Node.Index, handlers: []const JsIr.NameIndex, k: usize) Allocator.Error!void {
+    fn dispatchLeaf(l: *Lowerer, out: *StmtList, msg: Node.Index, to: Dispatched) Allocator.Error!void {
         const p = l.mk.?.pos;
-        const key = l.directKeys()[k];
-        const steps = l.directSteps(@intCast(k));
+        const key = l.directKeys()[to.key];
+        const steps = l.directSteps(to.key);
         // The handler takes its leaf's fields (`Program.Key.fields`), as
         // `programArmFields` writes it: the fields of the constructor the
         // last step names, however deep, or the value the last step tests
@@ -21894,7 +21975,7 @@ pub const Lowerer = struct {
             const fields: ?struct { CtorRep, Symbol } = if (leaf.named) l.directCtor(leaf.ctor) else null;
             for (args, 0..) |*a, i| a.* = if (fields) |rt| try l.ctorField(subject, rt[0], @intCast(i), p) else subject;
         }
-        const called = try l.call(try l.ident(handlers[k], p), args, p);
+        const called = try l.call(try l.ident(to.handler, p), args, p);
         try out.append(l.scratch, try l.add(.expr_stmt, p, called.int(), Node.Data.unused));
         try out.append(l.scratch, try l.add(.return_stmt, p, @backingInt(Node.OptionalIndex.none), Node.Data.unused));
     }
@@ -23194,6 +23275,18 @@ const markup_vtable: beni_markup.VTable = struct {
         return lowerer(impl).pieceEventCtor(v, payload);
     }
 
+    fn pieceEventCall(impl: *anyopaque, v: M.Value.Index) ?M.Context.PieceEvent {
+        return lowerer(impl).pieceEventCall(v);
+    }
+
+    fn pieceEventArgs(impl: *anyopaque, into: M.Block, v: M.Value.Index) E!M.Context.PieceArgs {
+        const l = lowerer(impl);
+        var stmts: StmtList = .empty;
+        const out = try l.pieceEventArgs(&stmts, v);
+        try l.mk.?.blocks.items[@backingInt(into)].appendSlice(l.scratch, stmts.items);
+        return out;
+    }
+
     fn pieceExport(impl: *anyopaque, base: []const u8, init: M.Expr) E!void {
         return lowerer(impl).pieceExport(base, node(init));
     }
@@ -23243,8 +23336,17 @@ const markup_vtable: beni_markup.VTable = struct {
         return message;
     }
 
-    fn programDispatch(impl: *anyopaque, into: M.Block, msg: M.Expr, handlers: []const M.Name) E!void {
-        return lowerer(impl).directDispatch(into, node(msg), @ptrCast(handlers));
+    fn programPieceWhole(impl: *anyopaque, n: M.Node.Index, ctor: M.Ctor, fields: []const M.Expr) E!?M.Expr {
+        const whole = (try lowerer(impl).programPieceWhole(n, ctor, @ptrCast(fields))) orelse return null;
+        return expr(whole);
+    }
+
+    fn programPieceReaches(impl: *anyopaque, n: M.Node.Index, ctor: ?M.Ctor, key: u32) bool {
+        return lowerer(impl).programPieceReaches(n, ctor, key);
+    }
+
+    fn programDispatch(impl: *anyopaque, into: M.Block, msg: M.Expr, handlers: []const ?M.Name) E!void {
+        return lowerer(impl).directDispatch(into, node(msg), handlers);
     }
 
     fn reachesDebug(impl: *anyopaque, v: M.Value.Index) bool {
@@ -23750,6 +23852,8 @@ const markup_vtable: beni_markup.VTable = struct {
         .program_message = programMessage,
         .program_message_fields = programMessageFields,
         .piece_event_ctor = pieceEventCtor,
+        .piece_event_call = pieceEventCall,
+        .piece_event_args = pieceEventArgs,
         .root_let_readers = rootLetReaders,
         .value_reads_let = valueReadsLet,
         .value_safe = valueSafe,
@@ -23764,6 +23868,8 @@ const markup_vtable: beni_markup.VTable = struct {
         .program_piece_key = programPieceKey,
         .program_piece_message = programPieceMessage,
         .program_piece_wrap = programPieceWrap,
+        .program_piece_whole = programPieceWhole,
+        .program_piece_reaches = programPieceReaches,
         .program_dispatch = programDispatch,
         .reaches_debug = reachesDebug,
         .program_list = programList,

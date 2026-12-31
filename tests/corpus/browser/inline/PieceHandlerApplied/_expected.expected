@@ -1,0 +1,1000 @@
+-- load
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.next
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"2"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.next
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"3"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.swap
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"10"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.jump
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"20"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.toggle
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"20"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.far
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"120"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- input #own>section>.clear "typed"
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"120"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.clear
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"120"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.clear
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"120"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.reset
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.form>.submit
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1001"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #own>section>.first
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"0"</output>
+  </main>
+</body>
+-- click #held>section>.next
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"2"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"1"</output>
+  </main>
+</body>
+-- click #held>section>.next
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"3"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"2"</output>
+  </main>
+</body>
+-- click #held>section>.swap
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"10"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <output id="sent">"3"</output>
+  </main>
+</body>
+-- click #held>section>.jump
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        ""
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"20"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <output id="sent">"4"</output>
+  </main>
+</body>
+-- click #held>section>.toggle
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"20"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <output id="sent">"5"</output>
+  </main>
+</body>
+-- click #held>section>.far
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"120"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <output id="sent">"6"</output>
+  </main>
+</body>
+-- input #held>section>.clear "typed"
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"120"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <output id="sent">"7"</output>
+  </main>
+</body>
+-- click #held>section>.clear
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"120"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <output id="sent">"8"</output>
+  </main>
+</body>
+-- click #held>section>.clear
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"120"</output>
+        <output class="size">"3"</output>
+      </section>
+    </div>
+    <output id="sent">"9"</output>
+  </main>
+</body>
+-- click #held>section>.reset
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"10"</output>
+  </main>
+</body>
+-- click #held>section>.form>.submit
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1001"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"11"</output>
+  </main>
+</body>
+-- click #held>section>.first
+<body>
+  <main>
+    <div id="own">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <div id="held">
+      <section>
+        <button class="first">"first"</button>
+        <button class="next">"next"</button>
+        <button class="reset">"reset"</button>
+        <button class="swap">"swap"</button>
+        <button class="toggle">"toggle"</button>
+        <button class="far">"far"</button>
+        <button class="jump">"jump"</button>
+        <input class="clear" .value="typed!!">
+        <form class="form">
+          <button class="submit">"submit"</button>
+        </form>
+        <output class="page">"1"</output>
+        <output class="size">"10"</output>
+      </section>
+    </div>
+    <output id="sent">"12"</output>
+  </main>
+</body>

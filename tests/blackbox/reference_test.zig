@@ -52,6 +52,7 @@ const denied = .{
         "programViewLetSlots",      "programViewLetsEnter",       "programViewStatementGroups", "programBranchStatementGroups", "programSubscriptions",
         "programSubscriptionStart", "programSubscriptionMessage", "programCommand",             "programPure",                  "programDataSchema",
         "programDataBind",          "openFence",                  "closeFence",                 "programViewStatementsEnter",   "rowLetsPureTotal",
+        "pieceEventCall",           "pieceEventArgs",             "programPieceWhole",          "programPieceReaches",          "programDispatchSome",
     },
 };
 

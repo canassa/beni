@@ -1,0 +1,27 @@
+--! Two fields whose focus sends the page after the one the model holds.
+
+import Html exposing (Html)
+
+
+pub type alias Model =
+    page : Int
+
+
+pub type Msg
+    = Go Int
+
+
+pub update : Msg, Model → Model
+update msg model =
+    case msg of
+        Go n →
+            { model | page = n }
+
+
+pub view : Model → Html Msg
+view model =
+    <section>
+        <input id="a" onFocus={Go (model.page + 1)} />
+        <input id="b" onFocus={Go (model.page + 1)} />
+        <output id="page">{String.fromInt model.page}</output>
+    </section>
