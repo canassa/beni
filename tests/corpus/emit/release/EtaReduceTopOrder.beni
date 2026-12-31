@@ -1,0 +1,26 @@
+-- emit/release: which top-level forwarding lambdas are written as their
+-- callee (`backend.md` §9 item 6, amended 2026-12-31, #2568). A `const` is
+-- bound at its statement, so `const a = b` needs `b` before it.
+--
+-- `pong` comes before `ping` in the output, because `ping` names it, so it
+-- keeps its lambda. `later` forwards to `pong`, a `const` of an earlier
+-- statement, and is `pong`. `table` comes after both and holds the two names.
+
+pub ping : Int, Int → Int
+ping k a =
+    if k ≤ 0 then
+        a
+    else
+        1 + pong (k - 1) a
+
+
+pub pong : Int, Int → Int
+pong k a = ping k a
+
+
+pub later : Int, Int → Int
+later k a = pong k a
+
+
+pub table : List (Int, Int → Int)
+table = [ λk a → ping k a, λk a → pong k a ]
