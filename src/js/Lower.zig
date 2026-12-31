@@ -7952,6 +7952,17 @@ pub const Lowerer = struct {
         return v;
     }
 
+    /// `r` of an object that is `{ ...r }` and nothing more, and any other
+    /// value as it is: what a spread of `value` may spread instead.
+    fn spreadOperand(l: *const Lowerer, value: Node.Index) Node.Index {
+        if (l.b.tagOf(value) != .object) return value;
+        const d = l.b.dataOf(value);
+        if (d.rhs - d.lhs != 1) return value;
+        const only: Node.Index = @fromBackingInt(@intCast(l.b.extra.items[d.lhs]));
+        if (l.b.tagOf(only) != .spread_property) return value;
+        return @fromBackingInt(@intCast(l.b.dataOf(only).lhs));
+    }
+
     /// Whether `value` is a literal: evaluating it does nothing.
     fn isLiteral(l: *const Lowerer, value: Node.Index) bool {
         return l.b.tagOf(value) != .ident and atom_literals[@backingInt(l.b.tagOf(value))];
@@ -8205,7 +8216,24 @@ pub const Lowerer = struct {
                 const insts = try l.scratch.alloc(Inst.Index, fields.len + 1);
                 insts[0] = @fromBackingInt(@intCast(d.lhs));
                 for (fields, insts[1..]) |f, *slot| slot.* = f.value;
-                const values = try l.orderedExprs(out, insts, false);
+                const values = try l.scratch.alloc(Node.Index, insts.len);
+                const held = try l.scratch.alloc([]const Node.Index, insts.len);
+                for (insts, values, held) |value_inst, *value, *stmts| {
+                    var list: StmtList = .empty;
+                    value.* = try l.expr(&list, value_inst);
+                    stmts.* = list.items;
+                }
+                // `{ Record.copy r | a = 1 }` is `{ ...r, a: 1 }`: the update
+                // makes the new object, so the copy's own is not needed
+                // (`backend.md` §4, *`Record.copy` is a spread*). Where no
+                // record is written in place, no value can change `r` between
+                // the copy and the update, so the copy goes at once. Elsewhere
+                // it goes only if nothing pinned it: a value that needs
+                // statements may write `r`, and the pinned copy is what `r`
+                // held before them.
+                if (!l.in.records_checked) values[0] = l.spreadOperand(values[0]);
+                try l.orderValues(out, insts, false, values, held);
+                values[0] = l.spreadOperand(values[0]);
                 var properties: std.ArrayList(Node.Index) = .empty;
                 try properties.append(l.scratch, try l.add(.spread_property, p, values[0].int(), Node.Data.unused));
                 for (fields, values[1..]) |f, value| {
@@ -11988,6 +12016,15 @@ pub const Lowerer = struct {
         if (arg_insts.len == 2 and roots.len == 0) if (JsIntrinsic.refOf(l.in.graph, l.in.interfaces, l.bir, callee_inst, l.interner)) |op| {
             return .{ .value = try l.refOperation(out, op, callee_inst, arg_insts[0], arg_insts[1], p) };
         };
+        // `Record.copy r` is `{ ...r }`, the body of its sibling, with no call
+        // and no import (`backend.md` §4, *`Record.copy` is a spread*). `Reach`
+        // drops the edge by the same test.
+        // ownership pin begin: recordCopySpread (tests/corpus/ownership/word-bodies.txt: code that runs in place of `Record.copy`, which `copyof` describes)
+        if (JsIntrinsic.recordCopied(l.in.graph, l.in.interfaces, l.bir, inst, l.interner)) |copied| {
+            const r = try l.expr(out, copied);
+            return .{ .value = try l.object(&.{try l.add(.spread_property, p, r.int(), Node.Data.unused)}, p) };
+        }
+        // ownership pin end: recordCopySpread
         // A `Js` intrinsic is the JavaScript it names, written in place,
         // with no call and no import (research 47).
         if (l.jsIntrinsicOf(callee_inst)) |which| {

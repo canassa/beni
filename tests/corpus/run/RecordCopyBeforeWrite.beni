@@ -1,0 +1,47 @@
+-- An update of a `Record.copy` whose field value writes the copied record
+-- (backend.md §4, *`Record.copy` is a spread*). The copy is taken before the
+-- field's value runs (language.md §6, *Evaluation order*), so the new record
+-- keeps what `r` held then: `tag` is 1, though `bump r` answers a record
+-- whose `tag` is 11. Where records are written in place (`zorg build
+-- test-records-in-place`), `bump` writes `r` itself, and the copy must not
+-- be read after it. The first value is an expression, the second needs
+-- statements before the object.
+import Node exposing (Program)
+
+
+type alias Item =
+    count : Int
+    tag : Int
+
+
+bump : Item → Item
+bump item = { item | tag = item.tag + 10 }
+
+
+inPlace : Item → Item
+inPlace r = { Record.copy r | count = (bump r).tag }
+
+
+stated : Item, List Int → Item
+stated r xs =
+    { Record.copy r
+        | count =
+            case xs of
+                [] →
+                    0
+                [ x, …rest ] →
+                    b = bump r
+                    b.tag + x + List.length rest
+    }
+
+
+show : Item → String
+show item = "${String.fromInt item.count} ${String.fromInt item.tag}"
+
+
+main : Program
+main =
+    Node.printLines
+        [ show (inPlace { count = 0, tag = 1 })
+        , show (stated { count = 0, tag = 1 } [ 5, 6, 7 ])
+        ]
