@@ -98,6 +98,14 @@ apart left right =
   hold it: no read after the store, no top-level value, no caller that reads it later, no
   closure that stores it again (`stored_still_used`). Store a copy, `Ref.set r (List.copy xs)`,
   or read the value before the store.
+- A function that stores what it is handed (`stash r xs = Ref.set r xs`) makes its caller's
+  argument a store too: `stash r xs` and then `List.length xs` is `stored_still_used`.
+- A function that a callee runs one time in the call, and whose answer goes into a cell
+  (`upd c g = Ref.update c g`, then `upd c λ_ → xs`), may answer a value it captured. That value
+  then moves into the cell: nothing may read it after the call, and the function may not run again.
+- `Ref.with r Record.copy` answers a new record: its fields are new, so the copy can go into
+  another cell or be changed in place. A copy is shallow: where a field holds a list, the copy
+  holds the cell's list, and `Ref.with` refuses it (`borrow_escapes`).
 - A stored value holds each value once: `Ref.make ( xs, xs )`, `Ref.update r λs → { s | a = s.b }`
   and a closure beside the list it captured are refused (`stored_still_used`).
 - A cell handle, a function and a value of a host type (a `Socket`) are no part of the contents:

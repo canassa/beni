@@ -1,0 +1,1 @@
+Writes of cells that share nothing, refused when Ref.with came in and accepted since no frame follows a cell: each is made in place, and the program prints what the copying program prints (ownership-kernel.md §13 item 14, *What goes*; #3371).

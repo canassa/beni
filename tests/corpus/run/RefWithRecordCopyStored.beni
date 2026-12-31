@@ -1,0 +1,81 @@
+-- `Record.copy` handed to `Ref.with` answers a new record of the contents'
+-- scalars, and the frame stores it in another cell or hands it to a function
+-- that stores it (ownership-kernel.md §13 item 14, rule (B), (S); kernel §11:
+-- the copy's field slots are its own, two cells, not the cell's). Each store
+-- and each write of a field slot is accepted and made in place, and the
+-- program prints what the copying program prints. Before, the two slots of
+-- the copy were one cell, each the other operand of the other's write
+-- (`disjoint`, #3370).
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+type alias Doc =
+    n : Int
+    last : Int
+
+
+pushOnto : Ref (List Doc), Doc → ⊤
+pushOnto r d = Ref.update r λu → List.push u d
+
+
+bump : Doc → Doc
+bump d = { d | n = d.n + 100 }
+
+
+ns : Ref (List Doc) → String
+ns undo = String.join (Ref.with undo λu → List.map u λy → String.fromInt y.n) ","
+
+
+copyThenWrite : ⊤ → String
+copyThenWrite ⊤ =
+    doc = Ref.make { n = 1, last = 2 }
+    d = Ref.with doc Record.copy
+    d2 = bump d
+    "${String.fromInt d2.n}/${String.fromInt (Ref.with doc λx → x.n)}"
+
+
+handed : ⊤ → String
+handed ⊤ =
+    doc = Ref.make { n = 1, last = 2 }
+    undo = Ref.make []
+    pushOnto undo (Ref.with doc Record.copy)
+    Ref.update doc λx → { x | n = 7 }
+    pushOnto undo (Ref.with doc Record.copy)
+    Ref.update doc λx → { x | n = 9 }
+    ns undo
+
+
+bound : ⊤ → String
+bound ⊤ =
+    doc = Ref.make { n = 3, last = 2 }
+    undo = Ref.make []
+    d = Ref.with doc Record.copy
+    pushOnto undo d
+    Ref.update undo λu → List.map u bump
+    ns undo ++ "/" ++ String.fromInt (Ref.with doc λx → x.n)
+
+
+direct : ⊤ → String
+direct ⊤ =
+    doc = Ref.make { n = 4, last = 2 }
+    undo = Ref.make []
+    d = Ref.with doc Record.copy
+    Ref.update undo λu → List.push u d
+    ns undo
+
+
+back : ⊤ → String
+back ⊤ =
+    doc = Ref.make { n = 5, last = 2 }
+    d = Ref.with doc Record.copy
+    Ref.update doc λ_ → d
+    Ref.update doc bump
+    String.fromInt (Ref.with doc λx → x.n)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ copyThenWrite ⊤, handed ⊤, bound ⊤, direct ⊤, back ⊤ ]
