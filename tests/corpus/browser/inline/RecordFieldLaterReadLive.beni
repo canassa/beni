@@ -1,0 +1,106 @@
+-- The live twin of `RecordFieldLaterRead`: each later read is of the field
+-- the arm wrote, or of its record's slot. A later hole reads `r.d` after
+-- the arm's `r.d.insert`; the arm not taken reads `r.xs`, which the arm
+-- pushes onto, so a lowering that evaluates it eagerly after the arm reads
+-- the change; a later hole reads `r.xs` after an arm writes the slot of
+-- `xs` in place; a later hole hands all of `r` to a helper. Each write is
+-- refused (ownership-kernel.md §6 rule 12, *A hole evaluated once*,
+-- amended again 2026-12-31; #3459).
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html)
+import List
+import Tea
+
+
+type alias R =
+    d : Dict String Int
+    xs : List Int
+    n : Int
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+fresh : ⊤ → R
+fresh ⊤ = { d = Dict.fromList [ ( "a", 1 ) ], xs = [ 1 ], n = 0 }
+
+
+sizes : R → Int
+sizes r = Dict.size r.d + List.length r.xs
+
+
+laterSame : R, Int → Html Msg
+laterSame r k =
+    <>
+        {if k > 1 then
+            <section data-arm="dict">{Dict.size (r.d.insert "k" 1)}</section>
+         else
+            <section data-arm="dict-none">none</section>
+        }
+        <b>{Dict.size r.d}</b>
+    </>
+
+
+otherArm : R, Int → Html Msg
+otherArm r k =
+    <>
+        {case k of
+            2 →
+                <section data-arm="list">{List.length (List.push r.xs 1)}</section>
+
+            _ →
+                <section data-arm="list-other">{List.length r.xs}</section>
+        }
+    </>
+
+
+slot : R, Int → Html Msg
+slot r k =
+    <>
+        {if k > 1 then
+            <section data-arm="slot">{({ r | xs = [ 5, 6 ] }).n}</section>
+         else
+            <section data-arm="slot-none">none</section>
+        }
+        <b>{List.length r.xs}</b>
+    </>
+
+
+whole : R, Int → Html Msg
+whole r k =
+    <>
+        {if k > 1 then
+            <section data-arm="whole">{Dict.size (r.d.insert "k" 1)}</section>
+         else
+            <section data-arm="whole-none">none</section>
+        }
+        <b>{sizes r}</b>
+    </>
+
+
+page : R, Int → Html Msg
+page r k =
+    <main>
+        {laterSame (fresh ⊤) k}
+        {otherArm (fresh ⊤) k}
+        {slot (fresh ⊤) k}
+        {whole (fresh ⊤) k}
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+view : Bool → Html Msg
+view shown = page (fresh ⊤) (if shown then 2 else 0)
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"
