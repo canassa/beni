@@ -4811,7 +4811,7 @@ paths:
   where the kept atoms were the answer (#3331). The kept atoms are indexed once, where the second pair
   reads them (the first is walked, as before), and used while the index passes over more reads than
   it leaves to the walk, give or take 3 (`laterIndex`): by root and entry, each kept atom and each atom of the base of a kept
-  atom of an answer root (which `atomsReach` reads beside it), in each key by the earliest write for
+  atom of an answer root (which `atomsReach` reads beside it; *amended 2026-12-31, #3450: read apart, by their answers, `keptBases`*), in each key by the earliest write for
   which it is not old by its `dead` (`isOld`). A pair reads the keys of the side with fewer, a
   lookup each: the write's index (`w_ix`) or the kept keys that hold an atom not old for the write.
   The atoms of a key that both have, not old for the write, are tested as `atomsReach` tests them. A
@@ -4858,6 +4858,29 @@ paths:
   read inside a check (§9), past the budget, or for a root whose entries are not made. A safe build
   tests the first 1 024 reads of a frame that the kept atoms of a root passed over again
   (`checkRootKept`). *Measured in §8.1, *As built 2026-12-30, slice 6*.*
+  *Amended 2026-12-31 (#3450): a write that is not indexed is read by keys, each once.* The second
+  rule above held for fewer than `Loc.lookup_units` kept keys; with more, the test looked the write
+  up atom by atom, and tested a key's entries once for each atom of the write of that key. A write
+  of 14 atoms over 4 keys, against a kept list of 25 atoms whose 5 keys hold an entry not old for
+  it, counted 126 units where the walk counted 40, and the safe check stopped there. Now a write that
+  is not indexed is read by the kept keys that hold an entry not old for it, as the second rule
+  says, whatever their number (`keptByKey`), unless the write's atoms sorted by key (a unit for each
+  atom and each level of the sort) and a lookup for each of its atoms count fewer units than those
+  keys are: then each key of the write is looked up once, and its entries are tested once against
+  every atom of the write of that key (`keptByWrite`). The first counts at most twice the walk: each
+  entry tested is an atom that the walk tests, a unit where it is old or of another arm, and the
+  scan of the write for a key is counted where the walk counts the comparisons of a live atom of it
+  with each atom of the write. The second counts fewer units than the keys are, and the test of
+  each key's entries once. The bases of answers are no longer entries of the index: each kept atom
+  of an answer root with a base is kept apart, by `from`, and after the keys, for every kind of write,
+  the base of each such answer atom that is not old for the write, of a live arm and not the answer
+  the write skips is read as `atomsReach` reads it: an atom of it that is old or of another arm
+  compared with nothing and counted nothing, another compared with the write's atoms of its key (a
+  lookup, for a write that is indexed) or with each atom of the write (`keptBases`). So the answer is
+  tested once, as the walk tests it. An index of the bases by their keys tested the answer again for
+  each atom of its base, and a base of seven atoms under an answer of another arm counted 56 units
+  against the walk's 22 (the adversarial review). A write that is not indexed and holds more than 32 atoms (past the budget, or no
+  memory for its index) is scanned. Fixtures `run/RootKeptBoundLive`, `ownership/RootKeptBases`.
 - **A renewal that a holder the walk does not follow makes costs its width** (*added 2026-12-29*,
   #3293). `knob world turn = Cmd.perform λ_ → Ref.update world turn` over a `Ref` of a record of n
   fields: the closure renews every field of the cell with the answer of the captured `turn`, and

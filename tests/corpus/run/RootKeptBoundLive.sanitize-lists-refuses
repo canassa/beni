@@ -1,0 +1,7 @@
+# The last line reads `r0`, and each line's list can be `r0` (`j` is `Just`, `k` is `Just`, the length is 1, `l` is `Nothing`, `k` is `Nothing`): every push is refused. A safe build stopped at the bound of the test of a later read by the root's kept atoms (ownership-kernel.md §8.1 rule D, #3450).
+68:17 list_still_used List.push
+76:17 list_still_used List.push
+78:37 list_still_used List.push
+82:17 list_still_used List.push
+87:65 list_still_used List.push
+88:38 list_still_used List.push
