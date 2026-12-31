@@ -3,7 +3,9 @@
 -- `Js.ref` is `impure`, and a new cell reads nothing outside the program, so
 -- `direct` and `helped`, whose cell a helper makes, are no effect. What a
 -- cell first holds still counts: `clocked` holds the clock, the build and
--- the browser would differ, and it is the one read refused.
+-- the browser would differ, and it is the one read refused. The walk meets
+-- the last read first, so `fromClock` is written first: if a plain cell were
+-- an effect, the error would name `helped` or `direct`.
 import Browser
 import Cells
 import Html exposing (Html)
@@ -24,7 +26,7 @@ update msg model =
 view : Int → Html Msg
 view model =
     <div data-role="app">
-        <output>{model + Cells.plain ⊤ + Cells.throughHelper ⊤ + Cells.fromClock ⊤}</output>
+        <output>{model + Cells.fromClock ⊤ + Cells.throughHelper ⊤ + Cells.plain ⊤}</output>
         <button onClick={Inc}>+</button>
     </div>
 
