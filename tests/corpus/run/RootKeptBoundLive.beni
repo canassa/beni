@@ -1,0 +1,95 @@
+-- A chain of `case`, `if` and `Result.withDefault` lines pushes onto one
+-- list, and the last line reads the list it started from, so every push is
+-- refused. A later read of the chain's roots is tested by their kept atoms
+-- (`ownership-kernel.md` §8, *A later read of a local root reads the root's
+-- kept atoms*); the write is not indexed (14 atoms over 4 keys) and the
+-- kept list has 5 keys with an entry not old for it. The test looked up
+-- each atom of the write and tested its key's entries once for each, 126
+-- units where the walk of the root's runs counted 40, and a safe build
+-- stopped at the check of that bound (§8.1 rule D, #3450). It now reads by
+-- the kept keys, each once.
+import List
+import Maybe
+import Node exposing (Program)
+import Result
+import String
+
+
+type T
+    = A
+    | B
+    | C
+
+
+onA : T, List Int, (List Int → List Int) → List Int
+onA t xs f =
+    case t of
+        A →
+            f xs
+
+        _ →
+            xs
+
+
+onB : T, List Int, (List Int → List Int) → List Int
+onB t xs f =
+    case t of
+        B →
+            f xs
+
+        A →
+            xs
+
+        C →
+            xs
+
+
+pick3 : T, a, a, a → a
+pick3 t a b c =
+    case t of
+        A →
+            a
+
+        B →
+            b
+
+        C →
+            c
+
+
+step : Maybe Int, Maybe Int, Maybe Int, T, T, List Int → String
+step k j l t u r0 =
+    r3 =
+        case j of
+            Just _ →
+                r0
+
+            Nothing →
+                List.push r0 2
+
+    r5 =
+        case k of
+            Just _ →
+                r3
+
+            Nothing →
+                List.push r3 4
+
+    r6 = if List.length r5 > 1 then List.push r5 1 else r5
+    r7 =
+        case l of
+            Just x →
+                List.push r6 x
+
+            Nothing →
+                r6
+
+    r8 = Result.withDefault (Result.map (Result.fromMaybe k 0) (List.push r7 _)) r7
+    r10 = if List.length r8 > 1 then List.push r8 1 else r8
+    [ List.sum r0 * 100 + List.length r0, List.sum r10 * 100 + List.length r10 ]
+        ▷ List.map String.fromInt
+        ▷ String.join ","
+
+
+main : Program
+main = Node.printLines [ step (Just 3) Nothing (Just 100) A B [ 1 ] ]

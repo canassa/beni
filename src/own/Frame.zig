@@ -5685,9 +5685,11 @@ fn laterLive(f: *const Frame, k: LaterKept, at: u32) usize {
 /// old for the write and that the write has are read: from the side with
 /// fewer keys, a lookup each. The entries of such a key that are not old
 /// for the write (a prefix of its run, `laterGroup`) are then tested as
-/// `atomsReach` tests a kept atom and the atoms of an answer's base. Where
-/// the write is not indexed and the lookups are as many units as the atoms,
-/// the atoms are scanned (`atomsReach`). Past the budget it can.
+/// `atomsReach` tests a kept atom and the atoms of an answer's base. A
+/// write that is not indexed is read by the kept keys (`keptByKey`), or by
+/// its own keys where their sort and lookups count fewer units than the
+/// kept keys are (`keptByWrite`), each key once (#3450). Past the budget it
+/// can.
 fn keptReaches(f: *Frame, ki: u32, w: []const Atom) Error!bool {
     const k = f.later_kepts.items[ki];
     const all = f.later_buf.items[k.start..][0..k.len];
@@ -5698,51 +5700,21 @@ fn keptReaches(f: *Frame, ki: u32, w: []const Atom) Error!bool {
     // Every key holds only entries that are old for the write: no kept atom
     // is compared with any (`isOld`), and the test is a step.
     if (nc == 0) return f.charge(1);
-    // The scan of an indexed write counts a lookup at least for each atom
-    // of a key with an entry not old for it (`overlapIndexed`, past
-    // `w_index_min` atoms), so the index's lookups count no more; the scan
-    // of a small write counts a unit at least for each atom.
-    if (!indexed and Loc.lookup_units * @min(nc, nw) >= all.len) return f.atomsReach(all, w);
-    if (!indexed and nc < Loc.lookup_units and w.len <= w_index_min) {
-        // Fewer keys with an entry not old for the write than a lookup
-        // counts: the entries of each are tested as `atomsReach` tests them,
-        // and the write is scanned for the key's atoms (a unit for each atom
-        // of the write) only where one of them is live for it, so an entry of
-        // another arm (`atomLive`) counts the step that the walk counts.
-        var buf: [w_index_min]Atom = undefined;
-        for (f.later_cands.items[k.cands..][0..nc]) |c| {
-            var ys: ?[]const Atom = null;
-            for (f.laterGroup(k, c.key, at)) |e| {
-                if (e.via != none) {
-                    const x = f.later_buf.items[e.via];
-                    if (x.root == f.skip_answer or f.isOld(x) or !f.atomLive(x)) continue;
-                }
-                if (f.isOld(e.a) or !f.atomLive(e.a)) {
-                    if (f.charge(1)) return true;
-                    continue;
-                }
-                const got = ys orelse blk: {
-                    if (f.charge(w.len)) return true;
-                    var n: usize = 0;
-                    for (w) |y| if (y.root == c.key[0] and y.e == c.key[1]) {
-                        buf[n] = y;
-                        n += 1;
-                    };
-                    ys = buf[0..n];
-                    break :blk buf[0..n];
-                };
-                if (f.charge(got.len + 1)) return true;
-                for (got) |y| if (f.overlap(e.a, y) and f.pairLive(e.a, y)) return true;
-            }
-        }
-    } else if (!indexed) {
-        for (w) |y| {
-            if (f.charge(Loc.lookup_units)) return true;
-            const xs = f.laterGroup(k, .{ y.root, y.e }, at);
-            if (xs.len == 0) continue;
-            if (f.keptGroupReaches(xs, &.{y})) return true;
-        }
-    } else if (nc <= nw) {
+    if (!indexed) {
+        // A write that is not indexed is of at most 32 atoms (`indexWrite`),
+        // but past the budget or out of memory (`makeIndex`): those atoms are
+        // scanned (`atomsReach`).
+        if (w.len > w_index_min) return f.atomsReach(all, w);
+        // Its atoms sorted by key, then a lookup of each key, count more
+        // units than the kept keys with an entry not old for the write: each
+        // kept key is tested (`keptByKey`), a unit for each of its entries
+        // and a scan of the write only where one of them is live. Else the
+        // write's keys are looked up (`keptByWrite`).
+        const lg = std.math.log2_int_ceil(usize, w.len + 1);
+        if ((Loc.lookup_units + lg) * w.len >= nc) return f.keptByKey(k, w, at, nc);
+        return f.keptByWrite(k, w, at, lg);
+    }
+    if (nc <= nw) {
         for (f.later_cands.items[k.cands..][0..nc]) |c| {
             if (f.charge(Loc.lookup_units)) return true;
             const ys = f.w_ix.group(c.key[0], c.key[1]);
@@ -5771,6 +5743,12 @@ fn keptGroupReaches(f: *Frame, xs: []const LaterEnt, ys: []const Atom) bool {
         if (e.via != none) {
             const x = f.later_buf.items[e.via];
             if (x.root == f.skip_answer or f.isOld(x) or !f.atomLive(x)) continue;
+            // The scan compares a base's atom with each atom of the write,
+            // and an old one or one of another arm with none, uncounted.
+            if (f.isOld(e.a) or !f.atomLive(e.a)) continue;
+            if (f.charge(ys.len)) return true;
+            for (ys) |y| if (f.overlap(e.a, y) and f.pairLive(e.a, y)) return true;
+            continue;
         }
         if (f.isOld(e.a) or !f.atomLive(e.a)) {
             if (f.charge(1)) return true;
@@ -5778,6 +5756,69 @@ fn keptGroupReaches(f: *Frame, xs: []const LaterEnt, ys: []const Atom) bool {
         }
         if (f.charge(ys.len + 1)) return true;
         for (ys) |y| if (f.overlap(e.a, y) and f.pairLive(e.a, y)) return true;
+    }
+    return false;
+}
+
+/// `keptReaches` for a write `w` of at most 32 atoms that is not indexed,
+/// by the `nc` keys of the kept list `k` that hold an entry not old for the
+/// write (`laterLive`): the entries of each are tested as `atomsReach`
+/// tests them, and the write is scanned for the key's atoms (a unit for
+/// each atom of the write) only where one of them is live for it. Each
+/// entry tested is an atom that the walk tests, a unit where it is old or
+/// of another arm, and where it is live the units of the walk's test of it
+/// count the scan and the comparisons both: so the test counts at most
+/// twice the walk (kernel §8.1 rule D). No lookup.
+fn keptByKey(f: *Frame, k: LaterKept, w: []const Atom, at: u32, nc: usize) bool {
+    var buf: [w_index_min]Atom = undefined;
+    for (f.later_cands.items[k.cands..][0..nc]) |c| {
+        var ys: ?[]const Atom = null;
+        for (f.laterGroup(k, c.key, at)) |e| {
+            if (e.via != none) {
+                const x = f.later_buf.items[e.via];
+                if (x.root == f.skip_answer or f.isOld(x) or !f.atomLive(x)) continue;
+                if (f.isOld(e.a) or !f.atomLive(e.a)) continue;
+            } else if (f.isOld(e.a) or !f.atomLive(e.a)) {
+                if (f.charge(1)) return true;
+                continue;
+            }
+            const got = ys orelse blk: {
+                if (f.charge(w.len)) return true;
+                var n: usize = 0;
+                for (w) |y| if (y.root == c.key[0] and y.e == c.key[1]) {
+                    buf[n] = y;
+                    n += 1;
+                };
+                ys = buf[0..n];
+                break :blk buf[0..n];
+            };
+            if (f.charge(got.len + @intFromBool(e.via == none))) return true;
+            for (got) |y| if (f.overlap(e.a, y) and f.pairLive(e.a, y)) return true;
+        }
+    }
+    return false;
+}
+
+/// `keptReaches` for a write `w` of at most 32 atoms that is not indexed,
+/// by the write's keys: its atoms sorted by key (a unit for each atom and
+/// each level of the sort, `lg`), then a lookup of each key in the kept
+/// list `k`, and the entries of the key that are not old for the write
+/// tested once against every atom of the write of that key
+/// (`keptGroupReaches`), as the walk tests each atom once.
+fn keptByWrite(f: *Frame, k: LaterKept, w: []const Atom, at: u32, lg: usize) bool {
+    var buf: [w_index_min]Atom = undefined;
+    const ws = buf[0..w.len];
+    @memcpy(ws, w);
+    if (f.charge(w.len * lg)) return true;
+    std.mem.sort(Atom, ws, {}, keyLess);
+    var i: usize = 0;
+    while (i < ws.len) {
+        var j = i + 1;
+        while (j < ws.len and ws[j].root == ws[i].root and ws[j].e == ws[i].e) j += 1;
+        if (f.charge(Loc.lookup_units)) return true;
+        const xs = f.laterGroup(k, .{ ws[i].root, ws[i].e }, at);
+        if (xs.len != 0 and f.keptGroupReaches(xs, ws[i..j])) return true;
+        i = j;
     }
     return false;
 }
