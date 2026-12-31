@@ -10,11 +10,12 @@
 //   reading of its words: `stored a → fresh List a` (`[a, a]`), `stored a, stored a → fresh List a`
 //   (`[a, b, a]`), a row with no parameter cell (`unused Int → fresh List PR`, `() => [r, r]`), a fresh
 //   type variable read as a list (`unused Int, unused List PR → fresh a`), a list inside a pair
-//   (`stored a → fresh List a × Int`), a `Js.Value` made by a row and read back through `Js.to`, an element of a list of lists
-//   (`elementof a` answering `[l[i][0], l[i][0]]`), and one list in two records (`stored List Int → fresh
-//   List PR`). Carrier: a local, a parameter, a parameter two calls deep, a wrapper in a second module, a
-//   generic wrapper, a record field. Pattern: `[ b, …rest ]`, `[ …rest, b ]`. Write: the item's slot, or a
-//   push of its nested list in a new record. Each reads `rest` after the write (`live`) or not (`dead`).
+//   (`stored a → fresh List a × Int`), a `Js.Value` made by a row and read back through `Js.to`, an
+//   element of a list of lists (`elementof a` answering `[l[i][0], l[i][0]]`), and one list in two
+//   records (`stored List Int → fresh List PR`). Carrier: a local, a parameter, a parameter two calls
+//   deep, a wrapper in a second module, a generic wrapper, a record field. Pattern: `[ b, …rest ]`,
+//   `[ …rest, b ]`. Write: the item's slot, or a push of its nested list in a new record. Each reads
+//   `rest` after the write (`live`) or not (`dead`).
 // - `pair.<row>.<carrier>.<write>`: a `fresh` row answering one new record at two locations of a new value
 //   (both parts of a pair, a record's field and its list), written at one and read at the other.
 // - `entry.<maker>`: a page whose `init` makes the model's list with a row, and whose `update` writes an item.
