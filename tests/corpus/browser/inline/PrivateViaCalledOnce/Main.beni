@@ -1,0 +1,24 @@
+-- Both extractors run. `probe` is not `pub` and is called from one place, so
+-- the release build before wrote its body there only, and the page's
+-- listener named a variable that nothing declares (#2778).
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+view : String → Html String
+view text =
+    <main>
+        <button id="box" onProbe={λvalue → value}>send</button>
+        <button id="tag" onTagged={λvalue → value}>tag</button>
+        <p id="out">{text}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → "none"
+        , update = λnext _ → next
+        , view = view
+        }

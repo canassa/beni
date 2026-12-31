@@ -1,0 +1,36 @@
+-- A read of a cell after an update of it threw, in a program that also hands
+-- `Ref.with` on as a value. The value keeps `core/Ref`'s own `with`, whose
+-- `read` holds the one call of `stale` that the module shows; the calls
+-- written in place name `stale` too, from code no module shows. The release
+-- build before took `stale` for a function called once (backend.md §9, *A
+-- function called once is written where it is called*) and did not declare
+-- it: the hook's read stopped with a ReferenceError and not with the defect
+-- "a cell was read after an update of it threw" (#2778).
+import Io
+import List
+import Log
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+deep : Int → Int
+deep n = if n < 0 then 0 else 1 + deep (n + 1)
+
+
+total : List Int → Int
+total xs = List.foldl xs 0 λx sum → x + sum
+
+
+apply : (Ref (List Int), (List Int → Int) → Int), Ref (List Int) → Int
+apply f r = f r total
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = Ref.make [ 1, 2 ]
+    Log.info "value ${String.fromInt (apply Ref.with r)}"
+    Task.onDefect λ⊤ → Log.info "hook ${String.fromInt (Ref.with r total)}"
+    Ref.update r λxs → List.push (List.push (List.copy xs) 4) (deep 0)
+    Node.print "after"
