@@ -6645,7 +6645,9 @@ test "ownership: walks that reach one function or value by many paths end" {
     const Case = struct { dir: []const u8, name: []const u8, accepted: bool, why: []const u8 = "" };
     const f6 = "blind7f-faults";
     const f7 = "bounded-walk-faults";
-    const limit = "the walk took more than 134217728 steps";
+    // The limit of the budget that the declaration earns (kernel §8): below
+    // `max_walk_steps` since it is 2²⁷ (amended 2026-12-31).
+    const limit = "units of work (what the declaration";
     const cases = [_]Case{
         .{ .dir = f6, .name = "closure-dag.live", .accepted = false, .why = "`List.push` changes `xs` in place … after the change" },
         .{ .dir = f6, .name = "closure-dag.dead", .accepted = true },
@@ -6731,7 +6733,9 @@ test "ownership: runtime calls into the program, and one step budget per declara
     const r = "runtime-calls-faults";
     const tea = "platforms/browser-tea";
     const via = "`Schema.conversion` is handed a function here that changes a value in place … where the function goes: a function that writes its";
-    const limit = "the walk took more than 134217728 steps";
+    // The limit of the budget that the declaration earns (kernel §8): below
+    // `max_walk_steps` since it is 2²⁷ (amended 2026-12-31).
+    const limit = "units of work (what the declaration";
     const cases = [_]Case{
         .{ .dir = g, .name = "schema-via.live", .accepted = false, .why = via },
         .{ .dir = g, .name = "schema-via.dead", .accepted = false, .why = via },
@@ -7209,9 +7213,11 @@ test "ownership: a let that a markup lowering keeps, and a long chain of writes:
 // climb counts now (kernel §8), so the walk stops at its budget. Since
 // #3036 the climb takes the jumps of the arms, O(log depth) contexts for
 // each pair (kernel §8, *A climb of the arms is a few steps*): 60 writes
-// are judged, and 240 writes make enough pairs, each counted by the
-// contexts it reads, that the walk stops at its budget. Counted as one
-// unit a pair, they would be judged.
+// are judged, and 240 writes beside 40 000 reads make enough pairs, each
+// counted by the contexts it reads, that the walk stops at its budget.
+// Counted as one unit a pair, they would be judged. Until the budget of a
+// declaration was 2²⁷ (kernel §8, amended 2026-12-31), 10 000 reads were
+// enough.
 test "ownership: the contexts that a pair of a write and a read climb are counted" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -7231,7 +7237,7 @@ test "ownership: the contexts that a pair of a write and a read climb are counte
         try main.print(a, "\n{s}_ →\n", .{arm});
         if (d == 1) {
             try main.print(a, "{s}    ys = [ n ]\n{s}    List.sum [ List.length ys", .{ arm, arm });
-            for (1..10_000) |_| try main.appendSlice(a, ", List.length ys");
+            for (1..40_000) |_| try main.appendSlice(a, ", List.length ys");
             try main.appendSlice(a, " ]\n");
         } else try main.print(a, "{s}    0\n", .{arm});
     }

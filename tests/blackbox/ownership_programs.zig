@@ -34,8 +34,9 @@ pub const Program = struct {
     verdict: Verdict,
 };
 
-/// The text of the limit of one declaration's walk.
-pub const step_limit = "the walk took more than 134217728 steps";
+/// The text of the limit of one declaration's walk: the budget that it
+/// earns, below `max_walk_steps` (kernel §8, amended 2026-12-31).
+pub const step_limit = "units of work (what the declaration";
 
 /// A sweep's program: its directory under `bench/ownership-sweeps/`, and
 /// whether its limit is an error.
