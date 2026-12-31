@@ -1827,6 +1827,91 @@ test "worker discovery terminates cycles and emits identical entries at jobs 1 a
     }
 }
 
+/// The build part of the fingerprint that the one worker entry under `out`
+/// installs. The page's descriptor must hold the same fingerprint, which is
+/// what a handshake compares.
+fn workerBuildFingerprint(w: *World, out: []const u8, page: []const u8) ![]const u8 {
+    const arena = w.arena.allocator();
+    var fingerprint: ?[]const u8 = null;
+    for (try w.listFiles(out)) |path| {
+        if (!std.mem.startsWith(u8, path, "_workers/") or !std.mem.endsWith(u8, path, "/_main.mjs")) continue;
+        try testing.expect(fingerprint == null);
+        const entry = try w.read(try std.fmt.allocPrint(arena, "{s}/{s}", .{ out, path }));
+        const install = "globalThis.__beniWorkerFingerprint = \"";
+        try testing.expect(std.mem.startsWith(u8, entry, install));
+        fingerprint = entry[install.len..][0..std.mem.indexOfScalar(u8, entry[install.len..], '"').?];
+    }
+    const whole = fingerprint orelse return error.NoWorkerEntry;
+    const js = try w.read(try std.fmt.allocPrint(arena, "{s}/{s}", .{ out, page }));
+    try testing.expect(std.mem.indexOf(u8, js, try std.fmt.allocPrint(arena, "\"{s}\"", .{whole})) != null);
+    try testing.expectEqual(@as(usize, 16 + 1 + 16), whole.len);
+    return whole[0..16];
+}
+
+// The `emit/` goldens mask the build part of a worker fingerprint (#2285), so
+// they cannot see it stop following the sources: this does.
+test "a worker's build fingerprint moves with core, the platform, a foreign sibling and the program" {
+    // PREPARE
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const arena = w.arena.allocator();
+    try writeWorkerPlatform(&w);
+    try w.copyTreeInto("core", "mycore", "_");
+    try w.write("Main.beni",
+        \\import Page
+        \\import Worker
+        \\
+        \\worker : Worker.Program String String ⊤
+        \\worker = Worker.program { init = λ_ _ → ⊤, start = λ_ _ → ⊤, handle = λmessage _ _ → message }
+        \\
+        \\start : ⊤ → ⊤
+        \\start _ =
+        \\    _ = Worker.open worker
+        \\    ⊤
+        \\
+        \\main : Page.Program
+        \\main = Page.program start
+        \\
+    );
+    const Edit = struct { path: []const u8, comment: []const u8 };
+    const edits = [_]Edit{
+        .{ .path = "mycore/Basics.beni", .comment = "-- edited\n" },
+        .{ .path = "mycore/List.js", .comment = "// edited\n" },
+        .{ .path = "platform/Page.beni", .comment = "-- edited\n" },
+        .{ .path = "platform/Worker.js", .comment = "// edited\n" },
+        .{ .path = "Main.beni", .comment = "-- edited\n" },
+    };
+    for ([_]bool{ false, true }) |release| {
+        const page = if (release) "_main.mjs" else "Main.mjs";
+        const args = try std.mem.concat(arena, []const u8, &.{
+            &.{ "build", "--platform=platform", "--core-root=mycore", "--out=out", "--no-source-maps", "Main.beni" },
+            if (release) &.{"--release"} else &.{},
+        });
+        // EXECUTE: the same sources twice, then one comment more in one file.
+        var seen: [1 + edits.len][]const u8 = undefined;
+        for (0..2) |again| {
+            const built = try w.run(args);
+            try testing.expectEqual(@as(u8, 0), built.exit_code);
+            const build = try workerBuildFingerprint(&w, "out", page);
+            if (again == 1) try testing.expectEqualStrings(seen[0], build);
+            seen[0] = build;
+        }
+        for (edits, 1..) |change, i| {
+            const before = try w.read(change.path);
+            try w.write(change.path, try std.mem.concat(arena, u8, &.{ before, change.comment }));
+            const built = try w.run(args);
+            try testing.expectEqual(@as(u8, 0), built.exit_code);
+            seen[i] = try workerBuildFingerprint(&w, "out", page);
+            try w.write(change.path, before);
+            // VERIFY OUTPUT AND SIDE EFFECTS
+            for (seen[0..i]) |earlier| if (std.mem.eql(u8, earlier, seen[i])) {
+                std.debug.print("an edit of {s} does not move the worker build fingerprint (release: {})\n", .{ change.path, release });
+                return error.FingerprintDidNotMove;
+            };
+        }
+    }
+}
+
 test "worker runtime factories are diagnosed before writing any output" {
     // PREPARE
     var w = try World.init(testing.allocator, testing.io);
