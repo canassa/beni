@@ -4,31 +4,33 @@ const IframeSrcdoc$main = ($id$1) => {
   const $root$2 = Inline$root(undefined);
   const $init$3 = "<p>a</p>";
   let $model$4 = $init$3;
-  $root$2.insertAdjacentHTML("beforeend", "<main><iframe sandbox srcdoc=\"&lt;p title=&quot;a &amp; b&quot;>x&lt;/p>&lt;script>alert(1)&lt;/script>&lt;/iframe>\"></iframe><iframe sandbox>");
-  const $node$5 = $root$2.lastChild;
+  const $box$6 = $root$2.cloneNode();
+  $box$6.innerHTML = "<main><iframe sandbox srcdoc=\"&lt;p title=&quot;a &amp; b&quot;>x&lt;/p>&lt;script>alert(1)&lt;/script>&lt;/iframe>\"></iframe><iframe sandbox>";
+  const $node$5 = $box$6.lastChild;
   Inline$own(() => {
     $node$5.remove();
   });
-  const $element$6 = $node$5.childNodes[1];
-  const $table$7 = [[[]]];
+  const $element$7 = $node$5.childNodes[1];
+  const $table$8 = [[[]]];
   Inline$entry(() => {
-    const $attributeNode$8 = $element$6;
-    const $attributeValue$9 = $model$4;
-    if ($attributeNode$8.getAttribute("srcdoc") !== $attributeValue$9) {
-      $attributeNode$8.setAttribute("srcdoc", $attributeValue$9);
+    const $attributeNode$9 = $element$7;
+    const $attributeValue$10 = $model$4;
+    if ($attributeNode$9.getAttribute("srcdoc") !== $attributeValue$10) {
+      $attributeNode$9.setAttribute("srcdoc", $attributeValue$10);
     }
-  }, $table$7[0][0]);
-  const $onKey$13 = ($value$11) => {
-    const $before$12 = $model$4;
-    $model$4 = Basics$append($before$12, "<p>b</p>");
-    Inline$pass($table$7[0][0]);
+  }, $table$8[0][0]);
+  const $onKey$14 = ($value$12) => {
+    const $before$13 = $model$4;
+    $model$4 = Basics$append($before$13, "<p>b</p>");
+    Inline$pass($table$8[0][0]);
   };
-  const $dispatch$10 = ($msg$14) => {
-    $onKey$13($msg$14);
+  const $dispatch$11 = ($msg$15) => {
+    $onKey$14($msg$15);
     return;
   };
-  Inline$on($node$5, $dispatch$10, undefined, () => null);
+  Inline$on($node$5, $dispatch$11, undefined, () => null);
   Inline$first();
+  $root$2.append($node$5);
 };
 export { IframeSrcdoc$main };
 //# sourceMappingURL=IframeSrcdoc.mjs.map

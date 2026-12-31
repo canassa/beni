@@ -4,56 +4,58 @@ const TotalCallBranchOwnership$main = ($id$1) => {
   const $root$2 = Inline$root("root");
   const $init$3 = false;
   let $model$4 = $init$3;
-  $root$2.insertAdjacentHTML("beforeend", "<main><section data-arm=left><p></section><section data-arm=right><p></section><button>Toggle");
-  const $node$5 = $root$2.lastChild;
+  const $box$6 = $root$2.cloneNode();
+  $box$6.innerHTML = "<main><section data-arm=left><p></section><section data-arm=right><p></section><button>Toggle";
+  const $node$5 = $box$6.lastChild;
   Inline$own(() => {
     $node$5.remove();
   });
-  const $elements$6 = $node$5.querySelectorAll("*");
-  const $table$7 = [[[]]];
+  const $elements$7 = $node$5.querySelectorAll("*");
+  const $table$8 = [[[]]];
   Inline$entry(() => {
-    let $arm$9;
-    let $value$11;
-    let $selected$12;
-    let $value$15;
+    let $arm$10;
+    let $value$12;
+    let $selected$13;
     let $value$16;
-    let $selected$17;
-    let $value$20;
+    let $value$17;
+    let $selected$18;
+    let $value$21;
     {
-      const $t$8 = [1];
-      const $t$10 = $model$4 ? 0 : 1;
-      $arm$9 = $t$10;
-      $value$11 = $arm$9;
-      $selected$12 = !$arm$9;
-      if ($selected$12) {
-        const $t$13 = List$push($t$8, 2);
-        const $t$14 = $t$13.length;
-        $value$15 = `${$t$14}`;
+      const $t$9 = [1];
+      const $t$11 = $model$4 ? 0 : 1;
+      $arm$10 = $t$11;
+      $value$12 = $arm$10;
+      $selected$13 = !$arm$10;
+      if ($selected$13) {
+        const $t$14 = List$push($t$9, 2);
+        const $t$15 = $t$14.length;
+        $value$16 = `${$t$15}`;
       }
-      $value$16 = !$arm$9;
-      $selected$17 = $arm$9;
-      if ($selected$17) {
-        const $t$18 = List$push($t$8, 3);
-        const $t$19 = $t$18.length;
-        $value$20 = `${$t$19}`;
+      $value$17 = !$arm$10;
+      $selected$18 = $arm$10;
+      if ($selected$18) {
+        const $t$19 = List$push($t$9, 3);
+        const $t$20 = $t$19.length;
+        $value$21 = `${$t$20}`;
       }
     }
-    Inline$when($elements$6[0], $value$11);
-    if ($selected$12) {
-      Inline$text($elements$6[1], $value$15);
+    Inline$when($elements$7[0], $value$12);
+    if ($selected$13) {
+      Inline$text($elements$7[1], $value$16);
     }
-    Inline$when($elements$6[2], $value$16);
-    if ($selected$17) {
-      Inline$text($elements$6[3], $value$20);
+    Inline$when($elements$7[2], $value$17);
+    if ($selected$18) {
+      Inline$text($elements$7[3], $value$21);
     }
-  }, $table$7[0][0]);
-  Inline$on($elements$6[4], () => {
-    const $value$21 = "Toggle";
-    const $before$22 = $model$4;
-    $model$4 = !$before$22;
-    Inline$pass($table$7[0][0]);
+  }, $table$8[0][0]);
+  Inline$on($elements$7[4], () => {
+    const $value$22 = "Toggle";
+    const $before$23 = $model$4;
+    $model$4 = !$before$23;
+    Inline$pass($table$8[0][0]);
   });
   Inline$first();
+  $root$2.append($node$5);
 };
 export { TotalCallBranchOwnership$main };
 //# sourceMappingURL=TotalCallBranchOwnership.mjs.map

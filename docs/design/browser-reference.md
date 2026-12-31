@@ -410,9 +410,10 @@ difference of the step like any other, never a skip. A project whose own platfor
 `browser-inline` is built for side b from a copy
 whose layer names `browser-reference` instead. A layer that cannot be retargeted is listed
 (§7.5): one that imports `Inline` or declares a lowering of its own, and one that reaches into
-`browser-inline`'s way of writing the page — the four `Probe` layers that wrap
-`insertAdjacentHTML`, which is how `Inline` writes (`ArmListenerHidden`, `HelperEventDetached`,
-`HelperEventHidden`, `HelperEventInner`), and any such found later.
+`browser-inline`'s way of writing the page — the `Probe` layers that wrap
+the mount node's `cloneNode`, into whose copy `Inline` parses the page (`ArmListenerHidden`,
+`HelperEventDetached`, `HelperEventInner`; *amended 2026-12-31*: they wrapped
+`insertAdjacentHTML`), `HelperEventHidden`, and any such found later.
 
 ### 7.2 What is played
 
