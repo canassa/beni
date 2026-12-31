@@ -7656,6 +7656,14 @@ module â nothing outside the module can name it â is ONE saturated cal
 suspend, in another declaration that has no second body, inside a function (a top-level constant's
 expression would need a called arrow to hold the statements). A declaration that refers to itself
 qualifies only when every such reference is a tail self-call: it is a loop (Â§8).
+*Amended 2026-12-31* (#2778): a declaration that is used where no instruction of its module shows it
+is not called once, and is not taken in: a value the emitter calls itself, and a payload extractor
+that is not `pub`, which an event's listener calls (`boundary.md` §9.3). One list says which
+(`Lower.markUnshown`), and the pass that finds results nothing reads (`Lower.unobserved`) asks the
+same list. Before, an extractor that one function also called was written in that function only, and
+the listener named a variable that nothing declares (`browser/inline/PrivateViaCalledOnce`);
+`core/Ref`'s `stale`, which the operations written in place call, was lost in the same way
+(`run/RefStaleReadWithHandedOn`).
 
 **Which calls take it in â R47-3's rule, measured.** A body written in place has to bind every
 argument that is not an atom to a `const` of its own, which costs about what dropping the call and
@@ -7724,6 +7732,12 @@ before, it leaves the call standing (`Lower.leavesCall`).
   never left out, so every order that lowering discovers is the order it was. A body entered the
   same way takes in and names the same functions. A safety build checks that at every body written
   in place (`Lower.inlineEnd`), so the parts that are dropped are the parts that were dropped.
+  *Amended 2026-12-31* (#2778): the check knows a body by its declaration and its entry. The other
+  things a decision reads are the same for each writing of the body, and a safety build asserts it.
+  The declaration being lowered is the body's own. A body is always inside a function. A call finds
+  its callee open only when it is a call of the function itself: a candidate has one caller, so the
+  open bodies are the caller, the caller's caller and so on, and a call of one of them is a cycle
+  that nothing outside it uses, which reachability removes.
 - **How deep.** 8 bodies. No program of the corpus nests candidates more than 4 deep (7 720
   lowered modules of the release builds of `emit/`, `run/` and `browser/`: 3 337 at depth 1, 2 087
   at 2, 1 525 at 3, 771 at 4; `workers/` and `bench/corpus` reach 3), so each of them is lowered

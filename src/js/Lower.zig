@@ -13408,47 +13408,14 @@ pub const Lowerer = struct {
                 try l.pushTails(&stack, inst);
             }
         }
+        // What the module exports — its interface, and what no BIR of it
+        // shows a use of — is read by somebody this module cannot see.
         const dispatched = try l.scratch.alloc(bool, decls.len);
         @memset(dispatched, false);
-        for (l.in.dispatch.terms) |t| switch (t) {
-            .top => |u| if (@backingInt(u.decl) < decls.len) {
-                dispatched[@backingInt(u.decl)] = true;
-            },
-            else => {},
-        };
-        // What the module exports — its interface, and the entry point the
-        // build calls — is read by somebody this module cannot see.
         for (l.bir.interface) |decl_index| {
             if (decl_index.int() < decls.len) dispatched[decl_index.int()] = true;
         }
-        if (l.entryDecl()) |index| if (index < decls.len) {
-            dispatched[index] = true;
-        };
-        // And `core/Schema`'s core-private values, which the specialised
-        // path calls from other modules (`schema.md` §6).
-        if (l.in.graph.lookup(.core, InternPool.WellKnown.Schema.symbol()) == l.in.module) {
-            for (decls, 0..) |d, i| {
-                if (SchemaGraph.isCompiledValue(l.text(l.bir.symbol(d.name)))) dispatched[i] = true;
-            }
-        }
-        // And `core/List`'s, whose calls the emitter writes in other
-        // modules' code (`emitterCalled`): no BIR here shows them, so a
-        // beni-bodied `close` would otherwise look uncalled.
-        for (0..decls.len) |i| {
-            if (l.emitterCalled(@intCast(i))) dispatched[i] = true;
-        }
-        // And the vocabulary module's payload extractors that are not
-        // `pub`: a lowering's listener calls one while the event is
-        // dispatched (`extractor`, `boundary.md` §9.3), in no BIR, so a
-        // beni-bodied one with a block body would otherwise lose its
-        // `return` and hand the handler `undefined` (#1806).
-        if (l.in.graph.markup.vocabulary) |vocabulary| if (vocabulary == l.in.module) {
-            const iface = &l.in.interfaces[l.in.module.int()];
-            for (0..iface.events.len) |row| {
-                const decl = Reach.privateExtractor(iface, l.bir, @intCast(row)) orelse continue;
-                if (decl < decls.len) dispatched[decl] = true;
-            }
-        };
+        l.markUnshown(dispatched);
         for (decls, 0..) |d, i| {
             const index: u32 = @intCast(i);
             l.unobserved[i] = d.kind == .value and !d.is_pub and !dispatched[i] and
@@ -13561,6 +13528,51 @@ pub const Lowerer = struct {
         }
     }
 
+    /// Set `flags`, one per declaration, for each declaration of this module
+    /// that is used where no instruction of its BIR shows it: the uses of
+    /// the instructions are then not all its uses. `findInlines` takes in
+    /// no such declaration, and its result is read (`unobserved`).
+    fn markUnshown(l: *Lowerer, flags: []bool) void {
+        for (l.in.dispatch.terms) |t| switch (t) {
+            .top => |u| if (@backingInt(u.decl) < flags.len) {
+                flags[@backingInt(u.decl)] = true;
+            },
+            else => {},
+        };
+        // The entry point, which the build calls.
+        if (l.entryDecl()) |index| if (index < flags.len) {
+            flags[index] = true;
+        };
+        // `core/Schema`'s core-private values: the code a `schema`
+        // declaration compiles to calls them from other modules, and this
+        // module exports each that survives (`schema.md` §6).
+        if (l.in.graph.lookup(.core, InternPool.WellKnown.Schema.symbol()) == l.in.module) {
+            for (l.bir.decls, 0..) |d, i| {
+                if (SchemaGraph.isCompiledValue(l.text(l.bir.symbol(d.name)))) flags[i] = true;
+            }
+        }
+        // `core/List`'s, `core/Ref`'s and the others whose calls the emitter
+        // writes, here and in other modules' code (a list pattern, a scalar
+        // view, a `Ref.with`): a beni-bodied `close` would otherwise look
+        // uncalled, and `stale` called once (#2778).
+        for (0..flags.len) |i| {
+            if (l.emitterCalled(@intCast(i))) flags[i] = true;
+        }
+        // The vocabulary module's payload extractors that are not `pub`: a
+        // lowering's listener calls one while the event is dispatched
+        // (`extractor`, `boundary.md` §9.3). A beni-bodied one with a block
+        // body would otherwise lose its `return` and hand the handler
+        // `undefined` (#1806), and one that a function also calls would be
+        // written there only, and named where it is not declared (#2778).
+        if (l.in.graph.markup.vocabulary) |vocabulary| if (vocabulary == l.in.module) {
+            const iface = &l.in.interfaces[l.in.module.int()];
+            for (0..iface.events.len) |row| {
+                const decl = Reach.privateExtractor(iface, l.bir, @intCast(row)) orelse continue;
+                if (decl < flags.len) flags[decl] = true;
+            }
+        };
+    }
+
     /// Which declarations are written where their one call is, under
     /// `--release` (`backend.md` §9, *A function called once is written where
     /// it is called*): a live function of this module, not `pub`, not the
@@ -13596,34 +13608,10 @@ pub const Lowerer = struct {
         for (tags, data, 0..) |tag, d, i| {
             if (tag == .call and d.lhs < call_of.len) call_of[d.lhs] = @as(Inst.Index, @fromBackingInt(@intCast(i))).toOptional();
         }
+        // A reference counted here is never the only one of these.
         const named = try l.scratch.alloc(bool, decls.len);
         @memset(named, false);
-        for (l.in.dispatch.terms) |t| switch (t) {
-            .top => |u| if (@backingInt(u.decl) < decls.len) {
-                named[@backingInt(u.decl)] = true;
-            },
-            else => {},
-        };
-        if (l.entryDecl()) |index| if (index < decls.len) {
-            named[index] = true;
-        };
-        // `core/List`'s core-private values: the emitter calls them from
-        // code no `Bir` reference stands for (a list pattern, a scalar
-        // view), here and in other modules, so a reference counted here is
-        // never the only one.
-        if (l.in.graph.lookup(.core, InternPool.WellKnown.List.symbol()) == l.in.module) {
-            for (decls, 0..) |d, i| {
-                if (corePrivateSlot(l.bir.symbol(d.name)) != null) named[i] = true;
-            }
-        }
-        // `core/Schema`'s core-private values, on the same terms: the code a
-        // `schema` declaration compiles to calls them from other modules, and
-        // this module exports each that survives (`schema.md` §6).
-        if (l.in.graph.lookup(.core, InternPool.WellKnown.Schema.symbol()) == l.in.module) {
-            for (decls, 0..) |d, i| {
-                if (SchemaGraph.isCompiledValue(l.text(l.bir.symbol(d.name)))) named[i] = true;
-            }
-        }
+        l.markUnshown(named);
         const uses = try l.scratch.alloc(u32, decls.len);
         @memset(uses, 0);
         const self_uses = try l.scratch.alloc(u32, decls.len);
@@ -13850,8 +13838,21 @@ pub const Lowerer = struct {
         if (l.bir.instTag(callee) != .top or l.callsOperator(site)) return null;
         const index = l.bir.instData(callee).lhs;
         if (index >= l.inline_candidate.len or !l.inline_candidate[index]) return null;
-        if (l.inline_open[index]) return null;
-        if (l.decl_index == null or l.function_depth == 0) return null;
+        if (l.inline_open[index]) {
+            // Only a call of itself finds its declaration open: a candidate
+            // is called from one place, so the bodies open around a body are
+            // its caller, its caller's caller and so on, and one of them
+            // called from here would close a cycle nothing outside reaches,
+            // which is not live. So this answer is the call's own, however
+            // many bodies are open (`inlineEnd`).
+            if (std.debug.runtime_safety) std.debug.assert(l.decl_index == index);
+            return null;
+        }
+        if (l.decl_index == null or l.function_depth == 0) {
+            // A body written in place is a declaration's, inside a function.
+            if (std.debug.runtime_safety) std.debug.assert(l.inline_stack.items.len == 0);
+            return null;
+        }
         return index;
     }
 
@@ -13931,9 +13932,14 @@ pub const Lowerer = struct {
     /// `bit`: it has been seen. A safety build checks what `leavesCall`
     /// rests on — the body decided what it decided each time it was
     /// entered this way, which candidates it took in and which it named.
+    /// The key is the declaration and the entry. What else a decision reads
+    /// is the same for every such body: `decl_index` is the declaration
+    /// (asserted here), `function_depth` is only asked whether it is 0, and
+    /// `inline_open` answers for the call alone (both in `inlineTarget`).
     fn inlineEnd(l: *Lowerer, index: u32, bit: u8, outer: u64) Allocator.Error!void {
         l.inline_seen[index] |= bit;
         if (!std.debug.runtime_safety) return;
+        std.debug.assert(l.decl_index == index);
         const key = traceKey(index, bit);
         const gop = try l.inline_traces.getOrPut(l.scratch, key);
         if (!gop.found_existing) {

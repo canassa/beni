@@ -1,0 +1,21 @@
+-- load
+<body>
+  <main>
+    <button id="box">"send"</button>
+    <p id="out">"none"</p>
+  </main>
+</body>
+-- detail #box probe "a"
+<body>
+  <main>
+    <button id="box">"send"</button>
+    <p id="out">"probe"</p>
+  </main>
+</body>
+-- detail #box probe "b"
+<body>
+  <main>
+    <button id="box">"send"</button>
+    <p id="out">"other"</p>
+  </main>
+</body>

@@ -1,0 +1,40 @@
+--! A payload extractor that is not `pub`, `probe`, which one function of
+--! this module also calls (backend.md §9, *A function called once is written
+--! where it is called*). The event's use of it is in no instruction.
+
+import Html exposing (Html)
+import Js
+
+
+--| The event object the extractors are handed.
+pub foreign type Event
+
+
+--| The text, as a text hole shows it.
+pub markup text : String → Html msg
+
+
+--| The same markup, its messages passed through the function.
+pub markup map : Html a, (a → b) → Html b
+
+
+pub element "*"
+
+
+pub attribute "*" : String
+
+
+pub event "onProbe" name "probe" via probe : String
+
+
+pub event "onTagged" name "tagged" via tagged : String
+
+
+-- Not `pub`: `onProbe` names it, and `tagged` holds its one call.
+probe : Event → String
+probe ev = Js.to (Js.get (Js.from ev) "detail")
+
+
+--| The event's type and its detail.
+pub tagged : Event → String
+tagged ev = Js.to (Js.get (Js.from ev) "type") ++ ":" ++ probe ev
