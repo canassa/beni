@@ -1381,7 +1381,7 @@ every group of the module has been checked (§14.4).
    callee calls its `where` method. So the hole of the amendment above is closed: inside a pure
    function each of these is `impure_callback`, as the written call is
    (`check/bad/AppliedMethodInPureCallback`), and `--release` keeps a call whose answer nothing
-   reads (`run/AppliedMethodReleaseKept`, which printed `0` four times in release before).
+   reads (`run/AppliedMethodReleaseKept`, which printed `0` four times in release before). A method the body calls that suspends is `must_not_suspend` at the call, as at a written read (`build/bad/AppliedMethodSuspendingMethod`, which built before and dropped the rest of a suspending `mk`).
 2. **Unification joins.** Two function types that unify are one class, and so are the expansions
    of one alias applied to one argument list when unification merges the two names without
    meeting their expansions (`Unify.throughAlias`).
