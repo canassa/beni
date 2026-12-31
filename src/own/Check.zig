@@ -3191,8 +3191,9 @@ pub const Mod = struct {
         // A value of a function type with no parameters (an applied
         // function, `eq = (k = 1; λx y → …)`, or a constant, `pub eq =
         // keeper`) whose contract names every function its body can answer
-        // (`answers`, each a known code whose captures hold no cell): a call
-        // of it runs one of those, and does what that one's contract says
+        // (`answers`, each a known code whose captures hold no cell, or a
+        // declaration): a call of it runs one of those, and does what that
+        // one's contract says
         // (kernel §6 rule 11, amended 2026-12-31; #3437).
         if (try m.declContract(target)) |c| if (c.answers) |xs| if (xs.len != 0) return m.answersEffect(xs);
         if (try m.isFunction(target)) return .{ .no_contract = true };
@@ -3204,15 +3205,19 @@ pub const Mod = struct {
     /// join of each one's contract, read as a function's is. A named
     /// declaration is read by its own contract, and one of no parameters
     /// there, or a code whose contract does not match its parameters and
-    /// captures, has no contract.
+    /// captures, has no contract. A named declaration of this module is
+    /// noted as read (`row_read`), as `rowEdgeEffect` notes the target, so a
+    /// row that read its contract is read again when it changes.
     fn answersEffect(m: *Mod, xs: []const Contract.Made) Allocator.Error!Contract.Effect {
         var out: Contract.Effect = .{};
         for (xs) |x| {
             const c: *const Contract.Contract = if (x.inst == Contract.none) blk: {
                 if (x.decl[0] == Contract.none) return .{ .no_contract = true };
-                const d = (try m.declContract(x.decl)) orelse return .{ .no_contract = true };
-                if (d.arity == 0) return .{ .no_contract = true };
-                break :blk d;
+                const d = try m.declContract(x.decl);
+                if (x.decl[0] == m.in.module and x.decl[1] < m.row_read.bit_length) m.row_read.set(x.decl[1]);
+                const dc = d orelse return .{ .no_contract = true };
+                if (dc.arity == 0) return .{ .no_contract = true };
+                break :blk dc;
             } else blk: {
                 if (x.own_params == 0 or x.own_params + x.caps.len != x.contract.arity) return .{ .no_contract = true };
                 break :blk x.contract;

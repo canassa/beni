@@ -9270,7 +9270,7 @@ contents of a cell are locations, and that a call can change what a location of 
         table does not name; a derived method with no published fact; a row past the budget) is
         code that can host: every fallback of `Mod.edgeEffect` says `hosts`, so `evidenceAt` refuses
         it as hosting evidence by its own rule (CR14's U3;
-        `check/bad/inline/HostingEvidenceBoundToValue`). Code with no fact can also park its fiber
+        `check/bad/inline/HostingEvidenceBoundToValue`, kept by #3341 for its one refusal left, evidence with no fact, and deleted by #3437, since `pub go = hostGo` names its answer). Code with no fact can also park its fiber
         masked or lent, so each such fallback says `runs_on` too, but two: a derived method with no
         published fact, and a derived row past the budget (`Mod.rowInfo`), say `hosts` and not
         `runs_on`. A derived method calls only the well-known
