@@ -3435,7 +3435,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     method call and an operator of such a declaration whose contract names one function only, of as
     many parameters as the call has operands, is a call of that function, with its contract
     (`Frame.declCode`): a lambda's captures are values outside every frame, since none holds a
-    cell, and a declaration is read by its own contract. So an applied `eq` that only reads lets
+    cell (a schema that decodes to new cells is made again, as `madeOf` makes it), and a
+    declaration is read by its own contract. So an applied `eq` that only reads lets
     the push after `Box xs == Box ys` write `xs` in place (`run/AppliedMethodCall`), and an applied
     `first = (k = 1; λx y → x)` answers its first operand, so the push is refused where that answer
     is read after it (`run/AppliedMethodCallLive`). Where the contract names several functions (an
