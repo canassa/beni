@@ -1,9 +1,10 @@
 -- run, and its sanitised pass: `Box.eq`, `Box.first` and `Two.eq` are
 -- applied functions (no parameters, a `where` clause, a function type and
 -- a body that is no `lambda`), two of another module and one of this one.
--- Called by a method call, by `==` and by name, each is the function its
--- body answers, and that function's contract says what the call does with
--- its operands: `eq` only reads them, and `first` answers its first one
+-- Called by a method call, by `==`, by name and through a local bound to
+-- it, each is the function its body answers, and that function's contract
+-- says what the call does with its operands: `eq` only reads them, and
+-- `first` answers its first one
 -- (ownership-kernel.md §6 rule 11, amended 2026-12-31; #3442). So each
 -- push after a call writes its list in place: the operands do not escape,
 -- and `first`'s answer is not read after the push. Before #3442 each push
@@ -66,6 +67,15 @@ own ⊤ =
     yes b ++ yes c ++ " " ++ String.fromInt (List.length ys)
 
 
+aliased : ⊤ → String
+aliased ⊤ =
+    xs = [ 1 ]
+    g = Box.eq
+    b = g (Box.Box xs) (Box.Box [ 1 ])
+    ys = List.push xs 2
+    yes b ++ " " ++ String.fromInt (List.length ys)
+
+
 firstDead : ⊤ → String
 firstDead ⊤ =
     xs = [ 1 ]
@@ -78,4 +88,4 @@ firstDead ⊤ =
 
 
 main : Program
-main = Io.run λ⊤ → Node.printLines [ dot ⊤, op ⊤, named ⊤, own ⊤, firstDead ⊤ ]
+main = Io.run λ⊤ → Node.printLines [ dot ⊤, op ⊤, named ⊤, own ⊤, aliased ⊤, firstDead ⊤ ]

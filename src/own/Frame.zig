@@ -10889,6 +10889,11 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
             }
             _ = try f.evidence(inst);
             if (try m.isFunction(t)) return f.node(.{ .tag = .fnref, .a = t[0], .b = t[1] });
+            // A value of a function type with no parameters whose contract
+            // names the one function its body answers (`declCode`): that
+            // function, as a call of it would run it, so `g = eq` then
+            // `g a b` is a call of what `eq` answers (#3442).
+            if (try f.appliedVal(t, inst)) |v| return v;
             // A schema value that decodes to new cells (kernel §6 rule 14).
             if (try f.topFreshSchema(t)) |v| return v;
             // A top-level value: every reader has it, so each cell of it is
@@ -15452,6 +15457,23 @@ fn declCode(f: *Frame, t: [2]u32, n: usize) Error!?Code {
     const start: u32 = @intCast(f.lists.items.len);
     for (x.caps) |p| try f.lists.append(f.gpa, if (p == CMod.cap_fresh_schema) try f.asFreshSchema(v_outside) else v_outside);
     return .{ .contract = x.contract, .caps = start, .ncaps = @intCast(x.caps.len), .inst = x.inst, .own_params = x.own_params, .ext = if (xo == m.in.module) none else xo };
+}
+
+/// The value of a reference `inst` to declaration `t` of a function type
+/// with no parameters whose contract names one function its body answers
+/// (`declCode`): that function, a closure over no cell or a declaration
+/// (`madeOf`, with no argument). Null where `t` is no such declaration, or
+/// the reference is at no place of one function.
+fn appliedVal(f: *Frame, t: [2]u32, inst: u32) Error!?Val {
+    const m = f.m;
+    const c = (try m.declContract(t)) orelse return null;
+    if (c.arity != 0) return null;
+    const xs = c.answers orelse return null;
+    if (xs.len != 1) return null;
+    const place = try m.placeOfInst(inst);
+    const es = m.loc.layoutEntries(try m.loc.layoutOf(place));
+    if (es.len != 1 or es[0].kind != .closure or es[0].loc != 0) return null;
+    return f.madeOf(inst, xs, .{ .contract = c, .decl = t, .own_params = 0 }, &.{}, place);
 }
 
 /// A method call, `x.m a` or an operator (`==`, `<`, …): the dispatch table
