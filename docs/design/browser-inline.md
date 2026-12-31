@@ -695,9 +695,15 @@ subscriptions start, which find it there as before. Where it stands until then:
 - **A custom element** (a name with a `-`, or an `is` attribute) that a string makes out of the page
   is upgraded only as it enters the page, after the first pass, and a property written before that
   would hide the element's own. So markup that holds one, another module's included, is copied once
-  by `document.importNode` (`imported`), which upgrades it, as the `dom` lowering does.
+  by `document.importNode` (`imported`), which upgrades it, as the `dom` lowering does. So is the template of an arm or a row that
+  holds one: an arm was in the page before its values were written, and in the first pass it is not.
+  `emit/inline/CustomElement`, `CustomElementArm`.
 
 Under Trusted Types (below) the nodes are built apart from the page and appended at the same place.
+No binding of the first pass needs a node that is in the page: each writes text, an attribute, a
+property, a class, a style or nodes, and work that needs the layout is after-render work, which runs
+after the mount.
+
 A prerendered page that is taken over (`prerender.md` §6) is in the page already, and one that
 `take` mounts fresh is still appended before the first pass (#3473). The empty mounted page costs 4 B more
 (273 → 277 brotli); a `view` that is a branch or a computed value about 22 B. Pages:

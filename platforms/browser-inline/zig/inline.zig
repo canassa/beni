@@ -3442,7 +3442,7 @@ const Page = struct {
         // A block's template is parsed at its kind's first instance, so a
         // module that only declares markup values touches no DOM as it loads
         // (§8.2, amended 2026-12-10).
-        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (cx.build.trusted_types) (if (p.fragment) "builtFragmentClone" else "builtClone") else if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
+        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (cx.build.trusted_types) (if (p.fragment) "builtFragmentClone" else "builtClone") else if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else if (pg.holdsCustom(p.nodes)) try js.call(try js.name(try cx.runtime("imported")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
         try js.constant(mk, node, clone);
         const elements: ?m.Name = if (p.elements) blk: {
             const e = try cx.fresh("elements");
