@@ -4,7 +4,7 @@
 -- which `twiceOf`'s caller made. `twiceOf` shows its argument twice, so two
 -- binding functions enter its call and each evaluates the argument: none of
 -- them has an effect, and each evaluation makes its own record and list, so
--- it cannot be told apart (browser-inline.md §8.2 and §8.7, amended
+-- it cannot be told apart (browser-inline.md §8.2 and §8.4, amended
 -- 2026-12-31; #3467). Before, a record update or a list writer was not
 -- total, and such an argument was a class-4 limit. Both buttons are stepped;
 -- each copy shows the value `browser-tea` shows.

@@ -2996,12 +2996,13 @@ page runs (`model`), as for `limit`. `inline` targets 1.54 and refuses it, class
 
 **Version 1.55** (*added 2026-12-31*, additive, gated on nothing; #3467): `cx.valueMayHaveEffect(v)`,
 whether evaluating a value may have an effect: a call, outside any function the value makes, that the
-checker says may be impure or suspend in some use, `Debug`'s included, or markup. A value with none
-that is not proven pure and total (`valuePureTotal`) may edit in place a list or a record it made, or
-not end; it throws nothing, so a lowering may evaluate it in any number of binding functions, none
-included, and the run cannot tell (`browser-inline.md` §8.2 and §8.4, amended 2026-12-31). `inline`
-targets 1.55 and so evaluates a view helper's argument that has no effect in each function that
-enters the call.
+checker says may be impure or suspend in some use, `Debug`'s included, or markup written in the value.
+A value with none that is not proven pure and total (`valuePureTotal`) may edit in place a list or a
+record it made, or not end, or stop on a host's exhaustion (`language.md` §13.6); it throws nothing
+else. So a lowering may evaluate it in several binding functions and the run cannot tell, but not in
+none: that would drop a hang or a crash (`browser-inline.md` §8.2 and §8.4, amended 2026-12-31).
+`inline` targets 1.55 and so evaluates a view helper's argument that has no effect in each function
+that enters the call, when two or more do.
 
 #### 9.4.7 Diagnostics
 

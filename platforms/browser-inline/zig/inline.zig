@@ -7534,15 +7534,14 @@ const Page = struct {
         for (pg.ctxs.items, 0..) |x, ci| {
             if (x.kind != .call) continue;
             const call = pg.tree.hole(x.node).call orelse continue;
-            // An argument with no effect may be evaluated in any number of
-            // binding functions, none included, though it is not proven
-            // total: each evaluation makes and edits its own lists and
-            // records, and one that edits a kept value is the ownership
-            // checker's refusal (§8.2, amended 2026-12-31, #3467).
-            const safe = for (0..call.args.len) |i| {
+            var safe = true;
+            var effect = false;
+            for (0..call.args.len) |i| {
                 const arg = call.args.at(@intCast(i));
-                if (!pg.cx.valueSafe(arg) and pg.cx.valueMayHaveEffect(arg)) break false;
-            } else true;
+                if (pg.cx.valueSafe(arg)) continue;
+                safe = false;
+                if (pg.cx.valueMayHaveEffect(arg)) effect = true;
+            }
             if (safe) continue;
             var entering: u32 = 0;
             for (pg.functions.items) |*f| {
@@ -7555,6 +7554,14 @@ const Page = struct {
                 }
                 if (enters) entering += 1;
             }
+            // An argument with no effect that is not proven total — it may
+            // edit in place a list or a record it made, or not end — may be
+            // evaluated by several functions: each evaluation makes and
+            // edits its own, a write of a kept value is the ownership
+            // checker's refusal, and the first meets a crash or a hang
+            // where the program meets it. By none it may not: that would
+            // drop the crash or the hang (§8.4, amended 2026-12-31, #3467).
+            if (!effect and entering > 1) continue;
             if (entering != 1) return limit(pg.cx, x.node, "an argument of this function call may have an effect, and `browser-inline` evaluates a call written in place in each binding function that reads it (§8.4); one that several functions read, or none, is a memo node, which slice S3 brings");
         }
     }

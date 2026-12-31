@@ -18,3 +18,9 @@ kept from one entry to the next. The ownership checker reads those as kept, so i
 (`twiceOf (own r0)` with `r0` a `let` of `view`: `record_still_used`). Pure code throws
 nothing, because `Js.throw` is `impure` and so is `Debug.todo`. So "no effect" is the property
 these two limits need, not "total".
+
+The review found one gap. A helper argument that no binding function enters is never evaluated.
+Pure is not enough there: a deep recursion (a stack overflow) or a hang that `browser-tea` meets
+would be dropped. So an argument that is not total still needs one entering function or more
+(`build/bad/inline/HelperArgumentUnread`). A `let` of `view` is evaluated by every entry, so it has
+no such case.

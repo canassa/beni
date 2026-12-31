@@ -1,0 +1,39 @@
+-- A view helper's argument that has no effect but is not proven total, which
+-- the helper never reads, stays a limit of the compiler (browser-inline.md
+-- §8.4, amended 2026-12-31; §5, class 4; #3467): no binding function enters
+-- the call, so the argument would never be evaluated, and the stack overflow
+-- that `depth` meets at the third click, as `browser-tea` meets it, would be
+-- dropped. An argument with no effect that two functions or more evaluate
+-- builds (`browser/inline/HelperArgumentWrites`).
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Set Int
+
+
+update : Msg, Int → Int
+update (Set v) _ = v
+
+
+depth : Int → Int
+depth n = if n ≤ 0 then 0 else 1 + depth (n - 1)
+
+
+static : Int → Html Msg
+static _ = <section><b>static</b></section>
+
+
+view : Int → Html Msg
+view last =
+    <main>
+        {static (depth (if last == 2 then 10000000 else 3))}
+        <output>{last}</output>
+        <button id="t" onClick={Set (if last > 2 then 0 else last + 1)}>t</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → 0, update = update, view = view }

@@ -2088,11 +2088,13 @@ pub const Context = struct {
 
     /// 1.55: whether evaluating value `v` may have an effect — a call, outside
     /// any function it makes, that the checker says may be impure or suspend
-    /// in some use, `Debug`'s included — or holds markup. A value for which
-    /// this is false and `valuePureTotal` is not may still edit in place a
-    /// list or a record it made, or not end: evaluated any number of times
-    /// it cannot be told apart, and it throws nothing: what throws is
-    /// `Debug.todo` or a host call, each an effect (`browser-inline.md` §8.2, amended 2026-12-31).
+    /// in some use, `Debug`'s included — or makes markup written in it. A
+    /// value for which this is false and `valuePureTotal` is not may still
+    /// edit in place a list or a record it made, not end, or stop on a host's
+    /// exhaustion: evaluated several times it cannot be told apart, but
+    /// evaluated by no one it would drop a hang or a crash; it throws nothing
+    /// else, since what throws is `Debug.todo` or a host call, each an effect
+    /// (`browser-inline.md` §8.2 and §8.4, amended 2026-12-31).
     pub fn valueMayHaveEffect(cx: *Context, v: Value.Index) bool {
         return cx.vtable.value_may_have_effect(cx.impl, v);
     }
