@@ -217,7 +217,11 @@ A schema parameter denotes an explicitly supplied schema, not evidence inferred
 from a program type. `Page.schema (UserV1.schema ())` and
 `Page.schema (UserV2.schema ())` may yield the same Type with different Encoded
 representations. Multiple parameters are supplied in declaration order in one
-saturated call. A schema can refer to itself or another schema in its module;
+saturated call. *(Added 2026-12-31, #2602.)* A `via` conversion may call a function with a `where`
+clause: the checker resolves the evidence at the call, as it does in a value. A conversion cannot
+need a method of a schema's parameter (`==` on it included), since a schema brings no methods of its
+type: that is `missing_where_constraint` (§8). A schema can refer to itself or another schema in
+its module;
 recursive descriptions use references, not eager expansion. Cross-module cycles
 remain ordinary `import_cycle`. V1 recursion uses explicit nominal tagged
 unions; implicit recursive record wrapping is deferred. The tagged `Tree`
@@ -1795,6 +1799,10 @@ none refuses an inconvenient but unambiguous valid schema for taste.
 | `duplicate_schema_tag` | DUPLICATE SCHEMA TAG | The second variant: “`A` and `B` both use tag `t` under `kind`.” Show both declarations; do not report shared payload field names across different variants. |
 | `duplicate_schema_modifier` | DUPLICATE SCHEMA MODIFIER | The second modifier: “This field already has [modifier] here.” Show the first region; two `via` conversions should be explicitly composed. |
 | `schema_conversion_mismatch` | SCHEMA CONVERSION MISMATCH | The via expression: show expected source/target endpoint types and actual types separately, plus the originating field. For S : Schema e b and c : Conversion b a, require matching b and produce Schema e a. |
+
+`missing_where_constraint` is reused for a conversion that needs a method of a schema's parameter, or
+of a conversion target that nothing determines *(2026-12-31, #2602)*. Its text names the schema, and
+it offers no `where`, because a schema has no annotation (`checker-v2.md` §40).
 
 Reuse ordinary parse codes for malformed syntax, `duplicate_field` for Beni
 field names, `duplicate_type_parameter`/`unbound_type_variable` for parameters,

@@ -1084,6 +1084,8 @@ pub fn closeFrame(s: *Solve, binders: []const u32, annotated: []const u32, membe
     // A `let` function binding's own requirements are promoted to it (§8.4).
     if (!top and s.resolver.wanters.items.len != 0) try Resolve.closeLet(s, binders);
     if (members) |m| {
+        // Only here: a schema is always a member of a top-level group.
+        for (m) |d| if (s.cx.bir.decls[d].kind == .schema) try Resolve.schemaVariables(s, d);
         if (s.resolver.wanters.items.len != 0) {
             // Step 7 unifies nothing: a default answers `undetermined`, a
             // promotion `promoted` (§8.1), reported in a release build too.

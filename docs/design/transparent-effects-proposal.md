@@ -1433,6 +1433,9 @@ every group of the module has been checked (§14.4).
    own copy. `Js.ref` stays `pure`: as `impure` it makes core's own `Schema.derivedInt32`, a
    polymorphic value over a monomorphic memo cell, an `impure_polymorphic_value`, and the type
    rule's hole of the same root is #2520.
+   *Amended 2026-12-31 (#2520):* `Js.ref` is `impure` now (`boundary.md` §4.2), and
+   `Schema.compiled` makes that memo cell under `Js.pure`. The rule of this amendment stays: a body
+   under `Js.pure` is `pure` and may still make a cell, `Js.pure λ⊤ → Js.ref λ⊤ → 0`.
 
    *Amended 2026-12-30 (#3374, the manager's decision; the owner may reverse it): **a value whose
    body runs at its read is not fixed.*** The premise of the two amendments above is that a
@@ -2052,7 +2055,8 @@ reaches no `$s` body, and elimination (`backend.md` §9) writes none.
   program can tell apart.
   *Amended 2026-11-15 (#1788):* that holds only for a value whose body makes nothing (§14.3 rule
   3, amended the same day: a value by checker-v2.md §8.4's syntax, or a block of such bindings). A
-  `pure` call can make a cell (`Js.ref`), so any other value is fixed too and has one body.
+  `pure` call can make a cell (`Js.ref` then, a body under `Js.pure` since 2026-12-31), so any other
+  value is fixed too and has one body.
 
 ### 16.3 The lowering
 
@@ -2660,8 +2664,8 @@ pub isDone : Deferred a → Bool           -- impure
 every program (decision 3; rule 7: nothing withheld). **Every operation must infer `impure`**, the
 owner's A5 where it is load-bearing: `make` because two cells made by two calls are two identities
 and `--release` may not merge them, `get` because two reads around a `set` are two different values
-and `--release` may not memoise one into the other (report 22 §4.1). `Js.ref` is `pure`, so `make`
-cannot be a bare `Js.ref`; its body builds its cell with an operation that is `impure`, and the
+and `--release` may not memoise one into the other (report 22 §4.1). `Js.ref` was `pure` until 2026-12-31 (#2520), so `make`
+could not be a bare `Js.ref`; its body builds its cell with an operation that is `impure`, and the
 fixtures below are what proves it. `update` and `modify` are §17.2's. There is no `getAndSet`,
 `updateAndGet` and the like: each is a `modify` (`Ref.ts:59-747` has a dozen of them, every one a
 `modify` with a fixed function).

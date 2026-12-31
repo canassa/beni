@@ -689,7 +689,7 @@ module Js
   value object : fields → Value
   value pure : (⊤ → a) → a
   value read : Ref a → a  -- impure
-  value ref : a → Ref a
+  value ref : a → Ref a  -- impure
   value regExp : pattern, flags → Value
   value rem : int, int → int
   value same : a, a → bool

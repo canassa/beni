@@ -62,10 +62,8 @@
 > (socket a) "close-bad"
 < (socket a) "refused code 1005"
 > (socket a) "close"
-| out: closed p1 4001 server says bye; close again: Ok: ⊤
 < (socket a) close 4001 "server says bye"
 > (socket b) close 4002 "client says bye"
-| out: closed p2 4002 client says bye; close again: Ok: ⊤
 < (socket b) close 4002 "client says bye"
 > (socket f) GET /arena/x/p7
 (socket f) < 101
@@ -74,7 +72,6 @@
 (socket f) < upgrade: websocket
 < (socket f) "welcome p7"
 > (socket f) close
-| out: closed p7 1005 ; close again: Ok: ⊤
 < (socket f) close 1005 ""
 > (socket g) GET /arena/x/p8
 (socket g) < 101
@@ -83,7 +80,6 @@
 (socket g) < upgrade: websocket
 < (socket g) "welcome p8"
 > (socket g) close frame 03e7
-| out: closed p8 999 ; close again: Ok: ⊤
 < (socket g) close 1005 ""
 > (socket h) GET /arena/x/p9
 (socket h) < 101
@@ -92,7 +88,6 @@
 (socket h) < upgrade: websocket
 < (socket h) "welcome p9"
 > (socket h) close frame 1388
-| out: closed p9 5000 ; close again: Ok: ⊤
 < (socket h) close 1005 ""
 > (socket i) GET /arena/x/p10
 (socket i) < 101
@@ -101,7 +96,6 @@
 (socket i) < upgrade: websocket
 < (socket i) "welcome p10"
 > (socket i) close frame 03e8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-| out: closed p10 1000 ������������������������������������������; close again: Ok: ⊤
 < (socket i) close 1005 ""
 > GET /arena/x/count
 < 200
@@ -115,8 +109,6 @@
 (socket c) < upgrade: websocket
 < (socket c) "welcome p3"
 > (socket c) binary 3 bytes
-| err: beni: the object Arena got a binary frame; the socket is closed with 1003
-| out: closed p3 1003 binary frames are not accepted; close again: Ok: ⊤
 < (socket c) close 1003 "binary frames are not accepted"
 > (socket d) GET /arena/x/p5
 (socket d) < 101
@@ -125,7 +117,6 @@
 (socket d) < upgrade: websocket
 < (socket d) "welcome p5"
 > (socket d) (dropped, no close frame)
-| out: closed p5 1006 ; close again: Ok: ⊤
 > GET /arena/x/count
 < 200
 < content-type: text/plain; charset=utf-8
@@ -143,10 +134,19 @@
 < content-type: text/plain;charset=UTF-8
 <
 < Error: TODO: the arena threw
-| err: beni: a defect stopped the object Arena; its next event starts a new instance
 < (socket e) close 1006 ""
 > GET /arena/x/count
 < 200
 < content-type: text/plain; charset=utf-8
 <
 < 0 sockets open
+| out: closed p1 4001 server says bye; close again: Ok: ⊤
+| out: closed p2 4002 client says bye; close again: Ok: ⊤
+| out: closed p7 1005 ; close again: Ok: ⊤
+| out: closed p8 999 ; close again: Ok: ⊤
+| out: closed p9 5000 ; close again: Ok: ⊤
+| out: closed p10 1000 ������������������������������������������; close again: Ok: ⊤
+| out: closed p3 1003 binary frames are not accepted; close again: Ok: ⊤
+| out: closed p5 1006 ; close again: Ok: ⊤
+| err: beni: the object Arena got a binary frame; the socket is closed with 1003
+| err: beni: a defect stopped the object Arena; its next event starts a new instance

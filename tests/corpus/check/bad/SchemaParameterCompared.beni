@@ -1,0 +1,22 @@
+-- `==` on a value of the schema's parameter, inside the conversion's lambda.
+-- It checked, and compared records by identity: two equal `{ x = 1 }` were
+-- different.
+import Schema
+
+
+schema Pair a =
+    items : List a via (Schema.conversion
+                           (λl →
+                               case l of
+                                   [ a, b ] →
+                                       if a == b then Ok l else Err []
+
+                                   _ →
+                                       Err []
+                           )
+                           Ok
+                       )
+
+
+schema P =
+    x : Int

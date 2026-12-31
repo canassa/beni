@@ -1,4 +1,4 @@
-import { Inline$root, Inline$own, Inline$when, Inline$text, Inline$entry, Inline$passes, Inline$on, Inline$first } from "./_platform/Inline.mjs";
+import { Inline$root, Inline$own, Inline$when, Inline$text, Inline$entry, Inline$pass, Inline$on, Inline$first } from "./_platform/Inline.mjs";
 import { List$push } from "./_core/List.mjs";
 const TotalCallBranchOwnership$main = ($id$1) => {
   const $root$2 = Inline$root("root");
@@ -10,7 +10,7 @@ const TotalCallBranchOwnership$main = ($id$1) => {
     $node$5.remove();
   });
   const $elements$6 = $node$5.querySelectorAll("*");
-  const $table$7 = [[[], []]];
+  const $table$7 = [[[]]];
   Inline$entry(() => {
     let $arm$9;
     let $value$11;
@@ -46,12 +46,12 @@ const TotalCallBranchOwnership$main = ($id$1) => {
     if ($selected$17) {
       Inline$text($elements$6[3], $value$20);
     }
-  }, $table$7[0][1]);
+  }, $table$7[0][0]);
   Inline$on($elements$6[4], () => {
     const $value$21 = "Toggle";
     const $before$22 = $model$4;
     $model$4 = !$before$22;
-    Inline$passes($table$7[0]);
+    Inline$pass($table$7[0][0]);
   });
   Inline$first();
 };

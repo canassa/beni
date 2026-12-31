@@ -1,0 +1,36 @@
+-- The program of #2602 as reported: `add` writes its parameter in place and
+-- is handed as evidence in a `via`. It must be refused as the same call
+-- outside a schema is, and never panic.
+import Io
+import Node exposing (Program)
+import Schema
+
+
+type Sink
+    = Sink
+
+
+pub add : Sink, List Int → List Int
+add _ l = List.push l 3
+
+
+wrap : a, List Int → Result (List Schema.Issue) (List Int)
+    where a.add : a, List Int → List Int
+wrap k l = Ok (k.add l)
+
+
+schema Box =
+    items : List Int via (Schema.conversion Ok (wrap Sink _))
+
+
+main : Program
+main = Io.run λ⊤ →
+    v = { items = [ 1, 2 ] }
+    printed = Box.print v
+    case printed of
+        Ok text →
+            Debug.log text ⊤
+
+        Err _ →
+            Debug.log "error" ⊤
+    Node.done

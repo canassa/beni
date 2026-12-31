@@ -466,7 +466,14 @@ built without `--test-hooks`, both cases, as a user builds it. A
 a build without it takes the binary's emit rows as a user's development
 build does (`backend.md` §9, *The join*; #2019). Such a Worker has no
 hooks: the driver asks no mark, and prints the console's lines after the
-last step. The line anywhere else, or spelled otherwise, is a script error.
+last step, those of `out` and then those of `err`, because the two streams
+have no order between them. Give each step that must cause a line an
+`"until"` with the line's text: Miniflare destroys both pipes at the end, so
+a line that no step waited for may be lost. The `{"hooks": false}` line
+anywhere else, or spelled otherwise, is a script error. **Begin each new
+script with it, unless the script drives a hook**: `/__beni/tick`,
+`/__beni/alarm`, `/__beni/host-alarm`, `/__beni/alarms`, `/__beni/hold`,
+`/__beni/holds` or `/__beni/schedulers` (#2357).
 
 **A host fault.** The real host throws only the failures the platform
 names. A fixture that must see another one — the test of a `catch`, which
@@ -875,8 +882,11 @@ this clock (`boundary.md` §9.8.9).
 program loads, as it replaces the clock. Each call is logged when it is
 made — `(fetch <n>: <METHOD> <path> <headers> [<body>]
 [credentials:<mode>])`, the headers as JSON by lower-cased name (a multipart
-boundary written `…`), a text body as a JSON string and a `FormData` one as
-its entries — and stays pending until a `respond` or `fail` step answers it.
+boundary written `…`), a text body as a JSON string, a `FormData` one as
+its entries (a file's as its filename, type and size) and a buffer as its length — and stays
+pending until a `respond` or `fail` step answers it. A buffer or a file is followed by a line with
+the bytes a server would receive, read from the DOM's own encoding of the request: `(fetch <n>
+carries <bytes>)`, or `(fetch <n> carries "<name>" "<filename>" <type> <bytes>)` for each file.
 The request and the answer are the DOM's own `Request` and `Response`. An
 abort of a pending request (or of a body still streaming) rejects it with
 the signal's reason, as the host's `fetch` does, and logs `(fetch <n>

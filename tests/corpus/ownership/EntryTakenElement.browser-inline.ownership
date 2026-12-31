@@ -4,7 +4,7 @@ module EntryTakenElement
   23:16 call List.map m[*]: accepted param
   23:32 List.push l: accepted callback-param
   27:19 call EntryTakenElement.bump m[*]: accepted param
-  32:58 call List.map m[*]: rejected later-use: it is read again at 32:5 (<expression>)
+  32:58 call List.map m[*]: accepted param
   32:74 List.push l: accepted callback-param
   42:5 entry EntryTakenElement.update model[*]: rejected unknown: the runtime does not hand this as the function's own
   48:5 entry EntryTakenElement.viaHelper model[*]: rejected unknown: the runtime does not hand this as the function's own
@@ -14,7 +14,7 @@ module EntryTakenElement
   summary bump: π1  π1[*] W; res [ fresh0] [[*] π1@1]
   summary update: π2  π2[*] W; res [ fresh1] [[*] π2@1]
   summary viaHelper: π2  π2[*] W; res [ fresh2] [[*] π2@1]
-  summary view: π1  π1[*] W; res [ outside π1@0 π1@1]
+  summary view: π1  π1[*] W; res [ outside π1@0]
   summary plain: π1  π1[*] ; res [ outside π1@0 π1@1]
   summary direct:; res [ outside fresh4!]
   summary helper:; res [ outside fresh6!]
@@ -23,9 +23,8 @@ module EntryTakenElement
   summary viaCapture:; res [ outside]
   summary inList:; res [ outside fresh12! fresh13!]
   summary main:; res [ outside fresh14!]
-  demands 12: accepted 6 (fresh 0, call 0, param 3, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 6
-total 12: accepted 6 (fresh 0, call 0, param 3, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 6
+  demands 12: accepted 7 (fresh 0, call 0, param 4, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 5
+total 12: accepted 7 (fresh 0, call 0, param 4, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 5
 cause unknown 3
-cause later-use 1
 cause call 1
 cause supply 1

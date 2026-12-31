@@ -1,0 +1,38 @@
+-- A `where`-generic function in a `via` (#2602): `wrap Sink _` takes the
+-- evidence `add`, and the evidence rides on the call. The passes that place
+-- evidence read value declarations only, so the call had none and a safe
+-- compiler panicked ("evidence count"). `add` copies, because a function that
+-- writes its parameter is refused as evidence (`SchemaViaEvidenceWrites`).
+import Io
+import Node exposing (Program)
+import Schema
+
+
+type Sink
+    = Sink
+
+
+pub add : Sink, List Int → List Int
+add _ l = List.push (List.copy l) 3
+
+
+wrap : a, List Int → Result (List Schema.Issue) (List Int)
+    where a.add : a, List Int → List Int
+wrap k l = Ok (k.add l)
+
+
+schema Box =
+    items : List Int via (Schema.conversion Ok (wrap Sink _))
+
+
+main : Program
+main = Io.run λ⊤ →
+    v = { items = [ 1, 2 ] }
+    printed = Box.print v
+    case printed of
+        Ok text →
+            Debug.log text ⊤
+
+        Err _ →
+            Debug.log "error" ⊤
+    Node.done

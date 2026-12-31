@@ -1,0 +1,700 @@
+-- load
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol></ol>
+  </main>
+</body>
+-- click #written
+(fetch 1: POST /upload {"content-type":"application/octet-stream"} (5 bytes))
+(fetch 1 carries [0,255,13,10,128])
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+    </ol>
+  </main>
+</body>
+-- respond 1 200 "one"
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+    </ol>
+  </main>
+</body>
+-- click #transferred
+(fetch 2: POST /upload {"content-type":"application/octet-stream"} (5 bytes))
+(fetch 2 carries [0,255,13,10,128])
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+    </ol>
+  </main>
+</body>
+-- respond 2 200 "two"
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+    </ol>
+  </main>
+</body>
+-- click #twice
+(fetch 3: POST /upload {"content-type":"application/octet-stream"} (5 bytes))
+(fetch 3 carries [0,255,13,10,128])
+(fetch 4: PUT /upload {"content-type":"application/octet-stream"} (5 bytes))
+(fetch 4 carries [0,255,13,10,128])
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+    </ol>
+  </main>
+</body>
+-- respond 3 200 "three"
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+    </ol>
+  </main>
+</body>
+-- respond 4 200 "four"
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+    </ol>
+  </main>
+</body>
+-- click #typed
+(fetch 5: PUT /upload {"content-type":"image/png"} (5 bytes))
+(fetch 5 carries [0,255,13,10,128])
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+    </ol>
+  </main>
+</body>
+-- respond 5 200 "five"
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok five"</li>
+    </ol>
+  </main>
+</body>
+-- click #detached
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok five"</li>
+      <li>"UnreadableBytes Detached"</li>
+    </ol>
+  </main>
+</body>
+-- click #badType
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok five"</li>
+      <li>"UnreadableBytes Detached"</li>
+      <li>"InvalidHeader Content-Type"</li>
+    </ol>
+  </main>
+</body>
+-- click #onGet
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok five"</li>
+      <li>"UnreadableBytes Detached"</li>
+      <li>"InvalidHeader Content-Type"</li>
+      <li>"BodyNotAllowed GET"</li>
+    </ol>
+  </main>
+</body>
+-- click #parts
+(fetch 6: POST /upload {"content-type":"multipart/form-data; boundary=…"} [["title","Cat"],["photo",{"filename":"blob","type":"image/png","size":5}],["raw",{"filename":"blob","type":"","size":5}]])
+(fetch 6 carries "photo" "blob" image/png [0,255,13,10,128])
+(fetch 6 carries "raw" "blob" application/octet-stream [0,255,13,10,128])
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok five"</li>
+      <li>"UnreadableBytes Detached"</li>
+      <li>"InvalidHeader Content-Type"</li>
+      <li>"BodyNotAllowed GET"</li>
+      <li>"sending 0/26"</li>
+    </ol>
+  </main>
+</body>
+-- respond 6 200 "six"
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok five"</li>
+      <li>"UnreadableBytes Detached"</li>
+      <li>"InvalidHeader Content-Type"</li>
+      <li>"BodyNotAllowed GET"</li>
+      <li>"sending 0/26"</li>
+      <li>"sending 26/26"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok six"</li>
+    </ol>
+  </main>
+</body>
+-- click #partsTyped
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok five"</li>
+      <li>"UnreadableBytes Detached"</li>
+      <li>"InvalidHeader Content-Type"</li>
+      <li>"BodyNotAllowed GET"</li>
+      <li>"sending 0/26"</li>
+      <li>"sending 26/26"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok six"</li>
+      <li>"MultipartContentType"</li>
+    </ol>
+  </main>
+</body>
+-- click #partDetached
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok five"</li>
+      <li>"UnreadableBytes Detached"</li>
+      <li>"InvalidHeader Content-Type"</li>
+      <li>"BodyNotAllowed GET"</li>
+      <li>"sending 0/26"</li>
+      <li>"sending 26/26"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok six"</li>
+      <li>"MultipartContentType"</li>
+      <li>"UnreadableBytes Detached"</li>
+    </ol>
+  </main>
+</body>
+-- click #partBadType
+<body>
+  <main>
+    <button id="written">"written"</button>
+    <button id="transferred">"transferred"</button>
+    <button id="twice">"twice"</button>
+    <button id="typed">"typed"</button>
+    <button id="detached">"detached"</button>
+    <button id="badType">"badType"</button>
+    <button id="onGet">"onGet"</button>
+    <button id="parts">"parts"</button>
+    <button id="partsTyped">"partsTyped"</button>
+    <button id="partDetached">"partDetached"</button>
+    <button id="partBadType">"partBadType"</button>
+    <ol>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok one"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok two"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 5"</li>
+      <li>"ok three"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok four"</li>
+      <li>"sending 0/5"</li>
+      <li>"sending 5/5"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 4"</li>
+      <li>"ok five"</li>
+      <li>"UnreadableBytes Detached"</li>
+      <li>"InvalidHeader Content-Type"</li>
+      <li>"BodyNotAllowed GET"</li>
+      <li>"sending 0/26"</li>
+      <li>"sending 26/26"</li>
+      <li>"receiving 0"</li>
+      <li>"receiving 3"</li>
+      <li>"ok six"</li>
+      <li>"MultipartContentType"</li>
+      <li>"UnreadableBytes Detached"</li>
+      <li>"InvalidHeader Content-Type"</li>
+    </ol>
+  </main>
+</body>

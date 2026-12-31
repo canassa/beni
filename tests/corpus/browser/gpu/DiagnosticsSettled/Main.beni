@@ -1,0 +1,344 @@
+-- Each forwarding call of a diagnostic session settled by the scopes it ran
+-- under (docs/design/webgpu.md §6.4, *Settled by the scopes*; #2287): an
+-- error goes to the innermost open scope of its filter, so only what was
+-- made under a scope that reported is rejected. siblings: a buffer made
+-- under one scope and an invalid sampler under another; only the sampler
+-- is rejected. shadowed: a scope inside another of the same filter takes
+-- the error, so the outer scope's buffer is accepted and the inner one's
+-- rejected. filters: under an open out-of-memory scope the innermost
+-- validation scope still takes the error. unclosed: two scopes the
+-- callback left open. batches: a batch is one call; one whose callback
+-- pushes the scope that reports in its middle is rejected whole, with the
+-- buffer it made before the push. pipelines: the asynchronous form is
+-- settled by the scopes of its call. reimported: one video frame imported
+-- by two batches is one host object, accepted only when both batches are.
+-- outer: an error only the session's own scopes caught is the run's
+-- failure, and rejects what a clean scope covered too. surfaces: a surface
+-- configured under a clean scope stays configured.
+import Binary
+import Browser.Canvas as Canvas
+import Browser.Video
+import Gpu.Batch as Batch
+import Gpu.ComputePipeline
+import Gpu.Device
+import Gpu.Diagnostics as Diagnostics
+import Gpu.Diagnostics.Batch
+import Gpu.Diagnostics.Device as D
+import Gpu.Diagnostics.Surface
+import Gpu.Error as Error
+import Gpu.Flags as Flags
+import Gpu.Frame as Frame
+import Gpu.Handle exposing (Batch, Buffer, ComputePipeline, Device, DiagnosticSession, ExternalTexture, Sampler, Surface)
+import Gpu.Queue
+import Gpu.Scalar as Scalar
+import Gpu.Surface as Surface
+import Gpu.Types as Types
+import GpuHost
+import GpuKit exposing (must, u32)
+import GpuMedia
+import GpuPage
+import GpuShow
+import Ref exposing (Ref)
+import Tea
+
+
+-- `lodMinClamp` above `lodMaxClamp`: refused by the device.
+invalid : ⊤ → Types.SamplerDescriptor
+invalid ⊤ =
+    { (Types.samplerDescriptor ⊤)
+        | lodMinClamp = Types.Value (must (Scalar.finiteF32 10.0))
+        , lodMaxClamp = Types.Value (must (Scalar.finiteF32 1.0))
+    }
+
+
+-- The error of every scenario: a sampler the device refuses.
+spoil : DiagnosticSession, Device → Sampler
+spoil s d = must (D.createSampler s d (invalid ⊤))
+
+
+open : DiagnosticSession, Types.ErrorFilter → ⊤
+open s filter = must (Diagnostics.pushErrorScope s filter)
+
+
+-- What `work` gives under a scope of `filter`, closed again.
+under : DiagnosticSession, Types.ErrorFilter, (⊤ → a) → a
+under s filter work =
+    open s filter
+    made = work ⊤
+    _ = Diagnostics.popErrorScope s
+    made
+
+
+words : Types.BufferDescriptor
+words = GpuKit.buffer 8 [ Flags.CopyDst ]
+
+
+target : DiagnosticSession, Device → Buffer
+target s d = must (D.createBuffer s d words)
+
+
+session : Device, (DiagnosticSession → ⊤) → String
+session d body = "session: " ++ GpuShow.sessionReport (Diagnostics.run d body) λ_ → "published"
+
+
+-- What the callback kept in a cell, shown by `show`.
+kept : String, Maybe a, (a → String) → String
+kept name held show =
+    case held of
+        Just made →
+            name ++ ": " ++ show made
+
+        Nothing →
+            name ++ ": not made"
+
+
+-- What the session settled a buffer as: an ordinary write into it.
+written : Device, Buffer → String
+written d buffer =
+    write = Gpu.Queue.bufferWrite 0 (Binary.WholeBuffer (GpuKit.zeros 8))
+    GpuShow.checked (Gpu.Queue.writeBuffer (Gpu.Device.queue d) buffer write) λ_ → "written"
+
+
+-- What the session settled a sampler as: an ordinary bind group of it.
+bound : Device, Sampler → String
+bound d sampler =
+    entry =
+        { (Types.bindGroupLayoutEntry (u32 0) (Flags.shaderStages [ Flags.ComputeStage ]))
+            | sampler = Types.Value (Types.samplerBindingLayout ⊤)
+        }
+    layout = must (Gpu.Device.createBindGroupLayout d (Types.bindGroupLayoutDescriptor [ entry ]))
+    group =
+        Gpu.Device.createBindGroup
+            d
+            (Types.bindGroupDescriptor layout
+                [ Types.bindGroupEntry (u32 0) (Types.SamplerBinding sampler) ]
+            )
+    GpuShow.checked group λ_ → "bound"
+
+
+siblings : ⊤ → List String
+siblings ⊤ = GpuKit.with "none" λd →
+    before = Ref.make Nothing
+    refused = Ref.make Nothing
+    after = Ref.make Nothing
+    ran = session d λs →
+        Ref.set before (Just (under s Types.FilterValidation λ⊤ → target s d))
+        Ref.set refused (Just (under s Types.FilterValidation λ⊤ → spoil s d))
+        Ref.set after (Just (under s Types.FilterValidation λ⊤ → target s d))
+    [ ran
+    , kept "buffer before" (Ref.with before identity) (written d _)
+    , kept "sampler" (Ref.with refused identity) (bound d _)
+    , kept "buffer after" (Ref.with after identity) (written d _)
+    ]
+
+
+shadowed : ⊤ → List String
+shadowed ⊤ = GpuKit.with "none" λd →
+    outside = Ref.make Nothing
+    inside = Ref.make Nothing
+    ran = session d λs →
+        under s Types.FilterValidation λ⊤ →
+            Ref.set outside (Just (target s d))
+            under s Types.FilterValidation λ⊤ →
+                Ref.set inside (Just (target s d))
+                _ = spoil s d
+                ⊤
+    [ ran
+    , kept "outer buffer" (Ref.with outside identity) (written d _)
+    , kept "inner buffer" (Ref.with inside identity) (written d _)
+    ]
+
+
+filters : ⊤ → List String
+filters ⊤ = GpuKit.with "none" λd →
+    buffer = Ref.make Nothing
+    ran = session d λs →
+        under s Types.FilterValidation λ⊤ →
+            under s Types.FilterOutOfMemory λ⊤ → Ref.set buffer (Just (target s d))
+            _ = spoil s d
+            ⊤
+    [ ran, kept "buffer" (Ref.with buffer identity) (written d _) ]
+
+
+unclosed : ⊤ → List String
+unclosed ⊤ = GpuKit.with "none" λd →
+    buffer = Ref.make Nothing
+    refused = Ref.make Nothing
+    ran = session d λs →
+        open s Types.FilterValidation
+        Ref.set buffer (Just (target s d))
+        open s Types.FilterValidation
+        Ref.set refused (Just (spoil s d))
+    [ ran
+    , kept "buffer" (Ref.with buffer identity) (written d _)
+    , kept "sampler" (Ref.with refused identity) (bound d _)
+    ]
+
+
+-- A batch's handle and a buffer it made, kept for after the session.
+batched : Ref (Maybe Batch), Ref (Maybe Buffer), Batch → Result Error.Error ⊤
+batched batch buffer b =
+    Ref.set batch (Just b)
+    Ref.set buffer (Just (Batch.createBuffer b words?))
+    Ok ⊤
+
+
+-- `batched`, then a scope of the session pushed inside the batch, which
+-- takes the error of the batch's sampler.
+pushedInside :
+      DiagnosticSession
+    , Ref (Maybe Batch)
+    , Ref (Maybe Buffer)
+    , Batch
+    → Result Error.Error ⊤
+pushedInside s batch buffer b =
+    batched batch buffer b?
+    open s Types.FilterValidation
+    _ = Batch.createSampler b (invalid ⊤)?
+    Ok ⊤
+
+
+ready : Batch → String
+ready b = GpuShow.checked (Batch.awaitReady b) λ_ → "ready"
+
+
+batches : ⊤ → List String
+batches ⊤ = GpuKit.with "none" λd →
+    cleanBatch = Ref.make Nothing
+    cleanBuffer = Ref.make Nothing
+    split = Ref.make Nothing
+    splitBuffer = Ref.make Nothing
+    ran = session d λs →
+        under s Types.FilterValidation λ⊤ →
+            must (Gpu.Diagnostics.Batch.run s d "clean" (batched cleanBatch cleanBuffer _))
+        under s Types.FilterValidation λ⊤ →
+            must
+                (Gpu.Diagnostics.Batch.run s d "split" (pushedInside s split splitBuffer _))
+            _ = Diagnostics.popErrorScope s
+            ⊤
+    [ ran
+    , kept "clean batch" (Ref.with cleanBatch identity) ready
+    , kept "its buffer" (Ref.with cleanBuffer identity) (written d _)
+    , kept "split batch" (Ref.with split identity) ready
+    , kept "its buffer from before the push" (Ref.with splitBuffer identity) (written d _)
+    ]
+
+
+wgsl : String
+wgsl =
+    "@group(0) @binding(0) var<storage, read_write> out : array<u32>;\n"
+        ++ "@compute @workgroup_size(1) fn main() { out[0] = 1u; }"
+
+
+pipelines : ⊤ → List String
+pipelines ⊤ = GpuKit.with "none" λd →
+    shader = must (Gpu.Device.createShaderModule d (Types.shaderModuleDescriptor wgsl))
+    descriptor = Types.computePipelineDescriptor Types.Auto (Types.programmableStage shader)
+    clean = Ref.make Nothing
+    refused = Ref.make Nothing
+    ran = session d λs →
+        under s Types.FilterValidation λ⊤ →
+            Ref.set clean (Just (must (D.createComputePipelineAsync s d descriptor)))
+        under s Types.FilterValidation λ⊤ →
+            Ref.set refused (Just (must (D.createComputePipelineAsync s d descriptor)))
+            _ = spoil s d
+            ⊤
+    [ ran
+    , kept "clean pipeline" (Ref.with clean identity) layoutOf
+    , kept "other pipeline" (Ref.with refused identity) layoutOf
+    ]
+
+
+layoutOf : ComputePipeline → String
+layoutOf pipeline = GpuShow.checked (Gpu.ComputePipeline.getBindGroupLayout pipeline (u32 0)) λ_ →
+    "layout"
+
+
+reimported : ⊤ → List String
+reimported ⊤ = GpuKit.with "none" λd →
+    r = must (GpuMedia.reader d)
+    frame = GpuMedia.frame ⊤
+    first = Ref.make Nothing
+    second = Ref.make Nothing
+    ran = session d λs →
+        under s Types.FilterValidation λ⊤ →
+            must (Gpu.Diagnostics.Batch.run s d "first" (imported frame first _))
+            _ = spoil s d
+            ⊤
+        under s Types.FilterValidation λ⊤ →
+            must (Gpu.Diagnostics.Batch.run s d "second" (imported frame second _))
+    group =
+        λtexture → GpuShow.checked (Batch.run d "group" (GpuMedia.group _ r texture)) λ_ → "bound"
+    same =
+        case ( Ref.with first identity, Ref.with second identity ) of
+            ( Just a, Just b ) →
+                GpuKit.yesNo (GpuHost.sameObject a b)
+
+            _ →
+                "not made"
+    [ ran, "one host object: " ++ same, kept "external texture" (Ref.with second identity) group ]
+
+
+imported :
+      Browser.Video.Frame
+    , Ref (Maybe ExternalTexture)
+    , Batch
+    → Result Error.Error ⊤
+imported frame cell b =
+    descriptor = Types.externalTextureDescriptor (Types.ExternalVideoFrame frame)
+    Ref.set cell (Just (Batch.importExternalTexture b descriptor?))
+    Ok ⊤
+
+
+outer : ⊤ → List String
+outer ⊤ = GpuKit.with "none" λd →
+    buffer = Ref.make Nothing
+    ran = session d λs →
+        Ref.set buffer (Just (under s Types.FilterValidation λ⊤ → target s d))
+        _ = spoil s d
+        ⊤
+    [ ran, kept "buffer" (Ref.with buffer identity) (written d _) ]
+
+
+surfaces : ⊤ → List String
+surfaces ⊤ = GpuKit.with "none" λd →
+    clean = must (Surface.fromCanvas (must (Canvas.create 4 4)))
+    refused = must (Surface.fromCanvas (must (Canvas.create 4 4)))
+    ran = session d λs →
+        under s Types.FilterValidation λ⊤ → configure s d clean
+        under s Types.FilterValidation λ⊤ →
+            configure s d refused
+            _ = spoil s d
+            ⊤
+    [ ran, "clean surface: " ++ drawn clean, "other surface: " ++ drawn refused ]
+
+
+configure : DiagnosticSession, Device, Surface → ⊤
+configure s d surface =
+    must
+        (Gpu.Diagnostics.Surface.configure
+            s
+            surface
+            (Types.canvasConfiguration d Types.Rgba8unorm)
+        )
+
+
+drawn : Surface → String
+drawn surface =
+    frame = Frame.submit surface "after" λf → Result.map (Frame.getCurrentTexture f) λ_ → ⊤
+    GpuShow.checked frame λ_ → "drawn"
+
+
+main : Tea.Program
+main =
+    GpuPage.program
+        [ ( "siblings", siblings )
+        , ( "shadowed", shadowed )
+        , ( "filters", filters )
+        , ( "unclosed", unclosed )
+        , ( "batches", batches )
+        , ( "pipelines", pipelines )
+        , ( "reimported", reimported )
+        , ( "outer", outer )
+        , ( "surfaces", surfaces )
+        ]

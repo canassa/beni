@@ -50,6 +50,9 @@ problem p =
         Http.UnprintableBody _ →
             "UnprintableBody"
 
+        Http.UnreadableBytes _ →
+            "UnreadableBytes"
+
 
 shown : Result Http.Error String → String
 shown result =

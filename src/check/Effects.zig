@@ -696,6 +696,10 @@ pub const Solved = struct {
     mask: std.ArrayList(u64) = .empty,
     stamp: std.ArrayList(u32) = .empty,
     epoch: u32 = 0,
+    /// Per node, its index in the list a pass last wrote here; anything in a
+    /// node of no such list. A reader checks the list at that index, so the
+    /// column is never cleared.
+    place: std.ArrayList(u32) = .empty,
     /// `schemeNodes`' stack, kept across declarations.
     walk: std.ArrayList(Var) = .empty,
     /// `summarise`'s list of one scheme's nodes, kept across declarations.
@@ -712,6 +716,7 @@ pub const Solved = struct {
         s.head.deinit(gpa);
         s.mask.deinit(gpa);
         s.stamp.deinit(gpa);
+        s.place.deinit(gpa);
         s.next.deinit(gpa);
         s.to.deinit(gpa);
         s.origin.deinit(gpa);
@@ -753,6 +758,7 @@ pub const Solved = struct {
         try s.head.append(gpa, none);
         try s.mask.append(gpa, 0);
         try s.stamp.append(gpa, 0);
+        try s.place.append(gpa, 0);
         try s.demanded.append(gpa, .none);
         at.* = id + 1;
         return id;
@@ -839,7 +845,7 @@ pub const Input = struct {
     decl_scheme: []const Var.Optional,
     /// Per declaration, whether its body may make something
     /// (`Module.makesNothing` answers no): a `pure` evaluation may still
-    /// make a cell, as `Js.ref` does, so its value's classes are fixed
+    /// make a cell, under `Js.pure`, so its value's classes are fixed
     /// (§14.3 rule 3, amended 2026-11-15).
     expansive: []const bool,
     /// Per declaration, whether its body runs at its read: not fixed (§14.3
@@ -886,7 +892,7 @@ pub fn run(e: *Effects, in: Input) Error!void {
 
 /// The top-level values with no parameters whose evaluation class the last
 /// solve left above `pure`, or whose body may make something
-/// (`Input.expansive`: a `pure` call such as `Js.ref` may make a cell), and
+/// (`Input.expansive`: a body under `Js.pure` may make a cell), and
 /// whose scheme has a class, ascending, with every one of `was`.
 fn fixedValues(e: *Effects, in: Input, was: []const u32) Error![]const u32 {
     var out: std.ArrayList(u32) = .empty;
@@ -953,6 +959,7 @@ fn solve(e: *Effects, in: Input, fixed_decls: []const u32) Error!void {
     };
     for (in.wanted_edges) |p| try e.addEdge(p.a, p.b, none);
     try @import("Realms.zig").connect(e, scratch);
+    try @import("Realms.zig").entries(e, in.bir, in.decl_scheme, scratch);
     var work: std.ArrayList(u32) = .empty;
     defer work.deinit(scratch);
     for (e.seeds.items) |sd| try e.raise(try e.nodeFor(sd.v), sd.rung, &work, scratch);
@@ -1452,23 +1459,15 @@ fn applyRecord(e: *Effects, r: Record, target: u32, work: *std.ArrayList(u32), s
         // Not for a fixed class: the copy is the class itself, which
         // reaches the demanded node, and that node's own source reports it
         // where the demand is — not at every use of the value (§14.3 rule
-        // 3, amended 2026-11-06).
+        // 3, amended 2026-11-06). The holder is the copy of the class's first
+        // pair, which it has, having a `rep`.
         if ((c.sync or c.pure) and !s.isFixed(s.find(c.node))) try e.addSource(.{
             .node = rep,
-            .demand = .{ .v = @fromBackingInt(@intCast(none)), .kind = .argument, .site = r.site, .decl = r.owner, .holder = try e.nodeIsHolder(r, ci, target), .pure = c.pure },
+            .demand = .{ .v = @fromBackingInt(@intCast(none)), .kind = .argument, .site = r.site, .decl = r.owner, .holder = e.isHolder(e.pairs.items[r.start + by_class[starts[ci]]].b), .pure = c.pure },
             .target = target,
             .class = @intCast(ci),
         });
     }
-}
-
-/// Whether record `r`'s copy of `target`'s class `ci` is a nominal
-/// application's (`isHolder`).
-fn nodeIsHolder(e: *Effects, r: Record, ci: usize, target: u32) Error!bool {
-    for (e.pairs.items[r.start..][0..r.len]) |p| {
-        if (e.solved.classIndex(target, try e.nodeFor(p.a)) == @as(u32, @intCast(ci))) return e.isHolder(p.b);
-    }
-    return false;
 }
 
 /// What the writer needs of one declaration to write its block.

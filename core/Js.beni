@@ -226,8 +226,10 @@ pub foreign impure throw : escaped Value → fresh hollow a
 pub foreign type Ref a
 
 
---| A new cell holding `v`.
-pub foreign pure ref : escaped a → fresh Ref a
+--| A new cell holding `v`. `impure`, because two calls make two cells: a
+--| module-level cell has one type, and `cell = Js.ref []` with no annotation
+--| is refused (`checker-v2.md` §8.4).
+pub foreign impure ref : escaped a → fresh Ref a
 
 
 --| What the cell holds now.
@@ -270,8 +272,10 @@ pub foreign impure catchIf :
 --| promises of a sibling's function, made of beni written over `Js`, whose
 --| reads and calls the checker otherwise takes for `impure` (`String.length`
 --| is `Js.get` of `Array.from`'s `length`, and pure). Unchecked, like every
---| `Js` declaration: the caller answers for it. Written with a lambda,
---| `Js.pure λ⊤ → …` is the lambda's body and no function is made
+--| `Js` declaration: the caller answers for it, and for a cell the body makes
+--| and hands out: its type may leave no variable open, since the checker
+--| takes a `pure` body to make nothing (`checker-v2.md` §8.4). Written with
+--| a lambda, `Js.pure λ⊤ → …` is the lambda's body and no function is made
 --| (`backend.md` §4, *`Js.pure` is its body*).
 pub foreign pure pure : once returned sync (⊤ → a) → a
 

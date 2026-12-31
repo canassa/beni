@@ -1,0 +1,1 @@
+A writer in an arm changes a field of a record parameter that nothing reads again; the record's other cells stay held, and each write is in place (ownership-kernel.md §6 rule 12, *A hole evaluated once*, amended 2026-12-31; #3453).

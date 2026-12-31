@@ -187,6 +187,7 @@ pub fn runKeeping(arena: Allocator, ir: *const JsIr, keep: []const Index, discar
         .value_of = try arena.alloc(Node.OptionalIndex, ir.names.len),
         .top_stable = try arena.alloc(bool, ir.names.len),
         .top_value = try arena.alloc(Node.OptionalIndex, ir.names.len),
+        .top_bound = try arena.alloc(bool, ir.names.len),
         .imported = try arena.alloc(bool, ir.names.len),
         .stamp = try arena.alloc(u32, ir.names.len),
         .dropped = try arena.alloc(u32, (ir.nodes.len + 31) / 32),
@@ -202,6 +203,7 @@ pub fn runKeeping(arena: Allocator, ir: *const JsIr, keep: []const Index, discar
     @memset(o.inlined, .none);
     @memset(o.top_stable, false);
     @memset(o.top_value, .none);
+    @memset(o.top_bound, false);
     @memset(o.imported, false);
     // Item 6's callee may be a name this file binds at the top level by a
     // `const` or a function, which nothing emitted assigns. A top-level
@@ -214,6 +216,7 @@ pub fn runKeeping(arena: Allocator, ir: *const JsIr, keep: []const Index, discar
             .const_decl, .func_decl, .gen_decl => if (@as(NameIndex, @fromBackingInt(@intCast(d.lhs))).unwrap()) |i| {
                 if (i < o.top_stable.len) o.top_stable[i] = true;
                 if (ir.tag(top) == .const_decl and i < o.top_value.len) o.top_value[i] = @as(Index, @fromBackingInt(@intCast(d.rhs))).toOptional();
+                if (ir.tag(top) != .const_decl and i < o.top_bound.len) o.top_bound[i] = true;
             },
             else => {},
         }
@@ -257,6 +260,9 @@ pub fn runKeeping(arena: Allocator, ir: *const JsIr, keep: []const Index, discar
             if (i < o.binds.len and o.readOf(i, "binds") > 1) o.repeated[stmt.int() / 32] |= @as(u32, 1) << @intCast(stmt.int() % 32);
         }
         try o.planStmt(top);
+        if (ir.tag(top) == .const_decl) if (@as(NameIndex, @fromBackingInt(@intCast(ir.data(top).lhs))).unwrap()) |i| {
+            if (i < o.top_bound.len) o.top_bound[i] = true;
+        };
     }
     return .{ .dropped = o.dropped, .inlined = o.inlined, .repeated = o.repeated };
 }
@@ -339,6 +345,16 @@ const Opt = struct {
     /// The value of a top-level `const_decl` of this file, or `none`:
     /// `value_of` for the module's own level.
     top_value: []Node.OptionalIndex,
+    /// One slot per name, for the whole module: bound at the top level of
+    /// this file by a function, which is hoisted, or by a `const` whose
+    /// statement has been planned: what `initialised` is to a local
+    /// `const`. Item 6 asks it of an arrow made as the module loads.
+    top_bound: []bool,
+    /// How many functions enclose the node being planned. At 0 it is
+    /// evaluated as the module loads.
+    func_depth: u32 = 0,
+    /// The modules this one imports a name of.
+    import_modules: std.ArrayList(JsIr.Symbol.Optional) = .empty,
     /// One slot per name, for the whole module: bound by a specifier of an
     /// `import_stmt` — a sibling's export, the runtime's, or under
     /// `--release` another beni module's emitted function. Item 6 never
@@ -470,6 +486,8 @@ const Opt = struct {
                     o.declare(spec.local);
                     if (spec.local.unwrap()) |i| if (i < o.imported.len) {
                         o.imported[i] = true;
+                        const from = o.ir.name(spec.local).module;
+                        if (from != .none and !o.importsFrom(from)) try o.import_modules.append(o.arena, from);
                     };
                 }
             },
@@ -709,7 +727,15 @@ const Opt = struct {
         for (o.ir.extraSlice(range, Index)) |s| try o.planStmt(s);
     }
 
+    /// Whether this module imports a name of `module`, which is evaluated
+    /// before it then.
+    fn importsFrom(o: *const Opt, module: JsIr.Symbol.Optional) bool {
+        return std.mem.indexOfScalar(JsIr.Symbol.Optional, o.import_modules.items, module) != null;
+    }
+
     fn planFunc(o: *Opt, record: JsIr.ExtraIndex) Allocator.Error!void {
+        o.func_depth += 1;
+        defer o.func_depth -= 1;
         try o.planList(o.ir.extraData(record, JsIr.Func).body());
     }
 
@@ -796,6 +822,16 @@ const Opt = struct {
             // nothing this pass may rely on — the module's own top-level
             // `let`, or a name this module's `import` binds.
             if (!(o.top_stable[i] or o.ir.name(name).module != .none)) return;
+            // Made as the module loads, the arrow would read the name
+            // there, where the lambda read it when called: the name must be
+            // bound by then. A `const` of a later statement is not (a
+            // recursive group, a derived function before the one it calls),
+            // nor is a name of a module that no `import` orders before this
+            // one (a body `Spec` copied may name one, `Spec.moduleDeps`).
+            // Inside a function the read waits for the call, and what runs
+            // as the module loads finds every name it reaches bound
+            // (`Lower.emissionOrder`).
+            if (o.func_depth == 0 and !(if (o.top_stable[i]) o.top_bound[i] else o.importsFrom(o.ir.name(name).module))) return;
         } else {
             // Bound once here: a parameter (no declaration), a local
             // `const` or an inner function (one declaration). Never a `let`,
@@ -2203,4 +2239,59 @@ test "an alias of a moved call is not moved again where the call may not go" {
     defer arena_state.deinit();
     const plan = try runKeeping(arena_state.allocator(), &ir, &.{bind}, &.{}, &.{});
     try testing.expect(!plan.isDropped(alias));
+}
+
+test "an arrow made as the module loads is its callee only when the callee is bound by then" {
+    // `backend.md` §9 item 6, amended 2026-12-31 (#2568):
+    // `const f = () => g(); const g = () => f(); const h = () => g();`, then
+    // `() => x()` for a name of another module, with and without an
+    // `import` of any name of it, which orders that module before this one.
+    const gpa = testing.allocator;
+    for ([_]bool{ false, true }) |imports| {
+        var b: JsIr.Builder = .init(gpa);
+        defer b.deinit();
+        const f = try b.intern(.local(@fromBackingInt(@intCast(0))));
+        const g = try b.intern(.local(@fromBackingInt(@intCast(1))));
+        const h = try b.intern(.local(@fromBackingInt(@intCast(2))));
+        const far = try b.intern(.local(@fromBackingInt(@intCast(3))));
+        const x = try b.intern(.qualified(@fromBackingInt(@intCast(9)), @fromBackingInt(@intCast(4))));
+        const forward = struct {
+            fn to(bb: *JsIr.Builder, callee: JsIr.NameIndex) !Index {
+                const args = try bb.addRecord(try bb.addRange(&.{}));
+                const call = try testNode(bb, .call, (try testNode(bb, .ident, callee.int(), 0)).int(), @backingInt(args));
+                const ret = try testNode(bb, .return_stmt, call.int(), 0);
+                const func = try bb.addFunc(try bb.addNames(&.{}), try bb.addRange(&.{ret}));
+                return testNode(bb, .arrow, @backingInt(func), Node.arrow_plain);
+            }
+        }.to;
+        const ahead = try forward(&b, g);
+        const back = try forward(&b, f);
+        const after = try forward(&b, g);
+        const other = try forward(&b, x);
+        const y = try b.intern(.qualified(@fromBackingInt(@intCast(9)), @fromBackingInt(@intCast(5))));
+        var stmts: std.ArrayList(Index) = .empty;
+        defer stmts.deinit(gpa);
+        if (imports) {
+            const source_start, const source_len = try b.addString("./X.mjs");
+            const specs = try b.addNames(&.{ y, y });
+            const record = try b.addRecord(JsIr.Import{ .source_start = source_start, .source_len = source_len, .specs_start = specs.start, .specs_end = specs.end });
+            try stmts.append(gpa, try testNode(&b, .import_stmt, @backingInt(record), 0));
+        }
+        try stmts.appendSlice(gpa, &.{
+            try testNode(&b, .const_decl, f.int(), ahead.int()),
+            try testNode(&b, .const_decl, g.int(), back.int()),
+            try testNode(&b, .const_decl, h.int(), after.int()),
+            try testNode(&b, .const_decl, far.int(), other.int()),
+        });
+        var ir = try b.toOwned(try b.addRange(stmts.items));
+        defer ir.deinit(gpa);
+        try ir.verify();
+        var arena_state: std.heap.ArenaAllocator = .init(gpa);
+        defer arena_state.deinit();
+        const plan = try run(arena_state.allocator(), &ir);
+        try testing.expect(plan.replacement(ahead) == null);
+        try testing.expect(plan.replacement(back) != null);
+        try testing.expect(plan.replacement(after) != null);
+        try testing.expectEqual(imports, plan.replacement(other) != null);
+    }
 }

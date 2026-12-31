@@ -206,7 +206,7 @@ Tick`, `Browser.Events.onKeyDown`, `onKeyUp`, `onResize`, `onAnimationFrame`, `S
 **Host modules.** Each failure is a value, never a crash.
 
 - `Http.get { url, expect = Http.expectString }` waits and returns `Result Http.Error String`; `Http.post`,
-  `Http.request`; `Http.expectJson` for a type with a `codec`. Call them inside a command's body.
+  `Http.request`; `Http.expectJson` for a type with a `codec`. Call them inside a command's body. To send bytes: `binary.md`, *Send bytes*.
 - `Dom.focus id`, `Dom.blur id`, `Dom.scrollIntoViewWith id { block = Dom.Nearest, inline = Dom.Nearest }` (`Start`,
   `Center`, `End`, `Nearest`): `Result Dom.Error ⊤`, at once; after a render, inside `Cmd.afterRender`.
 - `Dom.requestFullscreen id : Result Dom.FullscreenError ⊤` waits. Call it in a body from a click's message: it needs

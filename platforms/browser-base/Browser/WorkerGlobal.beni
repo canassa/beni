@@ -1,0 +1,86 @@
+--! What a worker can read about itself (`docs/design/workers.md` §6, *A
+--! worker's own location and navigator*): the URL of its script and the
+--! browser it runs in. Only code that runs in a worker may call these
+--! functions; a page that reaches one is the error
+--! `worker_realm_violation`.
+--!
+--! Each call reads the browser again and answers a new record. The record
+--! never changes, and a worker can send it to its page.
+
+-- Each function calls `WorkerGlobalScope.self` for its availability alone:
+-- the three worker realms. The reads are literal members of `Js.global`, so
+-- the realm check of a worker build proves each one (workers.md §4).
+import Browser.Host.WorkerGlobalScope as WorkerGlobalScope
+import Js
+
+
+--| The parts of the worker's script URL, as the browser gives them:
+--| `protocol` ends with `:`, `search` is empty or starts with `?`, `hash`
+--| is empty or starts with `#`, and `port` is empty for the default port.
+pub type alias Location =
+    href : String
+    origin : String
+    protocol : String
+    host : String
+    hostname : String
+    port : String
+    pathname : String
+    search : String
+    hash : String
+
+
+--| What the browser says about itself. `languages` holds the user's
+--| languages, the preferred one first. `onLine` is `False` when the
+--| browser knows that it has no network; `True` does not prove that a
+--| server answers. `hardwareConcurrency` is the number of threads that the
+--| browser offers, at least 1. It can be smaller than the machine's.
+pub type alias Navigator =
+    appCodeName : String
+    appName : String
+    appVersion : String
+    platform : String
+    product : String
+    userAgent : String
+    language : String
+    languages : List String
+    onLine : Bool
+    hardwareConcurrency : Int
+
+
+--| The URL of the worker's script, not of the page that opened it.
+--|
+--|     handle =
+--|         λ_ _ _ → Ok (WorkerGlobal.location ⊤).href
+pub location : ⊤ → Location
+location ⊤ =
+    _scope = WorkerGlobalScope.self ⊤
+    { href = Js.to (Js.get (Js.global "location") "href")
+    , origin = Js.to (Js.get (Js.global "location") "origin")
+    , protocol = Js.to (Js.get (Js.global "location") "protocol")
+    , host = Js.to (Js.get (Js.global "location") "host")
+    , hostname = Js.to (Js.get (Js.global "location") "hostname")
+    , port = Js.to (Js.get (Js.global "location") "port")
+    , pathname = Js.to (Js.get (Js.global "location") "pathname")
+    , search = Js.to (Js.get (Js.global "location") "search")
+    , hash = Js.to (Js.get (Js.global "location") "hash")
+    }
+
+
+--| The browser's values at the time of the call. Call it again to see a
+--| change of the network or of the user's languages.
+pub navigator : ⊤ → Navigator
+navigator ⊤ =
+    _scope = WorkerGlobalScope.self ⊤
+    -- `languages` is copied: the host's array is frozen, and a caller may
+    -- write the list that it gets.
+    { appCodeName = Js.to (Js.get (Js.global "navigator") "appCodeName")
+    , appName = Js.to (Js.get (Js.global "navigator") "appName")
+    , appVersion = Js.to (Js.get (Js.global "navigator") "appVersion")
+    , platform = Js.to (Js.get (Js.global "navigator") "platform")
+    , product = Js.to (Js.get (Js.global "navigator") "product")
+    , userAgent = Js.to (Js.get (Js.global "navigator") "userAgent")
+    , language = Js.to (Js.get (Js.global "navigator") "language")
+    , languages = List.copy (Js.to (Js.get (Js.global "navigator") "languages"))
+    , onLine = Js.to (Js.get (Js.global "navigator") "onLine")
+    , hardwareConcurrency = Js.to (Js.get (Js.global "navigator") "hardwareConcurrency")
+    }
