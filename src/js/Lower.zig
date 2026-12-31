@@ -3938,6 +3938,10 @@ pub const Lowerer = struct {
             .applied => try l.constDecl(out, n, try l.appliedArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, use.arity, body, p, keepsValue(l.in.dispatch, index)), decl_p),
             // `($m…) => value`, its value kept per evidence.
             .thunk => try l.constDecl(out, n, try l.memoArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, &.{}, body, p, keepsValue(l.in.dispatch, index)), decl_p),
+            // The read entry of an applied function whose read can be seen,
+            // `($m…) => { …; return value; }`: each read runs the body once
+            // and answers the closure (`Convention.read`; #3429).
+            .read => try l.constDecl(out, n, try l.memoArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, &.{}, body, p, false), decl_p),
             .constant => {
                 var stmts: StmtList = .empty;
                 // A module-level `Js.Ref` that does not escape is a
@@ -4016,7 +4020,8 @@ pub const Lowerer = struct {
     /// own — the common `h = maxOf` — the call goes straight to it,
     /// `maxOf(ev…, $p1…$pn)`, rather than through its eta-expansion: there
     /// is nothing to compute. Any other body is computed once per evidence
-    /// (`memoArrow`) and the value it gives is called.
+    /// (`memoArrow`) and the value it gives is called. A body whose read can
+    /// be seen is never here: it is a `read` value (`Convention.read`, #3429).
     fn appliedArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, arity: u32, body: Inst.Index, p: u32, keep: bool) !Node.Index {
         const args = try l.scratch.alloc(Node.Index, arity);
         const names = try l.scratch.alloc(JsIr.NameIndex, arity);
@@ -4062,7 +4067,11 @@ pub const Lowerer = struct {
     /// an applied function, `($m…, $p…) => { …; return <body>($p…); }`: one
     /// evidence can serve two instance types (`Box.make : Int → Box x` for
     /// every `x`), so a kept value that made a cell would be read at the
-    /// wrong type (amended 2026-12-30; #3415).
+    /// wrong type (amended 2026-12-30; #3415). An applied function whose read
+    /// can be seen is not built here with parameters: its convention is
+    /// `read`, and it is a thunk's `($m…) => { …; return <body>; }`, read
+    /// once per read (#3429), so the flat form without `keep` is for a body
+    /// whose read cannot be seen.
     fn memoArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, params: []const JsIr.NameIndex, body: Inst.Index, p: u32, keep: bool) !Node.Index {
         const keys = try l.scratch.alloc(JsIr.NameIndex, if (keep) evidence else 0);
         var cached: JsIr.NameIndex = undefined;
@@ -9043,7 +9052,12 @@ pub const Lowerer = struct {
                 };
                 // The copy wraps the written arguments alone, after the evidence
                 // of a writer that has its own (`Dict.sortBy`) is applied.
-                const run = if (args.len == 0) value else blk: {
+                const run = if (args.len == 0) value else if (l.termReads(t)) |arity|
+                    // A `read` value handed as evidence: each call through
+                    // it reads and then calls, as a written call does
+                    // (`Convention.read`; #3429).
+                    try l.etaExpand(try l.call(value, try l.termValues(args, kind, p), p), &.{}, arity, p)
+                else blk: {
                     const arity = l.termArity(t) + @intFromBool(l.takesDepth(t));
                     break :blk try l.etaExpand(value, try l.termValues(args, kind, p), arity, p);
                 };
@@ -10451,8 +10465,8 @@ pub const Lowerer = struct {
             return null;
         }
         l.assertFlatCall(t);
-        const evidence = try l.termValues(args, kind, p);
-        const callee = if (l.listRuntime(t)) |which| try l.runtimeValue(which, p) else try l.termName(t, p);
+        const flat = try l.termValues(args, kind, p);
+        const callee, const evidence = try l.termCallee(t, if (l.listRuntime(t)) |which| try l.runtimeValue(which, p) else try l.termName(t, p), flat, p);
         return try l.applyEvidence(callee, evidence, left, right, l.takesDepth(t), p);
     }
 
@@ -11097,14 +11111,36 @@ pub const Lowerer = struct {
     /// shape of `Convention.call`. It is the only shape they can meet — a
     /// method has a function type, and a `thunk`'s type is not a function
     /// (a function type has no methods) — and this is where that is
-    /// asserted rather than assumed (checker-v2.md §12.5).
+    /// asserted rather than assumed (checker-v2.md §12.5). A `read` value is
+    /// the one function that is not called flat: its callers read it first
+    /// (`termCallee`).
     fn assertFlatCall(l: *Lowerer, t: Dispatch.Term) void {
         const use: Convention.Use = switch (t) {
             .top => |u| Convention.ofDecl(l.in.dispatch, l.bir, u.decl.int()),
             .ext => |e| Convention.ofImport(l.in.interfaces, e.module, @backingInt(e.value)),
             else => return,
         };
-        std.debug.assert(Convention.call(use.convention) == .flat);
+        std.debug.assert(Convention.call(use.convention) == .flat or use.convention == .read);
+    }
+
+    /// The beni arity of a term that names a `read` value (`Convention.read`),
+    /// or null for any other term.
+    fn termReads(l: *Lowerer, t: Dispatch.Term) ?u32 {
+        const use: Convention.Use = switch (t) {
+            .top => |u| Convention.ofDecl(l.in.dispatch, l.bir, u.decl.int()),
+            .ext => |e| Convention.ofImport(l.in.interfaces, e.module, @backingInt(e.value)),
+            else => return null,
+        };
+        return if (use.convention == .read) use.arity else null;
+    }
+
+    /// What a call of the value term `t` names calls, and the evidence in
+    /// front of its written arguments: `callee` and `evidence`, flat, or
+    /// for a `read` value its read, `callee(evidence…)`, and nothing in
+    /// front: a call of it reads and then calls (`Convention.read`; #3429).
+    fn termCallee(l: *Lowerer, t: Dispatch.Term, callee: Node.Index, evidence: []const Node.Index, p: u32) !struct { Node.Index, []const Node.Index } {
+        if (l.termReads(t) == null) return .{ callee, evidence };
+        return .{ try l.call(callee, evidence, p), &.{} };
     }
 
     /// A method call (§8.3). The callee is the site's callee term and every
@@ -11182,9 +11218,9 @@ pub const Lowerer = struct {
                 return l.primitiveOperator(out, prim, m.origin, receiver, rest[0], p);
             },
             .top, .ext, .param => {
-                const evidence = (try l.namedCalleeEvidence(inst, callee, roots, p)) orelse
+                const flat = (try l.namedCalleeEvidence(inst, callee, roots, p)) orelse
                     return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
-                const callee_name = try l.termName(target, p);
+                const callee_name, const evidence = try l.termCallee(target, try l.termName(target, p), flat, p);
                 // `xs.push x` is `List.push xs x`, a write of its receiver.
                 if (target == .ext and l.sanitizesAt(inst)) if (l.listWriterAt(target.ext.module, @backingInt(target.ext.value))) |writer| {
                     const values = try l.exprListWithHead(out, @fromBackingInt(@intCast(d.lhs)), args);
@@ -11362,14 +11398,14 @@ pub const Lowerer = struct {
                 return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
             },
         };
-        const callee_name = switch (target) {
-            .derived, .ext_derived => try l.derivedName(target, p),
-            else => try l.termName(target, p),
+        const callee_name, const evidence_in_front = switch (target) {
+            .derived, .ext_derived => .{ try l.derivedName(target, p), evidence },
+            else => try l.termCallee(target, try l.termName(target, p), evidence, p),
         };
         const rest = try l.exprList(out, args);
-        const all = try l.scratch.alloc(Node.Index, evidence.len + rest.len);
-        @memcpy(all[0..evidence.len], evidence);
-        @memcpy(all[evidence.len..], rest);
+        const all = try l.scratch.alloc(Node.Index, evidence_in_front.len + rest.len);
+        @memcpy(all[0..evidence_in_front.len], evidence_in_front);
+        @memcpy(all[evidence_in_front.len..], rest);
         return l.suspension(out, inst, try l.call(callee_name, all, p));
     }
 

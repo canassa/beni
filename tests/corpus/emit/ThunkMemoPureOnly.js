@@ -9,9 +9,9 @@ const ThunkMemoPureOnly$ops = ($m$0) => {
 };
 const ThunkMemoPureOnly$fresh = ($m$0) => $m$0(0);
 const ThunkMemoPureOnly$again = ($m$0) => ThunkMemoPureOnly$fresh($m$0);
-const ThunkMemoPureOnly$hOf = ($m$0, $p$1) => {
+const ThunkMemoPureOnly$hOf = ($m$0) => {
   const t$1 = $m$0(0);
-  return ((n$2) => t$1)($p$1);
+  return (n$2) => t$1;
 };
 export { ThunkMemoPureOnly$ops, ThunkMemoPureOnly$fresh, ThunkMemoPureOnly$again, ThunkMemoPureOnly$hOf };
 //# sourceMappingURL=ThunkMemoPureOnly.mjs.map

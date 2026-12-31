@@ -95,7 +95,9 @@ pub const magic = "BENIDSP\x00";
 /// 16: effect rows grow to 8 bytes with call and initializer realm masks.
 /// 17: a decl row's byte 11 is `memo`, whether a thunk keeps its value per
 /// evidence (#3415).
-pub const format_version: u32 = 17;
+/// 18: a decl row's convention may be `read`, an applied function read
+/// through its read entry (#3429).
+pub const format_version: u32 = 18;
 
 pub const Column = enum(u32) {
     terms,
@@ -1158,6 +1160,9 @@ pub fn verify(l: *const Loaded) bool {
         if ((info.convention == .plain) != (info.requirements.len == 0)) return false;
         // A thunk is a value of non-function type: arity 0 by `of`.
         if (info.convention == .thunk and info.value_arity != 0) return false;
+        // A `read` value is an applied function: a function type, and a read
+        // that can be seen, so nothing kept per evidence.
+        if (info.convention == .read and (info.value_arity == 0 or info.memo)) return false;
         // Only a value whose body runs at its read keeps a memo.
         if (info.memo and info.convention == .plain) return false;
         if (!identitiesOk(d, info.identities, info.requirements)) return false;
@@ -1903,6 +1908,11 @@ test "a decl row whose convention finish could not have written is BadSidecar" {
         // A kept value (#3415) round-trips; a `plain` one keeps nothing.
         .{ .info = .{ .requirements = one, .convention = .thunk, .memo = true }, .ok = true },
         .{ .info = .{ .memo = true }, .ok = false },
+        // A read entry (#3429) round-trips; it is a function and keeps nothing.
+        .{ .info = .{ .requirements = one, .value_arity = 1, .convention = .read }, .ok = true },
+        .{ .info = .{ .requirements = one, .convention = .read }, .ok = false },
+        .{ .info = .{ .requirements = one, .value_arity = 1, .convention = .read, .memo = true }, .ok = false },
+        .{ .info = .{ .value_arity = 1, .convention = .read }, .ok = false },
     };
     for (rows) |row| {
         const decls = [_]Dispatch.DeclInfo{row.info};

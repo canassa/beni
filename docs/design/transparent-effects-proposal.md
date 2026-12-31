@@ -1356,6 +1356,20 @@ every group of the module has been checked (§14.4).
    kind `read` on its copy of each method (§15.2 item 7), `must_not_suspend` at the read. Without
    it, a suspending method printed `NaN` in development and `[object Object]1` in release
    (`build/bad/ThunkReadSuspendingMethod`).
+   *Amended 2026-12-31 (#3429, the manager's decision; the owner may reverse it): **an applied
+   function's body runs at its read too.*** The sentences above about the first call of what the
+   read answers are withdrawn. An applied function whose read can be seen is read through its read
+   entry (`Convention.read`; `language.md` §6's table, amended 2026-12-31), and the closure the
+   read answers runs none of the body. So a read of a thunk and a read of an applied function are
+   one rule: the read joins the methods its evaluation calls, and a class at the level of its
+   evaluation class, into its ambient, and not into the read's function type. A written call of
+   the name is a read and then a call, so it joins the same into the code it is in. A method
+   call, an operator, a derived `eq` or `compare` and evidence that name such a value also read
+   and then call it, at each call, but no read is noted for them, so they join nothing: a hole
+   older than this amendment, #3438. An applied function whose
+   read cannot be seen is pure and calls no method, so the join is empty whichever reading is
+   taken. `check/bad/AppliedReadInPureCallback` keeps `t1`, a read inside the pure function, and
+   drops `t2` and `t3`, which read outside it and only call the closure inside: they check.
 2. **Unification joins.** Two function types that unify are one class, and so are the expansions
    of one alias applied to one argument list when unification merges the two names without
    meeting their expansions (`Unify.throughAlias`).

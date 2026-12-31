@@ -2,9 +2,11 @@
 //! read: a top-level value with no parameters that takes evidence and whose
 //! body is not a `lambda`, a `thunk` or an `applied` function (`Convention`).
 //! Its body runs at the read (once per evidence where `memo` keeps its value,
-//! `Lower.memoArrow`), so the read calls what the body calls
-//! (transparent-effects-proposal.md §14.3
-//! rule 1, amended 2026-12-30). The generator notes each one (`add`), the
+//! `Lower.memoArrow`), so the read calls what the body calls, in the code
+//! the read is in: an applied function is read through its read entry
+//! (`Convention.read`), and the closure the read answers runs no more of
+//! the body (transparent-effects-proposal.md §14.3 rule 1, amended
+//! 2026-12-30 and 2026-12-31; #3429). The generator notes each one (`add`), the
 //! solve marks the ones that take evidence (`Solve.thunkRead`), and
 //! `Effects.run` joins each live one's evaluation class (`join`).
 
@@ -27,10 +29,6 @@ pub const Read = struct {
     ambient_site: u32,
     /// The solve found the read takes evidence.
     live: bool = false,
-    /// For an `applied` function, the read's type: its body runs at the
-    /// first call of that function, so the class of that type, and not the
-    /// code around the read, calls what the body calls.
-    copy: Effects.Var.Optional = .none,
     /// The read's copy of each method it hands the value, in evidence order:
     /// `methods[methods_start..][0..methods_len]`.
     methods_start: u32 = 0,
@@ -56,6 +54,9 @@ at_read: []bool = &.{},
 called: []u64 = &.{},
 /// The reads' method copies (`Read.methods_start`).
 methods: std.ArrayList(Effects.Var) = .empty,
+/// Per own declaration, whether a read of it can be seen (`Module.zig`'s
+/// `fresh`), set after the solve; published as `Interface.Scheme.fresh_read`.
+fresh: []bool = &.{},
 
 const none = std.math.maxInt(u32);
 
@@ -64,6 +65,7 @@ pub fn deinit(t: *ThunkReads, gpa: Allocator) void {
     gpa.free(t.at);
     gpa.free(t.at_read);
     gpa.free(t.called);
+    gpa.free(t.fresh);
     t.methods.deinit(gpa);
 }
 
@@ -93,6 +95,12 @@ pub fn runsAtRead(e: *Effects, decl: u32) bool {
     if (decl >= e.thunk_reads.at_read.len or !e.thunk_reads.at_read[decl]) return false;
     if (decl < e.thunk_reads.called.len and e.thunk_reads.called[decl] != 0) return true;
     return level(e, decl) != .pure;
+}
+
+/// Whether a read of own declaration `decl` can be seen, as published
+/// (`Interface.Scheme.fresh_read`).
+pub fn freshRead(e: *const Effects, decl: u32) bool {
+    return decl < e.thunk_reads.fresh.len and e.thunk_reads.fresh[decl];
 }
 
 /// Note `read`, of a module of `insts` instructions.
@@ -156,10 +164,9 @@ pub fn seedOwn(t: *ThunkReads, e: *Effects, in: Effects.Input) Allocator.Error!b
 const all = std.math.maxInt(u64);
 
 /// Join the read's copies of the methods its value's evaluation calls, and
-/// not yet joined, into what runs the body: the code around the read, or,
-/// for an `applied` function, the read's type, since the body runs at the
-/// first call of what the read answers and a call calls that type's class. Each must not suspend: a
-/// read has no suspendable form (§15.2 item 7, amended 2026-12-30). A
+/// not yet joined, into what runs the body: the code around the read, for
+/// a thunk and for an applied function alike (§14.3 rule 1, amended
+/// 2026-12-31). Each must not suspend: a read has no suspendable form (§15.2 item 7, amended 2026-12-30). A
 /// method the body only hands on, in a returned lambda or a list, is
 /// called where that is called, through the read's type. Past 64 methods
 /// every one counts as called. Whether any was joined.
@@ -173,8 +180,7 @@ fn joinMethods(t: *ThunkReads, e: *Effects, r: *Read) Allocator.Error!bool {
     for (t.methods.items[r.methods_start..][0..len], 0..) |m, i| {
         if (i < 64 and new & (@as(u64, 1) << @intCast(i)) == 0) continue;
         if (i >= 64 and r.joined != all) continue;
-        // Through the read's type the chain reads on from the read itself.
-        try e.call(m, r.copy.unwrap() orelse r.ambient, if (r.copy == .none) site else .{ .call = r.inst });
+        try e.call(m, r.ambient, site);
         try e.demand(.{ .v = m, .kind = .read, .site = r.inst, .decl = r.target });
     }
     if (len >= 64) r.joined = all;
@@ -222,5 +228,5 @@ fn seedCall(e: *Effects, r: Read, at: Level) Allocator.Error!void {
     const v = try e.store.fresh(.{ .flex = .{} }, TypeStore.generalized);
     try e.seed(v, at);
     const site: Effects.Site = .{ .call = r.inst, .ambient = r.ambient_site };
-    try e.call(v, r.copy.unwrap() orelse r.ambient, site);
+    try e.call(v, r.ambient, site);
 }

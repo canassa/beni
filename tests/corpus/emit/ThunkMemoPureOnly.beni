@@ -5,7 +5,7 @@
 -- value, `ops$ev$k0` and `ops$ev$v`. `fresh` calls a method, which may make
 -- a cell, and `again` reads `fresh`: neither keeps anything, and each read
 -- runs its body. `hOf` is an applied function whose body calls a method:
--- each call runs it.
+-- it is a read entry, and each read runs it (`Convention.read`; #3429).
 
 pub ops : { same : a, a → Bool }
     where a.eq : a, a → Bool
