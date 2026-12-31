@@ -1,9 +1,10 @@
 -- The page's unmount cancels a frame's fiber (docs/design/webgpu.md §8,
 -- *page integration*; §8.1). `draw` runs a command whose fiber finds the
 -- page's canvas, draws one frame and sends the outcome to `update`. `hold`
--- draws a second one whose scope pops never settle, so its fiber still waits
+-- draws a second one whose scope pops are held, so its fiber still waits
 -- in `Frame.submit` when the page is unmounted (`stop`): the bracket around
--- the frame is released, told `Cancelled`, and no outcome is sent.
+-- the frame is released, told `Cancelled`. The release lets the held pops
+-- settle, and still no outcome reaches `update`.
 import Cmd exposing (Cmd)
 import Gpu.Batch as Batch
 import Gpu.Error as Error exposing (InputError)
@@ -65,6 +66,7 @@ drawn surface =
 
                 Cancelled →
                     Log.info "released: Cancelled"
+                    GpuHost.releasePops ⊤
         )
         λ_ →
             GpuShow.checked (Frame.submit surface "page" paint) λr →
@@ -94,7 +96,7 @@ update msg lines =
             ( lines, Cmd.task (attempt (λ⊤ → ⊤) _) Drawn )
 
         Hold →
-            -- From here on the device's scope pops never settle.
+            -- From here on the scope pops wait for `releasePops`.
             ( lines, Cmd.task (attempt (λ⊤ → GpuHost.inject "pops-held") _) Drawn )
 
         Drawn line →

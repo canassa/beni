@@ -3,8 +3,9 @@
 **What I did**
 
 - Added the page `tests/corpus/browser/gpu/FrameUnmounted` (#2268). A command fiber draws a WebGPU
-  frame and sends the outcome to `update`. A second frame waits for scope pops that never settle;
-  `stop` unmounts the page, and the bracket around that frame is released with `Cancelled`.
+  frame and sends the outcome to `update`. A second frame waits for held scope pops;
+  `stop` unmounts the page, and the bracket around that frame is released with `Cancelled`. The
+  release lets the pops settle, and still no outcome reaches `update`.
 - The issue asked for a `Browser.hosted` page. The answer to my question was: use `Tea.element` on
   `browser-inline`, because `Browser.hosted` retires with #966. `webgpu.md` §8 now says so.
 - Opened #3396: `test-webgpu` finds no adapter on a host whose Vulkan loader does not find Chromium's
