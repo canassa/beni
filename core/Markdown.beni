@@ -1895,7 +1895,8 @@ pushNode st node = push st (INode node 1)
 
 
 -- A line ending: two spaces or more before it make a hard break (spec
--- §6.7), and the next line's leading spaces go.
+-- §6.7), and the next line's leading spaces go. A text of only spaces
+-- goes whole: the tree has no empty `Text` (docs/design/markdown.md §4).
 newline : Js.Value → ⊤
 newline st =
     items = Js.get (topSegment st) "items"
@@ -1907,7 +1908,12 @@ newline st =
     case last of
         Just (IText t) →
             if String.endsWith t " " then
-                Js.setAt items (count - 1) (Js.from (IText (replaceAll t finalSpaces λ_ → "")))
+                kept = replaceAll t finalSpaces λ_ → ""
+                if kept == "" then
+                    _ = Js.call items "pop" []
+                    ⊤
+                else
+                    Js.setAt items (count - 1) (Js.from (IText kept))
                 pushNode st (if String.endsWith t "  " then HardBreak else SoftBreak)
             else
                 pushNode st SoftBreak

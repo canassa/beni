@@ -135,6 +135,10 @@ pub parse : String → List Block
   show the output). The renderer writes it as it is.
 - **`Text` runs are joined**: two `Text` are never adjacent, so a renderer writes one text node
   per run.
+- **No `Text` is empty.** *Amended 2026-12-31 (#2897):* the spaces before a line ending go (spec
+  §6.7, §6.8), and where they were the whole run — after an image, a link, emphasis, a code span,
+  an autolink, raw HTML or a label's `[` — the run goes too, so a renderer writes no empty text
+  node before the break. `run/MarkdownTree`.
 - `eq` and `compare` are derived (`static-dispatch-spike.md` §9), so a test compares trees.
 
 *As built 2026-11-05 (slice M1):* the constructors are positional, `CodeBlock (Maybe String)

@@ -220,7 +220,6 @@ console.log: parse: "---\n\n![an *image*](https://example.com/a.png \"title\")  
       <p>
         <!---->
         <img src="https://example.com/a.png" alt="an image" title="title">
-        ""
         <br>
         "line"
         <!---->
