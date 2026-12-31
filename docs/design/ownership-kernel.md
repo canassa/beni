@@ -1909,6 +1909,8 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    way apart, and in a chain of `case`s that each answer the value before, the atoms grew as the ways
    did (`check_test.zig`'s chains: 26 s and 2.6 GB at 30 levels). Dropping an arm is the pessimistic
    side, so of three `if`s in a row, a write in the middle one is held by what the others keep.
+   *Amended 2026-12-31 (#3425): of arms that tell a local's constructor, which two are kept, and
+   whether a run holds the atom at all, is *A meeting keeps an arm of another local*, below.*
    **A callee's arms** (*added 2026-12-11*; `Contract.arms`, `arm_sel`, `arm_ans`, `arm_param`,
    `Check.Mod.armWalks`, `publishArms`, `Frame.applyArms`, `ctor_facts`). Two arms of a callee's
    `case` are never one run either, and a contract that is their union reads them as one: after
@@ -1988,6 +1990,41 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      `map` on `k` is apart from line 2's `Just` arm. A chain over two locals (`k` and `j` by turns)
      is refused as before: dropping an arm is the pessimistic side (`run/ArmsOnOneLocal` and its
      live twin; `ownership/KeptReadsFour`, `KeptReadsFive`).
+   - **A meeting keeps an arm of another local** (*added 2026-12-31, #3425*; `Frame.armKey`,
+     `meetArms`, `dropGone`, `SegSum.fkeys`, `flocal`, `mixed`). The **fact** of an arm is, where it
+     has one, a context, a local and a constructor: of an arm of a call whose arms match a local (the
+     bullet above), the call's context, that local and the constructor the arm matches; of an arm of
+     a call whose arms match the answer of such a call, inside an arm of it (`ctor_facts`), the fact of
+     that arm. An arm that matches whatever no arm before it did has none. Two arms of one context and
+     one local with two constructors are apart (the bullet above), and two arms of one fact exclude
+     the same arms outside the calls they are in. A meeting (§8.1, *Item 3, amended*) with a join's
+     arm of a fact, after the rules of nested arms:
+     - where the join's arm is apart from the first or the last arm, finds the atom on no run, and
+       the atom goes from the run (`dropGone`);
+     - where the join's arm is of the first arm's fact and the last arm is of no fact or of another
+       local's, keeps the last (it is not overwritten with the join's arm);
+     - else keeps the first arm and the join's arm, as before.
+     *The argument:* an atom found through an arm is held only on runs through every arm of the way
+     it was found by (§6 rule 7, *A meeting*), and a run through two arms that are apart is none: so
+     no run holds the dropped atom, and a run without it says what each run says. The arms an atom
+     keeps are arms of its way, so the meeting is as pessimistic as before; the rule is only about
+     which arm it drops, and an arm of the first arm's fact excludes, outside its own call, what the
+     first excludes, so the last, of another local, is the one worth keeping. *The segments:* such a
+     meeting is not a transform of item 3. Where the meeting drops an atom, the run's part is
+     forgotten (`segForget`): a later producer reads the run as a `flat` segment. And a segment's
+     summary keeps the facts of its first arms (`fkeys`, a bit each, and their one local, `flocal`)
+     and the facts of the first arms whose last arm is of no fact or of another local (`mixed`):
+     `meetPasses` refuses a meeting with an arm of a fact in `mixed`, and the meeting is split at the
+     atoms the transform does not give (§8.1, *As built 2026-12-30, slice 7*). The test can only say
+     no wrongly. A chain over one local makes no `mixed` atom; its atoms that a meeting finds on no
+     run go, so a run there holds fewer atoms than before. Two fields keep the facts of two locals:
+     a chain over three locals by turns is refused as before. *Before, of `two k j` with `rᵢ =
+     Maybe.withDefault (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` on `k` and `j` by turns, the atom of `r₁` in
+     `r₃` came through line 2's `Nothing` arm on `j` and line 3's on `k`, kept line 1's and line 3's
+     (both of `k`), and line 2's write in `Just` was refused at line 4's read; and an atom found
+     through line 1's `Just` arm and line 3's `Nothing` arm on `k`, held on no run, kept line 1's arm
+     and line 4's, and refused line 3's write at line 5's read (`run/ArmsOnTwoLocals` and its live
+     twin).*
    **A callee's answers** (*added 2026-12-22, #3084*; `Check.Mod.ansCase`, `ansMask`, `ansWalks`,
    `publishAnswers`, `Mod.only_ans`, `ans_can`, `Frame.ansCan`). A run answers one constructor, and
    a contract that is the union of the runs reads a write made on the runs that answer `Ok` as made
@@ -6329,6 +6366,11 @@ is the same fact. `meet` reads and writes the two fields by the rules of `meetAr
 - where the first arm is around the join's arm, the join's arm becomes both fields;
 - else the first arm stays (the join's arm, where it was `none`), and the last arm becomes the join's
   arm.
+  *Amended 2026-12-31 (#3425):* but where the join's arm is apart from the first or the last arm, the
+  atom goes from the run, and where the join's arm is of the first arm's fact and the last is of no
+  fact or of another local's, the atom does not change (§6 rule 7, *A meeting keeps an arm of another
+  local*); a segment's summary tells where the second can be (`mixed`), and there the meeting is no
+  transform.
 
 `meet`'s test of the path part comes first, as today: where the atom's chain of paths is inside the
 join's arm (`chainInside`), the atom does not change. The path part stays an interned chain of
