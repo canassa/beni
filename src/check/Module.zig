@@ -364,7 +364,7 @@ pub fn check(in: Input) Error!Check.Counters {
     const effects_token = if (in.profile) |p| p.begin() else null;
     var derived_impure: []const bool = &.{};
     // Per declaration, whether its body may make something: its evaluation
-    // may make a cell even when it is `pure`, as `Js.ref` does
+    // may make a cell even when it is `pure`, under `Js.pure`
     // (transparent-effects-proposal.md §14.3 rule 3, amended 2026-11-15).
     const expansive = try scratch.alloc(bool, bir.decls.len);
     for (bir.decls, expansive) |d, *x| {

@@ -17079,8 +17079,9 @@ pub const Lowerer = struct {
     const At = struct { m: Graph.Index, inst: Inst.Index };
 
     /// What evaluating some code may do, as `prerender.md` §3.1 reads it:
-    /// nothing; only `Debug`'s effect; an effect at a site, named; or a
-    /// value whose code the build cannot read.
+    /// nothing; only an effect that is allowed, `Debug`'s or a new cell's
+    /// (`debug`); an effect at a site, named; or a value whose code the
+    /// build cannot read.
     const Effect = union(enum) { none, debug, site: At, unread: At };
 
     fn fieldEffect(l: *Lowerer, field: Inst.Index, verdicts: *Verdicts) Allocator.Error!Effect {
@@ -17362,7 +17363,7 @@ pub const Lowerer = struct {
 
     /// The `Effect` of evaluating `root`, of `f`'s module: the checker's
     /// answer at each call that may be impure, except that a call of
-    /// `Debug`'s is `Debug`'s and a call of a function of the app's or a
+    /// `Debug`'s is `Debug`'s, a call of `Js.ref` is as allowed, and a call of a function of the app's or a
     /// platform's modules, or a method call or an operator dispatched to
     /// one (`dispatchEffect`), is answered by that function's body, in its
     /// own module (`calleeEffect`). A top-level constant of those modules is
@@ -17410,6 +17411,15 @@ pub const Lowerer = struct {
                         const cd = b.instData(callee);
                         const e: Effect = switch (b.instTag(callee)) {
                             .ext_value => if (debug != null and cd.lhs == debug.?.int())
+                                .debug
+                                // A new cell reads nothing outside the
+                                // program: the build and the browser make
+                                // the same one (§3.1, amended 2026-12-31).
+                                // It is an effect that is allowed, not
+                                // none, so a call of a helper that makes
+                                // one is explained (`calleeEffect`). What
+                                // it holds is walked as any argument.
+                            else if (JsIntrinsic.of(l.in.graph, l.in.interfaces, b, callee, l.interner) == .ref)
                                 .debug
                             else
                                 try l.extCalleeEffect(@fromBackingInt(@intCast(cd.lhs)), cd.rhs, here_at, verdicts),

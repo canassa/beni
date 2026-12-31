@@ -588,12 +588,19 @@ one as written, and a `const` that holds an import is never its callee.
 | declaration | rung | written as |
 |---|---|---|
 | `pub foreign type Ref a` | — | a cell holding an `a` |
-| `ref : a -> Ref a` | pure | a new cell: `{ v: x }`, or a `let` |
+| `ref : a -> Ref a` | impure (*amended 2026-12-31*; it was pure) | a new cell: `{ v: x }`, or a `let` |
 | `read : Ref a -> a` | impure | what the cell holds: `r.v`, or the `let`'s name |
 | `write : Ref a, a -> ()` | impure | the statement `r.v = x`, or `n = x`; its value `null` |
 
-`ref` is pure because making a cell is making an object — a pure `ref` nobody reads may be dropped,
-and nothing that can be dropped can be merged, since no optimiser merges two evaluations. `read` is
+*Amended 2026-12-31 (#2520):* **`ref` is `impure`**, as `Ref.make` is: two calls make two cells, and
+a program can tell them apart. It was `pure`, on the argument that making a cell is making an object,
+so that a `ref` nobody reads could be dropped. But the checker reads the rung for more than that: a
+top-level value whose evaluation is `pure` is taken to have made nothing, and keeps its open type
+variables (`checker-v2.md` §8.4). So `cell = Js.ref []` was one cell of every list type, written as
+text and read as numbers (`check/bad/core/TopLevelJsRefNotGeneral`). The cost is that `--release`
+keeps a `ref` nobody reads. A function that makes a cell for itself alone, such as a memo of one
+type, says so with `Js.pure` (`Schema.compiled`). `object`, `method` and `regExp` stay `pure`: each
+makes a mutable object too, but its type is `Value`, which has no variable to leave open. `read` is
 impure because its answer is not a function of its argument: a `read` that nothing reads may go, and
 none may move past a `write`. **A cell that does not escape is a plain `let`**, a read of it the
 name and a write an assignment — the shape hand-written JavaScript uses for the same thing
@@ -640,7 +647,10 @@ without `Js.pure`, every function that measured a string would be `impure` in it
 kept by the release optimiser where it is unused (`language.md` §6, *What an optimiser may
 assume*). The argument is a function handed to the intrinsic, so it joins nothing
 (`transparent-effects-proposal.md` §14.3, rule 6); unchecked, like every `Js` declaration — the
-caller answers for the promise. Written with a lambda, it is the lambda's body (`backend.md` §4,
+caller answers for the promise. *Amended 2026-12-31 (#2520):* the promise covers a cell the body
+makes and hands out: the cell's type leaves no variable open, because §8.4 of `checker-v2.md` asks
+nothing of a `pure` value. `Js.pure λ⊤ → Js.ref []` as a top-level value breaks the promise, and
+nothing refuses it. Written with a lambda, it is the lambda's body (`backend.md` §4,
 *`Js.pure` is its body*). *Amended 2026-11-05 (#1988, after the second review of #1999; specified,
 not built):* "throws nothing" no longer holds in a checked build. A check the compiler inserts in
 the body (`round`, `sqrt` and `Float.log` are written under `Js.pure`, `language.md` §13.4), or a
