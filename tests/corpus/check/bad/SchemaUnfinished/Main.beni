@@ -1,0 +1,11 @@
+import A exposing (Models)
+import Group
+import Models
+
+
+pub value : Models.User.Type
+value = { id = 1 }
+
+
+pub member : Group.Member.Type
+member = { id = 1 }
