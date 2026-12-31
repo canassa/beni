@@ -1260,9 +1260,11 @@ run_facts: std.ArrayList(RunFact) = .empty,
 /// The visit of runs in progress (`newVisit`): an entry whose `RunFact.seen`
 /// is this one was visited by it.
 visit: u32 = 0,
-/// The work list of `markAtom`, `groundOf` and `atomSrcs`: a run is walked
-/// with no recursion, so a chain as long as the budget allows needs no stack.
+/// The work list of `groundOf` and `atomSrcs`, and the runs left to mark of
+/// `markAtoms`: a run is walked with no recursion, so a chain as long as the
+/// budget allows needs no stack.
 mark_stack: std.ArrayList(Atom) = .empty,
+mark_runs: std.ArrayList([]const Atom) = .empty,
 /// Per pair of layouts: which entries of the second meet each entry of the
 /// first (`meetsOf`), built once from the two call maps.
 meet_index: Loc.FastMap([2]u32, *const MeetIndex) = .empty,
@@ -8432,11 +8434,18 @@ fn markAtom(f: *Frame, a: Atom, flag: Flags) Error!void {
     return f.markAtoms(&.{a}, flag);
 }
 
-/// `markAtom` of each of `atoms`, which the caller counted.
+/// `markAtom` of each of `atoms`, which the caller counted. The runs to
+/// mark are a stack of slices, each read from its end (`mark_runs`): the
+/// order of a stack of their atoms, with no copy of them (#3474).
 fn markAtoms(f: *Frame, atoms: []const Atom, flag: Flags) Error!void {
-    f.mark_stack.clearRetainingCapacity();
-    try f.mark_stack.appendSlice(f.gpa, atoms);
-    while (f.mark_stack.pop()) |x| {
+    const st = &f.mark_runs;
+    st.clearRetainingCapacity();
+    if (atoms.len != 0) try st.append(f.gpa, atoms);
+    while (st.items.len != 0) {
+        const top = &st.items[st.items.len - 1];
+        const x = top.*[top.*.len - 1];
+        top.* = top.*[0 .. top.*.len - 1];
+        if (top.*.len == 0) st.items.len -= 1;
         const r = f.roots.items[x.root];
         switch (r.kind) {
             .param, .capture => f.pflags.items[r.ent + x.e] |= flag,
@@ -8450,7 +8459,7 @@ fn markAtoms(f: *Frame, atoms: []const Atom, flag: Flags) Error!void {
                 if (rf.marked & flag == flag) continue;
                 rf.marked |= flag;
                 if (f.charge(1 + ent.len)) return;
-                try f.mark_stack.appendSlice(f.gpa, f.atoms.items[ent.start..][0..ent.len]);
+                if (ent.len != 0) try st.append(f.gpa, f.atoms.items[ent.start..][0..ent.len]);
             },
             // The answer of a function parameter escapes: the contract says so,
             // and the caller that knows the function lets what it answers escape.
