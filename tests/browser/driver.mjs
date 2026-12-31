@@ -91,7 +91,7 @@
 //                               `dragleave` and `dragend`; one whose default
 //                               a handler prevented logs `(drop's default
 //                               prevented)` (or its own name's)
-//   press <selector>            a user's click: trusted, as the browser
+//   press <selector> [right]    a user's click: trusted, as the browser
 //                               dispatches one with nothing of the page's
 //                               beneath it (Chrome: `Input.dispatchMouseEvent`
 //                               at the element's centre, which nothing may
@@ -100,7 +100,13 @@
 //                               settled, then released; a listener the
 //                               driver added on the window, after every
 //                               listener of the page, logs `(a later listener
-//                               ran)` from the `click`
+//                               ran)` from the `click`. With `right`, the
+//                               right button: `contextmenu` comes after the
+//                               `mousedown`, and `auxclick` in place of the
+//                               `click`; the later listener hears the
+//                               `contextmenu`, and logs `(contextmenu's
+//                               default prevented)` first when a handler
+//                               prevented it
 //   focus <selector>            `.focus()`
 //   blur <selector>             `.blur()`
 //   advance <ms> [tasks]        move the page's virtual clock on by `ms`,
@@ -944,7 +950,7 @@ function prelude() {
   record.describe = describe;
   // Trusted events. Chrome says which events it dispatched itself in
   // `isTrusted`; happy-dom has no `isTrusted` at all, so here it is read
-  // from a set: the `press` step's click is in it, and so is every focus
+  // from a set: the `press` step's events are in it, and so is every focus
   // event fired while a `focus()` or `blur()` call runs, which Chrome
   // dispatches as its own (trusted) whoever called the method. Every other
   // event — `dispatchEvent`'s, the other steps' — is untrusted, in both.
@@ -1111,7 +1117,7 @@ function prelude() {
   // (`boundary.md` §9.8.20 (d)). A listener on the window, after every
   // listener of the page, records an error for an event whose walk left
   // it: an own `currentTarget`, or one that is not the window.
-  for (const name of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+  for (const name of ["pointerdown", "pointermove", "pointerup", "pointercancel", "contextmenu"]) {
     globalThis.addEventListener(name, (event) => {
       if (Object.hasOwn(event, "currentTarget") || event.currentTarget !== document.defaultView) {
         record.errors.push(`a \`${name}\` reached the window with \`currentTarget\` defined by the walk`);
@@ -1603,13 +1609,13 @@ function step(s) {
   // handlers or the settle took off the page fails the step: where a
   // user's release would then land is layout, which happy-dom has none of.
   if (s.command === "press" && s.up) {
-    const { target, prevented } = globalThis.__beniHarness.pressed;
+    const { target, prevented, at } = globalThis.__beniHarness.pressed;
     if (!target.isConnected) return `\`${s.selector}\` left the page while it was pressed: where the release lands is the layout's to say`;
-    const init = { bubbles: true, cancelable: true, composed: true };
     const trust = globalThis.__beniHarness.trust;
-    target.dispatchEvent(trust(new PointerEvent("pointerup", { ...init, button: 0, buttons: 0, pointerId: 1, pointerType: "mouse", isPrimary: true })));
-    if (!prevented) target.dispatchEvent(trust(new MouseEvent("mouseup", { ...init, button: 0, buttons: 0, detail: 1 })));
-    target.dispatchEvent(trust(new MouseEvent("click", { ...init, button: 0, detail: 1 })));
+    target.dispatchEvent(trust(new PointerEvent("pointerup", { ...at, buttons: 0, pointerId: 1, pointerType: "mouse", isPrimary: true })));
+    if (!prevented) target.dispatchEvent(trust(new MouseEvent("mouseup", { ...at, buttons: 0, detail: 1 })));
+    if (s.right) target.dispatchEvent(trust(new PointerEvent("auxclick", { ...at, buttons: 0, detail: 1, pointerId: 1, pointerType: "mouse", isPrimary: false })));
+    else target.dispatchEvent(trust(new MouseEvent("click", { ...at, detail: 1 })));
     return null;
   }
   const target = document.querySelector(s.selector);
@@ -1788,13 +1794,23 @@ function step(s) {
     // its own — `pointerup`, `mouseup` and `click`. A prevented
     // `pointerdown` suppresses the two mouse events, not the focus or the
     // click (Pointer Events §11.1, HTML's focusing steps on mousedown).
+    // The right button (`right`) makes the same two tasks, with
+    // `contextmenu` at the end of the first and `auxclick` in place of
+    // `click`, as headless Chrome 153 on Linux dispatches them
+    // (`boundary.md` §9.8.20, *As built, 2026-11-24*). Each event is at the
+    // centre of the element's box, which happy-dom has at 0 for an element
+    // that the prelude does not place (*Boxes*).
     case "press": {
       const trust = globalThis.__beniHarness.trust;
+      const later = (event) => {
+        if (s.right && event.defaultPrevented) globalThis.__beniHarness.log.push("(contextmenu's default prevented)");
+        globalThis.__beniHarness.log.push("(a later listener ran)");
+      };
+      addEventListener(s.right ? "contextmenu" : "click", later, { once: true });
+      const r = target.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
       if (trust === null) {
-        addEventListener("click", () => globalThis.__beniHarness.log.push("(a later listener ran)"), { once: true });
-        const r = target.getBoundingClientRect();
-        const x = r.left + r.width / 2;
-        const y = r.top + r.height / 2;
         const hit = document.elementFromPoint(x, y);
         if (hit === null || !target.contains(hit)) {
           const name = hit === null ? "nothing" : `<${hit.localName}${hit.id ? `#${hit.id}` : ""}>`;
@@ -1802,13 +1818,13 @@ function step(s) {
         }
         return { x, y };
       }
-      addEventListener("click", () => globalThis.__beniHarness.log.push("(a later listener ran)"), { once: true });
-      const pointer = { ...init, button: 0, pointerId: 1, pointerType: "mouse", isPrimary: true };
-      const mouse = target.dispatchEvent(trust(new PointerEvent("pointerdown", { ...pointer, buttons: 1 })));
-      // The up half reads what the down half pressed and whether its
-      // `pointerdown` was prevented; every press sets both first.
-      globalThis.__beniHarness.pressed = { target, prevented: !mouse };
-      if (!mouse || target.dispatchEvent(trust(new MouseEvent("mousedown", { ...init, button: 0, buttons: 1, detail: 1 })))) {
+      const at = { ...init, clientX: x, clientY: y, button: s.right ? 2 : 0 };
+      const buttons = s.right ? 2 : 1;
+      const mouse = target.dispatchEvent(trust(new PointerEvent("pointerdown", { ...at, buttons, pointerId: 1, pointerType: "mouse", isPrimary: true })));
+      // The up half reads what the down half pressed, where, and whether
+      // its `pointerdown` was prevented; every press sets all three first.
+      globalThis.__beniHarness.pressed = { target, prevented: !mouse, at };
+      if (!mouse || target.dispatchEvent(trust(new MouseEvent("mousedown", { ...at, buttons, detail: 1 })))) {
         // The focusable elements the corpus presses, not HTML's whole
         // definition of a focusable area (no `summary`, `iframe`,
         // `area` or `label` activation): widen it when a fixture needs it.
@@ -1821,6 +1837,7 @@ function step(s) {
           document.activeElement.blur();
         }
       }
+      if (s.right) target.dispatchEvent(trust(new PointerEvent("contextmenu", { ...at, buttons, pointerId: 1, pointerType: "mouse", isPrimary: false })));
       return { up: true };
     }
     case "focus":
@@ -2087,9 +2104,10 @@ function drain() {
 // offers the next action, null otherwise: the elements an event may go to,
 // in document order, each with a selector the driver accepts (no spaces:
 // `*` for a name that is not plain HTML), whether it takes text, whether
-// it is a control, and whether it holds a pointer handler (the `dom`
+// it is a control, whether it holds a pointer handler (the `dom`
 // runtime's `$$pointerdown` and the rest, which its walk and its own
-// listeners read alike); and the strings and ints the page shows — its text and
+// listeners read alike), and whether it holds a `contextmenu` handler
+// (`$$contextmenu`); and the strings and ints the page shows — its text and
 // its `id`, `value`, `href` and `data-` attributes, forty of each at most,
 // for messages to name. Neither looks inside a `<template>`.
 let comments = true;
@@ -2168,8 +2186,9 @@ function serialise(also) {
   };
   const props = [];
   const targets = [];
-  // `$$fuzzPointer`: an element the fuzzer saw given a pointer listener
-  // (`fuzz.mjs`, `fuzzInstall`), as a `browser-inline` page's are.
+  // `$$fuzzPointer` and `$$fuzzMenu`: an element the fuzzer saw given a
+  // pointer listener, or one for `contextmenu` (`fuzz.mjs`,
+  // `fuzzInstall`), as a `browser-inline` page's are.
   const pointerKeys = ["$$pointerdown", "$$pointermove", "$$pointerup", "$$pointercancel", "$$pointerenter", "$$pointerleave", "$$fuzzPointer"];
   const strings = new Set();
   const ints = new Set();
@@ -2204,6 +2223,7 @@ function serialise(also) {
       text: tag === "textarea" || (tag === "input" && !["checkbox", "radio", "button", "submit", "reset", "file"].includes(node.type)),
       control: ["input", "textarea", "select", "button", "a"].includes(tag) || node.tabIndex >= 0,
       pointer: pointerKeys.some((key) => node[key] !== undefined),
+      menu: node.$$contextmenu !== undefined || node.$$fuzzMenu !== undefined,
     });
   };
   // `node` at `depth`; `state` and `target` its selectors when the fuzzer
@@ -2591,8 +2611,11 @@ function parseStep(written, where) {
       s.text = JSON.parse(match[2]);
     } else if (command === "flush") {
       s.more = argument === undefined ? [] : argument.split(/\s+/);
-    } else if (command === "click" || command === "dblclick" || command === "focus" || command === "blur" || command === "press") {
+    } else if (command === "click" || command === "dblclick" || command === "focus" || command === "blur") {
       if (argument !== undefined) usage(`${where}: \`${command}\` takes a selector only`);
+    } else if (command === "press") {
+      if (argument !== undefined && argument !== "right") usage(`${where}: \`press\` takes a selector, and at most \`right\` after it`);
+      s.right = argument === "right";
     } else if (command === "input" || command === "type" || command === "set" || command === "insert") {
       try {
         s.text = JSON.parse(argument ?? "");
@@ -3010,11 +3033,12 @@ async function chromePage(endpoint) {
       return r.result.value;
     },
     // Half of a trusted click at a point of the page, as a user's: the
-    // button pressed or released, resolved once the renderer has handled
-    // it. Or a move to the point with no button down (`mouseMoved`).
-    mouse: async (type, x, y) => {
+    // button (the left one, or with `right` the right one) pressed or
+    // released, resolved once the renderer has handled it. Or a move to
+    // the point with no button down (`mouseMoved`).
+    mouse: async (type, x, y, right = false) => {
       const move = type === "mouseMoved";
-      await send("Input.dispatchMouseEvent", { type, x, y, button: move ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: move ? 0 : 1 }, sessionId);
+      await send("Input.dispatchMouseEvent", { type, x, y, button: move ? "none" : right ? "right" : "left", buttons: type === "mousePressed" ? (right ? 2 : 1) : 0, clickCount: move ? 0 : 1 }, sessionId);
     },
     close: async () => {
       await send("Target.closeTarget", { targetId });
@@ -3034,9 +3058,9 @@ async function released(page, s, why) {
     await page.run(settle);
     return page.run(step, { ...s, up: true });
   }
-  await page.mouse("mousePressed", why.x, why.y);
+  await page.mouse("mousePressed", why.x, why.y, s.right);
   await page.run(settle);
-  await page.mouse("mouseReleased", why.x, why.y);
+  await page.mouse("mouseReleased", why.x, why.y, s.right);
   return null;
 }
 

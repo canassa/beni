@@ -2451,7 +2451,8 @@ platform meets it as `browser-direct` did, and `browser-direct`'s part of it hol
 - **Pointer steps.** This platform listens on its elements themselves (`Inline.on`), with no
   `$$pointerdown` for the fuzzer's walk to read; the fuzzer marks an element given a pointer
   listener (`fuzz.mjs`, `fuzzInstall`), so a page with a pointer handler draws `pointer` steps as a
-  `browser-tea` page does.
+  `browser-tea` page does. *Amended 2026-12-31* (#2693): an element given a `contextmenu` listener
+  has a mark of its own, because the fuzzer sends that event to no other element.
 - **The page set up as its script sets it up.** 98 pages mount at an element their `.steps`
   script makes before the load (`element "root"`). The fuzzer now runs a fixture's setup steps
   (`element`, `url`, `store`, `selection`, `inject`, `retag`, `remove`, `retext`) on every page
