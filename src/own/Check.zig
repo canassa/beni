@@ -2140,38 +2140,109 @@ pub const Mod = struct {
         if (td.kind != .type) return null;
         if (ordinal >= td.ctors_end - td.ctors_start) return null;
         const want = td.ctors_start + ordinal;
-        // The references that are a pattern's, or a call's callee, are not
-        // read as bare ones.
-        var not_bare: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
+        var not_bare = try m.notBare();
         defer not_bare.deinit(m.gpa);
-        for (m.tags, m.datas) |t, d| if ((t == .pat_ctor or t == .call) and d.lhs < m.tags.len) not_bare.set(d.lhs);
-        var call_bad: std.ArrayList([]const u64) = .empty;
-        defer call_bad.deinit(a);
-        var bare_bad: std.ArrayList([]const u64) = .empty;
-        defer bare_bad.deinit(a);
-        var bare_any = false;
-        for (m.tags, m.datas, 0..) |t, d, i| {
-            const site = if (t == .call)
-                d.lhs < m.tags.len and m.tags[d.lhs] == .ctor and m.datas[d.lhs].lhs == want
-            else if (t == .ctor) d.lhs == want and !not_bare.isSet(i) else false;
-            if (!site) continue;
+        var acc: CtorAcc = .{};
+        defer acc.deinit(a);
+        for (0..m.tags.len) |i| {
+            const site = m.ctorSiteAt(&not_bare, i) orelse continue;
+            if (site.ctor != want) continue;
+            try acc.add(a, m, i, site.bare);
+            if (acc.dead) return null;
+        }
+        return try acc.finish(a, ordinal);
+    }
+
+    /// The constructions of every constructor of this module in one scan
+    /// of its instructions (#3416), by the constructor's index in
+    /// `Bir.ctors`: what `ctorSites` finds for each. Null where the module
+    /// has a decoder. Free it with `freeCtorAccs`.
+    fn allCtorSites(m: *Mod, a: Allocator) Allocator.Error!?[]CtorAcc {
+        if (m.in.dispatch) |dt| for (dt.terms) |t| if (t == .codec) return null;
+        const accs = try a.alloc(CtorAcc, m.bir.ctors.len);
+        @memset(accs, .{});
+        errdefer freeCtorAccs(a, accs);
+        var not_bare = try m.notBare();
+        defer not_bare.deinit(m.gpa);
+        for (0..m.tags.len) |i| {
+            const site = m.ctorSiteAt(&not_bare, i) orelse continue;
+            if (site.ctor >= accs.len) continue;
+            try accs[site.ctor].add(a, m, i, site.bare);
+        }
+        return accs;
+    }
+
+    fn freeCtorAccs(a: Allocator, accs: []CtorAcc) void {
+        for (accs) |*c| c.deinit(a);
+        a.free(accs);
+    }
+
+    /// The constructions of one constructor, read in instruction order.
+    const CtorAcc = struct {
+        /// A construction of a call that a walk did not see given up, or
+        /// that no walk reached: the constructor has no fact.
+        dead: bool = false,
+        bare_any: bool = false,
+        call_bad: std.ArrayList([]const u64) = .empty,
+        bare_bad: std.ArrayList([]const u64) = .empty,
+
+        fn add(c: *CtorAcc, a: Allocator, m: *const Mod, i: usize, bare: bool) Allocator.Error!void {
+            if (c.dead) return;
             switch (m.cmd_sites[i]) {
                 1 => {},
                 // Given up but at some locations below the constructor's
                 // arguments: the location asked must be apart from each.
-                3 => try (if (t == .ctor) &bare_bad else &call_bad).appendSlice(a, m.cmd_bad[i]),
-                else => if (t == .ctor) {
-                    bare_any = true;
-                } else return null,
+                3 => try (if (bare) &c.bare_bad else &c.call_bad).appendSlice(a, m.cmd_bad[i]),
+                else => if (bare) {
+                    c.bare_any = true;
+                } else {
+                    c.dead = true;
+                },
             }
         }
-        return .{
-            .type = 0,
-            .ordinal = ordinal,
-            .bare_any = bare_any,
-            .call_bad = try call_bad.toOwnedSlice(a),
-            .bare_bad = try bare_bad.toOwnedSlice(a),
-        };
+
+        fn deinit(c: *CtorAcc, a: Allocator) void {
+            c.call_bad.deinit(a);
+            c.bare_bad.deinit(a);
+        }
+
+        /// The `Contract.MsgCtor` of constructor `ordinal`, its `type` left
+        /// 0 and its paths in `a`; null where it is dead. Its lists move
+        /// into the answer.
+        fn finish(c: *CtorAcc, a: Allocator, ordinal: u32) Allocator.Error!?Contract.MsgCtor {
+            if (c.dead) return null;
+            const call_bad = try c.call_bad.toOwnedSlice(a);
+            errdefer a.free(call_bad);
+            const bare_bad = try c.bare_bad.toOwnedSlice(a);
+            return .{
+                .type = 0,
+                .ordinal = ordinal,
+                .bare_any = c.bare_any,
+                .call_bad = call_bad,
+                .bare_bad = bare_bad,
+            };
+        }
+    };
+
+    /// The references that are a pattern's, or a call's callee: they are
+    /// not read as bare ones.
+    fn notBare(m: *const Mod) Allocator.Error!std.DynamicBitSetUnmanaged {
+        var not_bare: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
+        for (m.tags, m.datas) |t, d| if ((t == .pat_ctor or t == .call) and d.lhs < m.tags.len) not_bare.set(d.lhs);
+        return not_bare;
+    }
+
+    /// The constructor that instruction `i` constructs, by its index in
+    /// `Bir.ctors`: a call whose callee is a constructor, or a bare
+    /// reference to one (`bare`).
+    fn ctorSiteAt(m: *const Mod, not_bare: *const std.DynamicBitSetUnmanaged, i: usize) ?struct { ctor: u32, bare: bool } {
+        const d = m.datas[i];
+        switch (m.tags[i]) {
+            .call => if (d.lhs < m.tags.len and m.tags[d.lhs] == .ctor) return .{ .ctor = m.datas[d.lhs].lhs, .bare = false },
+            .ctor => if (!not_bare.isSet(i)) return .{ .ctor = d.lhs, .bare = true },
+            else => {},
+        }
+        return null;
     }
 
     /// Kernel §6.13, *A message a command builds*, fact 4: whether a
@@ -2344,6 +2415,8 @@ pub const Mod = struct {
     fn publishMsgFacts(m: *Mod, p: *Contract.Published) Allocator.Error!void {
         const a = p.arena.allocator();
         var ctors: std.ArrayList(Contract.MsgCtor) = .empty;
+        const sites = try m.allCtorSites(m.gpa);
+        defer if (sites) |accs| freeCtorAccs(m.gpa, accs);
         for (m.in.types.entries, 0..) |te, tid| {
             if (te.package != .app or te.module.int() != m.in.module or te.kind != .adt or te.arity != 0) continue;
             const di = te.decl.int();
@@ -2353,15 +2426,19 @@ pub const Mod = struct {
             // its facts would move every importer's key (kernel §7.1). An
             // importer that meets one in a message finds no fact (`no`).
             if (!td.is_pub) continue;
+            // A schema declaration's types are not read (`ctorSites`).
+            if (td.kind != .type) continue;
+            const accs = sites orelse break;
             for (0..td.ctors_end - td.ctors_start) |ord| {
-                const s = (try m.ctorSites(m.gpa, di, @intCast(ord))) orelse continue;
-                defer m.gpa.free(s.call_bad);
-                defer m.gpa.free(s.bare_bad);
-                var c = s;
-                c.type = @intCast(tid);
-                c.call_bad = try dupePaths(a, s.call_bad);
-                c.bare_bad = try dupePaths(a, s.bare_bad);
-                try ctors.append(a, c);
+                const s = &accs[td.ctors_start + ord];
+                if (s.dead) continue;
+                try ctors.append(a, .{
+                    .type = @intCast(tid),
+                    .ordinal = @intCast(ord),
+                    .bare_any = s.bare_any,
+                    .call_bad = try dupePaths(a, s.call_bad.items),
+                    .bare_bad = try dupePaths(a, s.bare_bad.items),
+                });
             }
         }
         p.msg_ctors = ctors.items;
