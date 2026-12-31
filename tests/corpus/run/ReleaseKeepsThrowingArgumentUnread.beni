@@ -1,0 +1,15 @@
+-- `run/ReleaseKeepsThrowingArgument` where the function never reads the
+-- parameter: its value is not needed, and the call still throws.
+import Node exposing (Program)
+
+
+boom : Int → Int
+boom n = if n > 100 then Debug.todo "boom" else n
+
+
+cube : Int, Int → Int
+cube a unused = if a > 3 then a * a * a + a else 3 - a
+
+
+main : Program
+main = Node.print (String.fromInt (cube 1 5 + cube 7 (boom 200)))

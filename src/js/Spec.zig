@@ -3828,11 +3828,19 @@ const Spec = struct {
         // The keys nothing the patch left reads go first: an argument that
         // was an object of them may do nothing now.
         if (try s.dropUnreadKeys()) any = true;
-        if (std.mem.indexOfScalar(bool, unread, true) != null) {
+        // A constant parameter stays when a call of it passes an argument
+        // that never gives a value and may do something: `Debug.todo`, or a
+        // call that only throws, is ⊥, so it joined the literal and left it
+        // a constant (#2713). Its reads are the literal already.
+        const stops = for (drop, 0..) |d, p| {
+            if (d and s.arg_effect.items[p]) break true;
+        } else false;
+        if (stops or std.mem.indexOfScalar(bool, unread, true) != null) {
             const effect = try s.argEffects();
-            for (unread, effect, drop) |u, e, *d| if (u and !e) {
-                d.* = true;
-            };
+            for (unread, effect, drop) |u, e, *d| {
+                if (e == .stops) d.* = false;
+                if (u and e == .none) d.* = true;
+            }
         }
         const drop_epoch = try s.arena.alloc(u64, s.mods.len);
         for (s.mods, drop_epoch) |*m, *e| e.* = m.epoch;
@@ -3861,7 +3869,7 @@ const Spec = struct {
             const effect = try s.argEffects();
             var went = false;
             for (more, effect) |*u, e| {
-                if (e) u.* = false;
+                if (e != .none) u.* = false;
                 if (u.*) went = true;
             }
             if (!went) break;
@@ -4117,12 +4125,22 @@ const Spec = struct {
         return need;
     }
 
-    /// Per parameter of a function `Spec` tracks: some call of it, in the
-    /// program as it now stands, passes an argument whose evaluation may do
-    /// something (`effectFree`).
-    fn argEffects(s: *Spec) Allocator.Error![]bool {
-        const effect = try s.arena.alloc(bool, s.params.items.len);
-        @memset(effect, false);
+    /// What evaluating the arguments passed to one parameter may do.
+    const ArgEffect = enum {
+        /// Nothing but make their values (`effectFree`).
+        none,
+        /// Something, and each that does gives a value.
+        acts,
+        /// Something, and one never gives a value (⊥): it throws, and says
+        /// nothing in the parameter's value.
+        stops,
+    };
+
+    /// Per parameter of a function `Spec` tracks: what the arguments for it
+    /// do, over every call in the program as it now stands.
+    fn argEffects(s: *Spec) Allocator.Error![]ArgEffect {
+        const effect = try s.arena.alloc(ArgEffect, s.params.items.len);
+        @memset(effect, .none);
         const saved_top = s.cur_top;
         defer s.cur_top = saved_top;
         for (s.mods) |*m| {
@@ -4140,7 +4158,8 @@ const Spec = struct {
                     if (args.len != decl.arity) continue;
                     for (args, 0..) |a, i| {
                         const e = &effect[decl.params + i];
-                        if (!e.* and !try s.effectFree(m, a)) e.* = true;
+                        const does: ArgEffect = if (m.memo[a.int()].state == .bot) .stops else .acts;
+                        if (@backingInt(e.*) < @backingInt(does) and !try s.effectFree(m, a)) e.* = does;
                     }
                 }
             }

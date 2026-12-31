@@ -1,0 +1,26 @@
+-- `run/ReleaseKeepsThrowingArgument` between two lines of output: the call
+-- throws after the first and before the second, so only the first is printed.
+import Node exposing (Program)
+
+
+f : List Int → List Int
+f l =
+    l2 = List.push l (Debug.log "before" 5)
+    l3 = List.push [ 1 ] 5
+    l4 = List.push l3 (Debug.todo "between")
+    List.push (List.append l2 l4) (Debug.log "after" 5)
+
+
+g : Int, String → String
+g n s = "${s}-${String.fromInt n}-${s}"
+
+
+main : Program
+main =
+    Node.printLines
+        [ g 1 "a"
+        , g (Debug.log "first" 2) "a"
+        , g 3 (Debug.todo "second")
+        , g (Debug.log "third" 4) "a"
+        , List.map (f [ 1, 2 ]) String.fromInt ▷ String.join ","
+        ]
