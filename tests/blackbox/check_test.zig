@@ -7247,7 +7247,9 @@ test "ownership: the contexts that a pair of a write and a read climb are counte
         std.debug.print("the check did not end in 10 s ({s})\n", .{@errorName(err)});
         return err;
     };
-    if (!(r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "limit go: the walk") != null)) {
+    // The budget of units, the declaration's or the module's (both 2²⁷), and
+    // no other limit: not the bytes that a walk holds.
+    if (!(r.exit_code == 1 and std.mem.indexOf(u8, r.stderr, "limit go: the walk") != null and std.mem.indexOf(u8, r.stderr, "took more than 134217728 units of work") != null)) {
         std.debug.print("wanted the walk's limit; exit {d}:\n{s}\n", .{ r.exit_code, r.stderr[0..@min(r.stderr.len, 4000)] });
         return error.TestUnexpectedVerdict;
     }

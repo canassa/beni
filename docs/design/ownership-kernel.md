@@ -5228,7 +5228,7 @@ paths:
   of each cost 96 to 102 million units and are judged: about 1.0 s of the checker on a loaded
   machine and 0.7 s on a quiet one (ReleaseFast, LLVM), with 208 MB held. The walk of such a chain
   holds about n² atoms too, so from about 225 lines it passes `held_limit` (2²⁸ bytes, unchanged)
-  before it passes the units: 400 lines are a limit in about 0.95 s at 310 MB. A declaration that
+  before it passes the units: 400 lines are a limit in about 0.95 s, at a peak of 310 MB of memory. A declaration that
   passed 2²⁵ before passes 2²⁷ at four times the work, so a walk that ends at its budget takes up to
   four times as long to end; `module_cap` is 2²⁷ as before, so a module never does more work than
   it did.
@@ -5421,12 +5421,15 @@ paths:
   A write that a frame demands is refused where an escape of a context on a run with the write's holds
   one of its cells (`demand`). Two atoms are one cell only at one root and entry (`overlap`), so the
   demand reads, for each root and entry of the write (the keys of its index, `WIndex`, or each atom of
-  a write of few atoms), the escape atoms at that root and entry (`escIndex`), a lookup and a unit for
-  each atom. Before, each demand read every escape of the frame, a unit each and a call for each escape
+  a write of few atoms, a unit each), the escape atoms at that root and entry (`escIndex`, which
+  indexes each escape atom once, a lookup), a lookup and a unit for each atom. Where the frame has no
+  more escapes than four for each atom of the write, up to 32, it scans them as before, which costs no
+  more. Before, each demand read every escape of the frame, a unit each and a call for each escape
   of a context on a run with the write's: a chain of `n` lines that each write a list and hand it on
   read about n²/2 escapes, 3.0 of the 106.2 million units of the chain of 200 `case`s on a `Result` of
   `test-perf`. The answer is the scan's, so no verdict moves but through the budget; a safe build
-  makes the scan again and compares the two (§9).
+  makes the scan again for the first 64 writes of a frame and every 16th after, and compares the two
+  (§9).
 
   **The test that a value's parts are apart is made once** (*added 2026-12-31*, #3298; `apart_memo`).
   Whether no cell is at two places of one value (`valueApart`, the test of each argument of a call and

@@ -949,6 +949,9 @@ apart_deep: u32 = 0,
 apart_open: u32 = 0,
 /// The hits of `apart_memo` that a safe build checked (`checkApartHit`).
 apart_memo_checked: u32 = 0,
+/// The writes whose escapes a safe build tested by a scan
+/// (`checkWriteEscaped`).
+esc_write_checked: u32 = 0,
 /// The runs of the arms of the joins that the walk of values is in (`Seg`),
 /// a stack: each join's arms above the place its walk started at, read by
 /// its `leafKeep` and taken off after it (kernel §8, *A join keeps the run
@@ -13929,7 +13932,9 @@ fn posSrc(f: *Frame, x: Atom) Error!u8 {
 /// refused. In safe builds the scan of every escape answers the same
 /// (`checkWriteEscaped`).
 fn writeEscaped(f: *Frame, ws: []const Atom) Error!?bool {
-    if (ws.len == 0) return false;
+    if (ws.len == 0 or f.escapes.items.len == 0) return false;
+    // Few escapes: the scan of each costs no more than the lookups.
+    if (f.escapes.items.len <= @as(usize, Loc.lookup_units) * @as(usize, @min(ws.len, w_index_min))) return f.scanEscapes(ws);
     try f.escIndex();
     const said: ?bool = blk: {
         if (f.wIndexed(ws)) {
@@ -13940,14 +13945,13 @@ fn writeEscaped(f: *Frame, ws: []const Atom) Error!?bool {
             }
             break :blk false;
         }
-        // A write of few atoms: each of its roots and entries once. One
-        // with no index (a check that counts no work makes none) reads each
-        // atom's.
-        const few = ws.len <= w_index_min;
-        if (f.charge(if (few) ws.len + ws.len * (ws.len - 1) / 2 else ws.len)) break :blk null;
-        each: for (ws, 0..) |y, i| {
+        // A write of few atoms, or one with no index (a check that counts
+        // no work makes none): each atom's root and entry, once where the
+        // atom before has another.
+        if (f.charge(ws.len)) break :blk null;
+        for (ws, 0..) |y, i| {
             if (y.root == 0) continue;
-            if (few) for (ws[0..i]) |z| if (z.root == y.root and z.e == y.e) continue :each;
+            if (i > 0 and ws[i - 1].root == y.root and ws[i - 1].e == y.e) continue;
             const hit = f.keyEscaped(.{ y.root, y.e }, ws) orelse break :blk null;
             if (hit) break :blk true;
         }
@@ -13955,6 +13959,22 @@ fn writeEscaped(f: *Frame, ws: []const Atom) Error!?bool {
     };
     if (safety) if (said) |s| try f.checkWriteEscaped(ws, s);
     return said;
+}
+
+/// `writeEscaped` by the scan of every escape of the frame, a unit each and
+/// a call for each of a context on a run with the write's, the latest
+/// first: where the frame has few escapes. Null past the budget.
+fn scanEscapes(f: *Frame, ws: []const Atom) ?bool {
+    if (f.charge(f.escapes.items.len)) return null;
+    var ei = f.escapes.items.len;
+    while (ei > 0) {
+        ei -= 1;
+        const e = f.escapes.items[ei];
+        if (!f.compatible(e.ctx, f.cur_ctx)) continue;
+        if (f.tick()) return null;
+        if (f.overlapWrite(f.esc_atoms.items[e.start..][0..e.len], ws)) return true;
+    }
+    return false;
 }
 
 /// `writeEscaped` of the escape atoms at root and entry `k`, newest first.
@@ -13971,7 +13991,8 @@ fn keyEscaped(f: *Frame, k: [2]u32, ws: []const Atom) ?bool {
 }
 
 /// The escape whose atoms hold escape atom `at`: the escapes are noted in
-/// the order of their atoms, so a binary search finds it. It counts a unit.
+/// the order of their atoms, so a binary search finds it. It counts no work:
+/// its caller counts a unit for the escape atom.
 fn escapeOf(f: *const Frame, at: u32) u32 {
     const es = f.escapes.items;
     const Cmp = struct {
@@ -13991,6 +14012,10 @@ fn escapeOf(f: *const Frame, at: u32) u32 {
 fn checkWriteEscaped(f: *Frame, ws: []const Atom, said: bool) Error!void {
     const m = f.m;
     if (m.steps_over) return;
+    // The first 64 writes of a frame and each 16th after: the scan is the
+    // square the index removes.
+    f.esc_write_checked += 1;
+    if (f.esc_write_checked > 64 and f.esc_write_checked % 16 != 0) return;
     const q = m.quiet();
     const scan = for (f.escapes.items) |e| {
         if (!f.compatible(e.ctx, f.cur_ctx)) continue;
@@ -18155,8 +18180,10 @@ fn checkApartHit(f: *Frame, v: Val, depth: u32, said: bool) Error!void {
     if (f.apart_memo_checked > 64 and f.apart_memo_checked % 16 != 0) return;
     const q = f.quiet();
     const deep = f.apart_deep;
+    const open = f.apart_open;
     const walked = try f.valueApartWalk(v, depth);
     f.apart_deep = deep;
+    f.apart_open = open;
     const over = f.m.steps_over;
     f.loud(q);
     if (over) return;
