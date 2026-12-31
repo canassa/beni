@@ -2,14 +2,14 @@ masked: s busy: True
 masked: t took: Just 7
 masked: stop done, cut: 0
 masked: u took: Nothing
-masked: t: "Cancelled"
+masked: t: "Done"
 masked: u: Nothing
 masked: size: 0
 returned: s busy: True
 returned: t took: Just 7
 returned: stop done, cut: 0
 returned: u took: Nothing
-returned: t: "Cancelled"
+returned: t: "Done"
 returned: u: Nothing
 returned: size: 0
 cut: t release waits: ⊤

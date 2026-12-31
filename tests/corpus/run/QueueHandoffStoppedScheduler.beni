@@ -11,6 +11,9 @@
 -- Each stop's deadline is 1 ms or 10 s, and the main fiber sleeps 20 ms
 -- after the stop: a timer fires only once every microtask has run, so the
 -- order does not depend on the machine.
+-- In `masked` and `returned`, `t` ends `Done`: no suspension point comes
+-- after its region, so the latched interrupt is never delivered (§16.4,
+-- #3466).
 import Duration
 import Io
 import Node exposing (Program)

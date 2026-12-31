@@ -1,0 +1,13 @@
+waiting acquired: ⊤
+use started: ⊤
+waiting released: cancelled: ⊤
+cancel returned: cancelled: ⊤
+outer acquired: ⊤
+inner acquired: ⊤
+inner released: cancelled: ⊤
+outer released: cancelled: ⊤
+cancel returned: cancelled: ⊤
+quick acquired: ⊤
+quick released: done 3: ⊤
+cancel returned: done 3: ⊤
+end

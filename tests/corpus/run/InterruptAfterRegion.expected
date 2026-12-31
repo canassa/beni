@@ -1,0 +1,25 @@
+sleep: first wait: ⊤
+sleep: region ends: ⊤
+sleep: after the region: ⊤
+sleep: cancelled: ⊤
+yield: first wait: ⊤
+yield: region ends: ⊤
+yield: after the region: ⊤
+yield: cancelled: ⊤
+twice: first wait: ⊤
+twice: region ends: ⊤
+again: first wait: ⊤
+again: region ends: ⊤
+twice: after both: ⊤
+twice: cancelled: ⊤
+restored: masked wait: ⊤
+restored: before the wait: ⊤
+restored: cancelled: ⊤
+end: first wait: ⊤
+end: region ends: ⊤
+end: after the region: ⊤
+end: done 5: ⊤
+cleanup: told done 6: ⊤
+cleanup: after it: ⊤
+cleanup: cancelled: ⊤
+end

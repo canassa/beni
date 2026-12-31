@@ -606,23 +606,30 @@ failed ⊤ =
 
 -- ---- The run loop ----------------------------------------------------------
 
+-- One resumption: from the wait that `first` answers to the next one. A
+-- latched interrupt is delivered here, and at each suspension point the
+-- fiber reaches (`suspend`, `yieldNow`), but not between the continuations
+-- of one resumption: one that arrived in an `uninterruptible` region that
+-- waited would be delivered at the region's end, before `bracket` registers
+-- the release of what its acquire returned (§16.4).
 run : V, V → ⊤
 run fiber first =
     outer = Js.read current
     Js.write current fiber
     Js.set fiber "parked" Js.null
-    loop fiber first
-    Js.write current outer
 
-
-loop : V, V → ⊤
-loop fiber first =
     value =
         if deliverable fiber then
             unwind fiber
             Js.null
         else
             first
+    loop fiber value
+    Js.write current outer
+
+
+loop : V, V → ⊤
+loop fiber value =
     next = Js.call (Js.get fiber "stack") "pop" []
     result = Js.apply next [ value ]
     if not (Js.isNull (Js.get fiber "outcome")) then
