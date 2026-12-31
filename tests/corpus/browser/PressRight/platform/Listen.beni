@@ -1,0 +1,8 @@
+--! A page platform with one page, whose listeners log the events of a
+--! mouse button and of the focus.
+
+pub foreign type Program
+
+
+--| The page.
+pub foreign pure page : Program

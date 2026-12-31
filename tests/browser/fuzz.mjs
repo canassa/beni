@@ -46,7 +46,8 @@
 //   - **a view event** on a random element of the page — `click`,
 //     `dblclick`, `input` of a random text, `key`, `focus`, `blur`, and on
 //     a page with a pointer handler, a `pointer` event on an element that
-//     has one, at a random point, with a random pointer id and type — or on
+//     has one, at a random point, with a random pointer id and type
+//     (`contextmenu` only on an element with a handler for it) — or on
 //     the window or the document (`event window resize`, …);
 //   - **the host**: `advance` of the page's virtual clock, `respond` to or
 //     `fail` a request the page made — with a body of the fixture's own
@@ -147,13 +148,15 @@ function fuzzInstall() {
   // The marker is the element's own: a clone of a marked node is not marked
   // until it is given a listener of its own, as an `Inline` row is, and a
   // listener on the window or the document marks nothing (no pointer step
-  // targets them).
+  // targets them). An element given a `contextmenu` listener has a marker
+  // of its own, since the event goes to no other element.
   if (Element.prototype.addEventListener.__beniFuzzMarks === undefined) {
     const add = Element.prototype.addEventListener;
     const pointers = ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerenter", "pointerleave"];
     const marking = function (type, ...rest) {
-      if (pointers.includes(type) && this instanceof Element) {
-        Object.defineProperty(this, "$$fuzzPointer", { value: true, writable: true, configurable: true, enumerable: false });
+      const marker = pointers.includes(type) ? "$$fuzzPointer" : type === "contextmenu" ? "$$fuzzMenu" : null;
+      if (marker !== null && this instanceof Element) {
+        Object.defineProperty(this, marker, { value: true, writable: true, configurable: true, enumerable: false });
       }
       return add.call(this, type, ...rest);
     };
@@ -550,6 +553,10 @@ const keys = ["Enter", "Escape", "a", "ArrowUp", "ArrowDown", "Tab", "Backspace"
 // A move is the pointer event a page sees most; `none` is a `pointerType`
 // of "", a device the browser cannot name.
 const pointerNames = ["pointermove", "pointermove", "pointermove", "pointerdown", "pointerup", "pointercancel", "pointerenter", "pointerleave"];
+// What an element with a pointer handler and a `contextmenu` handler gets.
+// One with no `contextmenu` handler gets none, so a page without one draws
+// the sequences it drew before the fuzzer sent the event.
+const pointerOrMenuNames = [...pointerNames, "contextmenu"];
 const pointerTypes = ["mouse", "mouse", "touch", "pen", "none"];
 const windowEvents = [["window", "resize"], ["window", "focus"], ["window", "blur"], ["document", "visibilitychange"]];
 const fragments = ["#/", "#/active", "#/completed", "#/x", "#"];
@@ -614,23 +621,29 @@ function actions(rng, types, answers, bursts) {
     if (targets.length === 0) return { line: "advance 16", s: { command: "advance", ms: 16, tasks: false } };
     let kind = rng.next();
     // A pointer event takes three in ten view events, on a page that has a
-    // pointer handler only: the rest of the roll is stretched over the
-    // other kinds, and a page with none draws what it drew before.
-    const pointed = targets.filter((t) => t.pointer);
+    // pointer handler (or one for `contextmenu`) only: the rest of the roll
+    // is stretched over the other kinds, and a page with none draws what it
+    // drew before.
+    const pointed = targets.filter((t) => t.pointer || t.menu);
     if (pointed.length !== 0) {
       if (kind < 0.3) {
         const t = rng.pick(pointed);
-        const name = rng.pick(pointerNames);
+        const name = !t.menu ? rng.pick(pointerNames) : t.pointer ? rng.pick(pointerOrMenuNames) : "contextmenu";
+        const menu = name === "contextmenu";
         const x = rng.int(121) - 10;
         const y = rng.int(121) - 10;
         const id = 1 + rng.int(3);
         const type = rng.pick(pointerTypes);
-        const primary = rng.next() >= 0.15;
+        // A `contextmenu` is never primary, and the step takes no
+        // `secondary` with it. Its button is the right one, held down.
+        const primary = !menu && rng.next() >= 0.15;
         const words = [`pointer ${t.selector} ${name} ${x} ${y}`];
         if (id !== 1) words.push(`id:${id}`);
         if (type !== "mouse") words.push(`type:${type}`);
-        if (!primary) words.push("secondary");
+        if (menu) words.push("button:2", "buttons:2");
+        else if (!primary) words.push("secondary");
         const s = { command: "pointer", selector: t.selector, name, x, y, id, type: type === "none" ? "" : type, primary };
+        if (menu) Object.assign(s, { button: 2, buttons: 2 });
         return { line: words.join(" "), s };
       }
       kind = (kind - 0.3) / 0.7;

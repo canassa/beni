@@ -1,0 +1,6 @@
+# A user's right-click on the inner element: both handlers.
+press #inner right
+# The browser's menu stays.
+press #native right
+# The same event, untrusted.
+pointer #inner contextmenu 2 3 button:2 buttons:2

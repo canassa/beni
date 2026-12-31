@@ -42,6 +42,7 @@ KeySubscription: #2927, a step that acts on one element twice finds the referenc
 TaggerWraps: #2927, a step that acts on one element twice finds the reference's element replaced (seed 1, step 3, a key's keyup)
 PressMovesFocus: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 1, press #field)
 SubmitFromWrite: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 1, a click's submit)
+MenuNested: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 1, press #inner right)
 RowBlur: #2927, a step that acts on one element twice finds the reference's element replaced (the script, step 2, focus #in2)
 VerifyAttributeOrder: #2928, a constant `open` the user closed: browser-inline keeps it closed, the reference opens it again (the script, step 3, click #next)
 RawConstantOnce: #2952, the markup a `raw` attribute made is made again on the reference, losing what the user typed (the script, step 2, click #inc)

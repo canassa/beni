@@ -457,6 +457,63 @@ test "a build that misses one hole's write is caught, at the message that shows 
     );
 }
 
+/// A page whose one handler is for `contextmenu`: no other event changes it.
+const menu =
+    \\import Html exposing (Html)
+    \\import Tea
+    \\
+    \\
+    \\type Msg
+    \\    = Menu
+    \\
+    \\
+    \\update : Msg, Int → Int
+    \\update msg n =
+    \\    case msg of
+    \\        Menu →
+    \\            n + 1
+    \\
+    \\
+    \\view : Int → Html Msg
+    \\view n =
+    \\    <main>
+    \\        <p id="n">{n}</p>
+    \\        <div id="pad" onContextMenu={λ_ → Menu}>pad</div>
+    \\    </main>
+    \\
+    \\
+    \\main : Tea.Program
+    \\main =
+    \\    Tea.sandbox { init = λ⊤ → 0, update = update, view = view }
+    \\
+;
+
+test "a write that only a contextmenu makes is caught, at the element that has the handler" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try setUp(&w, menu, inline_platform);
+    try breakCallAfterMount(&w, "Inline$text");
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE / VERIFY OUTPUT                 │
+    // └─────────────────────────────────────────┘
+    // View events alone, no message as a value: the fuzzer must send the
+    // event itself (#2693).
+    try expectFuzz(&w, .{ .a = "a", .b = "b", .label_a = "development", .label_b = "broken" }, 1,
+        \\development and broken differ: seed 1, step 1 of 15, pointer body>main:nth-child(1)>div:nth-child(2) contextmenu 108 107 type:pen button:2 buttons:2
+        \\  pointer body>main:nth-child(1)>div:nth-child(2) contextmenu 108 107 type:pen button:2 buttons:2
+        \\after pointer body>main:nth-child(1)>div:nth-child(2) contextmenu 108 107 type:pen button:2 buttons:2, the body differs:
+        \\--- development ---
+        \\    <p id="n">"1"</p>
+        \\--- broken ---
+        \\    <p id="n">"0"</p>
+        \\
+    );
+}
+
 test "view events alone never reach the broken hole: no button makes the count negative" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │

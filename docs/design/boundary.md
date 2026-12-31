@@ -6851,7 +6851,12 @@ inline.zig`, `tests/browser/driver.mjs`), as (h) says, with these findings:
 - **The steps send what a script names**, not a user's right-click: no step is trusted for
   `contextmenu`, so no fixture sees its turn under `dom`. The walk is the one that `PointerNested`
   pins for the trusted pointer events. The page fuzzer sends no `contextmenu` either. Issue #2693
-  has both.
+  has both. *Amended 2026-12-31* (#2693): both are built. The step `press <selector> right` sends a
+  user's right-click, trusted, with the events of the table's first two rows. `browser/PressRight`
+  pins those events, in one golden for the two DOMs. `browser/dom/MenuNested` pins that nested
+  `onContextMenu` handlers are one walk, one turn and one render, and `browser/inline/MenuNested` has
+  the same page on `browser-inline`. The page fuzzer sends `contextmenu` to an element that has a
+  handler for it (`browser-direct.md` §8.3).
 - **Size** (the compiler before and after the change, every `.mjs` of the build, brotli at quality
   11). A page that calls `pointerId` is 28 bytes raw more under `--release` and 52 more in
   development: `browser/dom/PointerEvents` 10 957 → 10 985 raw and 4 424 → 4 423 brotli,

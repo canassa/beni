@@ -1720,6 +1720,11 @@ not compared is listed, never what is**.
   as often as each other), a point from -10 to 110 CSS pixels in its box, a pointer id from 1 to
   3, a type (mouse, touch, pen or none) and, three times in twenty, a secondary pointer. A page with
   no pointer handler draws no extra number, so it draws the sequences it drew before.
+  *Amended 2026-12-31* (#2693): an element that holds a `contextmenu` handler (`$$contextmenu`) is
+  such an element too. `contextmenu` goes to no other element: it is one name more for an element
+  that also holds a pointer handler, and the only name for one that does not. Its `button` and
+  `buttons` are 2, and it is never `secondary`. A page with no `contextmenu` handler draws the
+  sequences it drew before.
 - **The comparison**, after the load and after every step, of everything a step may change:
   - the body as `serialise` prints it (every element, attribute, text, comment, a control's
     live value and the focus, as a fixture's transcript);
