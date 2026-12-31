@@ -260,7 +260,7 @@ fn runDump(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Write
     options.platform = if (resolves) dump.platform else null;
     // `--stage=types` prints local bindings' types, and a `Var` means
     // nothing once its store is gone (checker.md §5).
-    // `--msg-types` reads the checker's scheme of each program's `update`.
+    // `--msg-types` reads the checker's type of each program's `update`.
     options.keep_type_stores = dump.stage == .types or dump.stage == .ownership or dump.msg_types;
     // The ownership report is the checker's walk of each module the path
     // names (`walksForDump`); every other module's block comes from the
@@ -617,6 +617,8 @@ fn dumpWrites(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, std
     defer gpa.free(packages);
     const targets = gpa.alloc(bool, n) catch return fail(stderr, "beni: out of memory", .{});
     defer gpa.free(targets);
+    const own = session.programCode(gpa, &Writes.program_modules) catch return fail(stderr, "beni: out of memory", .{});
+    defer gpa.free(own);
     var any = false;
     for (0..n) |i| {
         const m: beni.resolve.Graph.Index = @fromBackingInt(@intCast(i));
@@ -639,6 +641,7 @@ fn dumpWrites(gpa: std.mem.Allocator, session: *Session, stdout: *Io.Writer, std
         .interner = &session.interner,
         .module_names = names,
         .packages = packages,
+        .own = own,
         .targets = targets,
         .work_cap = dump.writes_work orelse Writes.default_work,
     }) catch return fail(stderr, "beni: out of memory", .{});

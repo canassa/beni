@@ -1689,6 +1689,16 @@ not compared is listed, never what is**.
   write-set pass does not recognise, or whose `update` is neither. What the fuzzer shares with
   the lowering is the pass's recognition of which field is `update`, and the type table; never
   the key tree.
+  *Amended 2026-12-31 (#2872):* the programs are those of `write-sets.md` §8.1's trace, so one in a
+  project's own platform layer, in a local, chosen by an `if` or built by a function is listed.
+  `msg` is read from the checker's type of the record's `update` field, whatever expression it is:
+  a lambda whose parameter is `_`, or a call. It is null only for a program whose record the pass
+  does not find; `kind` alone is null for a record it finds and does not recognise. A program that a
+  `case` or an `if` chooses has one field more, `"when":[[choice,arm],…]`, outermost choice first.
+  The page mounts one arm of a choice and the dump does not say which, so the fuzzer sends messages
+  only when every arm gives the same types in the same order; when two arms differ it is a fault
+  (code 2), never a guess. A page that stops at its load by design can take no message, so
+  `no-value-fuzz.txt` names it.
 - **The messages.** A value is generated from the descriptor in the **development
   representation** (backend.md §4): numbers, strings, `true`/`false`, `null` for `⊤`, records by
   field name, tuples as `{a, b, …}`, lists as arrays, an all-nullary type's constructor as its

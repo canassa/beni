@@ -87,7 +87,8 @@ pub const Input = struct {
     /// an app module is — an app module, or a module of a project's
     /// platform layer above the one that owns the lowering
     /// (`browser-inline.md` §8.3, amended 2026-10-19). Empty: the app
-    /// modules alone. Program recognition still reads `packages`.
+    /// modules alone. The constructors' own modules are still recognised by
+    /// `packages`. `Session.programCode` makes it.
     own: []const bool = &.{},
     /// Per module index: whether its `main` is a program the dump prints.
     targets: []const bool,
@@ -629,7 +630,15 @@ pub const HoleCall = struct { module: u32, token: u32, inst: u32 };
 /// Whether any view visit takes this body on this exact call path.
 pub const ViewArm = struct { module: u32, body: u32, path: []const u64, live: bool };
 
+/// One arm of a `case` between `main` and a program: which `case`, in the
+/// order the trace meets them, and which of its arms.
+pub const Branch = struct { choice: u32, branch: u32 };
+
 pub const Program = struct {
+    /// The branches the page must take to mount it, outermost first
+    /// (`run`): two programs of one `choice` and two arms are never both
+    /// mounted (write-sets.md §8.1, amended 2026-12-31).
+    when: []const Branch = &.{},
     module: u32,
     /// The declaration holding the program call.
     decl: u32,
@@ -700,14 +709,17 @@ pub const Program = struct {
     /// 2026-10-17).
     model_fields: u32 = 0,
     /// The top-level declaration `update` names, or `none` for an `update`
-    /// that is not one: where the checker's scheme of it is, which the
-    /// fuzzer's message type is read from (`dump --stage=writes
-    /// --msg-types`, browser-direct.md §8.3, amended 2026-10-09).
+    /// that is not one: where its annotation is, whose message type a
+    /// `--fuzz` build keeps as JavaScript sees it (`js/Emit.zig`).
     update_module: u32 = none,
     update_decl: u32 = none,
-    /// For an `update` written as a lambda (`λmsg model → …`) whose first
-    /// parameter is a name: that local, module-wide, in `update_module`.
-    update_param_local: u32 = none,
+    /// The record's `update` field, the instruction its value is in
+    /// `fields_module`, or `none` where the call's record is not found: whose
+    /// type, as the checker records it, has the message type (`dump --stage=writes
+    /// --msg-types`, browser-direct.md §8.3, amended 2026-12-31). Set for a
+    /// program the pass does not recognise too.
+    fields_module: u32 = none,
+    update_inst: u32 = none,
     /// Each parameter of a function the view walk called, per call path, and
     /// what the walk handed it: one exact model path every time, a value
     /// closed over nothing the model holds, or neither (`browser-inline.md`
@@ -7564,6 +7576,9 @@ pub fn conflicts(a: *const Writes, r: u32, ws: []const Write) bool {
 
 const Fields = struct { m: u32, frame_decl: u32, init: ?Inst.Index = null, update: ?Inst.Index = null, view: ?Inst.Index = null, subscriptions: ?Inst.Index = null, on_url_request: ?Inst.Index = null, on_url_change: ?Inst.Index = null };
 
+/// The platform modules that declare a program constructor or a placement.
+pub const program_modules = [_][]const u8{ "Tea", "Browser" };
+
 fn programKind(a: *Writes, m: u32, inst: Inst.Index) ?ProgramKind {
     const t = a.valueTarget(m, inst) orelse return null;
     if (a.in.packages[t.m] != .platform) return null;
@@ -7584,8 +7599,8 @@ fn isPlatformCall(a: *Writes, m: u32, inst: Inst.Index) bool {
     if (b.instTag(inst) != .call) return false;
     const t = a.valueTarget(m, @fromBackingInt(b.instData(inst).lhs)) orelse return false;
     if (a.in.packages[t.m] != .platform) return false;
-    const mod = a.in.module_names[t.m];
-    return std.mem.eql(u8, mod, "Tea") or std.mem.eql(u8, mod, "Browser");
+    for (program_modules) |mod| if (std.mem.eql(u8, a.in.module_names[t.m], mod)) return true;
+    return false;
 }
 
 /// The record of a program call's argument: inline, or a top-level value
@@ -7641,7 +7656,9 @@ pub const Run = struct {
 /// Analyse every program whose `main` is in a target module, in module
 /// index order.
 pub fn run(a: *Writes) Allocator.Error!Run {
-    var programs: std.ArrayList(Program) = .empty;
+    var trace: Trace = .{};
+    defer trace.within.deinit(a.gpa);
+    defer trace.when.deinit(a.gpa);
     const n = a.in.graph.count();
     for (0..n) |mi| {
         const m: u32 = @intCast(mi);
@@ -7651,55 +7668,175 @@ pub fn run(a: *Writes) Allocator.Error!Run {
             if (decl.kind != .value or decl.params != 0) continue;
             if (!std.mem.eql(u8, a.declName(m, @intCast(di)), "main")) continue;
             const body = decl.body.unwrap() orelse continue;
-            a.programsOf(m, @intCast(di), body, &programs) catch |err| switch (err) {
-                // `programsOf` turns W into the top program; nothing else spends it.
+            trace.left = max_trace;
+            _ = a.traceBody(&trace, .{ .m = m, .d = @intCast(di), .inst = body }) catch |err| switch (err) {
+                // `programOfCall` turns W into the top program; nothing else spends it.
                 error.WorkCap => unreachable,
                 else => |e| return e,
             };
         }
     }
+    const programs = trace.out.items;
     // Several programs written in one declaration are numbered in order.
-    for (programs.items, 0..) |*p, i| {
+    for (programs, 0..) |*p, i| {
         var same: u32 = 0;
         var at: u32 = 0;
-        for (programs.items, 0..) |q, j| {
+        for (programs, 0..) |q, j| {
             if (q.module != p.module or q.decl != p.decl) continue;
             if (j < i) at += 1;
             same += 1;
         }
         p.index = if (same > 1) at else null;
     }
-    return .{ .programs = programs.items };
+    return .{ .programs = programs };
 }
 
-fn programsOf(a: *Writes, m: u32, d: u32, body: Inst.Index, out: *std.ArrayList(Program)) Error!void {
-    const b = a.bir(m);
-    // A top-level value of this module that holds the program call.
-    if (b.instTag(body) == .top) {
-        const d2 = b.instData(body).lhs;
-        const decl = b.decls[d2];
-        if (decl.kind != .value or decl.params != 0) return;
-        if (std.mem.indexOfScalar(u64, a.active.items, (@as(u64, 3) << 62) | d2) != null) return;
-        try a.active.append(a.gpa, (@as(u64, 3) << 62) | d2);
-        defer _ = a.active.pop();
-        return a.programsOf(m, d2, decl.body.unwrap() orelse return, out);
+/// How many expressions the trace from one `main` looks at: functions that
+/// each call the next one twice would double it at every step.
+const max_trace: u32 = 4096;
+
+/// An expression of declaration `d` of module `m`.
+const Place = struct { m: u32, d: u32, inst: Inst.Index };
+
+/// The walk from a `main` to the programs it is (write-sets.md §8.1,
+/// amended 2026-12-31).
+const Trace = struct {
+    out: std.ArrayList(Program) = .empty,
+    /// The bodies the walk is in: one that reaches itself is no program.
+    within: std.ArrayList(Place) = .empty,
+    /// The branches the walk is in, outermost first (`Program.when`).
+    when: std.ArrayList(Branch) = .empty,
+    choices: u32 = 0,
+    left: u32 = 0,
+};
+
+/// The programs the expression at `at` is, in the order the page mounts
+/// them, through what the program's own code names, holds in a local,
+/// chooses or returns from a function. False when the trace cannot follow
+/// it; an empty `Browser.programs []` is followed, and is none.
+fn traceProgram(a: *Writes, t: *Trace, at: Place) Error!bool {
+    if (t.left == 0) return false;
+    t.left -= 1;
+    const b = a.bir(at.m);
+    const data = b.instData(at.inst);
+    switch (b.instTag(at.inst)) {
+        .top, .ext_value, .local => {
+            const named = a.definition(at) orelse return false;
+            return !named.function and try a.traceBody(t, named.body);
+        },
+        .let => return a.traceProgram(t, .{ .m = at.m, .d = at.d, .inst = @fromBackingInt(data.rhs) }),
+        .case => {
+            const branches = b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index);
+            const bodies = try a.arena().alloc(Inst.Index, branches.len);
+            for (branches, bodies) |br, *body| body.* = @fromBackingInt(b.instData(br).rhs);
+            return a.traceEach(t, at, bodies, bodies.len > 1);
+        },
+        .list => return a.traceEach(t, at, b.extraSlice(Bir.inlineRange(data), Inst.Index), false),
+        .call => {
+            const callee: Inst.Index = @fromBackingInt(data.lhs);
+            const args = b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index);
+            if (a.valueTarget(at.m, callee)) |f| if (a.in.packages[f.m] == .platform and std.mem.eql(u8, a.in.module_names[f.m], "Browser")) {
+                const name = a.declName(f.m, f.d);
+                // `Browser.programs [ … ]`: each mounted program on its own;
+                // `Browser.mountAt p id`: the program `p`, mounted elsewhere.
+                if ((std.mem.eql(u8, name, "programs") and args.len == 1) or (std.mem.eql(u8, name, "mountAt") and args.len == 2))
+                    return a.traceProgram(t, .{ .m = at.m, .d = at.d, .inst = args[0] });
+            };
+            if (a.isPlatformCall(at.m, at.inst)) {
+                var prog = try a.programOfCall(at.m, at.d, at.inst);
+                prog.when = try a.arena().dupe(Branch, t.when.items);
+                try t.out.append(a.arena(), prog);
+                return true;
+            }
+            const f = a.definition(.{ .m = at.m, .d = at.d, .inst = callee }) orelse return false;
+            if (f.function) return a.traceBody(t, f.body);
+            // A value that is a lambda.
+            const fb = a.bir(f.body.m);
+            if (fb.instTag(f.body.inst) != .lambda) return false;
+            return a.traceBody(t, .{ .m = f.body.m, .d = f.body.d, .inst = @fromBackingInt(fb.instData(f.body.inst).rhs) });
+        },
+        else => return false,
     }
-    if (b.instTag(body) != .call) return;
-    const data = b.instData(body);
-    const callee: Inst.Index = @fromBackingInt(data.lhs);
-    const args = b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index);
-    if (a.valueTarget(m, callee)) |t| if (a.in.packages[t.m] == .platform and std.mem.eql(u8, a.in.module_names[t.m], "Browser")) {
-        const name = a.declName(t.m, t.d);
-        // `Browser.programs [ … ]`: each mounted program on its own.
-        if (std.mem.eql(u8, name, "programs") and args.len == 1 and b.instTag(args[0]) == .list) {
-            for (b.extraSlice(Bir.inlineRange(b.instData(args[0])), Inst.Index)) |item| try a.programsOf(m, d, item, out);
-            return;
-        }
-        // `Browser.mountAt p id`: the program `p`, mounted elsewhere.
-        if (std.mem.eql(u8, name, "mountAt") and args.len == 2) return a.programsOf(m, d, args[0], out);
+}
+
+/// `traceProgram` of the body of a declaration or a local definition.
+fn traceBody(a: *Writes, t: *Trace, body: Place) Error!bool {
+    for (t.within.items) |w| if (std.meta.eql(w, body)) return false;
+    try t.within.append(a.gpa, body);
+    defer _ = t.within.pop();
+    return a.traceProgram(t, body);
+}
+
+/// `traceProgram` of each of `items`, expressions of `at`'s declaration: a
+/// list's elements, or — a `choice` — a `case`'s arms, of which the page
+/// takes one. Where it can follow one, each it cannot is an unrecognised
+/// program in its place, so the others keep theirs.
+fn traceEach(a: *Writes, t: *Trace, at: Place, items: []const Inst.Index, choice: bool) Error!bool {
+    const id = t.choices;
+    if (choice) t.choices += 1;
+    // Where the unrecognised program of an item not followed goes.
+    const places = try a.arena().alloc(?usize, items.len);
+    var followed = items.len == 0;
+    for (items, places, 0..) |item, *place, i| {
+        if (choice) try t.when.append(a.gpa, .{ .choice = id, .branch = @intCast(i) });
+        defer if (choice) {
+            _ = t.when.pop();
+        };
+        const known = try a.traceProgram(t, .{ .m = at.m, .d = at.d, .inst = item });
+        followed = followed or known;
+        place.* = if (known) null else t.out.items.len;
+    }
+    if (!followed) return false;
+    // From the last, so an insertion moves no place still to be used.
+    var i = items.len;
+    while (i > 0) {
+        i -= 1;
+        const place = places[i] orelse continue;
+        var prog = try a.topProgram(at.m, at.d, .sandbox, false);
+        prog.view_capped = false;
+        const when = try a.arena().alloc(Branch, t.when.items.len + @intFromBool(choice));
+        @memcpy(when[0..t.when.items.len], t.when.items);
+        if (choice) when[when.len - 1] = .{ .choice = id, .branch = @intCast(i) };
+        prog.when = when;
+        try t.out.insert(a.arena(), place, prog);
+    }
+    return true;
+}
+
+/// What the name at `at` defines in the program's own code — a top-level
+/// value or a local definition: whether it has parameters, and its body.
+fn definition(a: *const Writes, at: Place) ?struct { function: bool, body: Place } {
+    const b = a.bir(at.m);
+    if (b.instTag(at.inst) == .local) {
+        const local = b.locals[b.decls[at.d].locals_start..b.decls[at.d].locals_end][b.instData(at.inst).lhs];
+        if (b.instTag(local.inst) != .let_def) return null;
+        const data = b.instData(local.inst);
+        const def = b.extraData(@fromBackingInt(data.lhs), Bir.LetDef);
+        return .{ .function = def.params_start != def.params_end, .body = .{ .m = at.m, .d = at.d, .inst = @fromBackingInt(data.rhs) } };
+    }
+    const t = a.valueTarget(at.m, at.inst) orelse return null;
+    if (!a.isOwn(t.m)) return null;
+    const decl = a.bir(t.m).decls[t.d];
+    if (decl.kind != .value) return null;
+    return .{ .function = decl.params != 0, .body = .{ .m = t.m, .d = t.d, .inst = decl.body.unwrap() orelse return null } };
+}
+
+/// The program nothing is known of: one key writing ρ, its view cut short.
+fn topProgram(a: *Writes, m: u32, d: u32, kind: ProgramKind, recognised: bool) Allocator.Error!Program {
+    return .{
+        .module = m,
+        .decl = d,
+        .index = null,
+        .kind = kind,
+        .recognised = recognised,
+        .type_module = none,
+        .type_inst = none,
+        .init_literals = &.{},
+        .keys = try a.arena().dupe(Key, &.{.{ .steps = &.{}, .writes = try a.arena().dupe(Write, &.{value(rho_path)}), .caps = .{ .w = true } }}),
+        .summaries = &.{},
+        .holes = &.{},
+        .view_capped = true,
     };
-    if (!a.isPlatformCall(m, body)) return;
-    try out.append(a.arena(), try a.programOfCall(m, d, body));
 }
 
 /// The program a call of a platform's program constructor makes, analysed
@@ -7725,23 +7862,14 @@ fn programOfCall(a: *Writes, m: u32, d: u32, body: Inst.Index) Error!Program {
     var prog = a.analyseProgram(m, kind orelse .sandbox, if (recognised) fields else null, fields) catch |err| switch (err) {
         // Every walk catches W itself; should one ever not, the program is
         // the top — one key writing ρ, its view cut short — never an error.
-        error.WorkCap => Program{
-            .module = m,
-            .decl = d,
-            .index = null,
-            .kind = kind orelse .sandbox,
-            .recognised = recognised,
-            .type_module = none,
-            .type_inst = none,
-            .init_literals = &.{},
-            .keys = try a.arena().dupe(Key, &.{.{ .steps = &.{}, .writes = try a.arena().dupe(Write, &.{value(rho_path)}), .caps = .{ .w = true } }}),
-            .summaries = &.{},
-            .holes = &.{},
-            .view_capped = true,
-        },
+        error.WorkCap => try a.topProgram(m, d, kind orelse .sandbox, recognised),
         else => |e| return e,
     };
     prog.decl = d;
+    if (fields) |fs| if (fs.update) |u| {
+        prog.fields_module = fs.m;
+        prog.update_inst = u.int();
+    };
     return prog;
 }
 
@@ -7876,14 +8004,6 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
         var frame = try a.newFrame(fs.m, fs.frame_decl, 0);
         // The model type: `update`'s second parameter, as annotated.
         const upd = fs.update.?;
-        const fb = a.bir(fs.m);
-        if (fb.instTag(upd) == .lambda and fs.frame_decl < fb.decls.len) {
-            const params = fb.extraSlice(fb.subRange(@fromBackingInt(fb.instData(upd).lhs)), Inst.Index);
-            if (params.len != 0 and fb.instTag(params[0]) == .pat_var) {
-                prog.update_module = fs.m;
-                prog.update_param_local = fb.decls[fs.frame_decl].locals_start + fb.instData(params[0]).lhs;
-            }
-        }
         if (a.valueTarget(fs.m, upd)) |t| {
             prog.update_module = t.m;
             prog.update_decl = t.d;

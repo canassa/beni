@@ -1,0 +1,9 @@
+-- A program that a function of another module builds (write-sets.md §8.1,
+-- amended 2026-12-31; #2872): the dump prints it, named by that function.
+-- Before, it printed nothing.
+import Counter
+import Tea
+
+
+main : Tea.Program
+main = Counter.from 3

@@ -1,0 +1,42 @@
+-- A program held in a local, mounted by `Browser.mountAt` after another
+-- binding (write-sets.md §8.1, amended 2026-12-31; #2872): the dump prints
+-- it, named by the declaration that holds the call. Before, it printed
+-- nothing.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    count : Int
+    step : Int
+
+
+type Msg
+    = Inc
+    | Faster
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Inc →
+            { model | count = model.count + model.step }
+
+        Faster →
+            { model | step = model.step * 2 }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button onClick={Inc}>{model.count}</button>
+        <button onClick={Faster}>{model.step}</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    root = "root"
+    program = Tea.sandbox { init = λ⊤ → { count = 0, step = 1 }, update = update, view = view }
+    Browser.mountAt program root

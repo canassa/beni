@@ -2434,7 +2434,9 @@ platform meets it as `browser-direct` did, and `browser-direct`'s part of it hol
 - **A value fuzz that could send nothing fails.** A value-fuzz case whose message types dump lists
   no program sent no message and passed as a second fuzz of view events; it is now a fault of the
   fuzzer (code 2), on both directories, and such a page is listed in `no-value-fuzz.txt` with the
-  issue that makes the dump find its program.
+  issue that makes the dump find its program. *Amended 2026-12-31 (#2872):* the dump now finds the
+  program of every page that was listed for this (`write-sets.md` §8.1, *Which programs*), and they
+  are fuzzed.
 
 ### 8.4 Pieces: another module's view and arms
 
