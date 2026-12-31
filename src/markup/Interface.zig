@@ -179,7 +179,11 @@ const std = @import("std");
 /// Version 1.54 adds `Program.Subscriptions.tagger_effect`: a subscription
 /// whose tagger is not proven total, in a program whose set the lowering
 /// cannot make where the page runs (`boundary.md` §9.4.6, #644).
-pub const version: Version = .{ .major = 1, .minor = 54 };
+/// Version 1.55 adds `Context.valueMayHaveEffect`: whether a value may have
+/// an effect, so a lowering may evaluate one that has none, though it is
+/// not proven total, in each binding function that reads it
+/// (`boundary.md` §9.4.6, `browser-inline.md` §8.2, amended 2026-12-31).
+pub const version: Version = .{ .major = 1, .minor = 55 };
 
 /// The newest version whose gated feature a tree can use. No minor version
 /// has gated one yet, so every tree requires 1.0 and every lowering of
@@ -2082,6 +2086,19 @@ pub const Context = struct {
         return cx.vtable.row_lets_pure_total(cx.impl, row);
     }
 
+    /// 1.55: whether evaluating value `v` may have an effect — a call, outside
+    /// any function it makes, that the checker says may be impure or suspend
+    /// in some use, `Debug`'s included — or makes markup written in it. A
+    /// value for which this is false and `valuePureTotal` is not may still
+    /// edit in place a list or a record it made, not end, or stop on a host's
+    /// exhaustion: evaluated several times it cannot be told apart, but
+    /// evaluated by no one it would drop a hang or a crash; it throws nothing
+    /// else, since what throws is `Debug.todo` or a host call, each an effect
+    /// (`browser-inline.md` §8.2 and §8.4, amended 2026-12-31).
+    pub fn valueMayHaveEffect(cx: *Context, v: Value.Index) bool {
+        return cx.vtable.value_may_have_effect(cx.impl, v);
+    }
+
     /// 1.15, inside `Lowering.piece` only: a top-level constant of the
     /// module named `<Module>$<base>`, exported, of `value`.
     pub fn pieceExport(cx: *Context, base: []const u8, init: Expr) Error!void {
@@ -2658,6 +2675,7 @@ pub const VTable = struct {
     value_safe: *const fn (impl: *anyopaque, v: Value.Index) bool,
     value_pure_total: *const fn (impl: *anyopaque, v: Value.Index) bool,
     row_lets_pure_total: *const fn (impl: *anyopaque, row: Row.Index) bool,
+    value_may_have_effect: *const fn (impl: *anyopaque, v: Value.Index) bool,
     piece_export: *const fn (impl: *anyopaque, base: []const u8, value: Expr) Error!void,
     program_piece: *const fn (impl: *anyopaque, node: Node.Index) Error!?*const PieceFacts,
     program_piece_name: *const fn (impl: *anyopaque, node: Node.Index, base: []const u8) Error!Name,

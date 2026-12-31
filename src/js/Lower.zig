@@ -16653,7 +16653,13 @@ pub const Lowerer = struct {
                     .let_pattern => if (l.bir.instTag(@fromBackingInt(@intCast(l.bir.instData(def).lhs))) == .pat_wild) continue,
                     else => continue,
                 }
-                if (!l.instSafeMode(rhs, true)) return def;
+                // A value with no effect that is not proven total — it may
+                // edit in place a list or a record it made, or not end — is
+                // the same however often it runs: each evaluation makes and
+                // edits its own, and one that edits a kept value is the
+                // ownership checker's refusal (§8.2, amended 2026-12-31,
+                // #3467).
+                if (!l.instSafeMode(rhs, true) and l.mayHaveEffect(rhs)) return def;
             }
         }
         return null;
@@ -23190,6 +23196,19 @@ const markup_vtable: beni_markup.VTable = struct {
         return lowerer(impl).markupRowLetsPureTotal(row);
     }
 
+    /// `cx.valueMayHaveEffect` (1.55): `mayHaveEffect` of the value's
+    /// instruction. Any other value is said to have one.
+    fn valueMayHaveEffect(impl: *anyopaque, v: M.Value.Index) bool {
+        const l = lowerer(impl);
+        const st = l.mk orelse return true;
+        const i: Inst.Index = switch (st.built.values[@backingInt(v)]) {
+            .inst => |x| x,
+            .let_value => |lv| lv.inst,
+            else => return true,
+        };
+        return l.mayHaveEffect(i);
+    }
+
     fn pieceEventCtor(impl: *anyopaque, v: M.Value.Index, payload: bool) ?M.Context.PieceEvent {
         return lowerer(impl).pieceEventCtor(v, payload);
     }
@@ -23755,6 +23774,7 @@ const markup_vtable: beni_markup.VTable = struct {
         .value_safe = valueSafe,
         .value_pure_total = valuePureTotal,
         .row_lets_pure_total = rowLetsPureTotal,
+        .value_may_have_effect = valueMayHaveEffect,
         .piece_export = pieceExport,
         .program_piece = programPiece,
         .program_piece_name = programPieceName,

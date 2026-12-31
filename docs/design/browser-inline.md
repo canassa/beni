@@ -1132,6 +1132,19 @@ beni over `Js` in `Inline.beni`:
     (`programViewEnter`), so it is accepted only when its value is pure and total
     (`instSafeMode`): evaluating it once or n times cannot be told apart. One that may have an
     effect or throw is a limit of the compiler (class 1, at the `let`).
+    *Amended 2026-12-31 (#3467):* so is one whose value has no effect (`mayHaveEffect`: no call the
+    checker says may be impure or suspend, `Debug`'s included, and no markup written in the value),
+    though it is not proven total: it may edit in place a list or a record it made
+    (`List.push (mkList k) 9`, `bump (mkR k)`, since #1028 and #3460 not total), or not end, or
+    stop on a host's exhaustion (a stack too deep, `language.md` §13.6); it throws nothing else,
+    since what throws (`Debug.todo`, a host call) is an effect. Evaluated once or n times it cannot
+    be told apart either: each evaluation makes and edits its own list or record, a write of a value
+    the lowering keeps from one entry or one pass to another (a memo node, a slot) is refused by the
+    ownership checker, which reads that value as kept (`ownership-kernel.md` §6.14), and the first
+    evaluation meets a hang or a crash at the pass where the program meets it. Every entry evaluates
+    such a `let`, so it is never evaluated by none. Before, such a
+    `let` read by a `For`'s row was a limit, its list twin since #1028 and its record twin since
+    #3460 (`browser/inline/ViewLetRowWrites`, under the sanitiser).
   A `let` several holes of a view helper or of an arm read stays refused as before (§8.4,
   `HelperArgTwice`), and so does one of another module's `view` (`PieceLetTwice`): their roots are
   entered once per call, and a memo node per call is not built. A `view` whose body past its
@@ -1829,10 +1842,11 @@ beni over `Js` in `Inline.beni`:
   that asks for it, or again where it renders, and the ownership checker refused it at the caller
   (`browser/inline/RecordUpdateHelperCall`; its live twin `RecordUpdateHelperCallLive`). Totality
   does not read the chain, as it does not for a list writer: a chain that copies records loses the
-  eager evaluation of such a call. On this platform it also makes two safe shapes lowering limits,
-  as the list twins are already: a `let` of `view` read by a `For` row whose value calls such a
+  eager evaluation of such a call. On this platform it also made two safe shapes lowering limits,
+  as the list twins were already: a `let` of `view` read by a `For` row whose value calls such a
   function (`effectfulViewLet`), and a helper argument that calls a helper whose hole makes such a
-  call (§8.7's memo-node limit), #3467. Core's record updates stay spreads, and stay total.
+  call (§8.7's memo-node limit). Since #3467 neither is: a value with no effect is accepted
+  there (*Any other `let` of the body*, §8.4's helper arguments, both amended 2026-12-31). Core's record updates stay spreads, and stay total.
   `Writes.bodyTotal` (§3) still reads a record update as total, #3468.
   *Amended 2026-10-23 (#844):* it includes a well-known `==`, `≠`, `<`, `≤`, `>` or `≥`, or a
   dot-call — a `method_call` — with no hidden evidence whose callee the checker proves total
@@ -2554,7 +2568,14 @@ program site by name (option 2 of §7, extended to `update` and `view`).
   `CaseValueArm`). *Amended the same day (#436's review):* each binding function that writes into
   a helper's markup enters the call, its arguments evaluated again; an argument that may have an
   effect (`valueSafe`) must therefore be entered by exactly one function, or it is S3's memo node
-  and refused (`HelperArgTwice`), as a `let` read by several functions is. Within one binding
+  and refused (`HelperArgTwice`), as a `let` read by several functions is. *Amended 2026-12-31 (#3467):*
+  an argument that `valueSafe` does not prove but that has no effect (`Context.valueMayHaveEffect`,
+  interface 1.55) is not refused when two functions or more enter the call: as for a `let` of the
+  `view` (§8.2, amended 2026-12-31), evaluated in each of them it cannot be told apart. One that no
+  function enters stays refused: it would never be evaluated, and a hang or a crash the program
+  meets in it would be dropped (`browser/inline/HelperArgumentWrites`: a
+  helper that updates a record or pushes onto a list it made, and one that updates the record its
+  argument made, each shown twice, under the sanitiser). Within one binding
   function, a helper's effectful arguments are bound once at their first entry and reused when
   a nested context enters that same call again (`browser/inline/HelperArgOnce`); distinct sibling
   call sites bind their own arguments. This is local evaluation, not a memo shared between passes. Two calls of one helper
