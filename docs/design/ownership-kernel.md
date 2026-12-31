@@ -3601,6 +3601,29 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     else …`) or in the scrutinee (`case d.get "a" of …`) refused the write in the arm
     (`browser/inline/CondReadsReceiver`; its live twin `CondReadsReceiverLive`, where the other arm
     reads the receiver too, stays refused).
+    *Amended 2026-12-31 (#3453): the cells of a value, not the value.* What leaves the markup is
+    each cell that a write of the evaluation names, not only a value all of whose cells are so
+    written: a value the evaluation read of which some cells are written is held as a value of its
+    other cells alone (`Frame.heldUnwritten`: a root whose entries alias its leaves less the written
+    ones). A write names a leaf's cell where it is an atom of the leaf's root, entry and path, or of
+    its root and entry read at a path above or below the leaf's where that entry names one cell
+    (`Loc.Entry.single`; `Frame.writtenSince`): the write of `r.d` names the cell that the read of
+    the whole record `r` holds at `d`'s entry. And a record update is a write "made at a call that is
+    not pure and total for certain" (`Enforce.notTotalCalls`): the lowering never proves one pure
+    and total (`Lower.instSafeMode`), so it evaluates one only in the arm that asks for it, once.
+    *The argument* is the one above, cell by cell: a cell that the hole's own evaluation wrote is
+    read in its old form by nothing but another evaluation of the hole, and every other cell of the
+    value stays held. Before, a hole that read a record parameter `r` to write `r.d.insert "k" 1`,
+    `List.push r.xs 1` or `{ r | n = … }` held all of `r`, its written field included, and the write
+    was refused where the same write on a parameter `d` was accepted
+    (`browser/inline/RecordFieldArmWriter`; its live twin `RecordFieldArmWriterLive`, where the
+    written field is read again after the write, stays refused). The paragraph above is amended so:
+    "a value … of which every cell is a cell that a write of that evaluation names" now reads "each
+    cell of a value … that a write of that evaluation names". A hole that reads `r` only for one
+    field still holds all of `r` but its own writes: so where one hole writes `r.d` and a later hole
+    of the same markup reads `r` for `r.xs`, the later hole holds `r.d` and the first write is
+    refused. That is a precision limit, not this rule's: a read of a field is held as a read of its
+    record.
 
     *The argument.* The runtime is a holder that the walk does not follow, and it does two things
     with markup: it reads the values the markup holds while it renders, and it calls code the markup
