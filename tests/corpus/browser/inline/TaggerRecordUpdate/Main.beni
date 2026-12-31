@@ -1,0 +1,79 @@
+-- Two subscriptions whose taggers give one constructor each but make a
+-- record update first: a lambda, and a local function of `subscriptions`
+-- that also logs. A log left out would be seen, so the logging tagger is
+-- called with each value, its log before its update, as on `browser-tea`
+-- (#644), and it makes the set where the page runs: there each tagger is
+-- applied to each value, the lambda too (browser-inline.md §3, amended
+-- 2026-12-31; #3468). The lambda alone keeps the direct send
+-- (`emit/release/inline/SubscriptionTaggerRecordUpdate`).
+import Cmd exposing (Cmd)
+import Debug
+import Html exposing (Html)
+import Pushes
+import Sub exposing (Sub)
+import Tea
+
+
+type alias R =
+    n : Int
+    k : Int
+
+
+type alias Model =
+    ticks : Int
+    seen : Int
+
+
+type Msg
+    = Tick Int
+    | Seen Int
+
+
+type Key
+    = Push
+    | Again
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Tick v →
+            ( { model | ticks = model.ticks + v }, Cmd.none )
+
+        Seen v →
+            ( { model | seen = v }, Cmd.none )
+
+
+mkR : Int → R
+mkR v = { n = v, k = 1 }
+
+
+subscriptions : Model → Sub Msg
+subscriptions _ =
+    seen v =
+        r = mkR v
+        _ = { r | k = v }
+        _ = Debug.log "seen tagger" v
+        Seen v
+
+    Sub.batch
+        [ Sub.on Push Pushes.pushes λv →
+            r = mkR v
+            _ = { r | n = v + 1 }
+            Tick v
+        , Sub.on Again Pushes.pushes seen
+        ]
+
+
+view : Model → Html Msg
+view model = <main><p>{model.ticks}</p><output>{model.seen}</output></main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { ticks = 0, seen = 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

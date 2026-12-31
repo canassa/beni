@@ -1,0 +1,86 @@
+-- An application whose subscriptions' taggers, lambdas, update a record or
+-- append to a list they made before they give their constructor builds and
+-- runs: the direct send leaves out a tagger only when that cannot be seen,
+-- and a write in place that the ownership checker accepts edits a value
+-- nothing else holds, so leaving it out is not seen (browser-inline.md §3,
+-- amended 2026-12-31; #3468). An application's set is not made where the
+-- page runs, so a tagger left out is the only way such a page builds; one
+-- that logs is still refused (`build/bad/inline/ApplicationTaggerEffect`).
+-- Before, the `++` made the build refuse it, class 4.
+import Browser exposing (UrlRequest)
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Pushes
+import Sub exposing (Sub)
+import Tea
+import Url exposing (Url)
+
+
+type alias R =
+    n : Int
+    k : Int
+
+
+type alias Model =
+    ticks : Int
+    seen : Int
+
+
+type Msg
+    = Tick Int
+    | Seen Int
+    | Requested UrlRequest
+    | Changed Url
+
+
+type Key
+    = Push
+    | Again
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Tick v →
+            ( { model | ticks = model.ticks + v }, Cmd.none )
+
+        Seen v →
+            ( { model | seen = v }, Cmd.none )
+
+        _ →
+            ( model, Cmd.none )
+
+
+mkR : Int → R
+mkR v = { n = v, k = 1 }
+
+
+subscriptions : Model → Sub Msg
+subscriptions _ =
+    Sub.batch
+        [ Sub.on Push Pushes.pushes λv →
+            r = mkR v
+            _ = { r | n = v + 1 }
+            Tick v
+        , Sub.on Again Pushes.pushes λv →
+            _ = [ v ] ++ [ 1 ]
+            Seen v
+        ]
+
+
+view : Model → Tea.Document Msg
+view model =
+    { title = "app", body = <main><p>{model.ticks}</p><output>{model.seen}</output></main> }
+
+
+main : Tea.Program
+main =
+    Tea.application
+        { init = λ_ _ → ( { ticks = 0, seen = 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        , onUrlRequest = Requested
+        , onUrlChange = Changed
+        }

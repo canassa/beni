@@ -212,13 +212,34 @@ function a `Sub.map` composed onto it — must each be proven total (`transparen
 whose body calls only constructors, declarations proven total and local functions whose bodies are
 proven so and that reach no call of themselves, compares only by a primitive or such a declaration,
 and reads only declarations proven total (`Writes.bodyTotal`, a conservative subset of
-`check/Totality.zig`'s walk, apart from a record update, which it reads as total and the walk does not since #3460, #3468: a call of a function it is handed is no proof). A set with a tagger not proven so is `Subscriptions.effect` and is
+`check/Totality.zig`'s walk but for a write in place, which it takes, amended 2026-12-31 below: a
+call of a function it is handed is no proof). A set with a tagger not proven so is `Subscriptions.effect` and is
 made where the page runs, as `limit` is, so the tagger is the program's own code, applied to each
 value; a `Tea.application` refuses it, class 4 (interface 1.54's `tagger_effect`). A set whose
 taggers are all proven builds to the same bytes as before. The refusals of the rule above still come
 first: a tagger that gives no constructor is class 3 even when it has an effect. Page:
 `browser/inline/StaticTaggerEffects`, against `browser-tea`'s transcript; a tagger whose local helper
 is proven keeps the direct send, `emit/release/inline/SubscriptionTaggerHelper`.
+*Amended 2026-12-31 (#3468): the direct send asks whether leaving a tagger out can be seen, not
+whether it is total.* `bodyTotal` read a record update as total, while the checker's walk has not
+since #3460 (§8.2, amended 2026-12-31), so the sentence above, *a conservative subset*, was no
+longer true. The two walks ask different questions. The checker asks whether a call may be run
+ahead of its branch or again, and a write in place may not. The direct send runs the tagger never,
+and asks whether leaving it out can be seen: a write the ownership checker accepts edits a value
+nothing else holds, so a write left out is not seen. Both read one list of such writes,
+`Dispatch.writesInPlace` (outside core, a record update and a list `++`): Totality calls them not
+total, and `bodyTotal` takes them and asks the rest of the body as before. So a lambda or a local
+function that updates a record or appends to a list with `++` keeps the direct send, a `++` newly (it was
+refused, and a `Tea.application` with such a tagger was class 4; `browser/inline/ApplicationTaggerRecordUpdate`,
+`emit/release/inline/SubscriptionTaggerRecordUpdate`). It is not `mayHaveEffect`'s answer (§8.2,
+*Any other `let` of the body*, amended 2026-12-31), which takes a value that may not end: a value
+the markup lowering evaluates at least once meets the hang where the program does, and a tagger
+never called would drop it, as an argument no binding evaluates would (§8.4, amended the same day).
+A tagger that logs or may throw is still called with each value (`browser/inline/TaggerRecordUpdate`,
+`emit/release/inline/SubscriptionTaggerTodo`). A declaration tagger is still read by its total bit,
+so one that updates a record is not proven, as since #3460, and a call of a core list writer by
+name (`List.append`, `List.push`) is no proof either. Such safe taggers are still called, and in an
+application they are still refused, as before (#3514).
 
 ## 4. Commands
 
@@ -1847,7 +1868,8 @@ beni over `Js` in `Inline.beni`:
   function (`effectfulViewLet`), and a helper argument that calls a helper whose hole makes such a
   call (§8.7's memo-node limit). Since #3467 neither is: a value with no effect is accepted
   there (*Any other `let` of the body*, §8.4's helper arguments, both amended 2026-12-31). Core's record updates stay spreads, and stay total.
-  `Writes.bodyTotal` (§3) still reads a record update as total, #3468.
+  `Writes.bodyTotal` (§3) asks another question, whether skipping a call can be seen, and takes an
+  in-place write (§3, amended 2026-12-31, #3468).
   *Amended 2026-10-23 (#844):* it includes a well-known `==`, `≠`, `<`, `≤`, `>` or `≥`, or a
   dot-call — a `method_call` — with no hidden evidence whose callee the checker proves total
   (`checker-v2.md` §26, `Totality.termTarget`): a primitive comparison (`===`, a number's or a

@@ -1,0 +1,1 @@
+Each tagger updates a record it made itself and is applied to each value where the page runs, because the logging one makes the set there; nothing reads an old value (browser-inline.md §3, amended 2026-12-31; #3468).

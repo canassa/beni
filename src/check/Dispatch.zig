@@ -645,6 +645,27 @@ pub fn methodCallTotal(d: *const Dispatch, graph: *const Graph, interfaces: []co
     };
 }
 
+/// Whether instruction `at`, of a module of package `package` whose
+/// instructions are `bir`, edits a value in place by itself once the
+/// ownership checker accepts it: a list `++` (`List.append`, `appends`) or
+/// a record update (`{ r | n = … }`, `backend.md` §4), outside core. Such an
+/// instruction is never total, so no lowering runs it ahead of the branch
+/// that asks for it, or again (checker-v2.md §26; #1028 for lists, #3460
+/// for records). Core's `++` and record updates are exempt: core writes the
+/// lists it built itself, and its record updates stay spreads (kernel §7).
+/// The one list both read: the checker's walk (`Totality.run`) calls such
+/// an instruction not total, and the direct send's proof of a tagger it
+/// leaves out (`Writes.bodyTotal`) takes it, since a write left out is not
+/// seen (#3468).
+pub fn writesInPlace(d: *const Dispatch, bir: *const Bir, package: Graph.Package, at: Bir.Inst.Index) bool {
+    if (package == .core) return false;
+    return switch (bir.instTag(at)) {
+        .record_update => true,
+        .call => d.isListAppend(at) or d.isListAppend(@fromBackingInt(@intCast(bir.instData(at).lhs))),
+        else => false,
+    };
+}
+
 /// Whether core's `owner.function` is a declaration the checker proved
 /// total (checker-v2.md §26), however module `module` reaches it.
 pub fn coreTotal(d: *const Dispatch, graph: *const Graph, interfaces: []const Interface, interner: *const InternPool.Global, bir: *const Bir, module: Graph.Index, comptime owner: InternPool.WellKnown, function: InternPool.WellKnown) bool {

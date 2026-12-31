@@ -1,0 +1,23 @@
+-- load
+<body>
+  <main>
+    <p>"0"</p>
+    <output>"0"</output>
+  </main>
+</body>
+-- detail window rr-push 4
+console.log: seen tagger: 4
+<body>
+  <main>
+    <p>"4"</p>
+    <output>"4"</output>
+  </main>
+</body>
+-- detail window rr-push 7
+console.log: seen tagger: 7
+<body>
+  <main>
+    <p>"11"</p>
+    <output>"7"</output>
+  </main>
+</body>
