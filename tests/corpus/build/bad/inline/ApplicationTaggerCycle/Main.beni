@@ -1,0 +1,67 @@
+-- An application whose tagger, a declaration, calls two declarations that
+-- call each other is refused, class 4 (browser-inline.md §3, amended
+-- 2026-12-31; §5, class 4; #3514): each only updates a record it is given,
+-- but a declaration that reaches itself again is no proof that the call
+-- ends, so the direct send may not leave the tagger out.
+import Browser exposing (UrlRequest)
+import Browser.Events
+import Browser.Navigation as Navigation
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+import Url exposing (Url)
+
+
+type Msg
+    = Resized Browser.Events.Size
+    | Requested UrlRequest
+    | Changed Url
+
+
+type alias Model =
+    on : Bool
+
+
+update : Msg, Model → Model × Cmd Msg
+update _ model = ( { model | on = not model.on }, Cmd.none )
+
+
+ping : Int, Int → Int
+ping n k =
+    if k == 0 then
+        n
+    else
+        pong { width = n, height = k }
+
+
+pong : Browser.Events.Size → Int
+pong s =
+    r = { s | width = s.width + 1 }
+    ping r.width (s.height - 1)
+
+
+tag : Browser.Events.Size → Msg
+tag size =
+    _ = ping size.width 3
+    Resized size
+
+
+subscriptions : Model → Sub Msg
+subscriptions _ = Browser.Events.onResize tag
+
+
+view : Model → Tea.Document Msg
+view _ = { title = "app", body = <p>app</p> }
+
+
+main : Tea.Program
+main =
+    Tea.application
+        { init = λ_ _ → ( { on = True }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        , onUrlRequest = Requested
+        , onUrlChange = Changed
+        }
