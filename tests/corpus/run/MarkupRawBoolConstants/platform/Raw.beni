@@ -1,0 +1,25 @@
+--! Elements whose content is a `Bool` written as markup. They are here
+--! because a `raw` attribute in the root package is the warning
+--! `raw_markup_attribute`, and a fixture must build clean.
+
+import Html exposing (Html)
+
+
+--| The content is a constant: a hole that holds only `True`.
+pub yes : Html msg
+yes = <u inner={True} />
+
+
+--| The content is a constant: a hole that holds only `False`.
+pub no : Html msg
+no = <u inner={False} />
+
+
+--| The content is a constant: the bare name is `True`.
+pub bare : Html msg
+bare = <u inner />
+
+
+--| The content is the argument.
+pub value : Bool → Html msg
+value b = <u inner={b} />

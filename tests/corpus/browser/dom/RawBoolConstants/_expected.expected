@@ -1,0 +1,44 @@
+-- load
+<body>
+  <main>
+    <button id="flip">"flip"</button>
+    <p id="constants">
+      <u>"true"</u>
+      <!---->
+      <u>"false"</u>
+      <!---->
+      <u>"true"</u>
+      <!---->
+    </p>
+    <p id="values">
+      <u>"true"</u>
+      <!---->
+      <u>"false"</u>
+      <!---->
+      <u>"true"</u>
+      <!---->
+    </p>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="flip">"flip"</button>
+    <p id="constants">
+      <u>"true"</u>
+      <!---->
+      <u>"false"</u>
+      <!---->
+      <u>"true"</u>
+      <!---->
+    </p>
+    <p id="values">
+      <u>"false"</u>
+      <!---->
+      <u>"true"</u>
+      <!---->
+      <u>"false"</u>
+      <!---->
+    </p>
+  </main>
+</body>

@@ -1,0 +1,32 @@
+-- A `Bool` constant in a `raw` attribute shows the same content as the same
+-- value at run time (language.md §11.5; backend.md §15.6; #2764), by the
+-- `ssr` lowering. A `raw` attribute writes its value as the element's
+-- content, so `inner={True}` and the bare `inner` are `true` there, and
+-- `inner={False}` is `false`. The constant was written as nothing before.
+--
+-- The first line is the constants. The second line is the same values
+-- through a parameter, so Node makes each text at run time. The third line
+-- compares the two.
+import Html exposing (Html)
+import Node exposing (Program)
+import Raw
+import Ssr
+
+
+fixed : Html msg
+fixed = <p>{Raw.yes}{Raw.no}{Raw.bare}</p>
+
+
+dynamic : Bool → Html msg
+dynamic b = <p>{Raw.value b}{Raw.value (not b)}{Raw.value b}</p>
+
+
+main : Program
+main =
+    constants = Ssr.render fixed
+    values = Ssr.render (dynamic True)
+    Node.printLines
+        [ constants
+        , values
+        , if constants == values then "the same text" else "DIFFERENT"
+        ]

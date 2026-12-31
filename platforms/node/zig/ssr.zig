@@ -374,6 +374,9 @@ const Render = struct {
                 // dynamic one is when it is written.
                 .constant => try r.js().string(switch (it.value.constant.kind) {
                     .number => try m.numberText(r.arena(), r.tree.string(it.value.constant.text)),
+                    // A `Bool` constant has no `text`: it is `true` or
+                    // `false`, as the dynamic one is.
+                    .bool => if (it.value.constant.bool) "true" else "false",
                     else => r.tree.string(it.value.constant.text),
                 }),
                 else => try r.cx.value(it.value.dynamic.?),

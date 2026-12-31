@@ -13616,6 +13616,10 @@ DOM (research 36 Â§2.12, Â§5.5): the same tree, and the same template split,
   value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.46): the text that
   `"${n}"` gives for a dynamic `Int` or `Float` attribute. `tabindex={0x10}` is `tabindex="16"`
   (`language.md` §11.5; `run/MarkupNumberConstants`).
+- *Amended 2026-12-31 (#2764).* **A `Bool` constant in a `raw` attribute is the content `true` or
+  `false`**, the text that a dynamic `Bool` gives there; it was written as nothing
+  (`run/MarkupRawBoolConstants`). `dom` and `inline` write the constant as a JavaScript literal and
+  were right (`browser/dom/RawBoolConstants`, `browser/inline/RawBoolConstants`).
 - **Class and style lists** are written as the attribute's text, in entry order: the runtime's
   `classes(list)` joins the names whose flag is `True`, each once, in first-occurrence order;
   `styles(list)` writes `name:value;` for each property's last non-empty value, in first-occurrence

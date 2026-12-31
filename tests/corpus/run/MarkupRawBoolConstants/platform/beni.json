@@ -1,0 +1,1 @@
+{ "platform": true, "name": "bools", "platforms": ["node"], "reexports": ["Node", "Html", "Ssr"], "markup": { "vocabulary": "Bools", "type": "Html.Html" } }
