@@ -9,12 +9,13 @@
 //   has `foreign` rows whose JavaScript puts one value at two places of the result, each true of the may-
 //   reading of its words: `stored a → fresh List a` (`[a, a]`), `stored a, stored a → fresh List a`
 //   (`[a, b, a]`), a row with no parameter cell (`unused Int → fresh List PR`, `() => [r, r]`), a fresh
-//   type variable read as a list (`unused Int → fresh a`), a list inside a pair (`stored a → fresh List a ×
-//   Int`), a `Js.Value` made by a row and read back through `Js.to`, an element of a list of lists
-//   (`elementof a` answering `[l[i][0], l[i][0]]`), and one list in two records (`stored List Int → fresh
-//   List PR`). Carrier: a local, a parameter, a parameter two calls deep, a wrapper in a second module, a
-//   generic wrapper, a record field. Pattern: `[ b, …rest ]`, `[ …rest, b ]`. Write: the item's slot, or a
-//   push of its nested list in a new record. Each reads `rest` after the write (`live`) or not (`dead`).
+//   type variable read as a list (`unused Int, unused List PR → fresh a`), a list inside a pair
+//   (`stored a → fresh List a × Int`), a `Js.Value` made by a row and read back through `Js.to`, an
+//   element of a list of lists (`elementof a` answering `[l[i][0], l[i][0]]`), and one list in two
+//   records (`stored List Int → fresh List PR`). Carrier: a local, a parameter, a parameter two calls
+//   deep, a wrapper in a second module, a generic wrapper, a record field. Pattern: `[ b, …rest ]`,
+//   `[ …rest, b ]`. Write: the item's slot, or a push of its nested list in a new record. Each reads
+//   `rest` after the write (`live`) or not (`dead`).
 // - `pair.<row>.<carrier>.<write>`: a `fresh` row answering one new record at two locations of a new value
 //   (both parts of a pair, a record's field and its list), written at one and read at the other.
 // - `entry.<maker>`: a page whose `init` makes the model's list with a row, and whose `update` writes an item.
@@ -57,8 +58,9 @@ pub foreign pure tripW : stored a, stored a → fresh List a
 pub foreign pure mkW : unused Int → fresh List PR
 
 
---| JavaScript a new record twice, at a type variable.
-pub foreign pure mkG : unused Int → fresh a
+--| JavaScript a new record twice, at a type variable. The unused list names PR, so --release keeps
+--| the field names that JavaScript writes (boundary.md §4).
+pub foreign pure mkG : unused Int, unused List PR → fresh a
 
 
 --| JavaScript {a: [a, a], b: 0}.
@@ -115,7 +117,7 @@ viaV n =
 const platformJs = `export const dupW = (a) => [a, a];
 export const tripW = (a, b) => [a, b, a];
 export const mkW = (n) => { const r = { x: n, xs: [n] }; return [r, r]; };
-export const mkG = (n) => { const r = { x: n, xs: [n] }; return [r, r]; };
+export const mkG = (n, _names) => { const r = { x: n, xs: [n] }; return [r, r]; };
 export const pairW = (a) => ({ a: [a, a], b: 0 });
 export const elemG = (l, i) => [l[i][0], l[i][0]];
 export const shareW = (l) => [{ x: 1, xs: l }, { x: 2, xs: l }];
@@ -131,7 +133,7 @@ const rows = {
   dupW: 'Probe.dupW (mk n)',
   tripW: 'Probe.tripW (mk n) (mk (n + 1))',
   mkW: 'Probe.mkW n',
-  mkG: 'Probe.mkG n',
+  mkG: 'Probe.mkG n []',
   pairW: 'Probe.firstOf (Probe.pairW (mk n))',
   elemG: 'Probe.elemG [ [ mk n ] ] 0',
   shareW: 'Probe.shareW [ n ]',
