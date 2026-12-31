@@ -4607,7 +4607,8 @@ paths:
   also keeps, over `any` and all its groups, the lowest root of names that never became old, the
   lowest root and the earliest time of the others (`FloorLow`), and where those pass the write's
   highest root and its time, every group passes and none is read: the same answer at a fraction of
-  the work. A safe build reads the groups too and stops where they disagree. Where the floor is not apart, the floor of
+  the work. A safe build reads the groups too and stops where they disagree. The bytes a floor
+  counts do not count them, so that no walk reaches a limit sooner. Where the floor is not apart, the floor of
   each arm of a join that can be the value while the write runs (`armLive`, the arms that `reach` and
   `leaves` walk) and of each part of a construction is read in its place, to 8 deep (`valApart`), a
   unit for each. The floor of a closure and of a value of no claim is that of the atoms that `leaves`
@@ -5478,12 +5479,12 @@ paths:
   block splits a mapping of the process, so at most 8 192 of a walk are closed, and the later ones are
   poisoned. A chain of
   5 000 writes held 1.09 GB in a safe build, and 0.46 GB now, against 0.27 GB in a release build.
-  *Amended 2026-12-31 (#3417):* the large blocks live where a walk ends, and in a release build each
+  *Amended 2026-12-31 (#3417):* in a release build the large blocks live where a walk ends, and each
   one freed, go to a pool of the module's walks, at most 64 MiB, and a large block asked for later
   takes one of at least its size and at most twice it (`WalkArena.pool`). A block the system maps is
   new pages, and the 72 chains of report 135 touched 0.94 GB of them for the first time, a third of
-  their time. A block of the pool is no walk's, and a safe build still retires each block a walk lets
-  go, so no walk reads a block the pool gave it through a slice of an earlier one. The other lists behind an element (the indexes of a pair of layouts and of a
+  their time. A safe build keeps no pool: it retires each block a walk lets go and gives the rest
+  back at the walk's end, as before. The other lists behind an element (the indexes of a pair of layouts and of a
   construction's parts) are not counted: each is filled by work that the budget of units counts,
   so that budget bounds them, and not this one. Nor are the other stores of a frame that are in no
   store of `quiet_parts`. Each is a fact of one step, or a list that one step fills and empties,

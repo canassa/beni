@@ -7283,8 +7283,11 @@ fn valFloor(f: *Frame, v: Val) Error!*const Floor {
 /// The floor of a value met inside its own floor (`valFloor`).
 const wide_floor: Floor = .{ .wide = true };
 
-/// The bytes of one floor (`floors`, `root_floors`).
-const floor_bytes = @sizeOf(Floor) + 16;
+/// The bytes of one floor (`floors`, `root_floors`). Its two `FloorLow`
+/// are not counted: a summary of the groups the floor counts, a fixed
+/// part of its size, kept so that no walk's count, and so no limit it
+/// reaches, moved with them (#3417).
+const floor_bytes = @sizeOf(Floor) - 2 * @sizeOf(FloorLow) + 16;
 
 /// The floor of root `root` (`Floor`): the root itself, every atom of the
 /// runs of each of its entries, and the base of each answer among them,

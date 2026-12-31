@@ -421,15 +421,22 @@ pub const WalkArena = struct {
     /// In safe builds, how many of `retired` have their pages closed
     /// (`retire`): at most `closed_max`.
     closed: u32 = 0,
-    /// The large blocks live where a walk ended (`reset`) and, outside safe
-    /// builds, those let go (`free`), kept for the blocks asked after them,
+    /// Outside safe builds, the large blocks live where a walk ended
+    /// (`reset`) or let go (`free`), kept for the blocks asked after them,
     /// at most `pool_max` bytes: a block that the system maps is new pages,
     /// and a module of many walks that each grow lists of megabytes spent a
     /// third of its time on their first touch (#3417). Each is the whole
-    /// block that the allocator gave. A safe build retires each block a
-    /// walk lets go, and so finds a read through a stale slice of it.
+    /// block that the allocator gave. A safe build keeps none (`pools`): it
+    /// retires each block a walk lets go and gives back the rest at the
+    /// reset, and so a read through a stale slice of one is found.
     pool: std.ArrayList([]u8) = .empty,
     pool_bytes: usize = 0,
+    /// Whether the walks keep a pool (`pool`), and whether a block a walk
+    /// lets go is retired and none moves (`retire`): a release build
+    /// pools, a safe build retires. A test sets them to run a release
+    /// build's paths in a safe one.
+    pools: bool = !safe,
+    retires: bool = safe,
 
     /// The fewest bytes of a block that is not in the arena.
     pub const big_min = 64 * 1024;
@@ -450,7 +457,7 @@ pub const WalkArena = struct {
 
     /// Free every large block, and reset the arena (`mode`).
     pub fn reset(w: *WalkArena, mode: std.heap.ArenaAllocator.ResetMode) bool {
-        if (mode == .retain_capacity) w.poolBig();
+        if (w.pools and mode == .retain_capacity) w.poolBig();
         w.freeBig();
         w.big.clearRetainingCapacity();
         return w.arena.reset(mode);
@@ -578,7 +585,7 @@ pub const WalkArena = struct {
         if (len < big_min or alignment.order(big_align) == .gt) return w.arena.allocator().rawAlloc(len, alignment, ret_addr);
         w.big.ensureUnusedCapacity(w.gpa, 1) catch return null;
         // A slot for each live block where it is retired (`free`).
-        if (safe) w.retired.ensureTotalCapacity(w.gpa, w.retired.items.len + w.big.count() + 1) catch return null;
+        if (w.retires) w.retired.ensureTotalCapacity(w.gpa, w.retired.items.len + w.big.count() + 1) catch return null;
         // A block of the pool is as long as the allocator made it: `big`
         // holds that length, which each later call hands the allocator.
         if (w.fromPool(len)) |b| {
@@ -617,7 +624,7 @@ pub const WalkArena = struct {
         if (memory.len >= big_min and w.big.contains(@intFromPtr(memory.ptr))) {
             // A safe build moves no block: the caller copies it to a new one,
             // and the old one is retired (`free`).
-            if (safe or new_len < big_min) return null;
+            if (w.retires or new_len < big_min) return null;
             const have = w.big.get(@intFromPtr(memory.ptr)).?;
             if (have != memory.len and new_len <= have) return memory.ptr;
             if (new_len > have and w.inPool(new_len) != null) return null;
@@ -638,13 +645,13 @@ pub const WalkArena = struct {
             // The whole block, which is longer than `memory` where it came
             // from `pool`.
             const whole = memory.ptr[0..kv.value];
-            if (safe) {
+            if (w.retires) {
                 w.retire(whole);
                 // Reserved where the block was made (`alloc`).
                 w.retired.appendAssumeCapacity(whole);
                 return;
             }
-            if (w.toPool(whole)) return;
+            if (w.pools and w.toPool(whole)) return;
             w.gpa.rawFree(whole, big_align, ret_addr);
             return;
         };
@@ -687,6 +694,9 @@ test "a walk's large blocks are their own, and its small ones are in the arena" 
 test "a walk takes the large blocks of the walk before it, whole" {
     var w: WalkArena = .init(std.testing.allocator);
     defer w.deinit();
+    // A release build's paths, in every build.
+    w.pools = true;
+    w.retires = false;
     const a = w.allocator();
     const first = try a.alloc(u8, 3 * WalkArena.big_min);
     _ = w.reset(.retain_capacity);
@@ -706,11 +716,24 @@ test "a walk takes the large blocks of the walk before it, whole" {
     const small = try a.alloc(u8, WalkArena.big_min);
     try std.testing.expect(small.ptr != first.ptr);
     try std.testing.expectEqual(@as(usize, 1), w.pool.items.len);
-    // Outside safe builds a block let go goes to the pool too; a safe
-    // build retires it.
+    // A block let go goes to the pool too.
     a.free(small);
-    try std.testing.expectEqual(@as(usize, if (std.debug.runtime_safety) 1 else 2), w.pool.items.len);
+    try std.testing.expectEqual(@as(usize, 2), w.pool.items.len);
     try std.testing.expect(w.pool_bytes <= WalkArena.pool_max);
+    // A block that would grow into new pages, where the pool has one of
+    // that size, is not grown in place: its caller copies it there.
+    const v = try a.alloc(u8, WalkArena.big_min);
+    try std.testing.expectEqual(small.ptr, v.ptr);
+    try std.testing.expect(!a.resize(v, 2 * WalkArena.big_min));
+    try std.testing.expect(a.remap(v, 2 * WalkArena.big_min) == null);
+    const into = try a.alloc(u8, 2 * WalkArena.big_min);
+    try std.testing.expectEqual(first.ptr, into.ptr);
+    // A block let go through a shorter view of it is given back whole:
+    // the testing allocator checks the length.
+    w.pools = false;
+    a.free(into);
+    a.free(v);
+    try std.testing.expectEqual(@as(usize, 0), w.big.count());
 }
 
 pub const Mod = struct {
