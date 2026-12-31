@@ -6748,7 +6748,11 @@ test "ownership: runtime calls into the program, and one step budget per declara
         .{ .dir = r, .name = "via-lambda.live", .accepted = false, .why = via },
         .{ .dir = r, .name = "via-nested.live", .accepted = false, .why = via },
         .{ .dir = r, .name = "via-copy.dead", .accepted = true },
-        .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "`List.push` changes `xs` in place, but before this it was handed on" },
+        // `eq = keeper` names its answer, so the derived `eq` of the tuple
+        // runs `keeper`'s contract, which writes the cell both operands hold
+        // (kernel §6 rule 11, amended 2026-12-31; #3437). Before, it was code
+        // with no contract, and the push after it was refused instead.
+        .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "The comparison that beni derives here changes this tuple in place" },
         .{ .dir = r, .name = "constant-method.dead", .accepted = true },
         // It writes nothing: its limit is no error (kernel §8, amended
         // 2026-12-23), and the claim is the time.

@@ -919,9 +919,9 @@ pub fn build(b: *std.Build) void {
     ).step);
     // The ball machine's modules are also its browser fixture.
     playground_step.dependOn(&b.addInstallDirectory(.{
-        .source_dir = b.path("tests/corpus/browser/tea/BallMachine"),
+        .source_dir = b.path("tests/corpus/browser/inline/BallMachine"),
         .install_dir = .prefix,
-        .install_subdir = playground_dir ++ "/samples/browser-tea/BallMachine",
+        .install_subdir = playground_dir ++ "/samples/browser-inline/BallMachine",
         .include_extensions = &.{".beni"},
     }).step);
     // That compiler against the native one, on the hand-picked programs of

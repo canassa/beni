@@ -1,0 +1,17 @@
+click #written
+respond 1 200 "one"
+click #transferred
+respond 2 200 "two"
+click #twice
+respond 3 200 "three"
+respond 4 200 "four"
+click #typed
+respond 5 200 "five"
+click #detached
+click #badType
+click #onGet
+click #parts
+respond 6 200 "six"
+click #partsTyped
+click #partDetached
+click #partBadType

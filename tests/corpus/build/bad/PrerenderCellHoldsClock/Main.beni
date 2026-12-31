@@ -1,0 +1,38 @@
+-- A prerendered program whose `view` reads cells a platform made where its
+-- module loads (docs/design/prerender.md §3.1, amended 2026-12-31, #2520).
+-- `Js.ref` is `impure`, and a new cell reads nothing outside the program, so
+-- `direct` and `helped`, whose cell a helper makes, are no effect. What a
+-- cell first holds still counts: `clocked` holds the clock, the build and
+-- the browser would differ, and it is the one read refused. The walk meets
+-- the last read first, so `fromClock` is written first: if a plain cell were
+-- an effect, the error would name `helped` or `direct`.
+import Browser
+import Cells
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Inc
+
+
+update : Msg, Int → Int
+update msg model =
+    case msg of
+        Inc →
+            model + 1
+
+
+view : Int → Html Msg
+view model =
+    <div data-role="app">
+        <output>{model + Cells.fromClock ⊤ + Cells.throughHelper ⊤ + Cells.plain ⊤}</output>
+        <button onClick={Inc}>+</button>
+    </div>
+
+
+main : Tea.Program
+main =
+    Browser.prerender
+        (Browser.mountAt (Tea.sandbox { init = λ⊤ → 0, update = update, view = view }) "root")
+        [ "/" ]

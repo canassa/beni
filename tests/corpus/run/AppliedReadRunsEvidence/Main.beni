@@ -1,0 +1,53 @@
+-- An `applied` function (no parameters, evidence, a function type and a
+-- body that is no `lambda`) whose body calls a method runs that body at
+-- each read: here `a.mk 0`, whose `mk` bumps a counter. `t0` reads it in a
+-- helper and calls the answer, `y = g 1`, and `t1` calls it directly,
+-- `f = hV 1`, which is a read and then a call; nothing reads `y` or `f`.
+-- Each counts one read (language.md §6's table, amended 2026-12-30 and
+-- 2026-12-31; #3415, #3429): 1, then 2. The release build keeps both as the
+-- development build runs them (transparent-effects-proposal.md §14.3 rule
+-- 1, amended 2026-12-30; backend.md §9 item 1; #2834). Before, the release
+-- build dropped both and printed 0 twice.
+import Counts
+import Io
+import Node exposing (Program)
+import String
+
+
+pub type P
+    = P Int
+
+
+pub mk : Int → P
+mk n =
+    Counts.bump ⊤
+    P n
+
+
+hV : Int → a
+    where a.mk : Int → a
+hV =
+    t = a.mk 0
+    λn → t
+
+
+getG : ⊤ → (Int → P)
+getG ⊤ = hV
+
+
+t0 : ⊤ → Int
+t0 ⊤ =
+    g = getG ⊤
+    y = g 1
+    Counts.count ⊤
+
+
+t1 : ⊤ → Int
+t1 ⊤ =
+    f : P
+    f = hV 1
+    Counts.count ⊤
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ String.fromInt (t0 ⊤), String.fromInt (t1 ⊤) ]

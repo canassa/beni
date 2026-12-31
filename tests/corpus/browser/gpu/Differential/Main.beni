@@ -7,6 +7,7 @@
 -- Chrome's WebGPU. A difference prints the seed, the sequence and both
 -- outcome lists, and fails the page against this golden.
 import GpuDiff
+import GpuDiffGen
 import GpuHost
 import GpuPage
 import Tea
@@ -15,7 +16,7 @@ import Tea
 seeds : Int, Int → List String
 seeds first last =
     GpuHost.inject "none"
-    List.map (List.range first last) λseed → GpuDiff.compare seed 24
+    GpuDiff.seeds GpuDiffGen.Buffers first last 24
 
 
 main : Tea.Program

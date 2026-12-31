@@ -5,9 +5,9 @@
 -- at 4 lines; `KeptReadsThree`, `KeptReadsFour` and `KeptReadsFive` are
 -- the two sides of the threshold. `stale` reads `r1` again after the chain:
 -- rejected. Every verdict here is the same with the kept list turned off
--- (`root_walked` 100, measured 2026-12-30); `step`'s rejections from
--- 4 lines on are a false alarm of the walk, #3406, and this golden changes
--- when it is fixed. The tests' safe build checks each "no" of a kept list
+-- (`root_walked` 100, measured 2026-12-30). `step` is accepted at every
+-- length since #3406 (kernel §6 rule 7, *Two calls' arms on one local*).
+-- The tests' safe build checks each "no" of a kept list
 -- against the walk (`Frame.checkRootKept`, kernel §9), so a kept list that
 -- answered wrong here would stop the check.
 import Maybe

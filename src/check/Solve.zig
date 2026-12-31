@@ -351,6 +351,26 @@ pub fn paired(s: *Solve, region: Bir.Inst.Index) Error!void {
 /// canonical order, are its `inst_evidence` row — recorded HERE, where
 /// they are created, so elaboration reads the order and never recomputes
 /// it. An entry the copy could not pair is `internal`.
+/// After `instantiated`: a reference `inst` that reads a value whose body
+/// runs at its read (a `thunk` or an `applied` function, `ThunkReads`) runs
+/// that body there: each method it is handed and the body calls joins the
+/// class of the code the read is in (transparent-effects-proposal.md §14.3
+/// rule 1, amended 2026-12-30; an applied function's read runs its body
+/// there too, through its read entry, amended 2026-12-31). Here the read
+/// notes its copies.
+pub fn thunkRead(s: *Solve, inst: Bir.Inst.Index) Error!void {
+    const e = s.cx.effects orelse return;
+    const made = s.instantiate.made.items;
+    if (made.len == 0) return;
+    const t = e.thunk_reads.get(@backingInt(inst)) orelse return;
+    t.live = true;
+    // Which of them the body calls is known after a solve of the effect
+    // graph (`ThunkReads.joinMethods`).
+    t.methods_start = @intCast(e.thunk_reads.methods.items.len);
+    t.methods_len = @intCast(made.len);
+    for (made) |id| try e.thunk_reads.methods.append(e.gpa, s.evidence.get(id).method_type);
+}
+
 pub fn instantiated(s: *Solve, inst: Bir.Inst.Index) Error!void {
     try s.paired(inst);
     const made = s.instantiate.made.items;
@@ -457,6 +477,7 @@ pub fn solve(s: *Solve, first: Constraint) Error!void {
                 // §14.3 rules 3 and 4).
                 const copy = try s.instantiate.copyRecorded(@fromBackingInt(@intCast(node.b)), s.instantiate.decl orelse std.math.maxInt(u32));
                 try s.instantiated(node.region);
+                try s.thunkRead(node.region);
                 _ = try s.unify(@fromBackingInt(@intCast(node.a)), copy, node.region, node.category);
             },
             .reference => {
@@ -465,6 +486,7 @@ pub fn solve(s: *Solve, first: Constraint) Error!void {
                 if (try s.instantiate.reference(node.region)) |scheme| {
                     const copy = try s.instantiate.copy(scheme);
                     try s.instantiated(node.region);
+                    try s.thunkRead(node.region);
                     _ = try s.unify(target, copy, node.region, node.category);
                     if (s.jsCast(node.region)) |which| {
                         const decl = s.instantiate.decl orelse std.math.maxInt(u32);
@@ -1062,6 +1084,8 @@ pub fn closeFrame(s: *Solve, binders: []const u32, annotated: []const u32, membe
     // A `let` function binding's own requirements are promoted to it (§8.4).
     if (!top and s.resolver.wanters.items.len != 0) try Resolve.closeLet(s, binders);
     if (members) |m| {
+        // Only here: a schema is always a member of a top-level group.
+        for (m) |d| if (s.cx.bir.decls[d].kind == .schema) try Resolve.schemaVariables(s, d);
         if (s.resolver.wanters.items.len != 0) {
             // Step 7 unifies nothing: a default answers `undetermined`, a
             // promotion `promoted` (§8.1), reported in a release build too.

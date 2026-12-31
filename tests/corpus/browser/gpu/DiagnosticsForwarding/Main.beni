@@ -6,10 +6,10 @@
 -- lease and scopes, on what the session made before it, and returns at
 -- once, or after its own promise for the asynchronous forms. A session
 -- whose scopes report nothing accepts what it made: the batch it ran is
--- ready and its receipt and buffer are usable after it. A session whose
--- own scope reports an error rejects all of it: the batch is
--- `ResourceRejected`, the buffer too, and the surface it configured is
--- unconfigured for frames again.
+-- ready and its receipt and buffer are usable after it. A session that
+-- made every call under one scope of its own, which reports an error,
+-- rejects all of it: the batch is `ResourceRejected`, the buffer too, and
+-- the surface it configured is unconfigured for frames again.
 import Binary
 import Browser.Canvas as Canvas
 import Gpu.Batch as Batch
@@ -204,14 +204,15 @@ acquire : Gpu.Handle.Frame → Result Error.Error ⊤
 acquire frame = Result.map (Frame.getCurrentTexture frame) λ_ → ⊤
 
 
--- A session of every forwarding call, `spoil` run in it last, and what the
--- page sees of what it made afterwards: the buffer and the batch it kept,
+-- A session of every forwarding call, `before` run in it first and `spoil`
+-- last, and what the page sees of what it made afterwards: the buffer and the batch it kept,
 -- the surface it configured, and its receipt when it is published.
-session : Device, (DiagnosticSession → ⊤) → List String
-session d spoil =
+session : Device, (DiagnosticSession → ⊤), (DiagnosticSession → ⊤) → List String
+session d before spoil =
     _ = GpuHost.notes ⊤
     surface = must (Surface.fromCanvas (must (Canvas.create 4 4)))
     r = Diagnostics.run d λs →
+        before s
         made = everything s d surface
         spoil s
         made
@@ -246,13 +247,13 @@ session d spoil =
 
 
 accepted : ⊤ → List String
-accepted ⊤ = GpuKit.with "none" λd → session d λ_ → ⊤
+accepted ⊤ = GpuKit.with "none" λd → session d (λ_ → ⊤) λ_ → ⊤
 
 
 rejected : ⊤ → List String
 rejected ⊤ = GpuKit.with "none" λd →
-    session d λs →
-        _ = Diagnostics.pushErrorScope s Types.FilterValidation
+    opened = λs → must (Diagnostics.pushErrorScope s Types.FilterValidation)
+    session d opened λs →
         invalid =
             { (Types.samplerDescriptor ⊤)
                 | lodMinClamp = Types.Value (must (Scalar.finiteF32 10.0))

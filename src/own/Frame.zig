@@ -1253,6 +1253,10 @@ cell_inner: std.ArrayList(?*CellTree) = .empty,
 /// The calls applied by their arms so far (`applyArms`): each names the
 /// `case` of its arms (`arm_case`).
 arm_serial: u32 = 0,
+/// For each call applied by its arms, by its serial less one: the local
+/// its arms match, and the constructor each arm matches (`ArmCall`;
+/// kernel §6 rule 7, *Two calls' arms on one local*).
+arm_calls: std.ArrayList(ArmCall) = .empty,
 /// A call is applied arm by arm (kernel §6 rule 7, *A callee's arms*):
 /// no arm of it is applied by its arms again.
 arms_on: bool = false,
@@ -1295,6 +1299,11 @@ const path_case: u32 = 1 << 30;
 const arm_case: u32 = 1 << 29;
 
 const FreshKey = struct { key: u64, holder: u64, k: u32 };
+
+/// A call applied by its arms (`Frame.arm_calls`): the local of the frame's
+/// declaration that is the argument its arms match, or `none`, and the
+/// constructor each arm matches (`Contract.arm_sel`, one for each arm).
+const ArmCall = struct { local: u32, sel: [*]const u16 };
 const PairedHit = struct { start: u32, len: u32, dup: bool, hit_all: bool };
 
 pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32) Error!Frame {
@@ -1370,7 +1379,7 @@ pub const held_sizes = [held_parts.len]u8{
     120, 28, 88, 4,  40, 52, 4,  48,  52, 4,  8,  12, 12, 12,
     56,  12, 8,  28, 20, 20, 8,  28,  52, 8,  52, 32, 32, 4,
     8,   48, 52, 12, 16, 16, 8,  8,   8,  40, 52, 60, 12, 24,
-    8,
+    8,   16,
 };
 
 /// The size of `held_sizes` for the store `name`.
@@ -2502,7 +2511,7 @@ const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize
 /// of a walk are those of the flat runs alone.
 const quiet_parts = held_parts ++ rseg_parts_names;
 const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs" };
-const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "run_facts", "meet_index", "cover_index", "cell_inner", "scope_memo", "later_kept", "later_kepts", "later_buf", "later_ents", "later_cands", "later_runs", "later_root" };
+const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "run_facts", "meet_index", "cover_index", "cell_inner", "scope_memo", "later_kept", "later_kepts", "later_buf", "later_ents", "later_cands", "later_runs", "later_root", "arm_calls" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -2760,6 +2769,15 @@ const SegSum = struct {
     /// arm of a chain of paths (`none` where there is none).
     arm_max: u32 = 0,
     arm_low: u32 = none,
+    /// The facts of its atoms' first arms (`armKey`): a bit for each by
+    /// `keyBit`, and the one local they are of (`none` where no first arm
+    /// is of a fact, `many_locals` where they are of two or more). And a
+    /// bit for the fact of each first arm whose last arm is of no fact or
+    /// of another local's (`mixed`): a meeting with an arm of such a fact
+    /// keeps the last (`meetArms`), so it is no transform (`meetPasses`).
+    fkeys: u64 = 0,
+    flocal: u32 = none,
+    mixed: u64 = 0,
 
     /// `runOld`'s `RunFact.old` of the run.
     fn old(s: SegSum) u32 {
@@ -2931,6 +2949,11 @@ fn armsSum(f: *const Frame, sum: *SegSum, a: Atom) void {
     if (a.first != none) {
         sum.arm_max = @max(sum.arm_max, a.first, a.last);
         sum.arm_low = @min(sum.arm_low, f.ctxs.items[a.first].depth);
+        if (f.armKey(a.first)) |k| {
+            sum.fkeys |= keyBit(k);
+            sum.flocal = localJoin(sum.flocal, k.local);
+            if (keyMixed(k, f.armKey(a.last))) sum.mixed |= keyBit(k);
+        }
     }
     var c = a.ctx;
     while (c != none) {
@@ -3009,6 +3032,9 @@ fn segCat(f: *Frame, kids_at: u32) Error!u32 {
         sum.sig[1] |= s.sum.sig[1];
         sum.arm_max = @max(sum.arm_max, s.sum.arm_max);
         sum.arm_low = @min(sum.arm_low, s.sum.arm_low);
+        sum.fkeys |= s.sum.fkeys;
+        sum.flocal = localJoin(sum.flocal, s.sum.flocal);
+        sum.mixed |= s.sum.mixed;
         for (f.rseg_floors.items[s.sum.floor_at..][0..s.sum.floor_n]) |p| {
             any |= @as(u16, 1) << @intCast(p.g);
             const x = &fl[p.g];
@@ -3035,6 +3061,15 @@ fn sumThrough(f: *Frame, in: SegSum, len: u32, op: *const Tf) Error!SegSum {
         const a = op.last[0];
         sum.arm_max = @max(sum.arm_max, a);
         if (op.has(.first, 0)) sum.arm_low = @min(sum.arm_low, f.ctxs.items[op.first[0]].depth);
+        // An atom with a first arm of a fact keeps it, and is mixed where
+        // the last is not of its local; one with none takes the fill.
+        const ka = f.armKey(a);
+        if (sum.flocal != none and (ka == null or sum.flocal != ka.?.local)) sum.mixed |= sum.fkeys;
+        if (op.has(.first, 0)) if (f.armKey(op.first[0])) |k| {
+            sum.fkeys |= keyBit(k);
+            sum.flocal = localJoin(sum.flocal, k.local);
+            if (keyMixed(k, ka)) sum.mixed |= keyBit(k);
+        };
     }
     const d0 = op.has(.dead, 0);
     const d1 = op.has(.dead, 1);
@@ -3090,6 +3125,8 @@ fn segMeet(f: *Frame, s: u32, arm: u32) Error!?u32 {
 /// Whether summary `x` shows that `meet` with arm `arm` of a `case` gives
 /// each atom the first fill and the last of `arm` (`segMeet`).
 fn meetPasses(f: *const Frame, x: SegSum, arm: u32) bool {
+    const ka = f.armKey(arm);
+    if (ka) |k| if (x.mixed & keyBit(k) != 0) return false;
     return !(x.arm_max >= arm or (x.arm_low != none and x.arm_low < f.ctxs.items[arm].depth));
 }
 
@@ -3445,7 +3482,7 @@ fn checkSeg(f: *Frame, seg: u32, run: []const Atom, kind: SegCheck) Error!void {
     // Its arms (`segMeet`): of a scan, or less.
     var arms: SegSum = .{};
     for (run) |a| if (a.root != 0) f.armsSum(&arms, a);
-    if (arms.arm_max > s.sum.arm_max or arms.arm_low < s.sum.arm_low) @panic("ownership: a segment's arms say more than its run's (kernel §8.1, item 3, amended)");
+    if (arms.arm_max > s.sum.arm_max or arms.arm_low < s.sum.arm_low or arms.fkeys & ~s.sum.fkeys != 0 or arms.mixed & ~s.sum.mixed != 0 or localJoin(s.sum.flocal, arms.flocal) != s.sum.flocal) @panic("ownership: a segment's arms say more than its run's (kernel §8.1, item 3, amended)");
 }
 
 /// The meetings of a frame whose map `checkMeet` compares with `meet`.
@@ -6233,8 +6270,11 @@ fn chainInside(f: *const Frame, p: u32, arm: u32) bool {
 /// lookup. Atoms one after the other with one context meet once: `meet`
 /// answers the same for the same contexts. Past the budget it stops: the
 /// walk returns at once.
-fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
-    if (f.chargeStop(run.len)) return;
+/// Whether an atom met is on no run (`gone_arm`): the caller drops it
+/// (`dropGone`).
+fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!bool {
+    if (f.chargeStop(run.len)) return false;
+    var gone = false;
     const path = f.splitCtx(ctx)[0] != none;
     var have = false;
     var had: AtomArms = .{};
@@ -6243,22 +6283,40 @@ fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!void {
         if (a.root == 0) continue;
         const now = AtomArms.of(a.*);
         if (!have or !now.eql(had)) {
-            if (path and f.chargeStop(Loc.lookup_units)) return;
+            if (path and f.chargeStop(Loc.lookup_units)) return gone;
             have = true;
             had = now;
             got = try f.meet(now, ctx);
         }
         got.put(a);
+        if (got.first == gone_arm) gone = true;
     }
+    return gone;
+}
+
+/// The atoms of `out.items[before..]` that a meeting found on no run
+/// (`gone_arm`, `meetArms`) go: no run holds them.
+fn dropGone(f: *Frame, out: *std.ArrayList(Atom), before: usize) void {
+    var keep = before;
+    for (out.items[before..]) |a| {
+        if (a.root != 0 and a.first == gone_arm) continue;
+        out.items[keep] = a;
+        keep += 1;
+    }
+    _ = f;
+    out.shrinkRetainingCapacity(keep);
 }
 
 /// `meetRun` of `out.items[before..]` with arm `ctx`, in a join's walk of
 /// its arm's run; where `out` is `atoms`, that part is its segment met with
 /// the arm (`segMeet`, kernel §8.1 item 3, amended).
 fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!void {
-    if (out != &f.atoms) return f.meetRun(out.items[before..], ctx);
+    if (out != &f.atoms) {
+        if (try f.meetRun(out.items[before..], ctx)) f.dropGone(out, before);
+        return;
+    }
     if (!f.segsOn()) {
-        try f.meetRun(out.items[before..], ctx);
+        if (try f.meetRun(out.items[before..], ctx)) f.dropGone(out, before);
         return f.partsTo(before);
     }
     const s = try f.segRange(before);
@@ -6270,7 +6328,12 @@ fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!
         f.meet_pre.clearRetainingCapacity();
         try f.meet_pre.appendSlice(f.gpa, out.items[before..]);
     }
-    try f.meetRun(out.items[before..], ctx);
+    // A meeting that finds an atom on no run drops it, and the run's part
+    // is forgotten: the walk knew the atoms the meeting dropped.
+    if (try f.meetRun(out.items[before..], ctx)) {
+        f.dropGone(out, before);
+        return f.segForget(before);
+    }
     if (!f.segsOn()) return f.partsTo(before);
     const met = if (split) try f.segMeetSplit(s, ctx, f.meet_pre.items, out.items[before..]) else (try f.segMeet(s, ctx)) orelse return f.partsTo(before);
     const ps = &f.rseg_parts;
@@ -6281,14 +6344,31 @@ fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!
 /// `meet`'s two arms of `case`s (`first`, `last`) met with arm `arm`
 /// (kernel §8.1, *Item 3, amended*): where `arm` is around one of them, as
 /// they are; where the first is around `arm`, `arm` in both; else the
-/// first (or `arm`, where there was none) and `arm`.
+/// first (or `arm`, where there was none) and `arm`. But of arms of facts
+/// (`armKey`): where `arm` is apart from the first or the last, `gone_arm`
+/// in both; where it is of the first's fact and the last is of no fact or
+/// of another local's, as they are.
 fn meetArms(f: *const Frame, first: u32, last: u32, arm: u32) [2]u32 {
     if (first == none) return .{ arm, arm };
     if (first != last and f.armAround(arm, last)) return .{ first, last };
     if (f.armAround(arm, first)) return .{ first, last };
     if (f.armAround(first, arm)) return .{ arm, arm };
+    // Arms that tell a local's constructor (kernel §6 rule 7, *A meeting
+    // keeps an arm of another local*): an arm apart from the first or the
+    // last finds the atom on no run, and it goes (`dropGone`); and of an
+    // arm of the first arm's fact, where the last is of no fact or of
+    // another local's, the last stays.
+    const ka = f.armKey(arm) orelse return .{ first, arm };
+    const kf = f.armKey(first);
+    const kl = f.armKey(last);
+    if ((kf != null and keyApart(kf.?, ka)) or (kl != null and keyApart(kl.?, ka))) return .{ gone_arm, gone_arm };
+    if (keyEql(ka, kf) and keyMixed(kf.?, kl)) return .{ first, last };
     return .{ first, arm };
 }
+
+/// The arms of an atom that a meeting found on no run (`meetArms`): no
+/// context, and `dropGone` takes the atom out of its run.
+const gone_arm: u32 = none - 1;
 
 /// The most arms a meeting that a call's paths make names (`meetPath`).
 const path_chain_max = 32;
@@ -6912,7 +6992,7 @@ fn compatible(f: *const Frame, a0: u32, b0: u32) bool {
     // the children of the lowest arm around both, by a jump of each where
     // the two jumps differ (each is then below that arm), else by a parent.
     const ok = while (a != b) : (climbed += 2) {
-        if (cs[a].parent == cs[b].parent) break cs[a].case != cs[b].case;
+        if (cs[a].parent == cs[b].parent) break !f.armsApart(cs[a], cs[b]);
         const ja = cs[a].jump;
         const jb = cs[b].jump;
         if (ja != jb and ja != none and jb != none and cs[ja].depth == cs[jb].depth) {
@@ -6931,7 +7011,7 @@ fn compatible(f: *const Frame, a0: u32, b0: u32) bool {
         while (cs[x].depth > cs[y].depth) x = cs[x].parent;
         while (cs[y].depth > cs[x].depth) y = cs[y].parent;
         const by_parents = while (x != y) {
-            if (cs[x].parent == cs[y].parent) break cs[x].case != cs[y].case;
+            if (cs[x].parent == cs[y].parent) break !f.armsApart(cs[x], cs[y]);
             x = cs[x].parent;
             y = cs[y].parent;
         } else true;
@@ -6939,6 +7019,103 @@ fn compatible(f: *const Frame, a0: u32, b0: u32) bool {
     }
     if (f.charge(climbed)) return true;
     return ok;
+}
+
+/// Whether two arms of one context, `x` and `y`, are on no run together:
+/// two arms of one `case`, or arms of two calls applied by their arms
+/// whose arms match one local of the frame and that match two constructors
+/// (kernel §6 rule 7, *Two calls' arms on one local*): a run that takes
+/// an arm of such a call has a value of that arm's constructor in the
+/// local, and a local holds one value, whose constructor never changes.
+fn armsApart(f: *const Frame, x: Ctx, y: Ctx) bool {
+    if (x.case == y.case) return true;
+    const cx = f.armCall(x.case) orelse return false;
+    const cy = f.armCall(y.case) orelse return false;
+    if (cx.local == none or cx.local != cy.local) return false;
+    const kx = cx.sel[x.arm];
+    const ky = cy.sel[y.arm];
+    return kx != CMod.arm_any and ky != CMod.arm_any and kx != ky;
+}
+
+/// The fact of a local that a run through arm `c` holds, where it is one
+/// (kernel §6 rule 7, *A meeting keeps an arm of another local*): `c` is an
+/// arm of a call applied by its arms whose arms match a local of the
+/// frame, or an arm of such a call whose arms match the answer of the
+/// earlier call and that the earlier call's arm holds (`ctor_facts`, its
+/// parent). The fact is that arm's context, the local and the constructor
+/// its arm matches: two arms of one fact are apart from the same arms of
+/// that context (`armsApart`). Else null, and for an arm that matches
+/// whatever no arm before it did (`arm_any`).
+const ArmKey = struct { parent: u32, local: u32, sel: u16 };
+
+fn armKey(f: *const Frame, c: u32) ?ArmKey {
+    if (c == none) return null;
+    const cs = f.ctxs.items;
+    const x = cs[c];
+    const cx = f.armCall(x.case) orelse return null;
+    const y = if (cx.local != none) x else blk: {
+        if (x.parent == none or x.parent == c) return null;
+        break :blk cs[x.parent];
+    };
+    const cy = if (cx.local != none) cx else f.armCall(y.case) orelse return null;
+    if (cy.local == none) return null;
+    const sel = cy.sel[y.arm];
+    if (sel == CMod.arm_any) return null;
+    return .{ .parent = y.parent, .local = cy.local, .sel = sel };
+}
+
+fn keyEql(a: ?ArmKey, b: ?ArmKey) bool {
+    const x = a orelse return false;
+    const y = b orelse return false;
+    return x.parent == y.parent and x.local == y.local and x.sel == y.sel;
+}
+
+/// Whether an atom whose first arm is of fact `kf` and whose last arm is
+/// of fact `kl` is `mixed` (`SegSum.mixed`): `kl` is of no fact or of
+/// another local.
+fn keyMixed(kf: ArmKey, kl: ?ArmKey) bool {
+    const l = kl orelse return true;
+    return l.local != kf.local;
+}
+
+/// Whether arms of facts `kf` and `kl` are apart (`armsApart`): one
+/// context, one local, two constructors. No run holds an atom found
+/// through both (`meetArms`).
+fn keyApart(kf: ArmKey, kl: ?ArmKey) bool {
+    const l = kl orelse return false;
+    return l.parent == kf.parent and l.local == kf.local and l.sel != kf.sel;
+}
+
+/// `SegSum.flocal` of two summaries.
+const many_locals: u32 = none - 1;
+fn localJoin(a: u32, b: u32) u32 {
+    if (a == none) return b;
+    if (b == none or a == b) return a;
+    return many_locals;
+}
+
+/// The bit of a fact in a segment's summary (`SegSum.fkeys`, `mixed`).
+fn keyBit(k: ArmKey) u64 {
+    const h = (@as(u64, k.parent) *% 0x9E3779B97F4A7C15) ^ (@as(u64, k.local) *% 0xC2B2AE3D27D4EB4F) ^ (@as(u64, k.sel) *% 0x165667B19E3779F9);
+    return @as(u64, 1) << @intCast(h >> 58);
+}
+
+/// The call applied by its arms whose `case` is `case` (`arm_case`), or
+/// null for a `case` of the frame's own.
+fn armCall(f: *const Frame, case: u32) ?ArmCall {
+    if (case == none or case & path_case != 0 or case & arm_case == 0) return null;
+    const serial = case & ~arm_case;
+    if (serial == 0 or serial > f.arm_calls.items.len) return null;
+    return f.arm_calls.items[serial - 1];
+}
+
+/// The local of the frame's declaration that the argument `pj` of a call
+/// is, read as it is (an instruction `local`), or `none`.
+fn argLocal(f: *const Frame, pj: u32, arg_insts: []const Inst.Index) u32 {
+    if (pj == CMod.arm_any or pj >= arg_insts.len) return none;
+    const x = arg_insts[pj].int();
+    if (x >= f.m.tags.len or f.m.tags[x] != .local) return none;
+    return f.m.datas[x].lhs;
 }
 
 /// All of `v` is read at `point`.
@@ -7076,6 +7253,15 @@ const Floor = struct {
     wide: bool = false,
     sole: u32 = none,
     rest: FloorPart = .{},
+    /// What every group holds in common, of the whole floor and of
+    /// `rest` (`FloorLow`). Made once the floor is whole (`seal`).
+    low: FloorLow = .{},
+    rest_low: FloorLow = .{},
+
+    fn seal(a: *Floor) void {
+        a.low = .of(a.any, &a.groups);
+        a.rest_low = .of(a.rest.any, &a.rest.groups);
+    }
 
     fn add(a: *Floor, b: *const Floor) void {
         const sole = soleOf(a.sole, b.sole);
@@ -7099,9 +7285,11 @@ const Floor = struct {
     }
 
     /// What the test reads of the floor while a supply to the function of
-    /// answer root `skip` is judged (`skip_answer`, `none` for none).
-    fn readAt(a: *const Floor, skip: u32) FloorPart {
-        return if (skip != none and a.sole == skip) a.rest else .{ .any = a.any, .groups = a.groups };
+    /// answer root `skip` is judged (`skip_answer`, `none` for none): its
+    /// `any`, its groups and its lowest root, read in place.
+    fn readIn(a: *const Floor, skip: u32) struct { any: u32, groups: *const [floor_groups]FloorGroup, low: FloorLow } {
+        if (skip != none and a.sole == skip) return .{ .any = a.rest.any, .groups = &a.rest.groups, .low = a.rest_low };
+        return .{ .any = a.any, .groups = &a.groups, .low = a.low };
     }
 };
 
@@ -7117,6 +7305,32 @@ const FloorPart = struct {
             x.droot = @min(x.droot, y.droot);
             x.dead = @min(x.dead, y.dead);
         }
+    }
+};
+
+/// The lowest of `any` and of each group's `root` (`live`), of each
+/// group's `droot` and `dead`: where they pass the write's highest root
+/// and time, every group does (`floorBelow`), and its groups need no test.
+const FloorLow = struct {
+    live: u32 = none,
+    droot: u32 = none,
+    dead: u32 = none,
+
+    fn of(any: u32, groups: *const [floor_groups]FloorGroup) FloorLow {
+        var l: FloorLow = .{ .live = any };
+        for (groups) |g| {
+            l.live = @min(l.live, g.root);
+            l.droot = @min(l.droot, g.droot);
+            l.dead = @min(l.dead, g.dead);
+        }
+        return l;
+    }
+
+    /// Whether `floorBelow` of the floor says true by these alone: each of
+    /// its tests passes for every group, whatever the write's groups are.
+    fn below(l: FloorLow, tops: *const WriteTops, at: u32) bool {
+        if (l.live != none and l.live <= tops.top) return false;
+        return l.droot == none or l.droot > tops.top or at == none or at <= l.dead;
     }
 };
 
@@ -7237,6 +7451,7 @@ fn valFloor(f: *Frame, v: Val) Error!*const Floor {
         },
         .later => unreachable, // read through `capVal` only
     }
+    fl.seal();
     try f.floors.put(f.gpa, v, fl);
     f.heldNew(floor_bytes);
     return fl;
@@ -7245,8 +7460,11 @@ fn valFloor(f: *Frame, v: Val) Error!*const Floor {
 /// The floor of a value met inside its own floor (`valFloor`).
 const wide_floor: Floor = .{ .wide = true };
 
-/// The bytes of one floor (`floors`, `root_floors`).
-const floor_bytes = @sizeOf(Floor) + 16;
+/// The bytes of one floor (`floors`, `root_floors`). Its two `FloorLow`
+/// are not counted: a summary of the groups the floor counts, a fixed
+/// part of its size, kept so that no walk's count, and so no limit it
+/// reaches, moved with them (#3417).
+const floor_bytes = @sizeOf(Floor) - 2 * @sizeOf(FloorLow) + 16;
 
 /// The floor of root `root` (`Floor`): the root itself, every atom of the
 /// runs of each of its entries, and the base of each answer among them,
@@ -7358,7 +7576,15 @@ const floor_depth_max = 8;
 fn valApart(f: *Frame, v: Val, tops: *const WriteTops, depth: u32) Error!bool {
     const fl = try f.valFloor(v);
     if (fl.wide) return false;
-    if (floorBelow(fl.readAt(f.skip_answer), tops, f.judge_at)) return true;
+    const part = fl.readIn(f.skip_answer);
+    // What its groups hold in common passes each test: apart, as
+    // `floorBelow` says, with no test of each group.
+    if (part.low.below(tops, f.judge_at)) {
+        // In safe builds: the test of each group says the same (kernel §9).
+        if (safety and !floorBelow(part.any, part.groups, tops, f.judge_at)) @panic("ownership: what a floor's groups hold in common passed a write that one of its groups does not (kernel §8)");
+        return true;
+    }
+    if (floorBelow(part.any, part.groups, tops, f.judge_at)) return true;
     if (depth >= floor_depth_max) return false;
     const n = f.nodes.items[v];
     switch (n.tag) {
@@ -7386,9 +7612,9 @@ fn valApart(f: *Frame, v: Val, tops: *const WriteTops, depth: u32) Error!bool {
 /// Whether every atom a floor stands for is of a root above the write's
 /// roots of its group, or an old name at time `at` (`isOld`); and the
 /// roots it reads at any entry are above every root of the write.
-fn floorBelow(fl: FloorPart, tops: *const WriteTops, at: u32) bool {
-    if (fl.any != none and fl.any <= tops.top) return false;
-    for (fl.groups, tops.groups) |g, t| {
+fn floorBelow(any: u32, groups: *const [floor_groups]FloorGroup, tops: *const WriteTops, at: u32) bool {
+    if (any != none and any <= tops.top) return false;
+    for (groups, tops.groups) |g, t| {
         if (t == none) continue;
         if (g.root != none and g.root <= t) return false;
         if (g.dead != none and g.droot <= t and at != none and at > g.dead) return false;
@@ -13981,25 +14207,29 @@ fn holeOnceMarkup(f: *Frame, inst: u32) Error!bool {
 }
 
 /// Whether an operand of the `if` or `case` `p` other than the arm `x`
-/// reads a local that can hold a cell outside a call that is not pure and
-/// total for certain (`Mod.notTotalCall`). A lowering can evaluate such a
-/// read eagerly, in an arm not taken, after the arm `x`'s writes: the arms
-/// are then not apart, and the hole's markup keeps what it holds (kernel §6
-/// rule 12, *A hole evaluated once*). A lambda is another frame's; each
-/// instruction is work (kernel §8), and past the budget the answer is yes.
+/// and the scrutinee reads a local that can hold a cell outside a call that
+/// is not pure and total for certain (`Mod.notTotalCall`). A lowering can
+/// evaluate such a read eagerly, in an arm not taken, after the arm `x`'s
+/// writes: the arms are then not apart, and the hole's markup keeps what it
+/// holds (kernel §6 rule 12, *A hole evaluated once*). The scrutinee (an
+/// `if`'s condition) is evaluated once, before the arm is chosen, so no
+/// arm's write comes before it (*amended 2026-12-31*). A lambda is another
+/// frame's; each instruction is work (kernel §8), and past the budget the
+/// answer is yes.
 fn siblingsReadEagerly(f: *Frame, p: u32, x: u32) Error!bool {
     const bir = f.m.bir;
     var stack: std.ArrayList(Inst.Index) = .empty;
     defer stack.deinit(f.gpa);
     try bir.operands(f.gpa, @fromBackingInt(p), &stack);
+    const scrutinee: u32 = if (bir.instTag(@fromBackingInt(p)) == .case) bir.instData(@fromBackingInt(p)).lhs else none;
     var kids: std.ArrayList(Inst.Index) = .empty;
     defer kids.deinit(f.gpa);
     while (stack.pop()) |k| {
-        if (k.int() == x) continue;
+        if (k.int() == x or k.int() == scrutinee) continue;
         if (f.charge(1)) return true;
         switch (bir.instTag(k)) {
             .lambda => continue,
-            .call => if (f.m.notTotalCall(k.int())) continue,
+            .call, .method_call => if (f.m.notTotalCall(k.int())) continue,
             .local => if (try f.layoutLen(try f.m.placeOfInst(k.int())) != 0) return true,
             else => {},
         }
@@ -15942,6 +16172,8 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
     if (f.charge(n * Loc.scanUnits(c.flags.len))) return null;
     f.arm_serial += 1;
     const serial = f.arm_serial;
+    try f.arm_calls.append(f.gpa, .{ .local = f.argLocal(pj, arg_insts), .sel = c.arm_sel.ptr });
+    f.heldNew(heldSize("arm_calls"));
     var results: std.ArrayList(Val) = .empty;
     defer results.deinit(f.gpa);
     var ctxs: std.ArrayList(u32) = .empty;

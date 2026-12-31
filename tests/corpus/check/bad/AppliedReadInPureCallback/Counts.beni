@@ -1,0 +1,28 @@
+--! The second module of AppliedReadInPureCallback: the cell its evidence
+--! counts in, and thunks it does not read.
+
+import Ref exposing (Ref)
+
+
+pub counter : Ref Int
+counter = Ref.make 0
+
+
+pub bump : ⊤ → ⊤
+bump ⊤ = Ref.update counter λk → k + 1
+
+
+pub count : ⊤ → Int
+count ⊤ = Ref.with counter identity
+
+
+pub farV : a
+    where a.far : Int → a
+farV = a.far 0
+
+
+pub selfFarV : a
+    where a.far : Int → a
+selfFarV =
+    bump ⊤
+    a.far 3

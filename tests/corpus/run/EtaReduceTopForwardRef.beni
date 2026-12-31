@@ -1,0 +1,103 @@
+-- run: under `--release` a top-level function that only forwards keeps its
+-- lambda when its callee is bound after it (`backend.md` §9 item 6, amended
+-- 2026-12-31, #2568). `const pong = ping` reads `ping` as the module loads,
+-- where `const pong = (k, a) => ping(k, a)` reads it when called: the release
+-- build threw `ReferenceError: Cannot access … before initialization` where
+-- the development build answered.
+--
+-- `ping` and `pong` are a recursive pair, `pang` a forwarder to a forwarder,
+-- and `one`/`two`/`three` a cycle of three: each is taken as a value, so that
+-- specialisation cannot write it where it is called. `table` holds forwarding
+-- lambdas in a value, which comes after what it names. The derived `eq` and
+-- `compare` of `Alpha` only forward to `Beta`'s, which are written after
+-- them: no recursion is needed.
+import Node
+
+
+ping : Int, Int → Int
+ping k a =
+    if k ≤ 0 then
+        a
+    else
+        1 + (pick k) (k - 1) a
+
+
+pick : Int → (Int, Int → Int)
+pick k =
+    if Int.mod k 2 == 0 then
+        pong
+    else
+        pang
+
+
+pong : Int, Int → Int
+pong k a = ping k a
+
+
+pang : Int, Int → Int
+pang k a = pong k a
+
+
+one : Int, Int → Int
+one k a =
+    if k ≤ 0 then
+        a
+    else
+        List.foldl (steps k) a λf b → f (k - 1) (b + 1)
+
+
+steps : Int → List (Int, Int → Int)
+steps k =
+    if k > 2 then
+        [ two ]
+    else
+        [ three, two ]
+
+
+two : Int, Int → Int
+two k a = three k a
+
+
+three : Int, Int → Int
+three k a = one k a
+
+
+table : List (Int, Int → Int)
+table = [ λk a → pong k a, λk a → two k a, pang, three ]
+
+
+type Alpha
+    = Alpha Beta
+
+
+type Beta
+    = Beta Int Int
+
+
+count : a, List a → Int
+    where a.eq : a, a → Bool
+count x xs = List.length (List.filter xs λy → y == x)
+
+
+biggest : a, List a → a
+    where a.compare : a, a → Order
+biggest x xs = List.foldl xs x λy z → if y > z then y else z
+
+
+show : List (Int, Int → Int) → String
+show fs = String.join (List.map fs λf → String.fromInt (f 3 4)) " "
+
+
+main : Node.Program
+main =
+    a = Alpha (Beta 1 2)
+    b = Beta 1 2
+    Node.printLines
+        [ "pair " ++ show [ ping, pong, pang ]
+        , "three " ++ show [ one, two, three ]
+        , "table " ++ show table
+        , "alpha " ++ String.fromInt (count a [ a, Alpha (Beta 1 3) ])
+        , "beta " ++ String.fromInt (count b [ b, Beta 1 3 ])
+        , if biggest a [ Alpha (Beta 1 5) ] == Alpha (Beta 1 5) then "alpha last" else "alpha first"
+        , if biggest b [ Beta 1 5 ] == Beta 1 5 then "beta last" else "beta first"
+        ]

@@ -7,7 +7,7 @@
 -- 128 / 255 = 100.4 and 40 × 128 / 255 = 20.1, so (100, 20, 20, 128),
 -- worked out by hand; the opaque quadrants keep their bytes. Each byte may
 -- differ by 1, for the host's rounding of a conversion. The gates' fake
--- host keeps no texels, so its transcript reads zeros; `test-webgpu`'s is
+-- host copies no external image, so its transcript reads zeros; `test-webgpu`'s is
 -- the GPU's (`_expected.webgpu-expected`).
 import Binary
 import Gpu.Device

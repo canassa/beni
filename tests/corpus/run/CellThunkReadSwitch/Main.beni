@@ -1,0 +1,86 @@
+-- The twin of check/bad/ThunkReadInPureCallback whose method is pure: a
+-- read of a thunk runs its body with the evidence the read hands it, and
+-- where every method it is handed is pure, so is the read. In the function
+-- `Ref.with` borrows a cell's list to, beside a fiber that writes the cell
+-- in place, the read is accepted, and the fiber runs at the join
+-- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30;
+-- #2834).
+import Far
+import Io
+import List
+import Node exposing (Program)
+import Ref
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pub type Tick
+    = Tick Int
+
+
+pub make : Int → Tick
+make n = Tick n
+
+
+unTick : Tick → Int
+unTick t =
+    case t of
+        Tick n →
+            n
+
+
+zeroV : a
+    where a.make : Int → a
+zeroV = a.make 0
+
+
+oneV : a
+    where a.make : Int → a
+oneV = a.make 1
+
+
+getOne : ⊤ → Tick
+getOne ⊤ = oneV
+
+
+direct : ⊤ → String
+direct ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ → Ref.update r λk → List.push k 5
+    s = Ref.with r λl →
+        z : Tick
+        z = zeroV
+        ints l ++ " " ++ String.fromInt (unTick z)
+    Task.join t
+    s
+
+
+viaHelper : ⊤ → String
+viaHelper ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ → Ref.update r λk → List.push k 5
+    s = Ref.with r λl →
+        z = getOne ⊤
+        ints l ++ " " ++ String.fromInt (unTick z)
+    Task.join t
+    s
+
+
+imported : ⊤ → String
+imported ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ → Ref.update r λk → List.push k 5
+    s = Ref.with r λl →
+        z : Tick
+        z = Far.farV
+        ints l ++ " " ++ String.fromInt (unTick z)
+    Task.join t
+    s
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ direct ⊤, viaHelper ⊤, imported ⊤ ]

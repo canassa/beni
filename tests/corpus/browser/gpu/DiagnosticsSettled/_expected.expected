@@ -1,0 +1,304 @@
+-- load
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol></ol>
+  </main>
+</body>
+-- click #siblings
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer before: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"buffer after: Ok written"</li>
+    </ol>
+  </main>
+</body>
+-- click #shadowed
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer before: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"buffer after: Ok written"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"outer buffer: Ok written"</li>
+      <li>"inner buffer: Err InvalidInput ResourceRejected buffer"</li>
+    </ol>
+  </main>
+</body>
+-- click #filters
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer before: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"buffer after: Ok written"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"outer buffer: Ok written"</li>
+      <li>"inner buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Err InvalidInput ResourceRejected buffer"</li>
+    </ol>
+  </main>
+</body>
+-- click #unclosed
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer before: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"buffer after: Ok written"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"outer buffer: Ok written"</li>
+      <li>"inner buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+    </ol>
+  </main>
+</body>
+-- click #batches
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer before: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"buffer after: Ok written"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"outer buffer: Ok written"</li>
+      <li>"inner buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean batch: Ok ready"</li>
+      <li>"its buffer: Ok written"</li>
+      <li>"split batch: Err InvalidInput ResourceRejected batch"</li>
+      <li>"its buffer from before the push: Err InvalidInput ResourceRejected buffer"</li>
+    </ol>
+  </main>
+</body>
+-- click #pipelines
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer before: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"buffer after: Ok written"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"outer buffer: Ok written"</li>
+      <li>"inner buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean batch: Ok ready"</li>
+      <li>"its buffer: Ok written"</li>
+      <li>"split batch: Err InvalidInput ResourceRejected batch"</li>
+      <li>"its buffer from before the push: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean pipeline: Ok layout"</li>
+      <li>"other pipeline: Err InvalidInput ResourceRejected pipeline"</li>
+    </ol>
+  </main>
+</body>
+-- click #reimported
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer before: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"buffer after: Ok written"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"outer buffer: Ok written"</li>
+      <li>"inner buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean batch: Ok ready"</li>
+      <li>"its buffer: Ok written"</li>
+      <li>"split batch: Err InvalidInput ResourceRejected batch"</li>
+      <li>"its buffer from before the push: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean pipeline: Ok layout"</li>
+      <li>"other pipeline: Err InvalidInput ResourceRejected pipeline"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"one host object: yes"</li>
+      <li>"external texture: Err BatchFailed group: InvalidInput ResourceRejected entries.resource; issued [], refused [createBindGroup]"</li>
+    </ol>
+  </main>
+</body>
+-- click #outer
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer before: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"buffer after: Ok written"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"outer buffer: Ok written"</li>
+      <li>"inner buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean batch: Ok ready"</li>
+      <li>"its buffer: Ok written"</li>
+      <li>"split batch: Err InvalidInput ResourceRejected batch"</li>
+      <li>"its buffer from before the push: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean pipeline: Ok layout"</li>
+      <li>"other pipeline: Err InvalidInput ResourceRejected pipeline"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"one host object: yes"</li>
+      <li>"external texture: Err BatchFailed group: InvalidInput ResourceRejected entries.resource; issued [], refused [createBindGroup]"</li>
+      <li>"session: Err Validation"</li>
+      <li>"buffer: Err InvalidInput ResourceRejected buffer"</li>
+    </ol>
+  </main>
+</body>
+-- click #surfaces
+<body>
+  <main>
+    <button id="siblings">"siblings"</button>
+    <button id="shadowed">"shadowed"</button>
+    <button id="filters">"filters"</button>
+    <button id="unclosed">"unclosed"</button>
+    <button id="batches">"batches"</button>
+    <button id="pipelines">"pipelines"</button>
+    <button id="reimported">"reimported"</button>
+    <button id="outer">"outer"</button>
+    <button id="surfaces">"surfaces"</button>
+    <ol>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer before: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"buffer after: Ok written"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"outer buffer: Ok written"</li>
+      <li>"inner buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"buffer: Ok written"</li>
+      <li>"sampler: Err InvalidInput ResourceRejected entries.resource"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean batch: Ok ready"</li>
+      <li>"its buffer: Ok written"</li>
+      <li>"split batch: Err InvalidInput ResourceRejected batch"</li>
+      <li>"its buffer from before the push: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean pipeline: Ok layout"</li>
+      <li>"other pipeline: Err InvalidInput ResourceRejected pipeline"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"one host object: yes"</li>
+      <li>"external texture: Err BatchFailed group: InvalidInput ResourceRejected entries.resource; issued [], refused [createBindGroup]"</li>
+      <li>"session: Err Validation"</li>
+      <li>"buffer: Err InvalidInput ResourceRejected buffer"</li>
+      <li>"session: Ok withheld, observed [ValidationError]"</li>
+      <li>"clean surface: Ok drawn"</li>
+      <li>"other surface: Err CanvasFailed CanvasUnconfigured"</li>
+    </ol>
+  </main>
+</body>

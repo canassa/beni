@@ -1,0 +1,38 @@
+-- A chain of `Maybe.withDefault (Maybe.map k (bump r _)) r` lines writes
+-- one record in place line after line. `k` is one local, so a run takes
+-- `map`'s `Just` arm at every line or at none: the arms of two calls
+-- applied by their arms that match one local are apart where they match
+-- two constructors (`ownership-kernel.md` §6 rule 7, *Two calls' arms on
+-- one local*). Before, a meeting kept the first and the last arm of the
+-- way an atom of `r1` reached `r3` (§8.1, *Item 3, amended*), dropped
+-- line 2's `Nothing` arm, and refused the write of line 2 at line 4's
+-- read (#3406). Its live twin is `ArmsOnOneLocalLive`.
+import Maybe
+import Node exposing (Program)
+import String
+
+
+type alias R =
+    n : Int
+    xs : List Int
+
+
+bump : R, Int → R
+bump r k = { r | n = r.n + k }
+
+
+step : Maybe Int, R → R
+step k r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) r0
+    r2 = Maybe.withDefault (Maybe.map k (bump r1 _)) r1
+    r3 = Maybe.withDefault (Maybe.map k (bump r2 _)) r2
+    r4 = Maybe.withDefault (Maybe.map k (bump r3 _)) r3
+    r5 = Maybe.withDefault (Maybe.map k (bump r4 _)) r4
+    r5
+
+
+main : Program
+main =
+    a = step (Just 3) { n = 1, xs = [] }
+    b = step Nothing { n = 1, xs = [] }
+    Node.printLines [ String.fromInt a.n, String.fromInt b.n ]

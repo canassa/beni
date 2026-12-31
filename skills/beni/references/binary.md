@@ -155,6 +155,41 @@ Read `members`, `stride` and `byteSize`; do not guess the padding of a `vec3`.
 `uniform` checks the standard or the legacy uniform rules. It does not change the
 shader. `encode` and `decode` use little-endian bytes and write zero into padding.
 
+## Send bytes
+
+On the browser platforms, `Http.bytesBody mime buffer` is a request body of bytes.
+`Http.bytesPart name mime buffer` is a part of bytes in `Http.multipartBody`, beside
+`Http.stringPart name value`. The server sees the filename `blob` for the part.
+
+- Both copy the bytes when you call them. A later write to the buffer, or its
+  `transfer`, changes nothing that is sent. You keep the buffer.
+- A buffer that cannot be copied is `Err (BadRequest (UnreadableBytes error))`, with a
+  `Binary.CopyError`. Nothing is sent.
+- A MIME type that the host cannot send is `Err (BadRequest (InvalidHeader "Content-Type"))`.
+  A `Content-Type` header replaces the MIME type of a `bytesBody`.
+
+```beni platform=browser-tea
+import Binary
+import Cmd exposing (Cmd)
+import Http
+
+
+pub upload : String, Binary.Buffer, (Result Http.Error String → msg) → Cmd msg
+upload title png toMsg =
+    Http.send
+        { method = "POST"
+        , headers = []
+        , url = "/api/photos"
+        , body =
+            Http.multipartBody
+                [ Http.stringPart "title" title, Http.bytesPart "photo" "image/png" png ]
+        , expect = Http.expectString
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+        toMsg
+```
+
 ## Browser sources
 
 The browser platforms export `Browser.Image`, `Browser.Video`, `Browser.Canvas` and
@@ -181,7 +216,7 @@ Each failure that the host documents for an operation is one typed error. An
 unexpected host failure stops the program; do not catch it. `Binary.shared` gives
 `Err IsolationRequired` in a page that is not cross-origin isolated.
 
-Sources: `docs/design/binary.md` §1–§8; `docs/design/browser-sources.md`;
+Sources: `docs/design/binary.md` §1–§8; `docs/design/boundary.md` §9.8.12; `docs/design/browser-sources.md`;
 `docs/design/webgpu.md` §3.1, §3.2; `core/Binary.beni`; `core/Binary/Atomics.beni`;
 `core/Binary/Wgsl.beni`; `core/Binary/Region.beni`;
 `platforms/browser-base/Browser/Image.beni`, `Video.beni`, `Canvas.beni`, `Source.beni`.

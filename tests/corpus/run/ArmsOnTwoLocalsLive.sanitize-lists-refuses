@@ -1,0 +1,4 @@
+# After the chain, `total r1` in `map`'s `Just` arm of `j` reads the record that line 2 wrote in that arm, and that lines 3 and 4 write where `j` held no value: the writes are refused (ownership-kernel.md §6 rule 7, *A meeting keeps an arm of another local*).
+29:29 record_still_used Maybe.map
+30:29 record_still_used Maybe.map
+31:29 record_still_used Maybe.map

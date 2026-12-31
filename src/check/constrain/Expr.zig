@@ -38,6 +38,8 @@ const Evidence = @import("../Evidence.zig");
 const InternPool = @import("../../InternPool.zig");
 const Graph = @import("../../resolve/Graph.zig");
 const JsIntrinsic = @import("../../js/JsIntrinsic.zig");
+const Convention = @import("../Convention.zig");
+const Effects = @import("../Effects.zig");
 
 const Generator = Tree.Generator;
 const Constraint = Tree.Constraint;
@@ -82,6 +84,9 @@ pub fn expr(g: *Generator, inst: Bir.Inst.Index, expected: Var, category: Catego
             return g.instantiate(expected, v, inst, category);
         },
         .top => {
+            // A value with no parameters whose body is no `lambda` runs its
+            // body at the read where it takes evidence (`Solve.thunkRead`).
+            if (data.lhs < bir.decls.len and bir.decls[data.lhs].kind == .value and bir.decls[data.lhs].params == 0 and !Convention.bodyIsLambda(bir, data.lhs)) try thunkRead(g, inst, data.lhs, .pure, 0);
             // A group checked out of SCC order (nested, §10.2) may name one
             // that is not `done`: the solver demands it at this node.
             if (g.demands(data.lhs)) return g.add(.demand, inst, @backingInt(expected), data.lhs, category);
@@ -94,6 +99,17 @@ pub fn expr(g: *Generator, inst: Bir.Inst.Index, expected: Var, category: Catego
             return g.add(.reference, inst, @backingInt(expected), 0, category);
         },
         .ctor, .ext_value, .ext_ctor, .ext_schema_member, .ext_schema_ctor => {
+            if (bir.instTag(inst) == .ext_value) {
+                const module: Graph.Index = @fromBackingInt(@intCast(data.lhs));
+                if (module.int() < g.cx.interfaces.len) {
+                    const iface = g.cx.iface(module);
+                    const scheme = iface.values[data.rhs].scheme;
+                    if (scheme != .none and @backingInt(scheme) < iface.schemes.len) {
+                        const row = iface.schemes[@backingInt(scheme)];
+                        if (row.runs_at_read) try thunkRead(g, inst, Effects.none, @fromBackingInt(@intCast(row.eval_level)), row.eval_methods);
+                    }
+                }
+            }
             return g.add(.reference, inst, @backingInt(expected), 0, category);
         },
 
@@ -389,6 +405,16 @@ fn typeDispatch(g: *Generator, inst: Bir.Inst.Index, data: Bir.Inst.Data, expect
         }));
     }
     return g.conj(parts.items);
+}
+
+/// A reference `inst` that may read a thunk, own declaration `target` or
+/// an imported one (`Effects.none`; `impure`: its evaluation class is
+/// above `pure`), noted with the class of the code it is in
+/// (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30).
+fn thunkRead(g: *Generator, inst: Bir.Inst.Index, target: u32, level: Effects.Level, methods: u16) Error!void {
+    const ambient = g.ambient orelse return;
+    const effects = g.cx.effects orelse return;
+    try effects.thunk_reads.add(effects.gpa, g.cx.bir.insts.len, .{ .inst = @backingInt(inst), .target = target, .ambient = ambient, .ambient_site = g.ambient_site, .level = level, .called = @as(u64, methods) | ~@as(u64, 0xffff) });
 }
 
 /// A call's constraints: the callee, the call, then the arguments.

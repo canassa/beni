@@ -1,0 +1,20 @@
+--! A platform layer whose removers may suspend.
+
+import Hosted
+import Listen
+import Task
+
+
+--| What `Main` reads, so that the build loads this module.
+pub answer : Int
+answer = 0
+
+
+--| `Listen.each` with a remover that yields.
+pub eachLate : (Int → ⊤) → ⊤
+eachLate f = Listen.each (λ_ → λ⊤ → Task.yieldNow ⊤) f
+
+
+--| `Hosted.hook` with a remover that yields.
+pub hookLate : ⊤ → Hosted.Tap Int
+hookLate ⊤ = Hosted.hook (λ_ → λ⊤ → Task.yieldNow ⊤) identity

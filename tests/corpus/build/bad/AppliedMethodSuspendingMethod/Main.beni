@@ -1,0 +1,19 @@
+-- build/bad: `Box.eq` is an applied function whose body calls `a.mk` when
+-- it is read, and `==` on two boxes reads it and then calls it. A read has
+-- no suspendable form, so an `mk` that suspends is `must_not_suspend` at
+-- the `==`, as at a written read (transparent-effects-proposal.md §14.3
+-- rule 1, amended 2026-12-31; §15.2 item 7; #3438). Before #3438 it built,
+-- and the program printed `before` and `eq` and never `after`: the rest of
+-- `mk` was dropped.
+import Box exposing (Box)
+import Cnt exposing (X)
+import Io
+import Node exposing (Program)
+import Ref
+
+
+main : Program
+main = Io.run λ⊤ →
+    a = Box (X 1) == Box (X 1)
+    Ref.update Cnt.log λl → [ …l, if a then "eq" else "ne" ]
+    Node.printLines (Ref.with Cnt.log List.copy)

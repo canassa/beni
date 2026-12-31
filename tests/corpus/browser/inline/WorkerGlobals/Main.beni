@@ -1,0 +1,115 @@
+-- `Browser.WorkerGlobal` in a dedicated worker (#2221, workers.md §6): the
+-- worker reads its own location and navigator and sends both records to the
+-- page, which compares them with its own globals. The worker appends to
+-- `languages`: the host's array is frozen, so the append throws unless the
+-- list is the worker's own.
+import Browser
+import Browser.Worker as Worker
+import Browser.WorkerGlobal as WorkerGlobal
+import Cmd
+import Html exposing (Html)
+import Probe
+import Sub
+import Task
+import Tea
+
+
+type alias Report =
+    location : WorkerGlobal.Location
+    navigator : WorkerGlobal.Navigator
+    appended : List String
+
+
+type alias Protocol =
+    Worker.Protocol ⊤ Report ⊥ ⊥ ⊥ ⊥
+
+
+report : ⊤ → Report
+report _ =
+    first = WorkerGlobal.navigator ⊤
+    { location = WorkerGlobal.location ⊤
+    , navigator = WorkerGlobal.navigator ⊤
+    , appended = List.push first.languages "end"
+    }
+
+
+worker : Worker.Program ⊤ ⊤ Protocol
+worker =
+    Worker.program
+        { init = λ_ _ → Ok ⊤
+        , start = λ_ _ → ⊤
+        , handle = λ_ _ _ → Ok (report ⊤)
+        }
+
+
+check : String, Bool → String
+check name good = name ++ (if good then " ok" else " WRONG")
+
+
+describe : Report → List String
+describe r =
+    at = r.location
+    nav = r.navigator
+    [ check "href" (at.href == at.origin ++ at.pathname ++ at.search ++ at.hash)
+    , check "entry" (String.contains at.pathname "/_workers/")
+    , check "origin" (at.origin == Probe.origin ⊤ && at.origin == at.protocol ++ "//" ++ at.host)
+    , check "host" (at.host == at.hostname ++ ":" ++ at.port)
+    , check "userAgent" (nav.userAgent == Probe.userAgent ⊤ && not (String.isEmpty nav.userAgent))
+    , check "legacy"
+        (nav.appCodeName == "Mozilla"
+            && nav.appName == "Netscape"
+            && nav.product == "Gecko"
+            && nav.userAgent == nav.appCodeName ++ "/" ++ nav.appVersion
+            && not (String.isEmpty nav.platform)
+        )
+    , check "languages" (String.join nav.languages "," == Probe.languages ⊤)
+    , check "language" (List.head nav.languages == Just nav.language)
+    , check "own list" (List.length r.appended == List.length nav.languages + 1)
+    , check "onLine" nav.onLine
+    , check "cores" (nav.hardwareConcurrency == Probe.cores ⊤ && nav.hardwareConcurrency >= 1)
+    ]
+
+
+exercise : ⊤ → List String
+exercise _ = Task.scope λowner →
+    case Worker.open owner worker ⊤ (Worker.options ⊤) of
+        Err _ →
+            [ "open failed" ]
+        Ok handle →
+            result = Worker.call handle ⊤
+            _ = Worker.close handle
+            case result of
+                Ok r →
+                    describe r
+                Err _ →
+                    [ "worker call failed" ]
+
+
+type Msg
+    = Launch
+    | Finished (List String)
+
+
+type alias Model =
+    state : String
+    lines : List String
+
+
+main : Browser.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { state = "idle", lines = [] }, Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Launch →
+                        ( model, Cmd.perform λoutlet → outlet (Finished (exercise ⊤)) )
+                    Finished lines →
+                        ( { state = "done", lines = lines }, Cmd.none )
+        , view =
+            λmodel →
+                <main>
+                    <button onClick={Launch}>launch</button><output>{model.state}</output><p>{String.join model.lines ", "}</p>
+                </main>
+        , subscriptions = λ_ → Sub.none
+        }

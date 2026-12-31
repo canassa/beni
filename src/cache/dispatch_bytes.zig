@@ -93,7 +93,11 @@ pub const magic = "BENIDSP\x00";
 /// 14 adds checked render identity facts and their local paths.
 /// 15: effect declaration byte 2 carries the totality proof.
 /// 16: effect rows grow to 8 bytes with call and initializer realm masks.
-pub const format_version: u32 = 16;
+/// 17: a decl row's byte 11 is `memo`, whether a thunk keeps its value per
+/// evidence (#3415).
+/// 18: a decl row's convention may be `read`, an applied function read
+/// through its read entry (#3429).
+pub const format_version: u32 = 18;
 
 pub const Column = enum(u32) {
     terms,
@@ -244,6 +248,7 @@ pub fn write(
         writeRange(row[0..8], info.requirements);
         std.mem.writeInt(u16, row[8..10], info.value_arity, .little);
         row[10] = @backingInt(info.convention);
+        row[11] = @intFromBool(info.memo);
         writeRange(row[12..20], info.identities);
     }
 
@@ -769,6 +774,11 @@ fn decode(gpa: Allocator, bytes: []const u8, in: *Interning) ReadError!Loaded {
                 .requirements = readRange(row[0..8]),
                 .value_arity = std.mem.readInt(u16, row[8..10], .little),
                 .convention = std.enums.fromInt(Dispatch.Convention, row[10]) orelse return error.BadSidecar,
+                .memo = switch (row[11]) {
+                    0 => false,
+                    1 => true,
+                    else => return error.BadSidecar,
+                },
                 .identities = readRange(row[12..20]),
             };
         }
@@ -1150,6 +1160,11 @@ pub fn verify(l: *const Loaded) bool {
         if ((info.convention == .plain) != (info.requirements.len == 0)) return false;
         // A thunk is a value of non-function type: arity 0 by `of`.
         if (info.convention == .thunk and info.value_arity != 0) return false;
+        // A `read` value is an applied function: a function type, and a read
+        // that can be seen, so nothing kept per evidence.
+        if (info.convention == .read and (info.value_arity == 0 or info.memo)) return false;
+        // Only a value whose body runs at its read keeps a memo.
+        if (info.memo and info.convention == .plain) return false;
         if (!identitiesOk(d, info.identities, info.requirements)) return false;
     }
     for (d.lets) |let| {
@@ -1890,6 +1905,14 @@ test "a decl row whose convention finish could not have written is BadSidecar" {
         .{ .info = .{ .value_arity = 2, .convention = .function }, .ok = false },
         // A thunk is not a function.
         .{ .info = .{ .requirements = one, .value_arity = 1, .convention = .thunk }, .ok = false },
+        // A kept value (#3415) round-trips; a `plain` one keeps nothing.
+        .{ .info = .{ .requirements = one, .convention = .thunk, .memo = true }, .ok = true },
+        .{ .info = .{ .memo = true }, .ok = false },
+        // A read entry (#3429) round-trips; it is a function and keeps nothing.
+        .{ .info = .{ .requirements = one, .value_arity = 1, .convention = .read }, .ok = true },
+        .{ .info = .{ .requirements = one, .convention = .read }, .ok = false },
+        .{ .info = .{ .requirements = one, .value_arity = 1, .convention = .read, .memo = true }, .ok = false },
+        .{ .info = .{ .value_arity = 1, .convention = .read }, .ok = false },
     };
     for (rows) |row| {
         const decls = [_]Dispatch.DeclInfo{row.info};
@@ -1900,6 +1923,7 @@ test "a decl row whose convention finish could not have written is BadSidecar" {
             var loaded = try read(gpa, bytes, &global);
             defer loaded.deinit(gpa);
             try testing.expectEqual(row.info.convention, loaded.table.decls[0].convention);
+            try testing.expectEqual(row.info.memo, loaded.table.decls[0].memo);
         } else {
             try testing.expectError(error.BadSidecar, read(gpa, bytes, &global));
         }

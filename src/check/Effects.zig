@@ -49,6 +49,7 @@ const Walk = @import("Walk.zig");
 const Scc = @import("Scc.zig");
 const Erasure = @import("Erasure.zig");
 const EffectsSummary = @import("EffectsSummary.zig");
+const ThunkReads = @import("ThunkReads.zig");
 
 const Effects = @This();
 
@@ -84,7 +85,7 @@ pub const Site = struct { call: u32 = none, ambient: u32 = none };
 
 /// Which boundary put a demand on its class (§15.2).
 /// `.value` is a top-level value other than `main` (§15.2 item 7).
-pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor };
+pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor, read };
 
 /// "This class must not suspend" (§15.1), recorded before the run: `v`
 /// carries the class, `site` is the instruction it is attributed to.
@@ -170,6 +171,8 @@ uses: std.ArrayList(Use) = .empty,
 /// Every `Js.maySuspend` call and its argument: a class the lowering
 /// reads, whose answer is the call's value (`backend.md` §4).
 probes: std.ArrayList(Fn) = .empty,
+/// Every reference that may read a thunk (§14.3 rule 1, amended 2026-12-30).
+thunk_reads: ThunkReads = .{},
 /// Every own declaration by its scheme's root, `(root, declaration)`
 /// ascending, as the run found them.
 scheme_decl: []const [2]u32 = &.{},
@@ -260,6 +263,7 @@ pub fn deinit(e: *Effects) void {
     e.fns.deinit(gpa);
     e.uses.deinit(gpa);
     e.probes.deinit(gpa);
+    e.thunk_reads.deinit(gpa);
     gpa.free(e.scheme_decl);
     gpa.free(e.eval);
     gpa.free(e.total);
@@ -692,6 +696,10 @@ pub const Solved = struct {
     mask: std.ArrayList(u64) = .empty,
     stamp: std.ArrayList(u32) = .empty,
     epoch: u32 = 0,
+    /// Per node, its index in the list a pass last wrote here; anything in a
+    /// node of no such list. A reader checks the list at that index, so the
+    /// column is never cleared.
+    place: std.ArrayList(u32) = .empty,
     /// `schemeNodes`' stack, kept across declarations.
     walk: std.ArrayList(Var) = .empty,
     /// `summarise`'s list of one scheme's nodes, kept across declarations.
@@ -708,6 +716,7 @@ pub const Solved = struct {
         s.head.deinit(gpa);
         s.mask.deinit(gpa);
         s.stamp.deinit(gpa);
+        s.place.deinit(gpa);
         s.next.deinit(gpa);
         s.to.deinit(gpa);
         s.origin.deinit(gpa);
@@ -749,6 +758,7 @@ pub const Solved = struct {
         try s.head.append(gpa, none);
         try s.mask.append(gpa, 0);
         try s.stamp.append(gpa, 0);
+        try s.place.append(gpa, 0);
         try s.demanded.append(gpa, .none);
         at.* = id + 1;
         return id;
@@ -835,9 +845,12 @@ pub const Input = struct {
     decl_scheme: []const Var.Optional,
     /// Per declaration, whether its body may make something
     /// (`Module.makesNothing` answers no): a `pure` evaluation may still
-    /// make a cell, as `Js.ref` does, so its value's classes are fixed
+    /// make a cell, under `Js.pure`, so its value's classes are fixed
     /// (§14.3 rule 3, amended 2026-11-15).
     expansive: []const bool,
+    /// Per declaration, whether its body runs at its read: not fixed (§14.3
+    /// rule 3, amended 2026-12-30).
+    at_read: []const bool = &.{},
     /// Per declaration, its binding group's root (`Groups.root`), so the
     /// members of one group, which share variables until it is generalised,
     /// are solved together.
@@ -849,6 +862,9 @@ pub const Input = struct {
 };
 
 pub fn run(e: *Effects, in: Input) Error!void {
+    // §14.3 rule 1, amended 2026-12-30: a read of a thunk runs its body.
+    e.thunk_reads.at_read = try e.gpa.dupe(bool, in.at_read);
+    try e.thunk_reads.join(e);
     try e.solve(in, &.{});
     // §14.3 rule 3, amended 2026-11-06: a top-level value whose evaluation
     // is not `pure` does not generalise its classes. Which values those are
@@ -857,27 +873,32 @@ pub fn run(e: *Effects, in: Input) Error!void {
     // with no such value is solved once. A solve writes `solved` and
     // `scheme_decl` and nothing else: every other list is recorded before
     // `run` and only read here. So those two are what a second solve resets.
+    // A read's seed rises with its value's level (`ThunkReads.seedOwn`), and
+    // levels only rise, so this ends too.
     var fixed = try e.fixedValues(in, &.{});
-    while (fixed.len != 0) {
+    var rose = try e.thunk_reads.seedOwn(e, in);
+    while (fixed.len != 0 or rose) {
         e.solved.deinit(e.gpa);
         e.solved = .{};
         e.gpa.free(e.scheme_decl);
         e.scheme_decl = &.{};
         try e.solve(in, fixed);
         const grown = try e.fixedValues(in, fixed);
-        if (grown.len == fixed.len) break;
+        rose = try e.thunk_reads.seedOwn(e, in);
+        if (grown.len == fixed.len and !rose) break;
         fixed = grown;
     }
 }
 
 /// The top-level values with no parameters whose evaluation class the last
 /// solve left above `pure`, or whose body may make something
-/// (`Input.expansive`: a `pure` call such as `Js.ref` may make a cell), and
+/// (`Input.expansive`: a body under `Js.pure` may make a cell), and
 /// whose scheme has a class, ascending, with every one of `was`.
 fn fixedValues(e: *Effects, in: Input, was: []const u32) Error![]const u32 {
     var out: std.ArrayList(u32) = .empty;
     for (e.eval, 0..) |ev, d| {
         const v = ev.unwrap() orelse continue;
+        if (d < in.at_read.len and in.at_read[d]) continue;
         const fixed_before = std.mem.indexOfScalar(u32, was, @intCast(d)) != null;
         if (!fixed_before) {
             const node = e.nodeOf(v) orelse continue;
@@ -938,6 +959,7 @@ fn solve(e: *Effects, in: Input, fixed_decls: []const u32) Error!void {
     };
     for (in.wanted_edges) |p| try e.addEdge(p.a, p.b, none);
     try @import("Realms.zig").connect(e, scratch);
+    try @import("Realms.zig").entries(e, in.bir, in.decl_scheme, scratch);
     var work: std.ArrayList(u32) = .empty;
     defer work.deinit(scratch);
     for (e.seeds.items) |sd| try e.raise(try e.nodeFor(sd.v), sd.rung, &work, scratch);
@@ -1437,23 +1459,15 @@ fn applyRecord(e: *Effects, r: Record, target: u32, work: *std.ArrayList(u32), s
         // Not for a fixed class: the copy is the class itself, which
         // reaches the demanded node, and that node's own source reports it
         // where the demand is — not at every use of the value (§14.3 rule
-        // 3, amended 2026-11-06).
+        // 3, amended 2026-11-06). The holder is the copy of the class's first
+        // pair, which it has, having a `rep`.
         if ((c.sync or c.pure) and !s.isFixed(s.find(c.node))) try e.addSource(.{
             .node = rep,
-            .demand = .{ .v = @fromBackingInt(@intCast(none)), .kind = .argument, .site = r.site, .decl = r.owner, .holder = try e.nodeIsHolder(r, ci, target), .pure = c.pure },
+            .demand = .{ .v = @fromBackingInt(@intCast(none)), .kind = .argument, .site = r.site, .decl = r.owner, .holder = e.isHolder(e.pairs.items[r.start + by_class[starts[ci]]].b), .pure = c.pure },
             .target = target,
             .class = @intCast(ci),
         });
     }
-}
-
-/// Whether record `r`'s copy of `target`'s class `ci` is a nominal
-/// application's (`isHolder`).
-fn nodeIsHolder(e: *Effects, r: Record, ci: usize, target: u32) Error!bool {
-    for (e.pairs.items[r.start..][0..r.len]) |p| {
-        if (e.solved.classIndex(target, try e.nodeFor(p.a)) == @as(u32, @intCast(ci))) return e.isHolder(p.b);
-    }
-    return false;
 }
 
 /// What the writer needs of one declaration to write its block.

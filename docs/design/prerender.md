@@ -240,6 +240,16 @@ by the causes §3.3 names, none of which is in the program.
    This amendment changes neither the checker’s inferred effect bits nor
    `view`, routes and data conversions’ full purity checks.
 
+   *Amended 2026-12-31 (#2520).* **A call of core's `Js.ref` is no effect to this walk.** It is
+   `impure` since that date (`boundary.md` §4.2), because two calls make two cells, which is what
+   `checker-v2.md` §8.4 asks. This section asks another question, whether the build and the browser
+   can compute different values, and a new cell reads nothing outside the program. So a platform's
+   `seed = Js.ref Nothing` keeps a prerendered program that may read it accepted, as it was while
+   the rung was `pure` (`browser/prerender/BaseRandom`, `BaseNavigation`, `BaseGpu`). A helper
+   that only makes one is answered as a helper that only logs is. What the cell
+   first holds is walked as any argument is, so `Js.ref (Clock.now ⊤)` is refused, and `Js.read` and
+   `Js.write` stay effects.
+
 2. **The input is the same value in both places.** The build passes the route it lists; the page
    carries that route (§6.1), and the client passes what the page carries, never what it reads
    from `location` (§7.3). The address the page was opened at reaches the program only after the

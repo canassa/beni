@@ -1,6 +1,6 @@
 -- run: a top-level `Js.ref` that holds a callback is one cell, and every use
 -- of it sees what another use wrote (transparent-effects-proposal.md §14.3
--- rule 3 and §16.2, amended 2026-11-15; #1788). `Js.ref` is `pure`, so the
+-- rule 3 and §16.2, amended 2026-11-15; #1788). `Js.ref` was `pure`, so the
 -- value's evaluation was `pure` and its classes were copied fresh at every
 -- use: it had two bodies, `Main$direct` and `Main$direct$s`, the write went
 -- into one cell and the read came from the other, and the reader did not
@@ -8,7 +8,8 @@
 -- suspend, and a declaration writes one that does: into a cell made by
 -- `Js.ref` itself, into one made by a helper function, and through a record
 -- of closures over a cell that a block makes. Another declaration reads the
--- cell and calls what it holds.
+-- cell and calls what it holds. `Js.ref` is `impure` since 2026-12-31 (#2520),
+-- so `trusted`, made under `Js.pure`, is the one whose evaluation is `pure`.
 import Io
 import Js
 import Node
@@ -46,6 +47,14 @@ fireHelped : ⊤ → Int
 fireHelped ⊤ = (Js.read helped) ⊤
 
 
+trusted : Js.Ref (⊤ → Int)
+trusted = Js.pure λ⊤ → Js.ref λ⊤ → 0
+
+
+fireTrusted : ⊤ → Int
+fireTrusted ⊤ = (Js.read trusted) ⊤
+
+
 type alias Slot =
     get : ⊤ → (⊤ → Int)
     set : (⊤ → Int) → ⊤
@@ -72,9 +81,13 @@ main = Io.run λ⊤ →
     boxed.set sleeping
     c = fireBoxed ⊤
     afterBoxed = Js.read seen
+    Js.write trusted sleeping
+    d = fireTrusted ⊤
+    afterTrusted = Js.read seen
 
     Node.printLines
         [ "direct: ${a}, seen ${afterDirect}"
         , "through a helper: ${b}, seen ${afterHelped}"
         , "through a block's closures: ${c}, seen ${afterBoxed}"
+        , "under Js.pure: ${d}, seen ${afterTrusted}"
         ]

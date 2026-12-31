@@ -1,0 +1,18 @@
+--! The second module of AppliedMethodEvidenceLive: a type whose `eq` is an
+--! applied function that pushes onto the list of its first parameter.
+
+import List
+
+
+pub type Bag a
+    = Bag (List Int)
+
+
+pub eq : Bag a, Bag a → Bool
+    where a.eq : a, a → Bool
+eq =
+    k = 1
+    λx y →
+        case ( x, y ) of
+            ( Bag p, Bag q ) →
+                List.length (List.push p k) == List.length q + 1

@@ -1,0 +1,29 @@
+-- run, and its release pass: `Box.eq` is an applied function whose body
+-- counts a read, so a method call, an operator, a derived `eq` and a tuple's
+-- `==` on boxes each run that body, and a call whose answer nothing reads
+-- is still kept by the optimiser of `--release`
+-- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-31;
+-- backend.md §9 item 1; #3438). Before #3438 each of those calls was pure
+-- to the checker and `--release` dropped all four: it printed 0, 0, 0 and 0
+-- where the development build printed 1, 2, 3 and 4.
+import Box exposing (Box)
+import Io
+import Node exposing (Program)
+import String
+
+
+type Pair
+    = Pair (Box Int) Int
+
+
+main : Program
+main = Io.run λ⊤ →
+    op = Box 1 == Box 1
+    n1 = Box.count ⊤
+    dot = (Box 1).eq (Box 2)
+    n2 = Box.count ⊤
+    derived = Pair (Box 1) 2 == Pair (Box 1) 2
+    n3 = Box.count ⊤
+    tuple = ( Box 1, 2 ) == ( Box 1, 2 )
+    n4 = Box.count ⊤
+    Node.printLines (List.map [ n1, n2, n3, n4 ] String.fromInt)

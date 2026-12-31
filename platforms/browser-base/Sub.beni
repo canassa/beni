@@ -95,12 +95,13 @@ listen k body tag = Listen [ ( Hosted.key k, Hosted.Waits, Hosted.tap body tag )
 --| While `key` is in the set, the host's listener `start` adds is added,
 --| with no fiber: handed a function, `start` adds a listener that calls it
 --| with a value as each event is dispatched, and returns what removes it.
+--| Neither `start` nor what it returns may wait.
 --| Each value reaches `update` through `tag` exactly where a fiber waiting
 --| for it would have sent it (`boundary.md` §9.8.5). The key names the
 --| resource, as `listen`'s does.
 --|
 --|     onKeyDown tag =
 --|         Sub.on KeyDown (Listen.on "document" "keydown" Js.to _) tag
-pub on : k, sync ((a → ⊤) → (⊤ → ⊤)), (a → msg) → Sub msg
+pub on : k, sync ((a → ⊤) → sync (⊤ → ⊤)), (a → msg) → Sub msg
     where k.compare : k, k → Order
 on k start tag = Listen [ ( Hosted.key k, Hosted.Hears, Hosted.hook start tag ) ]

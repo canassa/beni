@@ -1,0 +1,3 @@
+# The text shows at once and the throw comes 200 ms later: a throws
+# click-wait ends at the throw, never at the text (#3206, #2646).
+throws click-wait button #stage "both holds removed"

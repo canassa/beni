@@ -58,6 +58,12 @@
 //                               logs `(the host follows the link to "<href>")`
 //   click <selector> <n>        `n` of them in one task, then the line
 //                               `(the step's task ended)` in the transcript
+//   click-wait <selector> <target> "<text>"
+//                               a click, then a wait in real time, 5 s at
+//                               most, until the target's text is `text`
+//                               or the page throws: for a native worker's
+//                               work, which settling does not wait for.
+//                               Under `throws` only the throw ends it
 //   flush <selector>…           a click, then the program runtime's `flush`
 //                               export in the same task, then the line
 //                               `(flushed)`; with several selectors, each
@@ -262,7 +268,9 @@
 // The page's `fetch` is scripted from the start: each call is logged as it
 // is made, `(fetch <n>: <METHOD> <path> <headers> [<body>]
 // [credentials:<mode>])` — the headers as JSON, by lower-cased name, a
-// multipart boundary written `…`, a `FormData` body as its entries — and
+// multipart boundary written `…`, a `FormData` body as its entries, a
+// buffer as its length, and the bytes of each on lines `(fetch <n> carries
+// …)` after it — and
 // stays pending until a `respond` or `fail` step answers it. Aborting it
 // rejects it with the signal's reason, as the host's `fetch` does, and logs
 // `(fetch <n> aborted: <the reason's name>)`. A `data:` URL is the host's
@@ -577,7 +585,8 @@ function prelude() {
     const sorted = {};
     for (const name of Object.keys(headers).sort()) sorted[name] = headers[name];
     const body = init?.body;
-    const shown = body === undefined || body === null ? "" : ` ${JSON.stringify(body instanceof FormData ? [...body.entries()] : String(body))}`;
+    const field = ([name, value]) => [name, typeof value === "string" ? value : { filename: value.name, type: value.type, size: value.size }];
+    const shown = body === undefined || body === null ? "" : body instanceof ArrayBuffer ? ` (${body.byteLength} bytes)` : ` ${JSON.stringify(body instanceof FormData ? [...body.entries()].map(field) : String(body))}`;
     const where = new URL(request.url);
     const path = where.origin === location.origin ? where.pathname + where.search + where.hash : where.href;
     const credentials = request.credentials === "same-origin" ? "" : ` credentials:${request.credentials}`;
@@ -586,6 +595,27 @@ function prelude() {
     const asked = init?.method ?? request.method;
     const method = ["DELETE", "GET", "HEAD", "OPTIONS", "POST", "PUT"].includes(asked.toUpperCase()) ? asked.toUpperCase() : asked;
     record.log.push(`(fetch ${entry.n}: ${method} ${path} ${JSON.stringify(sorted)}${shown}${credentials})`);
+    // The bytes that a server would receive, read from the DOM's own
+    // encoding of the body: a buffer's, and each part's that is a file. The
+    // reads are the driver's, and the step's snapshot waits for them; their
+    // entry's place in the log is taken now, so no read's timing shows.
+    const files = body instanceof FormData && [...body.values()].some((value) => typeof value !== "string");
+    if (body instanceof ArrayBuffer || files) {
+      const list = (buffer) => JSON.stringify([...new Uint8Array(buffer)]);
+      const carried = request.clone();
+      const read = async () => {
+        if (!files) return [`(fetch ${entry.n} carries ${list(await carried.arrayBuffer())})`];
+        const lines = [];
+        for (const [name, value] of (await carried.formData()).entries()) {
+          if (typeof value !== "string") lines.push(`(fetch ${entry.n} carries ${JSON.stringify(name)} ${JSON.stringify(value.name)} ${value.type} ${list(await value.arrayBuffer())})`);
+        }
+        return lines;
+      };
+      const log = record.log;
+      const place = log.push("") - 1;
+      record.gpu.pending += 1;
+      read().then((lines) => { log[place] = lines.join("\n"); }, (error) => { log[place] = `(fetch ${entry.n} carries a body that cannot be read)`; record.errors.push(String(error)); }).finally(() => { record.gpu.pending -= 1; });
+    }
     return new Promise((resolve, reject) => {
       entry.resolve = (response) => {
         entry.settled = true;
@@ -1167,7 +1197,11 @@ async function load({ url, runtime }) {
 // `advance`, a promise of one.
 function step(s) {
   // One action and one observable completion, guarded by a real deadline.
-  // Native workers are outside the scheduler tracked by settle().
+  // Native workers are outside the scheduler tracked by settle(), so the
+  // wait must end at the completion the step is about. Under `throws` that
+  // is the throw alone: the text can show a task before the throw comes —
+  // a worker's message, then its `Defect` frame in a task of its own — and
+  // settle() does not wait for the second (#3206, #2646).
   if (s.command === "click-wait") {
     const clicked = step({ ...s, command: "click" });
     if (clicked !== null) return clicked;
@@ -1177,7 +1211,7 @@ function step(s) {
       const poll = () => {
         if (globalThis.__beniHarness.errors.length !== 0) return resolve(null);
         const target = document.querySelector(s.target);
-        if (target !== null && target.textContent === s.text) return resolve(null);
+        if (!s.throws && target !== null && target.textContent === s.text) return resolve(null);
         if (realNow() - now >= 5000) return resolve(`click-wait: ${s.target} did not become ${JSON.stringify(s.text)}`);
         globalThis.__beniHarness.clock.real(poll, 5);
       };
@@ -1834,7 +1868,7 @@ async function settle() {
     if (!busy()) {
       if (waited === 5000) {
         record.unsettled = true;
-        record.errors.push("Error: a native host promise (WebGPU, media or a data: fetch/body) was still pending after 10 s, so the step cannot end");
+        record.errors.push("Error: a native host promise (WebGPU, media, a data: fetch/body or the fetch log's read of a request's bytes) was still pending after 10 s, so the step cannot end");
         return false;
       }
       waited += 1;

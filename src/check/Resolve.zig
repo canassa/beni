@@ -751,6 +751,75 @@ fn undeterminedInGroup(s: *Solve, members: []const u32) Error!void {
     s.report.at(null);
 }
 
+/// The wanteds that ride on a type variable of schema `m` — a parameter, or
+/// a conversion's target nothing determines — raised by its `via`
+/// conversions: refused, one message each (schema.md §2, §8). A parameter is a
+/// schema the caller passes and carries no method of its type, so nothing can
+/// hand the evidence over; and it is not undetermined, since the values the
+/// schema converts reach the use, so the default of `close` would compare
+/// records by identity.
+///
+/// These variables are generalised from the start (`Schema.State`), so no
+/// boundary quantifies them and `wanters` never lists them: they are read off
+/// the schema's own types.
+pub fn schemaVariables(s: *Solve, m: u32) Error!void {
+    const st = s.store();
+    const scratch = s.cx.scratch;
+    var stack: std.ArrayList(Var) = .empty;
+    defer stack.deinit(scratch);
+    if (s.decl_scheme[m].unwrap()) |factory| try stack.append(scratch, factory);
+    for (s.cx.schemas.viasOf(m)) |via| {
+        try stack.append(scratch, via.expected);
+        try stack.append(scratch, via.target);
+    }
+    var found: std.ArrayList(Var) = .empty;
+    defer found.deinit(scratch);
+    const seen = st.nextMark();
+    while (stack.pop()) |v| {
+        const root = st.find(v);
+        if (st.mark(root) == seen) continue;
+        st.setMark(root, seen);
+        switch (st.content(root)) {
+            .flex => |flags| if (!Walk.constraints(flags).isEmpty()) try found.append(scratch, root),
+            else => {},
+        }
+        var n: u32 = 0;
+        while (Walk.child(st, root, n, .structural)) |c| : (n += 1) try stack.append(scratch, c);
+    }
+    s.report.at(m);
+    defer s.report.at(null);
+    for (found.items) |root| {
+        const set = Walk.constraints(st.flagsOf(root));
+        const n = set.count(st);
+        var i: u32 = 0;
+        while (i < n) : (i += 1) {
+            const id = s.evidence.slotAt(Evidence.position(st, set.set, i)).asWanted() orelse continue;
+            const w = s.evidence.get(id);
+            if (w.state != .open) continue;
+            // A requirement of a method that was refused has that refusal
+            // for its message.
+            if (!ancestorRejected(s, id)) {
+                // A decoded type has its own message (schema.md §12.7).
+                if (Codec.isCodec(w.method)) try Codec.needsType(s, id) else try Messages.schemaVariableMethod(s.report, w.origin, s.cx.bir.symbol(s.cx.bir.decls[m].name), schemaParameter(s, m, root), w.method);
+            }
+            s.evidence.ptr(id).state = .failed;
+        }
+    }
+}
+
+/// The name of schema `m`'s parameter whose program or encoded type is `root`.
+fn schemaParameter(s: *Solve, m: u32, root: Var) ?Symbol {
+    const st = s.store();
+    const schemas = s.cx.schemas;
+    const d = s.cx.bir.decls[m];
+    const names = s.cx.bir.symbols[d.type_params_start..d.type_params_end];
+    const params = schemas.params[schemas.params_start[m]..][0..schemas.params_len[m]];
+    for (params, 0..) |p, j| {
+        if (j < names.len and (st.find(p.program) == root or st.find(p.encoded) == root)) return names[j];
+    }
+    return null;
+}
+
 /// Promotion, the cap, the two promotion diagnostics, then the proven-
 /// undetermined default, for the wanteds still open on the variables step 5
 /// quantified (`wanters`). `members` are the group's declarations.

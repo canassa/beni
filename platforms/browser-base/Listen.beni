@@ -68,12 +68,12 @@ on2 target name other read send =
 --| calling fiber runs: the listener is added when the call starts and
 --| removed however it ends. Values sent while `f` runs, or before the
 --| fiber takes them, are queued, so none is lost and none overtakes
---| another.
-pub each : sync ((a → ⊤) → (⊤ → ⊤)), (a → ⊤) → ⊤
+--| another. The remover `listener` returns must not wait, either.
+pub each : sync ((a → ⊤) → sync (⊤ → ⊤)), (a → ⊤) → ⊤
 each listener f = Task.bracket (λ⊤ → open listener) (λl _ → close l) λl → pump l f
 
 
-open : sync ((a → ⊤) → (⊤ → ⊤)) → Js.Value
+open : sync ((a → ⊤) → sync (⊤ → ⊤)) → Js.Value
 open listener =
     l = Js.array [ Js.array [], Js.null, Js.null ]
 

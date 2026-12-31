@@ -563,7 +563,7 @@ mapping.
 | method call, resolved to a declaration | a direct call of that declaration, receiver first: `x.m a` is `M$m(x, a)` |
 | method call on a `primitive` target | the JavaScript operator the surface origin names â `===` for `==`, and the `Order` result of `compare` tested in place rather than built |
 | return-type dispatch | a direct call of whatever the constrained variable resolved to, or of the evidence parameter standing in for it |
-| a declaration that carries constraints | hidden **leading** parameters, one per constraint in canonical order, invisible in beni and fixed at every call site by the checker. A top-level declaration's are `$m$<k>`. **A generalised `let` function binding** (2026-09-27, the owner's decision that a constrained `let` function generalises: `checker-v2.md` Â§8.4, Â§13.1) takes them too, named `$l<inst>$<k>` after its `let_def` instruction so an inner binding never shadows an outer name it captures: `function inner($l2$0, a, b)`, or its `const` arrow for a `lambda` right-hand side; each use passes its evidence first, a reference in value position is the eta-expansion over the binding's arity, and a lambda inside reads the names by capture. A `let` value binding never takes evidence (the value restriction) |
+| a declaration that carries constraints | hidden **leading** parameters, one per constraint in canonical order, invisible in beni and fixed at every call site by the checker. A top-level declaration's are `$m$<k>`. **A generalised `let` function binding** (2026-09-27, the owner's decision that a constrained `let` function generalises: `checker-v2.md` Â§8.4, Â§13.1) takes them too, named `$l<inst>$<k>` after its `let_def` instruction so an inner binding never shadows an outer name it captures: `function inner($l2$0, a, b)`, or its `const` arrow for a `lambda` right-hand side; each use passes its evidence first, a reference in value position is the eta-expansion over the binding's arity, and a lambda inside reads the names by capture. **A top-level value with no parameters whose body is no `lambda`** (a thunk or an applied function, `checker-v2.md` §12.5) is an arrow over its evidence. It keeps the last evidence and the value it gave in two module-level `let`s only when the checker found its evaluation pure and making nothing (`Dispatch.DeclInfo.memo`; amended 2026-12-30, #3415, the manager's decision); any other runs its body at each read or call, because one evidence can serve two instance types (`language.md` §6's table, `static-dispatch-spike.md` A.85 as amended). *Amended 2026-12-31 (#3429):* an applied function whose read can be seen runs at each READ instead: it is `($m…) => { …; return <body>; }`, a read in value position is `h(ev…)`, and every call, written, by method or through evidence, is `h(ev…)(args…)` (`Convention.read`). A `let` value binding never takes evidence (the value restriction) |
 | a derived `eq` / `compare` | a generated top-level function per type or per structural shape, emitted sorted by printed name |
 
 The last five are static dispatch's, and
@@ -3015,7 +3015,8 @@ exactly as `Js.development` is the build's mode: a `case` on it has a dropped ar
 without the flag, `False`'s with it â that `Reach` guards and `Lower` leaves out, through the one
 predicate (`JsIntrinsic.droppedArm`). So a platform's test hooks â the paths a fixture drives time
 through, which a user's program must never reach â are in no build that did not ask for them, and
-the corpus, which passes the flag to every `workers/` build, has them. A `--test-hooks` build reads
+the corpus, which passes the flag to each `workers/` build whose script drives a hook
+(`boundary.md` §9.12 (k)), has them. A `--test-hooks` build reads
 no packed edge or emit row of an embedded module, since the rows are made without the flag, and
 its own emit rows carry the fact (`EmitPack.Fact.Question.test_hooks`). `--test-hooks` is hidden
 as `--allow-debug` is, for the same reason.
@@ -6124,6 +6125,14 @@ day, and it is decided by lowering, not guessed by this pass:
   use; it is observable only when the initialiser itself is impure, and the evaluation class that
   would say so is module-local and never published (`transparent-effects-proposal.md` Â§14.3
   rule 1).
+  *Amended 2026-12-30 (#2834): closed.* Such a read runs its initialiser with the evidence the
+  read hands it, so it is a call of that code: the checker writes an effect site at the `top` or
+  `ext_value` reference where the initialiser's own evaluation class, or a method it is handed,
+  may be impure (`transparent-effects-proposal.md` §14.3 rule 1, amended the same day), and the
+  walk asks the reference as it asks a call. Before, `z = zeroV` with nothing reading `z` and a
+  `make` that logs was dropped, and so was a call of a helper that answers `zeroV`, which the
+  checker took for pure. `run/ThunkReadRunsEvidence`; an `applied` function's read the same,
+  `run/AppliedReadRunsEvidence`.
 
 The size cost is the bindings kept, which are exactly the ones a development build evaluates for an
 effect: `emit/release/ReleaseDropsPureBinding` shows both halves.
@@ -6691,6 +6700,17 @@ evaluation, which is true of a name JavaScript never rebinds after its binding:
   `c:jb`). `emit/release/core/JsCompare`'s `viaValue`, which forwards to the sibling's `lt` taken
   as a value, stays a lambda; so do `emit/release/core/EtaReduce`'s `aliasOnce` and `aliasTwice`,
   which forward to a local `const` that holds it (the next rule);
+  *Amended 2026-12-31 (#2568):* **an arrow made as the module loads needs its callee bound by
+  then.** That is an arrow no function encloses: the value of a top-level `const`, or a part of one.
+  It reduces only when `f` is a function (hoisted), a `const` of an earlier statement of the file, or
+  a name of a module this one `import`s from, since that module is evaluated first. Any other callee
+  keeps the lambda, for the reason the next bullet gives for a local `const`. §5's dependency order does
+  not put every callee first: a member of a recursive group may come before the member it forwards to
+  (`pong k a = ping k a`), the derived functions are sorted by name (`Alpha$$eq` forwards to
+  `Beta$$eq` when `Alpha` holds one `Beta`). Both printed `const a=b,b=…` and threw at load. A body
+  that specialisation copied may also name a module evaluated later, which no `import` orders. An
+  arrow inside a function needs no such test: it is made when the function is called, and what runs as
+  a module loads finds every name it reaches bound (§5).
 - a **local `const_decl`** of the enclosing function **whose statement comes before the statement
   that evaluates the arrow** — in the arrow's own list, in an enclosing list of the same function,
   or in a list of an enclosing function, whose `const` is bound before the inner function that
@@ -6780,7 +6800,10 @@ repeated, extra or missing argument, for a `let` callee, for a tail-loop paramet
 callee and for a local `const` that holds a sibling's function, read once or twice. `run/EtaReduce`
 stores such a lambda in a record and a list, calls it through the stored value in both builds, and
 prints the same under each; `run/EtaReduceForwardRef` binds a forwarding lambda before its callee,
-read twice, stored, and in a recursive pair; `run/EtaReduceHost` hands a host the callee itself;
+read twice, stored, and in a recursive pair; `run/EtaReduceTopForwardRef` does it at the top level:
+a recursive pair, a cycle of three, a chain, a forwarder inside a table, and derived functions that
+forward to a later one, and `emit/release/EtaReduceTopOrder` pins the shapes under `--library`;
+`run/EtaReduceHost` hands a host the callee itself;
 `run/EtaReduceHostValue` forwards to `parseInt` under `map`, to `Object.prototype.toString` as a
 method, to a top-level alias of a sibling and to a `Js.Ref`'s function. #1116's
 `emit/release/tea/HttpSendTracked` shows a key's comparer as the evidence itself. Sizes: the `tea/` pages against the compiler before this item (`zig-out/scratch/pages.mjs`),
