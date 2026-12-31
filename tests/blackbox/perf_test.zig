@@ -2423,8 +2423,11 @@ test "the ownership check of 108 sequential cases on a Result is judged in bound
 // before, each form a limit from about 110 lines, and 200 lines past the
 // budget in 660-710 ms on a quiet machine (1 000-1 070 ms with no budget on a
 // loaded one); after, judged in 990-1 020 ms on that loaded machine, 96 to
-// 102 million units of the 134 million. The runs must exit 0, so a limit
-// fails the scenario. The bound is 1 500 ms.
+// 102 million units of the 134 million. #3474 (the memos of a run met or
+// deduplicated again): the Result form at 200 lines in 552 ms against
+// master's 600 on a machine of load 20, 9.7% fewer instructions (5.34 G
+// against 5.91 G). The runs must exit 0, so a limit fails the scenario. The
+// bound is 1 400 ms.
 test "the ownership check of 200 sequential cases is judged in bounded time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
@@ -2434,10 +2437,10 @@ test "the ownership check of 200 sequential cases is judged in bounded time" {
     try s.w.write("C/Helpers.beni", try sequentialCases(s.arena(), 200, .helpers));
     try s.w.write("P.beni", try sequentialCases(s.arena(), 200, .page));
     const args = [_][]const u8{ "check", "--no-cache", "--jobs=1", "--diagnostics=json", "--self-profile=trace.json" };
-    try s.finish("the checker on 200 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 1_500));
-    try s.finish("the checker on 200 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 1_500));
-    try s.finish("the checker on 200 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 1_500));
-    try s.finish("the checker on 200 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 1_500));
+    try s.finish("the checker on 200 cases on a Result", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "R.beni" }), "R.beni", "ownership_module", 1_400));
+    try s.finish("the checker on 200 cases on a Maybe", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "M.beni" }), "M.beni", "ownership_module", 1_400));
+    try s.finish("the checker on 200 cases on helpers of another module", try s.eventBound(&(args ++ [_][]const u8{ "--platform=node", "C" }), "C/Main.beni", "ownership_module", 1_400));
+    try s.finish("the checker on 200 cases in a page's update", try s.eventBound(&(args ++ [_][]const u8{ "--platform=browser-inline", "P.beni" }), "P.beni", "ownership_module", 1_400));
 }
 
 const CasesForm = enum { result, maybe, other_module, helpers, page };
@@ -3712,7 +3715,8 @@ test "exhaustiveness checking's work grows linearly with its input" {
 // passes its held-bytes limit); one push of a record of n fields (#3405);
 // and #3298's chain of n `case`s on helpers that write, checked for `node`.
 // Calibration: pushes 8.0, push_chain 45.9, wide_record_push 16.4,
-// sequential_cases 49.4.
+// sequential_cases 49.4; since #3474 (the memos of a run met or deduplicated
+// again), 44.8, from 47.4 on master the same day.
 test "the ownership checker's work grows linearly with its input" {
     var s = try Perf.init(.concurrent);
     defer s.deinit();
@@ -3722,7 +3726,7 @@ test "the ownership checker's work grows linearly with its input" {
         .{ .shape = .wide_record_push, .n = 50, .gate = .{ .ceiling = 1_800, .issue = "#3405" } },
     });
     const program = try stageGrowth(&s, "the ownership check of a program", check_node_stage, &.{
-        .{ .shape = .sequential_cases, .n = 10, .gate = .{ .ceiling = 5_450, .issue = "#3298" } },
+        .{ .shape = .sequential_cases, .n = 10, .gate = .{ .ceiling = 4_950, .issue = "#3298" } },
     });
     try expectGrowth(module and program);
 }
