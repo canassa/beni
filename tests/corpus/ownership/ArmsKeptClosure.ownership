@@ -1,0 +1,16 @@
+module ArmsKeptClosure
+  16:19 List.push r: accepted param
+  34:29 call ArmsKeptClosure.wr l0: rejected later-use: it is read again at 35:10 (<call Maybe.withDefault>)
+  35:42 List.push l1: rejected captured: a function captured it
+  36:29 call ArmsKeptClosure.wr l2: rejected later-use: it is read again at 39:10 (<call Maybe.withDefault>)
+  37:29 call ArmsKeptClosure.wr l3: rejected later-use: it is read again at 39:10 (<call Maybe.withDefault>)
+  38:29 call ArmsKeptClosure.wr l4: rejected later-use: it is read again at 41:9 (<call ArmsKeptClosure.rd>)
+  39:42 List.push l5: rejected captured: a function captured it
+  40:42 List.push l6: rejected captured: a function captured it
+  summary wr: π2 W; res [#Just.0 π2@0]
+  summary rd: π2 ; res
+  summary step: π6 W; res
+  demands 8: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+total 8: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+cause later-use 4
+cause captured 3

@@ -1,0 +1,42 @@
+-- A later read of `l0` by a closure's kept atoms (`ownership-kernel.md`
+-- §8) in a chain of arms on five locals, whose atoms carry facts (§6 rule
+-- 7, *A meeting keeps an arm of each local*). A safe build counted 384
+-- units for the test of the kept atoms against 188 of the walk and stopped
+-- at the bound of §8.1 rule D (the adversarial review of #3443); #3450's
+-- count of the kept list fixed it. `l0` is read again after its write in
+-- `l1`, so that write stays refused.
+import List
+import Maybe
+
+
+wr : Maybe Int, List Int → Maybe (List Int)
+wr k r =
+    case k of
+        Just x →
+            Just (List.push r x)
+
+        Nothing →
+            Nothing
+
+
+rd : Maybe Int, List Int → Int
+rd k r =
+    case k of
+        Nothing →
+            List.length r
+
+        Just _ →
+            0
+
+
+step : Maybe Int, Maybe Int, Maybe Int, Maybe Int, Maybe Int, List Int → Int
+step a b c d g l0 =
+    l1 = Maybe.withDefault (wr a l0) l0
+    l2 = Maybe.withDefault (Maybe.map c (List.push l1 _)) l0
+    l3 = Maybe.withDefault (wr d l2) l2
+    l4 = Maybe.withDefault (wr b l3) l3
+    l5 = Maybe.withDefault (wr g l4) l4
+    l6 = Maybe.withDefault (Maybe.map g (List.push l5 _)) l0
+    l7 = Maybe.withDefault (Maybe.map d (List.push l6 _)) l6
+    q = rd b l0
+    List.length l7 * 1000 + q
