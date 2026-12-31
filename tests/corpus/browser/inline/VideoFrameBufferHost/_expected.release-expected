@@ -2,6 +2,7 @@
 <body>
   <main>
     <button id="limit">"limit"</button>
+    <button id="checks">"checks"</button>
     <button id="format">"format"</button>
     <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
@@ -14,6 +15,7 @@
 <body>
   <main>
     <button id="limit">"limit"</button>
+    <button id="checks">"checks"</button>
     <button id="format">"format"</button>
     <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
@@ -22,10 +24,28 @@
     </ol>
   </main>
 </body>
+-- click #checks
+<body>
+  <main>
+    <button id="limit">"limit"</button>
+    <button id="checks">"checks"</button>
+    <button id="format">"format"</button>
+    <button id="colour">"colour"</button>
+    <button id="defect">"defect"</button>
+    <ol>
+      <li>"Err HostLimit"</li>
+      <li>"Err (BufferTooSmall 80 64)"</li>
+      <li>"Err (InvalidBufferTimestamp 9007199254740992)"</li>
+      <li>"Err InvalidVisibleRect"</li>
+      <li>"Err (StrideTooSmall 0 16)"</li>
+    </ol>
+  </main>
+</body>
 -- click #format
 <body>
   <main>
     <button id="limit">"limit"</button>
+    <button id="checks">"checks"</button>
     <button id="format">"format"</button>
     <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>
@@ -38,6 +58,7 @@
 <body>
   <main>
     <button id="limit">"limit"</button>
+    <button id="checks">"checks"</button>
     <button id="format">"format"</button>
     <button id="colour">"colour"</button>
     <button id="defect">"defect"</button>

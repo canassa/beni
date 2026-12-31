@@ -258,18 +258,17 @@ frameFromBuffer source options =
     if not (Js.typeIs constructor "function") then
         Err BufferUnsupported
     else
-        Js.catchIf
-            (λ⊤ → Ok (Js.to (Js.construct constructor [ bytes, bufferValue options ])))
-            typeError
-            λ_ →
-                -- Every other cause was refused above, so the host does not know
-                -- one of the enumerations' values, or has a limit of its own.
-                if not (buildsSmall constructor options.format Nothing) then
-                    Err (FormatUnsupported options.format)
-                else if not (buildsSmall constructor options.format options.colorSpace) then
-                    Err ColorSpaceUnsupported
-                else
-                    Err HostLimit
+        -- Made outside the catch: only the host's own TypeError is caught.
+        init = bufferValue options
+        Js.catchIf (λ⊤ → Ok (Js.to (Js.construct constructor [ bytes, init ]))) typeError λ_ →
+            -- Every other cause was refused above, so the host does not know
+            -- one of the enumerations' values, or has a limit of its own.
+            if not (buildsSmall constructor options.format Nothing) then
+                Err (FormatUnsupported options.format)
+            else if not (buildsSmall constructor options.format options.colorSpace) then
+                Err ColorSpaceUnsupported
+            else
+                Err HostLimit
 
 
 --| Clone a VideoFrame's reference to the same media resource, without copying pixels.
@@ -749,13 +748,11 @@ yuva bytes horizontal vertical =
 buildsSmall : Js.Value, PixelFormat, Maybe ColorSpace → Bool
 buildsSmall constructor format colors =
     options = { (bufferOptions format { width = 2, height = 2 } 0) | colorSpace = colors }
+    bytes = Js.construct (Js.global "Uint8Array") [ Js.from 32 ]
+    init = bufferValue options
     Js.catchIf
         (λ⊤ →
-            made =
-                Js.construct constructor
-                    [ Js.construct (Js.global "Uint8Array") [ Js.from 32 ]
-                    , bufferValue options
-                    ]
+            made = Js.construct constructor [ bytes, init ]
             _ = Js.call made "close" []
             True
         )
