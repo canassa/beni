@@ -1,0 +1,46 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <main>
+      <!---->
+      <section data-arm="update-none">"none"</section>
+      <!---->
+      <!---->
+      <!---->
+      <section data-arm="bump-none">"0"</section>
+      <!---->
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      <!---->
+      <section data-arm="update">"102"</section>
+      <!---->
+      <!---->
+      <!---->
+      <section data-arm="bump">"6"</section>
+      <!---->
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      <!---->
+      <section data-arm="update-none">"none"</section>
+      <!---->
+      <!---->
+      <!---->
+      <section data-arm="bump-none">"0"</section>
+      <!---->
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>

@@ -1,0 +1,74 @@
+-- A helper whose arm updates its record parameter, `{ r | n = … }`, called
+-- in a hole of its caller's markup with a fresh record. Where records are
+-- written in place, a record update edits its record, so a declaration
+-- that makes one is not total, as a list writer is not: the lowering
+-- evaluates the call once, in its hole, and the hole's own write drops the
+-- arguments the hole handed the helper (ownership-kernel.md §6 rule 12, *A
+-- hole evaluated once*; `browser-inline.md` §8.2, amended 2026-12-31;
+-- #3460). Before, the helper was total, so the call counted as one the
+-- lowering may run again, and the caller's markup held the record after
+-- its change: refused, where the same helper over a `Dict` field is
+-- accepted. Its live twin is `RecordUpdateHelperCallLive`.
+import Browser
+import Html exposing (Html)
+import List
+import Tea
+
+
+type alias R =
+    xs : List Int
+    n : Int
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+byUpd : R, Int → Html Msg
+byUpd r k =
+    <>
+        {if k > 1 then
+            <section data-arm="update">{({ r | n = k + 100 }).n}</section>
+         else
+            <section data-arm="update-none">none</section>
+        }
+    </>
+
+
+bump : R → R
+bump r = { r | n = r.n + 1 }
+
+
+byBump : R, Int → Html Msg
+byBump r k =
+    <>
+        {if k > 1 then
+            <section data-arm="bump">{(bump r).n}</section>
+         else
+            <section data-arm="bump-none">{k}</section>
+        }
+    </>
+
+
+page : Int → Html Msg
+page k =
+    <main>
+        {byUpd { xs = [ 1 ], n = 0 } k}
+        {byBump { xs = [ 2 ], n = 5 } k}
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+view : Bool → Html Msg
+view shown = page (if shown then 2 else 0)
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"
