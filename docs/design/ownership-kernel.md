@@ -1969,6 +1969,25 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    *Before, Bike Wars' `pureUpdate` (`Maybe.withDefault model (Maybe.map maybeKey (handleInput
    model _))`) was refused five times (`later-use`; `run/ArmsOfTwoCalls` and its live twin, a
    default written on the `Nothing` path).*
+   - **Two calls' arms on one local** (*added 2026-12-30, #3406*; `Frame.arm_calls`, `armsApart`,
+     `argLocal`). Where the argument that a call's arms match is a local of the declaration, read
+     as it is (an instruction `local`), the call notes that local, and each arm the constructor it
+     matches (`arm_sel`). Two arms of one context (`compatible`'s siblings) of two such calls that
+     note one local and match two constructors are on no run together, as two arms of one `case`
+     are. *The argument:* a run that takes an arm of such a call has, in the local, a value made with
+     that arm's constructor (the callee's `case` is its whole body, and the arm matches every value
+     of its constructor); a local is bound once in a run of its frame, and the constructor of a
+     value is never written in place. An arm that matches whatever no arm before it did (`arm_any`)
+     notes no constructor, and is apart from nothing so. Two arms that match one constructor stay
+     compatible: a run takes both. The tree of contexts does not change, so no meeting and no climb
+     does either; only the test of two siblings reads the note. Before, of `rᵢ =
+     Maybe.withDefault (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` for i = 1 to 4, an atom of `r₁` in `r₃`
+     had been met with line 2's and line 3's `Nothing` arms and kept the first and the last arm of
+     its way (§8.1, *Item 3, amended*): the arm of line 2, the one that line 2's write in `Just`
+     leaves, was dropped, and the write was refused at line 4's read. Now line 3's `Nothing` arm of
+     `map` on `k` is apart from line 2's `Just` arm. A chain over two locals (`k` and `j` by turns)
+     is refused as before: dropping an arm is the pessimistic side (`run/ArmsOnOneLocal` and its
+     live twin; `ownership/KeptReadsFour`, `KeptReadsFive`).
    **A callee's answers** (*added 2026-12-22, #3084*; `Check.Mod.ansCase`, `ansMask`, `ansWalks`,
    `publishAnswers`, `Mod.only_ans`, `ans_can`, `Frame.ansCan`). A run answers one constructor, and
    a contract that is the union of the runs reads a write made on the runs that answer `Ok` as made

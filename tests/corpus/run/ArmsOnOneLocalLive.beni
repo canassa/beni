@@ -1,0 +1,39 @@
+-- The live twin of `ArmsOnOneLocal`: after the chain, a function in
+-- `map`'s `Just` arm of the same local `k` reads `r1` whole. A run that
+-- takes that arm took line 2's `Just` arm too, which wrote `r1`, so the
+-- read is of the written record, and the write is refused under
+-- `--records-in-place` (`ownership-kernel.md` §6 rule 7, *Two calls'
+-- arms on one local*: two arms that match one constructor are on one run).
+import Maybe
+import Node exposing (Program)
+import String
+
+
+type alias R =
+    n : Int
+    xs : List Int
+
+
+bump : R, Int → R
+bump r k = { r | n = r.n + k }
+
+
+total : R → Int
+total r = r.n + List.length r.xs
+
+
+step : Maybe Int, R → Int
+step k r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) r0
+    r2 = Maybe.withDefault (Maybe.map k (bump r1 _)) r1
+    r3 = Maybe.withDefault (Maybe.map k (bump r2 _)) r2
+    m = Maybe.withDefault (Maybe.map k λv → total r1 + v) 0
+    r3.n * 100 + m
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.fromInt (step (Just 3) { n = 1, xs = [] })
+        , String.fromInt (step Nothing { n = 1, xs = [] })
+        ]
