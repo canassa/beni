@@ -1,0 +1,15 @@
+{
+  "platform": true,
+  "name": "probe",
+  "platforms": [
+    "browser-inline"
+  ],
+  "reexports": [
+    "Browser",
+    "Tea",
+    "Cmd",
+    "Sub",
+    "Html",
+    "Browser.Video"
+  ]
+}

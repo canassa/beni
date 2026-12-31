@@ -469,6 +469,7 @@ Browser.Image.bitmapFromBytes : Binary.Source, String, Maybe Crop, BitmapOptions
 Browser.Image.dataFromView : Binary.View, Int, Maybe Int, Settings → Result Browser.Image.Error Browser.Image.Data
 Browser.Video.byId : String → Result Browser.Video.Error Browser.Video.Element
 Browser.Video.frame : Browser.Source.Input, FrameOptions → Result Browser.Video.Error Browser.Video.Frame
+Browser.Video.frameFromBuffer : Binary.Source, BufferOptions → Result Browser.Video.BufferError Browser.Video.Frame
 Browser.Canvas.byId : String → Result Browser.Canvas.Error Browser.Canvas.Canvas
 Browser.Canvas.offscreen : Int, Int → Result Browser.Canvas.Error Browser.Canvas.OffscreenCanvas
 Browser.Canvas.transfer : Browser.Canvas.Canvas → Result CanvasError Browser.Canvas.OffscreenCanvas
@@ -483,12 +484,14 @@ only its own failures (`binary.md` §2). `word64`/`Word64` replace
 `u64Words`/`U64`. Elements are acquired with `byId`; `Image.bitmap` (any
 decoded source, with the crop overload) and `Image.bitmapFromBytes` (encoded
 bytes with a MIME type) are `ImageInput`'s two arms of the proposed `decode`,
-and `Image.decodeElement` decodes an element in place. A VideoFrame built from
-raw pixel buffers is #2250. `Canvas.transfer` waits for #1299.
+and `Image.decodeElement` decodes an element in place. `Canvas.transfer` waits
+for #1299. **Amended 2026-12-30 (#2250):** `Video.frameFromBuffer` builds a
+VideoFrame from raw pixel buffers, with the error type and the checks that
+[browser-sources.md](browser-sources.md), *A frame from a pixel buffer*, gives.
 
 `ImageInput` includes decoded source handles and encoded bytes (with MIME where
-needed); `VideoFrameSource` includes typed image sources and raw pixel-buffer
-descriptors (the latter is #2250). Full VideoFrame construction metadata and image decoding options
+needed); `VideoFrameSource` includes typed image sources (`Video.frame`) and raw
+pixel-buffer descriptors (`Video.frameFromBuffer`). Full VideoFrame construction metadata and image decoding options
 belong to those supporting modules, not an unchecked dictionary argument.
 GPU source-sum constructors wrap each resulting handle without exposing its
 native object. Typed worker message transfers can also receive Bitmap, Frame,

@@ -1,0 +1,43 @@
+--! What a page cannot read of a native VideoFrame through `Browser.Video`: its
+--! format, visible rectangle, colour space and pixels.
+
+import Browser.Video as Video
+import Js
+
+
+--| The frame's format, visible rectangle and colour space, as JSON.
+pub describe : Video.Frame → String
+describe frame =
+    value = Js.from frame
+    rect = Js.get value "visibleRect"
+    Js.to
+        (Js.call (Js.global "JSON") "stringify"
+            [ Js.array
+                [ Js.get value "format"
+                , Js.get rect "x"
+                , Js.get rect "y"
+                , Js.get rect "width"
+                , Js.get rect "height"
+                , Js.get value "colorSpace"
+                ]
+            ]
+        )
+
+
+--| The frame drawn on a 2 × 2 canvas: the RGBA bytes of its four pixels.
+pub pixels : Video.Frame → String
+pixels frame =
+    canvas = Js.construct (Js.global "OffscreenCanvas") [ Js.from 2, Js.from 2 ]
+    context = Js.call canvas "getContext" [ Js.from "2d" ]
+    _ = Js.call context "drawImage" [ Js.from frame, Js.from 0, Js.from 0 ]
+    data = Js.call context "getImageData" [ Js.from 0, Js.from 0, Js.from 2, Js.from 2 ]
+    Js.to (Js.call (Js.get data "data") "join" [ Js.from " " ])
+
+
+--| A resizable ArrayBuffer of 64 bytes, which no page can make itself.
+pub resizable : ⊤ → a
+resizable ⊤ =
+    Js.to
+        (Js.construct (Js.global "ArrayBuffer")
+            [ Js.from 64, Js.object [ ( "maxByteLength", Js.from 128 ) ] ]
+        )

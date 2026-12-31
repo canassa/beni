@@ -156,6 +156,35 @@ module Browser.Video
   type Alpha
     Keep
     Discard
+  type BufferError
+    BufferUnsupported
+    BufferBacking
+    InvalidBufferTimestamp
+    InvalidBufferDuration
+    InvalidCodedSize
+    InvalidBufferRotation
+    InvalidDisplaySize
+    InvalidVisibleRect
+    MisalignedVisibleRect
+    WrongPlaneCount
+    InvalidPlane
+    StrideTooSmall
+    PlaneTooLarge
+    PlanesOverlap
+    BufferTooSmall
+    FormatUnsupported
+    ColorSpaceUnsupported
+    HostLimit
+  alias BufferOptions
+    BufferOptions
+  type ColorPrimaries
+    PrimariesBt709
+    PrimariesBt470bg
+    PrimariesSmpte170m
+    PrimariesBt2020
+    PrimariesSmpte432
+  alias ColorSpace
+    ColorSpace
   alias Element
   type Error
     Unsupported
@@ -174,13 +203,54 @@ module Browser.Video
   alias Frame
   alias FrameOptions
     FrameOptions
+  type MatrixCoefficients
+    MatrixRgb
+    MatrixBt709
+    MatrixBt470bg
+    MatrixSmpte170m
+    MatrixBt2020Ncl
+  type PixelFormat
+    I420
+    I420P10
+    I420P12
+    I420A
+    I420AP10
+    I420AP12
+    I422
+    I422P10
+    I422P12
+    I422A
+    I422AP10
+    I422AP12
+    I444
+    I444P10
+    I444P12
+    I444A
+    I444AP10
+    I444AP12
+    NV12
+    RGBA
+    RGBX
+    BGRA
+    BGRX
+  alias PlaneLayout
+    PlaneLayout
   alias Rect
     Rect
+  type TransferCharacteristics
+    TransferBt709
+    TransferSmpte170m
+    TransferSrgb
+    TransferLinear
+    TransferPq
+    TransferHlg
+  value bufferOptions : PixelFormat, { height : Int, width : Int }, Int → BufferOptions
   value byId : String → Result Error Element  -- impure
   value clone : Frame → Result Error Frame  -- impure
   value close : Frame → ⊤  -- impure
   value closed : Frame → Bool  -- impure
   value frame : Input, FrameOptions → Result Error Frame  -- impure
+  value frameFromBuffer : Source, BufferOptions → Result BufferError Frame  -- impure
   value frameOptions : ⊤ → FrameOptions
   value info : Frame → { closed : Bool, codedHeight : Int, codedWidth : Int, displayHeight : Int, displayWidth : Int, duration : Maybe Int, flip : Bool, rotation : Float, timestamp : Int }  -- impure
 module Browser.Worker
