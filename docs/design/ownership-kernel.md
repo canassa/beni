@@ -1969,6 +1969,25 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    *Before, Bike Wars' `pureUpdate` (`Maybe.withDefault model (Maybe.map maybeKey (handleInput
    model _))`) was refused five times (`later-use`; `run/ArmsOfTwoCalls` and its live twin, a
    default written on the `Nothing` path).*
+   - **Two calls' arms on one local** (*added 2026-12-30, #3406*; `Frame.arm_calls`, `armsApart`,
+     `argLocal`). Where the argument that a call's arms match is a local of the declaration, read
+     as it is (an instruction `local`), the call notes that local, and each arm the constructor it
+     matches (`arm_sel`). Two arms of one context (`compatible`'s siblings) of two such calls that
+     note one local and match two constructors are on no run together, as two arms of one `case`
+     are. *The argument:* a run that takes an arm of such a call has, in the local, a value made with
+     that arm's constructor (the callee's `case` is its whole body, and the arm matches every value
+     of its constructor); a local is bound once in a run of its frame, and the constructor of a
+     value is never written in place. An arm that matches whatever no arm before it did (`arm_any`)
+     notes no constructor, and is apart from nothing so. Two arms that match one constructor stay
+     compatible: a run takes both. The tree of contexts does not change, so no meeting and no climb
+     does either; only the test of two siblings reads the note. Before, of `rᵢ =
+     Maybe.withDefault (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` for i = 1 to 4, an atom of `r₁` in `r₃`
+     had been met with line 2's and line 3's `Nothing` arms and kept the first and the last arm of
+     its way (§8.1, *Item 3, amended*): the arm of line 2, the one that line 2's write in `Just`
+     leaves, was dropped, and the write was refused at line 4's read. Now line 3's `Nothing` arm of
+     `map` on `k` is apart from line 2's `Just` arm. A chain over two locals (`k` and `j` by turns)
+     is refused as before: dropping an arm is the pessimistic side (`run/ArmsOnOneLocal` and its
+     live twin; `ownership/KeptReadsFour`, `KeptReadsFive`).
    **A callee's answers** (*added 2026-12-22, #3084*; `Check.Mod.ansCase`, `ansMask`, `ansWalks`,
    `publishAnswers`, `Mod.only_ans`, `ans_can`, `Frame.ansCan`). A run answers one constructor, and
    a contract that is the union of the runs reads a write made on the runs that answer `Ok` as made
@@ -4609,7 +4628,12 @@ paths:
   roots are above the highest root of the write's atoms of the group, or the earliest time is at or
   after the write's, and `any` is above every root of the write (`floorBelow`). Then each atom of the
   read is of no root and entry of the write, or is old for it; the pair was never a later read of the
-  write, and the unit that the pair counts is all its work. Where the floor is not apart, the floor of
+  write, and the unit that the pair counts is all its work. *Amended 2026-12-31 (#3417):* the floor
+  also keeps, over `any` and all its groups, the lowest root of names that never became old, the
+  lowest root and the earliest time of the others (`FloorLow`), and where those pass the write's
+  highest root and its time, every group passes and none is read: the same answer at a fraction of
+  the work. A safe build reads the groups too and stops where they disagree. The bytes a floor
+  counts do not count them, so that no walk reaches a limit sooner. Where the floor is not apart, the floor of
   each arm of a join that can be the value while the write runs (`armLive`, the arms that `reach` and
   `leaves` walk) and of each part of a construction is read in its place, to 8 deep (`valApart`), a
   unit for each. The floor of a closure and of a value of no claim is that of the atoms that `leaves`
@@ -5479,7 +5503,13 @@ paths:
   through a stale slice stops the program where it reads, and the block holds no memory. Each such
   block splits a mapping of the process, so at most 8 192 of a walk are closed, and the later ones are
   poisoned. A chain of
-  5 000 writes held 1.09 GB in a safe build, and 0.46 GB now, against 0.27 GB in a release build. The other lists behind an element (the indexes of a pair of layouts and of a
+  5 000 writes held 1.09 GB in a safe build, and 0.46 GB now, against 0.27 GB in a release build.
+  *Amended 2026-12-31 (#3417):* in a release build the large blocks live where a walk ends, and each
+  one freed, go to a pool of the module's walks, at most 64 MiB, and a large block asked for later
+  takes one of at least its size and at most twice it (`WalkArena.pool`). A block the system maps is
+  new pages, and the 72 chains of report 135 touched 0.94 GB of them for the first time, a third of
+  their time. A safe build keeps no pool: it retires each block a walk lets go and gives the rest
+  back at the walk's end, as before. The other lists behind an element (the indexes of a pair of layouts and of a
   construction's parts) are not counted: each is filled by work that the budget of units counts,
   so that budget bounds them, and not this one. Nor are the other stores of a frame that are in no
   store of `quiet_parts`. Each is a fact of one step, or a list that one step fills and empties,

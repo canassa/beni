@@ -8,7 +8,7 @@ module KeptReadsThree
   29:42 call KeptReadsThree.bump r2.n=: accepted callback-param
   35:29 call Maybe.map <value>.n=: accepted param
   35:42 call KeptReadsThree.bump r0.n=: accepted callback-param
-  36:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 38:7 (r3.n)
+  36:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 38:14 (r1.n)
   36:42 call KeptReadsThree.bump r1.n=: accepted callback-param
   37:29 call Maybe.map <value>.n=: rejected later-use: it is read again at 38:14 (r1.n)
   37:42 call KeptReadsThree.bump r2.n=: accepted callback-param

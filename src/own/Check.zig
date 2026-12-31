@@ -421,9 +421,27 @@ pub const WalkArena = struct {
     /// In safe builds, how many of `retired` have their pages closed
     /// (`retire`): at most `closed_max`.
     closed: u32 = 0,
+    /// Outside safe builds, the large blocks live where a walk ended
+    /// (`reset`) or let go (`free`), kept for the blocks asked after them,
+    /// at most `pool_max` bytes: a block that the system maps is new pages,
+    /// and a module of many walks that each grow lists of megabytes spent a
+    /// third of its time on their first touch (#3417). Each is the whole
+    /// block that the allocator gave. A safe build keeps none (`pools`): it
+    /// retires each block a walk lets go and gives back the rest at the
+    /// reset, and so a read through a stale slice of one is found.
+    pool: std.ArrayList([]u8) = .empty,
+    pool_bytes: usize = 0,
+    /// Whether the walks keep a pool (`pool`), and whether a block a walk
+    /// lets go is retired and none moves (`retire`): a release build
+    /// pools, a safe build retires. A test sets them to run a release
+    /// build's paths in a safe one.
+    pools: bool = !safe,
+    retires: bool = safe,
 
     /// The fewest bytes of a block that is not in the arena.
     pub const big_min = 64 * 1024;
+    /// The most bytes of large blocks that `pool` keeps.
+    pub const pool_max = 64 * 1024 * 1024;
     /// The byte a retired block is filled with: every `u32` of it reads
     /// 0xAAAAAAAA, far past the roots, values and contexts of any walk.
     pub const poison: u8 = 0xAA;
@@ -439,6 +457,7 @@ pub const WalkArena = struct {
 
     /// Free every large block, and reset the arena (`mode`).
     pub fn reset(w: *WalkArena, mode: std.heap.ArenaAllocator.ResetMode) bool {
+        if (w.pools and mode == .retain_capacity) w.poolBig();
         w.freeBig();
         w.big.clearRetainingCapacity();
         return w.arena.reset(mode);
@@ -446,9 +465,51 @@ pub const WalkArena = struct {
 
     pub fn deinit(w: *WalkArena) void {
         w.freeBig();
+        for (w.pool.items) |b| w.gpa.rawFree(b, big_align, @returnAddress());
+        w.pool.deinit(w.gpa);
         w.big.deinit(w.gpa);
         w.retired.deinit(w.gpa);
         w.arena.deinit();
+    }
+
+    /// The large blocks live at the end of a walk into `pool`, while it
+    /// holds at most `pool_max` bytes; `freeBig` gives back the rest.
+    fn poolBig(w: *WalkArena) void {
+        const before = w.pool.items.len;
+        var it = w.big.iterator();
+        while (it.next()) |e| {
+            const p: [*]u8 = @ptrFromInt(e.key_ptr.*);
+            _ = w.toPool(p[0..e.value_ptr.*]);
+        }
+        for (w.pool.items[before..]) |b| _ = w.big.remove(@intFromPtr(b.ptr));
+    }
+
+    /// Large block `b`, whole, into `pool`, where it fits in `pool_max`.
+    fn toPool(w: *WalkArena, b: []u8) bool {
+        if (w.pool_bytes + b.len > pool_max) return false;
+        w.pool.ensureUnusedCapacity(w.gpa, 1) catch return false;
+        w.pool.appendAssumeCapacity(b);
+        w.pool_bytes += b.len;
+        return true;
+    }
+
+    /// A block of `pool` of at least `len` bytes and at most twice that,
+    /// the smallest, taken out of the pool; null where there is none.
+    fn fromPool(w: *WalkArena, len: usize) ?[]u8 {
+        const i = w.inPool(len) orelse return null;
+        const b = w.pool.swapRemove(i);
+        w.pool_bytes -= b.len;
+        return b;
+    }
+
+    /// The place in `pool` of the block `fromPool` takes for `len`.
+    fn inPool(w: *const WalkArena, len: usize) ?usize {
+        var best: ?usize = null;
+        for (w.pool.items, 0..) |b, i| {
+            if (b.len < len or b.len / 2 > len) continue;
+            if (best == null or b.len < w.pool.items[best.?].len) best = i;
+        }
+        return best;
     }
 
     fn freeBig(w: *WalkArena) void {
@@ -524,7 +585,13 @@ pub const WalkArena = struct {
         if (len < big_min or alignment.order(big_align) == .gt) return w.arena.allocator().rawAlloc(len, alignment, ret_addr);
         w.big.ensureUnusedCapacity(w.gpa, 1) catch return null;
         // A slot for each live block where it is retired (`free`).
-        if (safe) w.retired.ensureTotalCapacity(w.gpa, w.retired.items.len + w.big.count() + 1) catch return null;
+        if (w.retires) w.retired.ensureTotalCapacity(w.gpa, w.retired.items.len + w.big.count() + 1) catch return null;
+        // A block of the pool is as long as the allocator made it: `big`
+        // holds that length, which each later call hands the allocator.
+        if (w.fromPool(len)) |b| {
+            w.big.putAssumeCapacity(@intFromPtr(b.ptr), b.len);
+            return b.ptr;
+        }
         const p = w.gpa.rawAlloc(len, big_align, ret_addr) orelse return null;
         w.big.putAssumeCapacity(@intFromPtr(p), len);
         return p;
@@ -533,8 +600,16 @@ pub const WalkArena = struct {
     fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
         const w: *WalkArena = @ptrCast(@alignCast(ctx));
         if (memory.len >= big_min) if (w.big.getPtr(@intFromPtr(memory.ptr))) |len| {
-            // In place only: the block keeps its address.
-            if (new_len < big_min or !w.gpa.rawResize(memory, big_align, new_len, ret_addr)) return false;
+            // In place only: the block keeps its address. A block of the
+            // pool can be longer than the caller asked: within it, nothing
+            // moves.
+            if (new_len < big_min) return false;
+            if (len.* != memory.len and new_len <= len.*) return true;
+            // A block that grows into new pages where `pool` has one of
+            // that size: the caller copies it there (`alloc`).
+            if (new_len > len.* and w.inPool(new_len) != null) return false;
+            const p: [*]u8 = memory.ptr;
+            if (!w.gpa.rawResize(p[0..len.*], big_align, new_len, ret_addr)) return false;
             len.* = new_len;
             return true;
         };
@@ -549,9 +624,13 @@ pub const WalkArena = struct {
         if (memory.len >= big_min and w.big.contains(@intFromPtr(memory.ptr))) {
             // A safe build moves no block: the caller copies it to a new one,
             // and the old one is retired (`free`).
-            if (safe or new_len < big_min) return null;
+            if (w.retires or new_len < big_min) return null;
+            const have = w.big.get(@intFromPtr(memory.ptr)).?;
+            if (have != memory.len and new_len <= have) return memory.ptr;
+            if (new_len > have and w.inPool(new_len) != null) return null;
             w.big.ensureUnusedCapacity(w.gpa, 1) catch return null;
-            const p = w.gpa.rawRemap(memory, big_align, new_len, ret_addr) orelse return null;
+            const whole: [*]u8 = memory.ptr;
+            const p = w.gpa.rawRemap(whole[0..have], big_align, new_len, ret_addr) orelse return null;
             _ = w.big.remove(@intFromPtr(memory.ptr));
             w.big.putAssumeCapacity(@intFromPtr(p), new_len);
             return p;
@@ -562,14 +641,18 @@ pub const WalkArena = struct {
 
     fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
         const w: *WalkArena = @ptrCast(@alignCast(ctx));
-        if (memory.len >= big_min) if (w.big.fetchRemove(@intFromPtr(memory.ptr))) |_| {
-            if (safe) {
-                w.retire(memory);
+        if (memory.len >= big_min) if (w.big.fetchRemove(@intFromPtr(memory.ptr))) |kv| {
+            // The whole block, which is longer than `memory` where it came
+            // from `pool`.
+            const whole = memory.ptr[0..kv.value];
+            if (w.retires) {
+                w.retire(whole);
                 // Reserved where the block was made (`alloc`).
-                w.retired.appendAssumeCapacity(memory);
+                w.retired.appendAssumeCapacity(whole);
                 return;
             }
-            w.gpa.rawFree(memory, big_align, ret_addr);
+            if (w.pools and w.toPool(whole)) return;
+            w.gpa.rawFree(whole, big_align, ret_addr);
             return;
         };
         w.arena.allocator().rawFree(memory, alignment, ret_addr);
@@ -606,6 +689,51 @@ test "a walk's large blocks are their own, and its small ones are in the arena" 
     _ = w.reset(.retain_capacity);
     try std.testing.expectEqual(@as(usize, 0), w.big.count());
     try std.testing.expectEqual(@as(usize, 0), w.retired.items.len);
+}
+
+test "a walk takes the large blocks of the walk before it, whole" {
+    var w: WalkArena = .init(std.testing.allocator);
+    defer w.deinit();
+    // A release build's paths, in every build.
+    w.pools = true;
+    w.retires = false;
+    const a = w.allocator();
+    const first = try a.alloc(u8, 3 * WalkArena.big_min);
+    _ = w.reset(.retain_capacity);
+    // The block live at the reset is the pool's, and no walk's.
+    try std.testing.expectEqual(@as(usize, 0), w.big.count());
+    try std.testing.expectEqual(@as(usize, 1), w.pool.items.len);
+    // A block of at most twice the size asked is taken, and grows within
+    // itself.
+    const next = try a.alloc(u8, 2 * WalkArena.big_min);
+    try std.testing.expectEqual(first.ptr, next.ptr);
+    try std.testing.expectEqual(@as(usize, 0), w.pool.items.len);
+    try std.testing.expect(a.resize(next, 3 * WalkArena.big_min));
+    const grown = next.ptr[0 .. 3 * WalkArena.big_min];
+    @memset(grown, 7);
+    // A block of more than twice the size asked is not taken.
+    _ = w.reset(.retain_capacity);
+    const small = try a.alloc(u8, WalkArena.big_min);
+    try std.testing.expect(small.ptr != first.ptr);
+    try std.testing.expectEqual(@as(usize, 1), w.pool.items.len);
+    // A block let go goes to the pool too.
+    a.free(small);
+    try std.testing.expectEqual(@as(usize, 2), w.pool.items.len);
+    try std.testing.expect(w.pool_bytes <= WalkArena.pool_max);
+    // A block that would grow into new pages, where the pool has one of
+    // that size, is not grown in place: its caller copies it there.
+    const v = try a.alloc(u8, WalkArena.big_min);
+    try std.testing.expectEqual(small.ptr, v.ptr);
+    try std.testing.expect(!a.resize(v, 2 * WalkArena.big_min));
+    try std.testing.expect(a.remap(v, 2 * WalkArena.big_min) == null);
+    const into = try a.alloc(u8, 2 * WalkArena.big_min);
+    try std.testing.expectEqual(first.ptr, into.ptr);
+    // A block let go through a shorter view of it is given back whole:
+    // the testing allocator checks the length.
+    w.pools = false;
+    a.free(into);
+    a.free(v);
+    try std.testing.expectEqual(@as(usize, 0), w.big.count());
 }
 
 pub const Mod = struct {
@@ -2140,38 +2268,109 @@ pub const Mod = struct {
         if (td.kind != .type) return null;
         if (ordinal >= td.ctors_end - td.ctors_start) return null;
         const want = td.ctors_start + ordinal;
-        // The references that are a pattern's, or a call's callee, are not
-        // read as bare ones.
-        var not_bare: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
+        var not_bare = try m.notBare();
         defer not_bare.deinit(m.gpa);
-        for (m.tags, m.datas) |t, d| if ((t == .pat_ctor or t == .call) and d.lhs < m.tags.len) not_bare.set(d.lhs);
-        var call_bad: std.ArrayList([]const u64) = .empty;
-        defer call_bad.deinit(a);
-        var bare_bad: std.ArrayList([]const u64) = .empty;
-        defer bare_bad.deinit(a);
-        var bare_any = false;
-        for (m.tags, m.datas, 0..) |t, d, i| {
-            const site = if (t == .call)
-                d.lhs < m.tags.len and m.tags[d.lhs] == .ctor and m.datas[d.lhs].lhs == want
-            else if (t == .ctor) d.lhs == want and !not_bare.isSet(i) else false;
-            if (!site) continue;
+        var acc: CtorAcc = .{};
+        defer acc.deinit(a);
+        for (0..m.tags.len) |i| {
+            const site = m.ctorSiteAt(&not_bare, i) orelse continue;
+            if (site.ctor != want) continue;
+            try acc.add(a, m, i, site.bare);
+            if (acc.dead) return null;
+        }
+        return try acc.finish(a, ordinal);
+    }
+
+    /// The constructions of every constructor of this module in one scan
+    /// of its instructions (#3416), by the constructor's index in
+    /// `Bir.ctors`: what `ctorSites` finds for each. Null where the module
+    /// has a decoder. Free it with `freeCtorAccs`.
+    fn allCtorSites(m: *Mod, a: Allocator) Allocator.Error!?[]CtorAcc {
+        if (m.in.dispatch) |dt| for (dt.terms) |t| if (t == .codec) return null;
+        const accs = try a.alloc(CtorAcc, m.bir.ctors.len);
+        @memset(accs, .{});
+        errdefer freeCtorAccs(a, accs);
+        var not_bare = try m.notBare();
+        defer not_bare.deinit(m.gpa);
+        for (0..m.tags.len) |i| {
+            const site = m.ctorSiteAt(&not_bare, i) orelse continue;
+            if (site.ctor >= accs.len) continue;
+            try accs[site.ctor].add(a, m, i, site.bare);
+        }
+        return accs;
+    }
+
+    fn freeCtorAccs(a: Allocator, accs: []CtorAcc) void {
+        for (accs) |*c| c.deinit(a);
+        a.free(accs);
+    }
+
+    /// The constructions of one constructor, read in instruction order.
+    const CtorAcc = struct {
+        /// A construction of a call that a walk did not see given up, or
+        /// that no walk reached: the constructor has no fact.
+        dead: bool = false,
+        bare_any: bool = false,
+        call_bad: std.ArrayList([]const u64) = .empty,
+        bare_bad: std.ArrayList([]const u64) = .empty,
+
+        fn add(c: *CtorAcc, a: Allocator, m: *const Mod, i: usize, bare: bool) Allocator.Error!void {
+            if (c.dead) return;
             switch (m.cmd_sites[i]) {
                 1 => {},
                 // Given up but at some locations below the constructor's
                 // arguments: the location asked must be apart from each.
-                3 => try (if (t == .ctor) &bare_bad else &call_bad).appendSlice(a, m.cmd_bad[i]),
-                else => if (t == .ctor) {
-                    bare_any = true;
-                } else return null,
+                3 => try (if (bare) &c.bare_bad else &c.call_bad).appendSlice(a, m.cmd_bad[i]),
+                else => if (bare) {
+                    c.bare_any = true;
+                } else {
+                    c.dead = true;
+                },
             }
         }
-        return .{
-            .type = 0,
-            .ordinal = ordinal,
-            .bare_any = bare_any,
-            .call_bad = try call_bad.toOwnedSlice(a),
-            .bare_bad = try bare_bad.toOwnedSlice(a),
-        };
+
+        fn deinit(c: *CtorAcc, a: Allocator) void {
+            c.call_bad.deinit(a);
+            c.bare_bad.deinit(a);
+        }
+
+        /// The `Contract.MsgCtor` of constructor `ordinal`, its `type` left
+        /// 0 and its paths in `a`; null where it is dead. Its lists move
+        /// into the answer.
+        fn finish(c: *CtorAcc, a: Allocator, ordinal: u32) Allocator.Error!?Contract.MsgCtor {
+            if (c.dead) return null;
+            const call_bad = try c.call_bad.toOwnedSlice(a);
+            errdefer a.free(call_bad);
+            const bare_bad = try c.bare_bad.toOwnedSlice(a);
+            return .{
+                .type = 0,
+                .ordinal = ordinal,
+                .bare_any = c.bare_any,
+                .call_bad = call_bad,
+                .bare_bad = bare_bad,
+            };
+        }
+    };
+
+    /// The references that are a pattern's, or a call's callee: they are
+    /// not read as bare ones.
+    fn notBare(m: *const Mod) Allocator.Error!std.DynamicBitSetUnmanaged {
+        var not_bare: std.DynamicBitSetUnmanaged = try .initEmpty(m.gpa, m.tags.len);
+        for (m.tags, m.datas) |t, d| if ((t == .pat_ctor or t == .call) and d.lhs < m.tags.len) not_bare.set(d.lhs);
+        return not_bare;
+    }
+
+    /// The constructor that instruction `i` constructs, by its index in
+    /// `Bir.ctors`: a call whose callee is a constructor, or a bare
+    /// reference to one (`bare`).
+    fn ctorSiteAt(m: *const Mod, not_bare: *const std.DynamicBitSetUnmanaged, i: usize) ?struct { ctor: u32, bare: bool } {
+        const d = m.datas[i];
+        switch (m.tags[i]) {
+            .call => if (d.lhs < m.tags.len and m.tags[d.lhs] == .ctor) return .{ .ctor = m.datas[d.lhs].lhs, .bare = false },
+            .ctor => if (!not_bare.isSet(i)) return .{ .ctor = d.lhs, .bare = true },
+            else => {},
+        }
+        return null;
     }
 
     /// Kernel §6.13, *A message a command builds*, fact 4: whether a
@@ -2344,6 +2543,8 @@ pub const Mod = struct {
     fn publishMsgFacts(m: *Mod, p: *Contract.Published) Allocator.Error!void {
         const a = p.arena.allocator();
         var ctors: std.ArrayList(Contract.MsgCtor) = .empty;
+        const sites = try m.allCtorSites(m.gpa);
+        defer if (sites) |accs| freeCtorAccs(m.gpa, accs);
         for (m.in.types.entries, 0..) |te, tid| {
             if (te.package != .app or te.module.int() != m.in.module or te.kind != .adt or te.arity != 0) continue;
             const di = te.decl.int();
@@ -2353,15 +2554,19 @@ pub const Mod = struct {
             // its facts would move every importer's key (kernel §7.1). An
             // importer that meets one in a message finds no fact (`no`).
             if (!td.is_pub) continue;
+            // A schema declaration's types are not read (`ctorSites`).
+            if (td.kind != .type) continue;
+            const accs = sites orelse break;
             for (0..td.ctors_end - td.ctors_start) |ord| {
-                const s = (try m.ctorSites(m.gpa, di, @intCast(ord))) orelse continue;
-                defer m.gpa.free(s.call_bad);
-                defer m.gpa.free(s.bare_bad);
-                var c = s;
-                c.type = @intCast(tid);
-                c.call_bad = try dupePaths(a, s.call_bad);
-                c.bare_bad = try dupePaths(a, s.bare_bad);
-                try ctors.append(a, c);
+                const s = &accs[td.ctors_start + ord];
+                if (s.dead) continue;
+                try ctors.append(a, .{
+                    .type = @intCast(tid),
+                    .ordinal = @intCast(ord),
+                    .bare_any = s.bare_any,
+                    .call_bad = try dupePaths(a, s.call_bad.items),
+                    .bare_bad = try dupePaths(a, s.bare_bad.items),
+                });
             }
         }
         p.msg_ctors = ctors.items;

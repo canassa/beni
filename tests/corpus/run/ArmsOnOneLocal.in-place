@@ -1,0 +1,1 @@
+Five lines of `Maybe.withDefault (Maybe.map k (bump r _)) r` on one local `k`: every write is accepted and runs in place (ownership-kernel.md §6 rule 7, *Two calls' arms on one local*; #3406). Its live twin is ArmsOnOneLocalLive.
