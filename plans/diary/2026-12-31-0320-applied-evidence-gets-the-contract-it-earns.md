@@ -18,3 +18,11 @@ of an applied method read it as unknown code, so their operands escape and a lat
 already ("a function that writes its parameter goes where the checker does not follow it"), so a
 live twin of this rule is refused twice. A lambda that captures a list the body made is not in
 `answers`, so it stays unknown code and refused as evidence: conservative, and unchanged.
+
+Two tests moved with the rule. `check/bad/inline/HostingEvidenceBoundToValue` was kept by #3341
+only for its one refusal left, `pub go = hostGo` as evidence with no fact; `go` now names its
+answer, and `go h = hostGo h` was already accepted, so it is deleted as #3341 deleted the twins
+whose hazard went. `runtime-calls-faults/constant-method.live` stays refused, now at the derived
+comparison that runs `keeper`'s contract (it writes the cell both operands hold), not at the push
+after it. The reviewer's 512 applied and constant variants of `evidence.mjs` found no program that
+the branch accepts and the lambda-bodied original refuses, and none that traps.
