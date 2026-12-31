@@ -85,4 +85,6 @@ view m =
 
 main : Tea.Program
 main =
-    Browser.mountAt (Tea.sandbox { init = λ⊤ → { n = 0, last = 0 }, update = update, view = view }) "root"
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → { n = 0, last = 0 }, update = update, view = view })
+        "root"
