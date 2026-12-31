@@ -514,6 +514,14 @@ project) against it, one step per line, `#` for a comment:
                                 `(the host follows the link to "<href>")`,
                                 so neither DOM leaves the page
     click <selector> <n>        `n` clicks in one task, then `(the step's task ended)`
+    click-wait <selector> <target> "<text>"
+                                a click, then a wait in real time, 5 s at
+                                most, until the `target` element's text is
+                                `text` or the page throws: for a native
+                                worker's work, which the page's settling
+                                does not wait for. Under `throws` only the
+                                throw ends the wait, since the text can
+                                show a task before the throw comes
     flush <selector>…           a click, then the program runtime's `flush()`
                                 in the same task, then `(flushed)`; with
                                 several selectors, each in turn, in one task

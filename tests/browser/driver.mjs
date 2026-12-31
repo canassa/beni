@@ -58,6 +58,12 @@
 //                               logs `(the host follows the link to "<href>")`
 //   click <selector> <n>        `n` of them in one task, then the line
 //                               `(the step's task ended)` in the transcript
+//   click-wait <selector> <target> "<text>"
+//                               a click, then a wait in real time, 5 s at
+//                               most, until the target's text is `text`
+//                               or the page throws: for a native worker's
+//                               work, which settling does not wait for.
+//                               Under `throws` only the throw ends it
 //   flush <selector>…           a click, then the program runtime's `flush`
 //                               export in the same task, then the line
 //                               `(flushed)`; with several selectors, each
@@ -1167,7 +1173,11 @@ async function load({ url, runtime }) {
 // `advance`, a promise of one.
 function step(s) {
   // One action and one observable completion, guarded by a real deadline.
-  // Native workers are outside the scheduler tracked by settle().
+  // Native workers are outside the scheduler tracked by settle(), so the
+  // wait must end at the completion the step is about. Under `throws` that
+  // is the throw alone: the text can show a task before the throw comes —
+  // a worker's message, then its `Defect` frame in a task of its own — and
+  // settle() does not wait for the second (#3206, #2646).
   if (s.command === "click-wait") {
     const clicked = step({ ...s, command: "click" });
     if (clicked !== null) return clicked;
@@ -1177,7 +1187,7 @@ function step(s) {
       const poll = () => {
         if (globalThis.__beniHarness.errors.length !== 0) return resolve(null);
         const target = document.querySelector(s.target);
-        if (target !== null && target.textContent === s.text) return resolve(null);
+        if (!s.throws && target !== null && target.textContent === s.text) return resolve(null);
         if (realNow() - now >= 5000) return resolve(`click-wait: ${s.target} did not become ${JSON.stringify(s.text)}`);
         globalThis.__beniHarness.clock.real(poll, 5);
       };
