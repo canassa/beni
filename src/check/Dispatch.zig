@@ -195,6 +195,11 @@ pub const DeclInfo = struct {
     /// `Convention.of` over this declaration, written by `Module.zig` (P6). Every
     /// consumer reads it through `Convention.ofDecl`.
     convention: Convention = .plain,
+    /// A `thunk` or `applied` value whose evaluation is pure and makes
+    /// nothing, so its value is kept per evidence (`Lower.memoArrow`). Any
+    /// other such value runs its body at each read or call (`language.md`
+    /// §6's table, amended 2026-12-30; #3415). Written by `Module.zig` (P6).
+    memo: bool = false,
 };
 
 /// A generalised constrained `let` function binding (checker-v2.md §8.4,

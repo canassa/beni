@@ -174,8 +174,8 @@ pub const Definition = enum {
     lambda,
     /// `($m…, $p1…$pn) => body($p1…$pn)`: a zero-parameter `function` whose
     /// body is not a lambda, applied to fresh parameters over its type's
-    /// arity. The body is computed once per evidence (`Lower.memoArrow`,
-    /// `language.md` §6),
+    /// arity. The body is computed at each call, or once per evidence where
+    /// `DeclInfo.memo` keeps it (`Lower.memoArrow`, `language.md` §6),
     /// and for `Cycles` it is still a VALUE (`defers`).
     applied,
     /// `($m…) => value`, its value kept per evidence.

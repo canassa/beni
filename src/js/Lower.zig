@@ -3935,9 +3935,9 @@ pub const Lowerer = struct {
                 if (variant == .direct and (l.unobserved[index] or l.unitResult(index, l.functionSuspends(body)))) try l.unobserved_arrows.append(l.scratch, arrow);
                 try l.constDecl(out, n, arrow, decl_p);
             },
-            .applied => try l.constDecl(out, n, try l.appliedArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, use.arity, body, p), decl_p),
+            .applied => try l.constDecl(out, n, try l.appliedArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, use.arity, body, p, keepsValue(l.in.dispatch, index)), decl_p),
             // `($m…) => value`, its value kept per evidence.
-            .thunk => try l.constDecl(out, n, try l.memoArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, &.{}, body, p), decl_p),
+            .thunk => try l.constDecl(out, n, try l.memoArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, &.{}, body, p, keepsValue(l.in.dispatch, index)), decl_p),
             .constant => {
                 var stmts: StmtList = .empty;
                 // A module-level `Js.Ref` that does not escape is a
@@ -4017,7 +4017,7 @@ pub const Lowerer = struct {
     /// `maxOf(ev…, $p1…$pn)`, rather than through its eta-expansion: there
     /// is nothing to compute. Any other body is computed once per evidence
     /// (`memoArrow`) and the value it gives is called.
-    fn appliedArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, arity: u32, body: Inst.Index, p: u32) !Node.Index {
+    fn appliedArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, arity: u32, body: Inst.Index, p: u32, keep: bool) !Node.Index {
         const args = try l.scratch.alloc(Node.Index, arity);
         const names = try l.scratch.alloc(JsIr.NameIndex, arity);
         for (args, names) |*arg, *param| {
@@ -4032,16 +4032,17 @@ pub const Lowerer = struct {
             const stmts = [_]Node.Index{try l.returnStmt(value, p)};
             return l.arrowOf(all.items, &stmts, p);
         }
-        return l.memoArrow(out, decl_name, evidence, names, body, p);
+        return l.memoArrow(out, decl_name, evidence, names, body, p, keep);
     }
 
     /// `($m…, $p…) => { … return D$ev$v($p…); }` — a constrained value with
     /// no parameters whose body is not a lambda (an `applied` function value,
-    /// or a `thunk`), defined so that its body runs ONCE PER EVIDENCE and not
-    /// at every read or call (`language.md` §6 *Evaluation
-    /// order*). The value is a function of its evidence alone, so the last
-    /// evidence and the value it gave are kept in two module-level `let`s,
-    /// `D$ev$k<i>` and `D$ev$v`, declared above the definition:
+    /// or a `thunk`). With `keep` (`Dispatch.DeclInfo.memo`: its evaluation
+    /// is pure and makes nothing) its body runs ONCE PER EVIDENCE and not at
+    /// every read or call (`language.md` §6 *Evaluation order*). The value
+    /// is a function of its evidence alone, so the last evidence and the
+    /// value it gave are kept in two module-level `let`s, `D$ev$k<i>` and
+    /// `D$ev$v`, declared above the definition:
     ///
     ///   let D$ev$k0, D$ev$v;
     ///   const D = ($m$0, $p$1) => {
@@ -4053,19 +4054,27 @@ pub const Lowerer = struct {
     /// computes. One instantiation — the common case, and the one a module
     /// whose evidence arguments are all module-level names always has — runs
     /// the body once, at its first use; a read with other evidence computes
-    /// again, which is what every read did before. Nothing else changes: the
-    /// convention, the arity and what an importer calls are `Convention`'s,
-    /// so no interface bit is needed and no initialisation order moves (the
-    /// body runs at the first use, exactly where it ran before).
-    fn memoArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, params: []const JsIr.NameIndex, body: Inst.Index, p: u32) !Node.Index {
-        const keys = try l.scratch.alloc(JsIr.NameIndex, evidence);
-        const decl_text = l.text(decl_name);
-        for (keys, 0..) |*key, k| {
-            key.* = try l.synthesisedName(try std.fmt.allocPrint(l.scratch, "{s}$ev$k{d}", .{ decl_text, k }));
-            try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(key.*), @backingInt(Node.OptionalIndex.none)));
+    /// again. Nothing else changes: the convention, the arity and what an
+    /// importer calls are `Convention`'s, so no interface bit is needed and
+    /// no initialisation order moves (the body runs at the first use).
+    ///
+    /// Without `keep` the body runs at each read of a thunk and each call of
+    /// an applied function, `($m…, $p…) => { …; return <body>($p…); }`: one
+    /// evidence can serve two instance types (`Box.make : Int → Box x` for
+    /// every `x`), so a kept value that made a cell would be read at the
+    /// wrong type (amended 2026-12-30; #3415).
+    fn memoArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, params: []const JsIr.NameIndex, body: Inst.Index, p: u32, keep: bool) !Node.Index {
+        const keys = try l.scratch.alloc(JsIr.NameIndex, if (keep) evidence else 0);
+        var cached: JsIr.NameIndex = undefined;
+        if (keep) {
+            const decl_text = l.text(decl_name);
+            for (keys, 0..) |*key, i| {
+                key.* = try l.synthesisedName(try std.fmt.allocPrint(l.scratch, "{s}$ev$k{d}", .{ decl_text, i }));
+                try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(key.*), @backingInt(Node.OptionalIndex.none)));
+            }
+            cached = try l.synthesisedName(try std.fmt.allocPrint(l.scratch, "{s}$ev$v", .{decl_text}));
+            try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(cached), @backingInt(Node.OptionalIndex.none)));
         }
-        const cached = try l.synthesisedName(try std.fmt.allocPrint(l.scratch, "{s}$ev$v", .{decl_text}));
-        try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(cached), @backingInt(Node.OptionalIndex.none)));
 
         var names: std.ArrayList(JsIr.NameIndex) = .empty;
         var k: u16 = 0;
@@ -4078,6 +4087,15 @@ pub const Lowerer = struct {
         defer l.case_depth = depth;
         var compute: StmtList = .empty;
         const value = try l.expr(&compute, body);
+        if (!keep) {
+            const result = if (params.len == 0) value else blk: {
+                const args = try l.scratch.alloc(Node.Index, params.len);
+                for (args, params) |*arg, param| arg.* = try l.ident(param, p);
+                break :blk try l.call(value, args, p);
+            };
+            try compute.append(l.scratch, try l.returnStmt(result, p));
+            return l.arrowOf(names.items, compute.items, p);
+        }
         try compute.append(l.scratch, try l.add(.assign_stmt, p, (try l.ident(cached, p)).int(), value.int()));
         var changed: ?Node.Index = null;
         for (keys, 0..) |key, i| {
@@ -4095,6 +4113,12 @@ pub const Lowerer = struct {
         };
         try stmts.append(l.scratch, try l.returnStmt(result, p));
         return l.arrowOf(names.items, stmts.items, p);
+    }
+
+    /// Whether declaration `index`'s value is kept per evidence
+    /// (`Dispatch.DeclInfo.memo`, `memoArrow`).
+    fn keepsValue(dispatch: *const Dispatch, index: u32) bool {
+        return index < dispatch.decls.len and dispatch.decls[index].memo;
     }
 
     fn exports(l: *Lowerer, out: *StmtList) !void {

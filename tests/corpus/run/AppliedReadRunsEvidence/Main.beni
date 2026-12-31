@@ -1,13 +1,13 @@
 -- An `applied` function (no parameters, evidence, a function type and a
--- body that is no `lambda`) runs its body once per evidence, as a thunk
--- does, at the first call of what a read answers: here `a.mk 0`, whose
--- `mk` bumps a counter. `t0` reads it through a helper and calls the
--- answer, `y = g 1`, and `t1` calls it directly, `f = hV 1`; nothing reads
--- `y` or `f`. The memo keeps the value for the evidence, so only the first
--- bumps. The release build keeps both as the development build runs them
--- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30;
--- backend.md §9 item 1; #2834). Before, the release build dropped both and
--- printed 0 twice.
+-- body that is no `lambda`) runs its body at a call of what a read answers:
+-- here `a.mk 0`, whose `mk` bumps a counter. `t0` reads it through a helper
+-- and calls the answer, `y = g 1`, and `t1` calls it directly, `f = hV 1`;
+-- nothing reads `y` or `f`. The body calls a method, so its value is not
+-- kept per evidence and each call runs it (language.md §6's table, amended
+-- 2026-12-30; #3415): 1, then 2. The release build keeps both as the
+-- development build runs them (transparent-effects-proposal.md §14.3 rule
+-- 1, amended 2026-12-30; backend.md §9 item 1; #2834). Before, the release
+-- build dropped both and printed 0 twice.
 import Counts
 import Io
 import Node exposing (Program)
