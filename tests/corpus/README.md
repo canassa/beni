@@ -875,8 +875,11 @@ this clock (`boundary.md` §9.8.9).
 program loads, as it replaces the clock. Each call is logged when it is
 made — `(fetch <n>: <METHOD> <path> <headers> [<body>]
 [credentials:<mode>])`, the headers as JSON by lower-cased name (a multipart
-boundary written `…`), a text body as a JSON string and a `FormData` one as
-its entries — and stays pending until a `respond` or `fail` step answers it.
+boundary written `…`), a text body as a JSON string, a `FormData` one as
+its entries (a file's as its filename, type and size) and a buffer as its length — and stays
+pending until a `respond` or `fail` step answers it. A buffer or a file is followed by a line with
+the bytes a server would receive, read from the DOM's own encoding of the request: `(fetch <n>
+carries <bytes>)`, or `(fetch <n> carries "<name>" "<filename>" <type> <bytes>)` for each file.
 The request and the answer are the DOM's own `Request` and `Response`. An
 abort of a pending request (or of a body still streaming) rejects it with
 the signal's reason, as the host's `fetch` does, and logs `(fetch <n>
