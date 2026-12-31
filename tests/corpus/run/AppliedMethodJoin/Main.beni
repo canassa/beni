@@ -1,0 +1,105 @@
+-- run, and its sanitised pass: `Box.eq`, `Box.pick`, `Two.eq` and `count`
+-- are applied functions whose bodies answer one of several functions (an
+-- `if` or a `case` of lambdas, or of a lambda and a declaration). A call
+-- runs one of them, so its contract is the join of theirs, and none writes
+-- or keeps an operand (ownership-kernel.md §6 rule 11, amended again
+-- 2026-12-31; #3458). So each push after a call writes its list in place:
+-- the operands do not escape, and `pick`'s answer, which holds one of
+-- them, is not read after the push. Before #3458 each push was refused:
+-- the operands were handed to code with no contract.
+import Box exposing (Box)
+import Io
+import List
+import Node exposing (Program)
+import String
+
+
+type Two a
+    = Two a
+
+
+mode : Int
+mode = String.length "abc"
+
+
+same : Two a, Two a → Bool
+    where a.eq : a, a → Bool
+same x y =
+    case ( x, y ) of
+        ( Two p, Two q ) →
+            p == q
+
+
+eq : Two a, Two a → Bool
+    where a.eq : a, a → Bool
+eq =
+    case mode of
+        1 →
+            λx y → False
+
+        _ →
+            same
+
+
+count : List Int → Int
+count = if mode > 2 then λxs → List.length xs else λxs → List.sum xs
+
+
+yes : Bool → String
+yes b = if b then "yes" else "no"
+
+
+dot : ⊤ → String
+dot ⊤ =
+    xs = [ 1 ]
+    b = (Box.Box xs).eq (Box.Box [ 2 ])
+    ys = List.push xs 2
+    yes b ++ " " ++ String.fromInt (List.length ys)
+
+
+op : ⊤ → String
+op ⊤ =
+    xs = [ 1 ]
+    b = Box.Box xs == Box.Box [ 1 ]
+    ys = List.push xs 2
+    yes b ++ " " ++ String.fromInt (List.length ys)
+
+
+named : ⊤ → String
+named ⊤ =
+    xs = [ 1 ]
+    b = Box.eq (Box.Box xs) (Box.Box [ 2 ])
+    ys = List.push xs 2
+    yes b ++ " " ++ String.fromInt (List.length ys)
+
+
+own : ⊤ → String
+own ⊤ =
+    xs = [ 1 ]
+    b = Two xs == Two [ 1 ]
+    c = eq (Two xs) (Two [ 1 ])
+    ys = List.push xs 2
+    yes b ++ yes c ++ " " ++ String.fromInt (List.length ys)
+
+
+constant : ⊤ → String
+constant ⊤ =
+    xs = [ 1, 2 ]
+    n = count xs
+    ys = List.push xs 3
+    String.fromInt n ++ " " ++ String.fromInt (List.length ys)
+
+
+pickDead : ⊤ → String
+pickDead ⊤ =
+    xs = [ 1 ]
+    n =
+        case Box.pick (Box.Box xs) (Box.Box [ 2, 3 ]) of
+            Box.Box zs →
+                List.length zs
+    ys = List.push xs 2
+    String.fromInt n ++ " " ++ String.fromInt (List.length ys)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ dot ⊤, op ⊤, named ⊤, own ⊤, constant ⊤, pickDead ⊤ ]

@@ -1,0 +1,3 @@
+# Each record a helper updates is read again after the call, so each update is refused (ownership-kernel.md §6 rule 12, *A hole evaluated once*; browser-inline.md §8.2, amended 2026-12-31; #3460).
+45:10 record_still_used byUpd
+54:40 record_still_used bump

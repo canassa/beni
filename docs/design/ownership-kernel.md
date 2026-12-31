@@ -3496,7 +3496,24 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     the push after `Box xs == Box ys` write `xs` in place (`run/AppliedMethodCall`), and an applied
     `first = (k = 1; λx y → x)` answers its first operand, so the push is refused where that answer
     is read after it (`run/AppliedMethodCallLive`). Where the contract names several functions (an
-    `if` of two lambdas), or none, the call is still to code with no contract.* The runtime's `send` is
+    `if` of two lambdas), or none, the call is still to code with no contract.* *Amended a third
+    time 2026-12-31 (#3458): where the contract names several functions, each such a function of as
+    many parameters as the call has operands, a call runs one of them, so it is a call of one code
+    whose contract is the join of theirs (`Contract.join`: every flag and every source of each,
+    `Frame.declCode`), as a join of walks of one code is. Only where they are of one module and one
+    signature (no join keeps two layouts), with captures of one kind at each position (`outside`,
+    or a schema made again), each following the same function parameters and functions held below
+    them (a join reads one not followed as bottom), and none is read by a fact of its own name that the join does not
+    carry: a worded or platform declaration, a runner of `Js`, an identity the build writes, the
+    program's entry, or code that JavaScript can run past its words (`Frame.plainAnswer`). So an
+    applied `eq = if flag then (λx y → …) else (λx y → False)` that reads its operands lets the
+    push after `Box xs == Box ys` write `xs` in place (`run/AppliedMethodJoin`), and an applied
+    `pick = if flag then λx y → x else λx y → y` answers either operand, so a push is refused
+    where that answer is read after it, whichever operand the list is (`run/AppliedMethodJoinLive`).
+    A function of such a join that writes its parameter is refused where the body answers it (a
+    function that writes goes where the walk does not follow it), as before. A reference of such a
+    declaration that no call applies is still one of several functions (`appliedVal`), and a call
+    of a local bound to it is to code with no contract.* The runtime's `send` is
     the alias with the word `sender` (`platforms/browser/Browser.beni`, and `platforms/browser-base/Hosted.beni`, whose `Send` every renderer's `Cmd.Send` aliases), followed through aliases of it;
     a message sent is given up, so each cell of it is a demand (`callParam`). No declaration is read by
     its name, and no method is read as read-only because it is derived, but two: the decoding runs of
@@ -3616,7 +3633,10 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     likes: eagerly in an arm the branch does not take, or again where an event fires from an argument
     of a helper (`browser-inline.md` §8.2); so its writes do not count. (Until 2026-12-30 a `Dict` writer was
     total, and this was where its writes were dropped. Since #1034 a core `List`, `Dict` or `Set` writer is
-    not total, `Totality.isCoreWriter`, so no core writer is filtered here today.) The checker
+    not total, `Totality.isCoreWriter`, so no core writer is filtered here today; and since #3460 nor is a
+    declaration outside core that makes a record update, `browser-inline.md` §8.2, amended 2026-12-31:
+    before, a helper that updated its record parameter was total, so a call of it in a hole did not
+    drop what it was handed, and the caller's write was refused, `browser/inline/RecordUpdateHelperCall`.) The checker
     reads a hole so where two facts hold:
     1. the markup is the whole body of a declaration with parameters, or the markup of an arm of an
        `if` or a `case` (no `let` around it) that is a hole's value of such markup, itself read so,
@@ -3679,6 +3699,27 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     of the same markup reads `r` for `r.xs`, the later hole holds `r.d` and the first write is
     refused. That is a precision limit, not this rule's: a read of a field is held as a read of its
     record.
+    *Amended again 2026-12-31 (#3459): a field is held as a field.* In a hole, a chain of field
+    reads of a local (`r.xs`, `r.q.zs`) holds the slot of each field it reads and the value it
+    reads, not the whole local (`evalInner .field_access`, `Frame.slotPart`: a root whose one entry
+    is the slot's run of the record's leaves, as `heldUnwritten` makes one). *The argument:* a
+    lowering that evaluates the hole again reads, of the local, the slots of that chain and what
+    they hold, and nothing else; a write of any of them is still a write of a held cell. And an
+    operand beside an arm whose eager read is such a chain of a bound local of the frame no longer
+    makes the markup's holes read as evaluated many times: the cells that chain reads (the slot of
+    each field and the leaves of the value, from the local's value where the markup is reached) are
+    kept out of what a write drops, at every hole whose evaluation the operand is part of, until
+    that hole ends (`Frame.sib_atoms`, `noteSibChain`, `dropsAtom`). *The argument:* the eager read
+    can come after the arm's writes, and it reads those cells and no other, so a write of any other
+    cell is read in its old form by nothing but another evaluation of the hole; a write of one of
+    those cells stays held and is refused where the markup is read. A read of a whole local beside
+    an arm, or of one that is not the frame's own bound local, still answers as before. So a later
+    hole that reads `r.xs`, or an arm not taken that reads `Dict.size r.d`, no longer refuses an
+    earlier write of `r.d` or of `r.xs` (`browser/inline/RecordFieldLaterRead`); a later hole that
+    reads the written field or hands all of `r` to a helper, an arm not taken that reads the field
+    the arm writes, and a later read of `r.xs` after an in-place update of its slot stay refused
+    (`browser/inline/RecordFieldLaterReadLive`). The last sentence of the amendment above no longer
+    holds.
 
     *The argument.* The runtime is a holder that the walk does not follow, and it does two things
     with markup: it reads the values the markup holds while it renders, and it calls code the markup

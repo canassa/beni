@@ -1255,6 +1255,13 @@ entered: u32 = 0,
 /// While the holes of markup are walked: every value of a local that they
 /// read, which the markup holds (`evalInner .markup`).
 markup_reads: ?*std.ArrayList(Val) = null,
+/// The cells that a pure, total read of an operand beside an arm can read
+/// eagerly, after the arm's writes (`holeOnceMarkup`, `siblingsReadEagerly`):
+/// a written cell among them stays in what the markup holds (`dropsAtom`).
+/// Kept from the markup's start to the end of the hole whose evaluation
+/// made it (kernel §6 rule 12, *A hole evaluated once*, amended 2026-12-31;
+/// #3459).
+sib_atoms: std.ArrayList(Atom) = .empty,
 /// Per entry of `rents`, what the walks of its run know of it (`RunFact`),
 /// grown to `rents` where it is read (`runFact`).
 run_facts: std.ArrayList(RunFact) = .empty,
@@ -11377,12 +11384,41 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
             // A field path of a captured local: read where the closure is
             // made, and captured as the value read there (kernel §6 rule 3).
             if (try f.eagerLocal(inst)) |local| return f.eagerCapture(inst, local, true);
+            // In a hole of markup, a chain of field reads of a local holds
+            // the slot of each field it reads and the value it reads, not
+            // the whole local (kernel §6 rule 12, amended 2026-12-31;
+            // #3459): a lowering that evaluates the hole again reads those
+            // and nothing else of the local.
+            const outer = f.markup_reads;
+            var part: std.ArrayList(Val) = .empty;
+            defer part.deinit(f.gpa);
+            const chain = outer != null and localChain(m, data.lhs);
+            if (chain) f.markup_reads = &part;
+            defer f.markup_reads = outer;
             const base = try f.eval(data.lhs, .callee, false);
-            if (base == v_none) return v_none;
+            f.markup_reads = outer;
+            if (base == v_none) {
+                if (outer) |mr| try mr.appendSlice(f.gpa, part.items);
+                return v_none;
+            }
             const rank: u32 = @intCast(m.fieldRank(@fromBackingInt(data.rhs)));
             // A field is read out of its record's slot, at this time (kernel §11).
             try f.readSlots(base, &.{rank}, inst);
-            return f.project(base, .{ .kind = .field, .payload = @intCast(rank) });
+            const v = try f.project(base, .{ .kind = .field, .payload = @intCast(rank) });
+            if (chain) {
+                const mr = outer.?;
+                const n = part.items.len;
+                // The base's own read is the last the chain held (`.local`
+                // and a field read append the value they answer): it is
+                // held as its slot of this field alone. Any other run is
+                // held as it was read.
+                if (n != 0 and part.items[n - 1] == base) {
+                    try mr.appendSlice(f.gpa, part.items[0 .. n - 1]);
+                    try mr.append(f.gpa, try f.slotPart(base, rank, inst));
+                    try mr.append(f.gpa, v);
+                } else try mr.appendSlice(f.gpa, part.items);
+            }
+            return v;
         },
         .tuple_index => {
             const base = try f.eval(data.lhs, .callee, false);
@@ -11607,6 +11643,10 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
             for (ops.items, vals, reads) |o, *v, *rd| {
                 rd[0] = @intCast(held.items.len);
                 const d0 = f.demands.items.len;
+                // The cells of eager reads beside the arms inside this hole
+                // are kept to its end (`sib_atoms`).
+                const s0 = f.sib_atoms.items.len;
+                defer f.sib_atoms.shrinkRetainingCapacity(s0);
                 v.* = try f.ev(o.int());
                 const once = once_markup and m.holeOnce(o.int());
                 if (once) try f.dropWritten(&held, rd[0], d0, o.int());
@@ -14840,6 +14880,15 @@ fn captureSlot(f: *Frame, a: Atom) Error!bool {
 /// constant's, an argument's and a lambda's are evaluated where something
 /// shows or runs them, which can be more than once.
 fn holeOnceMarkup(f: *Frame, inst: u32) Error!bool {
+    // The cells of the eager reads beside an arm (`siblingsReadEagerly`)
+    // stay only where the markup is so read: else no write is dropped.
+    const s0 = f.sib_atoms.items.len;
+    const yes = try f.holeOnceMarkupAt(inst);
+    if (!yes) f.sib_atoms.shrinkRetainingCapacity(s0);
+    return yes;
+}
+
+fn holeOnceMarkupAt(f: *Frame, inst: u32) Error!bool {
     const bir = f.m.bir;
     if (f.is_lambda or f.d.params == 0 or f.body_root == none) return false;
     if (inst == f.body_root) return true;
@@ -14873,7 +14922,11 @@ fn holeOnceMarkup(f: *Frame, inst: u32) Error!bool {
 
 /// Whether an operand of the `if` or `case` `p` other than the arm `x`
 /// and the scrutinee reads a local that can hold a cell outside a call that
-/// is not pure and total for certain (`Mod.notTotalCall`). A lowering can
+/// is not pure and total for certain (`Mod.notTotalCall`), other than
+/// through a chain of field reads of a local of this frame: the cells such
+/// a chain reads go into `sib_atoms` instead (`noteSibChain`), and a write
+/// of one of them is not dropped from what the markup holds (`dropsAtom`;
+/// *amended again 2026-12-31*, #3459). A lowering can
 /// evaluate such a read eagerly, in an arm not taken, after the arm `x`'s
 /// writes: the arms are then not apart, and the hole's markup keeps what it
 /// holds (kernel §6 rule 12, *A hole evaluated once*). The scrutinee (an
@@ -14896,6 +14949,10 @@ fn siblingsReadEagerly(f: *Frame, p: u32, x: u32) Error!bool {
             .lambda => continue,
             .call, .method_call => if (f.m.notTotalCall(k.int())) continue,
             .local => if (try f.layoutLen(try f.m.placeOfInst(k.int())) != 0) return true,
+            .field_access => if (localChain(f.m, k.int())) {
+                if (!try f.noteSibChain(k.int())) return true;
+                continue;
+            },
             else => {},
         }
         kids.clearRetainingCapacity();
@@ -14931,9 +14988,14 @@ fn dropWritten(f: *Frame, held: *std.ArrayList(Val), from: usize, d0: usize, ins
             keep += 1;
             continue;
         }
+        if (f.charge(lv.items.len * f.sib_atoms.items.len)) {
+            held.items[keep] = x;
+            keep += 1;
+            continue;
+        }
         var written: usize = 0;
         for (lv.items) |a| {
-            if (f.writtenSince(a, d0)) written += 1;
+            if (f.dropsAtom(a, d0)) written += 1;
         }
         if (written == lv.items.len) continue;
         held.items[keep] = if (written == 0) x else try f.heldUnwritten(x, d0, inst);
@@ -14964,6 +15026,102 @@ fn writtenSince(f: *Frame, a: Atom, d0: usize) bool {
     return false;
 }
 
+/// Whether the hole's evaluation drops the cell of atom `a` from what the
+/// markup holds (`dropWritten`): a write since demand `d0` names it
+/// (`writtenSince`), and no eager read beside an arm of the hole can read it
+/// after that write (`sib_atoms`, `sibReads`).
+fn dropsAtom(f: *Frame, a: Atom, d0: usize) bool {
+    return f.writtenSince(a, d0) and !f.sibReads(a);
+}
+
+/// Whether atom `a` names a cell of `sib_atoms`: an atom of its root and
+/// entry read at a path above or below `a`'s, at no other position of a
+/// list pattern. Wider than `writtenSince`'s test, so that it keeps more.
+fn sibReads(f: *const Frame, a: Atom) bool {
+    for (f.sib_atoms.items) |s| {
+        if (s.root != a.root or s.e != a.e) continue;
+        if (s.path == a.path or (!posApart(a, s) and f.comparable(a.path, s.path))) return true;
+    }
+    return false;
+}
+
+/// The chain of field reads `x` of a local, an operand beside an arm that a
+/// lowering can evaluate eagerly after the arm's writes
+/// (`siblingsReadEagerly`): its cells go into `sib_atoms`, the slot of each
+/// field it reads and the leaves of the value it reads, from the local's
+/// value now (a write names the old names of what it writes). False where
+/// the local is not this frame's own and bound: the caller answers yes, as
+/// for a read of a whole local.
+fn noteSibChain(f: *Frame, x: u32) Error!bool {
+    const m = f.m;
+    var steps: std.ArrayList(u32) = .empty;
+    defer steps.deinit(f.gpa);
+    var i = x;
+    while (m.tags[i] == .field_access) : (i = m.datas[i].lhs) try steps.append(f.gpa, i);
+    const l = f.d.locals_start + m.datas[i].lhs;
+    if (m.lframe[l] != f.id) return false;
+    var v = m.lv[l];
+    var k = steps.items.len;
+    while (k > 0) {
+        k -= 1;
+        if (v == v_none or v == v_outside) return true;
+        const place = f.placeOfVal(v) orelse return false;
+        const rank: u32 = @intCast(m.fieldRank(@fromBackingInt(m.datas[steps.items[k]].rhs)));
+        const e = if (whole(f.nodes.items[v].tag)) none else try f.slotEntry(place, rank);
+        // A value whose slots its place does not name: each of its cells.
+        if (e == none) {
+            _ = try f.allLeaves(v, &f.sib_atoms);
+            return true;
+        }
+        _ = try f.leaves(v, e, &f.sib_atoms);
+        v = try f.projectOf(v, .{ .kind = .field, .payload = @intCast(rank) });
+    }
+    if (v != v_none and v != v_outside) _ = try f.allLeaves(v, &f.sib_atoms);
+    return true;
+}
+
+/// Whether `x` is a chain of field reads (`r.a.b`) whose root is a local.
+fn localChain(m: *const Mod, x: u32) bool {
+    var i = x;
+    while (m.tags[i] == .field_access) i = m.datas[i].lhs;
+    return m.tags[i] == .local;
+}
+
+/// The part of the record `x` that a read of its field `rank` reads
+/// (`evalInner .field_access`, in a hole of markup): a new root at `x`'s
+/// place whose one entry is the slot of that field, the run of `x`'s leaves
+/// there, as `heldUnwritten` makes a value of some entries. A value with no
+/// such slot, or read at no place of its own, is `x` itself, whole.
+fn slotPart(f: *Frame, x: Val, rank: u32, inst: u32) Error!Val {
+    if (x == v_none or x == v_outside) return x;
+    const n = f.nodes.items[x];
+    switch (n.tag) {
+        .ref, .built, .join => {},
+        else => return x,
+    }
+    const place = n.place;
+    const e = try f.slotEntry(place, rank);
+    if (e == none) return x;
+    const len = try f.layoutLen(place);
+    // The new root's entries are work (kernel §8); past the budget the
+    // value is kept whole.
+    if (f.charge(len)) return x;
+    const root = try f.newRoot(.local, place, inst);
+    const ent0 = f.roots.items[root].ent;
+    for (0..len) |k| f.rents.items[ent0 + k] = .{ .kind = .alias };
+    var lv: std.ArrayList(Atom) = .empty;
+    defer lv.deinit(f.gpa);
+    const dup = try f.leaves(x, e, &lv);
+    const start: u32 = @intCast(f.atoms.items.len);
+    try f.atoms.appendSlice(f.gpa, lv.items);
+    try f.uniqueThin(&f.atoms, start);
+    f.rents.items[ent0 + e] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+    if (f.rents.items[ent0 + e].len != 0) try f.segEntry(ent0 + e, .other);
+    f.heldNew(atom_bytes * (f.atoms.items.len - start));
+    try f.deriveLinear(root, null, &.{});
+    return f.rootVal(root);
+}
+
 /// The value `x` of the hole `inst` with only the cells that no write
 /// since demand `d0` names (`dropWritten`): a new root at `x`'s place whose
 /// every entry is the run of `x`'s leaves there less the written ones, as a
@@ -14991,7 +15149,7 @@ fn heldUnwritten(f: *Frame, x: Val, d0: usize, inst: u32) Error!Val {
         lv.clearRetainingCapacity();
         const dup = try f.leaves(x, @intCast(e), &lv);
         const start: u32 = @intCast(f.atoms.items.len);
-        for (lv.items) |a| if (!f.writtenSince(a, d0)) try f.atoms.append(f.gpa, a);
+        for (lv.items) |a| if (!f.dropsAtom(a, d0)) try f.atoms.append(f.gpa, a);
         try f.uniqueThin(&f.atoms, start);
         f.rents.items[ent0 + e] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
         if (f.rents.items[ent0 + e].len != 0) try f.segEntry(ent0 + e, .other);
@@ -16151,31 +16309,101 @@ fn memberValue(f: *Frame, local: u32, inst: u32) Error!Val {
 /// `t` has no contract. Where no one such function is named, the
 /// declaration's own code, whose `own_params` is not `n`: the caller reads
 /// that as code with no contract.
+///
+/// Where the contract names several functions (`eq = if flag then (λx y →
+/// …) else (λx y → …)`), a call runs one of them: the code is the join of
+/// their contracts (`Contract.join`, every flag and every source of each),
+/// read as one code with no name of its own (kernel §6 rule 11, amended
+/// again 2026-12-31; #3458). Only where each is such a function, all of one
+/// module, of one signature (`join` answers no contract for two layouts),
+/// with captures of one kind at each position, and none is code that
+/// JavaScript can run past its words, a worded or platform declaration, a
+/// runner of `Js` or the program's entry (`plainAnswer`): those are read by
+/// facts of their own that a join of contracts does not carry.
 fn declCode(f: *Frame, t: [2]u32, n: usize) Error!?Code {
     const m = f.m;
     const c = (try m.declContract(t)) orelse return null;
     const own: Code = .{ .contract = c, .decl = t, .own_params = c.arity };
     if (c.arity != 0 or n == 0) return own;
     const xs = c.answers orelse return own;
-    if (xs.len != 1) return own;
-    const x = xs[0];
+    if (xs.len == 0) return own;
+    if (xs.len == 1) return (try f.answerCode(xs[0], t, n)) orelse own;
+    // Each answer joined is a pass over its contract (kernel §8).
+    if (f.charge(xs.len * Loc.scanUnits(c.flags.len + 1))) return own;
+    const first = (try f.answerCode(xs[0], t, n)) orelse return own;
+    if (!try f.plainAnswer(first)) return own;
+    const owner = codeOwner(m, first);
+    var joined = first.contract;
+    for (xs[1..]) |x| {
+        const y = (try f.answerCode(x, t, n)) orelse return own;
+        if (!try f.plainAnswer(y) or codeOwner(m, y) != owner) return own;
+        if (y.ncaps != first.ncaps or y.contract.arity != joined.arity) return own;
+        // A function parameter one contract follows and another does not:
+        // `Contract.join` reads the missing one as the bottom of a round,
+        // where at a call it is code not followed, so no join.
+        for (y.contract.fns, joined.fns) |p, q| if ((p == null) != (q == null)) return own;
+        for (0..y.contract.flags.len) |i| if ((y.contract.heldAt(i) == null) != (joined.heldAt(i) == null)) return own;
+        // A capture of a schema that decodes to new cells is made again
+        // (`answerCode`); every other capture is `outside`. One kind at
+        // each position, so the first's captures are each one's.
+        for (0..y.ncaps) |k| if (f.freshSchema(f.lists.items[y.caps + k]) != f.freshSchema(f.lists.items[first.caps + k])) return own;
+        joined = (try CMod.join(m.arena, joined, y.contract)) orelse return own;
+    }
+    return .{ .contract = joined, .caps = first.caps, .ncaps = first.ncaps, .own_params = @intCast(n), .ext = if (owner == m.in.module) none else owner };
+}
+
+/// The code of `x`, one function that the body of declaration `t` answers,
+/// for a call with `n` arguments (`declCode`): a declaration of `n`
+/// parameters by its own contract, or a lambda of `n` parameters whose
+/// captures hold no cell. Null where `x` is neither.
+fn answerCode(f: *Frame, x: CMod.Made, t: [2]u32, n: usize) Error!?Code {
+    const m = f.m;
     if (x.inst == none) {
         // A declaration it answers, by its own contract; one of no
         // parameters there names no further code here.
-        if (x.decl[0] == none) return own;
-        const dc = (try m.declContract(x.decl)) orelse return own;
-        if (dc.arity != n) return own;
+        if (x.decl[0] == none) return null;
+        const dc = (try m.declContract(x.decl)) orelse return null;
+        if (dc.arity != n) return null;
         return .{ .contract = dc, .decl = x.decl, .own_params = dc.arity };
     }
-    if (x.own_params != n or x.own_params + x.caps.len != x.contract.arity) return own;
+    if (x.own_params != n or x.own_params + x.caps.len != x.contract.arity) return null;
     // No parameter is handed to the body, so a capture that names one
     // cannot be read here: no fact.
-    for (x.caps) |p| if (p != none and p != CMod.cap_fresh_schema) return own;
+    for (x.caps) |p| if (p != none and p != CMod.cap_fresh_schema) return null;
     // A lambda of the module that `decl` names, else of `t`'s (`madeOf`).
     const xo = if (x.decl[0] != none) x.decl[0] else t[0];
     const start: u32 = @intCast(f.lists.items.len);
     for (x.caps) |p| try f.lists.append(f.gpa, if (p == CMod.cap_fresh_schema) try f.asFreshSchema(v_outside) else v_outside);
     return .{ .contract = x.contract, .caps = start, .ncaps = @intCast(x.caps.len), .inst = x.inst, .own_params = x.own_params, .ext = if (xo == m.in.module) none else xo };
+}
+
+/// The module whose instructions the answers of `code`'s contract are
+/// (`madeOf`'s `owner`).
+fn codeOwner(m: *const Mod, code: Code) u32 {
+    return if (code.ext != none) code.ext else if (code.decl[0] != none) code.decl[0] else m.in.module;
+}
+
+/// Whether `code`, one function an applied declaration answers, is read by
+/// its contract alone (`declCode`'s join): no call of it is one of code
+/// that JavaScript can run past its words, or has a part of its own
+/// (`jsSite`), and it is no worded or platform declaration, no runner of
+/// `Js`, no identity the build writes and not the program's entry. Each of
+/// those is read at a call by a fact of its own name.
+fn plainAnswer(f: *Frame, code: Code) Error!bool {
+    const m = f.m;
+    if (code.contract.entry) return false;
+    if (code.inst != none) {
+        if (code.ext != none) return true;
+        const o = m.codeOwn(code.inst) orelse return true;
+        return o == code.contract;
+    }
+    const t = code.decl;
+    if (t[0] == none) return false;
+    if (m.isWorded(t) or (t[0] < m.platform.len and m.platform[t[0]])) return false;
+    if (m.jsRunner(t) != 0 or m.emitsArgument(t)) return false;
+    if (try m.jsCallee(t)) return false;
+    if (m.declOwn(t)) |o| if (o != code.contract) return false;
+    return true;
 }
 
 /// The value of a reference `inst` to declaration `t` of a function type
