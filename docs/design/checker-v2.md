@@ -1834,7 +1834,11 @@ at one type and read at another, a silent wrong answer. `Queue.unbounded ⊤` an
   that function's, a new one per call, and a `number` nothing fixed is quantified in no type. So `cells = Ref.make []` is refused, `cells : Ref (List Int)`
   over the same body checks, `header = Html.text "x"` is pure and stays polymorphic, and a value
   whose block logs and then is a `λ` (`run/EvidenceFunctionBodyPerCall`) checks. The refusal is
-  attributed to no declaration, as §27's is.
+  attributed to no declaration, as §27's is. *Amended 2026-12-31 (#2520):* this rule is only as good
+  as the rungs it reads. `Js.ref` was `foreign pure`, so `cell = Js.ref []` passed it. It is `impure`
+  now (`boundary.md` §4.2), and a cell made by it, by a helper, inside a block whose closures capture
+  it, or under an opaque type is refused (`check/bad/core/TopLevelJsRefNotGeneral`). A `foreign` that
+  makes a cell whose type has a variable must not be `pure`. A body under `Js.pure` is trusted.
 - **Diagnostics.** Every held flex is recorded (`Env.made_by_call`), with its binding and whether
   it was held to a top-level frame. One that carries a constraint is left to `holdLet` (rule 2),
   which holds it the same way and whose A.30 hint names its method; a `type_mismatch` or a `number`
@@ -6005,8 +6009,8 @@ section says only where it sits in this checker.
   applied. `EffectPlan` never makes a fixed class sensitive. No format moves: an importer reads a
   fixed class as any other class (#2126).
 - *Amended 2026-11-15 (#1788).* **A value made by a call is fixed too.** A top-level value whose
-  body may make something is fixed whatever its evaluation class, because `Js.ref` is `pure` and
-  makes a cell. A body makes nothing when it is a value by §8.4's syntax (`Generalize.isValue`) or
+  body may make something is fixed whatever its evaluation class, because `Js.ref` was `pure` and
+  makes a cell (`impure` since 2026-12-31, #2520; a body under `Js.pure` still may make one). A body makes nothing when it is a value by §8.4's syntax (`Generalize.isValue`) or
   a block with no statement whose bindings are functions or make nothing and whose result makes
   nothing (`Module.makesNothing`). `Module` computes the set per declaration before the solve
   (`Effects.Input.expansive`), and `fixedValues` reads it beside the evaluation class.

@@ -1,0 +1,56 @@
+-- check/bad: checker-v2.md §8.4, amended 2026-12-31 (#2520). A top-level
+-- value is computed once, when its module is loaded, so a cell it makes with
+-- `Js.ref` is one cell. `Js.ref` was `foreign pure`, so the rule took the
+-- value to have made nothing: `cell` was a cell of every list type, a program
+-- wrote `[ "text" ]`, read it as a `List Int` and printed `text01`. Each of
+-- the four is `impure_polymorphic_value`: made by `Js.ref` itself, by a helper
+-- function, in a block whose closures capture it, and under an opaque type.
+-- `words`, annotated with one type, and `make`, a function, check.
+import Js
+
+
+pub opaque type Box a
+    = Box (Js.Ref (List a))
+
+
+cellOf : a → Js.Ref a
+cellOf x = Js.ref x
+
+
+cell = Js.ref []
+
+
+helped = cellOf []
+
+
+closures =
+    c = Js.ref []
+    { get = λ⊤ → Js.read c, set = λv → Js.write c v }
+
+
+boxed = Box (Js.ref [])
+
+
+words : Js.Ref (List String)
+words = Js.ref []
+
+
+pub make : ⊤ → Js.Ref (List a)
+make ⊤ = Js.ref []
+
+
+pub put : ⊤ → ⊤
+put ⊤ =
+    Js.write cell [ "text" ]
+    Js.write helped [ "text" ]
+    closures.set [ "text" ]
+    Js.write words [ "text" ]
+
+
+pub sum : ⊤ → Int
+sum ⊤ =
+    (Box c) = boxed
+    List.sum (Js.read cell)
+        + List.sum (Js.read helped)
+        + List.sum (closures.get ⊤)
+        + List.sum (Js.read c)

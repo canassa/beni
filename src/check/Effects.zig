@@ -839,7 +839,7 @@ pub const Input = struct {
     decl_scheme: []const Var.Optional,
     /// Per declaration, whether its body may make something
     /// (`Module.makesNothing` answers no): a `pure` evaluation may still
-    /// make a cell, as `Js.ref` does, so its value's classes are fixed
+    /// make a cell, under `Js.pure`, so its value's classes are fixed
     /// (§14.3 rule 3, amended 2026-11-15).
     expansive: []const bool,
     /// Per declaration, whether its body runs at its read: not fixed (§14.3
@@ -886,7 +886,7 @@ pub fn run(e: *Effects, in: Input) Error!void {
 
 /// The top-level values with no parameters whose evaluation class the last
 /// solve left above `pure`, or whose body may make something
-/// (`Input.expansive`: a `pure` call such as `Js.ref` may make a cell), and
+/// (`Input.expansive`: a body under `Js.pure` may make a cell), and
 /// whose scheme has a class, ascending, with every one of `was`.
 fn fixedValues(e: *Effects, in: Input, was: []const u32) Error![]const u32 {
     var out: std.ArrayList(u32) = .empty;
