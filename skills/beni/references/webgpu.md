@@ -178,13 +178,13 @@ Copies of images, videos and canvases into textures, and external textures, are 
    `Gpu.Shader.getCompilationInfo`, a map that started before, `awaitLost`, `eachEvent`,
    `onEvent`).
 5. **A forwarding call has no scopes of its own.** The device's errors go to your scopes, or to
-   the session's own scopes when no scope of yours takes them. What it makes is provisional:
-   the session can use it, and it is accepted only when the session ends and no scope reported
-   an error.
+   the session's own scopes when no scope of yours takes them. What it makes is provisional until
+   the session ends. Then a call (a batch is one call) is rejected when an innermost scope that
+   it ran under, one for each filter, reported an error, and accepted otherwise.
 6. **The result is a report.** `run` gives `Ok { value, observed }`: `value` is `Nothing` when a
-   scope of yours reported an error, and then what the session made is rejected. An error that
-   only the session's own scopes caught gives `Err` (`Validation`, `OutOfMemory`, `Internal`),
-   and a loss gives `DeviceLost`.
+   scope of yours reported an error; keep an accepted object in a `Ref` to use it then. An error
+   that only the session's own scopes caught gives `Err` (`Validation`, `OutOfMemory`,
+   `Internal`), and a loss gives `DeviceLost`: both reject everything that the session made.
 7. **The lease ends when `body` ends**: when it returns, when it is cancelled, and when it
    throws. Scopes that `body` left open are popped then. A session used after that gives
    `SessionEnded`. `Gpu.Diagnostics.nested` opens a session inside a session; while it is open,

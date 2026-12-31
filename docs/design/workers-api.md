@@ -581,6 +581,10 @@ Fatal error/rejection handling is installed by the runtime, not exposed as a
 way to catch and continue a defect. Normal connectivity/language events are
 public scoped observers.
 
+**Built 2026-12-30 (#2221):** `Location`, `Navigator`, `location` and
+`navigator`. [workers.md](workers.md) §6, *A worker's own location and
+navigator*, owns their semantics. The other declarations below are not built.
+
 ```text
 import Duration exposing (Duration)
 import Task exposing (Scope)

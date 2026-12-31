@@ -14,7 +14,7 @@
 // The corpus driver (`tests/browser/driver.mjs`) runs the scripts unchanged:
 // this file writes a copy with two edits — start coverage before the page
 // loads, take it before the target closes — so a script means exactly what
-// it means in `zig build test-browser`.
+// it means in `zorg build test-browser`.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

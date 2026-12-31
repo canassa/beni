@@ -1,0 +1,86 @@
+-- A read of a thunk (a value with a `where` clause, no parameters and no
+-- function type) runs its body with the evidence the read hands it: here
+-- `Tick.make`, which logs and so is impure. The read is therefore impure,
+-- as the call `make 0` written out is. In the function `Ref.with` borrows a
+-- cell's list to, which must be pure because another fiber writes the cell
+-- in place, it is refused: direct, in a helper that answers the thunk, and
+-- of a thunk of another module (transparent-effects-proposal.md §14.3 rule
+-- 1, amended 2026-12-30; #2834). Before, the read joined nothing, each function was pure, and all
+-- three were accepted. Its twin with a pure method is
+-- run/CellThunkReadSwitch.
+import Far
+import List
+import Log
+import Ref
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pub type Tick
+    = Tick Int
+
+
+pub make : Int → Tick
+make n =
+    Log.info "make"
+    Tick n
+
+
+unTick : Tick → Int
+unTick t =
+    case t of
+        Tick n →
+            n
+
+
+zeroV : a
+    where a.make : Int → a
+zeroV = a.make 0
+
+
+oneV : a
+    where a.make : Int → a
+oneV = a.make 1
+
+
+getOne : ⊤ → Tick
+getOne ⊤ = oneV
+
+
+pub direct : ⊤ → String
+direct ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ → Ref.update r λk → List.push k 5
+    s = Ref.with r λl →
+        z : Tick
+        z = zeroV
+        ints l ++ " " ++ String.fromInt (unTick z)
+    Task.join t
+    s
+
+
+pub viaHelper : ⊤ → String
+viaHelper ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ → Ref.update r λk → List.push k 5
+    s = Ref.with r λl →
+        z = getOne ⊤
+        ints l ++ " " ++ String.fromInt (unTick z)
+    Task.join t
+    s
+
+
+pub imported : ⊤ → String
+imported ⊤ =
+    r = Ref.make [ 1, 2 ]
+    t = Task.spawn λ⊤ → Ref.update r λk → List.push k 5
+    s = Ref.with r λl →
+        z : Tick
+        z = Far.farV
+        ints l ++ " " ++ String.fromInt (unTick z)
+    Task.join t
+    s

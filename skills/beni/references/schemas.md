@@ -31,6 +31,8 @@ pub schema Message tagged "kind" of
   (`Missing | Present a`).
 - `nullable` admits `null`; its type becomes `Nullable a` (`Null | NonNull a`).
 - `via conversion` converts after parsing and before printing, with a `Conversion b a`.
+- A conversion may call a function with a `where` clause. It cannot use a method of a schema's
+  parameter, `==` and `<` included: that is `missing_where_constraint`.
 - `tagged "kind" of` declares a union. Each variant carries its payload fields; the tag is written
   under the discriminator key.
 - A parameter (`Page a`) is a schema the caller supplies: `Page.schema (User.schema ⊤)`.

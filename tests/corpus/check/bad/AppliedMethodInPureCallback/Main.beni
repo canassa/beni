@@ -1,0 +1,45 @@
+-- check/bad: `Box.eq` is an applied function (no parameters, a `where`
+-- clause, a function type and a body that is no `lambda`) whose body
+-- updates a cell. A method call, an operator, a derived `eq` and evidence
+-- that name it read it and then call it at each call, so each runs that
+-- body, and each inside the pure function `Ref.update` calls is
+-- `impure_callback`, as the written call `Box.eq (Box 1) (Box n)` is
+-- (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-31;
+-- #3438). Before #3438 the method call, the operator and the derived `eq`
+-- checked and then threw inside `Ref.update`, and the evidence was refused
+-- by the ownership checker only.
+import Box exposing (Box)
+import Ref
+
+
+type Pair
+    = Pair (Box Int) Int
+
+
+same : a, a → Bool
+    where a.eq : a, a → Bool
+same x y = x == y
+
+
+pub dot : ⊤ → Int
+dot ⊤ =
+    Ref.update Box.reads λn → if (Box 1).eq (Box n) then n + 1 else n
+    Box.count ⊤
+
+
+pub operator : ⊤ → Int
+operator ⊤ =
+    Ref.update Box.reads λn → if Box 1 == Box n then n + 1 else n
+    Box.count ⊤
+
+
+pub derived : ⊤ → Int
+derived ⊤ =
+    Ref.update Box.reads λn → if Pair (Box 1) 2 == Pair (Box n) 2 then n + 1 else n
+    Box.count ⊤
+
+
+pub evidence : ⊤ → Int
+evidence ⊤ =
+    Ref.update Box.reads λn → if same (Box 1) (Box n) then n + 1 else n
+    Box.count ⊤

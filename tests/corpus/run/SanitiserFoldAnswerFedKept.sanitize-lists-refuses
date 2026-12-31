@@ -1,5 +1,3 @@
 # The unsafe twins of SanitiserFoldAnswerFed whose callback keeps a part of its answer in a cell it captures (ownership-v2.md §2.11.3, a label's answer handed back to it): built again under the checker v2 and the list stale-read sanitiser. v2 refuses each fold; accepted, the sanitised run prints another cell and does not trap. (The checker v2's marker until 2026-12-22.)
-30:11 list_still_used List.foldl
 32:9 stored_still_used Ref.update
 40:5 stored_still_used Ref.update
-47:11 list_still_used List.foldl

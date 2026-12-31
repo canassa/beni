@@ -1,25 +1,10 @@
 # A fiber writes a cell in place while a value taken out of it is alive where another fiber can run (a loan the frame reads after a join, a loan a fiber holds across its park, a helper that does so, a loan a fiber answers, a helper handed a function that answers a loan or the cell, a generic helper handed the cell): refused (ownership-kernel.md §13 item 12).
 30:24 borrow_escapes The
-31:9 list_still_used Task.spawn
-32:5 list_still_used Task.join
 40:28 borrow_escapes The
-43:9 list_still_used Task.spawn
-53:9 list_still_used Task.spawn
 57:28 borrow_escapes The
-60:5 list_still_used Task.join
-61:5 list_still_used Task.join
 66:22 borrow_escapes The
-74:9 list_still_used Task.spawn
 85:38 borrow_escapes The
-86:9 list_still_used Task.spawn
-107:11 list_still_used peekWith
-107:11 list_still_used peekWith
 107:38 borrow_escapes The
 115:22 borrow_escapes The
-126:11 list_still_used peekCell
-126:11 list_still_used peekCell
-142:11 list_still_used holdAt
-142:11 list_still_used holdAt
 142:38 borrow_escapes The
-155:11 list_still_used withIt
 156:26 borrow_escapes The

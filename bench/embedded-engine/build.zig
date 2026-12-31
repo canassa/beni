@@ -3,7 +3,7 @@
 //! engines' sources are not in the repository: `run.sh fetch` downloads
 //! them, checks their SHA-256, and passes their directories here.
 //!
-//!     zig build -Doptimize=ReleaseFast -Dqjs=<dir> -Dng=<dir>
+//!     zorg build -Doptimize=ReleaseFast -Dqjs=<dir> -Dng=<dir>
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {

@@ -110,7 +110,7 @@ sql =
 
 A body written as lines is a block. There is no `let … in`; `let` is the error `let_removed`.
 
-- `x = e` binds a name. An annotation `x : T` can stand on the line before it.
+- `x = e` binds a name. Its annotation `x : T` is the next line above it, comments aside (`annotation_without_definition`).
 - `x ← f a` binds the rest of the block as the last argument of `f a` (see `calls.md`).
 - A line that is an expression is a statement. Its type must be `⊤`. `_ = e` discards a value of
   another type.

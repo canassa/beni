@@ -480,9 +480,10 @@ variantList xs = fromHost xs
 
 
 -- A compiled schema (`Engine`). Its own `node` is never read: `nodeOf`
--- makes one from `made`.
+-- makes one from `made`. `Js.pure` is true of it, as it is of `composed`:
+-- the cell it makes is a memo of one type, whatever `e` and `a` are.
 compiled : Made, Js.Value, Js.Value, Js.Value → Schema e a
-compiled origin parsing printing args =
+compiled origin parsing printing args = Js.pure λ⊤ →
     w : Workers
     w = { made = origin, parse = parsing, print = printing, args = args }
     b : Box

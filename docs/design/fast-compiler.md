@@ -7,7 +7,7 @@
 > Performance remains the job of `test-perf` and `bench`.
 
 
-**Host language:** Zig. **Target:** JavaScript (ESM). **Source language:** Elm-like — ML family,
+**Host language:** Zig 0.17, built with Zorg, the owner's fork of it (github.com/canassa/zorg, pinned by `flake.nix`; amended 2026-12-30). **Target:** JavaScript (ESM). **Source language:** Elm-like — ML family,
 full Hindley-Milner inference, ADTs, records, modules; no typeclasses, no macros, no type-level
 computation. Ad-hoc polymorphism is **static dispatch** — methods named on a type's declaring
 module, constrained by a `where` clause, discharged by caller-threaded evidence — adopted
@@ -924,7 +924,11 @@ it tracks — so the step re-runs whenever a file the id covers is edited, added
 one-shot `zig build` and under `--watch` alike. The recipe and its terms are unchanged (the tag stays
 v2, and an unchanged tree has the id it had): name then bytes in sorted path order, every name
 relative to its tree and never absolute, so two checkouts of one tree at different places have one
-id, and a file or directory whose name begins with `.` is not part of a tree, as before. **The
+id, and a file or directory whose name begins with `.` is not part of a tree, as before. *(Amended 2026-12-30: beni is built with Zorg, so the
+version term is Zorg's, `0.17.1+zorg.N`. The backend term is `self_hosted` or `llvm` when the build
+names the backend, and `-` when it leaves the choice to the compiler: `-Dbackend=llvm` makes a Debug
+LLVM binary, which must not share the id of the default Debug build, whose code is self-hosted on
+x86-64.)* **The
 property: a binary's id is always the hash of the sources that binary was built from.** The one case
 it does not reach is configuration itself — a platform directory added under `platforms/` while
 `--watch` runs is not a platform of the build until it is configured again, and then neither the

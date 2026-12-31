@@ -1,0 +1,1 @@
+The twin of SanitiserCellLoanKept (#2403): the functions read the cell's contents and keep nothing, or keep a copy, so each in-place edit through the cell is accepted and the sanitised run prints the same. Refused until no frame followed a cell (ownership-kernel.md §13 item 14, *What goes*; #3341).

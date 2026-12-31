@@ -723,7 +723,7 @@ pub fn spawnAndCapture(
 }
 
 /// `spawnAndCapture` with the environment `env` instead of an empty one: for
-/// a harness tool that runs `zig build` and needs the dev shell's `PATH` and
+/// a harness tool that runs `zorg build` and needs the dev shell's `PATH` and
 /// Zig cache variables.
 pub fn spawnAndCaptureIn(
     arena: Allocator,

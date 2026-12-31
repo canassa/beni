@@ -1,21 +1,2 @@
 # The function each frame hands in the record offers what the cell holds to a queue, and the push after the run changes that list in place: refused in every form of the call and through every holder (ownership-kernel.md §6 rule 2, *A function held in a value*, amended 2026-12-29; #3327).
 29:35 borrow_escapes The
-54:5 list_still_used twiceMethFrame
-75:5 list_still_used twiceParenFrame
-75:5 list_still_used twiceParenFrame
-97:5 list_still_used twiceLocalFrame
-97:5 list_still_used twiceLocalFrame
-120:5 list_still_used mapMethFrame
-143:5 list_still_used mapParenFrame
-143:5 list_still_used mapParenFrame
-167:5 list_still_used mapLocalFrame
-167:5 list_still_used mapLocalFrame
-188:5 list_still_used foldlMethFrame
-209:5 list_still_used foldlParenFrame
-209:5 list_still_used foldlParenFrame
-231:5 list_still_used foldlLocalFrame
-231:5 list_still_used foldlLocalFrame
-252:5 list_still_used argFieldFrame
-252:5 list_still_used argFieldFrame
-274:5 list_still_used argLocalFrame
-274:5 list_still_used argLocalFrame

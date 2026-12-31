@@ -12,7 +12,7 @@
 //!   - the WebAssembly one, `zig-out/wasm/bin/beni.wasm`, run by
 //!     `tests/wasm/beni.mjs` on the playground's own WASI host. Its
 //!     two smallest scenarios and the longest operator chain the parser
-//!     accepts, on the engine's stack, run in the gates; `zig build test-playground`,
+//!     accepts, on the engine's stack, run in the gates; `zorg build test-playground`,
 //!     in CI on every pull request, runs the shipped `.wasm` on the corpus.
 //!
 //! The threaded compiler runs with `--jobs=8`, and so does the other: a

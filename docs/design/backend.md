@@ -563,7 +563,7 @@ mapping.
 | method call, resolved to a declaration | a direct call of that declaration, receiver first: `x.m a` is `M$m(x, a)` |
 | method call on a `primitive` target | the JavaScript operator the surface origin names â `===` for `==`, and the `Order` result of `compare` tested in place rather than built |
 | return-type dispatch | a direct call of whatever the constrained variable resolved to, or of the evidence parameter standing in for it |
-| a declaration that carries constraints | hidden **leading** parameters, one per constraint in canonical order, invisible in beni and fixed at every call site by the checker. A top-level declaration's are `$m$<k>`. **A generalised `let` function binding** (2026-09-27, the owner's decision that a constrained `let` function generalises: `checker-v2.md` Â§8.4, Â§13.1) takes them too, named `$l<inst>$<k>` after its `let_def` instruction so an inner binding never shadows an outer name it captures: `function inner($l2$0, a, b)`, or its `const` arrow for a `lambda` right-hand side; each use passes its evidence first, a reference in value position is the eta-expansion over the binding's arity, and a lambda inside reads the names by capture. A `let` value binding never takes evidence (the value restriction) |
+| a declaration that carries constraints | hidden **leading** parameters, one per constraint in canonical order, invisible in beni and fixed at every call site by the checker. A top-level declaration's are `$m$<k>`. **A generalised `let` function binding** (2026-09-27, the owner's decision that a constrained `let` function generalises: `checker-v2.md` Â§8.4, Â§13.1) takes them too, named `$l<inst>$<k>` after its `let_def` instruction so an inner binding never shadows an outer name it captures: `function inner($l2$0, a, b)`, or its `const` arrow for a `lambda` right-hand side; each use passes its evidence first, a reference in value position is the eta-expansion over the binding's arity, and a lambda inside reads the names by capture. **A top-level value with no parameters whose body is no `lambda`** (a thunk or an applied function, `checker-v2.md` §12.5) is an arrow over its evidence. It keeps the last evidence and the value it gave in two module-level `let`s only when the checker found its evaluation pure and making nothing (`Dispatch.DeclInfo.memo`; amended 2026-12-30, #3415, the manager's decision); any other runs its body at each read or call, because one evidence can serve two instance types (`language.md` §6's table, `static-dispatch-spike.md` A.85 as amended). *Amended 2026-12-31 (#3429):* an applied function whose read can be seen runs at each READ instead: it is `($m…) => { …; return <body>; }`, a read in value position is `h(ev…)`, and every call, written, by method or through evidence, is `h(ev…)(args…)` (`Convention.read`). A `let` value binding never takes evidence (the value restriction) |
 | a derived `eq` / `compare` | a generated top-level function per type or per structural shape, emitted sorted by printed name |
 
 The last five are static dispatch's, and
@@ -1301,7 +1301,7 @@ green.
    channel, and drops its record updates, which stay spreads. A chain that copies (the `dom`
    exemption and the copying oracle) has no channel, so every list write there copies at the call,
    where the trie made a push amortised O(log₃₂ n): a loop that pushes onto a list is O(n²) on those
-   chains until #966. The sanitiser's sweep is `zig build test-sanitize-lists` (it was
+   chains until #966. The sanitiser's sweep is `zorg build test-sanitize-lists` (it was
    `test-lists-in-place`); the in-place legs of the corpus are the plain builds.
 
 *Amended 2026-12-23 (the owner's decision of the same date): **`browser-tea` and `browser`'s `dom`
@@ -2211,7 +2211,7 @@ recursive nominal type whose payload has exactly 4 096 fields â the positio
 knows is near it; the caveat is recorded in `static-dispatch-spike.md` Â§9.2 and A.87. *Since 2026-09-27
 neither overflows at any depth (*Derived comparisons do not grow the native stack*, below).*
 
-**Cost.** Emit, ReleaseFast `zig build bench -- --generate=100000`, medians of seven interleaved
+**Cost.** Emit, ReleaseFast `zorg build bench -- --generate=100000`, medians of seven interleaved
 runs, four sets: +1.9 %, +0.4 %, and after the review's fixes 52.64 against 51.77 (+1.7 %) and 52.70
 against 52.84 (â0.3 %); the review measured +2.9 %. It is noise-bound around +1 %, inside the Â±3 %.
 The bench program's JavaScript is 4 bytes shorter. Output size (`bench/size.mjs`): `bench/corpus` 128 437 â 128 431 bytes raw, 22 478 â 22 483
@@ -2481,7 +2481,7 @@ the 164 programs are byte for byte the baseline's (with the depth limit alone: 8
 something can recurse. `run/Dictionaries` is the baseline's exactly (6 479). What grows with the
 program is a twin per function with a non-tail depth-taking call and the runtime file, about
 900 bytes under `--release`; `bench/corpus`, a library build that roots every type's methods, is
-15 643 â 16 754 â 16 458 release brotli (+5.2 % on the baseline). Emit, ReleaseFast `zig build bench
+15 643 â 16 754 â 16 458 release brotli (+5.2 % on the baseline). Emit, ReleaseFast `zorg build bench
 -- --generate=100000`, seven interleaved pairs against the baseline: median 53.15 â 52.79 ms (â0.7 %).
 
 
@@ -3015,7 +3015,8 @@ exactly as `Js.development` is the build's mode: a `case` on it has a dropped ar
 without the flag, `False`'s with it â that `Reach` guards and `Lower` leaves out, through the one
 predicate (`JsIntrinsic.droppedArm`). So a platform's test hooks â the paths a fixture drives time
 through, which a user's program must never reach â are in no build that did not ask for them, and
-the corpus, which passes the flag to every `workers/` build, has them. A `--test-hooks` build reads
+the corpus, which passes the flag to each `workers/` build whose script drives a hook
+(`boundary.md` §9.12 (k)), has them. A `--test-hooks` build reads
 no packed edge or emit row of an embedded module, since the rows are made without the flag, and
 its own emit rows carry the fact (`EmitPack.Fact.Question.test_hooks`). `--test-hooks` is hidden
 as `--allow-debug` is, for the same reason.
@@ -5816,7 +5817,7 @@ modules with no unit at all (`Js`, `Record`, `Url/Parser/Internal`, node's `Ssr`
 No build reads a row, so nothing the gates see moved: a master-against-branch `diff -r` of the
 three evidence trees is empty â 16, 43 and 62 files byte for byte, source maps included â the
 `emit/` goldens are what they were, no program ran under Node for want of a run hash, and the
-determinism test passes. `zig build gates` is green. What the
+determinism test passes. `zorg build gates` is green. What the
 rows cost is theirs to hold: the pack grows from 3 486 231 to 5 570 755 bytes (2 081 276 of
 payload in the 51 records, plus 3 248 of row table), and the maker's run is 1 s in every
 compiler build beside the 9 s its one compile adds. The playground's wasm embeds the same pack,
@@ -6124,6 +6125,14 @@ day, and it is decided by lowering, not guessed by this pass:
   use; it is observable only when the initialiser itself is impure, and the evaluation class that
   would say so is module-local and never published (`transparent-effects-proposal.md` Â§14.3
   rule 1).
+  *Amended 2026-12-30 (#2834): closed.* Such a read runs its initialiser with the evidence the
+  read hands it, so it is a call of that code: the checker writes an effect site at the `top` or
+  `ext_value` reference where the initialiser's own evaluation class, or a method it is handed,
+  may be impure (`transparent-effects-proposal.md` §14.3 rule 1, amended the same day), and the
+  walk asks the reference as it asks a call. Before, `z = zeroV` with nothing reading `z` and a
+  `make` that logs was dropped, and so was a call of a helper that answers `zeroV`, which the
+  checker took for pure. `run/ThunkReadRunsEvidence`; an `applied` function's read the same,
+  `run/AppliedReadRunsEvidence`.
 
 The size cost is the bindings kept, which are exactly the ones a development build evaluates for an
 effect: `emit/release/ReleaseDropsPureBinding` shows both halves.
@@ -6691,6 +6700,17 @@ evaluation, which is true of a name JavaScript never rebinds after its binding:
   `c:jb`). `emit/release/core/JsCompare`'s `viaValue`, which forwards to the sibling's `lt` taken
   as a value, stays a lambda; so do `emit/release/core/EtaReduce`'s `aliasOnce` and `aliasTwice`,
   which forward to a local `const` that holds it (the next rule);
+  *Amended 2026-12-31 (#2568):* **an arrow made as the module loads needs its callee bound by
+  then.** That is an arrow no function encloses: the value of a top-level `const`, or a part of one.
+  It reduces only when `f` is a function (hoisted), a `const` of an earlier statement of the file, or
+  a name of a module this one `import`s from, since that module is evaluated first. Any other callee
+  keeps the lambda, for the reason the next bullet gives for a local `const`. §5's dependency order does
+  not put every callee first: a member of a recursive group may come before the member it forwards to
+  (`pong k a = ping k a`), the derived functions are sorted by name (`Alpha$$eq` forwards to
+  `Beta$$eq` when `Alpha` holds one `Beta`). Both printed `const a=b,b=…` and threw at load. A body
+  that specialisation copied may also name a module evaluated later, which no `import` orders. An
+  arrow inside a function needs no such test: it is made when the function is called, and what runs as
+  a module loads finds every name it reaches bound (§5).
 - a **local `const_decl`** of the enclosing function **whose statement comes before the statement
   that evaluates the arrow** — in the arrow's own list, in an enclosing list of the same function,
   or in a list of an enclosing function, whose `const` is bound before the inner function that
@@ -6780,7 +6800,10 @@ repeated, extra or missing argument, for a `let` callee, for a tail-loop paramet
 callee and for a local `const` that holds a sibling's function, read once or twice. `run/EtaReduce`
 stores such a lambda in a record and a list, calls it through the stored value in both builds, and
 prints the same under each; `run/EtaReduceForwardRef` binds a forwarding lambda before its callee,
-read twice, stored, and in a recursive pair; `run/EtaReduceHost` hands a host the callee itself;
+read twice, stored, and in a recursive pair; `run/EtaReduceTopForwardRef` does it at the top level:
+a recursive pair, a cycle of three, a chain, a forwarder inside a table, and derived functions that
+forward to a later one, and `emit/release/EtaReduceTopOrder` pins the shapes under `--library`;
+`run/EtaReduceHost` hands a host the callee itself;
 `run/EtaReduceHostValue` forwards to `parseInt` under `map`, to `Object.prototype.toString` as a
 method, to a top-level alias of a sibling and to a `Js.Ref`'s function. #1116's
 `emit/release/tea/HttpSendTracked` shows a key's comparer as the evidence itself. Sizes: the `tea/` pages against the compiler before this item (`zig-out/scratch/pages.mjs`),
@@ -6808,7 +6831,7 @@ built under `--release` too**, so the whole `run/` corpus gets a second pass: th
 with `--release`, run under Node, asserted against the same `.expected`. Not a marked subset â the
 failure mode of a minifier is a wrong answer in a program nobody thought to mark, and the corpus is
 the asset precisely because nobody has to guess in advance (CLAUDE.md rule 3). **Measured cost:** one
-serial pass of all 100 programs is 15.4 s (11.1 s compiler, 4.3 s Node); `zig build test-blackbox` is
+serial pass of all 100 programs is 15.4 s (11.1 s compiler, 4.3 s Node); `zorg build test-blackbox` is
 67 s wall at about 2.1Ã parallelism, so the second pass adds roughly **7 s, +11%**. That is the price
 and it is worth it.
 
@@ -7429,7 +7452,7 @@ holds emitted bytes (`boundary.md` Â§7.3's key already covers a sibling's).
 
 **Self-check.** In a safety build `Minify.verify` lexes the output again and panics unless it is
 the kept tokens, each spelled as before, with a line terminator in front of every one whose newline
-was not shown inert. A random sweep of JavaScript fragments under `zig build fuzz` has that as its
+was not shown inert. A random sweep of JavaScript fragments under `zorg build fuzz` has that as its
 oracle.
 
 **Tests.** Unit tests in `src/js/Minify.zig`, one per hazard: a regular expression against a
@@ -7477,7 +7500,7 @@ built and measured in research 41 Â§4).* Two more passes over the same tokens,
   rewritten**, for speed â Â§9, *Compact statements*, the 2026-10-03 list, has the measurement.
 
 Refusal is per name or per file, as before, and costs bytes only. `Minify.verify` holds the output
-to the plan's spellings, and `zig build fuzz` runs the sweep with both passes on. Measured on the
+to the plan's spellings, and `zorg build fuzz` runs the sweep with both passes on. Measured on the
 benchmark app (research 41 Â§4): **5 828 â 5 467 brotli** (A2 â355, A3 â32 alone, â361 together);
 the empty page 3 919 / 1 390 â **3 267 / 1 296** (`browser`), 4 013 / 1 415 â **3 361 / 1 320**
 (`browser-tea`); the floor 619 / 303 â **525 / 279**; every program's release build summed
@@ -7609,7 +7632,7 @@ sibling imported by the one file, a declined sibling that is not inert keeping t
 and an export kept as written reached through an alias; `external_platform_test`'s toy runtime with
 `start` and `run`; `Minify.zig`'s unit tests for `hoistable` and `printHoisted` and the fuzz sweep
 with `printHoisted` in it. Every `run/` and `browser/` fixture's release pass is now a one-file build
-and prints its development golden, under Node, happy-dom and (`zig build test-browser`) Chrome.
+and prints its development golden, under Node, happy-dom and (`zorg build test-browser`) Chrome.
 
 **Measured** (research 41 Â§8): the benchmark app 15 372 / 5 467 â **14 484 / 5 196** raw / brotli,
 1.26Ã Solid 1 â **1.19Ã**; the floor 525 / 279 â **313 / 203**; the empty page 3 267 / 1 296 â
@@ -9048,7 +9071,7 @@ release run hash, and every `run/` and `browser/` program built by both compiler
 | `browser/tea/KeySubscription` | 2 418 | 1 888 |
 | `browser/tea/LatestTagger` | 2 420 | 1 932 |
 | `bench/size.mjs`'s pages: `browser`, `Tea.sandbox`, `Tea.element`, effects, `random` | 979, 1 035, 1 425, 2 187, 1 626 | 970, 1 024, 1 310, 1 810, 1 454 |
-| `zig build bench -- --generate=100000` with a `main` reaching every module, `--no-cache` | 49 244 (specialisation 41 177) | **12 611** (about 4 550) |
+| `zorg build bench -- --generate=100000` with a `main` reaching every module, `--no-cache` | 49 244 (specialisation 41 177) | **12 611** (about 4 550) |
 
 The 100 000 lines spent 23.7 billion in `rewrite` alone: `namedIn` walked a module once per
 name it was asked of, and `inlineOne` counted the whole program once per function it wrote in.
@@ -10147,7 +10170,7 @@ large free the run arena could not take back put 44 MB of the four runs' garbage
   other target opens chunks as before.
 
 Only where memory lives moved: every `emit/release/` golden and run hash is byte for byte the same,
-`--jobs=1` and `--jobs=8` write the same files, and `zig build test-playground` passes. Unit tests
+`--jobs=1` and `--jobs=8` write the same files, and `zorg build test-playground` passes. Unit tests
 pin a huge chunk's placement, a column that grows to megabytes without moving or a second
 allocation, and a refused reservation. ReleaseFast, `build --release --no-cache`, dagon (Ryzen 9
 5950X, THP `madvise`/`madvise`, load 1.8â2.5), medians of 11 interleaved runs, master â this
@@ -10178,7 +10201,7 @@ the compilation's arena once per analysis.
 
 Each slice is gates-green, measured (instructions of the ReleaseSafe compiler and peak RSS on
 `browser/tea/TodoMVC`, `bench --generate=100000` as a `--library` release build with its names
-migrated, and `abuse_wide_test`'s 16 400 arms; `zig build bench`), and compared build by build with
+migrated, and `abuse_wide_test`'s 16 400 arms; `zorg build bench`), and compared build by build with
 the compiler before over every `run/` and `browser/` fixture and the `bench/todomvc` app.
 
 4. **Extraction, the merge and the solver, for facts 1, 2, 4, 5, 6 and truthiness, every exec cell
@@ -10938,7 +10961,7 @@ fold at the join was, so that what the folds' copy edges join is one batch per v
 `feedSummary`'s folds, made when a summary is created, stay immediate: deferred too, they tripled
 the edges of N=64's first three runs. A fold that waits is one more step of a fair order, and the
 sweep asks whether the fixpoint is reached only after it, so the least fixpoint is the same. Every
-`emit/release/` golden and release run hash is byte for byte the same, `zig build
+`emit/release/` golden and release run hash is byte for byte the same, `zorg build
 test-run-hashes` changes nothing, and the safety build's shuffled-order check is green on the
 corpus. Measured, ReleaseFast, `--release --no-cache --jobs=1`, dagon, median of seven, every
 output byte-identical, before â after: `spec_pts_edges` per run on N=64 29 984, 28 764, 28 764,
@@ -11053,7 +11076,7 @@ spread or a mark touched (`foldSite`, `markSite`, `spreadSummary`, `markWhole`, 
 list walk or a probe of `edge_set` for every copy (`hasEdge`, 10% of fact 3 at N = 64), and the
 generic searches' order function, which a release build calls once per step. Nothing in what
 `Pts` stores changed, only how it is found, so every operation happens in the same order as
-before: every `emit/release/` golden and release run hash is byte for byte the same, `zig build
+before: every `emit/release/` golden and release run hash is byte for byte the same, `zorg build
 test-run-hashes` changes nothing, and `spec_pts_edges`, `spec_pts_joins` and
 `spec_pts_set_words` are equal on the three programs. What changed:
 
@@ -11971,7 +11994,7 @@ tree, so moving the project relative to it changes the map â correctly, sin
 developer can open. A test that hashes an output tree therefore keeps every disk source inside its
 project (the `browser/` harness copies the `page` platform in, `tests/blackbox/browser.zig`).
 
-**Cost**, measured 2026-10-01 on `zig build bench -- --generate=100000` (624 files, 100 159 lines,
+**Cost**, measured 2026-10-01 on `zorg build bench -- --generate=100000` (624 files, 100 159 lines,
 one core, ReleaseFast): the `emit` line 34â37 ms without maps; the new `emit+maps` line, which
 records the marks and writes every map, 10â14 ms more (â30%), of which `sourcesContent` is about
 2.5 ms and the marks in the printer 2â4 ms. A whole cold `beni build --library` of the same tree:
@@ -12112,7 +12135,7 @@ names. The rules:
   hoisted file reads the file as written, so its marks need no move.
 
 Without `--source-maps`, `Minify` records nothing and prints the same bytes (`minifyMarked`'s
-marks are optional, and `zig build fuzz` holds the two outputs equal). Cost, measured 2026-11-04 as
+marks are optional, and `zorg build fuzz` holds the two outputs equal). Cost, measured 2026-11-04 as
 the table below, master `d2a7239dc1` against this amendment: today the only hand-written file
 these builds reach is `core/Record.js` (every platform runtime is beni since 2026-11-03). Its map
 stretch is 12 segments, and its text is 407 of the bytes it adds.
@@ -12486,7 +12509,7 @@ A third arrives with Â§9's release optimiser, and it is the same mechanism a t
 The behaviour half is bigger and is stated there rather than here â **the whole `run/` corpus is
 built and run a second time under `--release`**, not a marked subset, because the failure mode of a
 minifier is a wrong answer in a program nobody thought to mark. Measured cost: about 7 seconds of
-wall clock, +11% of `zig build test-blackbox`. Â§9's *Testing* has the fixture list and the number.
+wall clock, +11% of `zorg build test-blackbox`. Â§9's *Testing* has the fixture list and the number.
 
 *Amended 2026-11-05 (#1988; specified, not built):* the `run/` corpus gets a third pass, under
 `--release-safe` (§16.7).
@@ -13747,7 +13770,7 @@ compiler keeps Babel parity with them (research 36 Â§1, Â§3.7). The harness:
   template string passed to `_$template` and the walk â the sequence of `firstChild`/`nextSibling`
   steps to each node a write or a slot uses. Re-extracted, by hand, when the pin of
   `references/dom-expressions` moves.
-- **Actual**: `zig build test-blackbox` builds each input with `--library --platform=<the test
+- **Actual**: `zorg build test-blackbox` builds each input with `--library --platform=<the test
   platform>` and extracts the same two things from the emitted module, whose shapes are fixed by
   Â§15.3.
 - **Compared**: byte for byte, template strings and walks. A difference that is deliberate â beni
@@ -13762,7 +13785,7 @@ reverts a rejected edit, a delegated handler listens once for a thousand rows, a
 two `Html.map`s arrives mapped twice, five messages in one task render once â needs the `browser/`
 corpus kind the browser plan adds (`plans/browser-platform.md` Â§3). *As built, 2026-09-29:* the kind
 exists (`tests/corpus/README.md`, *`browser/`*): a fixture's page runs under happy-dom in the gates
-and in headless Chrome under `zig build test-browser`, driven by a `.steps` script, its golden a
+and in headless Chrome under `zorg build test-browser`, driven by a `.steps` script, its golden a
 transcript of `document.body` after each step. Its fixtures today are built for a test platform of
 plain `foreign` calls; a `dom` fixture is built for `browser` instead, as that section says. **The bar is the owner's**
 (CLAUDE.md rule 8): research 29's harness, the benchmark app written in beni markup and compiled by
@@ -14601,7 +14624,7 @@ only: range analysis and evidence specialisation are step 6.
 - **Pages and workers.** A crash in each path of `language.md` §13.6: module load, a plain
   `Browser.program` fiber, `Tea`, `browser-inline`, a generated property write, and **a fiber under a
   program-made `Task.scheduler`, which stops the page** (#1994), in `browser/` under happy-dom and
-  in Chrome (`zig build test-browser`). In `workers/` under Miniflare, a crash stops that request or
+  in Chrome (`zorg build test-browser`). In `workers/` under Miniflare, a crash stops that request or
   that object and the next one is answered.
 - **`--release` changes only by the named baseline repairs** (`language.md` §13.7). Each repair's
   golden changes are reviewed with it; after them, adding a check moves no `emit/release/` golden.

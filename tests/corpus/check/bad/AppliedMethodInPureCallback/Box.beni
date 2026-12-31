@@ -1,0 +1,26 @@
+--! The second module of AppliedMethodInPureCallback: a type whose `eq` is
+--! an applied function that counts its reads, and the counter.
+
+import Ref exposing (Ref)
+
+
+pub reads : Ref Int
+reads = Ref.make 0
+
+
+pub count : ⊤ → Int
+count ⊤ = Ref.with reads identity
+
+
+pub type Box a
+    = Box a
+
+
+pub eq : Box a, Box a → Bool
+    where a.eq : a, a → Bool
+eq =
+    Ref.update reads λn → n + 1
+    λx y →
+        case ( x, y ) of
+            ( Box p, Box q ) →
+                p == q

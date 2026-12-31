@@ -28,7 +28,7 @@ Both halves of a fixture matter. The `check` must be clean because a table
 describing a program the compiler rejected describes nothing; the golden is
 what says the table is right.
 
-Bless with `BENI_WRITE_EXPECTED=1 zig build test-blackbox`, and read the
+Bless with `BENI_WRITE_EXPECTED=1 zorg build test-blackbox`, and read the
 blessed golden against the fixture's intent comment before committing it —
 a wrong golden here pins a wrong call.
 

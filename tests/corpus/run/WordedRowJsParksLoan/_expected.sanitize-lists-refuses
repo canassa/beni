@@ -1,11 +1,8 @@
 # Each row keeps a value of a cell's contents, or what its function answered, across a point of its own where another fiber runs, and also calls JavaScript; what a row keeps is its own, across a park at a call of JavaScript too: the platform's build refuses each (ownership-kernel.md §6 rule 10, *What a worded body that reaches JavaScript does itself*, amended 2026-12-25; #3174). Since 2026-12-25 every worded row of a platform whose body reaches JavaScript is refused at its name, its words true or not (`worded_body_calls_javascript`; ownership-kernel.md §6 rule 10, *A worded body of a platform does not reach JavaScript*, #3184).
 21:1 worded_body_calls_javascript sleeps
 22:21 borrow_escapes The
-29:1 worded_body_calls_javascript sleepsPeek
 30:21 borrow_escapes The
-37:1 worded_body_calls_javascript peekFirst
 38:21 borrow_escapes The
-46:1 worded_body_calls_javascript peekAfter
 47:21 borrow_escapes The
 54:1 worded_body_calls_javascript borrowedCell
 55:21 borrow_escapes The

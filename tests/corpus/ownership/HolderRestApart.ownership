@@ -6,7 +6,7 @@ module HolderRestApart
   40:19 update model: accepted param
   40:36 call HolderRestApart.grow model.root#Tree.1: accepted param
   40:36 call HolderRestApart.grow model.root⟨List⟩: accepted param
-  summary mapT: π1  π1⟨List⟩  ‖park !2: answer2@0 pre0 pre5 π2  π2 fn called after-call (1#Tree.1 π1@1) (1⟨List⟩ π1@1); res [ fresh0 fresh1 fresh2] [⟨List⟩ answer2@0 answer2@1]
+  summary mapT: π1  π1⟨List⟩  π2  π2 fn called (1#Tree.1 π1@1) (1⟨List⟩ π1@1); res [ fresh0 fresh1 fresh2] [⟨List⟩ answer2@0 answer2@1]
   summary grow: π2#Tree.1 W π2⟨List⟩ W; res [#Tree.1 fresh3 fresh4 fresh5 π2@0] [⟨List⟩ fresh6 fresh8 π2@1 twice]
   summary update: π2.a=  π2.root= W π2.root#Tree.1 W π2.root⟨List⟩ W; res [.a= π2@0] [.root= π2@1] [.root#Tree.1 fresh9 fresh10 fresh11 π2@2] [.root⟨List⟩ fresh12 fresh13 π2@3 twice]
   demands 7: accepted 7 (fresh 0, call 0, param 5, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 0

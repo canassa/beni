@@ -1,0 +1,60 @@
+-- run: an applied function whose body reads another through a helper is
+-- read once per read too (language.md §6's table, amended 2026-12-31;
+-- #3429). `helper ⊤ = mk` reads `mk`, so each call of `helper` runs `mk`'s
+-- body and makes a counter. `g`'s body calls `helper` once, so one read of
+-- `g` holds one counter and its two calls count 1 and 2; `g2` makes its
+-- cell through `cell ⊤` and counts the same way. Each read of such a value
+-- evaluates it at the read's one type, so neither is refused as an impure
+-- polymorphic value (checker-v2.md §8.4, amended 2026-12-31). Before #3429
+-- the body of `g` ran at each call and the program printed 1 four times.
+import Io
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+mk : a → Int
+    where a.eq : a, a → Bool
+mk =
+    r = Ref.make 0
+    λx →
+        Ref.update r λn → n + 1
+        Ref.with r λn → n
+
+
+helper : ⊤ → (a → Int)
+    where a.eq : a, a → Bool
+helper ⊤ = mk
+
+
+g : a → Int
+    where a.eq : a, a → Bool
+g =
+    h = helper ⊤
+    λx → h x
+
+
+cell : ⊤ → Ref Int
+cell ⊤ = Ref.make 0
+
+
+g2 : a → Int
+    where a.eq : a, a → Bool
+g2 =
+    r = cell ⊤
+    λx →
+        Ref.update r λn → n + 1
+        Ref.with r λn → n
+
+
+main : Program
+main = Io.run λ⊤ →
+    f : Int → Int
+    f = g
+    one = f 1
+    two = f 2
+    f2 : Int → Int
+    f2 = g2
+    a = f2 1
+    b = f2 2
+    Node.printLines [ String.fromInt one, String.fromInt two, String.fromInt a, String.fromInt b ]

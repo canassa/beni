@@ -1,0 +1,21 @@
+--! The third module of AppliedMethodSuspendingMethod: an `mk` that waits
+--! between two notes.
+
+import Io
+import Ref exposing (Ref)
+
+
+pub log : Ref (List String)
+log = Ref.make []
+
+
+pub type X
+    = X Int
+
+
+pub mk : Int → X
+mk n =
+    Ref.update log λl → [ …l, "before" ]
+    Io.sleep 50
+    Ref.update log λl → [ …l, "after" ]
+    X n

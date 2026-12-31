@@ -24,7 +24,7 @@ const testing = std.testing;
 const ownership_programs = @import("ownership_programs.zig");
 
 /// The verdict of one of `ownership_programs`, under the hang guard only: its
-/// bound on time is a scenario of `perf_test.zig`, run by `zig build
+/// bound on time is a scenario of `perf_test.zig`, run by `zorg build
 /// test-perf` on the ReleaseFast compiler (#2737, #3064).
 fn expectOwnership(w: *World, p: ownership_programs.Program) !void {
     const r = try w.runWith(try ownership_programs.args(w, p), .{ .raw_diagnostics = true });
@@ -3002,15 +3002,19 @@ test "ownership: the sanitiser fixtures that the first full run accepted are ref
     const Want = struct { name: []const u8, at: []const u8, cause: []const u8, count: usize };
     const single = [_]Want{
         .{ .name = "SanitiserAnswerLeft", .at = "36:9", .cause = "but before this it was handed on", .count = 2 },
-        // Two since rule (S) (kernel §13 item 14): `update` stores `first a`, a part of the fold's accumulator.
-        .{ .name = "SanitiserCellStaleLength", .at = "27:11", .cause = "where the function goes: the function lets a value escape and answers it", .count = 2 },
-        // Eight since rule (S): each store of the captured `put`, and `wrapped`'s of what `f` answers, is refused too.
-        .{ .name = "SanitiserCellStoredCapture", .at = "28:22", .cause = "after the change", .count = 8 },
+        // Rule (S) (kernel §13 item 14): `update` stores `first a`, a part of the fold's
+        // accumulator, which the callback answers after; since #3341 no frame follows the cell, so
+        // the store is the one refusal.
+        .{ .name = "SanitiserCellStaleLength", .at = "29:9", .cause = "is read again after the store", .count = 1 },
+        // Rule (S): each store of the captured `put`, and `wrapped`'s of what `f` answers; since
+        // #3341 no frame follows the cell, so the push of `put` after each store is no refusal of its own.
+        .{ .name = "SanitiserCellStoredCapture", .at = "20:15", .cause = "answers a value that it does not own", .count = 4 },
         // Four: the two lines of the first, one write for one reason, are one message.
         .{ .name = "SanitiserFoldAlternativesShared", .at = "51:16", .cause = "another part of the same operation also reaches", .count = 4 },
         // Two since kernel §13: `step`'s store of `a` into its parameter's cell, after its write of `acc`, is no escape before that write; the fold still refuses.
-        // Four since rule (S): each `update` that stores `first a` is refused too.
-        .{ .name = "SanitiserFoldAnswerFedKept", .at = "30:11", .cause = "where the function goes: the function lets a value escape and answers it", .count = 4 },
+        // Rule (S): each `update` that stores `first a`, which the callback answers after; since #3341
+        // no frame follows the cell, so the fold's own refusals went with it.
+        .{ .name = "SanitiserFoldAnswerFedKept", .at = "32:9", .cause = "is read again after the store", .count = 2 },
         .{ .name = "SanitiserFoldHandsLabelKeeps", .at = "32:29", .cause = "where the function goes: the function keeps a value that the callee changes later", .count = 1 },
         .{ .name = "SanitiserFoldKeepsAnswer", .at = "28:10", .cause = "where the function goes: the function lets a value escape and answers it", .count = 6 },
         .{ .name = "SanitiserLabelRounds", .at = "26:9", .cause = "after the change", .count = 1 },
@@ -3297,11 +3301,10 @@ test "ownership: the faults of round 2 are refused" {
         "  76:9 call a q: rejected later-use: it is read again at 77:21 (<call List.length>)\n",
         // `selfPass`: the lists of the deeper nodes are a demand on `t` too.
         "  95:9 call walk t⟨List⟩: rejected later-use: it is read again at 96:13 (<call Round2.sum>)\n",
-        // `capEsc`: the closure that `List.map` runs keeps `k` in the cell it
-        // captured, which the frame follows and reads after (kernel §13 item 11).
-        "  107:10 List.push k: rejected later-use: it is read again at 108:22 (<call Ref.with>)\n",
-        // `capEsc2`: the function that answers the closure lets its parameter escape.
-        "  123:10 List.push k: rejected escaped: it escaped before the write\n",
+        // `capEsc`, `capEsc2`: the closure stores `k`, which it captured, in a cell, and a
+        // store is a move (rule (S), kernel §13 item 14); no frame follows the cell since #3341.
+        "  105:13 Ref.set k: rejected captured: a function captured it\n",
+        "  114:9 Ref.set k: rejected captured: a function captured it\n",
         // `ansTwice`: the two elements are one answer of `f`.
         "  136:9 call List.update v[*]: rejected element: one cell can be at two positions of it\n",
         // Report 111's prototype accepted each of the 14 demands that it made here.
@@ -3309,8 +3312,9 @@ test "ownership: the faults of round 2 are refused" {
         // `nest` adds three refusals at 18:9 since `comp`'s answer is the closure it makes
         // (kernel §6 rule 2, *A function a body answers*): the write of `s` it reaches.
         // Rule (S) (kernel §13 item 14) adds four: `capEsc` and `capEsc2` each make a cell
-        // (`fresh`), and each closure's `Ref.set r k` stores a capture the frame reads after.
-        "total 35: accepted 20 (fresh 5, call 1, param 0, callback-param 14, once 0, entry 0; assumed 0), pending 0, rejected 15\n",
+        // (`fresh`), and each closure's `Ref.set r k` stores a capture. The push of `k` after it
+        // is accepted (`fresh`) since #3341: no frame follows the cell.
+        "total 35: accepted 22 (fresh 7, call 1, param 0, callback-param 14, once 0, entry 0; assumed 0), pending 0, rejected 13\n",
     }) |line| {
         if (std.mem.indexOf(u8, r.stdout, line) == null) {
             std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
@@ -4812,11 +4816,15 @@ test "ownership: the faults of the third blind test are refused" {
         "  44:9 List.set p.0: accepted call\n",
         "  51:9 List.set p.0: rejected later-use: it is read again at 52:18 (<call List.sum>)\n",
         "  58:9 List.set p.0: accepted call\n",
-        "  66:9 List.set y: rejected escaped: it escaped before the write\n",
-        "  74:9 List.set y: rejected escaped: it escaped before the write\n",
+        // `both`'s function stores its parameter in a cell, and `both` answers it after: a store is
+        // a move (rule (S), kernel §13 item 14), so the call is refused; since #3341 no frame follows
+        // the cell, so the write of the answer is no refusal of its own.
+        "  65:9 value <call Third.both>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own\n",
+        "  73:9 value <call Third.both>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own\n",
         "  81:15 call Third.eq <constructor …>#Bag.0: rejected later-use: it is read again at 82:22 (<call List.sum>)\n",
         "  88:15 call Third.eq <constructor …>#Bag.0: accepted fresh\n",
-        "  99:9 call List.update xss[*]: rejected escaped: it escaped before the write\n",
+        // The same for `sortWith`'s comparison, which stores an element in a cell.
+        "  96:9 value <call List.sortWith>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own\n",
     }) |line| {
         if (std.mem.indexOf(u8, r.stdout, line) == null) {
             std.debug.print("missing line: {s}in:\n{s}\n", .{ line, r.stdout });
@@ -4844,7 +4852,10 @@ test "ownership: the faults of the third blind test are refused" {
 //   `keep`'s write of `x` is refused there, after the store, by test 4. The
 //   caller reads the cell's renewed contents as the new name of `x` that
 //   `keep` wrote (§5.1), as it reads an answer of a written parameter: the
-//   callee's refusal is the one that a store before a write needs.
+//   callee's refusal is the one that a store before a write needs. Since
+//   #3341 no frame follows a cell (§13 item 14): `keep`'s store of `y` is a
+//   move of `g`'s answer (rule (S)), so `g` may not answer a part of the `x`
+//   that `keep` writes after, and the caller's `λl → l` is refused at the call.
 test "ownership: the faults that the review of the kernel proved are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -4887,7 +4898,7 @@ test "ownership: the faults that the review of the kernel proved are refused" {
     const r = try w.runWith(&.{ "dump", "--stage=ownership", "--platform=node", "Fourth.beni" }, .{ .raw_diagnostics = true });
     try testing.expectEqual(@as(u8, 0), r.exit_code);
     for ([_][]const u8{
-        "  13:5 List.set x: rejected later-use: it is read again at 13:5 (<expression>)\n",
+        "  33:9 value <call Fourth.keep>: rejected supply: the function writes a parameter that the callee reads again or does not hand as its own\n",
         "  26:9 call List.update ys[*]: rejected element: one cell can be at two positions of it\n",
         "  33:9 call Fourth.keep <literal>: accepted fresh\n",
     }) |line| {
@@ -5000,6 +5011,8 @@ test "ownership: a JavaScript comparison can keep its operands" {
 // kernel judges cells at a later stage, §0), a model location that no
 // function reads (`entry-fresh-twice`), and the number of clicks
 // (`entry-message.dead` is the live program with one click fewer).
+// Since #3341 no frame follows a cell: the programs that store a part in a cell
+// (`entry-escaped-*`, `fold-escaped-answer`) are refused at the store, by rule (S).
 test "ownership: the faults of the fourth blind test, reader A, are refused" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
@@ -5010,16 +5023,16 @@ test "ownership: the faults of the fourth blind test, reader A, are refused" {
     const cases = [_]Case{
         .{ .name = "derived-method.live", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = false, .why = "The comparison that beni derives here changes … after the change" },
         .{ .name = "derived-method.dead", .platform = "node", .files = &.{ "Main.beni", "Tm.beni" }, .accepted = true },
-        .{ .name = "entry-escaped-fresh.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
-        .{ .name = "entry-escaped-fresh.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
-        .{ .name = "entry-escaped-param.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
-        .{ .name = "entry-escaped-param.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
+        .{ .name = "entry-escaped-fresh.live", .platform = page, .accepted = false, .why = "`Ref.make` gives `xs` to a cell, which owns what it holds" },
+        .{ .name = "entry-escaped-fresh.dead", .platform = page, .accepted = false, .why = "`Ref.make` gives `xs` to a cell, which owns what it holds" },
+        .{ .name = "entry-escaped-param.live", .platform = page, .accepted = false, .why = "`Ref.set` gives `model.items` to a cell, which owns what it holds" },
+        .{ .name = "entry-escaped-param.dead", .platform = page, .accepted = false, .why = "`Ref.set` gives `model.items` to a cell, which owns what it holds" },
         .{ .name = "entry-fresh-twice.live", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
         .{ .name = "entry-fresh-twice.dead", .platform = page, .accepted = false, .why = "cannot show that the model the runtime hands" },
         .{ .name = "entry-message.live", .platform = page, .accepted = false, .why = "the message as its own" },
         .{ .name = "entry-message.dead", .platform = page, .accepted = false, .why = "the message as its own" },
-        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "where the function goes: the function answers a cell that it made and let go" },
-        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "where the function goes: the function answers a cell that it made and let go" },
+        .{ .name = "fold-escaped-answer.live", .platform = "node", .accepted = false, .why = "`Ref.set` gives `k` to a cell, which owns what it holds" },
+        .{ .name = "fold-escaped-answer.dead", .platform = "node", .accepted = false, .why = "`Ref.set` gives `k` to a cell, which owns what it holds" },
     };
     for (cases) |c| {
         var argv: std.ArrayList([]const u8) = .empty;
@@ -5621,7 +5634,7 @@ test "ownership: the faults of the fifth blind test are refused: blind5c-faults/
 
 test "ownership: the faults of the fifth blind test are refused: blind5d-faults/for-row-keeps" {
     try fifthBlindCases(&.{
-        .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "in place, but before this it was handed on" },
+        .{ .name = "blind5d-faults/for-row-keeps.live", .platform = "node", .accepted = false, .why = "`Ref.set` gives `r` to a cell, which owns what it holds" },
         .{ .name = "blind5d-faults/for-row-keeps.dead", .platform = "node", .accepted = true },
     });
 }
@@ -5917,7 +5930,7 @@ test "ownership: the faults of the sixth blind test are refused" {
         .{ .name = "entry-row-update.live", .platform = page, .accepted = false, .why = "`settle` changes `model.items` in place … the runtime hands `settle`" },
         .{ .name = "entry-row-update.dead", .platform = page, .accepted = true },
         .{ .name = "top-rewrite", .platform = "node", .accepted = false, .why = "`body` changes a value in place … where the function goes: the function changes a value" },
-        .{ .name = "top-rewrite.live", .platform = "node", .accepted = false, .why = "`body` is handed a function here that changes a value in place … where the function goes: the function keeps a value" },
+        .{ .name = "top-rewrite.live", .platform = "node", .accepted = false, .why = "`body` is handed a function here that changes a value in place … where the function goes: the function writes a parameter that the callee reads again" },
         .{ .name = "top-rewrite.dead", .platform = "node", .accepted = true },
         .{ .name = "top-rewrite-send", .platform = tea, .accepted = false, .why = "`Cmd.perform` is handed a function here that changes a value in place … where the function goes: the function changes a value" },
         .{ .name = "top-rewrite-send.live", .platform = tea, .accepted = false, .why = "`Cmd.perform` is handed a function here that changes a value in place … where the function goes: the function changes a value" },
@@ -5992,6 +6005,8 @@ test "ownership: the siblings of the sixth blind test are refused" {
     // `stored`: since rule (S) (kernel §13 item 14) a store is a move, so the
     // twin that copies at the write is still refused, at the store, for the
     // read after it; `stored` is what that refusal says.
+    // Since #3341 no frame follows a cell, so the `Cycle` live twins, whose
+    // keepers store a part `grow` writes, are refused at the store too.
     const Case = struct { name: []const u8, why: []const u8, text: []const u8, write: []const u8, stored: ?[]const u8 = null };
     const fn_stores = "a function that writes its parameter goes where the checker does not follow it";
     const cases = [_]Case{
@@ -6192,7 +6207,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.print (use (Node (T [ inner ]) [ inner ]))
         \\
         },
-        .{ .name = "CycleEscape", .why = "`grow` changes a `List` inside `t` in place … after the change", .write = "List.push kids", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
+        .{ .name = "CycleEscape", .why = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .write = "List.push kids", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6235,7 +6250,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleAncestor", .why = "`grow` changes each item of the value inside `Node` in `t` in place … after the change", .write = "List.push l", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
+        .{ .name = "CycleAncestor", .why = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .write = "List.push l", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6278,7 +6293,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleRow", .why = "`grow` changes a `List` inside `t` in place … after the change", .write = "List.push kids", .stored = "`keepR` changes a part of the value inside `Node` in `t` in place, but `grow`", .text =
+        .{ .name = "CycleRow", .why = "`keepR` changes a part of the value inside `Node` in `t` in place, but `grow`", .write = "List.push kids", .stored = "`keepR` changes a part of the value inside `Node` in `t` in place, but `grow`", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6324,7 +6339,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleRowField", .why = "`grow` changes the `extra` field of the value inside `Node` in `t` in place … after the change", .write = "List.push b.extra", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
+        .{ .name = "CycleRowField", .why = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .write = "List.push b.extra", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6372,7 +6387,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleNested", .why = "`grow` changes a `List` inside the value inside `O` in `t` in place … after the change", .write = "List.push kids", .stored = "`keepNested` changes the value inside `Node` in the value inside `O` in `t` in", .text =
+        .{ .name = "CycleNested", .why = "`keepNested` changes the value inside `Node` in the value inside `O` in `t` in", .write = "List.push kids", .stored = "`keepNested` changes the value inside `Node` in the value inside `O` in `t` in", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6423,7 +6438,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleMerged", .why = "`grow` changes a `List` inside `t.x` in place … after the change", .write = "List.push kids", .stored = "`keepB` changes the value inside `Node` in `t.x` in place, but `grow` reads it", .text =
+        .{ .name = "CycleMerged", .why = "`keepB` changes the value inside `Node` in `t.x` in place, but `grow` reads it", .write = "List.push kids", .stored = "`keepB` changes the value inside `Node` in `t.x` in place, but `grow` reads it", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6492,7 +6507,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleAboveVariable", .why = "`grow` changes a `List` inside `l` in place … after the change", .write = "List.push ts", .stored = "`keepA` changes the value inside `Node` in each item of `l` in place, but `grow`", .text =
+        .{ .name = "CycleAboveVariable", .why = "`keepA` changes the value inside `Node` in each item of `l` in place, but `grow`", .write = "List.push ts", .stored = "`keepA` changes the value inside `Node` in each item of `l` in place, but `grow`", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6644,7 +6659,8 @@ test "ownership: walks that reach one function or value by many paths end" {
         .{ .dir = f7, .name = "answers-dag.dead", .accepted = false, .why = "in place, but the checker cannot show that nothing else holds" },
         .{ .dir = f7, .name = "climb.live", .accepted = false, .why = limit },
         .{ .dir = f7, .name = "climb.dead", .accepted = false, .why = limit },
-        .{ .dir = f7, .name = "deep-keeper.live", .accepted = false, .why = "`List.push` changes `xs` in place, but before this it was handed on" },
+        // Since #3341 no frame follows the cell: `k0`'s store is a move of its parameter (rule (S)).
+        .{ .dir = f7, .name = "deep-keeper.live", .accepted = false, .why = "the function writes a parameter, and the checker cannot follow what it is handed there" },
         .{ .dir = f7, .name = "deep-keeper.dead", .accepted = true },
     };
     // Every case is run, so a run before the fix names each one it gets wrong.
@@ -6732,7 +6748,11 @@ test "ownership: runtime calls into the program, and one step budget per declara
         .{ .dir = r, .name = "via-lambda.live", .accepted = false, .why = via },
         .{ .dir = r, .name = "via-nested.live", .accepted = false, .why = via },
         .{ .dir = r, .name = "via-copy.dead", .accepted = true },
-        .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "`List.push` changes `xs` in place, but before this it was handed on" },
+        // `eq = keeper` names its answer, so the derived `eq` of the tuple
+        // runs `keeper`'s contract, which writes the cell both operands hold
+        // (kernel §6 rule 11, amended 2026-12-31; #3437). Before, it was code
+        // with no contract, and the push after it was refused instead.
+        .{ .dir = r, .name = "constant-method.live", .accepted = false, .why = "The comparison that beni derives here changes this tuple in place" },
         .{ .dir = r, .name = "constant-method.dead", .accepted = true },
         // It writes nothing: its limit is no error (kernel §8, amended
         // 2026-12-23), and the claim is the time.

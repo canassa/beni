@@ -44,11 +44,12 @@ pub fn run(e: *Effects, in: Input) std.mem.Allocator.Error!void {
         const d: u32 = @intCast(di);
         starts[d] = @intCast(edges.items.len);
         if (d < in.failed.bit_length and in.failed.isSet(d)) continue;
-        // A list writer edits its argument in place once the ownership
-        // checker accepts the call, so a caller outside core may not run it
-        // ahead of the branch that asks for it: never total. Core's own
-        // callers are exempt (`writerInCore`).
-        if (isListWriter(in.graph, in.module, in.interner.slice(in.bir.symbol(decl.name)), in.interner)) continue;
+        // A writer of a list, a `Dict` or a `Set` edits its argument in
+        // place once the ownership checker accepts the call, so a caller
+        // outside core may not run it ahead of the branch that asks for it:
+        // never total (#1028, #1034). Core's own callers are exempt
+        // (`writerInCore`).
+        if (isCoreWriter(in.graph, in.module, in.interner.slice(in.bir.symbol(decl.name)), in.interner)) continue;
         if (decl.kind == .foreign_value) {
             eligible[d] = decl.rung == .pure;
             continue;
@@ -330,17 +331,21 @@ fn stringCompareTarget(r: *Reads) std.mem.Allocator.Error!StringCompare {
     return .{ .imported = try importTotal(r, module.int(), @backingInt(value)) };
 }
 
-/// Whether `name` in `module` is a writer of core's `List`
-/// (`WritesCore.listWriter`).
-fn isListWriter(graph: *const Graph, module: Graph.Index, name: []const u8, interner: *const InternPool.Global) bool {
+/// Whether `name` in `module` is a writer of core's `List`, `Dict` or
+/// `Set` (`WritesCore.listWriter`, `dictWriter`, `setWriter`).
+fn isCoreWriter(graph: *const Graph, module: Graph.Index, name: []const u8, interner: *const InternPool.Global) bool {
     if (graph.modulePackage(module) != .core) return false;
-    if (!std.mem.eql(u8, interner.slice(graph.moduleName(module)), "List")) return false;
-    return WritesCore.listWriter(name);
+    const m = interner.slice(graph.moduleName(module));
+    if (std.mem.eql(u8, m, "List")) return WritesCore.listWriter(name);
+    if (std.mem.eql(u8, m, "Dict")) return WritesCore.dictWriter(name);
+    if (std.mem.eql(u8, m, "Set")) return WritesCore.setWriter(name);
+    return false;
 }
 
-/// A call of a list writer made inside core: core's own functions write
-/// lists they built themselves, and a core function that edits its argument
-/// is a writer by name, so these calls do not disprove totality.
+/// A call of a writer made inside core: core's own functions write the
+/// lists and dictionaries they built themselves, and a core function that
+/// edits its argument is a writer by name, so these calls do not disprove
+/// totality.
 fn writerInCore(r: *Reads, module: Graph.Index, name: []const u8) bool {
-    return r.in.graph.modulePackage(r.in.module) == .core and isListWriter(r.in.graph, module, name, r.in.interner);
+    return r.in.graph.modulePackage(r.in.module) == .core and isCoreWriter(r.in.graph, module, name, r.in.interner);
 }

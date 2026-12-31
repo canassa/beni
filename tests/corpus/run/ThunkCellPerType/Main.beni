@@ -1,0 +1,38 @@
+-- A thunk whose evaluation is not pure is not memoised: each read runs its
+-- body, as a call of a function of its evidence would (language.md §6's
+-- table, amended 2026-12-30; #3415). `Box.make` is one function for every
+-- element type, so `b1 : Box Int` and `b2 : Box String` pass the same
+-- evidence. With a memo they shared one `Box` and its cell, and `b2` saw
+-- the `7` written through `b1`: it printed `1` and `0`. Now each read makes
+-- a `Box` of its own: `0` and an empty line, in dev and `--release`. The
+-- same holds for `Zero.zeroW`, whose module decides how it is defined.
+import Box exposing (Box)
+import Io
+import Node exposing (Program)
+import String
+import Zero
+
+
+zeroV : a
+    where a.make : Int → a
+zeroV = a.make 0
+
+
+main : Program
+main = Io.run λ⊤ →
+    b1 : Box Int
+    b1 = zeroV
+    Box.put b1 7
+    b2 : Box String
+    b2 = zeroV
+    c1 : Box Int
+    c1 = Zero.zeroW
+    Box.put c1 8
+    c2 : Box String
+    c2 = Zero.zeroW
+    Node.printLines
+        [ String.fromInt (Box.size b2)
+        , Box.lengths b2
+        , String.fromInt (Box.size c2)
+        , Box.lengths c2
+        ]

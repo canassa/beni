@@ -117,7 +117,7 @@ function copySources(dirs, to) {
   return fs.readdirSync(to).map((f) => `${to}/${f}`);
 }
 function build() {
-  if (!fs.existsSync(beniBin)) throw new Error('build beni first: `zig build` at the repository root');
+  if (!fs.existsSync(beniBin)) throw new Error('build beni first: `zorg build` at the repository root');
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   // arr: core plus the experimental Array of §15

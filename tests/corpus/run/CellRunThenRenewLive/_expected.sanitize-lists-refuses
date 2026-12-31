@@ -1,12 +1,6 @@
 # The callees of CellRunThenRenew with the store first and the closure after it: the closure keeps what the store put in the cell, which the caller writes in place and reads through what the closure kept: each write is refused (ownership-kernel.md §13 item 11, amended 2026-12-16; #3001, #3005).
 43:46 borrow_escapes The
-44:5 stored_still_used Ref.update
-52:5 list_still_used commit
 52:45 borrow_escapes The
-53:5 stored_still_used Ref.update
 61:49 borrow_escapes The
-62:5 stored_still_used Ref.update
 70:53 borrow_escapes The
-71:5 stored_still_used Ref.update
 79:43 borrow_escapes The
-81:5 stored_still_used Ref.update

@@ -8,7 +8,7 @@ module RecordContentsAnswered
   44:19 call RecordContentsAnswered.flip <call RecordContentsAnswered.patch>[*].done=: rejected element: one cell can be at two positions of it
   summary flip: π1  π1[*].done= W π1[*].id= ; res [ fresh0] [[*].done= π1@1] [[*].id= π1@2]
   summary decoded: π1 E; res [ fresh1 fresh2] [[*].done= fresh3] [[*].id= fresh4]
-  summary patch: π1  π1[*]  ‖park !3: answer3@0 pre0 pre5 pre7 π2  π2 fn called (1 held π1@1) π3  π3 fn called (1 π1@1); res [ fresh5] [[*] π1@1 answer3@0]
+  summary patch: π1  π1[*]  π2  π2 fn called (1 held π1@1) π3  π3 fn called (1 π1@1); res [ fresh5] [[*] π1@1 answer3@0]
   summary patched: π1  π1[*].done= W π1[*].id= ; res [ fresh6] [[*].done= π1@1] [[*].id= π1@2]
   summary shared: π1  π1[*].done= W π1[*].id=  π2.done= W π2.id= ; res [ fresh7] [[*].done= π1@1 π2@0 twice] [[*].id= π1@2 π2@1 twice]
   demands 7: accepted 6 (fresh 0, call 1, param 3, callback-param 2, once 0, entry 0; assumed 0), pending 0, rejected 1

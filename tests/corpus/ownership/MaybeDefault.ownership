@@ -35,7 +35,7 @@ module MaybeDefault
   summary stepLambda: π2.items= W π2.other=  π2.items  π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@3]
   summary stepCase: π2.items= W π2.other=  π2.items W π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@3]
   summary readAfter: π2.items= W π2.other=  π2.items  π2.other ; res
-  summary eagerHandler: π2.items= W π2.other=  π2.items W π2.other  runs-on; res [.items= outside π2@0 π2@1 π2@2] [.other= outside π2@0 π2@1 π2@2] [.items outside π2@0 π2@1 π2@2] [.other outside π2@0 π2@1 π2@2 π2@3]
+  summary eagerHandler: π2.items= W π2.other=  π2.items W π2.other ; res [.items= outside π2@0 π2@1 π2@2] [.other= outside π2@0 π2@1 π2@2] [.items outside π2@0 π2@1 π2@2] [.other outside π2@0 π2@1 π2@2 π2@3]
   summary defaultReads: π2.items= W π2.other= W π2.items  π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@2 π2@3]
   summary editInMaybe: π1.items= W π1.other=  π1.items W π1.other ; res [.items= π1@0] [.other= π1@1] [.items π1@2] [.other π1@3]
   summary andThen: π2.items= W π2.other=  π2.items  π2.other ; res [.items= π2@0] [.other= π2@1] [.items π2@2] [.other π2@3]

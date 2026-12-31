@@ -1,0 +1,53 @@
+-- load
+<body>
+  <main>
+    <button id="seeds-1-8">"seeds-1-8"</button>
+    <button id="seeds-9-16">"seeds-9-16"</button>
+    <ol></ol>
+  </main>
+</body>
+-- click #seeds-1-8
+<body>
+  <main>
+    <button id="seeds-1-8">"seeds-1-8"</button>
+    <button id="seeds-9-16">"seeds-9-16"</button>
+    <ol>
+      <li>"queries seed 1, 32 operations: agree, 11 refused, 7 read back"</li>
+      <li>"queries seed 2, 32 operations: agree, 10 refused, 7 read back"</li>
+      <li>"queries seed 3, 32 operations: agree, 11 refused, 8 read back"</li>
+      <li>"queries seed 4, 32 operations: agree, 13 refused, 3 read back"</li>
+      <li>"queries seed 5, 32 operations: agree, 7 refused, 5 read back"</li>
+      <li>"queries seed 6, 32 operations: agree, 4 refused, 6 read back"</li>
+      <li>"queries seed 7, 32 operations: agree, 12 refused, 6 read back"</li>
+      <li>"queries seed 8, 32 operations: agree, 17 refused, 6 read back"</li>
+      <li>"accepted: create 49/52, queries 16/25, map 1/4, read 12/12, fetch 36/50, late 0/3, resolve 33/74, unquery 6/6, occlude 6/14, copy 7/11, destroy 1/1, write 3/3, clear 1/1"</li>
+    </ol>
+  </main>
+</body>
+-- click #seeds-9-16
+<body>
+  <main>
+    <button id="seeds-1-8">"seeds-1-8"</button>
+    <button id="seeds-9-16">"seeds-9-16"</button>
+    <ol>
+      <li>"queries seed 1, 32 operations: agree, 11 refused, 7 read back"</li>
+      <li>"queries seed 2, 32 operations: agree, 10 refused, 7 read back"</li>
+      <li>"queries seed 3, 32 operations: agree, 11 refused, 8 read back"</li>
+      <li>"queries seed 4, 32 operations: agree, 13 refused, 3 read back"</li>
+      <li>"queries seed 5, 32 operations: agree, 7 refused, 5 read back"</li>
+      <li>"queries seed 6, 32 operations: agree, 4 refused, 6 read back"</li>
+      <li>"queries seed 7, 32 operations: agree, 12 refused, 6 read back"</li>
+      <li>"queries seed 8, 32 operations: agree, 17 refused, 6 read back"</li>
+      <li>"accepted: create 49/52, queries 16/25, map 1/4, read 12/12, fetch 36/50, late 0/3, resolve 33/74, unquery 6/6, occlude 6/14, copy 7/11, destroy 1/1, write 3/3, clear 1/1"</li>
+      <li>"queries seed 9, 32 operations: agree, 6 refused, 7 read back"</li>
+      <li>"queries seed 10, 32 operations: agree, 6 refused, 5 read back"</li>
+      <li>"queries seed 11, 32 operations: agree, 8 refused, 5 read back"</li>
+      <li>"queries seed 12, 32 operations: agree, 4 refused, 6 read back"</li>
+      <li>"queries seed 13, 32 operations: agree, 13 refused, 7 read back"</li>
+      <li>"queries seed 14, 32 operations: agree, 14 refused, 7 read back"</li>
+      <li>"queries seed 15, 32 operations: agree, 9 refused, 9 read back"</li>
+      <li>"queries seed 16, 32 operations: agree, 8 refused, 5 read back"</li>
+      <li>"accepted: create 50/55, queries 20/24, resolve 20/44, read 17/17, copy 9/11, write 10/13, occlude 11/27, clear 2/3, fetch 34/46, unquery 9/9, map 2/3, destroy 4/4"</li>
+    </ol>
+  </main>
+</body>

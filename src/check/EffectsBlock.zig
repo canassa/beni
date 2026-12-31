@@ -57,13 +57,19 @@ pub fn write(
     @memcpy(roots[1..], where_types);
     try walkSites(e, roots, &sites, &steps, context, symbol_index);
 
+    // Which class each site is, found once: `Solved.classIndex` per site
+    // costs sites × classes (#2332).
+    const of_site = try gpa.alloc(u32, sites.items.len);
+    defer gpa.free(of_site);
+    classesOfSites(s, classes, sites.items, of_site);
+
     // A constructor can join a callback arrow and a nominal result without
     // adding a rung or dependency. Keep that relationship at imported uses.
     const seen = try gpa.alloc(bool, classes.len);
     defer gpa.free(seen);
     @memset(seen, false);
-    for (sites.items) |site| {
-        const c = s.classIndex(decl, site.node) orelse continue;
+    for (of_site) |c| {
+        if (c == none) continue;
         if (seen[c]) worth[c] = true;
         seen[c] = true;
     }
@@ -75,16 +81,14 @@ pub fn write(
     @memset(number, none);
     var order: std.ArrayList(u32) = .empty;
     defer order.deinit(gpa);
-    var kept: std.ArrayList(BlockSite) = .empty;
-    defer kept.deinit(gpa);
-    for (sites.items) |site| {
-        const c = s.classIndex(decl, site.node) orelse continue;
-        if (!worth[c]) continue;
+    var kept: u32 = 0;
+    for (of_site) |c| {
+        if (c == none or !worth[c]) continue;
         if (number[c] == none) {
             number[c] = @intCast(order.items.len);
-            try order.append(gpa, @intCast(c));
+            try order.append(gpa, c);
         }
-        try kept.append(gpa, site);
+        kept += 1;
     }
     if (order.items.len == 0) return Interface.no_terms;
     const at: u32 = @intCast(extra.items.len);
@@ -103,15 +107,25 @@ pub fn write(
         try extra.append(extra_gpa, @intCast(deps.items.len));
         try extra.appendSlice(extra_gpa, deps.items);
     }
-    try extra.append(extra_gpa, @intCast(kept.items.len));
-    for (kept.items) |site| {
-        const c = s.classIndex(decl, site.node).?;
+    try extra.append(extra_gpa, kept);
+    for (sites.items, of_site) |site, c| {
+        if (c == none or !worth[c]) continue;
         try extra.append(extra_gpa, number[c]);
         try extra.append(extra_gpa, site.root);
         try extra.append(extra_gpa, site.steps_len);
         try extra.appendSlice(extra_gpa, steps.items[site.steps_start..][0..site.steps_len]);
     }
     return at;
+}
+
+/// The class of each of `sites` among `classes`, or `none`: what
+/// `Solved.classIndex` answers, read off `Solved.place`.
+fn classesOfSites(s: *Effects.Solved, classes: []const Effects.Class, sites: []const BlockSite, of_site: []u32) void {
+    for (classes, 0..) |c, i| s.place.items[c.node] = @intCast(i);
+    for (sites, of_site) |site, *c| {
+        const at = s.place.items[site.node];
+        c.* = if (at < classes.len and classes[at].node == site.node) at else none;
+    }
 }
 
 /// §14.6's walk: from each root in turn, depth first, parameters before

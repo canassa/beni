@@ -1,3 +1,2 @@
 # The list built from the loan is read through its element after the update: refused (ownership-kernel.md §13, #2584).
 13:21 borrow_escapes The
-21:5 stored_still_used Ref.update

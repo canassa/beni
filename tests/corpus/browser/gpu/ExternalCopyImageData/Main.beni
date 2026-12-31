@@ -4,7 +4,7 @@
 -- the 8×8 test image of four opaque quadrants whose bytes
 -- `GpuMedia.colour` writes out by hand; every pixel read back is compared
 -- with those bytes, never with anything the code under test computed. The
--- gates' fake host keeps no texels, so its transcript reads zeros;
+-- gates' fake host copies no external image, so its transcript reads zeros;
 -- `test-webgpu`'s is the GPU's (`_expected.webgpu-expected`).
 import Gpu.Types as Types
 import GpuMedia

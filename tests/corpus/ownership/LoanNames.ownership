@@ -1,15 +1,15 @@
 module LoanNames
   9:20 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
-  10:5 List.push v: accepted param
-  14:14 List.push <call Ref.with>: accepted param
+  10:5 List.push v: accepted call
+  14:14 List.push <call Ref.with>: accepted call
   14:38 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
-  18:12 List.push <call Ref.modify>: rejected later-use: it is read again at 18:12 (<call List.push>)
+  18:12 List.push <call Ref.modify>: accepted call
   18:23 value <call Ref.modify>: rejected element: the function answers one value at two places, and the cell stores it
   18:36 value <call Ref.modify>: rejected borrow: the first part of what the function answers holds a part of the second, which the cell keeps
   23:20 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
   24:5 call List.map c[*]: rejected element: one cell can be at two positions of it
   24:21 List.push l: accepted callback-param
-  28:15 List.push <call Ref.with>: rejected disjoint: another operand of the same operation reaches it
+  28:15 List.push <call Ref.with>: accepted call
   28:37 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
   32:15 call List.map <call Ref.with>[*][*]: rejected element: one cell can be at two positions of it
   32:36 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
@@ -18,16 +18,14 @@ module LoanNames
   37:30 value <call Ref.with>: rejected borrow: the function a cell lends its contents answers a part of them
   38:5 call List.map c[*]: accepted call
   38:21 List.push l: accepted callback-param
-  summary get: π1  π1◆ W π1 ‖park 1: π1@1 !1: π1@1; res [ π1@1]
-  summary viaField: π1.c=  π1.c  π1.c◆ W π1.c ‖park 2: π1@2 !2: π1@2; res [ π1@2]
-  summary modify: π1  π1◆ W π1◆ := π1@1 π1 ‖park 1: π1@1 !1: π1@1; res [ π1@1]
-  summary outerCopy: π1  π1◆  π1◆[*] W π1 ‖park 1: π1@1 2: π1@2 !2: π1@2 pre0; res [ fresh0] [[*] π1@2 twice]
-  summary outerEdit: π1  π1◆ W π1◆[*] W π1 ‖park 1: π1@1 2: π1@2 !1: π1@1 !2: π1@2; res [ π1@1 π1@2] [[*] fresh1 π1@2 twice]
-  summary twoLevels: π1  π1◆  π1◆[*]  π1◆[*][*] W π1 ‖park 1: π1@1 2: π1@2 3: π1@3 !3: π1@3 pre0; res [ fresh3] [[*] fresh4] [[*][*] π1@3 twice]
-  summary deepCopy: π1  π1◆  π1◆[*]  π1 ‖park 1: π1@1 2: π1@2 pre0; res [ fresh5] [[*] fresh6]
-  demands 19: accepted 7 (fresh 0, call 1, param 2, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 12
-total 19: accepted 7 (fresh 0, call 1, param 2, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 12
-cause disjoint 1
-cause later-use 1
+  summary get: π1 ; res [ fresh0]
+  summary viaField: π1.c=  π1.c ; res [ fresh1]
+  summary modify: π1 ; res [ fresh2]
+  summary outerCopy: π1 ; res [ fresh3] [[*] fresh4 twice]
+  summary outerEdit: π1 ; res [ fresh5] [[*] fresh6 fresh7 twice]
+  summary twoLevels: π1 ; res [ fresh9] [[*] fresh10] [[*][*] fresh11 twice]
+  summary deepCopy: π1 ; res [ fresh12] [[*] fresh13]
+  demands 19: accepted 9 (fresh 0, call 5, param 0, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 10
+total 19: accepted 9 (fresh 0, call 5, param 0, callback-param 4, once 0, entry 0; assumed 0), pending 0, rejected 10
 cause element 3
 cause borrow 7

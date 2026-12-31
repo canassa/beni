@@ -1,0 +1,1 @@
+The helper's argument holds a `Dict.insert`, a writer, not total, so it is not evaluated again at the event: the hole is evaluated once and the insert is in place (ownership-kernel.md §6 rule 12, *A hole evaluated once*; browser-inline.md §8.2, amended 2026-12-30; #1034).

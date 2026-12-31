@@ -1,0 +1,15 @@
+-- check/good: the bounds of `@ownership_summary_size` (`language.md`,
+-- *the raise attribute*), each value AT its bound and accepted: a module's
+-- 65536, the default it may not go below; a declaration's 65536, the
+-- module's; and 2³²−2, the largest. One past each is
+-- `check/bad/OwnershipSummarySizeEdges.beni`.
+@ownership_summary_size(module, 65536)
+
+@ownership_summary_size(65536)
+atFloor : Int
+atFloor = 1
+
+
+@ownership_summary_size(4294967294)
+atCeiling : Int
+atCeiling = 2

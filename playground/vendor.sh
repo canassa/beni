@@ -10,7 +10,7 @@
 # shares, so code from a third party there could read their storage.
 #
 # The only step here that needs the network. Run it by hand to move a pin,
-# then run `zig build test-blackbox-playground-page`, which checks every
+# then run `zorg build test-blackbox-playground-page`, which checks every
 # file against `SHA256SUMS` and the import map in `index.html` against the
 # files, and commit the files, `SHA256SUMS` and `LICENSES.txt` together.
 # npm's tarballs do not change, so running it without changing a pin

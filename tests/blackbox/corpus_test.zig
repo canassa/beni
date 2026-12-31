@@ -78,7 +78,7 @@
 //! `Config`, and `tests/pending/README.md` for `.codes` and `RED`.
 //! `BENI_CORPUS_PART` runs one part of `corpus_parts.zig` only, which is how
 //! `test-blackbox` spreads the corpus over parallel processes.
-//! `BENI_CORPUS_ONLY=<substring>` (`zig build … -Dcorpus=<substring>`) runs
+//! `BENI_CORPUS_ONLY=<substring>` (`zorg build … -Dcorpus=<substring>`) runs
 //! only the fixtures whose repo-relative path contains it, in either mode;
 //! one that matches no fixture at all is a failure.
 //!
@@ -94,7 +94,7 @@
 //! digests covering their page or driver as well (`browser.zig`,
 //! `workers.zig`), and are counted with them.
 //!
-//! `BENI_BROWSER=chrome` (`zig build test-browser`) walks `browser/` alone
+//! `BENI_BROWSER=chrome` (`zorg build test-browser`) walks `browser/` alone
 //! and runs every page in one headless Chrome instead of happy-dom, against
 //! the same goldens — or a fixture's `.chrome-expected`, where the two DOMs
 //! are known to differ — never skipping a page and never recording. It runs
@@ -390,7 +390,7 @@ test "corpus: browser" {
 
 // A Worker under Miniflare (`workers.zig`, `boundary.md` §9.12 (k)): each
 // build of a `cloudflare` program, driven by a script of requests, and the
-// transcript of its answers is the golden. Not a gate: `zig build
+// transcript of its answers is the golden. Not a gate: `zorg build
 // test-workers` in `nix develop .#workers`.
 test "corpus: workers" {
     try walk(.workers);
@@ -1250,9 +1250,9 @@ const Config = struct {
     /// runs, or null for every part. `test-blackbox` runs each part in its
     /// own process, in parallel.
     part: ?Part,
-    /// `BENI_CORPUS_EXCEPT` (`zig build -Dcorpus-except=<a,b>`): fixtures left out.
+    /// `BENI_CORPUS_EXCEPT` (`zorg build -Dcorpus-except=<a,b>`): fixtures left out.
     except: ?[]const u8 = null,
-    /// `BENI_CORPUS_ONLY` (`zig build -Dcorpus=<text>`): run only the
+    /// `BENI_CORPUS_ONLY` (`zorg build -Dcorpus=<text>`): run only the
     /// fixtures whose repo-relative path contains the text, or every
     /// fixture when null. Strict and pending mode alike.
     only: ?[]const u8,
@@ -1265,22 +1265,22 @@ const Config = struct {
     /// `BENI_BROWSER=chrome`: the Chrome every `browser/` page runs in
     /// (`browser.findChrome`), or null for happy-dom.
     chrome: ?[]const u8,
-    /// `BENI_BROWSER=webgpu` (`zig build test-webgpu`): Chrome with a real
+    /// `BENI_BROWSER=webgpu` (`zorg build test-webgpu`): Chrome with a real
     /// WebGPU adapter, running the `browser/gpu/` pages alone against the
     /// native host (`browser.webgpu`).
     webgpu: bool = false,
     /// `BENI_FUZZ_SEEDS` (`1,2,…`) and `BENI_FUZZ_STEPS`: a longer page
     /// fuzz than the gates' (`browser.gate_seeds`, `browser.gate_steps`),
-    /// for `zig build fuzz`; such a run is never skipped for a record.
+    /// for `zorg build fuzz`; such a run is never skipped for a record.
     fuzz_seeds: ?[]const u8 = null,
     fuzz_steps: ?u32 = null,
     /// `BENI_IN_PLACE`: the differential passes every `run/` fixture and
     /// every `browser/inline/` page gets, whatever its tokens say; those
     /// the ownership checker refuses under the pass's flags are skipped.
-    /// `all` (`zig build test-records-in-place`): the three passes a
+    /// `all` (`zorg build test-records-in-place`): the three passes a
     /// `.in-place` fixture has, records written in place
     /// (`ownership-checker.md` §31.12 slice 3). `lists`
-    /// (`zig build test-sanitize-lists`): the pass a `.sanitize-lists`
+    /// (`zorg build test-sanitize-lists`): the pass a `.sanitize-lists`
     /// fixture has, under the list sanitiser (`ownership-v2.md` §7.3).
     in_place: InPlace = .none,
 
@@ -3047,7 +3047,7 @@ const Case = struct {
     /// *Testing*, §12): the failure mode of a minifier is a wrong answer in
     /// a program nobody thought to mark, so the guard has to be the corpus
     /// and not a guess. Measured cost: about 7 seconds, +11% of
-    /// `zig build test-blackbox`.
+    /// `zorg build test-blackbox`.
     ///
     /// The two builds go to different `--out` directories so that neither
     /// can read the other's `out/`, and the release pass asserts the SAME
@@ -4079,7 +4079,7 @@ const Case = struct {
     /// dumped; until then it is two development builds, and the fuzz is
     /// view and host events.
     ///
-    /// Null under Chrome (`zig build test-browser`), which fuzzes nothing.
+    /// Null under Chrome (`zorg build test-browser`), which fuzzes nothing.
     fn fuzzPair(c: Case, pages: [3]?PagePlan, script: Script, sources: []const []const u8, platform_arg: []const u8) !?browser.Fuzz {
         // Chrome runs a page case's pages and no fuzz: the fuzz runs under
         // happy-dom in the gates alone (the owner, 2026-11-09, #2340).
@@ -4095,7 +4095,7 @@ const Case = struct {
         pair.script = script.name;
         // Messages as values cost a page two more builds and a dump
         // (browser-direct.md §8.3, amended for S1): the gates send them on
-        // a `browser/tea/` pair in its value-fuzz case, and in `zig build
+        // a `browser/tea/` pair in its value-fuzz case, and in `zorg build
         // fuzz`'s sweep.
         const sweep = c.cfg.fuzz_seeds != null or c.cfg.fuzz_steps != null;
         if (!c.fixture.values and !sweep) return pair;

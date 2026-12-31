@@ -1512,7 +1512,7 @@ assigned before any thread starts.
 > Every nominal type visible while a module is checked is declared by the module itself or by a
 > transitive dependency of it.
 
-**Cost, measured.** On `zig build bench -- --generate=100000` (635 modules, 202k instructions):
+**Cost, measured.** On `zorg build bench -- --generate=100000` (635 modules, 202k instructions):
 **3837 edges before, 3938 after — +2.6 %** — and `resolve` **4.93 ms before, 4.85 ms after**,
 best-of-twelve interleaved ABBA against a build of the parent commit. The scan does not show. The
 first draft of this paragraph claimed the DAG narrows because "any module using `Dict String Int`
@@ -3196,7 +3196,7 @@ scheme is *not* printed for the same reason; §10.9 prints it because it is shor
 
 **Recovery is §6.4's**: the declaration promotes nothing, so its interface has no `where` suffix and
 the next link in the chain starts from zero. The bound this buys, measured 2026-09-18 on report 19
-§3's own generator (`zig build bench -- --pathological=constraint-chain=n --iterations=3`, then
+§3's own generator (`zorg build bench -- --pathological=constraint-chain=n --iterations=3`, then
 `command time` over `beni check --jobs=1 .zig-cache/bench-pathological`, ReleaseFast):
 
 | n | this error | `obligations` | `constraints_promoted` | `check` wall | peak RSS | before the cap (report 19 §3) |
@@ -4722,6 +4722,37 @@ IDENTITY. Evidence built at the use — a structural type's (`List Int`, a recor
 nominal type's whose derived context is not empty — is a fresh arrow at each read, so such a use
 recomputes at each read, as before; so does one instantiation read from two modules, each with its
 own `$eq$prim`. Once per instantiation needs closed evidence hoisted to module level.
+
+*Amended 2026-12-30 (#3415, the manager's decision; the owner may reverse it): only a pure value
+that makes nothing is kept.* A method of a parameterised type is one function for every type
+argument, `make : Int → Box x`, so a read of `zeroV : a where a.make : Int → a` at `Box Int` and
+one at `Box String` pass the same evidence, and the cache handed both one `Box` and the cell
+inside it: a `String` read saw an `Int` written through the other. So the two `let`s are kept
+only for a value whose body is a value by checker-v2.md §8.4's syntax after the bindings of its
+blocks, whose evaluation class is `pure`, and that reads no other value that takes evidence
+(`Dispatch.DeclInfo.memo`, decided by the checker and carried in the dispatch table's
+declaration row, byte 11). Sharing such a value is unobservable. Every other thunk is
+`($m…) => { …; return <body>; }`, run at each read, and every other `applied` value
+`($m…, $p…) => { …; return <body>($p…); }`, run at each call (a read in value position is the
+eta-expansion over it, so a read called twice runs it twice; per read instead is #3429, the owner's
+decision). `run/ThunkCellPerType`; `run/EvidenceFunctionBodyPerCall.beni` prints three
+`table (where)` lines again; `run/EvidenceThunkOncePerEvidence.beni` is now
+`run/EvidenceThunkImpurePerRead.beni`, and its `Debug.log` fires at each read;
+`emit/ThunkMemoPureOnly.beni` pins both shapes.
+
+*Amended 2026-12-31 (#3429, the manager's decision; the owner may reverse it): an `applied` value
+whose read can be seen runs its body once per read.* Its convention is `read`
+(`Convention.read`): defined `($m…) => { …; return <body>; }` as a thunk is, a read in value
+position is `h(ev…)` and answers the closure, and a call is `h(ev…)(args…)`, a read and then a
+call. A method call, a return-type dispatch and a derived body's call of such a value read it
+first in the same way, and evidence that names it is `(p…) => h(ev…)(p…)`. A read can be seen when
+the body is not pure, calls a method, may make something, or reads a value whose read can be seen;
+the checker decides it (`Module.zig`'s `freshReads`), the dispatch table carries it as the
+convention (format 18), and an interface as the scheme's `fresh_read` bit (format 27), because an
+importer cannot tell an applied value from a function with parameters. Every other `applied`
+value keeps the flat convention and its output byte for byte. `run/AppliedReadCalledTwice`
+prints 1 and 2; `run/AppliedReadOncePerRead` reads one from another module and hands one to
+`List.map`.
 
 **A.86 — a derived part whose type is decided later is a part site; an untyped own method is
 refused** (§6.3.1 step 4, §10.12, 2026-09-23). `targetFor` writes `err` for a part

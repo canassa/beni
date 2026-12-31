@@ -1,15 +1,14 @@
 //! The playground's shipped compiler writes what the native compiler writes
-//! (docs/design/playground.md §6): `zig build test-playground`, not a gate.
+//! (docs/design/playground.md §6): `zorg build test-playground`, not a gate.
 //!
-//! The `.wasm` that `zig build playground` ships (`ReleaseSmall`, LLVM) runs
+//! The `.wasm` that `zorg build playground` ships (`ReleaseSmall`, LLVM) runs
 //! under Node on the playground's own WASI host (`tests/wasm/beni.mjs`), on
 //! a hand-picked set of single-file programs (`programs`), each run the way
 //! the page runs a program of its kind:
 //!
 //!   - a printing program: built for `node` as the page builds, with the
 //!     cache and source maps, and with `--release`;
-//!   - a page: built for `browser-inline` (the ball machine, `browser-tea`) the same three
-//!     ways;
+//!   - a page: built for `browser-inline` the same three ways;
 //!   - a program with errors: checked, for the diagnostics, in both
 //!     renderers (the page reads the JSON);
 //!   - TodoMVC: built for `browser-inline` as the page builds and with
@@ -39,8 +38,6 @@ const parts = 8;
 const Kind = enum {
     /// Built for `node`, in both modes.
     print,
-    /// Built for `browser-tea`, in both modes: the ball machine, which waits for the checker of `browser-inline`.
-    page_tea,
     /// Built for `browser-inline`, in both modes.
     page_inline,
     /// Checked.
@@ -106,11 +103,6 @@ fn commands(arena: std.mem.Allocator, kind: Kind, name: []const u8) ![]const []c
             &.{ "build", "--platform=node", "--no-cache", "--no-source-maps", "--diagnostics=json" },
             &.{ "build", "--platform=node", "--out=out-maps" },
             &.{ "build", "--platform=node", "--release", "--allow-debug", "--out=out-release" },
-        },
-        .page_tea => &.{
-            &.{ "build", "--platform=browser-tea", "--no-cache", "--no-source-maps", "--diagnostics=json" },
-            &.{ "build", "--platform=browser-tea", "--out=out-maps" },
-            &.{ "build", "--platform=browser-tea", "--release", "--allow-debug", "--out=out-release" },
         },
         .page_inline => &.{
             &.{ "build", "--platform=browser-inline", "--no-cache", "--no-source-maps", "--diagnostics=json" },
@@ -225,7 +217,7 @@ test "the ball machine project is byte-identical on native and WebAssembly" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();
     const other: wasm.Other = .{ .wasm = wasm.wasmPath(w.arena.allocator()) orelse return error.NoWasmCompiler };
-    const path = "tests/corpus/browser/tea/BallMachine";
+    const path = "tests/corpus/browser/inline/BallMachine";
     var dir = try std.Io.Dir.cwd().openDir(testing.io, path, .{ .iterate = true });
     defer dir.close(testing.io);
     var it = dir.iterate();
@@ -233,12 +225,12 @@ test "the ball machine project is byte-identical on native and WebAssembly" {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".beni")) continue;
         try wasm.writeRepoFile(&w, try std.fs.path.join(w.arena.allocator(), &.{ path, entry.name }));
     }
-    for (try commands(w.arena.allocator(), .page_tea, ".")) |args| {
+    for (try commands(w.arena.allocator(), .page_inline, ".")) |args| {
         const r = try wasm.expectSame(&w, args, other);
         try testing.expectEqual(@as(u8, 0), r.exit_code);
     }
     for ([_][]const u8{ "--stage=types", "--stage=ownership" }) |stage| {
-        const r = try wasm.expectSame(&w, &.{ "dump", stage, "--platform=browser-tea", "--diagnostics=json", "." }, other);
+        const r = try wasm.expectSame(&w, &.{ "dump", stage, "--platform=browser-inline", "--diagnostics=json", "." }, other);
         try testing.expectEqual(@as(u8, 0), r.exit_code);
     }
 }

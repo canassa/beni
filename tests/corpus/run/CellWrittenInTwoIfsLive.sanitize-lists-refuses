@@ -1,11 +1,6 @@
 # The live twins of CellWrittenInTwoIfs: a loan taken before two `if`s that write the cell, between them, after the second of three, or in an arm of an `if` and picked by another, read after a later write; a list two `if`s pick and a third writes. Each read sees the old value, so each write is refused; the writes before the loan is taken are accepted, but for the first of three, which is refused: of a value held through three arms the checker keeps the innermost and the outermost (§6 rule 7, amended 2026-11-22).
 19:22 borrow_escapes The
-21:9 stored_still_used Ref.update
-23:9 stored_still_used Ref.update
 32:22 borrow_escapes The
-34:9 stored_still_used Ref.update
 45:22 borrow_escapes The
-47:9 stored_still_used Ref.update
 54:45 borrow_escapes The
-57:9 stored_still_used Ref.update
 66:23 list_still_used List.set

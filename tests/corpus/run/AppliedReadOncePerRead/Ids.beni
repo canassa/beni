@@ -1,0 +1,30 @@
+--! The second module of AppliedReadOncePerRead: an applied function whose
+--! read makes a counter, another whose read builds a table and counts each
+--! build, and the cell the count is kept in.
+
+import Ref exposing (Ref)
+
+
+builds : Ref Int
+builds = Ref.make 0
+
+
+pub built : ⊤ → Int
+built ⊤ = Ref.with builds identity
+
+
+pub nextId : a → Int
+    where a.eq : a, a → Bool
+nextId =
+    r = Ref.make 0
+    λx →
+        Ref.update r λn → n + 1
+        Ref.with r λn → n
+
+
+pub lookup : a → Int
+    where a.eq : a, a → Bool
+lookup =
+    Ref.update builds λn → n + 1
+    table = List.range 1 3
+    λx → List.length table

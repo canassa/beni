@@ -1,13 +1,6 @@
 # A closure that writes a captured cell reads its contents where the code that runs it runs it: a value taken out of the cell, another cell holding the contents, or a list in the cell, written in place before the call (List.map, a function that calls it, Task.scope) is refused (ownership-kernel.md §13 item 11).
 28:21 borrow_escapes The
-29:9 list_still_used List.push
 37:21 borrow_escapes The
-38:9 list_still_used List.push
 46:21 borrow_escapes The
-47:9 list_still_used List.push
-56:5 stored_still_used Ref.set
 56:27 borrow_escapes The
-57:5 stored_still_used Ref.update
-58:5 list_still_used apply
 65:9 stored_still_used Ref.make
-66:9 list_still_used List.push

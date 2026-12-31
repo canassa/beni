@@ -1,0 +1,50 @@
+-- run, and its release pass: two reads of an applied function whose read
+-- can be seen are two evaluations of its body, and a read that nothing
+-- calls still runs it (language.md §6's table, amended 2026-12-31; #3429).
+-- The optimiser of `--release` keeps every read: it does not merge `f` and
+-- `g`, which have their own counters, and it does not drop `unread`, whose
+-- body counts a read (transparent-effects-proposal.md §14.3 rule 1, amended
+-- 2026-12-31; backend.md §9 item 1). Each build prints 1, 2, 1 and 1.
+import Io
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+reads : Ref Int
+reads = Ref.make 0
+
+
+nextId : a → Int
+    where a.eq : a, a → Bool
+nextId =
+    r = Ref.make 0
+    λx →
+        Ref.update r λn → n + 1
+        Ref.with r λn → n
+
+
+counted : a → a
+    where a.eq : a, a → Bool
+counted =
+    Ref.update reads λn → n + 1
+    λx → x
+
+
+main : Program
+main = Io.run λ⊤ →
+    f : Int → Int
+    f = nextId
+    g : Int → Int
+    g = nextId
+    unread : Int → Int
+    unread = counted
+    one = f 1
+    two = f 2
+    three = g 1
+    Node.printLines
+        [ String.fromInt one
+        , String.fromInt two
+        , String.fromInt three
+        , String.fromInt (Ref.with reads identity)
+        ]

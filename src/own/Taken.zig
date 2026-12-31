@@ -222,7 +222,7 @@ const Walker = struct {
         if (!m.isWorded(t)) return false;
         const c = (try m.declContract(t)) orelse return false;
         if (c.arity != n_args or k >= c.arity or c.fns[k] != null) return false;
-        if (c.renews() or c.asksOwn()) return false;
+        if (c.asksOwn()) return false;
         for (c.res) |srcs| for (srcs) |s| switch (s.kind) {
             .fresh, .outside => {},
             .param, .answer, .twice, .held, .decoded => return false,

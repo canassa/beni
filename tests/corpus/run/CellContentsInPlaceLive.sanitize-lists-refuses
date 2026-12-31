@@ -1,15 +1,8 @@
 # Each write of a cell's contents has another holder of the old contents (a loan, a stored value, the value the cell was made with, a closure, a second name, one handle for two, a fiber after a park): refused (ownership-kernel.md §13).
 27:22 borrow_escapes The
-28:5 stored_still_used Ref.update
 36:5 stored_still_used Ref.set
-37:5 stored_still_used Ref.update
 44:9 stored_still_used Ref.make
-45:5 stored_still_used Ref.update
 52:22 borrow_escapes The
-54:5 stored_still_used Ref.update
 66:22 borrow_escapes The
-67:5 stored_still_used Ref.update
 73:22 borrow_escapes The
-81:5 list_still_used both
 88:26 borrow_escapes The
-92:5 stored_still_used Ref.update

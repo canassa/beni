@@ -1,0 +1,14 @@
+-- A `via` that hands evidence for the schema's parameter: a parameter is a
+-- schema the caller passes and brings no methods (schema.md §2), so each
+-- use is `missing_where_constraint`. It panicked ("evidence count").
+import Schema
+
+
+least : List a → Result (List Schema.Issue) (List a)
+    where a.compare : a, a → Order
+least l = Ok (List.sort l)
+
+
+schema Two a b =
+    left : List a via (Schema.conversion least Ok)
+    right : b via (Schema.conversion (λx → if x == x then Ok x else Err []) Ok)

@@ -588,12 +588,19 @@ one as written, and a `const` that holds an import is never its callee.
 | declaration | rung | written as |
 |---|---|---|
 | `pub foreign type Ref a` | — | a cell holding an `a` |
-| `ref : a -> Ref a` | pure | a new cell: `{ v: x }`, or a `let` |
+| `ref : a -> Ref a` | impure (*amended 2026-12-31*; it was pure) | a new cell: `{ v: x }`, or a `let` |
 | `read : Ref a -> a` | impure | what the cell holds: `r.v`, or the `let`'s name |
 | `write : Ref a, a -> ()` | impure | the statement `r.v = x`, or `n = x`; its value `null` |
 
-`ref` is pure because making a cell is making an object — a pure `ref` nobody reads may be dropped,
-and nothing that can be dropped can be merged, since no optimiser merges two evaluations. `read` is
+*Amended 2026-12-31 (#2520):* **`ref` is `impure`**, as `Ref.make` is: two calls make two cells, and
+a program can tell them apart. It was `pure`, on the argument that making a cell is making an object,
+so that a `ref` nobody reads could be dropped. But the checker reads the rung for more than that: a
+top-level value whose evaluation is `pure` is taken to have made nothing, and keeps its open type
+variables (`checker-v2.md` §8.4). So `cell = Js.ref []` was one cell of every list type, written as
+text and read as numbers (`check/bad/core/TopLevelJsRefNotGeneral`). The cost is that `--release`
+keeps a `ref` nobody reads. A function that makes a cell for itself alone, such as a memo of one
+type, says so with `Js.pure` (`Schema.compiled`). `object`, `method` and `regExp` stay `pure`: each
+makes a mutable object too, but its type is `Value`, which has no variable to leave open. `read` is
 impure because its answer is not a function of its argument: a `read` that nothing reads may go, and
 none may move past a `write`. **A cell that does not escape is a plain `let`**, a read of it the
 name and a write an assignment — the shape hand-written JavaScript uses for the same thing
@@ -640,7 +647,10 @@ without `Js.pure`, every function that measured a string would be `impure` in it
 kept by the release optimiser where it is unused (`language.md` §6, *What an optimiser may
 assume*). The argument is a function handed to the intrinsic, so it joins nothing
 (`transparent-effects-proposal.md` §14.3, rule 6); unchecked, like every `Js` declaration — the
-caller answers for the promise. Written with a lambda, it is the lambda's body (`backend.md` §4,
+caller answers for the promise. *Amended 2026-12-31 (#2520):* the promise covers a cell the body
+makes and hands out: the cell's type leaves no variable open, because §8.4 of `checker-v2.md` asks
+nothing of a `pure` value. `Js.pure λ⊤ → Js.ref []` as a top-level value breaks the promise, and
+nothing refuses it. Written with a lambda, it is the lambda's body (`backend.md` §4,
 *`Js.pure` is its body*). *Amended 2026-11-05 (#1988, after the second review of #1999; specified,
 not built):* "throws nothing" no longer holds in a checked build. A check the compiler inserts in
 the body (`round`, `sqrt` and `Float.log` are written under `Js.pure`, `language.md` §13.4), or a
@@ -3220,11 +3230,14 @@ that the root reaches through elements and fragments alone, in a root with no `l
 hole in the binding function of its group, once on each pass that runs that function, and it evaluates
 again in that function each `let` and each helper's argument the hole reads (`browser-inline.md` §8.2,
 *Evaluation order*); a branch's arm is a root of its own, evaluated only when its value takes the arm,
-or, eagerly, for an arm whose values are proven pure and total (no list writer). A `For` row, a `Show`
+or, eagerly, for an arm whose values are proven pure and total (no `List`, `Dict` or `Set` writer of core;
+the last two since 2026-12-30, #1034). A `For` row, a `Show`
 body and a component are not reached, and the `let`s of a root are memo nodes or values of one
 binding. The tests are `browser/inline/TotalCallBranchOwnership`, a page written in place under the
-sanitiser, and `browser/inline/HoleOnceDispatchLive` and `HoleOnceEagerArmsLive`, whose `Dict` inserts
-are pure and total and stay refused.
+sanitiser, and `browser/inline/HoleOnceDispatchDict` and `HoleOnceEagerArmsDict`, whose `Dict` inserts
+are in place: since 2026-12-30 (#1034) a `Dict` or `Set` writer is not total (`browser-inline.md` §8.2),
+so neither page evaluates its insert in an arm not taken or again at an event. Until then both were
+refusal fixtures.
 
 *Amended 2026-12-28 (#3280): what the checker asks.* The checker asks `Lowering.evaluates_hole_once`
 only of a hole that the root's markup reaches through elements and fragments alone, and
@@ -3316,7 +3329,7 @@ not a sandbox.
   `"zig"` key, adds its module with those imports. It then generates the registry the compiler reads —
   every lowering of every platform module, sorted by name, a duplicate name a build error.
 - **External.** Anyone may add a platform to their own beni without editing its source, in two
-  equivalent ways: `zig build -Dplatform=<dir>` (repeatable), where `<dir>` holds the platform's
+  equivalent ways: `zorg build -Dplatform=<dir>` (repeatable), where `<dir>` holds the platform's
   `beni.json`, its modules, siblings and the Zig its `"zig"` key names; or, from a build that depends
   on beni, `beni.addPlatform(b, .{ .dir = … })`, which does the same. The platform then ships in that
   binary exactly as a built-in one does: `--platform=<name>` finds it, its assets are embedded, its
@@ -3682,7 +3695,7 @@ of two kinds, chosen by the function that makes it:
 
 ```elm
 pub listen : k, (Send a → ⊤), (a → msg) → Sub msg                   where k.compare : k, k → Order
-pub on : k, sync (sync (a → ⊤) → (⊤ → ⊤)), (a → msg) → Sub msg    where k.compare : k, k → Order
+pub on : k, sync (sync (a → ⊤) → sync (⊤ → ⊤)), (a → msg) → Sub msg    where k.compare : k, k → Order
 ```
 
 - **`Sub.listen key body tag`** is unchanged: one fiber runs `body` while `key` is in the set. A
@@ -3690,8 +3703,10 @@ pub on : k, sync (sync (a → ⊤) → (⊤ → ⊤)), (a → msg) → Sub msg  
 - **`Sub.on key start tag`** is a **listener**: `start send` adds the host's listener, which calls
   `send` with a value as each event is dispatched, and returns what removes it. While `key` is in
   the set the listener is added once; it is removed when the key leaves. **No fiber, no `bracket`
-  and no park per event.** `start` and the `send` it is handed are `sync`. Every subscription of
-  `browser` that only listens is now one — `Browser.Events`' five, `Browser.Navigation`'s
+  and no park per event.** `start` and the `send` it is handed are `sync`, and so is the remover
+  `start` returns (*amended 2026-12-31, #2519*: the page calls it in the render that saw the key
+  leave, and `Listen.each` as its bracket closes; `Hosted.hook` and `Listen.each` mark it too).
+  Every subscription of `browser` that only listens is now one — `Browser.Events`' five, `Browser.Navigation`'s
   `onUrlChange` and `onUrlRequest` — over `Listen.on target name read send` (one event name) and
   `Listen.on2` (two, one listener, so one never overtakes the other).
 - **The direct forms are derived from the same listener**: `Listen.each start f` adds it when the
@@ -4496,6 +4511,7 @@ pub type Problem
     | BodyNotAllowed String  -- a body on GET or HEAD; the method is the payload
     | MultipartContentType   -- a `Content-Type` header on a multipart body, whose boundary is the host's
     | UnprintableBody (List Schema.Issue)   -- `jsonBody`'s value the schema does not print
+    | UnreadableBytes Binary.CopyError      -- `bytesBody`'s or `bytesPart`'s buffer could not be copied
 
 pub type Header                -- opaque
 pub header : String, String → Header
@@ -4504,9 +4520,11 @@ pub type Body                  -- opaque
 pub emptyBody : Body
 pub stringBody : String, String → Body          -- the MIME type, then the text
 pub jsonBody : Schema e a, a → Body              -- `Schema.print`, sent as application/json
+pub bytesBody : String, Binary.Buffer → Body     -- the MIME type, then the bytes, copied ((h))
 pub multipartBody : List Part → Body
 pub type Part                  -- opaque
 pub stringPart : String, String → Part           -- the field's name, then its value
+pub bytesPart : String, String, Binary.Buffer → Part   -- the field's name, the MIME type, the bytes, copied ((h))
 
 pub type Expect x a            -- opaque: how the answer is read
 pub expectString : Expect Error String
@@ -4710,6 +4728,35 @@ timeout code, each of which is reached only from a constructor or a branch the p
 (`backend.md` §9, *A `case` arm on a constructor nothing builds*). The slices measure each against
 the `Http` + `Time` page of §9.8.9.
 
+**(h) Sending bytes** (*added 2026-12-30*, #2454). `bytesBody mime buffer` is a body of bytes and
+`bytesPart name mime buffer` a part of one, elm/http's names and argument order. They are `Http`'s, so
+`browser`, `browser-tea`, `browser-inline` and a dedicated worker have them; `node` has no client
+`Http` (*Not in this version*, below).
+
+- **The bytes are copied when the body or the part is made**, by `Binary.copy`. A body is then a
+  value, as a command's data must be (§9.8.16 (b)): a write to the buffer after the call, or a
+  `Binary.transfer` of it, changes nothing that is sent, and one body can be sent twice. The buffer
+  stays the program's: `Http` never detaches it, keeps it or writes it. No program can reach the
+  copy, so nothing can detach it before the request goes.
+- **A buffer that cannot be copied is found then and reported by the request**, as `jsonBody`'s
+  issues are: `BadRequest (UnreadableBytes error)`, `error` being `Binary.copy`'s own —
+  `CopyBacking Detached`, `CopyBacking ResizableBacking`, or `CopyAllocation` when the host has no
+  memory for the copy. Nothing is sent. *Why test it:* the Fetch standard reads a detached buffer as
+  no bytes, so the host could send an empty body and report nothing (rule 7). `bytesBody` and
+  `bytesPart` read mutable storage, so they are `impure`, where (g) says that a builder is pure.
+- **The body's MIME type** is a `stringBody`'s: the default `Content-Type`, which a header of the
+  program's replaces, and `BadRequest (InvalidHeader "Content-Type")` when it is needed and no header
+  can hold it. An empty one is sent as an empty `Content-Type`, as a `stringBody`'s is.
+- **A part's MIME type** is the type of the `Blob` the part is sent as. The File API replaces a type
+  that holds a character outside U+0020–U+007E with the empty one and reports nothing, so such a type is
+  the same `InvalidHeader "Content-Type"`. The File API lower-cases a type, parameters included; an
+  empty one is sent as `application/octet-stream`. The host sends every such part with the filename
+  `blob`, as elm/http's.
+- **The checks of a multipart body** (step 4) are in this order: `BodyNotAllowed`,
+  `MultipartContentType`, then the first part, in the order given, that has a problem.
+- **The tracker's `size`** is the number of bytes: a `bytesBody`'s length, and for a multipart body the
+  UTF-8 length of the names and the string values plus the length of the bytes.
+
 **Where this departs from elm/http, and why.**
 
 - **The direct form takes Elm's command names, and `Expect` has the error type, not a message.**
@@ -4744,8 +4791,9 @@ the `Http` + `Time` page of §9.8.9.
   does.
 - **The tracker is a function, and `Sending` is coarse.** `fetch` has no upload progress; beni says
   so in the two `Sending` calls rather than inventing a curve (H4).
-- **No `bytesBody`, `fileBody`, `filePart`, `bytesPart`, `expectBytes`, `expectBytesResponse`**:
-  beni has no `Bytes` or `File` type yet. Each arrives with the type, under Elm's name.
+- **No `fileBody`, `filePart`, `expectBytes`, `expectBytesResponse`**: beni has no `File` type yet,
+  and receiving bytes is #1887. Each arrives under Elm's name. *Amended 2026-12-30 (#2454):* bytes
+  are `Binary.Buffer`, and `bytesBody` and `bytesPart` are built ((h)).
 - **The program's `Content-Type` wins over the body's**, where Elm's XHR sent both joined.
 - **Requests use `fetch`, not `XMLHttpRequest`**: `fetch` is what cancellation (`AbortController`)
   and streaming are built on, and the only HTTP API a Worker has.
@@ -5458,7 +5506,7 @@ pass needs no exemption), which prints the `Exit` it was given.
 | `run/TaskDefectOnNode` (Node, `.crash`) | the unchanged Node path: a fiber's throw exits 1 with the report, its release unrun |
 
 `browser/tea/DefectInFiber`'s golden gains a `timers` step after the throw, now 0 where the timer
-used to fire into a stopped scheduler. Every page also runs under `zig build test-browser` in Chrome.
+used to fire into a stopped scheduler. Every page also runs under `zorg build test-browser` in Chrome.
 
 **(o) Choices for the owner.** Each was taken here as recommended, so the slices can proceed.
 *Confirmed 2026-10-02: the owner took all eight as recommended.*
@@ -5498,7 +5546,7 @@ used to fire into a stopped scheduler. Every page also runs under `zig build tes
 - Driver steps `timers` and `listeners` (`tests/corpus/README.md`); fixtures as (n) lists, plus
   `browser/tea/WindowEvents`' listener counts. `DefectRunsReleases` and `DefectQueuedDropped` pass
   on the kernel alone (a fiber's or `soon` work's throw); the four of the synchronous path were red
-  until the wiring. Every page passes `zig build test-browser` in Chrome.
+  until the wiring. Every page passes `zorg build test-browser` in Chrome.
 
 **Against Effect, where it still falls short.** A fiber parked inside an uninterruptible acquire
 that never answers keeps the teardown from ending (`done` is never called), as it would keep an
@@ -6429,7 +6477,7 @@ Solid's choice (dom-expressions `packages/runtime/src/client.js`, `eventHandler`
 - A prerendered page's takeover hands the events it recorded to the same listeners
   (`prerender.md` §6.5): a handler on a control that is disabled at the takeover does not run.
 - What the browser dispatches to a disabled control is the browser's, and the two DOMs of the
-  tests differ. Measured with `zig build test-browser` (headless Chrome) on 2026-12-11, with the
+  tests differ. Measured with `zorg build test-browser` (headless Chrome) on 2026-12-11, with the
   check taken out of the runtime: a `pointerdown` and a `contextmenu` that a script dispatches reach
   a disabled button in Chrome as in happy-dom, and the button's handler ran
   (`browser/inline/PointerNestedDom`, `PointerButtonsDom`, `DisabledHandlers`); a `keydown` that a
@@ -6533,7 +6581,7 @@ minifier's export pruning remove the readers and the extractor when no handler r
 
 **(g) Proofs.** The `.steps` language gains `pointer`, a pointer event at a point given in an
 element's box (`tests/corpus/README.md`). Under happy-dom, which has no layout, every box is at 0,
-so only Chrome (`zig build test-browser`) shows the conversion of (c); a step names its point in
+so only Chrome (`zorg build test-browser`) shows the conversion of (c); a step names its point in
 the box of the handler's element, so both DOMs print the same transcript. That step is neither a
 gate nor a CI job, so today no automatic check sees the conversion (issue #558). `browser/tea/PointerInput`
 pins movement, up, cancel, enter and leave, identity and type, `preventDefault`, a handler on an
@@ -9850,7 +9898,7 @@ Cesar's to review and goes in a PR of its own. *Amended 2026-10-20 (M8, L3), the
   `BENI_MINIFLARE` (`nix develop .#workers`, #698) or `-Dminiflare=`, because a program the harness
   spawns gets an empty environment; it maps `compatibility_date`, `compatibility_flags`, `vars`
   and `durable_objects` with `migrations` to Miniflare's options, passes `cf: false`, listens on
-  127.0.0.1 and disposes at the end. `zig build test-workers` runs the kind; it is not a gate, and
+  127.0.0.1 and disposes at the end. `zorg build test-workers` runs the kind; it is not a gate, and
   no CI job runs it yet (#697; *2026-11-03: CI's `workers` job runs it on every pull request, and
   `check` needs it*). The transcript prints each request, its answer with the headers
   sorted as the host keeps them, and the Worker's console lines after each step. The script's
@@ -9876,7 +9924,12 @@ Cesar's to review and goes in a PR of its own. *Amended 2026-10-20 (M8, L3), the
   (and once the program's `alarm` ran, when its time had come), and one ending in
   `/__beni/alarms` answers `host <none|program|wake>, program <none|set>`. `/__beni/alarm`
   stays the program's alarm coming due: it clears the program's time and puts the `alarm` event
-  in the mailbox.* The five object fixtures are listed in (e.10)'s *as built* note. **#593 stays owed**:
+  in the mailbox.* *2026-12-30 (#2357): only a fixture whose script drives a hook is built with the
+  flag. Every other script begins with `{"hooks": false}` and is built as a user builds it, so its
+  development build takes the binary's emit rows (`backend.md` §9, *The join*). Such a Worker has
+  no mark: the driver prints its console lines after the last step, `out` before `err`, and a step
+  names with `"until"` the line it must cause.*
+  The five object fixtures are listed in (e.10)'s *as built* note. **#593 stays owed**:
   hibernation needs more than the 10 s delay, and a step is limited to 5 s. *2026-10-23: the fact
   is measured by a deployed probe, (e.5), and local workerd hibernates an idle object too (the
   review of #860: a new instance after 15 s and 25 s under Miniflare), so the corpus can hold it

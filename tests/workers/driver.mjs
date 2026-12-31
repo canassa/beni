@@ -76,7 +76,11 @@ const steps = [];
 // harness built the Worker without `--test-hooks` (tests/blackbox/
 // corpus_test.zig, `runWorker`): the build a user makes, which reuses the
 // binary's emit rows (#2019). Such a Worker has no `/__beni/mark` hook, so
-// the driver sends no mark and prints the console once, at the end.
+// the driver sends no mark and prints the console once, at the end: the
+// lines of `out`, then those of `err`, since the two streams have no order
+// between them. A step names a line it must cause with `"until"`: Miniflare
+// destroys both pipes when it is disposed, so a line nobody waited for may
+// be lost.
 const noHooksLine = '{"hooks": false}';
 let hooks = true;
 for (const raw of fs.readFileSync(script, "utf8").split("\n")) {
@@ -128,9 +132,12 @@ let consoleLines = [];
 // Worker, so such a step names the line it waits for (`"until"`). A wait
 // that times out is a failure of the run, so no golden can keep it.
 let untilTimedOut = false;
+// Only a line that came since the step began counts: without the mark, the
+// lines of the steps before are still in `consoleLines`.
+let stepFrom = 0;
 const lineWaiters = [];
 const waitForLine = (text) =>
-  consoleLines.some((line) => line.includes(text))
+  consoleLines.slice(stepFrom).some((line) => line.includes(text))
     ? Promise.resolve(true)
     : new Promise((resolve) => {
         const waiter = { text, resolve: null };
@@ -395,6 +402,7 @@ const receiveOne = (entry) =>
       });
 
 for (const step of steps) {
+  stepFrom = consoleLines.length;
   if (step.answer !== undefined) {
     const pending = detached.get(step.answer);
     say(`> (answer ${step.answer})`);
@@ -498,6 +506,10 @@ for (const [name, pending] of detached) {
   await printOutcome(await pending, `(${name}) `);
 }
 await mf.dispose();
+if (!hooks) {
+  const of = (name) => consoleLines.filter((line) => line.startsWith(`| ${name}: `));
+  consoleLines = [...of("out"), ...of("err")];
+}
 flushConsole();
 // A step named a server line that never came: the run failed, whatever the
 // transcript says. The exit code is set, not forced, so the transcript's

@@ -2,6 +2,4 @@
 35:5 stored_still_used Ref.set
 44:37 borrow_escapes The
 46:5 list_still_used stash
-47:10 list_still_used List.push
 50:37 borrow_escapes The
-52:10 list_still_used List.push

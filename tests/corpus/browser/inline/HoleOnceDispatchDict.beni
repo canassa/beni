@@ -1,0 +1,48 @@
+-- A helper's argument that is pure and total is evaluated again where the
+-- event fires (browser-inline.md §8.2). `Dict.insert` writes its argument in
+-- place, so it is not total (amended 2026-12-30; #1034): the argument is
+-- not evaluated again, the hole is evaluated once and the insert is in place
+-- (ownership-kernel.md §6 rule 12, *A hole evaluated once*). Until
+-- 2026-12-30 it was total and the page was a refusal fixture.
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Got Int
+
+
+update : Msg, Int → Int
+update msg _ =
+    case msg of
+        Got n →
+            n
+
+
+helper : Dict String Int → Html Msg
+helper dd =
+    <div>
+        <p>{Dict.size dd}</p>
+        <button id="go" onClick={Got (Dict.size dd)}>go</button>
+    </div>
+
+
+choices : Dict String Int → Html Msg
+choices d = <section>{helper (Dict.insert d (String.fromInt (Dict.size d)) 1)}</section>
+
+
+view : Int → Html Msg
+view last =
+    <main>
+        {choices (Dict.fromList [ ( "a", 0 ) ])}
+        <p id="last">{last}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → 0, update = update, view = view })
+        "root"
