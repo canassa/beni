@@ -1,3 +1,4 @@
+{"hooks": false}
 # The id a ref reports, and a text that is no id: the host's own answers.
 {"path": "/good-id"}
 {"path": "/bad-id"}

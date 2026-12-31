@@ -466,7 +466,14 @@ built without `--test-hooks`, both cases, as a user builds it. A
 a build without it takes the binary's emit rows as a user's development
 build does (`backend.md` §9, *The join*; #2019). Such a Worker has no
 hooks: the driver asks no mark, and prints the console's lines after the
-last step. The line anywhere else, or spelled otherwise, is a script error.
+last step, those of `out` and then those of `err`, because the two streams
+have no order between them. Give each step that must cause a line an
+`"until"` with the line's text: Miniflare destroys both pipes at the end, so
+a line that no step waited for may be lost. The `{"hooks": false}` line
+anywhere else, or spelled otherwise, is a script error. **Begin each new
+script with it, unless the script drives a hook**: `/__beni/tick`,
+`/__beni/alarm`, `/__beni/host-alarm`, `/__beni/alarms`, `/__beni/hold`,
+`/__beni/holds` or `/__beni/schedulers` (#2357).
 
 **A host fault.** The real host throws only the failures the platform
 names. A fixture that must see another one — the test of a `catch`, which

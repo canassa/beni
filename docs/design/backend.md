@@ -3015,7 +3015,8 @@ exactly as `Js.development` is the build's mode: a `case` on it has a dropped ar
 without the flag, `False`'s with it â that `Reach` guards and `Lower` leaves out, through the one
 predicate (`JsIntrinsic.droppedArm`). So a platform's test hooks â the paths a fixture drives time
 through, which a user's program must never reach â are in no build that did not ask for them, and
-the corpus, which passes the flag to every `workers/` build, has them. A `--test-hooks` build reads
+the corpus, which passes the flag to each `workers/` build whose script drives a hook
+(`boundary.md` §9.12 (k)), has them. A `--test-hooks` build reads
 no packed edge or emit row of an embedded module, since the rows are made without the flag, and
 its own emit rows carry the fact (`EmitPack.Fact.Question.test_hooks`). `--test-hooks` is hidden
 as `--allow-debug` is, for the same reason.
