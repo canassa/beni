@@ -53,7 +53,7 @@ meaning or substitutes another rendering API.
 ## 2. Placement and layers
 
 Implement `Gpu.*` in the shipped browser platform and reexport through its
-browser/TEA/direct page layers where applicable. Core stays platform-independent;
+browser/TEA page layers where applicable (the direct layer retires with #966, §8). Core stays platform-independent;
 the generated native GPU types live with the other generated
 `Browser.Host.*` modules in core (§2.1, §2.2). GPU objects are opaque
 platform-owned handles; ordinary modules never import `Js` or pass raw
@@ -1062,7 +1062,7 @@ table entry, the program whose fiber called `requestDevice`, and a defect
 from a drained outcome enters that program's defect boundary with the
 operation context, even when the issuing fiber or session has ended. Under
 `Browser.programs`, that is the one program that requested the device, not
-every program on the page.
+every program on the page (`browser-inline` has one program per page).
 
 Session operations issue native calls under the user's diagnostic scopes, so
 automatic inner scopes do not steal the errors being inspected. Engine-owned
@@ -1401,14 +1401,16 @@ references. Loss is retained independently so no subscriber can miss it merely
 because it subscribed late. `eachEvent` is a scoped waiting operation, and
 `onEvent` is its TEA subscription adapter, following existing browser conventions.
 
-In a direct browser program, use effects in handlers/owned fibers and return
-typed outcomes to the model. In TEA, `Cmd.task`/keyed commands and subscriptions
-carry the same effects. `init`, `update` and `view` keep their current sync
+A page is a `Tea` program: `Cmd.task`/keyed commands and subscriptions carry
+the effects in fibers that the page owns, and typed outcomes return to the model
+through `update`. `init`, `update` and `view` keep their current sync
 contracts. Applications retain a stable canvas node and create resources and
 render as effects. Unmount cancels owned fibers and releases their owned resources;
 shared devices stay under the application’s explicit lifetime management.
 Prerendering emits the canvas/placeholder only; runtime GPU access returns
 `ApiUnavailable` outside a GPU host, and prerender views need no GPU operation.
+*Amended 2026-12-31 (#2268):* a direct `Browser.hosted` program was the second form
+of page; it retires with the old renderer (#966).
 
 ### 8.1 Cancellation and defects
 
@@ -1553,7 +1555,10 @@ Chrome, which runs Skia and ANGLE on SwiftShader's Vulkan (`--enable-features=Vu
 --use-vulkan=swiftshader --use-angle=vulkan`): on ANGLE's SwiftShader GL, Chrome composites in
 software and has no shared-image backing for a canvas texture, so `getCurrentTexture` lost the
 device and the next `popErrorScope` and `onSubmittedWorkDone` rejected with an `OperationError`
-(#2267, a host configuration failure, not a ledger row). A direct `Browser.hosted` page is #2268.
+(#2267, a host configuration failure, not a ledger row). `FrameUnmounted`
+(2026-12-31, #2268) is a `Tea.element` page whose command fiber draws a frame and sends the outcome to
+`update`; its unmount cancels the fiber that still waits in `Frame.submit`, whose bracket is released
+with `Cancelled`, and no outcome is sent.
 
 
 *As built — S5 (2026-11-08, #2243), names chosen under the owner's delegation.* **Copies.**
@@ -1638,7 +1643,7 @@ existing fixture changes because of this work.
 |---|---|---|---|
 | S1 foundation | [#2239](https://github.com/canassa/beni/issues/2239) | Generated `Browser.Host.GPU*` types, `Gpu.Types` and `Gpu.Flags` with the gated staleness check (§2.2) and the uniform-exposure assertion (§2.3); `Gpu.Handle` (§2.1), `Gpu.Scalar`, `Gpu.Error`; availability, adapter, device, `destroy`, loss latch; the checked-operation engine of §6.1 with the state table and the lease flag of §6.4; the `test-webgpu` runner | Generated-vs-IDL comparison of every descriptor, enum, flag and constant; conversion/default/null/overload tests; no `Js.Value` in public signatures; host fault injection for every S1 ledger row; interleaved fiber and cleanup tests; unexpected classes defect; `test-webgpu` reports adapter metadata and `passed`/`unsupported`/`skipped` |
 | S2 compute and mapping | [#2240](https://github.com/canassa/beni/issues/2240) | Buffers, `map`/`withMapped`/`currentMapping` and mapped ranges (§7, §7.1), queue writes and receipts (§8.3), shader modules, compute pipelines and layouts, bind groups, command encoders, compute passes, copies, clears, queries, immediate data, `Gpu.Encode` (§6.2) and `Gpu.Batch` (§6.3) for these | Compute results read back and compared with independent expected answers; alignment, limit, usage and fixed-length-backing (§3.1) failures; the two `mappedAtCreation` cases of §7.1; exact u64 round trips |
-| S3 render and presentation | [#2241](https://github.com/canassa/beni/issues/2241) | `Gpu.Surface` on a canvas element and on a main-thread `OffscreenCanvas` (`fromOffscreen`), configuration, `Gpu.Frame` with §8.2's batch bridge, render pipelines and passes, bundles, occlusion queries, indirect draws, the non-yielding host-turn section, direct and TEA program integration | Multi-pass, MSAA, depth/stencil, MRT and indirect scenes compared by read-back pixels; resize/reconfigure invalidation; same-task expiry adversaries; zero and multiple receipts (§8.3) |
+| S3 render and presentation | [#2241](https://github.com/canassa/beni/issues/2241) | `Gpu.Surface` on a canvas element and on a main-thread `OffscreenCanvas` (`fromOffscreen`), configuration, `Gpu.Frame` with §8.2's batch bridge, render pipelines and passes, bundles, occlusion queries, indirect draws, the non-yielding host-turn section, TEA program integration (the direct form retired 2026-12-31, #2268) | Multi-pass, MSAA, depth/stencil, MRT and indirect scenes compared by read-back pixels; resize/reconfigure invalidation; same-task expiry adversaries; zero and multiple receipts (§8.3) |
 | S4 diagnostics and events | [#2242](https://github.com/canassa/beni/issues/2242) | `Gpu.Diagnostics` (§6.4), its forwarding surface, uncaptured-error telemetry, `eachEvent`, `onEvent`, cancellation (§8.1) | `DeviceLeased` for an ordinary call from the callback, a joined child and an unrelated fiber, each without waiting; every exemption of §6.4 (teardown, state reads, mapped memory, waits on earlier work) runs under a lease; a drained outcome's unexpected failure reaches the device's program as a defect; nesting; every cancellation and defect phase releases the lease; `ScopeUnderflow`; an escaped native error defects |
 | S5 media sources | [#2243](https://github.com/canassa/beni/issues/2243) | External textures and `copyExternalImageToTexture` from every main-thread source arm, the main-thread `OffscreenCanvas` arm included, with #1278's sources | Every source arm compared by read-back pixels; closed, detached and not-origin-clean sources return their typed errors |
 | S6 completeness audit | [#2244](https://github.com/canassa/beni/issues/2244) | Every inventory row tied to a public declaration and a behavioural fixture, or to its later slice; new-standard delta process | A gate fails for a row with neither; CTS-derived boundary cases and the native-vs-beni differential harness in `test-webgpu` |
