@@ -2424,10 +2424,10 @@ test "the ownership check of 108 sequential cases on a Result is judged in bound
 // budget in 660-710 ms on a quiet machine (1 000-1 070 ms with no budget on a
 // loaded one); after, judged in 990-1 020 ms on that loaded machine, 96 to
 // 102 million units of the 134 million. #3474 (the memos of a run met or
-// deduplicated again): the Result form at 200 lines in 552 ms against
-// master's 600 on a machine of load 20, 9.7% fewer instructions (5.34 G
-// against 5.91 G). The runs must exit 0, so a limit fails the scenario. The
-// bound is 1 400 ms.
+// deduplicated again): the Result form at 200 lines in 9.3% fewer
+// instructions (5.36 G against 5.91 G), and about 8% less time (552 ms
+// against master's 600 on a machine of load 20). The runs must exit 0, so
+// a limit fails the scenario. The bound is 1 400 ms.
 test "the ownership check of 200 sequential cases is judged in bounded time" {
     var s = try Perf.init(.alone);
     defer s.deinit();
