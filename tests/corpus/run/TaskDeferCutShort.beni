@@ -1,0 +1,58 @@
+-- run: a function given to `Task.defer` that ends early does not take the
+-- others with it (boundary.md §9.8.14 (d) step 3, #3465).
+--
+--   - `cancelled`: the function added last joins a child that was
+--     cancelled, so it is cancelled itself. The two added before it run,
+--     last added first.
+--   - `stuck`: the function added last waits past the deadline (50 ms) of
+--     `Task.shutdown`. It is cut short there, and the two added before it
+--     run. `done` counts one.
+--
+-- Each is told `Cancelled`, and each runs once.
+import Io
+import Node exposing (Program)
+import Task exposing (Cancelled, Done, Exit, Scope)
+
+
+say : String → ⊤
+say line = Debug.log line ⊤
+
+
+outcome : Exit a → String
+outcome exit =
+    case exit of
+        Done _ →
+            "Done"
+
+        Cancelled →
+            "Cancelled"
+
+
+deferring : String, (⊤ → ⊤) → ⊤
+deferring name last = Task.scope λs →
+    Task.defer s λexit → say "${name}: first added, ${outcome exit}"
+    Task.defer s λexit → say "${name}: second added, ${outcome exit}"
+    Task.defer s λexit →
+        say "${name}: last added starts, ${outcome exit}"
+        last ⊤
+        say "${name}: last added goes on"
+    Io.sleep 100000
+
+
+joinsCancelled : ⊤ → ⊤
+joinsCancelled ⊤ =
+    child = Task.spawn λ⊤ → Task.never ⊤
+    _ = Task.spawn λ⊤ → Task.cancel child
+    Task.join child
+
+
+main : Program
+main = Io.run λ⊤ →
+    cancelled = Task.spawn λ⊤ → deferring "cancelled" joinsCancelled
+    Io.sleep 1
+    Task.cancel cancelled
+
+    _ = Task.spawnDetached λ⊤ → deferring "stuck" λ⊤ → Io.sleep 100000
+    Io.sleep 1
+    Task.shutdown 50 λcut → say "done, ${String.fromInt cut} cut short"
+    Node.done

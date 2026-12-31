@@ -1,0 +1,72 @@
+-- run: a finaliser whose own child is cancelled ends there, and the
+-- finalisers after it still run (boundary.md §9.8.14 (a), (d) step 3).
+--
+--   - `running`: its release has started a child and waits for it when the
+--     program stops. The teardown cancels every fiber directly, that child
+--     too, so the `join` in the release ends the release.
+--   - `later`: its release starts after the stop, so the child it starts is
+--     cancelled before it runs, and its `join` ends the release.
+--   - `ordinary`: the same with no stop at all: the child cancels itself.
+--
+-- In each one the outer release runs, once, told `Cancelled`.
+import Io
+import Node exposing (Program)
+import Task exposing (Cancelled, Done, Exit)
+
+
+say : String → ⊤
+say line = Debug.log line ⊤
+
+
+outcome : Exit a → String
+outcome exit =
+    case exit of
+        Done _ →
+            "Done"
+
+        Cancelled →
+            "Cancelled"
+
+
+guarded : String, (⊤ → ⊤), (⊤ → a) → a
+guarded name release body =
+    Task.bracket (λ⊤ → ⊤) (λ_ exit → say "${name} outer released: ${outcome exit}") λ_ →
+        Task.bracket
+            (λ⊤ → ⊤)
+            (λ_ _ →
+                say "${name} inner release starts"
+                release ⊤
+                say "${name} inner release goes on"
+            )
+            λ_ → body ⊤
+
+
+joinsChild : ⊤ → ⊤
+joinsChild ⊤ =
+    child = Task.spawn λ⊤ →
+        Io.sleep 50
+        say "the release's child runs"
+    Task.join child
+
+
+main : Program
+main = Io.run λ⊤ →
+    ordinary = Task.spawn λ⊤ →
+        guarded "ordinary"
+            (λ⊤ →
+                child = Task.spawn λ⊤ → Task.never ⊤
+                _ = Task.spawn λ⊤ → Task.cancel child
+                Task.join child
+            )
+            λ⊤ → Io.sleep 100000
+    Io.sleep 1
+    Task.cancel ordinary
+
+    root = Task.openRoot ⊤
+    running = Task.spawnIn root λ⊤ → guarded "running" joinsChild λ⊤ → Io.sleep 100000
+    _ = Task.spawnIn root λ⊤ → guarded "later" joinsChild λ⊤ → Io.sleep 100000
+    Io.sleep 1
+    _ = Task.spawnIn root λ⊤ → Task.cancel running
+    Io.sleep 1
+    Task.shutdown 250 λcut → say "done, ${String.fromInt cut} cut short"
+    Node.done

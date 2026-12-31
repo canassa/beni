@@ -1,0 +1,43 @@
+-- load
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <button id="boom">"boom"</button>
+  </main>
+</body>
+-- click #go
+(the DOM did not change)
+-- timers
+(timers: 7)
+(the DOM did not change)
+-- advance 60
+console.info: the branch runs
+console.info: the child runs
+console.info: the scope's fiber runs
+console.info: the child's child runs
+(the DOM did not change)
+-- throws click #boom
+(threw: Error: TODO: update threw)
+<body>
+  <main>
+    <button id="go">"go"</button>
+    <button id="boom">"boom"</button>
+  </main>
+  <div style="position:fixed;inset:0;z-index:2147483647;overflow:auto;margin:0;padding:24px;background:#fff;color:#a00;font:14px/1.5 monospace;white-space:pre-wrap">"This program has stopped.\n\nSomething it ran threw an exception, so its state can no longer be trusted and nothing more of it runs. The exception is below, and in the console with its stack.\n\nError: TODO: update threw"</div>
+</body>
+-- timers
+(timers: 3)
+(the DOM did not change)
+-- advance 100
+(the DOM did not change)
+-- advance 300
+console.info: spawn: the region goes on
+console.info: scope: the region goes on
+console.info: spawn: the region ends
+console.info: scope: the region ends
+(the DOM did not change)
+-- timers
+(timers: 0)
+(the DOM did not change)
+-- advance 1000
+(the DOM did not change)

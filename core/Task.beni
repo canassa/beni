@@ -636,7 +636,9 @@ loop fiber first =
             -- Cancelled by itself (a joined fiber that was cancelled), or
             -- an interrupt delivered at this suspension point: unwind now,
             -- whatever the masks say, since there is no value to go on with.
-            unwind fiber
+            -- Inside a finaliser, that one ends here and the fiber goes on to
+            -- its next (§9.8.14 (d) step 3).
+            if Js.read finalising && inCleanup fiber then cutBack fiber else unwind fiber
             loop fiber Js.null
         else if Js.read finalising && expiredFor fiber && inCleanup fiber then
             -- Past the teardown's deadline a finaliser runs only to its
@@ -703,6 +705,8 @@ complete fiber outcome =
     Js.set fiber "outcome" outcome
     Js.set fiber "stack" Js.null
     Js.write live (Js.read live - 1)
+    if not (Js.isNull (Js.read nested)) then
+        Js.to (Js.call (Js.read nested) "delete" [ fiber ])
     sc = Js.get fiber "scope"
 
     if not (Js.isNull sc) then
@@ -947,6 +951,7 @@ fork parent work sc from =
     -- The fiber belongs to the scheduler its slot names, for good
     -- (§17.5's amendment of 2026-10-22).
     if Js.read many then adopt fiber
+    enrol fiber
 
     _ =
         if not (Js.isNull sc) then
@@ -1017,6 +1022,7 @@ endSoon s = Js.each (Js.get s "kids") λf → halt f
 pub spawn : escaped (⊤ → a) → cellempty Fiber a
 spawn work =
     Js.write spawning True
+    nest ⊤
     parent = Js.read current
     s = Js.read soonRunning
     if not (Js.isNull parent) && Js.read many && not (Js.isNull (Js.get parent "outcome")) then
@@ -1261,6 +1267,8 @@ spawnDetached work = Js.to (fork Js.null (Js.from work) Js.null (Js.read current
 
 openScope : ⊤ → Scope
 openScope ⊤ =
+    nest ⊤
+
     sc =
         Js.from
             { children = Js.construct (Js.global "Set") [], closed = False, finalizer = Js.null }
@@ -1387,7 +1395,17 @@ runDeferred s exit =
         ⊤
     else
         Js.set s "deferred" Js.null
-        uninterruptible λ⊤ → runEach d exit
+        uninterruptible λ⊤ → runRest d exit
+
+
+-- Run what is left of `fins`. Meanwhile that rest is a finaliser of the
+-- fiber, so when one of them ends early — cancelled from inside, cut at the
+-- deadline, or by a throw — the ones after it still run.
+runRest : V, V → ⊤
+runRest fins exit =
+    pushFinalizer ⊤ λ⊤ → runRest fins exit
+    runEach fins exit
+    popFinalizer ⊤
 
 
 -- Call the functions in `fins`, last first, with `exit`, each one ended
@@ -1591,6 +1609,29 @@ live : Js.Ref Int
 live = Js.ref 0
 
 
+-- Every fiber that has not ended, in the order they were started, so that
+-- the sweep interrupts each one directly, whatever its ancestors do
+-- (§9.8.14 (a), amended 2026-12-03). Made by the first `spawn`, nested
+-- scope or scheduler, and null until then: every fiber started before is a
+-- root or in a root scope, where the sweep finds it, so a build whose
+-- fibers only wait keeps none of this. A fiber of a scheduler of its own is
+-- not here: it is in that scheduler's `members`.
+nested : Js.Ref V
+nested = Js.ref Js.null
+
+
+nest : ⊤ → ⊤
+nest ⊤ = if Js.isNull (Js.read nested) then Js.write nested (Js.construct (Js.global "Set") [])
+
+
+enrol : V → ⊤
+enrol fiber =
+    if Js.isNull (Js.read nested) || Js.read many && not (Js.isNull (memberOf fiber)) then
+        ⊤
+    else
+        Js.to (Js.call (Js.read nested) "add" [ fiber ])
+
+
 -- The teardown's: the fiber whose throw was the defect, the deadline and
 -- `done` `shutdown` was given, its timer, whether it has passed, how many
 -- finalisers it cut short, the fibers the sweep has still to reach, and
@@ -1663,7 +1704,8 @@ arm ⊤ =
 
 
 -- The sweep (§9.8.14 (d) step 1): every root scope closed and every fiber
--- of every root interrupted, in the order they were listed — each parked
+-- of every root interrupted, in the order they were listed, then every
+-- other fiber, in the order they were started — each parked
 -- fiber's canceller runs now, so what the host holds is released before any
 -- finaliser runs — then the culprit unwound, and a fiber started for the
 -- finalisers a throw left outside any fiber. A canceller that throws is
@@ -1680,6 +1722,10 @@ teardown ⊤ =
                 Js.each (Js.get root "children") λf → Js.to (Js.call sweeping "push" [ f ])
             else
                 Js.to (Js.call sweeping "push" [ root ])
+
+        -- The roots' fibers again among them: a second interrupt is nothing.
+        if not (Js.isNull (Js.read nested)) then
+            Js.each (Js.read nested) λf → Js.to (Js.call sweeping "push" [ f ])
         if Js.read deferring then
             Js.to (Js.apply (Js.get (Js.read deferral) "roots") [ roots, cancelled, Js.null ])
     ok = Js.ref False
@@ -2296,6 +2342,7 @@ schedulers = Js.array []
 newScheduler : V, V, V, Bool → V
 newScheduler runner hook more contains =
     Js.write many True
+    nest ⊤
 
     s =
         Js.from
@@ -3682,6 +3729,7 @@ enlist h fiber =
             known
     Js.write live (Js.read live + 1)
     if Js.read many then adopt fiber
+    enrol fiber
     Js.set fiber "scope" s
     Js.to (Js.call (Js.get s "children") "add" [ fiber ])
 
