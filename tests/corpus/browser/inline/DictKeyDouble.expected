@@ -1,0 +1,14 @@
+-- load
+<body>
+  <main>
+    <button id="put">"put"</button>
+    <p id="name">"old"</p>
+  </main>
+</body>
+-- click #put
+<body>
+  <main>
+    <button id="put">"put"</button>
+    <p id="name">"new"</p>
+  </main>
+</body>

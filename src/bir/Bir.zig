@@ -1871,11 +1871,9 @@ pub fn bytes(bir: *const Bir, inst: Inst.Index) []const u8 {
 /// it does not fit. The spelling is what lowering kept: decimal or `0x`,
 /// optionally negated, and never with a separator the lexer rejected.
 ///
-/// Two patterns are compared by their value and never by their text: `1`
-/// and `0x1` are one pattern. The checker (`check/Exhaustive.zig`) compares
-/// this integer. The decision tree (`js/Decision.zig`, `IntKey`) compares
-/// the double JavaScript makes of the same digits, and a test there holds
-/// its reader to this one.
+/// This is the integer written, not the number the program holds: past 2^53
+/// that is the nearest double. Two literals are compared by `IntKey.zig`,
+/// never by this, and a test there holds its reader to this one.
 pub fn intValue(text: []const u8) ?i128 {
     if (text.len == 0) return null;
     var body = text;

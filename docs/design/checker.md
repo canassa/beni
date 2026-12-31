@@ -558,6 +558,13 @@ as `Just ( a, b )` covers it, and leaves only `Nothing` missing. Missing pattern
 never match → `redundant_pattern` at the branch.
 This runs only on modules with no type errors in that declaration, so it never sees `err`.
 
+*Amended 2026-12-31 (#2763).* **Two integer patterns are one literal when they are one JavaScript
+number**, the relation of the decision tree (`backend.md` §7, *Integer literals are compared by
+value*), at every type: `1` and `0x1`, and past 2^53 `9007199254740992` and `9007199254740993`, which
+are one double. The second one is `redundant_pattern`, because no value reaches it. They were
+compared as integers of 128 bits, and past those by their spelling, so such a dead branch was not
+reported.
+
 *Amended 2026-10-01* (`language.md` §6.8, *The list syntax*). **A list column is split by length,
 not into `[]`/`::`.** A list pattern may now name elements after its spread (`[ ...init, last ]`),
 and no finite set of `[]`/`::` rows says "the last element is `0`", so the two-constructor union is

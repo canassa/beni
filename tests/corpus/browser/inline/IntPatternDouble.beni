@@ -1,0 +1,73 @@
+-- An integer literal past 2^53 is the nearest double, so `9007199254740993`
+-- matches the pattern `9007199254740992` and the other way round (#2763). The
+-- write-set pass compared the two integers: it decided that the branch cannot
+-- match, left its write out of the message's write set, and the hole that
+-- reads the field was never refreshed.
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Near
+    | Long
+    | Apart
+
+
+type alias Model =
+    near : Int
+    long : Int
+    apart : Int
+
+
+limit : Float
+limit = 9007199254740992
+
+
+huge : Float
+huge = 9223372036854775807
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Near →
+            case limit of
+                9007199254740993 →
+                    { model | near = model.near + 1 }
+
+                _ →
+                    model
+
+        Long →
+            case huge of
+                0x8000000000000000 →
+                    { model | long = model.long + 1 }
+
+                _ →
+                    model
+
+        Apart →
+            case limit of
+                9007199254740994 →
+                    model
+
+                _ →
+                    { model | apart = model.apart + 1 }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="near" onClick={Near}>{model.near}</button>
+        <button id="long" onClick={Long}>{model.long}</button>
+        <button id="apart" onClick={Apart}>{model.apart}</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { near = 0, long = 0, apart = 0 }
+        , update = update
+        , view = view
+        }

@@ -573,7 +573,7 @@ pub const Analysis = struct {
     /// A byte key two literals share exactly when `Literal.eql` says they
     /// are the same literal, for `Flat`'s set. The kind leads, so a `Char`
     /// and an `Int` of one scalar value never collide; an `int` whose
-    /// spelling overflowed `value` gets its own tag, because `eql` compares
+    /// spelling is no number gets its own tag, because `eql` compares
     /// those by spelling and never to a parsed one.
     pub fn literalKey(an: *Analysis, lit: Literal) Error![]const u8 {
         const tag: u8 = switch (lit.kind) {
@@ -727,22 +727,14 @@ pub const Analysis = struct {
         return an.node(.{ .tag = .literal, .lhs = i, .rhs = gop.value_ptr.* });
     }
 
-    /// An integer pattern, by VALUE where the spelling fits: `1` and `0x1`
-    /// are the same pattern, and two branches spelling one value differently
-    /// really are redundant.
+    /// An integer pattern, by the number it writes (`Literal.int`): two
+    /// branches spelling one number differently really are redundant.
     fn intLiteral(an: *Analysis, data: Bir.Inst.Data) Error!PatIndex {
         const text = if (data.lhs + data.rhs <= an.pats.string_bytes.len)
             an.pats.string_bytes[data.lhs..][0..data.rhs]
         else
             "";
-        const value = Bir.intValue(text);
-        return an.newLiteral(.{
-            .kind = .int,
-            .value = value orelse 0,
-            .off = data.lhs,
-            .len = data.rhs,
-            .parsed = value != null,
-        });
+        return an.newLiteral(.int(text, data.lhs, data.rhs));
     }
 
     /// The union of the constructor `reference` names, and which alternative

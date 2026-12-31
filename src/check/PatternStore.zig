@@ -8,6 +8,7 @@
 const std = @import("std");
 const InternPool = @import("../InternPool.zig");
 const Types = @import("Types.zig");
+const IntKey = @import("../bir/IntKey.zig").IntKey;
 
 pub const Symbol = InternPool.Symbol;
 
@@ -77,17 +78,28 @@ pub const Alt = struct {
 
 pub const Literal = struct {
     kind: enum(u8) { int, char, string },
-    /// `int`: the value, when the spelling fits. `char`: the scalar.
-    value: i128 = 0,
-    /// `string`, and an `int` whose spelling did not fit `value`: the bytes
+    /// `int`: the double it is at run time, as `IntKey.number`'s bits.
+    /// `char`: the scalar.
+    value: u64 = 0,
+    /// `string`, and an `int` whose spelling is no number: the bytes
     /// in the module's `string_bytes`, as an offset and a length (never a
     /// slice — `Bir`'s rule, and this store outlives no one).
     off: u32 = 0,
     len: u32 = 0,
-    /// False for an `int` whose spelling overflowed `value`: compare the
-    /// spelling instead. Two spellings of one number then look different,
-    /// which can only ever cost a warning, never invent one.
+    /// False for an `int` whose spelling is no number, which only a
+    /// poisoned pattern has: compare the spelling instead.
     parsed: bool = true,
+
+    /// The integer pattern spelled `text`, whose bytes are at `off`. By the
+    /// number the program compares (`IntKey`), as the decision tree groups
+    /// it: `1` and `0x1` are one pattern, and so are `9007199254740992` and
+    /// `9007199254740993`, one double (#2763).
+    pub fn int(text: []const u8, off: u32, len: u32) Literal {
+        return switch (IntKey.of(text)) {
+            .number => |bits| .{ .kind = .int, .value = bits, .off = off, .len = len },
+            .spelling => .{ .kind = .int, .off = off, .len = len, .parsed = false },
+        };
+    }
 
     /// Through `Patterns.bytesOf` and never `string_bytes` directly:
     /// `off`/`len` come from `Bir`, and the invariant that they stay inside

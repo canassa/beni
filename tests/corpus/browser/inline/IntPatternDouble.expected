@@ -1,0 +1,40 @@
+-- load
+<body>
+  <main>
+    <button id="near">"0"</button>
+    <button id="long">"0"</button>
+    <button id="apart">"0"</button>
+  </main>
+</body>
+-- click #near
+<body>
+  <main>
+    <button id="near">"1"</button>
+    <button id="long">"0"</button>
+    <button id="apart">"0"</button>
+  </main>
+</body>
+-- click #long
+<body>
+  <main>
+    <button id="near">"1"</button>
+    <button id="long">"1"</button>
+    <button id="apart">"0"</button>
+  </main>
+</body>
+-- click #apart
+<body>
+  <main>
+    <button id="near">"1"</button>
+    <button id="long">"1"</button>
+    <button id="apart">"1"</button>
+  </main>
+</body>
+-- click #near
+<body>
+  <main>
+    <button id="near">"2"</button>
+    <button id="long">"1"</button>
+    <button id="apart">"1"</button>
+  </main>
+</body>
