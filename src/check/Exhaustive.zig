@@ -1116,12 +1116,12 @@ const testing = std.testing;
 
 test "a literal compares by value where it parsed and by spelling where it did not" {
     const pats: Patterns = .{ .string_bytes = "1  0x1nope" };
-    const decimal: Literal = .{ .kind = .int, .value = 1, .off = 0, .len = 1 };
-    const hex: Literal = .{ .kind = .int, .value = 1, .off = 3, .len = 3 };
+    const decimal: Literal = .int("1", 0, 1);
+    const hex: Literal = .int("0x1", 3, 3);
     try testing.expect(decimal.eql(hex, &pats));
 
-    const a: Literal = .{ .kind = .int, .off = 6, .len = 4, .parsed = false };
-    const b: Literal = .{ .kind = .int, .off = 6, .len = 4, .parsed = false };
+    const a: Literal = .int("nope", 6, 4);
+    const b: Literal = .int("nope", 6, 4);
     try testing.expect(a.eql(b, &pats));
     try testing.expect(!a.eql(decimal, &pats));
 
@@ -1142,18 +1142,24 @@ test "a flat column's key says the same thing about two literals that `eql` does
     // `eql` says the literals differ would report `redundant_pattern` on a
     // branch that runs, and one that differed where `eql` says they are the
     // same would miss one. Every reading `eql` distinguishes is here — the
-    // kinds, the two `int` spellings, and the unparsed fallback.
+    // kinds, the spellings of one number, two integers that are one double,
+    // and the unparsed fallback.
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     var pats: Patterns = .{ .string_bytes = "1  0x1nopealso" };
     var an: Analysis = .{ .arena = arena.allocator(), .cx = undefined, .pats = &pats, .budget = 0 };
 
     const lits = [_]Literal{
-        .{ .kind = .int, .value = 1, .off = 0, .len = 1 }, // `1`
-        .{ .kind = .int, .value = 1, .off = 3, .len = 3 }, // `0x1`, the same number
-        .{ .kind = .int, .value = 2, .off = 0, .len = 1 }, // a different number
-        .{ .kind = .int, .off = 6, .len = 4, .parsed = false }, // a spelling that did not parse
-        .{ .kind = .int, .off = 10, .len = 4, .parsed = false }, // a different one
+        .int("1", 0, 1),
+        .int("0x1", 3, 3), // the same number
+        .int("2", 0, 1), // a different number
+        .int("0", 0, 1),
+        .int("-0", 0, 1), // `===` cannot tell it from `0`
+        .int("9007199254740992", 0, 1),
+        .int("9007199254740993", 0, 1), // the same double
+        .int("9007199254740994", 0, 1), // the next one
+        .int("nope", 6, 4), // a spelling that is no number
+        .int("also", 10, 4), // a different one
         .{ .kind = .char, .value = 1, .off = 0, .len = 0 }, // the scalar 1, not the Int 1
         .{ .kind = .string, .off = 0, .len = 1 }, // "1", not the Int either
         .{ .kind = .string, .off = 6, .len = 4 },
@@ -1164,6 +1170,10 @@ test "a flat column's key says the same thing about two literals that `eql` does
             try testing.expectEqual(a.eql(b, &pats), same_key);
         }
     }
+    try testing.expect(lits[0].eql(lits[1], &pats));
+    try testing.expect(lits[3].eql(lits[4], &pats));
+    try testing.expect(lits[5].eql(lits[6], &pats));
+    try testing.expect(!lits[6].eql(lits[7], &pats));
 }
 
 test "a key row's bytes are a prefix code, so two different rows never collide" {
