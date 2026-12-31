@@ -3246,3 +3246,5 @@ copy old next plan = Js.each plan λitem →
         name : String
         name = Js.to (Js.at item 0)
         copy (Js.get old name) (Js.get next name) (Js.at item 1)
+
+-- A comment that proves the Chrome trigger (#2824).
