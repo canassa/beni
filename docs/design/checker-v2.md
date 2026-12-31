@@ -7084,4 +7084,5 @@ that the schema converts reach the use. Before this rule `==` there was `===`, s
 were different. A codec requirement keeps `derived_codec_needs_type`.
 
 `check/bad/SchemaParameterTwoTypes`, `check/bad/SchemaParameterCompared`,
-`check/bad/SchemaParameterEvidence` and `check/bad/SchemaTargetUndetermined` pin it.
+`check/bad/SchemaParameterEvidence`, `check/bad/SchemaParameterMutual` and
+`check/bad/SchemaTargetUndetermined` pin it.

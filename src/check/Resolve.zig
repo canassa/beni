@@ -768,8 +768,7 @@ pub fn schemaVariables(s: *Solve, m: u32) Error!void {
     var stack: std.ArrayList(Var) = .empty;
     defer stack.deinit(scratch);
     if (s.decl_scheme[m].unwrap()) |factory| try stack.append(scratch, factory);
-    for (s.cx.schemas.vias.items) |via| {
-        if (via.owner.int() != m) continue;
+    for (s.cx.schemas.viasOf(m)) |via| {
         try stack.append(scratch, via.expected);
         try stack.append(scratch, via.target);
     }

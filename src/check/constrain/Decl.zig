@@ -273,15 +273,15 @@ fn declBody(g: *Generator, d: Bir.Decl, target: Var) Error!Constraint {
     return g.conj(parts.items);
 }
 
-/// A schema declaration's `via` conversions, each checked against the
-/// endpoint type `Schema.State` expects.
 /// Schema `index`'s type variables — its parameters and its conversions'
 /// targets — join the frame of the group that checks it. `Schema.State`
 /// makes them generalised, which is what a use outside the group wants; left
 /// so while the `via` conversions are solved, each reference to a local whose
 /// type holds one would copy it (`Instantiate`), and `λl → …` could use one
 /// `l` at two types. The group's boundary quantifies them, as it does an
-/// unannotated value's.
+/// unannotated value's. `group` calls this for every member before it
+/// generates any member's conversions, so a mutual group sees them all.
+/// Each variable is still bare here: `Schema.State` unifies nothing.
 fn joinFrame(g: *Generator, index: u32) Error!void {
     const st = g.cx.store;
     const schemas = g.cx.schemas;
@@ -291,9 +291,7 @@ fn joinFrame(g: *Generator, index: u32) Error!void {
         try vars.append(g.cx.scratch, p.program);
         try vars.append(g.cx.scratch, p.encoded);
     }
-    for (schemas.vias.items) |via| {
-        if (via.owner.int() == index) try vars.append(g.cx.scratch, via.target);
-    }
+    for (schemas.viasOf(index)) |via| try vars.append(g.cx.scratch, via.target);
     for (vars.items) |v| {
         const root = st.find(v);
         if (st.content(root) != .flex or st.rank(root) != TypeStore.generalized) continue;
@@ -302,11 +300,12 @@ fn joinFrame(g: *Generator, index: u32) Error!void {
     }
 }
 
+/// A schema declaration's `via` conversions, each checked against the
+/// endpoint type `Schema.State` expects.
 fn schemaDecl(g: *Generator, index: u32) Error!Constraint {
     var parts: std.ArrayList(Constraint) = .empty;
     defer parts.deinit(g.cx.scratch);
-    for (g.cx.schemas.vias.items) |via| {
-        if (via.owner.int() != index) continue;
+    for (g.cx.schemas.viasOf(index)) |via| {
         try parts.append(g.cx.scratch, try Expr.expr(g, via.expr, via.expected, .{ .tag = .schema_conversion, .index = @backingInt(via.field) }));
     }
     return g.conj(parts.items);
