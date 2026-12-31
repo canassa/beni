@@ -1,12 +1,10 @@
 -- Two subscriptions whose taggers give one constructor each but make a
--- record update first: a lambda, which the direct send leaves out, and a
--- local function of `subscriptions` that also logs, which is called with
--- each value, its log before its update, as on `browser-tea` (#644). A write
--- in place that the ownership checker accepts edits a value nothing else
--- holds, so leaving the lambda out is not seen; a log left out would be
--- (browser-inline.md §3, amended 2026-12-31; #3468). The logging tagger makes
--- the set where the page runs, and each tagger is applied to each value there;
--- the lambda alone keeps the direct send
+-- record update first: a lambda, and a local function of `subscriptions`
+-- that also logs. A log left out would be seen, so the logging tagger is
+-- called with each value, its log before its update, as on `browser-tea`
+-- (#644), and it makes the set where the page runs: there each tagger is
+-- applied to each value, the lambda too (browser-inline.md §3, amended
+-- 2026-12-31; #3468). The lambda alone keeps the direct send
 -- (`emit/release/inline/SubscriptionTaggerRecordUpdate`).
 import Cmd exposing (Cmd)
 import Debug

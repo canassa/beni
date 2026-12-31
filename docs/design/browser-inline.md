@@ -229,7 +229,7 @@ and asks whether leaving it out can be seen: a write the ownership checker accep
 nothing else holds, so a write left out is not seen. Both read one list of such writes,
 `Dispatch.writesInPlace` (outside core, a record update and a list `++`): Totality calls them not
 total, and `bodyTotal` takes them and asks the rest of the body as before. So a lambda or a local
-function that updates a record or appends to a list keeps the direct send, a `++` newly (it was
+function that updates a record or appends to a list with `++` keeps the direct send, a `++` newly (it was
 refused, and a `Tea.application` with such a tagger was class 4; `browser/inline/ApplicationTaggerRecordUpdate`,
 `emit/release/inline/SubscriptionTaggerRecordUpdate`). It is not `mayHaveEffect`'s answer (§8.2,
 *Any other `let` of the body*, amended 2026-12-31), which takes a value that may not end: a value
@@ -237,7 +237,9 @@ the markup lowering evaluates at least once meets the hang where the program doe
 never called would drop it, as an argument no binding evaluates would (§8.4, amended the same day).
 A tagger that logs or may throw is still called with each value (`browser/inline/TaggerRecordUpdate`,
 `emit/release/inline/SubscriptionTaggerTodo`). A declaration tagger is still read by its total bit,
-so one that updates a record is not proven, as since #3460: conservative, and no stricter than before.
+so one that updates a record is not proven, as since #3460, and a call of a core list writer by
+name (`List.append`, `List.push`) is no proof either. Such safe taggers are still called, and in an
+application they are still refused, as before (#3514).
 
 ## 4. Commands
 
