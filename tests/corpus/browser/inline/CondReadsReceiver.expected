@@ -1,0 +1,37 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <main>
+      ""
+      <section data-arm="if-right">"none"</section>
+      ""
+      <section data-arm="case-nothing">"none"</section>
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      <section data-arm="if-left">"3"</section>
+      ""
+      <section data-arm="case-just">"2"</section>
+      ""
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>
+-- click button
+<body>
+  <div id="root">
+    <main>
+      ""
+      <section data-arm="if-right">"none"</section>
+      ""
+      <section data-arm="case-nothing">"none"</section>
+      <button>"Toggle"</button>
+    </main>
+  </div>
+</body>
