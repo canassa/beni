@@ -1372,9 +1372,10 @@ references. Loss is retained independently so no subscriber can miss it merely
 because it subscribed late. `eachEvent` is a scoped waiting operation, and
 `onEvent` is its TEA subscription adapter, following existing browser conventions.
 
-In a direct browser program, use effects in handlers/owned fibers and return
-typed outcomes to the model. In TEA, `Cmd.task`/keyed commands and subscriptions
-carry the same effects. `init`, `update` and `view` keep their current sync
+A page is a `Tea` program: `Cmd.task`/keyed commands and subscriptions carry
+the effects in fibers that the page owns, and typed outcomes return to the model
+through `update`. (*Amended 2026-12-31, #2268:* a direct `Browser.hosted` program
+was the second form; it retires with the old renderer, #966.) `init`, `update` and `view` keep their current sync
 contracts. Applications retain a stable canvas node and create resources and
 render as effects. Unmount cancels owned fibers and releases their owned resources;
 shared devices stay under the application’s explicit lifetime management.
@@ -1524,7 +1525,10 @@ Chrome, which runs Skia and ANGLE on SwiftShader's Vulkan (`--enable-features=Vu
 --use-vulkan=swiftshader --use-angle=vulkan`): on ANGLE's SwiftShader GL, Chrome composites in
 software and has no shared-image backing for a canvas texture, so `getCurrentTexture` lost the
 device and the next `popErrorScope` and `onSubmittedWorkDone` rejected with an `OperationError`
-(#2267, a host configuration failure, not a ledger row). A direct `Browser.hosted` page is #2268.
+(#2267, a host configuration failure, not a ledger row). `FrameUnmounted`
+(2026-12-31, #2268) is a `Tea.element` page whose command fiber draws a frame and sends the outcome to
+`update`; its unmount cancels the fiber that still waits in `Frame.submit`, whose bracket is released
+with `Cancelled`, and no outcome is sent.
 
 
 *As built — S5 (2026-11-08, #2243), names chosen under the owner's delegation.* **Copies.**
