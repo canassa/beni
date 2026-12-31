@@ -1,0 +1,14 @@
+--! A test vocabulary with a `raw` attribute whose type is `Bool`. The `html`
+--! vocabulary declares `raw` with `String` only. The value of `inner` is the
+--! element's content, written as `true` or `false`.
+
+import Html exposing (Html)
+
+
+pub element "*"
+
+
+pub attribute "*" : String
+
+
+pub attribute "inner" raw : Bool

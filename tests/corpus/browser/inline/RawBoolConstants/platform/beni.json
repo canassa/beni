@@ -1,0 +1,1 @@
+{ "platform": true, "name": "bools", "platforms": ["browser-inline"], "reexports": ["Browser", "Cmd", "Html", "Sub", "Tea"], "markup": { "vocabulary": "Bools", "type": "Html.Html" } }
