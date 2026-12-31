@@ -1,0 +1,16 @@
+-- Two schemas in one recursive group, each with a conversion that compares its
+-- own parameter: both are refused, so neither conversion is solved before the
+-- other schema's variables joined the group's frame (checker-v2.md §40).
+import Schema
+
+
+schema Left a tagged "k" of
+    L as "l"
+        v : List a via (Schema.conversion (λl → if l == [] then Ok l else Err []) Ok)
+        next : List (Right a)
+
+
+schema Right a tagged "k" of
+    R as "r"
+        w : List a via (Schema.conversion (λl → if l == [] then Ok l else Err []) Ok)
+        back : List (Left a)
