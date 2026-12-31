@@ -15722,8 +15722,13 @@ pub const Lowerer = struct {
     const PlatformValue = struct { module: []const u8, name: []const u8, foreign: bool };
 
     fn platformValue(l: *Lowerer, inst: Inst.Index) ?PlatformValue {
-        const d = l.bir.instData(inst);
-        switch (l.bir.instTag(inst)) {
+        return l.platformValueIn(l.in.module, l.bir, inst);
+    }
+
+    /// `platformValue` of instruction `inst` of module `m`, whose code is `b`.
+    fn platformValueIn(l: *Lowerer, m: Graph.Index, b: *const Bir, inst: Inst.Index) ?PlatformValue {
+        const d = b.instData(inst);
+        switch (b.instTag(inst)) {
             .ext_value => {
                 const module: Graph.Index = @fromBackingInt(@intCast(d.lhs));
                 if (module.int() >= l.in.interfaces.len) return null;
@@ -15738,10 +15743,10 @@ pub const Lowerer = struct {
                 };
             },
             .top => {
-                if (l.in.graph.modulePackage(l.in.module) != .platform) return null;
-                if (d.lhs >= l.bir.decls.len) return null;
-                const decl = l.bir.decls[d.lhs];
-                return .{ .module = l.text(l.module_name), .name = l.text(l.bir.symbol(decl.name)), .foreign = decl.kind == .foreign_value };
+                if (l.in.graph.modulePackage(m) != .platform) return null;
+                if (d.lhs >= b.decls.len) return null;
+                const decl = b.decls[d.lhs];
+                return .{ .module = l.text(l.in.graph.moduleName(m)), .name = l.text(b.symbol(decl.name)), .foreign = decl.kind == .foreign_value };
             },
             else => return null,
         }
@@ -15760,9 +15765,14 @@ pub const Lowerer = struct {
 
     /// The lowering's placement `inst` names.
     fn placementOf(l: *Lowerer, inst: Inst.Index) ?beni_markup.Placement {
+        return l.placementIn(l.in.module, l.bir, inst);
+    }
+
+    /// `placementOf` instruction `inst` of module `m`, whose code is `b`.
+    fn placementIn(l: *Lowerer, m: Graph.Index, b: *const Bir, inst: Inst.Index) ?beni_markup.Placement {
         const mk = l.in.markup orelse return null;
         if (mk.lowering.placements.len == 0) return null;
-        const v = l.platformValue(inst) orelse return null;
+        const v = l.platformValueIn(m, b, inst) orelse return null;
         for (mk.lowering.placements) |p| {
             if (std.mem.eql(u8, p.module, v.module) and std.mem.eql(u8, p.name, v.name)) return p;
         }
@@ -17022,7 +17032,7 @@ pub const Lowerer = struct {
         }
         switch (found) {
             .none, .debug => {
-                const read = try l.constantRead(l.ownFrame(), field, &verdicts) orelse return true;
+                const read = l.inProgram(try l.constantRead(l.ownFrame(), field, &verdicts) orelse return true);
                 const culprit = try l.readName(read);
                 try l.reportEffect(read, culprit.closing,
                     \\This program prerenders, so its `{s}` must be pure, and it may read {s},
@@ -17033,14 +17043,15 @@ pub const Lowerer = struct {
                     \\Compute it from values the program holds, or in a command.
                 , .{ part_name, culprit.subject });
             },
-            .unread => |where| try l.reportEffect(where, "",
+            .unread => |where| try l.reportEffect(l.inProgram(where), "",
                 \\This program prerenders, so its `{s}` must be pure: the build computes the page
                 \\from it, and the browser computes the same first render from it again
                 \\(`docs/design/prerender.md` §3.1). This is a value the build cannot read the code
                 \\of, so it cannot tell whether calling it is pure. A limit of the build: write a
                 \\function, `λ⊤ → …`, or name a top-level function of the program.
             , .{part_name}),
-            .site => |where| {
+            .site => |found_at| {
+                const where = l.inProgram(found_at);
                 const culprit = try l.effectName(where);
                 try l.reportEffect(where, culprit.closing,
                     \\This program prerenders, so its `{s}` must be pure, and {s} may have an effect:
@@ -17081,6 +17092,48 @@ pub const Lowerer = struct {
         var out = to;
         if (out.call == null and l.in.graph.modulePackage(from.m) == .app and l.in.graph.modulePackage(m) != .app) out.call = .{ .m = from.m, .inst = from.inst };
         return out;
+    }
+
+    /// `at`, found from a field of the program record `program_now`. In a
+    /// record that a platform's module writes, no code of the program is on
+    /// the walk's path: the refusal points at the program that `main`
+    /// prerenders, and the record's declaration holds what a field's lambda
+    /// does.
+    fn inProgram(l: *Lowerer, at: At) At {
+        if (at.call != null or l.in.graph.modulePackage(at.m) == .app) return at;
+        var out = at;
+        if (out.holder == null) if (l.program_now) |pc| {
+            out.holder = .{ .m = l.in.module, .d = pc.record_decl };
+        };
+        out.call = l.prerenderedProgram();
+        return out;
+    }
+
+    /// The program that the app's `main` prerenders, as `main` writes it:
+    /// what is left inside the placements around it (`Emit.prerenders`
+    /// walks the same spine).
+    fn prerenderedProgram(l: *Lowerer) ?At.Site {
+        for (0..l.in.graph.count()) |i| {
+            const m: Graph.Index = @fromBackingInt(@intCast(i));
+            if (l.in.graph.modulePackage(m) != .app) continue;
+            const b = (l.followed(m) orelse continue).b;
+            for (b.decls) |decl| {
+                if (decl.kind != .value or b.symbol(decl.name) != InternPool.WellKnown.main.symbol()) continue;
+                var at = decl.body.unwrap() orelse return null;
+                while (b.instTag(at) == .call) {
+                    const d = b.instData(at);
+                    const placement = l.placementIn(m, b, @fromBackingInt(@intCast(d.lhs))) orelse break;
+                    const args = b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index);
+                    switch (placement.places) {
+                        .first, .prerender => at = if (args.len == 0) break else args[0],
+                        .prerender_data => at = if (args.len != 2 or b.instTag(args[1]) != .lambda) break else @fromBackingInt(@intCast(b.instData(args[1]).rhs)),
+                        else => break,
+                    }
+                }
+                return .{ .m = m, .inst = at };
+            }
+        }
+        return null;
     }
 
     /// `e`, the effect of the code of `m` that the reference at `from` runs.
@@ -17308,7 +17361,7 @@ pub const Lowerer = struct {
         const holder = l.platformHolder(at) orelse return .{ .subject = "this", .closing = "" };
         return .{
             .subject = if (l.platformNamed(at)) |named| try std.fmt.allocPrint(l.scratch, "{s}, which it reaches,", .{try l.declText(named)}) else "this",
-            .closing = if (std.meta.eql(at.named, holder)) "" else try std.fmt.allocPrint(l.scratch, "\n\nThe effect is in {s}, which is private to the platform.", .{try l.declText(holder)}),
+            .closing = if (std.meta.eql(at.named, holder)) "" else try std.fmt.allocPrint(l.scratch, "\n\nThe effect is in {s}.", .{try l.holderText(holder)}),
         };
     }
 
@@ -17318,15 +17371,15 @@ pub const Lowerer = struct {
     fn readName(l: *Lowerer, at: At) Allocator.Error!struct { subject: []const u8, closing: []const u8 } {
         const holder = l.platformHolder(at) orelse return .{ .subject = "this value", .closing = "" };
         const subject = "a value of the platform";
-        const holder_text = try l.declText(holder);
+        const holder_text = try l.holderText(holder);
         const named = l.platformNamed(at) orelse return .{
             .subject = subject,
-            .closing = try std.fmt.allocPrint(l.scratch, "\n\nThe read is in {s}, which is private to the platform.", .{holder_text}),
+            .closing = try std.fmt.allocPrint(l.scratch, "\n\nThe read is in {s}.", .{holder_text}),
         };
         const through = try std.fmt.allocPrint(l.scratch, "\n\nThe program reaches the read through {s}.", .{try l.declText(named)});
         return .{
             .subject = subject,
-            .closing = if (std.meta.eql(named, holder)) through else try std.fmt.allocPrint(l.scratch, "{s} It is in {s}, which is private to the platform.", .{ through, holder_text }),
+            .closing = if (std.meta.eql(named, holder)) through else try std.fmt.allocPrint(l.scratch, "{s} It is in {s}.", .{ through, holder_text }),
         };
     }
 
@@ -17342,6 +17395,16 @@ pub const Lowerer = struct {
     fn platformHolder(l: *Lowerer, at: At) ?At.DeclRef {
         if (l.in.graph.modulePackage(at.m) == .app) return null;
         return at.holder;
+    }
+
+    /// `declText`, and that the declaration is private when the program
+    /// cannot name it.
+    fn holderText(l: *Lowerer, ref: At.DeclRef) Allocator.Error![]const u8 {
+        const b = if (ref.m == l.in.module) l.bir else l.in.birs[ref.m.int()];
+        const decl = b.decls[ref.d];
+        const written = try l.declText(ref);
+        if (l.in.graph.programCanName(l.interner, ref.m, b.symbol(decl.name), decl.is_pub)) return written;
+        return std.fmt.allocPrint(l.scratch, "{s}, which is private to the platform", .{written});
     }
 
     fn declText(l: *Lowerer, ref: At.DeclRef) Allocator.Error![]const u8 {

@@ -2509,6 +2509,71 @@ test "prerender_impure inside a platform's module points at the program's call a
     }
 }
 
+test "prerender_impure in a program that a platform's module makes points at main's program" {
+    const scenarios = [_]struct { name: []const u8, ends: []const u8 }{
+        .{ .name = "program", .ends = "  The effect is in `Engine.absent`, which is private to the platform." },
+        .{ .name = "direct", .ends = "  The effect is in `Ready.direct`." },
+        .{ .name = "constant", .ends = "  The read is in `Engine.seeded`, which is private to the platform." },
+    };
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    const a = w.arena.allocator();
+    try writePrivateEngine(&w);
+    try w.write("engine/beni.json", "{ \"platform\": true, \"name\": \"engine\", \"platforms\": [\"browser-inline\"] }\n");
+    try w.write("engine/Ready.beni",
+        \\import Engine
+        \\import Html exposing (Html)
+        \\import Js
+        \\import Tea
+        \\
+        \\
+        \\view : Int → Html String
+        \\view n = <main>{n}{Engine.absent ⊤}</main>
+        \\
+        \\
+        \\pub program : ⊤ → Tea.Program
+        \\program ⊤ = Tea.sandbox { init = λ⊤ → 0, update = λ_ n → n, view = view }
+        \\
+        \\
+        \\start : String → Html String
+        \\start n = <main>{n}</main>
+        \\
+        \\
+        \\pub direct : ⊤ → Tea.Program
+        \\direct ⊤ = Tea.sandbox { init = λ⊤ → Js.to (Js.get (Js.global "document") "title"), update = λ_ n → n, view = start }
+        \\
+        \\
+        \\pub constant : ⊤ → Tea.Program
+        \\constant ⊤ = Tea.sandbox { init = λ⊤ → Engine.seeded ⊤, update = λ_ n → n, view = start }
+    );
+    try w.write("site/beni.json",
+        \\{ "platform": true, "name": "site", "platforms": ["../engine"], "reexports": ["Browser", "Tea", "Ready"] }
+    );
+    for (scenarios) |scenario| {
+        try w.write("Main.beni", try std.fmt.allocPrint(a,
+            \\import Browser
+            \\import Ready
+            \\import Tea
+            \\main : Tea.Program
+            \\main = Browser.prerender (Browser.mountAt (Ready.{s} ⊤) "root") [ "/" ]
+        , .{scenario.name}));
+        const result = try w.run(&.{ "build", "--platform=site", "--out=out", "Main.beni" });
+        try testing.expectEqual(@as(u8, 1), result.exit_code);
+        try testing.expectEqual(@as(usize, 1), result.diagnostics.len);
+        try testing.expectEqual(diagnostic.Code.prerender_impure, result.diagnostics[0].code);
+        const col = 1 + "main = Browser.prerender (Browser.mountAt (".len;
+        try testing.expectEqualDeep(diagnostic.Span{
+            .file = "Main.beni",
+            .start = .{ .line = 5, .col = col },
+            .end = .{ .line = 5, .col = @intCast(col + "Ready.".len + scenario.name.len) },
+        }, result.diagnostics[0].span);
+        const message = try std.mem.replaceOwned(u8, a, result.diagnostics[0].message, "\n", " ");
+        errdefer std.debug.print("{s}\n", .{message});
+        try testing.expect(std.mem.endsWith(u8, message, scenario.ends));
+        try testing.expect(!w.exists("out"));
+    }
+}
+
 test "worker kept-code globals preserve shared reads and resolve private entry selectors across caches" {
     var w = try World.init(testing.allocator, testing.io);
     defer w.deinit();

@@ -209,6 +209,9 @@ by the causes §3.3 names, none of which is in the program.
      the span shows, and the last sentence names the private declaration.
    - A platform's module cannot import the program's, so a path leaves the program once, and the
      position is one place.
+   - When a platform's module makes the program (`Browser.prerender (Ready.program ⊤) [ "/" ]`), no
+     code of the program is on the walk's path. The refusal points at the program that `main`
+     prerenders, `Ready.program`, and the last sentence names the declaration that holds the effect.
    - A conversion of a page's schema (§8.4) stays reported at the conversion.
 
    The fixtures are `build/bad/prerender/Base*` (`BaseGpuInView` and `BaseInitOpaqueCommand` have
