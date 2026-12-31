@@ -20,7 +20,7 @@ module HttpAnswer
   summary expecting: π1 E π1 fn called; res [#Expect.1 π1@0]
   summary get: π1#Expect.1 E π1#Expect.1 held0 called; res [#Ok.0 held0@0] [#Err.0 held0@1]
   summary update: π1#Loaded.0#Ok.0  π1#Fetched.0#Ok.0  π2.errors= W π2.words= W π2.errors W π2.words E; res [.0.errors= π2@0] [.0.words= π2@1] [.0.errors π2@2] [.0.words π1@0 π1@1 π2@3] [.1#Cmd.0 outside fresh217] [.1#Cmd.0[*]#Perform.0 outside π2@3 twice] [.1#Cmd.0[*]#Now.0 outside π2@3 twice] [.1#Cmd.0[*]#Keyed.0 twice] [.1#Cmd.0[*]#Keyed.0[*] twice] [.1#Cmd.0[*]#Keyed.2 twice] [.1#Cmd.0[*]#KeyedNow.0 twice] [.1#Cmd.0[*]#KeyedNow.0[*] twice] [.1#Cmd.0[*]#KeyedNow.2 twice] [.1#Cmd.0[*]#Cancel.0 twice] [.1#Cmd.0[*]#Cancel.0[*] twice] [.1#Cmd.0[*]#CancelAll.0 twice] [.1#Cmd.0[*]#CancelAll.0[*] twice] [.1#Cmd.0[*]#After.0 twice]
-  summary view: π1.errors=  π1.words=  π1.errors  π1.words ; res [ outside π1@0 π1@1 π1@2 π1@3]
+  summary view: π1.words=  π1.words ; res [ outside π1@1 π1@3]
   summary main:; res [ outside]
   demands 13: accepted 11 (fresh 0, call 0, param 7, callback-param 1, once 0, entry 3; assumed 0), pending 0, rejected 2
 total 13: accepted 11 (fresh 0, call 0, param 7, callback-param 1, once 0, entry 3; assumed 0), pending 0, rejected 2

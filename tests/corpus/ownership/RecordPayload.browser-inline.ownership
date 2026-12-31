@@ -9,7 +9,7 @@ module RecordPayload
   57:5 entry RecordPayload.update model.saved=: accepted entry
   57:5 entry RecordPayload.update model.saved.name=: rejected unknown: the runtime does not hand this as the function's own
   summary update: π1#Saved.0.count=  π1#Saved.0.name=  π1#Edit.0.count= W π1#Edit.0.name=  π2.form= W π2.saved= W π2.form.count=  π2.form.name=  π2.saved.count=  π2.saved.name= W; res [.form= π2@0] [.saved= π2@1] [.form.count= π1@2 π2@2] [.form.name= π1@3 π2@3] [.saved.count= π1@0 π2@4] [.saved.name= π1@1 π2@5]
-  summary view: π1.form=  π1.saved=  π1.form.count= E π1.form.name= E π1.saved.count=  π1.saved.name= ; res [ outside π1@0 π1@1 π1@2 π1@3 π1@4 π1@5]
+  summary view: π1.form=  π1.form.count= E π1.form.name= E; res [ outside π1@0 π1@2 π1@3]
   summary main:; res [ outside]
   demands 9: accepted 7 (fresh 0, call 0, param 5, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 2
 total 9: accepted 7 (fresh 0, call 0, param 5, callback-param 0, once 0, entry 2; assumed 0), pending 0, rejected 2

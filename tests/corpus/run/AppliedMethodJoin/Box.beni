@@ -1,0 +1,27 @@
+--! The second module of AppliedMethodJoin: a type whose `eq` and whose
+--! `pick` are applied functions whose bodies answer one of two lambdas,
+--! none of which writes.
+
+pub type Box a
+    = Box a
+
+
+flag : Bool
+flag = String.length "ab" > 1
+
+
+pub eq : Box a, Box a → Bool
+    where a.eq : a, a → Bool
+eq =
+    if flag then
+        λx y →
+            case ( x, y ) of
+                ( Box p, Box q ) →
+                    p == q
+    else
+        λx y → False
+
+
+pub pick : Box a, Box a → Box a
+    where a.eq : a, a → Bool
+pick = if flag then λx y → x else λx y → y
