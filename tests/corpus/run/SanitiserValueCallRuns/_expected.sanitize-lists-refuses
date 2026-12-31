@@ -1,12 +1,11 @@
-# A value of another module, called (ownership-v2.md §2.11.1, §2.14.5, #2132), under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+# A value of another module, called (ownership-v2.md §2.11.1, §2.14.5, #2132), under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.) Since #3442 a call of `run`, `mapv` or `two` is a call of the function its body answers (ownership-kernel.md §6 rule 11, amended 2026-12-31): `mapv` is refused where it is called, as `mapl` is, and `h2reader`'s push is accepted, as the same program over `mapl` is.
 22:22 list_still_used List.push
-29:25 list_still_used This
+29:10 list_still_used Lib.mapv
 36:10 list_still_used Lib.mapl
-43:28 list_still_used This
+43:10 list_still_used Lib.mapv
 50:10 list_still_used Lib.mapl
 57:41 list_still_used List.push
 64:41 list_still_used List.push
 71:23 list_still_used List.push
 78:24 list_still_used List.push
 85:23 list_still_used List.push
-93:9 list_still_used List.push

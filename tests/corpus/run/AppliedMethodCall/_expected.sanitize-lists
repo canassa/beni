@@ -1,0 +1,1 @@
+Box.eq, Box.first and Two.eq are applied functions called by a method call, an operator and by name before a push onto the list each call read; each push is accepted and runs in place (ownership-kernel.md §6 rule 11, amended 2026-12-31; #3442).

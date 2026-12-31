@@ -6,7 +6,7 @@ module UnknownCalleeForms
   56:5 List.push <call>: rejected unknown: the checker has no claim on this value
   68:18 List.push <expression>: rejected unknown: the checker has no claim on this value
   72:23 List.push <expression>: rejected unknown: the checker has no claim on this value
-  83:13 List.push xs: rejected unknown: the checker has no claim on this value
+  83:13 List.push xs: accepted call
   90:13 List.push xs: rejected unknown: the checker has no claim on this value
   summary shared:; res [ fresh0]
   summary items:; res [ outside]
@@ -20,8 +20,8 @@ module UnknownCalleeForms
   summary callReceiver:; res [ outside fresh7!]
   summary callReceiverFresh:; res [ outside fresh8!]
   summary mkBox: answers1; res []
-  summary boxFresh:; res [ outside fresh9!]
+  summary boxFresh:; res [ fresh9]
   summary boxShared:; res [ outside]
-  demands 9: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
-total 9: accepted 1 (fresh 1, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
-cause unknown 8
+  demands 9: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+total 9: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 7
+cause unknown 7

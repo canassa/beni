@@ -1,4 +1,4 @@
-# A value of another module, called (ownership-v2.md §2.11.1, §2.14.5, #2132), under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.)
+# A value of another module, called (ownership-v2.md §2.11.1, §2.14.5, #2132), under the checker v2 and the list stale-read sanitiser. (The checker v2's marker until 2026-12-22.) The fiber that `held` starts reads the lists in what it is handed (`List.concat`), so the push onto `d` is live: since #3442 a call of `held` is a call of `hold`, whose contract says so, and a fiber that read only the outer list would let that push run in place.
 21:9 list_still_used List.push
 26:9 list_still_used List.push
 29:9 list_still_used List.push
