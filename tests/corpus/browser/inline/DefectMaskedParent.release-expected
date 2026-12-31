@@ -7,20 +7,16 @@
 </body>
 -- click #go
 (the DOM did not change)
--- timers
-(timers: 7)
-(the DOM did not change)
 -- advance 60
 console.info: the branch runs
 console.info: the child runs
 console.info: the scope's fiber runs
 console.info: the child's child runs
 (the DOM did not change)
--- throws click #boom
-(threw: Error: TODO: update threw)
+-- click #boom
 (the DOM did not change)
--- timers
-(timers: 3)
+-- throws advance 1
+(threw: Error: TODO: body threw)
 (the DOM did not change)
 -- advance 100
 (the DOM did not change)

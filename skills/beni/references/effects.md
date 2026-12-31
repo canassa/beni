@@ -37,11 +37,7 @@ A fiber is one line of execution; many fibers take turns on one thread. `Task` i
 | `Task.forever (λ⊤ → work)` | runs `work` again and again; only a cancel stops it. It lets other fibers run after each run, and uses no stack |
 
 Nothing a fiber starts outlives what started it, unless it is joined first. Cancellation is
-delivered only where a fiber can wait. A fiber that joins a cancelled fiber is cancelled too. In a
-release, such a join ends only that release: the outer releases still run.
-
-A defect on a page cancels every fiber at once, also the child of a fiber that waits in
-`Task.uninterruptible`. After it, only releases and the rest of such a region run.
+delivered only where a fiber can wait. A page's defect cancels every fiber; releases still run.
 
 ```beni
 import Duration

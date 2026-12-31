@@ -66,7 +66,11 @@ update msg n =
             )
 
         Boom →
-            Debug.todo "update threw"
+            ( n
+            , Cmd.perform λ_ →
+                Time.sleep (Time.millis 1)
+                Debug.todo "body threw"
+            )
 
 
 view : Int → Html Msg

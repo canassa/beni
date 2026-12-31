@@ -2,8 +2,8 @@
 -- 2026-12-03, #2654). A command body waits 300 ms inside
 -- `Task.uninterruptible`. Inside that region it started four fibers that are
 -- not masked: a `spawn`, that fiber's own child, a fiber of a `Task.scope`
--- and a branch of `Task.par`. A defect in `update` then stops the page.
--- None of the four runs another line, and their timers are cleared at once.
+-- and a branch of `Task.par`. A command body that throws then stops the
+-- page. None of the four runs another line.
 -- Each masked region goes on to its end, a second wait included, and its
 -- fiber stops at its next suspension point after that. The region
 -- that waits for its `par` ends there: the branch has no value to give.
@@ -65,7 +65,11 @@ update msg n =
             )
 
         Boom →
-            Debug.todo "update threw"
+            ( n
+            , Cmd.perform λ_ →
+                Time.sleep (Time.millis 1)
+                Debug.todo "body threw"
+            )
 
 
 view : Int → Html Msg

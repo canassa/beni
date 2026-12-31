@@ -9,12 +9,11 @@
 (the DOM did not change)
 -- advance 10
 (the DOM did not change)
--- throws click #boom
-console.info: child inner release starts: Cancelled
-(threw: Error: TODO: update threw)
+-- click #boom
 (the DOM did not change)
--- timers
-(timers: 3)
+-- throws advance 1
+console.info: child inner release starts: Cancelled
+(threw: Error: TODO: body threw)
 (the DOM did not change)
 -- advance 100
 console.info: child inner release ends

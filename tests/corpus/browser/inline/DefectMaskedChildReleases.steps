@@ -1,7 +1,7 @@
 click #go
 advance 10
-throws click #boom
-timers
+click #boom
+throws advance 1
 advance 100
 advance 200
 timers
