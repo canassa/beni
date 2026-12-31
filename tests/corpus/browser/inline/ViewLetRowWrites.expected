@@ -1,0 +1,106 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <main>
+      <p>"2"</p>
+      <p>"3"</p>
+      <!---->
+      <span>"13"</span>
+      <span>"23"</span>
+      <output>"0"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #t
+<body>
+  <div id="root">
+    <main>
+      <p>"3"</p>
+      <p>"4"</p>
+      <!---->
+      <span>"13"</span>
+      <span>"23"</span>
+      <output>"0"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #n
+<body>
+  <div id="root">
+    <main>
+      <p>"3"</p>
+      <p>"4"</p>
+      <!---->
+      <span>"13"</span>
+      <span>"23"</span>
+      <output>"1"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #t
+<body>
+  <div id="root">
+    <main>
+      <p>"4"</p>
+      <p>"5"</p>
+      <!---->
+      <span>"13"</span>
+      <span>"23"</span>
+      <output>"1"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #t
+<body>
+  <div id="root">
+    <main>
+      <p>"5"</p>
+      <p>"6"</p>
+      <!---->
+      <span>"13"</span>
+      <span>"23"</span>
+      <output>"1"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #t
+<body>
+  <div id="root">
+    <main>
+      <p>"2"</p>
+      <p>"3"</p>
+      <!---->
+      <span>"13"</span>
+      <span>"23"</span>
+      <output>"1"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>
+-- click #n
+<body>
+  <div id="root">
+    <main>
+      <p>"2"</p>
+      <p>"3"</p>
+      <!---->
+      <span>"13"</span>
+      <span>"23"</span>
+      <output>"2"</output>
+      <button id="t">"t"</button>
+      <button id="n">"n"</button>
+    </main>
+  </div>
+</body>

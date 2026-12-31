@@ -372,8 +372,11 @@ function prelude() {
   // page: each one the page is waiting for is counted from its call to its
   // settling, for `settle`. In either DOM, data: fetches and their finite
   // body reads, an image's `decode` and `createImageBitmap` (`Browser.Image`);
-  // under `--webgpu`, Chrome's own
-  // WebGPU (docs/design/webgpu.md §10). The count sees the promise, never
+  // and in Chrome, Chrome's own WebGPU (docs/design/webgpu.md §10), with
+  // `--webgpu` or without: without it, `requestAdapter` still answers
+  // null in real time, after the turn that ends a settle (#3491). The fake
+  // host (tests/platforms/gpu/GpuHost.js) replaces `navigator.gpu` and
+  // calls none of these. The count sees the promise, never
   // changes it: the page's own reactions get what the host gave. The
   // count is `gpu` because WebGPU's promises were its first, and the test
   // host's media loads add to it (tests/platforms/gpu/GpuHost.js).
@@ -393,16 +396,14 @@ function prelude() {
   };
   count(globalThis.HTMLImageElement?.prototype, "decode");
   count(globalThis, "createImageBitmap");
-  if (globalThis.__beniWebGpuNative === true) {
-    count(globalThis.GPU?.prototype, "requestAdapter");
-    count(globalThis.GPUAdapter?.prototype, "requestDevice");
-    count(globalThis.GPUDevice?.prototype, "popErrorScope");
-    count(globalThis.GPUDevice?.prototype, "createComputePipelineAsync");
-    count(globalThis.GPUDevice?.prototype, "createRenderPipelineAsync");
-    count(globalThis.GPUShaderModule?.prototype, "getCompilationInfo");
-    count(globalThis.GPUBuffer?.prototype, "mapAsync");
-    count(globalThis.GPUQueue?.prototype, "onSubmittedWorkDone");
-  }
+  count(globalThis.GPU?.prototype, "requestAdapter");
+  count(globalThis.GPUAdapter?.prototype, "requestDevice");
+  count(globalThis.GPUDevice?.prototype, "popErrorScope");
+  count(globalThis.GPUDevice?.prototype, "createComputePipelineAsync");
+  count(globalThis.GPUDevice?.prototype, "createRenderPipelineAsync");
+  count(globalThis.GPUShaderModule?.prototype, "getCompilationInfo");
+  count(globalThis.GPUBuffer?.prototype, "mapAsync");
+  count(globalThis.GPUQueue?.prototype, "onSubmittedWorkDone");
   // Every page starts with empty storage: Chrome keeps an origin's
   // across the pages of one run, happy-dom's window starts empty.
   try {
@@ -2977,8 +2978,8 @@ async function chromePage(endpoint) {
   // `document.activeElement` without firing `focus` and `blur`; emulated
   // focus makes it fire them, as happy-dom and a focused browser do.
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
-  // `--webgpu`: the page has Chrome's own WebGPU, before the prelude counts
-  // its promises and before the test platform's host reads it.
+  // `--webgpu`: the test platform's host uses Chrome's own WebGPU, not its
+  // fake; it reads this before the program runs.
   if (options.webgpu) await send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.__beniWebGpuNative = true;" }, sessionId);
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${prelude})();` }, sessionId);
   // Helpers belong to the document, just like the prelude. Reuse their
