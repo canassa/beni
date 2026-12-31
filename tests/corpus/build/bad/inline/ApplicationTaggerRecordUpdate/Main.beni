@@ -1,9 +1,9 @@
 -- An application whose subscription's tagger, a lambda, makes a record update
 -- before it gives its constructor is refused, a limit of the compiler
 -- (browser-inline.md §3, amended 2026-12-31; §5, class 4; #3468): a record
--- update outside core is not total, so the direct send, which calls no
--- tagger, may not leave it out, and an application's set is not made where
--- the page runs. The same body as a declaration was refused already (#3460);
+-- update outside core is not total, and the direct send, which calls no
+-- tagger, takes only a tagger proven total; an application's set is not made
+-- where the page runs. The same body as a declaration was refused already (#3460);
 -- before, the lambda was read as total and the program built.
 import Browser exposing (UrlRequest)
 import Browser.Events

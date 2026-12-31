@@ -220,14 +220,15 @@ first: a tagger that gives no constructor is class 3 even when it has an effect.
 `browser/inline/StaticTaggerEffects`, against `browser-tea`'s transcript; a tagger whose local helper
 is proven keeps the direct send, `emit/release/inline/SubscriptionTaggerHelper`.
 *Amended 2026-12-31 (#3468):* outside core, a lambda or local function that makes a record update
-(`{ r | n = … }`) or a list `++` is not proven, as the same body written as a declaration is not
-total (§8.2, amended 2026-12-31): both walks read one answer, `Dispatch.writesInPlace`. Before,
+(`{ r | n = … }`) is not proven, as a list `++` already was, and as the same body written as a
+declaration is not total (§8.2, amended 2026-12-31): both walks read one answer, `Dispatch.writesInPlace`. Before,
 `bodyTotal` read a record update as total, so such a tagger kept the direct send while a tagger that
 called a declaration with the same body did not. No output was wrong: an update the ownership
 checker accepts edits only a record that nothing else holds, so leaving the tagger out was not
 seen. A `Tea.application` with such a tagger is now refused, class 4
 (`build/bad/inline/ApplicationTaggerRecordUpdate`); any other program makes its set where the page
-runs and shows the same page (`browser/inline/TaggerRecordUpdate`, under the sanitiser).
+runs and shows the same page (`browser/inline/TaggerRecordUpdate`, under the sanitiser;
+`emit/release/inline/SubscriptionTaggerRecordUpdate` pins that the tagger is called).
 
 ## 4. Commands
 

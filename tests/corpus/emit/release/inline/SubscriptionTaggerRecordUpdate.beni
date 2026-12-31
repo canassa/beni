@@ -1,0 +1,39 @@
+-- A tagger that updates a record it made is not proven total (browser-inline.md
+-- §3, amended 2026-12-31; #3468): a record update outside core is not total,
+-- as the same body written as a declaration is not (#3460), so the set is
+-- made where the page runs and the tagger is called with each value. Before,
+-- the pass read the lambda as total and the mount sent each value to
+-- `Resized`'s handler with no tagger called, as `SubscriptionTaggerHelper`
+-- still does.
+import Browser.Events
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub exposing (Sub)
+import Tea
+
+
+type Msg
+    = Resized Browser.Events.Size
+
+
+update : Msg, Int → Int × Cmd Msg
+update _ n = ( n + 1, Cmd.none )
+
+
+view : Int → Html Msg
+view n = <p>{n}</p>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions =
+            λ_ →
+                Browser.Events.onResize λs →
+                    r = { width = s.width, height = s.height }
+                    _ = { r | width = s.height }
+                    Resized s
+        }
