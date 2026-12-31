@@ -1,0 +1,61 @@
+-- A later read of `r6`'s root by its kept atoms (`ownership-kernel.md` §8,
+-- *A later read of a local root reads the root's kept atoms*), where two
+-- kept atoms are answers of the parameter `f`, of another arm than the
+-- write, with a base of seven atoms each. The walk tests each answer once
+-- and reads no atom of its base; an index of the bases by their keys tested
+-- the answer again for each atom of them, 56 units against 22, and a safe
+-- build stopped at the bound of §8.1 rule D (the adversarial review of
+-- #3450). The bases are now read by their answers (`keptBases`).
+import List
+import Maybe
+import Result
+import String
+
+
+cat : List Int, List Int, List Int, List Int, List Int, List Int, List Int → List Int
+cat p a b c d q g = List.concat [ p, a, b, c, d, q, g ]
+
+
+step :
+      Maybe Int
+    , Maybe Int
+    , Maybe Int
+    , (List Int, List Int, List Int, List Int, List Int, List Int, List Int → List Int)
+    , List Int
+    , List Int
+    , List Int
+    , List Int
+    , List Int
+    , List Int
+    , List Int
+    → String
+step k j l f a b c d q g r0 =
+    r1 = if List.length r0 > 2 then List.push r0 1 else r0
+    r2 =
+        case l of
+            Just _ →
+                r1
+
+            Nothing →
+                List.push r1 2
+
+    r3 = List.push (f r2 a b c d q r2) 3
+    r4 = Maybe.withDefault (Maybe.map k (List.push r3 _)) r3
+    r5 =
+        case l of
+            Just _ →
+                r4
+
+            Nothing →
+                List.push r4 5
+
+    r6 = Maybe.withDefault (Maybe.map j (List.push r5 _)) r5
+    r7 =
+        case j of
+            Just x →
+                List.push r6 x
+
+            Nothing →
+                f r6 a b c r6 r6 r6
+
+    String.fromInt (List.sum r7 * 100 + List.length r7)

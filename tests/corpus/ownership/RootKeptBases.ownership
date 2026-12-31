@@ -1,0 +1,14 @@
+module RootKeptBases
+  33:37 List.push r0: accepted param
+  40:17 List.push r1: accepted param
+  42:10 List.push <call>: accepted param
+  43:42 List.push r3: rejected captured: a function captured it
+  50:17 List.push r4: rejected later-use: it is read again at 61:21 (<call List.sum>)
+  52:42 List.push r5: rejected captured: a function captured it
+  56:17 List.push r6: accepted param
+  summary cat: π1  π2  π3  π4  π5  π6  π7 ; res [ fresh0]
+  summary step: π4  π4 fn called answer-own (1 held π11@0 answer4@0) (2 held π5@0) (3 held π6@0) (4 held π7@0) (5 held π8@0 answer4@0) (6 held π9@0 answer4@0) (7 held π11@0 answer4@0) π5  π6  π7  π8  π9  π11 W; res
+  demands 7: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+total 7: accepted 4 (fresh 0, call 0, param 4, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
+cause later-use 1
+cause captured 2
