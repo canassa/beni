@@ -73,7 +73,10 @@ three required ones and leaves the rest at the IDL's defaults. The two:
 
 - `transfer` waits for #1299 with every other transfer. The pixels are copied.
 - `metadata` is a dictionary to which the WebCodecs IDL gives no member, so a
-  record for it would be empty. `frame` leaves it out too.
+  record for it would be empty. Its members (`captureTime`, `segments`,
+  `backgroundBlur` and others) come from another specification, Media Capture
+  Extensions, and wait for #3457. `frame` leaves it out too (the owner,
+  2026-12-31).
 
 `PixelFormat` is closed: the 23 values of VideoPixelFormat. The three colour
 enumerations share value names, so their constructors begin with `Primaries`,
@@ -119,7 +122,10 @@ above 32767). Only a TypeError is caught; 2 × 2 frames, which no limit refuses,
 then built and closed to tell the causes apart. When one of the same format
 throws a TypeError, the answer is `FormatUnsupported format`; when one of the
 same format and colour space does, `ColorSpaceUnsupported`; when neither does,
-`HostLimit`. Every other exception is a defect and goes on.
+`HostLimit`. Every other exception is a defect and goes on. `HostLimit` is a
+typed error, not a crash (the owner, 2026-12-31). It never hides a check of the
+table: those run before the constructor, and only the constructor call is inside
+the catch.
 
 A host may round the coded size up and may move the visible rectangle, as the
 specification allows: read the frame's `info`, not the options. Chrome 153 also
