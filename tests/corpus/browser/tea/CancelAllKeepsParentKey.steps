@@ -1,0 +1,16 @@
+# The child's cancelAll: the parent's body ends and sends.
+click #start
+click #stop-child
+advance 100
+# The grandchild's: the parent's and the child's end and send.
+click #start
+click #stop-grandchild
+advance 100
+# Nothing of the child runs: its cancelAll stops nothing.
+click #parent
+click #stop-child
+advance 100
+# The parent's cancelAll stops every key.
+click #start
+click #stop-all
+advance 100

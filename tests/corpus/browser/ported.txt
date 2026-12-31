@@ -305,6 +305,7 @@ corpus/browser/tea/BodyReleaseOnceAfterReportedThrow | passes; merged into inlin
 corpus/browser/tea/BranchOnce | form-only difference; builds since A7 (a branch whose choice may have an effect, #2681): copied, its golden read against the old one: form only | moved corpus/browser/inline/BranchOnce
 corpus/browser/tea/BranchReturn | form-only difference; merged into inline/BranchReturn, which holds this page's source | moved corpus/browser/inline/BranchReturn
 corpus/browser/tea/BranchShapes | form-only difference; merged into inline/BranchShapes, which holds this page's source | moved corpus/browser/inline/BranchShapes
+corpus/browser/tea/CancelAllKeepsParentKey | new page (#2627); passes; inline/CancelAllKeepsParentKey holds this page's source and its transcript | moved corpus/browser/inline/CancelAllKeepsParentKey
 corpus/browser/tea/ClockElapsedAdvance | passes; merged into inline/ClockElapsedAdvance, which holds this page's source | moved corpus/browser/inline/ClockElapsedAdvance
 corpus/browser/tea/ClockStops | form-only difference; merged into inline/ClockStops, which holds this page's source | moved corpus/browser/inline/ClockStops
 corpus/browser/tea/ComparedSubscriptionKey | passes; merged into inline/ComparedSubscriptionKey, which holds this page's source | moved corpus/browser/inline/ComparedSubscriptionKey
@@ -492,6 +493,7 @@ corpus/browser/tea/PrerenderedBlog | its main says `Browser.prerender`, a preren
 corpus/browser/tea/ProgramsByFunction | refused (G4 several programs); its claim, a program built by a function has its state per mount, needs two mounts: retired (plan §5 Q2, #2907) | retired 966-port.md §5
 corpus/browser/tea/ProgressValue | passes; merged into inline/ProgressValue, which holds this page's source | moved corpus/browser/inline/ProgressValue
 corpus/browser/tea/QueuedListSnapshot | form-only difference; merged into inline/QueuedListSnapshot, which holds this page's source | moved corpus/browser/inline/QueuedListSnapshot
+corpus/browser/tea/QueueKeepsOlder | new page (#2627); differs by a decided rule: a message that a body in a fiber sends is queued behind the scheduler's turn (browser-inline.md §6), so the next body of a chain starts before that message's update; inline/QueueKeepsOlder holds this page's program | moved corpus/browser/inline/QueueKeepsOlder
 corpus/browser/tea/RaceTwoServices | passes; merged into inline/RaceTwoServices, which holds this page's source | moved corpus/browser/inline/RaceTwoServices
 corpus/browser/tea/RandomValues | form-only difference; merged into inline/RandomValues, which holds this page's source | moved corpus/browser/inline/RandomValues
 corpus/browser/tea/ReconcileMoves | differs; judged by C2 (a), a decided rule: move order is not kept, only content and keyed identity (plans/direct-rewrite.md §8), so the focused row keeps its node and its focus; the inline page of the same source holds this transcript | moved corpus/browser/inline/ReconcileMoves
