@@ -441,6 +441,92 @@ test "bench/size.mjs builds a program in a subdirectory as a project with its ow
     try testing.expect(program.net_raw_bytes > 0);
 }
 
+test "bench/size.mjs builds a program in core/ as core, and skips one that the compiler must refuse" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // Issue #2704. `run/core/` programs are core, so they may import `Js`;
+    // built as plain programs they are `js_outside_platform`. A fixture with
+    // a `.sanitize-lists-refuses` golden and no `.expected` is one that the
+    // compiler must refuse, so it is no failure of the instrument.
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("core/UsesJs.beni",
+        \\import Js
+        \\import Node
+        \\
+        \\
+        \\seen : Js.Ref Int
+        \\seen = Js.ref 7
+        \\
+        \\
+        \\main : Node.Program
+        \\main = Node.print (String.fromInt (Js.read seen))
+        \\
+    );
+    const refused =
+        \\import Node
+        \\
+        \\
+        \\main : Node.Program
+        \\main =
+        \\    xs = List.range 1 3
+        \\    ys = List.push xs 4
+        \\    Node.print (String.fromInt (List.length xs + List.length ys))
+        \\
+    ;
+    const reason = "# the write of xs, which is read later\n7:10 list_still_used List.push\n";
+    try w.write("Refused.beni", refused);
+    try w.write("Refused.sanitize-lists-refuses", reason);
+    try w.write("RefusedProject/Main.beni", refused);
+    try w.write("RefusedProject/_expected.sanitize-lists-refuses", reason);
+    // Only its build under another flag is refused, so its plain build runs,
+    // has an `.expected`, and is measured.
+    try w.write("Runs.beni",
+        \\import Node
+        \\
+        \\
+        \\main : Node.Program
+        \\main = Node.print "runs"
+        \\
+    );
+    try w.write("Runs.sanitize-lists-refuses", "4:1 record_still_used update\n");
+    try w.write("Runs.expected", "runs\n");
+    const node_exe = w.node_exe orelse return error.NodeNotOnPath;
+    const arena = w.arena.allocator();
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const r = try runHarness(&w, &.{
+        node_exe,
+        "bench/size.mjs",
+        try std.fmt.allocPrint(arena, "--beni={s}", .{w.exe}),
+        try std.fmt.allocPrint(arena, "--corpus={s}", .{try projectPath(&w)}),
+    });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    if (r.exit_code != 0) return harnessFailed("bench/size.mjs", r);
+    var it = std.mem.splitScalar(u8, std.mem.trimEnd(u8, r.stdout, "\n"), '\n');
+    _ = it.next(); // the floor
+    for ([_][]const u8{ "/Refused.beni", "/RefusedProject/Main.beni" }) |name| {
+        const skipped = try parseJson(SizeSkipped, arena, it.next() orelse return error.NoProgramLine);
+        try testing.expect(std.mem.endsWith(u8, skipped.program, name));
+        try testing.expectEqualStrings("skipped", skipped.status);
+        try testing.expect(std.mem.indexOf(u8, skipped.reason, "must refuse") != null);
+    }
+    for ([_][]const u8{ "/Runs.beni", "/core/UsesJs.beni" }) |name| {
+        const program = try parseJson(SizeProgram, arena, it.next() orelse return error.NoProgramLine);
+        try testing.expect(std.mem.endsWith(u8, program.program, name));
+        try testing.expect(program.net_raw_bytes > 0);
+    }
+    const total = try parseJson(SizeTotal, arena, lastLine(r.stdout));
+    try testing.expectEqual(@as(u32, 2), total.programs);
+    try testing.expectEqual(@as(u32, 2), total.programs_skipped);
+}
+
 test "bench/runtime.mjs times a program against a beni floor, checks its answer and reports ns/op" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │
@@ -558,6 +644,13 @@ const SizeProgram = struct {
     engine_bytes: u64,
 };
 
+/// A corpus fixture that the compiler must refuse: no bytes, only the reason.
+const SizeSkipped = struct {
+    program: []const u8,
+    status: []const u8,
+    reason: []const u8,
+};
+
 const SizeSynthesised = struct {
     program: []const u8,
     entry: []const u8,
@@ -575,6 +668,7 @@ const SizeSynthesised = struct {
 const SizeTotal = struct {
     total: bool,
     programs: u32,
+    programs_skipped: u32,
     floor_once_raw_bytes: i64,
     floor_once_gzip_bytes: i64,
     floor_once_brotli_bytes: i64,
