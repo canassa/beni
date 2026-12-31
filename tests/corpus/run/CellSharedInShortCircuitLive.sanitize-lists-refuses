@@ -31,13 +31,13 @@
 308:5 stored_still_used Ref.set
 311:5 stored_still_used Ref.set
 320:5 stored_still_used Ref.set
-321:5 list_still_used shareOrStore
+321:5 stored_still_used shareOrStore
 323:5 stored_still_used Ref.set
 332:5 stored_still_used Ref.set
-333:9 list_still_used storeOrShare
+333:9 stored_still_used storeOrShare
 335:5 stored_still_used Ref.set
 344:5 stored_still_used Ref.set
-345:9 list_still_used andStore
+345:9 stored_still_used andStore
 347:5 stored_still_used Ref.set
 356:5 stored_still_used Ref.set
 359:5 stored_still_used Ref.set

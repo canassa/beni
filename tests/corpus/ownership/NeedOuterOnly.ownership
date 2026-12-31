@@ -1,11 +1,12 @@
 module NeedOuterOnly
   10:15 List.push <call>: accepted param
   16:11 value <call NeedOuterOnly.pushOuter>: rejected supply: the function can answer one cell at two places, and the callee hands the answer back
-  27:11 value <call NeedOuterOnly.pushOuter>: rejected supply: the function answers a captured value, and the callee hands it back
+  27:11 call NeedOuterOnly.pushOuter <value>: rejected later-use: it is read again at 28:5 (<tuple>)
   summary pushOuter: π1  π1 fn called answer-own; res [ answer1@0] [[*] fresh0 answer1@1]
   summary shared:; res [.0 fresh2] [.0[*] fresh3 fresh4 twice] [.1 fresh4]
   summary fresh:; res [ fresh8] [[*] fresh9 fresh10 fresh11]
   summary outer:; res [.0 fresh12] [.0[*] fresh13 fresh14] [.1 fresh12] [.1[*] fresh14]
   demands 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 3: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
-cause supply 2
+cause later-use 1
+cause supply 1

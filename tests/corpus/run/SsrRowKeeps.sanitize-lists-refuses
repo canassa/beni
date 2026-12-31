@@ -1,4 +1,4 @@
 # The checker refuses the write below: the row kept its item in a `Ref`, so an edit in place would change what the program prints.
 15:5 stored_still_used Ref.set
 23:48 list_still_used This
-23:48 list_still_used The
+23:48 stored_still_used The

@@ -2,18 +2,19 @@ module RecordNeed
   29:5 update q: accepted param
   35:5 update q: accepted param
   39:8 value <call RecordNeed.mod>: rejected supply: the function answers a value that it does not own, and the callee hands it back
-  43:10 value <call RecordNeed.mod>: rejected supply: the function answers a captured value, and the callee hands it back
-  47:10 value <call RecordNeed.modQ>: rejected supply: the function answers a captured value, and the callee hands it back
+  43:10 call RecordNeed.mod <value>.x=: rejected later-use: it is read again at 43:8 (<tuple>)
+  47:10 call RecordNeed.modQ <value>.x=: rejected later-use: it is read again at 47:8 (<tuple>)
   51:8 value <call RecordNeed.modQ>: rejected supply: the function answers a value that it does not own, and the callee hands it back
   summary top:; res [.x= fresh0] [.y= fresh1]
   summary topQ:; res [.s= fresh2] [.x= fresh3] [.s fresh4]
   summary mod: π1  π1 fn called answer-own; res [.x= answer1@0] [.y= answer1@1]
   summary modQ: π1  π1 fn called answer-own; res [.s= answer1@0] [.x= answer1@1] [.s answer1@2]
   summary c4:; res [.x= outside] [.y= outside]
-  summary c5: π1.x=  π1.y= ; res [.0.x= π1@0] [.0.y= π1@1] [.1.x= π1@0] [.1.y= π1@1]
-  summary h1: π1.s=  π1.x=  π1.s ; res [.0.s= π1@0] [.0.x= π1@1] [.0.s π1@2] [.1.s= π1@0] [.1.x= π1@1] [.1.s π1@2]
+  summary c5: π1.x= W π1.y= ; res [.0.x= π1@0] [.0.y= π1@1] [.1.x= π1@0] [.1.y= π1@1]
+  summary h1: π1.s=  π1.x= W π1.s ; res [.0.s= π1@0] [.0.x= π1@1] [.0.s π1@2] [.1.s= π1@0] [.1.x= π1@1] [.1.s π1@2]
   summary h2:; res [.s= outside] [.x= outside] [.s outside]
   summary fresh:; res [.x= fresh7] [.y= fresh8]
   demands 6: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 total 6: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
-cause supply 4
+cause later-use 2
+cause supply 2

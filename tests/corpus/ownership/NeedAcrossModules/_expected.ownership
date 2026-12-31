@@ -1,5 +1,5 @@
 module Main
-  12:9 value <call Writers.push1>: rejected supply: the function answers a captured value, and the callee hands it back
+  12:9 call Writers.push1 <value>: rejected later-use: it is read again at 13:5 (<tuple>)
   19:9 call Writers.pushOf x: rejected later-use: it is read again at 20:5 (<tuple>)
   26:9 value <call Writers.fwd>: rejected supply: the function answers a captured value, and the callee hands it back
   33:10 value <call Writers.go>: rejected supply: the function answers a captured value, and the callee hands it back
@@ -29,5 +29,5 @@ module Writers
   summary go: π1  π1[*]  π2  π2 fn called answer-own (1 π1@1) π3 W π3[*] ; res [ π3@0] [[*] π3@1 answer2@0]
   demands 6: accepted 6 (fresh 0, call 0, param 6, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 13: accepted 8 (fresh 2, call 0, param 6, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 5
-cause later-use 1
-cause supply 4
+cause later-use 2
+cause supply 3
