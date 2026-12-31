@@ -786,6 +786,13 @@ fn rowIndex(g: *const Graph, name: Symbol) ?u32 {
 /// call holds at an in-place position (`JsIntrinsic.inPlaceLiterals`), and
 /// clears the bit when they are all of them — any other instruction of
 /// the bit (`chunk`, `interp`, `pat_string`, `pat_list`) keeps it.
+///
+/// **A `schema` declaration mints `Schema` whatever its body is** (§6.8,
+/// amended 2026-12-31): the checker builds its seven members from `Schema`'s
+/// types. A body the parser gave up on can be an `error` instruction with no
+/// schema instruction beside it, so a file that has an `error` and no
+/// `Schema` bit is asked for its declarations. A file without an `error`
+/// pays nothing: a body that parsed always has a schema instruction.
 fn mintedModules(bir: *const Bir, js: ?Symbol, interner: *const InternPool.Global) u8 {
     const tags = bir.insts.items(.tag);
     var acc: [4]u8 = @splat(0);
@@ -795,9 +802,18 @@ fn mintedModules(bir: *const Bir, js: ?Symbol, interner: *const InternPool.Globa
     }
     var seen = acc[0] | acc[1] | acc[2] | acc[3];
     while (i < tags.len) : (i += 1) seen |= minted_bits[@backingInt(tags[i])];
+    if (seen & damaged_bit != 0) {
+        seen &= ~damaged_bit;
+        if (seen & schema_bit == 0 and declaresSchema(bir)) seen |= schema_bit;
+    }
     const literal_bits = minted_bits[@backingInt(Bir.Inst.Tag.string)] | minted_bits[@backingInt(Bir.Inst.Tag.list)];
     if (js == null or seen & literal_bits == 0) return seen;
     return seen & ~exemptBits(bir, js.?, interner);
+}
+
+fn declaresSchema(bir: *const Bir) bool {
+    for (bir.decls) |d| if (d.kind == .schema) return true;
+    return false;
 }
 
 /// The string and list bits every instruction of which is a literal a
@@ -875,6 +891,13 @@ pub fn mintedNames(bir: *const Bir, buffer: *[minted_modules.len]InternPool.Well
 
 pub const minted_count = minted_modules.len;
 
+const schema_bit: u8 = 1 << 6;
+/// Not a module: the file has an `error` instruction (`mintedModules`).
+const damaged_bit: u8 = 1 << 7;
+comptime {
+    std.debug.assert(minted_modules[6] == .Schema and minted_modules.len == 7);
+}
+
 /// Which of `minted_modules` an instruction of each tag makes a dependency.
 /// `Int`, `Float` and `Bool` all live in `Basics`: a comparison is a
 /// `method_call` whose result is `Bool` (§3.1) and which records no `refs`
@@ -889,7 +912,7 @@ const minted_bits: [256]u8 = blk: {
     // checker's decision on this instruction — so both modules are a
     // dependency of a file that writes one.
     const maybe_result: u8 = (1 << 4) | (1 << 5);
-    const schema: u8 = 1 << 6;
+    const schema = schema_bit;
     var table: [256]u8 = @splat(0);
     for ([_]struct { Bir.Inst.Tag, u8 }{
         .{ .int, basics },
@@ -926,6 +949,7 @@ const minted_bits: [256]u8 = blk: {
         .{ .schema_primitive, schema },
         .{ .schema_target_top, schema },
         .{ .ext_schema_target, schema },
+        .{ .@"error", damaged_bit },
     }) |entry| table[@backingInt(entry[0])] = entry[1];
     break :blk table;
 };

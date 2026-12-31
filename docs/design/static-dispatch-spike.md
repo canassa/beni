@@ -1545,6 +1545,14 @@ write `Js` calls: `core:Basics`'s one outgoing edge is then `core:Js`.
 literals and their key strings, `boundary.md` §4.2 — and `Graph.exemptBits` counts each key as
 exempt with the list.)*
 
+**A `schema` declaration mints `core:Schema`, whatever its body is** (*amended 2026-12-31*, #2726). The
+checker builds the declaration's members (`schema.md` §4) from `Schema`'s types also when the body did
+not parse. Such a body can be an `error` instruction with no schema instruction beside it, so the tag
+column alone does not show the schema. `Graph.mintedModules` thus reads the declarations of a file that has
+an `error` instruction and no schema instruction. Without the edge, the check read a module that its cache
+key does not cover, and the covered-read self-check (`fast-compiler.md` §8) reported it. A file that parses
+pays nothing.
+
 **Observable surface.** `dump --stage=graph` (`src/dump/graph.zig`) prints the graph's edges, one
 per line as `package:Module -> package:Module`, sorted by the printed line. A module's identity is
 `(package, name)` and not the name alone, because the user's package and `core` may each have a
