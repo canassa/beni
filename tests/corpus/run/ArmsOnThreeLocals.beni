@@ -1,0 +1,49 @@
+-- A chain of `Maybe.withDefault (Maybe.map k (bump r _)) r` lines over
+-- three locals by turns writes one record in place line after line. An
+-- atom that a meeting with an arm of a third local takes out of its two arm
+-- fields keeps its fact (`ownership-kernel.md` §6 rule 7, *A meeting keeps
+-- an arm of each local*), so a later arm apart from it still finds the atom
+-- on no run. Before, the meeting forgot the arm, and 7 of the 9 writes were
+-- refused (#3443). The copies of a cell that both arms of a line gave are
+-- one atom again at the next local's arm. Its live twin is
+-- `ArmsOnThreeLocalsLive`.
+import Maybe
+import Node exposing (Program)
+import String
+
+
+type alias R =
+    n : Int
+    xs : List Int
+
+
+bump : R, Int → R
+bump r k = { r | n = r.n + k }
+
+
+three : Maybe Int, Maybe Int, Maybe Int, R → R
+three k j l r0 =
+    r1 = Maybe.withDefault (Maybe.map k (bump r0 _)) r0
+    r2 = Maybe.withDefault (Maybe.map j (bump r1 _)) r1
+    r3 = Maybe.withDefault (Maybe.map l (bump r2 _)) r2
+    r4 = Maybe.withDefault (Maybe.map k (bump r3 _)) r3
+    r5 = Maybe.withDefault (Maybe.map j (bump r4 _)) r4
+    r6 = Maybe.withDefault (Maybe.map l (bump r5 _)) r5
+    r7 = Maybe.withDefault (Maybe.map k (bump r6 _)) r6
+    r8 = Maybe.withDefault (Maybe.map j (bump r7 _)) r7
+    r9 = Maybe.withDefault (Maybe.map l (bump r8 _)) r8
+    r9
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.fromInt (three (Just 3) (Just 10) (Just 100) (fresh ⊤)).n
+        , String.fromInt (three (Just 3) Nothing (Just 100) (fresh ⊤)).n
+        , String.fromInt (three Nothing (Just 10) Nothing (fresh ⊤)).n
+        , String.fromInt (three Nothing Nothing Nothing (fresh ⊤)).n
+        ]
+
+
+fresh : ⊤ → R
+fresh _ = { n = 1, xs = [] }

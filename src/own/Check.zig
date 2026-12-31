@@ -779,6 +779,12 @@ pub const Mod = struct {
     /// first copy (`Frame.tagPaths`): one table for the module, cleared for
     /// each version.
     tag_count: Frame.RunTable(u32) = .empty,
+    /// The entries of `Frame.mergeFacts`, one for each fact of each atom it
+    /// may merge, and a mark for each atom of the run: cleared for each run.
+    fact_ents: std.ArrayList(Frame.FactEnt) = .empty,
+    fact_marks: std.ArrayList(u8) = .empty,
+    /// The first and the last entry of each hash of `fact_ents`.
+    fact_groups: std.AutoHashMapUnmanaged(u64, [2]u32) = .empty,
     /// The most bytes that the walk filled each table and list above with,
     /// and the duplicate test's (`share`), in the order of `Frame.Scratch`
     /// (`Frame.heldScratch`): their memory stays, so the walk counts each at
@@ -6698,6 +6704,9 @@ pub fn checkModule(gpa: Allocator, arena: Allocator, in: *const Source.Input, sh
     defer m.read_class_states.deinit(gpa);
     defer m.cell_seen.deinit(gpa);
     defer m.tag_count.deinit(gpa);
+    defer m.fact_ents.deinit(gpa);
+    defer m.fact_marks.deinit(gpa);
+    defer m.fact_groups.deinit(gpa);
     defer m.share.deinit(gpa);
     defer m.places.deinit(gpa);
     defer m.account.deinit(gpa);

@@ -2018,13 +2018,62 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
      atoms the transform does not give (§8.1, *As built 2026-12-30, slice 7*). The test can only say
      no wrongly. A chain over one local makes no `mixed` atom; its atoms that a meeting finds on no
      run go, so a run there holds fewer atoms than before. Two fields keep the facts of two locals:
-     a chain over three locals by turns is refused as before. *Before, of `two k j` with `rᵢ =
+     a chain over three locals by turns is refused as before (*amended 2026-12-31, #3443:* the next
+     bullet keeps the facts the fields drop, and a chain over any number of locals is accepted).
+     *Before, of `two k j` with `rᵢ =
      Maybe.withDefault (Maybe.map k (bump rᵢ₋₁ _)) rᵢ₋₁` on `k` and `j` by turns, the atom of `r₁` in
      `r₃` came through line 2's `Nothing` arm on `j` and line 3's on `k`, kept line 1's and line 3's
      (both of `k`), and line 2's write in `Just` was refused at line 4's read; and an atom found
      through line 1's `Just` arm and line 3's `Nothing` arm on `k`, held on no run, kept line 1's arm
      and line 4's, and refused line 3's write at line 5's read (`run/ArmsOnTwoLocals` and its live
      twin).*
+   - **A meeting keeps an arm of each local** (*added 2026-12-31, #3443*; `Atom.facts`,
+     `Frame.factsAdd`, `factLive`, `factsPairApart`, `mergeFacts`). Two fields hold the arms of two
+     locals, and a meeting with an arm of a third dropped one of them, and with it what kept the
+     atom apart from a later write. Now an atom has, beside its two fields, a set of **facts**: where
+     a meeting drops from the fields an arm of a fact (the bullet above) that no arm they keep is
+     inside or of, that fact goes to the set. The set holds at most one fact for each context and
+     local: a fact apart from one of the set finds the atom on no run, and it goes (`dropGone`). Each
+     set is made once for its facts, so two atoms with one set have one `facts`, and a set and a
+     fact give their set by one lookup (`fact_memo`). The facts are read as the fields are:
+     - a meeting with a join's arm apart from a fact of the set finds the atom on no run;
+     - an atom is live for a judge (`atomLive`) only where no arm of the judge's chain is apart from
+       a fact of it (`factLive`), and two atoms are a pair (`pairLive`) only where no fact of one is
+       apart from a fact or an arm of the other (`factsPairApart`).
+     *The argument* is the bullet above's: an atom found through an arm is held only on runs through
+     every arm of its way; a fact is the fact of an arm of its way, so a test that reads it says "no
+     run" only where every run through that arm is excluded, and a set that is not made (a check
+     that counts no work builds nothing, §9) leaves the fact out, the pessimistic side. *The
+     segments:* no summary holds facts, so a meeting that changes atoms' facts is split at the atoms
+     the transform does not give (`segMeetSplit`), and one that drops an atom forgets the run's part,
+     as above.
+     **The copies merge.** The copies of a cell that the arms of a `case` on a local gave, met later
+     with an arm of another local, are atoms alike but for that local's fact, one for each arm: a
+     chain over five locals held 8 of each atom, one for each way through the three locals its fields
+     had lost. Where a run holds such an atom for each constructor that the `case`s on the local
+     match (`fact_ways`: each arm of the call names a constructor, and a match is exhaustive), they
+     are one atom without that fact (`mergeFacts`): the local is one of those constructors on every
+     run, so the atom without the fact is held on exactly the runs that hold one of the copies. A
+     merge runs after `uniqueTail` and `uniqueThin` remove a run's repeats, pass after pass while a
+     merged atom may merge again, and then the repeats go once more; the replay of a kept segment
+     runs the same, and the count of a fact's constructors is fixed when the fact is made, so the
+     replay merges what the walk merged. Where a constructor has no copy, or a `case` on the local
+     has a last `_` arm (its count is 0), nothing merges: the copies stay, each held where it is.
+     *The cost:* a set is at most as long as the frame has contexts and locals of calls applied by
+     their arms; a meeting adds a fact by a lookup; a pass of the merge counts a unit for each atom
+     of the run and each fact of it, a lookup for each fact of a constructor, and a set made by a
+     lookup for each merge, and each pass leaves fewer atoms. The facts multiply an atom's copies
+     at most by the product of the constructors of the locals its fields lost, the merge takes back
+     the copies that tell nothing, and the walk's budget (§8) is the one limit.
+     *Measured* (Debug, a chain of `rᵢ = Maybe.withDefault (Maybe.map v (bump rᵢ₋₁ _)) rᵢ₋₁`, `v`
+     over the locals by turns, `--records-in-place`): at 120 lines over 1, 2, 3 and 5 locals the walk
+     counts 5.5, 7.6, 9.7 and 11.9 million units and accepts every write (before, 3 and 5 locals
+     were refused 117 times each); without the merge, 5 locals held 423 274 atoms and passed the
+     budget. At 240 lines over 3 and 5 locals it counts 36.0 and 44.9 million units, more than the
+     budget of 2²⁵ (33.6 million): such a module is too large to check (`ownership_limit`), where
+     before 237 writes were refused. Over 2 locals the 240 lines count 27.7 million, before as now:
+     the cost of the chain grows as the square of its lines (#2963, #3298). *`run/ArmsOnThreeLocals` and its
+     live twin.*
    **A callee's answers** (*added 2026-12-22, #3084*; `Check.Mod.ansCase`, `ansMask`, `ansWalks`,
    `publishAnswers`, `Mod.only_ans`, `ans_can`, `Frame.ansCan`). A run answers one constructor, and
    a contract that is the union of the runs reads a write made on the runs that answer `Ok` as made

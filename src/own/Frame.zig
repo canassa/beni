@@ -144,9 +144,13 @@ const Kid = struct { step: u32, val: Val };
 /// fields*): the first arm that the atom was met with and the last one,
 /// both `none` or neither. An atom of one arm holds it in both. Read only
 /// by the later-read test (`atomLive`, `pairLive`).
-pub const Atom = struct { root: u32, path: u32, e: u32, via: u32 = none, via_path: u32 = none, via_e: u32 = none, dead: u32 = none, pos: u32 = none, via2: u32 = none, via2_e: u32 = none, ctx: u32 = none, first: u32 = none, last: u32 = none };
+/// `facts`: the arms of facts (`armKey`) that a meeting took out of `first`
+/// and `last`, one for each fact, as a set of the frame (`fact_sets`), or
+/// `none` (kernel §6 rule 7, *A meeting keeps an arm of each local*): the
+/// value holds the cell only on a run through each of them too.
+pub const Atom = struct { root: u32, path: u32, e: u32, via: u32 = none, via_path: u32 = none, via_e: u32 = none, dead: u32 = none, pos: u32 = none, via2: u32 = none, via2_e: u32 = none, ctx: u32 = none, first: u32 = none, last: u32 = none, facts: u32 = none };
 
-/// A hash of the thirteen words of an atom: a multiply and a turn for each
+/// A hash of the fourteen words of an atom: a multiply and a turn for each
 /// two of them and for the last, then a mix. The tables keyed by atoms hashed each atom's 48
 /// bytes with the standard library's Wyhash: a fifth of the time of a long
 /// chain of writes in a safe build, and most of the time of the tables of a
@@ -158,7 +162,7 @@ pub fn atomHash(a: Atom) u64 {
         const w = @as(u64, @field(a, p[0])) | @as(u64, @field(a, p[1])) << 32;
         h = std.math.rotl(u64, (h ^ w) *% k, 29);
     }
-    h = std.math.rotl(u64, (h ^ a.ctx) *% k, 29);
+    h = std.math.rotl(u64, (h ^ (@as(u64, a.ctx) | @as(u64, a.facts) << 32)) *% k, 29);
     h ^= h >> 32;
     h *%= 0xD6E8FEB86659FD93;
     return h ^ (h >> 29);
@@ -1257,6 +1261,23 @@ arm_serial: u32 = 0,
 /// its arms match, and the constructor each arm matches (`ArmCall`;
 /// kernel §6 rule 7, *Two calls' arms on one local*).
 arm_calls: std.ArrayList(ArmCall) = .empty,
+/// The facts of the frame's atoms (`Atom.facts`, `factsAdd`; kernel §6 rule
+/// 7, *A meeting keeps an arm of each local*): each fact once
+/// (`fact_keys`, by its index in `fact_index`); each set a start and a
+/// length in `fact_buf`, the indices of its facts in order, made once for
+/// its facts (`fact_content`, by a hash of them); and the set that a set
+/// and a fact make, or `gone_arm` where they are apart (`fact_memo`).
+fact_keys: std.ArrayList(ArmKey) = .empty,
+/// For each fact of `fact_keys`, the constructors that a `case` of its local
+/// names where each arm names one (`armWays`), or 0 where none is known: a
+/// run that holds an atom with the fact for each of them holds the atom
+/// without it (`mergeFacts`).
+fact_ways: std.ArrayList(u16) = .empty,
+fact_index: Loc.FastMap(ArmKey, u32) = .empty,
+fact_buf: std.ArrayList(u32) = .empty,
+fact_sets: std.ArrayList([2]u32) = .empty,
+fact_content: Loc.FastMap(u64, u32) = .empty,
+fact_memo: Loc.FastMap([2]u32, u32) = .empty,
 /// A call is applied arm by arm (kernel §6 rule 7, *A callee's arms*):
 /// no arm of it is applied by its arms again.
 arms_on: bool = false,
@@ -1303,7 +1324,7 @@ const FreshKey = struct { key: u64, holder: u64, k: u32 };
 /// A call applied by its arms (`Frame.arm_calls`): the local of the frame's
 /// declaration that is the argument its arms match, or `none`, and the
 /// constructor each arm matches (`Contract.arm_sel`, one for each arm).
-const ArmCall = struct { local: u32, sel: [*]const u16 };
+const ArmCall = struct { local: u32, sel: [*]const u16, n: u16 };
 const PairedHit = struct { start: u32, len: u32, dup: bool, hit_all: bool };
 
 pub fn init(m: *Mod, parent: ?*Frame, decl: u32, is_lambda: bool, code_inst: u32) Error!Frame {
@@ -1379,7 +1400,7 @@ pub const held_sizes = [held_parts.len]u8{
     120, 28, 88, 4,  40, 52, 4,  48,  52, 4,  8,  12, 12, 12,
     56,  12, 8,  28, 20, 20, 8,  28,  52, 8,  52, 32, 32, 4,
     8,   48, 52, 12, 16, 16, 8,  8,   8,  40, 52, 60, 12, 24,
-    8,   16,
+    8,   16,  12, 2,  16, 4,  8,  16, 12,
 };
 
 /// The size of `held_sizes` for the store `name`.
@@ -1391,15 +1412,15 @@ fn heldSize(comptime name: []const u8) usize {
 }
 
 /// The bytes of one atom of the frame's list of atoms (`atoms`).
-const atom_bytes = 52;
+const atom_bytes = 56;
 
 /// The tables and lists of the module that a step fills for one run of
 /// atoms and empties again (`heldScratch`): the table of `uniqueTail`; the
 /// table of `fewReadings` with its lists for each reading and each group;
 /// its states of groups and of classes; the table of `cellAtoms`; the table
 /// of `tagPaths`; the scratch of the duplicate test of a set of runs
-/// (`ShareScratch`).
-pub const Scratch = enum(u8) { uniq, read, read_state, read_class, cell, tag, share };
+/// (`ShareScratch`); the entries and the marks of `mergeFacts`.
+pub const Scratch = enum(u8) { uniq, read, read_state, read_class, cell, tag, share, fact_ents, fact_marks };
 pub const scratch_kinds = @typeInfo(Scratch).@"enum".field_names.len;
 
 /// The bytes of each `Scratch` for a run of `n` atoms, in a 64-bit release
@@ -1411,9 +1432,13 @@ pub const scratch_kinds = @typeInfo(Scratch).@"enum".field_names.len;
 /// number and a byte, 9. `fewReadings` keeps for each reading its group,
 /// class and mark, 9 bytes, and for each group its count, 4 (at most one a
 /// reading). A state of a group is 108 bytes, of a class 56. The duplicate
-/// test counts its own (`ShareScratch.bytes`).
-const scratch_slot = [scratch_kinds]u8{ 5, 9, 0, 0, 5, 9, 0 };
-const scratch_each = [scratch_kinds]u8{ 0, 13, 108, 56, 0, 0, 0 };
+/// test counts its own (`ShareScratch.bytes`). `mergeFacts` keeps an entry
+/// of 24 bytes for each fact of each atom it may merge (`FactEnt`), a table
+/// of them by their hashes (a slot of 17 bytes: the hash, the first and the
+/// last entry, a byte) and a
+/// byte for each atom of the run.
+const scratch_slot = [scratch_kinds]u8{ 5, 9, 0, 0, 5, 9, 0, 17, 0 };
+const scratch_each = [scratch_kinds]u8{ 0, 13, 108, 56, 0, 0, 0, 24, 1 };
 
 /// The slots of a hash table made for `n` entries: the standard library's
 /// (at most 80 % full, a power of two, 8 at least).
@@ -1685,6 +1710,8 @@ test "the table of sizes of the bound of what a walk holds is the sizes of a 64-
     try std.testing.expectEqual(@as(usize, tree_bytes), @sizeOf(CellTree));
     try std.testing.expectEqual(@as(usize, scratch_each[@backingInt(Scratch.read_state)]), @sizeOf(ReadGroup));
     try std.testing.expectEqual(@as(usize, scratch_each[@backingInt(Scratch.read_class)]), @sizeOf(ReadClass));
+    try std.testing.expectEqual(@as(usize, scratch_each[@backingInt(Scratch.fact_ents)]), @sizeOf(FactEnt));
+    try std.testing.expectEqual(@as(usize, scratch_slot[@backingInt(Scratch.fact_ents)]), @sizeOf(u64) + @sizeOf([2]u32) + 1);
     // A slot of a table is its key, its value and a byte of metadata.
     try std.testing.expectEqual(@as(usize, scratch_slot[@backingInt(Scratch.uniq)]), @sizeOf(u32) + 1);
     try std.testing.expectEqual(@as(usize, scratch_slot[@backingInt(Scratch.read)]), @sizeOf(u32) + @sizeOf(u32) + 1);
@@ -2511,7 +2538,7 @@ const Quiet = struct { m: Mod.Quiet, failed: bool, parts: [quiet_parts.len]usize
 /// of a walk are those of the flat runs alone.
 const quiet_parts = held_parts ++ rseg_parts_names;
 const rseg_parts_names = .{ "rsegs", "rseg_atoms", "rseg_kids", "rseg_tfs", "rseg_plans", "rseg_floors", "rseg_parts", "rent_segs", "rent_hash", "leaf_segs", "join_segs", "paired_segs" };
-const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "run_facts", "meet_index", "cover_index", "cell_inner", "scope_memo", "later_kept", "later_kepts", "later_buf", "later_ents", "later_cands", "later_runs", "later_root", "arm_calls" };
+const held_parts = .{ "nodes", "kids", "lists", "roots", "rents", "pflags", "codes", "drafts", "answers", "uses", "escapes", "esc_atoms", "esc_heads", "esc_next", "demands", "ctxs", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "join_memo", "join_buf", "join_ks", "reach_no", "proj_memo", "reroot_memo", "path_memo", "built_index", "built_parts", "built_parted", "fresh_esc", "pos_keys", "pos_info", "slot_index", "paired_memo", "paired_buf", "whole_at", "whole_buf", "run_ents", "fresh_roots", "fresh_schemas", "made", "held_lost", "held_lost_atoms", "run_facts", "meet_index", "cover_index", "cell_inner", "scope_memo", "later_kept", "later_kepts", "later_buf", "later_ents", "later_cands", "later_runs", "later_root", "arm_calls", "fact_keys", "fact_ways", "fact_index", "fact_buf", "fact_sets", "fact_content", "fact_memo" };
 
 fn quietParts(f: *const Frame) [quiet_parts.len]usize {
     var out: [quiet_parts.len]usize = undefined;
@@ -3609,7 +3636,7 @@ fn twiceAt(f: *const Frame, a: Atom) bool {
 }
 
 fn atomEql(a: Atom, b: Atom) bool {
-    return a.root == b.root and a.path == b.path and a.e == b.e and a.via == b.via and a.via_path == b.via_path and a.via_e == b.via_e and a.dead == b.dead and a.pos == b.pos and a.via2 == b.via2 and a.via2_e == b.via2_e and a.ctx == b.ctx and a.first == b.first and a.last == b.last;
+    return a.root == b.root and a.path == b.path and a.e == b.e and a.via == b.via and a.via_path == b.via_path and a.via_e == b.via_e and a.dead == b.dead and a.pos == b.pos and a.via2 == b.via2 and a.via2_e == b.via2_e and a.ctx == b.ctx and a.first == b.first and a.last == b.last and a.facts == b.facts;
 }
 
 /// Remove from `list.items[from..]` each atom that an earlier atom of the run
@@ -3643,7 +3670,190 @@ fn uniqueTailIn(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     // Past the budget the run is kept as it is (kernel §8, *Work past the
     // budget is not done*): a run with repeats names the same cells.
     if (f.chargeStop(run.len + if (run.len > 16) run.len * Loc.lookup_units else 0)) return;
-    list.shrinkRetainingCapacity(from + try f.uniqueIn(run, run.len > 16));
+    list.shrinkRetainingCapacity(from + try f.factsMerged(run, try f.uniqueIn(run, run.len > 16)));
+}
+
+/// The atoms of `run[0..n]`, a run that holds each name of a cell once,
+/// that one atom with a fact fewer names, as that atom (`mergeFacts`), pass
+/// after pass until no atom merges (each leaves fewer atoms), and then the
+/// names of one cell once again. The answer is the run's new length.
+fn factsMerged(f: *Frame, run: []Atom, n0: usize) Error!usize {
+    if (f.fact_keys.items.len == 0) return n0;
+    var n = n0;
+    while (true) {
+        var again = false;
+        const k = try f.mergeFacts(run[0..n], &again);
+        if (k == n) break;
+        n = k;
+        if (!again) break;
+    }
+    if (n == n0) return n;
+    if (f.chargeStop(n + if (n > 16) n * Loc.lookup_units else 0)) return n;
+    return f.uniqueIn(run[0..n], n > 16);
+}
+
+/// An entry of `mergeFacts`: a hash of the atom at `x` of the run without
+/// the fact at `j` of its set, and of that fact's context and local; and
+/// the next entry of that hash (`none` for none).
+pub const FactEnt = struct { h: u64, x: u32, j: u32, next: u32 };
+
+/// The hash that a fact `id` adds to a hash of `mergeFacts`: the hash of a
+/// set is its atom's and the sum of its facts', so a set without one fact
+/// is a subtraction.
+fn factMix(id: u32) u64 {
+    return std.hash.Wyhash.hash(0x3443, std.mem.asBytes(&id));
+}
+
+/// The atoms of `run` that one atom with a fact fewer names, as that atom
+/// (kernel §6 rule 7, *A meeting keeps an arm of each local*, amended
+/// 2026-12-31): atoms alike but for one fact, of one local in one context,
+/// one for each constructor of the local (`fact_ways`), hold the cell on
+/// every run that the atom without that fact holds it on, and on no other,
+/// as the local is one of them on every run. The first of them takes the
+/// facts without that one, in place; the others go, and the rest of the
+/// run keeps its order. The answer is the run's new length. A unit for each
+/// atom and each fact of it, a lookup for each entry, and for each group a
+/// unit for each fact of each atom compared and a set made as `factsAdd`
+/// makes one. Past the budget the run stays as it is.
+fn mergeFacts(f: *Frame, run: []Atom, again: *bool) Error!usize {
+    const m = f.m;
+    var cost: u64 = run.len;
+    for (run) |a| cost += f.factIds(a.facts).len;
+    if (f.chargeStop(cost)) return run.len;
+    const ents = &m.fact_ents;
+    ents.clearRetainingCapacity();
+    for (run, 0..) |a, x| {
+        if (a.facts == none) continue;
+        const ids = f.factIds(a.facts);
+        var base = a;
+        base.facts = none;
+        var all = atomHash(base);
+        for (ids) |id| all +%= factMix(id);
+        for (ids, 0..) |id, j| {
+            if (f.fact_ways.items[id] < 2) continue;
+            const k = f.fact_keys.items[id];
+            var h = std.hash.Wyhash.init(all -% factMix(id));
+            h.update(std.mem.asBytes(&k.parent));
+            h.update(std.mem.asBytes(&k.local));
+            try ents.append(m.gpa, .{ .h = h.final(), .x = @intCast(x), .j = @intCast(j), .next = none });
+        }
+    }
+    const ne = ents.items.len;
+    if (ne < 2) return run.len;
+    if (f.chargeStop(ne * Loc.lookup_units)) return run.len;
+    f.heldScratch(.fact_ents, ne);
+    f.heldScratch(.fact_marks, run.len);
+    // The entries of one hash, in their order: the first and the last.
+    const groups = &m.fact_groups;
+    if (groups.capacity() > 64 * @max(ne, 64)) groups.clearAndFree(m.gpa) else groups.clearRetainingCapacity();
+    try groups.ensureTotalCapacity(m.gpa, @intCast(ne));
+    var many = false;
+    for (ents.items, 0..) |e, i| {
+        const g = groups.getOrPutAssumeCapacity(e.h);
+        if (g.found_existing) {
+            ents.items[g.value_ptr[1]].next = @intCast(i);
+            g.value_ptr[1] = @intCast(i);
+            many = true;
+        } else g.value_ptr.* = .{ @intCast(i), @intCast(i) };
+    }
+    if (!many) return run.len;
+    const marks = &m.fact_marks;
+    marks.clearRetainingCapacity();
+    try marks.appendNTimes(m.gpa, 0, run.len);
+    var merged = false;
+    for (ents.items, 0..) |e, i| {
+        if (e.next == none) continue;
+        if (groups.get(e.h).?[0] != i) continue;
+        if (try f.mergeGroup(run, ents.items, @intCast(i), marks.items, again)) merged = true;
+    }
+    if (!merged) return run.len;
+    var n: usize = 0;
+    for (run, marks.items) |a, mk| {
+        if (mk == 2) continue;
+        run[n] = a;
+        n += 1;
+    }
+    return n;
+}
+
+/// `mergeFacts` for the entries of one hash, from `head` along `next`: the
+/// atom of the first that no merge of this pass took leads, and the atoms
+/// alike with it (`factsAlike`) are one for each constructor at most. Where
+/// they are one for each, the lead loses the fact (its mark 1) and the
+/// others go (2).
+fn mergeGroup(f: *Frame, run: []Atom, ents: []const FactEnt, head: u32, marks: []u8, again: *bool) Error!bool {
+    var at = head;
+    const lead = while (at != none) : (at = ents[at].next) {
+        if (marks[ents[at].x] == 0) break ents[at];
+        again.* = true;
+    } else return false;
+    const la = run[lead.x];
+    const lid = f.factIds(la.facts)[lead.j];
+    const ways = f.fact_ways.items[lid];
+    var sels: [8]u16 = undefined;
+    var xs: [8]u32 = undefined;
+    sels[0] = f.fact_keys.items[lid].sel;
+    xs[0] = lead.x;
+    var n: usize = 1;
+    at = lead.next;
+    while (at != none and n < ways) : (at = ents[at].next) {
+        const e = ents[at];
+        if (e.x == lead.x) continue;
+        // An atom that a merge of this pass took may be one of these in
+        // the next.
+        if (marks[e.x] != 0) {
+            again.* = true;
+            continue;
+        }
+        const b = run[e.x];
+        if (f.charge(f.factIds(b.facts).len + 1)) return false;
+        if (!f.factsAlike(la, lead.j, b, e.j)) continue;
+        const bid = f.factIds(b.facts)[e.j];
+        if (f.fact_ways.items[bid] != ways) continue;
+        const sel = f.fact_keys.items[bid].sel;
+        if (std.mem.indexOfScalar(u16, sels[0..n], sel) != null) continue;
+        sels[n] = sel;
+        xs[n] = e.x;
+        n += 1;
+    }
+    if (n != ways) return false;
+    const s = (try f.factsWithout(la.facts, lead.j)) orelse return false;
+    // A merged atom merges again only by a fact it still holds that has
+    // constructors (`fact_ways`).
+    for (f.factIds(s)) |id| if (f.fact_ways.items[id] >= 2) {
+        again.* = true;
+    };
+    run[lead.x].facts = s;
+    marks[lead.x] = 1;
+    for (xs[1..n]) |x| marks[x] = 2;
+    return true;
+}
+
+/// Whether atoms `a` and `b` are one but for the fact at `ja` of `a`'s set
+/// and the fact at `jb` of `b`'s: their other facts are the same, and those
+/// two are of one context and one local.
+fn factsAlike(f: *const Frame, a: Atom, ja: u32, b: Atom, jb: u32) bool {
+    var x = a;
+    x.facts = none;
+    var y = b;
+    y.facts = none;
+    if (!atomEql(x, y)) return false;
+    const ia = f.factIds(a.facts);
+    const ib = f.factIds(b.facts);
+    if (ia.len != ib.len) return false;
+    const ka = f.fact_keys.items[ia[ja]];
+    const kb = f.fact_keys.items[ib[jb]];
+    if (ka.parent != kb.parent or ka.local != kb.local) return false;
+    var p: usize = 0;
+    var q: usize = 0;
+    while (true) {
+        if (p == ja) p += 1;
+        if (q == jb) q += 1;
+        if (p >= ia.len or q >= ib.len) return p >= ia.len and q >= ib.len;
+        if (ia[p] != ib[q]) return false;
+        p += 1;
+        q += 1;
+    }
 }
 
 /// `uniqueTail`'s work on `run`, which it counts: the atoms that stay are
@@ -3711,7 +3921,7 @@ fn uniqueThinIn(f: *Frame, list: *std.ArrayList(Atom), from: usize) Error!void {
     // What `uniqueTail` counts; past the budget the run is kept as it is
     // (kernel §8, *Work past the budget is not done*).
     if (f.chargeStop(run.len + run.len * Loc.lookup_units)) return;
-    list.shrinkRetainingCapacity(from + try f.thinIn(run, read_run_min));
+    list.shrinkRetainingCapacity(from + try f.factsMerged(run, try f.thinIn(run, read_run_min)));
 }
 
 /// `uniqueIn` of the large run `run`, then `fewIn` of what it keeps where
@@ -6118,7 +6328,10 @@ fn atomLive(f: *const Frame, x: Atom) bool {
     if (!f.ctx_filter or f.judge_ctx == none) return true;
     if (x.ctx != none and !f.ctxLive(x.ctx)) return false;
     if (x.first == none) return true;
-    return f.judgeCompat(x.first) and (x.last == x.first or f.judgeCompat(x.last));
+    if (!f.judgeCompat(x.first) or !(x.last == x.first or f.judgeCompat(x.last))) return false;
+    // Its facts too (`Atom.facts`).
+    for (f.factIds(x.facts)) |i| if (!f.factLive(f.fact_keys.items[i])) return false;
+    return true;
 }
 
 /// Whether a holder's atom `x` and a written atom `y` of one cell can be on
@@ -6126,16 +6339,21 @@ fn atomLive(f: *const Frame, x: Atom) bool {
 /// through one arm of a `case` (a path of a call) and that the write finds
 /// only through another is not read after the write on any run. Only the
 /// later-read test asks (`ctx_filter`), as `atomLive` does. Each part of
-/// `x` (its chain of paths and its two arms) with each part of `y`.
+/// `x` (its chain of paths, its two arms and its facts) with each part of
+/// `y`.
 fn pairLive(f: *const Frame, x: Atom, y: Atom) bool {
     if (!f.ctx_filter) return true;
-    return f.pairWith(x.ctx, y) and f.pairWith(x.first, y) and (x.last == x.first or f.pairWith(x.last, y));
+    if (!(f.pairWith(x.ctx, y) and f.pairWith(x.first, y) and (x.last == x.first or f.pairWith(x.last, y)))) return false;
+    return !f.factsPairApart(x.facts, y);
 }
 
 /// Whether one run can pass context `c` and each part of atom `y`.
 fn pairWith(f: *const Frame, c: u32, y: Atom) bool {
     if (c == none) return true;
-    return f.ctxPair(c, y.ctx) and f.ctxPair(c, y.first) and (y.last == y.first or f.ctxPair(c, y.last));
+    if (!(f.ctxPair(c, y.ctx) and f.ctxPair(c, y.first) and (y.last == y.first or f.ctxPair(c, y.last)))) return false;
+    if (y.facts == none) return true;
+    const kc = f.armKey(c) orelse return true;
+    return !f.factsApart(y.facts, kc);
 }
 
 /// Whether one run can pass contexts `a` and `b`: no two arms of one
@@ -6202,17 +6420,19 @@ const AtomArms = struct {
     ctx: u32 = none,
     first: u32 = none,
     last: u32 = none,
+    facts: u32 = none,
 
     fn of(a: Atom) AtomArms {
-        return .{ .ctx = a.ctx, .first = a.first, .last = a.last };
+        return .{ .ctx = a.ctx, .first = a.first, .last = a.last, .facts = a.facts };
     }
     fn eql(x: AtomArms, y: AtomArms) bool {
-        return x.ctx == y.ctx and x.first == y.first and x.last == y.last;
+        return x.ctx == y.ctx and x.first == y.first and x.last == y.last and x.facts == y.facts;
     }
     fn put(x: AtomArms, a: *Atom) void {
         a.ctx = x.ctx;
         a.first = x.first;
         a.last = x.last;
+        a.facts = x.facts;
     }
 };
 
@@ -6242,11 +6462,236 @@ fn meet(f: *Frame, had: AtomArms, ctx: u32) Error!AtomArms {
     var got = had;
     if (c[0] != none) got.ctx = try f.meetPath(had.ctx, c[0]);
     if (c[1] != none) {
-        const fl = f.meetArms(had.first, had.last, c[1]);
+        const arm = c[1];
+        // An arm apart from a fact of the atom finds it on no run (kernel
+        // §6 rule 7, *A meeting keeps an arm of each local*).
+        if (had.facts != none) if (f.armKey(arm)) |ka| if (f.factsApart(had.facts, ka)) {
+            got.first = gone_arm;
+            got.last = gone_arm;
+            return got;
+        };
+        const fl = f.meetArms(had.first, had.last, arm);
         got.first = fl[0];
         got.last = fl[1];
+        if (fl[0] == gone_arm) return got;
+        // The fact of an arm that the two fields no longer hold, where no
+        // arm they hold is inside it or of its fact, goes to the facts.
+        for ([2]u32{ had.first, had.last }) |x| {
+            if (x == none or x == fl[0] or x == fl[1]) continue;
+            const kx = f.armKey(x) orelse continue;
+            if (keyEql(kx, f.armKey(fl[0])) or keyEql(kx, f.armKey(fl[1]))) continue;
+            if (f.armAround(x, fl[0]) or f.armAround(x, fl[1])) continue;
+            got.facts = try f.factsAdd(got.facts, kx, f.armWays(x)) orelse {
+                got.first = gone_arm;
+                got.last = gone_arm;
+                return got;
+            };
+        }
     }
     return got;
+}
+
+/// The facts of the fact set `s` (`Atom.facts`), each an index of
+/// `fact_keys`, in the order of the index: none for `none`.
+fn factIds(f: *const Frame, s: u32) []const u32 {
+    if (s == none) return &.{};
+    const r = f.fact_sets.items[s];
+    return f.fact_buf.items[r[0]..][0..r[1]];
+}
+
+/// Whether a fact of the set `s` is apart from fact `ka` (`keyApart`): a
+/// step for each fact.
+fn factsApart(f: *const Frame, s: u32, ka: ArmKey) bool {
+    const ids = f.factIds(s);
+    _ = f.charge(ids.len);
+    for (ids) |i| if (keyApart(ka, f.fact_keys.items[i])) return true;
+    return false;
+}
+
+/// Whether a run of the write in judgement can hold fact `k`: no arm
+/// around its context (or around the paths that write it, `judge_set`,
+/// arms of one `case`, whose arms around are the same) is of a fact apart
+/// from `k` (`keyApart`). Two arms of one context and one local that
+/// match two constructors are on no run together (kernel §6 rule 7, *Two
+/// calls' arms on one local*), and an arm of fact `k` is around the arm of
+/// that context that the atom came through. Fewer arms are apart so than
+/// `compatible` finds (an arm that matches whatever no arm before it did
+/// has no fact): the test can only say yes wrongly. A unit for each four
+/// arms climbed, as `ctxAround` counts.
+fn factLive(f: *const Frame, k: ArmKey) bool {
+    const cs = f.ctxs.items;
+    var c = if (f.judge_set.len != 0) f.judge_set[0] else f.judge_ctx;
+    var steps: usize = 0;
+    const live = while (c != none) : (steps += 1) {
+        if (keyApart(k, f.armKey(c))) break false;
+        const p = cs[c].parent;
+        if (p == c) break true;
+        c = p;
+    } else true;
+    _ = f.charge(steps / 4 + 1);
+    return live;
+}
+
+/// Whether a fact of the set `s` is apart from one of the arms of atom `y`
+/// (its two fields, `armKey`) or from one of its facts: no run holds both
+/// (`pairLive`). A step for each two facts compared.
+fn factsPairApart(f: *const Frame, s: u32, y: Atom) bool {
+    const ids = f.factIds(s);
+    if (ids.len == 0) return false;
+    const ky = [2]?ArmKey{ f.armKey(y.first), if (y.last == y.first) null else f.armKey(y.last) };
+    const yids = f.factIds(y.facts);
+    _ = f.charge(ids.len * (2 + yids.len));
+    for (ids) |i| {
+        const k = f.fact_keys.items[i];
+        for (ky) |o| if (keyApart(k, o)) return true;
+        for (yids) |j| if (keyApart(k, f.fact_keys.items[j])) return true;
+    }
+    return false;
+}
+
+/// The fact set `s` with fact `k` (`Atom.facts`), sets of one frame: `s`
+/// where it holds `k`, null where a fact of it is apart from `k` (no run
+/// holds the atom). Each fact is an index of `fact_keys` (`fact_index`),
+/// and each set the indices of its facts in order, made once for its
+/// facts (`fact_content`): so two atoms with one fact set have one `facts`,
+/// whichever ways they came by. The answer for a set and a fact is made
+/// once (`fact_memo`). A lookup, and a new set or fact a unit and its
+/// bytes for each fact. A set holds at most one fact for each context and
+/// local of the frame's calls applied by their arms (two are apart), so a
+/// set is at most as long as those pairs are many. A check that counts no
+/// work builds nothing (kernel §9): where the frame has not made the set,
+/// the atom keeps `s`, the pessimistic side, and the miss is noted
+/// (`quiet_missed`).
+fn factsAdd(f: *Frame, s: u32, k: ArmKey, ways: u16) Error!?u32 {
+    _ = f.charge(Loc.lookup_units);
+    const in_check = f.quiet_n != 0 or f.m.loc.no_fill != 0;
+    const fid = f.fact_index.get(k) orelse blk: {
+        if (in_check) {
+            f.quiet_missed = true;
+            return s;
+        }
+        try f.fact_keys.append(f.gpa, k);
+        try f.fact_ways.append(f.gpa, ways);
+        const id: u32 = @intCast(f.fact_keys.items.len - 1);
+        try f.fact_index.put(f.gpa, k, id);
+        f.heldNew(12 + 2 + 24);
+        break :blk id;
+    };
+    const key: [2]u32 = .{ s, fid };
+    if (f.fact_memo.get(key)) |hit| return if (hit == gone_arm) null else hit;
+    const ids = f.factIds(s);
+    var got: u32 = none;
+    for (ids) |i| {
+        const o = f.fact_keys.items[i];
+        if (keyApart(k, o)) {
+            got = gone_arm;
+            break;
+        }
+        if (keyEql(k, o)) {
+            got = s;
+            break;
+        }
+    }
+    if (got == none) {
+        // The set with the fact: its facts in order, then the set of those
+        // facts, made where the frame has none.
+        _ = f.charge(ids.len + 1 + Loc.lookup_units);
+        var h = std.hash.Wyhash.init(0x3443);
+        var put = false;
+        for (ids) |i| {
+            if (!put and fid < i) {
+                h.update(std.mem.asBytes(&fid));
+                put = true;
+            }
+            h.update(std.mem.asBytes(&i));
+        }
+        if (!put) h.update(std.mem.asBytes(&fid));
+        const hash = h.final();
+        if (f.fact_content.get(hash)) |hit| {
+            if (f.factsAre(hit, ids, fid)) got = hit;
+        }
+        if (got == none) {
+            if (in_check) {
+                f.quiet_missed = true;
+                return s;
+            }
+            const start: u32 = @intCast(f.fact_buf.items.len);
+            try f.fact_buf.ensureUnusedCapacity(f.gpa, ids.len + 1);
+            put = false;
+            for (f.factIds(s)) |i| {
+                if (!put and fid < i) {
+                    f.fact_buf.appendAssumeCapacity(fid);
+                    put = true;
+                }
+                f.fact_buf.appendAssumeCapacity(i);
+            }
+            if (!put) f.fact_buf.appendAssumeCapacity(fid);
+            try f.fact_sets.append(f.gpa, .{ start, @intCast(ids.len + 1) });
+            got = @intCast(f.fact_sets.items.len - 1);
+            if (!f.fact_content.contains(hash)) try f.fact_content.put(f.gpa, hash, got);
+            f.heldNew(4 * (ids.len + 1) + 8 + 24);
+        }
+    }
+    if (in_check) {
+        // A check reads what the frame made, and keeps no answer.
+        return if (got == gone_arm) null else got;
+    }
+    try f.fact_memo.put(f.gpa, key, got);
+    f.heldNew(24);
+    return if (got == gone_arm) null else got;
+}
+
+/// The set of the facts of `s` but its fact at `j` (`mergeFacts`): found by
+/// its facts in order as `factsAdd` finds a set, or made where the frame
+/// has none; `none` for none. A lookup and a unit for each fact. A check
+/// that counts no work builds nothing: where the frame has not made the
+/// set, null, and the miss is noted (`quiet_missed`).
+fn factsWithout(f: *Frame, s: u32, j: usize) Error!?u32 {
+    const n = f.factIds(s).len;
+    if (n == 1) return none;
+    _ = f.charge(n + Loc.lookup_units);
+    var h = std.hash.Wyhash.init(0x3443);
+    for (f.factIds(s), 0..) |i, k| if (k != j) h.update(std.mem.asBytes(&i));
+    const hash = h.final();
+    if (f.fact_content.get(hash)) |hit| {
+        const have = f.factIds(hit);
+        const ids = f.factIds(s);
+        const same = have.len == n - 1 and for (have, 0..) |x, k| {
+            if (x != ids[if (k < j) k else k + 1]) break false;
+        } else true;
+        if (same) return hit;
+    }
+    if (f.quiet_n != 0 or f.m.loc.no_fill != 0) {
+        f.quiet_missed = true;
+        return null;
+    }
+    const start: u32 = @intCast(f.fact_buf.items.len);
+    try f.fact_buf.ensureUnusedCapacity(f.gpa, n - 1);
+    for (f.factIds(s), 0..) |i, k| if (k != j) f.fact_buf.appendAssumeCapacity(i);
+    try f.fact_sets.append(f.gpa, .{ start, @intCast(n - 1) });
+    const got: u32 = @intCast(f.fact_sets.items.len - 1);
+    if (!f.fact_content.contains(hash)) try f.fact_content.put(f.gpa, hash, got);
+    f.heldNew(4 * (n - 1) + 8 + 24);
+    return got;
+}
+
+/// Whether the fact set `s` is the set of `ids` and `fid` (`factsAdd`).
+fn factsAre(f: *const Frame, s: u32, ids: []const u32, fid: u32) bool {
+    const have = f.factIds(s);
+    if (have.len != ids.len + 1) return false;
+    var j: usize = 0;
+    var put = false;
+    for (have) |x| {
+        const want = if (!put and (j == ids.len or fid < ids[j])) blk: {
+            put = true;
+            break :blk fid;
+        } else blk: {
+            j += 1;
+            break :blk ids[j - 1];
+        };
+        if (x != want) return false;
+    }
+    return true;
 }
 
 /// Whether a path of chain `p` (a path's arm, or a chain `meetPath` made)
@@ -6270,8 +6715,9 @@ fn chainInside(f: *const Frame, p: u32, arm: u32) bool {
 /// lookup. Atoms one after the other with one context meet once: `meet`
 /// answers the same for the same contexts. Past the budget it stops: the
 /// walk returns at once.
-/// Whether an atom met is on no run (`gone_arm`): the caller drops it
-/// (`dropGone`).
+/// Whether an atom met is on no run (`gone_arm`), which the caller drops
+/// (`dropGone`), or its facts changed (`Atom.facts`): either is no transform
+/// of the run's segment, which the caller forgets.
 fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!bool {
     if (f.chargeStop(run.len)) return false;
     var gone = false;
@@ -6289,7 +6735,7 @@ fn meetRun(f: *Frame, run: []Atom, ctx: u32) Error!bool {
             got = try f.meet(now, ctx);
         }
         got.put(a);
-        if (got.first == gone_arm) gone = true;
+        if (got.first == gone_arm or got.facts != now.facts) gone = true;
     }
     return gone;
 }
@@ -6322,20 +6768,26 @@ fn meetOut(f: *Frame, out: *std.ArrayList(Atom), before: usize, ctx: u32) Error!
     const s = try f.segRange(before);
     // A meeting of an arm of a `case` that the summary refuses is split
     // at the atoms that the transform does not give (`segMeetSplit`): the
-    // run before the meeting is kept to find them.
-    const split = f.caseArm(ctx) and !f.meetPasses(f.rsegs.items[s].sum, ctx);
-    if (split) {
+    // run before the meeting is kept to find them. So is a meeting whose
+    // atoms' facts change (`Atom.facts`), which no summary tells.
+    const arm = f.caseArm(ctx);
+    const split = arm and !f.meetPasses(f.rsegs.items[s].sum, ctx);
+    if (arm) {
         f.meet_pre.clearRetainingCapacity();
         try f.meet_pre.appendSlice(f.gpa, out.items[before..]);
     }
     // A meeting that finds an atom on no run drops it, and the run's part
-    // is forgotten: the walk knew the atoms the meeting dropped.
+    // is forgotten: the walk knew the atoms the meeting dropped. One that
+    // changes only atoms' facts is split at them.
+    var facts = false;
     if (try f.meetRun(out.items[before..], ctx)) {
+        const n = out.items.len;
         f.dropGone(out, before);
-        return f.segForget(before);
+        if (out.items.len != n or !arm) return f.segForget(before);
+        facts = true;
     }
     if (!f.segsOn()) return f.partsTo(before);
-    const met = if (split) try f.segMeetSplit(s, ctx, f.meet_pre.items, out.items[before..]) else (try f.segMeet(s, ctx)) orelse return f.partsTo(before);
+    const met = if (split or facts) try f.segMeetSplit(s, ctx, f.meet_pre.items, out.items[before..]) else (try f.segMeet(s, ctx)) orelse return f.partsTo(before);
     const ps = &f.rseg_parts;
     ps.items[ps.items.len - 1].seg = met;
     try f.checkMeet(met, out.items[before..]);
@@ -7062,6 +7514,29 @@ fn armKey(f: *const Frame, c: u32) ?ArmKey {
     const sel = cy.sel[y.arm];
     if (sel == CMod.arm_any) return null;
     return .{ .parent = y.parent, .local = cy.local, .sel = sel };
+}
+
+/// The constructors that the call of the `case` whose arm is `c` names, for
+/// the fact `armKey` reads of `c`, where each of its arms names one: the
+/// local is one of them on every run, as a match is exhaustive and an arm
+/// that `armCall` reads matches the whole constructor (`Check.armCase`).
+/// 0 where an arm names none (a last `_`) or `armKey` reads no fact.
+fn armWays(f: *const Frame, c: u32) u16 {
+    _ = f.armKey(c) orelse return 0;
+    const cs = f.ctxs.items;
+    const x = cs[c];
+    const cx = f.armCall(x.case) orelse return 0;
+    const cy = if (cx.local != none) cx else f.armCall(cs[x.parent].case) orelse return 0;
+    var seen: [8]u16 = undefined;
+    var n: usize = 0;
+    for (cy.sel[0..cy.n]) |s| {
+        if (s == CMod.arm_any) return 0;
+        if (std.mem.indexOfScalar(u16, seen[0..n], s) != null) continue;
+        if (n == seen.len) return 0;
+        seen[n] = s;
+        n += 1;
+    }
+    return @intCast(n);
 }
 
 fn keyEql(a: ?ArmKey, b: ?ArmKey) bool {
@@ -16172,7 +16647,7 @@ fn applyArms(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, a
     if (f.charge(n * Loc.scanUnits(c.flags.len))) return null;
     f.arm_serial += 1;
     const serial = f.arm_serial;
-    try f.arm_calls.append(f.gpa, .{ .local = f.argLocal(pj, arg_insts), .sel = c.arm_sel.ptr });
+    try f.arm_calls.append(f.gpa, .{ .local = f.argLocal(pj, arg_insts), .sel = c.arm_sel.ptr, .n = @intCast(n) });
     f.heldNew(heldSize("arm_calls"));
     var results: std.ArrayList(Val) = .empty;
     defer results.deinit(f.gpa);
