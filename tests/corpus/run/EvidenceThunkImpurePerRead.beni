@@ -1,0 +1,36 @@
+-- run (language.md §6 *Evaluation order*): a constrained value with no
+-- parameters and a non-function type — a thunk, `($m…) => value` — whose
+-- evaluation is not pure runs its body at EACH read, as a call of a
+-- function of its evidence would (amended 2026-12-30; #3415). `blank` is
+-- read three times at `Int`, once at `Colour` and once more at `Int`, and
+-- its `Debug.log` fires at all five. Until 2026-12-30 it was kept per
+-- evidence (`Lower.memoArrow`) and fired three times. A pure one is still
+-- kept, which no output can show (`emit/ThunkMemoPureOnly`).
+import Node exposing (Program)
+
+
+type Colour
+    = Red
+    | Green Int
+
+
+blank : List a
+    where a.eq : a, a → Bool
+blank = Debug.log "blank" []
+
+
+sizeInts : List Int → Int
+sizeInts xs = List.length xs
+
+
+sizeColours : List Colour → Int
+sizeColours xs = List.length xs
+
+
+main : Program
+main =
+    Node.printLines
+        [ String.fromInt (sizeInts blank + sizeInts blank + sizeInts blank)
+        , String.fromInt (sizeColours blank)
+        , String.fromInt (sizeInts blank)
+        ]

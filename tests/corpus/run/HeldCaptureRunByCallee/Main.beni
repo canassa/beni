@@ -62,7 +62,7 @@ cell : ⊤ → String
 cell ⊤ =
     p = ( λx → x, 1 )
     c = Ref.make [ 1 ]
-    l = Ref.get c
+    l = Ref.with c List.copy
     rd = λ⊤ → Ref.update c λv → List.push (List.copy (p.0 v)) 9
     rd ⊤
     ints l

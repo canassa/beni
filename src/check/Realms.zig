@@ -5,6 +5,7 @@ const Effects = @import("Effects.zig");
 const Context = @import("Context.zig");
 const TypeStore = @import("TypeStore.zig");
 const Operations = @import("../native/Operations.zig");
+const Bir = @import("../bir/Bir.zig");
 pub fn seed(e: *Effects, cx: *const Context, schemes: []const TypeStore.Var.Optional, report: *@import("Report.zig")) Effects.Error!void {
     if (cx.graph.modulePackage(cx.module) != .core) return;
     const name = cx.interner.slice(cx.graph.moduleName(cx.module));
@@ -59,6 +60,27 @@ pub fn connect(e: *Effects, scratch: std.mem.Allocator) Effects.Error!void {
         _ = try connectValue(e, edge.a, try e.nodeFor(edge.b), scratch);
 }
 
+/// Each `entry` record parameter of this module's declarations
+/// (`workers.md` §4, *Entry records*): the runtime calls the record's
+/// functions, and runs what the commands and subscriptions they return
+/// hold, so each contributes to the declaration's own class, as a callback
+/// in a `foreign`'s parameter does. The body cannot show it: a constructor
+/// that a lowering compiles only throws. `Erasure.entries` is the same rule
+/// for the effect rungs.
+pub fn entries(e: *Effects, bir: *const Bir, schemes: []const Effects.Var.Optional, scratch: std.mem.Allocator) Effects.Error!void {
+    const Walk = @import("Walk.zig");
+    const entry_bit = @as(u32, 1) << @backingInt(@import("../parse/Ast.zig").OwnWord.entry);
+    for (bir.decls, schemes) |d, scheme| {
+        if (d.kind == .foreign_value) continue;
+        for (bir.ownSlotsV2(d)) |slot| {
+            if (slot[1] & entry_bit == 0 or slot[0] >= Bir.own_type) continue;
+            const own, _ = e.store.resolved(scheme.unwrap() orelse continue);
+            const param = Walk.stepped(e.store, own, slot[0]) orelse continue;
+            if (param.kind == .param) _ = try connectValue(e, param.v, try e.nodeFor(own), scratch);
+        }
+    }
+}
+
 /// Reuse the typed graph's dependency walk. The high bit marks paths which
 /// carry realm facts but cannot make the receiver impure or suspendable.
 pub fn dependencies(e: *Effects, nodes: []const u32, scratch: std.mem.Allocator, reach: ?[]Effects.Demanded) Effects.Error![][]u32 {
@@ -71,8 +93,12 @@ pub fn dependencies(e: *Effects, nodes: []const u32, scratch: std.mem.Allocator,
         defer scratch.free(realm);
         var merged: std.ArrayList(u32) = .empty;
         try merged.appendSlice(scratch, effect.*);
+        // Both lists ascend: one pass of each, not a scan per index (#3409).
+        var at: usize = 0;
         for (realm) |index| {
-            if (std.mem.indexOfScalar(u32, effect.*, index) == null) try merged.append(scratch, index | realm_only);
+            while (at < effect.len and effect.*[at] < index) at += 1;
+            if (at < effect.len and effect.*[at] == index) continue;
+            try merged.append(scratch, index | realm_only);
         }
         scratch.free(effect.*);
         effect.* = try merged.toOwnedSlice(scratch);

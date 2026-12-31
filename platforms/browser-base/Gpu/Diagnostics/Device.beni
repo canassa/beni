@@ -8,8 +8,8 @@
 --! open (`SessionState DeviceLeased`), and a device whose loss was observed
 --! (`DeviceLost`). An error the device reports goes to the session's
 --! scopes, not to the result; what the call makes is provisional, usable by
---! the session's calls, and accepted only when the session ends with no
---! error reported.
+--! the session's calls, and settled when the session ends: accepted when no
+--! scope the call ran under reported an error.
 
 import Gpu.Engine as Engine
 import Gpu.Error as Error

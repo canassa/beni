@@ -30,7 +30,7 @@ module CallbackKeeps
   summary keepFresh:; res [.0.0 fresh9] [.1 fresh9]
   summary wrapKeep:; res [.0.0 fresh10] [.1 fresh10]
   summary wrapDrop:; res [.0.0 fresh12] [.1 fresh13]
-  summary keepThenHand: π1  ‖park !0: answer1@0 pre0 pre1 π1 fn called before-π2 (1 held π3@0) π2  π2 fn called after-call (1 held π3@0) π3 ; res [.0.0 answer1@0] [.1 answer2@0]
+  summary keepThenHand: π1  π1 fn called before-π2 (1 held π3@0) π2  π2 fn called (1 held π3@0) π3 ; res [.0.0 answer1@0] [.1 answer2@0]
   summary makeKeepReturn: π1  π1 fn called (1 held fresh14); res [.0.0 answer1@0] [.1 fresh14]
   summary handKeep:; res [.0.0 fresh15] [.1 fresh15]
   summary handDrop:; res [.0.0 fresh17] [.1 fresh18]

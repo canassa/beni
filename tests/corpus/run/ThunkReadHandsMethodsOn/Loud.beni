@@ -1,0 +1,18 @@
+--! The second module of ThunkReadHandsMethodsOn: a type whose `make`
+--! bumps a counter.
+
+import Ref exposing (Ref)
+
+
+pub counter : Ref Int
+counter = Ref.make 0
+
+
+pub type Loud
+    = Loud Int
+
+
+pub mk : Int → Loud
+mk n =
+    Ref.update counter λk → k + 1
+    Loud n

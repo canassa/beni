@@ -29,7 +29,7 @@ grow xs = List.push (List.copy xs) 1
 watch : Ref (List Int), Ref String → ⊤
 watch r out =
     _ = Task.spawn λ⊤ →
-        v = Ref.get r
+        v = Ref.with r List.copy
         Io.sleep 10
         Ref.set out (ints v)
     ⊤
@@ -38,7 +38,7 @@ watch r out =
 watchModel : Model → ⊤
 watchModel m =
     _ = Task.spawn λ⊤ →
-        v = Ref.get m.world
+        v = Ref.with m.world List.copy
         Io.sleep 10
         Ref.set m.seen (ints v)
     ⊤
@@ -52,7 +52,7 @@ direct ⊤ =
     Io.sleep 1
     Ref.update r grow
     Io.sleep 20
-    "direct ${Ref.get out} ${ints (Ref.get r)}"
+    "direct ${Ref.with out identity} ${Ref.with r ints}"
 
 
 field : ⊤ → String
@@ -62,12 +62,12 @@ field ⊤ =
     Io.sleep 1
     Ref.set m.world [ 0, 2 ]
     Io.sleep 20
-    "field ${Ref.get m.seen} ${ints (Ref.get m.world)}"
+    "field ${Ref.with m.seen identity} ${Ref.with m.world ints}"
 
 
 look : Ref (List Int), ⊤ → String
 look r _ =
-    v = Ref.get r
+    v = Ref.with r List.copy
     Io.sleep 10
     ints v
 
@@ -84,21 +84,21 @@ inline ⊤ =
     ( a, _ ) =
         Task.par
             (λ⊤ →
-                v = Ref.get r
+                v = Ref.with r List.copy
                 Io.sleep 10
                 ints v
             )
             λ⊤ →
                 Io.sleep 1
                 Ref.update r grow
-    "inline ${a} ${ints (Ref.get r)}"
+    "inline ${a} ${Ref.with r ints}"
 
 
 callees : ⊤ → String
 callees ⊤ =
     r = Ref.make [ 0 ]
     ( a, _ ) = Task.par (look r _) (bump r _)
-    "callees ${a} ${ints (Ref.get r)}"
+    "callees ${a} ${Ref.with r ints}"
 
 
 main : Program

@@ -21,7 +21,7 @@ kept xs =
     cell = Ref.make []
 
     tally x acc =
-        if x == 0 && List.isEmpty (Ref.get cell) then
+        if x == 0 && Ref.with cell List.isEmpty then
             Ref.set cell acc
         [ x ]
 
@@ -30,7 +30,7 @@ kept xs =
         _ = tally 0 a
         a
     out = List.foldl xs [] step
-    "${ints out} ${ints (Ref.get cell)}"
+    "${ints out} ${Ref.with cell ints}"
 
 
 firstOf : List Int, List Int, (Int, List Int → List Int) → List Int
@@ -50,13 +50,13 @@ keptByFold xs =
     cell = Ref.make []
 
     tally x acc =
-        if x == 0 && List.isEmpty (Ref.get cell) then
+        if x == 0 && Ref.with cell List.isEmpty then
             Ref.set cell acc
         [ x ]
 
     step x acc = firstOf [ x, 0 ] (List.push acc x) tally
     out = List.foldl xs [] step
-    "${ints out} ${ints (Ref.get cell)}"
+    "${ints out} ${Ref.with cell ints}"
 
 
 main : Program

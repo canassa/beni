@@ -1,0 +1,12 @@
+-- Evidence in a `via` across modules: an imported function and an imported
+-- constant that take it.
+import Io
+import Node exposing (Program)
+import Shape
+
+
+main : Program
+main = Io.run λ⊤ →
+    Debug.log (Debug.toString (Shape.Box.print { items = [ 1 ], sorted = [ 2, 1 ] })) ⊤
+    Debug.log (Debug.toString (Shape.Box.parse "{\"items\":[1],\"sorted\":[5,4]}")) ⊤
+    Node.done

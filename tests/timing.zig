@@ -1,4 +1,4 @@
-//! Opt-in timing records for the test suites, read by `zig build
+//! Opt-in timing records for the test suites, read by `zorg build
 //! test-time-report` (`tests/time_report.zig`).
 //!
 //! `BENI_TEST_TIMING=<dir>` turns it on. Every test process then writes one

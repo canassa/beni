@@ -131,7 +131,7 @@ contents ⊤ =
         λu →
             Ref.update r λxs → List.push xs 1
             Ref.set r [ 7 ]
-            _ = Deferred.complete d (Ref.get r)
+            _ = Deferred.complete d (Ref.with r identity)
             u
     _ = List.map [ ⊤, ⊤ ] g
     ints (Deferred.wait d)
@@ -144,14 +144,14 @@ pairPart ⊤ =
     g =
         λu →
             Ref.update r λ( a, b ) → ( List.push a 1, b )
-            k = Ref.get cnt
+            k = Ref.with cnt identity
             Ref.set cnt (k + 1)
             if k == 0 then
                 l = [ 7 ]
                 Ref.set r ( l, l )
             u
     _ = List.map [ ⊤, ⊤ ] g
-    v = Ref.get r
+    v = Ref.with r identity
     ints v.1
 
 
@@ -162,13 +162,13 @@ oldPart ⊤ =
     g =
         λu →
             Ref.update r λ( a, b ) → ( List.push a 1, b )
-            k = Ref.get cnt
+            k = Ref.with cnt identity
             Ref.set cnt (k + 1)
             if k == 0 then
                 Ref.update r λ( a, b ) → ( a, a )
             u
     _ = List.map [ ⊤, ⊤ ] g
-    v = Ref.get r
+    v = Ref.with r identity
     ints v.1
 
 
@@ -179,7 +179,7 @@ otherPart ⊤ =
         λu →
             Ref.update r λ( a, b ) → ( List.push a 1, b )
             k =
-                case Ref.get r of
+                case Ref.with r identity of
                     ( _, b ) →
                         List.length b
             Ref.update r λ( a, b ) → ( b, b )

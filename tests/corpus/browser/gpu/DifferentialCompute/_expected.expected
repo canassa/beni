@@ -1,0 +1,104 @@
+-- load
+<body>
+  <main>
+    <button id="seeds-1-4">"seeds-1-4"</button>
+    <button id="seeds-5-8">"seeds-5-8"</button>
+    <button id="seeds-9-12">"seeds-9-12"</button>
+    <button id="seeds-13-16">"seeds-13-16"</button>
+    <ol></ol>
+  </main>
+</body>
+-- click #seeds-1-4
+<body>
+  <main>
+    <button id="seeds-1-4">"seeds-1-4"</button>
+    <button id="seeds-5-8">"seeds-5-8"</button>
+    <button id="seeds-9-12">"seeds-9-12"</button>
+    <button id="seeds-13-16">"seeds-13-16"</button>
+    <ol>
+      <li>"compute seed 1, 40 operations: agree, 12 refused, 9 read back"</li>
+      <li>"compute seed 2, 40 operations: agree, 10 refused, 11 read back"</li>
+      <li>"compute seed 3, 40 operations: agree, 14 refused, 10 read back"</li>
+      <li>"compute seed 4, 40 operations: agree, 9 refused, 8 read back"</li>
+      <li>"accepted: create 33/37, map 1/3, read 8/8, fetch 30/37, compute 25/45, args 12/18, late 0/4, copy 5/7, destroy 1/1"</li>
+    </ol>
+  </main>
+</body>
+-- click #seeds-5-8
+<body>
+  <main>
+    <button id="seeds-1-4">"seeds-1-4"</button>
+    <button id="seeds-5-8">"seeds-5-8"</button>
+    <button id="seeds-9-12">"seeds-9-12"</button>
+    <button id="seeds-13-16">"seeds-13-16"</button>
+    <ol>
+      <li>"compute seed 1, 40 operations: agree, 12 refused, 9 read back"</li>
+      <li>"compute seed 2, 40 operations: agree, 10 refused, 11 read back"</li>
+      <li>"compute seed 3, 40 operations: agree, 14 refused, 10 read back"</li>
+      <li>"compute seed 4, 40 operations: agree, 9 refused, 8 read back"</li>
+      <li>"accepted: create 33/37, map 1/3, read 8/8, fetch 30/37, compute 25/45, args 12/18, late 0/4, copy 5/7, destroy 1/1"</li>
+      <li>"compute seed 5, 40 operations: agree, 14 refused, 7 read back"</li>
+      <li>"compute seed 6, 40 operations: agree, 11 refused, 7 read back"</li>
+      <li>"compute seed 7, 40 operations: agree, 17 refused, 8 read back"</li>
+      <li>"compute seed 8, 40 operations: agree, 11 refused, 7 read back"</li>
+      <li>"accepted: create 34/35, compute 21/58, copy 4/9, args 13/15, fetch 23/26, read 6/6, map 1/5, write 4/4, clear 1/2"</li>
+    </ol>
+  </main>
+</body>
+-- click #seeds-9-12
+<body>
+  <main>
+    <button id="seeds-1-4">"seeds-1-4"</button>
+    <button id="seeds-5-8">"seeds-5-8"</button>
+    <button id="seeds-9-12">"seeds-9-12"</button>
+    <button id="seeds-13-16">"seeds-13-16"</button>
+    <ol>
+      <li>"compute seed 1, 40 operations: agree, 12 refused, 9 read back"</li>
+      <li>"compute seed 2, 40 operations: agree, 10 refused, 11 read back"</li>
+      <li>"compute seed 3, 40 operations: agree, 14 refused, 10 read back"</li>
+      <li>"compute seed 4, 40 operations: agree, 9 refused, 8 read back"</li>
+      <li>"accepted: create 33/37, map 1/3, read 8/8, fetch 30/37, compute 25/45, args 12/18, late 0/4, copy 5/7, destroy 1/1"</li>
+      <li>"compute seed 5, 40 operations: agree, 14 refused, 7 read back"</li>
+      <li>"compute seed 6, 40 operations: agree, 11 refused, 7 read back"</li>
+      <li>"compute seed 7, 40 operations: agree, 17 refused, 8 read back"</li>
+      <li>"compute seed 8, 40 operations: agree, 11 refused, 7 read back"</li>
+      <li>"accepted: create 34/35, compute 21/58, copy 4/9, args 13/15, fetch 23/26, read 6/6, map 1/5, write 4/4, clear 1/2"</li>
+      <li>"compute seed 9, 40 operations: agree, 9 refused, 8 read back"</li>
+      <li>"compute seed 10, 40 operations: agree, 11 refused, 10 read back"</li>
+      <li>"compute seed 11, 40 operations: agree, 7 refused, 9 read back"</li>
+      <li>"compute seed 12, 40 operations: agree, 8 refused, 9 read back"</li>
+      <li>"accepted: create 31/34, compute 22/44, read 8/8, args 19/20, copy 5/5, write 9/13, clear 2/3, fetch 28/31, map 1/2"</li>
+    </ol>
+  </main>
+</body>
+-- click #seeds-13-16
+<body>
+  <main>
+    <button id="seeds-1-4">"seeds-1-4"</button>
+    <button id="seeds-5-8">"seeds-5-8"</button>
+    <button id="seeds-9-12">"seeds-9-12"</button>
+    <button id="seeds-13-16">"seeds-13-16"</button>
+    <ol>
+      <li>"compute seed 1, 40 operations: agree, 12 refused, 9 read back"</li>
+      <li>"compute seed 2, 40 operations: agree, 10 refused, 11 read back"</li>
+      <li>"compute seed 3, 40 operations: agree, 14 refused, 10 read back"</li>
+      <li>"compute seed 4, 40 operations: agree, 9 refused, 8 read back"</li>
+      <li>"accepted: create 33/37, map 1/3, read 8/8, fetch 30/37, compute 25/45, args 12/18, late 0/4, copy 5/7, destroy 1/1"</li>
+      <li>"compute seed 5, 40 operations: agree, 14 refused, 7 read back"</li>
+      <li>"compute seed 6, 40 operations: agree, 11 refused, 7 read back"</li>
+      <li>"compute seed 7, 40 operations: agree, 17 refused, 8 read back"</li>
+      <li>"compute seed 8, 40 operations: agree, 11 refused, 7 read back"</li>
+      <li>"accepted: create 34/35, compute 21/58, copy 4/9, args 13/15, fetch 23/26, read 6/6, map 1/5, write 4/4, clear 1/2"</li>
+      <li>"compute seed 9, 40 operations: agree, 9 refused, 8 read back"</li>
+      <li>"compute seed 10, 40 operations: agree, 11 refused, 10 read back"</li>
+      <li>"compute seed 11, 40 operations: agree, 7 refused, 9 read back"</li>
+      <li>"compute seed 12, 40 operations: agree, 8 refused, 9 read back"</li>
+      <li>"accepted: create 31/34, compute 22/44, read 8/8, args 19/20, copy 5/5, write 9/13, clear 2/3, fetch 28/31, map 1/2"</li>
+      <li>"compute seed 13, 40 operations: agree, 14 refused, 8 read back"</li>
+      <li>"compute seed 14, 40 operations: agree, 10 refused, 11 read back"</li>
+      <li>"compute seed 15, 40 operations: agree, 13 refused, 11 read back"</li>
+      <li>"compute seed 16, 40 operations: agree, 8 refused, 7 read back"</li>
+      <li>"accepted: create 36/40, read 10/10, copy 8/9, fetch 27/32, compute 14/44, write 6/6, args 9/11, map 1/1, destroy 4/4, clear 0/1, late 0/2"</li>
+    </ol>
+  </main>
+</body>

@@ -35,9 +35,9 @@ work send =
         Task.yieldNow ⊤
         Ref.set r { a = 8, b = 8 }
     Task.yieldNow ⊤
-    s = String.fromInt (Ref.get r).a
+    s = String.fromInt (Ref.with r λgot → got.a)
     Task.join f
-    send (Got (s ++ " " ++ String.fromInt (Ref.get r).a))
+    send (Got (s ++ " " ++ String.fromInt (Ref.with r λgot → got.a)))
 
 
 update : Msg, String → String × Cmd Msg

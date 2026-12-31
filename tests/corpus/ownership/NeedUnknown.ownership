@@ -1,12 +1,12 @@
 module NeedUnknown
-  20:13 List.push <call>: accepted param
-  24:12 List.push <call>: accepted param
-  31:10 value <call NeedUnknown.build>: rejected supply: the function answers a value that it does not own, and the callee hands it back
-  39:10 value <call NeedUnknown.build2>: rejected supply: the callee hands back what a function that the checker does not know answers
-  summary build: π1#Mk.0 E π1#Mk.0 held0 called answer-own runs-on; res [ held0@0]
+  21:13 List.push <call>: accepted param
+  25:12 List.push <call>: accepted param
+  32:10 value <call NeedUnknown.build>: rejected supply: the function answers a value that it does not own, and the callee hands it back
+  40:10 value <call NeedUnknown.build2>: rejected supply: the callee hands back what a function that the checker does not know answers
+  summary build: π1#Mk.0 E π1#Mk.0 held0 called answer-own; res [ held0@0]
   summary build2: π1  π1 fn called answer-own; res [ answer1@0]
-  summary fromSlot: runs-on; res
-  summary fromParam: runs-on; res
+  summary fromSlot:; res
+  summary fromParam:; res
   demands 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 4: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 cause supply 2

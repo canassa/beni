@@ -1,0 +1,29 @@
+-- check/good: a value of a foreign (host) type is no part of a cell's
+-- contents, as a cell's handle is no part (ownership-kernel.md §13 item 14,
+-- *A part*, amended 2026-12-30; #3360). No beni code writes a host value in
+-- place, so the function handed to `Ref.with` may answer one: the value
+-- itself, each in a list built new, and in a record built new beside the
+-- scalars it copies. Before, each was `borrow_escapes`.
+import Ref exposing (Ref)
+import Schema
+
+
+type alias Item =
+    name : String
+    value : Schema.Value
+
+
+pub first : Ref (List Item) → Maybe Schema.Value
+first cell = Ref.with cell λxs → Maybe.map (List.head xs) λi → i.value
+
+
+pub values : Ref (List Item) → List Schema.Value
+values cell = Ref.with cell λxs → List.map xs λi → i.value
+
+
+pub copies : Ref (List Item) → List Item
+copies cell = Ref.with cell λxs → List.map xs λi → { name = i.name, value = i.value }
+
+
+pub one : Ref Schema.Value → Schema.Value
+one cell = Ref.with cell identity

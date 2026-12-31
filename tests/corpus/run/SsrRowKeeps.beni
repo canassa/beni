@@ -24,4 +24,4 @@ main =
     page = Ssr.render list
     edited = List.update rows 1 λr → List.push r 9
     Node.printLines
-        [ page, String.fromInt (List.length (Ref.get seen)), String.fromInt (List.length edited) ]
+        [ page, String.fromInt (Ref.with seen List.length), String.fromInt (List.length edited) ]

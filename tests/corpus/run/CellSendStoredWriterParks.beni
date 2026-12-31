@@ -40,7 +40,7 @@ type alias BoxA =
 
 keepFrom : Queue (List Int), Ref (List Int) → ⊤
 keepFrom q r =
-    _ = Queue.offer q (Ref.get r)
+    _ = Queue.offer q (Ref.with r identity)
     ⊤
 
 
@@ -61,4 +61,4 @@ main = Io.run λ⊤ →
         Task.yieldNow ⊤
         Ref.update r λxs → List.push xs 9
     helper { cell = r, send = λ⊤ → keepFrom q r }
-    Node.printLines [ ints (Ref.get r), String.join (List.map (Queue.takeAll q) ints) "/" ]
+    Node.printLines [ Ref.with r ints, String.join (List.map (Queue.takeAll q) ints) "/" ]

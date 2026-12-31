@@ -1320,6 +1320,68 @@ every group of the module has been checked (§14.4).
    A lambda that is only passed along joins nothing (§4.2 rule 4). A dot-call answered by a
    record's field (`api.log s`, static-dispatch-spike.md §11) calls the field's function, so the
    field joins the dot-call's own arrow, which the call joined into its ambient.
+   *Amended 2026-12-30 (#2834): **a read of a value whose body runs at its read is a call of its
+   initialiser.*** A top-level value with a `where` clause, no parameters and a body that is no
+   `lambda` runs that body at a read, with the evidence the read hands it, once per evidence
+   (`Lower.memoArrow`; `language.md` §6's table; since #3415 only when its evaluation is pure and
+   makes nothing, and otherwise at each read or call): a *thunk*, whose type is no function
+   (checker-v2.md §12.5), and an *applied* function such as `h = compose h g` (`Convention`). So the
+   read joins into its ambient the use's copy of each `where` method that the value's evaluation
+   calls, and a class of its own at the level of the value's evaluation class. A method the body
+   only hands on, in a lambda it returns or in a list, is called where that is called, through the
+   read's type, so it is not joined (`run/ThunkReadHandsMethodsOn`). Which methods the evaluation
+   calls is the set of generic method classes that reach the evaluation class in the last solve
+   (`ThunkReads.calledMask`); an interface publishes the first 16, by evidence position
+   (`Interface.Scheme.eval_methods`), and a read of an imported value joins every method past 16.
+   The level is the one the last solve gave the class, and `Effects.run` solves again while a level
+   rises or a method joins (`ThunkReads.seedOwn`). It is not the class
+   itself: the class flows from the scheme's method classes, so a reader's demand would reach the
+   scheme and every other reader. Another module's evaluation class is not published: its
+   interface carries the level, pure, debug, impure or suspends (`Interface.Scheme.eval_level`), and
+   whether a read of it does anything (`runs_at_read`): a level above `pure` or a method it calls.
+   So `h = maxOf`, `h = λa b → maxOf a b` and `h =` a block that ends in `maxOf` publish the same
+   interface, and a rewrite among them moves no importer. So a body that only calls `Debug` is `debug`
+   in every module, which a pure function may call. The read is an effect site (§16.2), a binding the
+   release optimiser keeps (`backend.md` §9 item 1); it was a switch point of the ownership walk
+   too (`ownership-kernel.md` §13 item 12) until that item was withdrawn the same day (#3341). Before, the read joined nothing, so a helper `getZ ⊤ = zeroV` over an
+   impure `make` was `pure`, a release build dropped an unread call of it, and the read of an
+   impure thunk or applied function inside a pure function was accepted
+   (`run/ThunkReadRunsEvidence`, `run/AppliedReadRunsEvidence`,
+   `check/bad/ThunkReadInPureCallback`, `check/bad/AppliedReadInPureCallback`,
+   `run/ThunkReadDebugInPureCallback`). For an `applied` function the body runs at the first call
+   of what the read answers, so the class of the read's type, not the read's ambient, calls those
+   methods: a direct call, a helper that answers the function, and a call of that answer are calls
+   of the body, and a read that is never called runs nothing. A method the read
+   runs must not suspend, because a read has no suspendable form: each read puts a `sync` demand of
+   kind `read` on its copy of each method (§15.2 item 7), `must_not_suspend` at the read. Without
+   it, a suspending method printed `NaN` in development and `[object Object]1` in release
+   (`build/bad/ThunkReadSuspendingMethod`).
+   *Amended 2026-12-31 (#3429, the manager's decision; the owner may reverse it): **an applied
+   function's body runs at its read too.*** The sentences above about the first call of what the
+   read answers are withdrawn. An applied function whose read can be seen is read through its read
+   entry (`Convention.read`; `language.md` §6's table, amended 2026-12-31), and the closure the
+   read answers runs none of the body. So a read of a thunk and a read of an applied function are
+   one rule: the read joins the methods its evaluation calls, and a class at the level of its
+   evaluation class, into its ambient, and not into the read's function type. A written call of
+   the name is a read and then a call, so it joins the same into the code it is in. A method
+   call, an operator, a derived `eq` or `compare` and evidence that name such a value also read
+   and then call it, at each call, but no read is noted for them, so they join nothing: a hole
+   older than this amendment, #3438. An applied function whose
+   read cannot be seen is pure and calls no method, so the join is empty whichever reading is
+   taken. `check/bad/AppliedReadInPureCallback` keeps `t1`, a read inside the pure function, and
+   drops `t2` and `t3`, which read outside it and only call the closure inside: they check.
+   *Amended 2026-12-31 (#3438): **a method answered by such a value reads it at each call.*** A
+   wanted answered by a value whose body runs at its read — an own declaration, or an import that
+   publishes `runs_at_read` — is noted as a read whose ambient is the wanted's method type, not
+   the code around the use: a class at the body's level, and the answer's copies of the methods
+   the body calls, each with the `read` demand above, are called by that type's class
+   (`ThunkReads.answer`). Each call of the method then calls them. A method call and an
+   operator call the method type where they are; a derived answer's argument flows into the
+   derived method type (rule 7), and so into a derived row's bit; evidence is called where the
+   callee calls its `where` method. So the hole of the amendment above is closed: inside a pure
+   function each of these is `impure_callback`, as the written call is
+   (`check/bad/AppliedMethodInPureCallback`), and `--release` keeps a call whose answer nothing
+   reads (`run/AppliedMethodReleaseKept`, which printed `0` four times in release before). A method the body calls that suspends is `must_not_suspend` at the call, as at a written read (`build/bad/AppliedMethodSuspendingMethod`, which built before and dropped the rest of a suspending `mk`).
 2. **Unification joins.** Two function types that unify are one class, and so are the expansions
    of one alias applied to one argument list when unification merges the two names without
    meeting their expansions (`Unify.throughAlias`).
@@ -1371,6 +1433,39 @@ every group of the module has been checked (§14.4).
    own copy. `Js.ref` stays `pure`: as `impure` it makes core's own `Schema.derivedInt32`, a
    polymorphic value over a monomorphic memo cell, an `impure_polymorphic_value`, and the type
    rule's hole of the same root is #2520.
+   *Amended 2026-12-31 (#2520):* `Js.ref` is `impure` now (`boundary.md` §4.2), and
+   `Schema.compiled` makes that memo cell under `Js.pure`. The rule of this amendment stays: a body
+   under `Js.pure` is `pure` and may still make a cell, `Js.pure λ⊤ → Js.ref λ⊤ → 0`.
+
+   *Amended 2026-12-30 (#3374, the manager's decision; the owner may reverse it): **a value whose
+   body runs at its read is not fixed.*** The premise of the two amendments above is that a
+   top-level value with no parameters is evaluated once, when its module is loaded. That is false
+   for a value that takes evidence and whose body is no `lambda` (rule 1, amended 2026-12-30): it
+   is evaluated at each read, once per evidence. So each read gets fresh copies of its classes, as a
+   function's call does. Fixed, its classes were one class for every reader, and once rule 1 joined
+   the read, one reader that handed an impure method made every reader impure: a read with a pure
+   method inside a pure function was refused, in its own module and across modules
+   (`run/ThunkReadersApart`, `run/ThunkReadersApartImported`). A thunk that makes a cell makes one
+   each time its body runs, and its memo keeps one slot keyed on the identity of each evidence
+   argument (`language.md` §6's table). Reads that pass the same evidence with no other read between
+   share the cell and see each other's writes. A read that passes other evidence makes a cell of its
+   own and evicts the slot, and evidence built at the read makes a new cell at each read
+   (`run/ThunkCellPerEvidence`). Copying the classes per read stays sound for that cell for two
+   reasons. First, checker-v2.md §8.4's value
+   restriction keeps a cell's type one type. Second, a function read out of a cell is unknown code
+   to a pure function, whatever its class. *Not closed:* the value restriction reads only the
+   quantified variables at non-covariant positions. A method of a parameterised type is one
+   function for every argument, `make : Int → Box x`, so `zeroV : a where a.make : Int → a` read at
+   `Box Int` and at `Box String` passes the same evidence, and both reads get the one `Box` and the
+   cell inside it: a write of `7` through the first is read through the second as a `String`
+   (#3415). That hole is the type rule's and the memo's, not the classes'.
+   *Amended 2026-12-30 (#3415, the manager's decision; the owner may reverse it): closed by the
+   memo.* A value that takes evidence keeps its value only when its evaluation is pure and makes
+   nothing (`language.md` §6's table, amended 2026-12-30). A thunk that makes a cell runs its body
+   at each read, so each read makes a cell of its own and no two reads share one, whatever their
+   evidence: `run/ThunkCellPerEvidence` prints 0, 0, 0, and `run/ThunkCellPerType` reads `Box Int`
+   and `Box String` apart, in its own module and from another. The sentences above about reads
+   that share a cell describe the memo before this amendment.
 
    The set of fixed values is read off the evaluation classes that the solve gives, so
    `Effects.run` solves again with that set until the set stops growing. It can only grow, because
@@ -1760,7 +1855,11 @@ Six places, each a boundary where a beni function is called by something that ca
    fiber-run initialiser per value (and an order for them) or a program whose `main` is a thunk,
    which decision 5a declined for `main`; neither has a use case today that `λ() -> …` does not
    serve. *Reversal:* drop the demand and give such values a runtime initialiser; nothing that
-   checks today stops checking.
+   checks today stops checking. *Amended 2026-12-30 (#2834, #3374):* a value that takes evidence
+   runs its body at a read, not at load (§14.3 rule 1), and the classes of its methods are copied
+   per read (rule 3), so the value's own demand no longer reaches them. Each read puts a `sync`
+   demand of kind `read` on its copy of each method the evaluation calls instead: `must_not_suspend` at the read, which
+   names the value (`build/bad/ThunkReadSuspendingMethod`).
 
 ### 15.3 How a demand travels
 
@@ -1956,7 +2055,8 @@ reaches no `$s` body, and elimination (`backend.md` §9) writes none.
   program can tell apart.
   *Amended 2026-11-15 (#1788):* that holds only for a value whose body makes nothing (§14.3 rule
   3, amended the same day: a value by checker-v2.md §8.4's syntax, or a block of such bindings). A
-  `pure` call can make a cell (`Js.ref`), so any other value is fixed too and has one body.
+  `pure` call can make a cell (`Js.ref` then, a body under `Js.pure` since 2026-12-31), so any other
+  value is fixed too and has one body.
 
 ### 16.3 The lowering
 
@@ -2564,8 +2664,8 @@ pub isDone : Deferred a → Bool           -- impure
 every program (decision 3; rule 7: nothing withheld). **Every operation must infer `impure`**, the
 owner's A5 where it is load-bearing: `make` because two cells made by two calls are two identities
 and `--release` may not merge them, `get` because two reads around a `set` are two different values
-and `--release` may not memoise one into the other (report 22 §4.1). `Js.ref` is `pure`, so `make`
-cannot be a bare `Js.ref`; its body builds its cell with an operation that is `impure`, and the
+and `--release` may not memoise one into the other (report 22 §4.1). `Js.ref` was `pure` until 2026-12-31 (#2520), so `make`
+could not be a bare `Js.ref`; its body builds its cell with an operation that is `impure`, and the
 fixtures below are what proves it. `update` and `modify` are §17.2's. There is no `getAndSet`,
 `updateAndGet` and the like: each is a `modify` (`Ref.ts:59-747` has a dozen of them, every one a
 `modify` with a fixed function).

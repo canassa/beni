@@ -1,0 +1,3 @@
+element "root"
+click [data-role=rename]
+click [data-role=grow]

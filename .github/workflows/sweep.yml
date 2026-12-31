@@ -7,7 +7,7 @@
 # Three jobs:
 #   build   checks out `commit` and builds two beni from it: the
 #           self-hosted ReleaseSafe one that the gates install
-#           (`zig build beni-fmt-check`, zig-out/safe/bin/beni) and, with
+#           (`zorg build beni-fmt-check`, zig-out/safe/bin/beni) and, with
 #           `fast`, the LLVM ReleaseFast one (`-Doptimize=ReleaseFast`) and,
 #           with `reference`, a ReleaseSafe one that carries the test
 #           platform `browser-reference` (`-Dplatform=tests/platforms/reference`),
@@ -26,7 +26,9 @@
 # the CPU of the build job can stop with an illegal instruction on another.
 # Nix comes from .github/actions/nix (the hosted runners have none), and
 # the script runs inside `nix develop` of `commit`'s flake.nix, so it gets
-# the Node and Zig that the gates of that commit use.
+# the Node and the compiler that the gates of that commit use: Zorg, or Zig
+# for a commit from before the shells moved to Zorg. Each build step runs
+# whichever of the two the shell has.
 #
 # The inputs reach `run:` only through `env:` and are checked before use.
 # The token can only read the repository, no secret is used, and every
@@ -110,25 +112,25 @@ jobs:
         with:
           flake: ./src
 
-      - name: the ReleaseSafe beni (zig build beni-fmt-check)
+      - name: the ReleaseSafe beni (zorg build beni-fmt-check)
         timeout-minutes: 30
         working-directory: src
         run: |
           start=$(date +%s)
           # The step also runs `beni fmt --check` over the commit; a sweep of a
           # commit with an unformatted file still needs its beni.
-          nix develop --command zig build beni-fmt-check -Dcpu=baseline || test -x zig-out/safe/bin/beni
+          nix develop --command sh -c 'exec "$(command -v zorg || command -v zig)" build "$@"' build beni-fmt-check -Dcpu=baseline || test -x zig-out/safe/bin/beni
           echo "ReleaseSafe beni built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p ../bin/safe
           cp zig-out/safe/bin/beni ../bin/safe/beni
 
-      - name: the ReleaseFast beni (zig build -Doptimize=ReleaseFast)
+      - name: the ReleaseFast beni (zorg build -Doptimize=ReleaseFast)
         if: ${{ inputs.fast }}
         timeout-minutes: 40
         working-directory: src
         run: |
           start=$(date +%s)
-          nix develop --command zig build -Doptimize=ReleaseFast -Dcpu=baseline
+          nix develop --command sh -c 'exec "$(command -v zorg || command -v zig)" build "$@"' build -Doptimize=ReleaseFast -Dcpu=baseline
           echo "ReleaseFast beni built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p ../bin/fast
           cp zig-out/bin/beni ../bin/fast/beni
@@ -144,7 +146,7 @@ jobs:
         working-directory: src
         run: |
           start=$(date +%s)
-          nix develop --command zig build -Doptimize=ReleaseSafe -Dplatform=tests/platforms/reference -Dcpu=baseline -p "$RUNNER_TEMP/ref"
+          nix develop --command sh -c 'exec "$(command -v zorg || command -v zig)" build "$@"' build -Doptimize=ReleaseSafe -Dplatform=tests/platforms/reference -Dcpu=baseline -p "$RUNNER_TEMP/ref"
           echo "browser-reference beni built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p ../bin/ref
           cp "$RUNNER_TEMP/ref/bin/beni" ../bin/ref/beni

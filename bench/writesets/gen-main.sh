@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Write a Main.beni into a corpus `zig build bench -- --generate=<n>` made
+# Write a Main.beni into a corpus `zorg build bench -- --generate=<n>` made
 # (copied out of .zig-cache/bench-gen and run through `beni fmt
 # --migrate-names`), mounting one Tea.sandbox per Gen.Data.Store module, so
 # the write-set pass analyses every store's `update` (research 63 §4).

@@ -30,7 +30,7 @@ The owner, Cesar Canassa, opened issue #128 and took its three open questions on
 |---|---|---|
 | Which platforms at launch? | **`browser-direct` only**, plus a printing sample on the `node` platform. The starting samples are programs that build for `browser-direct` today (`tests/corpus/browser/direct/` lists them). A `browser-direct` program can fail until the work on that platform lands; the page and §4.3 say which samples work. | 2026-10-15 09:44 UTC |
 | Which editor? | **CodeMirror 6**, loaded from a CDN with pinned versions, with a small beni grammar. | 2026-10-15 09:39 UTC |
-| Where does it live? | **This repository**, in `playground/`. A `zig build` step writes the static directory, and the site build of issue #127 (PR #121) copies it to `/beni/playground/`. | 2026-10-15 09:39 UTC |
+| Where does it live? | **This repository**, in `playground/`. A `zorg build` step writes the static directory, and the site build of issue #127 (PR #121) copies it to `/beni/playground/`. | 2026-10-15 09:39 UTC |
 
 The first answer to the platform question read "browser-tea only — just browser-direct". It
 contradicted itself, so it was asked again; the decision above is the second answer.
@@ -292,13 +292,13 @@ the page says so next to the sample list.
 file. The counter and the printing program are `playground/samples/<platform>/*.beni`, under the
 format gate. TodoMVC is the `Sandbox` variant of the benchmark, with no storage and no routing:
 both need what an opaque-origin frame does not have (`localStorage`, a history of its own).
-`zig build playground` copies it into the site as `samples/browser-direct/TodoMVC.beni`, so it
+`zorg build playground` copies it into the site as `samples/browser-direct/TodoMVC.beni`, so it
 is kept once. The page's note says that `browser-direct` is new and that some programs that build
 for `browser-tea` do not build for it yet.
 
 *Amended 2026-12-14 (#2802, slice B7 of #966):* the Counter and TodoMVC samples build for
 `browser-inline` and are the files `playground/samples/browser-inline/` (`Counter.beni`, the CSS
-of both, and `TodoMVC.beni`, which `zig build playground` writes there). The ball machine stays on
+of both, and `TodoMVC.beni`, which `zorg build playground` writes there). The ball machine stays on
 `browser-tea`, in `samples/browser-tea/BallMachine/`, installed from
 `tests/corpus/browser/tea/BallMachine` as before: on `browser-inline` the default checker refuses
 it for its records written in place, and its move waits for the checker of that platform
@@ -307,6 +307,18 @@ shared link that names it. The Counter and TodoMVC links the page writes name `b
 `test-playground` builds the pages it lists (the Counter, TodoMVC and the `browser/inline/`
 pages) for `browser-inline`, and the ball machine for `browser-tea`.
 
+*Amended 2026-12-28 (#966, slice B7, lane mig409):* the ball machine moves to `browser-inline`.
+Its modules are `tests/corpus/browser/inline/BallMachine/`, installed as
+`samples/browser-inline/BallMachine/`, with its CSS beside them
+(`playground/samples/browser-inline/BallMachine.css`); `samples/index.json` names
+`browser-inline`, and `test-playground` builds and dumps it for that platform. The inline copy
+differs from `tests/corpus/browser/tea/BallMachine/` in three copies the ownership checker
+asks for (a signal's ball, a ball `move` writes, a ball `collide` pushes), each a value a later
+read would see changed in place, and in the world the page keeps: a deep copy
+(`Physics.snapshot`, taken inside `Ref.with`), since the machine goes on writing its own in
+place between the page's updates. The `browser-tea` copy stays until that platform is deleted. The platform selector keeps
+`browser-tea` for a shared link that names it.
+
 *Amended 2026-10-15, issue #143:* a sample can have a CSS file next to its `.beni`, which opens in
 the CSS pane with it (§4.6, *The samples' CSS*).
 
@@ -314,7 +326,7 @@ the CSS pane with it (§4.6, *The samples' CSS*).
 on `browser-tea`: four fibers run the control program the page shows, a fifth steps the physics,
 and `view` draws the machine as one SVG scene. Its `.beni` is the fixture
 `tests/corpus/browser/tea/BallMachine/`, which drives the sample itself on the page's
-virtual clock, and `zig build playground` copies it into the site as
+virtual clock, and `zorg build playground` copies it into the site as
 `samples/browser-tea/BallMachine/`, as it copies TodoMVC; its CSS is
 `playground/samples/browser-tea/BallMachine.css`. The machine is dark in both schemes: in the
 light one it is a dark panel on a light page (§4.6, *The samples' look*).
@@ -563,7 +575,7 @@ native threaded build. Items 1 and 4 prove it; items 2 and 3 test the page itsel
    round trip for both platforms, the grammar's names for comments, strings, keywords,
    notation and markup, and the vendored editor modules against their checksums and the import
    map (§4.2).
-3. **Not a gate:** `zig build test-playground-page` drives the site in a headless Chrome
+3. **Not a gate:** `zorg build test-playground-page` drives the site in a headless Chrome
    (`tests/browser/playground.mjs`, `nix develop .#browser`; no network, since the editor's
    modules are files of the site): every request stays on the site, the first sample builds
    and loads in the frame, a click in the frame changes the counter, every sample builds and
@@ -574,7 +586,7 @@ native threaded build. Items 1 and 4 prove it; items 2 and 3 test the page itsel
    *Amended 2026-11-04 (issue #142):* when the beni editor lands (§10.10), item 2's check of the
    vendored modules and item 3's checks that read CodeMirror go with `vendor/`. Every other check
    of items 2 and 3 stays.
-4. **Not a gate:** `zig build test-playground` runs the shipped `ReleaseSmall` `.wasm` (§7.1) on
+4. **Not a gate:** `zorg build test-playground` runs the shipped `ReleaseSmall` `.wasm` (§7.1) on
    the hand-picked programs of `tests/blackbox/playground_test.zig` (amended 2026-11-01, below), and
    compares every output file, both streams and the exit code with the native compiler's.
 
@@ -736,7 +748,7 @@ In each run the printing sample's frame printed its lines.
 
 ### 7.3 The cost in the gates
 
-The tests of §6 in `zig build gates`, in instructions (the budget's unit, 4 300 million a
+The tests of §6 in `zorg build gates`, in instructions (the budget's unit, 4 300 million a
 test): the WebAssembly compiler on a printing program, 3 579 million; on the diagnostics,
 2 700 million; the native compiler with no threads, 927 to 2 568 million a test. The
 self-hosted `.wasm` and the native compiler with no threads each add one compile of the
@@ -792,7 +804,7 @@ to differ there, the second on a phone with little memory.
 
 ## 9. Build and deploy
 
-`zig build playground` writes the static site to `zig-out/playground/`: `index.html`, the
+`zorg build playground` writes the static site to `zig-out/playground/`: `index.html`, the
 JavaScript of §3 to §5, the samples of §4.3, and `beni.wasm` (`ReleaseSmall`, LLVM). Every URL in it is relative, so
 the directory works under any path, `/beni/playground/` included. No workflow in this repository
 deploys it: the site build of issue #127 runs the step and copies the directory (§1).
@@ -804,9 +816,9 @@ not part of either pull request.
 *Amended 2026-10-19 (issue #423, the retirement of `browser-direct`):* the page's platforms are
 `browser-tea` (a page), `browser-inline` (a page compiled whole, new) and `node` (a program that
 prints). The samples that drew in the frame moved with their files to
-`playground/samples/browser-tea/`, and `zig build playground` writes TodoMVC there (§4.3's amendment of 2026-12-14 moved Counter and TodoMVC to `samples/browser-inline/`). A shared link
+`playground/samples/browser-tea/`, and `zorg build playground` writes TodoMVC there (§4.3's amendment of 2026-12-14 moved Counter and TodoMVC to `samples/browser-inline/`). A shared link
 naming `browser-direct` opens on the default platform, as any link naming a platform the page does
-not offer does. `zig build test-playground` builds `browser/tea/` pages for `browser-tea` and
+not offer does. `zorg build test-playground` builds `browser/tea/` pages for `browser-tea` and
 `browser/inline/` pages for `browser-inline`, and TodoMVC for `browser-tea` (since 2026-12-14, for `browser-inline`; §4.3).
 
 ## 10. The page's own code in beni
@@ -930,7 +942,7 @@ The page runs code in three realms. Each becomes a beni program:
   - Every run has an id, and every message of the run carries it. A message with the id of an
     older run is dropped, so a slow frame of an earlier build cannot write into the console of a
     newer one.
-- **The build.** `zig build playground` builds the three programs with the native compiler of the
+- **The build.** `zorg build playground` builds the three programs with the native compiler of the
   same build and writes them into the site, beside `beni.wasm`. The site stays static (§9).
 - **The format gate** (`beni-fmt-check`) covers every `.beni` file under `playground/`, as it
   covers the samples now (§4.3).
@@ -1094,7 +1106,7 @@ page's view, so the editor and the page move in one pull request.
 - **The JavaScript that remains calls the beni that has landed.** A file that is still JavaScript
   imports the beni modules from a development `--library` build of `playground/src/`
   (`backend.md` §2), which keeps the source field names of what it exports (`boundary.md` §4,
-  *What JavaScript may read of a beni value*). `zig build playground` writes that build into the
+  *What JavaScript may read of a beni value*). `zorg build playground` writes that build into the
   site. *Amended 2026-11-04:* a `--release --library` build is about a third of the size (§10.7,
   step 2, *As built*), but it renames its exports, so no hand-written file can import them
   (#1901). The library build also writes `_core/Task.mjs` and `_platform/_browser/Rt.mjs`, which

@@ -32,4 +32,4 @@ main = Io.run λ⊤ →
                 Log.info "no span"
     _ = Clock.adjust clock (Duration.millis 20)
     Task.join worker
-    Node.printLines (Ref.get seen)
+    Node.printLines (Ref.with seen List.copy)

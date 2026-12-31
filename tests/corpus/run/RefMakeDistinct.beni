@@ -17,4 +17,4 @@ main : Program
 main =
     ( a, b ) = pair ⊤
     Ref.set a 1
-    Node.print "a ${String.fromInt (Ref.get a)}, b ${String.fromInt (Ref.get b)}"
+    Node.print "a ${Ref.with a String.fromInt}, b ${Ref.with b String.fromInt}"

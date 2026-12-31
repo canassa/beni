@@ -17,7 +17,7 @@ independent : ⊤ → String
 independent ⊤ =
     r = Ref.make [ 0 ]
     a = Ref.modify r λxs → ( List.push (List.copy xs) 5, xs )
-    "${size (List.push a 6)} ${size (Ref.get r)}"
+    "${size (List.push a 6)} ${Ref.with r size}"
 
 
 fresh : ⊤ → String
@@ -25,7 +25,7 @@ fresh ⊤ =
     r = Ref.make [ 0 ]
     a = Ref.modify r λxs → ( [ 9 ], xs )
     Ref.update r λxs → List.push xs 1
-    "${size (List.push a 6)} ${size (Ref.get r)}"
+    "${size (List.push a 6)} ${Ref.with r size}"
 
 
 main : Program

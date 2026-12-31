@@ -1,16 +1,17 @@
-# Each request and its answer; the Worker's console after each.
+{"hooks": false}
+# Each request and its answer; the Worker's console after the last.
 {"path": "/"}
 {"path": "/html"}
 {"path": "/empty"}
-{"path": "/bad"}
-{"path": "/platform-header"}
+{"path": "/bad", "until": "a 204 response takes no body"}
+{"path": "/platform-header", "until": "x-beni- names are refused"}
 {"path": "/redirect"}
-{"path": "/redirect-bad-status"}
-{"path": "/redirect-bad-target"}
-{"path": "/status-999"}
-{"path": "/bad-name"}
-{"path": "/bad-value"}
-{"path": "/invalid-then-header"}
+{"path": "/redirect-bad-status", "until": "a redirect's status is"}
+{"path": "/redirect-bad-target", "until": "does not resolve"}
+{"path": "/status-999", "until": "not 999"}
+{"path": "/bad-name", "until": "is not a token"}
+{"path": "/bad-value", "until": "holds a control character"}
+{"path": "/invalid-then-header", "until": "not 999"}
 {"path": "/header-bad"}
 {"method": "POST", "path": "/method?x=1", "body": "ignored"}
 {"path": "/var"}

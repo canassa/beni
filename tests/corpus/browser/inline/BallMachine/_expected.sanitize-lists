@@ -1,0 +1,1 @@
+The playground's Ball machine on browser-inline: the page's transcript under the list stale-read sanitiser, with its records written in place. The physics writes the world's balls in place, the signals and the page hold copies (Physics.ownBall, Physics.snapshot), and the control fibers write the world through closures kept in the machine's record.

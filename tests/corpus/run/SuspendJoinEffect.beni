@@ -23,8 +23,8 @@ main : Node.Program
 main = Io.run λ⊤ →
     cell = Ref.make 0
     branch cell True
-    first = Ref.get cell
+    first = Ref.with cell identity
     branch cell False
     loop cell 3
-    last = Ref.get cell
+    last = Ref.with cell identity
     Node.print "${first} ${last}"

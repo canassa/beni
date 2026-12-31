@@ -118,7 +118,7 @@ main = Io.run λ⊤ →
         , "${ints wc} ${ints c}"
         , "${ints wd} ${ints d}"
         , "${ints we} ${ints (Maybe.withDefault (Queue.poll qu) [])}"
-        , "${ints wh} ${ints (Ref.get cell)}"
-        , "${ints wf} ${ints (Ref.get store)}"
-        , "${ints wg} ${ints (Ref.get lost)}"
+        , "${ints wh} ${Ref.with cell ints}"
+        , "${ints wf} ${Ref.with store ints}"
+        , "${ints wg} ${Ref.with lost ints}"
         ]

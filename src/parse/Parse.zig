@@ -6473,7 +6473,7 @@ const fragment_pieces = [_][]const u8{
 
 // PRNG-driven stand-in for the fuzzer (the toolchain's fuzz mode does not
 // build on 0.16.0): token soup and grammar fragments, mixed at random.
-// Opt-in (`zig build fuzz`, `fuzzing.zig`); the gates run the inputs above,
+// Opt-in (`zorg build fuzz`, `fuzzing.zig`); the gates run the inputs above,
 // one per check. `BENI_STRESS_ITERATIONS` raises the count for a long run.
 test "stress: token soup and grammar fragments never panic and always yield a well-formed tree" {
     try fuzzing.skipUnlessFuzzing();

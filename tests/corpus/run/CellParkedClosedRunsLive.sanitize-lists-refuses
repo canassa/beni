@@ -1,4 +1,10 @@
 # A closure that a holder runs twice rotates two cells through a park (and with none; List.map, List.foldl), and each caller writes the rotated list in place while the first cell holds it: each write is refused (ownership-kernel.md §13 item 12 (a), amended 2026-12-14; #2995).
-30:10 list_still_used List.push
-44:10 list_still_used List.push
-60:10 list_still_used List.push
+25:26 borrow_escapes The
+26:9 stored_still_used Ref.set
+29:9 stored_still_used Ref.set
+40:26 borrow_escapes The
+41:9 stored_still_used Ref.set
+43:9 stored_still_used Ref.set
+54:26 borrow_escapes The
+55:9 stored_still_used Ref.set
+58:9 stored_still_used Ref.set

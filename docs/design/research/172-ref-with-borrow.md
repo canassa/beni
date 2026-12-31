@@ -144,6 +144,19 @@ keep it. The borrow cannot see that, so those programs must copy. This is the pr
 gives up for the deletion of §13's machinery; no root among the 45 is outside the corpus (none is an
 example, a playground sample or a platform).
 
+*Note, 2026-12-30 (slice R3, #3340):* the count as built is larger. After the scripted rewrite, a second
+script (`fixloop`, in the R3 branch only) put a copy at each site that (B) refused in a root master
+accepts, from the type of the contents: **252 sites in 85 roots**, against the 172 in 45 above. By the
+shape of the copy: 180 sites in 56 roots `List.copy`; 21 in 15 a `List.copy` of one field; 13 in 8 a
+record built new around copied fields; 12 in 8 `Record.copy`; 12 in 4 a tuple built new; 11 in 9
+`List.map` over the elements (a list of records); 3 in 3 `Dict.map`. The sites were not classed W, S or
+K one by one. Two causes of the gap: the loan rule accepted more `identity` reads of a cell
+of lists than §4 (b) classed as W, S or K (a value bound and then only read later counts as kept), and
+(B) refuses through a callback that keeps an element whole (`List.map ps Record.copy` of records that
+hold a list). And two examples need a change, which §4 (b) did not expect (`examples/chat/server`,
+`examples/todo/server`): chat's sockets needed the amendment of §13 item 14 of the same day (a host value is no part,
+#3360), and todo's `list` copies its records.
+
 **Recommendation: a scripted rewrite, not `beni fmt --migrate-ref-get`.** The right rewrite of a site
 depends on the type of the contents (P or not) and on the purity of its consumers, which a formatter
 does not know: `beni fmt` works on one file's syntax. And 2 366 of the 2 371 uses are this repository's

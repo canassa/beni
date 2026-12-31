@@ -1,0 +1,1 @@
+A read of a thunk whose every method is pure is pure: inside the function `Ref.with` borrows the cell list to, beside a fiber that writes the cell in place, it is accepted, and every write runs in place (transparent-effects-proposal.md §14.3 rule 1, amended 2026-12-30; ownership-kernel.md §13 item 12, *A switch point*; #2834). Its live twin is check/bad/ThunkReadInPureCallback.

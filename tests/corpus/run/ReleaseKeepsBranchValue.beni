@@ -26,66 +26,70 @@ size _ = 1
 
 thenRecord : Ref (List Int) → String
 thenRecord r =
-    y1 = if Ref.get r == [ 0 ] then { a = Ref.set r [ 1 ], b = 0 } else { a = ⊤, b = 1 }
-    ints (Ref.get r)
+    y1 = if Ref.with r List.copy == [ 0 ] then { a = Ref.set r [ 1 ], b = 0 } else { a = ⊤, b = 1 }
+    Ref.with r ints
 
 
 elseRecord : Ref (List Int) → String
 elseRecord r =
-    y1 = if Ref.get r == [ 1 ] then { a = ⊤, b = 1 } else { a = Ref.set r [ 2 ], b = 0 }
-    ints (Ref.get r)
+    y1 = if Ref.with r List.copy == [ 1 ] then { a = ⊤, b = 1 } else { a = Ref.set r [ 2 ], b = 0 }
+    Ref.with r ints
 
 
 caseTuple : Ref (List Int) → String
 caseTuple r =
     y1 =
-        case List.length (Ref.get r) of
+        case Ref.with r List.length of
             1 →
                 ( Ref.set r [ 3 ], 0 )
 
             _ →
                 ( ⊤, 1 )
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 nestedList : Ref (List Int) → String
 nestedList r =
-    y1 = [ ( if Ref.get r == [ 0 ] then Ref.set r [ 4 ] else ⊤, 0 ) ]
-    ints (Ref.get r)
+    y1 = [ ( if Ref.with r List.copy == [ 0 ] then Ref.set r [ 4 ] else ⊤, 0 ) ]
+    Ref.with r ints
 
 
 readOnce : Ref (List Int) → String
 readOnce r =
-    y1 = if Ref.get r == [ 0 ] then { a = Ref.set r [ 5 ], b = 0 } else { a = ⊤, b = 1 }
+    y1 = if Ref.with r List.copy == [ 0 ] then { a = Ref.set r [ 5 ], b = 0 } else { a = ⊤, b = 1 }
     n = size y1
-    ints (Ref.get r) ++ String.fromInt n
+    Ref.with r ints ++ String.fromInt n
 
 
 inLambda : Ref (List Int) → String
 inLambda r =
     y1 = (λk → { a = if True then Ref.set r [ 6 ] else ⊤, b = k }) 0
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 deep : Ref (List Int) → String
 deep r =
     y1 =
-        case List.length (Ref.get r) of
+        case Ref.with r List.length of
             1 →
-                if Ref.get r == [ 0 ] then
+                if Ref.with r List.copy == [ 0 ] then
                     { a = ( Ref.set r [ 7 ], 0 ), b = 0 }
                 else
                     { a = ( ⊤, 1 ), b = 1 }
 
             _ →
                 { a = ( ⊤, 2 ), b = 2 }
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 logged : Ref (List Int) → String
 logged r =
-    y1 = if Ref.get r == [ 0 ] then { a = Debug.log "logged" 8, b = 0 } else { a = 9, b = 1 }
-    ints (Ref.get r)
+    y1 =
+        if Ref.with r List.copy == [ 0 ] then
+            { a = Debug.log "logged" 8, b = 0 }
+        else
+            { a = 9, b = 1 }
+    Ref.with r ints
 
 
 main : Program

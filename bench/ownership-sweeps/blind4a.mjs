@@ -104,7 +104,7 @@ const WRITES = {
 };
 for (const [fold, mkf] of Object.entries(FOLDS)) for (const [esc, mke] of Object.entries(ESCAPES)) for (const [wr, w] of Object.entries(WRITES)) for (const twin of ['live', 'dead']) {
   const cb = `${w}\nk = [ x ]\n${mke('k')}\nk`;
-  const body = `r = Ref.make [ n ]\nout =\n${ind(mkf(cb), 4)}\n${twin === 'live' ? 'show (Ref.get r) ++ "/" ++ show out' : 'show out'}`;
+  const body = `r = Ref.make [ n ]\nout =\n${ind(mkf(cb), 4)}\n${twin === 'live' ? 'show (Ref.with r identity) ++ "/" ++ show out' : 'show out'}`;
   const main = [
     'import Dict\nimport List\nimport Node exposing (Program)\nimport Ref\nimport Set\nimport String\n',
     SHOW,
@@ -165,7 +165,7 @@ const ENTRY = {
     model: '{ items : List Int, keep : Ref (List Int) }',
     init: 'xs = [ 1, 2 ]\n{ items = xs, keep = Ref.make xs }',
     update: '{ model | items = List.push model.items msg }',
-    reads: { live: 'Ref.get model.keep', dead: 'model.items' },
+    reads: { live: 'Ref.with model.keep identity', dead: 'model.items' },
     steps: 'click #add\nclick #add\n',
   },
   // `update` puts the model's list in a `Ref`, then a later `update` writes it.
@@ -173,7 +173,7 @@ const ENTRY = {
     model: '{ items : List Int, keep : Ref (List Int), step : Int }',
     init: '{ items = [ 1, 2 ], keep = Ref.make [], step = 0 }',
     update: 'if model.step == 0 then\n    Ref.set model.keep model.items\n    { model | step = 1 }\n\nelse\n    { model | items = List.push model.items msg }',
-    reads: { live: 'Ref.get model.keep', dead: 'model.items' },
+    reads: { live: 'Ref.with model.keep identity', dead: 'model.items' },
     steps: 'click #add\nclick #add\nclick #add\n',
   },
   // `update` makes a new list, puts it in a `Ref` and answers it.
@@ -181,7 +181,7 @@ const ENTRY = {
     model: '{ items : List Int, keep : Ref (List Int), step : Int }',
     init: '{ items = [ 1, 2 ], keep = Ref.make [], step = 0 }',
     update: 'if model.step == 0 then\n    ys = List.copy model.items\n    Ref.set model.keep ys\n    { model | items = ys, step = 1 }\n\nelse\n    { model | items = List.push model.items msg }',
-    reads: { live: 'Ref.get model.keep', dead: 'model.items' },
+    reads: { live: 'Ref.with model.keep identity', dead: 'model.items' },
     steps: 'click #add\nclick #add\nclick #add\n',
   },
 };

@@ -73,6 +73,84 @@ largest : List a → Maybe a
   each call, at compile time.
 - An unannotated function infers its constraints, up to 64. Past 64, write the annotation.
 
+### Values with a `where` clause
+
+A top-level value with a `where` clause and no parameters is computed at each read. Its body is
+part of the read. When the body or a method that the read gives it is impure, the read is impure,
+so a pure function, such as the function that `Ref.update` calls, cannot read it. When the body
+and the methods are pure, the read is pure. When the body is pure and calls nothing (literals,
+lambdas, names of values with no `where`, and records, tuples and lists of them), the value
+keeps the result of the last evidence that it got, and a read with the same evidence uses it
+again. Any other body runs at each read, so each read gets its own value and its own cells: one
+method can serve two types (`make : Int → Box x`), so two reads with the same evidence can be at
+two types. If the value is a function, the same holds: a body that is not kept runs once at
+each read, and the function that the read gives runs none of the body again. Thus `f = nextId`
+followed by two calls of `f` uses one counter that `nextId` makes. A call `nextId 1` is a read and
+then a call, so each written call runs the body. When such a value is a type's method, a method
+call `x.eq y`, an operator `==` or `<`, a derived `eq` or `compare` that uses it, and a `where`
+method that it answers are also a read and then a call: each call runs the body, and is impure
+when the body is impure. Handing the value to `List.map` is one read. A
+read cannot wait, so a method that the body calls when it runs must not suspend
+(`must_not_suspend` at the read). A method that the body only puts in a lambda that it returns
+runs when that lambda is called, so it can suspend there.
+
+```beni
+import Ref
+
+
+nextId : a → Int
+    where a.eq : a, a → Bool
+nextId =
+    r = Ref.make 0
+    λx →
+        Ref.update r λn → n + 1
+        Ref.with r λn → n
+
+
+pub twoIds : ⊤ → List Int
+twoIds ⊤ =
+    f : Int → Int
+    f = nextId
+    one = f 1
+    two = f 2
+    [ one, two ]
+```
+
+`twoIds ⊤` is `[ 1, 2 ]`.
+
+```beni refused=impure_callback
+import Log
+import Ref exposing (Ref)
+
+
+pub type Tick
+    = Tick Int
+
+
+pub make : Int → Tick
+make n =
+    Log.info "make"
+    Tick n
+
+
+zero : a
+    where a.make : Int → a
+zero = a.make 0
+
+
+pub count : Ref Int → ⊤
+count r = Ref.update r λk →
+    t : Tick
+    t = zero
+    k + 1
+```
+
+A type's method written so (for example `eq =` a block that ends in a lambda) can be given to
+code that calls it later, as `[ Box 1 ] == [ Box 1 ]` and `List.member` do. The ownership checker
+then reads what the function that the body gives does with its parameters. If that function
+changes or keeps a parameter, or the checker cannot see which function the body gives, the
+program is refused.
+
 ## `eq` and `compare`
 
 `==` and `≠` call the receiver type's `eq`; `<`, `≤`, `>` and `≥` call its `compare`. Both
@@ -170,7 +248,8 @@ pub counts : List String → Result String (List Count)
 counts texts = decodeAll texts
 ```
 
-Sources: `docs/design/language.md` §5.1, §6.3; `docs/design/static-dispatch-spike.md` §1–§4.
+Sources: `docs/design/language.md` §5.1, §6.3; `docs/design/static-dispatch-spike.md` §1–§4;
+`docs/design/transparent-effects-proposal.md` §14.3, §15.2.
 
 ## Floating-point signs
 

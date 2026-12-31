@@ -180,6 +180,11 @@ pub const Subscriptions = struct {
         /// the payload's own shape, or a field that is not the payload: a
         /// limit of the compiler (`browser-inline.md` §5, class 4).
         limit,
+        /// A declaration's tagger, or a function a `map` composed onto it, is
+        /// not proven total, so a direct send, which calls no tagger, would
+        /// drop what it does (#644): the set is made where the page runs, as
+        /// for `limit`, and refused where it cannot be.
+        effect,
     };
 };
 
@@ -618,6 +623,9 @@ pub const Hole = struct {
     selector_bound: []const u8 = &.{},
 };
 
+/// A hole at `token` of `module` whose value is the call `inst`.
+pub const HoleCall = struct { module: u32, token: u32, inst: u32 };
+
 /// Whether any view visit takes this body on this exact call path.
 pub const ViewArm = struct { module: u32, body: u32, path: []const u64, live: bool };
 
@@ -656,6 +664,10 @@ pub const Program = struct {
     vedges: []Hole = &.{},
     /// Argument evaluation reads, keyed by argument index on its call path.
     vargs: []Hole = &.{},
+    /// Each hole whose value is a call, and the call: whose arguments
+    /// `vargs` holds the reads of, for every path that ends at the hole and
+    /// for one that shares another's facts. In the order the walk met them.
+    hole_calls: []const HoleCall = &.{},
     view_reads: []const u32 = &.{rho_path},
     /// The view's walk reached W: every hole reads ρ, and the dump says so.
     view_capped: bool = false,
@@ -1052,6 +1064,8 @@ hole_index: std.HashMapUnmanaged(HoleKey, u32, std.hash_map.AutoContext(HoleKey)
 vedges: std.ArrayList(HoleAcc) = .empty,
 vedge_index: std.HashMapUnmanaged(VHoleKey, u32, std.hash_map.AutoContext(VHoleKey), std.hash_map.default_max_load_percentage) = .empty,
 vargs: std.ArrayList(HoleAcc) = .empty,
+/// `Program.hole_calls`: by `module << 32 | token`, the call's instruction.
+hole_calls: std.AutoArrayHashMapUnmanaged(u64, u32) = .empty,
 varg_index: std.HashMapUnmanaged(VHoleKey, u32, std.hash_map.AutoContext(VHoleKey), std.hash_map.default_max_load_percentage) = .empty,
 vholes: std.ArrayList(HoleAcc) = .empty,
 vhole_index: std.HashMapUnmanaged(VHoleKey, u32, std.hash_map.AutoContext(VHoleKey), std.hash_map.default_max_load_percentage) = .empty,
@@ -1307,6 +1321,7 @@ pub fn deinit(a: *Writes) void {
     }
     a.vargs.deinit(gpa);
     a.varg_index.deinit(gpa);
+    a.hole_calls.deinit(gpa);
     for (a.vlets.items) |*h| {
         h.reads.deinit(gpa);
         h.key_paths.deinit(gpa);
@@ -3576,6 +3591,8 @@ fn readSubscriptions(a: *Writes, result: u32, keys: []const Key) Error!Subscript
     const decls = try a.arena().dupe(u32, a.effectParts(result, .sub) orelse return .{ .class = .unknown });
     const out = try a.arena().alloc(Declaration, decls.len);
     const payload = try a.mkSame(mu_path);
+    // The first declaration whose taggers are not proven total.
+    var effect: u32 = none;
     for (decls, out, 0..) |x, *o, i| {
         const waits = a.effectParts(x, .work) != null;
         const ps = try a.arena().dupe(u32, a.effectParts(x, if (waits) .work else .decl) orelse return .{ .class = .unknown });
@@ -3618,8 +3635,160 @@ fn readSubscriptions(a: *Writes, result: u32, keys: []const Key) Error!Subscript
         o.fields = fields;
         for (fields) |fld| if (fld != field_payload) return .{ .class = .limit, .bad = @intCast(i), .decls = out[0 .. i + 1] };
         if (o.key_index == none and !o.message) return .{ .class = .no_key, .bad = @intCast(i), .decls = out[0 .. i + 1] };
+        // A direct send calls no tagger: only one proven to terminate,
+        // throw nothing and have no effect may be left out (#644). Every
+        // declaration is still read, so a later one's refusal stands.
+        if (effect == none) {
+            const proven = for (ps[2..]) |f| {
+                if (!try a.funTotal(f)) break false;
+            } else true;
+            if (!proven) effect = @intCast(i);
+        }
     }
+    if (effect != none) return .{ .class = .effect, .bad = effect, .decls = out };
     return .{ .class = .set, .decls = out };
+}
+
+/// Whether applying function term `fun` to its arguments is proven total:
+/// it terminates, throws nothing and has no effect once they are evaluated
+/// (`transparent-effects-proposal.md` §14.9). A constructor is; a
+/// declaration is when the checker proved it; a lambda or a local function
+/// is when its body is (`bodyTotal`). Anything else is not proven.
+fn funTotal(a: *Writes, fun: u32) Allocator.Error!bool {
+    if (a.termTag(fun) != .fun) return false;
+    const kind: FunKind = @fromBackingInt(a.termWord(fun, 1));
+    const m = a.termWord(fun, 2);
+    const d = a.termWord(fun, 3);
+    switch (kind) {
+        .ctor => return true,
+        .top => return a.declTotal(m, d),
+        .lambda, .letdef => {
+            const b = a.bir(m);
+            if (d >= b.decls.len) return false;
+            // One state per local of the declaration: every function the
+            // walk reaches by a local is one of its `let`s.
+            const locals = try a.gpa.alloc(LocalProof, b.declLocals(b.decls[d]).len);
+            defer a.gpa.free(locals);
+            @memset(locals, .unseen);
+            const inst: Inst.Index = @fromBackingInt(a.termWord(fun, 4));
+            // A local function is walked as a call of it is (`localTotal`),
+            // so a body that calls itself is no proof.
+            if (kind == .letdef) return a.localTotal(m, d, inst, locals);
+            return a.bodyTotal(m, d, @fromBackingInt(b.instData(inst).rhs), locals);
+        },
+    }
+}
+
+/// Per local of a declaration that names a local function: whether its
+/// body is proven total, or `busy` while it is being walked.
+const LocalProof = enum { unseen, busy, yes, no };
+
+/// The checker's totality bit of declaration `d` of module `m`
+/// (`Dispatch.EffectDecl.total`); false for a module it did not check.
+fn declTotal(a: *const Writes, m: u32, d: u32) bool {
+    const dispatch = a.dispatchOf(m) orelse return false;
+    return dispatch.effectDecl(d).total;
+}
+
+/// Whether calling the local function that `let_def` instruction `def`
+/// of declaration `d` defines is proven total: its body is, and no call
+/// on the way reaches it again — a recursive local function, or one of a
+/// cycle, is no proof, as a recursive declaration is none to the checker.
+fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: []LocalProof) Allocator.Error!bool {
+    const b = a.bir(m);
+    const li = b.extraData(@fromBackingInt(b.instData(def).lhs), Bir.LetDef).local;
+    if (li >= locals.len) return false;
+    switch (locals[li]) {
+        .unseen => {},
+        .yes => return true,
+        .busy, .no => return false,
+    }
+    locals[li] = .busy;
+    const proven = try a.bodyTotal(m, d, @fromBackingInt(b.instData(def).rhs), locals);
+    locals[li] = if (proven) .yes else .no;
+    return proven;
+}
+
+/// Whether evaluating `body`, of declaration `d` of module `m`, is proven
+/// total: a conservative subset of what the checker's walk of a
+/// declaration's body proves (`check/Totality.zig`). Every call is of a
+/// constructor, of a declaration proven total or of a local function whose
+/// body is proven total (`localTotal`); every method call's callee is a
+/// primitive comparison of numbers, characters or by `===`, or a
+/// declaration proven total; and every declaration read is proven total,
+/// a function's reference too. A function the body makes is not run by
+/// making it. False is no proof.
+fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof) Allocator.Error!bool {
+    const b = a.bir(m);
+    const dispatch = a.dispatchOf(m) orelse return false;
+    if (d >= b.decls.len) return false;
+    var stack: std.ArrayList(Inst.Index) = .empty;
+    defer stack.deinit(a.gpa);
+    var ops: std.ArrayList(Inst.Index) = .empty;
+    defer ops.deinit(a.gpa);
+    try stack.append(a.gpa, body);
+    while (stack.pop()) |at| {
+        const data = b.instData(at);
+        switch (b.instTag(at)) {
+            .lambda => continue,
+            .let_def => {
+                const def = b.extraData(@fromBackingInt(data.lhs), Bir.LetDef);
+                if (def.params_start != def.params_end) continue;
+            },
+            .markup => return false,
+            .call => {
+                const callee: Inst.Index = @fromBackingInt(data.lhs);
+                if (dispatch.isListAppend(at) or dispatch.isListAppend(callee)) return false;
+                switch (b.instTag(callee)) {
+                    .ctor, .ext_ctor => {},
+                    .top, .ext_value => {
+                        const t = a.valueTarget(m, callee) orelse return false;
+                        if (!a.declTotal(t.m, t.d)) return false;
+                    },
+                    // A local function a `let` defines: proven by its body.
+                    // A parameter, a pattern's variable or a `let` constant
+                    // holding a function is code this walk cannot see.
+                    .local => {
+                        const ls = b.declLocals(b.decls[d]);
+                        const li = b.instData(callee).lhs;
+                        if (li >= ls.len or ls[li].kind != .let or b.instTag(ls[li].inst) != .let_def) return false;
+                        const def = b.extraData(@fromBackingInt(b.instData(ls[li].inst).lhs), Bir.LetDef);
+                        if (def.params_start == def.params_end) return false;
+                        if (!try a.localTotal(m, d, ls[li].inst, locals)) return false;
+                    },
+                    else => return false,
+                }
+                try stack.appendSlice(a.gpa, b.extraSlice(b.subRange(@fromBackingInt(data.rhs)), Inst.Index));
+                continue;
+            },
+            .method_call, .type_dispatch => {
+                const proven = switch (dispatch.calleeOf(at) orelse return false) {
+                    .primitive => |p| switch (p) {
+                        .strict_eq, .num_compare, .char_compare => true,
+                        else => false,
+                    },
+                    .top => |t| a.declTotal(m, t.decl.int()),
+                    .ext => |t| blk: {
+                        const m2 = t.module.int();
+                        if (m2 >= a.in.provenance.len) break :blk false;
+                        const vd = a.in.provenance[m2].valueDecl(@backingInt(t.value)) orelse break :blk false;
+                        break :blk a.declTotal(m2, vd.int());
+                    },
+                    else => false,
+                };
+                if (!proven) return false;
+            },
+            .top, .ext_value => {
+                const t = a.valueTarget(m, at) orelse return false;
+                if (!a.declTotal(t.m, t.d)) return false;
+            },
+            else => {},
+        }
+        ops.clearRetainingCapacity();
+        try Bir.operands(b, a.gpa, at, &ops);
+        try stack.appendSlice(a.gpa, ops.items);
+    }
+    return true;
 }
 
 /// An application's subscription set (`browser-inline.md` §10.3): `sub`'s
@@ -5980,6 +6149,7 @@ fn walkMarkup(a: *Writes, f: *Frame, node: Bir.ExtraIndex, g: u32, d: *u32, pare
             if (a.ctx.mode == .view) a.enterPath(try a.extendPath(outer, f.m, h.token));
             const saved_entry = a.entry_call;
             a.entry_call = if (a.ctx.mode == .view and b.instTag(h.value) == .call) .{ .module = f.m, .inst = h.value.int() } else null;
+            if (a.entry_call != null) try a.hole_calls.put(a.gpa, (@as(u64, f.m) << 32) | h.token, h.value.int());
             const r = a.evalCounted(f, h.value, g) catch |err| {
                 a.entry_call = saved_entry;
                 a.ctx.call_path = outer;
@@ -7877,6 +8047,9 @@ fn analyseProgram(a: *Writes, m: u32, kind: ProgramKind, fields: ?Fields, view_f
     prog.vedges = try a.finishHoles(a.vedges.items, init_model, true);
     prog.vargs = try a.finishHoles(a.vargs.items, init_model, true);
     prog.vlets = try a.finishHoles(a.vlets.items, none, true);
+    const hole_calls = try a.arena().alloc(HoleCall, a.hole_calls.count());
+    for (a.hole_calls.keys(), a.hole_calls.values(), hole_calls) |at, inst, *o| o.* = .{ .module = @intCast(at >> 32), .token = @truncate(at), .inst = inst };
+    prog.hole_calls = hole_calls;
     // A cut-short walk cannot prove an unvisited arm unreachable.
     if (view_complete and !prog.view_capped) {
         const arms = try a.arena().alloc(ViewArm, a.view_arms.count());
@@ -7924,6 +8097,7 @@ fn resetView(a: *Writes) Allocator.Error!void {
     a.vedge_index.clearRetainingCapacity();
     a.clearHoles(&a.vargs);
     a.varg_index.clearRetainingCapacity();
+    a.hole_calls.clearRetainingCapacity();
     a.clearHoles(&a.vlets);
     a.vlet_index.clearRetainingCapacity();
     for (a.sites.items) |*st| st.holders.deinit(a.gpa);

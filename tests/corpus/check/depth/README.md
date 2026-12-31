@@ -79,7 +79,7 @@ change to it is exactly what this sweep should catch. If a guard moves:
 
 ```sh
 sh tests/corpus/check/depth/generate.sh
-BENI_WRITE_EXPECTED=1 BENI_BLESS_ONLY=check/depth zig build test-blackbox
+BENI_WRITE_EXPECTED=1 BENI_BLESS_ONLY=check/depth zorg build test-blackbox
 ```
 
 Everything here is a few kilobytes. A guard that needs a megabyte-scale file

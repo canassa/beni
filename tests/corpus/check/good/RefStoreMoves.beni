@@ -1,0 +1,88 @@
+-- check/good: a store is a move (ownership-kernel.md §13 item 14, rules (S)
+-- and (L)), and these programs keep no other holder of what they store. A
+-- callee stores a list and parks while a fiber reads the cell; a callee
+-- runs a function that reads the cell after its store; a cell's handle is
+-- stored and the handle used again; an empty list of records that hold
+-- cells; a handle answered out of a list of records; one fresh list stored
+-- in each arm of a `case`; the copy of a record in a cell stored in
+-- another; and `Ref.with` handed functions of core's. Before, each was
+-- refused as a value at two places, a value that escaped before the write,
+-- or a function that runs another fiber.
+import Ref exposing (Ref)
+import Task
+
+
+type alias Doc =
+    n : Int
+    last : Int
+
+
+type alias Holder =
+    cell : Ref (List Int)
+    name : String
+
+
+stash : Ref (List Int), List Int → ⊤
+stash r l =
+    Ref.set r l
+    Task.yieldNow ⊤
+    Ref.set r [ 9 ]
+
+
+pub storeThenPark : ⊤ → List Int
+storeThenPark ⊤ =
+    r = Ref.make [ 0 ]
+    fb = Task.spawn λ⊤ → Ref.with r List.copy
+    stash r [ 1, 2 ]
+    Task.join fb
+
+
+stashRun : Ref (List Int), List Int, (⊤ → ⊤) → ⊤
+stashRun c l k =
+    Ref.set c l
+    k ⊤
+
+
+pub storeThenRead : ⊤ → List Int
+storeThenRead ⊤ =
+    c = Ref.make [ 0 ]
+    o = Ref.make [ 0 ]
+    stashRun c [ 1, 2 ] λ⊤ → Ref.set o (Ref.with c List.copy)
+    Ref.with o List.copy
+
+
+pub handleTwice : ⊤ → Int
+handleTwice ⊤ =
+    r = Ref.make [ 0 ]
+    hc = Ref.make r
+    stash r [ 1 ]
+    Ref.with (Ref.with hc identity) List.length
+
+
+pub holders : ⊤ → Ref (List Holder)
+holders ⊤ = Ref.make []
+
+
+pub firstCell : Ref (List Holder) → Maybe (Ref (List Int))
+firstCell r = Ref.with r λhs → Maybe.map (List.head hs) λh → h.cell
+
+
+pub armsApart : Bool → Ref (List Int)
+armsApart b =
+    r = Ref.make [ 0 ]
+    l = [ 1 ]
+    case b of
+        True →
+            Ref.set r l
+
+        False →
+            Ref.set r (List.push l 2)
+    r
+
+
+pub copyAcross : Ref Doc, Ref Doc → ⊤
+copyAcross draft doc = Ref.set doc (Ref.with draft Record.copy)
+
+
+pub sizes : Ref (List Int) → Int × List Int
+sizes r = ( Ref.with r List.length, Ref.with r List.copy )

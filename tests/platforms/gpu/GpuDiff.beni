@@ -1,158 +1,38 @@
---! The WebGPU differential harness (`docs/design/webgpu.md` §10): a seeded,
---! deterministic sequence of buffer operations — create (some mapped at
---! creation), write, copy, clear, read back, map a range, destroy — with
---! offsets and sizes drawn from each operation's edges, run once through
---! beni's wrappers and once on raw WebGPU (`GpuDiff.js`), each on a device
---! of its own on the same host. Each operation's outcome is `ok`, `error`
---! or the bytes a read gave; the two lists must be equal. A difference is
---! reported with the seed, the sequence and both lists, so it can be
---! replayed.
+--! The WebGPU differential harness (`docs/design/webgpu.md` §10): a seeded
+--! sequence of operations (`GpuDiffGen`) run once through beni's wrappers
+--! and once on raw WebGPU (`GpuDiff.js`), each on a device of its own on
+--! the same host. Each operation's outcome is `ok`, `error` or the bytes a
+--! read gave; the two lists must be equal. A difference is reported with
+--! the seed, the sequence and both lists, so it can be replayed.
 
 import Binary
 import Gpu
 import Gpu.Adapter
 import Gpu.Buffer
 import Gpu.CommandEncoder
+import Gpu.ComputePass
+import Gpu.ComputePipeline
 import Gpu.Device
 import Gpu.Encode
 import Gpu.Error
 import Gpu.Flags as Flags
-import Gpu.Handle exposing (Buffer, CommandEncoder, Device)
+import Gpu.Handle exposing (Buffer, CommandEncoder, Device, QuerySet, Texture)
 import Gpu.MappedRange
+import Gpu.QuerySet
 import Gpu.Queue
+import Gpu.RenderPass
 import Gpu.Scalar as Scalar
-import Gpu.Types as Types
+import Gpu.Texture
+import Gpu.Types as Types exposing (Default, Value)
+import GpuDiffGen as Gen exposing (Family)
+import GpuHost
 import Int
-import Record
 import Task
 
 
---| Run `ops` on raw WebGPU and call back with the outcomes.
-pub foreign impure runNative : String, sync (String → ⊤) → ⊤
-
-
--- The Park–Miller generator: every product stays below 2⁵³.
-next : Int → Int
-next s = Int.mod (s * 48271) 2147483647
-
-
-type alias Gen =
-    seed : Int
-    ops : List String
-    created : Int
-
-
--- A number below `n`, and the generator after it.
-draw : Gen, Int → Int × Gen
-draw g n =
-    s = next g.seed
-    ( Int.mod s n, { g | seed = s } )
-
-
-pick : Gen, List Int → Int × Gen
-pick g options =
-    ( i, after ) = draw g (List.length options)
-    ( Maybe.withDefault (List.head (List.drop options i)) 0, after )
-
-
---| The sequence of `count` operations of `seed`, as text: operations
---| separated by `;`, each its name and its numbers. The last four read
---| every slot back, so each sequence compares bytes.
-pub sequence : Int, Int → String
-sequence seed count =
-    start = { seed = Int.mod (seed * 7919 + 1) 2147483647, ops = [], created = 0 }
-    reads = [ "read 0", "read 1", "read 2", "read 3" ]
-    String.join (List.append (generate start (count - 4)).ops reads) ";"
-
-
-generate : Gen, Int → Gen
-generate g count =
-    if count ≤ 0 then
-        g
-    else
-        ( op, after ) = operation g
-        generate { after | ops = [ …after.ops, op ] } (count - 1)
-
-
--- Most choices are on the accepted side of an edge, and some just past it
--- (a misaligned offset, a range past the end, a missing usage), so each
--- sequence both moves bytes and gets refused.
-operation : Gen → String × Gen
-operation g =
-    if g.created == 0 then
-        create g
-    else
-        ( kind, g1 ) = draw g 16
-        ( k, g2 ) = draw (Record.copy g1) g.created
-        slot = String.fromInt k
-        if kind < 3 then
-            if g.created < 4 then create g1 else write g2 slot
-        else if kind < 6 then
-            write g2 slot
-        else if kind == 15 && k > 0 then
-            ( b, g3 ) = draw g2 g.created
-            ( words [ "late", slot, String.fromInt b, "0", "0", "4" ], g3 )
-        else if kind < 8 then
-            ( b, g3 ) = draw g2 g.created
-            ( from, g4 ) = pick g3 [ 0, 4, 8, 0 ]
-            ( to, g5 ) = pick g4 [ 0, 4, 8, 6 ]
-            ( length, g6 ) = pick g5 [ 4, 8, 4, 6 ]
-            ( words
-                [ "copy"
-                , slot
-                , String.fromInt b
-                , String.fromInt from
-                , String.fromInt to
-                , String.fromInt length
-                ]
-            , g6
-            )
-        else if kind == 8 then
-            ( offset, g3 ) = pick g2 [ 0, 4, 8, 2 ]
-            ( length, g4 ) = pick g3 [ 4, 8, 4, 6 ]
-            ( words [ "clear", slot, String.fromInt offset, String.fromInt length ], g4 )
-        else if kind < 12 then
-            ( words [ "read", slot ], g2 )
-        else if kind < 14 then
-            ( offset, g3 ) = pick g2 [ 0, 8, 4, 16 ]
-            ( size, g4 ) = pick g3 [ 0, 4, 8, 2 ]
-            ( words [ "map", slot, String.fromInt offset, String.fromInt size ], g4 )
-        else if k > 0 then
-            ( words [ "destroy", slot ], g2 )
-        else
-            write g2 slot
-
-
-words : List String → String
-words parts = String.join parts " "
-
-
--- Slot 0 is always a readable buffer (MAP_READ | COPY_DST, a valid size)
--- that is never destroyed, so the closing reads compare bytes on every seed.
-create : Gen → String × Gen
-create g =
-    first = g.created == 0
-    ( size, g1 ) = pick g (if first then [ 32, 64 ] else [ 16, 32, 64, 32, 18 ])
-    -- MAP_READ | COPY_DST, COPY_SRC | COPY_DST, MAP_WRITE | COPY_SRC.
-    ( usage, g2 ) = pick g1 (if first then [ 9 ] else [ 9, 12, 6, 9, 9 ])
-    ( atCreation, g3 ) = draw g2 2
-    slot = if g.created < 4 then g.created else 3
-    ( words
-        [ "create"
-        , String.fromInt slot
-        , String.fromInt size
-        , String.fromInt usage
-        , String.fromInt atCreation
-        ]
-    , { g3 | created = min 4 (g.created + 1) }
-    )
-
-
-write : Gen, String → String × Gen
-write g slot =
-    ( offset, g1 ) = pick g [ 0, 4, 8, 0, 6, 16 ]
-    ( length, g2 ) = pick g1 [ 4, 8, 16, 4, 6 ]
-    ( words [ "write", slot, String.fromInt offset, String.fromInt length ], g2 )
+--| Run `ops` on raw WebGPU, with the WGSL each shader's name stands for,
+--| and call back with the outcomes.
+pub foreign impure runNative : String, sync (String → String), sync (String → ⊤) → ⊤
 
 
 -- ---- The beni half ----------------------------------------------------------
@@ -209,6 +89,8 @@ descriptor size bits = Types.bufferDescriptor (must (Scalar.size64 size)) (usage
 
 type alias Run =
     slots : List (Maybe Buffer)
+    textures : List (Maybe Texture)
+    queries : List (Maybe QuerySet)
     out : List String
 
 
@@ -341,7 +223,7 @@ step d run i text =
                 token mapped
 
         _ →
-            Debug.todo ("GpuDiff: no operation " ++ text)
+            textureStep d run i fields
 
 
 emit : Run, String → Run
@@ -375,6 +257,553 @@ readAll mapping =
     Ok (List.map (List.range 0 (size - 1)) λj → must (Gpu.MappedRange.readU8 range j))
 
 
+-- ---- Textures ----
+
+textureAt : Run, Int → Maybe Texture
+textureAt run k = Maybe.withDefault (List.head (List.drop run.textures k)) Nothing
+
+
+putTexture : Run, Int, Maybe Texture → Run
+putTexture run k t =
+    { run | textures = List.indexedMap run.textures λi s → if i == k then t else s }
+
+
+withTexture : Run, Int, (Texture → String) → Run
+withTexture run k f =
+    case textureAt run k of
+        Just t →
+            emit run (f t)
+
+        Nothing →
+            emit run "error"
+
+
+field : List String, Int → String
+field fields i = Maybe.withDefault (List.head (List.drop fields i)) ""
+
+
+u32 : Int → Scalar.U32
+u32 n = must (Scalar.u32 n)
+
+
+-- A descriptor's optional member: `Default` for `-1`.
+given : Int → Types.Option Scalar.U32
+given n = if n == -1 then Default else Value (u32 n)
+
+
+formatOf : String → Types.TextureFormat
+formatOf text = Maybe.withDefault (Types.textureFormatFromString text) Types.Rgba8unorm
+
+
+-- Three numbers of the operation, from field `i`.
+extentAt : List String, Int → Types.Extent3D
+extentAt fields i =
+    n = number fields _
+    Types.Extent3DFields
+        { width = u32 (n i)
+        , height = Value (u32 (n (i + 1)))
+        , depthOrArrayLayers = Value (u32 (n (i + 2)))
+        }
+
+
+side : Texture, Int, Int, Int, Int → Types.TexelCopyTextureInfo
+side t mip x y z =
+    { (Types.texelCopyTextureInfo t)
+        | mipLevel = Value (u32 mip)
+        , origin =
+            Value
+                (Types.Origin3DFields
+                    { x = Value (u32 x), y = Value (u32 y), z = Value (u32 z) }
+                )
+    }
+
+
+-- `kind slot mip x y z width height depth offset bytesPerRow rowsPerImage`.
+sideAt : Texture, List String → Types.TexelCopyTextureInfo
+sideAt t fields =
+    n = number fields _
+    side t (n 2) (n 3) (n 4) (n 5)
+
+
+linearAt : Buffer, List String → Types.TexelCopyBufferInfo
+linearAt b fields =
+    n = number fields _
+    { (Types.texelCopyBufferInfo b)
+        | offset = Value (must (Scalar.size64 (n 9)))
+        , bytesPerRow = given (n 10)
+        , rowsPerImage = given (n 11)
+    }
+
+
+textureStep : Device, Run, Int, List String → Run
+textureStep d run i fields =
+    n = number fields _
+    case fields of
+        [ "texture", …_ ] →
+            k = n 1
+            bits = n 9
+            made =
+                Gpu.Device.createTexture d
+                    { (Types.textureDescriptor
+                          (extentAt fields 2)
+                          (formatOf (field fields 8))
+                          (textureUsages bits)
+                      )
+                        | mipLevelCount = Value (u32 (n 5))
+                        , sampleCount = Value (u32 (n 6))
+                        , dimension =
+                            Value
+                                (Maybe.withDefault
+                                    (Types.textureDimensionFromString (field fields 7))
+                                    Types.Dimension2D
+                                )
+                        , viewFormats =
+                            Value
+                                (if field fields 10 == "-" then
+                                    []
+                                 else
+                                    [ formatOf (field fields 10) ]
+                                )
+                    }
+            emit (putTexture run k (Result.toMaybe made)) (token made)
+
+        [ "wreck", …_ ] →
+            case textureAt run (n 1) of
+                Just t →
+                    Gpu.Texture.destroy t
+
+                Nothing →
+                    ⊤
+            emit run "ok"
+
+        [ "upload", …_ ] →
+            withTexture run (n 1) λt →
+                layout =
+                    { offset = Value (must (Scalar.size64 (n 9)))
+                    , bytesPerRow = given (n 10)
+                    , rowsPerImage = given (n 11)
+                    }
+                token
+                    (Gpu.Queue.writeTexture
+                        (Gpu.Device.queue d)
+                        (sideAt t fields)
+                        (Binary.WholeBuffer (pattern i (n 12)))
+                        layout
+                        (extentAt fields 6)
+                    )
+
+        [ "b2t", …_ ] →
+            case ( at run (n 12), textureAt run (n 1) ) of
+                ( Just b, Just t ) →
+                    emit
+                        run
+                        (encoded d λencoder →
+                            Gpu.CommandEncoder.copyBufferToTexture
+                                encoder
+                                (linearAt b fields)
+                                (sideAt t fields)
+                                (extentAt fields 6)
+                        )
+
+                _ →
+                    emit run "error"
+
+        [ "t2b", …_ ] →
+            case ( at run (n 12), textureAt run (n 1) ) of
+                ( Just b, Just t ) →
+                    emit
+                        run
+                        (encoded d λencoder →
+                            Gpu.CommandEncoder.copyTextureToBuffer
+                                encoder
+                                (sideAt t fields)
+                                (linearAt b fields)
+                                (extentAt fields 6)
+                        )
+
+                _ →
+                    emit run "error"
+
+        [ "t2t", …_ ] →
+            case ( textureAt run (n 1), textureAt run (n 2) ) of
+                ( Just a, Just b ) →
+                    emit
+                        run
+                        (encoded d λencoder →
+                            Gpu.CommandEncoder.copyTextureToTexture
+                                encoder
+                                (side a (n 3) (n 6) (n 7) (n 8))
+                                (side b (n 4) (n 6) (n 7) (n 5))
+                                (extentAt fields 9)
+                        )
+
+                _ →
+                    emit run "error"
+
+        [ "view", …_ ] →
+            withTexture run (n 1) λt →
+                format = field fields 3
+                token
+                    (Gpu.Texture.createView t
+                        { (Types.textureViewDescriptor ⊤)
+                            | dimension =
+                                optional (Types.textureViewDimensionFromString (field fields 2))
+                            , format = if format == "-" then Default else Value (formatOf format)
+                            , baseMipLevel = Value (u32 (n 4))
+                            , mipLevelCount = given (n 5)
+                            , baseArrayLayer = Value (u32 (n 6))
+                            , arrayLayerCount = given (n 7)
+                        }
+                    )
+
+        [ "texels", …_ ] →
+            withTexture run (n 1) λt → texels d t (n 2)
+
+        _ →
+            computeStep d run i fields
+
+
+optional : Maybe a → Types.Option a
+optional value =
+    case value of
+        Just v →
+            Value v
+
+        Nothing →
+            Default
+
+
+textureUsages : Int → Flags.TextureUsages
+textureUsages bits =
+    Flags.texture
+        (List.filter Flags.allTextureUsages λu → Int.mod (bits // (Flags.textureUsageBits u)) 2 == 1
+        )
+
+
+-- The bytes of one texel of each format the generator names.
+texelBytes : Types.TextureFormat → Int
+texelBytes format =
+    case format of
+        Types.R8uint →
+            1
+
+        Types.Rg8unorm →
+            2
+
+        _ →
+            4
+
+
+-- A whole mip level, copied into a buffer of its own and read back with its
+-- rows packed.
+texels : Device, Texture, Int → String
+texels d t mip =
+    half : Int → Int
+    half size = max 1 (size // (2 ^^ mip))
+    width = half (Gpu.Texture.width t)
+    height = half (Gpu.Texture.height t)
+    deep = Gpu.Texture.depthOrArrayLayers t
+    layers = if Gpu.Texture.dimension t == Types.Dimension3D then half deep else deep
+    buffer = must (Gpu.Device.createBuffer d (descriptor (256 * height * layers) 9))
+    copied = encoded d λencoder →
+        Gpu.CommandEncoder.copyTextureToBuffer
+            encoder
+            (side t mip 0 0 0)
+            { (Types.texelCopyBufferInfo buffer)
+                | bytesPerRow = Value (u32 256)
+                , rowsPerImage = Value (u32 height)
+            }
+            (Types.Extent3DFields
+                { width = u32 width
+                , height = Value (u32 height)
+                , depthOrArrayLayers = Value (u32 layers)
+                }
+            )
+    length = width * texelBytes (Gpu.Texture.format t)
+    out =
+        if copied == "error" then
+            copied
+        else
+            case Gpu.Buffer.withMapped buffer Gpu.Buffer.mapRead readAll of
+                Ok bytes →
+                    rows = List.map (List.range 0 (height * layers - 1)) λrow →
+                        hexOf (List.take (List.drop bytes (row * 256)) length)
+                    "bytes:" ++ String.concat rows
+
+                Err _ →
+                    "error"
+    Gpu.Buffer.destroy buffer
+    out
+
+
+-- ---- Compute and query sets --------------------------------------------------
+
+-- A whole buffer, copied into a mappable one and read back.
+fetched : Device, Buffer → String
+fetched d b =
+    size = Gpu.Buffer.size b
+    buffer = must (Gpu.Device.createBuffer d (descriptor size 9))
+    copied = encoded d λencoder →
+        Gpu.CommandEncoder.copyBufferToBuffer encoder b 0 buffer 0 (Just size)
+    out =
+        if copied == "error" then
+            copied
+        else
+            case Gpu.Buffer.withMapped buffer Gpu.Buffer.mapRead readAll of
+                Ok bytes →
+                    "bytes:" ++ hexOf bytes
+
+                Err _ →
+                    "error"
+    Gpu.Buffer.destroy buffer
+    out
+
+
+binding : Buffer, Int, Int → Types.BindingResource
+binding b offset size =
+    Types.BufferRangeBinding
+        { (Types.bufferBinding b)
+            | offset = Value (must (Scalar.size64 offset))
+            , size = if size == -1 then Default else Value (must (Scalar.size64 size))
+        }
+
+
+-- The kernel's pipeline and the layout of its group: the pipeline's own,
+-- or, with a dynamic offset, one whose second binding takes it.
+type alias Prepared =
+    pipeline : Gpu.Handle.ComputePipeline
+    layout : Gpu.Handle.BindGroupLayout
+
+
+prepare : Device, String, Int, Int, Int → Result Gpu.Error.Error Prepared
+prepare d kernel dynamic boundA boundB =
+    shader = Gpu.Device.createShaderModule d (Types.shaderModuleDescriptor (GpuHost.kernel kernel))?
+    stage = Types.programmableStage shader
+    if dynamic < 0 then
+        pipeline =
+            Gpu.Device.createComputePipeline d (Types.computePipelineDescriptor Types.Auto stage)?
+        layout = Gpu.ComputePipeline.getBindGroupLayout pipeline (u32 0)?
+        Ok { pipeline = pipeline, layout = layout }
+    else
+        first =
+            case kernel of
+                "affine" →
+                    Types.ReadOnlyStorage
+
+                "scale" →
+                    Types.Uniform
+
+                _ →
+                    Types.Storage
+        entry : Int, Types.BufferBindingType, Int → Types.BindGroupLayoutEntry
+        entry k type_ size =
+            { (Types.bindGroupLayoutEntry (u32 k) (Flags.shaderStages [ Flags.ComputeStage ]))
+                | buffer =
+                    Value
+                        { type_ = Value type_
+                        , hasDynamicOffset = Value (k == 1)
+                        , minBindingSize = Value (must (Scalar.size64 (max 0 size)))
+                        }
+            }
+        layout =
+            Gpu.Device.createBindGroupLayout
+                d
+                (Types.bindGroupLayoutDescriptor
+                    [ entry 0 first boundA, entry 1 Types.Storage boundB ]
+                )?
+        layouts =
+            Gpu.Device.createPipelineLayout d (Types.pipelineLayoutDescriptor [ Just layout ])?
+        pipeline =
+            Gpu.Device.createComputePipeline
+                d
+                (Types.computePipelineDescriptor (Types.Explicit layouts) stage)?
+        Ok { pipeline = pipeline, layout = layout }
+
+
+-- The commands of the pass: the pipeline, the group unless the operation
+-- leaves it out, and one dispatch.
+dispatchIn :
+      Gpu.Handle.ComputePipeline
+    , Gpu.Handle.BindGroup
+    , Maybe Buffer
+    , List String
+    , Gpu.Handle.ComputePass
+    → Result Gpu.Error.InputError ⊤
+dispatchIn pipeline group indirect fields pass =
+    n = number fields _
+    dynamic = n 8
+    Gpu.ComputePass.setPipeline pass pipeline?
+    if dynamic ≠ -2 then
+        offsets = if dynamic ≥ 0 then [ u32 dynamic ] else []
+        Gpu.ComputePass.setBindGroup pass (u32 0) (Just group) offsets?
+    case indirect of
+        Just counts →
+            Gpu.ComputePass.dispatchWorkgroupsIndirect pass counts (n 10)
+
+        Nothing →
+            Gpu.ComputePass.dispatchWorkgroups pass (u32 (n 10)) (u32 (n 11)) (u32 (n 12))
+
+
+-- `compute kernel a offset size b offset size dynamic indirect x y z`.
+dispatched : Device, List String, Buffer, Buffer, Maybe Buffer → Result Gpu.Error.Error ⊤
+dispatched d fields a b indirect =
+    n = number fields _
+    dynamic = n 8
+    ready = prepare d (field fields 1) dynamic (n 4) (n 7)?
+    group =
+        Gpu.Device.createBindGroup
+            d
+            (Types.bindGroupDescriptor ready.layout
+                [ Types.bindGroupEntry (u32 0) (binding a (n 3) (n 4))
+                , Types.bindGroupEntry (u32 1) (binding b (n 6) (n 7))
+                ]
+            )?
+    recorded = dispatchIn ready.pipeline group indirect fields _
+    pass = Gpu.ComputePass.with _ (Types.computePassDescriptor ⊤) recorded
+    ran = Gpu.Encode.run d (Types.commandEncoderDescriptor ⊤) pass?
+    Result.map (Gpu.Queue.submit (Gpu.Device.queue d) [ ran.commands ]) λ_ → ⊤
+
+
+queriesAt : Run, Int → Maybe QuerySet
+queriesAt run k = Maybe.withDefault (List.head (List.drop run.queries k)) Nothing
+
+
+oneQuery : Gpu.Handle.RenderPass, Int → Result Gpu.Error.InputError ⊤
+oneQuery pass index =
+    Gpu.RenderPass.beginOcclusionQuery pass (u32 index)?
+    Gpu.RenderPass.endOcclusionQuery pass
+
+
+-- A render pass on a texture of its own, with `queries` as its occlusion
+-- query set, and in it one query after another, none with a draw.
+occluded : Device, QuerySet, List Int → Result Gpu.Error.Error ⊤
+occluded d queries indices =
+    target =
+        must
+            (Gpu.Device.createTexture d
+                (Types.textureDescriptor
+                    (Types.Extent3DFields
+                        { width = u32 4, height = Value (u32 4), depthOrArrayLayers = Default }
+                    )
+                    Types.Rgba8unorm
+                    (textureUsages 16)
+                )
+            )
+    view = must (Gpu.Texture.createView target (Types.textureViewDescriptor ⊤))
+    pass =
+        { (Types.renderPassDescriptor
+              [ Just
+                  (Types.renderPassColorAttachment
+                      (Types.AttachmentTextureView view)
+                      Types.Clear
+                      Types.Store
+                  )
+              ]
+          )
+            | occlusionQuerySet = Value queries
+        }
+    ran = Gpu.Encode.run d (Types.commandEncoderDescriptor ⊤) λencoder →
+        Gpu.RenderPass.with encoder pass λp →
+            List.foldl indices (Ok ⊤) λindex before → Result.andThen before λ⊤ → oneQuery p index
+    out =
+        case ran of
+            Ok done →
+                Result.map (Gpu.Queue.submit (Gpu.Device.queue d) [ done.commands ]) λ_ → ⊤
+
+            Err problem →
+                Err problem
+    Gpu.Texture.destroy target
+    out
+
+
+computeStep : Device, Run, Int, List String → Run
+computeStep d run i fields =
+    n = number fields _
+    case fields of
+        [ "args", …_ ] →
+            withSlot run (n 1) λb →
+                storage = must (Binary.allocate 12)
+                view = must (Binary.dataView (Binary.Local storage))
+                List.foldl [ 0, 1, 2 ] ⊤ λk _ →
+                    must (Binary.writeU32 view (k * 4) Binary.Little (n (k + 3)))
+                token
+                    (Gpu.Queue.writeBuffer
+                        (Gpu.Device.queue d)
+                        b
+                        (Gpu.Queue.bufferWrite (n 2) (Binary.WholeBuffer storage))
+                    )
+
+        [ "fetch", …_ ] →
+            withSlot run (n 1) λb → fetched d b
+
+        [ "compute", …_ ] →
+            case ( at run (n 2), at run (n 5) ) of
+                ( Just a, Just b ) →
+                    case ( n 9, at run (n 9) ) of
+                        ( -1, _ ) →
+                            emit run (token (dispatched d fields a b Nothing))
+
+                        ( _, Just counts ) →
+                            emit run (token (dispatched d fields a b (Just counts)))
+
+                        _ →
+                            emit run "error"
+
+                _ →
+                    emit run "error"
+
+        [ "queries", …_ ] →
+            made =
+                Gpu.Device.createQuerySet
+                    d
+                    (Types.querySetDescriptor Types.Occlusion (u32 (n 2)))
+            emit
+                { run
+                    | queries =
+                        List.indexedMap run.queries λk old →
+                            if k == n 1 then Result.toMaybe made else old
+                }
+                (token made)
+
+        [ "unquery", …_ ] →
+            case queriesAt run (n 1) of
+                Just q →
+                    Gpu.QuerySet.destroy q
+
+                Nothing →
+                    ⊤
+            emit run "ok"
+
+        [ "occlude", …_ ] →
+            case queriesAt run (n 1) of
+                Just q →
+                    emit run (token (occluded d q [ n 2, n 3 ]))
+
+                Nothing →
+                    emit run "error"
+
+        [ "resolve", …_ ] →
+            case ( queriesAt run (n 1), at run (n 4) ) of
+                ( Just q, Just b ) →
+                    emit
+                        run
+                        (encoded d λencoder →
+                            Gpu.CommandEncoder.resolveQuerySet
+                                encoder
+                                q
+                                (u32 (n 2))
+                                (u32 (n 3))
+                                b
+                                (n 5)
+                        )
+
+                _ →
+                    emit run "error"
+
+        _ →
+            Debug.todo ("GpuDiff: no operation " ++ String.join fields " ")
+
+
 --| The outcomes of `ops` through beni's wrappers, on a device of its own.
 pub runBeni : String → String
 runBeni ops =
@@ -384,7 +813,11 @@ runBeni ops =
     run =
         List.foldl
             (List.indexedMap texts λi t → ( i, t ))
-            { slots = [ Nothing, Nothing, Nothing, Nothing ], out = [] }
+            { slots = List.repeat Nothing 6
+            , textures = List.repeat Nothing 3
+            , queries = List.repeat Nothing 3
+            , out = []
+            }
             λ( i, t ) acc → step d acc i t
     Gpu.Device.destroy d
     String.join run.out " "
@@ -393,38 +826,149 @@ runBeni ops =
 --| The outcomes of `ops` on raw WebGPU, waited for in the calling fiber.
 pub native : String → String
 native ops = Task.callback λresume →
-    runNative ops λout → Task.resume resume out
+    runNative ops GpuHost.kernel λout → Task.resume resume out
     λ⊤ → ⊤
 
 
---| Run `count` operations of `seed` both ways: one line, `agree` when the
---| outcome lists are equal, with how many were refused and read back, and
---| otherwise the seed, the sequence and both
---| lists.
-pub compare : Int, Int → String
-compare seed count =
-    ops = sequence seed count
+-- An outcome whose bytes are cut after the first 16.
+brief : String → String
+brief t =
+    length = String.length t
+    if length ≤ 38 then
+        t
+    else
+        String.slice t 0 38 ++ "…(" ++ String.fromInt ((length - 6) // 2) ++ ")"
+
+
+shortened : String → String
+shortened outcomes = String.join (List.map (String.split outcomes " ") brief) " "
+
+
+-- Where two byte outcomes part, as the place of the first byte that
+-- differs, and nothing for any other two.
+firstByte : String, String → Maybe Int
+firstByte a b =
+    if String.startsWith a "bytes:" && String.length a == String.length b then
+        places = List.range 0 ((String.length a - 6) // 2 - 1)
+        List.head
+            (List.filter places λi →
+                String.slice a (6 + i * 2) (8 + i * 2) ≠ String.slice b (6 + i * 2) (8 + i * 2)
+            )
+    else
+        Nothing
+
+
+-- The first operation the two halves answer differently, with both answers:
+-- the later ones may only follow from it.
+firstDifference : List String, List String, List String → String
+firstDifference ops mine theirs =
+    pairs = List.map2 mine theirs λa b → ( a, b )
+    all = List.map2 (List.indexedMap ops λi op → ( i, op )) pairs λ( i, op ) ( a, b ) →
+        ( i, op, ( a, b ) )
+    case List.head (List.filter all λ( _, _, ( a, b ) ) → a ≠ b) of
+        Just ( i, op, ( a, b ) ) →
+            place =
+                case firstByte a b of
+                    Just k →
+                        ", from byte " ++ String.fromInt k
+
+                    Nothing →
+                        ""
+            "\n  first:    operation "
+                ++ String.fromInt i
+                ++ " `"
+                ++ op
+                ++ "`"
+                ++ place
+                ++ ": beni "
+                ++ brief a
+                ++ ", native "
+                ++ brief b
+
+        Nothing →
+            ""
+
+
+-- One seed both ways: its line, and each operation's name with whether
+-- both halves accepted it (nothing when they differ).
+type alias Outcome =
+    line : String
+    accepted : List (String × Bool)
+
+
+outcome : Family, Int, Int → Outcome
+outcome family seed count =
+    ops = Gen.sequence family seed count
+    compared (Gen.name family ++ " seed " ++ String.fromInt seed) ops ops
+
+
+-- `ops` through the wrappers and `nativeOps` on raw WebGPU: the same text
+-- but in a control.
+compared : String, String, String → Outcome
+compared title ops nativeOps =
+    count = List.length (String.split ops ";")
     mine = runBeni ops
-    theirs = native ops
+    theirs = native nativeOps
     if mine == theirs then
         tokens = String.split mine " "
         refused = List.length (List.filter tokens λt → t == "error")
         reads = List.length (List.filter tokens λt → String.startsWith t "bytes:")
-        "seed "
-            ++ String.fromInt seed
-            ++ ", "
-            ++ String.fromInt count
-            ++ " operations: agree, "
-            ++ String.fromInt refused
-            ++ " refused, "
-            ++ String.fromInt reads
-            ++ " read back"
+        names = List.map (String.split ops ";") λop → field (String.split op " ") 0
+        { line =
+            title
+                ++ ", "
+                ++ String.fromInt count
+                ++ " operations: agree, "
+                ++ String.fromInt refused
+                ++ " refused, "
+                ++ String.fromInt reads
+                ++ " read back"
+        , accepted = List.map2 names tokens λname t → ( name, t ≠ "error" )
+        }
     else
-        "seed "
-            ++ String.fromInt seed
-            ++ ": DISAGREE\n  sequence: "
-            ++ ops
-            ++ "\n  beni:     "
-            ++ mine
-            ++ "\n  native:   "
-            ++ theirs
+        { line =
+            title
+                ++ ": DISAGREE"
+                ++ firstDifference
+                    (String.split ops ";")
+                    (String.split mine " ")
+                    (String.split theirs " ")
+                ++ "\n  sequence: "
+                ++ ops
+                ++ "\n  beni:     "
+                ++ shortened mine
+                ++ "\n  native:   "
+                ++ shortened theirs
+        , accepted = []
+        }
+
+
+--| The report of a run whose halves are given different sequences: what the
+--| harness says when a wrapper does something else than the native call. It
+--| is the harness's own check, for a page that must show a difference.
+pub control : String, String, String → String
+control title ops nativeOps = (compared title ops nativeOps).line
+
+
+--| Run the seeds `first` to `last` of `family` both ways, `count`
+--| operations each: a line per seed — `agree` when the outcome lists are
+--| equal, with how many operations were refused and read back, and
+--| otherwise the seed, the sequence and both lists — and a last line that
+--| says how often each operation was accepted, of how often it ran, so a
+--| golden shows that the seeds reach every operation on both sides of its
+--| rules.
+pub seeds : Family, Int, Int, Int → List String
+seeds family first last count =
+    outcomes = List.map (List.range first last) λseed → outcome family seed count
+    all = List.concatMap outcomes λo → o.accepted
+    names = List.foldl all [] λ( name, _ ) seen →
+        if List.any seen λs → s == name then seen else [ …seen, name ]
+    tally = List.map names λname →
+        ran = List.filter all λ( n, _ ) → n == name
+        taken = List.filter ran λ( _, ok ) → ok
+        name
+            ++ " "
+            ++ String.fromInt (List.length taken)
+            ++ "/"
+            ++ String.fromInt (List.length ran)
+    [ …(List.map outcomes λo → o.line), "accepted: " ++ String.join tally ", " ]

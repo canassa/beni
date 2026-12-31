@@ -37,4 +37,4 @@ main = Io.run λ⊤ →
         Task.yieldNow ⊤
         Task.cancel sleeper
         Log.info "the parent, after the cancel"
-    Node.printLines (Ref.get seen)
+    Node.printLines (Ref.with seen List.copy)

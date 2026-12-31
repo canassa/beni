@@ -14,10 +14,10 @@ import Task
 cell : ⊤ → String
 cell ⊤ =
     r = Ref.make { xs = [ 1 ], k = 3 }
-    g = Ref.get r
+    g = Ref.with r λcp1 → { k = cp1.k, xs = List.copy cp1.xs }
     Ref.update r λq → bump q
     f = λ⊤ → g.k
-    String.fromInt (f ⊤) ++ " " ++ String.fromInt (peek (Ref.get r))
+    String.fromInt (f ⊤) ++ " " ++ String.fromInt (Ref.with r peek)
 
 
 fold : ⊤ → String

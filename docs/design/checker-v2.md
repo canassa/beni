@@ -542,7 +542,7 @@ sets, and `Flags.obls` (§4.1) is the link.
   - Readying and closing touch each row once.
   - Step 3 looks at a `try` row once per frame it passes through on its way out: O(tries · D).
 
-  `tests/blackbox/perf_test.zig` (`zig build test-perf`) times the three shapes that would be
+  `tests/blackbox/perf_test.zig` (`zorg build test-perf`) times the three shapes that would be
   quadratic otherwise: many rows on one variable, merges of variables carrying rows, and the `?`
   default step.
 - No row or set write is journalled (§7.5, I14): see above.
@@ -1828,11 +1828,24 @@ at one type and read at another, a silent wrong answer. `Queue.unbounded ⊤` an
   declaration's quantifiers: in its scheme, or a rigid of the reading an annotated body is
   checked against. Then the evaluation made nothing at a quantified type. (A top-level value with
   a `where` is evaluated once per evidence, and `Int` and `String` share one `eq`, so a held
-  constrained variable is no exception.) A variable a `let` function of the body generalises is
+  constrained variable is no exception. *Amended 2026-12-30:* since #3415 such a value whose
+  evaluation makes something runs at each read instead, so it shares nothing between reads; the
+  rule is kept as it is. *Amended 2026-12-31 (#3429):* the rule no longer applies to such a
+  value whose type is a function (an *applied* function). One whose evaluation is not `pure`
+  keeps no memo and is read through its read entry, so every read evaluates the body afresh at
+  that read's one type: what it makes is never shared between two reads, and the refusal bought
+  no guarantee (CLAUDE.md rule 7). Since #3429 a read of an applied function also joins its body
+  into the code around it, so `g = (h = helper ⊤; λx → h x)` over a `helper ⊤ = nextId` would
+  have been newly refused. A thunk keeps the rule (`check/bad/TopLevelConstrainedCellNotGeneral`).
+  `run/AppliedReadThroughHelper`.) A variable a `let` function of the body generalises is
   that function's, a new one per call, and a `number` nothing fixed is quantified in no type. So `cells = Ref.make []` is refused, `cells : Ref (List Int)`
   over the same body checks, `header = Html.text "x"` is pure and stays polymorphic, and a value
   whose block logs and then is a `λ` (`run/EvidenceFunctionBodyPerCall`) checks. The refusal is
-  attributed to no declaration, as §27's is.
+  attributed to no declaration, as §27's is. *Amended 2026-12-31 (#2520):* this rule is only as good
+  as the rungs it reads. `Js.ref` was `foreign pure`, so `cell = Js.ref []` passed it. It is `impure`
+  now (`boundary.md` §4.2), and a cell made by it, by a helper, inside a block whose closures capture
+  it, or under an opaque type is refused (`check/bad/core/TopLevelJsRefNotGeneral`). A `foreign` that
+  makes a cell whose type has a variable must not be `pure`. A body under `Js.pure` is trusted.
 - **Diagnostics.** Every held flex is recorded (`Env.made_by_call`), with its binding and whether
   it was held to a top-level frame. One that carries a constraint is left to `holdLet` (rule 2),
   which holds it the same way and whose A.30 hint names its method; a `type_mismatch` or a `number`
@@ -3941,6 +3954,18 @@ pub fn of(decl_params: u32, body_is_lambda: bool, value_arity: u32, evidence: u1
   that never meet a thunk (`receiverCall`, `typeDispatchExpr`, `applyEvidence`, `namedPartCall`)
   assert `Convention.call` is `flat`.
 
+*Amended 2026-12-31 (#3429):* a fourth convention, **`read`**, is an applied function (no
+parameters, evidence, a function type and a body that is no `lambda`) whose read can be seen: its
+body is not pure, calls a method, may make something, or reads a value whose read can be seen.
+`of` takes that fact as a fifth argument, `fresh`, and answers `read` where it would answer
+`function` for an applied function. `definition` is `read`, `($m…) => value`; `defers` is false;
+`call` is `applied`; `referenceArity` is 0. An import learns it from the scheme's `fresh_read`
+bit (interface format 27), so `ofImport` passes it too. The flat call sites above meet a `read`
+value as a method or as evidence, and read it first: `Lower.termCallee` makes the callee
+`h(ev…)` with no evidence in front, and evidence naming it is `(p…) => h(ev…)(p…)`. The
+`decl` line of `dump --stage=dispatch` prints `convention=read`. `language.md` §6's table and
+`static-dispatch-spike.md` A.85, both amended 2026-12-31, say what a program sees.
+
 ---
 
 ## 13. The checker → backend contract
@@ -4111,6 +4136,11 @@ A violation is `internal` at the site.
   sorted by `inst`, each a range of `requirements` placed after every declaration's rows. No format
   bump: the column and its bytes existed from the first v2 format, and `dispatch_bytes` already verifies its
   ranges.
+- **A site's declaration is a value or a `schema`** *(amended 2026-12-31, #2602)*. A schema's
+  `via` conversions are ordinary expressions in the schema declaration's instruction range. So the
+  call that a reference's evidence moves to, `Binder.decl`, and the declaration a `local`'s index is
+  relative to are found over every declaration that holds code (`Bir.Decl.Kind.holdsCode`), not
+  over value declarations alone. A schema itself has no requirement (§40).
 - **A `local` naming such a binding counts its requirements.** `Dispatch.referenceCount` reads the
   reference's declaration (a `local`'s index is the declaration's), and the local's `let_def`; the
   I7 assert and `Lower` both call it, so a `call` of a constrained `let` with no site, or a site of
@@ -4501,7 +4531,7 @@ links (quadratic), and a 240-link `pub schema` chain a 22 MB cache entry. Now:
 - *As built (2026-09-27): incrementality under v2.* No format moved: `iface_bytes`,
   `dispatch_bytes`, `entry_bytes`, the schema plan, the dependency digest and `key_version` are
   as above.
-  - **Every incrementality scenario runs under v2.** `zig build test-v2` runs `cache_test.zig`,
+  - **Every incrementality scenario runs under v2.** `zorg build test-v2` runs `cache_test.zig`,
     `cutoff_test.zig`, `digest_test.zig` and `matrix_test.zig` whole with `BENI_CHECKER=v2`; a
     scenario that compares the checkers names each run's checker, and one whose expectation is a
     legitimate v2 difference asks `World.underV2`. Those differences, all of this section's
@@ -4719,7 +4749,7 @@ Within a module, every order the checker chooses is one of these:
 The `--jobs=1` versus `--jobs=8` determinism test and the matrix test ran under `--checker=v2`
 once v2 checked `core` too (§22).
 
-*As built (2026-09-27):* `zig build test-v2` runs, beside the corpus, the `--jobs`
+*As built (2026-09-27):* `zorg build test-v2` runs, beside the corpus, the `--jobs`
 determinism scenarios with `BENI_CHECKER=v2`, selected by name from `blackbox_test.zig` (every
 test named "… --jobs=1 and --jobs=8": the streams, the interface record, the dispatch table,
 resolution, the graph dump, an unreadable file), `build_test.zig` ("byte-identical at every
@@ -4736,7 +4766,7 @@ to the plain run for every checker-driven fixture under v2.
 ## 18. Performance
 
 **Budget.** `fast-compiler.md` §2 asks for more than 250k LOC/s per core for checking. When the
-rewrite began, the old checker's check phase of `zig build bench -- --generate=100000` ran
+rewrite began, the old checker's check phase of `zorg build bench -- --generate=100000` ran
 **55.2 ms**, about 1.8 M LOC/s. The dispatch-heavy medians the rewrite is held to, measured then
 (ReleaseFast, `--self-profile`, median of 7):
 
@@ -4833,7 +4863,7 @@ resolution's scans). It is re-measured after v1 is deleted.
 *As built (2026-09-26): the per-operation overhead, and the last bullet above.* A profile put v2 at
 1.15× v1's cycles on the generated corpora — the same work done dearer — and later 1.07–1.08× in
 whole-process cycles. Each change below was measured on its own (ReleaseFast, `perf stat -r 11`,
-whole process, `check --no-cache --jobs=1`, both `zig build bench -- --generate=100000` corpora,
+whole process, `check --no-cache --jobs=1`, both `zorg build bench -- --generate=100000` corpora,
 two interleaved rounds):
 
 - **Rank adjustment** (§8.1 step 2), the largest. A node's `owned` successors are read in one
@@ -4877,7 +4907,7 @@ successor (`Derivable.Colours`, `isLeaf`).
 |---|---|---|---|---|
 | plain corpus, whole process, `perf stat -r 11` cycles, two rounds | 475–478M | 494–496M | 494M | 1.036–1.040 |
 | dispatch corpus, the same | 510–511M | 545M (core under v2; 542–543M under v1 before) | 538–540M | 1.055–1.058 |
-| plain corpus, `zig build bench … --checker=` check phase, three rounds, median | 93.2 ms | 101.2 ms | 97.9 ms | 1.05 |
+| plain corpus, `zorg build bench … --checker=` check phase, three rounds, median | 93.2 ms | 101.2 ms | 97.9 ms | 1.05 |
 | dispatch corpus, the same | 101.3 ms | 111.9 ms | 111.0 ms | 1.10 (rounds 1.06–1.12) |
 | `s_int6000`, sum of `check` events, median of 7 | 16.9 ms | 19.3 ms | 18.0 ms | 1.07 |
 | `s_tup6000`, the same | 29.7 ms | 55.6 ms | 47.0 ms | **1.58** |
@@ -4886,7 +4916,7 @@ successor (`Derivable.Colours`, `isLeaf`).
 and of `( a, [ b ] ) < ( b, [ a ] )`, over `Int`); the dispatch corpus stands for `gen`.
 `s_tup6000` was over the rule (1.89× before these two changes, with `core` under v1 1.54× in
 whole-process cycles): a derived comparison at a use cost about 1.6× v1's. The bench's own figures
-(whole process and check phase) are within 1.10×. `zig build bench` gained `--checker=v1|v2` for
+(whole process and check phase) are within 1.10×. `zorg build bench` gained `--checker=v1|v2` for
 the check line.
 
 
@@ -4929,15 +4959,15 @@ every declaration, spread thin.
 |---|---|---|---|---|
 | plain corpus, whole process, `perf stat -r 11` cycles, two rounds | 475–478M | 494–496M | 487–488M | 1.02–1.03 |
 | dispatch corpus, the same | 508–509M | 538M | 532–533M | 1.05 |
-| plain corpus, `zig build bench … --checker=` check phase, three rounds, median | 93.8 ms | 97.9 ms | 99.8 ms | 1.06 (rounds 1.03–1.07) |
+| plain corpus, `zorg build bench … --checker=` check phase, three rounds, median | 93.8 ms | 97.9 ms | 99.8 ms | 1.06 (rounds 1.03–1.07) |
 | dispatch corpus, the same | 102.5 ms | 111.0 ms | 107.7 ms | 1.05 (rounds 1.03–1.06) |
 
-The scenario (`zig build test-perf`) was v2 against v1 on the module's own `check` event, best of
+The scenario (`zorg build test-perf`) was v2 against v1 on the module's own `check` event, best of
 5, bound 1.25×: red before (167 %), green after (107 %). With v1 deleted it is the same program
 against its `a < b` control on one checker.
 
 *As measured 2026-09-27: the check phase back under the baseline.* After v1 was deleted, the check
-phase of `zig build bench -- --generate=100000` read 1.087× (plain) and 1.122× (`--dispatch`) the
+phase of `zorg build bench -- --generate=100000` read 1.087× (plain) and 1.122× (`--dispatch`) the
 old checker's baseline. Method: ReleaseFast binaries of the baseline, of the tree before this
 work, and after it; the whole process by user cycles,
 `check --no-cache --jobs=1` of the two generated trees, pinned to one core, the **minimum** of 11 to
@@ -5078,7 +5108,10 @@ v1. *2026-11-06:* the fixed classes (§26, amended the same day) took `Effects.z
 reading a summary off the graph moved to `EffectsSummary.zig` (284 lines: `summarise` and its
 walks), called by `Effects.zig` alone, and `Effects.zig` is 1 385. *2026-12-29 (#3338):* the
 `pure` demand took it over again; the ladder with its `debug` point moved to `EffectsLevel.zig`, and
-`Effects.zig` is 1 482.
+`Effects.zig` is 1 482. *2026-12-30 (#2834):* the reads of a thunk (`transparent-effects-proposal.md` §14.3
+rule 1, amended 2026-12-30) live in `ThunkReads.zig`, an instruction column allocated at a module's
+first read, and `Effects.zig` is 1 498. The same day (#3374) they took the published level, the
+seeds of an own read and the values not fixed, and `Effects.zig` is 1 497.
 
 ```
 check2/
@@ -5256,7 +5289,7 @@ it changes where this document does not already.
 | **D10** | The `equatable` marker walk descends into **payloads**, not type arguments | "Comparable exactly when everything it can hold is", which is the message's own promise | §11.4 |
 | **D11** | A **dispatch back-edge merges** the groups on the nested stack into one mutually recursive group | The ML rule. The only sound alternative is an annotation, which D3 rules out | §10.4 |
 | **D12** | The **record-alias constructor** emits the record literal, keys in canonical order | Elm's semantics (`language.md` §0) | `backend.md` §4 row |
-| **D13** | **Pending fixtures** live in `tests/pending/` with the corpus layout, and are run by `zig build test-pending`, not by the gates | Rule 4: never commit red | `checker-rewrite.md` §2 |
+| **D13** | **Pending fixtures** live in `tests/pending/` with the corpus layout, and are run by `zorg build test-pending`, not by the gates | Rule 4: never commit red | `checker-rewrite.md` §2 |
 | **D14** | **Canonical pessimism in recursive groups** (§10.7). In a value SCC of two or more members, or a merged group, a method call or obligation whose receiver is group-level at its constraint node has its method type lowered to the group's rank, even when it resolves inline. The resulting `type_mismatch` carries a hint naming the member to annotate. *Taken 2026-09-24 under the owner's standing instruction to take the recommendations; flagged to the owner.* | Rule 7: the refusal buys I9's order-independence, a guarantee, and annotating a member lifts it. Without it, `sccA` and `sccB` are accepted in one order and refused in the other | §10.7, I9 restated |
 
 ### 21.1 Amendments of 2026-09-24, from the design review
@@ -5362,8 +5395,8 @@ It happened in four steps; the migration is complete, and the notes record what 
 
 | Step | Runs | Mode |
 |---|---|---|
-| `zig build test-v2` | the whole `tests/corpus/` with `--checker=v2` | **report** while v2 checked the root package only: pass/fail per fixture, exit 0. **strict** once it checked every package: all green except the listed expected-difference fixtures |
-| `zig build test-pending` | `tests/pending/` under v1 and v2 | fails if a fixture is green under the default checker (promote it), or if a fixture in `tests/pending/CLAIMED` is red under v2 |
+| `zorg build test-v2` | the whole `tests/corpus/` with `--checker=v2` | **report** while v2 checked the root package only: pass/fail per fixture, exit 0. **strict** once it checked every package: all green except the listed expected-difference fixtures |
+| `zorg build test-pending` | `tests/pending/` under v1 and v2 | fails if a fixture is green under the default checker (promote it), or if a fixture in `tests/pending/CLAIMED` is red under v2 |
 
 Report mode was not quite "exit 0". It skipped the fixtures of `tests/pending/v2-expected.md`,
 and it FAILED for a red fixture listed in `tests/pending/v2-green.txt` (a ratchet), or for a line of
@@ -6000,8 +6033,8 @@ section says only where it sits in this checker.
   applied. `EffectPlan` never makes a fixed class sensitive. No format moves: an importer reads a
   fixed class as any other class (#2126).
 - *Amended 2026-11-15 (#1788).* **A value made by a call is fixed too.** A top-level value whose
-  body may make something is fixed whatever its evaluation class, because `Js.ref` is `pure` and
-  makes a cell. A body makes nothing when it is a value by §8.4's syntax (`Generalize.isValue`) or
+  body may make something is fixed whatever its evaluation class, because `Js.ref` was `pure` and
+  makes a cell (`impure` since 2026-12-31, #2520; a body under `Js.pure` still may make one). A body makes nothing when it is a value by §8.4's syntax (`Generalize.isValue`) or
   a block with no statement whose bindings are functions or make nothing and whose result makes
   nothing (`Module.makesNothing`). `Module` computes the set per declaration before the solve
   (`Effects.Input.expansive`), and `fixedValues` reads it beside the evaluation class.
@@ -6020,6 +6053,17 @@ section says only where it sits in this checker.
   (a type row's byte 31 and a hidden row's byte 23, `eq` in bit 0 and `compare` in bit 1). The
   raw interface dump prints `impure eq` or `impure compare` under the row. Fixtures:
   `run/DerivedEqImpureField`, `build/bad/prerender/DerivedEqImpure`.
+- *Amended 2026-12-30 (#2332, #3409).* **The summaries, their uses and the effect block
+  do not scan a scheme's classes per variable, site or pair.** A scheme can have as many classes as
+  its type has leaves, so each such scan is quadratic in the type, and a scan inside a scan is
+  cubic. Two columns over the graph's nodes answer
+  instead: `Solved.mask`, under a fresh epoch, says whether a node is in the list being built;
+  `Solved.place` says at which index a node is in a list, and its reader checks the list at that
+  index, so nobody clears it. `dependencies` reads the bits of the nodes a chunk of 64 classes
+  reached, not of every class. The cost that stays is the size of the answer (the dependency lists)
+  and one walk of the reached graph per 64 classes. `Solved.classIndex`, the scan, stays where the
+  work is rare or bounded: `refresh`, only for a target with a class that rose; `Sync.check`, only
+  after a demand failed; and the dumps. No summary, format or dump changes.
 
 ### 26.1 Declaration totality (owner, 2026-10-21; #618)
 
@@ -7032,3 +7076,28 @@ walk enters it at the group's rank and walks its `owned` successors, as `lowerTo
 its method types and dependants are lowered with it (I15). Elm does not need this step, because
 in Elm a variable has no successors. `check/good/RankOfEscapedReceiverLoweredFromOuterBucket`
 pins the method forms.
+
+## 40. Amendment of 2026-12-31: a schema's type variables while its group is solved (#2602)
+
+A schema's parameters and the targets of its `via` conversions are type variables that
+`Schema.State` makes before any group is solved, at the generalised rank. That is correct for a use
+outside the schema's group. It was wrong inside it: a reference to a local whose type holds a
+generalised variable copies that variable (§8). So in `via (Schema.conversion (λl → …) …)` over a
+parameter, each use of `l` had a type of its own. One `l` could be a number and a `String`, and a
+requirement of `l` rode on the copy, not on the parameter.
+
+**The rule.** When a group declares a schema member, the schema's parameters and conversion targets
+join the group's frame at its rank (`constrain/Decl.zig`, `joinFrame`). They are monomorphic while the
+group is solved, as every other member in flight is (§10), and the group's boundary quantifies them.
+
+**A requirement on such a variable is refused.** Step 7 of the group's boundary reads the variables
+that the schema's factory type and its conversions' endpoint types reach
+(`Resolve.schemaVariables`), before promotion. An open wanted on one is `missing_where_constraint`
+at its origin, with a text of its own. It cannot be promoted, because a schema's parameter is a
+schema and not evidence (`schema.md` §2). It is not undetermined either (§9.4), because the values
+that the schema converts reach the use. Before this rule `==` there was `===`, so two equal records
+were different. A codec requirement keeps `derived_codec_needs_type`.
+
+`check/bad/SchemaParameterTwoTypes`, `check/bad/SchemaParameterCompared`,
+`check/bad/SchemaParameterEvidence`, `check/bad/SchemaParameterMutual` and
+`check/bad/SchemaTargetUndetermined` pin it.

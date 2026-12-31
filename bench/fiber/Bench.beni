@@ -137,7 +137,7 @@ pub refUpdates : Int → Int
 refUpdates n =
     r = Ref.make 0
     updateTimes r n
-    Ref.get r
+    Ref.with r identity
 
 
 updateTimes : Ref Int, Int → ⊤
@@ -185,7 +185,7 @@ tenHours ⊤ =
                 if n < 4 then Err ⊤ else Ok n
     _ = Clock.adjust clock (Duration.hours 10)
     _ = Task.join retrying
-    Ref.get attempts
+    Ref.with attempts identity
 
 
 --| `forEach` over `n` items, at most 16 at once, each call answering its
@@ -240,7 +240,7 @@ pub logWritten : Int → Int
 logWritten n =
     count = Ref.make 0
     Log.withSink (λ_ → Ref.update count λc → c + 1) λ⊤ → infoTimes n
-    Ref.get count
+    Ref.with count identity
 
 
 --| `logWritten`, inside one annotation and one log span: each line carries
@@ -250,7 +250,7 @@ logInContext n =
     count = Ref.make 0
     Log.withSink (λ_ → Ref.update count λc → c + 1) λ⊤ →
         Log.annotate "user" "7" λ⊤ → Log.span "save" λ⊤ → infoTimes n
-    Ref.get count
+    Ref.with count identity
 
 
 infoTimes : Int → ⊤

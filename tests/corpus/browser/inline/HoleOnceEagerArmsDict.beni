@@ -1,0 +1,48 @@
+-- Each arm of a branch inserts into one dictionary. `Dict.insert` writes
+-- its argument in place, so it is not total and runs only in the arm the
+-- branch takes (browser-inline.md §8.2, amended 2026-12-30; #1034): the
+-- hole is evaluated once and the inserts are in place (ownership-kernel.md
+-- §6 rule 12, *A hole evaluated once*). Until 2026-12-30 it was total, both
+-- arms ran eagerly on one dictionary, and the page was a refusal fixture.
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+choices : Dict String Int, Bool → Html Msg
+choices d shown =
+    <>
+        {if shown then
+            <section data-arm="left">
+                {Dict.size (Dict.insert d (String.fromInt (Dict.size d)) 1)}
+            </section>
+         else
+            <section data-arm="right">
+                {Dict.size (Dict.insert d (String.fromInt (Dict.size d)) 2)}
+            </section>
+        }
+    </>
+
+
+view : Bool → Html Msg
+view shown =
+    <main>
+        {choices (Dict.fromList [ ( "a", if shown then 1 else 0 ) ]) shown}
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"

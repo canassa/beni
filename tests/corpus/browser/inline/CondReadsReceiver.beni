@@ -1,0 +1,60 @@
+-- The condition of an `if` and the scrutinee of a `case` read the value
+-- that a writer in an arm changes: `Dict.size d > 1`, `d.get "a"`. The
+-- lowering evaluates the condition once, before it chooses the arm
+-- (browser-inline.md §8.2), so no read of it comes after the arm's write,
+-- and the write is in place (ownership-kernel.md §6 rule 12, *A hole
+-- evaluated once*, amended 2026-12-31; #3430). Until 2026-12-31 the
+-- condition counted as an eager read of a sibling, and both writes were
+-- refused. Its live twin is `CondReadsReceiverLive`.
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Toggle
+
+
+update : Msg, Bool → Bool
+update _ shown = not shown
+
+
+byIf : Dict String Int → Html Msg
+byIf d =
+    <>
+        {if Dict.size d > 1 then
+            <section data-arm="if-left">{Dict.size (d.insert "k" 1)}</section>
+         else
+            <section data-arm="if-right">none</section>
+        }
+    </>
+
+
+byCase : Dict String Int → Html Msg
+byCase d =
+    <>
+        {case d.get "a" of
+            Just _ →
+                <section data-arm="case-just">{Dict.size (Dict.insert d "k" 7)}</section>
+
+            Nothing →
+                <section data-arm="case-nothing">none</section>
+        }
+    </>
+
+
+view : Bool → Html Msg
+view shown =
+    <main>
+        {byIf (Dict.fromList (if shown then [ ( "a", 1 ), ( "b", 2 ) ] else [ ( "a", 1 ) ]))}
+        {byCase (Dict.fromList (if shown then [ ( "a", 1 ) ] else [ ( "b", 2 ) ]))}
+        <button onClick={Toggle}>Toggle</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → False, update = update, view = view })
+        "root"

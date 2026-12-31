@@ -1,0 +1,17 @@
+-- `sync_boundary` at the removers of `Listen.each` and `Hosted.hook`, the
+-- two entries a platform reaches (transparent-effects-proposal.md §15.2
+-- item 1). `each` calls the remover while it leaves its bracket, and a
+-- hook's is called in the render that saw its key leave: neither can wait.
+-- `platform/Late.beni` hands each of them a start whose remover calls
+-- `Task.yieldNow`; before the marks both were accepted (#2519).
+import Late
+import Tea
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → Late.answer
+        , update = λ_ n → n
+        , view = λn → <p>{String.fromInt n}</p>
+        }

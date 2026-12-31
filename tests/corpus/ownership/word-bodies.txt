@@ -102,12 +102,13 @@ core/List.js                  List.length         d29c060851c95a74574b0b333e8a30
 core/List.js                  List.traverseAt     8e37c3054d1fd83ee4fce3469d405f5a1041944123dd2de56e7c82456d8af8f0
 core/List.js                  List.put            286a8b1d168b66f275712e15239f53e9781f4a1afcde2ffd894895b8f281d006
 core/Ref.beni                 Ref.make            c9b05c32082ff83273a53acac9fab0877995071b310cb0292881f2f1e4c6cabd
-core/Ref.beni                 Ref.get             47818ad406b7943be827084486c03f12ca074fe7ea4956941707f43d6c3f38d4
 core/Ref.beni                 Ref.set             a233d3b602fda8b5d21391117431a4035df04f0802d201141aba7568ef998aec
-core/Ref.beni                 Ref.update          2c6a5e6e8180249405a99322af1b04403226a10fff04e388727c98e0c5acb903
-core/Ref.beni                 Ref.modify          0fe7888fbbf85eded8f07dbfe482314b99bb43e2743f7b4f2ce6254c8800ffa0
+core/Ref.beni                 Ref.update          6189cdc40ac175eafb0caa6c44966037997cecf4b2ddd61f07d8282fcf1b0a18
+core/Ref.beni                 Ref.modify          5e28c954c66f9355984e06eb4c63a96b70a487c2278cd775c77249391b1d2fd8
 core/Ref.beni                 Ref.with            98307f2db70e05c898157011d49ad469f101329eb87357ceb516f1f668256c0b
+core/Ref.beni                 Ref.store           824884848e4aa68c20a3dc9d126011421af81608a1ee85c50504c2eb5ad6de07
 core/Ref.beni                 Ref.read            96de173d8be7df63ca2ba596fde0fe9780a0ad9da14cdcdebca36c1ebdcf99ad
+core/Ref.beni                 Ref.current         112f21f5084b43013c43376b008879f79ea225ef545e841b51bc4aef203f97c9
 core/Ref.beni                 Ref.taken           19f8bb4ec6d03d40843ed5e213af457105fe357aadb6023a36fe9ce656d4f7dc
 core/Ref.beni                 Ref.stale           777b5d8c62f7cf525f8df794af779a27e5c876cbd9fa13b53f1107b3c9f38852
 core/Deferred.beni            Deferred.make       fd3ad4364257fdcd93473fcb9e3230d1f73c0f3c77c0d05c6b836172f0184574

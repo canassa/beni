@@ -31,7 +31,7 @@ fwd f x = pushOf (λy → f y) x
 
 
 stored : Ref (⊤ → List Int) → List Int
-stored r = List.push ((Ref.get r) ⊤) 1
+stored r = List.push ((Ref.with r identity) ⊤) 1
 
 
 go : List a, (a → List Int), List (List Int) → List (List Int)

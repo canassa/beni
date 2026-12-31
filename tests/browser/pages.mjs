@@ -1,5 +1,5 @@
 // Load the examples' site in a headless Chrome, as GitHub Pages serves it
-// (issue #244): `zig build test-pages`, not a gate. It needs a Chrome,
+// (issue #244): `zorg build test-pages`, not a gate. It needs a Chrome,
 // which `nix develop .#browser` puts on PATH, and no network.
 //
 //   node tests/browser/pages.mjs <site> <base>

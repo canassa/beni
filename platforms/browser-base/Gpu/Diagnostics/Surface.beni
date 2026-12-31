@@ -9,7 +9,7 @@ import Js
 
 
 --| `Gpu.Surface.configure` under the session: the surface is configured at
---| once, and frames may use it; if the session rejects what it made, the
+--| once, and frames may use it; if the session rejects this call, the
 --| surface is unconfigured for frames again, as after a failed `configure`.
 pub configure :
       Handle.DiagnosticSession

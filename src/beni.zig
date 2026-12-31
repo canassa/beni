@@ -1,5 +1,5 @@
 //! Library root (docs/design/frontend.md §2): re-exports every internal
-//! module and is the root of the hermetic test suite (`zig build test`).
+//! module and is the root of the hermetic test suite (`zorg build test`).
 //! `main.zig` is a thin shell over this; the bench harness imports it too.
 
 const std = @import("std");
@@ -45,6 +45,7 @@ pub const js = struct {
     pub const JsIr = @import("js/JsIr.zig");
     pub const Lower = @import("js/Lower.zig");
     pub const Decision = @import("js/Decision.zig");
+    pub const PureTotal = @import("js/PureTotal.zig");
     pub const Print = @import("js/Print.zig");
     pub const SourceMap = @import("js/SourceMap.zig");
     pub const Emit = @import("js/Emit.zig");

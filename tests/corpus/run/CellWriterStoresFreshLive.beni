@@ -30,46 +30,46 @@ showD d = String.join (List.map (Dict.toList d) λ( a, b ) → "${String.fromInt
 elementInFiber : ⊤ → String
 elementInFiber ⊤ =
     c = Ref.make [ [ 0 ] ]
-    el = List.get (Ref.get c) 0
+    el = List.get (Ref.with c identity) 0
     a = Task.spawn λ⊤ → Ref.update c λd → List.update d 0 λl → List.push l 9
     Task.join a
-    "${showN (Ref.get c)} ${ints (Maybe.withDefault el [])}"
+    "${Ref.with c showN} ${ints (Maybe.withDefault el [])}"
 
 
 dictValue : ⊤ → String
 dictValue ⊤ =
     c = Ref.make (Dict.fromList [ ( 0, [ 0 ] ) ])
-    v = Dict.get (Ref.get c) 0
+    v = Dict.get (Ref.with c identity) 0
     a = Task.spawn λ⊤ → Ref.update c λd → Dict.update d 0 λm → Maybe.map m λl → List.push l 3
     Task.join a
-    "${showD (Ref.get c)} ${ints (Maybe.withDefault v [])}"
+    "${Ref.with c showD} ${ints (Maybe.withDefault v [])}"
 
 
 elementHere : ⊤ → String
 elementHere ⊤ =
     c = Ref.make [ [ 0 ] ]
-    el = List.get (Ref.get c) 0
+    el = List.get (Ref.with c identity) 0
     Ref.update c λd → List.update d 0 λl → List.push l 9
-    "${showN (Ref.get c)} ${ints (Maybe.withDefault el [])}"
+    "${Ref.with c showN} ${ints (Maybe.withDefault el [])}"
 
 
 storedBack : ⊤ → String
 storedBack ⊤ =
     c = Ref.make [ [ 0 ] ]
-    el = Maybe.withDefault (List.get (Ref.get c) 0) []
+    el = Maybe.withDefault (List.get (Ref.with c identity) 0) []
     Ref.update c λd → List.push d [ 1 ]
     Ref.update c λd → List.push d el
     Ref.update c λd → List.update d 0 λz → List.set z 0 9
-    showN (Ref.get c)
+    Ref.with c showN
 
 
 dictStoredBack : ⊤ → String
 dictStoredBack ⊤ =
     c = Ref.make (Dict.fromList [ ( 0, [ 0 ] ) ])
-    el = Maybe.withDefault (Dict.get (Ref.get c) 0) []
+    el = Maybe.withDefault (Dict.get (Ref.with c identity) 0) []
     Ref.update c λd → Dict.insert d 1 el
     Ref.update c λd → Dict.update d 0 λm → Maybe.map m λv → List.set v 0 9
-    showD (Ref.get c)
+    Ref.with c showD
 
 
 -- A writer fiber whose fold inserts a fresh list into the cell at each run:
@@ -85,7 +85,7 @@ dictFold ⊤ =
             Ref.update c λd → Dict.insert d (Int.mod i 3) [ i ]
             acc + 1
     x = Task.join a
-    "${String.fromInt x} ${showD (Ref.get c)}"
+    "${String.fromInt x} ${Ref.with c showD}"
 
 
 main : Program

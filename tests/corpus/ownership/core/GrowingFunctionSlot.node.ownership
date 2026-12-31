@@ -1,5 +1,5 @@
 module GrowingFunctionSlot
-  summary loop: π2 E π3 E runs-on; res [ outside fresh0! fresh1! π2@0 π3@0]
+  summary loop: π2 E π3 E; res [ outside fresh0! fresh1! π2@0 π3@0]
   summary constant: π2 ; res [ fresh2 fresh3 fresh4 π2@0]
   demands 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 0: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0

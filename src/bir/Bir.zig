@@ -1167,6 +1167,15 @@ pub const Decl = struct {
             };
         }
 
+        /// True for the kinds whose instructions hold expressions: a value's
+        /// body, and a `schema`'s, whose `via` conversions and defaults are
+        /// ordinary code. A pass that reads `call`s and references by the
+        /// declaration around them asks this, and `isValue` only for a name
+        /// in the value namespace.
+        pub fn holdsCode(k: Kind) bool {
+            return k == .schema or k.isValue();
+        }
+
         pub fn isVocab(k: Kind) bool {
             return switch (k) {
                 .vocab_element, .vocab_attribute, .vocab_event, .vocab_markup => true,

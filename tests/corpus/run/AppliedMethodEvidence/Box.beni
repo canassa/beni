@@ -1,0 +1,15 @@
+--! The second module of AppliedMethodEvidence: a type whose `eq` is an
+--! applied function that writes nothing.
+
+pub type Box a
+    = Box a
+
+
+pub eq : Box a, Box a → Bool
+    where a.eq : a, a → Bool
+eq =
+    k = 1
+    λx y →
+        case ( x, y ) of
+            ( Box p, Box q ) →
+                p == q

@@ -1,4 +1,4 @@
-//! `zig build beni-fmt-check`, part of `gates` (`docs/design/frontend.md`
+//! `zorg build beni-fmt-check`, part of `gates` (`docs/design/frontend.md`
 //! §11.6, `language.md` §12.5): every `.beni` file under `core/`,
 //! `platforms/`, `bench/`, `playground/`, `tests/corpus/` and
 //! `tests/platforms/` must be

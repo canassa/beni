@@ -13,7 +13,7 @@ type alias F =
 viaCell : F, List Int → List Int
 viaCell f a =
     r = Ref.make { g = f }
-    u = Ref.get r
+    u = Ref.with r Record.copy
     u.g a
 
 

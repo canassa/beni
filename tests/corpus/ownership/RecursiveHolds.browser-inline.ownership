@@ -3,11 +3,11 @@ module RecursiveHolds
   33:20 List.push <call List.copy>: accepted call
   39:9 call RecursiveHolds.pushed <literal>: rejected escaped: it escaped before the write
   43:12 call RecursiveHolds.pushed <literal>: rejected escaped: it escaped before the write
-  summary pushed: π1  π1[*] E π1[*] held1 called π2 WE π2[*] E runs-on; res [ fresh0 fresh1] [[*].0 held1@0] [[*].1 π2@0] [[*].1[*] π2@1 held1@0]
-  summary copied: π1  π1[*] E π1[*] held1 called π2 E π2[*] E runs-on; res [ fresh2 fresh3] [[*].0 held1@0] [[*].1 fresh4] [[*].1[*] π2@1 held1@0]
-  summary run: runs-on; res [ fresh5 fresh6] [[*].0#Node.0 fresh7! twice] [[*].0⟨List⟩ twice] [[*].1 fresh7!] [[*].1⟨List⟩ fresh7! twice]
-  summary runOne: runs-on; res [ fresh8 fresh9] [[*].0#One.0 fresh10! twice] [[*].0⟨List⟩ twice] [[*].1 fresh10!] [[*].1⟨List⟩ fresh10! twice]
-  summary runCopied: runs-on; res [ fresh11 fresh12] [[*].0#Node.0 fresh13! twice] [[*].0⟨List⟩ twice] [[*].1 fresh14] [[*].1⟨List⟩ fresh13! twice]
+  summary pushed: π1  π1[*] E π1[*] held1 called π2 WE π2[*] E; res [ fresh0 fresh1] [[*].0 held1@0] [[*].1 π2@0] [[*].1[*] π2@1 held1@0]
+  summary copied: π1  π1[*] E π1[*] held1 called π2 E π2[*] E; res [ fresh2 fresh3] [[*].0 held1@0] [[*].1 fresh4] [[*].1[*] π2@1 held1@0]
+  summary run:; res [ fresh5 fresh6] [[*].0#Node.0 fresh7! twice] [[*].0⟨List⟩ twice] [[*].1 fresh7!] [[*].1⟨List⟩ fresh7! twice]
+  summary runOne:; res [ fresh8 fresh9] [[*].0#One.0 fresh10! twice] [[*].0⟨List⟩ twice] [[*].1 fresh10!] [[*].1⟨List⟩ fresh10! twice]
+  summary runCopied:; res [ fresh11 fresh12] [[*].0#Node.0 fresh13! twice] [[*].0⟨List⟩ twice] [[*].1 fresh14] [[*].1⟨List⟩ fresh13! twice]
   demands 4: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 total 4: accepted 1 (fresh 0, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 cause escaped 2

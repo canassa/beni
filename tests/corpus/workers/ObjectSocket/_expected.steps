@@ -1,3 +1,4 @@
+{"hooks": false}
 # A plain request is refused; an upgrade is accepted with a tag, and with
 # the offered subprotocol; a subprotocol the object asks for and the client
 # did not offer is refused.
@@ -82,6 +83,6 @@
 # A defect closes every socket: the client sees 1006.
 {"socket": "e", "path": "/arena/x/p6"}
 {"receive": "e"}
-{"path": "/arena/x/throw"}
+{"path": "/arena/x/throw", "until": "a defect stopped the object Arena"}
 {"receive": "e"}
 {"path": "/arena/x/count"}

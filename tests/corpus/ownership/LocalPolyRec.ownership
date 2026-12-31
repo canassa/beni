@@ -2,7 +2,7 @@ module LocalPolyRec
   22:10 List.push xs: accepted param
   30:10 List.push xs: accepted param
   summary f:; res []
-  summary live: π1 W runs-on; res
-  summary after: π1 W runs-on; res
+  summary live: π1 W; res
+  summary after: π1 W; res
   demands 2: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 2: accepted 2 (fresh 0, call 0, param 2, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0

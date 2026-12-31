@@ -1,0 +1,1 @@
+Each closure a cell stores captures a copy of the list, which nothing writes: the push is accepted and runs in place (ownership-kernel.md §13 item 14, *A part*; #3341). Its live twin is CellStoredClosureCapturesLive.

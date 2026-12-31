@@ -22,7 +22,7 @@ go n =
             Ref.set r k
 
         k
-    show (Ref.get r) ++ "/" ++ show out
+    Ref.with r show ++ "/" ++ show out
 
 
 main : Program

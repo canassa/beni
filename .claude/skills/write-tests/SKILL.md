@@ -21,7 +21,7 @@ smallest boundary that still represents it?* There are exactly three answers her
 
 ### Boundary 1 — the compiler binary (the default, ~80% of tests)
 
-`zig build test-blackbox`. The REAL compiler, built ReleaseSafe by Zig's
+`zorg build test-blackbox`. The REAL compiler, built ReleaseSafe by Zig's
 self-hosted backend and installed at `./zig-out/safe/bin/beni`
 (`./zig-out/safe-llvm/bin/beni`, built by LLVM, under `-Dllvm`; `BENI_EXE`
 either way), is spawned as a child process
@@ -65,7 +65,7 @@ this boundary — not golden text — is the default for codegen work.
 
 ### Boundary 3 — a pure function, hermetic
 
-`zig build test`. No processes, no filesystem, no sockets. For code that is
+`zorg build test`. No processes, no filesystem, no sockets. For code that is
 internal, self-contained and infrastructure-free: the unifier and its level
 bookkeeping, occurs-check behaviour, SCC decomposition of binding groups, the
 decision-tree compiler, the interner, the arena, permalink/slug helpers, and
@@ -124,7 +124,7 @@ builds a binary on tagged releases. Three failure modes to design against:
   formatter rewrites, a file that must not parse) goes in `tests/fmt-exempt.txt`
   with its reason, in the same commit; `fmt/` inputs and `parse/bad/` are exempt
   already. After formatting, re-check any `line:col` the intent comment quotes.
-- Run `zig build gates` green before reporting (see *Running the tests*).
+- Run `zorg build gates` green before reporting (see *Running the tests*).
 
 ## CRITICAL: assertions must be broad
 
@@ -202,7 +202,7 @@ seed is deterministic; a defect the page is stopped by is shown as the
 `throws` step's `(threw: …)` and, in development, the crash screen. A
 service a program waits on
 is a record of functions that sleep on the virtual clock, never a network. The gates run it under happy-dom in Node;
-`zig build test-browser` runs the same fixtures in headless Chrome, and a
+`zorg build test-browser` runs the same fixtures in headless Chrome, and a
 difference between the two is either a `.chrome-expected` with its reason
 in the fixture's comment or a bug. An uncaught exception in the page outside a `throws` step fails
 the case, never a golden. Run hashes work as in `run/`. Prefer `run/`
@@ -338,16 +338,16 @@ shell, never a host binary, so CI and laptops agree on the version.
 
 ## Running the tests
 
-`zig build gates` takes about 10 s; run it whenever you want an answer. To
-iterate on one test: `zig build test-blackbox-corpus -Dcorpus=run/MyFixture`
-(also blesses with `BENI_WRITE_EXPECTED=1`), `zig build test-blackbox-<file>
--Dtest-filter=<part of its name>`, `zig build test -Dtest-filter=<name>`, or
-`zig build test-pending -Dcorpus=<path>`. To prove a fixture fails before the
+`zorg build gates` takes about 10 s; run it whenever you want an answer. To
+iterate on one test: `zorg build test-blackbox-corpus -Dcorpus=run/MyFixture`
+(also blesses with `BENI_WRITE_EXPECTED=1`), `zorg build test-blackbox-<file>
+-Dtest-filter=<part of its name>`, `zorg build test -Dtest-filter=<name>`, or
+`zorg build test-pending -Dcorpus=<path>`. To prove a fixture fails before the
 fix (rule 3), run just that fixture with the fix set aside. Never run two
 full suites at once, never re-run a green one, and read a failure from the
 log instead of re-running.
 
-**What a test costs.** `zig build test-time-report` runs the gates (or
+**What a test costs.** `zorg build test-time-report` runs the gates (or
 `-Dtime-step=<step>`) with `BENI_TEST_TIMING` set and writes per-test,
 per-fixture and per-tool CPU tables into `plans/test-time-report.md`. Look
 there before adding an expensive scenario, and at the table's CPU column,
@@ -360,7 +360,7 @@ each individual case, including value fuzz independently. Timeout failures name
 the test or case. Keep inputs focused on the branch being tested; performance
 claims belong in `test-perf` and `bench`, outside the gates.
 
-**What the tests reach.** `zig build coverage` (x86-64 Linux, a few
+**What the tests reach.** `zorg build coverage` (x86-64 Linux, a few
 seconds of tests after a two-minute LLVM compile) runs the black-box
 suites and the corpus on an instrumented compiler and reports which lines
 of `src/` the black-box tests reach: `zig-out/coverage/summary.md`, and
@@ -393,5 +393,5 @@ assertion checked what it did — that is still the test's job.
 - [ ] Every new parser has a fuzz test in the hermetic suite.
 - [ ] Every new `.beni` fixture is `beni fmt`-clean, or exempted with a reason in
       `tests/fmt-exempt.txt`.
-- [ ] `zig build gates` green before the commit (plus `-Dllvm` when it
+- [ ] `zorg build gates` green before the commit (plus `-Dllvm` when it
       applies); no leaked process or temp dir.

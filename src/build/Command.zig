@@ -106,6 +106,12 @@ pub fn run(gpa: Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Writer, optio
     if (build.sanitize_lists and !session.enforce_records) {
         return fail(stderr, "beni: --sanitize-lists writes records in place, so on a chain that copies records it needs --records-in-place", .{});
     }
+    // The record sanitiser judges the record updates written in place, and a
+    // chain that copies records writes none: there it would pass every
+    // program while checking none, as the list sanitiser would above.
+    if (build.sanitize_records and !session.enforce_records) {
+        return fail(stderr, "beni: --sanitize-records judges records written in place, so on a chain that copies records it needs --records-in-place", .{});
+    }
 
     const summary = session.run(build.paths, Session.check_phases, stderr) catch |err| switch (err) {
         error.InputPath => {

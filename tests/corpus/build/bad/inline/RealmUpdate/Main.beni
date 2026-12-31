@@ -1,0 +1,21 @@
+-- A worker-only native operation in a page's `update` (#3390, workers.md §4,
+-- *Entry records*). The body of `Tea.sandbox` only throws, so the bound comes
+-- from its `entry` record.
+import Browser.Host.WorkerGlobalScope as WorkerGlobalScope
+import Tea
+
+
+type Msg
+    = Read
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → "idle"
+        , update =
+            λ_ _ →
+                _scope = WorkerGlobalScope.self ⊤
+                "read"
+        , view = λtext → <button onClick={Read}>{text}</button>
+        }

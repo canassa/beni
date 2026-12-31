@@ -4,7 +4,7 @@
 //! every row is bound — to public beni declarations that exist and a
 //! behavioural fixture that exists and names one of them — or waits for a
 //! later slice the file lists. It reads the committed files and runs in
-//! `zig build test-blackbox`, a gate; `tests/gpu_bindings.zig` imports it.
+//! `zorg build test-blackbox`, a gate; `tests/gpu_bindings.zig` imports it.
 const std = @import("std");
 const Native = @import("native_bindings");
 const Gpu = Native.Gpu;

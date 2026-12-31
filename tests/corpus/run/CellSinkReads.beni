@@ -27,36 +27,36 @@ say text = Log.info text
 go : ⊤ → String
 go ⊤ =
     r = Ref.make [ 1, 2 ]
-    Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤
+    Log.setSink λent → Debug.log "sink ${Ref.with r ints}" ⊤
     Log.info "before"
     Ref.update r λl → List.push (List.copy l) 5
     Log.info "after"
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 modify : ⊤ → String
 modify ⊤ =
     r = Ref.make [ 1, 2 ]
-    Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤
+    Log.setSink λent → Debug.log "sink ${Ref.with r ints}" ⊤
     Log.info "before"
     n = Ref.modify r λl →
         l2 = List.push (List.copy l) 6
         ( List.length l2, l2 )
     Log.info "after"
-    "${String.fromInt n} ${ints (Ref.get r)}"
+    "${String.fromInt n} ${Ref.with r ints}"
 
 
 closure : ⊤ → String
 closure ⊤ =
     r = Ref.make [ 1, 2 ]
-    Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤
+    Log.setSink λent → Debug.log "sink ${Ref.with r ints}" ⊤
     bump =
         λ⊤ →
             say "before"
             Ref.update r λl → List.push (List.copy l) 7
             say "after"
     bump ⊤
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 main : Program

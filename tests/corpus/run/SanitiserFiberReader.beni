@@ -30,7 +30,7 @@ ints xs =
 watch : Ref (List Int), Ref String → ⊤
 watch r out =
     _ = Task.spawn λ⊤ →
-        v = Ref.get r
+        v = Ref.with r identity
         Io.sleep 10
         Ref.set out (ints v)
     ⊤
@@ -39,7 +39,7 @@ watch r out =
 watchModel : Model → ⊤
 watchModel m =
     _ = Task.spawn λ⊤ →
-        v = Ref.get m.world
+        v = Ref.with m.world identity
         Io.sleep 10
         Ref.set m.seen (ints v)
     ⊤
@@ -53,7 +53,7 @@ direct ⊤ =
     Io.sleep 1
     Ref.update r λxs → List.push xs 1
     Io.sleep 20
-    "direct ${Ref.get out}"
+    "direct ${Ref.with out identity}"
 
 
 field : ⊤ → String
@@ -63,7 +63,7 @@ field ⊤ =
     Io.sleep 1
     Ref.update m.world λxs → List.push xs 1
     Io.sleep 20
-    "field ${Ref.get m.seen}"
+    "field ${Ref.with m.seen identity}"
 
 
 main : Program

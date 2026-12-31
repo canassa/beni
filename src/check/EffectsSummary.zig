@@ -44,11 +44,14 @@ pub fn summarise(e: *Effects, in: Input, members: []const u32) Error!bool {
         if (rd.scheme_start != none and e.store.content(e.store.find(scheme)) != .err) {
             // An annotated scheme's variables are its reading's range: no
             // walk (see `readings`).
+            s.nextEpoch();
             for (rd.scheme_start..rd.scheme_end) |i| {
                 const r = e.store.find(@fromBackingInt(@intCast(i)));
                 if (!e.realmCarrier(r)) continue;
                 const nd = try e.nodeFor(r);
-                if (std.mem.indexOfScalar(u32, nodes.items, nd) == null) try nodes.append(e.gpa, nd);
+                if (s.maskOf(nd) != 0) continue;
+                s.orMask(nd, 1);
+                try nodes.append(e.gpa, nd);
             }
         } else try schemeNodes(e, scheme, nodes);
         // One class, the common case, depends on no other: no bits to push.
@@ -227,6 +230,11 @@ pub fn dependencies(e: *Effects, nodes: []const u32, scratch: Allocator, reach: 
     // The demanded nodes a chunk's walk met.
     var met: std.ArrayList(u32) = .empty;
     defer met.deinit(scratch);
+    // The nodes a chunk's walk reached, each once: reading the bits of all
+    // of `nodes` per chunk costs their number squared (#2332).
+    var seen: std.ArrayList(u32) = .empty;
+    defer seen.deinit(scratch);
+    for (nodes, 0..) |nd, i| s.place.items[nd] = @intCast(i);
     var chunk: usize = 0;
     while (chunk < nodes.len) : (chunk += 64) {
         const end = @min(nodes.len, chunk + 64);
@@ -234,8 +242,10 @@ pub fn dependencies(e: *Effects, nodes: []const u32, scratch: Allocator, reach: 
         // epoch: no clearing, and no map keyed by a dense id.
         s.nextEpoch();
         met.clearRetainingCapacity();
+        seen.clearRetainingCapacity();
         for (nodes[chunk..end], 0..) |nd, b| {
             s.orMask(nd, @as(u64, 1) << @intCast(b));
+            try seen.append(scratch, nd);
             try work.append(scratch, nd);
         }
         while (work.pop()) |x| {
@@ -245,17 +255,20 @@ pub fn dependencies(e: *Effects, nodes: []const u32, scratch: Allocator, reach: 
             while (at != none) : (at = s.next.items[at]) {
                 if (!realms and s.origin.items[at] == realm_origin) continue;
                 const y = s.find(s.to.items[at]);
-                if (s.maskOf(y) | bits == s.maskOf(y)) continue;
+                const old = s.maskOf(y);
+                if (old | bits == old) continue;
+                if (old == 0) try seen.append(scratch, y);
                 s.orMask(y, bits);
                 try work.append(scratch, y);
             }
         }
-        for (nodes, 0..) |nd, i| {
-            const bits = s.maskOf(nd);
-            if (bits == 0) continue;
-            for (chunk..end) |j| {
-                if (j == i) continue;
-                if (bits & (@as(u64, 1) << @intCast(j - chunk)) != 0) try lists[i].append(scratch, @intCast(j));
+        for (seen.items) |x| {
+            const i = s.place.items[x];
+            if (i >= nodes.len or nodes[i] != x) continue;
+            var bits = s.maskOf(x);
+            while (bits != 0) : (bits &= bits - 1) {
+                const j = chunk + @ctz(bits);
+                if (j != i) try lists[i].append(scratch, @intCast(j));
             }
         }
         if (reach) |out_reach| {
@@ -284,11 +297,15 @@ pub fn dependencies(e: *Effects, nodes: []const u32, scratch: Allocator, reach: 
 /// depth-first order.
 /// The order is the walk's, deterministic and otherwise immaterial: a
 /// summary's classes are numbered again by site when published, and named
-/// by first print when dumped.
+/// by first print when dumped. `out` comes in empty; what is in it is told
+/// by `Solved.mask` under an epoch of its own, since a scan of `out` per
+/// variable costs variables × classes (#2332).
 pub fn schemeNodes(e: *Effects, scheme: Var, out: *std.ArrayList(u32)) Error!void {
     const store = e.store;
-    const stack = &e.solved.walk;
+    const s = &e.solved;
+    const stack = &s.walk;
     stack.clearRetainingCapacity();
+    s.nextEpoch();
     const mark = store.nextMark();
     try stack.append(e.gpa, scheme);
     while (stack.pop()) |next| {
@@ -304,7 +321,10 @@ pub fn schemeNodes(e: *Effects, scheme: Var, out: *std.ArrayList(u32)) Error!voi
         }
         if (e.realmCarrier(r)) {
             const nd = try e.nodeFor(r);
-            if (std.mem.indexOfScalar(u32, out.items, nd) == null) try out.append(e.gpa, nd);
+            if (s.maskOf(nd) == 0) {
+                s.orMask(nd, 1);
+                try out.append(e.gpa, nd);
+            }
         }
         var k: u32 = 0;
         while (Walk.stepped(store, r, k)) |c| : (k += 1) try stack.append(e.gpa, c.v);

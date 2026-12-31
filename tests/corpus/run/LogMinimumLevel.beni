@@ -33,4 +33,4 @@ main = Io.run λ⊤ →
                 Log.warn "warn in a child started under Warn"
         Log.info "info under the default, while the child waits"
         Task.join child
-    Node.printLines (Ref.get seen)
+    Node.printLines (Ref.with seen List.copy)

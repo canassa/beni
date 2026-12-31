@@ -22,29 +22,29 @@ say ⊤ = Log.info "mid"
 pub go : ⊤ → String
 go ⊤ =
     r = Ref.make [ 1, 2 ]
-    Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤
+    Log.setSink λent → Debug.log "sink ${Ref.with r ints}" ⊤
     Ref.update r λl →
         l2 = List.push l 5
         Log.info "mid"
         l2
-    ints (Ref.get r)
+    Ref.with r ints
 
 
 pub modify : ⊤ → String
 modify ⊤ =
     r = Ref.make [ 1, 2 ]
-    Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤
+    Log.setSink λent → Debug.log "sink ${Ref.with r ints}" ⊤
     n = Ref.modify r λl →
         l2 = List.push l 6
         Log.info "mid"
         ( List.length l2, l2 )
-    "${String.fromInt n} ${ints (Ref.get r)}"
+    "${String.fromInt n} ${Ref.with r ints}"
 
 
 pub closure : ⊤ → String
 closure ⊤ =
     r = Ref.make [ 1, 2 ]
-    Log.setSink λent → Debug.log "sink ${ints (Ref.get r)}" ⊤
+    Log.setSink λent → Debug.log "sink ${Ref.with r ints}" ⊤
     bump =
         λ⊤ →
             Ref.update r λl →
@@ -52,4 +52,4 @@ closure ⊤ =
                 say ⊤
                 l2
     bump ⊤
-    ints (Ref.get r)
+    Ref.with r ints

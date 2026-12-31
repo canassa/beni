@@ -48,6 +48,7 @@ const Allocator = std.mem.Allocator;
 const diagnostic = @import("diagnostic");
 const Bir = @import("../bir/Bir.zig");
 const Decision = @import("Decision.zig");
+const PureTotal = @import("PureTotal.zig");
 const CtorEq = @import("CtorEq.zig");
 const Graph = @import("../resolve/Graph.zig");
 const Interface = @import("../resolve/Interface.zig");
@@ -687,8 +688,10 @@ pub const Direct = struct {
         /// The program's own `view`'s row, `none` when it has no bucket.
         local_row: u32 = std.math.maxInt(u32),
         /// Per group (`Program.groups`), the buckets of its read set,
-        /// sorted, each once.
-        group_buckets: []const []const BucketRef = &.{},
+        /// sorted, each once. Null for a group only a pure, total argument
+        /// of a view helper's call has: no binding reads it, so its reads
+        /// have no bucket (`browser-inline.md` §8.4, *Buckets*).
+        group_buckets: []const ?[]const BucketRef = &.{},
         /// Per key, the buckets its writes conflict with, sorted.
         key_buckets: []const []const BucketRef = &.{},
         /// Some root reaches the model through a cell (`RootArg.cell`).
@@ -3938,9 +3941,13 @@ pub const Lowerer = struct {
                 if (variant == .direct and (l.unobserved[index] or l.unitResult(index, l.functionSuspends(body)))) try l.unobserved_arrows.append(l.scratch, arrow);
                 try l.constDecl(out, n, arrow, decl_p);
             },
-            .applied => try l.constDecl(out, n, try l.appliedArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, use.arity, body, p), decl_p),
+            .applied => try l.constDecl(out, n, try l.appliedArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, use.arity, body, p, keepsValue(l.in.dispatch, index)), decl_p),
             // `($m…) => value`, its value kept per evidence.
-            .thunk => try l.constDecl(out, n, try l.memoArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, &.{}, body, p), decl_p),
+            .thunk => try l.constDecl(out, n, try l.memoArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, &.{}, body, p, keepsValue(l.in.dispatch, index)), decl_p),
+            // The read entry of an applied function whose read can be seen,
+            // `($m…) => { …; return value; }`: each read runs the body once
+            // and answers the closure (`Convention.read`; #3429).
+            .read => try l.constDecl(out, n, try l.memoArrow(out, try l.variantBase(l.bir.symbol(d.name)), evidence, &.{}, body, p, false), decl_p),
             .constant => {
                 var stmts: StmtList = .empty;
                 // A module-level `Js.Ref` that does not escape is a
@@ -4019,8 +4026,9 @@ pub const Lowerer = struct {
     /// own — the common `h = maxOf` — the call goes straight to it,
     /// `maxOf(ev…, $p1…$pn)`, rather than through its eta-expansion: there
     /// is nothing to compute. Any other body is computed once per evidence
-    /// (`memoArrow`) and the value it gives is called.
-    fn appliedArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, arity: u32, body: Inst.Index, p: u32) !Node.Index {
+    /// (`memoArrow`) and the value it gives is called. A body whose read can
+    /// be seen is never here: it is a `read` value (`Convention.read`, #3429).
+    fn appliedArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, arity: u32, body: Inst.Index, p: u32, keep: bool) !Node.Index {
         const args = try l.scratch.alloc(Node.Index, arity);
         const names = try l.scratch.alloc(JsIr.NameIndex, arity);
         for (args, names) |*arg, *param| {
@@ -4035,16 +4043,17 @@ pub const Lowerer = struct {
             const stmts = [_]Node.Index{try l.returnStmt(value, p)};
             return l.arrowOf(all.items, &stmts, p);
         }
-        return l.memoArrow(out, decl_name, evidence, names, body, p);
+        return l.memoArrow(out, decl_name, evidence, names, body, p, keep);
     }
 
     /// `($m…, $p…) => { … return D$ev$v($p…); }` — a constrained value with
     /// no parameters whose body is not a lambda (an `applied` function value,
-    /// or a `thunk`), defined so that its body runs ONCE PER EVIDENCE and not
-    /// at every read or call (`language.md` §6 *Evaluation
-    /// order*). The value is a function of its evidence alone, so the last
-    /// evidence and the value it gave are kept in two module-level `let`s,
-    /// `D$ev$k<i>` and `D$ev$v`, declared above the definition:
+    /// or a `thunk`). With `keep` (`Dispatch.DeclInfo.memo`: its evaluation
+    /// is pure and makes nothing) its body runs ONCE PER EVIDENCE and not at
+    /// every read or call (`language.md` §6 *Evaluation order*). The value
+    /// is a function of its evidence alone, so the last evidence and the
+    /// value it gave are kept in two module-level `let`s, `D$ev$k<i>` and
+    /// `D$ev$v`, declared above the definition:
     ///
     ///   let D$ev$k0, D$ev$v;
     ///   const D = ($m$0, $p$1) => {
@@ -4056,19 +4065,31 @@ pub const Lowerer = struct {
     /// computes. One instantiation — the common case, and the one a module
     /// whose evidence arguments are all module-level names always has — runs
     /// the body once, at its first use; a read with other evidence computes
-    /// again, which is what every read did before. Nothing else changes: the
-    /// convention, the arity and what an importer calls are `Convention`'s,
-    /// so no interface bit is needed and no initialisation order moves (the
-    /// body runs at the first use, exactly where it ran before).
-    fn memoArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, params: []const JsIr.NameIndex, body: Inst.Index, p: u32) !Node.Index {
-        const keys = try l.scratch.alloc(JsIr.NameIndex, evidence);
-        const decl_text = l.text(decl_name);
-        for (keys, 0..) |*key, k| {
-            key.* = try l.synthesisedName(try std.fmt.allocPrint(l.scratch, "{s}$ev$k{d}", .{ decl_text, k }));
-            try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(key.*), @backingInt(Node.OptionalIndex.none)));
+    /// again. Nothing else changes: the convention, the arity and what an
+    /// importer calls are `Convention`'s, so no interface bit is needed and
+    /// no initialisation order moves (the body runs at the first use).
+    ///
+    /// Without `keep` the body runs at each read of a thunk and each call of
+    /// an applied function, `($m…, $p…) => { …; return <body>($p…); }`: one
+    /// evidence can serve two instance types (`Box.make : Int → Box x` for
+    /// every `x`), so a kept value that made a cell would be read at the
+    /// wrong type (amended 2026-12-30; #3415). An applied function whose read
+    /// can be seen is not built here with parameters: its convention is
+    /// `read`, and it is a thunk's `($m…) => { …; return <body>; }`, read
+    /// once per read (#3429), so the flat form without `keep` is for a body
+    /// whose read cannot be seen.
+    fn memoArrow(l: *Lowerer, out: *StmtList, decl_name: Symbol, evidence: u32, params: []const JsIr.NameIndex, body: Inst.Index, p: u32, keep: bool) !Node.Index {
+        const keys = try l.scratch.alloc(JsIr.NameIndex, if (keep) evidence else 0);
+        var cached: JsIr.NameIndex = undefined;
+        if (keep) {
+            const decl_text = l.text(decl_name);
+            for (keys, 0..) |*key, i| {
+                key.* = try l.synthesisedName(try std.fmt.allocPrint(l.scratch, "{s}$ev$k{d}", .{ decl_text, i }));
+                try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(key.*), @backingInt(Node.OptionalIndex.none)));
+            }
+            cached = try l.synthesisedName(try std.fmt.allocPrint(l.scratch, "{s}$ev$v", .{decl_text}));
+            try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(cached), @backingInt(Node.OptionalIndex.none)));
         }
-        const cached = try l.synthesisedName(try std.fmt.allocPrint(l.scratch, "{s}$ev$v", .{decl_text}));
-        try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(cached), @backingInt(Node.OptionalIndex.none)));
 
         var names: std.ArrayList(JsIr.NameIndex) = .empty;
         var k: u16 = 0;
@@ -4081,6 +4102,15 @@ pub const Lowerer = struct {
         defer l.case_depth = depth;
         var compute: StmtList = .empty;
         const value = try l.expr(&compute, body);
+        if (!keep) {
+            const result = if (params.len == 0) value else blk: {
+                const args = try l.scratch.alloc(Node.Index, params.len);
+                for (args, params) |*arg, param| arg.* = try l.ident(param, p);
+                break :blk try l.call(value, args, p);
+            };
+            try compute.append(l.scratch, try l.returnStmt(result, p));
+            return l.arrowOf(names.items, compute.items, p);
+        }
         try compute.append(l.scratch, try l.add(.assign_stmt, p, (try l.ident(cached, p)).int(), value.int()));
         var changed: ?Node.Index = null;
         for (keys, 0..) |key, i| {
@@ -4098,6 +4128,12 @@ pub const Lowerer = struct {
         };
         try stmts.append(l.scratch, try l.returnStmt(result, p));
         return l.arrowOf(names.items, stmts.items, p);
+    }
+
+    /// Whether declaration `index`'s value is kept per evidence
+    /// (`Dispatch.DeclInfo.memo`, `memoArrow`).
+    fn keepsValue(dispatch: *const Dispatch, index: u32) bool {
+        return index < dispatch.decls.len and dispatch.decls[index].memo;
     }
 
     fn exports(l: *Lowerer, out: *StmtList) !void {
@@ -4906,6 +4942,11 @@ pub const Lowerer = struct {
                     // point is refused (§16.3). For an effect it is yes, which costs
                     // a release build only the binding of a view nothing reads.
                     .markup => return probe == .effect,
+                    // A read of a thunk runs its body with the evidence the
+                    // read hands it, which the checker marks where it may be
+                    // impure (transparent-effects-proposal.md §14.3 rule 1,
+                    // amended 2026-12-30; #2834).
+                    .top, .ext_value => return l.callHits(inst, probe),
                     else => return false,
                 }
             }
@@ -9017,7 +9058,12 @@ pub const Lowerer = struct {
                 };
                 // The copy wraps the written arguments alone, after the evidence
                 // of a writer that has its own (`Dict.sortBy`) is applied.
-                const run = if (args.len == 0) value else blk: {
+                const run = if (args.len == 0) value else if (l.termReads(t)) |arity|
+                    // A `read` value handed as evidence: each call through
+                    // it reads and then calls, as a written call does
+                    // (`Convention.read`; #3429).
+                    try l.etaExpand(try l.call(value, try l.termValues(args, kind, p), p), &.{}, arity, p)
+                else blk: {
                     const arity = l.termArity(t) + @intFromBool(l.takesDepth(t));
                     break :blk try l.etaExpand(value, try l.termValues(args, kind, p), arity, p);
                 };
@@ -10425,8 +10471,8 @@ pub const Lowerer = struct {
             return null;
         }
         l.assertFlatCall(t);
-        const evidence = try l.termValues(args, kind, p);
-        const callee = if (l.listRuntime(t)) |which| try l.runtimeValue(which, p) else try l.termName(t, p);
+        const flat = try l.termValues(args, kind, p);
+        const callee, const evidence = try l.termCallee(t, if (l.listRuntime(t)) |which| try l.runtimeValue(which, p) else try l.termName(t, p), flat, p);
         return try l.applyEvidence(callee, evidence, left, right, l.takesDepth(t), p);
     }
 
@@ -11071,14 +11117,36 @@ pub const Lowerer = struct {
     /// shape of `Convention.call`. It is the only shape they can meet — a
     /// method has a function type, and a `thunk`'s type is not a function
     /// (a function type has no methods) — and this is where that is
-    /// asserted rather than assumed (checker-v2.md §12.5).
+    /// asserted rather than assumed (checker-v2.md §12.5). A `read` value is
+    /// the one function that is not called flat: its callers read it first
+    /// (`termCallee`).
     fn assertFlatCall(l: *Lowerer, t: Dispatch.Term) void {
         const use: Convention.Use = switch (t) {
             .top => |u| Convention.ofDecl(l.in.dispatch, l.bir, u.decl.int()),
             .ext => |e| Convention.ofImport(l.in.interfaces, e.module, @backingInt(e.value)),
             else => return,
         };
-        std.debug.assert(Convention.call(use.convention) == .flat);
+        std.debug.assert(Convention.call(use.convention) == .flat or use.convention == .read);
+    }
+
+    /// The beni arity of a term that names a `read` value (`Convention.read`),
+    /// or null for any other term.
+    fn termReads(l: *Lowerer, t: Dispatch.Term) ?u32 {
+        const use: Convention.Use = switch (t) {
+            .top => |u| Convention.ofDecl(l.in.dispatch, l.bir, u.decl.int()),
+            .ext => |e| Convention.ofImport(l.in.interfaces, e.module, @backingInt(e.value)),
+            else => return null,
+        };
+        return if (use.convention == .read) use.arity else null;
+    }
+
+    /// What a call of the value term `t` names calls, and the evidence in
+    /// front of its written arguments: `callee` and `evidence`, flat, or
+    /// for a `read` value its read, `callee(evidence…)`, and nothing in
+    /// front: a call of it reads and then calls (`Convention.read`; #3429).
+    fn termCallee(l: *Lowerer, t: Dispatch.Term, callee: Node.Index, evidence: []const Node.Index, p: u32) !struct { Node.Index, []const Node.Index } {
+        if (l.termReads(t) == null) return .{ callee, evidence };
+        return .{ try l.call(callee, evidence, p), &.{} };
     }
 
     /// A method call (§8.3). The callee is the site's callee term and every
@@ -11156,9 +11224,9 @@ pub const Lowerer = struct {
                 return l.primitiveOperator(out, prim, m.origin, receiver, rest[0], p);
             },
             .top, .ext, .param => {
-                const evidence = (try l.namedCalleeEvidence(inst, callee, roots, p)) orelse
+                const flat = (try l.namedCalleeEvidence(inst, callee, roots, p)) orelse
                     return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
-                const callee_name = try l.termName(target, p);
+                const callee_name, const evidence = try l.termCallee(target, try l.termName(target, p), flat, p);
                 // `xs.push x` is `List.push xs x`, a write of its receiver.
                 if (target == .ext and l.sanitizesAt(inst)) if (l.listWriterAt(target.ext.module, @backingInt(target.ext.value))) |writer| {
                     const values = try l.exprListWithHead(out, @fromBackingInt(@intCast(d.lhs)), args);
@@ -11336,14 +11404,14 @@ pub const Lowerer = struct {
                 return l.add(.undefined_lit, p, Node.Data.unused, Node.Data.unused);
             },
         };
-        const callee_name = switch (target) {
-            .derived, .ext_derived => try l.derivedName(target, p),
-            else => try l.termName(target, p),
+        const callee_name, const evidence_in_front = switch (target) {
+            .derived, .ext_derived => .{ try l.derivedName(target, p), evidence },
+            else => try l.termCallee(target, try l.termName(target, p), evidence, p),
         };
         const rest = try l.exprList(out, args);
-        const all = try l.scratch.alloc(Node.Index, evidence.len + rest.len);
-        @memcpy(all[0..evidence.len], evidence);
-        @memcpy(all[evidence.len..], rest);
+        const all = try l.scratch.alloc(Node.Index, evidence_in_front.len + rest.len);
+        @memcpy(all[0..evidence_in_front.len], evidence_in_front);
+        @memcpy(all[evidence_in_front.len..], rest);
         return l.suspension(out, inst, try l.call(callee_name, all, p));
     }
 
@@ -12892,77 +12960,6 @@ pub const Lowerer = struct {
     /// the tail-call loop (§8) nor the inliner may take it for a call.
     fn callsOperator(l: *Lowerer, site: Inst.Index) bool {
         return Operator.atCall(l.in.graph, l.in.interfaces, l.bir, l.in.module, site, l.in.dispatch, l.interner) != null;
-    }
-
-    /// Whether `site`, a call instruction, is a saturated call with no
-    /// hidden evidence of a declaration the checker proved total
-    /// (checker-v2.md §26: `Dispatch.EffectDecl.total` for this module's,
-    /// `Interface.Scheme.total` for an import's). Such a call terminates,
-    /// throws nothing and has no effect once its arguments are evaluated;
-    /// the arguments are the caller's to prove.
-    fn callsTotal(l: *Lowerer, site: Inst.Index) bool {
-        const d = l.bir.instData(site);
-        const callee: Inst.Index = @fromBackingInt(@intCast(d.lhs));
-        const c = l.bir.instData(callee);
-        const total = switch (l.bir.instTag(callee)) {
-            .top => l.in.dispatch.effectDecl(c.lhs).total,
-            .ext_value => blk: {
-                const iface = &l.in.interfaces[c.lhs];
-                const scheme = iface.values[c.rhs].scheme;
-                break :blk scheme != .none and iface.schemes[@backingInt(scheme)].total;
-            },
-            else => false,
-        };
-        if (!total or l.rootsOf(site).len != 0) return false;
-        // `xs ++ ys` on lists is `List.append`, a writer: `Basics.append`'s own bit is for strings too (`Dispatch.appends`).
-        if (l.in.dispatch.isListAppend(site) or l.in.dispatch.isListAppend(callee)) return false;
-        const use = l.referenceUse(callee);
-        return use.evidence == 0 and use.arity != 0 and use.arity == l.bir.subRange(@fromBackingInt(@intCast(d.rhs))).len();
-    }
-
-    /// Whether `site`, a `method_call` (`==`, `≠`, `<`, `x.m y`), runs a
-    /// callee that terminates, throws nothing and has no effect once its
-    /// operands are evaluated, with no hidden evidence: the checker's own
-    /// answer for a method call (checker-v2.md §26, `Totality.termTarget`).
-    /// A primitive comparison is `===` or a native order; `String`'s and a
-    /// key's order are `String.compare`, total when the checker proved it;
-    /// a declaration's method is total when the checker proved it. An
-    /// evidence parameter, a derived function and a field call are unknown.
-    fn methodCallTotal(l: *Lowerer, site: Inst.Index) bool {
-        const s = l.in.dispatch.siteOf(site) orelse return false;
-        const callee = s.callee.unwrap() orelse return false;
-        if (l.in.dispatch.argsAt(s.evidence).len != 0) return false;
-        return switch (l.in.dispatch.term(callee)) {
-            .primitive => |prim| switch (prim) {
-                .strict_eq, .num_compare, .char_compare => true,
-                .string_compare, .key_compare => l.coreTotal(.String, .compare),
-            },
-            .undetermined => true,
-            .top => |t| l.in.dispatch.effectDecl(@backingInt(t.decl)).total,
-            .ext => |t| blk: {
-                const iface = &l.in.interfaces[t.module.int()];
-                const scheme = iface.values[@backingInt(t.value)].scheme;
-                break :blk scheme != .none and iface.schemes[@backingInt(scheme)].total;
-            },
-            else => false,
-        };
-    }
-
-    /// Whether core's `owner.function` is a declaration the checker proved
-    /// total (checker-v2.md §26), however this module reaches it.
-    fn coreTotal(l: *Lowerer, comptime owner: InternPool.WellKnown, function: InternPool.WellKnown) bool {
-        const module = l.in.graph.lookup(.core, owner.symbol()) orelse return false;
-        if (module == l.in.module) {
-            for (l.bir.decls, 0..) |d, i| {
-                if (l.bir.symbol(d.name) == function.symbol()) return l.in.dispatch.effectDecl(@intCast(i)).total;
-            }
-            return false;
-        }
-        if (module.int() >= l.in.interfaces.len) return false;
-        const iface = &l.in.interfaces[module.int()];
-        const index = iface.findValue(l.interner.global, function.symbol()) orelse return false;
-        const scheme = iface.values[@backingInt(index)].scheme;
-        return scheme != .none and iface.schemes[@backingInt(scheme)].total;
     }
 
     fn operatorValues(l: *Lowerer, out: *StmtList, which: Operator.Which, v: []const Node.Index, p: u32) Allocator.Error!Node.Index {
@@ -17055,8 +17052,9 @@ pub const Lowerer = struct {
     const At = struct { m: Graph.Index, inst: Inst.Index };
 
     /// What evaluating some code may do, as `prerender.md` §3.1 reads it:
-    /// nothing; only `Debug`'s effect; an effect at a site, named; or a
-    /// value whose code the build cannot read.
+    /// nothing; only an effect that is allowed, `Debug`'s or a new cell's
+    /// (`debug`); an effect at a site, named; or a value whose code the
+    /// build cannot read.
     const Effect = union(enum) { none, debug, site: At, unread: At };
 
     fn fieldEffect(l: *Lowerer, field: Inst.Index, verdicts: *Verdicts) Allocator.Error!Effect {
@@ -17338,7 +17336,7 @@ pub const Lowerer = struct {
 
     /// The `Effect` of evaluating `root`, of `f`'s module: the checker's
     /// answer at each call that may be impure, except that a call of
-    /// `Debug`'s is `Debug`'s and a call of a function of the app's or a
+    /// `Debug`'s is `Debug`'s, a call of `Js.ref` is as allowed, and a call of a function of the app's or a
     /// platform's modules, or a method call or an operator dispatched to
     /// one (`dispatchEffect`), is answered by that function's body, in its
     /// own module (`calleeEffect`). A top-level constant of those modules is
@@ -17386,6 +17384,15 @@ pub const Lowerer = struct {
                         const cd = b.instData(callee);
                         const e: Effect = switch (b.instTag(callee)) {
                             .ext_value => if (debug != null and cd.lhs == debug.?.int())
+                                .debug
+                                // A new cell reads nothing outside the
+                                // program: the build and the browser make
+                                // the same one (§3.1, amended 2026-12-31).
+                                // It is an effect that is allowed, not
+                                // none, so a call of a helper that makes
+                                // one is explained (`calleeEffect`). What
+                                // it holds is walked as any argument.
+                            else if (JsIntrinsic.of(l.in.graph, l.in.interfaces, b, callee, l.interner) == .ref)
                                 .debug
                             else
                                 try l.extCalleeEffect(@fromBackingInt(@intCast(cd.lhs)), cd.rhs, here_at, verdicts),
@@ -19443,58 +19450,13 @@ pub const Lowerer = struct {
 
     /// `instChildren` of an instruction of `b`, any module's `Bir`.
     fn instChildrenOf(l: *Lowerer, b: *const Bir, inst: Inst.Index, out: *std.ArrayList(Inst.Index)) Allocator.Error!void {
-        const d = b.instData(inst);
-        const one = struct {
-            fn of(x: u32) Inst.Index {
-                return @fromBackingInt(@intCast(x));
-            }
-        }.of;
-        switch (b.instTag(inst)) {
-            .call => {
-                try out.append(l.scratch, one(d.lhs));
-                try out.appendSlice(l.scratch, b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index));
-            },
-            .method_call => {
-                try out.append(l.scratch, one(d.lhs));
-                const mc = b.extraData(@fromBackingInt(@intCast(d.rhs)), Bir.MethodCall);
-                try out.appendSlice(l.scratch, b.extraSlice(.{ .start = mc.args_start, .end = mc.args_end }, Inst.Index));
-            },
-            .type_dispatch => {
-                const t = b.extraData(@fromBackingInt(@intCast(d.rhs)), Bir.TypeDispatch);
-                try out.appendSlice(l.scratch, b.extraSlice(.{ .start = t.args_start, .end = t.args_end }, Inst.Index));
-            },
-            .let => {
-                for (b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.lhs))), Inst.Index)) |def| {
-                    const dd = b.instData(def);
-                    switch (b.instTag(def)) {
-                        .let_def, .let_pattern, .let_stmt => try out.append(l.scratch, one(dd.rhs)),
-                        else => {},
-                    }
-                }
-                try out.append(l.scratch, one(d.rhs));
-            },
-            .case => {
-                try out.append(l.scratch, one(d.lhs));
-                for (b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index)) |branch| {
-                    if (b.instTag(branch) == .branch) try out.append(l.scratch, one(b.instData(branch).rhs));
-                }
-            },
-            .@"try", .field_access, .tuple_index => try out.append(l.scratch, one(d.lhs)),
-            .tuple, .list, .interp => try out.appendSlice(l.scratch, b.extraSlice(Bir.inlineRange(d), Inst.Index)),
-            .record => for (b.extraSlice(Bir.inlineRange(d), Bir.Field)) |f| try out.append(l.scratch, f.value),
-            .record_update => {
-                try out.append(l.scratch, one(d.lhs));
-                for (b.extraSlice(b.subRange(@fromBackingInt(@intCast(d.rhs))), Bir.Field)) |f| try out.append(l.scratch, f.value);
-            },
-            .lambda => try out.append(l.scratch, one(d.rhs)),
-            else => {},
-        }
+        return PureTotal.children(b, l.scratch, inst, out);
     }
 
     /// `cx.valueSafe`: whether evaluating `inst` cannot throw — literals,
     /// locals, field and tuple reads, `if`s and `case`s, interpolation and
     /// calls of the basic operators (`Operator.of`) of such, and every
-    /// value proven pure and total (`callsTotal`, `methodCallTotal`): it
+    /// value proven pure and total (`PureTotal`): it
     /// throws nothing and does nothing, so where it is evaluated against a
     /// DOM write cannot be seen.
     fn instSafe(l: *Lowerer, inst: Inst.Index) bool {
@@ -19502,43 +19464,15 @@ pub const Lowerer = struct {
     }
 
     fn instSafeMode(l: *Lowerer, inst: Inst.Index, total: bool) bool {
-        var stack: std.ArrayList(Inst.Index) = .empty;
-        stack.append(l.scratch, inst) catch return false;
-        // Iterative and uncapped (checker-v2.md §26, the owner 2026-10-21):
-        // a BIR expression is a tree, so each node is visited once and
-        // expression size alone cannot change the answer.
-        while (stack.pop()) |at| {
-            const d = l.bir.instData(at);
-            switch (l.bir.instTag(at)) {
-                // A constructor alone (`Inc`) makes a value and does nothing
-                // else (`browser-inline.md` §8.2, *Evaluation order*, amended
-                // 2026-12-10, #2686).
-                .local, .int, .float, .char, .string, .ctor, .ext_ctor => {},
-                // A branch's markup arm: choosing the arm evaluates nothing of it.
-                .markup => {},
-                .field_access, .tuple_index, .case, .interp => l.instChildren(at, &stack) catch return false,
-                .call => {
-                    const callee_tag = l.bir.instTag(@fromBackingInt(@intCast(d.lhs)));
-                    // A constructor applied (`Go 1`): pure and total when its
-                    // arguments are.
-                    if (callee_tag == .ctor or callee_tag == .ext_ctor) {} else if (l.operatorOf(@fromBackingInt(@intCast(d.lhs)))) |op| {
-                        if (total) {
-                            if (!l.callsOperator(at)) return false;
-                            if (!op.pureTotal()) return false;
-                        }
-                    } else if (!l.callsTotal(at)) return false;
-                    stack.appendSlice(l.scratch, l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(d.rhs))), Inst.Index)) catch return false;
-                },
-                // `==`, `<` and a dot-call: pure and total when the checker
-                // proves its callee so (`methodCallTotal`).
-                .method_call => {
-                    if (!l.methodCallTotal(at)) return false;
-                    l.instChildren(at, &stack) catch return false;
-                },
-                else => return false,
-            }
-        }
-        return true;
+        const facts: PureTotal = .{
+            .graph = l.in.graph,
+            .interfaces = l.in.interfaces,
+            .bir = l.bir,
+            .module = l.in.module,
+            .dispatch = l.in.dispatch,
+            .interner = l.interner.global,
+        };
+        return facts.safe(l.scratch, inst, total);
     }
 
     /// `subtreeReadsLocal` of what a `let`'s item evaluates: a `let_def`'s,
@@ -23247,10 +23181,10 @@ const markup_vtable: beni_markup.VTable = struct {
 
     /// An eager arm may evaluate only a proven pure, total expression: a
     /// saturated call of a declaration the checker proved total
-    /// (`callsTotal`) whose arguments are pure-total too, or a native
+    /// (`PureTotal.callsTotal`) whose arguments are pure-total too, or a native
     /// operator other than a write or an unchecked indexed read, or a
-    /// well-known method call the checker proves total (`methodCallTotal`).
-    /// Any other call is unknown.
+    /// well-known method call the checker proves total
+    /// (`PureTotal.methodCallTotal`). Any other call is unknown.
     fn valuePureTotal(impl: *anyopaque, v: M.Value.Index) bool {
         return lowerer(impl).markupValuePureTotal(v);
     }
@@ -23586,7 +23520,10 @@ const markup_vtable: beni_markup.VTable = struct {
 
     fn groupBuckets(impl: *anyopaque, group: u32) []const M.Program.BucketRef {
         const plan = directPlan(lowerer(impl)) orelse return &.{};
-        return if (group < plan.group_buckets.len) plan.group_buckets[group] else &.{};
+        if (group >= plan.group_buckets.len) return &.{};
+        // A binding that joined no bucket would never run again: never an
+        // empty answer (`Plan.group_buckets`).
+        return plan.group_buckets[group] orelse @panic("a binding reads a group the root plan made no bucket for");
     }
 
     fn keyBuckets(impl: *anyopaque, key: u32) []const M.Program.BucketRef {

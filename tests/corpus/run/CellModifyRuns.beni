@@ -42,5 +42,5 @@ main = Io.run λ⊤ →
         signals = Ref.modify m.world λw1 → step w1 dt
         _ = Queue.offer m.out signals
         ⊤
-    w = Ref.get m.world
+    w = Ref.with m.world λcp1 → { events = List.copy cp1.events, t = cp1.t }
     Node.print (String.join (List.map w.events λev → String.fromInt ev.0) ",")

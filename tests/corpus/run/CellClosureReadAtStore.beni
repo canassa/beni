@@ -34,9 +34,9 @@ reset c = Ref.set c [ 66 ]
 loanCall : ⊤ → String
 loanCall ⊤ =
     r = Ref.make [ 1 ]
-    g = List.copy (Ref.get r)
+    g = Ref.with r List.copy
     g2 = List.push g 24
-    n = callS λ⊤ → lenS (Ref.get r)
+    n = callS λ⊤ → Ref.with r lenS
     Ref.set r [ 55 ]
     n ++ " " ++ ints g2
 
@@ -46,7 +46,7 @@ madeMap ⊤ =
     l = [ 1 ]
     r = Ref.make (List.copy l)
     g2 = List.push l 24
-    n = String.concat (List.map [ 1 ] λ_ → lenS (Ref.get r))
+    n = String.concat (List.map [ 1 ] λ_ → Ref.with r lenS)
     Ref.set r [ 55 ]
     n ++ " " ++ ints g2
 
@@ -57,7 +57,7 @@ storedFold ⊤ =
     l = [ 1 ]
     Ref.set r (List.copy l)
     g2 = List.push l 24
-    n = List.foldl [ 1 ] "" λ_ acc → acc ++ lenS (Ref.get r)
+    n = List.foldl [ 1 ] "" λ_ acc → acc ++ Ref.with r lenS
     reset r
     n ++ " " ++ ints g2
 
@@ -66,11 +66,11 @@ otherCellScope : ⊤ → String
 otherCellScope ⊤ =
     r1 = Ref.make [ 1 ]
     r = Ref.make [ 2 ]
-    Ref.set r (List.copy (Ref.get r1))
+    Ref.set r (Ref.with r1 List.copy)
     Ref.update r1 λx → List.push x 24
-    n = Task.scope λ_ → lenS (Ref.get r)
+    n = Task.scope λ_ → Ref.with r lenS
     Ref.set r [ 55 ]
-    n ++ " " ++ ints (Ref.get r1)
+    n ++ " " ++ Ref.with r1 ints
 
 
 takenSpan : ⊤ → String
@@ -78,7 +78,7 @@ takenSpan ⊤ =
     r = Ref.make [ 1 ]
     g = Ref.modify r λx → ( List.copy x, x )
     g2 = List.push g 24
-    n = Log.span "s" λ⊤ → lenS (Ref.get r)
+    n = Log.span "s" λ⊤ → Ref.with r lenS
     Ref.set r [ 55 ]
     n ++ " " ++ ints g2
 
@@ -86,9 +86,9 @@ takenSpan ⊤ =
 nestedExit : ⊤ → String
 nestedExit ⊤ =
     r = Ref.make [ 1 ]
-    g = List.copy (Ref.get r)
+    g = Ref.with r List.copy
     g2 = List.push g 24
-    k = λ⊤ → lenS (Ref.get r)
+    k = λ⊤ → Ref.with r lenS
     n = Task.onExit (λ⊤ → k ⊤) λ_ → ⊤
     Ref.set r [ 55 ]
     n ++ " " ++ ints g2
@@ -96,7 +96,7 @@ nestedExit ⊤ =
 
 readThenStore : Ref (List Int) → String
 readThenStore c =
-    n = callS λ⊤ → lenS (Ref.get c)
+    n = callS λ⊤ → Ref.with c lenS
     Ref.set c [ 55 ]
     n
 
@@ -104,7 +104,7 @@ readThenStore c =
 viaHelper : ⊤ → String
 viaHelper ⊤ =
     r = Ref.make [ 1 ]
-    g = List.copy (Ref.get r)
+    g = Ref.with r List.copy
     g2 = List.push g 24
     n = readThenStore r
     n ++ " " ++ ints g2
@@ -115,10 +115,10 @@ viaLocal ⊤ =
     r = Ref.make [ 1 ]
     h : ⊤ → String
     h ⊤ =
-        m = callS λ⊤ → lenS (Ref.get r)
+        m = callS λ⊤ → Ref.with r lenS
         Ref.set r [ 55 ]
         m
-    g = List.copy (Ref.get r)
+    g = Ref.with r List.copy
     g2 = List.push g 24
     n = h ⊤
     n ++ " " ++ ints g2
@@ -127,9 +127,9 @@ viaLocal ⊤ =
 deepChain : ⊤ → String
 deepChain ⊤ =
     r = Ref.make [ 1 ]
-    g = List.copy (Ref.get r)
+    g = Ref.with r List.copy
     g2 = List.push g 24
-    k0 = λ⊤ → lenS (Ref.get r)
+    k0 = λ⊤ → Ref.with r lenS
     k1 = λ⊤ → k0 ⊤
     k2 = λ⊤ → k1 ⊤
     k3 = λ⊤ → k2 ⊤

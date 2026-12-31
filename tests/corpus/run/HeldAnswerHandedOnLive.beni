@@ -33,5 +33,5 @@ helper b = apply λ⊤ →
 main : Program
 main = Io.run λ⊤ →
     r = Ref.make [ 1, 2 ]
-    ys = helper { cell = r, get = λ⊤ → Ref.get r }
-    Node.printLines [ String.join [ ints ys, ints (Ref.get r) ] " " ]
+    ys = helper { cell = r, get = λ⊤ → Ref.with r identity }
+    Node.printLines [ String.join [ ints ys, ints (Ref.with r identity) ] " " ]

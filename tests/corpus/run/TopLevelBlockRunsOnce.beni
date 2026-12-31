@@ -34,5 +34,5 @@ main = Io.run λ⊤ →
     Node.printLines
         [ "pure: ${String.fromInt a}"
         , "suspending: ${String.fromInt b}"
-        , "loads: ${String.fromInt (Ref.get loads)}"
+        , "loads: ${Ref.with loads String.fromInt}"
         ]

@@ -106,7 +106,7 @@ showM : Maybe (Ref (List Int)) → String
 showM m =
     case m of
         Just c →
-            ints (Ref.get c)
+            Ref.with c ints
 
         Nothing →
             "none"
@@ -116,7 +116,7 @@ showR : Result String (Ref (List Int)) → String
 showR r =
     case r of
         Ok c →
-            ints (Ref.get c)
+            Ref.with c ints
 
         Err msg →
             msg
@@ -130,14 +130,14 @@ go ⊤ =
     rec =
         case recordCell ⊤ of
             Just c →
-                String.fromInt (Ref.get c).n
+                String.fromInt (Ref.with c λgot → got.n)
 
             Nothing →
                 "none"
     dict =
         case dictFails ⊤ of
             Ok c →
-                String.fromInt (Dict.size (Ref.get c))
+                String.fromInt (Ref.with c Dict.size)
 
             Err msg →
                 msg

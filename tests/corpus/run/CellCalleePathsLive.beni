@@ -62,13 +62,13 @@ kept seed =
     r = Ref.make { present = [ seed ], future = [] }
     apply r Keep
     apply r (Add 1)
-    showH (Ref.get r)
+    Ref.with r showH
 
 
 loanAfter : Int → String
 loanAfter seed =
     r = Ref.make { present = [ seed ], future = [] }
-    old = (Ref.get r).present
+    old = (Ref.with r λgot → got.present)
     apply r (Add 1)
     ints old
 
@@ -76,7 +76,7 @@ loanAfter seed =
 movedWritten : Int → String
 movedWritten seed =
     r = Ref.make { present = [ seed ], future = [] }
-    old = (Ref.get r).present
+    old = (Ref.with r λgot → got.present)
     apply r Undo
     Ref.update r λh → { h | future = List.map h.future λl → List.push l 9 }
     ints old
@@ -90,14 +90,14 @@ keptInArm seed =
     else
         ⊤
     apply r (Add 1)
-    showH (Ref.get r)
+    Ref.with r showH
 
 
 takenThenBumped : Int → String
 takenThenBumped seed =
     r = Ref.make { present = [ seed ], future = [] }
     step r Move
-    x = Maybe.withDefault (List.last (Ref.get r).future) []
+    x = Maybe.withDefault (List.last (Ref.with r λgot → got.future)) []
     step r Bump
     ints x
 
@@ -106,7 +106,7 @@ takenThenChained : Int → String
 takenThenChained seed =
     r = Ref.make { present = [ seed ], future = [] }
     step r Move
-    x = Maybe.withDefault (List.last (Ref.get r).future) []
+    x = Maybe.withDefault (List.last (Ref.with r λgot → got.future)) []
     step r Move
     step r Bump
     ints x
@@ -129,7 +129,7 @@ twoPathsLoan : Int → String
 twoPathsLoan seed =
     r = Ref.make ( [ seed ], [ 0 ] )
     step3 r 2
-    y = (Ref.get r).0
+    y = (Ref.with r identity).0
     step3 r 0
     ints y
 

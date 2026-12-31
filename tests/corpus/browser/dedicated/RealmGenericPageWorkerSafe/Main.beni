@@ -26,7 +26,7 @@ store r x = Ref.set r x
 setIt _ = store cell workerCb
 
 
-callIt _ = (Ref.get cell) ⊤
+callIt _ = (Ref.with cell identity) ⊤
 
 
 go _ =
@@ -49,7 +49,7 @@ worker =
 main : Page.Program
 main = Page.program λ_ →
     store pageCell pageCb
-    (Ref.get pageCell) ⊤
+    (Ref.with pageCell identity) ⊤
     Page.text "ready"
     Page.button λ_ →
         case Worker.open worker of

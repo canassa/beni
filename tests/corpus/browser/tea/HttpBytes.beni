@@ -1,0 +1,219 @@
+-- Bytes sent (boundary.md §9.8.12 (h)): `bytesBody` sends its buffer's
+-- bytes with its MIME type, and `bytesPart` a part of them; the fetch log
+-- shows what a server receives. The bytes are copied when the body is made,
+-- so `update` writing the buffer after, or transferring it, changes nothing
+-- sent, and one body is sent twice. A header's `Content-Type` wins. A
+-- detached buffer, a MIME type the host cannot hold, a body on `GET` and a
+-- `Content-Type` beside parts are refused and send nothing. The tracker
+-- hears the length in bytes.
+import Binary
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Http
+import Sub exposing (Sub)
+import Tea
+
+
+type Case
+    = Written
+    | Transferred
+    | Typed
+    | Detached
+    | BadType
+    | OnGet
+    | Parts
+    | PartsTyped
+    | PartDetached
+    | PartBadType
+
+
+type Msg
+    = Send Case
+    | Twice
+    | Got (Result Http.Error String)
+    | Progressed Http.Progress
+
+
+shown : Result Http.Error String → String
+shown result =
+    case result of
+        Ok text →
+            "ok ${text}"
+
+        Err (Http.BadRequest (Http.UnreadableBytes (Binary.CopyBacking Binary.Detached))) →
+            "UnreadableBytes Detached"
+
+        Err (Http.BadRequest (Http.InvalidHeader name)) →
+            "InvalidHeader ${name}"
+
+        Err (Http.BadRequest (Http.BodyNotAllowed method)) →
+            "BodyNotAllowed ${method}"
+
+        Err (Http.BadRequest Http.MultipartContentType) →
+            "MultipartContentType"
+
+        Err _ →
+            "another error"
+
+
+progress : Http.Progress → String
+progress p =
+    case p of
+        Http.Sending s →
+            "sending ${String.fromInt s.sent}/${String.fromInt s.size}"
+
+        Http.Receiving r →
+            "receiving ${String.fromInt r.received}"
+
+
+-- Every value a text encoding would change: NUL, CR LF, and bytes that are
+-- not UTF-8.
+sample : ⊤ → Binary.Buffer
+sample ⊤ =
+    case Binary.fromList [ 0, 255, 13, 10, 128 ] of
+        Ok buffer →
+            buffer
+
+        Err _ →
+            sample ⊤
+
+
+detached : ⊤ → Binary.Buffer
+detached ⊤ =
+    buffer = sample ⊤
+    _ = Binary.transfer buffer
+    buffer
+
+
+-- The buffer's first byte becomes 7.
+overwrite : Binary.Buffer → Bool
+overwrite buffer =
+    case Binary.dataView (Binary.Local buffer) of
+        Ok bytes →
+            Binary.writeU8 bytes 0 7 == Ok ⊤
+
+        Err _ →
+            False
+
+
+post : String, List Http.Header, Http.Body → Cmd Msg
+post method headers body =
+    Http.send
+        { method = method
+        , headers = headers
+        , url = "/upload"
+        , body = body
+        , expect = Http.expectString
+        , timeout = Nothing
+        , tracker = Just "upload"
+        }
+        Got
+
+
+binary : String
+binary = "application/octet-stream"
+
+
+command : Case → Cmd Msg
+command which =
+    case which of
+        Written →
+            buffer = sample ⊤
+            body = Http.bytesBody binary buffer
+            if overwrite buffer then post "POST" [] body else Cmd.none
+
+        Transferred →
+            buffer = sample ⊤
+            body = Http.bytesBody binary buffer
+            _ = Binary.transfer buffer
+            if Binary.detached buffer then post "POST" [] body else Cmd.none
+
+        Typed →
+            post "PUT" [ Http.header "Content-Type" "image/png" ] (Http.bytesBody binary (sample ⊤))
+
+        Detached →
+            post "POST" [] (Http.bytesBody binary (detached ⊤))
+
+        BadType →
+            post "POST" [] (Http.bytesBody "a\nb" (sample ⊤))
+
+        OnGet →
+            post "GET" [] (Http.bytesBody binary (sample ⊤))
+
+        Parts →
+            buffer = sample ⊤
+            body =
+                Http.multipartBody
+                    [ Http.stringPart "title" "Cat"
+                    , Http.bytesPart "photo" "image/PNG" buffer
+                    , Http.bytesPart "raw" "" buffer
+                    ]
+            if overwrite buffer then post "POST" [] body else Cmd.none
+
+        PartsTyped →
+            post
+                "POST"
+                [ Http.header "Content-Type" "multipart/form-data" ]
+                (Http.multipartBody [ Http.bytesPart "photo" "image/png" (sample ⊤) ])
+
+        PartDetached →
+            post
+                "POST"
+                []
+                (Http.multipartBody
+                    [ Http.stringPart "title" "Cat"
+                    , Http.bytesPart "photo" "image/png" (detached ⊤)
+                    ]
+                )
+
+        PartBadType →
+            post "POST" [] (Http.multipartBody [ Http.bytesPart "photo" "image/ü" (sample ⊤) ])
+
+
+update : Msg, List String → List String × Cmd Msg
+update msg lines =
+    case msg of
+        Send which →
+            ( lines, command which )
+
+        Twice →
+            body = Http.bytesBody binary (sample ⊤)
+            ( lines, Cmd.batch [ post "POST" [] body, post "PUT" [] body ] )
+
+        Got result →
+            ( lines ++ [ shown result ], Cmd.none )
+
+        Progressed p →
+            ( lines ++ [ progress p ], Cmd.none )
+
+
+view : List String → Html Msg
+view lines =
+    <main>
+        <button id="written" onClick={Send Written}>written</button>
+        <button id="transferred" onClick={Send Transferred}>transferred</button>
+        <button id="twice" onClick={Twice}>twice</button>
+        <button id="typed" onClick={Send Typed}>typed</button>
+        <button id="detached" onClick={Send Detached}>detached</button>
+        <button id="badType" onClick={Send BadType}>badType</button>
+        <button id="onGet" onClick={Send OnGet}>onGet</button>
+        <button id="parts" onClick={Send Parts}>parts</button>
+        <button id="partsTyped" onClick={Send PartsTyped}>partsTyped</button>
+        <button id="partDetached" onClick={Send PartDetached}>partDetached</button>
+        <button id="partBadType" onClick={Send PartBadType}>partBadType</button>
+        <ol><For each={lines} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+subscriptions : List String → Sub Msg
+subscriptions _ = Http.track "upload" Progressed
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( [], Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        }

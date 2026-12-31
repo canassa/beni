@@ -7,7 +7,7 @@
 //   node driver.mjs --chrome=<ws://…/devtools/browser/…> <entry.mjs> [<steps>]
 //
 // The first runs the page in Node under happy-dom (the gates); the second in
-// a headless Chrome the caller launched, as a fresh target (`zig build
+// a headless Chrome the caller launched, as a fresh target (`zorg build
 // test-browser`). Both run the same page code below — the prelude, the step
 // runner and the serialiser — so a transcript differs between them only
 // where the two DOMs do.
@@ -58,6 +58,12 @@
 //                               logs `(the host follows the link to "<href>")`
 //   click <selector> <n>        `n` of them in one task, then the line
 //                               `(the step's task ended)` in the transcript
+//   click-wait <selector> <target> "<text>"
+//                               a click, then a wait in real time, 5 s at
+//                               most, until the target's text is `text`
+//                               or the page throws: for a native worker's
+//                               work, which settling does not wait for.
+//                               Under `throws` only the throw ends it
 //   flush <selector>…           a click, then the program runtime's `flush`
 //                               export in the same task, then the line
 //                               `(flushed)`; with several selectors, each
@@ -262,7 +268,9 @@
 // The page's `fetch` is scripted from the start: each call is logged as it
 // is made, `(fetch <n>: <METHOD> <path> <headers> [<body>]
 // [credentials:<mode>])` — the headers as JSON, by lower-cased name, a
-// multipart boundary written `…`, a `FormData` body as its entries — and
+// multipart boundary written `…`, a `FormData` body as its entries, a
+// buffer as its length, and the bytes of each on lines `(fetch <n> carries
+// …)` after it — and
 // stays pending until a `respond` or `fail` step answers it. Aborting it
 // rejects it with the signal's reason, as the host's `fetch` does, and logs
 // `(fetch <n> aborted: <the reason's name>)`. A `data:` URL is the host's
@@ -577,7 +585,8 @@ function prelude() {
     const sorted = {};
     for (const name of Object.keys(headers).sort()) sorted[name] = headers[name];
     const body = init?.body;
-    const shown = body === undefined || body === null ? "" : ` ${JSON.stringify(body instanceof FormData ? [...body.entries()] : String(body))}`;
+    const field = ([name, value]) => [name, typeof value === "string" ? value : { filename: value.name, type: value.type, size: value.size }];
+    const shown = body === undefined || body === null ? "" : body instanceof ArrayBuffer ? ` (${body.byteLength} bytes)` : ` ${JSON.stringify(body instanceof FormData ? [...body.entries()].map(field) : String(body))}`;
     const where = new URL(request.url);
     const path = where.origin === location.origin ? where.pathname + where.search + where.hash : where.href;
     const credentials = request.credentials === "same-origin" ? "" : ` credentials:${request.credentials}`;
@@ -586,6 +595,27 @@ function prelude() {
     const asked = init?.method ?? request.method;
     const method = ["DELETE", "GET", "HEAD", "OPTIONS", "POST", "PUT"].includes(asked.toUpperCase()) ? asked.toUpperCase() : asked;
     record.log.push(`(fetch ${entry.n}: ${method} ${path} ${JSON.stringify(sorted)}${shown}${credentials})`);
+    // The bytes that a server would receive, read from the DOM's own
+    // encoding of the body: a buffer's, and each part's that is a file. The
+    // reads are the driver's, and the step's snapshot waits for them; their
+    // entry's place in the log is taken now, so no read's timing shows.
+    const files = body instanceof FormData && [...body.values()].some((value) => typeof value !== "string");
+    if (body instanceof ArrayBuffer || files) {
+      const list = (buffer) => JSON.stringify([...new Uint8Array(buffer)]);
+      const carried = request.clone();
+      const read = async () => {
+        if (!files) return [`(fetch ${entry.n} carries ${list(await carried.arrayBuffer())})`];
+        const lines = [];
+        for (const [name, value] of (await carried.formData()).entries()) {
+          if (typeof value !== "string") lines.push(`(fetch ${entry.n} carries ${JSON.stringify(name)} ${JSON.stringify(value.name)} ${value.type} ${list(await value.arrayBuffer())})`);
+        }
+        return lines;
+      };
+      const log = record.log;
+      const place = log.push("") - 1;
+      record.gpu.pending += 1;
+      read().then((lines) => { log[place] = lines.join("\n"); }, (error) => { log[place] = `(fetch ${entry.n} carries a body that cannot be read)`; record.errors.push(String(error)); }).finally(() => { record.gpu.pending -= 1; });
+    }
     return new Promise((resolve, reject) => {
       entry.resolve = (response) => {
         entry.settled = true;
@@ -1167,7 +1197,11 @@ async function load({ url, runtime }) {
 // `advance`, a promise of one.
 function step(s) {
   // One action and one observable completion, guarded by a real deadline.
-  // Native workers are outside the scheduler tracked by settle().
+  // Native workers are outside the scheduler tracked by settle(), so the
+  // wait must end at the completion the step is about. Under `throws` that
+  // is the throw alone: the text can show a task before the throw comes —
+  // a worker's message, then its `Defect` frame in a task of its own — and
+  // settle() does not wait for the second (#3206, #2646).
   if (s.command === "click-wait") {
     const clicked = step({ ...s, command: "click" });
     if (clicked !== null) return clicked;
@@ -1177,7 +1211,7 @@ function step(s) {
       const poll = () => {
         if (globalThis.__beniHarness.errors.length !== 0) return resolve(null);
         const target = document.querySelector(s.target);
-        if (target !== null && target.textContent === s.text) return resolve(null);
+        if (!s.throws && target !== null && target.textContent === s.text) return resolve(null);
         if (realNow() - now >= 5000) return resolve(`click-wait: ${s.target} did not become ${JSON.stringify(s.text)}`);
         globalThis.__beniHarness.clock.real(poll, 5);
       };
@@ -1834,7 +1868,7 @@ async function settle() {
     if (!busy()) {
       if (waited === 5000) {
         record.unsettled = true;
-        record.errors.push("Error: a native host promise (WebGPU, media or a data: fetch/body) was still pending after 10 s, so the step cannot end");
+        record.errors.push("Error: a native host promise (WebGPU, media, a data: fetch/body or the fetch log's read of a request's bytes) was still pending after 10 s, so the step cannot end");
         return false;
       }
       waited += 1;
@@ -2636,12 +2670,21 @@ function parseStep(written, where) {
 }
 
 // The page the program runs in: an empty document whose address is
-// `http://127.0.0.1:<port>/_page.html`, so that it is an `http` page as a
-// deployed one is (`Url.fromString` reads no `file:` address) and its path
-// is the same on every machine. Chrome loads it, and the program's files,
-// from a server the driver starts (`/fs/<absolute path>` serves a file);
-// happy-dom only names the address and imports the program from disk.
-// Only the port differs between the two, so no fixture shows it.
+// `http://127.0.0.1:8000/_page.html` (`pageOrigin`), so that it is an
+// `http` page as a deployed one is (`Url.fromString` reads no `file:`
+// address) and its address is the same on every machine and in both DOMs:
+// a fixture may show `location.href`. Chrome loads it, and the program's
+// files, from a server the driver starts (`/fs/<absolute path>` serves a
+// file); happy-dom only names the address and imports the program from
+// disk. The server listens on a port it picks, so pages can run in
+// parallel, and nothing listens on port 8000: each Chrome page is in a
+// browser context of its own whose proxy is its server, and the server
+// answers for `pageOrigin` (`chromePage`), and for the same port under the
+// loopback's other names (`ownHost`): `localhost` is another origin, which
+// a fixture reaches as one (`tests/platforms/gpu/GpuHost.js`'s "cross"
+// image).
+const pageOrigin = "127.0.0.1:8000";
+const ownHost = (host) => ["127.0.0.1:8000", "localhost:8000", "[::1]:8000"].includes(host);
 // Each page's, set before it is made (`runPage`).
 let entryFile = "";
 // `--webgpu`: the line `webgpuProbe` gave for the latest page.
@@ -2654,10 +2697,23 @@ let entryUrl = "";
 const blank = "<!DOCTYPE html><html><head></head><body></body></html>";
 
 async function serve() {
-  const { createServer } = await import("node:http");
+  const { createServer, request: onward } = await import("node:http");
   const { createHash } = await import("node:crypto");
+  const { connect } = await import("node:net");
   const types = { ".mjs": "text/javascript", ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".json": "application/json" };
   const server = createServer((request, response) => {
+    // Chrome sends the page's requests here as to its proxy, with the
+    // address whole. One for another host goes on to that host, as it
+    // would with no proxy; a failure there is the page's failed load.
+    if (/^http:/.test(request.url) && !ownHost(request.headers.host)) {
+      const next = onward(request.url, { method: request.method, headers: request.headers }, (answer) => {
+        response.writeHead(answer.statusCode, answer.headers);
+        answer.on("error", () => response.destroy());
+        answer.pipe(response);
+      });
+      next.on("error", () => response.destroy());
+      return void request.pipe(next);
+    }
     const path = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
     // The worker-network fixture resolves both transports relative to its entry.
     if (path.includes("/_workers/") && path.endsWith("/worker-network")) {
@@ -2754,8 +2810,31 @@ async function serve() {
     });
     if (head.length) receive(Buffer.alloc(0));
   });
+  // A tunnel asked of the proxy: Chrome tunnels a `ws:` connection through
+  // one. A tunnel to `ownHost` comes back to this server, where the
+  // reset of a closing page is the one error expected (#2527); one to
+  // another host goes there, as it would with no proxy, and a failure
+  // there is the page's failed connection.
+  server.on("connect", (request, client, head) => {
+    const own = ownHost(request.url);
+    const at = /^\[?(.*?)\]?:([0-9]+)$/.exec(request.url);
+    if (!own && at === null) return void client.destroy();
+    const tunnel = own ? connect(server.address().port, "127.0.0.1") : connect(Number(at[2]), at[1]);
+    tunnel.on("connect", () => {
+      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      tunnel.write(head);
+      tunnel.pipe(client);
+      client.pipe(tunnel);
+    });
+    const failed = (other) => (error) => {
+      if (own && error?.code !== "ECONNRESET") throw error;
+      other.destroy();
+    };
+    tunnel.on("error", failed(client));
+    client.on("error", failed(tunnel));
+  });
   await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  const origin = `http://${pageOrigin}`;
   pageUrl = `${origin}/_page.html`;
   if (fromFile) {
     const dir = join(tmpdir(), "beni-browser-file");
@@ -2887,7 +2966,11 @@ async function chromePage(endpoint) {
       waiting.set(next, { method, done, failed });
       socket.send(JSON.stringify({ id: next, method, params, sessionId }));
     });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  // The page's own browser context, whose proxy is the page's server with
+  // no exception for the loopback interface (`<-loopback>`), so the page is
+  // at `pageOrigin` while other pages run; its storage is its own too.
+  const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true, proxyServer: `http://127.0.0.1:${server.address().port}`, proxyBypassList: "<-loopback>" });
+  const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   await send("Page.enable", {}, sessionId);
   // A headless target is never the focused window, so `focus()` would move
@@ -2934,6 +3017,7 @@ async function chromePage(endpoint) {
     },
     close: async () => {
       await send("Target.closeTarget", { targetId });
+      await send("Target.disposeBrowserContext", { browserContextId });
       socket.close();
       server.close();
     },
@@ -2965,7 +3049,7 @@ async function runPage(entry, fiber, html = false) {
   // A script that begins with `file` opens the page from a file.
   fromFile = script.length !== 0 && script[0].command === "file";
   if (fromFile) transcript.push(`-- ${script.shift().line}`);
-  pageUrl = fromFile ? "file:///_page.html" : `http://${options.server ?? "127.0.0.1:8000"}/_page.html`;
+  pageUrl = fromFile ? "file:///_page.html" : `http://${options.server ?? pageOrigin}/_page.html`;
   entryUrl = pathToFileURL(entryFile).href;
   const page = options.dom !== undefined ? await happyDomPage(options.dom) : await chromePage(options.chrome);
   // `--webgpu`: the adapter the page will have, asked for before anything
@@ -3145,7 +3229,7 @@ async function runFuzz(specPath) {
   const open = async (entry) => {
     entryFile = resolve(entry);
     fromFile = false;
-    pageUrl = "http://127.0.0.1:8000/_page.html";
+    pageUrl = `http://${pageOrigin}/_page.html`;
     entryUrl = pathToFileURL(entryFile).href;
     if (options.dom !== undefined) {
       const page = await happyDomPage(options.dom);
