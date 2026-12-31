@@ -1,0 +1,91 @@
+-- run, and its sanitised pass: `Box.eq`, `Box.first` and `Two.eq` are
+-- applied functions (no parameters, a `where` clause, a function type and
+-- a body that is no `lambda`), two of another module and one of this one.
+-- Called by a method call, by `==`, by name and through a local bound to
+-- it, each is the function its body answers, and that function's contract
+-- says what the call does with its operands: `eq` only reads them, and
+-- `first` answers its first one
+-- (ownership-kernel.md §6 rule 11, amended 2026-12-31; #3442). So each
+-- push after a call writes its list in place: the operands do not escape,
+-- and `first`'s answer is not read after the push. Before #3442 each push
+-- was refused: the operands were handed to code with no contract.
+import Box exposing (Box)
+import Io
+import List
+import Node exposing (Program)
+import String
+
+
+type Two a
+    = Two a
+
+
+eq : Two a, Two a → Bool
+    where a.eq : a, a → Bool
+eq =
+    k = 2
+    λx y →
+        case ( x, y ) of
+            ( Two p, Two q ) →
+                p == q
+
+
+yes : Bool → String
+yes b = if b then "yes" else "no"
+
+
+dot : ⊤ → String
+dot ⊤ =
+    xs = [ 1 ]
+    b = (Box.Box xs).eq (Box.Box [ 2 ])
+    ys = List.push xs 2
+    yes b ++ " " ++ String.fromInt (List.length ys)
+
+
+op : ⊤ → String
+op ⊤ =
+    xs = [ 1 ]
+    b = Box.Box xs == Box.Box [ 1 ]
+    ys = List.push xs 2
+    yes b ++ " " ++ String.fromInt (List.length ys)
+
+
+named : ⊤ → String
+named ⊤ =
+    xs = [ 1 ]
+    b = Box.eq (Box.Box xs) (Box.Box [ 2 ])
+    ys = List.push xs 2
+    yes b ++ " " ++ String.fromInt (List.length ys)
+
+
+own : ⊤ → String
+own ⊤ =
+    xs = [ 1 ]
+    b = Two xs == Two [ 1 ]
+    c = eq (Two xs) (Two [ 1 ])
+    ys = List.push xs 2
+    yes b ++ yes c ++ " " ++ String.fromInt (List.length ys)
+
+
+aliased : ⊤ → String
+aliased ⊤ =
+    xs = [ 1 ]
+    g = Box.eq
+    b = g (Box.Box xs) (Box.Box [ 1 ])
+    ys = List.push xs 2
+    yes b ++ " " ++ String.fromInt (List.length ys)
+
+
+firstDead : ⊤ → String
+firstDead ⊤ =
+    xs = [ 1 ]
+    n =
+        case Box.first (Box.Box xs) (Box.Box [ 2, 3 ]) of
+            Box.Box zs →
+                List.length zs
+    ys = List.push xs 2
+    String.fromInt n ++ " " ++ String.fromInt (List.length ys)
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ dot ⊤, op ⊤, named ⊤, own ⊤, aliased ⊤, firstDead ⊤ ]

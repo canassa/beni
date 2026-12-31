@@ -1,0 +1,4 @@
+# Each helper reads the field it writes again after the write, so each write is refused (ownership-kernel.md §6 rule 12, *A hole evaluated once*, amended 2026-12-31; #3453).
+36:53 list_still_used Dict.insert
+50:35 list_still_used List.push
+63:42 record_still_used This

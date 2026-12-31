@@ -10888,6 +10888,11 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
             }
             _ = try f.evidence(inst);
             if (try m.isFunction(t)) return f.node(.{ .tag = .fnref, .a = t[0], .b = t[1] });
+            // A value of a function type with no parameters whose contract
+            // names the one function its body answers (`declCode`): that
+            // function, as a call of it would run it, so `g = eq` then
+            // `g a b` is a call of what `eq` answers (#3442).
+            if (try f.appliedVal(t, inst)) |v| return v;
             // A schema value that decodes to new cells (kernel §6 rule 14).
             if (try f.topFreshSchema(t)) |v| return v;
             // A top-level value: every reader has it, so each cell of it is
@@ -11055,12 +11060,12 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
                 const d0 = f.demands.items.len;
                 v.* = try f.ev(o.int());
                 const once = once_markup and m.holeOnce(o.int());
-                if (once) try f.dropWritten(&held, rd[0], d0);
+                if (once) try f.dropWritten(&held, rd[0], d0, o.int());
                 try held.append(f.gpa, v.*);
                 if (f.call_inst == o.int() and std.mem.indexOfScalar(u32, helpers.items, o.int()) != null) {
                     const c0 = held.items.len;
                     try held.appendSlice(f.gpa, f.call_vals);
-                    if (once) try f.dropWritten(&held, c0, d0);
+                    if (once) try f.dropWritten(&held, c0, d0, o.int());
                 }
                 rd[1] = @intCast(held.items.len);
             }
@@ -14326,19 +14331,24 @@ fn siblingsReadEagerly(f: *Frame, p: u32, x: u32) Error!bool {
     return false;
 }
 
-/// Of `held[from..]`, drop each value of which every cell is one that a
-/// write since demand `d0` names (kernel §6 rule 12, *A hole evaluated
-/// once*): a value with no cell, too. Only a write made at a call that is
-/// not pure and total for certain counts (`Mod.notTotalCall`): a lowering
-/// can evaluate a pure, total value eagerly in an arm not taken, or again
-/// where an event fires. No core writer is total since #1034
-/// (`Totality.isCoreWriter`), but a user's total call may still be.
-fn dropWritten(f: *Frame, held: *std.ArrayList(Val), from: usize, d0: usize) Error!void {
+/// Of `held[from..]`, drop each cell that a write since demand `d0` names
+/// (kernel §6 rule 12, *A hole evaluated once*): a value with no cell, or
+/// of which every cell is so written, goes, and a value of which only some
+/// cells are (a record parameter `r` whose field `r.d` an arm's writer
+/// changed) is kept as a value of its other cells alone
+/// (`heldUnwritten`; *amended 2026-12-31*, #3453). Only a write made at a
+/// call that is not pure and total for certain counts
+/// (`Mod.notTotalCall`): a lowering can evaluate a pure, total value
+/// eagerly in an arm not taken, or again where an event fires. No core
+/// writer is total since #1034 (`Totality.isCoreWriter`), but a user's
+/// total call may still be.
+fn dropWritten(f: *Frame, held: *std.ArrayList(Val), from: usize, d0: usize, inst: u32) Error!void {
     if (f.demands.items.len == d0 or from >= held.items.len) return;
     var lv: std.ArrayList(Atom) = .empty;
     defer lv.deinit(f.gpa);
     var keep = from;
-    for (held.items[from..]) |x| {
+    for (from..held.items.len) |i| {
+        const x = held.items[i];
         lv.clearRetainingCapacity();
         _ = try f.allLeaves(x, &lv);
         // Each pair compared is work (kernel §8); past the budget it stays.
@@ -14347,20 +14357,74 @@ fn dropWritten(f: *Frame, held: *std.ArrayList(Val), from: usize, d0: usize) Err
             keep += 1;
             continue;
         }
-        const all = for (lv.items) |a| {
-            const written = for (f.demands.items[d0..]) |d| {
-                if (!f.m.notTotalCall(d.point)) continue;
-                if (for (f.atoms.items[d.w..][0..d.wn]) |w| {
-                    if (w.root == a.root and w.path == a.path and w.e == a.e) break true;
-                } else false) break true;
-            } else false;
-            if (!written) break false;
-        } else true;
-        if (all) continue;
-        held.items[keep] = x;
+        var written: usize = 0;
+        for (lv.items) |a| {
+            if (f.writtenSince(a, d0)) written += 1;
+        }
+        if (written == lv.items.len) continue;
+        held.items[keep] = if (written == 0) x else try f.heldUnwritten(x, d0, inst);
         keep += 1;
     }
     held.shrinkRetainingCapacity(keep);
+}
+
+/// Whether a write since demand `d0` made at a call that is not pure and
+/// total for certain names the cell of atom `a` (`dropWritten`): an atom of
+/// its root, entry and path, or, where that entry of the root's layout names
+/// one cell (`Loc.Entry.single`), an atom of its root and entry read at a
+/// path above or below `a`'s (`comparable`) and at no other position of a
+/// list pattern (`posApart`). So a write of `r.d` names the cell that the
+/// read of the whole record `r` holds at `d`'s entry (#3453).
+fn writtenSince(f: *Frame, a: Atom, d0: usize) bool {
+    const r = f.roots.items[a.root];
+    const es = f.m.loc.layoutEntries(r.layout);
+    const single = a.root != 0 and a.e < es.len and es[a.e].single;
+    for (f.demands.items[d0..]) |d| {
+        if (!f.m.notTotalCall(d.point)) continue;
+        for (f.atoms.items[d.w..][0..d.wn]) |w| {
+            if (w.root != a.root or w.e != a.e) continue;
+            if (w.path == a.path) return true;
+            if (single and !posApart(a, w) and f.comparable(a.path, w.path)) return true;
+        }
+    }
+    return false;
+}
+
+/// The value `x` of the hole `inst` with only the cells that no write
+/// since demand `d0` names (`dropWritten`): a new root at `x`'s place whose
+/// every entry is the run of `x`'s leaves there less the written ones, as a
+/// literal's entries are the leaves of its parts. A value read at no place
+/// of its own (a function, a value of no claim) is `x` itself, whole.
+fn heldUnwritten(f: *Frame, x: Val, d0: usize, inst: u32) Error!Val {
+    const n = f.nodes.items[x];
+    switch (n.tag) {
+        .ref, .built, .join => {},
+        else => return x,
+    }
+    const place = n.place;
+    const len = try f.layoutLen(place);
+    // A second walk of the leaves, and each atom of it compared, is work
+    // (kernel §8); past the budget the value is kept whole.
+    if (f.charge(len)) return x;
+    const root = try f.newRoot(.local, place, inst);
+    const ent0 = f.roots.items[root].ent;
+    var lv: std.ArrayList(Atom) = .empty;
+    defer lv.deinit(f.gpa);
+    for (0..len) |e| {
+        // Walked into a list of its own: the runs of `atoms` that the walk
+        // reads keep their parts (kernel §8.1), and the entry's run is the
+        // atoms kept, appended after them.
+        lv.clearRetainingCapacity();
+        const dup = try f.leaves(x, @intCast(e), &lv);
+        const start: u32 = @intCast(f.atoms.items.len);
+        for (lv.items) |a| if (!f.writtenSince(a, d0)) try f.atoms.append(f.gpa, a);
+        try f.uniqueThin(&f.atoms, start);
+        f.rents.items[ent0 + e] = .{ .kind = .alias, .start = start, .len = @intCast(f.atoms.items.len - start), .twice = dup };
+        if (f.rents.items[ent0 + e].len != 0) try f.segEntry(ent0 + e, .other);
+        f.heldNew(atom_bytes * (f.atoms.items.len - start));
+    }
+    try f.deriveLinear(root, null, &.{});
+    return f.rootVal(root);
 }
 
 /// The latest value `l` of a root (a `ref` of a version, or a `join` of
@@ -15073,7 +15137,7 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         f.noteWalked(callee);
         _ = try f.evidence(callee);
         if (m.calleeOf(callee)) |t| {
-            if (try m.declContract(t)) |c| code = .{ .contract = c, .decl = t, .own_params = c.arity };
+            code = try f.declCode(t, args.len);
             primitive = markupPrimitive(m, t);
         }
     } else {
@@ -15081,16 +15145,12 @@ fn call(f: *Frame, inst: u32, mode: Mode) Error!Val {
         const n = f.nodes.items[callee_val];
         switch (n.tag) {
             .closure => code = f.codes.items[n.a],
-            .fnref => {
-                if (try m.declContract(.{ n.a, n.b })) |c| code = .{ .contract = c, .decl = .{ n.a, n.b }, .own_params = c.arity };
-            },
+            .fnref => code = try f.declCode(.{ n.a, n.b }, args.len),
             .ref => {
                 // A capture of a local bound to a top-level function: that
                 // function, in every closure the lambda makes (kernel §6 rule
                 // 2, *A capture of a named function*).
-                if (try f.namedCapture(callee_val)) |t| if (try m.declContract(t)) |c| {
-                    code = .{ .contract = c, .decl = t, .own_params = c.arity };
-                };
+                if (try f.namedCapture(callee_val)) |t| code = try f.declCode(t, args.len);
                 if (code == null) fn_root = f.ownFnRoot(callee_val);
                 if (code == null and fn_root == none) held_di = try f.heldCallee(callee_val, callee);
             },
@@ -15504,6 +15564,63 @@ fn memberValue(f: *Frame, local: u32, inst: u32) Error!Val {
     return f.giveUp(inst);
 }
 
+/// The code a call of declaration `t` with `n` arguments runs: the
+/// declaration's own contract, or, for a declaration of a function type
+/// with no parameters (an applied function, `eq = (k = 1; λx y → …)` under
+/// a `where`, which each call reads and then calls, or a constant, `pub eq
+/// = keeper`), the one function its contract says its body answers
+/// (`Contract.answers`): a known code whose captures hold no cell, or a
+/// declaration with `n` parameters (kernel §6 rule 11, amended 2026-12-31;
+/// #3442). The body runs with no parameter, so it is handed nothing of the
+/// call's; what the function it answers does with the arguments is that
+/// function's contract, as for evidence (`Mod.answersEffect`). Null where
+/// `t` has no contract. Where no one such function is named, the
+/// declaration's own code, whose `own_params` is not `n`: the caller reads
+/// that as code with no contract.
+fn declCode(f: *Frame, t: [2]u32, n: usize) Error!?Code {
+    const m = f.m;
+    const c = (try m.declContract(t)) orelse return null;
+    const own: Code = .{ .contract = c, .decl = t, .own_params = c.arity };
+    if (c.arity != 0 or n == 0) return own;
+    const xs = c.answers orelse return own;
+    if (xs.len != 1) return own;
+    const x = xs[0];
+    if (x.inst == none) {
+        // A declaration it answers, by its own contract; one of no
+        // parameters there names no further code here.
+        if (x.decl[0] == none) return own;
+        const dc = (try m.declContract(x.decl)) orelse return own;
+        if (dc.arity != n) return own;
+        return .{ .contract = dc, .decl = x.decl, .own_params = dc.arity };
+    }
+    if (x.own_params != n or x.own_params + x.caps.len != x.contract.arity) return own;
+    // No parameter is handed to the body, so a capture that names one
+    // cannot be read here: no fact.
+    for (x.caps) |p| if (p != none and p != CMod.cap_fresh_schema) return own;
+    // A lambda of the module that `decl` names, else of `t`'s (`madeOf`).
+    const xo = if (x.decl[0] != none) x.decl[0] else t[0];
+    const start: u32 = @intCast(f.lists.items.len);
+    for (x.caps) |p| try f.lists.append(f.gpa, if (p == CMod.cap_fresh_schema) try f.asFreshSchema(v_outside) else v_outside);
+    return .{ .contract = x.contract, .caps = start, .ncaps = @intCast(x.caps.len), .inst = x.inst, .own_params = x.own_params, .ext = if (xo == m.in.module) none else xo };
+}
+
+/// The value of a reference `inst` to declaration `t` of a function type
+/// with no parameters whose contract names one function its body answers
+/// (`declCode`): that function, a closure over no cell or a declaration
+/// (`madeOf`, with no argument). Null where `t` is no such declaration, or
+/// the reference is at no place of one function.
+fn appliedVal(f: *Frame, t: [2]u32, inst: u32) Error!?Val {
+    const m = f.m;
+    const c = (try m.declContract(t)) orelse return null;
+    if (c.arity != 0) return null;
+    const xs = c.answers orelse return null;
+    if (xs.len != 1) return null;
+    const place = try m.placeOfInst(inst);
+    const es = m.loc.layoutEntries(try m.loc.layoutOf(place));
+    if (es.len != 1 or es[0].kind != .closure or es[0].loc != 0) return null;
+    return f.madeOf(inst, xs, .{ .contract = c, .decl = t, .own_params = 0 }, &.{}, place);
+}
+
 /// A method call, `x.m a` or an operator (`==`, `<`, …): the dispatch table
 /// says which code runs (kernel §6.11, *no fact by a name*). A declaration
 /// of the program is a call of its contract, as any call. A function the
@@ -15530,8 +15647,8 @@ fn methodCall(f: *Frame, inst: u32) Error!Val {
         .top, .ext => if (m.methodTarget(inst)) |t| {
             target = .decl;
             top_t = t;
-            if (try m.declContract(t)) |c| {
-                if (c.arity == args.len + 1) code = .{ .contract = c, .decl = t, .own_params = c.arity };
+            if (try f.declCode(t, args.len + 1)) |c| {
+                if (c.own_params == args.len + 1) code = c;
             }
         },
         // Code of the compiler's own: it reads its operands (language.md

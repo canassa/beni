@@ -3431,7 +3431,17 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     `eq` that writes nothing is accepted (`run/AppliedMethodEvidence`), and one whose answer writes
     its parameter is still refused, now by that fact (`run/AppliedMethodEvidenceLive`). A direct
     call, a method call and an operator of such a declaration still read it as code with no
-    contract, so their operands escape: #3442.* The runtime's `send` is
+    contract, so their operands escape: #3442.* *Amended again 2026-12-31 (#3442): a direct call, a
+    method call and an operator of such a declaration whose contract names one function only, of as
+    many parameters as the call has operands, is a call of that function, with its contract
+    (`Frame.declCode`): a lambda's captures are values outside every frame, since none holds a
+    cell (a schema that decodes to new cells is made again, as `madeOf` makes it), and a
+    declaration is read by its own contract; a reference of such a declaration is that function
+    (`Frame.appliedVal`), so `g = eq` then `g a b` is a call of it too. So an applied `eq` that only reads lets
+    the push after `Box xs == Box ys` write `xs` in place (`run/AppliedMethodCall`), and an applied
+    `first = (k = 1; λx y → x)` answers its first operand, so the push is refused where that answer
+    is read after it (`run/AppliedMethodCallLive`). Where the contract names several functions (an
+    `if` of two lambdas), or none, the call is still to code with no contract.* The runtime's `send` is
     the alias with the word `sender` (`platforms/browser/Browser.beni`, and `platforms/browser-base/Hosted.beni`, whose `Send` every renderer's `Cmd.Send` aliases), followed through aliases of it;
     a message sent is given up, so each cell of it is a demand (`callParam`). No declaration is read by
     its name, and no method is read as read-only because it is derived, but two: the decoding runs of
@@ -3591,6 +3601,29 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     else …`) or in the scrutinee (`case d.get "a" of …`) refused the write in the arm
     (`browser/inline/CondReadsReceiver`; its live twin `CondReadsReceiverLive`, where the other arm
     reads the receiver too, stays refused).
+    *Amended 2026-12-31 (#3453): the cells of a value, not the value.* What leaves the markup is
+    each cell that a write of the evaluation names, not only a value all of whose cells are so
+    written: a value the evaluation read of which some cells are written is held as a value of its
+    other cells alone (`Frame.heldUnwritten`: a root whose entries alias its leaves less the written
+    ones). A write names a leaf's cell where it is an atom of the leaf's root, entry and path, or of
+    its root and entry read at a path above or below the leaf's where that entry names one cell
+    (`Loc.Entry.single`; `Frame.writtenSince`): the write of `r.d` names the cell that the read of
+    the whole record `r` holds at `d`'s entry. And a record update is a write "made at a call that is
+    not pure and total for certain" (`Enforce.notTotalCalls`): the lowering never proves one pure
+    and total (`Lower.instSafeMode`), so it evaluates one only in the arm that asks for it, once.
+    *The argument* is the one above, cell by cell: a cell that the hole's own evaluation wrote is
+    read in its old form by nothing but another evaluation of the hole, and every other cell of the
+    value stays held. Before, a hole that read a record parameter `r` to write `r.d.insert "k" 1`,
+    `List.push r.xs 1` or `{ r | n = … }` held all of `r`, its written field included, and the write
+    was refused where the same write on a parameter `d` was accepted
+    (`browser/inline/RecordFieldArmWriter`; its live twin `RecordFieldArmWriterLive`, where the
+    written field is read again after the write, stays refused). The paragraph above is amended so:
+    "a value … of which every cell is a cell that a write of that evaluation names" now reads "each
+    cell of a value … that a write of that evaluation names". A hole that reads `r` only for one
+    field still holds all of `r` but its own writes: so where one hole writes `r.d` and a later hole
+    of the same markup reads `r` for `r.xs`, the later hole holds `r.d` and the first write is
+    refused. That is a precision limit, not this rule's: a read of a field is held as a read of its
+    record.
 
     *The argument.* The runtime is a holder that the walk does not follow, and it does two things
     with markup: it reads the values the markup holds while it renders, and it calls code the markup
