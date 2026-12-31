@@ -3695,7 +3695,7 @@ of two kinds, chosen by the function that makes it:
 
 ```elm
 pub listen : k, (Send a → ⊤), (a → msg) → Sub msg                   where k.compare : k, k → Order
-pub on : k, sync (sync (a → ⊤) → (⊤ → ⊤)), (a → msg) → Sub msg    where k.compare : k, k → Order
+pub on : k, sync (sync (a → ⊤) → sync (⊤ → ⊤)), (a → msg) → Sub msg    where k.compare : k, k → Order
 ```
 
 - **`Sub.listen key body tag`** is unchanged: one fiber runs `body` while `key` is in the set. A
@@ -3703,8 +3703,10 @@ pub on : k, sync (sync (a → ⊤) → (⊤ → ⊤)), (a → msg) → Sub msg  
 - **`Sub.on key start tag`** is a **listener**: `start send` adds the host's listener, which calls
   `send` with a value as each event is dispatched, and returns what removes it. While `key` is in
   the set the listener is added once; it is removed when the key leaves. **No fiber, no `bracket`
-  and no park per event.** `start` and the `send` it is handed are `sync`. Every subscription of
-  `browser` that only listens is now one — `Browser.Events`' five, `Browser.Navigation`'s
+  and no park per event.** `start` and the `send` it is handed are `sync`, and so is the remover
+  `start` returns (*amended 2026-12-31, #2519*: the page calls it in the render that saw the key
+  leave, and `Listen.each` as its bracket closes; `Hosted.hook` and `Listen.each` mark it too).
+  Every subscription of `browser` that only listens is now one — `Browser.Events`' five, `Browser.Navigation`'s
   `onUrlChange` and `onUrlRequest` — over `Listen.on target name read send` (one event name) and
   `Listen.on2` (two, one listener, so one never overtakes the other).
 - **The direct forms are derived from the same listener**: `Listen.each start f` adds it when the

@@ -13,8 +13,8 @@ and you call it like any other.
   effectful callbacks.
 - A failure you expect is a `Result`. There are no exceptions. A defect — a bug in the program,
   the platform or the host — stops the program with a report.
-- A function that must not wait is `sync`; the compiler checks it where a platform asks for it
-  (an event handler, a `view`). You never write the word.
+- A function that must not wait is `sync`; the compiler checks it where a platform asks for it (an
+  event handler, a `view`, a `Sub.on` start and the remover it returns). You never write the word.
 - A generated reference writes a signature with no effect mark: `List a, (a → b) → List b`. A
   value whose result reaches the host ends in the comment `-- impure`; one that can wait ends in
   `-- suspends`: `Task.sleep : Duration → ⊤  -- suspends`, `Ref.set : Ref a, a → ⊤  -- impure`.
