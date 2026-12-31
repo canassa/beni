@@ -6699,6 +6699,17 @@ evaluation, which is true of a name JavaScript never rebinds after its binding:
   `c:jb`). `emit/release/core/JsCompare`'s `viaValue`, which forwards to the sibling's `lt` taken
   as a value, stays a lambda; so do `emit/release/core/EtaReduce`'s `aliasOnce` and `aliasTwice`,
   which forward to a local `const` that holds it (the next rule);
+  *Amended 2026-12-31 (#2568):* **an arrow made as the module loads needs its callee bound by
+  then.** That is an arrow no function encloses: the value of a top-level `const`, or a part of one.
+  It reduces only when `f` is a function (hoisted), a `const` of an earlier statement of the file, or
+  a name of a module this one `import`s from, since that module is evaluated first. Any other callee
+  keeps the lambda, for the reason the next bullet gives for a local `const`. §5's dependency order does
+  not put every callee first: a member of a recursive group may come before the member it forwards to
+  (`pong k a = ping k a`), the derived functions are sorted by name (`Alpha$$eq` forwards to
+  `Beta$$eq` when `Alpha` holds one `Beta`). Both printed `const a=b,b=…` and threw at load. A body
+  that specialisation copied may also name a module evaluated later, which no `import` orders. An
+  arrow inside a function needs no such test: it is made when the function is called, and what runs as
+  a module loads finds every name it reaches bound (§5).
 - a **local `const_decl`** of the enclosing function **whose statement comes before the statement
   that evaluates the arrow** — in the arrow's own list, in an enclosing list of the same function,
   or in a list of an enclosing function, whose `const` is bound before the inner function that
@@ -6788,7 +6799,10 @@ repeated, extra or missing argument, for a `let` callee, for a tail-loop paramet
 callee and for a local `const` that holds a sibling's function, read once or twice. `run/EtaReduce`
 stores such a lambda in a record and a list, calls it through the stored value in both builds, and
 prints the same under each; `run/EtaReduceForwardRef` binds a forwarding lambda before its callee,
-read twice, stored, and in a recursive pair; `run/EtaReduceHost` hands a host the callee itself;
+read twice, stored, and in a recursive pair; `run/EtaReduceTopForwardRef` does it at the top level:
+a recursive pair, a cycle of three, a chain, a forwarder inside a table, and derived functions that
+forward to a later one, and `emit/release/EtaReduceTopOrder` pins the shapes under `--library`;
+`run/EtaReduceHost` hands a host the callee itself;
 `run/EtaReduceHostValue` forwards to `parseInt` under `map`, to `Object.prototype.toString` as a
 method, to a top-level alias of a sibling and to a `Js.Ref`'s function. #1116's
 `emit/release/tea/HttpSendTracked` shows a key's comparer as the evidence itself. Sizes: the `tea/` pages against the compiler before this item (`zig-out/scratch/pages.mjs`),
