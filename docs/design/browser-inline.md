@@ -253,10 +253,20 @@ command half, recognising `Cmd.none`, `Cmd.batch` and `Cmd.perform` by name:
 - a `perform` whose body cannot suspend, by the checker's answer at that call, **runs**: after the
   handler's write pass, in the same dispatch, through the guard's queue (`boundary.md` §9.8.4,
   amended 2026-10-17);
-- a body that may suspend **runs** too, as a fiber through `Hosted.job`, and its reply is dispatched when the
-  body sends it (`browser/inline/WrappedSuspendingCommand`, `SuspendingAnyCommand`). *Amended 2026-11-18,
+- a body that may suspend **runs** too, as a fiber through `Hosted.job`, and its reply is dispatched after
+  the turn that sends it (`browser/inline/WrappedSuspendingCommand`, `SuspendingAnyCommand`). *Amended 2026-11-18,
   the owner:* it was refused (§5, class 2); `browser-inline` keeps running command bodies that may
-  suspend, as `boundary.md` §9.8 amended on 2026-11-10 records;
+  suspend, as `boundary.md` §9.8 amended on 2026-11-10 records. *Amended 2026-12-31 (#2861):* this
+  item said that the reply is dispatched when the body sends it, and the code does not do that. **A
+  fiber's send is queued behind its turn.** A turn is one drain of the scheduler, which resumes the
+  fibers that are ready (at most 64 resumptions), and `Task.onTurn` wraps it in one dispatch
+  ([`browser-capability-base.md`](browser-capability-base.md) §9, *Dom — built 2026-11-10*). So a send
+  made in a turn is a send made while a dispatch runs, and it waits in the guard's queue (§6). When
+  the drain returns, the queued messages are applied in the order they were sent. Code that follows
+  the `send` in the same turn, in that body or in another fiber, thus runs before the message's
+  `update`. Pages: `browser/inline/DebouncedSearch` (`got: "abc"` is logged after the body's
+  `release abc`) and `browser/inline/SyncCommandOrder` (after the click on `#fibers`, the messages of
+  the three bodies are applied after the last line of all three);
 - a command the pass cannot read as one of these is refused (§5, class 4). *Amended 2026-10-29
   (§10.4):* the pass reads `init` and each key through the platform's functions, so a command a
   layer makes (`Navigation.pushUrl`) is read as its `perform`.
