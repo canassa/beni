@@ -1487,7 +1487,7 @@ const call_sizes = [5]u8{ 36, 12, 8, 20, 28 };
 
 /// The stores of `quiet_parts` that a step of the walk empties again. Their
 /// memory stays, so each counts at its largest length (`heldEmptied`).
-const held_emptied = .{ "lists", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "reach_no" };
+const held_emptied = .{ "lists", "flow_memo", "flow_args", "leaf_memo", "leaf_buf", "leaf_ks", "reach_no", "paired_memo", "paired_buf" };
 
 /// The new bytes between two tests of the bound, for each frame of the
 /// chain: the test reads each store of each frame of the chain.
@@ -16827,7 +16827,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
     const outer_gen = f.paired_gen;
     f.paired_gen = f.next_paired_gen;
     f.next_paired_gen += 1;
-    defer f.paired_gen = outer_gen;
+    defer f.pairedEnd(outer_gen);
     // The run of the first location that an entry of the callee's result
     // covers, where its expansion read nothing of the location: each later
     // location that the entry covers has the same run (kernel §8, *An
@@ -18776,6 +18776,23 @@ fn pairedLeaves(f: *Frame, v: Val, arg_inst: u32, psig: u32, pe: u32, rsig: u32,
 /// time: they are kept for the call, with the duplicate and `hit_all` the
 /// read found, and a second read copies them, one unit for each atom
 /// (kernel §8; research report 159).
+/// The result of a call is made (`applyAt`): `paired_gen` is the call's
+/// before, `outer`. A key of `paired_memo` holds its call's number, which
+/// no later call has, so where no call is in work (`outer` is 0) no later
+/// read hits what the memo holds, and it is emptied: its atoms were most
+/// of what a long chain of calls held (kernel §8, *What a walk holds has a
+/// bound of its own*; #3474). Its memory stays, so it counts at its
+/// largest (`held_emptied`). A check that counts no work empties nothing
+/// (`loud`).
+fn pairedEnd(f: *Frame, outer: u32) void {
+    f.paired_gen = outer;
+    if (outer != 0 or f.quiet_n != 0 or f.paired_buf.items.len == 0) return;
+    f.heldEmptied();
+    f.paired_memo.clearRetainingCapacity();
+    f.paired_buf.clearRetainingCapacity();
+    f.paired_segs.clearRetainingCapacity();
+}
+
 fn argLeavesKept(f: *Frame, v: Val, psig: u32, pe: u32) Error!bool {
     if (f.paired_gen == 0) return f.argLeaves(v, psig, pe, &.{}, false, &f.atoms);
     const key: [4]u32 = .{ f.paired_gen, v, psig, pe };
