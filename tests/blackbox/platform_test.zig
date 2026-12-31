@@ -2565,7 +2565,8 @@ test "prerender_impure in a program that a platform's module makes points at mai
         try testing.expectEqualDeep(diagnostic.Span{
             .file = "Main.beni",
             .start = .{ .line = 5, .col = col },
-            .end = .{ .line = 5, .col = @intCast(col + "Ready.".len + scenario.name.len) },
+            // The whole call, `Ready.program ⊤`: two columns after the name.
+            .end = .{ .line = 5, .col = @intCast(col + "Ready.".len + scenario.name.len + 2) },
         }, result.diagnostics[0].span);
         const message = try std.mem.replaceOwned(u8, a, result.diagnostics[0].message, "\n", " ");
         errdefer std.debug.print("{s}\n", .{message});
