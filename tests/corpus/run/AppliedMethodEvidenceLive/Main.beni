@@ -1,0 +1,19 @@
+-- run, its sanitised pass refused: the live twin of
+-- AppliedMethodEvidence. `Bag.eq` is an applied function whose answer
+-- pushes onto its first parameter's list. Handed as evidence to `List.eq`,
+-- it would write values it does not own, any number of times, so the
+-- evidence is refused: by its contract, as the same `eq` written with a
+-- `lambda` body is (ownership-kernel.md §6 rule 11, amended 2026-12-31;
+-- #3437). Before #3437 it was refused as a function with no contract. The
+-- function its body answers is refused in `Bag` too, as it was before.
+import Bag exposing (Bag)
+import Io
+import Node exposing (Program)
+
+
+main : Program
+main = Io.run λ⊤ →
+    bags : List (Bag Int)
+    bags = [ Bag [ 1 ] ]
+    same = bags == [ Bag [ 1 ] ]
+    Node.printLines [ if same then "yes" else "no" ]

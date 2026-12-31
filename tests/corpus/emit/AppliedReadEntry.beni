@@ -10,7 +10,7 @@
 -- in `reads` is `nextId(ev)`, and a written call in `calls` is
 -- `nextId(ev)(x)`. `Box`'s `eq` logs in its body, so `==` on two boxes
 -- reads it and then calls it. Evidence that names such a value is
--- `emit/dom/AppliedReadEvidence`.
+-- `emit/AppliedReadEvidence`.
 import Ref
 
 

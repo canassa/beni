@@ -1,0 +1,3 @@
+# Bag.eq is an applied function whose answer pushes onto its parameter: that answer is refused in Bag, and handed as evidence to List.eq it is refused by its contract, a function that writes its parameter (ownership-kernel.md §6 rule 11, amended 2026-12-31; #3437).
+15:5 list_still_used This
+18:17 list_still_used List.eq
