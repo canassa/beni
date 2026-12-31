@@ -6645,7 +6645,7 @@ test "ownership: walks that reach one function or value by many paths end" {
     const Case = struct { dir: []const u8, name: []const u8, accepted: bool, why: []const u8 = "" };
     const f6 = "blind7f-faults";
     const f7 = "bounded-walk-faults";
-    const limit = "the walk took more than 33554432 steps";
+    const limit = "the walk took more than 134217728 steps";
     const cases = [_]Case{
         .{ .dir = f6, .name = "closure-dag.live", .accepted = false, .why = "`List.push` changes `xs` in place … after the change" },
         .{ .dir = f6, .name = "closure-dag.dead", .accepted = true },
@@ -6731,7 +6731,7 @@ test "ownership: runtime calls into the program, and one step budget per declara
     const r = "runtime-calls-faults";
     const tea = "platforms/browser-tea";
     const via = "`Schema.conversion` is handed a function here that changes a value in place … where the function goes: a function that writes its";
-    const limit = "the walk took more than 33554432 steps";
+    const limit = "the walk took more than 134217728 steps";
     const cases = [_]Case{
         .{ .dir = g, .name = "schema-via.live", .accepted = false, .why = via },
         .{ .dir = g, .name = "schema-via.dead", .accepted = false, .why = via },

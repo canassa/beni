@@ -5126,7 +5126,7 @@ paths:
   escaped: a list handed down 18 closures to one that kept it was written in place. A walk is bounded by
   the two rules above and the limit below, not by a depth.
 - **One declaration does at most what its own instructions earn, and never more than
-  `Check.max_walk_steps` units of work** (33 554 432), **over all of its walks**: one budget for each
+  `Check.max_walk_steps` units of work** (134 217 728, 2²⁷; *amended 2026-12-31*, below), **over all of its walks**: one budget for each
   declaration (`Mod.declBudget`, `Mod.decl_steps`), which every loop that no memo bounds counts
   against. The location table's work counts against the module alone: the table keeps what it built for
   every declaration, so which declaration builds a layout or a projection first depends on their order
@@ -5184,6 +5184,22 @@ paths:
   functions (`solveCodes`) counts too: the rounds walk again and keep counting; they do not start the
   count again.
 
+  *Amended 2026-12-31 (#3298, the owner's decision): `max_walk_steps` is 2²⁷, where it was 2²⁵.* A
+  chain of `n` lines that each hand the record of the line before to a helper that writes it and
+  match its answer (`b₂ = case apply b₁ k of Ok nb → nb; Err p → { b₁ | log = List.push b₁.log p }`)
+  costs about n² units: each later read is tested against each write before it (§8.1). The owner
+  took that cost for such chains, and a budget that judges 200 lines of them in about a second. At
+  2²⁵ each of the four forms of `test-perf` (a `Result`, a `Maybe`, helpers of another module, a
+  page's `update`) was a limit from about 110 lines. With the cuts of this date (*The escapes of a
+  write are read by its roots*, *The test that a value's parts are apart is made once*), 200 lines
+  of each cost 96 to 102 million units and are judged: about 1.0 s of the checker on a loaded
+  machine and 0.7 s on a quiet one (ReleaseFast, LLVM), with 208 MB held. The walk of such a chain
+  holds about n² atoms too, so from about 225 lines it passes `held_limit` (2²⁸ bytes, unchanged)
+  before it passes the units: 400 lines are a limit in about 0.95 s at 310 MB. A declaration that
+  passed 2²⁵ before passes 2²⁷ at four times the work, so a walk that ends at its budget takes up to
+  four times as long to end; `module_cap` is 2²⁷ as before, so a module never does more work than
+  it did.
+
 - **One module does at most `Check.moduleBudget` units of work: 65 536 (`module_floor`), what its
   instructions earn** (`Mod.earnedUnits`), **`decl_floor` for each value declaration and what the layouts of
   each walked declaration earn** (`Mod.declBudget`), **and never more than 134 217 728 (2²⁷,
@@ -5216,7 +5232,7 @@ paths:
   earns at most 32 768 + 128 · 4 096 units (a layout has at most 4 096 entries, `Loc.max_layout_entries`),
   about 1.6 ms at 3 ns a unit (ReleaseFast); one of three to five over small types, the common case,
   earns 0.1 to 0.2 ms with the floor shared over its declaration. A declaration never does more than
-  2²⁵ units and a module never more than 2²⁷ (0.3 s at the 2.2 ns a unit measured there, ReleaseFast).
+  2²⁷ units (2²⁵ before 2026-12-31, below) and a module never more than 2²⁷ (0.3 s at the 2.2 ns a unit measured there, ReleaseFast).
   The walks that the budget pays for are about linear in what they earn for (*The duplicate test*,
   below), so the shapes of research reports 135 and 136 are accepted, at 0.06 to 0.13 s of the checker for a
   thousand lines at `--jobs=1` (ReleaseFast, LLVM). The slowest found, functions that each build a list of
@@ -5886,7 +5902,7 @@ declaration's walks — the rounds of its groups, the pairs of the demands, the 
 tests of runs of atoms and the walks of the parts of a value — is counted by the elements it visits, so
 a declaration does at most `max_walk_steps` units however many times it is walked. The location
 table's work is counted with it. So **a declaration of `n` instructions that walks layouts of `L`
-entries in all does at most min(2²⁰ + 32 768·n + 128·L + 2·p, 2²⁵) units**, where `p` is the pairs of
+entries in all does at most min(2²⁰ + 32 768·n + 128·L + 2·p, 2²⁷) units**, where `p` is the pairs of
 lists in its literals, **a module at most the sum over its declarations and its types, and never more
 than 2²⁷, and a build at most the sum over its modules**: linear in the size of the program and of the
 layouts its instructions walk, and at most 2²⁷ for any one module, whatever the shape of its types or the

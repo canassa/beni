@@ -512,7 +512,7 @@ module WideModelArms
   1571:30 call WideModelArms.bump model.p255.count=: rejected limit: the walk of this declaration gave up
   1574:13 update model: rejected limit: the walk of this declaration gave up
   1574:30 call WideModelArms.bump model.p256.count=: rejected limit: the walk of this declaration gave up
-  limit update: the walk took more than 33554432 steps (a function or a value that it reaches by many paths), so the checker judges no write of the module
+  limit update: the walk took more than 134217728 steps (a function or a value that it reaches by many paths), so the checker judges no write of the module
   demands 514: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 512
 total 514: accepted 1 (fresh 0, call 0, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 1, rejected 512
 limits 1
