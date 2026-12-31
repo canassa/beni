@@ -22,7 +22,7 @@ module OwnedSend
   summary fresh:; res [#Cmd.0 fresh4 fresh5] [#Cmd.0[*]#Perform.0 outside] [#Cmd.0[*]#Now.0 outside] [#Cmd.0[*]#Keyed.0] [#Cmd.0[*]#Keyed.0[*]] [#Cmd.0[*]#Keyed.2] [#Cmd.0[*]#KeyedNow.0] [#Cmd.0[*]#KeyedNow.0[*]] [#Cmd.0[*]#KeyedNow.2] [#Cmd.0[*]#Cancel.0] [#Cmd.0[*]#Cancel.0[*]] [#Cmd.0[*]#CancelAll.0] [#Cmd.0[*]#CancelAll.0[*]] [#Cmd.0[*]#After.0]
   summary reused:; res [#Cmd.0 fresh7 fresh8] [#Cmd.0[*]#Perform.0 outside] [#Cmd.0[*]#Now.0 outside] [#Cmd.0[*]#Keyed.0] [#Cmd.0[*]#Keyed.0[*]] [#Cmd.0[*]#Keyed.2] [#Cmd.0[*]#KeyedNow.0] [#Cmd.0[*]#KeyedNow.0[*]] [#Cmd.0[*]#KeyedNow.2] [#Cmd.0[*]#Cancel.0] [#Cmd.0[*]#Cancel.0[*]] [#Cmd.0[*]#CancelAll.0] [#Cmd.0[*]#CancelAll.0[*]] [#Cmd.0[*]#After.0]
   summary shares: π2.rows= W π2.total=  π2.rows WE; res [.0.rows= π2@0] [.0.total= π2@1] [.0.rows π2@2] [.1#Cmd.0 outside fresh9 fresh10 fresh11 fresh12] [.1#Cmd.0[*]#Perform.0 outside π2@2] [.1#Cmd.0[*]#Now.0 outside π2@2] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
-  summary view: π1.rows=  π1.total=  π1.rows ; res [ outside π1@0 π1@1 π1@2]
+  summary view: π1.total= ; res [ outside π1@1]
   summary initial:; res [.rows= fresh13] [.total= fresh14] [.rows fresh15]
   summary owned:; res [ outside]
   summary shared:; res [ outside]
