@@ -503,7 +503,10 @@ order of keys is the same in both builds. This is parametricity, and it is what 
 generic plumbing from pinning every program's records.
 
 **What to do about it** is nothing new: a platform that needs to read a record by name names its
-type — in a `foreign` annotation, or at the `Js.from` / `Js.to` it goes through.
+type — in a `foreign` annotation, or at the `Js.from` / `Js.to` it goes through. *Added 2026-12-31
+(the owner's decision, [#2579](https://github.com/canassa/beni/issues/2579)):* a `foreign` whose
+JavaScript makes a record or a constructor must name its type in the annotation, and a row that does
+not (`foreign pure make : Int → a`) is the platform's defect, which the compiler does not report.
 
 ### 4.1 The recipe for privileged code, written down and tested
 
