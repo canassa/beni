@@ -2,10 +2,10 @@
 -- the arm wrote, or of its record's slot: a later `r.d` after `r.d.insert`
 -- in an arm; an arm not taken reading the `r.xs` the other arm pushes onto;
 -- `r.xs` after an arm writes its slot; all of `r` handed to a helper; and
--- `r.xs` after `slot`, which updates it, is handed `r` (not a `fresh ⊤`:
--- since #3479 `slot` is not total, so its call in a hole drops a fresh
--- record that no other read sees, #3486). Each write is refused
--- (ownership-kernel.md §6 rule 12, *A hole evaluated once*; #3459).
+-- `r.xs` after `slot`, which updates it, is handed `r`. Each such write is
+-- refused (ownership-kernel.md §6 rule 12, *A hole evaluated once*; #3459).
+-- The last hole hands `slot` a `fresh ⊤` that no other read sees: since
+-- #3479 `slot` is not total, so that call is not refused (#3486).
 import Browser
 import Dict exposing (Dict)
 import Html exposing (Html)
@@ -92,6 +92,7 @@ page r k =
         {slot r k}
         {whole (fresh ⊤) k}
         <b>{List.length r.xs}</b>
+        {slot (fresh ⊤) k}
         <button onClick={Toggle}>Toggle</button>
     </main>
 

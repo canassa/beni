@@ -12,7 +12,7 @@ under `--records-in-place --sanitize-lists` and, with `BENI_IN_PLACE=all`, `--sa
 development and release: the emitted `Inline$entry` calls `Main$fresh()` and then `Main$slot` once
 per render, so no read sees the old record. So the write is safe, and the old refusal was the
 false alarm `RecordUpdateHelperCall` names. I changed the live twin: `page` hands `slot` its own
-`r` and reads `r.xs` in a later hole, so 92:10 is refused again, as a live write.
+`r` and reads `r.xs` in a later hole, so 92:10 is refused again, as a live write (without that read it is accepted), and a last hole keeps the `slot (fresh ⊤)` call to pin that it is not refused.
 
 **What I learned.** Three ownership PRs that each passed their own gates can still turn master red
 together: #3479 changed which calls are total, which changes what a hole holds in a fixture #3472
