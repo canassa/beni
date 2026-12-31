@@ -1,0 +1,18 @@
+-- A sibling may write a method as `name(a, b) { … }`, in an object literal
+-- and in a `class` body (#2690; `boundary.md` §8, *A method shorthand's
+-- parameters are bound*). Each line below runs one form. The first is the
+-- issue's own: a `Writable` whose `write` hands its callback an error.
+-- `build/bad/ForeignUnboundInMethod` is a real unbound reference in each.
+import Methods
+import Node
+
+
+main : Node.Program
+main =
+    Node.printLines
+        [ Methods.failInput "EPIPE"
+        , Methods.objectForms 4
+        , Methods.parameterForms 5
+        , Methods.computedKeys "key"
+        , Methods.classForms 6
+        ]

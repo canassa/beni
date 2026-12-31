@@ -93,6 +93,7 @@ excerpt.
 | `ForeignBadShape/` | `foreign_bad_shape` (§4 check 1) |
 | `ForeignExportMismatch/` | `foreign_export_mismatch` (§4 check 2), both directions in one golden |
 | `ForeignUnboundReference/` | `foreign_unbound_reference` (§4 check 3) |
+| `ForeignUnboundInMethod/` | `foreign_unbound_reference` (§4 check 3), in and around method shorthands |
 | `ForeignArityMismatch/` | `foreign_arity_mismatch` (§4 check 4) |
 | `SiblingRelativeImport/` | `not_implemented` (`backend.md` §2) |
 

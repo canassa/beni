@@ -1,0 +1,5 @@
+EPIPE x buffer
+4 8 set:4 9 12 async
+5 7 1 2 3 4 50 60
+key:1 key!:2 iterated
+12 7 13 6,7 static:6 private:6

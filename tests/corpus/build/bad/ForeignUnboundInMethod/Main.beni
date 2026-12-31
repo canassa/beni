@@ -1,0 +1,10 @@
+-- `foreign_unbound_reference` (boundary.md §4, check 3; #2690): a method
+-- shorthand binds its parameters and nothing else. Its body, a default
+-- value and a computed key still count, an `if (…) {` in it is no method,
+-- and the method's name is a key, so `Deno` as a method does not cover
+-- `Deno` as a value.
+import Prog exposing (Program)
+
+
+main : Program
+main = Prog.say "hello"
