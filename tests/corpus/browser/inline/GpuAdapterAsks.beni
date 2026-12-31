@@ -1,0 +1,60 @@
+-- A click's command asks for a WebGPU adapter 50 times, one after another,
+-- and the page shows how many were answered. The driver's snapshot comes
+-- after every ask has been answered: its settle counts the host's
+-- `requestAdapter` promise from the call to the answer, in Chrome with
+-- `--webgpu` or without (#3491).
+--
+-- In Chrome without `--webgpu` the host answers null in real time, after the
+-- turn of the event loop that ends a settle; when the driver did not count
+-- that promise, the snapshot showed the page before the command was done,
+-- "(the DOM did not change)". Under happy-dom there is no `navigator.gpu`,
+-- so every ask is answered at once.
+import Cmd exposing (Cmd)
+import Gpu
+import Gpu.Types as Types
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type Msg
+    = Ask
+    | Asked Int
+
+
+-- `n` more asks, then how many were answered, an adapter or none.
+asks : Int, Int → Int
+asks n answered =
+    if n == 0 then
+        answered
+    else
+        _ = Gpu.requestAdapter (Types.adapterOptions ⊤)
+        asks (n - 1) (answered + 1)
+
+
+update : Msg, String → String × Cmd Msg
+update msg shown =
+    case msg of
+        Ask →
+            ( shown, Cmd.task (λ⊤ → asks 50 0) Asked )
+
+        Asked answered →
+            ( "answered: " ++ String.fromInt answered ++ " of 50", Cmd.none )
+
+
+view : String → Html Msg
+view shown =
+    <main>
+        <button id="ask" onClick={Ask}>ask</button>
+        <output id="log">{shown}</output>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
