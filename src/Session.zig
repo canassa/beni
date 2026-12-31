@@ -408,6 +408,11 @@ pub const Options = struct {
     /// record demands on any chain, so that every module whose demands were
     /// all accepted has its records written in place. Hidden and test-only.
     records_in_place: bool = false,
+    /// `check --walk-budget` (`Cli.Check.walk_budget`): the most units of
+    /// work of one declaration of the run, in place of
+    /// `own.Check.max_walk_steps`. Hidden and test-only; the run reads and
+    /// writes no cache.
+    walk_budget: ?u64 = null,
     /// With `pack_out`: the build id of the compiler that will carry the
     /// pack, which every key is computed with in place of this one's.
     pack_build_id: ?[16]u8 = null,

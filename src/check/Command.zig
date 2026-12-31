@@ -53,6 +53,10 @@ pub fn run(gpa: Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Writer, optio
     options.frontend_keys = check.cache.frontend_keys;
     options.cutoff_compare = check.cache.cutoff_compare;
 
+    // A run whose walks have another budget judges other writes: it reads
+    // and writes no cache, whose keys do not name the budget.
+    if (check.walk_budget != null and !check.cache.off) return fail(stderr, "beni: --walk-budget needs --no-cache", .{});
+
     // The cache directory is opened HERE and not inside the session, because
     // the one failure a cache is allowed to have is a usage failure and the
     // command owns every usage message (`frontend.md` §1: created if it is
@@ -89,6 +93,7 @@ pub fn run(gpa: Allocator, io: Io, stdout: *Io.Writer, stderr: *Io.Writer, optio
     // (`Session.enforce_ownership`, `backend.md` §4, amended 2026-12-23).
     options.ownership = true;
     options.records_in_place = check.records_in_place;
+    options.walk_budget = check.walk_budget;
 
     var session = Session.init(gpa, io, options) catch return fail(stderr, "beni: out of memory", .{});
     defer session.deinit();

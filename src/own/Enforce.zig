@@ -986,6 +986,7 @@ fn walkModule(ctx: *const Context, d: *Driver, m: Graph.Index, tid: u32) Allocat
         .rows = session.graph.modulePackage(m) != .app,
         .deps = try depsOf(arena, session, m),
         .platform = try platformModules(arena, session),
+        .walk_budget = @min(session.options.walk_budget orelse Check.max_walk_steps, Check.max_walk_steps),
         .imported = session.graph.readsAsImported(m),
     });
     ctx.state.shared.published[mi_u] = r.published;
