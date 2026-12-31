@@ -378,6 +378,99 @@ fn pageGlobal(e: anytype, m: Graph.Index, index: u32, seen: *std.DynamicBitSetUn
     return null;
 }
 
+/// How a refusal names the code at fault (`boundary.md` §9.1, *The name a
+/// refusal gives*): the last declaration on the path from the entry that a
+/// program can name, and a closing sentence that names the declaration at
+/// fault when that is another one, else nothing.
+const Culprit = struct { name: []const u8, note: []const u8 };
+
+fn culprit(e: anytype, entry: Reach.Node, m: Graph.Index, decl: u32) std.mem.Allocator.Error!Culprit {
+    const own = try declName(e, m, decl);
+    const named = try lastNamed(e, entry, m, decl) orelse return .{ .name = own, .note = "" };
+    if (named.module == m and named.index == decl) return .{ .name = own, .note = "" };
+    return .{
+        .name = try declName(e, named.module, named.index),
+        .note = try std.fmt.allocPrint(e.scratch, "\n\nThe access is in `{s}`, which is private to {s}.", .{ own, if (e.graph().modulePackage(m) == .core) "core" else "the platform" }),
+    };
+}
+
+fn declName(e: anytype, m: Graph.Index, decl: u32) std.mem.Allocator.Error![]const u8 {
+    const b = e.bir(m);
+    return std.fmt.allocPrint(e.scratch, "{s}.{s}", .{ e.session.interner.slice(e.graph().moduleName(m)), e.session.interner.slice(b.symbol(b.decls[decl].name)) });
+}
+
+fn canName(e: anytype, m: Graph.Index, decl: u32) bool {
+    const b = e.bir(m);
+    return e.graph().programCanName(&e.session.interner, m, b.symbol(b.decls[decl].name), b.decls[decl].is_pub);
+}
+
+/// The last declaration a program can name on a shortest path from the entry
+/// to `decl` of `m`, over the edges and the survivors of this entry; from the
+/// entry's runtime when the entry itself does not reach it. Shortest is the
+/// fewest edges, and of two such paths the first in edge order, which is
+/// input-derived. Null when no path passes such a declaration, as a path from
+/// a private runtime may. Only a refusal asks.
+fn lastNamed(e: anytype, entry: Reach.Node, m: Graph.Index, decl: u32) std.mem.Allocator.Error!?Reach.Node {
+    if (canName(e, m, decl)) return .{ .module = m, .kind = .decl, .index = decl };
+    const Frame = struct { node: Reach.Node, named: ?Reach.Node };
+    const runtime = e.worker_runtime orelse e.session.entry_plan.runtime();
+    const roots = [_]?Reach.Node{ entry, if (runtime) |r| .{ .module = r.module, .kind = .decl, .index = r.decl } else null };
+    for (roots) |maybe| {
+        const root = maybe orelse continue;
+        var queue: std.ArrayList(Frame) = .empty;
+        var seen: std.AutoHashMapUnmanaged(Reach.Node, void) = .empty;
+        for ([_]Reach.Kind{ .decl, .twin }) |kind| {
+            const node: Reach.Node = .{ .module = root.module, .kind = kind, .index = root.index };
+            try seen.put(e.scratch, node, {});
+            try queue.append(e.scratch, .{ .node = node, .named = null });
+        }
+        var cursor: usize = 0;
+        while (cursor < queue.items.len) : (cursor += 1) {
+            const node = queue.items[cursor].node;
+            var named = queue.items[cursor].named;
+            if (node.kind == .decl or node.kind == .twin) {
+                if (node.module == m and node.index == decl) return named;
+                if (canName(e, node.module, node.index)) named = .{ .module = node.module, .kind = .decl, .index = node.index };
+            }
+            if (node.module.int() >= e.edges.len) continue;
+            const edges = e.edges[node.module.int()];
+            for (edges.targets(node)) |edge| {
+                const target = edge.node;
+                if (target.kind == .decl and !e.live.decl(target.module, target.index)) continue;
+                if (target.kind == .twin and !e.live.twin(target.module, target.index)) continue;
+                if (edges.blocker(e.live.modules, edge.chain) != null) continue;
+                const mark = try seen.getOrPut(e.scratch, target);
+                if (mark.found_existing) continue;
+                try queue.append(e.scratch, .{ .node = target, .named = named });
+            }
+        }
+    }
+    return null;
+}
+
+/// The closing sentence of a refusal of a kept sibling file: the last
+/// declaration a program can name on the path to the `foreign` whose export
+/// holds what is refused. That is the first of `names`, the kept ones of
+/// `decls`, which kept alone still shows the read or import at `offset`, or a
+/// file that cannot be read when `offset` is null. Empty when none does: no
+/// sentence is better than one that names another function.
+fn reachedThrough(e: anytype, entry: Reach.Node, m: Graph.Index, bytes: []const u8, names: []const []const u8, decls: []const u32, offset: ?u32) std.mem.Allocator.Error![]const u8 {
+    const at = for (0..names.len) |i| {
+        const found = try Minify.globalReads(e.scratch, bytes, names[i..][0..1]) orelse {
+            if (offset == null) break i;
+            continue;
+        };
+        const wanted = offset orelse continue;
+        if (found.import == wanted) break i;
+        const reads_it = for (found.reads) |read| {
+            if (read.offset == wanted) break true;
+        } else false;
+        if (reads_it) break i;
+    } else return "";
+    const named = try lastNamed(e, entry, m, decls[at]) orelse return "";
+    return std.fmt.allocPrint(e.scratch, "\n\nThe program reaches it through `{s}`.", .{try declName(e, named.module, named.index)});
+}
+
 /// Check retained access in worker entries, or a retained selector in an
 /// unknown entry. Window/node entries and libraries have no raw-global check.
 fn refusePageGlobals(e: anytype, module: Graph.Index, decl: u32) std.mem.Allocator.Error!bool {
@@ -390,19 +483,17 @@ fn refusePageGlobals(e: anytype, module: Graph.Index, decl: u32) std.mem.Allocat
             if (!e.live.decl(m, di) and !e.live.twin(m, di)) continue;
             var verdict: Verdict = .absent;
             const global = try pageGlobal(e, m, @intCast(di), &seen, &probed, &verdict) orelse continue;
-            const b = e.bir(m);
             const realm = @tagName(e.options.platform.entry_host);
             if (e.options.platform.entry_host == .unknown) {
                 try e.report(.worker_realm_violation, e.graph().moduleFile(module), e.bir(module).decls[decl].name_token, "`Js.entryWindow` needs a known entry realm. Declare `entryHost` for this platform; an entry cannot use the library fallback.", .{});
                 return true;
             }
-            const owner = e.session.interner.slice(e.graph().moduleName(m));
-            const name = e.session.interner.slice(b.symbol(b.decls[di].name));
+            const at = try culprit(e, .{ .module = module, .kind = .decl, .index = decl }, m, @intCast(di));
             switch (verdict) {
-                .available, .absent => try e.report(.worker_realm_violation, e.graph().moduleFile(module), e.bir(module).decls[decl].name_token, "`{s}.{s}` uses JavaScript access `{s}`, which is not proved available in entry realm `{s}`.", .{ owner, name, global, realm }),
-                .dynamic_code => try e.report(.worker_realm_violation, e.graph().moduleFile(module), e.bir(module).decls[decl].name_token, "`{s}.{s}` uses JavaScript access `{s}`, which runs code the realm check cannot see. Dynamic code is refused in entry realm `{s}`.", .{ owner, name, global, realm }),
-                .code_string => try e.report(.worker_realm_violation, e.graph().moduleFile(module), e.bir(module).decls[decl].name_token, "`{s}.{s}` uses `{s}` without a first argument that is provably a function. A string there runs code the realm check cannot see. Dynamic code is refused in entry realm `{s}`.", .{ owner, name, global, realm }),
-                .import_scripts => try e.report(.module_worker_import_scripts, e.graph().moduleFile(module), e.bir(module).decls[decl].name_token, "`{s}.{s}` uses JavaScript access `{s}`. A module worker has no `importScripts`, so entry realm `{s}` would throw `TypeError`. Use an ordinary static import.", .{ owner, name, global, realm }),
+                .available, .absent => try e.report(.worker_realm_violation, e.graph().moduleFile(module), e.bir(module).decls[decl].name_token, "`{s}` uses JavaScript access `{s}`, which is not proved available in entry realm `{s}`.{s}", .{ at.name, global, realm, at.note }),
+                .dynamic_code => try e.report(.worker_realm_violation, e.graph().moduleFile(module), e.bir(module).decls[decl].name_token, "`{s}` uses JavaScript access `{s}`, which runs code the realm check cannot see. Dynamic code is refused in entry realm `{s}`.{s}", .{ at.name, global, realm, at.note }),
+                .code_string => try e.report(.worker_realm_violation, e.graph().moduleFile(module), e.bir(module).decls[decl].name_token, "`{s}` uses `{s}` without a first argument that is provably a function. A string there runs code the realm check cannot see. Dynamic code is refused in entry realm `{s}`.{s}", .{ at.name, global, realm, at.note }),
+                .import_scripts => try e.report(.module_worker_import_scripts, e.graph().moduleFile(module), e.bir(module).decls[decl].name_token, "`{s}` uses JavaScript access `{s}`. A module worker has no `importScripts`, so entry realm `{s}` would throw `TypeError`. Use an ordinary static import.{s}", .{ at.name, global, realm, at.note }),
             }
             return true;
         }
@@ -418,12 +509,13 @@ fn refusePageGlobals(e: anytype, module: Graph.Index, decl: u32) std.mem.Allocat
 /// sees a host's name read free in one function and bound in another, a
 /// read through `globalThis`, `Function`, a reference inside a template
 /// substitution, and a timer that may be handed a string of code.
-fn refuseSiblings(e: anytype) std.mem.Allocator.Error!bool {
+fn refuseSiblings(e: anytype, entry: Reach.Node) std.mem.Allocator.Error!bool {
     const realm = e.options.platform.entry_host;
     for (0..e.graph().count()) |mi| {
         const m: Graph.Index = @fromBackingInt(@intCast(mi));
         const b = e.bir(m);
         var keep: std.ArrayList([]const u8) = .empty;
+        var keep_decls: std.ArrayList(u32) = .empty;
         for (b.decls, 0..) |d, di| {
             if (d.kind != .foreign_value or !e.live.decl(m, di)) continue;
             const name = e.session.interner.slice(b.symbol(d.name));
@@ -431,23 +523,24 @@ fn refuseSiblings(e: anytype) std.mem.Allocator.Error!bool {
             // which `check`'s native pass proves (§4, *Generated bindings*).
             if (e.graph().modulePackage(m) == .core and Operations.lookup(e.session.interner.slice(e.graph().moduleName(m)), name) != null) continue;
             try keep.append(e.scratch, name);
+            try keep_decls.append(e.scratch, @intCast(di));
         }
         if (keep.items.len == 0) continue;
         const path = try e.siblingPath(e.session.store.path(e.graph().moduleFile(m)));
         // A missing sibling is check 2's to report.
         const bytes = e.readAsset(path) orelse continue;
         const found = try Minify.globalReads(e.scratch, bytes, keep.items) orelse {
-            try e.reportInFile(.worker_realm_violation, @TypeOf(e.*).inSibling(path, bytes, 0, 0), "This file is kept in entry realm `{s}`, and I cannot read exactly which globals it uses, so its access is not proved available there.", .{@tagName(realm)});
+            try e.reportInFile(.worker_realm_violation, @TypeOf(e.*).inSibling(path, bytes, 0, 0), "This file is kept in entry realm `{s}`, and I cannot read exactly which globals it uses, so its access is not proved available there.{s}", .{ @tagName(realm), try reachedThrough(e, entry, m, bytes, keep.items, keep_decls.items, null) });
             return true;
         };
         if (found.import) |at| {
-            try e.reportInFile(.worker_realm_violation, @TypeOf(e.*).inSibling(path, bytes, at, 6), "This file is kept in entry realm `{s}` and imports a module, whose access the realm check cannot see.", .{@tagName(realm)});
+            try e.reportInFile(.worker_realm_violation, @TypeOf(e.*).inSibling(path, bytes, at, 6), "This file is kept in entry realm `{s}` and imports a module, whose access the realm check cannot see.{s}", .{ @tagName(realm), try reachedThrough(e, entry, m, bytes, keep.items, keep_decls.items, at) });
             return true;
         }
         for (found.reads) |read| {
             if (read.code_string) {
                 const timer = if (read.member) |member| try std.fmt.allocPrint(e.scratch, "{s}.{s}", .{ read.name, member }) else read.name;
-                try e.reportInFile(.worker_realm_violation, @TypeOf(e.*).inSibling(path, bytes, read.offset, read.len), "This file is kept in entry realm `{s}`, and it uses `{s}` without a first argument that is provably a function. A string there runs code the realm check cannot see. Dynamic code is refused there.", .{ @tagName(realm), timer });
+                try e.reportInFile(.worker_realm_violation, @TypeOf(e.*).inSibling(path, bytes, read.offset, read.len), "This file is kept in entry realm `{s}`, and it uses `{s}` without a first argument that is provably a function. A string there runs code the realm check cannot see. Dynamic code is refused there.{s}", .{ @tagName(realm), timer, try reachedThrough(e, entry, m, bytes, keep.items, keep_decls.items, read.offset) });
                 return true;
             }
             var verdict: Verdict = .absent;
@@ -478,10 +571,11 @@ fn refuseSiblings(e: anytype) std.mem.Allocator.Error!bool {
             };
             const text = access orelse continue;
             const at = @TypeOf(e.*).inSibling(path, bytes, read.offset, read.len);
+            const through = try reachedThrough(e, entry, m, bytes, keep.items, keep_decls.items, read.offset);
             switch (verdict) {
-                .available, .absent => try e.reportInFile(.worker_realm_violation, at, "This file is kept in entry realm `{s}`, and it uses JavaScript access `{s}`, which is not proved available there.", .{ @tagName(realm), text }),
-                .dynamic_code, .code_string => try e.reportInFile(.worker_realm_violation, at, "This file is kept in entry realm `{s}`, and it uses JavaScript access `{s}`, which runs code the realm check cannot see. Dynamic code is refused there.", .{ @tagName(realm), text }),
-                .import_scripts => try e.reportInFile(.module_worker_import_scripts, at, "This file is kept in entry realm `{s}`, and it uses JavaScript access `{s}`. A module worker has no `importScripts`, so it would throw `TypeError`. Use an ordinary static import.", .{ @tagName(realm), text }),
+                .available, .absent => try e.reportInFile(.worker_realm_violation, at, "This file is kept in entry realm `{s}`, and it uses JavaScript access `{s}`, which is not proved available there.{s}", .{ @tagName(realm), text, through }),
+                .dynamic_code, .code_string => try e.reportInFile(.worker_realm_violation, at, "This file is kept in entry realm `{s}`, and it uses JavaScript access `{s}`, which runs code the realm check cannot see. Dynamic code is refused there.{s}", .{ @tagName(realm), text, through }),
+                .import_scripts => try e.reportInFile(.module_worker_import_scripts, at, "This file is kept in entry realm `{s}`, and it uses JavaScript access `{s}`. A module worker has no `importScripts`, so it would throw `TypeError`. Use an ordinary static import.{s}", .{ @tagName(realm), text, through }),
             }
             return true;
         }
@@ -493,7 +587,7 @@ pub fn check(e: anytype, module: Graph.Index, decl: u32) std.mem.Allocator.Error
     if (e.options.library) return;
     const realm = e.options.platform.entry_host;
     if ((realm == .dedicatedWorker or realm == .sharedWorker or realm == .serviceWorker or realm == .unknown) and try refusePageGlobals(e, module, decl)) return;
-    if ((realm == .dedicatedWorker or realm == .sharedWorker or realm == .serviceWorker) and try refuseSiblings(e)) return;
+    if ((realm == .dedicatedWorker or realm == .sharedWorker or realm == .serviceWorker) and try refuseSiblings(e, .{ .module = module, .kind = .decl, .index = decl })) return;
     if (!e.graph().has_native_bindings) return;
     const forbidden = Operations.bit(realm);
     const root_mask = e.session.checked.dispatch[module.int()].effectDecl(decl);

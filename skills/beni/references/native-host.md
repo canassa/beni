@@ -40,8 +40,9 @@ A worker build checks its retained code after dead-code removal. A kept
 `Js.global` name, a `globalThis` or `self` member and a free name in a kept
 sibling `.js` file must be on the global object of that worker realm. The
 list comes from the WebIDL of the web platform and the ECMAScript globals.
-`worker_realm_violation` names the offending kept declaration or file and
-access. Computed names and passing `Js.global` as a value are unproved.
+`worker_realm_violation` names the function your program reaches, or the kept
+file, and the access. When the access is in private code of a platform, the
+last sentence names that code: search for the function, not for the private name. Computed names and passing `Js.global` as a value are unproved.
 `Function` and `eval` are refused in a worker, because the check cannot see
 the code that they run. In a kept sibling, a name is free when no scope
 around the read binds it. A kept sibling can call `setTimeout` or

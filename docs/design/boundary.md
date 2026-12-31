@@ -1651,6 +1651,27 @@ choice, the smallest reading, and these are they:
 - **A `"reexports"` entry that names no module the listing platform can import** exposes nothing
   and is not reported: a program that imports the module meets the message above, which names the
   key.
+- **The name a refusal gives** (added 2026-12-30, #2448). A refusal can have its cause in code the
+  program cannot name: a declaration of a module no platform re-exports, one that is not `pub`, or
+  one a privacy fence hides. The developer never wrote that name and cannot import it. So the
+  refusal **names the last declaration on the path from the program to the cause that the program
+  can name**: a declaration of the program's own modules, or a `pub` one of a module it can import.
+  When that is another declaration than the one that holds the cause, a last sentence names the
+  private one: "The access is in `Browser.Address.reload`, which is private to the platform." When
+  no declaration on the path can be named, the message names what it named before. The rule covers
+  every refusal that reports a host access: the kept-code and kept-sibling realm checks
+  (`worker_realm_violation`, `module_worker_import_scripts`; `workers.md` §4) and
+  `prerender_impure` for code in a platform's module (`prerender.md` §3.1). A sibling has no beni
+  name, so its refusal keeps the file and ends with "The program reaches it through `M.f`." A
+  refusal that prints the whole call chain (a native operation, `workers.md` §4) names the public
+  function in the chain and does not change. The span of a realm refusal does not change.
+  `prerender_impure` points at the program's call that leads to the platform's code (amended
+  2026-12-31, the owner's answer on #2448; `prerender.md` §3.1); since that call is in the span, its
+  message says `this` where the last declaration the program can name is the program's own. The path of
+  a realm check is one with the fewest edges in the code the entry keeps, and of two such paths the
+  first in the order of the code; the path of
+  `prerender_impure` is the one its purity walk took, so it never names a function that the program
+  only mentions.
 - **`check --platform` needs no `program`** from any chain; a program build needs both `program` and
   `runtime` (the old "does not declare what `main` is" line), and a chain with no `program` at all
   gets the "only depended on" line of the list above.
