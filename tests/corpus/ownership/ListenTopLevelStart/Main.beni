@@ -1,11 +1,9 @@
--- CK-306: R-5.9.9 (#440): a start written as a top-level function that hands
--- its send to `Listen.on`, on browser-inline, is accepted: `Listen.on` gets
--- a send row as `Cmd.perform`'s and `Sub.on`'s (`ownership-checker.md` §23.3
--- amended 2026-10-19). v1 has no row for it, so the send handed to `start`
--- is refused `supply` (approx): "hands its send where the checker cannot see
--- its calls". The tagger answers a fresh list, so nothing else is refused.
--- The golden's accept kind (`call`) is a guess for the rewrite to bless;
--- its summary lines are master's.
+-- #440: a start written as a top-level function that hands its send to
+-- `Listen.on` is accepted: `Listen.on` has a send row, as `Cmd.perform`'s
+-- and `Sub.on`'s. browser-inline does not re-export `Listen`, so the
+-- project carries a one-manifest layer, `platform/`, that does, as a
+-- platform written for a program's own events would. The tagger answers a
+-- fresh list, and `update` writes only the model, so nothing is refused.
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import Listen
@@ -29,7 +27,7 @@ update : Msg, List Int → List Int × Cmd Msg
 update msg model =
     case msg of
         Got xs →
-            ( List.push xs (List.length model), Cmd.none )
+            ( List.push model (List.length xs), Cmd.none )
 
 
 view : List Int → Html Msg

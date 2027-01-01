@@ -1,0 +1,6 @@
+{
+  "platform": true,
+  "name": "listen-layer",
+  "platforms": ["browser-inline"],
+  "reexports": ["Cmd", "Html", "Listen", "Sub", "Tea"]
+}
