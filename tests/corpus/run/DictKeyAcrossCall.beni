@@ -1,0 +1,95 @@
+-- A `get` and an `insert` at one key of one dictionary, with one of them
+-- in a helper (`ownership-kernel.md` §6 rule 10, *A position*, amended
+-- 2027-01-01): `store` puts its account at its key of `bank.accounts`,
+-- a dictionary below a field of its parameter, and keeps the others;
+-- `find` answers the account at its key, under `Ok`, and `?` unwraps it;
+-- `put` is the same as `store` over the dictionary whole. So the account
+-- that `credit` changes in place leaves the dictionary at the key it was
+-- read from, and no later read can see the old one. Before, a helper's
+-- contract said no position of a field's list, and `store` and `put`
+-- read every value of the dictionary at the call, so each `credit` was
+-- refused. Two deposits in a row are accepted too: `deposit`'s answer
+-- holds each account once.
+import Dict exposing (Dict)
+import Node exposing (Program)
+
+
+type alias Account =
+    owner : String
+    history : List Int
+
+
+type alias Bank =
+    accounts : Dict String Account
+    n : Int
+
+
+credit : Account, Int → Account
+credit acct amount = { acct | history = List.push acct.history amount }
+
+
+store : Bank, String, Account → Bank
+store bank key acct = { bank | accounts = Dict.insert bank.accounts key acct }
+
+
+put : Dict String Account, String, Account → Dict String Account
+put d key acct = Dict.insert d key acct
+
+
+find : Bank, String → Result String Account
+find bank name =
+    case Dict.get bank.accounts name of
+        Just a →
+            Ok a
+
+        Nothing →
+            Err name
+
+
+deposit : Bank, String, Int → Bank
+deposit bank name amount =
+    case Dict.get bank.accounts name of
+        Just acct →
+            store bank name (credit acct amount)
+
+        Nothing →
+            bank
+
+
+depositFound : Bank, String, Int → Result String Bank
+depositFound bank name amount =
+    acct = find bank name?
+    Ok { bank | accounts = Dict.insert bank.accounts name (credit acct amount) }
+
+
+depositWhole : Bank, String, Int → Bank
+depositWhole bank name amount =
+    case Dict.get bank.accounts name of
+        Just acct →
+            { bank | accounts = put bank.accounts name (credit acct amount) }
+
+        Nothing →
+            bank
+
+
+main : Program
+main =
+    bank =
+        { accounts =
+            Dict.fromList
+                [ ( "a", { owner = "a", history = [ 1 ] } )
+                , ( "b", { owner = "b", history = [ 2 ] } )
+                ]
+        , n = 0
+        }
+    b1 = deposit bank "a" 5
+    b2 = deposit b1 "a" 6
+    b3 = Result.withDefault (depositFound b2 "b" 7) b2
+    b4 = depositWhole b3 "b" 8
+    Node.printLines (List.map (Dict.toList b4.accounts) show)
+
+
+show : String × Account → String
+show kv =
+    hs = String.join (List.map kv.1.history String.fromInt) ","
+    "${kv.0}: ${kv.1.owner} ${hs}"

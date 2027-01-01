@@ -1,0 +1,115 @@
+-- The live twin of `DictKeyAcrossCall`: each helper moves an account at a
+-- key, but not at the key it was read from, or it reads every account
+-- besides (`ownership-kernel.md` §6 rule 10, *A position*, amended
+-- 2027-01-01). `otherKey` and `findOther` read at one key local and
+-- insert at another, `byOwner` inserts at a key that is no local of the
+-- caller (the account's `owner`, which is not the key it was read from),
+-- and `storeCount` counts every history of the dictionary after the
+-- change. In each, the old account is still read after `credit` changes
+-- its history in place, so each `credit` is refused.
+import Dict exposing (Dict)
+import Node exposing (Program)
+
+
+type alias Account =
+    owner : String
+    history : List Int
+
+
+type alias Bank =
+    accounts : Dict String Account
+    n : Int
+
+
+credit : Account, Int → Account
+credit acct amount = { acct | history = List.push acct.history amount }
+
+
+store : Bank, String, Account → Bank
+store bank key acct = { bank | accounts = Dict.insert bank.accounts key acct }
+
+
+storeCount : Bank, String, Account → Bank
+storeCount bank key acct =
+    n = List.sum (List.map (Dict.values bank.accounts) λa → List.length a.history)
+    { bank | accounts = Dict.insert bank.accounts key acct, n = n }
+
+
+byOwner : Bank, Account → Bank
+byOwner bank acct = { bank | accounts = Dict.insert bank.accounts acct.owner acct }
+
+
+find : Bank, String → Result String Account
+find bank name =
+    case Dict.get bank.accounts name of
+        Just a →
+            Ok a
+
+        Nothing →
+            Err name
+
+
+otherKey : Bank, String, String, Int → Bank
+otherKey bank name other amount =
+    case Dict.get bank.accounts name of
+        Just acct →
+            store bank other (credit acct amount)
+
+        Nothing →
+            bank
+
+
+counted : Bank, String, Int → Bank
+counted bank name amount =
+    case Dict.get bank.accounts name of
+        Just acct →
+            storeCount bank name (credit acct amount)
+
+        Nothing →
+            bank
+
+
+findOther : Bank, String, String, Int → Result String Bank
+findOther bank name other amount =
+    acct = find bank name?
+    Ok { bank | accounts = Dict.insert bank.accounts other (credit acct amount) }
+
+
+owned : Bank, String, Int → Bank
+owned bank name amount =
+    case Dict.get bank.accounts name of
+        Just acct →
+            byOwner bank (credit acct amount)
+
+        Nothing →
+            bank
+
+
+fresh : ⊤ → Bank
+fresh ⊤ =
+    { accounts =
+        Dict.fromList
+            [ ( "a", { owner = "b", history = [ 1 ] } )
+            , ( "b", { owner = "b", history = [ 2 ] } )
+            ]
+    , n = 0
+    }
+
+
+main : Program
+main =
+    b1 = otherKey (fresh ⊤) "a" "b" 5
+    b2 = counted (fresh ⊤) "a" 5
+    b3 = Result.withDefault (findOther (fresh ⊤) "a" "b" 5) (fresh ⊤)
+    b4 = owned (fresh ⊤) "a" 5
+    Node.printLines (List.concatMap [ b1, b2, b3, b4 ] render)
+
+
+render : Bank → List String
+render b = [ String.fromInt b.n, …List.map (Dict.toList b.accounts) show ]
+
+
+show : String × Account → String
+show kv =
+    hs = String.join (List.map kv.1.history String.fromInt) ","
+    "${kv.0}: ${kv.1.owner} ${hs}"
