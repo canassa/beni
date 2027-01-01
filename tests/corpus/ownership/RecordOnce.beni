@@ -1,6 +1,6 @@
 -- ownership: a write of a captured record, through a lambda handed to a
 -- callee. `bump p _` writes `p` through its callee, so each function that
--- makes the lambda from its parameter asks its callers for `p` (`param`).
+-- makes the lambda from its parameter asks its callers for `p`.
 -- Handed to `Maybe.map`, which calls it at most once, the write is accepted
 -- (`viaMaybe`); handed to `List.map`, which may call it many times, it is
 -- rejected `call` (`viaList`). A read of the field the lambda writes, after

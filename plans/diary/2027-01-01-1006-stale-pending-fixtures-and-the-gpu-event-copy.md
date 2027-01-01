@@ -10,7 +10,7 @@ program is now `ownership/ListenTopLevelStart`, with a one-manifest layer that r
 the cell inside the borrow (`Ref.with r ints`), not as a kept read.
 
 **What I learned.** The old `ListenTopLevelStart` program also wrote the message's list in
-`update`. That is refused, and the kernel means it to be (§6 rule 10: a message from a subscription
+`update`. That is refused, and the kernel means it to be (§6 rule 13: a message from a subscription
 is never `update`'s own), so the new fixture writes the model. The `runon` sweep had 225 of 242
 programs refused at the kept read; after the change, 238 run (74 SAME, 164 BOTHFAIL), no TRAP or
 DIFF, 2 PLAINFAIL (`hookDefect`, a generator defect) and 2 refused (`evWriter`, `list_still_used` at

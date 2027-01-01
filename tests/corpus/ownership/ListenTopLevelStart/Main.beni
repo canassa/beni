@@ -1,6 +1,6 @@
 -- #440: a start written as a top-level function that hands its send to
--- `Listen.on` is accepted: `Listen.on` has a send row, as `Cmd.perform`'s
--- and `Sub.on`'s. browser-inline does not re-export `Listen`, so the
+-- `Listen.on` is accepted: under kernel §6 rule 13 a send asks nothing of
+-- the sender. browser-inline does not re-export `Listen`, so the
 -- project carries a one-manifest layer, `platform/`, that does, as a
 -- platform written for a program's own events would. The tagger answers a
 -- fresh list, and `update` writes only the model, so nothing is refused.
