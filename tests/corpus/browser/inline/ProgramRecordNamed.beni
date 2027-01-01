@@ -1,0 +1,38 @@
+-- A program record bound to a name (#3211): `main = Tea.sandbox prog`,
+-- with `prog` a record literal that nothing else reads. The record is the
+-- entry's where it is made, so `update`'s in-place writes of the model are
+-- judged as for `Tea.sandbox { … }` (kernel §6 rule 13, *A program record
+-- bound to a name*). Before, `update` met the default use in the record
+-- and was refused. The helper form is writes/B3HelperRecord; the live twin,
+-- whose `init` answers a list `view` also reads, is ProgramRecordNamedLive.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    count : Int
+    items : List Int
+
+
+type Msg
+    = Inc
+
+
+init : ⊤ → Model
+init _ = { count = 0, items = [] }
+
+
+update : Msg, Model → Model
+update _ model = { model | count = model.count + 1, items = List.push model.items model.count }
+
+
+view : Model → Html Msg
+view model = <button id="inc" onClick={Inc}>{model.count} {List.length model.items}</button>
+
+
+prog = { init = init, update = update, view = view }
+
+
+main : Browser.Program
+main = Tea.sandbox prog
