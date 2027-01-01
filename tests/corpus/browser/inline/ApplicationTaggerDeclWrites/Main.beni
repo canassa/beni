@@ -1,0 +1,131 @@
+-- An application whose subscriptions' taggers write in place only what they
+-- made builds and runs. `recTag`, a declaration, updates a record it made;
+-- `pushTag` calls `List.push` by name, and a lambda calls `List.append`;
+-- `helperTag` calls a declaration, `bump`, that updates a record. The
+-- checker calls none of them total, for a write in place may not run ahead
+-- of its branch or twice. The direct send asks whether leaving the call out
+-- can be seen, and a write the ownership checker accepts edits a value
+-- nothing else holds, so each is left out (browser-inline.md §3, amended
+-- 2026-12-31; #3514). An application's set is not made where the page runs,
+-- so a tagger left out is the only way such a page builds; one that logs is
+-- still refused (`build/bad/inline/ApplicationTaggerEffect`). Before, each
+-- tagger made the build refuse it, class 4.
+import Browser exposing (UrlRequest)
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import List
+import Pushes
+import Sub exposing (Sub)
+import Tea
+import Url exposing (Url)
+
+
+type alias R =
+    n : Int
+    k : Int
+
+
+type alias Model =
+    ticks : Int
+    seen : Int
+    got : Int
+    last : Int
+
+
+type Msg
+    = Tick Int
+    | Seen Int
+    | Got Int
+    | Last Int
+    | Requested UrlRequest
+    | Changed Url
+
+
+type Key
+    = Record
+    | Push
+    | Append
+    | Helper
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Tick v →
+            ( { model | ticks = model.ticks + v }, Cmd.none )
+
+        Seen v →
+            ( { model | seen = v }, Cmd.none )
+
+        Got v →
+            ( { model | got = model.got + 1 }, Cmd.none )
+
+        Last v →
+            ( { model | last = v * 10 }, Cmd.none )
+
+        _ →
+            ( model, Cmd.none )
+
+
+mkR : Int → R
+mkR v = { n = v, k = 1 }
+
+
+bump : R → R
+bump r = { r | n = r.n + 1 }
+
+
+recTag : Int → Msg
+recTag v =
+    r = mkR v
+    _ = { r | n = v + 1 }
+    Tick v
+
+
+pushTag : Int → Msg
+pushTag v =
+    _ = List.push [ v ] 2
+    Seen v
+
+
+helperTag : Int → Msg
+helperTag v =
+    _ = bump (mkR v)
+    Last v
+
+
+subscriptions : Model → Sub Msg
+subscriptions _ =
+    Sub.batch
+        [ Sub.on Record Pushes.pushes recTag
+        , Sub.on Push Pushes.pushes pushTag
+        , Sub.on Append Pushes.pushes λv →
+            _ = List.append [ v ] [ 1 ]
+            Got v
+        , Sub.on Helper Pushes.pushes helperTag
+        ]
+
+
+view : Model → Tea.Document Msg
+view model =
+    { title = "app"
+    , body =
+        <main>
+            <p>{model.ticks}</p>
+            <output>{model.seen}</output>
+            <span>{model.got}</span>
+            <b>{model.last}</b>
+        </main>
+    }
+
+
+main : Tea.Program
+main =
+    Tea.application
+        { init = λ_ _ → ( { ticks = 0, seen = 0, got = 0, last = 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = subscriptions
+        , onUrlRequest = Requested
+        , onUrlChange = Changed
+        }
