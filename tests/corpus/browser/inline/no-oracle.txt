@@ -13,10 +13,10 @@
 
 
 # Layers that cannot be retargeted (§7.1).
-ArmListenerHidden: its `Probe` layer wraps `insertAdjacentHTML`, which is how `Inline` writes the page, not how the reference does (§7.1)
-HelperEventDetached: its `Probe` layer wraps `insertAdjacentHTML`, which is how `Inline` writes the page, not how the reference does (§7.1)
+ArmListenerHidden: its `Probe` layer wraps the mount node's `cloneNode`, into whose copy the page is parsed, which is how `Inline` writes the page, not how the reference does (§7.1)
+HelperEventDetached: its `Probe` layer wraps the mount node's `cloneNode`, into whose copy the page is parsed, which is how `Inline` writes the page, not how the reference does (§7.1)
 HelperEventHidden: its `Probe` layer wraps `insertAdjacentHTML`, which is how `Inline` writes the page, not how the reference does (§7.1)
-HelperEventInner: its `Probe` layer wraps `insertAdjacentHTML`, which is how `Inline` writes the page, not how the reference does (§7.1)
+HelperEventInner: its `Probe` layer wraps the mount node's `cloneNode`, into whose copy the page is parsed, which is how `Inline` writes the page, not how the reference does (§7.1)
 PlatformTwoLevels: its layer is layered on `../base`, a layer of its own, and names no `browser-inline` to put `browser-reference` in the place of (§7.1)
 StopMidDispatch: its layer imports `Inline` (`Stopper.beni` calls `Inline.stop`), so it cannot be retargeted (§7.1)
 

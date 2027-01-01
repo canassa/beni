@@ -652,8 +652,8 @@ first, in one module; §8.4–§8.6 after.*
 
 Scalar String `class` bindings use the attribute rules in §5 in this page lowering.
 
-**One HTML string per unit** — the program's `view`, or a piece's root (§8.4) — written into the
-mount once, with `insertAdjacentHTML`. It holds every element of the unit, the elements of an eager
+**One HTML string per unit** — the program's `view`, or a piece's root (§8.4) — parsed once, in an
+empty copy of the mount node (*amended 2026-12-31*, *The view is appended last*, below). It holds every element of the unit, the elements of an eager
 `when`'s arm included, every constant attribute and every text that never changes: a constant, or
 a hole `init` bakes (`write-sets.md` §9.1). A number constant is there as the text of its value,
 `numberText` of its spelling, which is the text a binding writes for a number that changes:
@@ -705,6 +705,43 @@ string keeps its top element's end tag. On S1 this is each widget's
 `</aside></header></section>` closing run: N = 1 −11 B, and −1.9 B per widget from 16 to 64 (seed
 1). `browser/inline/PoppedEndTags`, whose transcript is the one the full string gave, in parse5;
 `emit/release/inline/PoppedEndTags`.
+
+*Amended 2026-12-31 (#2676): the view is appended last.* The mount wrote the string into the mount
+node first and computed the holes after it, so a hole whose first value throws — a defect
+(`browser-direct.md` §8.2) — left the half-built page in the body, before the crash screen in
+development and alone in release, where `browser-tea` leaves nothing. Now nothing of the `view` is
+in the page until nothing of it can throw: the first pass runs, a document's title is written, and
+then the view is put at the end of the mount node, before `init`'s command is queued and the
+subscriptions start, which find it there as before. Where it stands until then:
+
+- **A `view` of one element** is parsed as the `innerHTML` of `root.cloneNode()`, a copy of the
+  mount node with its name and attributes and none of its children, so the parser reads the string
+  as it would in the mount node; `root.append(node)` puts it in the page.
+- **A `view` of several top-level nodes** stays in its fragment, and `mountAll` is called last. What
+  stands at its top level has no parent of its own: the runtime reads it from the node it stands
+  before, the fragment and then the mount node.
+- **A branch region or a value hole that is the whole `view`** starts in a fragment of its own, which
+  `mountHeld(root, state)` empties into the mount node, where the state shows what it holds from
+  then on.
+- **A custom element** (a name with a `-`, or an `is` attribute) that a string makes out of the page
+  is upgraded only as it enters the page, after the first pass, and a property written before that
+  would hide the element's own. So markup that holds one, another module's included, is copied once
+  by `document.importNode` (`imported`), which upgrades it, as the `dom` lowering does. So is the
+  template of an arm or a row of the page that holds one: an arm was in the page before its values
+  were written, and in the first pass it is not. A block's template is still cloned: an instance is
+  written before it is inserted, as it was before this amendment (#2932).
+  `emit/inline/CustomElement`, `CustomElementArm`.
+
+Under Trusted Types (below) the nodes are built apart from the page and appended at the same place.
+No binding of the first pass needs a node that is in the page: each writes text, an attribute, a
+property, a class, a style or nodes, and work that needs the layout is after-render work, which runs
+after the mount.
+
+A prerendered page that is taken over (`prerender.md` §6) is in the page already, and one that
+`take` mounts fresh is still appended before the first pass (#3473). The empty mounted page costs 4 B more
+(273 → 277 brotli); a `view` that is a branch or a computed value about 22 B. Pages:
+`browser/inline/DefectInMount`, `DefectInMountNodes` (several nodes), `DefectInMountArm` (a row of
+a root branch's arm) and `DefectInMountTitle` (a document's title).
 
 **Elements by document order.** An element some code refers to is `E[n]`, the `n`-th descendant of
 the unit's top element in document order (`top.querySelectorAll("*")`, read once at the mount, and
@@ -1683,7 +1720,7 @@ beni over `Js` in `Inline.beni`:
     reads the parent from the node it stands before (`before.parentNode`), the unit's own.
   - **A `view` of several top-level nodes.** The page's string is parsed into a fragment
     (`fragmentTemplate`), its elements found, its comments found and its texts made there, and the
-    fragment appended to the mount node (`mountAll`), which registers what takes it out: every node
+    fragment appended to the mount node after the first pass (`mountAll`), which registers what takes it out: every node
     from the view's first top-level node to its last, and so every row, arm and value between
     them. A `For`, a region, a `Show` or a value hole at the `view`'s top level stands before the
     node after it, as in an element, its parent the mount node; the view's first and last nodes
@@ -2191,7 +2228,7 @@ HTML-parsing sink into the page, the guarantee `browser`'s `dom` lowering gives 
   in that namespace, with no wrapper); `builtNode(desc, ns)` is its first node, where
   `forTemplate` and `foreignTemplate` would parse; `builtClone(holder)` and
   `builtFragmentClone(holder)` are `valueClone`'s and `fragmentClone`'s steps over a block kind's
-  descriptor; the mount appends `built(desc, null)` where it called `insertAdjacentHTML`; and
+  descriptor; the mount takes the page's node from `built(desc, null)` where it parses a string; and
   `takeBuilt(at, desc, arms, tags)` is `take` with the unit built where `take` parses it. From
   then on every clone, walk, path and binding is the one an ordinary build runs.
 - **What would still be a sink is refused when it is built**, `trusted_types_sink` at the markup,

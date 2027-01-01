@@ -5,42 +5,44 @@ const LogScopeInUpdate$main = ($id$1) => {
   const $root$2 = Inline$root(undefined);
   const $init$3 = { a: { n: 0 }, b: Cmd$none };
   let $model$4 = $init$3.a;
-  $root$2.insertAdjacentHTML("beforeend", "<main><button id=annotated>annotated</button><button id=spanned>spanned</button><p>");
-  const $node$5 = $root$2.lastChild;
+  const $box$6 = $root$2.cloneNode();
+  $box$6.innerHTML = "<main><button id=annotated>annotated</button><button id=spanned>spanned</button><p>";
+  const $node$5 = $box$6.lastChild;
   Inline$own(() => {
     $node$5.remove();
   });
-  const $elements$6 = $node$5.querySelectorAll("*");
-  const $table$7 = [[[]]];
+  const $elements$7 = $node$5.querySelectorAll("*");
+  const $table$8 = [[[]]];
   Inline$entry(() => {
-    const $t$8 = $model$4.n;
-    Inline$text($elements$6[2], `${$t$8}`);
-  }, $table$7[0][0]);
-  Inline$on($elements$6[0], () => {
+    const $t$9 = $model$4.n;
+    Inline$text($elements$7[2], `${$t$9}`);
+  }, $table$8[0][0]);
+  Inline$on($elements$7[0], () => {
     Inline$update(() => {
-      const $before$9 = $model$4;
-      $before$9.n = $before$9.n + 1;
-      const next$6 = $before$9;
+      const $before$10 = $model$4;
+      $before$10.n = $before$10.n + 1;
+      const next$6 = $before$10;
       Log$annotate("request", "p1", () => Log$minimum("Debug", () => {
         Log$debug("in the arm");
         return { a: next$6, b: Cmd$none };
       }));
-      Inline$pass($table$7[0][0]);
+      Inline$pass($table$8[0][0]);
     });
   });
-  Inline$on($elements$6[1], () => {
+  Inline$on($elements$7[1], () => {
     Inline$update(() => {
-      const $before$10 = $model$4;
-      $before$10.n = $before$10.n + 1;
-      const next$9 = $before$10;
+      const $before$11 = $model$4;
+      $before$11.n = $before$11.n + 1;
+      const next$9 = $before$11;
       Log$span("save", () => {
         Log$info("in a span");
         return { a: next$9, b: Cmd$none };
       });
-      Inline$pass($table$7[0][0]);
+      Inline$pass($table$8[0][0]);
     });
   });
   Inline$first();
+  $root$2.append($node$5);
 };
 export { LogScopeInUpdate$main };
 //# sourceMappingURL=LogScopeInUpdate.mjs.map

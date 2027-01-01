@@ -339,7 +339,7 @@ corpus/browser/tea/DefectInDerived | passes; merged into inline/DefectInDerived,
 corpus/browser/tea/DefectInFiber | passes; merged into inline/DefectInFiber, which holds this page's source | moved corpus/browser/inline/DefectInFiber
 corpus/browser/tea/DefectInHandler | passes; merged into inline/DefectInHandler, which holds this page's source | moved corpus/browser/inline/DefectInHandler
 corpus/browser/tea/DefectInListener | form-only difference; merged into inline/DefectInListener, which holds this page's source | moved corpus/browser/inline/DefectInListener
-corpus/browser/tea/DefectInMount | differs; judged by C2 (b), a defect of browser-inline, #2676: the half-built page is appended before the mount's throw; the inline page of the same source pins it | blocked C2
+corpus/browser/tea/DefectInMount | differs; judged by C2 (b), a defect of browser-inline, #2676, fixed: the page is appended once its mount can no longer throw (browser-inline.md §8.2, amended 2026-12-31); the inline page of the same source holds this page's transcript | moved corpus/browser/inline/DefectInMount
 corpus/browser/tea/DefectInRender | passes; merged into inline/DefectInRender, which holds this page's source | moved corpus/browser/inline/DefectInRender
 corpus/browser/tea/DefectInRenderHole | passes; merged into inline/DefectInRenderHole, which holds this page's source | moved corpus/browser/inline/DefectInRenderHole
 corpus/browser/tea/DefectInTurnRender | passes; merged into inline/DefectInTurnRender, which holds this page's source | moved corpus/browser/inline/DefectInTurnRender

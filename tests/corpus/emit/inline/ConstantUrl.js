@@ -3,20 +3,22 @@ const ConstantUrl$main = ($id$1) => {
   const $root$2 = Inline$root(undefined);
   const $init$3 = null;
   let $model$4 = $init$3;
-  $root$2.insertAdjacentHTML("beforeend", "<nav><a href=#/>All</a><a href>none</a><a>nbsp");
-  const $node$5 = $root$2.lastChild;
+  const $box$6 = $root$2.cloneNode();
+  $box$6.innerHTML = "<nav><a href=#/>All</a><a href>none</a><a>nbsp";
+  const $node$5 = $box$6.lastChild;
   Inline$own(() => {
     $node$5.remove();
   });
-  const $element$6 = $node$5.childNodes[2];
+  const $element$7 = $node$5.childNodes[2];
   Inline$entry(() => {
-    const $attributeNode$8 = $element$6;
-    const $attributeValue$9 = Inline$safeUrl(" javascript:x");
-    if ($attributeNode$8.getAttribute("href") !== $attributeValue$9) {
-      $attributeNode$8.setAttribute("href", $attributeValue$9);
+    const $attributeNode$9 = $element$7;
+    const $attributeValue$10 = Inline$safeUrl(" javascript:x");
+    if ($attributeNode$9.getAttribute("href") !== $attributeValue$10) {
+      $attributeNode$9.setAttribute("href", $attributeValue$10);
     }
   }, []);
   Inline$first();
+  $root$2.append($node$5);
 };
 export { ConstantUrl$main };
 //# sourceMappingURL=ConstantUrl.mjs.map

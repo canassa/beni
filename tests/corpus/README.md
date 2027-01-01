@@ -1006,7 +1006,8 @@ development crash screen) shows it in both DOMs.
 `tests/browser/vendor.sh` regenerates from pinned versions, so the gates
 need neither a browser nor the network. *Added 2026-10-18:* happy-dom's HTML parser closes
 elements the standard leaves open, so the driver, given `--parser=tests/browser/parse5.mjs` (the
-harness always gives it under happy-dom), builds the tree of every `insertAdjacentHTML` string
+harness always gives it under happy-dom), builds the tree of every `insertAdjacentHTML` string,
+and of every string set as the `innerHTML` of an element other than a `<template>`,
 with parse5, the standard's algorithm: a page then shows the tree a browser builds
 (`browser/inline/EndTags`). `tests/browser/vendor-parse5.sh` bundles it, offline, from a local
 npm install, checksummed and pinned like happy-dom. Compiling it costs about 100

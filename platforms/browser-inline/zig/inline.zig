@@ -7,19 +7,21 @@
 //!
 //!     (root) => {
 //!       let model = init;
-//!       root.insertAdjacentHTML("beforeend", "<div><output></output><button>+1");
-//!       const n = root.lastChild;
+//!       const box = root.cloneNode();
+//!       box.innerHTML = "<div><output></output><button>+1";
+//!       const n = box.lastChild;
 //!       own(() => { n.remove(); });
 //!       const E = n.querySelectorAll("*");
 //!       const table = [[[]]];
 //!       entry(() => { text(E[0], `${model.count}`); }, table[0][0]);
 //!       on(E[1], () => { model.count = model.count + 1; pass(table[0][0]); });
 //!       first();
+//!       root.append(n);
 //!     }
 //!
-//! The view's static markup is one HTML string, written once after the
-//! mount node's children, with the end tags HTML makes optional left out
-//! (§8.2); each element code refers to is `E[n]` by document order. A
+//! The view's static markup is one HTML string, parsed once apart from the
+//! page, with the end tags HTML makes optional left out, and put after the
+//! mount node's children once the first pass has run (§8.2); each element code refers to is `E[n]` by document order. A
 //! binding is one write guarded by a compare (`text`, `prop`, `when`),
 //! grouped into one binding entry per set of read sets, which the runtime's
 //! `entry` adds to the bucket of each model path it reads in the program's
@@ -223,6 +225,11 @@ pub const lowering: m.Lowering = .{
         .{ .name = "fragmentTemplate", .arity = 2 },
         .{ .name = "fragmentClone", .arity = 1 },
         .{ .name = "mountAll", .arity = 2 },
+        // `(root, state)`: what a branch or a value at the mount node shows
+        // put there after the first pass, and `(node)`: a copy whose custom
+        // elements are upgraded (§8.2, amended 2026-12-31).
+        .{ .name = "mountHeld", .arity = 2 },
+        .{ .name = "imported", .arity = 1 },
         // `(u, parent, before)`: a unit of several nodes' `x`, which moves,
         // removes or searches its range; only such a unit names it.
         .{ .name = "nodesRange", .arity = 3 },
@@ -2808,10 +2815,8 @@ const Page = struct {
     /// its element to write after it.
     markers: std.ArrayList(Marker) = .empty,
     marker_wanted: ?u32 = null,
-    /// The page's branch regions (§8.2, amended 2026-11-23), and the mount
-    /// node's name, which a region at the mount stands in.
+    /// The page's branch regions (§8.2, amended 2026-11-23).
     regions: std.ArrayList(RegionUse) = .empty,
-    mount_at: ?m.Name = null,
     /// The `view`'s body is a branch (`Program.view_branch`): the page has
     /// no root of its own, and `index` names none of its `let`s.
     rootless: bool = false,
@@ -2865,8 +2870,7 @@ const Page = struct {
     /// The `view` is several top-level nodes (§8.2, amended 2026-12-10, *A
     /// unit of several nodes*): every element of it is numbered, `null` names
     /// the mount node, and the page's string is parsed into the fragment
-    /// `frag`, whose comments are found and texts made before `mountAll`
-    /// puts it at the mount node.
+    /// `frag`, which `mountAll` puts at the mount node after the first pass.
     multi_top: bool = false,
     frag: ?m.Name = null,
 
@@ -3443,7 +3447,7 @@ const Page = struct {
         // A block's template is parsed at its kind's first instance, so a
         // module that only declares markup values touches no DOM as it loads
         // (§8.2, amended 2026-12-10).
-        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (cx.build.trusted_types) (if (p.fragment) "builtFragmentClone" else "builtClone") else if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
+        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (cx.build.trusted_types) (if (p.fragment) "builtFragmentClone" else "builtClone") else if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else if (pg.holdsCustom(p.nodes)) try js.call(try js.name(try cx.runtime("imported")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
         try js.constant(mk, node, clone);
         const elements: ?m.Name = if (p.elements) blk: {
             const e = try cx.fresh("elements");
@@ -4376,6 +4380,25 @@ const Page = struct {
         }
         if (rest.len != 0) try parts.append(pg.a(), .{ .text = rest });
         return js.template(parts.items);
+    }
+
+    /// `node`, the page's parsed markup, made anew by `importNode` when it
+    /// holds a custom element: the browser upgrades one the parser made
+    /// out of the page only as it enters the page, which is after the first
+    /// pass, and a property written before that would hide the element's
+    /// own (`browser`'s `dom` lowering imports such a template too).
+    fn upgraded(pg: *Page, node: m.Expr) m.Error!m.Expr {
+        if (!pg.holdsCustom(pg.top_nodes)) return node;
+        return pg.cx.js.call(try pg.cx.js.name(try pg.cx.runtime("imported")), &.{node});
+    }
+
+    fn holdsCustom(pg: *const Page, nodes: []const Html) bool {
+        for (nodes) |n| switch (n.kind) {
+            .element => if (std.mem.indexOfScalar(u8, n.name, '-') != null or std.mem.indexOf(u8, n.attributes, " is=") != null or pg.holdsCustom(n.children)) return true,
+            .piece => if (pg.holdsCustom(pg.pieces.items[n.piece].data.nodes)) return true,
+            .text, .marker => {},
+        };
+        return false;
     }
 
     /// An `html` hole that is another module's root, written as pieces
@@ -5359,14 +5382,13 @@ const Page = struct {
         } else if (pg.multi_top) {
             // A `view` of several top-level nodes (§8.2, amended 2026-12-10):
             // its string parsed into a fragment, which `mountAll` puts at the
-            // mount node once its comments are found and its texts made.
+            // mount node after the first pass.
             cx.at(view_node);
             var html: std.ArrayList(u8) = .empty;
             try serialise(pg.a(), &html, pg.top_nodes, null, true);
             pg.frag = try cx.fresh("fragment");
-            try js.constant(body, pg.frag.?, if (cx.build.trusted_types) try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) }) else try js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try pg.htmlValue(html.items), try js.literal(.false) }));
+            try js.constant(body, pg.frag.?, if (cx.build.trusted_types) try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) }) else try pg.upgraded(try js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try pg.htmlValue(html.items), try js.literal(.false) })));
             pg.node = pg.frag;
-            pg.mount_at = at;
         } else if (pg.top_nodes.len == 1) {
             cx.at(view_node);
             var html: std.ArrayList(u8) = .empty;
@@ -5375,14 +5397,19 @@ const Page = struct {
             try serialise(pg.a(), &html, pg.top_nodes, null, true);
             // Under Trusted Types its nodes are built and appended (§8.2,
             // amended 2026-12-11).
-            if (cx.build.trusted_types)
-                try js.expression(body, try js.call(try js.member(try js.name(at), "appendChild"), &.{try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) })}))
-            else
-                try js.expression(body, try js.call(try js.member(try js.name(at), "insertAdjacentHTML"), &.{ try js.string("beforeend"), try pg.htmlValue(html.items) }));
+            // The node is made apart from the page, and put at the mount node
+            // once nothing of the mount can throw (below). The string is
+            // parsed in an empty copy of the mount node, so the parser reads
+            // it as it would there.
             pg.node = try cx.fresh("node");
-            try js.constant(body, pg.node.?, try js.member(try js.name(at), "lastChild"));
-            // Each piece registers what removes it as it is added, so a mount
-            // that throws halfway leaves nothing `stop` cannot take back.
+            if (cx.build.trusted_types) {
+                try js.constant(body, pg.node.?, try js.member(try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) }), "firstChild"));
+            } else {
+                const box = try cx.fresh("box");
+                try js.constant(body, box, try js.call(try js.member(try js.name(at), "cloneNode"), &.{}));
+                try js.assign(body, try js.member(try js.name(box), "innerHTML"), try pg.htmlValue(html.items));
+                try js.constant(body, pg.node.?, try pg.upgraded(try js.member(try js.name(box), "lastChild")));
+            }
             const undo = try js.block();
             try js.expression(undo, try js.call(try js.member(try js.name(pg.node.?), "remove"), &.{}));
             try js.expression(body, try js.call(try js.name(try cx.runtime("own")), &.{try js.arrow(&.{}, undo)}));
@@ -5457,18 +5484,17 @@ const Page = struct {
             x.name = try cx.fresh("text");
             try js.constant(body, x.name, made);
         }
-        if (pg.multi_top) try js.expression(body, try js.call(try js.name(try cx.runtime("mountAll")), &.{ try js.name(at), try js.name(pg.frag.?) }));
         // Each branch region's anchor and state, in document order, once
         // the elements are found (§8.2, amended 2026-11-23).
-        pg.mount_at = at;
         // Each value hole's state is named now, for the binding functions
         // below, and made once the dispatcher is (§8.2, amended 2026-12-10).
         for (pg.values.items) |*u| u.state = try cx.fresh("value");
         for (pg.regions.items) |*u| {
             u.state = try cx.fresh("region");
-            const parent = if (u.at_mount) try js.name(at) else try pg.ref(u.parent);
+            const alone = u.at_mount and !pg.multi_top;
+            const parent = if (alone) try js.literal(.null) else try pg.ref(u.parent);
             const before = if (u.marker) |i| try js.name(pg.markers.items[i].name) else if (u.end) |t| try pg.ref(t) else try js.literal(.null);
-            try js.constant(body, u.state, try js.call(try js.name(try cx.runtime("region")), &.{ parent, before, try js.literal(if (u.at_mount) .true else .false) }));
+            try js.constant(body, u.state, try js.call(try js.name(try cx.runtime("region")), &.{ parent, before, try js.literal(if (alone) .true else .false) }));
         }
         // Each `For`'s fallback, a region where its rows stand (§9, amended
         // 2026-11-24): never shown beside a row, so the two share a place.
@@ -5751,9 +5777,10 @@ const Page = struct {
         // dispatcher its blocks hand their events' messages to is (§8.2,
         // amended 2026-12-10).
         for (pg.values.items) |*u| {
-            const parent = if (u.at_mount) try js.name(at) else try pg.ref(u.parent);
+            const alone = u.at_mount and !pg.multi_top;
+            const parent = if (alone) try js.literal(.null) else try pg.ref(u.parent);
             const before = if (u.marker) |i| try js.name(pg.markers.items[i].name) else if (u.end) |t| try pg.ref(t) else try js.literal(.null);
-            try js.constant(body, u.state, try js.call(try js.name(try cx.runtime("valueSlot")), &.{ parent, before, try js.literal(if (u.at_mount) .true else .false), try js.name(pg.dispatch.?) }));
+            try js.constant(body, u.state, try js.call(try js.name(try cx.runtime("valueSlot")), &.{ parent, before, try js.literal(if (alone) .true else .false), try js.name(pg.dispatch.?) }));
         }
 
         // Each event wired. A listener with neither flag is the runtime's
@@ -5897,6 +5924,16 @@ const Page = struct {
         // `init`'s command is queued and the subscriptions start.
         if (pg.functions.items.len != 0 or pg.pieces.items.len != 0) try js.expression(body, try js.call(try js.name(try cx.runtime("first")), &.{}));
         if (pg.retitle) |r| try js.expression(body, try js.call(try js.name(r), &.{}));
+        // The view put at the mount node, whole: a throw of anything above
+        // is a defect that leaves the page without it (§8.2, amended
+        // 2026-12-31, #2676).
+        if (pg.multi_top) {
+            try js.expression(body, try js.call(try js.name(try cx.runtime("mountAll")), &.{ try js.name(at), try js.name(pg.frag.?) }));
+        } else if (!pg.hydrating) {
+            if (pg.node) |n| try js.expression(body, try js.call(try js.member(try js.name(at), "append"), &.{try js.name(n)}));
+            for (pg.regions.items) |u| if (u.at_mount) try js.expression(body, try js.call(try js.name(try cx.runtime("mountHeld")), &.{ try js.name(at), try js.name(u.state) }));
+            for (pg.values.items) |u| if (u.at_mount) try js.expression(body, try js.call(try js.name(try cx.runtime("mountHeld")), &.{ try js.name(at), try js.name(u.state) }));
+        }
         // `init`'s command, after the mount's writes and before the
         // subscriptions start: a dispatch spawns its command's fibers
         // before those of the keys its set starts (§4, amended
@@ -6369,7 +6406,10 @@ const Page = struct {
     fn ref(pg: *Page, target: ?u32) m.Error!m.Expr {
         const js = pg.cx.js;
         if (pg.hydrating) return js.index(try js.name(pg.elements.?), try js.number(try std.fmt.allocPrint(pg.a(), "{d}", .{if (target) |t| t + 1 else 0})));
-        const t = target orelse return js.name(if (pg.multi_top) pg.mount_at.? else pg.node.?);
+        // What stands at the top of a view of several nodes has no parent
+        // of its own: the runtime reads it from the node it stands before
+        // (`parentOf`), the fragment until the view is mounted.
+        const t = target orelse return if (pg.multi_top) js.literal(.null) else js.name(pg.node.?);
         if (pg.single) return js.name(pg.elements.?);
         return js.index(try js.name(pg.elements.?), try js.number(try std.fmt.allocPrint(pg.a(), "{d}", .{t})));
     }
