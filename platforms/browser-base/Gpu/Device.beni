@@ -97,35 +97,7 @@ type EventKey
 --| through `tag`, while the subscription is live. One device's
 --| declarations share one listener.
 pub onEvent : Handle.Device, (DeviceEvent → msg) → Sub msg
-onEvent device tag =
-    Sub.listen (Events (Engine.deviceId (Js.from device))) (sendEvents device _) tag
-
-
--- Each event, sent as a value of its own: what the engine queued is its.
--- The copy exists only because the ownership checker refuses a send of a
--- value read with `Js.to` (#2291).
-sendEvents : Handle.Device, (DeviceEvent → ⊤) → ⊤
-sendEvents device send = eachEvent device λevent → send (fresh event)
-
-
-fresh : DeviceEvent → DeviceEvent
-fresh event =
-    case event of
-        Error.Uncaptured found →
-            Error.Uncaptured
-                (case found of
-                    Error.ValidationError m →
-                        Error.ValidationError { message = m.message }
-
-                    Error.OutOfMemoryError m →
-                        Error.OutOfMemoryError { message = m.message }
-
-                    Error.InternalError m →
-                        Error.InternalError { message = m.message }
-                )
-
-        Error.Lost l →
-            Error.Lost { reason = l.reason, message = l.message }
+onEvent device tag = Sub.listen (Events (Engine.deviceId (Js.from device))) (eachEvent device _) tag
 
 
 --| A sampler, checked (§6.1): the call runs between the device's error
