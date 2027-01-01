@@ -1,10 +1,12 @@
 -- run: an impure function written from another module into a cell whose
 -- module calls what it holds as pure (transparent-effects-proposal.md §14.3
--- rule 3, amended 2027-01-01; #3527). `Hook.fire` and `Other.fireOther`
--- call the stored `bump` and read nothing it answers. The cell's class is
--- `pure` where it is read, because a write from another module does not
--- raise it there, and `--release` dropped both calls: the development build
--- printed `4`, the release build `0`. Now each call is kept in both.
+-- rule 3, amended 2027-01-01; #3527). `Hook.fire`, `Other.fireOther` and
+-- `Far.fireFar` call the stored `bump` and read nothing it answers. The
+-- cell's class is `pure` where it is read, because a write from another
+-- module does not raise it there, and `--release` dropped every call: the
+-- development build printed `6`, the release build `0`. Now each call is
+-- kept in both.
+import Far
 import Hook
 import Io
 import Node exposing (Program)
@@ -28,5 +30,7 @@ main = Io.run λ⊤ →
     Hook.fire ⊤
     Hook.fire ⊤
     Other.fireOther ⊤
+    Far.fireFar ⊤
     Other.fireOther ⊤
+    Far.fireFar ⊤
     Node.print (String.fromInt (Ref.with count identity))

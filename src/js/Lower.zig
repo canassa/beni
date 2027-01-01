@@ -20463,9 +20463,9 @@ pub const Lowerer = struct {
             // Index lowering replaces each arm body with a number. Only
             // its remaining control expression can affect this initializer.
             const effect = if (ov.mode == .index)
-                l.reachesProjected(ov.arms.value, .effect, ov.arms.bodies, skip)
+                l.reachesProjected(ov.arms.value, .kept, ov.arms.bodies, skip)
             else
-                l.mayHaveEffect(ov.arms.value);
+                l.keptForEffect(ov.arms.value);
             if (effect) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
         } else {
             try stmts.append(l.scratch, try l.add(.let_decl, p, @backingInt(n), @backingInt(Node.OptionalIndex.none)));
