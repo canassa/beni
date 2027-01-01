@@ -352,7 +352,10 @@ async function judgeLegs(prog, state) {
         // only happens to be on): BOTHFAIL, not a trap.
         const same = errorOf(r.out) !== null && errorOf(r.out) === errorOf(oracle.out);
         if (r.out.includes('_sanitize.mjs') && !same) return `TRAP ${r.out.split('\n').find((l) => /stale|sanit|identity|Error/.test(l))?.slice(0, 100) ?? ''}`.trim();
-        return norm(r.out) === norm(oracle.out) ? 'BOTHFAIL' : 'DIFF';
+        // A release page in the normal form, as a run that ends is read below: from the step that threw on, the
+        // crash screen is the development build's own (#3356).
+        const read = (text) => (released(out) ? normalize(norm(text)) : norm(text));
+        return read(r.out) === read(oracle.out) ? 'BOTHFAIL' : 'DIFF';
       }
       if (r.code !== 0) return `TRAP ${r.out.split('\n').find((l) => /stale|sanit|identity|Error/.test(l))?.slice(0, 100) ?? ''}`.trim();
       if (released(out)) return normalize(unclocked(r.out)) === normalize(unclocked(oracle.out)) ? 'SAME' : 'DIFF';
