@@ -1,0 +1,59 @@
+-- The class-1 limit of a `view` `let` read by a `For`'s row names the `let`
+-- whose value may have an effect: `f` calls an `eq` that logs, by dot-call.
+-- `d` beside it has no effect, and is accepted alone
+-- (docs/design/browser-inline.md §8.2; §5, class 1). Before, the limit was
+-- reported at `d`.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type T
+    = T Int
+
+
+pub eq : T, T → Bool
+eq a b =
+    case ( a, b ) of
+        ( T x, T y ) →
+            Debug.log "eq" (x == y)
+
+
+type alias M =
+    n : Int
+    last : Int
+
+
+type Msg
+    = Set Int
+    | Noop
+
+
+update : Msg, M → M
+update msg m =
+    case msg of
+        Set v →
+            { m | last = v }
+
+        Noop →
+            { m | n = m.n + 1 }
+
+
+view : M → Html Msg
+view m =
+    d = m.last + 0
+    f = 1 + (if (T m.last).eq (T 3) then 1 else 0)
+
+    <main>
+        <For each={[ 1, 2 ]} keyed={False}>{λj → <p>{d + f + j}</p>}</For>
+        <output>{m.n}</output>
+        <button id="t" onClick={Set (if m.last > 2 then 0 else m.last + 1)}>t</button>
+        <button id="n" onClick={Noop}>n</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox { init = λ⊤ → { n = 0, last = 0 }, update = update, view = view })
+        "root"

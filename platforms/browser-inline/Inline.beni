@@ -399,9 +399,9 @@ commands cmd dispatch = List.foldl (Cmd.items cmd) ⊤ λitem _ →
 --
 -- `browser-tea`'s command table, kept per program: the bodies running under
 -- each key path, and what a keyed command, `Cmd.cancel` and `Cmd.cancelAll`
--- do to them (`boundary.md` §9.8.2). It differs from `browser-tea`'s in two
--- points (#2627): `Queue` keeps the bodies it waits for under the path, and
--- `Cmd.cancelAll` leaves the key equal to its prefix. The table is changed where `commands`
+-- do to them (`boundary.md` §9.8.2). As in `browser-tea`'s, `Queue` keeps
+-- the bodies it waits for under the path, and `Cmd.cancelAll` leaves the
+-- key equal to its prefix. The table is changed where `commands`
 -- reads the item, in the item's order, so a later item of the same command
 -- sees what an earlier one did; a body starts where an unkeyed one does,
 -- queued behind the dispatch or spawned there, in the order of its item.

@@ -5,7 +5,7 @@ module EffectNominal
     Parser/1
   type Stream
     Stream/1
-  value loudParser : Parser String !impure
+  value loudParser : Parser String !(impure | sync)
   value nth : (Stream !e1), Int → Int !e1
   value openBox : Box (Int → Int !e1), Int → Int !e1
   value run : (Parser a !e1), String → Maybe a !e1

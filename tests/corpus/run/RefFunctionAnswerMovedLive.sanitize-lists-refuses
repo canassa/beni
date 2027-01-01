@@ -1,0 +1,4 @@
+# The live twin of RefFunctionAnswerMoved: the list a function answers into a cell is read after the call, the function runs again after the store, or one function answers it into two cells; each is refused at the call (ownership-kernel.md §13 item 14, rule (S); #3369).
+34:5 list_still_used upd
+44:5 list_still_used setWith
+54:5 list_still_used twice

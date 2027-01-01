@@ -1,0 +1,60 @@
+-- The live twin of `RefFunctionAnswerMoved`: the list a function answers
+-- into a cell is read after the call, the function is run again after the
+-- store, or one function answers it into two cells. Each is refused at the
+-- call (ownership-kernel.md §13 item 14, rule (S); #3369).
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+upd : Ref (List Int), (List Int → List Int) → ⊤
+upd c g = Ref.update c g
+
+
+setWith : Ref (List Int), (⊤ → List Int) → ⊤
+setWith c g = Ref.set c (g ⊤)
+
+
+twice : Ref (List Int), Ref (List Int), (⊤ → List Int) → ⊤
+twice c d g =
+    Ref.set c (g ⊤)
+    Ref.set d (g ⊤)
+
+
+readAfter : ⊤ → String
+readAfter ⊤ =
+    xs = List.push [ 1 ] 2
+    c = Ref.make [ 0 ]
+    upd c λ_ → xs
+    Ref.update c λl → List.push l 3
+    ints xs ++ "/" ++ Ref.with c ints
+
+
+closureAfter : ⊤ → String
+closureAfter ⊤ =
+    xs = List.push [ 1 ] 2
+    c = Ref.make [ 0 ]
+    g = λ⊤ → xs
+    setWith c g
+    Ref.update c λl → List.push l 3
+    ints (g ⊤) ++ "/" ++ Ref.with c ints
+
+
+twoCells : ⊤ → String
+twoCells ⊤ =
+    xs = List.push [ 1 ] 2
+    c = Ref.make [ 0 ]
+    d = Ref.make [ 0 ]
+    twice c d λ⊤ → xs
+    Ref.update c λl → List.push l 3
+    Ref.with d ints ++ "/" ++ Ref.with c ints
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ readAfter ⊤, closureAfter ⊤, twoCells ⊤ ]

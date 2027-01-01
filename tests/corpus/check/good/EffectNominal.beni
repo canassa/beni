@@ -3,7 +3,9 @@
 -- declaration writes, so each use of the type is a class, joined with that
 -- function: `run` calls the function it takes out, so its own arrow is its
 -- parser argument's class (`!e1`). `loudParser` stores a logging function
--- and is `Parser a !impure`, so `useLoud` is impure; `useQuiet` builds a
+-- and is `Parser a !impure`, so `useLoud` is impure; a fixed value, it is
+-- `sync` to another module, which may not join it with a parser that
+-- suspends (§14.3 rule 3, amended 2026-12-31). `useQuiet` builds a
 -- pure parser and stays pure. `Stream` names itself in its own field, and
 -- the inner stream shares the outer one's class: `nth` is `!e1` in its
 -- argument's. `Box a` holds only a type parameter, so a function in it

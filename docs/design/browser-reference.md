@@ -291,7 +291,8 @@ nothing else of the table changes:
 1. **`Queue` keeps every body under the path**, not only the new one (#2627 point 1;
    `boundary.md` §9.8.2, `browser-inline.md` §4, amended 2026-11-23).
 2. **`Cmd.cancelAll` takes only the paths longer than its prefix**, not the parent's key equal to
-   the segment (#2627 point 2; same sections).
+   the segment (#2627 point 2; same sections). *(Amended 2026-12-31: `browser-tea` has the
+   changes of points 1 and 2 too, so the copy and it agree there.)*
 3. **A body that never waits runs in the dispatch**, after the view is put in place, in item
    order, and a body that may wait is spawned there *(amended 2026-12-27, #3255: at `update`,
    below)* and first runs at the scheduler's next turn

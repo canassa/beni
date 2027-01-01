@@ -7432,8 +7432,9 @@ test "an infinite type through a schema alias's `err` is still refused" {
     try testing.expectEqualStrings("", r.stdout);
     try testing.expectEqualDeep(@as([]const diagnostic.Diagnostic, &.{
         // `w` took the name `PrivRecW` and met a tuple, so it shows its
-        // expansion, which is the cycle itself (checker-v2.md §7.1).
-        infiniteType("p/Main.beni", 6, 5, 2, "for `z`", "a = a × a"),
+        // expansion, which is the cycle itself (checker-v2.md §7.1). At
+        // `z`, the binding it names, not at the group's first (#3507).
+        infiniteType("p/Main.beni", 12, 5, 1, "for `z`", "a = a × a"),
         unknownNope(),
     }), r.diagnostics);
 }

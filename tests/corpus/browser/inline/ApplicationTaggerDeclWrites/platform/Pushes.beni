@@ -1,0 +1,16 @@
+--! What a host page pushes to a program: a `rr-push` `CustomEvent` on
+--! `window`, its `detail` a number.
+
+import Js
+import Listen
+
+
+--| Add the listener, calling `send` with each push's number, and return
+--| what removes it: a subscription's start.
+pub pushes : sync (Int → ⊤) → (⊤ → ⊤)
+pushes send = Listen.on "window" "rr-push" detail send
+
+
+--| A push's number.
+pub detail : Js.Value → Int
+detail event = Js.to (Js.get event "detail")

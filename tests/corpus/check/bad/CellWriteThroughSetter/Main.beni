@@ -1,0 +1,22 @@
+-- check/bad: an exported setter that stores its argument in a private cell
+-- holds a caller in another module to the rung the cell's module published
+-- (transparent-effects-proposal.md §14.3 rule 3, amended 2026-12-31; #2126).
+-- `Registry.register` stores `f` itself; `Registry.wrap` stores a λ that
+-- calls `k`. `Registry.fire` calls what both cells hold as functions that
+-- cannot suspend. Handing either setter `slow`, which suspends, was
+-- accepted, and `fire` called it as a function that cannot suspend. Now
+-- each is `cell_rung_raised`, at the argument.
+import Registry
+import Task
+
+
+slow : ⊤ → String
+slow _ =
+    Task.yieldNow ⊤
+    "slow"
+
+
+pub install : ⊤ → ⊤
+install _ =
+    Registry.register slow
+    Registry.wrap slow
