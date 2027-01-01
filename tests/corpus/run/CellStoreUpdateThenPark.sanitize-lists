@@ -1,0 +1,1 @@
+A fiber stores a fresh list in a cell, pushes onto it in place and then parks, while a reader fiber holds the handle. The reader reads only after the park, so the push is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#2968).

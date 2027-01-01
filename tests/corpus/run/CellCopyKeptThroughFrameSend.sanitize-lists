@@ -1,0 +1,1 @@
+A frame's function is put into a record and run by a helper between a store and an in-place push; the function keeps a copy of the cell's contents in a queue. The copy is its own, so the push is accepted and the queue prints the old contents. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#3333).

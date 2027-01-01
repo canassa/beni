@@ -1,0 +1,31 @@
+-- A reader fiber is joined, then the cell it read is written in place, parked
+-- across and stored again. A joined fiber runs no more, so the writes are
+-- accepted. Once refused, now accepted (#2990).
+import Io
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+fw : Ref (List Int) → ⊤
+fw c =
+    Ref.update c λl → List.push l 3
+    Task.yieldNow ⊤
+    Ref.set c [ 5 ]
+
+
+go : ⊤ → List String
+go ⊤ =
+    r = Ref.make [ 4 ]
+    f = Task.spawn λ⊤ → Ref.with r ints
+    a = Task.join f
+    fw r
+    [ a, Ref.with r ints ]
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines (go ⊤)

@@ -1,0 +1,1 @@
+Worker fibers call `Semaphore.withPermit` and then push onto shared cells in place. The checker follows the permit's callback, so the pushes are accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#3088).

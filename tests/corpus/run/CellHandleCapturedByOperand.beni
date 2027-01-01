@@ -1,0 +1,28 @@
+-- A closure that captures a cell's handle is handed to a function that writes
+-- the cell; the closure reads the cell only when it runs, after the writes.
+-- The handle is not the contents, so the writes are accepted. Once refused,
+-- now accepted (#3016).
+import Node exposing (Program)
+import Ref exposing (Ref)
+
+
+g : Int, Ref (List Int), (⊤ → ⊤) → String
+g n c k =
+    Ref.update c λxs → List.push xs 7
+    Ref.set c [ 5, 5 ]
+    "-"
+
+
+go : ⊤ → String
+go ⊤ =
+    a = Ref.make [ 1, 4 ]
+    b = Ref.make [ 0 ]
+    k = λ⊤ → Ref.set b [ Maybe.withDefault (Ref.with a List.head) 0 ]
+    Ref.update a λxs → List.push xs 4
+    r = g 1 a k
+    k ⊤
+    r ++ Ref.with b λl → String.join (List.map l String.fromInt) ","
+
+
+main : Program
+main = Node.print (go ⊤)

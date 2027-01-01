@@ -1,0 +1,1 @@
+Store, push in place, then park, in a `List.map` callback, with a reader fiber holding the cell's handle. The push is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#2968).

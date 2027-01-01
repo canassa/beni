@@ -1,0 +1,1 @@
+A record read from a `Dict` that `insert` built is updated. The update is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#2564).

@@ -1,0 +1,1 @@
+A reader fiber is joined, then the cell it read is written in place, parked across and stored again. A joined fiber runs no more, so the writes are accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#2990).

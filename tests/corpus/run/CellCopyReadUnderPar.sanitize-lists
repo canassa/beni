@@ -1,0 +1,1 @@
+A fiber copies a cell's contents before it parks, while a second fiber under `Task.par` pushes onto the cell in place. The copy is the reader's own, so the write is accepted and the reader prints the old contents. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#2294).

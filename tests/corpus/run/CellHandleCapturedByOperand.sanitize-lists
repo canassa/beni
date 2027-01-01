@@ -1,0 +1,1 @@
+A closure that captures a cell's handle is handed to a function that writes the cell; the closure reads the cell only when it runs, after the writes. The handle is not the contents, so the writes are accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#3016).

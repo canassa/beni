@@ -1,0 +1,22 @@
+-- `Ref.modify` pushes in place in the right operand of `&&`, short-circuited
+-- once and taken once, then the cell is read. `Basics.and` reads only the two
+-- `Bool`s, so the push is accepted. Once refused, now accepted (#3353).
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+
+
+g : Ref (List Int), Bool → Bool
+g r no = no && Ref.modify r λxs → ( True, List.push xs 1 )
+
+
+main : Program
+main =
+    r = Ref.make [ 1 ]
+    a = g r False
+    b = g r True
+    Node.printLines
+        [ if a then "yes" else "no"
+        , if b then "yes" else "no"
+        , String.fromInt (Ref.with r List.length)
+        ]
