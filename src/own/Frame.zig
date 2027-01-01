@@ -11845,7 +11845,10 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
         },
         .lambda => {
             const params = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(data.lhs)), Inst.Index);
-            return f.codeValue(inst, params, data.rhs, m.typeOfInst(inst), none);
+            // Walked all the same: its contract is a fact other rules read of
+            // every lambda of the module (`Check.Mod.keptScan`).
+            const cv = try f.codeValue(inst, params, data.rhs, m.typeOfInst(inst), none);
+            return (try f.forwarded(params, data.rhs)) orelse cv;
         },
         .@"try" => {
             const v = try f.ev(data.lhs);
@@ -13418,6 +13421,40 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
 }
 
 // ---- lambdas and local functions -------------------------------------------------------
+
+/// The frame's own function that a lambda `λx1 … xn → g x1 … xn` forwards
+/// to, or null (kernel §6 rule 3, *A lambda that forwards to the frame's own
+/// function*): the body is one call of a local `g` that is no parameter of
+/// the lambda, handed each parameter once, in order, each a variable; no
+/// evidence is handed there; and `g` is, in this frame, the frame's own
+/// function parameter or capture. Every run of the closure is a run of `g`
+/// with the same arguments, whose answer it answers, so the closure is read
+/// as `g` itself: what the frame does with the closure, it does with `g`.
+fn forwarded(f: *Frame, params: []const Inst.Index, body: u32) Error!?Val {
+    const m = f.m;
+    if (params.len == 0 or m.tags[body] != .call) return null;
+    const callee = m.datas[body].lhs;
+    if (m.tags[callee] != .local) return null;
+    const args = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[body].rhs)), Inst.Index);
+    if (args.len != params.len) return null;
+    const g = m.datas[callee].lhs;
+    for (params, args) |p, a| {
+        if (m.tags[p.int()] != .pat_var or m.tags[a.int()] != .local) return null;
+        if (m.datas[p.int()].lhs != m.datas[a.int()].lhs or m.datas[p.int()].lhs == g) return null;
+    }
+    // Evidence handed at the call or at the reference is judged where a walk
+    // meets it (kernel §6.11): such a call is walked as one.
+    if (m.in.dispatch) |dt| if (dt.sites.len != 0 and (dt.siteOf(@fromBackingInt(body)) != null or dt.siteOf(@fromBackingInt(callee)) != null)) return null;
+    const l = f.d.locals_start + g;
+    // A code in work, or a later binding of this frame: read as the lambda.
+    if (m.lframe[l] == none) return null;
+    if (m.lframe[l] != f.id and m.lbinder[l] == f.id) return null;
+    if (m.lframe[l] == f.id and m.lv[l] == v_unbound) return null;
+    if (m.lframe[l] != f.id and !f.is_lambda) return null;
+    const v = if (m.lframe[l] == f.id) m.lv[l] else try f.capture(g);
+    if (v == v_none or !f.isFnRoot(f.ownFnRoot(v))) return null;
+    return v;
+}
 
 /// Walk the code at `inst` in its own frame, to its contract; the value is a closure over its captures.
 fn codeValue(f: *Frame, inst: u32, params: []const Inst.Index, body: u32, ty: Var.Optional, self_local: u32) Error!Val {

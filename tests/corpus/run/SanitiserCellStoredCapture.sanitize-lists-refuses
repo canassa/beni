@@ -1,5 +1,5 @@
-# A runtime catch for a cell callback that stores a list its caller still names (ownership-v2.md §2.13.7, #1955), handed to the cell directly, through a helper that passes it on and through a helper's own callback. Built again under the checker v2 and the list stale-read sanitiser. v2 refuses each later edit; were it to accept one, the sanitised run would print the edited list through the cell. (The checker v2's marker until 2026-12-22.)
-20:15 stored_still_used The
+# A runtime catch for a cell callback that stores a list its caller still names (ownership-v2.md §2.13.7, #1955), handed to the cell directly, through a helper that passes it on and through a helper's own callback. Built again under the checker v2 and the list stale-read sanitiser. v2 refuses each later edit; were it to accept one, the sanitised run would print the edited list through the cell. (The checker v2's marker until 2026-12-22.) Since 2027-01-01 the helper's callback `λxs → f xs` forwards to `f` (ownership-kernel.md §6 rule 3, *A lambda that forwards to the frame's own function*; #3117), so the helper is the one that passes it on, and its store is refused at its caller.
 27:5 stored_still_used Ref.update
 36:9 stored_still_used Ref.modify
 45:5 list_still_used upd
+54:5 list_still_used wrapped

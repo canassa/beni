@@ -1846,6 +1846,29 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
    `ClosureNamesLocalAfterSuspension`, `RecordReadLambdaBoundAfter`, `RecordReadLocalFunction`,
    `RecordReadNestedClosure`). In place under the checker's oracle, the old tagger that `Inline.passOn` can
    apply after an `update` holds the old label, as the copying program's does.
+
+   **A lambda that forwards to the frame's own function** (*added 2027-01-01, #3117*;
+   `Frame.forwarded`). A lambda `λx₁ … xₙ → g x₁ … xₙ` (n ≥ 1) whose body is one call of a local `g`
+   that is no parameter of the lambda, handed each parameter once and in order, each a variable
+   pattern, with no evidence at the call or at the reference (§6.11), where `g` is, in the frame that
+   makes the lambda, that frame's own function parameter or capture, bound by then, is read as `g`
+   itself: the value is `g`'s. The lambda is walked all the same, since other rules read the
+   contract of every lambda of the module (`Check.Mod.keptScan`); the closure that walk makes is
+   read nowhere. Every run of the closure is one run of
+   `g` with the same arguments, and it answers what that run answers; it captures `g` and nothing
+   else. So every holder of the closure observes exactly what it would observe of `g`: what it hands,
+   keeps, writes and reads, through `g`'s contract where a caller knows `g`, and as the default where
+   it does not. The closure's JavaScript still exists; only the reading changes. The one observation
+   that differs is `this` at a field called as a method (rule 2, *A field called as a method*): the
+   lambda drops it, and `g` is read as a function that can be a host's, the pessimistic side. A
+   callee that is no own function of the frame (a declaration, a local function, a function held in a
+   value) is read as the lambda, as before. *Before, a wrapper `withLogging f = λmsg model → f msg
+   model` answered a closure whose walk handed `f` its own parameters, which the wrapper's frame does
+   not know, so its contract handed `f` `outside`; `withLogging update` was refused where `update`
+   wrote its model, and the entry refused the record whose `update` it was
+   (`writes/B3WrappedUpdate`, `browser/tea/OpaqueUpdate`, `OpaquePageKeys`; `run/ForwardingWrapper`;
+   its live twin, whose lambdas hand a parameter twice or out of order and are read as
+   lambdas, `run/ForwardingWrapperLive`).*
 4. **Construct** (`built`, `listOf`, `spreadChain`, `appendChain`): a tuple, record or constructor names
    each part that holds a cell; a list literal's storage is the frame's own cell, its elements are the
    items' leaves as one run with `partDup`; a spread's base is written (a demand) and its storage is a new
