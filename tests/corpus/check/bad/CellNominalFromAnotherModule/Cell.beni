@@ -1,0 +1,20 @@
+-- A top-level value of a nominal type whose field is a function. Its
+-- classes are fixed (§14.3 rule 3), so this module calls the callback `k`
+-- as one that cannot suspend.
+pub type P
+    = P ((⊤ → String) → String)
+
+
+mk : ⊤ → P
+mk _ = P λk → "got ${k ⊤}"
+
+
+pub p : P
+p = mk ⊤
+
+
+pub run : P, (⊤ → String) → String
+run q k =
+    case q of
+        P f →
+            f k

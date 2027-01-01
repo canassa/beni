@@ -578,6 +578,13 @@ pub const Code = enum {
     /// holder, or holds one value at two places (`ownership-kernel.md` §13
     /// item 14, rules (S) and (L); §14). The ownership checker's, at the store.
     stored_still_used,
+    /// Appended 2026-12-31 (#2126, the manager's decision; the owner may
+    /// reverse it): a write from another module that would raise a cell's
+    /// function class above the rung its module published, a function that
+    /// suspends stored where that module's reads call one that cannot
+    /// (`transparent-effects-proposal.md` §14.3 rule 3, amended 2026-12-31).
+    /// The effect checker's, at the write.
+    cell_rung_raised,
 };
 
 /// Every code has exactly one title (frontend.md §1.1). Titles are SHOUTING
@@ -752,6 +759,7 @@ pub fn title(code: Code) []const u8 {
         .misplaced_sync => "MISPLACED SYNC",
         .sync_boundary => "SUSPENDING CALLBACK",
         .must_not_suspend => "MUST NOT SUSPEND",
+        .cell_rung_raised => "SUSPENDING CELL CALLBACK",
         .js_outside_platform => "JS OUTSIDE PLATFORM",
         .cons_removed => "REMOVED OPERATOR",
         .two_spreads_in_pattern => "TWO SPREADS IN ONE PATTERN",

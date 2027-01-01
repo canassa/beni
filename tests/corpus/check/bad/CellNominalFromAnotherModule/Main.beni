@@ -1,0 +1,24 @@
+-- A callback that suspends handed to the function a fixed nominal value
+-- of another module holds (#2126, its review): by a pattern, and through
+-- a helper. The nominal's one class (§14.5) is also its function's
+-- parameter's, so both are `cell_rung_raised`. Before, both were accepted
+-- and printed `got [object Object]`.
+import Cell
+import Task
+
+
+slow : ⊤ → String
+slow _ =
+    Task.yieldNow ⊤
+    "slow"
+
+
+byPattern : ⊤ → String
+byPattern _ =
+    case Cell.p of
+        Cell.P f →
+            f slow
+
+
+byHelper : ⊤ → String
+byHelper _ = Cell.run Cell.p slow
