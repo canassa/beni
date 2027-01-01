@@ -5,10 +5,12 @@ List b`, JavaScript `(a) => [[a]]`, a false word? No. The kernel says a row that
 parameter at or below its answer, at a depth no word names" (§3.4, §6 rule 10), so `[[a]]` is true of
 that row, and the checker had to cover it. The fault: `escapeHidden`, at the call of a holder handed a
 casting function, read the holder's `answer1@0` as the call reads it, the part at the root entry only
-(storedL's fresh outer list), and never reached `x0` one level down. It now asks every part of that
-answer (`SrcState.whole`), as `allSrcs` already covers every cell of a parameter. Fixtures:
+(storedL's fresh outer list), and never reached `x0` one level down. It now asks every part of the answer of a
+function argument that casts (`SrcState.whole`), as `allSrcs` already covers every cell of a
+parameter; a function beside it that does not cast is read as before (the reviewer found the first
+version, which read every answer whole, refused a safe `both2 Pun.wrap Pun.storedSame`). Fixtures:
 `run/CastStoredHolder` (accepted and trapping before, refused after) and `run/CastStoredHolderTwin`
-(a row that does not cast, accepted and in place on both).
+(that `both2`, accepted and in place).
 
 **What I learned.** `escapeHidden`'s parameter half and answer half disagreed: the parameter half was
 already "every cell, whatever part a reading would take", the answer half still took the part. The

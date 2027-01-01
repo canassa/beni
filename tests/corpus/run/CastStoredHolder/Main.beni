@@ -10,8 +10,7 @@ import Pun
 
 
 apply : (a → b), a → b
-apply f q =
-    f q
+apply f q = f q
 
 
 go : Int → String

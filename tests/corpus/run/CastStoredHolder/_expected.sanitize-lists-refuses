@@ -1,2 +1,2 @@
 # The checker refuses the push: the row casts, and `apply` answers its answer, whose every part escapes where the caller's type hides one (ownership-kernel.md §3.4; #3547).
-24:22 list_still_used List.push
+23:22 list_still_used List.push

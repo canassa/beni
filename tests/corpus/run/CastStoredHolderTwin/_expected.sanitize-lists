@@ -1,1 +1,1 @@
-A row that does not cast, handed to a generic `apply`, lets nothing escape: the push is accepted and runs in place (ownership-kernel.md §3.4, *A cast function in a holder*; #3547).
+A cast row beside a row that does not cast, handed to one holder: only the answer of the function that casts is read whole where the caller hides a part, so `x0` does not escape, and the push is accepted and runs in place (ownership-kernel.md §3.4, *A cast function in a holder*; #3547).
