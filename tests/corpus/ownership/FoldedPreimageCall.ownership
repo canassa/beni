@@ -35,22 +35,22 @@ module FoldedPreimageCall
   147:20 call FoldedPreimageCall.incT <constructor …>⟨List⟩: rejected element: one cell can be at two positions of it
   153:5 call FoldedPreimageCall.incT <constructor …>#T.0: accepted fresh
   153:5 call FoldedPreimageCall.incT <constructor …>⟨List⟩: accepted fresh
-  summary incT: π1#T.0 W π1⟨List⟩ W; res [#T.0 fresh2] [⟨List⟩ fresh2]
-  summary incTs: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh3 fresh4]
-  summary incA: π1#A.0 W π1#A.0[*]#C.0 W π1⟨List⟩ W; res [#A.0 fresh11] [#A.0[*]#C.0 fresh11] [⟨List⟩ fresh11 twice]
-  summary incCs: π1  π1[*]#C.0  π1⟨List⟩ W; res [ fresh8 fresh9 fresh14] [[*]#C.0 fresh10 fresh14] [⟨List⟩ fresh10 fresh14 twice]
-  summary incC: π1#C.0  π1#C.0[*]#A.0 W π1⟨List⟩ W; res [#C.0 fresh7] [#C.0[*]#A.0 fresh7] [⟨List⟩ fresh7 twice]
-  summary incAs: π1  π1[*]#A.0 W π1⟨List⟩ W; res [ fresh5 fresh6 fresh12] [[*]#A.0 fresh12 fresh13] [⟨List⟩ fresh12 fresh13 twice]
-  summary incR2: π1#R2.0  π1#R2.0⟨List⟩ W; res [#R2.0 fresh15 fresh16 fresh17] [#R2.0⟨List⟩ fresh17 fresh18]
-  summary choiceShared:; res [#T.0 fresh19] [⟨List⟩ fresh19]
-  summary caseShared:; res [#T.0 fresh20] [⟨List⟩ fresh20]
-  summary mutualShared:; res [#A.0 fresh21] [#A.0[*]#C.0 fresh21] [⟨List⟩ fresh21 twice]
-  summary mutualDistinct:; res [#A.0 fresh22] [#A.0[*]#C.0 fresh22] [⟨List⟩ fresh22 twice]
-  summary prefixShared:; res [#R2.0 fresh23 fresh24 fresh25] [#R2.0⟨List⟩ fresh25 fresh26]
-  summary prefixDistinct:; res [#R2.0 fresh27 fresh28 fresh29] [#R2.0⟨List⟩ fresh29 fresh30]
-  summary symbolic: π1 W π1⟨List⟩ W; res [#T.0 fresh31] [⟨List⟩ fresh31]
-  summary symbolicShared: π1 W π1⟨List⟩ W; res [#T.0 fresh32] [⟨List⟩ fresh32]
-  summary opened:; res [#T.0 fresh33] [⟨List⟩ fresh33]
+  summary incT: π1#T.0 W π1⟨List⟩ W; res [#T.0 fresh2] [⟨List⟩ fresh5]
+  summary incTs: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh4 fresh6 fresh7]
+  summary incA: π1#A.0 W π1#A.0[*]#C.0 W π1⟨List⟩ W; res [#A.0 fresh14] [#A.0[*]#C.0 fresh15] [⟨List⟩ fresh25]
+  summary incCs: π1  π1[*]#C.0  π1⟨List⟩ W; res [ fresh11 fresh12 fresh21] [[*]#C.0 fresh13 fresh22] [⟨List⟩ fresh23 fresh24 fresh29]
+  summary incC: π1#C.0  π1#C.0[*]#A.0 W π1⟨List⟩ W; res [#C.0 fresh10] [#C.0[*]#A.0 fresh19] [⟨List⟩ fresh20]
+  summary incAs: π1  π1[*]#A.0 W π1⟨List⟩ W; res [ fresh8 fresh9 fresh16] [[*]#A.0 fresh17 fresh26] [⟨List⟩ fresh18 fresh27 fresh28]
+  summary incR2: π1#R2.0  π1#R2.0⟨List⟩ W; res [#R2.0 fresh30 fresh31 fresh32] [#R2.0⟨List⟩ fresh33 fresh34 fresh35]
+  summary choiceShared:; res [#T.0 fresh36] [⟨List⟩ fresh37]
+  summary caseShared:; res [#T.0 fresh38] [⟨List⟩ fresh39]
+  summary mutualShared:; res [#A.0 fresh40] [#A.0[*]#C.0 fresh41] [⟨List⟩ fresh42]
+  summary mutualDistinct:; res [#A.0 fresh43] [#A.0[*]#C.0 fresh44] [⟨List⟩ fresh45]
+  summary prefixShared:; res [#R2.0 fresh46 fresh47 fresh48] [#R2.0⟨List⟩ fresh49 fresh50 fresh51]
+  summary prefixDistinct:; res [#R2.0 fresh52 fresh53 fresh54] [#R2.0⟨List⟩ fresh55 fresh56 fresh57]
+  summary symbolic: π1 W π1⟨List⟩ W; res [#T.0 fresh58] [⟨List⟩ fresh59]
+  summary symbolicShared: π1 W π1⟨List⟩ W; res [#T.0 fresh60] [⟨List⟩ fresh61]
+  summary opened:; res [#T.0 fresh62] [⟨List⟩ fresh63]
   demands 36: accepted 30 (fresh 12, call 0, param 18, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 total 36: accepted 30 (fresh 12, call 0, param 18, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 cause disjoint 1

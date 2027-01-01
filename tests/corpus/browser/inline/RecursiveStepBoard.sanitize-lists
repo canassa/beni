@@ -1,0 +1,1 @@
+A recursive step answers a new board of new rows: the checker names the recursive call's cells by the entries they stand at (ownership-kernel.md §4.2, amended 2027-01-01; #3083), so the toggle of a row is written in place, and the page shows what the copying page shows.

@@ -18,15 +18,15 @@ module WrappedKidsBelow
   60:7 call WrappedKidsBelow.nest2 ks#Rose.0: rejected later-use: it is read again at 60:5 (<tuple>)
   64:14 call WrappedKidsBelow.nest2 <literal>[*]#Rose.0: accepted fresh
   64:14 call WrappedKidsBelow.nest2 <literal>#Rose.0: accepted fresh
-  summary incAll: π1#Rose.0 W π1#Rose.1  π1#Rose.0 W π1⟨List⟩ ; res [#Rose.0 π1@0] [#Rose.1 fresh2] [#Rose.0 π1@2] [⟨List⟩ fresh2]
-  summary incList: π1  π1[*]#Rose.0 W π1⟨List⟩  π1#Rose.0 W; res [ fresh0 fresh1 fresh3] [[*]#Rose.0 π1@1] [⟨List⟩ fresh3 fresh4] [#Rose.0 π1@3]
-  summary incBelow: π1#Rose.0  π1#Rose.1  π1#Rose.0 W π1⟨List⟩ ; res [#Rose.0 π1@0] [#Rose.1 fresh5 fresh6 fresh7] [#Rose.0 π1@2] [⟨List⟩ fresh7 fresh8]
-  summary wrapKids: π1  π1[*]#Rose.0 W π1⟨List⟩  π1#Rose.0 W; res [#Rose.0 fresh9] [#Rose.1 fresh10 fresh11 fresh12] [#Rose.0 π1@1 π1@3] [⟨List⟩ fresh12 fresh13]
-  summary nest2: π1  π1[*]#Rose.0 W π1⟨List⟩  π1#Rose.0 W; res [#Rose.0 fresh14] [#Rose.1 fresh15 fresh16 fresh17] [#Rose.0 fresh18 π1@1 π1@3] [⟨List⟩ fresh17 fresh19]
-  summary kidsRead:; res [.0#Rose.0 fresh20] [.0#Rose.1 fresh21 fresh22 fresh23] [.0#Rose.0 fresh24 fresh25 fresh26] [.0⟨List⟩ fresh23 fresh27] [.1#Rose.0 fresh28] [.1#Rose.1 fresh29] [.1#Rose.0 fresh24 fresh25 fresh26] [.1⟨List⟩ fresh30 fresh31 fresh32]
-  summary kidsDead:; res [#Rose.0 fresh33] [#Rose.1 fresh34 fresh35 fresh36] [#Rose.0 fresh37 fresh38 fresh39] [⟨List⟩ fresh36 fresh40]
-  summary nestRead:; res [.0#Rose.0 fresh41] [.0#Rose.1 fresh42 fresh43 fresh44] [.0#Rose.0 fresh45 fresh46 fresh47 fresh48] [.0⟨List⟩ fresh44 fresh49] [.1 fresh50] [.1[*]#Rose.0 fresh46 fresh47] [.1⟨List⟩ fresh51 fresh52 fresh53] [.1#Rose.0 fresh45]
-  summary nestDead:; res [#Rose.0 fresh54] [#Rose.1 fresh55 fresh56 fresh57] [#Rose.0 fresh58 fresh59 fresh60 fresh61] [⟨List⟩ fresh57 fresh62]
+  summary incAll: π1#Rose.0 W π1#Rose.1  π1#Rose.0 W π1⟨List⟩ ; res [#Rose.0 π1@0] [#Rose.1 fresh2] [#Rose.0 π1@2] [⟨List⟩ fresh5]
+  summary incList: π1  π1[*]#Rose.0 W π1⟨List⟩  π1#Rose.0 W; res [ fresh0 fresh1 fresh3] [[*]#Rose.0 π1@1] [⟨List⟩ fresh4 fresh6 fresh7] [#Rose.0 π1@3]
+  summary incBelow: π1#Rose.0  π1#Rose.1  π1#Rose.0 W π1⟨List⟩ ; res [#Rose.0 π1@0] [#Rose.1 fresh8 fresh9 fresh10] [#Rose.0 π1@2] [⟨List⟩ fresh11 fresh12 fresh13]
+  summary wrapKids: π1  π1[*]#Rose.0 W π1⟨List⟩  π1#Rose.0 W; res [#Rose.0 fresh14] [#Rose.1 fresh15 fresh16 fresh17] [#Rose.0 π1@1 π1@3] [⟨List⟩ fresh18 fresh19 fresh20]
+  summary nest2: π1  π1[*]#Rose.0 W π1⟨List⟩  π1#Rose.0 W; res [#Rose.0 fresh21] [#Rose.1 fresh22 fresh23 fresh24] [#Rose.0 fresh25 π1@1 π1@3] [⟨List⟩ fresh26 fresh27 fresh28]
+  summary kidsRead:; res [.0#Rose.0 fresh29] [.0#Rose.1 fresh30 fresh31 fresh32] [.0#Rose.0 fresh33 fresh34 fresh35] [.0⟨List⟩ fresh36 fresh37 fresh38] [.1#Rose.0 fresh39] [.1#Rose.1 fresh40] [.1#Rose.0 fresh33 fresh34 fresh35] [.1⟨List⟩ fresh41 fresh42 fresh43]
+  summary kidsDead:; res [#Rose.0 fresh44] [#Rose.1 fresh45 fresh46 fresh47] [#Rose.0 fresh48 fresh49 fresh50] [⟨List⟩ fresh51 fresh52 fresh53]
+  summary nestRead:; res [.0#Rose.0 fresh54] [.0#Rose.1 fresh55 fresh56 fresh57] [.0#Rose.0 fresh58 fresh59 fresh60 fresh61] [.0⟨List⟩ fresh62 fresh63 fresh64] [.1 fresh65] [.1[*]#Rose.0 fresh59 fresh60] [.1⟨List⟩ fresh66 fresh67 fresh68] [.1#Rose.0 fresh58]
+  summary nestDead:; res [#Rose.0 fresh69] [#Rose.1 fresh70 fresh71 fresh72] [#Rose.0 fresh73 fresh74 fresh75 fresh76] [⟨List⟩ fresh77 fresh78 fresh79]
   demands 19: accepted 15 (fresh 4, call 0, param 11, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 total 19: accepted 15 (fresh 4, call 0, param 11, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 cause later-use 4

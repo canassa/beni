@@ -1804,7 +1804,8 @@ pub fn walkBody(f: *Frame, body: u32) Error!void {
 }
 
 /// The body of a declaration that only the program's entry reads, a record
-/// literal (`Check.Mod.entryRecordOf`): the record is the entry's, so it is
+/// literal or a record alias's constructor called with all its arguments
+/// (`Check.Mod.entryRecordOf`): the record is the entry's, so it is
 /// judged here as the entry judges a record written at its call
 /// (`entryCall`, kernel §6 rule 13, *A program record bound to a name*).
 /// The body's value is the entry's: no claim, over what the record holds.
@@ -1956,8 +1957,9 @@ fn newRoot(f: *Frame, kind: RootKind, place: PlaceId, inst: u32) Error!u32 {
 /// location `key`, names `fresh(k)`: one root for each `(key, holder, k)` in
 /// this frame, so the same cell read through two sources of one call is one
 /// atom (kernel §4.2). The atom is appended to `out`; `escaped` notes its
-/// escape. `draft` says the contract is a draft of a group in its rounds.
-fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: bool, point: u32, out: *std.ArrayList(Atom)) Error!void {
+/// escape. `draft` says the contract is a draft of a group in its rounds;
+/// `in` is that contract, whose result entries name the cell, or null.
+fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, in: ?*const Contract, k: u32, escaped: bool, point: u32, out: *std.ArrayList(Atom)) Error!void {
     // A key names the path of holders from the walk's root: a judgment of
     // `flow` in work that reads one reads all that is above its use.
     f.ctx_floor = 0;
@@ -1971,10 +1973,12 @@ fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: boo
         got.value_ptr.* = root;
         // The cell's name in this frame's own contract: the location, the
         // holder and the holder's site. A holder whose contract is a draft
-        // names its cells by the location and itself alone, so the names of a
-        // recursion do not grow with the rounds and the rounds settle.
+        // names its cells by the location, itself and the one result entry
+        // of the draft at which the site stands, so the names of a recursion
+        // are bounded by its call sites and the result's entries, the rounds
+        // settle, and two cells at two entries of the draft keep two names (kernel §4.2, amended 2027-01-01).
         const kh = std.hash.Wyhash.hash(key, std.mem.asBytes(&holder));
-        f.roots.items[root].site = if (draft) kh else std.hash.Wyhash.hash(kh, std.mem.asBytes(&k));
+        f.roots.items[root].site = if (!draft) std.hash.Wyhash.hash(kh, std.mem.asBytes(&k)) else f.draftName(kh, in, k);
     }
     const root = got.value_ptr.*;
     const a: Atom = .{ .root = root, .path = f.roots.items[root].path, .e = 0 };
@@ -1990,6 +1994,28 @@ fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: boo
         try f.escapes.append(f.gpa, .{ .start = at, .len = 1, .point = point, .ctx = f.cur_ctx });
         f.heldNew(atom_bytes);
     }
+}
+
+/// The name in this frame's contract of the cells of site `k` of a draft
+/// `in` read at `kh` (`freshAtom`; kernel §4.2, amended 2027-01-01): `kh`
+/// and the one result entry of `in` at which `fresh(k)` stands. A site that
+/// stands at no entry or at two, or a contract past the budget (kernel §8), is
+/// named `kh` alone, as every cell of a draft was before: one name for
+/// many cells is the pessimistic side.
+fn draftName(f: *Frame, kh: u64, in: ?*const Contract, k: u32) u64 {
+    const c = in orelse return kh;
+    var n: u64 = 0;
+    for (c.res) |srcs| n += srcs.len;
+    if (f.charge(n)) return kh;
+    var at: u32 = none;
+    for (c.res, 0..) |srcs, e| for (srcs) |s| if (s.kind == .fresh and !s.isContents() and s.a == k) {
+        // At two entries: the call's one name, as before.
+        if (at != none) return kh;
+        at = @intCast(e);
+        break;
+    };
+    if (at == none) return kh;
+    return std.hash.Wyhash.hash(kh, std.mem.asBytes(&at));
 }
 
 /// The allocation site of this frame's contract that the own cell of root
@@ -19088,11 +19114,20 @@ fn valCasts(f: *Frame, v: Val, depth: u32) Error!bool {
 /// Every cell that the sources `srcs` of the callee's result location `ri`
 /// can name, appended to `f.atoms`: a parameter's every cell at its entry
 /// (`argLeaves`), whatever part a reading would take of it; the others as
-/// the call reads them (`expandSrcs`). What an escape of a location must
-/// cover (research report 150).
+/// the call reads them (`expandSrcs`), and every part of a casting
+/// function's answer (#3547). What an escape of
+/// a location must cover (research report 150).
 fn allSrcs(f: *Frame, base: *const Use, c: *const Contract, srcs: []const Src, rsig: u32, ri: u32, st: *SrcState) Error!void {
     var others: std.ArrayList(Src) = .empty;
     defer others.deinit(f.gpa);
+    // The answers of a function argument that casts, and every answer and
+    // held function's where the callee casts: every part of each, not the
+    // one the callee's entry names, since a cast can put a cell below that
+    // entry, at the caller's hidden part (kernel §3.4, *A cast function in a
+    // holder*, amended 2027-01-01; #3547). A function that does not cast
+    // answers at its types, so its answer is read as the call reads it.
+    var cast_answers: std.ArrayList(Src) = .empty;
+    defer cast_answers.deinit(f.gpa);
     for (srcs) |s| switch (s.kind) {
         .param => if (s.a < base.args.len) {
             // The argument's own type holds no cell at the parameter's
@@ -19104,9 +19139,17 @@ fn allSrcs(f: *Frame, base: *const Use, c: *const Contract, srcs: []const Src, r
             }
             _ = try f.argLeaves(base.args[s.a], c.layouts[s.a], s.e, &.{}, false, &f.atoms);
         } else try others.append(f.gpa, s),
-        .answer, .held, .fresh, .outside, .twice, .decoded => try others.append(f.gpa, s),
+        .answer => if (c.casts or (s.a < base.args.len and try f.valCasts(base.args[s.a], 0))) try cast_answers.append(f.gpa, s) else try others.append(f.gpa, s),
+        .held => if (c.casts) try cast_answers.append(f.gpa, s) else try others.append(f.gpa, s),
+        .fresh, .outside, .twice, .decoded => try others.append(f.gpa, s),
     };
     if (others.items.len != 0) try f.expandSrcs(base, others.items, rsig, ri, rsig, ri, st);
+    if (cast_answers.items.len != 0) {
+        const outer = st.whole;
+        st.whole = true;
+        defer st.whole = outer;
+        try f.expandSrcs(base, cast_answers.items, rsig, ri, rsig, ri, st);
+    }
 }
 
 /// Whether no cell is at two places of the arguments `args`: in two
@@ -19695,7 +19738,7 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
         st.beside = false;
         switch (s.kind) {
             // A cell the callee made: one root for its name at this call (kernel §4.2).
-            .fresh => try f.freshAtom(base.key, base.holder, f.m.isDraft(c), s.a, s.e != 0, st.inst, &f.atoms),
+            .fresh => try f.freshAtom(base.key, base.holder, f.m.isDraft(c), c, s.a, s.e != 0, st.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
             // A decoding run of the schema at parameter `s.a`, read at its argument (kernel §6 rule 14).
             .decoded => if (s.a >= args.len) {
@@ -22232,7 +22275,7 @@ fn resolve(f: *Frame, use: *const Use, src: Src, suffix: []const u64, deep: bool
                 return sink.atoms(f, .{ .start = start, .dup = false, .use = use, .a = none, .e = 0, .suffix = suffix, .captured = false });
             }
             const k: u32 = if (src.isContents()) @truncate(std.hash.Wyhash.hash(src.a, std.mem.sliceAsBytes(suffix))) else src.a;
-            try f.freshAtom(key, use.holder, f.m.isDraft(use.c), k, src.e != 0, use.site.inst, &f.atoms);
+            try f.freshAtom(key, use.holder, f.m.isDraft(use.c), if (src.isContents()) null else use.c, k, src.e != 0, use.site.inst, &f.atoms);
             try sink.atoms(f, .{ .start = start, .dup = false, .use = use, .a = none, .e = 0, .suffix = suffix, .captured = false });
         },
         .outside => try sink.outside(f),
@@ -23970,7 +24013,7 @@ fn wholeParamRoot(f: *const Frame, v: Val) u32 {
 /// where it appended `outside`.
 fn decodedAtom(f: *Frame, key: u64, holder: u64, draft: bool, v: Val, k: u32, escaped: bool, point: u32, out: *std.ArrayList(Atom)) Error!bool {
     if (f.freshSchema(v)) {
-        try f.freshAtom(key, holder, draft, k, escaped, point, out);
+        try f.freshAtom(key, holder, draft, null, k, escaped, point, out);
         return true;
     }
     const pr = f.wholeParamRoot(v);
@@ -24373,7 +24416,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // no claim (`SrcState.held_level`).
                 st.twice = true;
                 try f.atoms.append(f.gpa, outside_atom);
-            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), freshPart(lc, ls, st.suffix), ls.e != 0 or (use.kind != .call and handsSrcOn(f.m, lc, ls)), use.site.inst, &f.atoms),
+            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), lc, freshPart(lc, ls, st.suffix), ls.e != 0 or (use.kind != .call and handsSrcOn(f.m, lc, ls)), use.site.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
             // A decoding run of the schema the function captured (kernel §6
             // rule 14), as a cell it made: what a holder hands an own
@@ -26572,13 +26615,17 @@ fn entryCall(f: *Frame, inst: u32, entry: [2]u32, arg: u32) Error!Val {
     // The program's value holds the record: what the runtime was handed.
     var held: std.ArrayList(Val) = .empty;
     defer held.deinit(f.gpa);
-    if (m.tags[arg] == .record) {
-        for (m.bir.extraSlice(Bir.inlineRange(m.datas[arg]), Bir.Field)) |fd| {
-            const v = try f.eval(fd.value.int(), .fn_arg, false);
+    const written = try m.entryFields(arg);
+    defer if (written) |ws| m.gpa.free(ws);
+    if (written) |ws| {
+        // A record alias's constructor is walked here, as its literal is.
+        if (m.tags[arg] == .call) f.noteWalked(arg);
+        for (ws) |fd| {
+            const v = try f.eval(fd.value, .fn_arg, false);
             try held.append(f.gpa, v);
             // The runtime keeps the record: what a function of it captured is read at any time.
             try f.escape(v, inst);
-            const sym = m.bir.symbol(fd.name);
+            const sym = fd.name;
             var sf: ?Mod.EntryField = null;
             if (shape) |sh| for (sh) |x| if (x.name == sym) {
                 sf = x;
@@ -26596,7 +26643,7 @@ fn entryCall(f: *Frame, inst: u32, entry: [2]u32, arg: u32) Error!Val {
             // object (`ctorValue`): it keeps and writes nothing. Any other
             // function value of no object is one that no rule names (a
             // field of a top-level record), and has no known code.
-            const ctor = m.tags[fd.value.int()] == .ctor or m.tags[fd.value.int()] == .ext_ctor;
+            const ctor = m.tags[fd.value] == .ctor or m.tags[fd.value] == .ext_ctor;
             var known = if (v == v_none) ctor else try f.fnMembers(v, &codes);
             if (known) for (codes.items[from..]) |c| if (c.own_params != s.arity) {
                 known = false;
@@ -26635,12 +26682,12 @@ fn entryCall(f: *Frame, inst: u32, entry: [2]u32, arg: u32) Error!Val {
             // *What the runtime hands*; `Lowering.hands_own`): a constructor
             // there, or a lambda that tags what it is handed, gives the
             // message up as a command's tag does.
-            if (s.model_param == none and s.answer == .none and m.handsOwn(s.name)) switch (m.tags[fd.value.int()]) {
-                .ctor => try f.noteCmdSite(fd.value.int(), true),
-                .lambda => if (codes.items.len - from == 1) try f.noteTagger(fd.value.int(), codes.items[from], .all),
+            if (s.model_param == none and s.answer == .none and m.handsOwn(s.name)) switch (m.tags[fd.value]) {
+                .ctor => try f.noteCmdSite(fd.value, true),
+                .lambda => if (codes.items.len - from == 1) try f.noteTagger(fd.value, codes.items[from], .all),
                 else => {},
             };
-            const ty = m.typeOfInst(fd.value.int());
+            const ty = m.typeOfInst(fd.value);
             const view = if (m.fnType(ty)) |ft| try m.isView(ft.result.toOptional(), 0) else false;
             try fields.append(f.gpa, .{ .shape = s, .ty = ty, .from = from, .len = codes.items.len - from, .view = view });
         }

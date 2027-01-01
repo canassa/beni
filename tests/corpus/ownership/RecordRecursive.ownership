@@ -8,16 +8,16 @@ module RecordRecursive
   summary idloop: π2.x=  π2.y= ; res [.x= π2@0] [.y= π2@1]
   summary evenR: π2.x=  π2.y= ; res [.x= π2@0] [.y= π2@1]
   summary oddR: π2.x=  π2.y= ; res [.x= π2@0] [.y= π2@1]
-  summary rec1: π2.x=  π2.y= ; res [.x= fresh0 fresh2 π2@0] [.y= fresh1 fresh2 π2@1]
+  summary rec1: π2.x=  π2.y= ; res [.x= fresh0 fresh2 π2@0] [.y= fresh1 fresh3 π2@1]
   summary ident: π1.x=  π1.y= ; res [.x= π1@0] [.y= π1@1]
-  summary top:; res [.x= fresh3] [.y= fresh4]
-  summary c1:; res [.0.x= fresh5] [.0.y= fresh6] [.1.x= fresh5] [.1.y= fresh6]
-  summary c2:; res [.0.x= fresh7] [.0.y= fresh8] [.1.x= fresh7] [.1.y= fresh8]
+  summary top:; res [.x= fresh4] [.y= fresh5]
+  summary c1:; res [.0.x= fresh6] [.0.y= fresh7] [.1.x= fresh6] [.1.y= fresh7]
+  summary c2:; res [.0.x= fresh8] [.0.y= fresh9] [.1.x= fresh8] [.1.y= fresh9]
   summary c3:; res [.x= outside] [.y= outside]
-  summary k1:; res [.0.x= fresh9] [.0.y= fresh10] [.1.x= fresh9] [.1.y= fresh10]
-  summary k3:; res [.0.x= fresh11] [.0.y= fresh12] [.1.x= fresh11] [.1.y= fresh12]
-  summary l1:; res [.0.x= fresh13] [.0.y= fresh14] [.1.x= fresh13 fresh15 fresh16] [.1.y= fresh14 fresh16 fresh17]
-  summary tick: π2  π2 fn called (1.x= fresh18 fresh20) (1.y= fresh19 fresh20); res
+  summary k1:; res [.0.x= fresh10] [.0.y= fresh11] [.1.x= fresh10] [.1.y= fresh11]
+  summary k3:; res [.0.x= fresh12] [.0.y= fresh13] [.1.x= fresh12] [.1.y= fresh13]
+  summary l1:; res [.0.x= fresh14] [.0.y= fresh15] [.1.x= fresh14 fresh16 fresh17] [.1.y= fresh15 fresh18 fresh19]
+  summary tick: π2  π2 fn called (1.x= fresh20 fresh22) (1.y= fresh21 fresh22); res
   demands 6: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 total 6: accepted 0 (fresh 0, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 6
 cause unknown 1

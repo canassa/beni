@@ -1,0 +1,36 @@
+-- load
+<body>
+  <main>
+    <p id="gen">"0"</p>
+    <p id="b">"../.."</p>
+    <button id="t">"t"</button>
+    <button id="s">"s"</button>
+  </main>
+</body>
+-- click #t
+<body>
+  <main>
+    <p id="gen">"0"</p>
+    <p id="b">"#./.."</p>
+    <button id="t">"t"</button>
+    <button id="s">"s"</button>
+  </main>
+</body>
+-- click #s
+<body>
+  <main>
+    <p id="gen">"3"</p>
+    <p id="b">".#/##"</p>
+    <button id="t">"t"</button>
+    <button id="s">"s"</button>
+  </main>
+</body>
+-- click #t
+<body>
+  <main>
+    <p id="gen">"3"</p>
+    <p id="b">"##/##"</p>
+    <button id="t">"t"</button>
+    <button id="s">"s"</button>
+  </main>
+</body>

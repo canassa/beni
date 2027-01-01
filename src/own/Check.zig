@@ -5421,12 +5421,54 @@ pub const Mod = struct {
 
     // ---- one declaration --------------------------------------------------------------
 
+    /// A field of a record written at an entry's call (`Frame.entryCall`):
+    /// its name and the instruction of its value.
+    pub const EntryWritten = struct { name: InternPool.Symbol, value: u32 };
+
+    /// Whether `inst` is a call of a record alias's constructor with all its
+    /// arguments, each a field of the alias (`recordAliasStep`).
+    fn isRecordAliasCall(m: *Mod, inst: u32) bool {
+        if (m.tags[inst] != .call) return false;
+        const callee = m.datas[inst].lhs;
+        if (m.tags[callee] != .ctor and m.tags[callee] != .ext_ctor) return false;
+        if (!m.isRecordAliasCtor(callee)) return false;
+        const info = m.ctorInfo(callee) orelse return false;
+        const args = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[inst].rhs)), Inst.Index);
+        return args.len == info.arity and m.recordAliasStep(callee, 0) != null;
+    }
+
+    /// The fields of the record `arg` that an entry's call writes, each with
+    /// its value, or null where `arg` is no record written there (kernel §6
+    /// rule 13): a record literal, or a call of a record alias's constructor
+    /// with all its arguments, which builds that record (backend.md §4), its
+    /// `k`-th argument the alias's `k`-th field. The caller frees the slice.
+    pub fn entryFields(m: *Mod, arg: u32) Allocator.Error!?[]const EntryWritten {
+        if (m.tags[arg] == .record) {
+            const fs = m.bir.extraSlice(Bir.inlineRange(m.datas[arg]), Bir.Field);
+            const out = try m.gpa.alloc(EntryWritten, fs.len);
+            for (out, fs) |*o, fd| o.* = .{ .name = m.bir.symbol(fd.name), .value = fd.value.int() };
+            return out;
+        }
+        if (!m.isRecordAliasCall(arg)) return null;
+        const callee = m.datas[arg].lhs;
+        const at = m.ctorAt(callee).?;
+        const owner = m.in.birs.at(at[0]);
+        const body = owner.decl(owner.ctorAt(at[1]).decl).annotation.unwrap().?;
+        const names = owner.extraSlice(Bir.inlineRange(owner.instData(body)), Bir.Field);
+        const args = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[arg].rhs)), Inst.Index);
+        if (names.len != args.len) return null;
+        const out = try m.gpa.alloc(EntryWritten, args.len);
+        for (out, names, args) |*o, nm, a| o.* = .{ .name = owner.symbol(nm.name), .value = a.int() };
+        return out;
+    }
+
     /// Walk declaration `di` to its contract, or null: it has no body, no
     /// signature, or its walk gave up (kernel §3.3; then its lines are all
     /// refused, and `limits` says so).
     /// The entry row whose record is declaration `di`'s body (kernel §6
     /// rule 13, *A program record bound to a name*), or null. The body is a
-    /// record literal; `di` is no `pub` value, so no other module, no host
+    /// record literal or a record alias's constructor called with all its
+    /// arguments (`entryFields`); `di` is no `pub` value, so no other module, no host
     /// and no dispatch names it; the module reads it once (`Prepass.read_count`),
     /// in a parameterless initializer outside any lambda (`Prepass.reader`);
     /// and that read is the one argument of a call of an `entry` row of one
@@ -5436,7 +5478,7 @@ pub const Mod = struct {
         const d = m.bir.decls[di];
         if (d.kind != .value or d.is_pub or m.bir.ownSlotsV2(d).len != 0) return null;
         const body = d.body.unwrap() orelse return null;
-        if (m.tags[body.int()] != .record) return null;
+        if (m.tags[body.int()] != .record and !m.isRecordAliasCall(body.int())) return null;
         if (di >= m.prepass.read_count.len or m.prepass.read_count[di] != 1) return null;
         const rd = m.prepass.reader[di];
         if (rd == none) return null;

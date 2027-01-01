@@ -1,0 +1,59 @@
+-- The live twin of RecursiveStepBoard: `step` answers a board whose two rows are
+-- one list (`List.repeat (List.repeat True 2) 2`), so a toggle of one row in
+-- place would show in the other. The draft's site of the rows stands at
+-- `.board[*]` twice, and the entry still refuses `update`'s write of the rows
+-- (ownership-kernel.md §4.2, amended 2027-01-01; #3083).
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    board : List (List Bool)
+    gen : Int
+
+
+type Msg
+    = Toggle Int Int
+    | StepMany Int
+
+
+init : ⊤ → Model
+init ⊤ = { board = List.initialize 2 λ_ → List.repeat False 2, gen = 0 }
+
+
+step : Model → Model
+step model = { model | board = List.repeat (List.repeat True 2) 2, gen = model.gen + 1 }
+
+
+repeatStep : Int, Model → Model
+repeatStep n model = if n ≤ 0 then model else repeatStep (n - 1) (step model)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Toggle r c →
+            { model | board = List.update model.board r λrow → List.set row c True }
+
+        StepMany n →
+            repeatStep n model
+
+
+cellText : Bool → String
+cellText v = if v then "#" else "."
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p id="gen">{String.fromInt model.gen}</p>
+        <p id="b">
+            {String.join (List.map model.board λrow → String.join (List.map row cellText) "") "/"}
+        </p>
+        <button id="t" onClick={Toggle 0 0}>t</button>
+        <button id="s" onClick={StepMany 3}>s</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = init, update = update, view = view }

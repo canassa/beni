@@ -16,17 +16,17 @@ module ViewFoldRoute
   91:15 call ViewFoldRoute.incAll <call ViewFoldRoute.ident>⟨List⟩: accepted call
   98:17 call ViewFoldRoute.incAll <call ViewFoldRoute.deeper>#Rose.0: accepted call
   98:17 call ViewFoldRoute.incAll <call ViewFoldRoute.deeper>⟨List⟩: accepted call
-  summary incAll: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh2]
-  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh3 fresh4]
+  summary incAll: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh5]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh4 fresh6 fresh7]
   summary ident: π1#Rose.0  π1⟨List⟩ ; res [#Rose.0 π1@0] [⟨List⟩ π1@1]
-  summary deep: π1  π1⟨List⟩ ; res [#Rose.0 fresh5] [⟨List⟩ π1@0 π1@1]
-  summary deeper: π1  π1⟨List⟩ ; res [#Rose.0 fresh6] [⟨List⟩ fresh7 π1@0 π1@1]
-  summary viewRead: π1 W π1⟨List⟩ W; res [.0#Rose.0 fresh8 fresh9] [.0⟨List⟩ fresh8] [.1 π1@0] [.1⟨List⟩ π1@1]
-  summary viewIdent: π1 W π1⟨List⟩ W; res [.0#Rose.0 fresh10 fresh11] [.0⟨List⟩ fresh10] [.1 π1@0] [.1⟨List⟩ π1@1]
-  summary viewDead: π1 W π1⟨List⟩ W; res [#Rose.0 fresh12 fresh13] [⟨List⟩ fresh12]
-  summary copyRead: π1  π1⟨List⟩ W; res [.0#Rose.0 fresh14 fresh15] [.0⟨List⟩ fresh14] [.1 π1@0] [.1⟨List⟩ π1@1]
-  summary freshRead: π1  π1⟨List⟩ ; res [.0#Rose.0 fresh16 fresh17] [.0⟨List⟩ fresh16] [.1 π1@0] [.1⟨List⟩ π1@1]
-  summary freshDeeper:; res [#Rose.0 fresh18] [⟨List⟩ fresh18]
+  summary deep: π1  π1⟨List⟩ ; res [#Rose.0 fresh8] [⟨List⟩ π1@0 π1@1]
+  summary deeper: π1  π1⟨List⟩ ; res [#Rose.0 fresh9] [⟨List⟩ fresh10 π1@0 π1@1]
+  summary viewRead: π1 W π1⟨List⟩ W; res [.0#Rose.0 fresh11 fresh12] [.0⟨List⟩ fresh13] [.1 π1@0] [.1⟨List⟩ π1@1]
+  summary viewIdent: π1 W π1⟨List⟩ W; res [.0#Rose.0 fresh14 fresh15] [.0⟨List⟩ fresh16] [.1 π1@0] [.1⟨List⟩ π1@1]
+  summary viewDead: π1 W π1⟨List⟩ W; res [#Rose.0 fresh17 fresh18] [⟨List⟩ fresh19]
+  summary copyRead: π1  π1⟨List⟩ W; res [.0#Rose.0 fresh20 fresh21] [.0⟨List⟩ fresh22] [.1 π1@0] [.1⟨List⟩ π1@1]
+  summary freshRead: π1  π1⟨List⟩ ; res [.0#Rose.0 fresh23 fresh24] [.0⟨List⟩ fresh25] [.1 π1@0] [.1⟨List⟩ π1@1]
+  summary freshDeeper:; res [#Rose.0 fresh26] [⟨List⟩ fresh27]
   demands 17: accepted 14 (fresh 0, call 8, param 6, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 total 17: accepted 14 (fresh 0, call 8, param 6, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 cause later-use 3

@@ -6,9 +6,9 @@ module FoldLevels
   summary sub: π1 W; res [.0 fresh0 fresh1 π1@0] [.1 π1@0]
   summary rose: π1 W; res [.0 fresh2 π1@0] [.1 π1@0]
   summary fresh:; res [ fresh3 fresh4 fresh5]
-  summary build:; res [#Node.1 fresh7 fresh8] [#Node.1 fresh6]
+  summary build:; res [#Node.1 fresh7 fresh8 fresh9 fresh10] [#Node.1 fresh6]
   summary size: π1#Node.1  π1#Node.1 ; res
-  summary pushRoot:; res [.0#Node.1 fresh9 fresh10] [.0#Node.1 fresh11]
+  summary pushRoot:; res [.0#Node.1 fresh11 fresh12 fresh13 fresh14] [.0#Node.1 fresh15]
   demands 4: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 4: accepted 2 (fresh 1, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 cause later-use 2
