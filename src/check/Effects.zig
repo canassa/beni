@@ -166,6 +166,8 @@ erasures: std.ArrayList(Erasure.Item) = .empty,
 foreign_calls: []const bool = &.{},
 /// The imported values a use read whose own class suspends.
 terminals: std.ArrayList(Terminal) = .empty,
+/// Imported copies of classes a write elsewhere may make impure (`EffectPlan.hold`).
+held: std.ArrayList(Var) = .empty,
 /// Every lambda's and `let` definition's own arrow (§16.2).
 fns: std.ArrayList(Fn) = .empty,
 /// Every imported value's and method's type at its use (§16.2).
@@ -262,6 +264,7 @@ pub fn deinit(e: *Effects) void {
     e.foreign_syncs.deinit(gpa);
     e.erasures.deinit(gpa);
     e.terminals.deinit(gpa);
+    e.held.deinit(gpa);
     e.fns.deinit(gpa);
     e.uses.deinit(gpa);
     e.probes.deinit(gpa);
@@ -437,6 +440,7 @@ pub fn applyImported(e: *Effects, iface: *const Interface, scheme: Interface.Sch
         try e.seed(rep, rung);
         if (class.realms != 0) try e.realm_seeds.append(e.gpa, .{ .v = rep, .forbidden = class.realms });
         if (class.erased != 0) try e.erasures.append(e.gpa, .{ .v = rep, .bits = class.erased, .demand = if (!demands_sync) null else e.importedDemand(iface, scheme, e.firstSite(@intCast(c)), rep, site_inst) });
+        if (class.held) try e.held.append(e.gpa, rep);
         // Where a `sync` chain ends (§15.4): this use suspends by itself;
         // or a `pure` one's: it is impure by itself, through more than `Debug`.
         if (rung.effectful()) try e.terminals.append(e.gpa, .{ .v = rep, .site = site_inst, .level = rung });
@@ -690,6 +694,8 @@ pub const Solved = struct {
     /// joined after step 1 of the solve.
     fixed: std.ArrayList(bool) = .empty,
     any_fixed: bool = false,
+    /// Per node, or empty: a class `EffectPlan.hold` found held, gpa-owned.
+    held: []bool = &.{},
     /// Whether any demand is a `pure` one: if not, a walk for demands stops
     /// at the first (`EffectsSummary.reachesDemand`).
     any_pure: bool = false,
@@ -731,6 +737,7 @@ pub const Solved = struct {
         s.classes.deinit(gpa);
         s.deps.deinit(gpa);
         s.fixed.deinit(gpa);
+        gpa.free(s.held);
         s.outs.deinit(gpa);
     }
 
@@ -1473,20 +1480,9 @@ fn applyRecord(e: *Effects, r: Record, target: u32, work: *std.ArrayList(u32), s
     }
 }
 
-/// What the writer needs of one declaration to write its block.
-pub const Publication = struct {
-    effects: *Effects,
-    decl: u32,
-};
-
-/// Whether a scheme has classes to inspect for publication. A pure class can
-/// still join distinct scheme variables, so its sites must be checked too.
-pub fn publishes(e: *const Effects, decl: u32) bool {
-    return e.solved.classesOf(decl).len != 0;
-}
-
-/// The block of `decl`'s scheme, appended to the record's `extra`: in
-/// `EffectsBlock.zig`.
+/// Publication to the interface: in `EffectsBlock.zig`.
+pub const Publication = @import("EffectsBlock.zig").Publication;
+pub const publishes = @import("EffectsBlock.zig").publishes;
 pub const writeBlock = @import("EffectsBlock.zig").write;
 
 pub const View = @import("EffectsView.zig").View;

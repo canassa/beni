@@ -97,7 +97,9 @@ pub const magic = "BENIDSP\x00";
 /// evidence (#3415).
 /// 18: a decl row's convention may be `read`, an applied function read
 /// through its read entry (#3429).
-pub const format_version: u32 = 18;
+/// 19: an effect row's byte 6 carries `held` in bit 1, a call the release
+/// optimiser keeps (#3527).
+pub const format_version: u32 = 19;
 
 pub const Column = enum(u32) {
     terms,
@@ -354,7 +356,7 @@ pub fn write(
         std.mem.writeInt(u32, row[0..4], @backingInt(s.inst), .little);
         row[4] = @backingInt(s.own);
         row[5] = @backingInt(s.body);
-        row[6] = @intFromBool(s.impure);
+        row[6] = @as(u8, @intFromBool(s.impure)) | @as(u8, @intFromBool(s.held)) << 1;
     }
     const effect_decls = try gpa.alloc(u8, d.effect_decls.len * Column.effect_decls.width());
     defer gpa.free(effect_decls);
@@ -925,11 +927,8 @@ fn decode(gpa: Allocator, bytes: []const u8, in: *Interning) ReadError!Loaded {
                 .inst = @fromBackingInt(@intCast(std.mem.readInt(u32, row[0..4], .little))),
                 .own = std.enums.fromInt(Dispatch.Suspend, row[4]) orelse return error.BadSidecar,
                 .body = std.enums.fromInt(Dispatch.Suspend, row[5]) orelse return error.BadSidecar,
-                .impure = switch (row[6]) {
-                    0 => false,
-                    1 => true,
-                    else => return error.BadSidecar,
-                },
+                .impure = if (row[6] > 3) return error.BadSidecar else row[6] & 1 != 0,
+                .held = row[6] & 2 != 0,
             };
         }
     }

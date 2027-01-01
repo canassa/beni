@@ -4769,6 +4769,14 @@ pub const Lowerer = struct {
         return l.reaches(value, .effect);
     }
 
+    /// `mayHaveEffect`, or a call through a held class (`Dispatch.EffectSite.held`):
+    /// what the release optimiser must keep. Only keeping reads it, so it
+    /// refuses nothing (transparent-effects-proposal.md §14.3 rule 3, amended
+    /// 2027-01-01; #3527).
+    fn keptForEffect(l: *Lowerer, value: Inst.Index) bool {
+        return l.reaches(value, .kept);
+    }
+
     /// Whether a branch of `case` `inst` may suspend here.
     fn branchesYield(l: *Lowerer, inst: Inst.Index) bool {
         return l.branchesReach(inst, .suspension);
@@ -4786,6 +4794,8 @@ pub const Lowerer = struct {
         suspension,
         /// A call that may be impure or suspend in some use of the body.
         effect,
+        /// `effect`, or a call through a held class.
+        kept,
     };
 
     fn callHits(l: *Lowerer, inst: Inst.Index, comptime probe: Probe) bool {
@@ -4793,6 +4803,7 @@ pub const Lowerer = struct {
         return switch (probe) {
             .suspension => l.suspendsHere(site.own),
             .effect => site.impure or site.own != .no,
+            .kept => site.impure or site.held or site.own != .no,
         };
     }
 
@@ -4941,7 +4952,7 @@ pub const Lowerer = struct {
                     // it always was: a hole whose lowering would nest a suspension
                     // point is refused (§16.3). For an effect it is yes, which costs
                     // a release build only the binding of a view nothing reads.
-                    .markup => return probe == .effect,
+                    .markup => return probe != .suspension,
                     // A read of a thunk runs its body with the evidence the
                     // read hands it, which the checker marks where it may be
                     // impure (transparent-effects-proposal.md §14.3 rule 1,
@@ -7318,7 +7329,7 @@ pub const Lowerer = struct {
             // way). Unlisted, a record key nothing reads went with its
             // temporary (`Spec.dropKeys`), and two pinned getters were
             // folded back into the sorted keys.
-            if (l.mayHaveEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
+            if (l.keptForEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
             values[i] = try l.ident(n, p);
         }
     }
@@ -7512,7 +7523,7 @@ pub const Lowerer = struct {
             // up read by nothing — a record key `Spec.dropKeys` drops, or a
             // `let` that becomes this name — and the value is evaluated
             // all the same.
-            if (l.mayHaveEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
+            if (l.keptForEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
             l.expr_height = outer;
             return l.ident(n, p);
         }
@@ -11363,7 +11374,7 @@ pub const Lowerer = struct {
             try l.constDecl(out, n, v.*, l.pos(inst));
             // Kept for its effect: specialisation may decide the test from
             // what the operand is known to be, and then nothing reads it.
-            if (l.mayHaveEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
+            if (l.keptForEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
             v.* = try l.ident(n, p);
         }
         const subject = if (on_right) values[0] else values[values.len - 1];
@@ -13300,7 +13311,7 @@ pub const Lowerer = struct {
                             const init_inst = l.bir.extraSlice(l.bir.subRange(@fromBackingInt(@intCast(l.bir.instData(value_inst).rhs))), Inst.Index)[0];
                             const init = try l.expr(out, init_inst);
                             try out.append(l.scratch, try l.add(.let_decl, p, @backingInt(n), @backingInt(init.toOptional())));
-                            if (l.mayHaveEffect(init_inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
+                            if (l.keptForEffect(init_inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
                             return;
                         }
                         // A loop called once, its value bound here: the
@@ -13341,7 +13352,7 @@ pub const Lowerer = struct {
                         try l.constDecl(out, n, value, p);
                         // Read by nothing or not, a binding that may have an
                         // effect is evaluated: the release optimiser keeps it.
-                        if (l.mayHaveEffect(value_inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
+                        if (l.keptForEffect(value_inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
                         return;
                     }
                     // A `let_def` with parameters is already its own hoisted
@@ -14013,7 +14024,7 @@ pub const Lowerer = struct {
             try l.constDecl(out, n, value.*, l.pos(arg));
             // Read by nothing or not, an argument that may have an effect is
             // evaluated: the release optimiser keeps it.
-            if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
+            if (l.keptForEffect(arg)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
             value.* = try l.ident(n, l.pos(arg));
         }
         const saved: InlineSaved = .{
@@ -14226,7 +14237,7 @@ pub const Lowerer = struct {
             const n = try l.fresh(l.well.temp);
             try l.constDecl(out, n, value.*, l.pos(arg));
             stmt.* = out.items[out.items.len - 1];
-            if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, stmt.*.?);
+            if (l.keptForEffect(arg)) try l.effect_keep.append(l.scratch, stmt.*.?);
             value.* = try l.ident(n, l.pos(arg));
         }
         const saved: InlineSaved = .{
@@ -14495,7 +14506,7 @@ pub const Lowerer = struct {
         if (l.bir.instTag(at) == .case and !(l.suspendable and l.branchesYield(at))) {
             const before = out.items.len;
             try l.discardCase(out, at);
-            if (!l.mayHaveEffect(at)) try l.pure_discards.appendSlice(l.scratch, out.items[before..]);
+            if (!l.keptForEffect(at)) try l.pure_discards.appendSlice(l.scratch, out.items[before..]);
             return;
         }
         // A call of a function written in place whose value nothing reads:
@@ -14531,7 +14542,7 @@ pub const Lowerer = struct {
         const value = try l.expr(out, at);
         const before = out.items.len;
         try l.discardValue(out, value, p);
-        if (l.mayHaveEffect(at)) return;
+        if (l.keptForEffect(at)) return;
         try l.pure_discards.appendSlice(l.scratch, out.items[before..]);
     }
 
@@ -14613,7 +14624,7 @@ pub const Lowerer = struct {
     fn bindSubjectOf(l: *Lowerer, out: *StmtList, value: Node.Index, source: Inst.Index, p: u32) !Node.Index {
         const before = out.items.len;
         const bound = try l.bindSubject(out, value, p);
-        if (out.items.len > before and l.mayHaveEffect(source))
+        if (out.items.len > before and l.keptForEffect(source))
             try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
         return bound;
     }
@@ -16858,7 +16869,7 @@ pub const Lowerer = struct {
         // function called here is taken to have one.
         const bound = try l.fresh(try l.interner.getOrPut(l.gpa, "init"));
         try l.constDecl(&stmts, bound, value, p);
-        if (if (body) |b| l.mayHaveEffect(b) else true) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
+        if (if (body) |b| l.keptForEffect(b) else true) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
         try st.blocks.items[@backingInt(block)].appendSlice(l.scratch, stmts.items);
         return l.ident(bound, p);
     }
@@ -18416,7 +18427,7 @@ pub const Lowerer = struct {
         const value = try l.expr(&stmts, f);
         const bound = try l.fresh(try l.interner.getOrPut(l.gpa, "update"));
         try l.constDecl(&stmts, bound, value, p);
-        if (l.mayHaveEffect(f)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
+        if (l.keptForEffect(f)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
         try st.blocks.items[@backingInt(block)].appendSlice(l.scratch, stmts.items);
         return try l.ident(bound, p);
     }
@@ -20452,9 +20463,9 @@ pub const Lowerer = struct {
             // Index lowering replaces each arm body with a number. Only
             // its remaining control expression can affect this initializer.
             const effect = if (ov.mode == .index)
-                l.reachesProjected(ov.arms.value, .effect, ov.arms.bodies, skip)
+                l.reachesProjected(ov.arms.value, .kept, ov.arms.bodies, skip)
             else
-                l.mayHaveEffect(ov.arms.value);
+                l.keptForEffect(ov.arms.value);
             if (effect) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
         } else {
             try stmts.append(l.scratch, try l.add(.let_decl, p, @backingInt(n), @backingInt(Node.OptionalIndex.none)));
@@ -21455,7 +21466,7 @@ pub const Lowerer = struct {
                             try l.constDecl(stmts, n, value.*, l.pos(arg));
                             // Kept for its effect: an `update` arm may read nothing of
                             // the message's field, and then nothing reads this binding.
-                            if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
+                            if (l.keptForEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
                             value.* = try l.ident(n, p);
                         }
                         const layers = try l.scratch.alloc(Layer, 1);
@@ -21559,7 +21570,7 @@ pub const Lowerer = struct {
                         try l.constDecl(stmts, n, value.*, l.pos(arg));
                         // Kept for its effect: an `update` arm may read nothing of
                         // the message's field, and then nothing reads this binding.
-                        if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
+                        if (l.keptForEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
                         value.* = try l.ident(n, p);
                     }
                     const layers = try l.scratch.alloc(Layer, out.layers.len + 1);
@@ -21918,7 +21929,7 @@ pub const Lowerer = struct {
                             try l.constDecl(stmts, n, value.*, l.pos(arg));
                             // Kept for its effect: an `update` arm may read nothing of
                             // the message's field, and then nothing reads this binding.
-                            if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
+                            if (l.keptForEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
                             value.* = try l.ident(n, p);
                         }
                         return .{ .key = .{ .key = found.key, .args = try l.messageArgs(found, callee, values, p) } };
@@ -22019,7 +22030,7 @@ pub const Lowerer = struct {
                         try l.constDecl(stmts, n, f.*, l.pos(arg));
                         // Kept for its effect: an `update` arm may read nothing of
                         // the message's field, and then nothing reads this binding.
-                        if (l.mayHaveEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
+                        if (l.keptForEffect(arg)) try l.effect_keep.append(l.scratch, stmts.items[stmts.items.len - 1]);
                         f.* = try l.ident(n, l.pos(arg));
                     }
                     try layers.append(l.scratch, .{ .ctor = callee, .fields = fields, .at = if (inner) |x| @intCast(x) else null });
@@ -22459,7 +22470,7 @@ pub const Lowerer = struct {
             else => blk: {
                 const n = try l.fresh(l.well.temp);
                 try l.constDecl(out, n, value, l.pos(inst));
-                if (l.mayHaveEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
+                if (l.keptForEffect(inst)) try l.effect_keep.append(l.scratch, out.items[out.items.len - 1]);
                 break :blk .{ .name = n };
             },
         };

@@ -248,7 +248,11 @@ pub const EffectBlock = struct {
     /// class of the declaring module, a cell that its own reads call at that
     /// rung, so a use's copy must not rise above it (§14.3 rule 3, amended
     /// 2026-12-31; #2126).
-    pub const Class = struct { rung: u32, realms: u8 = 0, sync: bool, sensitive: bool = false, erased: u2 = 0, effectful: bool = false, pure: bool = false, cell: bool = false, deps: []const u32 };
+    /// Bit 15, `held`: the class is, or is reached from, a fixed class of
+    /// the declaring module that a write in another module may make impure,
+    /// so a call through it is kept by the release optimiser (§14.3 rule 3,
+    /// amended 2027-01-01; #3527). It is no demand.
+    pub const Class = struct { rung: u32, realms: u8 = 0, sync: bool, sensitive: bool = false, erased: u2 = 0, effectful: bool = false, pure: bool = false, cell: bool = false, held: bool = false, deps: []const u32 };
 
     /// A dependency with this bit carries realm availability only.
     pub const realm_only: u32 = 1 << 31;
@@ -260,9 +264,10 @@ pub const EffectBlock = struct {
     pub const effectful_bit: u32 = 1 << 12;
     pub const pure_bit: u32 = 1 << 13;
     pub const cell_bit: u32 = 1 << 14;
+    pub const held_bit: u32 = 1 << 15;
 
     fn validWord(word: u32) bool {
-        return word & ~(sync_bit | sensitive_bit | erased_mask | effectful_bit | pure_bit | cell_bit | 0x1f0000 | 0xff) == 0 and word & 0xff <= 2;
+        return word & ~(sync_bit | sensitive_bit | erased_mask | effectful_bit | pure_bit | cell_bit | held_bit | 0x1f0000 | 0xff) == 0 and word & 0xff <= 2;
     }
 
     /// Whether the declaration has a second, suspendable body (§16.2): some
@@ -288,7 +293,7 @@ pub const EffectBlock = struct {
         var k: u32 = 0;
         while (true) : (k += 1) {
             const deps = b.words[at + 1];
-            if (k == i) return .{ .rung = b.words[at] & 0xff, .realms = @intCast((b.words[at] >> 16) & 0x1f), .sync = b.words[at] & sync_bit != 0, .sensitive = b.words[at] & sensitive_bit != 0, .erased = @intCast((b.words[at] & erased_mask) >> erased_shift), .effectful = b.words[at] & effectful_bit != 0, .pure = b.words[at] & pure_bit != 0, .cell = b.words[at] & cell_bit != 0, .deps = b.words[at + 2 ..][0..deps] };
+            if (k == i) return .{ .rung = b.words[at] & 0xff, .realms = @intCast((b.words[at] >> 16) & 0x1f), .sync = b.words[at] & sync_bit != 0, .sensitive = b.words[at] & sensitive_bit != 0, .erased = @intCast((b.words[at] & erased_mask) >> erased_shift), .effectful = b.words[at] & effectful_bit != 0, .pure = b.words[at] & pure_bit != 0, .cell = b.words[at] & cell_bit != 0, .held = b.words[at] & held_bit != 0, .deps = b.words[at + 2 ..][0..deps] };
             at += 2 + deps;
         }
     }
@@ -306,7 +311,7 @@ pub const EffectBlock = struct {
             const at = it.at;
             const deps = it.words[at + 1];
             it.at += 2 + deps;
-            return .{ .rung = it.words[at] & 0xff, .realms = @intCast((it.words[at] >> 16) & 0x1f), .sync = it.words[at] & sync_bit != 0, .sensitive = it.words[at] & sensitive_bit != 0, .erased = @intCast((it.words[at] & erased_mask) >> erased_shift), .effectful = it.words[at] & effectful_bit != 0, .pure = it.words[at] & pure_bit != 0, .cell = it.words[at] & cell_bit != 0, .deps = it.words[at + 2 ..][0..deps] };
+            return .{ .rung = it.words[at] & 0xff, .realms = @intCast((it.words[at] >> 16) & 0x1f), .sync = it.words[at] & sync_bit != 0, .sensitive = it.words[at] & sensitive_bit != 0, .erased = @intCast((it.words[at] & erased_mask) >> erased_shift), .effectful = it.words[at] & effectful_bit != 0, .pure = it.words[at] & pure_bit != 0, .cell = it.words[at] & cell_bit != 0, .held = it.words[at] & held_bit != 0, .deps = it.words[at + 2 ..][0..deps] };
         }
     };
 
