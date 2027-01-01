@@ -19697,6 +19697,8 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
                 st.answer_exact = s.kind == .answer and !c.casts and !try f.argsCast(c, args);
                 defer st.answer_exact = false;
                 st.part_wide = f.m.loc.layoutEntries(rlayout)[e].kind.wide();
+                // The default, not the value before: a nested expansion
+                // leaves the outer one reading more entries, never fewer.
                 defer st.part_wide = true;
                 try f.answerOfParam(base, s, st.suffix, st, 0);
             },

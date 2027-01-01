@@ -4986,7 +4986,7 @@ paths:
     wide (its own locations below are not asked apart); an entry at the part is read as before. The
     caller's location asks the cells at its own place: an entry of the answer above it that is not
     wide holds one object of its own place (a list, not its elements), and one below it holds cells
-    that the caller's own locations below ask for. Where no entry is kept, every entry the cover
+    that the caller's own locations below ask for. This rests on a fact of every layout (`Loc`): a location that is not wide has locations of its own at every place below it that holds a cell, since a layout that would overflow is one wide root, and a cycle's and a member's labels are read whole. Where no entry is kept, every entry the cover
     finds is read, as before. Before, `List.map xs func` read at `List (List b)` held the callback's
     list and its elements at both `[*]` and `[*][*]`, so `List.concatMap rows λr → r.tags` answered
     the rows' tag lists as its elements, a view's `String.join` of it let them escape, and `update`'s
