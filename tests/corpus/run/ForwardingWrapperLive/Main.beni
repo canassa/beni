@@ -1,0 +1,46 @@
+-- The live twin of ForwardingWrapper: each wrapper answers a lambda that is
+-- no forwarding one, since it hands the wrapped function one parameter twice
+-- (`λxs _ → f xs xs`) or in another order, so it is walked as a lambda, and
+-- the list the writer is handed is read after the write. Each is refused
+-- (ownership-kernel.md §6 rule 3, *A lambda that forwards to the frame's own
+-- function*, added 2027-01-01; #3117).
+import Io
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+both : (List Int, List Int → List Int) → (List Int, List Int → List Int)
+both f = λxs _ → f xs xs
+
+
+swapped : (List Int, List Int → List Int) → (List Int, List Int → List Int)
+swapped f = λxs ys → f ys xs
+
+
+pushLen : List Int, List Int → List Int
+pushLen xs ys =
+    r = List.push xs 7
+    List.push r (List.length ys)
+
+
+same : ⊤ → String
+same ⊤ =
+    y = [ 1, 2 ]
+    z = (both pushLen) y [ 5 ]
+    ints z
+
+
+other : ⊤ → String
+other ⊤ =
+    y = [ 1, 2 ]
+    z = (swapped pushLen) [ 5 ] y
+    ints y ++ "/" ++ ints z
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ same ⊤, other ⊤ ]
