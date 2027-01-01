@@ -6207,7 +6207,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.print (use (Node (T [ inner ]) [ inner ]))
         \\
         },
-        .{ .name = "CycleEscape", .why = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .write = "List.push kids", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
+        .{ .name = "CycleEscape", .why = "`keepA` gives the value inside `Node` in `t` to a cell, which owns what it holds", .write = "List.push kids", .stored = "`keepA` gives the value inside `Node` in `t` to a cell, which owns what it holds", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6250,7 +6250,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleAncestor", .why = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .write = "List.push l", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
+        .{ .name = "CycleAncestor", .why = "`keepA` gives the value inside `Node` in `t` to a cell, which owns what it holds", .write = "List.push l", .stored = "`keepA` gives the value inside `Node` in `t` to a cell, which owns what it holds", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6293,7 +6293,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleRow", .why = "`keepR` changes a part of the value inside `Node` in `t` in place, but `grow`", .write = "List.push kids", .stored = "`keepR` changes a part of the value inside `Node` in `t` in place, but `grow`", .text =
+        .{ .name = "CycleRow", .why = "`keepR` gives the `n` field of the value inside `Node` in `t` to a cell, which", .write = "List.push kids", .stored = "`keepR` gives the `n` field of the value inside `Node` in `t` to a cell, which", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6339,7 +6339,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleRowField", .why = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .write = "List.push b.extra", .stored = "`keepA` changes the value inside `Node` in `t` in place, but `grow` reads it", .text =
+        .{ .name = "CycleRowField", .why = "`keepA` gives the value inside `Node` in `t` to a cell, which owns what it holds", .write = "List.push b.extra", .stored = "`keepA` gives the value inside `Node` in `t` to a cell, which owns what it holds", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6387,7 +6387,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleNested", .why = "`keepNested` changes the value inside `Node` in the value inside `O` in `t` in", .write = "List.push kids", .stored = "`keepNested` changes the value inside `Node` in the value inside `O` in `t` in", .text =
+        .{ .name = "CycleNested", .why = "`keepNested` gives the value inside `Node` in the value inside `O` in `t` to a", .write = "List.push kids", .stored = "`keepNested` gives the value inside `Node` in the value inside `O` in `t` to a", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6438,7 +6438,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleMerged", .why = "`keepB` changes the value inside `Node` in `t.x` in place, but `grow` reads it", .write = "List.push kids", .stored = "`keepB` changes the value inside `Node` in `t.x` in place, but `grow` reads it", .text =
+        .{ .name = "CycleMerged", .why = "`keepB` gives the value inside `Node` in `t.x` to a cell, which owns what it", .write = "List.push kids", .stored = "`keepB` gives the value inside `Node` in `t.x` to a cell, which owns what it", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)
@@ -6507,7 +6507,7 @@ test "ownership: the siblings of the sixth blind test are refused" {
         \\    Node.done
         \\
         },
-        .{ .name = "CycleAboveVariable", .why = "`keepA` changes the value inside `Node` in each item of `l` in place, but `grow`", .write = "List.push ts", .stored = "`keepA` changes the value inside `Node` in each item of `l` in place, but `grow`", .text =
+        .{ .name = "CycleAboveVariable", .why = "`keepA` gives the value inside `Node` in each item of `l` to a cell, which owns", .write = "List.push ts", .stored = "`keepA` gives the value inside `Node` in each item of `l` to a cell, which owns", .text =
         \\import Io
         \\import List
         \\import Node exposing (Program)

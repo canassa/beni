@@ -106,7 +106,8 @@ pub const magic = "OWN3BLK\x00";
 /// 20: `Fn.borrow` and `Fn.pair_apart` (kernel §13 item 14, rule (B)).
 /// 21: no frame follows a cell (kernel §13 item 14, *What goes*): no
 /// renewal, no moment, no path, no mark, and none of item 12's facts.
-pub const version: u32 = 21;
+/// 22: `flag_t`, a location every write of which is a store (#3366).
+pub const version: u32 = 22;
 
 /// The most bytes of a block (half of `cache/Dir.max_entry_bytes`, the
 /// largest entry that the cache reads): a module whose block is larger has
