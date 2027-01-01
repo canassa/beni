@@ -83,9 +83,9 @@ pub const no_owner = std.math.maxInt(u32);
 /// no call wrote.
 pub const Site = struct { call: u32 = none, ambient: u32 = none };
 
-/// Which boundary put a demand on its class (§15.2).
-/// `.value` is a top-level value other than `main` (§15.2 item 7).
-pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor, read };
+/// Which boundary put a demand on its class (§15.2). `.value` is a top-level value other than
+/// `main` (§15.2 item 7), `.cell` an imported cell's rung (§14.3 rule 3, amended 2026-12-31).
+pub const DemandKind = enum(u8) { argument, handler, row, key, main, value, method, signature, extractor, read, cell };
 
 /// "This class must not suspend" (§15.1), recorded before the run: `v`
 /// carries the class, `site` is the instruction it is attributed to.
@@ -453,6 +453,7 @@ pub fn applyImported(e: *Effects, iface: *const Interface, scheme: Interface.Sch
         if (class.sync or class.pure) {
             var d = e.importedDemand(iface, scheme, e.firstSite(@intCast(c)), rep, site_inst);
             d.pure = class.pure;
+            if (class.cell) d.kind = .cell;
             try e.demand(d);
         }
     }

@@ -1,0 +1,73 @@
+-- A click's command makes 50 tracked requests to a `data:` URL, one after
+-- another, and the page shows how many were answered and the last text.
+-- The driver's snapshot comes after every answer has been read: its settle
+-- counts the host's `fetch` of a `data:` URL, the `Response` body methods,
+-- and the `read()` of the body's reader that a tracked request reads its
+-- body with, chunk by chunk (boundary.md §9.8.12 (e); #3503).
+--
+-- In Chrome the host answers each `read()` of a `data:` body in real time,
+-- after the turn of the event loop that ends a settle; when the driver did
+-- not count those reads, the snapshot showed the page before the command
+-- was done.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Http
+import Sub
+import Tea
+
+
+type Msg
+    = Ask
+    | Asked (Int × String)
+
+
+-- `n` more tracked requests, then how many were answered and the last text.
+asks : Int, Int, String → Int × String
+asks n answered last =
+    if n == 0 then
+        ( answered, last )
+    else
+        result =
+            Http.request
+                { method = "GET"
+                , headers = []
+                , url = "data:text/plain,hello%20${String.fromInt n}"
+                , body = Http.emptyBody
+                , expect = Http.expectString
+                , timeout = Nothing
+                , tracker = Just λ_ → ⊤
+                }
+        case result of
+            Ok text →
+                asks (n - 1) (answered + 1) text
+
+            Err _ →
+                asks (n - 1) answered "failed"
+
+
+update : Msg, String → String × Cmd Msg
+update msg shown =
+    case msg of
+        Ask →
+            ( shown, Cmd.task (λ⊤ → asks 50 0 "") Asked )
+
+        Asked ( answered, last ) →
+            ( "answered: ${String.fromInt answered} of 50, last: ${last}", Cmd.none )
+
+
+view : String → Html Msg
+view shown =
+    <main>
+        <button id="ask" onClick={Ask}>ask</button>
+        <output id="log">{shown}</output>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "", Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

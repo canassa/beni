@@ -1,0 +1,36 @@
+-- run: a registry keeps the handlers another module gives it, when they do
+-- not suspend (transparent-effects-proposal.md §14.3 rule 3, amended
+-- 2026-12-31; #2126). `Registry` calls what its cells hold as functions
+-- that cannot suspend, and a write from another module may not raise that
+-- rung (`check/bad/CellWriteFromAnotherModule`,
+-- `check/bad/CellWriteThroughSetter`). An impure handler stays under it:
+-- `counted`, stored through a setter, updates a cell of this module; a
+-- plain λ is stored through the setter that wraps it; and `stamped` is
+-- written straight into an exported cell. Each is called where `Registry`
+-- reads it, every time.
+import Io
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Registry
+
+
+count : Ref Int
+count = Ref.make 0
+
+
+counted : ⊤ → String
+counted _ =
+    Ref.update count λn → n + 1
+    "counted ${String.fromInt (Ref.with count identity)}"
+
+
+stamped : ⊤ → String
+stamped _ = "stamped ${String.fromInt (Ref.with count identity)}"
+
+
+main : Program
+main = Io.run λ⊤ →
+    Registry.register counted
+    Registry.wrap λ⊤ → "plain"
+    Ref.set Registry.cell stamped
+    Node.printLines [ Registry.fire ⊤, Registry.fire ⊤ ]

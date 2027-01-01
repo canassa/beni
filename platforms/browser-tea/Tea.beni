@@ -260,8 +260,10 @@ keyed host path policy job state =
         ( Ignore, _ ) →
             state
 
+        -- The bodies it waits for stay under the path beside it, so a later
+        -- `Restart` or `Cmd.cancel` reaches them too.
         ( Queue, _ ) →
-            put state path [ spawnAfter host state.scope (λ⊤ → waitFor old) job ]
+            put state path [ …List.copy old, spawnAfter host state.scope (λ⊤ → waitFor old) job ]
 
         ( Concurrent, _ ) →
             put state path [ …old, spawn host state.scope job ]
@@ -282,8 +284,9 @@ keyedNow host path policy job state =
         ( Ignore, _ ) →
             state
 
+        -- As in `keyed`: the bodies it waits for stay under the path.
         ( Queue, _ ) →
-            put state path [ (starter policy old) host state.scope job ]
+            put state path [ …List.copy old, (starter policy old) host state.scope job ]
 
         ( Concurrent, _ ) →
             put state path [ …old, queue host job ]
@@ -681,13 +684,18 @@ tableFoldl : Table k v, a, (k, v, a → a) → a
 tableFoldl (Table rows) initial f = List.foldl rows initial λ( key, value ) acc → f key value acc
 
 
+-- What `Cmd.cancelAll` stops: the keys of the component and of those it maps
+-- in, which are the paths longer than `prefix` that start with it. A path
+-- that is `prefix` itself is the key of the component that maps this one,
+-- equal to its segment, and stays.
 tableCancelAll :
       Scope
     , List Key
     , Table (List Key) (List (Run msg))
     → Table (List Key) (List (Run msg))
 tableCancelAll scope prefix (Table rows) =
-    first = tableLower rows prefix 0 (List.length rows)
+    lower = tableLower rows prefix 0 (List.length rows)
+    first = if isPath rows lower prefix then lower + 1 else lower
     last = tablePrefixEnd rows prefix first
     tableCancelFrom scope rows first last
     Table (tableRemoveRange rows first last)
@@ -701,6 +709,17 @@ tablePrefixEnd rows prefix i =
 
         Nothing →
             i
+
+
+-- Whether the row at `i` is the one whose path is `prefix` itself.
+isPath : List ((List Key) × v), Int, List Key → Bool
+isPath rows i prefix =
+    case List.get rows i of
+        Just ( key, _ ) →
+            List.length key == List.length prefix && startsWith key prefix
+
+        Nothing →
+            False
 
 
 -- Path order, with the newest run at each path stopped first.

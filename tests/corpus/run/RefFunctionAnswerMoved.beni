@@ -1,0 +1,62 @@
+-- A function that a frame runs once within a call, by handing it to
+-- `Ref.update` or by storing its answer with `Ref.set`, answers a list it
+-- captured, and nothing reads the list after the call: the capture moves
+-- into the cell, a write demand at the call, as where the frame hands a
+-- known function to `Ref.update` itself (ownership-kernel.md §13 item 14,
+-- rule (S); #3369). Each push of the cell is accepted and made in place.
+-- Before, the caller asked the function to answer its own (`Fn.ans_own`)
+-- and refused every capture, so each needed a copy. The live twin is
+-- `RefFunctionAnswerMovedLive`.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+upd : Ref (List Int), (List Int → List Int) → ⊤
+upd c g = Ref.update c g
+
+
+setWith : Ref (List Int), (⊤ → List Int) → ⊤
+setWith c g = Ref.set c (g ⊤)
+
+
+-- Through a wrapper of the wrapper: it hands its function to one holder.
+updVia : Ref (List Int), (List Int → List Int) → ⊤
+updVia c g = upd c g
+
+
+moved : ⊤ → String
+moved ⊤ =
+    xs = List.push [ 1 ] 2
+    c = Ref.make [ 0 ]
+    upd c λ_ → xs
+    Ref.update c λl → List.push l 3
+    Ref.with c ints
+
+
+movedSet : ⊤ → String
+movedSet ⊤ =
+    xs = List.push [ 4 ] 5
+    c = Ref.make [ 0 ]
+    setWith c λ⊤ → xs
+    Ref.update c λl → List.push l 6
+    Ref.with c ints
+
+
+movedVia : ⊤ → String
+movedVia ⊤ =
+    xs = List.push [ 7 ] 8
+    c = Ref.make [ 0 ]
+    updVia c λ_ → xs
+    Ref.update c λl → List.push l 9
+    Ref.with c ints
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ moved ⊤, movedSet ⊤, movedVia ⊤ ]

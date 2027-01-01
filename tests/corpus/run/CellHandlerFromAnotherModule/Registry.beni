@@ -1,0 +1,30 @@
+--! The second module of CellHandlerFromAnotherModule: a private cell of a
+--! handler, a setter that stores its argument, one that stores a λ calling
+--! it, and a reader that calls both. Nothing here suspends.
+
+import Ref exposing (Ref)
+
+
+handler : Ref (⊤ → String)
+handler = Ref.make λ⊤ → "initial"
+
+
+pub register : (⊤ → String) → ⊤
+register f = Ref.set handler f
+
+
+wrapped : Ref (⊤ → String)
+wrapped = Ref.make λ⊤ → "initial"
+
+
+pub wrap : (⊤ → String) → ⊤
+wrap k = Ref.set wrapped λ⊤ → "${k ⊤}, wrapped"
+
+
+pub cell : Ref (⊤ → String)
+cell = Ref.make λ⊤ → "initial"
+
+
+pub fire : ⊤ → String
+fire _ =
+    "${(Ref.with handler identity) ⊤} ${(Ref.with wrapped identity) ⊤} ${(Ref.with cell identity) ⊤}"

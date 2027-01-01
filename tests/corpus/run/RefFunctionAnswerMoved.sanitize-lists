@@ -1,0 +1,1 @@
+A function run once within a call answers a list it captured, and the cell stores it: accepted, the capture a write demand at the call, and the in-place build prints what the copying build prints (ownership-kernel.md §13 item 14, rule (S); #3369). Its live twin is RefFunctionAnswerMovedLive.

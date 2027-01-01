@@ -5,7 +5,7 @@ of an impure function into it (a platform cell behind a setter) left it `pure` t
 `--release` dropped a call through it whose value nothing read: `run/CellImpureFromAnotherModule`
 printed `4` in development and `0` in release on master. `EffectPlan.hold` now marks every
 `pure` fixed class a `pub` summary has or flows into, and every `pure` class it reaches, as
-held; the interface carries the mark (format 29) so an importer's copy is held too, and a call
+held; the interface carries the mark (format 30, after #2126's 29) so an importer's copy is held too, and a call
 through a held class is kept by the release optimiser (`Dispatch.EffectSite.held`, dispatch
 cache format 19). Spec: `transparent-effects-proposal.md` §14.3 rule 3, amended 2027-01-01.
 

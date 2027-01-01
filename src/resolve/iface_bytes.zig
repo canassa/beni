@@ -120,11 +120,14 @@ pub const magic = "BENIIFC\x00";
 /// 28: `native_table`, the native table's digest in the record of a core
 /// `Browser.Host.*` module, empty in every other (workers-native-bindings.md,
 /// *The table digest*).
-/// 29: an effect class word carries `held` in bit 15: the class is a fixed
-/// class of its module, or one it reaches, that a write in another module
-/// may make impure (transparent-effects-proposal.md §14.3 rule 3, amended
-/// 2027-01-01; #3527).
-pub const format_version: u32 = 29;
+/// 29: an effect class word carries `cell` in bit 14: its demand is a
+/// fixed class's rung, which a use must not raise (transparent-effects-
+/// proposal.md §14.3 rule 3, amended 2026-12-31; #2126).
+/// 30: and `held` in bit 15: the class is a fixed class of its module, or
+/// one it reaches, that a write in another module may make impure
+/// (transparent-effects-proposal.md §14.3 rule 3, amended 2027-01-01;
+/// #3527).
+pub const format_version: u32 = 30;
 
 /// The columns, in this order and no other (`hidden_types` since
 /// format 4, the vocabulary tables since format 8, `checker-v2.md` §14.2,

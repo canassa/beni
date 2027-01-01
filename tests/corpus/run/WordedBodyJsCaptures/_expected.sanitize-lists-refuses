@@ -13,7 +13,7 @@
 31:9 stored_still_used Ref.set
 37:1 worded_body_calls_javascript putLocal
 41:9 stored_still_used Ref.set
-42:5 list_still_used go
+42:5 stored_still_used go
 54:1 worded_body_calls_javascript viaApp
 66:1 worded_body_calls_javascript putVia
 66:18 list_still_used setTo
@@ -23,7 +23,7 @@
 110:1 worded_body_calls_javascript putRun
 110:28 stored_still_used Ref.set
 120:1 worded_body_calls_javascript putPartial
-120:27 list_still_used setR
+120:27 stored_still_used setR
 125:1 worded_body_calls_javascript viaHeld
 137:1 worded_body_calls_javascript putOn
 137:17 list_still_used runOn

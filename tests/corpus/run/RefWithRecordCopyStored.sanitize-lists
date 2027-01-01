@@ -1,0 +1,1 @@
+`Record.copy` handed to `Ref.with` answers a new record of scalars, which the frame stores in another cell, hands to a function that stores it, or writes: accepted, and the in-place build prints what the copying build prints (ownership-kernel.md §13 item 14, amended 2026-12-31; #3370).

@@ -1,0 +1,97 @@
+-- A child's `Cmd.cancelAll` cancels the child's keys and those of the
+-- components it maps in, and not the parent's own key that equals the
+-- child's segment (boundary.md §9.8.2, `Cmd.cancelAll`; #2627). The child
+-- is mapped under the segment 1, and maps a grandchild under 1 too, so the
+-- paths are the parent's `[1]`, the child's `[1, 1]` and the grandchild's
+-- `[1, 1, 1]`:
+--
+--   - the child's `cancelAll` stops the last two;
+--   - the grandchild's stops only the last;
+--   - the child's, with only the parent's key running, stops nothing;
+--   - the parent's stops all three.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Log
+import Sub
+import Task exposing (Cancelled, Done)
+import Tea
+import Time
+
+
+type Msg
+    = Start
+    | StopChild
+    | StopGrandchild
+    | ParentOnly
+    | StopAll
+    | Got String
+
+
+update : Msg, Int → Int × Cmd Msg
+update msg n =
+    case msg of
+        Start →
+            ( n
+            , Cmd.batch
+                [ Cmd.keyed 1 Cmd.Restart (slow "parent" _)
+                , inChild (Cmd.keyed 1 Cmd.Restart (slow "child" _))
+                , inChild (inChild (Cmd.keyed 1 Cmd.Restart (slow "grandchild" _)))
+                ]
+            )
+
+        StopChild →
+            ( n, inChild Cmd.cancelAll )
+
+        StopGrandchild →
+            ( n, inChild (inChild Cmd.cancelAll) )
+
+        ParentOnly →
+            ( n, Cmd.keyed 1 Cmd.Restart (slow "parent" _) )
+
+        StopAll →
+            ( n, Cmd.cancelAll )
+
+        Got what →
+            Log.info "got ${what}"
+            ( n, Cmd.none )
+
+
+inChild : Cmd Msg → Cmd Msg
+inChild cmd = Cmd.map cmd 1 λm → m
+
+
+slow : String, Cmd.Send Msg → ⊤
+slow name send =
+    Task.bracket
+        (λ⊤ → Log.info "start ${name}")
+        (λ_ exit →
+            case exit of
+                Done _ →
+                    Log.info "end ${name}"
+
+                Cancelled →
+                    Log.info "cancelled ${name}"
+        )
+        λ_ → Time.sleep (Time.millis 100)
+    send (Got name)
+
+
+view : Int → Html Msg
+view _ =
+    <main>
+        <button id="start" onClick={Start}>start</button>
+        <button id="stop-child" onClick={StopChild}>stop child</button>
+        <button id="stop-grandchild" onClick={StopGrandchild}>stop grandchild</button>
+        <button id="parent" onClick={ParentOnly}>parent</button>
+        <button id="stop-all" onClick={StopAll}>stop all</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

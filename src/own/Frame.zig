@@ -687,8 +687,8 @@ const Demand = struct {
     /// A write a play of a callee's moment makes (kernel §13 item 11, (C)
     /// 2): one line with the call's own write at its point, where there is one.
     play: bool = false,
-    /// A store into a cell (`DemandIn.store`): a move, no change in place,
-    /// so no write a park's moment names (`wrote`).
+    /// A store into a cell (`DemandIn.store`): a move, no change in place.
+    /// A refusal of it names the store (`Line.store`, #3366).
     store: bool = false,
     /// A write of a call after its plays (`afterPlays`): the time its old
     /// names are judged at (`isOld`), after every store-back of the plays
@@ -9144,8 +9144,8 @@ const DemandIn = struct {
     /// value are no part (*A part*), and are dropped from the atoms.
     parts_only: bool = false,
     /// The value a cell's row stores, not its contents (kernel §13 item 14,
-    /// rule (S)): it moves into the cell and nothing of it changes, so a
-    /// reader the callee parks for sees what it saw before (`Demand.store`).
+    /// rule (S)), or one a callee stores so (`Contract.flag_t`): it moves
+    /// into the cell, and a refusal names the store (`Demand.store`).
     store: bool = false,
     /// Of a store: the value stored can hold a list (`holdsList`), so a
     /// cell outside the frame among the atoms can be one, and the line is no
@@ -9995,6 +9995,9 @@ fn demand(f: *Frame, w: u32, in: DemandIn) Error!void {
     // capture's cell before another fiber could run (kernel §13 item 12).
     // The contract asks the caller for what the body writes of a parameter.
     if (in.op != .supply) try f.markAtoms(f.atoms.items[w..][0..wn], flag_w);
+    // A write that is no store: the contract says the location is written,
+    // not stored (`flag_t`, a message's alone; #3366).
+    if (in.op != .supply and !in.store) try f.markAtoms(f.atoms.items[w..][0..wn], CMod.flag_u);
     // A write that an escape of its cells came before, on a run that can
     // make both, or that is refused for any cause: the caller notes the
     // location's escape before the call's writes (kernel §6 rule 2, *A
@@ -13984,6 +13987,11 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
         const n = m.loc.layouts.items[r.layout].len;
         @memcpy(flags[off[k]..][0..n], f.pflags.items[r.ent..][0..n]);
     }
+    // A location every write of which is a store (`flag_t`, #3366).
+    for (flags) |*x| {
+        if (x.* & flag_w != 0 and x.* & CMod.flag_u == 0) x.* |= CMod.flag_t;
+        x.* &= ~CMod.flag_u;
+    }
     // The result: what each of its locations is made of.
     const rn = m.loc.layouts.items[layouts[arity]].len;
     const res = try m.arena.alloc([]const Src, rn);
@@ -17020,6 +17028,34 @@ fn copiedSlots(f: *Frame, v: Val, ks: []const u32, out: *Entries) Error!void {
     }
 }
 
+/// Whether location `e` of the parameter of the function that `use`, a call of
+/// a cell's row, hands the contents (`Src.contents`), with the labels
+/// `suffix` below it, is only the field slots of the contents' root record,
+/// which a `Record.copy` handed the contents makes new (`copiedSlots`;
+/// #3370). The root is the parameter's first entry. A type variable there
+/// reads a record's slots as one label below it, a slot's (`fslot`) or the
+/// row's (`row`), and the row holds the fields' values too: it is the slots
+/// alone where no field of the record at the call's type holds a part
+/// (`holdsPart`). Any other location is not.
+fn contentsOwnSlot(f: *Frame, use: *const Use, e: u32, suffix: []const u64) Error!bool {
+    const m = f.m;
+    const t = &m.loc;
+    const fnc = use.fnc;
+    if (fnc.arity == 0 or e >= 0x7FFF) return false;
+    const es = t.layoutEntries(fnc.layouts[0]);
+    if (e >= es.len) return false;
+    if (suffix.len == 0) return es[e].kind == .field and t.loc_parent.items[es[e].loc] == es[0].loc;
+    if (e != 0 or suffix.len != 1) return false;
+    const l: Loc.Label = @bitCast(suffix[0]);
+    if (l.kind == .fslot) return true;
+    if (l.kind != .row or use.args.len == 0) return false;
+    const handle = f.placeOfVal(use.args[0]) orelse return false;
+    const cp = m.places.child(handle, Step.contents) orelse return false;
+    if (m.places.kind(cp) != .record) return false;
+    for (m.places.steps(cp).children) |fp| if (try f.holdsPart(fp)) return false;
+    return true;
+}
+
 /// `argLeaves` of a value a store moves into a cell (kernel §13 item 14,
 /// rule (S), *A part*): not the contents of a cell the value holds, which
 /// that cell owns, and which the store does not move. A list of records that
@@ -17763,7 +17799,7 @@ fn applyAt(f: *Frame, inst: u32, callee: u32, code: Code, vals: []const Val, arg
                 .kind = if (code.decl[0] != none and m.isWorded(code.decl)) .writer else .callsite,
                 .others_at = call_at,
                 .parts_only = c.cell_row,
-                .store = c.cell_row and !f.belowCell(m.loc.layoutEntries(sig), m.loc.layoutEntries(sig)[se].loc),
+                .store = (c.cell_row and !f.belowCell(m.loc.layoutEntries(sig), m.loc.layoutEntries(sig)[se].loc)) or c.flags[c.off[j] + se] & CMod.flag_t != 0,
                 .holds_list = !c.cell_row or j >= arg_insts.len or try f.holdsList(try m.placeOfInst(arg_insts[j].int())),
             });
         };
@@ -20798,9 +20834,11 @@ fn storedAnswer(f: *Frame, v: Val, use: *const Use) Error!void {
 }
 
 /// The known function `code` at `use` answers its capture `s`, and the
-/// holder stores that answer in a cell (kernel §13 item 14, rule (S)):
-/// where the holder runs the function once within the call (`Fn.once`, a
-/// cell's row), the capture is a write demand at the call, of its parts, as
+/// holder stores that answer in a cell (kernel §13 item 14, rule (S)) or
+/// hands it back where it is written (`Fn.ans_own`): where the holder runs
+/// the function once within the call (`Fn.once`, a cell's row, or
+/// `Fn.runs_once`, a walked body that runs it once or hands it to one that
+/// does; #3369), the capture is a write demand at the call, of its parts, as
 /// a capture written by such a run is (`captureSlots`). False where it
 /// does not, and no demand is made.
 fn captureMoved(f: *Frame, use: *const Use, code: Code, s: Src) Error!bool {
@@ -20808,7 +20846,7 @@ fn captureMoved(f: *Frame, use: *const Use, code: Code, s: Src) Error!bool {
     const lc = code.contract;
     if (s.a < code.own_params or s.a >= lc.arity) return false;
     const k = s.a - code.own_params;
-    if (k >= code.ncaps or use.kind != .call or !use.fnc.once) return false;
+    if (k >= code.ncaps or use.kind != .call or !(use.fnc.once or use.fnc.runs_once)) return false;
     const top = runsWithin(use) orelse return false;
     if (top != use) return false;
     var others: std.ArrayList(Other) = .empty;
@@ -22116,6 +22154,12 @@ fn resolve(f: *Frame, use: *const Use, src: Src, suffix: []const u64, deep: bool
             // its own, as each entry of a callee's new answer is (kernel §13
             // item 14, (I)). The whole of one part holds the parts below it
             // through the answer's entries, each read on its own.
+            // `Record.copy` handed the contents (`Ref.with c Record.copy`)
+            // makes the record's own field slots new (`copiedSlots`): a slot
+            // of the contents' root record is no source of its answer (#3370).
+            if (copy_slots and src.isContents() and use.kind == .call and use.j != none and try f.contentsOwnSlot(use, src.a - Src.contents_site, suffix)) {
+                return sink.atoms(f, .{ .start = start, .dup = false, .use = use, .a = none, .e = 0, .suffix = suffix, .captured = false });
+            }
             const k: u32 = if (src.isContents()) @truncate(std.hash.Wyhash.hash(src.a, std.mem.sliceAsBytes(suffix))) else src.a;
             try f.freshAtom(key, use.holder, f.m.isDraft(use.c), k, src.e != 0, use.site.inst, &f.atoms);
             try sink.atoms(f, .{ .start = start, .dup = false, .use = use, .a = none, .e = 0, .suffix = suffix, .captured = false });
@@ -22703,6 +22747,13 @@ fn answerOwn(f: *Frame, level: *const Use, e: u32, suffix: []const u64, deep: bo
             },
             .param => {
                 if (ls.a >= code.own_params) {
+                    // A holder that runs the function once within this call
+                    // (`Fn.once`, a cell's row, or `Fn.runs_once`, a walked
+                    // body that hands it to one): the capture is a write
+                    // demand at the call, as it is where a cell's row stores
+                    // a known function's answer (`storedAnswer`; kernel §13
+                    // item 14, rule (S); #3369).
+                    if (try f.captureMoved(level, code, ls)) continue;
                     try f.refuse(level, .supply, "the function answers a captured value, and the callee hands it back");
                     continue;
                 }
@@ -24184,6 +24235,17 @@ fn answerPart(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: u32
     return if (cv < Loc.all and m.loc.isPrefix(kloc, aloc)) aloc else none;
 }
 
+/// The name of the cell a callee made at source `ls`, read at the labels
+/// `suffix` below the answer's entry. `Record.copy`'s one row cannot say
+/// which of its result's locations are the new object's slots
+/// (`Contract.record_copy`): each part asked of its new cell is a cell of its
+/// own, as each part of a cell's contents is (`resolve`), so two field slots
+/// of the copy are two cells (kernel §11; #3370).
+fn freshPart(lc: *const Contract, ls: Src, suffix: []const u64) u32 {
+    if (!lc.record_copy or suffix.len == 0) return ls.a;
+    return @truncate(std.hash.Wyhash.hash(0x5eed_c09e, std.mem.sliceAsBytes(suffix)) | 0x1_0000);
+}
+
 /// What the result entry `k` of the known function `code`, in the location
 /// of `use`, holds: its sources read in the use. `cv` is the call map's
 /// entry for `k`, and `ae` the use's answer entry asked, if any (the part
@@ -24228,7 +24290,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // no claim (`SrcState.held_level`).
                 st.twice = true;
                 try f.atoms.append(f.gpa, outside_atom);
-            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), ls.a, ls.e != 0 or (use.kind != .call and handsSrcOn(f.m, lc, ls)), use.site.inst, &f.atoms),
+            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), freshPart(lc, ls, st.suffix), ls.e != 0 or (use.kind != .call and handsSrcOn(f.m, lc, ls)), use.site.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
             // A decoding run of the schema the function captured (kernel §6
             // rule 14), as a cell it made: what a holder hands an own

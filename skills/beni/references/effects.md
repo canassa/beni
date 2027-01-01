@@ -86,8 +86,8 @@ apart left right =
 - `Ref a`: a mutable cell. `Ref.make v`, `Ref.with r f`, `Ref.set r v`, `Ref.update r f`,
   `Ref.modify r λv → ( result, v2 )`. `Ref.with counter identity` reads an `Int`.
 - `Ref.with r f` lends the contents to `f` and answers what `f` answers, which must hold no part
-  of them (`borrow_escapes`): answer a copy, `Ref.with names List.copy`, or take the list out,
-  `Ref.modify names λxs → ( xs, [] )`. `modify`'s first part must hold no part of its second.
+  of them (`borrow_escapes`): answer a copy (`List.copy`; `Record.copy` is shallow), or take the
+  list out, `Ref.modify names λxs → ( xs, [] )`, whose first part holds no part of its second.
 - The function `Ref.with`, `Ref.update` and `Ref.modify` run is pure, except for calls into
   `Debug`: no `Ref` operation, no `Log`, no wait (`impure_callback`). Read what it needs before
   the call: `v = Ref.with source identity`, then `Ref.update target λ_ → v`. If it throws, a
@@ -95,16 +95,16 @@ apart left right =
 - A `Ref` owns its contents: `Ref.update` and `Ref.modify` change them in place, wherever they run.
 - A store is a move. What `Ref.make` and `Ref.set` store, and what the function of `Ref.update`
   (or the second part of `Ref.modify`'s) answers, goes into the cell. Nothing else may still
-  hold it: no read after the store, no top-level value, no caller that reads it later, no
-  closure that stores it again (`stored_still_used`). Store a copy, `Ref.set r (List.copy xs)`,
-  or read the value before the store.
+  hold it: no later read, no top-level value, no closure that stores it again, no caller that
+  reads it after `stash r xs = Ref.set r xs` (`stored_still_used`). `upd c λ_ → xs`, where
+  `upd c g = Ref.update c g` runs `g` once, moves `xs`. Store a copy, `List.copy xs`, or read first.
 - A stored value holds each value once: `Ref.make ( xs, xs )`, `Ref.update r λs → { s | a = s.b }`
   and a closure beside the list it captured are refused (`stored_still_used`).
 - A cell handle, a function and a value of a host type (a `Socket`) are no part of the contents:
-  `Ref.with` may answer them, and a store asks nothing of them.
-- A handle can go anywhere: a record field (`Ref.update m.world f`), a list, a closure, a fiber.
-- `Deferred a`: a value set once. `Deferred.make ⊤`, `Deferred.complete d v`, `Deferred.wait d`
-  waits until it is set, `Deferred.poll d`.
+  `Ref.with` may answer them, and a store asks nothing of them. A handle can go anywhere: a record
+  field (`Ref.update m.world f`), a list, a closure, a fiber.
+- `Deferred a`: a value set once. `Deferred.make ⊤`, `Deferred.complete d v`, `Deferred.wait d` waits until it is set, `Deferred.poll d`.
+- A module calls the function in its own top-level cell as its own code makes it: one that cannot wait when no write in the module stores one that can. A write from another module, into an exported cell, through an exported setter that stores its argument, or as the callback of a function that a top-level value holds, must not make it wait (`cell_rung_raised`). Make that write in the value's module, or hand over a function that does not wait.
 - `Clock.now ⊤` is the time in milliseconds on the calling fiber's clock. A test can run a fiber on
   a virtual clock with `Clock.run`.
 - `Clock.virtual t` makes a virtual clock that reads `t`. `Clock.adjust clock d` moves it forward by
@@ -296,4 +296,4 @@ save ms =
         Log.warn "saving took ${ms} ms"
 ```
 
-Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §15.1, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.
+Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.3, §14.7, §15.1, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.

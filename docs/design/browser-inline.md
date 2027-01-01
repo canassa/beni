@@ -240,6 +240,21 @@ A tagger that logs or may throw is still called with each value (`browser/inline
 so one that updates a record is not proven, as since #3460, and a call of a core list writer by
 name (`List.append`, `List.push`) is no proof either. Such safe taggers are still called, and in an
 application they are still refused, as before (#3514).
+*Amended 2026-12-31 (#3514): a declaration is proven as a lambda is.* The sentence above is
+withdrawn. A declaration — the tagger itself, or one a tagger's body calls, by name or as a method —
+is proven when the checker set its total bit, or when it is a `foreign pure`, or when it is a
+function (parameters, or a lambda) whose body `bodyTotal` proves (`Writes.declProven`). The checker
+calls a declaration not total that writes in place (`Dispatch.writesInPlace`, and core's writers by
+name, `Totality.isCoreWriter`), for the question it asks; leaving its call out is not seen, as
+above. Core's writers are proven so by their bodies: `List.push`, `List.append`, `List.set`,
+`Dict.insert` are `Js.pure` bodies, `foreign pure` rows or calls of them, and a writer that calls a
+function it is handed (`List.update`, `Dict.update`, a `sortBy`) is not proven. A declaration that
+reaches itself again is no proof, as a recursive declaration is none to the checker, and a walk
+256 declarations deep is no proof either, a resource limit. A call of a declaration with no
+parameters whose value is no lambda is called through what it evaluates to, and is no proof. Reads
+of a declaration still need its total bit. Page: `browser/inline/ApplicationTaggerDeclWrites`, an
+application whose declaration taggers update a record, call `List.push` and call a helper that
+updates a record, and whose lambda calls `List.append`: each was class 4.
 
 ## 4. Commands
 
@@ -357,6 +372,8 @@ superseded. A program may use `Cmd.keyed`, `Cmd.cancel`, `Cmd.cancelAll` and `Cm
   `browser-tea`'s table differs in two points: its `Queue` keeps only the new body under
   the path, and its `cancelAll` also takes the entry whose path is the prefix. Both contradict
   `boundary.md` §9.8.2 and `Cmd`'s documentation (#2627). Page: `browser/inline/KeyedChains`.
+  *(Amended 2026-12-31, #2627: `browser-tea`'s table does the same as this one in both points.
+  Pages, on both platforms: `QueueKeepsOlder` and `CancelAllKeepsParentKey`.)*
 
   A body that never waits runs in no fiber, as an unkeyed one does: it is *running* from the
   item that queued it until it has run, in the same dispatch. So two such bodies under one key in

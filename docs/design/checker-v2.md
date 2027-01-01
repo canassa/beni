@@ -6081,6 +6081,19 @@ section says only where it sits in this checker.
   flow into them; `refresh` raises the copies of a class whose rung rose after its summary was
   applied. `EffectPlan` never makes a fixed class sensitive. No format moves: an importer reads a
   fixed class as any other class (#2126).
+  *Amended 2026-12-31 (#2126, P2 §14.3 rule 3 amended the same day):* an importer reads it as a
+  class with a demand. `Solved.cellDemand` reads, after the last solve, the rung of the fixed class
+  a summary class is or of the lowest one its copy flows into (`Class.outs`), and
+  `EffectsBlock.write` publishes it as a `sync` demand with the `cell` bit, unless the class's own
+  demand is `pure`, which already covers it, and never as `pure` (P2 §14.3 rule 3's last
+  paragraph), on a class that another module can write: one at a variable
+  `EffectsBlock.writable` reaches, a walk of the scheme from its body that opens below a
+  function's parameter, below an argument of a type that holds a cell or a function or is a
+  `foreign type`, and at an application of a type that holds a cell (`Types.Entry.holds_mutable`) or a
+  function (`Effects.carries`): a nominal's one class is also its functions' parameters'. `Effects.applyImported` turns that bit into a demand of kind
+  `cell`, and `Sync` reports a copy that broke it as `cell_rung_raised` with its own lead and hint.
+  The own summary is unchanged, so a use in the defining module applies no such demand.
+  `iface_bytes.format_version` 28 → 29.
 - *Amended 2026-11-15 (#1788).* **A value made by a call is fixed too.** A top-level value whose
   body may make something is fixed whatever its evaluation class, because `Js.ref` was `pure` and
   makes a cell (`impure` since 2026-12-31, #2520; a body under `Js.pure` still may make one). A body makes nothing when it is a value by §8.4's syntax (`Generalize.isValue`) or

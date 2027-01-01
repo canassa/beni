@@ -7,7 +7,7 @@
 -- `Restart` after them, or `Cmd.cancel`, closes and cancels every one, and
 -- none of their messages lands. And a child's `Cmd.cancelAll`, mapped under
 -- the segment 1, cancels the child's keys and not the parent's own key 1.
--- `browser-tea` differs in both (#2627).
+-- `browser-tea` did neither before #2627.
 import Cmd exposing (Cmd)
 import Html exposing (Html)
 import Sub

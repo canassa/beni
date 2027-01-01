@@ -1,0 +1,28 @@
+-- check/bad: a write from another module into a top-level cell may not raise
+-- the rung the cell's module published for what the cell holds
+-- (transparent-effects-proposal.md §14.3 rule 3, amended 2026-12-31; #2126).
+-- `Cell` reads `cellR` and calls what it holds as a function that cannot
+-- suspend, because nothing in `Cell` stores one that does. A module is
+-- checked apart, so this module's copy of the class was fresh, and storing
+-- `replacement`, which suspends, was accepted: `Cell.callIt` then called it
+-- as one that cannot suspend, printed the waiting task, and later stopped
+-- with a `TypeError` in `Task$deliverable`. Now the write is
+-- `cell_rung_raised`, at the cell. A write that does not suspend is accepted
+-- (`run/CellHandlerFromAnotherModule`).
+import Cell
+import Ref
+import Task
+
+
+replacement : ⊤ → String
+replacement _ =
+    Task.yieldNow ⊤
+    "replaced"
+
+
+pub setIt : ⊤ → ⊤
+setIt _ = Ref.set Cell.cellR replacement
+
+
+pub readIt : ⊤ → String
+readIt _ = Cell.callIt ⊤

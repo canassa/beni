@@ -3535,6 +3535,14 @@ function where `perform` or `keyed` is used — runs with no fiber, queued where
 have started, and each policy does for it what it did for the fiber; "a fiber" above is that
 body's fiber or its queued run.
 
+*Amended 2026-12-31 (#2627): two phrases of this section, on every platform.* "Per path, the
+fibers not yet ended" holds for `Queue` as for `Concurrent`: the new body is kept beside the ones it
+waits for, so a later `Restart` or `cancel` of the path closes and cancels the whole chain. "At this
+path and below" (`cancelAll`) is the keys of the component and of those it maps in, which are the
+paths longer than its prefix. The path equal to the prefix is a key of the component that maps this
+one, equal to its segment, and stays. `browser-tea` did neither
+before; pages `browser/tea/QueueKeepsOlder` and `browser/tea/CancelAllKeepsParentKey`.
+
 #### 9.8.3 Keys, and `Cmd.map` (W47, amending W7)
 
 **A key path** is a list of keys, the component's own key last: `keyed k` makes `[ k ]`, and
