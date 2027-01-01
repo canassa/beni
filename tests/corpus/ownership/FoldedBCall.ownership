@@ -17,15 +17,15 @@ module FoldedBCall
   66:5 call FoldedBCall.incAll <constructor …>⟨List⟩: accepted fresh
   77:5 call FoldedBCall.incAll v#B.0: accepted fresh
   77:5 call FoldedBCall.incAll v⟨List⟩: accepted fresh
-  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh2] [⟨List⟩ fresh2 fresh3] [#B.1 fresh3]
-  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh4] [⟨List⟩ fresh4 fresh5]
-  summary both: π1  π1⟨List⟩ ; res [#B.0 fresh6] [⟨List⟩ fresh7 fresh8 π1@0 π1@1 twice] [#B.1 fresh9]
-  summary wrapper: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh10] [⟨List⟩ fresh10 fresh11] [#B.1 fresh11]
-  summary shared:; res [#B.0 fresh12] [⟨List⟩ fresh12 fresh13] [#B.1 fresh13]
-  summary viaHelper:; res [#B.0 fresh14] [⟨List⟩ fresh14 fresh15] [#B.1 fresh15]
-  summary viaWrapper:; res [#B.0 fresh16] [⟨List⟩ fresh16 fresh17] [#B.1 fresh17]
-  summary distinct:; res [#B.0 fresh18] [⟨List⟩ fresh18 fresh19] [#B.1 fresh19]
-  summary chosen:; res [#B.0 fresh20] [⟨List⟩ fresh20 fresh21] [#B.1 fresh21]
+  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh2] [⟨List⟩ fresh7 fresh8] [#B.1 fresh3]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh4] [⟨List⟩ fresh5 fresh6 fresh9 fresh10]
+  summary both: π1  π1⟨List⟩ ; res [#B.0 fresh11] [⟨List⟩ fresh12 fresh13 π1@0 π1@1 twice] [#B.1 fresh14]
+  summary wrapper: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh15] [⟨List⟩ fresh16 fresh17] [#B.1 fresh18]
+  summary shared:; res [#B.0 fresh19] [⟨List⟩ fresh20 fresh21] [#B.1 fresh22]
+  summary viaHelper:; res [#B.0 fresh23] [⟨List⟩ fresh24 fresh25] [#B.1 fresh26]
+  summary viaWrapper:; res [#B.0 fresh27] [⟨List⟩ fresh28 fresh29] [#B.1 fresh30]
+  summary distinct:; res [#B.0 fresh31] [⟨List⟩ fresh32 fresh33] [#B.1 fresh34]
+  summary chosen:; res [#B.0 fresh35] [⟨List⟩ fresh36 fresh37] [#B.1 fresh38]
   demands 18: accepted 15 (fresh 6, call 1, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 total 18: accepted 15 (fresh 6, call 1, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 cause element 3

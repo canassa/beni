@@ -1,0 +1,2 @@
+# The live twin of RecursiveStepBoard: the rows of the stepped board are one list, and the entry refuses update's write of them (ownership-kernel.md §4.2, amended 2027-01-01; #3083).
+59:8 list_still_used update

@@ -1943,8 +1943,9 @@ fn newRoot(f: *Frame, kind: RootKind, place: PlaceId, inst: u32) Error!u32 {
 /// location `key`, names `fresh(k)`: one root for each `(key, holder, k)` in
 /// this frame, so the same cell read through two sources of one call is one
 /// atom (kernel §4.2). The atom is appended to `out`; `escaped` notes its
-/// escape. `draft` says the contract is a draft of a group in its rounds.
-fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: bool, point: u32, out: *std.ArrayList(Atom)) Error!void {
+/// escape. `draft` says the contract is a draft of a group in its rounds;
+/// `in` is that contract, whose result entries name the cell, or null.
+fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, in: ?*const Contract, k: u32, escaped: bool, point: u32, out: *std.ArrayList(Atom)) Error!void {
     // A key names the path of holders from the walk's root: a judgment of
     // `flow` in work that reads one reads all that is above its use.
     f.ctx_floor = 0;
@@ -1958,10 +1959,12 @@ fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: boo
         got.value_ptr.* = root;
         // The cell's name in this frame's own contract: the location, the
         // holder and the holder's site. A holder whose contract is a draft
-        // names its cells by the location and itself alone, so the names of a
-        // recursion do not grow with the rounds and the rounds settle.
+        // names its cells by the location, itself and the one result entry
+        // of the draft at which the site stands, so the names of a recursion
+        // are bounded by its call sites and the result's entries, the rounds
+        // settle, and two cells at two entries of the draft keep two names (kernel §4.2, amended 2027-01-01).
         const kh = std.hash.Wyhash.hash(key, std.mem.asBytes(&holder));
-        f.roots.items[root].site = if (draft) kh else std.hash.Wyhash.hash(kh, std.mem.asBytes(&k));
+        f.roots.items[root].site = if (!draft) std.hash.Wyhash.hash(kh, std.mem.asBytes(&k)) else f.draftName(kh, in, k);
     }
     const root = got.value_ptr.*;
     const a: Atom = .{ .root = root, .path = f.roots.items[root].path, .e = 0 };
@@ -1977,6 +1980,28 @@ fn freshAtom(f: *Frame, key: u64, holder: u64, draft: bool, k: u32, escaped: boo
         try f.escapes.append(f.gpa, .{ .start = at, .len = 1, .point = point, .ctx = f.cur_ctx });
         f.heldNew(atom_bytes);
     }
+}
+
+/// The name in this frame's contract of the cells of site `k` of a draft
+/// `in` read at `kh` (`freshAtom`; kernel §4.2, amended 2027-01-01): `kh`
+/// and the one result entry of `in` at which `fresh(k)` stands. A site that
+/// stands at no entry or at two, or a contract past the budget (kernel §8), is
+/// named `kh` alone, as every cell of a draft was before: one name for
+/// many cells is the pessimistic side.
+fn draftName(f: *Frame, kh: u64, in: ?*const Contract, k: u32) u64 {
+    const c = in orelse return kh;
+    var n: u64 = 0;
+    for (c.res) |srcs| n += srcs.len;
+    if (f.charge(n)) return kh;
+    var at: u32 = none;
+    for (c.res, 0..) |srcs, e| for (srcs) |s| if (s.kind == .fresh and !s.isContents() and s.a == k) {
+        // At two entries: the call's one name, as before.
+        if (at != none) return kh;
+        at = @intCast(e);
+        break;
+    };
+    if (at == none) return kh;
+    return std.hash.Wyhash.hash(kh, std.mem.asBytes(&at));
 }
 
 /// The allocation site of this frame's contract that the own cell of root
@@ -19641,7 +19666,7 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
         st.beside = false;
         switch (s.kind) {
             // A cell the callee made: one root for its name at this call (kernel §4.2).
-            .fresh => try f.freshAtom(base.key, base.holder, f.m.isDraft(c), s.a, s.e != 0, st.inst, &f.atoms),
+            .fresh => try f.freshAtom(base.key, base.holder, f.m.isDraft(c), c, s.a, s.e != 0, st.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
             // A decoding run of the schema at parameter `s.a`, read at its argument (kernel §6 rule 14).
             .decoded => if (s.a >= args.len) {
@@ -22174,7 +22199,7 @@ fn resolve(f: *Frame, use: *const Use, src: Src, suffix: []const u64, deep: bool
                 return sink.atoms(f, .{ .start = start, .dup = false, .use = use, .a = none, .e = 0, .suffix = suffix, .captured = false });
             }
             const k: u32 = if (src.isContents()) @truncate(std.hash.Wyhash.hash(src.a, std.mem.sliceAsBytes(suffix))) else src.a;
-            try f.freshAtom(key, use.holder, f.m.isDraft(use.c), k, src.e != 0, use.site.inst, &f.atoms);
+            try f.freshAtom(key, use.holder, f.m.isDraft(use.c), if (src.isContents()) null else use.c, k, src.e != 0, use.site.inst, &f.atoms);
             try sink.atoms(f, .{ .start = start, .dup = false, .use = use, .a = none, .e = 0, .suffix = suffix, .captured = false });
         },
         .outside => try sink.outside(f),
@@ -23900,7 +23925,7 @@ fn wholeParamRoot(f: *const Frame, v: Val) u32 {
 /// where it appended `outside`.
 fn decodedAtom(f: *Frame, key: u64, holder: u64, draft: bool, v: Val, k: u32, escaped: bool, point: u32, out: *std.ArrayList(Atom)) Error!bool {
     if (f.freshSchema(v)) {
-        try f.freshAtom(key, holder, draft, k, escaped, point, out);
+        try f.freshAtom(key, holder, draft, null, k, escaped, point, out);
         return true;
     }
     const pr = f.wholeParamRoot(v);
@@ -24303,7 +24328,7 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                 // no claim (`SrcState.held_level`).
                 st.twice = true;
                 try f.atoms.append(f.gpa, outside_atom);
-            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), freshPart(lc, ls, st.suffix), ls.e != 0 or (use.kind != .call and handsSrcOn(f.m, lc, ls)), use.site.inst, &f.atoms),
+            } else try f.freshAtom(use.key, code.id(), f.m.isDraft(lc), lc, freshPart(lc, ls, st.suffix), ls.e != 0 or (use.kind != .call and handsSrcOn(f.m, lc, ls)), use.site.inst, &f.atoms),
             .outside => try f.atoms.append(f.gpa, outside_atom),
             // A decoding run of the schema the function captured (kernel §6
             // rule 14), as a cell it made: what a holder hands an own

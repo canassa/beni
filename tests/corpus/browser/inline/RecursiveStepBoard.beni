@@ -1,0 +1,62 @@
+-- A recursive step of a model: `repeatStep` calls itself with `step`'s new model,
+-- which maps every row of the board to a new row (the first-time-user study's
+-- `recDraft`). The recursive call's cells were one name at `.board` and at
+-- `.board[*]`, so the entry read the new board and its rows as one cell at two
+-- places and refused `update`'s in-place toggle. Now a draft's cells are named by
+-- the entries they stand at (ownership-kernel.md §4.2, amended 2027-01-01; #3083),
+-- the toggle is written in place, and the page shows what the copying page shows.
+-- Its live twin is RecursiveStepBoardLive.
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    board : List (List Bool)
+    gen : Int
+
+
+type Msg
+    = Toggle Int Int
+    | StepMany Int
+
+
+init : ⊤ → Model
+init ⊤ = { board = List.initialize 2 λ_ → List.repeat False 2, gen = 0 }
+
+
+step : Model → Model
+step model = { model | board = List.map model.board λrow → List.map row not, gen = model.gen + 1 }
+
+
+repeatStep : Int, Model → Model
+repeatStep n model = if n ≤ 0 then model else repeatStep (n - 1) (step model)
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Toggle r c →
+            { model | board = List.update model.board r λrow → List.set row c True }
+
+        StepMany n →
+            repeatStep n model
+
+
+cellText : Bool → String
+cellText v = if v then "#" else "."
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <p id="gen">{String.fromInt model.gen}</p>
+        <p id="b">
+            {String.join (List.map model.board λrow → String.join (List.map row cellText) "") "/"}
+        </p>
+        <button id="t" onClick={Toggle 0 0}>t</button>
+        <button id="s" onClick={StepMany 3}>s</button>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = init, update = update, view = view }

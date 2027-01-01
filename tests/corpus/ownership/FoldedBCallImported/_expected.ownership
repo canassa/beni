@@ -9,11 +9,11 @@ module Main
   34:5 call Walk.incAll <constructor …>⟨List⟩: accepted fresh
   45:5 call Walk.incAll v#B.0: accepted fresh
   45:5 call Walk.incAll v⟨List⟩: accepted fresh
-  summary shared:; res [#B.0 fresh0] [⟨List⟩ fresh0 fresh1] [#B.1 fresh1]
-  summary viaHelper:; res [#B.0 fresh2] [⟨List⟩ fresh2 fresh3] [#B.1 fresh3]
-  summary viaWrapper:; res [#B.0 fresh4] [⟨List⟩ fresh4 fresh5] [#B.1 fresh5]
-  summary distinct:; res [#B.0 fresh6] [⟨List⟩ fresh6 fresh7] [#B.1 fresh7]
-  summary chosen:; res [#B.0 fresh8] [⟨List⟩ fresh8 fresh9] [#B.1 fresh9]
+  summary shared:; res [#B.0 fresh0] [⟨List⟩ fresh1 fresh2] [#B.1 fresh3]
+  summary viaHelper:; res [#B.0 fresh4] [⟨List⟩ fresh5 fresh6] [#B.1 fresh7]
+  summary viaWrapper:; res [#B.0 fresh8] [⟨List⟩ fresh9 fresh10] [#B.1 fresh11]
+  summary distinct:; res [#B.0 fresh12] [⟨List⟩ fresh13 fresh14] [#B.1 fresh15]
+  summary chosen:; res [#B.0 fresh16] [⟨List⟩ fresh17 fresh18] [#B.1 fresh19]
   demands 10: accepted 7 (fresh 6, call 1, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 module Walk
   12:16 call Walk.incList <call List.push>⟨List⟩: accepted param
@@ -24,10 +24,10 @@ module Walk
   19:26 call Walk.incList rest⟨List⟩: accepted param
   30:13 call Walk.incAll v#B.0: accepted param
   30:13 call Walk.incAll v⟨List⟩: accepted param
-  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh2] [⟨List⟩ fresh2 fresh3] [#B.1 fresh3]
-  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh4] [⟨List⟩ fresh4 fresh5]
-  summary both: π1  π1⟨List⟩ ; res [#B.0 fresh6] [⟨List⟩ fresh7 fresh8 π1@0 π1@1 twice] [#B.1 fresh9]
-  summary wrapper: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh10] [⟨List⟩ fresh10 fresh11] [#B.1 fresh11]
+  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh2] [⟨List⟩ fresh7 fresh8] [#B.1 fresh3]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh4] [⟨List⟩ fresh5 fresh6 fresh9 fresh10]
+  summary both: π1  π1⟨List⟩ ; res [#B.0 fresh11] [⟨List⟩ fresh12 fresh13 π1@0 π1@1 twice] [#B.1 fresh14]
+  summary wrapper: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh15] [⟨List⟩ fresh16 fresh17] [#B.1 fresh18]
   demands 8: accepted 8 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 18: accepted 15 (fresh 6, call 1, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 cause element 3

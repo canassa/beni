@@ -56,7 +56,7 @@ module FoldCertificate
   268:13 call FoldCertificate.incAll <call FoldCertificate.h2>#Node.1: rejected disjoint: another operand of the same operation reaches it
   268:13 call FoldCertificate.incAll <call FoldCertificate.h2>#Node.1: rejected disjoint: another operand of the same operation reaches it
   278:13 call FoldCertificate.incAll <call FoldCertificate.g2>#Node.1: rejected element: one cell can be at two positions of it
-  278:13 call FoldCertificate.incAll <call FoldCertificate.g2>#Node.1: rejected disjoint: another operand of the same operation reaches it
+  278:13 call FoldCertificate.incAll <call FoldCertificate.g2>#Node.1: accepted call
   302:20 call FoldCertificate.incAllB l#NodeB.1#Box.0: accepted param
   302:20 call FoldCertificate.incAllB l#NodeB.1#Box.0: accepted param
   302:37 List.push xs: accepted param
@@ -96,7 +96,7 @@ module FoldCertificate
   summary wrapR: π2#Node.1  π2#Node.1 ; res [#Node.1 π2@0 π2@1] [#Node.1 fresh0 fresh1]
   summary wrapL: π2#Node.1  π2#Node.1  π3 ; res [#Node.1 π2@0 π2@1] [#Node.1 π3@0]
   summary h2: π2#Node.1  π2#Node.1 ; res [#Node.1 fresh2 fresh3 π2@0 π2@1] [#Node.1 π2@0]
-  summary g2: π2#Node.1  π2#Node.1  π3#Node.1  π3#Node.1 ; res [#Node.1 fresh4 fresh5 fresh7 π2@0 π2@1 π3@0 π3@1 twice] [#Node.1 fresh6 fresh7]
+  summary g2: π2#Node.1  π2#Node.1  π3#Node.1  π3#Node.1 ; res [#Node.1 fresh4 fresh5 fresh7 π2@0 π2@1 π3@0 π3@1 twice] [#Node.1 fresh6 fresh8]
   summary twoViews: π1#Node.1 W π1#Node.1 W; res [#P.0#Node.1 π1@0] [#P.0#Node.1 π1@1] [#P.1#Node.1 π1@0] [#P.1#Node.1 π1@1]
   summary twoTrees: π1#Node.1 W π1#Node.1 W π2#Node.1 W π2#Node.1 W; res [#P.0#Node.1 π1@0] [#P.0#Node.1 π1@1] [#P.1#Node.1 π2@0] [#P.1#Node.1 π2@1]
   summary oneView: π1#Node.1 W π1#Node.1 W; res [#Node.1 π1@0] [#Node.1 π1@1]
@@ -114,10 +114,10 @@ module FoldCertificate
   summary row8: π1#Node.1 W π1#Node.1 W π2#Node.1 W π2#Node.1 W π3 W; res [#Node.1 π1@0 π1@1 π2@0 π2@1] [#Node.1 π3@0]
   summary row9: π2#Node.1 W π2#Node.1 W π3#Node.1 W π3#Node.1 W; res [#Node.1 π2@0 π3@0] [#Node.1 π2@1 π3@1]
   summary row10: π1#Node.1 W π1#Node.1 W; res [#P.0#Node.1 π1@0] [#P.0#Node.1 π1@1] [#P.1#Node.1 π1@0] [#P.1#Node.1 π1@1]
-  summary row14: π2#Node.1 W; res [#Node.1 π2@0] [#Node.1 fresh8 fresh9]
+  summary row14: π2#Node.1 W; res [#Node.1 π2@0] [#Node.1 fresh9 fresh10]
   summary row14List: π2#Node.1 W π3 W; res [#Node.1 π2@0] [#Node.1 π3@0]
-  summary row18: π2#Node.1 W; res [#Node.1 fresh10 fresh11 π2@0] [#Node.1 π2@0]
-  summary row19: π2#Node.1 W π2#Node.1 W π3#Node.1 W; res [#Node.1 fresh12 fresh13 fresh14 π2@0 π2@1 π3@0 twice] [#Node.1 fresh12 fresh15]
+  summary row18: π2#Node.1 W; res [#Node.1 fresh11 fresh12 π2@0] [#Node.1 π2@0]
+  summary row19: π2#Node.1 W π2#Node.1 W π3#Node.1 W; res [#Node.1 fresh13 fresh14 fresh15 π2@0 π2@1 π3@0 twice] [#Node.1 fresh16 fresh17]
   summary incAllB: π1#NodeB.1#Box.0 W π1#NodeB.1#Box.0 W; res [#NodeB.1#Box.0 π1@0] [#NodeB.1#Box.0 π1@1]
   summary incPB: π1#PB.0#NodeB.1#Box.0 W π1#PB.0#NodeB.1#Box.0 W π1#PB.1#NodeB.1#Box.0 W π1#PB.1#NodeB.1#Box.0 W; res [#PB.0#NodeB.1#Box.0 π1@0] [#PB.0#NodeB.1#Box.0 π1@1] [#PB.1#NodeB.1#Box.0 π1@2] [#PB.1#NodeB.1#Box.0 π1@3]
   summary sameB: π1#NodeB.1#Box.0  π1#NodeB.1#Box.0 ; res [#NodeB.1#Box.0 π1@0] [#NodeB.1#Box.0 π1@1]
@@ -126,7 +126,7 @@ module FoldCertificate
   summary incPW: π1#PW.0#NodeW.1#Wrap.0#Box.0 W π1#PW.0#NodeW.1#Wrap.0#Box.0 W π1#PW.1#NodeW.1#Wrap.0#Box.0 W π1#PW.1#NodeW.1#Wrap.0#Box.0 W; res [#PW.0#NodeW.1#Wrap.0#Box.0 π1@0] [#PW.0#NodeW.1#Wrap.0#Box.0 π1@1] [#PW.1#NodeW.1#Wrap.0#Box.0 π1@2] [#PW.1#NodeW.1#Wrap.0#Box.0 π1@3]
   summary sameW: π1#NodeW.1#Wrap.0#Box.0  π1#NodeW.1#Wrap.0#Box.0 ; res [#NodeW.1#Wrap.0#Box.0 π1@0] [#NodeW.1#Wrap.0#Box.0 π1@1]
   summary row17: π1#NodeW.1#Wrap.0#Box.0 W π1#NodeW.1#Wrap.0#Box.0 W; res [#PW.0#NodeW.1#Wrap.0#Box.0 π1@0] [#PW.0#NodeW.1#Wrap.0#Box.0 π1@1] [#PW.1#NodeW.1#Wrap.0#Box.0 π1@0] [#PW.1#NodeW.1#Wrap.0#Box.0 π1@1]
-  demands 84: accepted 52 (fresh 0, call 1, param 51, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 32
-total 84: accepted 52 (fresh 0, call 1, param 51, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 32
-cause disjoint 27
+  demands 84: accepted 53 (fresh 0, call 2, param 51, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 31
+total 84: accepted 53 (fresh 0, call 2, param 51, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 31
+cause disjoint 26
 cause element 5

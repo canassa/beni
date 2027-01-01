@@ -5,9 +5,9 @@ module Main
   18:18 call Walk.incAll <constructor …>⟨List⟩: rejected element: one cell can be at two positions of it
   24:5 call Walk.incAll <constructor …>#B.0: accepted fresh
   24:5 call Walk.incAll <constructor …>⟨List⟩: rejected element: one cell can be at two positions of it
-  summary chosen: π2  π2⟨List⟩ W; res [#B.0 fresh0 fresh1] [⟨List⟩ fresh0 fresh2] [#B.1 fresh2 fresh3]
-  summary sharedInside: π1 W π1⟨List⟩ W; res [#B.0 fresh4] [⟨List⟩ fresh4 fresh5] [#B.1 fresh5]
-  summary freshShared:; res [#B.0 fresh6] [⟨List⟩ fresh6 fresh7] [#B.1 fresh7]
+  summary chosen: π2  π2⟨List⟩ W; res [#B.0 fresh0 fresh1] [⟨List⟩ fresh2 fresh3] [#B.1 fresh4 fresh5]
+  summary sharedInside: π1 W π1⟨List⟩ W; res [#B.0 fresh6] [⟨List⟩ fresh7 fresh8] [#B.1 fresh9]
+  summary freshShared:; res [#B.0 fresh10] [⟨List⟩ fresh11 fresh12] [#B.1 fresh13]
   demands 6: accepted 2 (fresh 2, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 module Walk
   12:16 call Walk.incList <call List.push>⟨List⟩: accepted param
@@ -16,8 +16,8 @@ module Walk
   19:15 call Walk.incAll b#B.0: accepted param
   19:15 call Walk.incAll b⟨List⟩: accepted param
   19:26 call Walk.incList rest⟨List⟩: accepted param
-  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh2] [⟨List⟩ fresh2 fresh3] [#B.1 fresh3]
-  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh4] [⟨List⟩ fresh4 fresh5]
+  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh2] [⟨List⟩ fresh7 fresh8] [#B.1 fresh3]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh4] [⟨List⟩ fresh5 fresh6 fresh9 fresh10]
   demands 6: accepted 6 (fresh 0, call 0, param 6, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 12: accepted 8 (fresh 2, call 0, param 6, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 cause disjoint 2

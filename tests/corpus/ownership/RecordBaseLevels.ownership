@@ -10,8 +10,8 @@ module RecordBaseLevels
   34:23 call RecordBaseLevels.deepest k.kids=: rejected later-use: it is read again at 34:21 (<tuple>)
   34:23 call RecordBaseLevels.deepest k.label=: rejected later-use: it is read again at 34:21 (<tuple>)
   34:39 update n: accepted param
-  summary deepest: π1#Tree.0.kids= W π1#Tree.0.label= W π1#Tree.0.kids  π1.kids= W π1.label= W π1⟨List⟩ ; res [#Tree.0.kids= π1@0] [#Tree.0.label= π1@1] [#Tree.0.kids fresh0 π1@2] [.kids= π1@3] [.label= π1@4] [⟨List⟩ fresh1 π1@5]
-  summary readsKids: π1#Tree.0.kids=  π1#Tree.0.label= W π1#Tree.0.kids  π1.kids= W π1.label= W π1⟨List⟩ ; res [.0#Tree.0.kids= π1@0 π1@3] [.0#Tree.0.label= π1@1 π1@4] [.0#Tree.0.kids fresh2 π1@2 π1@5] [.0.kids= π1@3] [.0.label= π1@4] [.0⟨List⟩ fresh3 π1@5] [.1#Tree.0.kids= π1@0] [.1#Tree.0.label= π1@1] [.1#Tree.0.kids π1@2] [.1.kids= π1@3] [.1.label= π1@4] [.1⟨List⟩ π1@5]
+  summary deepest: π1#Tree.0.kids= W π1#Tree.0.label= W π1#Tree.0.kids  π1.kids= W π1.label= W π1⟨List⟩ ; res [#Tree.0.kids= π1@0] [#Tree.0.label= π1@1] [#Tree.0.kids fresh0 π1@2] [.kids= π1@3] [.label= π1@4] [⟨List⟩ fresh1 fresh2 π1@5]
+  summary readsKids: π1#Tree.0.kids=  π1#Tree.0.label= W π1#Tree.0.kids  π1.kids= W π1.label= W π1⟨List⟩ ; res [.0#Tree.0.kids= π1@0 π1@3] [.0#Tree.0.label= π1@1 π1@4] [.0#Tree.0.kids fresh3 π1@2 π1@5] [.0.kids= π1@3] [.0.label= π1@4] [.0⟨List⟩ fresh4 fresh5 π1@5] [.1#Tree.0.kids= π1@0] [.1#Tree.0.label= π1@1] [.1#Tree.0.kids π1@2] [.1.kids= π1@3] [.1.label= π1@4] [.1⟨List⟩ π1@5]
   demands 11: accepted 7 (fresh 0, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 total 11: accepted 7 (fresh 0, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 4
 cause later-use 4
