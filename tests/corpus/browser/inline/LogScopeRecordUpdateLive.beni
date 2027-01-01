@@ -1,0 +1,68 @@
+-- The live twin of LogScopeRecordUpdate (#996): `scoped` hands `work` to
+-- one function, as a `Log` scope does, but that function runs it twice. An
+-- in-place second run would add to the record the first run answered, so
+-- `update` would count 2 where the copying program counts 1: the update
+-- stays refused. So does `both`, which runs `work` itself and also hands
+-- it to a function that runs it once.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Sub
+import Tea
+
+
+type Msg
+    = Twice
+    | Both
+
+
+type alias Model =
+    n : Int
+
+
+runTwice : (⊤ → a) → a
+runTwice work =
+    _ = work ⊤
+    work ⊤
+
+
+runOnce : (⊤ → a) → a
+runOnce work = work ⊤
+
+
+scoped : (⊤ → a) → a
+scoped work = runTwice work
+
+
+both : (⊤ → a) → a
+both work =
+    _ = work ⊤
+    runOnce work
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Twice →
+            scoped λ⊤ → ( { model | n = model.n + 1 }, Cmd.none )
+
+        Both →
+            both λ⊤ → ( { model | n = model.n + 1 }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="twice" onClick={Twice}>twice</button>
+        <button id="both" onClick={Both}>both</button>
+        <p>{model.n}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { n = 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }

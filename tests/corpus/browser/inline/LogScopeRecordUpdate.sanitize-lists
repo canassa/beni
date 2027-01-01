@@ -1,0 +1,1 @@
+the four Log scopes' record updates are written in place, and the sanitiser sees no stale read
