@@ -14885,7 +14885,8 @@ fn posList(f: *Frame, v: Val, layout: u32, e: u32) Error!?Val {
 /// where that list is the value at location 0 or below it by fields only:
 /// the parent of the first element label of `loc` (`posList`). Null where
 /// `loc` has no element label, or a label above the first is not a field,
-/// or any of them is a recursive place's.
+/// or any of them but the element label of a list at location 0 is a
+/// recursive place's.
 fn posListLoc(t: *const Loc.Table, loc: u32) ?u32 {
     // The first element label from the root: the last one the climb meets.
     var first: ?u32 = null;
@@ -14895,8 +14896,10 @@ fn posListLoc(t: *const Loc.Table, loc: u32) ?u32 {
         if (l.kind == .elem) first = x;
     }
     const el = first orelse return null;
-    if (@as(Loc.Label, @bitCast(t.loc_label.items[el])).cyc) return null;
     const list = t.loc_parent.items[el];
+    // A recursive place's element label names the list only where the list
+    // is the value itself, as before the list could be below a field.
+    if (@as(Loc.Label, @bitCast(t.loc_label.items[el])).cyc and list != 0) return null;
     // Every label above the element is a field's.
     var y = list;
     while (y != 0) : (y = t.loc_parent.items[y]) {
