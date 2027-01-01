@@ -42,3 +42,17 @@ held ⊤ =
 --| too, by the demand `Js.from` puts on the lambda that calls it.
 pub forEach : List Int, (Int → ⊤) → ⊤
 forEach xs f = Js.each (Js.from xs) (Js.to (Js.from λx → f (Js.to x)))
+
+
+--| A function written in the argument list `Js.call` writes in place: the
+--| list is typed against a variable of its own, which gets the demand too.
+pub literal : ⊤ → Int
+literal ⊤ =
+    acc = Ref.make 0
+    _ =
+        Js.call (Js.array [ Js.from 1, Js.from 2 ]) "forEach"
+            [ λv →
+                Io.sleep 10
+                Ref.set acc (Ref.with acc identity + 1)
+            ]
+    Ref.with acc identity

@@ -1006,7 +1006,8 @@ development crash screen) shows it in both DOMs.
 `tests/browser/vendor.sh` regenerates from pinned versions, so the gates
 need neither a browser nor the network. *Added 2026-10-18:* happy-dom's HTML parser closes
 elements the standard leaves open, so the driver, given `--parser=tests/browser/parse5.mjs` (the
-harness always gives it under happy-dom), builds the tree of every `insertAdjacentHTML` string
+harness always gives it under happy-dom), builds the tree of every `insertAdjacentHTML` string,
+and of every string set as the `innerHTML` of an element other than a `<template>`,
 with parse5, the standard's algorithm: a page then shows the tree a browser builds
 (`browser/inline/EndTags`). `tests/browser/vendor-parse5.sh` bundles it, offline, from a local
 npm install, checksummed and pinned like happy-dom. Compiling it costs about 100
@@ -1034,6 +1035,12 @@ compares instead of `.expected`. The differences known today:
   Chrome makes an empty `<p></p>` and happy-dom does not; and inside an
   SVG `<foreignObject>`, an HTML integration point, Chrome makes HTML
   elements and happy-dom SVG ones (`browser/dom/SvgDrawing`);
+- a write of an input's `type`: Chrome sanitises the input's value again
+  (a text input that shows `abc` and becomes a number input shows
+  nothing), and happy-dom sanitises only at a write of the value. So a
+  page that makes such a change keeps `abc` under happy-dom where the same
+  page built anew shows nothing, which the value fuzzer reports
+  (`browser/inline/ControlledType` changes the `type` the other way only);
 - event loop order: the page runs on Node's event loop, so the order of
   timers, `MessageChannel` messages and I/O against each other is Node's;
   a fixture about scheduling order belongs to `test-browser`. Frames are

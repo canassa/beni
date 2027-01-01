@@ -663,8 +663,9 @@ happy-dom. Its load step focuses and measures the hydrated input from
 "open" waits with `Dom.rendered` in a fiber, then focuses. "missing" is
 `Err (NotFound id)`. The first `Dom.rendered` attempt, a scheduler yield,
 failed "open" with `NotFound second`; that failure fixed the microtask
-wait. Both refusals are `prerender_impure` at the host read inside `Dom`,
-with no output written.
+wait. Both refusals are `prerender_impure` at the program's call of `Dom`
+(*amended 2026-12-31, #2448; `prerender.md` §3.1:* until then at the host read
+inside `Dom`), with no output written.
 
 Sizes (release JavaScript, Node 24.19.0, brotli 11, gzip 9): the four
 empty-page variants are SHA-identical to master 620c322a45 (498/271/331 and
@@ -728,7 +729,8 @@ says "unavailable": this is the gates' transcript, `_expected.expected`, in
 all four builds. The precise absence stays covered by `browser/gpu/Availability`.
 `build/bad/prerender/BaseGpuInView` (`Gpu.available` in `view`) and
 `BaseGpuInInit` (an eager `Gpu.preferredCanvasFormat` in `init`) are
-`prerender_impure` at the host read in `Gpu.Engine`. All three failed before
+`prerender_impure` at the program's call of `Gpu` (*amended 2026-12-31, #2448;
+`prerender.md` §3.1:* until then at the host read in `Gpu.Engine`). All three failed before
 the slice with an unknown module `Gpu` (`zig-out/scratch/gpu-before/`).
 
 `_expected.webgpu`, the marker added for this page, puts a `browser/prerender/`
@@ -850,8 +852,9 @@ takeover. A `pushUrl` is heard, a click on an internal link arrives as
 slice, because inline's `Browser.Navigation` did not expose
 `eachUrlChange`/`eachUrlRequest` (`zig-out/scratch/nav-before/`).
 `build/bad/prerender/BaseNavigationInView` refuses `currentUrl` in a
-prerendered `view` as `prerender_impure` at the read in `Browser.Address`.
-It already held before, at the old module's read.
+prerendered `view` as `prerender_impure` at the program's call (*amended
+2026-12-31, #2448; `prerender.md` §3.1:* until then at the read in
+`Browser.Address`). It already held before, at the old module's read.
 
 Sizes (release, against 9896224686): the four empty-page variants and both
 timer controls are identical to master. Inline pages without navigation
@@ -906,7 +909,9 @@ share one transcript:
   that each draw is a die, since a draw differs from run to run.
 
 `build/bad/prerender/BaseStorageInView` and `BaseRandomInInit` are
-`prerender_impure` at the host read inside `Storage` and `Random`.
+`prerender_impure` at the program's call of `Storage` and `Random` (*amended
+2026-12-31, #2448; `prerender.md` §3.1:* until then at the host read inside
+each).
 
 Sizes: the four empty-page variants and both timer controls are identical
 to master, and no emit golden changed. TodoMVC: with Dom and Storage both

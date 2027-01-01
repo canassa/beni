@@ -1,6 +1,5 @@
--- Copied from `browser/tea/DefectInMount` (#966): a defect (#2676): the page is appended before
--- its first hole's throw, so the crash screen stands after a half-built `main` (dev), and the
--- release build leaves that `main` on the page, where `browser-tea` stops before appending.
+-- Copied from `browser/tea/DefectInMount` (#966): `browser-tea`'s transcript, unchanged (#2676:
+-- before, the page was appended before its first hole's throw).
 -- A throw while a program mounts — here a hole's value, computed for the
 -- first time — is a defect like any other (browser-direct.md §8.2): the
 -- mount runs inside the dispatch guard, so the page stops before the page

@@ -8615,6 +8615,18 @@ and walking for dead reads is about 45 million instructions of them). Fixtures:
 stays), `run/SpecializeUnreadParams` (one passed `Debug.log`'s result stays, and the line is logged
 where it was), `emit/release/app/OneLine`, `SpecScalars`, `emit/release/split/EmptyPage`.
 
+*Amended 2026-12-31 (#2713): a constant parameter asks too.* Fact 1's own drop, of a parameter whose
+every call passes one literal, asks about the arguments as well. A call that never gives a value —
+`Debug.todo`, a function that only throws, a recursion with no end — has the value ⊥, and ⊥ joined
+with `5` is `5`, so the parameter still counts as the constant `5` under that call. Such a parameter
+stays when an argument for it is ⊥ and evaluating it may do something (`Spec.argEffects`'s `stops`,
+asked after the patch, with the unread parameters'): its reads are already the literal, and the call
+stays where it was written. Before, the call went with the parameter: `List.push l2 (boom 200)`
+beside `List.push l 5` pushed `5`, also in a user's release build when the call was an endless
+recursion. Any other argument for a constant parameter is that literal, so it does nothing.
+Fixtures: `run/ReleaseKeepsThrowingArgument`, `ReleaseKeepsThrowingArgumentOrder`,
+`ReleaseKeepsThrowingArgumentUnread` and `ReleaseKeepsEndlessArgument`.
+
 *Amended 2026-10-02: unused trailing arguments* (`Spec.trimArguments`). A call whose callee is not a
 function fact 1 tracks â a call through a property, `kind.m(â¦)`, or of a function passed as a value
 â keeps every parameter of every function it may reach, since a call the pass cannot see may pass

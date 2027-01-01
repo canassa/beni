@@ -65,8 +65,8 @@ pub const dom_path = "tests/browser/happy-dom.mjs";
 pub const dom_id = "happy-dom-20.14.5";
 pub const dom_sha256 = "7e09361e2353bc4bb2766b7b39754466aa37b40157c31c94cf4422bbb7aa616d";
 
-/// The vendored HTML parser the driver builds an `insertAdjacentHTML`
-/// string's tree with under happy-dom (`--parser`): the standard's
+/// The vendored HTML parser the driver builds the tree of an
+/// `insertAdjacentHTML` or `innerHTML` string with under happy-dom (`--parser`): the standard's
 /// algorithm, so a page shows the tree a browser makes. Its name and
 /// version, and the SHA-256 `tests/browser/vendor-parse5.sh` prints.
 pub const parser_path = "tests/browser/parse5.mjs";

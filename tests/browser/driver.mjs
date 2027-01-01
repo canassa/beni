@@ -3284,7 +3284,8 @@ async function runFuzz(specPath) {
 }
 
 // `--parser=<parse5.mjs>`: under happy-dom, the tree an `insertAdjacentHTML`
-// string makes is the one the HTML standard's parser makes (§13.2.9's
+// string makes, or one set as the `innerHTML` of an element other than a
+// `<template>` (the box `browser-inline` parses a page's markup in), is the one the HTML standard's parser makes (§13.2.9's
 // fragment parsing, by parse5, the algorithm as the standard writes it),
 // built node by node into the page. happy-dom's own parser closes elements
 // the standard leaves open — a `<p>` at an `</em>`'s end — so a string that a
@@ -3310,15 +3311,28 @@ async function standardParsing(parserPath) {
     const root = parseFragment(defaultTreeAdapter.createElement("html", html, []), text);
     return build(globalThis.document, root.childNodes.find((n) => n.tagName === "body"));
   };
+  // `text` parsed where `context` is, as a fragment of its document.
+  const parsed = (context, text) => {
+    const ctx = defaultTreeAdapter.createElement(context.localName, context.namespaceURI ?? html, []);
+    const frag = context.ownerDocument.createDocumentFragment();
+    for (const c of parseFragment(ctx, String(text)).childNodes) frag.appendChild(build(context.ownerDocument, c));
+    return frag;
+  };
   const proto = globalThis.Element.prototype;
+  const inner = Object.getOwnPropertyDescriptor(proto, "innerHTML");
+  Object.defineProperty(proto, "innerHTML", {
+    ...inner,
+    set(text) {
+      if (this.localName === "template") return inner.set.call(this, text);
+      this.replaceChildren(parsed(this, text ?? ""));
+    },
+  });
   const own = proto.insertAdjacentHTML;
   proto.insertAdjacentHTML = function (position, text) {
     const where = String(position).toLowerCase();
     const context = where === "beforeend" || where === "afterbegin" ? this : this.parentNode;
     if (context === null || context.nodeType !== 1) return own.call(this, position, text);
-    const ctx = defaultTreeAdapter.createElement(context.localName, context.namespaceURI ?? html, []);
-    const frag = this.ownerDocument.createDocumentFragment();
-    for (const c of parseFragment(ctx, String(text)).childNodes) frag.appendChild(build(this.ownerDocument, c));
+    const frag = parsed(context, text);
     if (where === "beforeend") this.appendChild(frag);
     else if (where === "afterbegin") this.insertBefore(frag, this.firstChild);
     else if (where === "beforebegin") this.parentNode.insertBefore(frag, this);

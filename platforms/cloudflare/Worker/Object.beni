@@ -118,7 +118,7 @@ define className schema restore handlers =
         (Js.from
             { handlers = Js.fromSuspending handlers
             , name = Js.from className
-            , restore = Js.from restore
+            , restore = Js.fromSuspending restore
             , schema = Js.from schema
             , start =
                 Js.from λctx bindings worker →

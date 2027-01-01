@@ -1,0 +1,131 @@
+-- Each attribute whose write can change what a control shows, beside the
+-- control's value, before it and after it (#2667; browser-inline.md §8.3,
+-- *Controlled inputs*): `type`, `min`, `max` and `step` of an input,
+-- `multiple` and `size` of a select, whose value names no option. The value
+-- is written last, so the control shows the model's: in the page's own
+-- markup, in another module's, in a row of a `For`, in an arm, in a block
+-- and for a constant value.
+import Field
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Text
+    | Wide
+    | Narrow
+    | High
+    | Many Bool
+    | Rows String
+    | Flip
+
+
+type alias Model =
+    name : String
+    kind : String
+    low : String
+    high : String
+    step : String
+    level : String
+    many : Bool
+    rows : String
+    names : List String
+    open : Bool
+
+
+update : Msg, Model → Model
+update msg m =
+    case msg of
+        Text →
+            { m | kind = "text" }
+
+        Wide →
+            { m | high = "200", level = "150" }
+
+        Narrow →
+            { m | low = "0", high = "100", step = "10", level = "80" }
+
+        High →
+            { m | low = "100", high = "300", step = "7", level = "205" }
+
+        Many many →
+            { m | many = many }
+
+        Rows rows →
+            { m | rows = rows }
+
+        Flip →
+            { m | open = not m.open }
+
+
+block : String, String → List (Html Msg)
+block name kind = [ <input id="block" value={name} type={kind} /> ]
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <button id="text" onClick={Text}>text</button>
+        <button id="wide" onClick={Wide}>wide</button>
+        <button id="narrow" onClick={Narrow}>narrow</button>
+        <button id="high" onClick={High}>high</button>
+        <button id="many" onClick={Many True}>many</button>
+        <button id="one" onClick={Many False}>one</button>
+        <button id="tall" onClick={Rows "4"}>tall</button>
+        <button id="short" onClick={Rows "1"}>short</button>
+        <button id="flip" onClick={Flip}>flip</button>
+        <input
+            id="range-last"
+            type="range"
+            value={m.level}
+            step={m.step}
+            max={m.high}
+            min={m.low}
+        />
+        <input
+            id="range-first"
+            type="range"
+            min={m.low}
+            max={m.high}
+            step={m.step}
+            value={m.level}
+        />
+        <select id="select-first" multiple={m.many} "size"={m.rows} value={m.name}>
+            <option value="a">a</option>
+            <option value="b">b</option>
+        </select>
+        <select id="select-last" value={m.name} "size"={m.rows} multiple={m.many}>
+            <option value="a">a</option>
+            <option value="b">b</option>
+        </select>
+        <input id="constant" value="held" type={m.kind} onClick={Flip} />
+        {Field.view m.name m.kind}
+        <ul>
+            <For each={m.names} keyed={λn → n}>
+                {λn → <li><input value={n} type={m.kind} /></li>}
+            </For>
+        </ul>
+        {if m.open then <p><input id="arm" value={m.name} type={m.kind} /></p> else <p>shut</p>}
+        <div>{block m.name m.kind}</div>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init =
+            λ⊤ →
+                { name = "abc"
+                , kind = "number"
+                , low = "0"
+                , high = "200"
+                , step = "10"
+                , level = "150"
+                , many = True
+                , rows = "4"
+                , names = [ "x", "y" ]
+                , open = True
+                }
+        , update = update
+        , view = view
+        }

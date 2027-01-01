@@ -141,8 +141,8 @@ function beni(code) {
 //
 // `browser-inline` writes each unit of markup as one HTML string: a block
 // kind's template (`{ h: "…" }`, cloned by `valueClone`, `foreignClone` or
-// `fragmentClone`), the page's string a `view` puts in its mount with
-// `insertAdjacentHTML`, or a `view` of several top nodes parsed by
+// `fragmentClone`), the page's string a `view` parses in an empty copy of
+// its mount node (`$box`), or a `view` of several top nodes parsed by
 // `fragmentTemplate`. It reaches a node by its index in the unit's
 // `querySelectorAll("*")`, `E[n]`, or by a path of `firstChild` and
 // `childNodes[i]` (§8.2, *Elements by document order*). So the string is
@@ -208,6 +208,7 @@ function inlineEntries(statement, holders) {
   // The units this statement parses or clones.
   const units = [];
   const roots = new Map(); // variable → unit
+  let boxes = 0; // page strings, each parsed by one `innerHTML`
   const unit = (html, wrapped, top, fragment) => {
     const parsed = parseFragment(html);
     const holder = wrapped ? parsed.childNodes[0] : parsed;
@@ -222,10 +223,11 @@ function inlineEntries(statement, holders) {
     const fragment = m[2] === "fragmentClone";
     roots.set(m[1], unit(h.html, m[2] === "foreignClone" || (fragment && h.wrapped), "first", fragment));
   }
-  for (const m of statement.matchAll(new RegExp(String.raw`(\$[A-Za-z]+\$\d+)\.insertAdjacentHTML\("beforeend", (${stringLiteral})\);\n\s*const (\$node\$\d+) = \1\.lastChild;`, "g"))) {
+  for (const m of statement.matchAll(new RegExp(String.raw`const (\$box\$\d+) = \$[A-Za-z]+\$\d+\.cloneNode\(\);\n\s*\1\.innerHTML = (${stringLiteral});\n\s*const (\$node\$\d+) = (?:Inline\$imported\(\1\.lastChild\)|\1\.lastChild);`, "g"))) {
+    boxes++;
     roots.set(m[3], unit(JSON.parse(m[2]), false, "last", false));
   }
-  for (const m of statement.matchAll(new RegExp(String.raw`const (\$fragment\$\d+) = Inline\$fragmentTemplate\((${stringLiteral}), (true|false)\);`, "g"))) {
+  for (const m of statement.matchAll(new RegExp(String.raw`const (\$fragment\$\d+) = (?:Inline\$imported\()?Inline\$fragmentTemplate\((${stringLiteral}), (true|false)\)\)?;`, "g"))) {
     roots.set(m[1], unit(JSON.parse(m[2]), m[3] === "true", "first", true));
   }
   // Read with the string literals blanked: a literal's text is not code.
@@ -235,7 +237,7 @@ function inlineEntries(statement, holders) {
   if (parses !== known) throw new Error(`a template parsed or cloned in a shape this reader does not know:\n${statement}`);
   // Nodes made at run time are in no template, so none of their uses could
   // be compared: a statement that makes one fails until the reader learns it.
-  if (/createElement|createTextNode|createComment|innerHTML|Inline\$rowText\(/.test(code)) throw new Error(`a node made at run time, which this reader does not know:\n${statement}`);
+  if (/createElement|createTextNode|createComment|Inline\$rowText\(/.test(code) || (code.match(/innerHTML/g) ?? []).length !== boxes) throw new Error(`a node made at run time, which this reader does not know:\n${statement}`);
   if (units.length === 0) return [];
 
   const lists = new Map(); // variable → unit, for `querySelectorAll("*")`

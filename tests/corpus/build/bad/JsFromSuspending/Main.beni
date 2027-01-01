@@ -1,6 +1,6 @@
--- A function that suspends, made a JavaScript value with `Js.from` in the
--- platform and handed to the platform's wrapper from user code: each is
--- refused (#3373).
+-- A function that suspends, made a JavaScript value with `Js.from` or a
+-- `Js.call` argument list in the platform, or handed to the platform's
+-- wrapper from user code: each is refused (#3373).
 import Hand
 import Io
 import Node
@@ -22,4 +22,5 @@ main = Io.run λ⊤ →
         [ String.fromInt (Hand.counted ⊤)
         , String.fromInt (Hand.held ⊤)
         , String.fromInt (wrapped ⊤)
+        , String.fromInt (Hand.literal ⊤)
         ]

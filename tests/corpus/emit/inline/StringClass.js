@@ -4,38 +4,40 @@ const StringClass$main = ($id$1) => {
   const $root$2 = Inline$root("root");
   const $init$3 = { name: "cold" };
   let $model$4 = $init$3;
-  $root$2.insertAdjacentHTML("beforeend", "<main class=\"fixed &amp; &quot;quoted&quot;\"><p id=dynamic>dynamic</p><textarea id=control></textarea><button id=set>set</button><button id=clear>clear");
-  const $node$5 = $root$2.lastChild;
+  const $box$6 = $root$2.cloneNode();
+  $box$6.innerHTML = "<main class=\"fixed &amp; &quot;quoted&quot;\"><p id=dynamic>dynamic</p><textarea id=control></textarea><button id=set>set</button><button id=clear>clear";
+  const $node$5 = $box$6.lastChild;
   Inline$own(() => {
     $node$5.remove();
   });
-  const $elements$6 = $node$5.querySelectorAll("*");
-  const $table$7 = [[[]]];
+  const $elements$7 = $node$5.querySelectorAll("*");
+  const $table$8 = [[[]]];
   Inline$entry(() => {
-    const $t$8 = Debug$logAs("[\"s\",[]]", "class value", $model$4.name);
-    const $attributeNode$9 = $elements$6[0];
-    const $attributeValue$10 = $t$8;
-    if ($attributeNode$9.getAttribute("class") !== $attributeValue$10) {
-      $attributeNode$9.setAttribute("class", $attributeValue$10);
+    const $t$9 = Debug$logAs("[\"s\",[]]", "class value", $model$4.name);
+    const $attributeNode$10 = $elements$7[0];
+    const $attributeValue$11 = $t$9;
+    if ($attributeNode$10.getAttribute("class") !== $attributeValue$11) {
+      $attributeNode$10.setAttribute("class", $attributeValue$11);
     }
-    const $t$11 = $model$4.name;
-    const $attributeNode$12 = $elements$6[1];
-    const $attributeValue$13 = $t$11;
-    if ($attributeNode$12.getAttribute("class") !== $attributeValue$13) {
-      $attributeNode$12.setAttribute("class", $attributeValue$13);
+    const $t$12 = $model$4.name;
+    const $attributeNode$13 = $elements$7[1];
+    const $attributeValue$14 = $t$12;
+    if ($attributeNode$13.getAttribute("class") !== $attributeValue$14) {
+      $attributeNode$13.setAttribute("class", $attributeValue$14);
     }
-  }, $table$7[0][0]);
-  Inline$on($elements$6[2], () => {
-    const $before$14 = $model$4;
-    $before$14.name = "hot & \"quoted\"";
-    Inline$pass($table$7[0][0]);
-  });
-  Inline$on($elements$6[3], () => {
+  }, $table$8[0][0]);
+  Inline$on($elements$7[2], () => {
     const $before$15 = $model$4;
-    $before$15.name = "";
-    Inline$pass($table$7[0][0]);
+    $before$15.name = "hot & \"quoted\"";
+    Inline$pass($table$8[0][0]);
+  });
+  Inline$on($elements$7[3], () => {
+    const $before$16 = $model$4;
+    $before$16.name = "";
+    Inline$pass($table$8[0][0]);
   });
   Inline$first();
+  $root$2.append($node$5);
 };
 export { StringClass$main };
 //# sourceMappingURL=StringClass.mjs.map

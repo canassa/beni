@@ -22,33 +22,29 @@ pub detach : ⊤ → ⊤
 detach ⊤ =
     root = Js.call (Js.global "document") "getElementById" [ Js.from "root" ]
     Js.set (Js.global "window") "detachedRoot" root
-    insert = Js.get root "insertAdjacentHTML"
+    copy = Js.get root "cloneNode"
     Js.set
         root
-        "insertAdjacentHTML"
-        (Js.from λposition html →
-            _ = Js.call insert "call" [ root, position, html ]
-            Js.set
-                (Js.global "window")
-                "savedLocal"
-                (Js.call root "querySelector" [ Js.from "[data-role=local]" ])
-            Js.set
-                (Js.global "window")
-                "savedPiece"
-                (Js.call root "querySelector" [ Js.from "[data-role=piece]" ])
-            Js.set
-                (Js.global "window")
-                "savedRetained"
-                (Js.call root "querySelector" [ Js.from "[data-role=retainedone]" ])
-            Js.set
-                (Js.global "window")
-                "savedTwinOne"
-                (Js.call root "querySelector" [ Js.from "[data-role=twinone] button" ])
-            Js.set
-                (Js.global "window")
-                "savedTwinTwo"
-                (Js.call root "querySelector" [ Js.from "[data-role=twintwo] button" ])
-            ⊤
+        "cloneNode"
+        (Js.from λ⊤ →
+            box = Js.call copy "call" [ root ]
+            _ =
+                Js.call (Js.global "Object") "defineProperty"
+                    [ box
+                    , Js.from "innerHTML"
+                    , Js.object
+                        [ ( "configurable", Js.from True )
+                        , ( "set"
+                          , Js.from λhtml →
+                              _ =
+                                  Js.call (Js.global "Reflect") "deleteProperty"
+                                      [ box, Js.from "innerHTML" ]
+                              Js.set box "innerHTML" html
+                              keepNodes box
+                          )
+                        ]
+                    ]
+            box
         )
     afterstop = Js.from λ_ →
         report "local" (Js.get (Js.global "window") "savedLocal")
@@ -114,3 +110,18 @@ report label node =
     _ = Js.call node "dispatchEvent" [ event ]
     _ = Js.call (Js.global "console") "log" [ Js.from label, Js.get event "defaultPrevented" ]
     ⊤
+
+
+-- Called on the view's nodes while they stand in the copy of the mount node
+-- that `Inline` parses them in, before the first pass hides an arm.
+keepNodes : Js.Value → ⊤
+keepNodes box =
+    keep "savedLocal" (Js.call box "querySelector" [ Js.from "[data-role=local]" ])
+    keep "savedPiece" (Js.call box "querySelector" [ Js.from "[data-role=piece]" ])
+    keep "savedRetained" (Js.call box "querySelector" [ Js.from "[data-role=retainedone]" ])
+    keep "savedTwinOne" (Js.call box "querySelector" [ Js.from "[data-role=twinone] button" ])
+    keep "savedTwinTwo" (Js.call box "querySelector" [ Js.from "[data-role=twintwo] button" ])
+
+
+keep : String, Js.Value → ⊤
+keep name node = Js.set (Js.global "window") name node

@@ -1,0 +1,14 @@
+# Each input that takes its `type` from the model shows its value again.
+click #text
+# A range's bounds and its value in one message, its value inside them.
+click #narrow
+click #wide
+click #high
+# A select that chooses again shows no option, as the model says.
+click #one
+click #short
+click #tall
+click #many
+# The arm made again, and the constant kept.
+click #flip
+click #flip

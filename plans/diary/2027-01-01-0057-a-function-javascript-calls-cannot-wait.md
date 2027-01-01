@@ -26,3 +26,8 @@ Fixture: `build/bad/JsFromSuspending` (on master it built and printed `0`, `0`, 
   `Js.fromSuspending` now; `tick` keeps its written `sync`. And `Inline.loadRows`'s `rawOf`,
   called by `Array.prototype.map`, is `sync` now, which moved ten `emit/release/inline` goldens
   by one `return null`.
+- The review found that a list or object a `Js` call writes in place (checker-v2.md §30) is
+  typed against a variable of its own, so `Js.call xs "forEach" [ λv → … ]` escaped the demand;
+  that variable gets it now. And `Worker.Object.define`'s `restore`, which §9.12 lets wait, went
+  through `Js.from` beside the handlers: it is `Js.fromSuspending` too. A foreign bound to a local
+  name, and a nominal type with no argument, still escape (#3533).

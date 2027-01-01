@@ -65,6 +65,7 @@ const Allocator = std.mem.Allocator;
 const diagnostic = @import("diagnostic");
 const Artifacts = @import("../Artifacts.zig");
 const Bir = @import("../bir/Bir.zig");
+const CorePrivate = @import("CorePrivate.zig");
 const InternPool = @import("../InternPool.zig");
 const SourceStore = @import("../SourceStore.zig");
 const prelude = @import("../bir/prelude.zig");
@@ -409,6 +410,17 @@ fn visibleFrom(exact: [package_count]u32, from: Package, app_sees: bool) u32 {
     if (from != .platform and !hidden and exact[@backingInt(Package.platform)] != no_module) return exact[@backingInt(Package.platform)];
     if (from != .core and exact[@backingInt(Package.core)] != no_module) return exact[@backingInt(Package.core)];
     return no_module;
+}
+
+/// Whether a program can write the name of value `name`, declared by module
+/// `m`: anything of the program's own modules, and a `pub` value of a module
+/// the program can import that no privacy fence hides. A refusal names only
+/// such a declaration first (`boundary.md` §9.1, *The name a refusal gives*).
+pub fn programCanName(g: *const Graph, interner: anytype, m: Index, name: Symbol, is_pub: bool) bool {
+    if (g.modulePackage(m) == .app) return true;
+    const module_name = g.moduleName(m);
+    if (!is_pub or g.lookup(.app, module_name) != m) return false;
+    return CorePrivate.access(interner.slice(module_name), interner.slice(name), true) == null;
 }
 
 /// The number of edges, for the profile counter.

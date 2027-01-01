@@ -1,0 +1,482 @@
+-- load
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="10" max="200" min="0" .value="150">
+    <input id="range-first" type="range" min="0" max="200" step="10" .value="150">
+    <select id="select-first" multiple="" size="4" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="number" .value="">
+    <p>
+      <input id="piece-first" type="number" .value="">
+      <input id="piece-last" type="number" .value="">
+    </p>
+    <ul>
+      <li>
+        <input type="number" .value="">
+      </li>
+      <li>
+        <input type="number" .value="">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="number" .value="">
+    </p>
+    ""
+    <div>
+      <input id="block" type="number" .value="">
+    </div>
+  </main>
+</body>
+-- click #text
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="10" max="200" min="0" .value="150">
+    <input id="range-first" type="range" min="0" max="200" step="10" .value="150">
+    <select id="select-first" multiple="" size="4" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="text" .value="abc">
+    </p>
+    ""
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
+-- click #narrow
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="10" max="100" min="0" .value="80">
+    <input id="range-first" type="range" min="0" max="100" step="10" .value="80">
+    <select id="select-first" multiple="" size="4" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="text" .value="abc">
+    </p>
+    ""
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
+-- click #wide
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="10" max="200" min="0" .value="150">
+    <input id="range-first" type="range" min="0" max="200" step="10" .value="150">
+    <select id="select-first" multiple="" size="4" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="text" .value="abc">
+    </p>
+    ""
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
+-- click #high
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="7" max="300" min="100" .value="205">
+    <input id="range-first" type="range" min="100" max="300" step="7" .value="205">
+    <select id="select-first" multiple="" size="4" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="text" .value="abc">
+    </p>
+    ""
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
+-- click #one
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="7" max="300" min="100" .value="205">
+    <input id="range-first" type="range" min="100" max="300" step="7" .value="205">
+    <select id="select-first" size="4" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="text" .value="abc">
+    </p>
+    ""
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
+-- click #short
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="7" max="300" min="100" .value="205">
+    <input id="range-first" type="range" min="100" max="300" step="7" .value="205">
+    <select id="select-first" size="1" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="1" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="text" .value="abc">
+    </p>
+    ""
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
+-- click #tall
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="7" max="300" min="100" .value="205">
+    <input id="range-first" type="range" min="100" max="300" step="7" .value="205">
+    <select id="select-first" size="4" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="text" .value="abc">
+    </p>
+    ""
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
+-- click #many
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="7" max="300" min="100" .value="205">
+    <input id="range-first" type="range" min="100" max="300" step="7" .value="205">
+    <select id="select-first" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="text" .value="abc">
+    </p>
+    ""
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="7" max="300" min="100" .value="205">
+    <input id="range-first" type="range" min="100" max="300" step="7" .value="205">
+    <select id="select-first" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    ""
+    <p>"shut"</p>
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
+-- click #flip
+<body>
+  <main>
+    <button id="text">"text"</button>
+    <button id="wide">"wide"</button>
+    <button id="narrow">"narrow"</button>
+    <button id="high">"high"</button>
+    <button id="many">"many"</button>
+    <button id="one">"one"</button>
+    <button id="tall">"tall"</button>
+    <button id="short">"short"</button>
+    <button id="flip">"flip"</button>
+    <input id="range-last" type="range" step="7" max="300" min="100" .value="205">
+    <input id="range-first" type="range" min="100" max="300" step="7" .value="205">
+    <select id="select-first" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <select id="select-last" size="4" multiple="" .value="">
+      <option value="a">"a"</option>
+      <option value="b">"b"</option>
+    </select>
+    <input id="constant" type="text" .value="held">
+    <p>
+      <input id="piece-first" type="text" .value="abc">
+      <input id="piece-last" type="text" .value="abc">
+    </p>
+    <ul>
+      <li>
+        <input type="text" .value="x">
+      </li>
+      <li>
+        <input type="text" .value="y">
+      </li>
+    </ul>
+    <p>
+      <input id="arm" type="text" .value="abc">
+    </p>
+    ""
+    <div>
+      <input id="block" type="text" .value="abc">
+    </div>
+  </main>
+</body>
