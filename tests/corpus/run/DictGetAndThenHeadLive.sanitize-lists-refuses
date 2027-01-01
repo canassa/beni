@@ -1,2 +1,0 @@
-# `Maybe.andThen (Dict.get d 1) Just` answers the list itself, which the program reads after `Dict.update` pushes onto it: the update is refused (ownership-kernel.md §3.4, *A value of no location in a typed answer*, amended 2027-01-01).
-12:10 list_still_used Dict.update
