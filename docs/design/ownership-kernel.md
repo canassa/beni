@@ -371,8 +371,8 @@ at such a call **a parameter source whose argument is of a type of no location g
 of the reading** (`SrcState.typed`). A call of a callee that casts reads it as before: the cast can put the
 argument anywhere, and whatever a cast put in the `Int` escaped where it was cast.
 *Amended 2027-01-01 (#3209), at a function value's instance:* a known function handed whole as a
-call's argument, whose code does not cast, to a callee that does not cast, beside no function value
-that casts, is handed by its holder values of its instance's types at that call (the type the call site
+call's argument, whose code does not cast, to a callee that does not cast, beside no function argument
+whose known code casts (`argsCast`), is handed by its holder values of its instance's types at that call (the type the call site
 gives the argument, as `instanceReadsSame` reads it). So where its instance puts a parameter location of
 its contract at a type of no location, the holder hands nothing there, and a source of its answer at that
 location gives nothing (`Frame.instanceHoldsNone`, in `answerSrcs`). `List.head` handed to
@@ -380,7 +380,7 @@ location gives nothing (`Frame.instanceHoldsNone`, in `answerSrcs`). `List.head`
 holder's wide parameter read that source as every cell of what it handed, the list itself, and
 `Maybe.withDefault (Maybe.andThen (Dict.get d 1) List.head) 0` pushed back onto the dictionary's list let
 that list escape, which refused the push (`run/DictGetAndThenHead`; the live twin
-`run/DictGetAndThenHeadLive`, whose `Just` answers the list, stays refused).
+`run/DictGetAndThenHeadLive`, whose `Just` answers the list, stays refused). The rule rests on the escape of a cast, not on this test: a value that a cast hid at a type of no location escaped where it was cast (unknown code lets every cell it is handed escape; a cast row or a walked cast lets what it hides escape at its call, or at its holder's, *A cast function in a holder*, below). Before #3547 was fixed it did not at a holder's call, and this rule, accepting over that hole, made three programs of `casts-at-vars` trap.
 
 **A cast function in a holder** (research report 158). A function value that casts (`Contract.casts`) answers
 what it was handed at a depth no type names, and a holder hands it values through the holder's own layout
