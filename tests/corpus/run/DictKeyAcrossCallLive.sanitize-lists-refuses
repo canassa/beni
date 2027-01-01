@@ -1,0 +1,9 @@
+# Each old account is still read after `credit` changes it: an insert at another key local, or at a key that is no local of the caller, or a helper that reads every account, refuses it (ownership-kernel.md §6 rule 10, *A position*, amended 2027-01-01).
+56:31 list_still_used credit
+56:31 record_still_used credit
+66:35 list_still_used credit
+66:35 record_still_used credit
+75:61 list_still_used credit
+75:61 record_still_used credit
+82:27 list_still_used credit
+82:27 record_still_used credit

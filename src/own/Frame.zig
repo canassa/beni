@@ -9074,7 +9074,12 @@ fn markAtoms(f: *Frame, atoms: []const Atom, flag: Flags) Error!void {
     while (f.mark_stack.pop()) |x| {
         const r = f.roots.items[x.root];
         switch (r.kind) {
-            .param, .capture => f.pflags.items[r.ent + x.e] |= flag,
+            .param, .capture => f.pflags.items[r.ent + x.e] |= if (flag & CMod.flag_v == 0)
+                flag
+            else if (r.kind == .param and try f.posSrc(x) != 0)
+                flag_a
+            else
+                flag_r,
             .local => {
                 const ent = f.rents.items[r.ent + x.e];
                 switch (ent.kind) {
@@ -14053,8 +14058,11 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
             _ = try f.leaves(u.val, f.lists.items[u.mask + i], &tmp);
         }
         // The frame's answer, read where it is answered, answers a field
-        // slot of a parameter: no read of it at the call (`flag_a`).
-        for (tmp.items) |a| try f.markAtom(a, if (u.tail and f.isSlotAtom(a)) flag_a else flag_r);
+        // slot of a parameter: no read of it at the call (`flag_a`). Nor
+        // of a parameter's cells at a position the contract publishes
+        // (`flag_v`, kernel §6 rule 10, *A position*, amended 2027-01-01):
+        // the caller reads them at its own match where it reads the answer.
+        for (tmp.items) |a| try f.markAtom(a, if (!u.tail) flag_r else if (f.isSlotAtom(a)) flag_a else flag_a | CMod.flag_v);
     }
     const arity: u32 = @intCast(f.params.items.len);
     const layouts = try m.arena.alloc(u32, arity + 1);
@@ -14125,9 +14133,12 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
         // call that writes (kernel §5, test 2). It is read too, except a
         // record's field slot: the caller holds the answer and reads the
         // slot where it reads it (kernel §11).
+        // A source at a position (`Src.p`) is read where the caller reads
+        // the answer, at its own match (kernel §6 rule 10, *A position*,
+        // amended 2027-01-01).
         for (res[e]) |s| if (s.kind == .param) {
             flags[off[s.a] + s.e] |= flag_a;
-            if (m.loc.layoutEntries(layouts[s.a])[s.e].kind != .field) flags[off[s.a] + s.e] |= flag_r;
+            if (m.loc.layoutEntries(layouts[s.a])[s.e].kind != .field and s.p == 0) flags[off[s.a] + s.e] |= flag_r;
         };
     }
     // The sources at the same place (kernel §3.4, *a walked body's own type
@@ -14836,9 +14847,84 @@ fn paramOff(f: *Frame, idx: u32) u32 {
     return total;
 }
 
+/// Whether path `p` is path `top` or below it by field steps only, each of
+/// a rank that a location's label keeps whole (`posList` reads them back).
+fn fieldsOnly(f: *Frame, top: u32, p: u32) bool {
+    const ps = f.m.loc.paths.items;
+    var x = p;
+    // Each step climbed is work (kernel §8).
+    while (x != top) {
+        if (f.charge(1)) return false;
+        if (ps[x].depth <= ps[top].depth) return false;
+        const s = Step.fromWord(ps[x].step);
+        if (s.kind != .field or s.payload >= label_payload_max) return false;
+        x = ps[x].parent;
+    }
+    return true;
+}
+
+/// A label keeps 27 bits of a field's rank (`Loc.Label.payload`).
+const label_payload_max: u32 = 1 << 27;
+
+/// The value of the list whose positions a source `s` of a callee's
+/// contract names (`Src.p`), in argument `v`: the callee's parameter, or
+/// the part of it that the field labels above the first element label of
+/// the source's location name (`posSrc`). Null where the location's labels
+/// above that element are not all fields.
+fn posList(f: *Frame, v: Val, layout: u32, e: u32) Error!?Val {
+    const m = f.m;
+    const es = m.loc.layoutEntries(layout);
+    if (e >= es.len) return null;
+    // The climb is work (kernel §8).
+    if (f.charge(Loc.scanUnits(m.loc.loc_depth.items[es[e].loc]))) return null;
+    const list = posListLoc(&m.loc, es[e].loc) orelse return null;
+    return try f.posListAt(v, list);
+}
+
+/// The location of the list whose element location `loc` is at or below,
+/// where that list is the value at location 0 or below it by fields only:
+/// the parent of the first element label of `loc` (`posList`). Null where
+/// `loc` has no element label, or a label above the first is not a field,
+/// or any of them is a recursive place's.
+fn posListLoc(t: *const Loc.Table, loc: u32) ?u32 {
+    // The first element label from the root: the last one the climb meets.
+    var first: ?u32 = null;
+    var x = loc;
+    while (x != 0) : (x = t.loc_parent.items[x]) {
+        const l: Loc.Label = @bitCast(t.loc_label.items[x]);
+        if (l.kind == .elem) first = x;
+    }
+    const el = first orelse return null;
+    if (@as(Loc.Label, @bitCast(t.loc_label.items[el])).cyc) return null;
+    const list = t.loc_parent.items[el];
+    // Every label above the element is a field's.
+    var y = list;
+    while (y != 0) : (y = t.loc_parent.items[y]) {
+        const u: Loc.Label = @bitCast(t.loc_label.items[y]);
+        if (u.kind != .field or u.cyc) return null;
+    }
+    return list;
+}
+
+/// The part of `v` at location `list`, whose labels are all fields
+/// (`posListLoc`).
+fn posListAt(f: *Frame, v: Val, list: u32) Error!Val {
+    const m = f.m;
+    var labels: std.ArrayList(u64) = .empty;
+    defer labels.deinit(f.gpa);
+    try m.loc.labels(list, &labels, f.gpa);
+    var at = v;
+    for (labels.items) |w| {
+        const l: Loc.Label = @bitCast(w);
+        at = try f.project(at, .{ .kind = .field, .payload = @intCast(l.payload) });
+    }
+    return at;
+}
+
 /// `Src.p` of a parameter's atom `x` (kernel §6 rule 10, *A position*): the
 /// atom was read at a position of a match of `posKey` whose list is that
-/// parameter whole, read at no position, whose index is the local that
+/// parameter whole, or its part at field steps only (*A position that crosses
+/// a call*, amended 2027-01-01), read at no position, whose index is the local that
 /// another parameter's pattern binds, and the atom is at or below an element
 /// of that list. Then its caller can read it at the same position of its own
 /// arguments. Else 0.
@@ -14850,11 +14936,22 @@ fn posSrc(f: *Frame, x: Atom) Error!u8 {
         if (k[0] == x.pos >> pos_bits) break k[1..5].*;
     } else return 0;
     const r = f.roots.items[x.root];
-    if (key[0] != x.root or r.kind != .param or key[1] != r.path or key[2] != none) return 0;
-    const pr = (try f.m.loc.proj(r.place, Step.elem)) orelse return 0;
+    if (key[0] != x.root or r.kind != .param or key[2] != none) return 0;
+    // The list is the parameter, or a part of it that field steps name
+    // (`bank.accounts`, amended 2027-01-01): the caller names it by the
+    // fields above the first element step of the source's location
+    // (`posList`).
+    if (!f.fieldsOnly(r.path, key[1])) return 0;
+    const lp = f.m.loc.paths.items[key[1]];
+    const pr = (try f.m.loc.proj(lp.place, Step.elem)) orelse return 0;
     // The scans are work (kernel §8).
     if (f.charge(Loc.scanUnits(pr.up.len) + f.params.items.len)) return 0;
-    if (std.mem.indexOfScalar(u32, pr.up, x.e) == null) return 0;
+    const below = for (pr.up) |j| {
+        if (j == none) continue;
+        const re = if (key[1] == r.path) j else lp.to_root[j];
+        if (re == x.e) break true;
+    } else false;
+    if (!below) return 0;
     for (f.params.items, 0..) |root, q| {
         const pat = f.roots.items[root].inst;
         if (pat != none and f.m.tags[pat] == .pat_var and f.m.datas[pat].lhs == key[3]) return Src.posOf(q, x.pos & ((1 << pos_bits) - 1));
@@ -19162,66 +19259,102 @@ fn argsApartAt(f: *Frame, args: []const Val, c: *const Contract, arg_insts: []co
     var runs: std.ArrayList([2]u32) = .empty;
     defer runs.deinit(f.gpa);
     for (args, 0..) |v, j| {
-        const match = if (j < c.arity) if (positionedParam(f.m, c, j)) |q| (if (q < args.len and q < arg_insts.len) try f.posKey(v, arg_insts[q].int()) else none) else none else none;
+        const pp: ?PosParam = if (j < c.arity) positionedParam(f.m, c, j) else null;
+        // The list is `v`, or its part at the fields of `pp.list` (`posListLoc`).
+        const list: Val = if (pp) |x| (if (x.list == 0) v else try f.posListAt(v, x.list)) else v;
+        const match = if (pp) |x| (if (x.q < args.len and x.q < arg_insts.len) try f.posKey(list, arg_insts[x.q].int()) else none) else none;
         if (match == none) {
             if (!try f.partsOf(v, &buf, &runs, null, 0)) return false;
             continue;
         }
-        // `posKey` read `v` as a part of a root that holds each cell once.
-        const n = f.nodes.items[v];
+        // `posKey` read `list` as a part of a root that holds each cell once.
         const m = f.m;
-        const es = m.loc.layoutEntries(try m.loc.layoutOf(n.place));
-        const pr = (try m.loc.proj(n.place, Step.elem)) orelse {
+        const ln = f.nodes.items[list];
+        const les = m.loc.layoutEntries(try m.loc.layoutOf(ln.place));
+        const pr = (try m.loc.proj(ln.place, Step.elem)) orelse {
             if (!try f.partsOf(v, &buf, &runs, null, 0)) return false;
             continue;
         };
-        // The scan of the layout is work (kernel §8).
-        _ = f.charge(Loc.scanUnits(es.len) + pr.up.len);
+        // The list's entries below its element, read at the other positions.
+        _ = f.charge(Loc.scanUnits(les.len) + pr.up.len);
         var elems: std.ArrayList(u32) = .empty;
         defer elems.deinit(f.gpa);
         var rest: std.ArrayList(u32) = .empty;
         defer rest.deinit(f.gpa);
-        for (0..es.len) |e| {
-            if (std.mem.indexOfScalar(u32, pr.up, @intCast(e)) != null) try elems.append(f.gpa, @intCast(e)) else try rest.append(f.gpa, @intCast(e));
+        for (0..les.len) |e| {
+            if (std.mem.indexOfScalar(u32, pr.up, @intCast(e)) != null) try elems.append(f.gpa, @intCast(e)) else if (pp.?.list == 0) try rest.append(f.gpa, @intCast(e));
         }
         const start: u32 = @intCast(buf.items.len);
-        if (elems.items.len != 0) _ = try f.leavesOwn(v, elems.items, &buf);
+        if (elems.items.len != 0) _ = try f.leavesOwn(list, elems.items, &buf);
         for (buf.items[start..]) |*a| if (a.root != 0) {
             a.pos = match << pos_bits | pos_other;
         };
-        if (rest.items.len != 0) _ = try f.leavesOwn(v, rest.items, &buf);
+        if (pp.?.list == 0) {
+            if (rest.items.len != 0) _ = try f.leavesOwn(v, rest.items, &buf);
+        } else {
+            // Every entry of `v` that is not below the list's element: its
+            // storage, the fields beside it, and what they hold.
+            const es = m.loc.layoutEntries(try m.loc.layoutOf(f.nodes.items[v].place));
+            _ = f.charge(Loc.scanUnits(es.len));
+            for (es, 0..) |ve, e| {
+                if (ve.loc != pp.?.list and m.loc.isPrefix(pp.?.list, ve.loc)) continue;
+                try rest.append(f.gpa, @intCast(e));
+            }
+            if (rest.items.len != 0) _ = try f.leavesOwn(v, rest.items, &buf);
+        }
         if (buf.items.len != start) try runs.append(f.gpa, .{ start, @intCast(buf.items.len) });
     }
     return try f.runsApart(buf.items, runs.items);
 }
 
+/// What `positionedParam` found: the parameter `q` that names one position,
+/// and the location of the list in parameter `j`'s layout (0: the parameter
+/// itself).
+const PosParam = struct { q: usize, list: u32 };
+
 /// The parameter `q` whose position parameter `j`'s list is read beside
 /// (kernel §6 rule 10, *A position*), where contract `c` holds parameter
-/// `j` in its result and its supplies only at its storage (the location of
-/// its root) and at its elements at the positions other than `q`'s
-/// (`Src.p`), and at some such element. Else null.
-fn positionedParam(m: *Mod, c: *const Contract, j: usize) ?usize {
+/// `j` in its result and its supplies, below the list's element, only at
+/// its elements at the positions other than `q`'s (`Src.p`), and at some
+/// such element. The list is the parameter, or a part of it that fields
+/// name (`posListLoc`, amended 2027-01-01): then the contract may hold the
+/// parameter's other parts, beside the list, at no position. Else null.
+fn positionedParam(m: *Mod, c: *const Contract, j: usize) ?PosParam {
     var q: ?usize = null;
+    var list: ?u32 = null;
     const pes = m.loc.layoutEntries(c.layouts[j]);
     const Scan = struct {
-        fn one(srcs: []const Src, jj: usize, es: []const Loc.Entry, at: *?usize) bool {
+        /// The positioned sources: one `q` and one list for all.
+        fn pos(t: *const Loc.Table, srcs: []const Src, jj: usize, es: []const Loc.Entry, at: *?usize, lst: *?u32) bool {
             for (srcs) |s| {
-                if (s.kind != .param or s.a != jj) continue;
-                if (s.p == 0) {
-                    if (s.e >= es.len or es[s.e].loc != 0) return false;
-                    continue;
-                }
+                if (s.kind != .param or s.a != jj or s.p == 0) continue;
                 if ((s.p - 1) % 2 != pos_other) return false;
+                if (s.e >= es.len) return false;
                 const sq: usize = (s.p - 1) / 2;
                 if (at.*) |x| if (x != sq) return false;
                 at.* = sq;
+                const l = posListLoc(t, es[s.e].loc) orelse return false;
+                if (lst.*) |x| if (x != l) return false;
+                lst.* = l;
+            }
+            return true;
+        }
+        /// The sources at no position: none below the list's element.
+        fn plain(t: *const Loc.Table, srcs: []const Src, jj: usize, es: []const Loc.Entry, lst: u32) bool {
+            for (srcs) |s| {
+                if (s.kind != .param or s.a != jj or s.p != 0) continue;
+                if (s.e >= es.len) return false;
+                if (es[s.e].loc != lst and t.isPrefix(lst, es[s.e].loc)) return false;
             }
             return true;
         }
     };
-    for (c.res) |srcs| if (!Scan.one(srcs, j, pes, &q)) return null;
-    for (c.fns) |fo| if (fo) |g| for (g.supply) |srcs| if (!Scan.one(srcs, j, pes, &q)) return null;
-    return q;
+    for (c.res) |srcs| if (!Scan.pos(&m.loc, srcs, j, pes, &q, &list)) return null;
+    for (c.fns) |fo| if (fo) |g| for (g.supply) |srcs| if (!Scan.pos(&m.loc, srcs, j, pes, &q, &list)) return null;
+    const l = list orelse return null;
+    for (c.res) |srcs| if (!Scan.plain(&m.loc, srcs, j, pes, l)) return null;
+    for (c.fns) |fo| if (fo) |g| for (g.supply) |srcs| if (!Scan.plain(&m.loc, srcs, j, pes, l)) return null;
+    return .{ .q = q.?, .list = l };
 }
 
 /// Whether an argument is read at its parameter's layout through a wide
@@ -19865,7 +19998,8 @@ fn atPositions(f: *Frame, base: *const Use, s: Src, from: usize) Error!void {
     const q = (s.p - 1) / 2;
     const k: u32 = (s.p - 1) % 2;
     if (s.a >= base.args.len or q >= base.args.len or q >= base.site.arg_insts.len) return;
-    const match = try f.posKey(base.args[s.a], base.site.arg_insts[q].int());
+    const list = (try f.posList(base.args[s.a], base.c.layouts[s.a], s.e)) orelse return;
+    const match = try f.posKey(list, base.site.arg_insts[q].int());
     if (match == none) return;
     _ = f.charge(f.atoms.items.len - from);
     for (f.atoms.items[from..]) |*a| if (a.root != 0) {

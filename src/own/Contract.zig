@@ -153,6 +153,12 @@ pub const flag_t: Flags = 512;
 /// Inside a frame only, never in a contract: the location has a write that
 /// is no store, so it gets no `flag_t` (`Frame.publish`).
 pub const flag_u: Flags = 1024;
+/// Inside a frame only, never in a flag of a location: a mark of the
+/// frame's answer where it is answered (`Frame.finish`). A parameter
+/// location reached at a position the contract publishes (`Frame.posSrc`)
+/// gets `flag_a` and no `flag_r`; any other gets `flag_r` (kernel §6 rule
+/// 10, *A position*, amended 2027-01-01).
+pub const flag_v: Flags = 2048;
 // Bit 32 was `flag_m`, the mark of a cell's handle, before 2026-12-30
 // (kernel §13 item 12, withdrawn: no frame follows a cell); bits 64 and 256
 // were `flag_p` and `flag_q` before 2026-12-16 (kernel §13

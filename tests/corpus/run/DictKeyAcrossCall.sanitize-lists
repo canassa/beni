@@ -1,0 +1,1 @@
+Each helper puts the account at the key it was read from, or answers the account at that key, so the account `credit` writes in place leaves the dictionary (ownership-kernel.md §6 rule 10, *A position*, amended 2027-01-01).
