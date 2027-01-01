@@ -357,6 +357,8 @@ superseded. A program may use `Cmd.keyed`, `Cmd.cancel`, `Cmd.cancelAll` and `Cm
   `browser-tea`'s table differs in two points: its `Queue` keeps only the new body under
   the path, and its `cancelAll` also takes the entry whose path is the prefix. Both contradict
   `boundary.md` §9.8.2 and `Cmd`'s documentation (#2627). Page: `browser/inline/KeyedChains`.
+  *(Amended 2026-12-31, #2627: `browser-tea`'s table does the same as this one in both points.
+  Pages, on both platforms: `QueueKeepsOlder` and `CancelAllKeepsParentKey`.)*
 
   A body that never waits runs in no fiber, as an unkeyed one does: it is *running* from the
   item that queued it until it has run, in the same dispatch. So two such bodies under one key in

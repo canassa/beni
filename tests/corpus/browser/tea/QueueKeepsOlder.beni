@@ -1,0 +1,109 @@
+-- `Queue` keeps every body that has not ended under its key, not only the
+-- newest (boundary.md §9.8.2: per path, the fibers not yet ended; #2627).
+-- So what comes after a chain reaches all of it:
+--
+--   - a `Restart` closes and cancels the running body and the one that
+--     waits, and only its own body ends and sends;
+--   - `Cmd.cancel` does the same, and nothing of the chain lands;
+--   - a chain nobody cancels still runs one body at a time, in order;
+--   - a body that never waits, queued behind one in a fiber, starts in a
+--     fiber that waits: `Cmd.cancel` after it reaches both.
+--
+-- `browser/inline/QueueKeepsOlder` is the same program. A message that a
+-- body in a fiber sends is applied at once here, and there it is queued
+-- behind the scheduler's turn (browser-inline.md §6), so there the next body
+-- of a chain logs its start before the `got` of the one before.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Log
+import Sub
+import Task exposing (Cancelled, Done)
+import Tea
+import Time
+
+
+type Msg
+    = QueueThenRestart
+    | QueueThree
+    | QueueNow
+    | Stop
+    | Got String
+
+
+update : Msg, Int → Int × Cmd Msg
+update msg n =
+    case msg of
+        QueueThenRestart →
+            ( n
+            , Cmd.batch
+                [ Cmd.keyed "q" Cmd.Queue (slow "q1" _)
+                , Cmd.keyed "q" Cmd.Queue (slow "q2" _)
+                , Cmd.keyed "q" Cmd.Restart (slow "q3" _)
+                ]
+            )
+
+        QueueThree →
+            ( n
+            , Cmd.batch
+                [ Cmd.keyed "q" Cmd.Queue (slow "c1" _)
+                , Cmd.keyed "q" Cmd.Queue (slow "c2" _)
+                , Cmd.keyed "q" Cmd.Queue (slow "c3" _)
+                ]
+            )
+
+        QueueNow →
+            ( n
+            , Cmd.batch
+                [ Cmd.keyed "q" Cmd.Queue (slow "n1" _)
+                , Cmd.keyed "q" Cmd.Queue (now "n2" _)
+                ]
+            )
+
+        Stop →
+            ( n, Cmd.cancel "q" )
+
+        Got what →
+            Log.info "got ${what}"
+            ( n, Cmd.none )
+
+
+slow : String, Cmd.Send Msg → ⊤
+slow name send =
+    Task.bracket
+        (λ⊤ → Log.info "start ${name}")
+        (λ_ exit →
+            case exit of
+                Done _ →
+                    Log.info "end ${name}"
+
+                Cancelled →
+                    Log.info "cancelled ${name}"
+        )
+        λ_ → Time.sleep (Time.millis 100)
+    send (Got name)
+
+
+now : String, Cmd.Send Msg → ⊤
+now name send =
+    Log.info "now ${name}"
+    send (Got name)
+
+
+view : Int → Html Msg
+view _ =
+    <main>
+        <button id="queue-restart" onClick={QueueThenRestart}>queue, restart</button>
+        <button id="queue-three" onClick={QueueThree}>queue three</button>
+        <button id="queue-now" onClick={QueueNow}>queue now</button>
+        <button id="stop" onClick={Stop}>stop</button>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( 0, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
