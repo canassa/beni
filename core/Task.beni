@@ -837,7 +837,7 @@ unwind fiber =
     Js.set stack "length" (Js.from 0)
     _ = Js.call stack "push" [ Js.from ended ]
     if Js.read finalising then cleanups fiber
-    if Js.read spawning then Js.to (Js.call stack "push" [ Js.from stopChildren ])
+    if Js.read spawning then Js.to (Js.call stack "push" [ Js.fromSuspending stopChildren ])
 
 
 -- Move `fiber`'s finalisers onto its stack, each above a boundary, to run
@@ -941,7 +941,7 @@ fork parent work sc from =
     -- `work` is the stack's first continuation as it is: the run loop calls
     -- it with the value the fiber starts with, null, which a function of
     -- `⊤` takes as its argument.
-    fiber = newFiber parent (Js.array [ Js.from finish, work ])
+    fiber = newFiber parent (Js.array [ Js.fromSuspending finish, work ])
     if Js.read slotted then Js.set fiber "slots" (slotsOf from)
     Js.write live (Js.read live + 1)
     -- The fiber belongs to the scheduler its slot names, for good
@@ -1024,9 +1024,9 @@ spawn work =
         -- scheduler's idle or count hook, started this one. It can own no
         -- child, so the child is a root fiber with its slots, of the same
         -- scheduler, which that scheduler's stop reaches.
-        Js.to (fork Js.null (Js.from work) Js.null parent)
+        Js.to (fork Js.null (Js.fromSuspending work) Js.null parent)
     else if not (Js.isNull parent) then
-        child = fork parent (Js.from work) Js.null parent
+        child = fork parent (Js.fromSuspending work) Js.null parent
 
         -- Started by a finaliser of a fiber that is unwinding — after
         -- `stopChildren` cancelled its children (A11) — so its end, at the
@@ -1034,12 +1034,12 @@ spawn work =
         -- likewise interrupts a fiber's children once its whole stack has
         -- unwound.
         if Js.to (Js.get parent "unwinding") then
-            Js.setAt (Js.get parent "stack") 0 (Js.from reap)
+            Js.setAt (Js.get parent "stack") 0 (Js.fromSuspending reap)
         Js.to child
     else if Js.isNull s then
-        Js.to (fork Js.null (Js.from work) Js.null Js.null)
+        Js.to (fork Js.null (Js.fromSuspending work) Js.null Js.null)
     else
-        child = fork Js.null (Js.from work) Js.null Js.null
+        child = fork Js.null (Js.fromSuspending work) Js.null Js.null
         if Js.isNullish (Js.get s "kids") then Js.set s "kids" (Js.array [])
         _ = Js.call (Js.get s "kids") "push" [ child ]
         Js.set s "end" (Js.from endSoon)
@@ -1048,7 +1048,8 @@ spawn work =
 
 --| Start `work` in a new fiber that belongs to `scope`.
 pub spawnIn : escaped Scope, escaped (⊤ → a) → cellempty Fiber a
-spawnIn sc work = Js.to (fork (Js.read current) (Js.from work) (Js.from sc) (Js.read current))
+spawnIn sc work =
+    Js.to (fork (Js.read current) (Js.fromSuspending work) (Js.from sc) (Js.read current))
 
 
 --| Whether stopping will have cleanup to run: `True` once a fiber has been
@@ -1063,7 +1064,7 @@ cleansUp ⊤ = Js.read fibered
 --| platform's entry point uses; a program asks its platform instead.
 pub start : (⊤ → a), sync (Exit a → ⊤) → ⊤
 start work report =
-    fiber = fork Js.null (Js.from work) Js.null Js.undefined
+    fiber = fork Js.null (Js.fromSuspending work) Js.null Js.undefined
     observe fiber (Js.from λf → report (guest (Js.get f "outcome")))
 
 
@@ -1095,13 +1096,13 @@ join fiber =
         -- a join that waits makes no continuation of its own — the
         -- lowering's would be a closure per join (`joined` may suspend, so
         -- it cannot go to `andThen`, whose argument is `sync`).
-        r = Js.apply (Js.from outcomeOf) [ f ]
+        r = Js.apply (Js.fromSuspending outcomeOf) [ f ]
         Js.suspending λ⊤ →
             if Js.same r sentinel then
-                _ = Js.call (Js.get (Js.read pending) "ks") "push" [ Js.from joined ]
+                _ = Js.call (Js.get (Js.read pending) "ks") "push" [ Js.fromSuspending joined ]
                 Js.to sentinel
             else
-                Js.to (Js.apply (Js.from joined) [ r ])
+                Js.to (Js.apply (Js.fromSuspending joined) [ r ])
     else
         joined (guest (Js.get f "outcome"))
 
@@ -1256,7 +1257,7 @@ cancelAll fibers = cancelEvery (fiberArray fibers)
 --| every other fiber's. It sees what the fiber that started it sees — its
 --| clock, its log context. Effect's `forkDetach`.
 pub spawnDetached : escaped (⊤ → a) → cellempty Fiber a
-spawnDetached work = Js.to (fork Js.null (Js.from work) Js.null (Js.read current))
+spawnDetached work = Js.to (fork Js.null (Js.fromSuspending work) Js.null (Js.read current))
 
 
 openScope : ⊤ → Scope
@@ -1264,7 +1265,7 @@ openScope ⊤ =
     sc =
         Js.from
             { children = Js.construct (Js.global "Set") [], closed = False, finalizer = Js.null }
-    Js.set sc "finalizer" (Js.from λ_ → shutAll sc)
+    Js.set sc "finalizer" (Js.fromSuspending λ_ → shutAll sc)
     addFinalizer (here ⊤) (Js.get sc "finalizer")
     Js.to sc
 
@@ -1404,10 +1405,10 @@ runEach fins exit =
             if Js.same r sentinel then
                 _ =
                     Js.call (Js.get (Js.read pending) "ks") "push"
-                        [ Js.from λ_ → Js.apply (Js.from runEach) [ fins, exit ] ]
+                        [ Js.from λ_ → Js.apply (Js.fromSuspending runEach) [ fins, exit ] ]
                 Js.to sentinel
             else
-                Js.to (Js.apply (Js.from runEach) [ fins, exit ])
+                Js.to (Js.apply (Js.fromSuspending runEach) [ fins, exit ])
 
 
 -- A fiber of its own for finalisers that belong to no running fiber: it
@@ -1455,7 +1456,9 @@ defer sc cleanup =
         uninterruptible λ⊤ → cleanup Cancelled
     else
         Js.write deferring True
-        Js.write deferral (Js.from { roots = Js.from deferRoots, run = Js.from runDeferred })
+        Js.write
+            deferral
+            (Js.from { roots = Js.from deferRoots, run = Js.fromSuspending runDeferred })
         Js.write fibered True
 
         if Js.isNullish (Js.get s "deferred") then
@@ -1469,7 +1472,7 @@ defer sc cleanup =
                 Js.to (Js.call (rootsFor (here ⊤)) "push" [ s ])
             else
                 Js.to (Js.call roots "push" [ s ])
-        Js.to (Js.call (Js.get s "deferred") "push" [ Js.from cleanup ])
+        Js.to (Js.call (Js.get s "deferred") "push" [ Js.fromSuspending cleanup ])
 
 
 --| Whether a fiber is still running: `False` once it has ended, either
@@ -1755,7 +1758,7 @@ deferRoots list exit owner =
 
     Js.each list λroot →
         if Js.isUndefined (Js.get root "stack") && not (Js.isNullish (Js.get root "deferred")) then
-            Js.to (Js.call fins "unshift" [ Js.from λ_ → shutWith root exit ])
+            Js.to (Js.call fins "unshift" [ Js.fromSuspending λ_ → shutWith root exit ])
     if Js.to (Js.get fins "length") == 0 then ⊤ else cleanupFiber fins owner
 
 
@@ -1787,7 +1790,7 @@ recover fiber =
                 Js.call stack "push" [ Js.from ended ]
             else
                 Js.null
-        if Js.read spawning then Js.to (Js.call stack "push" [ Js.from stopChildren ])
+        if Js.read spawning then Js.to (Js.call stack "push" [ Js.fromSuspending stopChildren ])
 
 
 -- The deadline (§9.8.14 (f)): each fiber waiting inside a finaliser stops
@@ -1856,7 +1859,7 @@ unmask value =
 
 pushFinalizer : r, (⊤ → ⊤) → r
 pushFinalizer resource fin =
-    addFinalizer (here ⊤) (Js.from fin)
+    addFinalizer (here ⊤) (Js.fromSuspending fin)
     resource
 
 
@@ -2385,13 +2388,37 @@ withScheduler sched work =
     if hasStopped s && not (Js.isNull (Js.read current)) then
         selfCancel ⊤
     else
-        fiber = here ⊤
-        old = Js.get fiber "slots"
-        next = Js.call (Js.global "Object") "assign" [ Js.from {}, old ]
-        Js.set next "scheduler" s
-        Js.set fiber "slots" next
-        lend fiber s
-        putBack fiber s old (work (pushFinalizer ⊤ λ⊤ → unlend fiber s old))
+        enterScheduler s work
+
+
+--| `withScheduler`, for a callback the host calls with no fiber running,
+--| such as a Worker's request handler: there it never suspends, so the
+--| host may call the callback synchronously (`boundary.md` §4.2, *A
+--| function JavaScript calls cannot wait*). A call while a fiber runs is a
+--| defect.
+pub withSchedulerFromHost : Scheduler, sync (⊤ → a) → a
+withSchedulerFromHost sched work =
+    if Js.isNull (Js.read current) then
+        Js.write slotted True
+        enterScheduler (Js.from sched) work
+    else
+        Js.throw
+            (Js.construct (Js.global "Error")
+                [ Js.from
+                    "Task.withSchedulerFromHost was called while a fiber runs; use Task.withScheduler"
+                ]
+            )
+
+
+enterScheduler : V, (⊤ → a) → a
+enterScheduler s work =
+    fiber = here ⊤
+    old = Js.get fiber "slots"
+    next = Js.call (Js.global "Object") "assign" [ Js.from {}, old ]
+    Js.set next "scheduler" s
+    Js.set fiber "slots" next
+    lend fiber s
+    putBack fiber s old (work (pushFinalizer ⊤ λ⊤ → unlend fiber s old))
 
 
 putBack : V, V, V, a → a
@@ -3337,7 +3364,7 @@ forEach xs bound f =
     results = Js.array []
 
     stopped = within λh →
-        bounded h items results (Basics.max 1 bound) (Js.from f) (λ_ → False) wasCancelled
+        bounded h items results (Basics.max 1 bound) (Js.fromSuspending f) (λ_ → False) wasCancelled
 
     if Js.isNull stopped then
         List.initialize (Js.to (Js.get items "length")) λi → Js.to (Js.at results i)
@@ -3356,7 +3383,7 @@ forEachOk xs bound f =
     results = Js.array []
 
     stopped = within λh →
-        bounded h items results (Basics.max 1 bound) (Js.from f) isErr failedOrCancelled
+        bounded h items results (Basics.max 1 bound) (Js.fromSuspending f) isErr failedOrCancelled
 
     if Js.isNull stopped then
         Ok (List.initialize (Js.to (Js.get items "length")) λi → okValue (Js.at results i))
@@ -3609,7 +3636,7 @@ begin h work arg =
         Js.set h "probe" Js.null
         _ =
             Js.call (Js.get fiber "stack") "push"
-                [ Js.from finish, Js.from λ_ → Js.apply work [ arg ] ]
+                [ Js.fromSuspending finish, Js.from λ_ → Js.apply work [ arg ] ]
         enlist h fiber
         Js.set fiber "interrupted" (Js.from True)
         enqueue fiber Js.null Js.null
@@ -3625,7 +3652,7 @@ begin h work arg =
             p = Js.read pending
             Js.write pending Js.null
             stack = Js.get fiber "stack"
-            _ = Js.call stack "push" [ Js.from finish ]
+            _ = Js.call stack "push" [ Js.fromSuspending finish ]
             ks = Js.get p "ks"
             takeOn stack ks (Js.to (Js.get ks "length") - 1)
 
@@ -3645,7 +3672,7 @@ begin h work arg =
             -- cancels and waits for them, in a fiber like any other.
             Js.set h "probe" Js.null
             enlist h fiber
-            _ = Js.call (Js.get fiber "stack") "push" [ Js.from finish, Js.from λ_ → r ]
+            _ = Js.call (Js.get fiber "stack") "push" [ Js.fromSuspending finish, Js.from λ_ → r ]
             enqueue fiber Js.null Js.null
             Js.write started fiber
             Js.null
@@ -3662,7 +3689,7 @@ started = Js.ref Js.null
 -- child that has ended.
 startIn : V, (⊤ → a) → V
 startIn h work =
-    r = begin h (Js.from work) Js.null
+    r = begin h (Js.fromSuspending work) Js.null
     f = Js.read started
     if Js.isNull f then Js.from { outcome = host (Done (guest r)) } else f
 

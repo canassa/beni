@@ -544,11 +544,12 @@ const OpenCall = struct {
     fn finish(c: *OpenCall, g: *Generator, from: usize) Error!Constraint {
         for (c.args[from..], c.arg_vars[from..c.args.len], from..) |arg, v, i| {
             if (i < 8 and c.in_place & (@as(u8, 1) << @intCast(i)) != 0) {
-                if (c.which == .object) if (try objectFields(g, arg)) |part| {
+                const reference: u32 = g.cx.bir.instData(c.inst).lhs;
+                if (c.which == .object) if (try objectFields(g, arg, reference, @intCast(i))) |part| {
                     try c.parts.append(g.cx.scratch, part);
                     continue;
                 };
-                if (try inPlaceLiteral(g, arg)) |part| {
+                if (try inPlaceLiteral(g, arg, reference, @intCast(i))) |part| {
                     try c.parts.append(g.cx.scratch, part);
                     continue;
                 }
@@ -617,7 +618,7 @@ fn jsIntrinsic(g: *Generator, callee: Bir.Inst.Index) ?JsIntrinsic.Which {
     if (!std.mem.eql(u8, g.cx.interner.slice(g.cx.graph.moduleName(module)), "Js")) return null;
     const iface = g.cx.iface(module);
     if (d.rhs >= iface.values.len) return null;
-    return std.meta.stringToEnum(JsIntrinsic.Which, g.cx.interner.slice(iface.symbols[@backingInt(iface.values[d.rhs].name)]));
+    return JsIntrinsic.named(g.cx.interner.slice(iface.symbols[@backingInt(iface.values[d.rhs].name)]));
 }
 
 /// `Js.object`'s fields, written in place (checker-v2.md §30, amended
@@ -625,14 +626,16 @@ fn jsIntrinsic(g: *Generator, callee: Bir.Inst.Index) ?JsIntrinsic.Which {
 /// value is generated against a fresh variable of its own. Null when the
 /// argument is malformed (`JsIntrinsic.objectFault`), which `Module`
 /// reports as `invalid_js_object`; it is then generated as usual.
-fn objectFields(g: *Generator, arg: Bir.Inst.Index) Error!?Constraint {
+fn objectFields(g: *Generator, arg: Bir.Inst.Index, reference: u32, param: u32) Error!?Constraint {
     const bir = g.cx.bir;
     if (JsIntrinsic.objectFault(bir, arg) != null) return null;
     const fields = bir.extraSlice(Bir.inlineRange(bir.instData(arg)), Bir.Inst.Index);
     var parts: std.ArrayList(Constraint) = .empty;
     defer parts.deinit(g.cx.scratch);
     for (fields, 0..) |field, i| {
-        try parts.append(g.cx.scratch, try expr(g, JsIntrinsic.objectValue(bir, field), try g.freshFlex(), .{ .tag = .list_entry, .index = @intCast(i + 1) }));
+        const value = try g.freshFlex();
+        try received(g, value, reference, param);
+        try parts.append(g.cx.scratch, try expr(g, JsIntrinsic.objectValue(bir, field), value, .{ .tag = .list_entry, .index = @intCast(i + 1) }));
     }
     return try g.conj(parts.items);
 }
@@ -641,13 +644,14 @@ fn objectFields(g: *Generator, arg: Bir.Inst.Index) Error!?Constraint {
 /// left its fresh argument variable, and a list's elements are generated
 /// against one fresh element variable while the list itself names no type.
 /// Null for any other argument, which is generated as usual.
-fn inPlaceLiteral(g: *Generator, arg: Bir.Inst.Index) Error!?Constraint {
+fn inPlaceLiteral(g: *Generator, arg: Bir.Inst.Index, reference: u32, param: u32) Error!?Constraint {
     const bir = g.cx.bir;
     switch (bir.instTag(arg)) {
         .string => return try g.true_(),
         .list => {
             const elements = bir.extraSlice(Bir.inlineRange(bir.instData(arg)), Bir.Inst.Index);
             const element = try g.freshFlex();
+            try received(g, element, reference, param);
             var parts: std.ArrayList(Constraint) = .empty;
             defer parts.deinit(g.cx.scratch);
             for (elements, 0..) |el, i| {
@@ -751,4 +755,14 @@ fn caseExpr(g: *Generator, data: Bir.Inst.Data, expected: Var, category: Categor
         if (try g.bindersEnd(binders)) |end| try parts.append(g.cx.scratch, end);
     }
     return g.conj(parts.items);
+}
+
+/// A value a `Js` call writes in place, typed against a variable of its own
+/// that names no parameter of the `foreign`: the host receives it as it
+/// receives the `foreign`'s erased argument, so each function it is or holds
+/// must not suspend (`boundary.md` §4.2, *A function JavaScript calls cannot
+/// wait*). `reference` is the `Js` reference, `param` the argument.
+fn received(g: *Generator, v: Var, reference: u32, param: u32) Error!void {
+    const e = g.cx.effects orelse return;
+    try e.erasures.append(e.gpa, .{ .v = v, .bits = @import("../Erasure.zig").receives, .demand = .{ .v = v, .kind = .argument, .site = reference, .param = param } });
 }

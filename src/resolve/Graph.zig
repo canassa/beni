@@ -867,7 +867,7 @@ fn exemptBits(bir: *const Bir, js: Symbol, interner: *const InternPool.Global) u
         }
         const name = bir.instData(callee);
         if (bir.symbol(@fromBackingInt(@intCast(name.lhs))) != js) continue;
-        const which = std.meta.stringToEnum(JsIntrinsic.Which, interner.slice(bir.symbol(@fromBackingInt(@intCast(name.rhs))))) orelse continue;
+        const which = JsIntrinsic.named(interner.slice(bir.symbol(@fromBackingInt(@intCast(name.rhs))))) orelse continue;
         const positions = JsIntrinsic.inPlaceLiterals(which);
         const args = bir.extraSlice(bir.subRange(@fromBackingInt(@intCast(data.rhs))), Bir.Inst.Index);
         for (args, 0..) |arg, k| {

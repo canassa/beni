@@ -386,6 +386,12 @@ pub fn check(in: Input) Error!Check.Counters {
         const takes = if (d.annotation != .none) d.where_start != d.where_end else kept.len != 0;
         x.* = d.kind.isValue() and d.params == 0 and takes and !Convention.bodyIsLambda(bir, @intCast(i));
     }
+    // A use of an own `foreign` outside core demands `sync` of what its
+    // erased classes hold (`boundary.md` §4.2, *A function JavaScript calls
+    // cannot wait*).
+    const foreign_calls = try scratch.alloc(bool, bir.decls.len);
+    for (bir.decls, foreign_calls) |d, *x| x.* = package != .core and d.kind == .foreign_value;
+    effects.foreign_calls = foreign_calls;
     const effect_units = try solveEffects(&effects, scratch, bir, in.interfaces, decl_scheme, expansive, at_read, &groups, &solver.evidence, &eager, &solver.contexts, &derived_impure);
     // What the lowering reads of the bits (transparent-effects-proposal.md
     // §16.2), before P8 publishes the sensitive classes it finds.
@@ -630,6 +636,7 @@ pub fn check(in: Input) Error!Check.Counters {
         k.local_type = local_type;
         k.inst_type = inst_type;
         tables_kept = true;
+        effects.foreign_calls = &.{};
         k.effects = effects;
         effects_kept = true;
     }

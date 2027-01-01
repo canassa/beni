@@ -15,6 +15,14 @@
 //! runtime calls with no beni call between, is walked the same way
 //! (`entries`).
 //!
+//! The host calls a function it receives synchronously, so a `foreign`'s
+//! use also demands `sync` of each such function at the use's type
+//! (`boundary.md` §4.2, *A function JavaScript calls cannot wait*): a
+//! pending demand for an imported `foreign` (`Instantiate.demandsSync`), a
+//! placed one for an own `foreign` outside core (`Effects.foreign_calls`).
+//! A mark carries no demand: a beni declaration that erases its parameter
+//! stores what it hands on as often as the host calls it.
+//!
 //! Nothing here touches the store or `unify`. Like `Realms.zig`, it rides
 //! the classes `Effects.zig` already has.
 
@@ -36,7 +44,7 @@ pub const makes: u2 = 2;
 
 /// A use's copy of an erased class, read at an imported use and walked in
 /// `apply`, once every class is final.
-pub const Item = struct { v: Var, bits: u2 };
+pub const Item = struct { v: Var, bits: u2, demand: ?Effects.Demand = null };
 
 /// One type variable of a `foreign`'s signature: its node and the bits of
 /// the positions it occurs in.
@@ -101,7 +109,7 @@ fn mark(e: *Effects, nd: u32, bits: u2) Error!void {
 
 /// Every imported use's erasure, walked.
 pub fn apply(e: *Effects, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
-    for (e.erasures.items) |it| try walk(e, it.v, it.bits, false, work, scratch);
+    for (e.erasures.items) |it| try walk(e, it.v, it.bits, false, if (it.demand) |d| .{ .pending = d } else .none, work, scratch);
 }
 
 /// Each `entry` record parameter of this module's declarations
@@ -121,23 +129,34 @@ pub fn entries(e: *Effects, bir: *const Bir, schemes: []const Var.Optional, work
             const r, _ = store.resolved(scheme.unwrap() orelse continue);
             if (!isFunc(store, r) or slot[0] >= Bir.own_type) continue;
             const param = Walk.stepped(store, r, slot[0]) orelse continue;
-            if (param.kind == .param) try walk(e, param.v, receives, true, work, scratch);
+            if (param.kind == .param) try walk(e, param.v, receives, true, .none, work, scratch);
         }
     }
 }
 
 /// An own declaration's erased class, at the use `r` copied it for: `pairs`
 /// are the offsets in `r` of the pairs whose scheme side is in the class,
-/// in order (`Effects.applyRecord`).
-pub fn applyRecord(e: *Effects, r: Effects.Record, pairs: []const u32, bits: u2, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
+/// in order (`Effects.applyRecord`). `calls`: the declaration is a
+/// `foreign` whose sibling may call what it receives (`Effects.foreign_calls`).
+pub fn applyRecord(e: *Effects, r: Effects.Record, pairs: []const u32, bits: u2, calls: bool, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
     const all = e.pairs.items[r.start..][0..r.len];
-    for (pairs) |k| try walk(e, all[k].b, bits, false, work, scratch);
+    const sync: Sync = if (!calls or r.site == Effects.none) .none else .{ .placed = .{ .v = undefined, .kind = .argument, .site = r.site } };
+    for (pairs) |k| try walk(e, all[k].b, bits, false, sync, work, scratch);
 }
+
+/// What a walk demands of each function the host receives (`boundary.md`
+/// §4.2, *A function JavaScript calls cannot wait*): nothing (an `entry`
+/// record, which the runtime calls by its protocol; a beni declaration that
+/// erases its own parameter; a `foreign` that calls nothing it receives), a
+/// `sync` demand recorded before the demands are placed (an imported
+/// `foreign`'s use), or one placed on its node now (an own `foreign`'s use,
+/// applied while the module is solved). `v` is set per function.
+const Sync = union(enum) { none, pending: Effects.Demand, placed: Effects.Demand };
 
 /// Raise each class `v` holds in a position the host makes to `impure` —
 /// and, when `nominals`, each nominal application the host receives — and
 /// mark `v` with the side it is on when it is a type variable.
-fn walk(e: *Effects, v: Var, bits: u2, nominals: bool, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
+fn walk(e: *Effects, v: Var, bits: u2, nominals: bool, sync: Sync, work: *std.ArrayList(u32), scratch: Allocator) Error!void {
     const store = e.store;
     const Frame = struct { v: Var, made: bool, held: bool = false };
     var stack: std.ArrayList(Frame) = .empty;
@@ -163,6 +182,24 @@ fn walk(e: *Effects, v: Var, bits: u2, nominals: bool, work: *std.ArrayList(u32)
         // its one class holds its own arrows too, and core's `List` erases
         // every element it stores.
         if (e.carries(r) and (f.made or (nominals and !isFunc(store, r)))) try e.raise(try e.nodeFor(r), .impure, work, scratch);
+        // A function the host receives is called by JavaScript, which
+        // cannot wait: it must not suspend (`boundary.md` §4.2, amended
+        // 2027-01-01).
+        if (!f.made and isFunc(store, r)) switch (sync) {
+            .none => {},
+            .pending => |d| {
+                var at = d;
+                at.v = r;
+                at.holder = false;
+                if (f.held) at.field = Effects.none;
+                try e.demand(at);
+            },
+            .placed => |d| {
+                var at = d;
+                at.v = r;
+                try e.addSource(.{ .node = try e.nodeFor(r), .demand = at });
+            },
+        };
         var k: u32 = 0;
         while (Walk.stepped(store, r, k)) |c| : (k += 1)
             try stack.append(scratch, .{ .v = c.v, .made = if (c.kind == .param) !f.made else f.made, .held = true });

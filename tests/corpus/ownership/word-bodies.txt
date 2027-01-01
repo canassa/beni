@@ -22,7 +22,7 @@ core/Debug.beni                 Debug.toString      613ca54abbe8d10944bf759e0d7f
 core/Task.beni                  Task.timeout        d3d5e82c3d323de42d231e469b0738f8db90703331048fe85f2b3256c8aa6139
 core/Task.beni                  Task.raceOk         61d2026298837ef8f91a86cf6e6c823e53273d9ee4ece4a76bb3e0f86a31de50
 core/Task.beni                  Task.within         438c12ddfacd783d9da5dfdfc5883883e5f919bd74756e30a68e27c8ea9b16a6
-core/Task.beni                  Task.startIn        f84a81adc193a110a2d4d5a586125b60ac01af56c6680ac3694060c4f6b5b489
+core/Task.beni                  Task.startIn        20c9c5d13a1f577245527d255d0b6ce9426a201fdd0fd63fda1b6aa61f472b13
 core/Task.beni                  Task.valueOf        e115c506f87ffd748bb62025cf08d53f82ee2b2c1406982a8b8a3e90b1c37b8a
 core/Task.beni                  Task.firstOf        a9ec629f30c714ec0796e17fe883733dc015ee648bcb663e6158aed35cc88602
 core/Task.beni                  Task.haltOthers     60b44000d07070f2b61ec5e854d0a423d35b57c17bf31b0206a3a362338d51d3
@@ -35,6 +35,7 @@ core/Schema.beni                Schema.print        3a80795348d8d28d8d25a8b2d231
 core/Schema.beni                Schema.printWith    0a9ad9d7e3c5bea382fbcc22e83df95e4df62b20a7a6dc3fc2e5e7cbc42a83e3
 core/Js.js                      Js.args             60918ef47c38583496832acc4a33a2c2c7421ae9ff7d3e1668f6bebfe1632360
 core/Js.js                      Js.from             58f75c4409ebd100b249820fbd069e46ce5f285b91b4f581c8c67a66b44dc204
+core/Js.js                      Js.fromSuspending 64d5017f0d776b81c7a2d18c72e34f0250356c01f7eee99cdcbe21e50b0d161e
 core/Js.js                      Js.to               5163adb42e6582f154935f9dd82bef550a96e02b87002fcdb9d38fc2f81d072a
 core/Js.js                      Js.same             0e175ad684f7ebbaf06564a9fa8e9a6ef1a3ff0c56c4b59c6328e6acc01bfea0
 core/Js.js                      Js.isNull           4c7ffbb2bba536432f3bb842a6c98ccf27ddcebf263000f091ed9e36c6a16b2d
@@ -126,10 +127,10 @@ core/List.beni                List.focus          6a24ae82b9f8399007a33a8a228f5b
 # unwinding, the teardown and the schedulers' membership. Each was read for
 # what may reach a fiber's `outcome`, the cell `join` reads: only `complete`
 # writes it, with the work's answer (`finished`) or `cancelled` (`ended`).
-core/Task.beni                Task.spawn          1f65e61ad091097310b1ac7498a783ada72a1d902ed6ec577032dff558ac3231
-core/Task.beni                Task.spawnIn        486cee6a6d4942565a73919e2856c033fce499c1d28a68b23fb95a611a60ec71
-core/Task.beni                Task.spawnDetached  3dad65d3f84d930a33518117fe3c37b23e9200e25cea30d6df830d1371ded2b2
-core/Task.beni                Task.join           d8d5b4cedbb54bd8e1dd3346fd997ba2d0bdf217ea0964b2c727735108bcaccc
+core/Task.beni                Task.spawn          d8811c5f2355325825d589d05907c432797d0522a9467cb2f2d7e74c06234c08
+core/Task.beni                Task.spawnIn        6c67c7e04d486649afb98fe45cd5fb72ad011701be8715c6d0417d3382e809cd
+core/Task.beni                Task.spawnDetached  b39dab8ab58f6e23653a695c12b0c130ac7fe2d477d4e6608dfb9cc80659d615
+core/Task.beni                Task.join           b88627820541734d8fb8a1d98f447551165b94d93d3a0e1c75945f05021e2b50
 core/Task.beni                Task.host           be1d713b26a36016e9f06e34f17c144eb9ad8efc9008d3ee7105da838f8bfebe
 core/Task.beni                Task.guest          0974dbf043a741f3e878de9b8cf1de5833a57337ff0644122ebb4b2649556000
 core/Task.beni                Task.sentinel       ec70fac2ccab22c8adec33e344e0ace8bfd0e26034c3998d54c48ef62517a1b6
@@ -177,7 +178,7 @@ core/Task.beni                Task.waitAll        cfd62c0c96be1c4d6412b45718d276
 core/Task.beni                Task.cancelEvery    fa8e0cb49cb878f19983611f613bf69ea63925a9db31077e12e9ed48ee7294cb
 core/Task.beni                Task.finish         cd5217a383f07486e37fb5aa9e219c12c5b7a84866c79d7ccb22392cfe6d403d
 core/Task.beni                Task.finished       c552dfcb08ababd8e984c222f850b7ee04af9c1332f5c6fdf30bfa890842428a
-core/Task.beni                Task.unwind         6be38a2d73ff53aea5d7cc0a6d773f782afe1c70f9d7535f51267d7616ca8780
+core/Task.beni                Task.unwind         a5b11e0f25a4523829b442dee6a024d2ab2984cc1cbec6d62af25bcf7bc6731e
 core/Task.beni                Task.cleanups       8c896ed6161c0de80ecccdb12ce3119225868f08c41d1934638f7dae02f5a843
 core/Task.beni                Task.withStranded   f3601c2521f75395316a4498d931dd29ea9d437c603adb52541f909837e2fce2
 core/Task.beni                Task.stranded       86da128f92e2f260898b935e243c6e797163bfc4da09c3467555c146d91d0628
@@ -191,7 +192,7 @@ core/Task.beni                Task.popTo          c2251ed199739a0e9811e5a8f4665c
 core/Task.beni                Task.stopChildren   6625cecdc74ea94431c6ef923b7aaf5ff621402c062a99dfa1144c9b41356d3f
 core/Task.beni                Task.ended          63faec84d9a348c7b7c57824db6f296774af0f68139577a13dfe43e47b9b048f
 core/Task.beni                Task.reap           d9b2154558f80b382ed5b373dfd015b3be8f31df09e825bbbd3704f943492905
-core/Task.beni                Task.fork           759a7a5ec9873532c8f347dd2c3b15c4c02677bfbb414c9b9a082d16fc51e244
+core/Task.beni                Task.fork           a3b423eb8a444423a0ebb77e730710627003f96b3e557a9c6ba2ad988f7f207f
 core/Task.beni                Task.soonRunning    16d8759106aa9143cb640b7b710315057946af71ed9193e3a35d124e0f7f7644
 core/Task.beni                Task.endSoon        0105a5de8af71c2089c75c27e1a7ae5217882da2b73cc758ab0b927de05ff8c7
 core/Task.beni                Task.joined         cd7da99524b22c78549a4a5965cfa48d298650a127315e1fb95daaf978d51cb7
@@ -216,7 +217,7 @@ core/Task.beni                Task.arm            b9120d38c772ff4f3b188db5ff29c4
 core/Task.beni                Task.teardown       dbcaf4058d8fc7cec18a7a2286b9888ef1ed1008b619c88f6020cabd043d6275
 core/Task.beni                Task.withSlotsOf    4a1b1318c905a8b6fbfe22a526502686b09be7a4463a1fc397fd71f68304e12a
 core/Task.beni                Task.sweep          5ef425ee5bc15c7d6b95f6a124d4105508dabf6decaaacd1e3b8b4f59408a0f2
-core/Task.beni                Task.recover        cf29995984c9a8997f22b22a974f0d5fde0795d573f902cb7053836b83bb7ee0
+core/Task.beni                Task.recover        5c3c48e49751378f09fe5d4586457cfc6d383cd47b76d64b42d5d24953c915d9
 core/Task.beni                Task.expire         8cdc871e5c3d9e8562abc6c1f58634d69433dd3717af8794f957107e028971d7
 core/Task.beni                Task.abandon        23b69f878f9db0fe1a35f5212e7a434b697c87c56640fa207da0e347b4cbfd66
 core/Task.beni                Task.allEnded       298af0bbbe05df327a2e79eab05cdbbf2295097b0271853a0dac24b90a12d2e3

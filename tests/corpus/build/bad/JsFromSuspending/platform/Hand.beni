@@ -1,0 +1,58 @@
+--! JavaScript calls a function it is handed synchronously, so `Js.from`
+--! demands `sync` of every function its value is or holds (#3373). Before,
+--! a function converted to a `Value` lost the demand: each loop below
+--! printed `0` and not `2`, since the host dropped the task a parked call
+--! returned and the rest of the body never ran.
+
+import Io
+import Js
+import Ref
+
+
+--| The issue's probe: a function made a `Value`, then read back for
+--| `Js.each`, which calls it.
+pub counted : ⊤ → Int
+counted ⊤ =
+    acc = Ref.make 0
+
+    h = Js.from λv →
+        Io.sleep 10
+        Ref.set acc (Ref.with acc identity + 1)
+    Js.each (Js.array [ Js.from 1, Js.from 2 ]) (Js.to h)
+    Ref.with acc identity
+
+
+--| The same function held in a record the host reads it from.
+pub held : ⊤ → Int
+held ⊤ =
+    acc = Ref.make 0
+
+    o =
+        Js.from
+            { step =
+                λv →
+                    Io.sleep 10
+                    Ref.set acc (Ref.with acc identity + 1)
+            }
+    Js.each (Js.array [ Js.from 1, Js.from 2 ]) (Js.to (Js.get o "step"))
+    Ref.with acc identity
+
+
+--| Each number of `xs`, handed to `f` through a `Value`: `f` is `sync`
+--| too, by the demand `Js.from` puts on the lambda that calls it.
+pub forEach : List Int, (Int → ⊤) → ⊤
+forEach xs f = Js.each (Js.from xs) (Js.to (Js.from λx → f (Js.to x)))
+
+
+--| A function written in the argument list `Js.call` writes in place: the
+--| list is typed against a variable of its own, which gets the demand too.
+pub literal : ⊤ → Int
+literal ⊤ =
+    acc = Ref.make 0
+    _ =
+        Js.call (Js.array [ Js.from 1, Js.from 2 ]) "forEach"
+            [ λv →
+                Io.sleep 10
+                Ref.set acc (Ref.with acc identity + 1)
+            ]
+    Ref.with acc identity

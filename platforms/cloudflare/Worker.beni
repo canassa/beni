@@ -273,7 +273,7 @@ serve fetch request bindings ctx =
             λ⊤ → stop ctx (Js.read holder)
     Js.write holder (Js.from s)
     context = Js.from { ctx = ctx, env = bindings, request = request, scheduler = Js.from s }
-    Task.withScheduler s λ⊤ →
+    Task.withSchedulerFromHost s λ⊤ →
         _ = Task.spawnDetached λ⊤ → answer t d (fetch (Js.to context) (Js.to request))
         ⊤
     _ = Js.call (Js.get d "promise") "then" [ Js.from λ_ → answered t s, Js.null ]

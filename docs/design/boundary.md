@@ -676,6 +676,45 @@ suspend. Unchecked, like every `Js` declaration: a body that returns an ordinary
 costs its callers a comparison and nothing else, and only `Task` holds the sentinel. Written with a
 lambda, it is the lambda's body (`backend.md` §4, *`Js.suspending` is its body*).
 
+**A function JavaScript calls cannot wait** (*amended 2027-01-01*, #3373; the manager's decision,
+which the owner may reverse). JavaScript calls a function it is handed synchronously and reads what
+it returns; a call that parked returns the fiber runtime's sentinel, which the host drops, and the
+rest of the body never runs. So **a `foreign` whose type variable occurs once — `Js.from : a ->
+Value`, the argument lists of `Js.call` and `Js.apply`, `Js.array`'s elements, a platform's own
+`foreign` — demands `sync` of every function its argument is or holds at the use**, as a `sync`
+word on a parameter does, and a function that may suspend there is `sync_boundary`, at the
+function. The demand reads the type at the use: `Js.from λv → …`, a record of functions, a list of
+them. Before, `Js.from` was generic and the demand did not reach a function converted to a `Value`
+and later called through `Js.to` and `Js.each`, or `Js.apply` (`build/bad/JsFromSuspending`, which
+printed `0` and not `2`).
+
+Some of those functions are not called by the host. **`fromSuspending : a -> Value`** (pure) is
+`from` for a value whose functions the fiber runtime runs by its own protocol, which parks the fiber
+when one returns its sentinel: a fiber's work (`Task.spawn`, `start`, `forEach`'s calls, a race's
+branches), a frame on a fiber's stack, a finaliser, a command's body (`Hosted.job`) and a
+subscription's (`Hosted.tap`). It makes no demand. It is compiled to nothing, like `from`, and every
+reader of a cast treats it as `from`. Unchecked, like every `Js` declaration: hand it only what the
+runtime runs so. Three more uses make no demand, because nothing calls what they receive:
+`maySuspend`, which is compiled to a literal; the `foreign`s of core's other modules (`List`'s,
+`Dict`'s, `Record`'s), whose siblings store, read and copy their elements; and a beni declaration
+that hands JavaScript its own parameter at a type variable, `host x = Js.from x` — what it hands on
+is stored as often as called, and a function a platform calls through one is its to declare `sync`,
+as `Hosted.mapTap`'s tagger is.
+
+A list or an object a `Js` call writes in place (checker-v2.md §30: `Js.call`'s, `Js.apply`'s and
+`Js.construct`'s argument list, `Js.array`'s elements, `Js.object`'s values) is typed against a
+variable of its own, and that variable gets the demand too, so `Js.construct (Js.global "Promise")
+[ λresolve reject → … ]` is checked as `Js.from` is. *Not closed* (#3533): the demand reads the
+type at the use, so it misses a `foreign` bound to a local name and called through it (`g =
+Js.from`, then `g f`: the binding is generalised and the use sees a type variable), and a function
+inside a nominal type with no argument (`Box (Value → ⊤)`), whose one class (§14.5 of the effects
+proposal) the walk does not enter. Both are a platform's to avoid.
+
+A host callback that runs under a scheduler, such as a Worker's request handler, enters it with
+**`Task.withSchedulerFromHost : Scheduler, sync (() -> a) -> a`**: `withScheduler`, which may
+suspend only to cancel a fiber that enters a scheduler that has stopped, for a caller with no fiber
+running, where it never suspends. A call while a fiber runs is a defect.
+
 **The operators core's arithmetic is written over** (2026-10-01): `bitOr`, `bitXor`, `shiftLeft`,
 `shiftRight`, `shiftRightZero` and `rem` — `|`, `^`, `<<`, `>>`, `>>>` and `%` on two `Int`s, as
 `bitAnd` is `&` — and `typeOf : Value -> Value` and `instanceOf : Value, Value -> Bool`, `typeof v`

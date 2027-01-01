@@ -1937,6 +1937,13 @@ Six places, each a boundary where a beni function is called by something that ca
    per read (rule 3), so the value's own demand no longer reaches them. Each read puts a `sync`
    demand of kind `read` on its copy of each method the evaluation calls instead: `must_not_suspend` at the read, which
    names the value (`build/bad/ThunkReadSuspendingMethod`).
+8. **What an erasure hands the host** (*added 2027-01-01*, #3373; the manager's decision,
+   reversible): a `foreign` whose type variable occurs once (§14.3 rule 6, `Erasure.zig`) demands
+   `sync` of each function in a position the host receives at the use's instantiated type —
+   `Js.from λv → …`, a record or list of functions — with the demand of item 1. Core's
+   `Js.fromSuspending`, `Js.maySuspend` and the `foreign`s of core's other modules make none, nor
+   does a beni declaration that erases its own parameter. `boundary.md` §4.2, *A function
+   JavaScript calls cannot wait*, has the rule and why.
 
 ### 15.3 How a demand travels
 

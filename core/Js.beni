@@ -39,7 +39,20 @@ pub foreign pure undefined : Value
 
 
 --| The value itself, seen as a JavaScript value. Compiled to nothing.
+--| JavaScript calls a function it is handed synchronously, so no function
+--| the value is or holds may suspend: the checker demands `sync` of each
+--| one (`boundary.md` §4.2, *A function JavaScript calls cannot wait*). A
+--| function the fiber runtime runs as a fiber goes through `fromSuspending`.
 pub foreign pure from : returned a → Value
+
+
+--| `from`, for a value whose functions the fiber runtime runs: a fiber's
+--| work, a frame on a fiber's stack, a job's body. They may suspend: the
+--| runtime calls each by its own protocol and parks the fiber when one
+--| answers its sentinel, so no `sync` demand is made of them. Compiled to
+--| nothing, and unchecked: hand it only what the runtime runs so
+--| (`boundary.md` §4.2, *A function JavaScript calls cannot wait*).
+pub foreign pure fromSuspending : returned a → Value
 
 
 --| The JavaScript value read back as whatever the caller says it is.
