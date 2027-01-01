@@ -3872,6 +3872,18 @@ Each rule keeps the invariants of §2. The argument is one sentence each.
     (`{ prog | view = view }`) and a record a helper builds in any other form than a literal body
     are read as before.
 
+    *Amended 2027-01-01 (#3211): a record alias's constructor* (`Check.Mod.entryFields`,
+    `isRecordAliasCall`). A call of a record alias's constructor with all its arguments builds the
+    record its literal stands for (backend.md §4), its `k`-th argument the alias's `k`-th field. So
+    it is a record written at the entry's call, as a literal is, where it is the argument
+    (`Tea.sandbox (App init update view)`) and where it is the body of a declaration read as above
+    (`prog = App init update view`). The rows judge its fields by their names, as a literal's. Before,
+    such a call was no record the entry knew: each function met the default use, and `update` was
+    refused (`writes/ProgramRecordAliasCtor`, `ProgramRecordAliasCtorArg`; the live twin, whose
+    `init` answers a top-level list that `view` reads, `writes/ProgramRecordAliasCtorLive`). A record
+    update of a bound record (`{ prog | view = view }`) is still read as before: its fields are
+    walked in two frames, and the rows judge one record's functions together.
+
     *The argument.* "No other holder" of a model location is a universal statement over every
     function the runtime calls with the model and every function that makes it. It is derived only
     from a contract of each, read at the place the declared type gives; a function with no contract,

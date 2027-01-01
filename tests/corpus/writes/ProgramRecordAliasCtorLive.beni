@@ -1,0 +1,38 @@
+-- writes: the live twin of ProgramRecordAliasCtor (#3211). `init` answers
+-- the top-level list `start`, which `view` also reads, so a push onto the
+-- model's list in place would change `start` too. The record that the
+-- alias's constructor builds is judged by the entry's rules, and the write
+-- is refused as it is for `Tea.sandbox { … }`.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    items : List Int
+
+
+type Msg
+    = Inc
+
+
+type alias App =
+    init : ⊤ → Model
+    update : Msg, Model → Model
+    view : Model → Html Msg
+
+
+start : List Int
+start = [ 1, 2 ]
+
+
+update : Msg, Model → Model
+update _ model = { model | items = List.push model.items 3 }
+
+
+view : Model → Html Msg
+view model = <button id="inc" onClick={Inc}>{List.length model.items} {List.length start}</button>
+
+
+main : Browser.Program
+main = Tea.sandbox (App (λ⊤ → { items = start }) update view)
