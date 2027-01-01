@@ -464,6 +464,16 @@ const FnDraft = struct {
     /// A use other than a call of it in the frame: it flowed to another
     /// holder (`flowOwn`), whatever that holder does with it.
     handed: bool = false,
+    /// The calls of it that the walk made itself (`callDraft`), each walk of
+    /// an instruction counted again.
+    self_calls: u8 = 0,
+    /// Its uses by a call whose callee runs it within the call, at most
+    /// once, and hands it to no other holder (`Fn.single`), as that
+    /// callee's own argument, each walk of an instruction counted again;
+    /// and whether it met any other use (`other_hand`). `Fn.single` reads
+    /// both (kernel §11 item 11, amended 2027-01-01).
+    single_hands: u8 = 0,
+    other_hand: bool = false,
     /// Per parameter, the known functions the frame hands it there that no
     /// source of `supply` names (`Fn.hands`): empty until one is handed.
     hands: []HandsAt = &.{},
@@ -1789,6 +1799,19 @@ pub fn walkBody(f: *Frame, body: u32) Error!void {
     // are at one instruction, which `timeOf` reads as one time, and a read
     // of what a call left in a parameter's or a capture's cell was no
     // later read of the call's own write (#2866).
+    f.entered += 1;
+    try f.returns.append(f.gpa, v);
+}
+
+/// The body of a declaration that only the program's entry reads, a record
+/// literal (`Check.Mod.entryRecordOf`): the record is the entry's, so it is
+/// judged here as the entry judges a record written at its call
+/// (`entryCall`, kernel §6 rule 13, *A program record bound to a name*).
+/// The body's value is the entry's: no claim, over what the record holds.
+pub fn walkEntryRecord(f: *Frame, body: u32, entry: [2]u32) Error!void {
+    f.body_root = body;
+    try f.taintCall(body);
+    const v = try f.entryCall(body, entry, body);
     f.entered += 1;
     try f.returns.append(f.gpa, v);
 }
@@ -11835,7 +11858,10 @@ fn evalInner(f: *Frame, inst: u32, mode: Mode) Error!Val {
         },
         .lambda => {
             const params = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(data.lhs)), Inst.Index);
-            return f.codeValue(inst, params, data.rhs, m.typeOfInst(inst), none);
+            // Walked all the same: its contract is a fact other rules read of
+            // every lambda of the module (`Check.Mod.keptScan`).
+            const cv = try f.codeValue(inst, params, data.rhs, m.typeOfInst(inst), none);
+            return (try f.forwarded(params, data.rhs)) orelse cv;
         },
         .@"try" => {
             const v = try f.ev(data.lhs);
@@ -13409,6 +13435,40 @@ fn caseOf(f: *Frame, inst: u32, mode: Mode, tail: bool) Error!Val {
 
 // ---- lambdas and local functions -------------------------------------------------------
 
+/// The frame's own function that a lambda `λx1 … xn → g x1 … xn` forwards
+/// to, or null (kernel §6 rule 3, *A lambda that forwards to the frame's own
+/// function*): the body is one call of a local `g` that is no parameter of
+/// the lambda, handed each parameter once, in order, each a variable; no
+/// evidence is handed there; and `g` is, in this frame, the frame's own
+/// function parameter or capture. Every run of the closure is a run of `g`
+/// with the same arguments, whose answer it answers, so the closure is read
+/// as `g` itself: what the frame does with the closure, it does with `g`.
+fn forwarded(f: *Frame, params: []const Inst.Index, body: u32) Error!?Val {
+    const m = f.m;
+    if (params.len == 0 or m.tags[body] != .call) return null;
+    const callee = m.datas[body].lhs;
+    if (m.tags[callee] != .local) return null;
+    const args = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[body].rhs)), Inst.Index);
+    if (args.len != params.len) return null;
+    const g = m.datas[callee].lhs;
+    for (params, args) |p, a| {
+        if (m.tags[p.int()] != .pat_var or m.tags[a.int()] != .local) return null;
+        if (m.datas[p.int()].lhs != m.datas[a.int()].lhs or m.datas[p.int()].lhs == g) return null;
+    }
+    // Evidence handed at the call or at the reference is judged where a walk
+    // meets it (kernel §6.11): such a call is walked as one.
+    if (m.in.dispatch) |dt| if (dt.sites.len != 0 and (dt.siteOf(@fromBackingInt(body)) != null or dt.siteOf(@fromBackingInt(callee)) != null)) return null;
+    const l = f.d.locals_start + g;
+    // A code in work, or a later binding of this frame: read as the lambda.
+    if (m.lframe[l] == none) return null;
+    if (m.lframe[l] != f.id and m.lbinder[l] == f.id) return null;
+    if (m.lframe[l] == f.id and m.lv[l] == v_unbound) return null;
+    if (m.lframe[l] != f.id and !f.is_lambda) return null;
+    const v = if (m.lframe[l] == f.id) m.lv[l] else try f.capture(g);
+    if (v == v_none or !f.isFnRoot(f.ownFnRoot(v))) return null;
+    return v;
+}
+
 /// Walk the code at `inst` in its own frame, to its contract; the value is a closure over its captures.
 fn codeValue(f: *Frame, inst: u32, params: []const Inst.Index, body: u32, ty: Var.Optional, self_local: u32) Error!Val {
     const one = [1]Member{.{ .inst = inst, .params = params, .body = body, .ty = ty, .local = self_local }};
@@ -14090,7 +14150,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
             }
         }
         const fnc = try m.arena.create(CMod.Fn);
-        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .single = dr.calls <= 1 and !dr.handed and !dr.lost, .runs_once = dr.calls <= 1 and !dr.other_holder and !dr.lost };
+        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .single = !dr.lost and ((dr.calls <= 1 and !dr.handed) or (dr.self_calls == 0 and dr.single_hands == 1 and !dr.other_hand)), .runs_once = dr.calls <= 1 and !dr.other_holder and !dr.lost };
         fnc.ans_own = dr.ans_own;
         fnc.ans_own_at = try m.arena.dupe(bool, dr.ans_own_at);
         fnc.receiver = dr.receiver;
@@ -21872,6 +21932,9 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
     const inst = use.site.inst;
     f.drafts.items[di].used = true;
     f.drafts.items[di].handed = true;
+    if (use.kind == .call and use.up == null and use.held == none and use.fnc.single and !keepsFn(&use)) {
+        f.drafts.items[di].single_hands +|= 1;
+    } else f.drafts.items[di].other_hand = true;
     if (use.kind == .call and (use.fnc.once or use.fnc.runs_once)) {
         f.drafts.items[di].calls +|= 1;
     } else f.drafts.items[di].other_holder = true;
@@ -26188,6 +26251,7 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
     }
     f.callDraftFact(di);
     f.drafts.items[di].calls +|= 1;
+    f.drafts.items[di].self_calls +|= 1;
     // The known functions it hands the function at a parameter of a
     // function type (`Fn.hands`; kernel §6 rule 2, *A function the holder
     // knows*).

@@ -1,0 +1,3 @@
+# `scoped` hands `work` to a function that runs it twice, and `both` runs it and hands it to one that runs it once: a second run would write in place the record the first one answered, so each update is refused (ownership-kernel.md §11 item 11).
+46:13 list_still_used scoped
+49:13 list_still_used both

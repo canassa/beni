@@ -9,7 +9,7 @@ module EntryTakenElement
   42:5 entry EntryTakenElement.update model[*]: rejected unknown: the runtime does not hand this as the function's own
   48:5 entry EntryTakenElement.viaHelper model[*]: rejected unknown: the runtime does not hand this as the function's own
   52:12 value <call Tea.sandbox>: rejected unknown: the runtime calls this function with a value that the function does not own
-  60:16 value <call EntryTakenElement.captured>: rejected supply: the callee hands the function a value that it does not own
+  60:16 value <call EntryTakenElement.captured>: rejected call: a function that writes its parameter goes where the checker does not follow it
   66:12 value EntryTakenElement.update: rejected call: a function that writes its parameter goes where the checker does not follow it
   summary bump: π1  π1[*] W; res [ fresh0] [[*] π1@1]
   summary update: π2  π2[*] W; res [ fresh1] [[*] π2@1]
@@ -19,12 +19,11 @@ module EntryTakenElement
   summary direct:; res [ outside fresh4!]
   summary helper:; res [ outside fresh6!]
   summary inView:; res [ outside]
-  summary captured: π1 E π1 fn called (1 outside) (1[*] outside); res [ outside π1@0]
+  summary captured: π1 E π1 fn lost (1) (1[*]); res [ outside π1@0]
   summary viaCapture:; res [ outside]
   summary inList:; res [ outside fresh12! fresh13!]
   summary main:; res [ outside fresh14!]
   demands 12: accepted 7 (fresh 0, call 0, param 4, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 5
 total 12: accepted 7 (fresh 0, call 0, param 4, callback-param 3, once 0, entry 0; assumed 0), pending 0, rejected 5
 cause unknown 3
-cause call 1
-cause supply 1
+cause call 2

@@ -5424,6 +5424,42 @@ pub const Mod = struct {
     /// Walk declaration `di` to its contract, or null: it has no body, no
     /// signature, or its walk gave up (kernel §3.3; then its lines are all
     /// refused, and `limits` says so).
+    /// The entry row whose record is declaration `di`'s body (kernel §6
+    /// rule 13, *A program record bound to a name*), or null. The body is a
+    /// record literal; `di` is no `pub` value, so no other module, no host
+    /// and no dispatch names it; the module reads it once (`Prepass.read_count`),
+    /// in a parameterless initializer outside any lambda (`Prepass.reader`);
+    /// and that read is the one argument of a call of an `entry` row of one
+    /// parameter, as the value itself or as the callee of a call that is
+    /// the argument (`Tea.sandbox prog`, `Tea.sandbox (app ⊤)`).
+    fn entryRecordOf(m: *Mod, di: u32) Allocator.Error!?[2]u32 {
+        const d = m.bir.decls[di];
+        if (d.kind != .value or d.is_pub or m.bir.ownSlotsV2(d).len != 0) return null;
+        const body = d.body.unwrap() orelse return null;
+        if (m.tags[body.int()] != .record) return null;
+        if (di >= m.prepass.read_count.len or m.prepass.read_count[di] != 1) return null;
+        const rd = m.prepass.reader[di];
+        if (rd == none) return null;
+        const r = m.bir.decls[rd];
+        for (r.inst_start.int()..r.inst_end.int()) |i| {
+            if (m.tags[i] != .call) continue;
+            const args = m.bir.extraSlice(m.bir.subRange(@fromBackingInt(m.datas[i].rhs)), Inst.Index);
+            if (args.len != 1) continue;
+            const a = args[0].int();
+            const names_di = switch (m.tags[a]) {
+                .top => m.datas[a].lhs == di,
+                .call => m.tags[m.datas[a].lhs] == .top and m.datas[m.datas[a].lhs].lhs == di,
+                else => false,
+            };
+            if (!names_di) continue;
+            const t = m.calleeOf(m.datas[i].lhs) orelse return null;
+            const c = (try m.declContract(t)) orelse return null;
+            if (!c.entry or c.arity != 1) return null;
+            return t;
+        }
+        return null;
+    }
+
     fn walkDecl(m: *Mod, di: u32) Allocator.Error!?*const Contract.Contract {
         const d = m.bir.decls[di];
         const body = d.body.unwrap() orelse return null;
@@ -5459,7 +5495,10 @@ pub const Mod = struct {
         }
         const result_place = if (sig) |s| (if (params.len == s.params.len) s.result else try m.placeOfInst(body.int())) else try m.placeOfInst(body.int());
         f.answer_place = result_place;
-        try f.walkBody(body.int());
+        // A program record bound to a name, or built by a helper, that only
+        // the program's entry reads is the entry's record where it is made
+        // (kernel §6 rule 13, *A program record bound to a name*).
+        if (try m.entryRecordOf(di)) |entry| try f.walkEntryRecord(body.int(), entry) else try f.walkBody(body.int());
         // Past the budget no walk goes on (kernel §8): `finish` is not run,
         // and the declaration gives up below.
         const c = if (m.steps_over) undefined else try f.finish(result_place);

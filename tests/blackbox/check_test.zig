@@ -3006,9 +3006,11 @@ test "ownership: the sanitiser fixtures that the first full run accepted are ref
         // accumulator, which the callback answers after; since #3341 no frame follows the cell, so
         // the store is the one refusal.
         .{ .name = "SanitiserCellStaleLength", .at = "29:9", .cause = "is read again after the store", .count = 1 },
-        // Rule (S): each store of the captured `put`, and `wrapped`'s of what `f` answers; since
-        // #3341 no frame follows the cell, so the push of `put` after each store is no refusal of its own.
-        .{ .name = "SanitiserCellStoredCapture", .at = "20:15", .cause = "answers a value that it does not own", .count = 4 },
+        // Rule (S): each store of the captured `put`; since #3341 no frame follows the cell, so the
+        // push of `put` after each store is no refusal of its own. `wrapped`'s lambda forwards to `f`
+        // (kernel §6 rule 3, *A lambda that forwards to the frame's own function*), so `wrapped` is
+        // `upd`, and its store is refused at its caller, as `upd`'s is.
+        .{ .name = "SanitiserCellStoredCapture", .at = "27:5", .cause = "reads it after the store", .count = 4 },
         // Four: the two lines of the first, one write for one reason, are one message.
         .{ .name = "SanitiserFoldAlternativesShared", .at = "51:16", .cause = "another part of the same operation also reaches", .count = 4 },
         // Two since kernel §13: `step`'s store of `a` into its parameter's cell, after its write of `acc`, is no escape before that write; the fold still refuses.

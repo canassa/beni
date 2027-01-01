@@ -1,0 +1,5 @@
+# The live twin of ForwardingWrapper: each wrapper answers a lambda that hands the wrapped function one parameter twice, or its parameters in another order, so it is no forwarding lambda and is walked as one; the list the writer is handed is read after the write, and each write is refused (ownership-kernel.md §6 rule 3, *A lambda that forwards to the frame's own function*, added 2027-01-01; #3117).
+34:9 list_still_used This
+34:10 list_still_used both
+41:10 list_still_used swapped
+41:10 list_still_used swapped

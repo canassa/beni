@@ -1,0 +1,41 @@
+-- The dead twin of ForwardingWrapperLive: a wrapper answers a lambda that
+-- hands its parameters on, in order, to the wrapped function
+-- (`wrap f = λxs x → f xs x`). Every run of the lambda is a run of `f` with
+-- the same arguments, so the lambda is read as `f` itself, and a writer of
+-- its parameter wrapped so is judged where the wrapper's answer is used
+-- (ownership-kernel.md §6 rule 3, *A lambda that forwards to the frame's
+-- own function*, added 2027-01-01; #3117). Before, the wrapper's contract
+-- handed `f` a value it did not own, and each call of `wrap` with a writer
+-- was refused.
+import Io
+import List
+import Node exposing (Program)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+wrap : (List Int, Int → List Int) → (List Int, Int → List Int)
+wrap f = λxs x → f xs x
+
+
+step : List Int, Int → List Int
+step xs x = List.push xs (x * 10)
+
+
+folded : ⊤ → String
+folded ⊤ = ints (List.foldl [ 1, 2, 3 ] [] λx acc → (wrap step) acc x)
+
+
+direct : ⊤ → String
+direct ⊤ =
+    w = wrap step
+    y = [ 1, 2 ]
+    z = w y 3
+    ints z
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ folded ⊤, direct ⊤ ]
