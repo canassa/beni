@@ -1,6 +1,7 @@
--- Worker fibers call `Semaphore.withPermit` and then push onto shared cells
--- in place. The checker follows the permit's callback, so the pushes are
--- accepted. Once refused, now accepted (#3088).
+-- Worker fibers take a value through `Semaphore.withPermit` and then push
+-- onto a shared log cell in place; the other cells and helpers are the
+-- evidence program's and are not written. A `Ref.update` writes the cell's
+-- own contents, so each push is accepted. Once refused, now accepted (#3088).
 
 import Dict exposing (Dict)
 import Duration
@@ -113,4 +114,4 @@ main = Io.run λ⊤ →
     total = Ref.with results List.length
     stops = Ref.with log List.length
     Node.printLines
-        (List.concat [ Ref.with results summary, [ "${total} results, ${stops} workers stopped" ] ])
+        (List.concat [ Ref.with results summary, [ "${total} results, ${stops} log lines" ] ])

@@ -1,7 +1,8 @@
--- A fiber copies a cell's contents before it parks, while a second fiber
--- under `Task.par` pushes onto the cell in place. The copy is the reader's
--- own, so the write is accepted and the reader prints the old contents. Once
--- refused, now accepted (#2294).
+-- A fiber copies a cell's contents with `Ref.with r List.copy` and parks,
+-- while a second fiber under `Task.par` pushes onto the cell in place. The
+-- copy is the reader's own, and the borrow keeps nothing, so the write is
+-- accepted and the reader prints the old contents. Once refused, now accepted
+-- (#2294).
 import Io
 import List
 import Node exposing (Program)

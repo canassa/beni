@@ -1,6 +1,7 @@
 -- A fiber stores a fresh list in a cell, pushes onto it in place and then
--- parks, while a reader fiber holds the handle. The reader reads only after
--- the park, so the push is accepted. Once refused, now accepted (#2968).
+-- parks, while a reader fiber reads the cell with `Ref.with`. The reader only
+-- borrows the contents and no frame follows a cell (ownership-kernel.md §13
+-- item 14), so the push is accepted. Once refused, now accepted (#2968).
 import Io
 import Node exposing (Program)
 import Ref exposing (Ref)

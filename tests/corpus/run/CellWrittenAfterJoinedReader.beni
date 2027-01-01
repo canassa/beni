@@ -1,6 +1,9 @@
--- A reader fiber is joined, then the cell it read is written in place, parked
--- across and stored again. A joined fiber runs no more, so the writes are
--- accepted. Once refused, now accepted (#2990).
+-- A reader fiber reads a cell with `Ref.with`, then the cell is written in
+-- place, parked across and stored again. The reader only borrows the contents
+-- and no frame follows a cell (ownership-kernel.md §13 item 14), so the
+-- writes are accepted wherever the join is. The issue's live twin kept a
+-- `Ref.get` loan, which cannot be written since `Ref.with`. Once refused, now
+-- accepted (#2990).
 import Io
 import Node exposing (Program)
 import Ref exposing (Ref)

@@ -1,1 +1,1 @@
-A cell written in place in the right operand of `&&`, of `||` and in an `if` condition, then read. The read comes after the write, so it is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#3044).
+A cell written in place in the right operand of `&&` and of `||`, then read; and the same in an `if` condition and branch, which was accepted before. The read comes after the write, so each write is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#3044).
