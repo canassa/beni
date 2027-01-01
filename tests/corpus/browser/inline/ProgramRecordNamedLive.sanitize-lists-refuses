@@ -1,0 +1,2 @@
+# `init` answers the top-level list `start`, which `view` also reads: the model does not hold its list alone, so the push in place is refused at the entry, judged where the record bound to a name is made (ownership-kernel.md §6 rule 13, *A program record bound to a name*).
+31:8 list_still_used update
