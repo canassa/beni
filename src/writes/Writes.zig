@@ -35,6 +35,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Bir = @import("../bir/Bir.zig");
+const IntKey = @import("../bir/IntKey.zig");
 const InternPool = @import("../InternPool.zig");
 const Graph = @import("../resolve/Graph.zig");
 const Interface = @import("../resolve/Interface.zig");
@@ -1632,8 +1633,11 @@ pub fn symLit(a: *const Writes, s: u32) i64 {
 /// `foreign`'s result) is `?`: coarser than §2.3, never wider (research 63).
 fn mkSym(a: *Writes, m: u32, inst: Inst.Index, t: u32) Error!u32 {
     if (a.termTag(t) == .lit and a.termWord(t, 1) == lit_int) {
-        const u: u64 = @as(u64, a.termWord(t, 2)) | (@as(u64, a.termWord(t, 3)) << 32);
-        return a.mkLitSym(@bitCast(u));
+        // The number the program indexes by: past 2^53 two integers can be
+        // one double, and so one position or one key (#2763).
+        const x = a.litNumber(t);
+        if (x >= 0x1p63) return sym_unknown;
+        return a.mkLitSym(@intFromFloat(x));
     }
     if (a.termTag(t) != .same) return sym_unknown;
     const p = a.termWord(t, 1);
@@ -2556,9 +2560,10 @@ fn matchFacts(a: *Writes, f: *Frame, pat: Inst.Index, v: u32, g: u32, out: *Matc
             for (items, 0..) |item, j| try a.matchFacts(f, item, try a.proj(v, .tuple, @intCast(j), 0), g, out);
         },
         .pat_int => if (a.termTag(v) == .lit and a.termWord(v, 1) == lit_int) {
-            if (parseInt(b.bytes(pat))) |n| {
-                const u: u64 = @bitCast(n);
-                if (a.termWord(v, 2) != @as(u32, @truncate(u)) or a.termWord(v, 3) != @as(u32, @truncate(u >> 32))) out.ok = false;
+            // By the number the program compares, as the decision tree and the
+            // checker do: an arm that can match is never skipped (#2763).
+            if (IntKey.numberOf(b.bytes(pat))) |n| {
+                if (n != a.litNumber(v)) out.ok = false;
             }
         },
         .pat_string => if (a.termTag(v) == .lit and a.termWord(v, 1) == lit_string) {
@@ -2655,6 +2660,13 @@ fn patReads(a: *Writes, f: *Frame, pat: Inst.Index, v: u32, out: *u32) Error!voi
         },
         else => out.* = try a.depsUnion(out.*, try a.deps(v)),
     }
+}
+
+/// The JavaScript number a `lit_int` term is: the nearest double to the
+/// integer it holds.
+fn litNumber(a: *const Writes, t: u32) f64 {
+    const n: i64 = @bitCast(@as(u64, a.termWord(t, 2)) | (@as(u64, a.termWord(t, 3)) << 32));
+    return @floatFromInt(n);
 }
 
 fn parseInt(text: []const u8) ?i64 {
@@ -3669,19 +3681,21 @@ fn readSubscriptions(a: *Writes, result: u32, keys: []const Key) Error!Subscript
 
 /// Whether applying function term `fun` to its arguments is proven total:
 /// it terminates, throws nothing and has no effect once they are evaluated
-/// (`transparent-effects-proposal.md` §14.9). A constructor is; a
-/// declaration is when the checker proved it; a lambda or a local function
-/// is when its body is (`bodyTotal`, which also takes a write in place: the
-/// direct send leaves the call out, and a write left out is not seen).
-/// Anything else is not proven.
+/// (`transparent-effects-proposal.md` §14.9), but for the writes in place
+/// it may make: the direct send leaves the call out, and a write left out
+/// is not seen. A constructor is; a declaration is when the checker proved
+/// it total or its body is proven (`declProven`); a lambda or a local
+/// function is when its body is (`bodyTotal`). Anything else is not proven.
 fn funTotal(a: *Writes, fun: u32) Allocator.Error!bool {
     if (a.termTag(fun) != .fun) return false;
     const kind: FunKind = @fromBackingInt(a.termWord(fun, 1));
     const m = a.termWord(fun, 2);
     const d = a.termWord(fun, 3);
+    var decls: DeclProofs = .{};
+    defer decls.states.deinit(a.gpa);
     switch (kind) {
         .ctor => return true,
-        .top => return a.declTotal(m, d),
+        .top => return a.declProven(m, d, &decls),
         .lambda, .letdef => {
             const b = a.bir(m);
             if (d >= b.decls.len) return false;
@@ -3693,8 +3707,8 @@ fn funTotal(a: *Writes, fun: u32) Allocator.Error!bool {
             const inst: Inst.Index = @fromBackingInt(a.termWord(fun, 4));
             // A local function is walked as a call of it is (`localTotal`),
             // so a body that calls itself is no proof.
-            if (kind == .letdef) return a.localTotal(m, d, inst, locals);
-            return a.bodyTotal(m, d, @fromBackingInt(b.instData(inst).rhs), locals);
+            if (kind == .letdef) return a.localTotal(m, d, inst, locals, &decls);
+            return a.bodyTotal(m, d, @fromBackingInt(b.instData(inst).rhs), locals, &decls);
         },
     }
 }
@@ -3703,6 +3717,19 @@ fn funTotal(a: *Writes, fun: u32) Allocator.Error!bool {
 /// body is proven total, or `busy` while it is being walked.
 const LocalProof = enum { unseen, busy, yes, no };
 
+/// The declarations whose bodies one proof walks (`declProven`): per
+/// `(module << 32) | decl`, its state as `LocalProof`'s, and how many are
+/// being walked now, one inside another.
+const DeclProofs = struct {
+    states: std.AutoHashMapUnmanaged(u64, LocalProof) = .empty,
+    depth: u32 = 0,
+
+    /// How many declaration bodies a proof walks one inside another: the
+    /// walk recurses once per level, and one past this is no proof. A
+    /// resource limit, far beyond a tagger's helpers.
+    const max_depth = 256;
+};
+
 /// The checker's totality bit of declaration `d` of module `m`
 /// (`Dispatch.EffectDecl.total`); false for a module it did not check.
 fn declTotal(a: *const Writes, m: u32, d: u32) bool {
@@ -3710,11 +3737,58 @@ fn declTotal(a: *const Writes, m: u32, d: u32) bool {
     return dispatch.effectDecl(d).total;
 }
 
+/// Whether calling declaration `d` of module `m` is proven total but for
+/// the writes in place it makes: the checker proved it total
+/// (`declTotal`), or it is a `foreign pure`, or a function whose body
+/// `bodyTotal` proves. The checker's walk calls a declaration that writes
+/// in place not total (`Dispatch.writesInPlace`, and core's writers by
+/// name, `Totality.isCoreWriter`), for it asks whether a call may run ahead
+/// of its branch or twice. The direct send asks whether leaving the call
+/// out can be seen, which a write the ownership checker accepts is not
+/// (#3514): so a declaration tagger that updates a record it made, and a
+/// call of core's `List.push`, are proven here as a lambda's are. Core's
+/// writers are `Js.pure` bodies, `foreign pure` rows or calls of them, as
+/// the checker would prove them but for the writer rule; one that calls a
+/// function it is given (`List.update`, `Dict.update`, a `sortBy`) is
+/// not proven. A declaration on a cycle of calls is no proof, as a
+/// recursive declaration is none to the checker.
+fn declProven(a: *Writes, m: u32, d: u32, decls: *DeclProofs) Allocator.Error!bool {
+    if (a.declTotal(m, d)) return true;
+    if (m >= a.in.birs.len) return false;
+    const b = a.bir(m);
+    if (d >= b.decls.len) return false;
+    const decl = b.decls[d];
+    // A `foreign pure` is total to the checker (`Totality.run`), a writer
+    // among them too but for the writer rule.
+    if (decl.kind == .foreign_value) return decl.rung == .pure;
+    if (decl.kind != .value) return false;
+    var body = decl.body.unwrap() orelse return false;
+    // `f = λx → …` is that function. A declaration with no parameters
+    // whose value is no lambda is called through what it evaluates to,
+    // code this walk does not see.
+    if (decl.params == 0) {
+        if (b.instTag(body) != .lambda) return false;
+        body = @fromBackingInt(b.instData(body).rhs);
+    }
+    const key = (@as(u64, m) << 32) | d;
+    if (decls.states.get(key)) |state| return state == .yes;
+    if (decls.depth == DeclProofs.max_depth) return false;
+    try decls.states.put(a.gpa, key, .busy);
+    decls.depth += 1;
+    defer decls.depth -= 1;
+    const locals = try a.gpa.alloc(LocalProof, b.declLocals(decl).len);
+    defer a.gpa.free(locals);
+    @memset(locals, .unseen);
+    const proven = try a.bodyTotal(m, d, body, locals, decls);
+    try decls.states.put(a.gpa, key, if (proven) .yes else .no);
+    return proven;
+}
+
 /// Whether calling the local function that `let_def` instruction `def`
 /// of declaration `d` defines is proven total: its body is, and no call
 /// on the way reaches it again — a recursive local function, or one of a
 /// cycle, is no proof, as a recursive declaration is none to the checker.
-fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: []LocalProof) Allocator.Error!bool {
+fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: []LocalProof, decls: *DeclProofs) Allocator.Error!bool {
     const b = a.bir(m);
     const li = b.extraData(@fromBackingInt(b.instData(def).lhs), Bir.LetDef).local;
     if (li >= locals.len) return false;
@@ -3724,7 +3798,7 @@ fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: []LocalProof)
         .busy, .no => return false,
     }
     locals[li] = .busy;
-    const proven = try a.bodyTotal(m, d, @fromBackingInt(b.instData(def).rhs), locals);
+    const proven = try a.bodyTotal(m, d, @fromBackingInt(b.instData(def).rhs), locals, decls);
     locals[li] = if (proven) .yes else .no;
     return proven;
 }
@@ -3732,16 +3806,17 @@ fn localTotal(a: *Writes, m: u32, d: u32, def: Inst.Index, locals: []LocalProof)
 /// Whether evaluating `body`, of declaration `d` of module `m`, is proven
 /// total: a conservative subset of what the checker's walk of a
 /// declaration's body proves (`check/Totality.zig`). Every call is of a
-/// constructor, of a declaration proven total or of a local function whose
-/// body is proven total (`localTotal`); every method call's callee is a
-/// primitive comparison of numbers, characters or by `===`, or a
-/// declaration proven total; and every declaration read is proven total, a
-/// function's reference too. A list `++` and a record update are taken
+/// constructor, of a declaration proven total but for its writes in place
+/// (`declProven`) or of a local function whose body is proven total
+/// (`localTotal`); every method call's callee is a primitive comparison of
+/// numbers, characters or by `===`, or a declaration proven as a call's;
+/// and every declaration read is proven total by the checker, a function's
+/// reference too. A list `++` and a record update are taken
 /// (`Dispatch.writesInPlace`, where the checker's walk says "not total"):
 /// they end, throw nothing, and leaving one out is not seen, which is all
 /// the direct send needs of a tagger it does not call. A function the body
 /// makes is not run by making it. False is no proof.
-fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof) Allocator.Error!bool {
+fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof, decls: *DeclProofs) Allocator.Error!bool {
     const b = a.bir(m);
     const dispatch = a.dispatchOf(m) orelse return false;
     if (d >= b.decls.len) return false;
@@ -3781,7 +3856,7 @@ fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof)
                     .ctor, .ext_ctor => {},
                     .top, .ext_value => {
                         const t = a.valueTarget(m, callee) orelse return false;
-                        if (!a.declTotal(t.m, t.d)) return false;
+                        if (!try a.declProven(t.m, t.d, decls)) return false;
                     },
                     // A local function a `let` defines: proven by its body.
                     // A parameter, a pattern's variable or a `let` constant
@@ -3792,7 +3867,7 @@ fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof)
                         if (li >= ls.len or ls[li].kind != .let or b.instTag(ls[li].inst) != .let_def) return false;
                         const def = b.extraData(@fromBackingInt(b.instData(ls[li].inst).lhs), Bir.LetDef);
                         if (def.params_start == def.params_end) return false;
-                        if (!try a.localTotal(m, d, ls[li].inst, locals)) return false;
+                        if (!try a.localTotal(m, d, ls[li].inst, locals, decls)) return false;
                     },
                     else => return false,
                 }
@@ -3805,12 +3880,12 @@ fn bodyTotal(a: *Writes, m: u32, d: u32, body: Inst.Index, locals: []LocalProof)
                         .strict_eq, .num_compare, .char_compare => true,
                         else => false,
                     },
-                    .top => |t| a.declTotal(m, t.decl.int()),
+                    .top => |t| try a.declProven(m, t.decl.int(), decls),
                     .ext => |t| blk: {
                         const m2 = t.module.int();
                         if (m2 >= a.in.provenance.len) break :blk false;
                         const vd = a.in.provenance[m2].valueDecl(@backingInt(t.value)) orelse break :blk false;
-                        break :blk a.declTotal(m2, vd.int());
+                        break :blk try a.declProven(m2, vd.int(), decls);
                     },
                     else => false,
                 };

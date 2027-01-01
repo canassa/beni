@@ -1,0 +1,29 @@
+-- A `Bool` constant in a `raw` attribute shows the same content as the same
+-- value from the model (language.md §11.5; #2764), by the `inline` lowering,
+-- which writes a `raw` constant with code: a JavaScript literal. The value is
+-- the element's content, so `inner={True}` and the bare `inner` are `true`
+-- there, and `inner={False}` is `false`.
+--
+-- `#constants` holds the constants and `#values` the same values from the
+-- model: at the load the two paragraphs show the same content. `flip`
+-- changes each value and no constant.
+import Html exposing (Html)
+import Raw
+import Tea
+
+
+type Msg
+    = Flip
+
+
+view : Bool → Html Msg
+view on =
+    <main>
+        <button id="flip" onClick={Flip}>flip</button>
+        <p id="constants">{Raw.yes}{Raw.no}{Raw.bare}</p>
+        <p id="values">{Raw.value on}{Raw.value (not on)}{Raw.value on}</p>
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → True, update = λFlip on → not on, view = view }

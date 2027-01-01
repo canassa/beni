@@ -1,0 +1,64 @@
+-- load
+<body>
+  <main>
+    <button id="queue-restart">"queue, restart"</button>
+    <button id="queue-three">"queue three"</button>
+    <button id="queue-now">"queue now"</button>
+    <button id="stop">"stop"</button>
+  </main>
+</body>
+-- click #queue-restart
+console.info: start q1
+console.info: cancelled q1
+console.info: start q3
+(the DOM did not change)
+-- advance 400
+console.info: end q3
+console.info: got q3
+(the DOM did not change)
+-- click #queue-three
+console.info: start c1
+(the DOM did not change)
+-- advance 50
+(the DOM did not change)
+-- click #stop
+console.info: cancelled c1
+(the DOM did not change)
+-- advance 400
+(the DOM did not change)
+-- click #queue-three
+console.info: start c1
+(the DOM did not change)
+-- advance 100
+console.info: end c1
+console.info: got c1
+console.info: start c2
+(the DOM did not change)
+-- advance 100
+console.info: end c2
+console.info: got c2
+console.info: start c3
+(the DOM did not change)
+-- advance 100
+console.info: end c3
+console.info: got c3
+(the DOM did not change)
+-- click #queue-now
+console.info: start n1
+(the DOM did not change)
+-- advance 50
+(the DOM did not change)
+-- click #stop
+console.info: cancelled n1
+(the DOM did not change)
+-- advance 400
+(the DOM did not change)
+-- click #queue-now
+console.info: start n1
+(the DOM did not change)
+-- advance 100
+console.info: end n1
+console.info: got n1
+console.info: now n2
+console.info: got n2
+(the DOM did not change)

@@ -145,6 +145,14 @@ pub const flag_a: Flags = 16;
 /// `flag_b` escapes only after each write of it, so the caller notes its
 /// escape after the call's writes. No read at the call.
 pub const flag_b: Flags = 128;
+/// Every write of the location (`flag_w`) is a store into a cell (kernel
+/// §13 item 14, rule (S)): a cell's row stores it, or a callee whose
+/// contract says so. Only a message reads it: a caller's refusal of the
+/// write names the store (`stored_still_used`, #3366).
+pub const flag_t: Flags = 512;
+/// Inside a frame only, never in a contract: the location has a write that
+/// is no store, so it gets no `flag_t` (`Frame.publish`).
+pub const flag_u: Flags = 1024;
 // Bit 32 was `flag_m`, the mark of a cell's handle, before 2026-12-30
 // (kernel §13 item 12, withdrawn: no frame follows a cell); bits 64 and 256
 // were `flag_p` and `flag_q` before 2026-12-16 (kernel §13
@@ -739,7 +747,11 @@ pub fn join(arena: Allocator, a: *const Contract, b: *const Contract) Allocator.
     if (a.arity != b.arity) return b;
     if (!std.mem.eql(u32, a.layouts, b.layouts)) return null;
     const flags = try arena.alloc(Flags, a.flags.len);
-    for (flags, a.flags, b.flags) |*f, x, y| f.* = x | y;
+    for (flags, a.flags, b.flags) |*f, x, y| {
+        f.* = x | y;
+        // A store on one side and a write in place on the other is a write.
+        if ((x & flag_w != 0 and x & flag_t == 0) or (y & flag_w != 0 and y & flag_t == 0)) f.* &= ~flag_t;
+    }
     const res = try arena.alloc([]const Src, a.res.len);
     for (res, a.res, b.res) |*r, x, y| r.* = try union2(arena, x, y);
     const fns = try arena.alloc(?*const Fn, a.fns.len);

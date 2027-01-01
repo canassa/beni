@@ -1,0 +1,65 @@
+-- load
+console.log: view: 0
+<body>
+  <main>
+    <div id="outer">
+      <div id="inner">"inner"</div>
+    </div>
+    <p id="native">"native"</p>
+    <p>"0"</p>
+    <ol></ol>
+  </main>
+</body>
+-- press #inner right
+console.log: view: 1
+(contextmenu's default prevented)
+(a later listener ran)
+<body>
+  <main>
+    <div id="outer">
+      <div id="inner">"inner"</div>
+    </div>
+    <p id="native">"native"</p>
+    <p>"1"</p>
+    <ol>
+      <li>"inner: n=1"</li>
+      <li>"outer: the handler saw n=1, the model has n=1"</li>
+    </ol>
+  </main>
+</body>
+-- press #native right
+console.log: view: 2
+(a later listener ran)
+<body>
+  <main>
+    <div id="outer">
+      <div id="inner">"inner"</div>
+    </div>
+    <p id="native">"native"</p>
+    <p>"2"</p>
+    <ol>
+      <li>"inner: n=1"</li>
+      <li>"outer: the handler saw n=1, the model has n=1"</li>
+      <li>"native: n=2"</li>
+    </ol>
+  </main>
+</body>
+-- pointer #inner contextmenu 2 3 button:2 buttons:2
+console.log: view: 3
+(contextmenu's default prevented)
+<body>
+  <main>
+    <div id="outer">
+      <div id="inner">"inner"</div>
+    </div>
+    <p id="native">"native"</p>
+    <p>"3"</p>
+    <ol>
+      <li>"inner: n=1"</li>
+      <li>"outer: the handler saw n=1, the model has n=1"</li>
+      <li>"native: n=2"</li>
+      <li>"inner: n=3"</li>
+      <li>"outer: the handler saw n=3, the model has n=3"</li>
+    </ol>
+  </main>
+</body>

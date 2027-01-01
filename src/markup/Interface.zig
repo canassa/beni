@@ -2466,7 +2466,7 @@ pub const Context = struct {
     /// 1.20 (`prerender.md` §3.1), inside `Lowering.program` only: refuse
     /// `part` — `init` or `view` — when the checker's inferred rung says it
     /// may have an effect other than `Debug`'s. The compiler reports
-    /// `prerender_impure` at the call that makes it so, and the lowering
+    /// `prerender_impure` at the program's call that makes it so, and the lowering
     /// returns the error; a part that is pure returns.
     pub fn programPure(cx: *Context, part: Program.Part) error{ OutOfMemory, Reported }!void {
         return cx.vtable.program_pure(cx.impl, part);

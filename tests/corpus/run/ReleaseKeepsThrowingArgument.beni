@@ -1,0 +1,21 @@
+-- A call that throws, passed where every other call passes one literal
+-- (backend.md §9, *Whole-program specialisation*, amended 2026-12-31, #2713).
+-- `boom 200` never gives a value, so it says nothing about what `List.push`
+-- is passed, and the release build took the parameter for the constant 5: it
+-- dropped the call and printed `1,2,5,5`.
+import Node exposing (Program)
+
+
+boom : Int → Int
+boom n = if n > 100 then Debug.todo "boom" else n
+
+
+f : List Int → List Int
+f l =
+    l2 = List.push l 5
+    k = boom 200
+    List.push l2 k
+
+
+main : Program
+main = Node.print (List.map (f [ 1, 2 ]) String.fromInt ▷ String.join ",")

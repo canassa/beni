@@ -1,4 +1,4 @@
-import { Schema$conversion, Schema$issue, Schema$describedList, Schema$describedField, Schema$describedNullable, Schema$describedOf, Schema$string, Schema$describedRecord, Schema$compiledFail, Schema$pathAt, Schema$readSlot, Schema$compiledParse, Schema$defaultOptions, Schema$writeSlot, Schema$compiledPrint, Schema$declared, Schema$describedConverted, Schema$value, Schema$compiledForward, Schema$compiledBackward, Schema$belowBackward, Schema$printableWithin } from "./_core/Schema.mjs";
+import { Schema$conversion, Schema$issue, Schema$describedList, Schema$describedField, Schema$describedNullable, Schema$describedOf, Schema$string, Schema$describedRecord, Schema$compiledFail, Schema$pathAt, Schema$compiledClaim, Schema$readSlot, Schema$compiledParse, Schema$defaultOptions, Schema$writeSlot, Schema$compiledPrint, Schema$declared, Schema$describedConverted, Schema$value, Schema$compiledForward, Schema$compiledBackward, Schema$belowBackward, Schema$printableWithin } from "./_core/Schema.mjs";
 import { String$toInt, String$fromInt } from "./_core/String.mjs";
 import { Node$printLines } from "./_platform/Node.mjs";
 const SchemaWorkers$Schema$Null = { $: "Null", a: null };
@@ -20,7 +20,7 @@ const SchemaWorkers$Page$$read = (c, d, p, k, n, v, $s0) => {
   const $before$1 = c.issues.length;
   if (c.reject) {
     for (const $key$2 of globalThis.Object.keys(v)) {
-      if ($key$2 !== "items" && $key$2 !== "note") {
+      if ($key$2 !== "items" && $key$2 !== "note" && !Schema$compiledClaim(c, d, $key$2)) {
         Schema$compiledFail(c, $here, $key$2, $key$2, 2, "unexpected key \"" + $key$2 + "\"", v[$key$2], false);
         if (!c.all) {
           return c.fail;
@@ -186,7 +186,7 @@ const SchemaWorkers$Box$$read = (c, d, p, k, n, v) => {
   const $before$1 = c.issues.length;
   if (c.reject) {
     for (const $key$2 of globalThis.Object.keys(v)) {
-      if ($key$2 !== "count" && $key$2 !== "raw") {
+      if ($key$2 !== "count" && $key$2 !== "raw" && !Schema$compiledClaim(c, d, $key$2)) {
         Schema$compiledFail(c, $here, $key$2, $key$2, 2, "unexpected key \"" + $key$2 + "\"", v[$key$2], false);
         if (!c.all) {
           return c.fail;
@@ -296,7 +296,7 @@ const SchemaWorkers$Pages$$read = (c, d, p, k, n, v) => {
   const $before$1 = c.issues.length;
   if (c.reject) {
     for (const $key$2 of globalThis.Object.keys(v)) {
-      if ($key$2 !== "boxes") {
+      if ($key$2 !== "boxes" && !Schema$compiledClaim(c, d, $key$2)) {
         Schema$compiledFail(c, $here, $key$2, $key$2, 2, "unexpected key \"" + $key$2 + "\"", v[$key$2], false);
         if (!c.all) {
           return c.fail;

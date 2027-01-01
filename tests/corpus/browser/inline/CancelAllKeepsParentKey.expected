@@ -1,0 +1,58 @@
+-- load
+<body>
+  <main>
+    <button id="start">"start"</button>
+    <button id="stop-child">"stop child"</button>
+    <button id="stop-grandchild">"stop grandchild"</button>
+    <button id="parent">"parent"</button>
+    <button id="stop-all">"stop all"</button>
+  </main>
+</body>
+-- click #start
+console.info: start parent
+console.info: start child
+console.info: start grandchild
+(the DOM did not change)
+-- click #stop-child
+console.info: cancelled child
+console.info: cancelled grandchild
+(the DOM did not change)
+-- advance 100
+console.info: end parent
+console.info: got parent
+(the DOM did not change)
+-- click #start
+console.info: start parent
+console.info: start child
+console.info: start grandchild
+(the DOM did not change)
+-- click #stop-grandchild
+console.info: cancelled grandchild
+(the DOM did not change)
+-- advance 100
+console.info: end parent
+console.info: got parent
+console.info: end child
+console.info: got child
+(the DOM did not change)
+-- click #parent
+console.info: start parent
+(the DOM did not change)
+-- click #stop-child
+(the DOM did not change)
+-- advance 100
+console.info: end parent
+console.info: got parent
+(the DOM did not change)
+-- click #start
+console.info: start parent
+console.info: start child
+console.info: start grandchild
+(the DOM did not change)
+-- click #stop-all
+console.info: cancelled parent
+console.info: cancelled child
+console.info: cancelled grandchild
+(the DOM did not change)
+-- advance 100
+(the DOM did not change)

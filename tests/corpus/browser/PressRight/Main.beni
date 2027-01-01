@@ -1,0 +1,11 @@
+-- A user's right-click (`press <selector> right`), event by event: the
+-- order, the target, the buttons and `isTrusted` of what the browser
+-- dispatches (docs/design/boundary.md §9.8.20, *As built, 2026-11-24*).
+-- No beni handler hears `auxclick`, so the platform in `platform/` logs
+-- each event from listeners of its own. Chrome sends its own events and the
+-- driver makes happy-dom's: one golden for both says that they are the same.
+import Listen
+
+
+main : Listen.Program
+main = Listen.page

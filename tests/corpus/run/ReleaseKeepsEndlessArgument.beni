@@ -1,0 +1,19 @@
+-- `run/ReleaseKeepsThrowingArgument` with no `Debug`, so a user's own
+-- `--release` met it: a recursion with no end overflows the stack in the
+-- development build, and the release build printed `1,2,5,5` (#2713).
+import Node exposing (Program)
+
+
+deep : Int → Int
+deep n = 1 + deep (n + 1)
+
+
+f : List Int → List Int
+f l =
+    l2 = List.push l 5
+    k = deep 0
+    List.push l2 k
+
+
+main : Program
+main = Node.print (List.map (f [ 1, 2 ]) String.fromInt ▷ String.join ",")

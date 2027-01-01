@@ -1,0 +1,103 @@
+-- Programs that share nothing, each refused when `Ref.with` came in and
+-- accepted since no frame follows a cell (ownership-kernel.md §13 item 14,
+-- *What goes*; #3371): an update whose function runs nested `List.update`
+-- closures, the update of a cell whose contents hold a cell, a push onto a
+-- top-level cell, a callee that stores a field and then parks beside a
+-- writer fiber, and a handle taken out of a parameter and handed to a callee
+-- that parks beside one. Each write is accepted and made in place, and the
+-- program prints what the copying program prints.
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+nested : ⊤ → String
+nested ⊤ =
+    r = Ref.make [ [ 1, 2 ], [ 3 ] ]
+    Ref.update r λl → List.update l 0 λinner → List.update inner 0 λx → x + 10
+    Ref.with r λl → String.join (List.map l ints) ";"
+
+
+pairCell : ⊤ → String
+pairCell ⊤ =
+    h = Ref.make 0
+    r = Ref.make ( h, [ 1 ] )
+    Ref.update r λ( hh, xs ) → ( hh, List.push xs 9 )
+    Ref.with r λ( _, xs ) → ints xs
+
+
+side : Ref (List Int)
+side = Ref.make [ 0 ]
+
+
+pushSide : ⊤ → String
+pushSide ⊤ =
+    Ref.update side λl → List.push l 7
+    Ref.with side ints
+
+
+type alias R =
+    a : List Int
+    b : List Int
+
+
+setThenPark : Ref (List Int), R → ⊤
+setThenPark c r =
+    Ref.set c r.a
+    Io.sleep 1
+
+
+storesThenParks : ⊤ → String
+storesThenParks ⊤ =
+    c = Ref.make [ 0 ]
+    rec = { a = [ 1 ], b = [ 2 ] }
+    w = Task.spawn λ⊤ → Ref.update c λl → List.push l 9
+    setThenPark c rec
+    Task.join w
+    ints rec.b ++ "/" ++ Ref.with c ints
+
+
+type Box
+    = Box (Ref (List Int))
+
+
+type alias P =
+    c : Ref (List Int)
+
+
+park : Ref (List Int) → ⊤
+park r =
+    Io.sleep 1
+    Ref.update r λl → List.push l 5
+
+
+viaBox : Box → ⊤
+viaBox bx =
+    case bx of
+        Box r →
+            park r
+
+
+viaRec : P → ⊤
+viaRec p = park p.c
+
+
+boxed : ⊤ → String
+boxed ⊤ =
+    c = Ref.make [ 0 ]
+    w = Task.spawn λ⊤ → Ref.update c λl → List.push l 9
+    viaBox (Box c)
+    viaRec { c = c }
+    Task.join w
+    Ref.with c ints
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ nested ⊤, pairCell ⊤, pushSide ⊤, storesThenParks ⊤, boxed ⊤ ]

@@ -81,6 +81,7 @@ pub const Bir = @import("bir/Bir.zig");
 pub const Lower = @import("bir/Lower.zig");
 pub const bir = struct {
     pub const Bir = @import("bir/Bir.zig");
+    pub const IntKey = @import("bir/IntKey.zig");
     pub const Lower = @import("bir/Lower.zig");
     pub const Diagnostics = @import("bir/Diagnostics.zig");
     pub const prelude = @import("bir/prelude.zig");

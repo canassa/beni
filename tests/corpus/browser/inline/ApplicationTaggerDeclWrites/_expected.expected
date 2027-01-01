@@ -1,0 +1,28 @@
+-- url "/a"
+-- load
+<body>
+  <main>
+    <p>"0"</p>
+    <output>"0"</output>
+    <span>"0"</span>
+    <b>"0"</b>
+  </main>
+</body>
+-- detail window rr-push 4
+<body>
+  <main>
+    <p>"4"</p>
+    <output>"4"</output>
+    <span>"1"</span>
+    <b>"40"</b>
+  </main>
+</body>
+-- detail window rr-push 7
+<body>
+  <main>
+    <p>"11"</p>
+    <output>"7"</output>
+    <span>"2"</span>
+    <b>"70"</b>
+  </main>
+</body>

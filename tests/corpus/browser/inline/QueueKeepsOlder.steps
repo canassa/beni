@@ -1,0 +1,21 @@
+# Two Queue bodies, then a Restart: only the Restart's body ends and sends.
+click #queue-restart
+advance 400
+# Three Queue bodies, then cancel: nothing of the chain lands.
+click #queue-three
+advance 50
+click #stop
+advance 400
+# The same chain, not cancelled: one at a time, in order.
+click #queue-three
+advance 100
+advance 100
+advance 100
+# A body that never waits behind one that does, then cancel: neither lands.
+click #queue-now
+advance 50
+click #stop
+advance 400
+# The same pair, not cancelled.
+click #queue-now
+advance 100

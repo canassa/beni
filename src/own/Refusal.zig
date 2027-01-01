@@ -634,8 +634,10 @@ fn storeMessage(a: Allocator, src: Src, lines: []const Line) Allocator.Error![]c
 
 /// Whether line `l` is a store into a `Ref` (kernel §13 item 14, rules
 /// (S) and (L)): a demand of `Ref.make`, `Ref.set`, or of what the
-/// function of `Ref.update` or `Ref.modify` answers.
+/// function of `Ref.update` or `Ref.modify` answers, or a call of a
+/// function that stores what it is handed (`Line.store`, #3366).
 pub fn isStore(l: *const Line) bool {
+    if (l.store) return true;
     const n = if (std.mem.eql(u8, l.op, "value")) (callee(l.root) orelse return false) else opName(l.op);
     for ([_][]const u8{ "Ref.make", "Ref.set", "Ref.update", "Ref.modify" }) |x| if (std.mem.eql(u8, n, x)) return true;
     return false;

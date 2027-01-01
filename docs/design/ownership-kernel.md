@@ -10076,6 +10076,42 @@ first renewal.
     with item 12's *A defect*: a throw in a writer leaves the cell `taken`, and a read of it is a
     defect. Every other live twin is still refused, most of them by (S) or (B) at the store or the
     borrow in place of a cell rule at the write.
+    *Amended 2026-12-31 (#3366, #3369, #3370, #3371): three precisions of (S), (B) and the message.*
+    (1) **A store through a callee is a store to its caller** (#3366, the message alone). A location
+    every write of which is a store into a cell, made by a cell's row or by a callee whose location
+    says so, carries `flag_t` in the contract (`Contract.flag_t`; ownership block version 22), and
+    the caller's refusal of that write is `stored_still_used` with a store's words (`Line.store`), not
+    `list_still_used`. A location that a body also writes in place has no `flag_t`, and a join keeps
+    it only where both sides have it. No verdict changes. (2) **A function run once that answers a
+    capture moves it** (#3369). Where the frame's own function parameter is handed to a cell's row
+    that stores its answer (`Ref.update c g`, `Ref.set c (g ⊤)`), the caller asks the function it
+    hands to answer its own (`Fn.ans_own`), as before. A capture in that answer is now judged as
+    `storedAnswer` judges a known function's: a write demand at the call, of the capture's parts,
+    where the holder runs the function once within the call (`Fn.once`, or `Fn.runs_once`, the walk's:
+    one call of it, or a hand to one holder that runs it once, and kept nowhere; `Frame.captureMoved`).
+    A read of the capture after the call, a second run of the function (`g` called twice, or the
+    closure called again by the frame) and one function answering into two cells are refused, as
+    for a known function. (3) **`Record.copy` handed to a cell's row** (#3370). `Record.copy`'s one
+    row cannot say which of its result's locations are the new object's slots: what it makes is now
+    named, at each part asked of it, as a cell of its own (`Frame.freshPart`), as the parts of a
+    cell's contents are, so the two field slots of the copy are two cells (§11). And a field slot of
+    the contents' root record that `with` hands it is no source of its answer (`contentsOwnSlot`, as
+    `copiedSlots` drops the slots of an argument): a slot asked directly, and the record's row where
+    no field of the record at the call's type holds a part (a record of scalars). So
+    `pushOnto undo (Ref.with doc Record.copy)` is accepted, where a hand-written copy was before. A
+    field that holds a list keeps it: the copy is shallow, and (B) still refuses it.
+    *What stays refused, by decision* (the owner's accepted cost of the API, #3342, and the soundness
+    of words): a function that stores its parameter and goes into a value the walk does not follow
+    (`r = { f = put }`, a lambda at a type variable handed to `List.map2`: a store made through a
+    function); a function its holder runs twice (`fill`'s `f`, which `run/RenewPathsAnswer` copies:
+    without the copy two cells hold one list); a function that answers the answer of a function it is
+    handed at one place where that answer holds the same list at another (`KnownFnAnswerOtherEntry`'s
+    `runSt`: a store made through a function); a worded wrapper of `Ref.update` at a `List` that also
+    writes the contents in place on some run, sequenced or not (`Mod.falseFnUse`: the comparison
+    that keeps a platform's words true). Still open, precision: `List.concat`'s answer holds its
+    elements `twice` (its walk cannot tell its iterations apart), and `Ref.modify`'s pair test joins
+    the arms of a `case` (#3371); a deep copy of a recursive type that holds cells (#3367: the
+    collapsed layout puts a handle's contents at the type's own deep level).
 
 ## 14. What a refusal says
 

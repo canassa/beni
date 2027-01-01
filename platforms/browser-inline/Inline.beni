@@ -399,9 +399,9 @@ commands cmd dispatch = List.foldl (Cmd.items cmd) ⊤ λitem _ →
 --
 -- `browser-tea`'s command table, kept per program: the bodies running under
 -- each key path, and what a keyed command, `Cmd.cancel` and `Cmd.cancelAll`
--- do to them (`boundary.md` §9.8.2). It differs from `browser-tea`'s in two
--- points (#2627): `Queue` keeps the bodies it waits for under the path, and
--- `Cmd.cancelAll` leaves the key equal to its prefix. The table is changed where `commands`
+-- do to them (`boundary.md` §9.8.2). As in `browser-tea`'s, `Queue` keeps
+-- the bodies it waits for under the path, and `Cmd.cancelAll` leaves the
+-- key equal to its prefix. The table is changed where `commands`
 -- reads the item, in the item's order, so a later item of the same command
 -- sees what an earlier one did; a body starts where an unkeyed one does,
 -- queued behind the dispatch or spawned there, in the order of its item.
@@ -1736,9 +1736,10 @@ fragmentClone holder =
 
 
 --| `(root, fragment)`: a `view` of several top-level nodes put at the end
---| of the mount node, its elements found and its texts made in `fragment`
---| first; `stop` takes out every node from its first to its last, and
---| whatever its rows, arms and values put between them.
+--| of the mount node, once the first pass has run on it in `fragment`: a
+--| mount that throws puts nothing in the page (#2676). `stop` takes out
+--| every node from its first to its last, and whatever its rows, arms and
+--| values put between them.
 pub mountAll : V, V → ⊤
 mountAll mount fragment =
     u =
@@ -1749,6 +1750,34 @@ mountAll mount fragment =
             ]
     _ = Js.call mount "appendChild" [ fragment ]
     own (Js.from λ⊤ → nodesDrop u)
+
+
+--| `(root, state)`: what the `view`'s one branch region or value hole shows
+--| put at the end of the mount node, where the state shows it from now on.
+--| Until the first pass has run it stands in the fragment the state was made
+--| with (`heldIn`), as `mountAll`'s nodes do.
+pub mountHeld : V, V → ⊤
+mountHeld mount held =
+    fragment = Js.get held "p"
+    Js.set held "p" mount
+    _ = Js.call mount "append" [ fragment ]
+    ⊤
+
+
+-- Where a region or a value hole stands: `parent`, or for the one at the
+-- mount node, `owned`, a fragment `mountHeld` empties into the page.
+heldIn : V, V → V
+heldIn parent owned =
+    if Js.to owned then
+        Js.construct (Js.global "DocumentFragment") []
+    else
+        parent
+
+
+--| `(node)`: a copy of `node` whose custom elements are upgraded, as the
+--| ones the parser makes out of the page are not until they enter it.
+pub imported : V → V
+imported node = Js.call (Js.global "document") "importNode" [ node, Js.from True ]
 
 
 -- ---- Rows: `For` (`browser-inline.md` §9, the simple form) --------------
@@ -1982,7 +2011,12 @@ rowText parent before shown =
 pub region : V, V, V → V
 region parent before owned =
     regionState =
-        Js.object [ ( "p", parent ), ( "b", before ), ( "k", Js.undefined ), ( "r", Js.undefined ) ]
+        Js.object
+            [ ( "p", heldIn parent owned )
+            , ( "b", before )
+            , ( "k", Js.undefined )
+            , ( "r", Js.undefined )
+            ]
     if Js.to owned then own (Js.from λ⊤ → dropArm regionState)
     regionState
 
@@ -2227,7 +2261,7 @@ pub valueSlot : V, V, V, V → V
 valueSlot parent before owned dispatch =
     slot =
         Js.object
-            [ ( "p", parent )
+            [ ( "p", heldIn parent owned )
             , ( "b", before )
             , ( "d", dispatch )
             , ( "i", Js.null )

@@ -1,0 +1,64 @@
+-- check/bad: past 2^53 an integer pattern is the nearest double, the number
+-- the program compares (`backend.md` §7, #2763). So two integers that are one
+-- double are one pattern: `9007199254740993` is `9007199254740992`. The same
+-- holds for spellings too long for 128 bits, in hex and in decimal. One dead
+-- branch is reported for a `case`, so each shape has its own.
+pub near : Float → String
+near x =
+    case x of
+        9007199254740992 →
+            "2^53"
+
+        9007199254740993 →
+            "the same double"
+
+        9007199254740994 →
+            "the next double"
+
+        _ →
+            "other"
+
+
+pub long : Float → String
+long x =
+    case x of
+        0x100000000000000000000000000000000 →
+            "2^128"
+
+        340282366920938463463374607431768211456 →
+            "2^128 in decimal"
+
+        _ →
+            "other"
+
+
+pub longDecimal : Float → String
+longDecimal x =
+    case x of
+        -340282366920938463463374607431768211456 →
+            "-2^128"
+
+        340282366920938463463374607431768211456 →
+            "2^128"
+
+        340282366920938463463374607431768211457 →
+            "the same double"
+
+        _ →
+            "other"
+
+
+pub pair : Float, Bool → String
+pair x flag =
+    case ( x, flag ) of
+        ( 9007199254740992, True ) →
+            "A"
+
+        ( 9007199254740993, False ) →
+            "B"
+
+        ( 0x20000000000001, True ) →
+            "A again"
+
+        _ →
+            "other"

@@ -3588,6 +3588,10 @@ fn lowerBindings(
         const local_start = l.nextLocal();
         switch (l.tree.nodeTag(b)) {
             .let_def => {
+                // At its own name: the `let` node's token is the first
+                // binding's, and a diagnostic at a later binding of the
+                // group would name the first (#3507).
+                l.cur_token = l.tree.nodeMainToken(b);
                 const inst = try l.reserveInst(.let_def);
                 _ = try l.bindVar(l.tree.nodeMainToken(b), l.scope.items.len, .let, inst);
                 try l.pushScratch(inst);

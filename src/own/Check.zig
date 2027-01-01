@@ -206,6 +206,9 @@ pub const Line = struct {
     /// (`Frame.restsOnCapture`): the enclosing frame's ground
     /// (`untrustedWrites`).
     captured: bool = false,
+    /// A store into a cell, made here or by a callee that stores what it is
+    /// handed (`Demand.store`; kernel §14, `stored_still_used`).
+    store: bool = false,
     /// A `borrow` line (kernel §14, `borrow_escapes`): the call of `Ref`
     /// whose function keeps a part of the contents. `token` is then the
     /// function's; `borrow` holds the rest, where the call shows it.
@@ -6286,6 +6289,7 @@ pub const Mod = struct {
             .record = d.record or d.kind == .update,
             .hoists = if (@hasField(@TypeOf(d), "hoists")) try m.arena.dupe(OwnHoists.Read, d.hoists) else &.{},
             .captured = captured,
+            .store = if (@hasField(@TypeOf(d), "store")) d.store else false,
             .root = if (refused) base_text else "",
             .steps = if (refused) try m.locSteps(d.loc) else &.{},
             .base_inst = if (refused) d.base_inst else none,

@@ -3611,8 +3611,10 @@ one alternative of a literal node when they write one JavaScript number, whateve
 at run time: the nearest double to the spelling. Thus `9007199254740992` and `9007199254740993` are
 one alternative too. `language.md` §13's `int_literal_out_of_range` will refuse the second one at
 type `Int`. On a `Float` scrutinee the rule stays necessary. The edge carries the pattern of the
-first row, and the emitter prints that spelling as the `case` label. `check/Exhaustive.zig` compares
-an integer by its value as an `i128`. Below 2^53 that is the same relation; past it, #2763.
+first row, and the emitter prints that spelling as the `case` label. *Amended 2026-12-31 (#2763):* the
+checker's exhaustiveness (`checker.md` §6.6) and the write-set pass (`write-sets.md` §2.3, §3.3) compare
+an integer literal by the same number, through the same function (`bir/IntKey.zig`). They compared the
+integer before, which past 2^53 is another relation.
 
 Before, `Decision.zig` grouped integer patterns by their spelling. The argument was that the first
 of two equal labels wins at run time, and that the first label is the first row of the source. That
@@ -8612,6 +8614,18 @@ and walking for dead reads is about 45 million instructions of them). Fixtures:
 `emit/release/app/SpecUnreadParams` (a parameter passed names and literals goes; one passed a call
 stays), `run/SpecializeUnreadParams` (one passed `Debug.log`'s result stays, and the line is logged
 where it was), `emit/release/app/OneLine`, `SpecScalars`, `emit/release/split/EmptyPage`.
+
+*Amended 2026-12-31 (#2713): a constant parameter asks too.* Fact 1's own drop, of a parameter whose
+every call passes one literal, asks about the arguments as well. A call that never gives a value —
+`Debug.todo`, a function that only throws, a recursion with no end — has the value ⊥, and ⊥ joined
+with `5` is `5`, so the parameter still counts as the constant `5` under that call. Such a parameter
+stays when an argument for it is ⊥ and evaluating it may do something (`Spec.argEffects`'s `stops`,
+asked after the patch, with the unread parameters'): its reads are already the literal, and the call
+stays where it was written. Before, the call went with the parameter: `List.push l2 (boom 200)`
+beside `List.push l 5` pushed `5`, also in a user's release build when the call was an endless
+recursion. Any other argument for a constant parameter is that literal, so it does nothing.
+Fixtures: `run/ReleaseKeepsThrowingArgument`, `ReleaseKeepsThrowingArgumentOrder`,
+`ReleaseKeepsThrowingArgumentUnread` and `ReleaseKeepsEndlessArgument`.
 
 *Amended 2026-10-02: unused trailing arguments* (`Spec.trimArguments`). A call whose callee is not a
 function fact 1 tracks â a call through a property, `kind.m(â¦)`, or of a function passed as a value
@@ -13659,6 +13673,10 @@ DOM (research 36 Â§2.12, Â§5.5): the same tree, and the same template split,
   value**, `numberText` of its spelling (`boundary.md` §9.4.6, version 1.46): the text that
   `"${n}"` gives for a dynamic `Int` or `Float` attribute. `tabindex={0x10}` is `tabindex="16"`
   (`language.md` §11.5; `run/MarkupNumberConstants`).
+- *Amended 2026-12-31 (#2764).* **A `Bool` constant in a `raw` attribute is the content `true` or
+  `false`**, the text that a dynamic `Bool` gives there; it was written as nothing
+  (`run/MarkupRawBoolConstants`). `dom` and `inline` write the constant as a JavaScript literal and
+  were right (`browser/dom/RawBoolConstants`, `browser/inline/RawBoolConstants`).
 - **Class and style lists** are written as the attribute's text, in entry order: the runtime's
   `classes(list)` joins the names whose flag is `True`, each once, in first-occurrence order;
   `styles(list)` writes `name:value;` for each property's last non-empty value, in first-occurrence

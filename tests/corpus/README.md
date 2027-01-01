@@ -621,7 +621,7 @@ project) against it, one step per line, `#` for a comment:
                                 default. In Chrome the mouse goes to the
                                 point, and a step whose point is over an
                                 element outside the selector's fails
-    press <selector>            a user's click: trusted (below), in two
+    press <selector> [right]    a user's click: trusted (below), in two
                                 tasks — `pointerdown` and `mousedown`,
                                 whose default focuses the nearest focusable
                                 element the press is in (or takes focus from
@@ -632,7 +632,17 @@ project) against it, one step per line, `#` for a comment:
                                 logs `(a later listener ran)`. In Chrome the
                                 press is at the element's centre, and a step
                                 whose element is covered there — by a crash
-                                screen, say — fails: no user could press it
+                                screen, say — fails: no user could press it.
+                                With `right`, a user's right-click:
+                                `pointerdown`, `mousedown` and
+                                `contextmenu`, then, the page settled,
+                                `pointerup`, `mouseup` and `auxclick`, with
+                                no `click`. The later listener hears the
+                                `contextmenu`: it logs `(contextmenu's
+                                default prevented)` when a handler prevented
+                                it, then its own line. The order is that of
+                                Chrome on Linux: another system can send the
+                                `contextmenu` when the button comes up
     focus <selector>            `.focus()`
     blur <selector>             `.blur()`
     advance <ms> [tasks]        move the page's virtual clock on by `ms`,
@@ -996,7 +1006,8 @@ development crash screen) shows it in both DOMs.
 `tests/browser/vendor.sh` regenerates from pinned versions, so the gates
 need neither a browser nor the network. *Added 2026-10-18:* happy-dom's HTML parser closes
 elements the standard leaves open, so the driver, given `--parser=tests/browser/parse5.mjs` (the
-harness always gives it under happy-dom), builds the tree of every `insertAdjacentHTML` string
+harness always gives it under happy-dom), builds the tree of every `insertAdjacentHTML` string,
+and of every string set as the `innerHTML` of an element other than a `<template>`,
 with parse5, the standard's algorithm: a page then shows the tree a browser builds
 (`browser/inline/EndTags`). `tests/browser/vendor-parse5.sh` bundles it, offline, from a local
 npm install, checksummed and pinned like happy-dom. Compiling it costs about 100
@@ -1024,6 +1035,12 @@ compares instead of `.expected`. The differences known today:
   Chrome makes an empty `<p></p>` and happy-dom does not; and inside an
   SVG `<foreignObject>`, an HTML integration point, Chrome makes HTML
   elements and happy-dom SVG ones (`browser/dom/SvgDrawing`);
+- a write of an input's `type`: Chrome sanitises the input's value again
+  (a text input that shows `abc` and becomes a number input shows
+  nothing), and happy-dom sanitises only at a write of the value. So a
+  page that makes such a change keeps `abc` under happy-dom where the same
+  page built anew shows nothing, which the value fuzzer reports
+  (`browser/inline/ControlledType` changes the `type` the other way only);
 - event loop order: the page runs on Node's event loop, so the order of
   timers, `MessageChannel` messages and I/O against each other is Node's;
   a fixture about scheduling order belongs to `test-browser`. Frames are
@@ -1095,11 +1112,11 @@ compares instead of `.expected`. The differences known today:
 - steps dispatch untrusted events in both DOMs, and `key` types nothing —
   except `press`, a `trusted` `pointer` move and the focus events a
   `focus()` or `blur()` call fires, which are trusted as Chrome makes
-  them: Chrome's `press` is its own click and its move its own mouse
-  move, sent through `Input.dispatchMouseEvent`, and happy-dom, which has
-  no `isTrusted`, is given one that is true for exactly those. A move in
-  Chrome also sends the over, out, enter and leave events of the elements
-  that the mouse crosses, and happy-dom's does not, so a page that a
+  them: Chrome's `press` is its own click (or right-click) and its move
+  its own mouse move, sent through `Input.dispatchMouseEvent`, and
+  happy-dom, which has no `isTrusted`, is given one that is true for
+  exactly those. A move in Chrome also sends the over, out, enter and
+  leave events of the elements that the mouse crosses, and happy-dom's does not, so a page that a
   `trusted` move drives has no handler for those events. The
   emulation is dispatched from the driver's stack, so where Chrome runs
   microtasks between two listeners of a user's click, happy-dom does not:

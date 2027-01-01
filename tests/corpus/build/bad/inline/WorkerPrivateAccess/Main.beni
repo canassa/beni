@@ -1,0 +1,51 @@
+-- A worker reloads the page. `Browser.Navigation.reloadPage` does it in the
+-- private `Browser.Address`: the refusal names the function the program
+-- called, and the private one last (#2448, `boundary.md` §9.1).
+import Browser
+import Browser.Navigation as Navigation
+import Browser.Worker as Worker
+import Cmd
+import Sub
+import Task
+import Tea
+
+
+worker : Worker.Program ⊤ ⊤ (Worker.Protocol ⊤ ⊤ ⊥ String ⊥ ⊥)
+worker =
+    Worker.program
+        { init = λ_ _ → Ok ⊤
+        , start = λ_ _ → ⊤
+        , handle =
+            λ_ _ _ →
+                Navigation.reloadPage ⊤
+                Ok ⊤
+        }
+
+
+type Msg
+    = Launch
+    | Finished String
+
+
+main : Browser.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( "idle", Cmd.none )
+        , update =
+            λmsg model →
+                case msg of
+                    Launch →
+                        ( model
+                        , Cmd.perform λsend →
+                            Task.scope λscope →
+                                case Worker.open scope worker ⊤ (Worker.options ⊤) of
+                                    Ok _ →
+                                        send (Finished "open")
+                                    Err _ →
+                                        send (Finished "failed")
+                        )
+                    Finished text →
+                        ( text, Cmd.none )
+        , view = λmodel → <button onClick={Launch}>{model}</button>
+        , subscriptions = λ_ → Sub.none
+        }

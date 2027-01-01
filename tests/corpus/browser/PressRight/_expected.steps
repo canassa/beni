@@ -1,0 +1,7 @@
+# The whole sequence, from a child of the element that listens.
+press #knob right
+# A prevented `pointerdown` stops the two mouse events, and not the menu.
+press #held right
+# The right button moves the focus as the left one does.
+press #go right
+press #knob right

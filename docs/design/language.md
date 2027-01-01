@@ -2123,6 +2123,10 @@ dynamic, as in a string interpolation (`"${1e3}"` is `1000`), where `String.from
 `1000.0` (Cesar's decision, 2026-12-03: a `Float` attribute keeps `"" + v`). The lowering interface
 gives the text (`numberText`, `boundary.md` §9.4.6, version 1.46).
 
+*Amended 2026-12-31 (#2764).* **A `Bool` constant in a `raw` attribute** (§11.14) is the element's
+content, `true` or `false`, as the dynamic value is; a bare name is `true` there. In every other
+attribute a `Bool` is still present or absent, constant or dynamic.
+
 **A quoted attribute value is a beni string whose literal text also decodes character references**,
 by §11.4's step 2 — Solid 2's rule, which decodes every JSX attribute string
 (`shared/attr_plan.rs:374`) and every string prop (`shared/component.rs:87`) with the same function

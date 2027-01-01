@@ -1,0 +1,16 @@
+-- load
+<body>
+  <main>
+    <button id="as-text">"text"</button>
+    <input id="first" type="number" .value="">
+    <input id="last" type="number" .value="">
+  </main>
+</body>
+-- click #as-text
+<body>
+  <main>
+    <button id="as-text">"text"</button>
+    <input id="first" type="text" .value="abc">
+    <input id="last" type="text" .value="abc">
+  </main>
+</body>

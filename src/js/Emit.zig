@@ -7006,6 +7006,11 @@ const Emitter = struct {
     ///   a pattern names (`Lowerer.patternDead`);
     /// - whether a schema member of another module survived
     ///   (`Lowerer.liveSchema`);
+    /// - whether a value of `core/Schema` survived
+    ///   (`Lowerer.coreSchemaAlive`), which a module's compiled schema
+    ///   workers read: `compiledClaim` can be alive under the coarse roots
+    ///   and dead under the narrow ones, and a kept worker would then call
+    ///   a value core no longer exports (#2168);
     /// - the shared validators (`SchemaShare`), when `reshareValidators`
     ///   decided them again.
     ///
@@ -7022,10 +7027,13 @@ const Emitter = struct {
             const m: Graph.Index = @fromBackingInt(@intCast(k));
             if (!coarse.of(m).schemas.eql(e.live.of(m).schemas)) return keep;
         }
+        const schema_core = e.graph().lookup(.core, InternPool.WellKnown.Schema.symbol());
+        const core_moved = if (schema_core) |s| !coarse.of(s).decls.eql(e.live.of(s).decls) else false;
         for (lowered) |i| {
             if (first[i].lowered == null) continue;
             const m: Graph.Index = @fromBackingInt(@intCast(i));
             if (!sameLive(coarse.of(m), e.live.of(m))) continue;
+            if (core_moved and e.live.of(m).schemas.count() != 0) continue;
             const b = e.bir(m);
             const tags = b.insts.items(.tag);
             const data = b.insts.items(.data);

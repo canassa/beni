@@ -1,0 +1,58 @@
+-- Nested `onContextMenu` handlers under a user's right-click (#2693;
+-- boundary.md §9.8.20 (d) and (h)). `contextmenu` is delegated, so the
+-- event on an element inside another, each with a handler for it, is one
+-- walk, one turn and one render, as a `pointerdown` is
+-- (`browser/dom/PointerNested`). The inner handler counts, and the outer
+-- one logs the count that its closure holds, which is the view's of before
+-- the event. The one `view` line comes before `(a later listener ran)`: the
+-- turn renders when the walk ends, before a listener after it. The outer
+-- handler stops the browser's menu, and `#native`'s does not. The untrusted
+-- step after them is no turn: it renders after its task.
+import Browser
+import Html exposing (Html)
+
+
+type Msg
+    = Counted String
+    | Saw Int
+
+
+type alias Model =
+    n : Int
+    log : List String
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Counted name →
+            n = model.n + 1
+            { model | n = n, log = model.log ++ [ "${name}: n=${String.fromInt n}" ] }
+
+        Saw seen →
+            line =
+                "outer: the handler saw n=${String.fromInt seen}, the model has n=${String.fromInt model.n}"
+            { model | log = model.log ++ [ line ] }
+
+
+outerMenu : Int, Html.Pointer → Msg
+outerMenu n p =
+    Html.preventDefault (Html.pointerEvent p)
+    Saw n
+
+
+view : Model → Html Msg
+view model =
+    n = model.n
+    <main>
+        <div id="outer" onContextMenu={λp → outerMenu n p}>
+            <div id="inner" onContextMenu={λ_ → Counted "inner"}>inner</div>
+        </div>
+        <p id="native" onContextMenu={λ_ → Counted "native"}>native</p>
+        <p>{Debug.log "view" n}</p>
+        <ol><For each={model.log} keyed={False}>{λline → <li>{line}</li>}</For></ol>
+    </main>
+
+
+main : Browser.Program
+main = Browser.program { init = λ⊤ → { n = 0, log = [] }, update = update, view = view }

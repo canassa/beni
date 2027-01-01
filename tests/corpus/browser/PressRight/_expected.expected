@@ -1,0 +1,56 @@
+-- load
+<body>
+  <div id="pad">
+    <span id="knob">"knob"</span>
+  </div>
+  <div id="held">"held"</div>
+  <button id="go">"go"</button>
+</body>
+-- press #knob right
+console.log: pointerdown #knob: button 2, buttons 2, detail 0, trusted true, pointer 1 mouse primary true
+console.log: mousedown #knob: button 2, buttons 2, detail 1, trusted true
+console.log: contextmenu #knob: button 2, buttons 2, detail 0, trusted true, pointer 1 mouse primary false
+(a later listener ran)
+console.log: pointerup #knob: button 2, buttons 0, detail 0, trusted true, pointer 1 mouse primary true
+console.log: mouseup #knob: button 2, buttons 0, detail 1, trusted true
+console.log: auxclick #knob: button 2, buttons 0, detail 1, trusted true, pointer 1 mouse primary false
+(the DOM did not change)
+-- press #held right
+console.log: pointerdown #held: button 2, buttons 2, detail 0, trusted true, pointer 1 mouse primary true
+console.log: contextmenu #held: button 2, buttons 2, detail 0, trusted true, pointer 1 mouse primary false
+(a later listener ran)
+console.log: pointerup #held: button 2, buttons 0, detail 0, trusted true, pointer 1 mouse primary true
+console.log: auxclick #held: button 2, buttons 0, detail 1, trusted true, pointer 1 mouse primary false
+(the DOM did not change)
+-- press #go right
+console.log: pointerdown #go: button 2, buttons 2, detail 0, trusted true, pointer 1 mouse primary true
+console.log: mousedown #go: button 2, buttons 2, detail 1, trusted true
+console.log: focusin #go
+console.log: contextmenu #go: button 2, buttons 2, detail 0, trusted true, pointer 1 mouse primary false
+(a later listener ran)
+console.log: pointerup #go: button 2, buttons 0, detail 0, trusted true, pointer 1 mouse primary true
+console.log: mouseup #go: button 2, buttons 0, detail 1, trusted true
+console.log: auxclick #go: button 2, buttons 0, detail 1, trusted true, pointer 1 mouse primary false
+<body>
+  <div id="pad">
+    <span id="knob">"knob"</span>
+  </div>
+  <div id="held">"held"</div>
+  <button id="go" :focus>"go"</button>
+</body>
+-- press #knob right
+console.log: pointerdown #knob: button 2, buttons 2, detail 0, trusted true, pointer 1 mouse primary true
+console.log: mousedown #knob: button 2, buttons 2, detail 1, trusted true
+console.log: focusout #go
+console.log: contextmenu #knob: button 2, buttons 2, detail 0, trusted true, pointer 1 mouse primary false
+(a later listener ran)
+console.log: pointerup #knob: button 2, buttons 0, detail 0, trusted true, pointer 1 mouse primary true
+console.log: mouseup #knob: button 2, buttons 0, detail 1, trusted true
+console.log: auxclick #knob: button 2, buttons 0, detail 1, trusted true, pointer 1 mouse primary false
+<body>
+  <div id="pad">
+    <span id="knob">"knob"</span>
+  </div>
+  <div id="held">"held"</div>
+  <button id="go">"go"</button>
+</body>

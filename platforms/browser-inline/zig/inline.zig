@@ -7,19 +7,21 @@
 //!
 //!     (root) => {
 //!       let model = init;
-//!       root.insertAdjacentHTML("beforeend", "<div><output></output><button>+1");
-//!       const n = root.lastChild;
+//!       const box = root.cloneNode();
+//!       box.innerHTML = "<div><output></output><button>+1";
+//!       const n = box.lastChild;
 //!       own(() => { n.remove(); });
 //!       const E = n.querySelectorAll("*");
 //!       const table = [[[]]];
 //!       entry(() => { text(E[0], `${model.count}`); }, table[0][0]);
 //!       on(E[1], () => { model.count = model.count + 1; pass(table[0][0]); });
 //!       first();
+//!       root.append(n);
 //!     }
 //!
-//! The view's static markup is one HTML string, written once after the
-//! mount node's children, with the end tags HTML makes optional left out
-//! (§8.2); each element code refers to is `E[n]` by document order. A
+//! The view's static markup is one HTML string, parsed once apart from the
+//! page, with the end tags HTML makes optional left out, and put after the
+//! mount node's children once the first pass has run (§8.2); each element code refers to is `E[n]` by document order. A
 //! binding is one write guarded by a compare (`text`, `prop`, `when`),
 //! grouped into one binding entry per set of read sets, which the runtime's
 //! `entry` adds to the bucket of each model path it reads in the program's
@@ -223,6 +225,11 @@ pub const lowering: m.Lowering = .{
         .{ .name = "fragmentTemplate", .arity = 2 },
         .{ .name = "fragmentClone", .arity = 1 },
         .{ .name = "mountAll", .arity = 2 },
+        // `(root, state)`: what a branch or a value at the mount node shows
+        // put there after the first pass, and `(node)`: a copy whose custom
+        // elements are upgraded (§8.2, amended 2026-12-31).
+        .{ .name = "mountHeld", .arity = 2 },
+        .{ .name = "imported", .arity = 1 },
         // `(u, parent, before)`: a unit of several nodes' `x`, which moves,
         // removes or searches its range; only such a unit names it.
         .{ .name = "nodesRange", .arity = 3 },
@@ -935,7 +942,7 @@ fn piece(cx: *m.Context, tree: *const m.Tree, req: *const m.PieceRequest) m.Erro
         for (pg.functions.items) |f| for (f.writes.items) |wi| {
             const w = pg.writes.items[wi];
             if (!w.stateful or w.target != ev.target) continue;
-            try addRefs(cx.arena, &own_controls, try pg.functionBuckets(&f));
+            try addRefs(cx.arena, &own_controls, try pg.controlBuckets(w, &f));
         };
         const sent = cx.pieceEventCtor(v, payload_form) orelse {
             // Not one constructor that takes the payload or nothing: the
@@ -1395,6 +1402,10 @@ const Write = struct {
     },
     /// A `stateful` attribute: a control the user edits (§8.3).
     stateful: bool = false,
+    /// The read sets of a control's own value, when its write is joined
+    /// with those of the attributes that can change what it shows
+    /// (`resetting`), whose read sets `groups` holds too.
+    own_groups: []const u32 = &.{},
     /// A text write whose value is a `String`, not a lone number.
     string: bool = true,
     /// A text hole beside an element (§8.2, amended 2026-11-24): the
@@ -1620,7 +1631,8 @@ const RowOp = struct {
         /// attribute of a `String` or a number that is no DOM property,
         /// its value written as a string.
         /// `raw`: a `raw` attribute, written by the runtime's `rawHtml`.
-        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8, attribute_only: bool, url: bool, number: bool = false, namespace: ?[]const u8 = null, raw: bool = false },
+        /// `stateful`: a control's value (§8.3, *Controlled inputs*).
+        prop: struct { value: Operand, key: ?[]const u8, attribute: []const u8, attribute_only: bool, url: bool, number: bool = false, namespace: ?[]const u8 = null, raw: bool = false, stateful: bool = false },
         /// A class or style list's entry whose value changes (§8.2, *A
         /// class or style list*, 2026-11-23), written at each `set`.
         entry: Entry,
@@ -2537,7 +2549,7 @@ const RowBuild = struct {
                 if (stateful) {
                     const key: ?[]const u8 = if (property) |prop| (if (std.mem.eql(u8, prop, "value")) null else prop) else return later(cx, n, "a constant value of a control");
                     b.stateful = true;
-                    try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .literal = it.value.constant }, .key = key, .attribute = name, .attribute_only = false, .url = false } } });
+                    try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .literal = it.value.constant }, .key = key, .attribute = name, .attribute_only = false, .url = false, .stateful = true } } });
                     return;
                 }
                 return writeAttribute(pg.a(), out, name, it.value.constant, tree);
@@ -2559,7 +2571,7 @@ const RowBuild = struct {
             return;
         } else return later(cx, n, "an attribute that is not a DOM property and whose value changes");
         if (stateful) b.stateful = true;
-        try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = key, .attribute = name, .attribute_only = attribute_only, .url = false } } });
+        try b.ops.append(pg.a(), .{ .target = target, .what = .{ .prop = .{ .value = .{ .value = it.value.dynamic.? }, .key = key, .attribute = name, .attribute_only = attribute_only, .url = false, .stateful = stateful } } });
     }
 };
 
@@ -2803,10 +2815,8 @@ const Page = struct {
     /// its element to write after it.
     markers: std.ArrayList(Marker) = .empty,
     marker_wanted: ?u32 = null,
-    /// The page's branch regions (§8.2, amended 2026-11-23), and the mount
-    /// node's name, which a region at the mount stands in.
+    /// The page's branch regions (§8.2, amended 2026-11-23).
     regions: std.ArrayList(RegionUse) = .empty,
-    mount_at: ?m.Name = null,
     /// The `view`'s body is a branch (`Program.view_branch`): the page has
     /// no root of its own, and `index` names none of its `let`s.
     rootless: bool = false,
@@ -2860,8 +2870,7 @@ const Page = struct {
     /// The `view` is several top-level nodes (§8.2, amended 2026-12-10, *A
     /// unit of several nodes*): every element of it is numbered, `null` names
     /// the mount node, and the page's string is parsed into the fragment
-    /// `frag`, whose comments are found and texts made before `mountAll`
-    /// puts it at the mount node.
+    /// `frag`, which `mountAll` puts at the mount node after the first pass.
     multi_top: bool = false,
     frag: ?m.Name = null,
 
@@ -3438,7 +3447,7 @@ const Page = struct {
         // A block's template is parsed at its kind's first instance, so a
         // module that only declares markup values touches no DOM as it loads
         // (§8.2, amended 2026-12-10).
-        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (cx.build.trusted_types) (if (p.fragment) "builtFragmentClone" else "builtClone") else if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
+        const clone = if (pg.block) try js.call(try js.name(try cx.runtime(if (cx.build.trusted_types) (if (p.fragment) "builtFragmentClone" else "builtClone") else if (p.fragment) "fragmentClone" else if (p.wrapped) "foreignClone" else "valueClone")), &.{try js.name(template)}) else if (pg.holdsCustom(p.nodes)) try js.call(try js.name(try cx.runtime("imported")), &.{try js.name(template)}) else try js.call(try js.member(try js.name(template), "cloneNode"), &.{try js.literal(.true)});
         try js.constant(mk, node, clone);
         const elements: ?m.Name = if (p.elements) blk: {
             const e = try cx.fresh("elements");
@@ -3568,6 +3577,15 @@ const Page = struct {
         return js.arrow(if (pg.block) &.{pg.block_d} else &.{}, mk);
     }
 
+    /// A control's value written with the runtime's `prop`: the property
+    /// `key`, or its `value`.
+    fn controlWrite(pg: *Page, blk: m.Block, node: m.Expr, value: m.Expr, key: ?[]const u8) m.Error!void {
+        const js = pg.cx.js;
+        const prop = try js.name(try pg.cx.runtime("prop"));
+        const args: []const m.Expr = if (key) |k| &.{ node, value, try js.string(k) } else &.{ node, value };
+        try js.expression(blk, try js.call(prop, args));
+    }
+
     /// A row's `set` into `st`, the row `r`: each write, kept handler and
     /// inner `For` in document order, its values read where `st` has them.
     fn setRow(pg: *Page, st: m.Block, r: m.Name, p: *const RowPlan, picks: []const ?m.Name) m.Error!void {
@@ -3578,7 +3596,16 @@ const Page = struct {
         // amended 2026-12-10).
         const row_node = if (p.fragment) try js.literal(.null) else try js.member(try js.name(r), "n");
         if (pg.block and pg.in_row == 0) pg.block_inst = r;
-        for (p.ops, picks) |op, pick| {
+        // The controls' values written after a later attribute of their
+        // element that can change what they show (`resetting`; §8.3, amended
+        // 2026-12-31). Each value keeps its place among the block's values,
+        // which are evaluated in the order they are read here.
+        var held: std.ArrayList(struct { target: ?u32, at: m.Expr, value: m.Expr, key: ?[]const u8 }) = .empty;
+        for (p.ops, picks, 0..) |op, pick, at_op| {
+            if (held.items.len != 0 and !resetLater(p.ops[at_op..], held.items[0].target)) {
+                for (held.items) |x| try pg.controlWrite(st, x.at, x.value, x.key);
+                held.clearRetainingCapacity();
+            }
             const at = if (op.target) |t| try js.index(try js.member(try js.name(r), "e"), try pg.num(t)) else row_node;
             switch (op.what) {
                 .text => |x| {
@@ -3601,6 +3628,10 @@ const Page = struct {
                         .text => |t| try js.string(t),
                         .literal => |c| try constantValue(pg, c),
                     };
+                    if (x.stateful and resetLater(p.ops[at_op + 1 ..], op.target)) {
+                        try held.append(pg.a(), .{ .target = op.target, .at = at, .value = value, .key = x.key });
+                        continue;
+                    }
                     if (x.raw) {
                         try js.expression(st, try js.call(try js.name(try cx.runtime("rawHtml")), &.{ at, value }));
                     } else if (x.attribute_only) {
@@ -3664,6 +3695,7 @@ const Page = struct {
                 },
             }
         }
+        for (held.items) |x| try pg.controlWrite(st, x.at, x.value, x.key);
     }
 
     /// The values a region arm's unit `p` reads at its own level: each op's,
@@ -4105,14 +4137,27 @@ const Page = struct {
         // A control whose value changes, around its only child's `For`:
         // the rows and the value written by one binding, of both their read
         // sets, the rows first — the value chooses among the rows, whatever
-        // write reaches either (§9, amended 2026-11-23).
-        if (rows and controlled(tree, e)) {
-            var all: std.ArrayList(u32) = .empty;
-            for (pg.writes.items[rows_at..]) |w| if (w.target == target and (w.what == .rows or w.stateful)) try all.appendSlice(pg.a(), w.groups);
-            const merged = try sorted(pg.a(), all.items);
-            for (pg.writes.items[rows_at..]) |*w| if (w.target == target and (w.what == .rows or w.stateful)) {
-                w.groups = merged;
-            };
+        // write reaches either (§9, amended 2026-11-23). So are a control's
+        // value and each attribute whose write can change what it shows
+        // (`resetting`), the value last (`controlsLast`; §8.3, amended
+        // 2026-12-31).
+        if (controlled(tree, e)) {
+            const own = pg.writes.items[rows_at..];
+            const joined = for (own) |w| {
+                if (w.target == target and (w.what == .rows or resettingWrite(w))) break true;
+            } else false;
+            if (joined) {
+                try pg.resettingEffects(n, target, own);
+                var all: std.ArrayList(u32) = .empty;
+                for (own) |w| if (w.target == target and (w.what == .rows or w.stateful or resettingWrite(w))) try all.appendSlice(pg.a(), w.groups);
+                const merged = try sorted(pg.a(), all.items);
+                for (own) |*w| if (w.target == target and (w.what == .rows or w.stateful or resettingWrite(w.*))) {
+                    // Not around a `For`: a control and its rows are written
+                    // back by every bucket of theirs (§9, amended 2026-11-23).
+                    if (w.stateful and !rows) w.own_groups = w.groups;
+                    w.groups = merged;
+                };
+            }
         }
         const below_control = !rows and controlled(tree, e);
         if (below_control) pg.under_control += 1;
@@ -4335,6 +4380,25 @@ const Page = struct {
         }
         if (rest.len != 0) try parts.append(pg.a(), .{ .text = rest });
         return js.template(parts.items);
+    }
+
+    /// `node`, the page's parsed markup, made anew by `importNode` when it
+    /// holds a custom element: the browser upgrades one the parser made
+    /// out of the page only as it enters the page, which is after the first
+    /// pass, and a property written before that would hide the element's
+    /// own (`browser`'s `dom` lowering imports such a template too).
+    fn upgraded(pg: *Page, node: m.Expr) m.Error!m.Expr {
+        if (!pg.holdsCustom(pg.top_nodes)) return node;
+        return pg.cx.js.call(try pg.cx.js.name(try pg.cx.runtime("imported")), &.{node});
+    }
+
+    fn holdsCustom(pg: *const Page, nodes: []const Html) bool {
+        for (nodes) |n| switch (n.kind) {
+            .element => if (std.mem.indexOfScalar(u8, n.name, '-') != null or std.mem.indexOf(u8, n.attributes, " is=") != null or pg.holdsCustom(n.children)) return true,
+            .piece => if (pg.holdsCustom(pg.pieces.items[n.piece].data.nodes)) return true,
+            .text, .marker => {},
+        };
+        return false;
     }
 
     /// An `html` hole that is another module's root, written as pieces
@@ -5318,14 +5382,13 @@ const Page = struct {
         } else if (pg.multi_top) {
             // A `view` of several top-level nodes (§8.2, amended 2026-12-10):
             // its string parsed into a fragment, which `mountAll` puts at the
-            // mount node once its comments are found and its texts made.
+            // mount node after the first pass.
             cx.at(view_node);
             var html: std.ArrayList(u8) = .empty;
             try serialise(pg.a(), &html, pg.top_nodes, null, true);
             pg.frag = try cx.fresh("fragment");
-            try js.constant(body, pg.frag.?, if (cx.build.trusted_types) try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) }) else try js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try pg.htmlValue(html.items), try js.literal(.false) }));
+            try js.constant(body, pg.frag.?, if (cx.build.trusted_types) try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) }) else try pg.upgraded(try js.call(try js.name(try cx.runtime("fragmentTemplate")), &.{ try pg.htmlValue(html.items), try js.literal(.false) })));
             pg.node = pg.frag;
-            pg.mount_at = at;
         } else if (pg.top_nodes.len == 1) {
             cx.at(view_node);
             var html: std.ArrayList(u8) = .empty;
@@ -5334,14 +5397,19 @@ const Page = struct {
             try serialise(pg.a(), &html, pg.top_nodes, null, true);
             // Under Trusted Types its nodes are built and appended (§8.2,
             // amended 2026-12-11).
-            if (cx.build.trusted_types)
-                try js.expression(body, try js.call(try js.member(try js.name(at), "appendChild"), &.{try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) })}))
-            else
-                try js.expression(body, try js.call(try js.member(try js.name(at), "insertAdjacentHTML"), &.{ try js.string("beforeend"), try pg.htmlValue(html.items) }));
+            // The node is made apart from the page, and put at the mount node
+            // once nothing of the mount can throw (below). The string is
+            // parsed in an empty copy of the mount node, so the parser reads
+            // it as it would there.
             pg.node = try cx.fresh("node");
-            try js.constant(body, pg.node.?, try js.member(try js.name(at), "lastChild"));
-            // Each piece registers what removes it as it is added, so a mount
-            // that throws halfway leaves nothing `stop` cannot take back.
+            if (cx.build.trusted_types) {
+                try js.constant(body, pg.node.?, try js.member(try js.call(try js.name(try cx.runtime("built")), &.{ try describe(cx, pg, pg.top_nodes, .html, null), try js.literal(.null) }), "firstChild"));
+            } else {
+                const box = try cx.fresh("box");
+                try js.constant(body, box, try js.call(try js.member(try js.name(at), "cloneNode"), &.{}));
+                try js.assign(body, try js.member(try js.name(box), "innerHTML"), try pg.htmlValue(html.items));
+                try js.constant(body, pg.node.?, try pg.upgraded(try js.member(try js.name(box), "lastChild")));
+            }
             const undo = try js.block();
             try js.expression(undo, try js.call(try js.member(try js.name(pg.node.?), "remove"), &.{}));
             try js.expression(body, try js.call(try js.name(try cx.runtime("own")), &.{try js.arrow(&.{}, undo)}));
@@ -5416,18 +5484,17 @@ const Page = struct {
             x.name = try cx.fresh("text");
             try js.constant(body, x.name, made);
         }
-        if (pg.multi_top) try js.expression(body, try js.call(try js.name(try cx.runtime("mountAll")), &.{ try js.name(at), try js.name(pg.frag.?) }));
         // Each branch region's anchor and state, in document order, once
         // the elements are found (§8.2, amended 2026-11-23).
-        pg.mount_at = at;
         // Each value hole's state is named now, for the binding functions
         // below, and made once the dispatcher is (§8.2, amended 2026-12-10).
         for (pg.values.items) |*u| u.state = try cx.fresh("value");
         for (pg.regions.items) |*u| {
             u.state = try cx.fresh("region");
-            const parent = if (u.at_mount) try js.name(at) else try pg.ref(u.parent);
+            const alone = u.at_mount and !pg.multi_top;
+            const parent = if (alone) try js.literal(.null) else try pg.ref(u.parent);
             const before = if (u.marker) |i| try js.name(pg.markers.items[i].name) else if (u.end) |t| try pg.ref(t) else try js.literal(.null);
-            try js.constant(body, u.state, try js.call(try js.name(try cx.runtime("region")), &.{ parent, before, try js.literal(if (u.at_mount) .true else .false) }));
+            try js.constant(body, u.state, try js.call(try js.name(try cx.runtime("region")), &.{ parent, before, try js.literal(if (alone) .true else .false) }));
         }
         // Each `For`'s fallback, a region where its rows stand (§9, amended
         // 2026-11-24): never shown beside a row, so the two share a place.
@@ -5520,20 +5587,23 @@ const Page = struct {
             if (!w.stateful) continue;
             const slot = try stateful_at.getOrPut(pg.a(), w.target);
             if (!slot.found_existing) slot.value_ptr.* = .empty;
-            try addRefs(pg.a(), slot.value_ptr, try pg.functionBuckets(f));
+            try addRefs(pg.a(), slot.value_ptr, try pg.controlBuckets(w, f));
         };
         // A constant value of a control reads nothing, so no bucket holds
         // it: the handlers write it back themselves (§8.3, amended
-        // 2026-12-11).
+        // 2026-12-11). Nor does one hold it beside a `type` that no key
+        // writes, whose read set it shares (amended 2026-12-31).
         pg.constant_controls = try pg.a().alloc(std.ArrayList(u32), keys.len);
         @memset(pg.constant_controls, .empty);
         var constant_at: std.AutoHashMapUnmanaged(?u32, std.ArrayList(u32)) = .empty;
-        for (pg.writes.items, 0..) |w, wi| {
-            if (!w.stateful or w.groups.len != 0 or w.what != .prop or w.what.prop.value != .literal) continue;
+        for (pg.functions.items) |*f| for (f.writes.items) |wi| {
+            const w = pg.writes.items[wi];
+            if (!w.stateful or w.what != .prop or w.what.prop.value != .literal) continue;
+            if ((try pg.functionBuckets(f)).len != 0) continue;
             const slot = try constant_at.getOrPut(pg.a(), w.target);
             if (!slot.found_existing) slot.value_ptr.* = .empty;
-            try slot.value_ptr.append(pg.a(), @intCast(wi));
-        }
+            try slot.value_ptr.append(pg.a(), wi);
+        };
         // A control in a `For`'s row is written back by every key: its
         // event goes through the dispatcher, which may reach any (§8.3,
         // *Controlled inputs*; §9, amended 2026-11-23).
@@ -5707,9 +5777,10 @@ const Page = struct {
         // dispatcher its blocks hand their events' messages to is (§8.2,
         // amended 2026-12-10).
         for (pg.values.items) |*u| {
-            const parent = if (u.at_mount) try js.name(at) else try pg.ref(u.parent);
+            const alone = u.at_mount and !pg.multi_top;
+            const parent = if (alone) try js.literal(.null) else try pg.ref(u.parent);
             const before = if (u.marker) |i| try js.name(pg.markers.items[i].name) else if (u.end) |t| try pg.ref(t) else try js.literal(.null);
-            try js.constant(body, u.state, try js.call(try js.name(try cx.runtime("valueSlot")), &.{ parent, before, try js.literal(if (u.at_mount) .true else .false), try js.name(pg.dispatch.?) }));
+            try js.constant(body, u.state, try js.call(try js.name(try cx.runtime("valueSlot")), &.{ parent, before, try js.literal(if (alone) .true else .false), try js.name(pg.dispatch.?) }));
         }
 
         // Each event wired. A listener with neither flag is the runtime's
@@ -5853,6 +5924,16 @@ const Page = struct {
         // `init`'s command is queued and the subscriptions start.
         if (pg.functions.items.len != 0 or pg.pieces.items.len != 0) try js.expression(body, try js.call(try js.name(try cx.runtime("first")), &.{}));
         if (pg.retitle) |r| try js.expression(body, try js.call(try js.name(r), &.{}));
+        // The view put at the mount node, whole: a throw of anything above
+        // is a defect that leaves the page without it (§8.2, amended
+        // 2026-12-31, #2676).
+        if (pg.multi_top) {
+            try js.expression(body, try js.call(try js.name(try cx.runtime("mountAll")), &.{ try js.name(at), try js.name(pg.frag.?) }));
+        } else if (!pg.hydrating) {
+            if (pg.node) |n| try js.expression(body, try js.call(try js.member(try js.name(at), "append"), &.{try js.name(n)}));
+            for (pg.regions.items) |u| if (u.at_mount) try js.expression(body, try js.call(try js.name(try cx.runtime("mountHeld")), &.{ try js.name(at), try js.name(u.state) }));
+            for (pg.values.items) |u| if (u.at_mount) try js.expression(body, try js.call(try js.name(try cx.runtime("mountHeld")), &.{ try js.name(at), try js.name(u.state) }));
+        }
         // `init`'s command, after the mount's writes and before the
         // subscriptions start: a dispatch spawns its command's fibers
         // before those of the keys its set starts (§4, amended
@@ -6325,7 +6406,10 @@ const Page = struct {
     fn ref(pg: *Page, target: ?u32) m.Error!m.Expr {
         const js = pg.cx.js;
         if (pg.hydrating) return js.index(try js.name(pg.elements.?), try js.number(try std.fmt.allocPrint(pg.a(), "{d}", .{if (target) |t| t + 1 else 0})));
-        const t = target orelse return js.name(if (pg.multi_top) pg.mount_at.? else pg.node.?);
+        // What stands at the top of a view of several nodes has no parent
+        // of its own: the runtime reads it from the node it stands before
+        // (`parentOf`), the fragment until the view is mounted.
+        const t = target orelse return if (pg.multi_top) js.literal(.null) else js.name(pg.node.?);
         if (pg.single) return js.name(pg.elements.?);
         return js.index(try js.name(pg.elements.?), try js.number(try std.fmt.allocPrint(pg.a(), "{d}", .{t})));
     }
@@ -6677,7 +6761,9 @@ const Page = struct {
         // The last function that evaluates a value that may have an effect
         // other than `Debug`'s, or null.
         var last_effect: ?u32 = null;
-        for (pg.writes.items, 0..) |w, i| {
+        const placed = try pg.placement();
+        for (placed) |i| {
+            const w = pg.writes.items[i];
             const effect = try pg.writeEveryRender(w);
             // A branch region is a binding function alone (§8.2, amended
             // 2026-11-23): it evaluates its branch once and writes its arm.
@@ -6706,6 +6792,85 @@ const Page = struct {
             try f.writes.append(pg.a(), @intCast(i));
             if (effect) last_effect = slot.value_ptr.*;
         }
+    }
+
+    /// The writes in the order `group` places them: document order, but a
+    /// control's value goes after a later attribute of its element that can
+    /// change what it shows (`resetting`) and whose value may have an
+    /// effect: that write may start a function of its own, and the value,
+    /// which has no effect, joins it there (§8.3, amended 2026-12-31).
+    fn placement(pg: *Page) m.Error![]const u32 {
+        const writes = pg.writes.items;
+        const out = try pg.a().alloc(u32, writes.len);
+        for (out, 0..) |*x, i| x.* = @intCast(i);
+        for (writes, 0..) |w, i| {
+            if (!w.stateful or try pg.writeEveryRender(w)) continue;
+            // An element's attributes stand together.
+            var last: ?usize = null;
+            for (writes[i + 1 ..], i + 1..) |x, j| {
+                if (x.ctx != w.ctx or x.target != w.target) break;
+                if (resettingWrite(x) and try pg.writeEveryRender(x)) last = j;
+            }
+            const at = last orelse continue;
+            const from = std.mem.indexOfScalar(u32, out, @intCast(i)).?;
+            const to = std.mem.indexOfScalar(u32, out, @intCast(at)).?;
+            std.mem.rotate(u32, out[from .. to + 1], 1);
+        }
+        return out;
+    }
+
+    /// Refused: a control whose value may have an effect, before another
+    /// attribute that may have one, before one that can change what the
+    /// control shows and may have one. Each effect is evaluated in its
+    /// place, so the value is written before the last attribute, which can
+    /// then change it (§8.3, amended 2026-12-31).
+    fn resettingEffects(pg: *Page, n: m.Node.Index, target: ?u32, writes: []const Write) m.Error!void {
+        var state: enum { none, value, between } = .none;
+        for (writes) |w| {
+            if (w.target != target or !try pg.writeEveryRender(w)) continue;
+            if (w.stateful) {
+                if (state == .none) state = .value;
+            } else if (!resettingWrite(w)) {
+                if (state == .value) state = .between;
+            } else if (state == .between) return limit(pg.cx, n, "this control's value has an effect, and is written before two other attributes that have one, the last of which can change what the control shows: `browser-inline` keeps the order of the effects, so that attribute would be written after the value. Write it before the value");
+        }
+    }
+
+    /// The writes `in` of one context in the order they are made: theirs,
+    /// but a control's value after the last write of its element that can
+    /// change what the control shows (`resetting`; §8.3, amended
+    /// 2026-12-31). Only the writes move: the values that may throw or log
+    /// are evaluated before the first write, in document order.
+    fn controlsLast(pg: *Page, in: []const u32) m.Error![]const u32 {
+        const writes = pg.writes.items;
+        const moves = for (0..in.len) |k| {
+            if (pg.resetAfter(in, k)) break true;
+        } else false;
+        if (!moves) return in;
+        var out: std.ArrayList(u32) = .empty;
+        var held: std.ArrayList(u32) = .empty;
+        for (in, 0..) |wi, k| {
+            if (held.items.len != 0 and !sameElement(writes[held.items[0]], writes[wi])) {
+                try out.appendSlice(pg.a(), held.items);
+                held.clearRetainingCapacity();
+            }
+            if (pg.resetAfter(in, k)) try held.append(pg.a(), wi) else try out.append(pg.a(), wi);
+        }
+        try out.appendSlice(pg.a(), held.items);
+        return out.items;
+    }
+
+    /// Whether write `in[k]` is a control's value and a later one of `in`,
+    /// of the same element's attributes, can change what the control shows.
+    fn resetAfter(pg: *const Page, in: []const u32, k: usize) bool {
+        const w = pg.writes.items[in[k]];
+        if (!w.stateful) return false;
+        for (in[k + 1 ..]) |wi| {
+            const x = pg.writes.items[wi];
+            if (!sameElement(w, x)) return false;
+            if (resettingWrite(x)) return true;
+        }
+        return false;
     }
 
     /// A `For`'s rows and a `Show`'s body are made after the values of the
@@ -7220,6 +7385,18 @@ const Page = struct {
         for (f.groups) |g| try addRefs(pg.a(), &out, pg.cx.groupBuckets(g));
         std.mem.sort(m.Program.BucketRef, out.items, {}, refLess);
         return out.items;
+    }
+
+    /// The buckets a handler runs to write control `w` back, whose binding
+    /// function is `f`: `f` is in each bucket of what it reads, so those of
+    /// the value's own read sets run it, and not the other bindings of what
+    /// its `type` reads. All of `f`'s when the value's own have none.
+    fn controlBuckets(pg: *Page, w: Write, f: *const Function) m.Error![]const m.Program.BucketRef {
+        if (w.own_groups.len != 0) {
+            const own = try pg.functionBuckets(&.{ .groups = w.own_groups });
+            if (own.len != 0) return own;
+        }
+        return pg.functionBuckets(f);
     }
 
     /// Binding function `f` made a binding entry into `blk` (§8.4, amended
@@ -8175,7 +8352,7 @@ const Page = struct {
         // All selected values succeeded. Only now may visibility or text
         // change, including writes in earlier sibling contexts. Rows are
         // made in their arm's selected block, after its other values.
-        for (f.writes.items) |wi| {
+        for (try pg.controlsLast(f.writes.items)) |wi| {
             const w = pg.writes.items[wi];
             // Made already, in their arm's selected block.
             if (w.what == .rows) continue;
@@ -8443,7 +8620,7 @@ const Page = struct {
             const split = chunked and here > chunk_size;
             var wb = if (split) try js.block() else cb;
             var wb_size: usize = 0;
-            for (in_ctx) |wi| {
+            for (try pg.controlsLast(in_ctx)) |wi| {
                 const w = pg.writes.items[wi];
                 if (split and wb_size != 0 and wb_size + writeSize(w) > chunk_size) {
                     try pg.runChunk(cb, wb);
@@ -9370,6 +9547,36 @@ fn textHole(kind: m.HoleKind) bool {
         .text_string, .text_number, .text_char, .text_bool => true,
         else => false,
     };
+}
+
+/// The attributes of a control whose write may change its value or
+/// checkedness by the HTML standard's own steps: a new `type` sanitises the
+/// value, `min`, `max` and `step` clamp a range's, `multiple` and `size`
+/// make a select choose again (`backend.md` §15.3, the runtime's marks;
+/// `browser-inline.md` §8.3, amended 2026-12-31).
+fn resetting(name: []const u8) bool {
+    for ([_][]const u8{ "type", "min", "max", "step", "multiple", "size" }) |x| {
+        if (std.mem.eql(u8, x, name)) return true;
+    }
+    return false;
+}
+
+fn resettingWrite(w: Write) bool {
+    return w.what == .prop and resetting(w.what.prop.attribute);
+}
+
+fn sameElement(x: Write, y: Write) bool {
+    return x.ctx == y.ctx and x.target == y.target;
+}
+
+/// Whether one of the row's writes `ops` is of the element at `target`
+/// and can change what a control shows (`resetting`).
+fn resetLater(ops: []const RowOp, target: ?u32) bool {
+    for (ops) |op| {
+        if (op.target != target) return false;
+        if (op.what == .prop and resetting(op.what.prop.attribute)) return true;
+    }
+    return false;
 }
 
 /// The boolean attributes whose DOM property has the attribute's name and

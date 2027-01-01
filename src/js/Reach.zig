@@ -384,9 +384,11 @@ pub const Input = struct {
         return null;
     }
 
-    /// Preserve master's constructor pruning for Schema's private Engine and
-    /// Made. Only core's makers construct them; no foreign signature or schema
-    /// endpoint names them. Runtime-composed workers use this same raw ABI.
+    /// Preserve master's constructor pruning for Schema's private Engine,
+    /// Made and Composed. Only core's makers construct them; no foreign
+    /// signature or schema endpoint names them. Runtime-composed workers use
+    /// this same raw ABI, and are made from a `Composed` only when a run
+    /// needs one, so a build keeps the workers of the makers it calls (#2168).
     pub fn schemaGuarded(in: Input) ?SchemaGuarded {
         const interner = in.interner orelse return null;
         const m = in.graph.lookup(.core, InternPool.WellKnown.Schema.symbol()) orelse return null;
@@ -613,8 +615,8 @@ fn exempt(in: Input, scratch: Allocator, modules: []Live) Allocator.Error!void {
         }
     }
     // A library's callers may call any builder, so only an application
-    // build leaves `core/Schema`'s `Engine` and `Made` to the code that
-    // builds them.
+    // build leaves `core/Schema`'s `Engine`, `Made` and `Composed` to the
+    // code that builds them.
     if (!in.library) if (in.schemaGuarded()) |sg| {
         const ctors = &modules[sg.module.int()].ctors;
         for (0..ctors.bit_length) |c| {
@@ -681,9 +683,9 @@ pub const SchemaGuarded = struct {
     module: Graph.Index,
     decls: [types.len]?u32 = @splat(null),
 
-    pub const types = [_][]const u8{ "Engine", "Made" };
+    pub const types = [_][]const u8{ "Engine", "Made", "Composed" };
 
-    /// Whether `node` is a constructor of one of the two types.
+    /// Whether `node` is a constructor of one of the types.
     pub fn has(sg: SchemaGuarded, in: Input, node: Node) bool {
         if (node.kind != .ctor or node.module != sg.module) return false;
         const ctors = in.birOf(sg.module).ctors;
@@ -909,7 +911,7 @@ pub const ModuleEdges = struct {
 
     /// The first guard of `chain`, innermost arm first, that is not
     /// reached; null when every one is (or there is none).
-    fn blocker(e: ModuleEdges, modules: []const Live, chain: u32) ?Node {
+    pub fn blocker(e: ModuleEdges, modules: []const Live, chain: u32) ?Node {
         var c = chain;
         var depth: u32 = 0;
         while (c != 0 and c < e.chains.len and depth < chain_depth) : (depth += 1) {
@@ -961,7 +963,7 @@ pub const Builder = struct {
     /// `List.append`, which a `++` on lists calls in place of
     /// `Basics.append` (`Dispatch.appends`).
     list_append: ?Node = null,
-    /// `core/Schema`'s `Engine` and `Made` (`Input.schemaGuarded`), the core
+    /// `core/Schema`'s `Engine`, `Made` and `Composed` (`Input.schemaGuarded`), the core
     /// constructors that guard.
     schema_guarded: ?SchemaGuarded = null,
     /// `core/Schema`'s `readValid`, which a validator run calls in place

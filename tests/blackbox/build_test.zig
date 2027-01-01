@@ -5988,6 +5988,48 @@ test "a release map gives each parameter the place where it is written and its b
     try testing.expect(std.mem.indexOf(u8, try w.read("lib/Lib.mjs.map"), "\"names\":[\"before\",\"x\",\"y\",\"after\",\"twice\"]") != null);
 }
 
+test "a development map puts each binding of a group at its own name" {
+    // ┌─────────────────────────────────────────┐
+    // │ PREPARE                                 │
+    // └─────────────────────────────────────────┘
+    // `backend.md` §11.1: a `const` a `let` binding emits maps to the
+    // binding's name. The three bindings of one group each map to their
+    // own line. Before #3507 every binding of a group had the first
+    // binding's token, so `beta` and `gamma` mapped to `alpha` (3:5).
+    var w = try World.init(testing.allocator, testing.io);
+    defer w.deinit();
+    try w.write("Lib.beni",
+        \\pub f : Int → Int
+        \\f n =
+        \\    alpha = n + 1
+        \\    beta = alpha * 2
+        \\    gamma = beta - 3
+        \\    gamma
+        \\
+    );
+    try w.write("check-release-map.mjs", check_release_map_script);
+
+    // ┌─────────────────────────────────────────┐
+    // │ EXECUTE                                 │
+    // └─────────────────────────────────────────┘
+    const built = try w.runWith(&.{ "build", "--platform=node", "--library", "--out=lib", "Lib.beni" }, .{ .raw_diagnostics = true });
+    try expectBuilt(built);
+    const checked = try w.runNode(&.{ "check-release-map.mjs", "lib/Lib.mjs", "no", "const |alpha", "const |beta", "const |gamma" });
+
+    // ┌─────────────────────────────────────────┐
+    // │ VERIFY OUTPUT                           │
+    // └─────────────────────────────────────────┘
+    try testing.expectEqualStrings("", checked.stderr);
+    try testing.expectEqualStrings(
+        \\version 3, file Lib.mjs
+        \\source ../Lib.beni: its text
+        \\const |alpha -> Lib.beni:3:5 alpha
+        \\const |beta -> Lib.beni:4:5 beta
+        \\const |gamma -> Lib.beni:5:5 gamma
+        \\
+    , checked.stdout);
+}
+
 test "a release map gives a copied lambda's parameters their places in the module they came from" {
     // ┌─────────────────────────────────────────┐
     // │ PREPARE                                 │

@@ -291,7 +291,8 @@ nothing else of the table changes:
 1. **`Queue` keeps every body under the path**, not only the new one (#2627 point 1;
    `boundary.md` §9.8.2, `browser-inline.md` §4, amended 2026-11-23).
 2. **`Cmd.cancelAll` takes only the paths longer than its prefix**, not the parent's key equal to
-   the segment (#2627 point 2; same sections).
+   the segment (#2627 point 2; same sections). *(Amended 2026-12-31: `browser-tea` has the
+   changes of points 1 and 2 too, so the copy and it agree there.)*
 3. **A body that never waits runs in the dispatch**, after the view is put in place, in item
    order, and a body that may wait is spawned there *(amended 2026-12-27, #3255: at `update`,
    below)* and first runs at the scheduler's next turn
@@ -410,9 +411,10 @@ difference of the step like any other, never a skip. A project whose own platfor
 `browser-inline` is built for side b from a copy
 whose layer names `browser-reference` instead. A layer that cannot be retargeted is listed
 (§7.5): one that imports `Inline` or declares a lowering of its own, and one that reaches into
-`browser-inline`'s way of writing the page — the four `Probe` layers that wrap
-`insertAdjacentHTML`, which is how `Inline` writes (`ArmListenerHidden`, `HelperEventDetached`,
-`HelperEventHidden`, `HelperEventInner`), and any such found later.
+`browser-inline`'s way of writing the page — the `Probe` layers that wrap
+the mount node's `cloneNode`, into whose copy `Inline` parses the page (`ArmListenerHidden`,
+`HelperEventDetached`, `HelperEventInner`; *amended 2026-12-31*: they wrapped
+`insertAdjacentHTML`), `HelperEventHidden`, and any such found later.
 
 ### 7.2 What is played
 

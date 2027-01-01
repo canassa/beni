@@ -1,0 +1,37 @@
+-- A control whose value may have an effect, before another attribute that
+-- may have one, before a `type` that may (docs/design/browser-inline.md
+-- §8.3, *Controlled inputs*, amended 2026-12-31): the three are evaluated
+-- in source order, each with its write, so the `type` would be written after
+-- the value and change what the control shows. A limit of the compiler at the
+-- element; written with the `type` first, the page builds
+-- (`browser/inline/ControlledEffects`).
+import Html exposing (Html)
+import Random
+import Tea
+
+
+type alias Model =
+    name : String
+    title : String
+    kind : String
+
+
+draw : String → String
+draw s = if Random.value (Random.int 1 1) > 0 then s else "none"
+
+
+view : Model → Html String
+view m =
+    <main>
+        <button onClick={"number"}>number</button>
+        <input value={draw m.name} title={draw m.title} type={draw m.kind} />
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → { name = "abc", title = "t", kind = "text" }
+        , update = λkind m → { m | kind = kind }
+        , view = view
+        }

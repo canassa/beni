@@ -1,0 +1,37 @@
+-- A control whose `type` the model holds (#2667). A write of `type` makes
+-- the browser sanitise the control's value again, so the value is written
+-- after it, whatever wrote the `type` and in whichever order the markup has
+-- the two (browser-inline.md §8.3, *Controlled inputs*). A number input
+-- shows no "abc", and the text input it becomes shows it. There is no way
+-- back: happy-dom does not sanitise at a write of `type` (README.md).
+import Html exposing (Html)
+import Tea
+
+
+type Msg
+    = Text
+
+
+type alias Model =
+    name : String
+    kind : String
+
+
+update : Msg, Model → Model
+update msg m =
+    case msg of
+        Text →
+            { m | kind = "text" }
+
+
+view : Model → Html Msg
+view m =
+    <main>
+        <button id="as-text" onClick={Text}>text</button>
+        <input id="first" type={m.kind} value={m.name} />
+        <input id="last" value={m.name} type={m.kind} />
+    </main>
+
+
+main : Tea.Program
+main = Tea.sandbox { init = λ⊤ → { name = "abc", kind = "number" }, update = update, view = view }

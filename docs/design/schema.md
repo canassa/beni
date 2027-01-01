@@ -3313,6 +3313,34 @@ writes every worker from one generator over them (`Fn.op`). `core/Schema` adds `
   - *One `compiledFixed` with a table of every fixed failure.* The table ships whole, so a program
     with one or two fields grew: `SchemaTypeConstructorArgument` +87, `SchemaDeclDepth` +56.
 
+**As built — lazy composed workers** (2026-12-25, #2168; §5, A.14). `record`, `tagged` and
+`recursive` made all their workers when the schema was built, and the closures were data, so a
+program that only called `describe` still shipped every worker. Now each builder stores its
+children and a per-operation cache in `core/Schema`'s private `Made` (`MadeComposed`, with a
+private `Composed` of three constructors, one per builder). `parserOf`, `printerOf`,
+`parserIn` and `printerIn` make a worker on its first run and keep it in the cache.
+`Reach.SchemaGuarded` adds `Composed` to `Engine` and `Made`, so an application build drops
+the worker of a builder it never calls (`backend.md` §9). The raw worker ABI, the construction
+checks, the lazy recursive body and `describe`'s output do not change.
+
+- **Size** (release brotli 11, master 796251b0cb → head; `bench/size.mjs`, 1 146 rows): only
+  15 `run/Schema*` rows move, and the release total falls 2 712. `run/SchemaDescribe` 5 592 →
+  **3 010**; `SchemaDeclGeneric` −264, `SchemaReadKeys` −216, `SchemaErrorUnreadShapes` −20.
+  A program that builds a runtime schema AND runs it grows by the cache and one arm per maker:
+  +3 to +68 (`SchemaConstruction` +40, `SchemaDepth` +34, `SchemaDirections` +51,
+  `SchemaFailures` +33, `SchemaJson` +68, `SchemaLaziness` +42, `SchemaPresence` +3,
+  `SchemaProtoKeys` +50, `SchemaRuntimeTaggedOnly` +16, `SchemaTagged` +33). Conduit does
+  not move by one byte.
+- A `--library` build keeps every constructor (`backend.md` §9), `Composed`'s too, so a
+  library that runs any schema keeps every composed worker: `emit/SchemaWorkers` 3 986 → 5 760
+  (#3380).
+- `emit/release/app/SchemaDescribeOnly` pins it: a recursive tagged schema that is only
+  described ships no "expected an …" failure.
+- A `--fuzz` build roots every constructor, so `compiledClaim` can live under the coarse
+  roots and not under the narrow ones. The reuse of a first lowering (#608) did not compare
+  that answer (#3193): a module that reads it is lowered again when `core/Schema`'s live
+  declarations move.
+
 ## Appendix A. Decisions log
 
 ### A.1 — Description plus specialised functions (2026-09-22)

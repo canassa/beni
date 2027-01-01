@@ -1651,6 +1651,27 @@ choice, the smallest reading, and these are they:
 - **A `"reexports"` entry that names no module the listing platform can import** exposes nothing
   and is not reported: a program that imports the module meets the message above, which names the
   key.
+- **The name a refusal gives** (added 2026-12-30, #2448). A refusal can have its cause in code the
+  program cannot name: a declaration of a module no platform re-exports, one that is not `pub`, or
+  one a privacy fence hides. The developer never wrote that name and cannot import it. So the
+  refusal **names the last declaration on the path from the program to the cause that the program
+  can name**: a declaration of the program's own modules, or a `pub` one of a module it can import.
+  When that is another declaration than the one that holds the cause, a last sentence names the
+  private one: "The access is in `Browser.Address.reload`, which is private to the platform." When
+  no declaration on the path can be named, the message names what it named before. The rule covers
+  every refusal that reports a host access: the kept-code and kept-sibling realm checks
+  (`worker_realm_violation`, `module_worker_import_scripts`; `workers.md` §4) and
+  `prerender_impure` for code in a platform's module (`prerender.md` §3.1). A sibling has no beni
+  name, so its refusal keeps the file and ends with "The program reaches it through `M.f`." A
+  refusal that prints the whole call chain (a native operation, `workers.md` §4) names the public
+  function in the chain and does not change. The span of a realm refusal does not change.
+  `prerender_impure` points at the program's call that leads to the platform's code (amended
+  2026-12-31, the owner's answer on #2448; `prerender.md` §3.1); since that call is in the span, its
+  message says `this` where the last declaration the program can name is the program's own. The path of
+  a realm check is one with the fewest edges in the code the entry keeps, and of two such paths the
+  first in the order of the code; the path of
+  `prerender_impure` is the one its purity walk took, so it never names a function that the program
+  only mentions.
 - **`check --platform` needs no `program`** from any chain; a program build needs both `program` and
   `runtime` (the old "does not declare what `main` is" line), and a chain with no `program` at all
   gets the "only depended on" line of the list above.
@@ -3513,6 +3534,14 @@ throttle is `Ignore` whose body sleeps last (R45 §3.5).
 function where `perform` or `keyed` is used — runs with no fiber, queued where its fiber would
 have started, and each policy does for it what it did for the fiber; "a fiber" above is that
 body's fiber or its queued run.
+
+*Amended 2026-12-31 (#2627): two phrases of this section, on every platform.* "Per path, the
+fibers not yet ended" holds for `Queue` as for `Concurrent`: the new body is kept beside the ones it
+waits for, so a later `Restart` or `cancel` of the path closes and cancels the whole chain. "At this
+path and below" (`cancelAll`) is the keys of the component and of those it maps in, which are the
+paths longer than its prefix. The path equal to the prefix is a key of the component that maps this
+one, equal to its segment, and stays. `browser-tea` did neither
+before; pages `browser/tea/QueueKeepsOlder` and `browser/tea/CancelAllKeepsParentKey`.
 
 #### 9.8.3 Keys, and `Cmd.map` (W47, amending W7)
 
@@ -6878,7 +6907,12 @@ inline.zig`, `tests/browser/driver.mjs`), as (h) says, with these findings:
 - **The steps send what a script names**, not a user's right-click: no step is trusted for
   `contextmenu`, so no fixture sees its turn under `dom`. The walk is the one that `PointerNested`
   pins for the trusted pointer events. The page fuzzer sends no `contextmenu` either. Issue #2693
-  has both.
+  has both. *Amended 2026-12-31* (#2693): both are built. The step `press <selector> right` sends a
+  user's right-click, trusted, with the events of the table's first two rows. `browser/PressRight`
+  pins those events, in one golden for the two DOMs. `browser/dom/MenuNested` pins that nested
+  `onContextMenu` handlers are one walk, one turn and one render, and `browser/inline/MenuNested` has
+  the same page on `browser-inline`. The page fuzzer sends `contextmenu` to an element that has a
+  handler for it (`browser-direct.md` §8.3).
 - **Size** (the compiler before and after the change, every `.mjs` of the build, brotli at quality
   11). A page that calls `pointerId` is 28 bytes raw more under `--release` and 52 more in
   development: `browser/dom/PointerEvents` 10 957 → 10 985 raw and 4 424 → 4 423 brotli,

@@ -1,0 +1,22 @@
+-- A custom element in a branch's arm and in a `For`'s row (browser-inline.md
+-- §8.2, *The view is appended last*): the first pass writes both before they
+-- are in the page, so each is a copy by `Inline.imported`, which upgrades it
+-- first. A template with no custom element is cloned as before.
+import Html exposing (Html)
+import Tea
+
+
+main : Tea.Program
+main =
+    Tea.sandbox
+        { init = λ⊤ → 0
+        , update = λ_ n → n + 1
+        , view =
+            λn →
+                <main onClick={⊤}>
+                    {if n < 5 then <my-widget hidden={n > 2}>{n}</my-widget> else <b>{n}</b>}
+                    <ul>
+                        <For each={[ n ]}>{λk → <my-row hidden={k > 2}>{k}</my-row>}</For>
+                    </ul>
+                </main>
+        }
