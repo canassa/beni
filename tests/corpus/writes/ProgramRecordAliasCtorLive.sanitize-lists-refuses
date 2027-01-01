@@ -1,0 +1,2 @@
+# `init` answers the top-level list `start`, which `view` also reads: the model does not hold its list alone, so the push in place is refused at the entry, judged on the record a record alias's constructor builds (ownership-kernel.md §6 rule 13, *A program record bound to a name*, amended 2027-01-01; #3211).
+38:8 list_still_used update

@@ -1,0 +1,37 @@
+-- writes: ProgramRecordAliasCtor with the constructor's call as the entry's
+-- argument, `Tea.sandbox (App init update view)` (#3211; ownership-kernel.md
+-- §6 rule 13, *A program record bound to a name*, amended 2027-01-01).
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    count : Int
+    items : List Int
+
+
+type Msg
+    = Inc
+
+
+type alias App =
+    init : ⊤ → Model
+    update : Msg, Model → Model
+    view : Model → Html Msg
+
+
+init : ⊤ → Model
+init _ = { count = 0, items = [] }
+
+
+update : Msg, Model → Model
+update _ model = { model | count = model.count + 1, items = List.push model.items model.count }
+
+
+view : Model → Html Msg
+view model = <button id="inc" onClick={Inc}>{model.count} {List.length model.items}</button>
+
+
+main : Browser.Program
+main = Tea.sandbox (App init update view)

@@ -1804,7 +1804,8 @@ pub fn walkBody(f: *Frame, body: u32) Error!void {
 }
 
 /// The body of a declaration that only the program's entry reads, a record
-/// literal (`Check.Mod.entryRecordOf`): the record is the entry's, so it is
+/// literal or a record alias's constructor called with all its arguments
+/// (`Check.Mod.entryRecordOf`): the record is the entry's, so it is
 /// judged here as the entry judges a record written at its call
 /// (`entryCall`, kernel §6 rule 13, *A program record bound to a name*).
 /// The body's value is the entry's: no claim, over what the record holds.
@@ -26577,13 +26578,17 @@ fn entryCall(f: *Frame, inst: u32, entry: [2]u32, arg: u32) Error!Val {
     // The program's value holds the record: what the runtime was handed.
     var held: std.ArrayList(Val) = .empty;
     defer held.deinit(f.gpa);
-    if (m.tags[arg] == .record) {
-        for (m.bir.extraSlice(Bir.inlineRange(m.datas[arg]), Bir.Field)) |fd| {
-            const v = try f.eval(fd.value.int(), .fn_arg, false);
+    const written = try m.entryFields(arg);
+    defer if (written) |ws| m.gpa.free(ws);
+    if (written) |ws| {
+        // A record alias's constructor is walked here, as its literal is.
+        if (m.tags[arg] == .call) f.noteWalked(arg);
+        for (ws) |fd| {
+            const v = try f.eval(fd.value, .fn_arg, false);
             try held.append(f.gpa, v);
             // The runtime keeps the record: what a function of it captured is read at any time.
             try f.escape(v, inst);
-            const sym = m.bir.symbol(fd.name);
+            const sym = fd.name;
             var sf: ?Mod.EntryField = null;
             if (shape) |sh| for (sh) |x| if (x.name == sym) {
                 sf = x;
@@ -26601,7 +26606,7 @@ fn entryCall(f: *Frame, inst: u32, entry: [2]u32, arg: u32) Error!Val {
             // object (`ctorValue`): it keeps and writes nothing. Any other
             // function value of no object is one that no rule names (a
             // field of a top-level record), and has no known code.
-            const ctor = m.tags[fd.value.int()] == .ctor or m.tags[fd.value.int()] == .ext_ctor;
+            const ctor = m.tags[fd.value] == .ctor or m.tags[fd.value] == .ext_ctor;
             var known = if (v == v_none) ctor else try f.fnMembers(v, &codes);
             if (known) for (codes.items[from..]) |c| if (c.own_params != s.arity) {
                 known = false;
@@ -26640,12 +26645,12 @@ fn entryCall(f: *Frame, inst: u32, entry: [2]u32, arg: u32) Error!Val {
             // *What the runtime hands*; `Lowering.hands_own`): a constructor
             // there, or a lambda that tags what it is handed, gives the
             // message up as a command's tag does.
-            if (s.model_param == none and s.answer == .none and m.handsOwn(s.name)) switch (m.tags[fd.value.int()]) {
-                .ctor => try f.noteCmdSite(fd.value.int(), true),
-                .lambda => if (codes.items.len - from == 1) try f.noteTagger(fd.value.int(), codes.items[from], .all),
+            if (s.model_param == none and s.answer == .none and m.handsOwn(s.name)) switch (m.tags[fd.value]) {
+                .ctor => try f.noteCmdSite(fd.value, true),
+                .lambda => if (codes.items.len - from == 1) try f.noteTagger(fd.value, codes.items[from], .all),
                 else => {},
             };
-            const ty = m.typeOfInst(fd.value.int());
+            const ty = m.typeOfInst(fd.value);
             const view = if (m.fnType(ty)) |ft| try m.isView(ft.result.toOptional(), 0) else false;
             try fields.append(f.gpa, .{ .shape = s, .ty = ty, .from = from, .len = codes.items.len - from, .view = view });
         }

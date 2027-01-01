@@ -1,0 +1,48 @@
+-- writes: a program record that a record alias's constructor builds
+-- (#3211): `prog = App init update view`, bound to a name that only the
+-- entry reads. The constructor builds the record its literal stands for
+-- (backend.md §4), its arguments the alias's fields in order, so the
+-- ownership checker judges `update`'s in-place writes of the model as for
+-- `Tea.sandbox { … }` (ownership-kernel.md §6 rule 13, *A program record
+-- bound to a name*, amended 2027-01-01). Before, the call was no record the
+-- entry knew, and `update` was refused. browser-inline's lowering does not
+-- compile a view it cannot trace (browser-inline.md §5), so the write sets
+-- are dumped here. The call at the entry is ProgramRecordAliasCtorArg; the
+-- live twin is ProgramRecordAliasCtorLive.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Model =
+    count : Int
+    items : List Int
+
+
+type Msg
+    = Inc
+
+
+type alias App =
+    init : ⊤ → Model
+    update : Msg, Model → Model
+    view : Model → Html Msg
+
+
+init : ⊤ → Model
+init _ = { count = 0, items = [] }
+
+
+update : Msg, Model → Model
+update _ model = { model | count = model.count + 1, items = List.push model.items model.count }
+
+
+view : Model → Html Msg
+view model = <button id="inc" onClick={Inc}>{model.count} {List.length model.items}</button>
+
+
+prog = App init update view
+
+
+main : Browser.Program
+main = Tea.sandbox prog
