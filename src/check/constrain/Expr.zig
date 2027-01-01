@@ -617,7 +617,7 @@ fn jsIntrinsic(g: *Generator, callee: Bir.Inst.Index) ?JsIntrinsic.Which {
     if (!std.mem.eql(u8, g.cx.interner.slice(g.cx.graph.moduleName(module)), "Js")) return null;
     const iface = g.cx.iface(module);
     if (d.rhs >= iface.values.len) return null;
-    return std.meta.stringToEnum(JsIntrinsic.Which, g.cx.interner.slice(iface.symbols[@backingInt(iface.values[d.rhs].name)]));
+    return JsIntrinsic.named(g.cx.interner.slice(iface.symbols[@backingInt(iface.values[d.rhs].name)]));
 }
 
 /// `Js.object`'s fields, written in place (checker-v2.md §30, amended

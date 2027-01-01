@@ -1028,7 +1028,7 @@ fn transparent(env: *const EnvFile.Env, callee: Bir.Inst.Index) bool {
     if (data.rhs >= iface.values.len) return false;
     const name = env.interner.slice(iface.symbols[@backingInt(iface.values[data.rhs].name)]);
     const module_name = env.interner.slice(env.graph.moduleName(module));
-    if (std.mem.eql(u8, module_name, "Js")) return std.mem.eql(u8, name, "to") or std.mem.eql(u8, name, "from");
+    if (std.mem.eql(u8, module_name, "Js")) return std.mem.eql(u8, name, "to") or std.mem.eql(u8, name, "from") or std.mem.eql(u8, name, "fromSuspending");
     if (std.mem.eql(u8, module_name, "Debug")) return std.mem.eql(u8, name, "log") or std.mem.eql(u8, name, "todo");
     return false;
 }

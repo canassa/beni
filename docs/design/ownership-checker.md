@@ -4282,7 +4282,7 @@ names the fixture that pins each (§24.6).
 
 | Declaration | Words | Why |
 |---|---|---|
-| `Js.from`, `Js.to` | `returned a → Value`, `returned Value → a` | `Js.js`: `(v) => v`, compiled to nothing |
+| `Js.from`, `Js.fromSuspending` (2027-01-01, #3373), `Js.to` | `returned a → Value`, `returned Value → a` | `Js.js`: `(v) => v`, compiled to nothing |
 | `Js.same` (amended 2026-11-15, research report 140) | `borrowed` arguments, `fresh` result | `a === b`: nothing dereferenced, but an in-place write keeps its base's object, so what a reference kept from before the write is `===` to changes with the write: the compare reads both operands |
 | `Record.copy` (2026-11-15, research report 142) | `borrowed { r \| } → copyof { r \| }`, read by the current checker alone | `Record.js`: `({ ...r })`, a new object whose fields hold the argument's values; nothing is kept. A direct call is that spread written in place (2026-12-31, `backend.md` §4, *`Record.copy` is a spread*; `Lower.recordCopySpread` is pinned). The current checker applies a direct call as a record the frame makes (`ownership-kernel.md` §11); the deleted v2 read the declaration as the `foreign` with no word it was |
 | `isNull`, `isUndefined`, `isNullish` | `unused` arguments, `fresh` result | `v === null`, `v == null`: a reference compared with a constant, nothing dereferenced, a boolean made |
@@ -4442,6 +4442,14 @@ read the handle alone, and a read of the contents through a `cellwrite` or `cell
 word (`Check.falseWord`). Read again: the bodies do what they did, with `current` for `contents`. So
 `cellwrite`, `cellupdate stored` and `cellmodify stored` stand, and word-bodies.txt pins `current` and the
 new bodies, and drops `contents`.
+
+*Amended 2027-01-01 (#3373):* `Js.fromSuspending` is new, with `Js.from`'s words and sibling, `(v) =>
+v`, and the ownership checker reads a call of it as one of `Js.from`, whose value is its argument
+(`Check.emitsArgument`). Only the effect checker tells them apart (`boundary.md` §4.2, *A function
+JavaScript calls cannot wait*). `Task.spawn`, `spawnIn`, `spawnDetached`, `join`, `startIn` and the
+helpers `fork`, `unwind` and `recover` hand the fiber runtime their work, a stack frame or a finaliser
+through it in place of `Js.from`. I read them again: each passes the same value to the same place, and
+no word moves. word-bodies.txt pins the new bodies and `Js.fromSuspending`.
 
 ### 24.9 The decoder in `Expect`
 

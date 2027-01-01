@@ -13,8 +13,8 @@ and you call it like any other.
   effectful callbacks.
 - A failure you expect is a `Result`. There are no exceptions. A defect — a bug in the program,
   the platform or the host — stops the program with a report.
-- A function that must not wait is `sync`; the compiler checks it where a platform asks for it (an
-  event handler, a `view`, a `Sub.on` start and the remover it returns). You never write the word.
+- A function that must not wait is `sync`; the compiler checks it where a platform asks (an event
+  handler, `view`, a `Sub.on` start and its remover, a `Js.from` function). You never write it.
 - A generated reference writes a signature with no effect mark: `List a, (a → b) → List b`. A
   value whose result reaches the host ends in the comment `-- impure`; one that can wait ends in
   `-- suspends`: `Task.sleep : Duration → ⊤  -- suspends`, `Ref.set : Ref a, a → ⊤  -- impure`.
@@ -296,4 +296,4 @@ save ms =
         Log.warn "saving took ${ms} ms"
 ```
 
-Sources: `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §15.1, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.
+Sources: `docs/design/boundary.md` §4.2; `docs/design/ownership-kernel.md` §13; `docs/design/transparent-effects-proposal.md` §2, §14.7, §15.1, §15.2, §15.4, §16, §17.3, §17.4, §17.5, §17.6, §17.7, §17.9; `docs/design/checker-v2.md` §8.4; `core/Task.beni`; `core/Clock.beni`; `core/Semaphore.beni`; `core/Queue.beni`; `core/Latch.beni`; `core/Log.beni`; `platforms/node/Io.beni`.

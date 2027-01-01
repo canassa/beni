@@ -2682,7 +2682,7 @@ pub const Mod = struct {
     }
 
     /// Whether the build emits a saturated call of declaration `t` as its
-    /// one argument: `Js.from` and `Js.to` of the core package, which the
+    /// one argument: `Js.from`, `Js.fromSuspending` and `Js.to` of the core package, which the
     /// backend writes as nothing (`js/JsIntrinsic.zig`, the same key: the
     /// core package, the module `Js`, the declaration's name; a module of
     /// another package named `Js` is an ordinary module). The call's value
@@ -2694,7 +2694,7 @@ pub const Mod = struct {
         if (!std.mem.eql(u8, m.names.module_names[t[0]], "Js")) return false;
         if (m.declOf(t) == null) return false;
         const name = m.names.declName(t[0], t[1]);
-        return std.mem.eql(u8, name, "from") or std.mem.eql(u8, name, "to");
+        return std.mem.eql(u8, name, "from") or std.mem.eql(u8, name, "fromSuspending") or std.mem.eql(u8, name, "to");
     }
 
     /// Whether call `inst` is a decoding run whose answer its worker built

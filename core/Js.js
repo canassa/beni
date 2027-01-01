@@ -11,6 +11,7 @@ export { null_ as null };
 const undefined_ = undefined;
 export { undefined_ as undefined };
 export const from = (v) => v;
+export const fromSuspending = (v) => v;
 export const to = (v) => v;
 export const same = (a, b) => a === b;
 export const isNull = (v) => v === null;

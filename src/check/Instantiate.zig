@@ -528,6 +528,24 @@ pub fn importedValue(in: *Instantiate, module: Graph.Index, index: u32) Error!?V
 
 const Imported = enum { value, schema_member, schema_ctor };
 
+/// Whether a use of imported value `index` of `module` demands `sync` of
+/// each function its erased type variables hold at the use, which the host
+/// would call synchronously (`boundary.md` §4.2, *A function JavaScript
+/// calls cannot wait*): a `foreign`'s use, but for core's
+/// `Js.fromSuspending`, whose functions the fiber runtime runs by its own
+/// protocol, `Js.maySuspend`, compiled to a literal, and the `foreign`s of
+/// every other core module — `List`'s, `Dict`'s, `Record`'s — whose
+/// siblings store, read and copy their elements and call none. A beni
+/// declaration that erases its own parameter demands nothing: what it hands
+/// on is a value it stores as often as one the host calls.
+fn demandsSync(cx: anytype, module: Graph.Index, iface: *const Interface, index: u32) bool {
+    if (!iface.values[index].is_foreign) return false;
+    if (cx.graph.modulePackage(module) != .core) return true;
+    if (!std.mem.eql(u8, cx.interner.slice(cx.graph.moduleName(module)), "Js")) return false;
+    const name = cx.interner.slice(iface.symbols[@backingInt(iface.values[index].name)]);
+    return !std.mem.eql(u8, name, "fromSuspending") and !std.mem.eql(u8, name, "maySuspend");
+}
+
 /// A value, schema member or schema constructor of another module,
 /// instantiated from its interface at the frame's rank.
 fn imported(in: *Instantiate, module: Graph.Index, which: Imported, index: u32) Error!?Var {
@@ -549,8 +567,9 @@ fn imported(in: *Instantiate, module: Graph.Index, which: Imported, index: u32) 
     // A value core's `Debug` exports is impure only through `Debug`
     // (§15.1, amended 2026-12-29).
     if (which == .value) if (cx.effects) |e| {
-        const debug_module = cx.graph.modulePackage(module) == .core and cx.graph.moduleName(module) == InternPool.WellKnown.Debug.symbol();
-        try e.applyImported(iface, iface.schemes[@backingInt(scheme)], v, in.quantified.items, @backingInt(in.origin), debug_module);
+        const core = cx.graph.modulePackage(module) == .core;
+        const debug_module = core and cx.graph.moduleName(module) == InternPool.WellKnown.Debug.symbol();
+        try e.applyImported(iface, iface.schemes[@backingInt(scheme)], v, in.quantified.items, @backingInt(in.origin), debug_module, demandsSync(cx, module, iface, index));
     };
     if (which == .value and in.track_crossing) {
         const s = iface.schemes[@backingInt(scheme)];

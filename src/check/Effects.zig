@@ -162,6 +162,8 @@ demands: std.ArrayList(Demand) = .empty,
 /// The function types this module's `foreign`s mark `sync`.
 foreign_syncs: std.ArrayList(ForeignSync) = .empty,
 erasures: std.ArrayList(Erasure.Item) = .empty,
+/// Per declaration: a use demands `sync` of what it erases (`Erasure.applyRecord`).
+foreign_calls: []const bool = &.{},
 /// The imported values a use read whose own class suspends.
 terminals: std.ArrayList(Terminal) = .empty,
 /// Every lambda's and `let` definition's own arrow (§16.2).
@@ -400,8 +402,8 @@ pub fn constructor(e: *Effects, result: Var, args: []const Var) Error!void {
 /// the `quantified` variables whose constraints carry its `where` types —
 /// so the use gets the declaration's summary (§14.3 rule 3, §14.6).
 /// `debug_module`: the value is one core's `Debug` exports, whose
-/// impurity is `debug` (§15.1, amended 2026-12-29).
-pub fn applyImported(e: *Effects, iface: *const Interface, scheme: Interface.Scheme, body: Var, quantified: []const Var, site_inst: u32, debug_module: bool) Error!void {
+/// impurity is `debug` (§15.1, amended 2026-12-29). `demands_sync`: `Instantiate.demandsSync`.
+pub fn applyImported(e: *Effects, iface: *const Interface, scheme: Interface.Scheme, body: Var, quantified: []const Var, site_inst: u32, debug_module: bool, demands_sync: bool) Error!void {
     const block = iface.effectBlock(scheme) orelse return;
     // A declaration with a second body: which one this use takes is read off
     // the type it was read at, once everything is solved (§16.2).
@@ -434,7 +436,7 @@ pub fn applyImported(e: *Effects, iface: *const Interface, scheme: Interface.Sch
         const rung = Level.ofWord(class.rung, class.effectful, debug_module);
         try e.seed(rep, rung);
         if (class.realms != 0) try e.realm_seeds.append(e.gpa, .{ .v = rep, .forbidden = class.realms });
-        if (class.erased != 0) try e.erasures.append(e.gpa, .{ .v = rep, .bits = class.erased });
+        if (class.erased != 0) try e.erasures.append(e.gpa, .{ .v = rep, .bits = class.erased, .demand = if (!demands_sync) null else e.importedDemand(iface, scheme, e.firstSite(@intCast(c)), rep, site_inst) });
         // Where a `sync` chain ends (§15.4): this use suspends by itself;
         // or a `pure` one's: it is impure by itself, through more than `Debug`.
         if (rung.effectful()) try e.terminals.append(e.gpa, .{ .v = rep, .site = site_inst, .level = rung });
@@ -1031,7 +1033,7 @@ fn solve(e: *Effects, in: Input, fixed_decls: []const u32) Error!void {
 }
 
 /// A demand on node `src.node` (§15.2, §15.3).
-fn addSource(e: *Effects, src: Source) Error!void {
+pub fn addSource(e: *Effects, src: Source) Error!void {
     const s = &e.solved;
     const strength: Demanded = if (src.demand.pure) .pure else .sync;
     if (@backingInt(strength) > @backingInt(s.demanded.items[src.node])) s.demanded.items[src.node] = strength;
@@ -1436,7 +1438,7 @@ fn applyRecord(e: *Effects, r: Record, target: u32, work: *std.ArrayList(u32), s
         if (rep == none) continue;
         try e.raise(rep, c.rung, work, scratch);
         try e.raiseRealm(rep, c.realms, work, scratch);
-        if (c.erased != 0) try Erasure.applyRecord(e, r, by_class[starts[ci]..starts[ci + 1]], c.erased, work, scratch);
+        if (c.erased != 0) try Erasure.applyRecord(e, r, by_class[starts[ci]..starts[ci + 1]], c.erased, target < e.foreign_calls.len and e.foreign_calls[target], work, scratch);
         for (s.depsOf(c)) |d| {
             const dc = d & ~Interface.EffectBlock.realm_only;
             const from = reps[dc];

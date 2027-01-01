@@ -116,7 +116,7 @@ pub define :
 define className schema restore handlers =
     Js.to
         (Js.from
-            { handlers = Js.from handlers
+            { handlers = Js.fromSuspending handlers
             , name = Js.from className
             , restore = Js.from restore
             , schema = Js.from schema
@@ -542,7 +542,7 @@ begin : V, (Context msg → state), Handlers state msg → ⊤
 begin instance restore handlers =
     s : Scheduler
     s = Js.to (Js.get instance "schedulerOf")
-    Task.withScheduler s λ⊤ →
+    Task.withSchedulerFromHost s λ⊤ →
         _ = Task.spawnDetached λ⊤ → consume instance restore handlers
         ⊤
 

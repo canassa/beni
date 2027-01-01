@@ -828,7 +828,10 @@ fn jsCast(s: *Solve, inst: Bir.Inst.Index) ?Which {
     if (!std.mem.eql(u8, s.cx.interner.slice(s.cx.graph.moduleName(module)), "Js")) return null;
     const iface = s.cx.iface(module);
     if (d.rhs >= iface.values.len) return null;
-    return std.meta.stringToEnum(Which, s.cx.interner.slice(iface.symbols[@backingInt(iface.values[d.rhs].name)]));
+    const name = s.cx.interner.slice(iface.symbols[@backingInt(iface.values[d.rhs].name)]);
+    // `fromSuspending` is `from` to every reader of a cast (`JsIntrinsic.named`).
+    if (std.mem.eql(u8, name, "fromSuspending")) return .from;
+    return std.meta.stringToEnum(Which, name);
 }
 
 /// Whether the reference at `inst` is core's `Debug.toString` or

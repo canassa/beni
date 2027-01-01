@@ -351,5 +351,14 @@ pub fn of(graph: *const Graph, interfaces: []const Interface, bir: *const Bir, i
     if (!same(interner.slice(graph.moduleName(module)), "Js")) return null;
     const iface = &interfaces[module.int()];
     if (d.rhs >= iface.values.len) return null;
-    return std.meta.stringToEnum(Which, interner.slice(iface.symbols[@backingInt(iface.values[d.rhs].name)]));
+    return named(interner.slice(iface.symbols[@backingInt(iface.values[d.rhs].name)]));
+}
+
+/// The intrinsic a `Js` declaration named `name` is. `fromSuspending` is
+/// `from` to the backend and to every reader of a cast: the two differ only
+/// in the demand the checker makes of the functions they hand JavaScript
+/// (`boundary.md` §4.2, *A function JavaScript calls cannot wait*).
+pub fn named(name: []const u8) ?Which {
+    if (same(name, "fromSuspending")) return .from;
+    return std.meta.stringToEnum(Which, name);
 }

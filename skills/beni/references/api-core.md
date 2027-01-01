@@ -672,6 +672,7 @@ module Js
   value finally : (⊤ → a), (⊤ → ⊤) → a  -- impure
   value fingerprint : k, order → name where k.compare : k, k → order
   value from : a → Value
+  value fromSuspending : a → Value
   value ge : a, a → bool
   value get : Value, name → Value  -- impure
   value global : name → Value  -- impure
@@ -1194,6 +1195,7 @@ module Task
   value withClock : Value, (⊤ → a) → a  -- impure
   value withLogContext : Value, (⊤ → a) → a  -- impure
   value withScheduler : Scheduler, (⊤ → a) → a  -- suspends
+  value withSchedulerFromHost : Scheduler, (⊤ → a) → a  -- impure
   value yieldNow : ⊤ → ⊤  -- suspends
 module Url
   type Protocol
