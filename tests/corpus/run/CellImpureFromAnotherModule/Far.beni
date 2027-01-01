@@ -1,0 +1,11 @@
+--! The third module of CellImpureFromAnotherModule: it calls what the
+--! getter `Other` re-exports answers, two modules away from the cell.
+
+import Other
+
+
+pub fireFar : ⊤ → ⊤
+fireFar ⊤ =
+    h = Other.handlerOf ⊤
+    n = h ⊤
+    ⊤

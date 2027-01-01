@@ -317,6 +317,9 @@ pub const EffectSite = struct {
     /// right-hand side reaches one is kept by the release optimiser however
     /// few read it (§16.5, `backend.md` §9 item 1, amended 2026-09-30).
     impure: bool = false,
+    /// A call through a held class (`EffectPlan.hold`): kept by the release
+    /// optimiser, and read nowhere else, so it refuses nothing.
+    held: bool = false,
 };
 
 /// One per `Bir.Decl` (or none at all, for a module whose table carries

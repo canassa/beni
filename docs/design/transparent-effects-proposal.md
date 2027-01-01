@@ -1528,6 +1528,29 @@ every group of the module has been checked (§14.4).
    machine in it was refused, though nothing in the view calls the machine
    (`browser/tea/BallMachine`). That narrower hole, an impure function in a cell its module calls
    as pure, is #3527. Interface format 29.
+
+   *Amended 2027-01-01 (#3527): **a call through a class another module may make impure is
+   kept.*** The hole above has a second half that no demand closes. A write from another module of
+   an impure function into a fixed class leaves the class `pure` in the module that defines it,
+   and `--release` dropped a call through it whose value nothing reads (§16.5): with a platform's
+   `handler = Js.ref λ⊤ → 0`, a setter `register f = Js.write handler f` and a reader whose
+   `n = (Js.read handler) ⊤` nothing reads, `Hook.register bump` in the program made the
+   development build count each call and the release build none (`run/CellImpureFromAnotherModule`).
+   A `pure` demand on the write would close it, but it refuses a page that only reads: a nominal
+   type has one class (§14.5), so the fixed `Html Msg` of a top-level view value is also the class
+   of every function a value carried by `Msg` holds (`browser/tea/BallMachine`). So the class is
+   **held** instead, and a held class is no demand and keeps its rung: it refuses nothing. After
+   the last solve, `EffectPlan.hold` marks every `pure` fixed class that a `pub` declaration's
+   summary has or flows into (only those can another module write), and every `pure` class those
+   reach. A call whose callee is held is one the release optimiser keeps, as it keeps a call that
+   may be impure, and nothing else reads the mark (`Dispatch.EffectSite.held`, beside `impure`):
+   a question that refuses, such as `prerender_impure` or a `view` `let` that may have an
+   effect, reads `impure` as before. The interface publishes the mark on the class
+   (`Interface.EffectBlock.held_bit`, bit 15 beside #2126's `cell` in bit 14; interface format
+   30), and an importer's copy of a held class is held too, with every `pure` class it reaches.
+   So a module that calls the function a getter of the cell answers, `h = Hook.current ⊤` then
+   `n = h ⊤`, keeps that call as well. *The precision lost:* a call through a held class is kept
+   where no write from another module happens, as any call that may be impure is.
 4. **A reference to a generalised local `let` binding shares its classes** (§4.2 rule 7): its
    instance and its definition are one class, which is §4.3's extraction hazard, accepted.
 5. **An annotation's arrows are inferred, never promised.** The annotation says nothing about
