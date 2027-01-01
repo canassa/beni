@@ -203,7 +203,9 @@ pub const Fn = struct {
     /// never answer one captured cell (kernel §13 item 2).
     once: bool = false,
     /// The owner's walk calls the function at most once in each call, and
-    /// hands it to no other holder (kernel §12 item 8): a walked body only,
+    /// hands it to no other holder (kernel §12 item 8), or never calls it
+    /// itself and hands it to exactly one call whose callee is `single` for
+    /// it and keeps it nowhere (kernel §11 item 11, amended 2027-01-01): a walked body only,
     /// whose answer holds what the function answers at the places its own
     /// walk put it, so a captured cell that the function answers is at one
     /// place of the owner's answer for each call, and a caller that reads
