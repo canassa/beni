@@ -1,0 +1,1 @@
+browser-inline writes each row's tags in place while a view hole reads them through List.concatMap (#3209).

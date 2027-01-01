@@ -19415,6 +19415,10 @@ const SrcState = struct {
     /// once, by `answerOfParam` and `answerOf`, which hand it to the
     /// draft's answer they read and to nothing else.
     answer_exact: bool = false,
+    /// With `answer_exact`: the caller's entry is wide, so it holds the
+    /// answer's entries below its part too (`answerAtPart`). True where no
+    /// caller's entry says, as before.
+    part_wide: bool = true,
     /// A draft's answer was read at the caller's part (`answer_exact`): the
     /// run depends on the caller's location, not only on the callee's, and
     /// no other location takes it (`SharedRun`).
@@ -19692,6 +19696,8 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
                 // holder the walk does not follow makes*).
                 st.answer_exact = s.kind == .answer and !c.casts and !try f.argsCast(c, args);
                 defer st.answer_exact = false;
+                st.part_wide = f.m.loc.layoutEntries(rlayout)[e].kind.wide();
+                defer st.part_wide = true;
                 try f.answerOfParam(base, s, st.suffix, st, 0);
             },
         }
@@ -21327,6 +21333,29 @@ fn instanceReadsSame(f: *Frame, use: *const Use, pa: u32, ploc: u32, rloc: u32) 
     const view = (try m.loc.placeAt(rp, rloc)) orelse return false;
     if (m.places.kind(own) == .@"var" or m.places.kind(view) == .@"var") return own == view;
     return !try f.hides(own, view) and !try f.hides(view, own);
+}
+
+/// Whether the function value of `use`, a call's argument handed whole to
+/// the callee's function parameter, has at the call an instance type whose
+/// parameter `pa` at `ploc` is a place of no location (a number, a string),
+/// where neither the function's code, the callee nor another function the
+/// call is handed casts: the holder hands there a value of that type, and a
+/// value of a type of no location holds no cell (kernel §3.4, *A value of no
+/// location in a typed answer*). False where no fact says, as
+/// `instanceReadsSame` is.
+fn instanceHoldsNone(f: *Frame, use: *const Use, code: Code, pa: u32, ploc: u32) Error!bool {
+    const m = f.m;
+    if (code.contract.casts) return false;
+    if (use.kind != .call or use.held != none or use.j == none) return false;
+    if (use.j >= use.site.arg_insts.len or use.j >= use.args.len) return false;
+    if (pa >= code.own_params) return false;
+    const ft = m.fnType(m.typeOfInst(use.site.arg_insts[use.j].int())) orelse return false;
+    const pvars = m.in.store.vars(ft.params);
+    if (pa >= pvars.len) return false;
+    const pp = try m.placeOf(pvars[pa].toOptional());
+    const own = (try m.loc.placeAt(pp, ploc)) orelse return false;
+    if (try f.layoutLen(own) != 0) return false;
+    return !use.c.casts and !try f.argsCast(use.c, use.args);
 }
 
 /// Whether every source of the function's result location `k` names no cell a
@@ -23368,11 +23397,23 @@ fn answerAtPart(f: *Frame, hit: *std.ArrayList(u32), dl: []const Loc.Entry, skip
         labels.clearRetainingCapacity();
         try m.loc.labels(dl[k].loc, &labels, f.gpa);
         _ = f.charge(1 + labels.items.len / 4);
-        const keep = skip >= labels.items.len or blk: {
+        const keep = skip > labels.items.len or blk: {
             const rel = labels.items[skip..];
             st.part_read = true;
             const n = @min(rel.len, own);
-            break :blk std.mem.eql(u64, rel[0..n], st.suffix[0..n]);
+            if (!std.mem.eql(u64, rel[0..n], st.suffix[0..n])) break :blk false;
+            // A part no label of a cycle's deep level or a member names
+            // (`regularLen`) is one part: an entry above it holds its cells
+            // only where it is wide, and an entry below it only where the
+            // caller's entry is wide, whose own entries below are not asked
+            // apart (`SrcState.part_wide`). `List.map xs func` read at `List
+            // (List b)` holds the callback's list at `[*]` and its elements
+            // at `[*][*]`, not both at each (#3209). Else every entry on the
+            // path, as before.
+            if (own != st.suffix.len) break :blk true;
+            if (rel.len < own) break :blk dl[k].kind.wide();
+            if (rel.len > own) break :blk st.part_wide;
+            break :blk true;
         };
         if (keep) {
             hit.items[kept] = k;
@@ -24402,6 +24443,16 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                     }
                     continue;
                 }
+                // A parameter location at which the function's own type at
+                // the call (its instance there) has no location, in code
+                // that does not cast, handed whole to a holder that does not
+                // cast beside functions that do not: the holder hands there
+                // a value of that type, which holds no cell, so the source
+                // gives none (kernel §3.4, *A value of no location in a
+                // typed answer*, read at a function value's instance):
+                // `List.head` handed to `Maybe.andThen` at `List Int →
+                // Maybe Int` answers an `Int`, not the list.
+                if (try f.instanceHoldsNone(use, code, ls.a, m.loc.layoutEntries(lc.layouts[ls.a])[ls.e].loc)) continue;
                 // What the holder hands that parameter.
                 var slots: std.ArrayList(Slot) = .empty;
                 defer slots.deinit(f.gpa);

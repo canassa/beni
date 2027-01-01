@@ -1,0 +1,28 @@
+-- element "root"
+-- load
+<body>
+  <div id="root">
+    <main>
+      <button id="tag">"tag"</button>
+      <p id="tags">"x"</p>
+    </main>
+  </div>
+</body>
+-- click #tag
+<body>
+  <div id="root">
+    <main>
+      <button id="tag">"tag"</button>
+      <p id="tags">"x,t1,t1"</p>
+    </main>
+  </div>
+</body>
+-- click #tag
+<body>
+  <div id="root">
+    <main>
+      <button id="tag">"tag"</button>
+      <p id="tags">"x,t1,t2,t1,t2"</p>
+    </main>
+  </div>
+</body>

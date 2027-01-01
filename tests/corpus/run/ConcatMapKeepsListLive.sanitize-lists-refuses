@@ -1,0 +1,2 @@
+# The callback of `List.concatMap` answers each row's list as an element, and the program reads them after it pushes onto the rows' lists: the map is refused (ownership-kernel.md §8, amended 2027-01-01).
+17:13 list_still_used List.map

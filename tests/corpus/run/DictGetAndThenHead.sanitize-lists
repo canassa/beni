@@ -1,0 +1,1 @@
+`Maybe.andThen` hands `List.head` the list, and `List.head` answers an element of it, an `Int` that holds no cell: the push by `Dict.update` is accepted and runs in place (ownership-kernel.md §3.4, *A value of no location in a typed answer*, amended 2027-01-01).
