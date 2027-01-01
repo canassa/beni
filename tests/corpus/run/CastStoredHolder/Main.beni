@@ -1,0 +1,30 @@
+-- The cast row `stored a → List b` (JavaScript `(a) => [[a]]`) handed to a
+-- generic `apply`, its answer read as `List (List Int)`: the row puts `x0` one
+-- level below its element, at an `Int`. The holder's answer holds the
+-- function's answer at its root, and the cast's escape reads every part of it,
+-- not only the root (ownership-kernel.md §3.4, *A cast function in a holder*;
+-- #3547). Before, the push was accepted, the sanitised build trapped and the
+-- plain build printed `2 2`.
+import Node exposing (Program)
+import Pun
+
+
+apply : (a → b), a → b
+apply f q =
+    f q
+
+
+go : Int → String
+go n =
+    x0 = [ n ]
+    h : List (List Int)
+    h = apply Pun.storedL x0
+    z : List Int
+    z = Pun.conv (Maybe.withDefault (List.head (Maybe.withDefault (List.head h) [])) 0)
+    x = List.length (List.push x0 9)
+    v = List.length z
+    "${String.fromInt x} ${String.fromInt v}"
+
+
+main : Program
+main = Node.print (go 1)

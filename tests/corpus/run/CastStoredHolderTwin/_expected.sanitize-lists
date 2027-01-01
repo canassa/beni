@@ -1,0 +1,1 @@
+A row that does not cast, handed to a generic `apply`, lets nothing escape: the push is accepted and runs in place (ownership-kernel.md §3.4, *A cast function in a holder*; #3547).

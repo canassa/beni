@@ -18713,7 +18713,11 @@ fn escapeHidden(f: *Frame, base: *const Use, c: *const Contract, cov: []const u3
     for (rses, 0..) |re, ri| {
         if (!reached[ri] or !re.kind.wide() or !namesCell(c.res[ri])) continue;
         if (!try f.m.loc.holeAt(place, re.loc)) continue;
-        var st: SrcState = .{ .inst = inst };
+        // Every part of a function argument's answer, not the one the
+        // holder's entry names: the function casts, so a cell its answer
+        // holds below that entry can be at the caller's hidden part
+        // (kernel §3.4, *A cast function in a holder*; #3547).
+        var st: SrcState = .{ .inst = inst, .whole = true };
         const start: u32 = @intCast(f.atoms.items.len);
         try f.allSrcs(base, c, c.res[ri], rsig, @intCast(ri), &st);
         try f.stampDead(start, none);
@@ -19114,8 +19118,9 @@ fn valCasts(f: *Frame, v: Val, depth: u32) Error!bool {
 /// Every cell that the sources `srcs` of the callee's result location `ri`
 /// can name, appended to `f.atoms`: a parameter's every cell at its entry
 /// (`argLeaves`), whatever part a reading would take of it; the others as
-/// the call reads them (`expandSrcs`). What an escape of a location must
-/// cover (research report 150).
+/// the call reads them (`expandSrcs`), every part of each with `st.whole`
+/// (a function argument's answer: `escapeHidden`, #3547). What an escape of
+/// a location must cover (research report 150).
 fn allSrcs(f: *Frame, base: *const Use, c: *const Contract, srcs: []const Src, rsig: u32, ri: u32, st: *SrcState) Error!void {
     var others: std.ArrayList(Src) = .empty;
     defer others.deinit(f.gpa);

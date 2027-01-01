@@ -380,7 +380,16 @@ caller wrote it in place while the list it was cast from was read after. So wher
 a holder casts and the holder reads its answer at a location that is not wide, the answer is lost
 (`answerOfCode`, `lostAnswer`: `outside` and every argument in sight). A holder that reads the answer at a
 wide location keeps it whole there, and `escapeUnplacedAnswer` applies as before. *The second review of
-research report 158 found it on the base: `run/CastCapturedLambda`, a lambda and `Maybe.map`.*
+research report 158 found it on the base: `run/CastCapturedLambda`, a lambda and `Maybe.map`.* Where the
+caller of such a holder reads the holder's wide answer location at a type with a part of no location, the
+escape at the call (`escapeHidden`) covers every part of the function's answer held there, not the part the
+holder's entry names (`SrcState.whole`, as `allSrcs` covers every cell of a parameter at its entry): the
+function casts, so a cell its answer holds below that entry can be at the hidden part (*amended 2027-01-01*,
+#3547: `apply Pun.storedL x0`, with `storedL : stored a → List b` and JavaScript `(a) => [[a]]`, read as `List
+(List Int)`, holds `x0` at an `Int` element; the holder's answer holds the function's answer at its root, and
+the escape read only the root, the fresh list, so the push of `x0` was accepted while the list cast back from
+the `Int` was read after: `run/CastStoredHolder`; its safe twin, a row that does not cast,
+`run/CastStoredHolderTwin`).
 
 **A wide parameter answered at a wide result location** is the argument, or its part there, as it is,
 read at the caller's type (`Frame.escapeWide`): where both are roots, as an identity's (`narrowed`);

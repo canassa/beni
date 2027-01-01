@@ -1,0 +1,25 @@
+-- The safe twin of `CastStoredHolder`: a row of `stored a → List a`, which
+-- does not cast, handed to the same generic `apply`, its answer read only
+-- before the push. Nothing escapes, and the push is accepted and runs in place
+-- (ownership-kernel.md §3.4, *A cast function in a holder*; #3547).
+import Node exposing (Program)
+import Pun
+
+
+apply : (a → b), a → b
+apply f q =
+    f q
+
+
+go : Int → String
+go n =
+    x0 = [ n ]
+    h : List (List Int)
+    h = apply Pun.storedSame x0
+    v = List.length h
+    x = List.length (List.push x0 9)
+    "${String.fromInt x} ${String.fromInt v}"
+
+
+main : Program
+main = Node.print (go 1)

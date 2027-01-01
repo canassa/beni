@@ -1,0 +1,5 @@
+--! A test platform for #3547.
+
+
+--| JavaScript `(a) => [a]`: the argument at the element.
+pub foreign pure storedSame : stored a → List a
