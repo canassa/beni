@@ -1199,31 +1199,31 @@ function genReach(shape, at, live) {
 // Before #2613 the checker accepted the live twins and they trapped (but `detachedRead` and `rootRead`, which pass).
 // The twin is `live` where the write is in place.
 const RUNON_OTHERS = {
-  maskRead: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptible λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.with r identity))'],
-  maskWrite: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptible λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Ref.update r λl → List.push l 7', '        Log.info (ints (Ref.with r identity))'],
-  maskMaskRead: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptibleMask λ_ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.with r identity))'],
-  maskHelperRead: ['_ = Task.spawn λ⊤ →', '    masked λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Log.info (ints (Ref.with r identity))'],
+  maskRead: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptible λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Log.info (Ref.with r ints)'],
+  maskWrite: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptible λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Ref.update r λl → List.push l 7', '        Log.info (Ref.with r ints)'],
+  maskMaskRead: ['_ = Task.spawn λ⊤ →', '    Task.uninterruptibleMask λ_ →', '        Task.sleep (Duration.millis 5)', '        Log.info (Ref.with r ints)'],
+  maskHelperRead: ['_ = Task.spawn λ⊤ →', '    masked λ⊤ →', '        Task.sleep (Duration.millis 5)', '        Log.info (Ref.with r ints)'],
 };
 const RUNON_WRITERS = {
   frame: (push) => ['Task.sleep (Duration.millis 1)', 'Ref.update r λl →', `    l2 = ${push}`, '    n = deep 0', '    if n > 0 then l2 else l2'],
   closure: (push) => ['Task.sleep (Duration.millis 1)', 'bumpIt = λ⊤ →', '    Ref.update r λl →', `        l2 = ${push}`, '        n = deep 0', '        if n > 0 then l2 else l2', 'bumpIt ⊤'],
   helper: () => ['Task.sleep (Duration.millis 1)', 'bump r'],
   sched: (push) => ['Task.withScheduler sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    Ref.update r λl →', `        l2 = ${push}`, '        n = deep 0', '        if n > 0 then l2 else l2'],
-  spawnSched: () => ['_ = Task.spawn λ⊤ → Task.withScheduler sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r', 'Task.sleep (Duration.millis 5)', 'Log.info (ints (Ref.with r identity))'],
-  spawnSchedHelper: () => ['_ = Task.spawn λ⊤ → under sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r', 'Task.sleep (Duration.millis 5)', 'Log.info (ints (Ref.with r identity))'],
+  spawnSched: () => ['_ = Task.spawn λ⊤ → Task.withScheduler sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r', 'Task.sleep (Duration.millis 5)', 'Log.info (Ref.with r ints)'],
+  spawnSchedHelper: () => ['_ = Task.spawn λ⊤ → under sc λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r', 'Task.sleep (Duration.millis 5)', 'Log.info (Ref.with r ints)'],
 };
 
 const RUNON_WRITER_FIBER = ['_ = Task.spawn λ⊤ →', '    Task.sleep (Duration.millis 1)', '    bump r'];
-const RUNON_READ_LATER = ['    Task.sleep (Duration.millis 5)', '    Log.info (ints (Ref.with r identity))'];
+const RUNON_READ_LATER = ['    Task.sleep (Duration.millis 5)', '    Log.info (Ref.with r ints)'];
 const RUNON_THROWS = (push) => ['Ref.update r λl →', `    l2 = ${push}`, '    n = deep 0', '    if n > 0 then l2 else l2'];
 // A shape in a fiber of its own, with a cell `q` of its own: `work` is handed to `Cmd.perform`,
 // which runs it where no rule follows it, so `work` itself may host no reader or writer.
 const held = (lines) => ['_ = Task.spawn λ⊤ →', '    q = Ref.make [ 1, 2 ]', ...lines.map((x) => '    ' + x.replace(/\br\b/g, 'q'))];
 const RUNON_READER = ['rd = λ⊤ →', ...RUNON_READ_LATER.map((x) => x.trim()).map((x) => '    ' + x)];
-const RUNON_WRITER = ['rd = λ⊤ →', '    Task.sleep (Duration.millis 5)', '    Ref.update r λl → List.push l 7', '    Log.info (ints (Ref.with r identity))'];
+const RUNON_WRITER = ['rd = λ⊤ →', '    Task.sleep (Duration.millis 5)', '    Ref.update r λl → List.push l 7', '    Log.info (Ref.with r ints)'];
 const RUNON_FRAMES = {
   selfMask: () => [...RUNON_WRITER_FIBER, 'Task.uninterruptible λ⊤ →', ...RUNON_READ_LATER],
-  afterMask: () => [...RUNON_WRITER_FIBER, 'Task.uninterruptible λ⊤ → Task.sleep (Duration.millis 5)', 'Log.info (ints (Ref.with r identity))'],
+  afterMask: () => [...RUNON_WRITER_FIBER, 'Task.uninterruptible λ⊤ → Task.sleep (Duration.millis 5)', 'Log.info (Ref.with r ints)'],
   callerMask: () => ['Task.uninterruptible λ⊤ → hosting ⊤'],
   callerMaskHelper: () => ['masked λ⊤ → hosting ⊤'],
   schedDetached: (push) => ['_ = Task.spawnDetached λ⊤ →', ...RUNON_READ_LATER, 'Task.withScheduler sc λ⊤ →', '    Task.sleep (Duration.millis 1)', ...RUNON_THROWS(push).map((x) => '    ' + x)],
@@ -1419,10 +1419,10 @@ const capMain = (upd, view) => [
   '            ( 0',
   '            , Cmd.perform λsend →',
   '                Task.sleep (Duration.millis 1)',
-  '                old = Ref.with c identity',
+  '                old = Ref.with c ints',
   '                send Go',
   '                Task.sleep (Duration.millis 1)',
-  '                Log.info (ints old)',
+  '                Log.info old',
   '            )',
   '    , update =',
   '        λmsg model →',
@@ -1556,13 +1556,13 @@ hostingN n ⊤ =
         Task.sleep (Duration.millis 1)
         bump r
     Task.sleep (Duration.millis 5)
-    Log.info (ints (Ref.with r identity))`,
+    Log.info (Ref.with r ints)`,
   detachedThenThrowN: `detachedThenThrowN : Int, ⊤ → ⊤
 detachedThenThrowN n ⊤ =
     q = Ref.make [ 1, n ]
     _ = Task.spawnDetached λ⊤ →
         Task.sleep (Duration.millis 5)
-        Log.info (ints (Ref.with q identity))
+        Log.info (Ref.with q ints)
     Ref.update q λl →
         l2 = ${push}
         k = deep 0
@@ -1594,7 +1594,7 @@ evWriter x =
     q = Ref.make [ 1, 2 ]
     _ = Task.spawnDetached λ⊤ →
         Task.sleep (Duration.millis 5)
-        Log.info (ints (Ref.with q identity))
+        Log.info (Ref.with q ints)
     x.lendS
     Ref.update q λl →
         l2 = ${push}
@@ -1689,7 +1689,7 @@ hosting2 ⊤ =
         bump q
     _ = Task.spawn λ⊤ →
         Task.sleep (Duration.millis 5)
-        Log.info (ints (Ref.with q identity))
+        Log.info (Ref.with q ints)
     ⊤`,
 });
 // The second module of `evMod` and `evModKeep`: a type whose method hosts a writer.
@@ -1725,7 +1725,7 @@ hosting ⊤ =
         Task.sleep (Duration.millis 1)
         bump r
     Task.sleep (Duration.millis 5)
-    Log.info (ints (Ref.with r identity))
+    Log.info (Ref.with r ints)
 
 
 pub type HH
@@ -1881,7 +1881,7 @@ detachedThenThrow ⊤ =
     q = Ref.make [ 1, 2 ]
     _ = Task.spawnDetached λ⊤ →
         Task.sleep (Duration.millis 5)
-        Log.info (ints (Ref.with q identity))
+        Log.info (Ref.with q ints)
     Ref.update q λl →
         l2 = ${push}
         n = deep 0
@@ -1895,7 +1895,7 @@ hosting ⊤ =
         Task.sleep (Duration.millis 1)
         bump r
     Task.sleep (Duration.millis 5)
-    Log.info (ints (Ref.with r identity))
+    Log.info (Ref.with r ints)
 ${RUNON_HELD.includes(writer) ? RUNON_HELD_DEFS : ''}${writer in RUNON_WAYS && RUNON_WAYS[writer].length ? '\n\n' + RUNON_WAYS[writer].map((n) => RUNON_WAYS_DEFS(push)[n]).join('\n\n\n') + '\n' : ''}
 
 work : (Msg → ⊤) → ⊤

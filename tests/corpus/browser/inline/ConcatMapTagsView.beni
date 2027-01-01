@@ -1,0 +1,59 @@
+-- #3209: a view whose hole reads `List.concatMap model.rows λr → r.tags`
+-- beside an `update` that pushes onto each row's tags in place is
+-- accepted. `List.concatMap`'s answer holds the callback's lists' elements
+-- (strings), not the lists: `List.map xs func`, read at `List (List b)`,
+-- holds the callback's list at `[*]` and its elements at `[*][*]`, where
+-- before it held both at each (ownership-kernel.md §8, *A renewal that a
+-- holder the walk does not follow makes*, amended 2027-01-01), so the tags
+-- escaped into `String.join` and the entry refused `update`'s write. Its
+-- live twin is `run/ConcatMapKeepsListLive`.
+import Browser
+import Html exposing (Html)
+import Tea
+
+
+type alias Row =
+    name : String
+    tags : List String
+
+
+type alias Model =
+    rows : List Row
+    n : Int
+
+
+type Msg
+    = Tag
+
+
+update : Msg, Model → Model
+update msg model =
+    case msg of
+        Tag →
+            { model
+                | rows =
+                    List.map model.rows λr →
+                        { r | tags = List.push r.tags "t${String.fromInt model.n}" }
+                , n = model.n + 1
+            }
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="tag" onClick={Tag}>tag</button>
+        <p id="tags">{String.join (List.concatMap model.rows λr → r.tags) ","}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Browser.mountAt
+        (Tea.sandbox
+            { init =
+                λ⊤ → { rows = [ { name = "a", tags = [ "x" ] }, { name = "b", tags = [] } ], n = 1 }
+            , update = update
+            , view = view
+            }
+        )
+        "root"

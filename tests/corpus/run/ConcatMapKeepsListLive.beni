@@ -1,0 +1,26 @@
+-- #3209's live twin of `browser/inline/ConcatMapTagsView`: here the
+-- callback of `List.concatMap` answers each row's list itself, so the
+-- answer's elements are the rows' lists, and the program reads them after
+-- it pushes onto the rows' lists. In place, `kept` would show the push.
+-- Refused: reading `List.map`'s answer at its part must not lose a list
+-- the callback answers as an element.
+import Node exposing (Program)
+
+
+type alias Row =
+    tags : List String
+
+
+step : List Row → List (List String) × List Row
+step rows =
+    kept = List.concatMap rows λr → [ r.tags ]
+    ( kept, List.map rows λr → { r | tags = List.push r.tags "t" } )
+
+
+main : Program
+main =
+    ( kept, rows ) = step [ { tags = [ "x" ] } ]
+    Node.printLines
+        [ String.join (List.map kept λl → String.join l ",") ";"
+        , String.join (List.map rows λr → String.join r.tags ",") ";"
+        ]

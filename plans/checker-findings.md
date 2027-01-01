@@ -6666,7 +6666,7 @@ the lambda gets the bare constructor's verdict.
 
 ## CK-303 — Conduit's entry refuses four model records as view-event payload (2026-10-25)
 
-**Issue:** #957. **Fixture:** `tests/pending/ownership/ConduitEntryRecords/` (unchanged
+**Issue:** #957. **Fixture:** `tests/corpus/ownership/Conduit` (since 2027-01-01; before, a pending fixture on an unchanged
 `examples/conduit/src`, `browser-tea+everywhere`). R-5.8.9: `update`'s arms are told apart, and
 Conduit's view events carry only `Cred` and strings, so `model#Article.0.article#Loaded.0`, the two
 `feed#Loaded.0#Model.0` and `model#Settings.0.status#Loaded.0` at `Main.beni:254` are accepted
@@ -6677,7 +6677,7 @@ counts changed. Its four `model#Editor.1.status` lines are R-4.8.15's (#410, CK-
 
 ## CK-304 — Conduit's ChangedUrl address is refused escaped at the entry (2026-10-25)
 
-**Issue:** #412. **Fixture:** `tests/pending/ownership/ConduitEntryRecords/`, shared with CK-303.
+**Issue:** #412. **Fixture:** `tests/corpus/ownership/Conduit` (since 2027-01-01), shared with CK-303.
 R-5.8.10: `onUrlChange`'s address is a new record at every event (`Navigation.follow` →
 `Url.fromString`), and `update` does not keep it, so `msg#ChangedUrl.0` is accepted `entry`. v1
 refuses it `escaped` (approx): the entry's escape of a message's records is approximate.
@@ -6693,7 +6693,7 @@ that write the payload are accepted `entry`: the send's demand reads `listView` 
 
 ## CK-306 — a top-level start handing its send to Listen.on is refused (2026-10-25)
 
-**Issue:** #440. **Fixture:** `tests/pending/ownership/ListenTopLevelStart.beni` (browser-inline).
+**Issue:** #440. **Fixture:** `tests/corpus/ownership/ListenTopLevelStart` (since 2027-01-01, on a layer that re-exports `Listen`).
 R-5.9.9: `start send = Listen.on "window" "resize" read send`, handed to `Sub.on`, is accepted. v1 has
 no send row for `Listen.on` (§23.3, amended 2026-10-19), so the send is refused `supply` (approx),
 "hands its send where the checker cannot see its calls". The golden's accept kind is provisional.
