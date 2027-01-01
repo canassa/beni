@@ -19501,6 +19501,10 @@ const SrcState = struct {
     /// once, by `answerOfParam` and `answerOf`, which hand it to the
     /// draft's answer they read and to nothing else.
     answer_exact: bool = false,
+    /// With `answer_exact`: the caller's entry is wide, so it holds the
+    /// answer's entries below its part too (`answerAtPart`). True where no
+    /// caller's entry says, as before.
+    part_wide: bool = true,
     /// A draft's answer was read at the caller's part (`answer_exact`): the
     /// run depends on the caller's location, not only on the callee's, and
     /// no other location takes it (`SharedRun`).
@@ -19778,6 +19782,10 @@ fn expandSrcs(f: *Frame, base: *const Use, srcs: []const Src, rsig: u32, cr: u32
                 // holder the walk does not follow makes*).
                 st.answer_exact = s.kind == .answer and !c.casts and !try f.argsCast(c, args);
                 defer st.answer_exact = false;
+                st.part_wide = f.m.loc.layoutEntries(rlayout)[e].kind.wide();
+                // The default, not the value before: a nested expansion
+                // leaves the outer one reading more entries, never fewer.
+                defer st.part_wide = true;
                 try f.answerOfParam(base, s, st.suffix, st, 0);
             },
         }
@@ -23457,11 +23465,23 @@ fn answerAtPart(f: *Frame, hit: *std.ArrayList(u32), dl: []const Loc.Entry, skip
         labels.clearRetainingCapacity();
         try m.loc.labels(dl[k].loc, &labels, f.gpa);
         _ = f.charge(1 + labels.items.len / 4);
-        const keep = skip >= labels.items.len or blk: {
+        const keep = skip > labels.items.len or blk: {
             const rel = labels.items[skip..];
             st.part_read = true;
             const n = @min(rel.len, own);
-            break :blk std.mem.eql(u64, rel[0..n], st.suffix[0..n]);
+            if (!std.mem.eql(u64, rel[0..n], st.suffix[0..n])) break :blk false;
+            // A part no label of a cycle's deep level or a member names
+            // (`regularLen`) is one part: an entry above it holds its cells
+            // only where it is wide, and an entry below it only where the
+            // caller's entry is wide, whose own entries below are not asked
+            // apart (`SrcState.part_wide`). `List.map xs func` read at `List
+            // (List b)` holds the callback's list at `[*]` and its elements
+            // at `[*][*]`, not both at each (#3209). Else every entry on the
+            // path, as before.
+            if (own != st.suffix.len) break :blk true;
+            if (rel.len < own) break :blk dl[k].kind.wide();
+            if (rel.len > own) break :blk st.part_wide;
+            break :blk true;
         };
         if (keep) {
             hit.items[kept] = k;
