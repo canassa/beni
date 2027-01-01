@@ -19114,11 +19114,20 @@ fn valCasts(f: *Frame, v: Val, depth: u32) Error!bool {
 /// Every cell that the sources `srcs` of the callee's result location `ri`
 /// can name, appended to `f.atoms`: a parameter's every cell at its entry
 /// (`argLeaves`), whatever part a reading would take of it; the others as
-/// the call reads them (`expandSrcs`). What an escape of a location must
-/// cover (research report 150).
+/// the call reads them (`expandSrcs`), and every part of a casting
+/// function's answer (#3547). What an escape of
+/// a location must cover (research report 150).
 fn allSrcs(f: *Frame, base: *const Use, c: *const Contract, srcs: []const Src, rsig: u32, ri: u32, st: *SrcState) Error!void {
     var others: std.ArrayList(Src) = .empty;
     defer others.deinit(f.gpa);
+    // The answers of a function argument that casts, and every answer and
+    // held function's where the callee casts: every part of each, not the
+    // one the callee's entry names, since a cast can put a cell below that
+    // entry, at the caller's hidden part (kernel §3.4, *A cast function in a
+    // holder*, amended 2027-01-01; #3547). A function that does not cast
+    // answers at its types, so its answer is read as the call reads it.
+    var cast_answers: std.ArrayList(Src) = .empty;
+    defer cast_answers.deinit(f.gpa);
     for (srcs) |s| switch (s.kind) {
         .param => if (s.a < base.args.len) {
             // The argument's own type holds no cell at the parameter's
@@ -19130,9 +19139,17 @@ fn allSrcs(f: *Frame, base: *const Use, c: *const Contract, srcs: []const Src, r
             }
             _ = try f.argLeaves(base.args[s.a], c.layouts[s.a], s.e, &.{}, false, &f.atoms);
         } else try others.append(f.gpa, s),
-        .answer, .held, .fresh, .outside, .twice, .decoded => try others.append(f.gpa, s),
+        .answer => if (c.casts or (s.a < base.args.len and try f.valCasts(base.args[s.a], 0))) try cast_answers.append(f.gpa, s) else try others.append(f.gpa, s),
+        .held => if (c.casts) try cast_answers.append(f.gpa, s) else try others.append(f.gpa, s),
+        .fresh, .outside, .twice, .decoded => try others.append(f.gpa, s),
     };
     if (others.items.len != 0) try f.expandSrcs(base, others.items, rsig, ri, rsig, ri, st);
+    if (cast_answers.items.len != 0) {
+        const outer = st.whole;
+        st.whole = true;
+        defer st.whole = outer;
+        try f.expandSrcs(base, cast_answers.items, rsig, ri, rsig, ri, st);
+    }
 }
 
 /// Whether no cell is at two places of the arguments `args`: in two

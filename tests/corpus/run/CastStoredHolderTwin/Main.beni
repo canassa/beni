@@ -1,0 +1,28 @@
+-- The safe twin of `CastStoredHolder`: a holder handed a cast row, `wrap`, and
+-- beside it a row that does not cast, `storedSame`, whose answer holds `x0` at
+-- a location the caller's type has. The cast makes the call's escape read the
+-- hidden `Int` part, and only the answer of the function that casts is read
+-- whole there: `x0` does not escape, and the push, after the last read of
+-- `hg`, is accepted and runs in place (ownership-kernel.md §3.4, *A cast
+-- function in a holder*; #3547).
+import Node exposing (Program)
+import Pun
+
+
+both2 : (p → b), (a → c), p, a → b × c
+both2 f g p q = ( f p, g q )
+
+
+go : Int → String
+go n =
+    x0 = [ n ]
+    hp : Int × List (List Int)
+    hp = both2 Pun.wrap Pun.storedSame [ 5 ] x0
+    ( _, hg ) = hp
+    v = List.length hg
+    x = List.length (List.push x0 9)
+    "${String.fromInt x} ${String.fromInt v}"
+
+
+main : Program
+main = Node.print (go 1)
