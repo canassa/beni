@@ -27,7 +27,15 @@ node bench/ownership-sweeps/run.mjs --beni=zig-out/safe/bin/beni --jobs=16 --tmp
   an in-place write would change traps as well.
 - `corpus.mjs <outdir>` writes the corpus's programs as a sweep: `run/`, the `browser/` pages,
   `browser/inline/`, `browser/prerender/` (compared by the pages the build writes) and, to list their
-  faults, `browser/dom/`, `browser/managed/` and `browser/tea/`.
+  faults, `browser/dom/`, `browser/managed/` and `browser/tea/`. A fixture with a `release-expected` gets a file
+  `RELEASE-OWN` (its release run differs from its development run on purpose, and the corpus compares it with
+  that file), and one with a `sanitize-lists-crash` a file `FALSE-WORD` (a negative control of the sanitiser:
+  its platform's words are false on purpose).
+- Two files in a program's directory change how `run.mjs` reads it. `FALSE-WORD`: a `TRAP` or `DIFF` is
+  `FALSEWORD <verdict>`, no fault, because platform words are trusted (the owner, 2026-12-25, #3166) and the
+  program's platform states a false one on purpose (`worded-bodies.mjs`'s `unjudged` rows, the corpus's
+  sanitiser controls). `RELEASE-OWN`: the release runs (`pr`, `rsh`, `rshc`) are not judged against the
+  development run when they differ from it, and the line ends with `rip=own`.
 - A program with a `PLATFORM` file is built for the platform it names (a directory below the repository root; a relative path may leave it), and one with a `steps` file is run as a page: `tests/browser/driver.mjs` drives it under happy-dom, and its transcript is the output.
 - A generator takes an optional second argument, a filter: only the programs whose name contains it.
 - Use a ReleaseSafe or ReleaseFast beni. A Debug one is several times slower. Point `--tmp` at a disk, not a
@@ -139,6 +147,8 @@ verdict in bold.
 | **`RIPTRAP`**, **`RIPDIFF`** | (`--mode=both`) every other leg passes, and the release run throws or prints another output than the plain development run (a page in the normal form, which leaves out the body from the step that threw on: only the development build draws a crash screen) | **yes, a soundness hole** |
 | **`SHTRAP`**, **`SHDIFF`**, **`SHWTRAP`**, **`SHWDIFF`**, **`RSHTRAP`**, **`RSHDIFF`** | (`--mode=both`, a platform whose chain writes records in place) every other leg passes, and the build users get (the real `platforms/<name>`, never a copy; no flag; with a cache cold (`SH`) and warm (`SHW`), and under `--release` with the cache and without (`RSH`)) throws or prints another output than the plain development run (which the release run already matched). `SHFAIL`, `SHWFAIL`, `RSHFAIL`: that build fails where the checked ones passed | **yes, a soundness hole** |
 | **`CRASH`** | the compiler fails (`CRASH plain <code>`, `CRASH <code>`; with a diagnostic, its code and position: an `internal` error, or a sanitised build that fails with an error that is no refusal of the checker, as a `prerender_failed` whose run trapped), or a run of an accepted program stops on an error JavaScript raises itself (`CRASH run <leg> <error>`: a `ReferenceError`, `TypeError`, `SyntaxError`); `RIPCRASH`: the release build stops with `INTERNAL ERROR`, panics or dies (`RIPCRASH <code>`) | **yes** |
+| `FALSEWORD <verdict>` | a program with a file `FALSE-WORD` (above) traps or differs, as its false platform word makes it | no |
+| `… rip=own` | a program with a file `RELEASE-OWN` (above) whose release run differs from its development run | no |
 | `… rip=PLAINFAIL`, `… sh=TIMEOUT`, … | a later leg could not be judged: its build fails as a build (exit 1, no panic) where the plain one passed, or its run reached its time limit while the plain run took 10 s or more | no |
 
 `IPTRAP` and `IPDIFF` were the verdicts of `--mode=inplace`, which went on 2026-12-23.
@@ -203,7 +213,7 @@ its error (class and message), without where it failed in its own build.
 | `TIMEOUT` | both runs reached their time limit | no |
 | `ORACLETIMEOUT`, `ORACLEFAIL` | the reference's run reached its time limit, or its build fails | no: no verdict on the checker |
 | `PLAINFAIL` | the plain build fails, or reaches its time limit (120 s; `--huge-budget` for a `HUGE` program) | no; `run.mjs` judged that build |
-| `NOORACLE` | a page, and no `--ref`; a corpus page `tests/corpus/browser/inline/no-oracle.txt` leaves out (`corpus.mjs` writes its reason to `NOORACLE`, and the log patterns of the file to `ORACLE-LOG`, whose lines the oracle leaves out); or no page, with a `PLATFORM` of its own or `PRERENDER` (no copying build of those here) | no |
+| `NOORACLE` | a page, and no `--ref`; a page on a chain whose lowering is `browser`'s `dom` (`browser`, `browser-tea`: it copies every write, so its plain build is a copying build already); a page on a platform that is neither `browser-inline` (or a copy that carries its name) nor a layer on it with no module of its own (`browser-reference` has `browser-inline`'s names only); a corpus page `tests/corpus/browser/inline/no-oracle.txt` leaves out (`corpus.mjs` writes its reason to `NOORACLE`, and the log patterns of the file to `ORACLE-LOG`, whose lines the oracle leaves out); or no page, with a `PLATFORM` of its own or `PRERENDER` (no copying build of those here) | no |
 
 ### `judge.mjs`
 

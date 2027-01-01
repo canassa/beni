@@ -39,6 +39,18 @@ function add(group, name, files, platform, extra = {}) {
   list.push(path.resolve(dir));
 }
 
+// The files a fixture's expectations add to its sweep directory, from the names of its expected files (`X.<kind>`
+// beside a single file, `_expected.<kind>` in a project): `RELEASE-OWN` for a fixture whose release run differs
+// from its development run on purpose (a `release-expected`: a documented mode observation, which the corpus
+// compares that run with), and `FALSE-WORD` for a negative control of the sanitiser whose platform's words are
+// false on purpose (a `sanitize-lists-crash`: its sanitised run must trap). `run.mjs` reads both.
+function marks(has) {
+  const extra = {};
+  if (has('release-expected')) extra['RELEASE-OWN'] = 'the fixture has a release-expected\n';
+  if (has('sanitize-lists-crash')) extra['FALSE-WORD'] = 'the fixture has a sanitize-lists-crash: its platform\'s words are false on purpose\n';
+  return extra;
+}
+
 // Each fixture of `kind`: a single file `X.beni` (with `X.steps`), or a project directory.
 function collect(group, rel, platform, { page = false, prerender = false } = {}) {
   const at = path.join(corpus, rel);
@@ -53,7 +65,7 @@ function collect(group, rel, platform, { page = false, prerender = false } = {})
         if (!fs.existsSync(path.join(at, `${name}.steps`))) continue;
         files.steps = path.join(at, `${name}.steps`);
       }
-      add(group, name, files, platform);
+      add(group, name, files, platform, marks((k) => fs.existsSync(path.join(at, `${name}.${k}`))));
     } else if (entry.isDirectory()) {
       const names = fs.readdirSync(full);
       const sources = names.includes('_expected.sources')
@@ -94,7 +106,8 @@ function collect(group, rel, platform, { page = false, prerender = false } = {})
       // A fixture `X.beni` beside a project directory `X/` would share one sweep directory (both modules in it,
       // a build that fails): the directory's is `X-dir`.
       const clash = fs.existsSync(path.join(at, `${entry.name}.beni`));
-      add(group, clash ? `${entry.name}-dir` : entry.name, files, own, prerender ? { PRERENDER: '' } : {});
+      add(group, clash ? `${entry.name}-dir` : entry.name, files, own,
+        { ...(prerender ? { PRERENDER: '' } : {}), ...marks((k) => names.includes(`_expected.${k}`)) });
     }
   }
 }

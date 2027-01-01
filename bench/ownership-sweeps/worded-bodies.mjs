@@ -19,7 +19,8 @@
 // - `<words>` is `unproven` for true words that the walk cannot show (`shallow` over a `List.foldl` whose
 //   callback reads no element: the fold hands it each one): REFUSED `false_ownership_word`, the pessimistic side. It is `unjudged` for a
 //   false count (`stored` once, stored twice), which the check does not judge: not refused, and its
-//   `live` twin traps or differs, as a false `foreign` row's does.
+//   `live` twin traps or differs, as a false `foreign` row's does. Platform words are trusted (the owner,
+//   2026-12-25, #3166), so such a program has a file `FALSE-WORD`: `run.mjs` calls its trap FALSEWORD, no fault.
 import fs from 'fs';
 import path from 'path';
 
@@ -401,7 +402,7 @@ ${r[twin]}
 main : Program
 main = Node.printLines (go ⊤)
 `;
-        progs.push({ name, rowsBeni, main });
+        progs.push({ name, rowsBeni, main, falseWord: kind === 'unjudged' });
       }
     }
   }
@@ -417,6 +418,7 @@ for (const p of progs) {
   fs.writeFileSync(path.join(pd, 'Rows.beni'), p.rowsBeni);
   fs.writeFileSync(path.join(d, 'Main.beni'), p.main);
   fs.writeFileSync(path.join(d, 'PLATFORM'), `${path.relative(root, path.resolve(pd))}\n`);
+  if (p.falseWord) fs.writeFileSync(path.join(d, 'FALSE-WORD'), 'a false count of handed cells, which the check does not judge\n');
   list.push(path.resolve(d));
 }
 fs.writeFileSync(path.join(out, 'LIST'), list.join('\n') + '\n');

@@ -52,6 +52,11 @@ pub foreign pure wrapPair : returned a → b
 pub foreign pure swapIn : returned a → b
 
 
+--| \`swapIn\` whose answer names the record its JavaScript builds by field names, so a release build keeps
+--| them (\`boundary.md\` §4, *What JavaScript may read of a beni value*); \`b\` is still another type than \`a\`.
+pub foreign pure swapInR : returned a → { p : List Int, q : b }
+
+
 pub foreign pure aliasedL : aliased a → b
 
 
@@ -183,6 +188,7 @@ fromDictV d =
 const platformJs = `export const wrap = (a) => [a];
 export const wrapPair = (a) => ({ a: a, b: [] });
 export const swapIn = (a) => ({ p: [], q: a });
+export const swapInR = (a) => ({ p: [], q: a });
 export const aliasedL = (a) => [a];
 export const storedL = (a) => [[a]];
 export const nestV = (a) => [a];
@@ -257,6 +263,8 @@ apply f q =
 }
 
 // A record written in place after it was hidden at an \`Int\` field (the blind round's \`WordedVarSameRecord\`).
+// \`swapIn\`'s programs call \`swapInR\`: its JavaScript answers a record of the program's, which a release build
+// renames unless a \`foreign\` annotation names it (\`Pun.swapIn\` answers \`b\`: the release run read \`undefined\`).
 for (const n of ['swapIn', 'boxR']) for (const live of [true, false]) {
   add(`${n}.recordWrite.${live ? 'live' : 'dead'}`, { 'Main.beni': `${header()}
 
@@ -269,7 +277,7 @@ go : Int → String
 go n =
     r0 = { p = [ n ], q = n }
     h : R
-    h = Pun.${n} r0
+    h = Pun.${n === 'swapIn' ? 'swapInR' : n} r0
     back : R
     back = Pun.conv h.q
     s = { r0 | q = 50 }

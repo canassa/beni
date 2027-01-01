@@ -2464,12 +2464,14 @@ for (const other of Object.keys(RUNON_OTHERS)) for (const writer of ['frame', 'c
 for (const writer of ['spawnSched', 'spawnSchedHelper']) runon.push(['frameRead', writer]);
 for (const shape of Object.keys(RUNON_FRAMES)) runon.push(['frame', shape]);
 if (runon.some(([o, w]) => `runon.${o}.${w}`.includes(filter))) {
-  // The platform copy: `browser-inline` with no `"lists"` key, over the repository's `browser-base`.
+  // The platform copy: `browser-inline` over the embedded `browser-base`. A layer read from the repository's
+  // directory is no embedded platform, so each build walked all of it (its `Gpu` modules: about 9 s of a 9.4 s
+  // ReleaseSafe build, over the sweep's budget); the embedded one is walked when beni is built.
   const plat = path.resolve(out, '_platform');
   fs.cpSync(path.join(root, 'platforms/browser-inline'), plat, { recursive: true });
   const man = JSON.parse(fs.readFileSync(path.join(plat, 'beni.json'), 'utf8'));
   delete man.lists;
-  man.platforms = [path.relative(plat, path.join(root, 'platforms/browser-base'))];
+  man.platforms = ['browser-base'];
   fs.writeFileSync(path.join(plat, 'beni.json'), JSON.stringify(man, null, 2) + '\n');
   for (const [other, writer] of runon) for (const live of [true, false]) {
     const steps = other === 'frame' && RUNON_ENTRY[writer]?.main ? 'advance 2\nadvance 10\nadvance 100\n' : 'throws advance 2\nadvance 10\nadvance 100\n';

@@ -193,12 +193,16 @@ function run(cmd, args, cwd, timeoutMs) {
 }
 
 // The verdicts that are no fault of their own (the README's table), which a build over its budget turns into SLOW.
-const passes = new Set(['SAME', 'BOTHFAIL', 'REFUSED', 'LIMIT', 'PLAINFAIL', 'TIMEOUT']);
+const passes = new Set(['SAME', 'BOTHFAIL', 'REFUSED', 'LIMIT', 'PLAINFAIL', 'TIMEOUT', 'FALSEWORD']);
 
 async function judge(prog) {
   const state = { norec: false, slowest: { ms: 0, leg: '-' }, slow: null };
-  const legs = await judgeLegs(prog, state);
+  const judged = await judgeLegs(prog, state);
   fs.appendFileSync(`${results}.ms`, `${prog} ${state.slowest.ms} ${state.slowest.leg}\n`);
+  // A program whose platform's words are false on purpose (a file `FALSE-WORD` that says why): platform words are
+  // trusted (`ownership-kernel.md` §7), so the checker accepts the write and the run is expected to trap or
+  // differ. That is FALSEWORD, no fault. Any other verdict of such a program is kept as it is.
+  const legs = fs.existsSync(path.join(prog, 'FALSE-WORD')) && /^(TRAP|DIFF)\b/.test(judged) ? `FALSEWORD ${judged}` : judged;
   const v = state.norec ? `${legs} norec` : legs;
   // A build over its budget: the program is SLOW, and what its legs found follows; a fault they found comes first.
   if (!state.slow || v.startsWith('SLOW ')) return v;
@@ -378,14 +382,20 @@ async function judgeLegs(prog, state) {
     if (plainRel.code !== 0) return plainRel.code === 1 && !plainRel.out.includes('panic:') ? `${pass} rip=PLAINFAIL` : `RIPCRASH ${plainRel.code}`;
     const third = await verdict('pr', plainRun);
     if (third === 'TIMEOUT') return hang() ? 'RIPHANG' : `${pass} rip=TIMEOUT`;
-    if (!ok(third)) return `RIP${third}`;
-    const all = given ?? (pass === 'SAME' && third === 'SAME' ? 'SAME' : 'BOTHFAIL');
+    // A program whose release run differs from its development run on purpose (a file `RELEASE-OWN` that says
+    // why: a corpus fixture with a `release-expected`, which the corpus compares that run with): its release runs
+    // are not judged against the development run, and the line ends with `rip=own`.
+    const releaseOwn = fs.existsSync(path.join(prog, 'RELEASE-OWN'));
+    if (!ok(third) && !releaseOwn) return `RIP${third}`;
+    const ripOwn = releaseOwn && !ok(third);
+    const noted = (v) => (ripOwn ? `${v} rip=own` : v);
+    const all = given ?? (pass === 'SAME' && (third === 'SAME' || ripOwn) ? 'SAME' : 'BOTHFAIL');
     // The fifth leg: the build users get, where the shipped chain writes records in place (the header). A page judged
     // on a copy of `browser-inline` is built on the real platform, `shippedPlatform`: its build is the one a user runs. Cold and warm are two builds on one
     // cache directory, and `--release` is built with the cache and without it.
-    if (!fs.existsSync(pf)) return all;
+    if (!fs.existsSync(pf)) return noted(all);
     const shipPlatform = shippedPlatform(platform);
-    if (!chainInPlace(shipPlatform)) return all;
+    if (!chainInPlace(shipPlatform)) return noted(all);
     const cache = path.join(tmp, 'cache');
     const ship = (leg, extra, out) =>
       timed(leg, run(beni, ['build', '--jobs=1', `--platform=${shipPlatform}`, ...extra, `--out=${path.join(tmp, out)}`, ...rooted], prog, stopMs));
@@ -396,6 +406,7 @@ async function judgeLegs(prog, state) {
       ['rsh', [...cached, ...rel], plainRun, 'RSH'],
       ['rshc', ['--no-cache', ...rel], plainRun, 'RSH'],
     ]) {
+      if (ripOwn && letters === 'RSH') continue;
       const shipped = await ship(tag, extra, tag);
       if (shipped.stopped) return shipped.stopped;
       if (shipped.code !== 0) return `${letters}FAIL ${shipped.code}`;
@@ -403,7 +414,7 @@ async function judgeLegs(prog, state) {
       if (v === 'TIMEOUT') return hang() ? `${letters}HANG` : `${all} ${letters.toLowerCase()}=TIMEOUT`;
       if (!ok(v)) return `${letters}${v}`;
     }
-    return all;
+    return noted(all);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -30,9 +30,10 @@
 //   ORACLETIMEOUT  only the reference's run reached its time limit (no verdict on the checker)
 //   PLAINFAIL      the plain build fails, or reaches its time limit
 //   ORACLEFAIL     the reference's build fails or reaches its time limit (no verdict on the checker)
-//   NOORACLE       a page, and no --ref; a corpus page `no-oracle.txt` leaves out; or no page, with a platform of
-//                  its own (`PLATFORM`) or `PRERENDER`:
-//                  the oracle has no copying build of those
+//   NOORACLE       a page, and no --ref; a page on a chain that copies every write (a `dom` lowering); a page on a
+//                  platform `browser-reference` does not mirror; a corpus page `no-oracle.txt` leaves out; or no
+//                  page, with a platform of its own (`PLATFORM`) or `PRERENDER`: the oracle has no copying build
+//                  of those, or needs none
 // Last, on standard error, a tally by verdict of the lines and the distinct programs (`distinct.mjs`).
 //
 // The builds stay under --tmp, which the caller removes; with --clean (a runner's disk,
@@ -83,6 +84,27 @@ fs.writeFileSync(path.join(copynode, 'beni.json'), `${JSON.stringify({
   reexports: ['Html', 'Html.Markdown', 'Node', 'Io', 'Random', 'ChildProcess', 'WebSocket', 'Http.Server', 'Ssr', 'Prerender'],
 }, null, 2)}\n`);
 
+// A platform's manifest, and the first markup lowering of its chain: the platform's own manifest first, then each
+// platform it layers on, in order (as `run.mjs`'s `chainInPlace` reads it). A layer is a directory of `platforms/`
+// or a sibling of the platform.
+const manifestOf = (d) => {
+  const file = path.join(d, 'beni.json');
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+};
+function lowering(dir, seen = new Set()) {
+  if (seen.has(dir)) return undefined;
+  seen.add(dir);
+  const manifest = manifestOf(dir);
+  if (!manifest) return undefined;
+  if (manifest.markup?.lowering !== undefined) return manifest.markup.lowering;
+  for (const p of manifest.platforms ?? []) {
+    const layer = [path.join(root, 'platforms', p), path.join(path.dirname(dir), p)].find((x) => manifestOf(x));
+    const o = layer ? lowering(layer, seen) : undefined;
+    if (o !== undefined) return o;
+  }
+  return undefined;
+}
+
 // The two streams apart: their interleaving is the scheduler's, not the program's (as `run.mjs` reads them).
 function run(cmd, args, cwd, ms) {
   return new Promise((resolve) => {
@@ -125,6 +147,16 @@ async function judge(prog, tmp) {
   const platform = fs.existsSync(pf) ? path.join(root, fs.readFileSync(pf, 'utf8').trim()) : 'node';
   const page = fs.existsSync(path.join(prog, 'steps'));
   if (page && !ref) return 'NOORACLE';
+  // A page on a chain whose lowering is `browser`'s `dom` (`browser`, `browser-tea`, a platform layered on either)
+  // runs no checker and copies every write (`platform.Chain.copiesLists`): its plain build is a copying build, so
+  // there is no write in place to judge. What it differs in from `browser-reference` is the `dom` runtime's.
+  if (page && lowering(platform) === 'dom') return 'NOORACLE the chain copies every write';
+  // `browser-reference` has `browser-inline`'s names and no others: a page on another platform (a platform of its
+  // own with modules of its own, `tests/platforms/page`) has no copying twin here. A copy of `browser-inline` (its
+  // manifest's `name`) is one, and so is a layer on it with no module of its own.
+  const inlineLike = () => manifestOf(platform)?.name === 'browser-inline'
+    || (lowering(platform) === 'inline' && !fs.readdirSync(platform).some((f) => f.endsWith('.beni')));
+  if (page && !inlineLike()) return 'NOORACLE no copying twin of its platform';
   // A corpus page the differential run leaves out (`corpus.mjs`, `no-oracle.txt`), and the log lines it leaves out.
   if (fs.existsSync(path.join(prog, 'NOORACLE'))) return 'NOORACLE no-oracle.txt';
   const logPath = path.join(prog, 'ORACLE-LOG');
