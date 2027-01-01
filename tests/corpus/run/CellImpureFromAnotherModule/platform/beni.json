@@ -1,0 +1,1 @@
+{ "platform": true, "name": "cellimpure", "platforms": ["node"], "reexports": ["Io", "Node"] }

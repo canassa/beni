@@ -135,6 +135,7 @@ pub fn build(e: *Effects, in: Input) Error!Result {
             if (!changed or members.len == 1 or rounds > 64) break;
         }
     }
+    try hold(&p);
     return answers(&p);
 }
 
@@ -386,9 +387,11 @@ fn answers(p: *Plan) Error!Result {
             const a = answer(p, c[1], tag);
             // "May be impure": already, or once the declaration is used with
             // something that is — a `poly` callee, or one a `sync` class
-            // reaches, which is never `poly` because it cannot suspend.
+            // reaches, which is never `poly` because it cannot suspend; and a held
+            // one (`hold`) is kept by the release optimiser alone.
             const impure = level(p, c[1]) != .pure or a != .no or p.tainted[c[1]] == tag;
-            if (a != .no or impure) try sites.append(gpa, .{ .inst = @fromBackingInt(@intCast(c[0])), .own = a, .impure = impure });
+            const held = !impure and isHeld(p, c[1]);
+            if (a != .no or impure or held) try sites.append(gpa, .{ .inst = @fromBackingInt(@intCast(c[0])), .own = a, .impure = impure, .held = held });
         }
         for (p.fns[d].items) |f| {
             const a = answer(p, f[1], tag);
@@ -454,6 +457,7 @@ fn answers(p: *Plan) Error!Result {
             last.own = join(last.own, site.own);
             last.body = join(last.body, site.body);
             last.impure = last.impure or site.impure;
+            last.held = last.held or site.held;
             continue;
         }
         try out.append(gpa, site);
@@ -524,4 +528,55 @@ fn taint(p: *Plan, d: u32) Error!void {
             }
         }
     }
+}
+
+fn isHeld(p: *const Plan, node: u32) bool {
+    const held = p.e.solved.held;
+    return node < held.len and held[node];
+}
+
+/// Mark, in `Solved.held`, every `pure` class a write in another module may
+/// make impure at run time, and every `pure` class it reaches (§14.3 rule 3,
+/// amended 2027-01-01; #3527). A fixed class's rung is its module's: a use
+/// in another module copies it fresh, so a write there of an impure function
+/// into a cell, or through a setter, leaves the class `pure` here, and the
+/// release optimiser would drop a call through it whose value nothing reads.
+/// The walk starts at each fixed class a `pub` declaration's summary has or
+/// flows into — only those can another module write — and at each imported
+/// copy of a class its module published held (`Effects.held`), so a module
+/// that reads a getter's function is covered too. A held class is no demand
+/// and changes no rung: it refuses nothing, and keeps a call. An `impure`
+/// class stops the walk: its call is kept already, and so is every class it
+/// reaches.
+fn hold(p: *Plan) Error!void {
+    const e = p.e;
+    const s = &e.solved;
+    if (!s.any_fixed and e.held.items.len == 0) return;
+    const held = try e.gpa.alloc(bool, s.nodes());
+    @memset(held, false);
+    e.gpa.free(s.held);
+    s.held = held;
+    p.stack.clearRetainingCapacity();
+    if (s.any_fixed) for (p.in.bir.decls, 0..) |decl, d| {
+        if (!decl.is_pub) continue;
+        for (s.classesOf(@intCast(d))) |c| {
+            const r = s.find(c.node);
+            if (s.isFixed(r)) try seed(p, held, r);
+            for (s.outsOf(c)) |fixed| try seed(p, held, s.find(fixed));
+        }
+    };
+    for (e.held.items) |v| if (e.nodeOf(v)) |x| try seed(p, held, s.find(x));
+    while (p.stack.pop()) |x| {
+        var at = s.head.items[x];
+        while (at != none) : (at = s.next.items[at]) {
+            if (s.origin.items[at] == Effects.realm_origin) continue;
+            try seed(p, held, s.find(s.to.items[at]));
+        }
+    }
+}
+
+fn seed(p: *Plan, held: []bool, x: u32) Error!void {
+    if (held[x] or level(p, x) != .pure) return;
+    held[x] = true;
+    try p.stack.append(p.in.scratch, x);
 }

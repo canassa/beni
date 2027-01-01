@@ -43,7 +43,7 @@ pub fn write(
     defer gpa.free(worth);
     @memset(worth, false);
     for (classes, 0..) |c, i| {
-        if (c.rung != .pure or c.realms != 0 or c.deps_len != 0 or c.sync or c.pure or c.sensitive or c.erased != 0) worth[i] = true;
+        if (c.rung != .pure or c.realms != 0 or c.deps_len != 0 or c.sync or c.pure or c.sensitive or c.erased != 0 or held(s, c)) worth[i] = true;
         for (s.depsOf(c)) |d| worth[d & ~Interface.EffectBlock.realm_only] = true;
     }
 
@@ -103,7 +103,7 @@ pub fn write(
             if (number[index] != none) try deps.append(gpa, number[index] | (d & Interface.EffectBlock.realm_only));
         }
         std.mem.sort(u32, deps.items, {}, std.sort.asc(u32));
-        try extra.append(extra_gpa, @as(u32, @backingInt(class.rung.rung())) | (if (class.rung == .impure) Interface.EffectBlock.effectful_bit else 0) | (if (class.pure) Interface.EffectBlock.pure_bit else 0) | (@as(u32, class.realms) << 16) | (if (class.sync) Interface.EffectBlock.sync_bit else 0) | (if (class.sensitive) Interface.EffectBlock.sensitive_bit else 0) | (@as(u32, class.erased) << Interface.EffectBlock.erased_shift));
+        try extra.append(extra_gpa, @as(u32, @backingInt(class.rung.rung())) | (if (class.rung == .impure) Interface.EffectBlock.effectful_bit else 0) | (if (class.pure) Interface.EffectBlock.pure_bit else 0) | (if (held(s, class)) Interface.EffectBlock.held_bit else 0) | (@as(u32, class.realms) << 16) | (if (class.sync) Interface.EffectBlock.sync_bit else 0) | (if (class.sensitive) Interface.EffectBlock.sensitive_bit else 0) | (@as(u32, class.erased) << Interface.EffectBlock.erased_shift));
         try extra.append(extra_gpa, @intCast(deps.items.len));
         try extra.appendSlice(extra_gpa, deps.items);
     }
@@ -193,4 +193,23 @@ fn walkSites(
             }
         }
     }
+}
+
+/// Whether `c` is held (`EffectPlan.hold`): a use's copy is kept by the
+/// release optimiser whatever its rung.
+fn held(s: *const Effects.Solved, c: Effects.Class) bool {
+    const r = s.find(c.node);
+    return r < s.held.len and s.held[r];
+}
+
+/// What the writer needs of one declaration to write its block.
+pub const Publication = struct {
+    effects: *Effects,
+    decl: u32,
+};
+
+/// Whether a scheme has classes to inspect for publication. A pure class can
+/// still join distinct scheme variables, so its sites must be checked too.
+pub fn publishes(e: *const Effects, decl: u32) bool {
+    return e.solved.classesOf(decl).len != 0;
 }

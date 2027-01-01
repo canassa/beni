@@ -1,0 +1,25 @@
+--! The platform of CellImpureFromAnotherModule: a private cell of a
+--! callback, a setter that stores its argument, a reader that calls what
+--! the cell holds and drops the answer, and a getter. Nothing here is
+--! impure but the cell, so this module calls the callback as pure.
+
+import Js
+
+
+handler : Js.Ref (⊤ → Int)
+handler = Js.ref λ⊤ → 0
+
+
+pub register : (⊤ → Int) → ⊤
+register f = Js.write handler f
+
+
+pub fire : ⊤ → ⊤
+fire ⊤ =
+    h = Js.read handler
+    n = h ⊤
+    ⊤
+
+
+pub current : ⊤ → (⊤ → Int)
+current ⊤ = Js.read handler

@@ -1,0 +1,11 @@
+--! The second module of CellImpureFromAnotherModule: it calls the function
+--! `Hook.current` answers and drops the answer.
+
+import Hook
+
+
+pub fireOther : ⊤ → ⊤
+fireOther ⊤ =
+    h = Hook.current ⊤
+    n = h ⊤
+    ⊤

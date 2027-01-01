@@ -120,7 +120,11 @@ pub const magic = "BENIIFC\x00";
 /// 28: `native_table`, the native table's digest in the record of a core
 /// `Browser.Host.*` module, empty in every other (workers-native-bindings.md,
 /// *The table digest*).
-pub const format_version: u32 = 28;
+/// 29: an effect class word carries `held` in bit 15: the class is a fixed
+/// class of its module, or one it reaches, that a write in another module
+/// may make impure (transparent-effects-proposal.md §14.3 rule 3, amended
+/// 2027-01-01; #3527).
+pub const format_version: u32 = 29;
 
 /// The columns, in this order and no other (`hidden_types` since
 /// format 4, the vocabulary tables since format 8, `checker-v2.md` §14.2,
