@@ -21440,6 +21440,29 @@ fn instanceReadsSame(f: *Frame, use: *const Use, pa: u32, ploc: u32, rloc: u32) 
     return !try f.hides(own, view) and !try f.hides(view, own);
 }
 
+/// Whether the function value of `use`, a call's argument handed whole to
+/// the callee's function parameter, has at the call an instance type whose
+/// parameter `pa` at `ploc` is a place of no location (a number, a string),
+/// where neither the function's code, the callee nor another function the
+/// call is handed casts: the holder hands there a value of that type, and a
+/// value of a type of no location holds no cell (kernel §3.4, *A value of no
+/// location in a typed answer*). False where no fact says, as
+/// `instanceReadsSame` is.
+fn instanceHoldsNone(f: *Frame, use: *const Use, code: Code, pa: u32, ploc: u32) Error!bool {
+    const m = f.m;
+    if (code.contract.casts) return false;
+    if (use.kind != .call or use.held != none or use.j == none) return false;
+    if (use.j >= use.site.arg_insts.len or use.j >= use.args.len) return false;
+    if (pa >= code.own_params) return false;
+    const ft = m.fnType(m.typeOfInst(use.site.arg_insts[use.j].int())) orelse return false;
+    const pvars = m.in.store.vars(ft.params);
+    if (pa >= pvars.len) return false;
+    const pp = try m.placeOf(pvars[pa].toOptional());
+    const own = (try m.loc.placeAt(pp, ploc)) orelse return false;
+    if (try f.layoutLen(own) != 0) return false;
+    return !use.c.casts and !try f.argsCast(use.c, use.args);
+}
+
 /// Whether every source of the function's result location `k` names no cell a
 /// reader could miss: a parameter location at whose place the holder's
 /// parameter type has no location, nor a wide one above it (the holder hands
@@ -24528,6 +24551,16 @@ fn answerSrcs(f: *Frame, code: Code, use: *const Use, k: usize, cv: u32, ae: ?u3
                     }
                     continue;
                 }
+                // A parameter location at which the function's own type at
+                // the call (its instance there) has no location, in code
+                // that does not cast, handed whole to a holder that does not
+                // cast beside functions that do not: the holder hands there
+                // a value of that type, which holds no cell, so the source
+                // gives none (kernel §3.4, *A value of no location in a
+                // typed answer*, read at a function value's instance):
+                // `List.head` handed to `Maybe.andThen` at `List Int →
+                // Maybe Int` answers an `Int`, not the list.
+                if (try f.instanceHoldsNone(use, code, ls.a, m.loc.layoutEntries(lc.layouts[ls.a])[ls.e].loc)) continue;
                 // What the holder hands that parameter.
                 var slots: std.ArrayList(Slot) = .empty;
                 defer slots.deinit(f.gpa);
