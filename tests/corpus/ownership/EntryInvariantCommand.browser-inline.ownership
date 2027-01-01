@@ -9,8 +9,8 @@ module EntryInvariantCommand
   41:46 send <expression>: accepted fresh
   52:5 entry EntryInvariantCommand.update model#Tree.0: accepted entry
   52:5 entry EntryInvariantCommand.update model⟨List⟩: accepted entry
-  summary grow: π1#Tree.0 W π1⟨List⟩ W; res [#Tree.0 fresh0 π1@0] [⟨List⟩ fresh1 fresh3 π1@1]
-  summary update: π2#Tree.0 W π2⟨List⟩ W; res [.0#Tree.0 fresh4 π2@0] [.0⟨List⟩ fresh5 fresh6 π2@1] [.1#Cmd.0 outside fresh7 fresh8] [.1#Cmd.0[*]#Perform.0 outside] [.1#Cmd.0[*]#Now.0 outside] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
+  summary grow: π1#Tree.0 W π1⟨List⟩ W; res [#Tree.0 fresh0 π1@0] [⟨List⟩ fresh1 fresh4 fresh5 π1@1]
+  summary update: π2#Tree.0 W π2⟨List⟩ W; res [.0#Tree.0 fresh6 π2@0] [.0⟨List⟩ fresh7 fresh8 fresh9 π2@1] [.1#Cmd.0 outside fresh10 fresh11] [.1#Cmd.0[*]#Perform.0 outside] [.1#Cmd.0[*]#Now.0 outside] [.1#Cmd.0[*]#Keyed.0] [.1#Cmd.0[*]#Keyed.0[*]] [.1#Cmd.0[*]#Keyed.2] [.1#Cmd.0[*]#KeyedNow.0] [.1#Cmd.0[*]#KeyedNow.0[*]] [.1#Cmd.0[*]#KeyedNow.2] [.1#Cmd.0[*]#Cancel.0] [.1#Cmd.0[*]#Cancel.0[*]] [.1#Cmd.0[*]#CancelAll.0] [.1#Cmd.0[*]#CancelAll.0[*]] [.1#Cmd.0[*]#After.0]
   summary view:; res [ outside]
   summary main:; res [ outside]
   demands 10: accepted 10 (fresh 1, call 0, param 5, callback-param 2, once 0, entry 2; assumed 0), pending 0, rejected 0

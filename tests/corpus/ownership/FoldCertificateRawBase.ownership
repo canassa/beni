@@ -17,17 +17,17 @@ module FoldCertificateRawBase
   95:15 call FoldCertificateRawBase.incAll <call FoldCertificateRawBase.sw3>#Node.1: accepted param
   95:15 call FoldCertificateRawBase.incAll <call FoldCertificateRawBase.sw3>#Node.1: accepted param
   summary incAll: π1#Node.1 W π1#Node.1 W; res [#Node.1 π1@0] [#Node.1 π1@1]
-  summary wrapN: π2#Node.1  π2#Node.1 ; res [#Node.1 fresh1 π2@0 π2@1] [#Node.1 fresh0 π2@1]
-  summary acc8: π2#Node.1  π2#Node.1  π3#Node.1  π3#Node.1 ; res [#Node.1 fresh4 π2@0 π2@1 π3@0 π3@1] [#Node.1 fresh2 fresh3]
-  summary accL: π2#Node.1  π2#Node.1 ; res [#Node.1 fresh7 π2@0 π2@1] [#Node.1 fresh5 fresh6]
-  summary accA: π2#Node.1  π2#Node.1 ; res [#Node.1 fresh10 π2@0 π2@1 twice] [#Node.1 fresh8 fresh9]
-  summary accR: π2#Node.1  π2#Node.1 ; res [#Node.1 fresh12 π2@0 π2@1] [#Node.1 fresh11 π2@1]
+  summary wrapN: π2#Node.1  π2#Node.1 ; res [#Node.1 fresh1 fresh2 π2@0 π2@1] [#Node.1 fresh0 π2@1]
+  summary acc8: π2#Node.1  π2#Node.1  π3#Node.1  π3#Node.1 ; res [#Node.1 fresh5 fresh6 π2@0 π2@1 π3@0 π3@1] [#Node.1 fresh3 fresh4]
+  summary accL: π2#Node.1  π2#Node.1 ; res [#Node.1 fresh9 fresh10 π2@0 π2@1] [#Node.1 fresh7 fresh8]
+  summary accA: π2#Node.1  π2#Node.1 ; res [#Node.1 fresh13 fresh14 π2@0 π2@1 twice] [#Node.1 fresh11 fresh12]
+  summary accR: π2#Node.1  π2#Node.1 ; res [#Node.1 fresh16 fresh17 π2@0 π2@1] [#Node.1 fresh15 π2@1]
   summary sw3: π1#Node.1  π1#Node.1  π2#Node.1  π2#Node.1 ; res [#Node.1 π1@0 π2@0 π2@1] [#Node.1 π1@1 π2@1]
-  summary wrapped: π2#Node.1 W π2#Node.1 W; res [#Node.1 fresh13 π2@0 π2@1] [#Node.1 fresh14 π2@1]
-  summary twoAtBase: π2#Node.1 W π2#Node.1 W π3#Node.1 W π3#Node.1 W; res [#Node.1 fresh15 π2@0 π2@1 π3@0 π3@1] [#Node.1 fresh16 fresh17]
-  summary leftAtBase: π2#Node.1 W π2#Node.1 W; res [#Node.1 fresh18 π2@0 π2@1] [#Node.1 fresh19 fresh20]
-  summary twiceAtBase: π2#Node.1 W π2#Node.1 W; res [#Node.1 fresh21 π2@0 π2@1 twice] [#Node.1 fresh22 fresh23]
-  summary rightChain: π2#Node.1 W π2#Node.1 W; res [#Node.1 fresh24 π2@0 π2@1] [#Node.1 fresh25 π2@1]
+  summary wrapped: π2#Node.1 W π2#Node.1 W; res [#Node.1 fresh18 fresh19 π2@0 π2@1] [#Node.1 fresh20 π2@1]
+  summary twoAtBase: π2#Node.1 W π2#Node.1 W π3#Node.1 W π3#Node.1 W; res [#Node.1 fresh21 fresh22 π2@0 π2@1 π3@0 π3@1] [#Node.1 fresh23 fresh24]
+  summary leftAtBase: π2#Node.1 W π2#Node.1 W; res [#Node.1 fresh25 fresh26 π2@0 π2@1] [#Node.1 fresh27 fresh28]
+  summary twiceAtBase: π2#Node.1 W π2#Node.1 W; res [#Node.1 fresh29 fresh30 π2@0 π2@1 twice] [#Node.1 fresh31 fresh32]
+  summary rightChain: π2#Node.1 W π2#Node.1 W; res [#Node.1 fresh33 fresh34 π2@0 π2@1] [#Node.1 fresh35 π2@1]
   summary swapped: π1#Node.1 W π1#Node.1 W π2#Node.1 W π2#Node.1 W; res [#Node.1 π1@0 π2@0 π2@1] [#Node.1 π1@1 π2@1]
   demands 17: accepted 16 (fresh 0, call 3, param 13, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 17: accepted 16 (fresh 0, call 3, param 13, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1

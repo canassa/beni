@@ -21,17 +21,17 @@ module Main
   118:5 call Walk.incAll <expression>⟨List⟩: accepted fresh
   130:5 call Walk.incAll <expression>#Rose.0: accepted fresh
   130:5 call Walk.incAll <expression>⟨List⟩: accepted fresh
-  summary levels:; res [#Rose.0 fresh0] [⟨List⟩ fresh0]
-  summary nested:; res [#Rose.0 fresh1] [⟨List⟩ fresh1]
-  summary field:; res [.left= fresh2] [.right= fresh3] [.left#Rose.0 fresh4] [.left⟨List⟩ fresh4] [.right fresh5] [.right⟨List⟩]
-  summary sharedArm:; res [#Rose.0 fresh6] [⟨List⟩ fresh6]
-  summary nestedShared:; res [#Rose.0 fresh7] [⟨List⟩ fresh7]
-  summary fieldShared:; res [.left= fresh8] [.right= fresh9] [.left#Rose.0 fresh10] [.left⟨List⟩ fresh10] [.right fresh11] [.right⟨List⟩ fresh12]
-  summary unionTwin:; res [#Rose.0 fresh13 fresh14] [⟨List⟩ fresh13]
-  summary twoLeaves:; res [#Rose.0 fresh15] [⟨List⟩ fresh15]
-  summary leafBesideK:; res [#Rose.0 fresh16] [⟨List⟩ fresh16]
-  summary leafBesideKTwice:; res [#Rose.0 fresh17] [⟨List⟩ fresh17]
-  summary sameArms:; res [#Rose.0 fresh18] [⟨List⟩ fresh18]
+  summary levels:; res [#Rose.0 fresh0] [⟨List⟩ fresh1]
+  summary nested:; res [#Rose.0 fresh2] [⟨List⟩ fresh3]
+  summary field:; res [.left= fresh4] [.right= fresh5] [.left#Rose.0 fresh6] [.left⟨List⟩ fresh7] [.right fresh8] [.right⟨List⟩]
+  summary sharedArm:; res [#Rose.0 fresh9] [⟨List⟩ fresh10]
+  summary nestedShared:; res [#Rose.0 fresh11] [⟨List⟩ fresh12]
+  summary fieldShared:; res [.left= fresh13] [.right= fresh14] [.left#Rose.0 fresh15] [.left⟨List⟩ fresh16] [.right fresh17] [.right⟨List⟩ fresh18]
+  summary unionTwin:; res [#Rose.0 fresh19 fresh20] [⟨List⟩ fresh21]
+  summary twoLeaves:; res [#Rose.0 fresh22] [⟨List⟩ fresh23]
+  summary leafBesideK:; res [#Rose.0 fresh24] [⟨List⟩ fresh25]
+  summary leafBesideKTwice:; res [#Rose.0 fresh26] [⟨List⟩ fresh27]
+  summary sameArms:; res [#Rose.0 fresh28] [⟨List⟩ fresh29]
   demands 22: accepted 14 (fresh 14, call 0, param 0, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
 module Walk
   14:19 call Walk.incList <call List.push>⟨List⟩: accepted param
@@ -41,9 +41,9 @@ module Walk
   21:26 call Walk.incList rest⟨List⟩: accepted param
   28:22 call Walk.incAll p.left#Rose.0: accepted param
   28:22 call Walk.incAll p.left⟨List⟩: accepted param
-  summary incAll: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh2]
-  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh3 fresh4]
-  summary incLeft: π1.left=  π1.right=  π1.left#Rose.0 W π1.left⟨List⟩ W π1.right  π1.right⟨List⟩ ; res [.left= fresh5] [.right= fresh6] [.left#Rose.0 fresh7] [.left⟨List⟩ fresh7] [.right π1@4] [.right⟨List⟩ π1@5]
+  summary incAll: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh5]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh4 fresh6 fresh7]
+  summary incLeft: π1.left=  π1.right=  π1.left#Rose.0 W π1.left⟨List⟩ W π1.right  π1.right⟨List⟩ ; res [.left= fresh8] [.right= fresh9] [.left#Rose.0 fresh10] [.left⟨List⟩ fresh11] [.right π1@4] [.right⟨List⟩ π1@5]
   demands 7: accepted 7 (fresh 0, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 29: accepted 21 (fresh 14, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 8
 cause disjoint 5

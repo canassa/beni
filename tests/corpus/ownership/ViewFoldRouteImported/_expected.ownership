@@ -11,12 +11,12 @@ module Main
   55:15 call Roses.incAll <call Roses.ident>⟨List⟩: accepted call
   62:17 call Roses.incAll <call Roses.deeper>#Rose.0: accepted call
   62:17 call Roses.incAll <call Roses.deeper>⟨List⟩: accepted call
-  summary viewRead: π1 W π1⟨List⟩ W; res [.0#Rose.0 fresh0 fresh1] [.0⟨List⟩ fresh0] [.1 π1@0] [.1⟨List⟩ π1@1]
-  summary viewIdent: π1 W π1⟨List⟩ W; res [.0#Rose.0 fresh2 fresh3] [.0⟨List⟩ fresh2] [.1 π1@0] [.1⟨List⟩ π1@1]
-  summary viewDead: π1 W π1⟨List⟩ W; res [#Rose.0 fresh4 fresh5] [⟨List⟩ fresh4]
-  summary copyRead: π1  π1⟨List⟩ W; res [.0#Rose.0 fresh6 fresh7] [.0⟨List⟩ fresh6] [.1 π1@0] [.1⟨List⟩ π1@1]
-  summary freshRead: π1  π1⟨List⟩ ; res [.0#Rose.0 fresh8 fresh9] [.0⟨List⟩ fresh8] [.1 π1@0] [.1⟨List⟩ π1@1]
-  summary freshDeeper:; res [#Rose.0 fresh10] [⟨List⟩ fresh10]
+  summary viewRead: π1 W π1⟨List⟩ W; res [.0#Rose.0 fresh0 fresh1] [.0⟨List⟩ fresh2] [.1 π1@0] [.1⟨List⟩ π1@1]
+  summary viewIdent: π1 W π1⟨List⟩ W; res [.0#Rose.0 fresh3 fresh4] [.0⟨List⟩ fresh5] [.1 π1@0] [.1⟨List⟩ π1@1]
+  summary viewDead: π1 W π1⟨List⟩ W; res [#Rose.0 fresh6 fresh7] [⟨List⟩ fresh8]
+  summary copyRead: π1  π1⟨List⟩ W; res [.0#Rose.0 fresh9 fresh10] [.0⟨List⟩ fresh11] [.1 π1@0] [.1⟨List⟩ π1@1]
+  summary freshRead: π1  π1⟨List⟩ ; res [.0#Rose.0 fresh12 fresh13] [.0⟨List⟩ fresh14] [.1 π1@0] [.1⟨List⟩ π1@1]
+  summary freshDeeper:; res [#Rose.0 fresh15] [⟨List⟩ fresh16]
   demands 12: accepted 9 (fresh 0, call 8, param 1, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 module Roses
   12:19 call Roses.incList <call List.push>⟨List⟩: accepted param
@@ -24,11 +24,11 @@ module Roses
   19:15 call Roses.incAll s#Rose.0: accepted param
   19:15 call Roses.incAll s⟨List⟩: accepted param
   19:26 call Roses.incList rest⟨List⟩: accepted param
-  summary incAll: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh2]
-  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh3 fresh4]
+  summary incAll: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh5]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh4 fresh6 fresh7]
   summary ident: π1#Rose.0  π1⟨List⟩ ; res [#Rose.0 π1@0] [⟨List⟩ π1@1]
-  summary deep: π1  π1⟨List⟩ ; res [#Rose.0 fresh5] [⟨List⟩ π1@0 π1@1]
-  summary deeper: π1  π1⟨List⟩ ; res [#Rose.0 fresh6] [⟨List⟩ fresh7 π1@0 π1@1]
+  summary deep: π1  π1⟨List⟩ ; res [#Rose.0 fresh8] [⟨List⟩ π1@0 π1@1]
+  summary deeper: π1  π1⟨List⟩ ; res [#Rose.0 fresh9] [⟨List⟩ fresh10 π1@0 π1@1]
   demands 5: accepted 5 (fresh 0, call 0, param 5, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 0
 total 17: accepted 14 (fresh 0, call 8, param 6, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 3
 cause later-use 3

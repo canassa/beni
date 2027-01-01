@@ -13,11 +13,11 @@ module PushedTwiceLevels
   47:18 List.push bs: accepted param
   49:21 call PushedTwiceLevels.g rest: accepted param
   49:21 call PushedTwiceLevels.g rest⟨List⟩: rejected element: one cell can be at two positions of it
-  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh2] [⟨List⟩ fresh2 fresh3] [#B.1 fresh3]
-  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh4] [⟨List⟩ fresh4 fresh5]
-  summary g: π1 W π1⟨List⟩ W; res [#B.0 fresh6] [⟨List⟩ fresh6 fresh7] [#B.1 fresh7]
-  summary pushedTwice: π1 W π1⟨List⟩ W; res [#B.0 fresh8 fresh9] [⟨List⟩ fresh8 fresh10] [#B.1 fresh10 fresh11]
-  summary pushedRest: π1 W π1⟨List⟩ W; res [#B.0 fresh12 fresh13 fresh14] [⟨List⟩ fresh12 fresh15] [#B.1 fresh15 fresh16 fresh17]
+  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1 ; res [#B.0 fresh2] [⟨List⟩ fresh7 fresh8] [#B.1 fresh3]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh4] [⟨List⟩ fresh5 fresh6 fresh9 fresh10]
+  summary g: π1 W π1⟨List⟩ W; res [#B.0 fresh11] [⟨List⟩ fresh12 fresh13] [#B.1 fresh14]
+  summary pushedTwice: π1 W π1⟨List⟩ W; res [#B.0 fresh15 fresh16] [⟨List⟩ fresh17 fresh18] [#B.1 fresh19 fresh20]
+  summary pushedRest: π1 W π1⟨List⟩ W; res [#B.0 fresh21 fresh22 fresh23] [⟨List⟩ fresh24 fresh25] [#B.1 fresh26 fresh27 fresh28]
   demands 14: accepted 12 (fresh 0, call 0, param 12, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 14: accepted 12 (fresh 0, call 0, param 12, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 cause element 2

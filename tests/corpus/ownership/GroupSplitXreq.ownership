@@ -14,11 +14,11 @@ module GroupSplitXreq
   50:16 call GroupSplitXreq.g <literal>: accepted fresh
   summary inner: π1  π1[*] W; res [ fresh0 fresh1 fresh2] [[*] π1@1]
   summary bumpR: π1  π1[*]  π1[*][*] W; res [ fresh3 fresh4] [[*] fresh5 fresh6 fresh7 fresh8] [[*][*] π1@2]
-  summary evenR: π1  π1[*]  π1[*][*] W; res [ fresh9 fresh10] [[*] fresh11 fresh12 fresh13 fresh15] [[*][*] π1@2]
-  summary oddR: π1  π1[*]  π1[*][*] W; res [ fresh14] [[*] fresh14] [[*][*] π1@2]
+  summary evenR: π1  π1[*]  π1[*][*] W; res [ fresh9 fresh10] [[*] fresh11 fresh12 fresh13 fresh16] [[*][*] π1@2]
+  summary oddR: π1  π1[*]  π1[*][*] W; res [ fresh14] [[*] fresh15] [[*][*] π1@2]
   summary g: π1 W π1[*]  π2 ; res [ π1@0] [[*] π1@1 π2@0 twice]
-  summary useR:; res [ fresh16 fresh17] [[*] fresh18 fresh19 fresh20 fresh21] [[*][*] fresh22 twice]
-  summary useE:; res [ fresh23 fresh24] [[*] fresh25 fresh26 fresh27 fresh28] [[*][*] fresh29 twice]
+  summary useR:; res [ fresh17 fresh18] [[*] fresh19 fresh20 fresh21 fresh22] [[*][*] fresh23 twice]
+  summary useE:; res [ fresh24 fresh25] [[*] fresh26 fresh27 fresh28 fresh29] [[*][*] fresh30 twice]
   demands 13: accepted 11 (fresh 2, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 total 13: accepted 11 (fresh 2, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 2
 cause element 2

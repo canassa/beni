@@ -12,10 +12,10 @@ module SlotJoinCanonical
   36:5 call SlotJoinCanonical.incAll v#B.0: accepted fresh
   42:5 call SlotJoinCanonical.incAll <constructor …>#B.0: accepted fresh
   42:5 call SlotJoinCanonical.incAll <constructor …>#B.0: rejected element: one cell can be at two positions of it
-  summary incAll: π1#B.0 W π1#B.1  π1#B.0 W π1⟨List⟩  π1#B.2 ; res [#B.0 π1@0] [#B.1 fresh2] [#B.0 π1@2] [⟨List⟩ fresh2 fresh3] [#B.2 fresh3]
-  summary incList: π1  π1[*]#B.0 W π1⟨List⟩  π1#B.0 W; res [ fresh0 fresh1 fresh4] [[*]#B.0 π1@1] [⟨List⟩ fresh4 fresh5] [#B.0 π1@3]
-  summary chosen:; res [#B.0 fresh6 fresh7] [#B.1 fresh8] [#B.0 fresh9 fresh10 fresh11] [⟨List⟩ fresh8 fresh12] [#B.2 fresh12]
-  summary both:; res [#B.0 fresh13] [#B.1 fresh14] [#B.0 fresh15 fresh16 fresh17 twice] [⟨List⟩ fresh14 fresh18] [#B.2 fresh18]
+  summary incAll: π1#B.0 W π1#B.1  π1#B.0 W π1⟨List⟩  π1#B.2 ; res [#B.0 π1@0] [#B.1 fresh2] [#B.0 π1@2] [⟨List⟩ fresh7 fresh8] [#B.2 fresh3]
+  summary incList: π1  π1[*]#B.0 W π1⟨List⟩  π1#B.0 W; res [ fresh0 fresh1 fresh4] [[*]#B.0 π1@1] [⟨List⟩ fresh5 fresh6 fresh9 fresh10] [#B.0 π1@3]
+  summary chosen:; res [#B.0 fresh11 fresh12] [#B.1 fresh13] [#B.0 fresh14 fresh15 fresh16] [⟨List⟩ fresh17 fresh18] [#B.2 fresh19]
+  summary both:; res [#B.0 fresh20] [#B.1 fresh21] [#B.0 fresh22 fresh23 fresh24 twice] [⟨List⟩ fresh25 fresh26] [#B.2 fresh27]
   demands 13: accepted 12 (fresh 3, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 13: accepted 12 (fresh 3, call 0, param 9, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 cause element 1

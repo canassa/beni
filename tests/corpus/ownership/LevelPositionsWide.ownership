@@ -8,9 +8,9 @@ module LevelPositionsWide
   23:26 call LevelPositionsWide.incList rest⟨List⟩: accepted param
   30:12 call LevelPositionsWide.incAll <constructor …>#B.0: accepted fresh
   30:12 call LevelPositionsWide.incAll <constructor …>⟨List⟩: rejected element: one cell can be at two positions of it
-  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1  π1#B.2 ; res [#B.0 fresh2] [⟨List⟩ fresh2 fresh3 fresh4] [#B.1 fresh3] [#B.2 fresh4]
-  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh5] [⟨List⟩ fresh5 fresh6]
-  summary shared: π1 W π1⟨List⟩ W; res [#B.0 fresh7] [⟨List⟩ fresh7 fresh8 fresh9] [#B.1 fresh8] [#B.2 fresh9]
+  summary incAll: π1#B.0 W π1⟨List⟩ W π1#B.1  π1#B.2 ; res [#B.0 fresh2] [⟨List⟩ fresh9 fresh10 fresh11] [#B.1 fresh3] [#B.2 fresh4]
+  summary incList: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh5] [⟨List⟩ fresh6 fresh7 fresh8 fresh12 fresh13]
+  summary shared: π1 W π1⟨List⟩ W; res [#B.0 fresh14] [⟨List⟩ fresh15 fresh16 fresh17] [#B.1 fresh18] [#B.2 fresh19]
   demands 9: accepted 8 (fresh 1, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 9: accepted 8 (fresh 1, call 0, param 7, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 cause element 1

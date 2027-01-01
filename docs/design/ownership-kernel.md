@@ -678,6 +678,23 @@ declaration (a round of the declaration's group) starts the next walk's rounds, 
 run too: read as a finished contract, the cells of its own recursive call had new names in each walk, and
 the group never settled (`TailModConsBranches.chunks`, 66 walks; research report 138). Collapsing two cells into one name is on the pessimistic side.
 
+**A draft's cell at one entry is named by that entry** (*amended 2027-01-01, #3083*;
+`Frame.draftName`). A site `fresh(k)` of a draft that stands at exactly one of the draft's result
+entries is named by the call and that entry; a site that stands at two or more, or at none (one the
+draft only hands a function, a decoded one, a cell row's contents), is named by the call alone, as
+before. The map from a site to its name is a function, so a cell with one site in the draft has one
+name here, and two sites share a name wherever they share an entry or both stand at several: the
+naming only merges, the pessimistic side. A site the draft puts at two entries keeps the call's one
+name at both, so a cell at two places is still one. The names of a call are bounded by the result's
+entries, and the rounds join their contracts, so they still settle. A site's set of entries could name it
+too, but a recursive type's many entries made the rounds of `run/RecursiveTypeOfCellsCopied` pass their
+budget; one entry is the bound. *Before, every cell of a draft call was one name: `repeatStep n model =
+if n ≤ 0 then model else repeatStep (n - 1) (step model)` answered its new board and the new rows of it
+under one name at `.board` and `.board[*]`, as one cell at two places, and the entry refused `update`'s
+in-place toggle of the model's board (the first-time-user study's `recDraft`;
+`browser/inline/RecursiveStepBoard`). Its live twin, whose `step` answers one row at two places of the
+board, is still refused at `.board[*]` (`browser/inline/RecursiveStepBoardLive`).*
+
 A worded row's new cells are one site, `0` (`Check.wordedContract`), but where the row says `exclusive` or
 makes a cell's handle (§6 rule 10).
 

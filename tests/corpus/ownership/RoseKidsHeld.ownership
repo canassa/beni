@@ -8,12 +8,12 @@ module RoseKidsHeld
   42:21 call RoseKidsHeld.incKids r⟨List⟩: rejected later-use: it is read again at 42:13 (<tuple>)
   49:33 call RoseKidsHeld.incKids r⟨List⟩: accepted param
   53:11 call RoseKidsHeld.incKids r⟨List⟩: accepted param
-  summary incKids: π1#Rose.0  π1⟨List⟩ W; res [#Rose.0 fresh5 fresh6 fresh7] [⟨List⟩ fresh7 fresh8]
-  summary incRose: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh2]
-  summary incRoses: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh3 fresh4]
-  summary held: π1#Rose.0  π1⟨List⟩ W; res [.0 π1@0] [.0⟨List⟩ π1@1] [.1#Rose.0 fresh9 fresh10 fresh11] [.1⟨List⟩ fresh11 fresh12]
-  summary lengthOnly: π1#Rose.0  π1⟨List⟩ W; res [.1#Rose.0 fresh13 fresh14 fresh15] [.1⟨List⟩ fresh15 fresh16]
-  summary alone: π1#Rose.0  π1⟨List⟩ W; res [#Rose.0 fresh17 fresh18 fresh19] [⟨List⟩ fresh19 fresh20]
+  summary incKids: π1#Rose.0  π1⟨List⟩ W; res [#Rose.0 fresh8 fresh9 fresh10] [⟨List⟩ fresh11 fresh12 fresh13]
+  summary incRose: π1#Rose.0 W π1⟨List⟩ W; res [#Rose.0 fresh2] [⟨List⟩ fresh5]
+  summary incRoses: π1  π1⟨List⟩ W; res [ fresh0 fresh1 fresh3] [⟨List⟩ fresh4 fresh6 fresh7]
+  summary held: π1#Rose.0  π1⟨List⟩ W; res [.0 π1@0] [.0⟨List⟩ π1@1] [.1#Rose.0 fresh14 fresh15 fresh16] [.1⟨List⟩ fresh17 fresh18 fresh19]
+  summary lengthOnly: π1#Rose.0  π1⟨List⟩ W; res [.1#Rose.0 fresh20 fresh21 fresh22] [.1⟨List⟩ fresh23 fresh24 fresh25]
+  summary alone: π1#Rose.0  π1⟨List⟩ W; res [#Rose.0 fresh26 fresh27 fresh28] [⟨List⟩ fresh29 fresh30 fresh31]
   demands 9: accepted 8 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 total 9: accepted 8 (fresh 0, call 0, param 8, callback-param 0, once 0, entry 0; assumed 0), pending 0, rejected 1
 cause later-use 1
