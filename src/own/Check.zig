@@ -5467,7 +5467,8 @@ pub const Mod = struct {
     /// refused, and `limits` says so).
     /// The entry row whose record is declaration `di`'s body (kernel §6
     /// rule 13, *A program record bound to a name*), or null. The body is a
-    /// record literal; `di` is no `pub` value, so no other module, no host
+    /// record literal or a record alias's constructor called with all its
+    /// arguments (`entryFields`); `di` is no `pub` value, so no other module, no host
     /// and no dispatch names it; the module reads it once (`Prepass.read_count`),
     /// in a parameterless initializer outside any lambda (`Prepass.reader`);
     /// and that read is the one argument of a call of an `entry` row of one

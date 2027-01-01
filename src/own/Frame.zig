@@ -1804,7 +1804,8 @@ pub fn walkBody(f: *Frame, body: u32) Error!void {
 }
 
 /// The body of a declaration that only the program's entry reads, a record
-/// literal (`Check.Mod.entryRecordOf`): the record is the entry's, so it is
+/// literal or a record alias's constructor called with all its arguments
+/// (`Check.Mod.entryRecordOf`): the record is the entry's, so it is
 /// judged here as the entry judges a record written at its call
 /// (`entryCall`, kernel §6 rule 13, *A program record bound to a name*).
 /// The body's value is the entry's: no claim, over what the record holds.
