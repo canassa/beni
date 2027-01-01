@@ -464,6 +464,16 @@ const FnDraft = struct {
     /// A use other than a call of it in the frame: it flowed to another
     /// holder (`flowOwn`), whatever that holder does with it.
     handed: bool = false,
+    /// The calls of it that the walk made itself (`callDraft`), each walk of
+    /// an instruction counted again.
+    self_calls: u8 = 0,
+    /// Its uses by a call whose callee runs it within the call, at most
+    /// once, and hands it to no other holder (`Fn.single`), as that
+    /// callee's own argument, each walk of an instruction counted again;
+    /// and whether it met any other use (`other_hand`). `Fn.single` reads
+    /// both (kernel §11 item 11, amended 2027-01-01).
+    single_hands: u8 = 0,
+    other_hand: bool = false,
     /// Per parameter, the known functions the frame hands it there that no
     /// source of `supply` names (`Fn.hands`): empty until one is handed.
     hands: []HandsAt = &.{},
@@ -14103,7 +14113,7 @@ pub fn finish(f: *Frame, result_place: PlaceId) Error!*const Contract {
             }
         }
         const fnc = try m.arena.create(CMod.Fn);
-        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .single = dr.calls <= 1 and !dr.handed and !dr.lost, .runs_once = dr.calls <= 1 and !dr.other_holder and !dr.lost };
+        fnc.* = .{ .arity = dr.arity, .layouts = dr.layouts, .off = dr.off, .supply = supply, .free = try m.arena.dupe(bool, dr.free), .called = dr.called, .lost = dr.lost, .ans_escapes = dr.ans_escapes, .ans_escapes_at = try m.arena.dupe(bool, dr.ans_escapes_at), .rewrites = dr.rewrites, .single = !dr.lost and ((dr.calls <= 1 and !dr.handed) or (dr.self_calls == 0 and dr.single_hands == 1 and !dr.other_hand)), .runs_once = dr.calls <= 1 and !dr.other_holder and !dr.lost };
         fnc.ans_own = dr.ans_own;
         fnc.ans_own_at = try m.arena.dupe(bool, dr.ans_own_at);
         fnc.receiver = dr.receiver;
@@ -21877,6 +21887,9 @@ fn flowDraft(f: *Frame, di: u32, use_p: *const Use, unknown: bool) Error!void {
     const inst = use.site.inst;
     f.drafts.items[di].used = true;
     f.drafts.items[di].handed = true;
+    if (use.kind == .call and use.up == null and use.held == none and use.fnc.single and !keepsFn(&use)) {
+        f.drafts.items[di].single_hands +|= 1;
+    } else f.drafts.items[di].other_hand = true;
     if (use.kind == .call and (use.fnc.once or use.fnc.runs_once)) {
         f.drafts.items[di].calls +|= 1;
     } else f.drafts.items[di].other_holder = true;
@@ -26181,6 +26194,7 @@ fn callDraft(f: *Frame, inst: u32, callee: u32, di: u32, vals: []const Val, arg_
     }
     f.callDraftFact(di);
     f.drafts.items[di].calls +|= 1;
+    f.drafts.items[di].self_calls +|= 1;
     // The known functions it hands the function at a parameter of a
     // function type (`Fn.hands`; kernel §6 rule 2, *A function the holder
     // knows*).

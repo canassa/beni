@@ -1,0 +1,50 @@
+-- load
+<body>
+  <main>
+    <button id="annotated">"annotated"</button>
+    <button id="spanned">"spanned"</button>
+    <button id="lowered">"lowered"</button>
+    <button id="sunk">"sunk"</button>
+    <p>"0"</p>
+  </main>
+</body>
+-- click #annotated
+<body>
+  <main>
+    <button id="annotated">"annotated"</button>
+    <button id="spanned">"spanned"</button>
+    <button id="lowered">"lowered"</button>
+    <button id="sunk">"sunk"</button>
+    <p>"1"</p>
+  </main>
+</body>
+-- click #spanned
+<body>
+  <main>
+    <button id="annotated">"annotated"</button>
+    <button id="spanned">"spanned"</button>
+    <button id="lowered">"lowered"</button>
+    <button id="sunk">"sunk"</button>
+    <p>"11"</p>
+  </main>
+</body>
+-- click #lowered
+<body>
+  <main>
+    <button id="annotated">"annotated"</button>
+    <button id="spanned">"spanned"</button>
+    <button id="lowered">"lowered"</button>
+    <button id="sunk">"sunk"</button>
+    <p>"111"</p>
+  </main>
+</body>
+-- click #sunk
+<body>
+  <main>
+    <button id="annotated">"annotated"</button>
+    <button id="spanned">"spanned"</button>
+    <button id="lowered">"lowered"</button>
+    <button id="sunk">"sunk"</button>
+    <p>"1111"</p>
+  </main>
+</body>

@@ -1,0 +1,61 @@
+-- A record update written inside the lambda of `Log.annotate`, `Log.span`,
+-- `Log.minimum` and `Log.withSink` is written in place (#996). Each scope
+-- hands `work` to one core function that calls it once, and hands it to
+-- no other holder, so the lambda runs at most once within the call (kernel
+-- §11 item 11, amended 2027-01-01). Before, the hand-on counted as a
+-- holder that could run it twice, and each arm was refused. The live twin,
+-- a helper that hands `work` to one that runs it twice, is
+-- LogScopeRecordUpdateLive.
+import Cmd exposing (Cmd)
+import Html exposing (Html)
+import Log
+import Sub
+import Tea
+
+
+type Msg
+    = Annotated
+    | Spanned
+    | Lowered
+    | Sunk
+
+
+type alias Model =
+    n : Int
+
+
+update : Msg, Model → Model × Cmd Msg
+update msg model =
+    case msg of
+        Annotated →
+            Log.annotate "k" "v" λ⊤ → ( { model | n = model.n + 1 }, Cmd.none )
+
+        Spanned →
+            Log.span "s" λ⊤ → ( { model | n = model.n + 10 }, Cmd.none )
+
+        Lowered →
+            Log.minimum Log.Debug λ⊤ → ( { model | n = model.n + 100 }, Cmd.none )
+
+        Sunk →
+            Log.withSink (λ_ → ⊤) λ⊤ → ( { model | n = model.n + 1000 }, Cmd.none )
+
+
+view : Model → Html Msg
+view model =
+    <main>
+        <button id="annotated" onClick={Annotated}>annotated</button>
+        <button id="spanned" onClick={Spanned}>spanned</button>
+        <button id="lowered" onClick={Lowered}>lowered</button>
+        <button id="sunk" onClick={Sunk}>sunk</button>
+        <p>{model.n}</p>
+    </main>
+
+
+main : Tea.Program
+main =
+    Tea.element
+        { init = λ⊤ → ( { n = 0 }, Cmd.none )
+        , update = update
+        , view = view
+        , subscriptions = λ_ → Sub.none
+        }
