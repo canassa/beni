@@ -1793,6 +1793,19 @@ pub fn walkBody(f: *Frame, body: u32) Error!void {
     try f.returns.append(f.gpa, v);
 }
 
+/// The body of a declaration that only the program's entry reads, a record
+/// literal (`Check.Mod.entryRecordOf`): the record is the entry's, so it is
+/// judged here as the entry judges a record written at its call
+/// (`entryCall`, kernel §6 rule 13, *A program record bound to a name*).
+/// The body's value is the entry's: no claim, over what the record holds.
+pub fn walkEntryRecord(f: *Frame, body: u32, entry: [2]u32) Error!void {
+    f.body_root = body;
+    try f.taintCall(body);
+    const v = try f.entryCall(body, entry, body);
+    f.entered += 1;
+    try f.returns.append(f.gpa, v);
+}
+
 /// A value that the program hands to code of the compiler's own, which keeps
 /// it for as long as the program runs and calls each function in it at any
 /// time, any number of times, with values that have no claim: a `schema`
