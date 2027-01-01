@@ -1,0 +1,26 @@
+-- Store, push in place, then park, in a `List.map` callback, with a reader
+-- fiber that reads the cell with `Ref.with`. The reader only borrows the
+-- contents, so the push is accepted. Once refused, now accepted (#2968).
+import Io
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = Ref.make [ 1 ]
+    reader = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.with r ints
+    ns = List.map [ 1, 2 ] λn →
+        Ref.set r [ n ]
+        Ref.update r λl → List.push l 9
+        Task.yieldNow ⊤
+        n
+    seen = Task.join reader
+    Node.printLines [ seen, Ref.with r ints, ints ns ]

@@ -1,0 +1,40 @@
+-- A fiber copies a cell's contents with `Ref.with r List.copy` and parks,
+-- while a second fiber under `Task.par` pushes onto the cell in place. The
+-- copy is the reader's own, and the borrow keeps nothing, so the write is
+-- accepted and the reader prints the old contents. Once refused, now accepted
+-- (#2294).
+import Io
+import List
+import Node exposing (Program)
+import Ref exposing (Ref)
+import String
+import Task
+
+
+ints : List Int → String
+ints xs =
+    sep = ","
+    String.join (List.map xs String.fromInt) sep
+
+
+slowShow : List Int → String
+slowShow xs =
+    Io.sleep 10
+    ints xs
+
+
+edit : Ref (List Int), ⊤ → ⊤
+edit r _ =
+    Io.sleep 1
+    Ref.update r λxs → List.push xs 1
+
+
+copied : ⊤ → String
+copied ⊤ =
+    r = Ref.make [ 0 ]
+    ( a, _ ) = Task.par (λ⊤ → slowShow (Ref.with r List.copy)) (edit r _)
+    "copied ${a} ${Ref.with r ints}"
+
+
+main : Program
+main = Io.run λ⊤ → Node.print (copied ⊤)

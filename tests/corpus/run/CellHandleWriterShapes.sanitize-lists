@@ -1,0 +1,1 @@
+A cell's handle reaches its writer inside a constructor, a record field, a tuple, through a second function and in a folded list; each writer pushes in place, and each push is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#2873).

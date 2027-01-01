@@ -1,0 +1,49 @@
+-- A spawned fiber stores fresh values in a cell across parks, and two cells
+-- are swapped in a frame after their writers were spawned. Each write is
+-- accepted. Once refused, now accepted (#2700).
+import Dict exposing (Dict)
+import Io
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+showD : Dict Int (List Int) → String
+showD d = String.join (List.map (Dict.values d) ints) ";"
+
+
+-- the unrolled form: two updates in a row, each storing a fresh list
+unrolled : ⊤ → String
+unrolled ⊤ =
+    c = Ref.make (Dict.fromList [ ( 0, [ 0 ] ) ])
+    a = Task.spawn λ⊤ →
+        Ref.update c λd → Dict.insert d 1 [ 1 ]
+        Task.yieldNow ⊤
+        Ref.update c λd → Dict.insert d 2 [ 2 ]
+        Task.yieldNow ⊤
+        Ref.update c λd → Dict.update d 1 λm → Maybe.map m λxs → List.push xs 9
+    Task.join a
+    Ref.with c showD
+
+
+-- a frame swap after writers were spawned
+swap : ⊤ → String
+swap ⊤ =
+    p = Ref.make [ 1 ]
+    q = Ref.make [ 2 ]
+    w1 = Task.spawn λ⊤ → Ref.update p λl → List.push l 3
+    w2 = Task.spawn λ⊤ → Ref.update q λl → List.push l 4
+    ( a, b ) = ( p, q )
+    ( x, y ) = ( b, a )
+    Task.join w1
+    Task.join w2
+    Ref.update x λl → List.push l 5
+    Ref.with x ints ++ "|" ++ Ref.with y ints
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines [ unrolled ⊤, swap ⊤ ]

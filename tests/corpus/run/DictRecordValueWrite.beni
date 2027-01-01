@@ -1,0 +1,20 @@
+-- A record read from a `Dict` that `insert` built is updated. The update is
+-- accepted. Once refused, now accepted (#2564).
+import Dict exposing (Dict)
+import Node exposing (Program)
+
+
+type alias R =
+    n : Int
+
+
+main : Program
+main =
+    d = Dict.insert (Dict.insert (Dict.empty ⊤) 1 { n = 1 }) 2 { n = 2 }
+    case Dict.get d 1 of
+        Just r →
+            s = { r | n = 9 }
+            Node.print (String.fromInt s.n)
+
+        Nothing →
+            Node.print "none"

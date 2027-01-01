@@ -1,0 +1,1 @@
+`Ref.modify` pushes in place in the right operand of `&&`, short-circuited once and taken once, then the cell is read. `Basics.and` reads only the two `Bool`s, so the push is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#3353).

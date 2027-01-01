@@ -1,0 +1,1 @@
+A fiber reads a cell with `Ref.with`, while a second fiber under `Task.par` pushes onto the cell in place. The read borrows the contents and keeps none of it, and no frame follows a cell (ownership-kernel.md §13 item 14), so the write is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#2294).

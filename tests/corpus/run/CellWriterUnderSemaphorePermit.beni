@@ -1,0 +1,117 @@
+-- Worker fibers take a value through `Semaphore.withPermit` and then push
+-- onto a shared log cell in place; the other cells and helpers are the
+-- evidence program's and are not written. A `Ref.update` writes the cell's
+-- own contents, so each push is accepted. Once refused, now accepted (#3088).
+
+import Dict exposing (Dict)
+import Duration
+import Io
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import Semaphore exposing (Semaphore)
+import Task exposing (Fiber)
+
+
+type alias Job =
+    id : Int
+    n : Int
+
+
+type alias Done =
+    job : Int
+    worker : String
+    value : Int
+    cached : Bool
+
+
+type alias Shared =
+    cache : Ref (Dict Int Int)
+    results : Ref (List Done)
+    log : Ref (List String)
+    limit : Semaphore
+
+
+-- A slow computation: the sum of the divisors of n.
+divisorSum : Int → Int
+divisorSum n = List.foldl (List.range 1 n) 0 λd acc → if Int.rem n d == 0 then acc + d else acc
+
+
+expensive : Semaphore, Int → Int
+expensive limit n = Semaphore.withPermit limit λ⊤ →
+    Task.sleep (Duration.millis 5)
+    divisorSum n
+
+
+lookup : Ref (Dict Int Int), Semaphore, Int → Int × Bool
+lookup cache limit n =
+    case Ref.with cache λc → Dict.get c n of
+        Just v →
+            ( v, True )
+
+        Nothing →
+            v = expensive limit n
+            Ref.update cache λc → Dict.insert c n v
+            ( v, False )
+
+
+note : Ref (List String), String → ⊤
+note log line = Ref.update log λl → List.push l line
+
+
+work : String, Queue Job, Ref (Dict Int Int), Ref (List Done), Ref (List String), Semaphore → ⊤
+work name jobs cache results log limit =
+    case Queue.take jobs of
+        Nothing →
+            note log "${name} stops"
+
+        Just job →
+            ( value, cached ) = ( Semaphore.withPermit limit λ⊤ → job.n, False )
+            note log "${name} ${value}"
+            work name jobs cache results log limit
+
+
+producer : Queue Job, List Int → ⊤
+producer jobs ns =
+    all = List.indexedMap ns λi n → { id = i, n = n }
+    List.foldl all ⊤ λjob _ →
+        _ = Queue.offer jobs job
+        ⊤
+    Queue.end jobs
+
+
+summary : List Done → List String
+summary results =
+    sorted = List.sortBy results .job
+    hits = List.length (List.filter sorted .cached)
+    byWorker = List.foldl sorted (Dict.empty ⊤) λd acc →
+        Dict.update acc d.worker λm → Just (Maybe.withDefault m 0 + 1)
+    lines = List.map sorted λd →
+        tag = if d.cached then " (cached)" else ""
+        "job ${d.job}: ${d.value} by ${d.worker}${tag}"
+    counts =
+        String.join
+            (List.map (Dict.toList (Dict.sortBy byWorker λk _ → k)) λkv → "${kv.0}=${kv.1}")
+            " "
+    List.concat [ lines, [ "cache hits: ${hits}", "jobs per worker: ${counts}" ] ]
+
+
+main : Program
+main = Io.run λ⊤ →
+    jobs = Queue.bounded 2
+    cache = Ref.make (Dict.empty ⊤)
+    results = Ref.make []
+    log = Ref.make []
+    limit = Semaphore.make 2
+    inputs = [ 12, 28, 12, 100, 28, 496, 12, 100, 8128, 6 ]
+    w1 = Task.spawn λ⊤ → work "w1" jobs cache results log limit
+    w2 = Task.spawn λ⊤ → work "w2" jobs cache results log limit
+    w3 = Task.spawn λ⊤ → work "w3" jobs cache results log limit
+    producer jobs inputs
+    Task.join w1
+    Task.join w2
+    Task.join w3
+    total = Ref.with results List.length
+    stops = Ref.with log List.length
+    Node.printLines
+        (List.concat [ Ref.with results summary, [ "${total} results, ${stops} log lines" ] ])

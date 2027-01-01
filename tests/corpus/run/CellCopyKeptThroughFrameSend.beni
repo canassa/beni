@@ -1,0 +1,49 @@
+-- A frame's function is put into a record and run by a helper between a store
+-- and an in-place push; the function keeps a copy of the cell's contents in a
+-- queue. The copy is its own, so the push is accepted and the queue prints
+-- the old contents. Once refused, now accepted (#3333).
+import Io
+import List
+import Node exposing (Program)
+import Queue exposing (Queue)
+import Ref exposing (Ref)
+import String
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+type alias Box =
+    cell : Ref (List Int)
+    send : ⊤ → ⊤
+
+
+keepCopy : Queue (List Int), Ref (List Int) → ⊤
+keepCopy q r =
+    _ = Queue.offer q (Ref.with r List.copy)
+    ⊤
+
+
+helper : Box → ⊤
+helper b =
+    l = [ 5, 5 ]
+    Ref.set b.cell l
+    b.send ⊤
+    Ref.update b.cell λxs → List.push xs 8
+
+
+frame : (⊤ → ⊤), Queue (List Int), Ref (List Int) → ⊤
+frame k q r = helper { cell = r, send = k }
+
+
+run : ⊤ → String
+run ⊤ =
+    r = Ref.make [ 1, 2 ]
+    q = Queue.unbounded ⊤
+    frame (λ⊤ → keepCopy q r) q r
+    String.join [ Ref.with r ints, String.join (List.map (Queue.takeAll q) ints) "/" ] " "
+
+
+main : Program
+main = Io.run λ⊤ → Node.print (run ⊤)

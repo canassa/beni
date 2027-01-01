@@ -1,0 +1,60 @@
+-- A cell's handle reaches its writer inside a constructor, a record field, a
+-- tuple, through a second function and in a folded list; each writer pushes
+-- in place, and each push is accepted. Once refused, now accepted (#2873).
+import Node
+import Ref exposing (Ref)
+
+
+type Counter
+    = Counter (Ref (List Int))
+
+
+type alias Holder =
+    cell : Ref (List Int)
+
+
+push5 : List Int → List Int
+push5 l = List.push l 5
+
+
+bumpP : Ref (List Int) → ⊤
+bumpP r = Ref.update r push5
+
+
+bumpC : Counter → ⊤
+bumpC (Counter r) = Ref.update r push5
+
+
+bumpS : Holder → ⊤
+bumpS s = Ref.update s.cell push5
+
+
+bumpT : Ref (List Int) × Int → ⊤
+bumpT ( r, _ ) = Ref.update r push5
+
+
+bumpCP : Counter → ⊤
+bumpCP (Counter r) = bumpP r
+
+
+bumpAll : List (Ref (List Int)) → ⊤
+bumpAll rs = List.foldl rs ⊤ λr _ → Ref.update r push5
+
+
+len : Ref (List Int) → String
+len r = String.fromInt (Ref.with r List.length)
+
+
+main : Node.Program
+main =
+    a = Ref.make [ 1 ]
+    bumpC (Counter a)
+    b = Ref.make [ 1 ]
+    bumpS { cell = b }
+    c = Ref.make [ 1 ]
+    bumpT ( c, 0 )
+    d = Ref.make [ 1 ]
+    bumpCP (Counter d)
+    f = Ref.make [ 1 ]
+    bumpAll [ f ]
+    Node.printLines [ len a, len b, len c, len d, len f ]

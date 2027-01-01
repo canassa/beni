@@ -1,0 +1,34 @@
+-- A reader fiber reads a cell with `Ref.with`, then the cell is written in
+-- place, parked across and stored again. The reader only borrows the contents
+-- and no frame follows a cell (ownership-kernel.md §13 item 14), so the
+-- writes are accepted wherever the join is. The issue's live twin kept a
+-- `Ref.get` loan, which cannot be written since `Ref.with`. Once refused, now
+-- accepted (#2990).
+import Io
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+fw : Ref (List Int) → ⊤
+fw c =
+    Ref.update c λl → List.push l 3
+    Task.yieldNow ⊤
+    Ref.set c [ 5 ]
+
+
+go : ⊤ → List String
+go ⊤ =
+    r = Ref.make [ 4 ]
+    f = Task.spawn λ⊤ → Ref.with r ints
+    a = Task.join f
+    fw r
+    [ a, Ref.with r ints ]
+
+
+main : Program
+main = Io.run λ⊤ → Node.printLines (go ⊤)

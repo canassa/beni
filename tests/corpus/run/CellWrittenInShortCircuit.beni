@@ -1,0 +1,44 @@
+-- A cell written in place in the right operand of `&&` and of `||`, then
+-- read; and the same in an `if` condition and branch, which was accepted
+-- before. The read comes after the write, so each write is accepted. Once
+-- refused, now accepted (#3044).
+import Node
+import Ref exposing (Ref)
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+pushB : Ref (List Int), Int → Bool
+pushB r n =
+    Ref.update r λl → List.push l n
+    True
+
+
+viaAnd : ⊤ → String
+viaAnd ⊤ =
+    r = Ref.make [ 1 ]
+    b = True && pushB r 2
+    l = Ref.with r ints
+    l ++ (if b then "T" else "F")
+
+
+viaOr : ⊤ → String
+viaOr ⊤ =
+    r = Ref.make [ 1 ]
+    b = False || pushB r 2
+    l = Ref.with r ints
+    l ++ (if b then "T" else "F")
+
+
+viaIf : ⊤ → String
+viaIf ⊤ =
+    r = Ref.make [ 1 ]
+    b = if pushB r 1 then pushB r 2 else False
+    l = Ref.with r ints
+    l ++ (if b then "T" else "F")
+
+
+main : Node.Program
+main = Node.printLines [ viaAnd ⊤, viaOr ⊤, viaIf ⊤ ]

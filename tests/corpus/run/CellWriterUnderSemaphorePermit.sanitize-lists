@@ -1,0 +1,1 @@
+Worker fibers take a value through `Semaphore.withPermit` and then push onto a shared log cell in place; the other cells and helpers are the evidence program's and are not written. A `Ref.update` writes the cell's own contents, so each push is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#3088).

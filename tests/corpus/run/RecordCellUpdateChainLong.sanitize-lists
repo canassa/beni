@@ -1,0 +1,1 @@
+180 record updates of one cell field in a row, each followed by a read of the field's length. The chain once reached the work limit near 170; it is accepted. Every accepted write runs on a copy that poisons the old list, so a read of an old value traps (#2988).

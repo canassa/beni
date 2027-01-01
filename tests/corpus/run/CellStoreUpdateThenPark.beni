@@ -1,0 +1,32 @@
+-- A fiber stores a fresh list in a cell, pushes onto it in place and then
+-- parks, while a reader fiber reads the cell with `Ref.with`. The reader only
+-- borrows the contents and no frame follows a cell (ownership-kernel.md §13
+-- item 14), so the push is accepted. Once refused, now accepted (#2968).
+import Io
+import Node exposing (Program)
+import Ref exposing (Ref)
+import Task
+
+
+ints : List Int → String
+ints xs = String.join (List.map xs String.fromInt) ","
+
+
+-- store a fresh value, write it in place, then park
+renew : Ref (List Int) → ⊤
+renew r =
+    Ref.set r [ 3 ]
+    Ref.update r λl → List.push l 9
+    Task.yieldNow ⊤
+
+
+main : Program
+main = Io.run λ⊤ →
+    r = Ref.make [ 1 ]
+    reader = Task.spawn λ⊤ →
+        Task.yieldNow ⊤
+        Ref.with r ints
+    w = Task.spawn λ⊤ → renew r
+    Task.join w
+    seen = Task.join reader
+    Node.printLines [ seen, Ref.with r ints ]
